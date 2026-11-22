@@ -1,6 +1,6 @@
 # Tabletop Rally · Milestone 1
 
-Drive a single toy car around Workshop Circuit in the browser. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
+Drive around Workshop Circuit solo or in a two-player room. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
 
 ## Development
 
@@ -13,6 +13,14 @@ npm test
 npm run build
 npm run preview
 ```
+
+## Two-player free drive
+
+1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
+2. Select **Create room** and copy the invite link to a second device on the same network.
+3. Open the invite. Both devices should show **2 players connected**, with the other car in blue.
+
+Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
 ## Controls
 
@@ -27,6 +35,6 @@ Hold Gas and a steering button together. Ease off or brake before tight bends. T
 
 ## Implementation
 
-Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. The display speed is an arcade scale. All artwork is drawn in code and the prototype runs without a backend.
+Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. The display speed is an arcade scale. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. The client predicts its own car and smooths the remote car toward the latest state.
 
-The milestone is a single-car free-drive sandbox. Multiplayer rooms, lap rules and shared-camera elimination are later milestones.
+Online free drive supports two players with individual cameras. Race countdowns, lap rules, finishing order and shared-camera elimination are later milestones.

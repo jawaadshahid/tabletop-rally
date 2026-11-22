@@ -23,3 +23,7 @@ button:focus-visible { outline: 2px solid #fff3de; outline-offset: 2px; }
 .keys span { margin-inline: .3em; }
 @media (pointer: coarse) { .keys { display: none; } .controls button { min-height: 56px; } }
 @media (max-height: 460px) { main { padding-top: 6px; gap: 5px; } .keys { display: none; } }
+#room-controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: .8rem; }
+#room-controls button { padding: 5px 9px; }
+#room-controls a { color: #ffbf64; }
+#invite-link { min-width: 0; flex: 1 1 120px; border: 1px solid #596260; border-radius: 6px; padding: 5px 7px; color: inherit; background: #202829; font: inherit; }

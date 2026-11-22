@@ -2,10 +2,45 @@ import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
+import { OnlineRoom } from './online-room.ts'
+import { roomCodePattern } from './room-protocol.ts'
 import './style.css'
 
 const speedDisplay = document.querySelector<HTMLElement>('#speed')!
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
+const pageUrl = new URL(location.href)
+const roomCode = pageUrl.searchParams.get('room')
+const roomControls = document.querySelector<HTMLElement>('#room-controls')!
+const roomStatus = document.querySelector<HTMLElement>('#room-status')!
+const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
+const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
+const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
+let room: OnlineRoom | undefined
+
+if (location.protocol === 'http:' || location.protocol === 'https:') {
+  roomControls.hidden = false
+  createRoom.addEventListener('click', () => {
+    const random = crypto.getRandomValues(new Uint8Array(8))
+    const code = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    pageUrl.searchParams.set('room', code)
+    location.assign(pageUrl)
+  })
+  if (roomCode !== null && roomCodePattern.test(roomCode)) {
+    createRoom.hidden = true
+    inviteLink.hidden = false
+    inviteLink.value = pageUrl.href
+    inviteLink.addEventListener('focus', () => inviteLink.select())
+    leaveRoom.hidden = false
+    pageUrl.searchParams.delete('room')
+    leaveRoom.href = pageUrl.href
+    room = new OnlineRoom(roomCode, (message) => {
+      if (roomStatus.textContent !== message) roomStatus.textContent = message
+    })
+  } else if (roomCode !== null) {
+    roomStatus.textContent = 'Invalid room link'
+  }
+}
+
 const keyActions = new Map<string, keyof Controls>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
@@ -57,9 +92,11 @@ class Workshop extends Phaser.Scene {
   private car = createCar()
   private sprite!: Phaser.GameObjects.Graphics
   private accumulated = 0
+  private remoteSprite!: Phaser.GameObjects.Graphics
 
   create() {
     drawWorkshop(this)
+    this.remoteSprite = drawCar(this, 0x65c7ff, 0x3b79bd).setVisible(false)
     this.sprite = drawCar(this)
     this.sprite.setPosition(this.car.x, this.car.y)
     this.cameras.main.setBounds(0, 0, world.width, world.height)
@@ -78,7 +115,7 @@ class Workshop extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    if (resetRequested) {
+    if (resetRequested && !room) {
       this.car = createCar()
       this.accumulated = 0
       this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
@@ -91,14 +128,38 @@ class Workshop extends Phaser.Scene {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
     for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
+    if (resetRequested) {
+      room?.tick(controls, true)
+      resetRequested = false
+      this.accumulated = 0
+    }
     this.accumulated += Math.min(delta / 1000, 0.1)
     while (this.accumulated >= fixedStep) {
-      stepCar(this.car, controls)
+      if (room) room.tick(controls)
+      else stepCar(this.car, controls)
       this.accumulated -= fixedStep
     }
-    this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
-    const speed = String(Math.round(Math.hypot(this.car.vx, this.car.vy) * 0.22))
+    room?.flush()
+    const car = room?.car ?? this.car
+    this.sprite.setPosition(car.x, car.y).setRotation(car.heading)
+    this.updateRemote(delta)
+    const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
     if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
+  }
+
+  private updateRemote(delta: number) {
+    const remote = room?.remote
+    const sprite = this.remoteSprite
+    if (!remote) {
+      sprite.setVisible(false)
+      return
+    }
+    const distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, remote.x, remote.y)
+    const blend = !sprite.visible || distance > 140 ? 1 : 1 - Math.exp(-delta / 45)
+    const turn = Phaser.Math.Angle.Wrap(remote.heading - sprite.rotation)
+    sprite.setVisible(true)
+      .setPosition(Phaser.Math.Linear(sprite.x, remote.x, blend), Phaser.Math.Linear(sprite.y, remote.y, blend))
+      .setRotation(sprite.rotation + turn * blend)
   }
 }
 

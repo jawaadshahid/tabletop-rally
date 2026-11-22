@@ -119,15 +119,15 @@ export function drawWorkshop(scene: Phaser.Scene) {
   }
 }
 
-export function drawCar(scene: Phaser.Scene) {
+export function drawCar(scene: Phaser.Scene, body = 0xffa948, rear = 0xe06d3a) {
   const car = scene.add.graphics()
   car.fillStyle(0x161819, 0.45).fillRoundedRect(-18, -9, 40, 25, 6)
   car.fillStyle(0x15191b)
   for (const x of [-14, 8]) {
     for (const y of [-12, 7]) car.fillRoundedRect(x, y, 9, 5, 2)
   }
-  car.fillStyle(0xffa948).fillRoundedRect(-19, -9, 38, 18, 5)
-  car.fillStyle(0xe06d3a).fillRoundedRect(-18, -8, 9, 16, 3)
+  car.fillStyle(body).fillRoundedRect(-19, -9, 38, 18, 5)
+  car.fillStyle(rear).fillRoundedRect(-18, -8, 9, 16, 3)
   car.fillStyle(0x26383c).fillRoundedRect(-8, -7, 14, 14, 3)
   car.fillStyle(0x83adb2).fillRoundedRect(1, -6, 4, 12, 2)
   car.fillStyle(0xffefb8).fillRect(15, -6, 3, 4).fillRect(15, 2, 3, 4)

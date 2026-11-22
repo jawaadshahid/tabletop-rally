@@ -12,6 +12,12 @@
       <div><p class="eyebrow">FREE DRIVE / 01</p><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
       <div class="readout"><span id="speed">0</span><small> km/h</small><button id="reset" type="button">Reset car</button></div>
     </header>
+    <div id="room-controls" hidden>
+      <button id="create-room" type="button">Create room</button>
+      <span id="room-status" role="status"></span>
+      <input id="invite-link" type="url" aria-label="Room invite link" readonly hidden>
+      <a id="leave-room" hidden>Solo drive</a>
+    </div>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
     <footer>
       <div class="controls" aria-label="Driving controls">
