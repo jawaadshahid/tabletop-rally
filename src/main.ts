@@ -14,6 +14,7 @@ const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
+const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 let room: OnlineRoom | undefined
 
@@ -33,9 +34,14 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
-    room = new OnlineRoom(roomCode, (message) => {
+    room = new OnlineRoom(roomCode, (message, canStart = false, canReset = false, rematch = false) => {
       if (roomStatus.textContent !== message) roomStatus.textContent = message
+      startRace.hidden = !canStart
+      const label = rematch ? 'Race again' : 'Start race'
+      if (startRace.textContent !== label) startRace.textContent = label
+      resetButton.disabled = !canReset
     })
+    startRace.addEventListener('click', () => room?.startRace())
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
   }

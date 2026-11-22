@@ -4,6 +4,16 @@ import type { CarState, Controls } from './driving.ts'
 export const roomPath = '/rally-room'
 export const roomCodePattern = /^[a-f0-9]{16}$/
 
+export const raceLaps = 3
+export type RacePhase = 'practice' | 'countdown' | 'racing' | 'finished'
+
+export interface RaceState {
+  phase: RacePhase
+  countdown: number
+  order: number[]
+  interrupted: boolean
+}
+
 export interface InputTick {
   sequence: number
   controls: Controls
@@ -14,10 +24,12 @@ export interface PlayerState {
   slot: number
   car: CarState
   acknowledged: number
+  laps: number
 }
 
 export interface RoomSnapshot {
   players: PlayerState[]
+  race: RaceState
 }
 
 export function spawnForSlot(slot: number): CarState {

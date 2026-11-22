@@ -1,10 +1,12 @@
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { fixedStep } from '../src/driving.ts'
-import { applyInput, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
-import type { InputTick, PlayerState, RoomSnapshot } from '../src/room-protocol.ts'
+import { applyInput, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import type { InputTick, PlayerState, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
+import { advanceLap } from './laps.ts'
+import type { LapProgress } from './laps.ts'
 
-interface Player extends PlayerState {
+interface Player extends PlayerState, LapProgress {
   socket: WebSocket
   queue: InputTick[]
   received: number
@@ -12,6 +14,49 @@ interface Player extends PlayerState {
 
 interface Room {
   players: Map<number, Player>
+  phase: RacePhase
+  startTick: number
+  order: number[]
+  interrupted: boolean
+}
+
+function startRace(room: Room, tick: number) {
+  room.phase = 'countdown'
+  room.startTick = tick + Math.round(3 / fixedStep)
+  room.order = []
+  room.interrupted = false
+  for (const player of room.players.values()) {
+    player.car = spawnForSlot(player.slot)
+    player.laps = 0
+    player.nextGate = 0
+    player.queue.length = 0
+    player.acknowledged = player.received
+  }
+}
+
+function stepRoom(room: Room, tick: number) {
+  if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
+  const finishers: Array<{ slot: number; fraction: number }> = []
+  for (const player of room.players.values()) {
+    const input = player.queue.shift()
+    if (!input) continue
+    player.acknowledged = input.sequence
+    if (room.phase === 'practice') {
+      applyInput(player.car, player.slot, input)
+    } else if (room.phase === 'racing' && player.laps < raceLaps && !input.reset) {
+      const previous = { x: player.car.x, y: player.car.y }
+      applyInput(player.car, player.slot, input)
+      const fraction = advanceLap(player, previous, player.car)
+      if (fraction !== undefined && player.laps === raceLaps) {
+        player.car.vx = 0
+        player.car.vy = 0
+        finishers.push({ slot: player.slot, fraction })
+      }
+    }
+  }
+  finishers.sort((a, b) => a.fraction - b.fraction || a.slot - b.slot)
+  for (const { slot } of finishers) room.order.push(slot)
+  if (room.order.length === 2) room.phase = 'finished'
 }
 
 function isInput(value: unknown): value is InputTick {
@@ -42,22 +87,32 @@ export function attachRooms(server: HttpServer) {
     }
     wss.handleUpgrade(request, socket, head, (peer) => {
       peer.on('error', () => peer.terminate())
-      let room = rooms.get(code)
-      if (!room) {
-        room = { players: new Map() }
-        rooms.set(code, room)
+      const room: Room = rooms.get(code) ?? {
+        players: new Map(), phase: 'practice', startTick: 0, order: [], interrupted: false,
       }
+      rooms.set(code, room)
       const players = room.players
       if (players.size === 2) {
         peer.close(4001, 'Room is full')
         return
       }
       const slot = players.has(0) ? 1 : 0
-      const player: Player = { socket: peer, slot, car: spawnForSlot(slot), acknowledged: 0, received: 0, queue: [] }
+      const player: Player = { socket: peer, slot, car: spawnForSlot(slot), acknowledged: 0, received: 0, queue: [], laps: 0, nextGate: 0 }
       players.set(slot, player)
       peer.on('close', () => {
         players.delete(slot)
         if (!players.size) rooms.delete(code)
+        else if (room.phase !== 'practice') {
+          room.interrupted = room.phase !== 'finished'
+          room.phase = 'practice'
+          room.order = []
+          for (const remaining of players.values()) {
+            remaining.laps = 0
+            remaining.nextGate = 0
+            remaining.queue.length = 0
+            remaining.acknowledged = remaining.received
+          }
+        }
       })
       peer.on('message', (data, isBinary) => {
         let inputs: unknown
@@ -65,6 +120,12 @@ export function attachRooms(server: HttpServer) {
           if (!isBinary) inputs = JSON.parse(data.toString())
         } catch {
           peer.close(1008, 'Invalid inputs')
+          return
+        }
+        if (inputs === 'start') {
+          if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished')) {
+            startRace(room, tick)
+          }
           return
         }
         if (!Array.isArray(inputs) || !inputs.length || inputs.length > 16 ||
@@ -89,19 +150,15 @@ export function attachRooms(server: HttpServer) {
       accumulated -= stepMs
       tick++
       snapshotDue ||= tick % 6 === 0
-      for (const { players } of rooms.values()) {
-        for (const player of players.values()) {
-          const input = player.queue.shift()
-          if (!input) continue
-          applyInput(player.car, player.slot, input)
-          player.acknowledged = input.sequence
-        }
-      }
+      for (const room of rooms.values()) stepRoom(room, tick)
     }
     if (!snapshotDue) return
-    for (const { players } of rooms.values()) {
+    for (const room of rooms.values()) {
+      const { players, phase, order, interrupted } = room
       const snapshot: RoomSnapshot = {
-        players: Array.from(players.values(), ({ slot, car, acknowledged }) => ({ slot, car, acknowledged })),
+        players: Array.from(players.values(), ({ slot, car, acknowledged, laps }) => ({ slot, car, acknowledged, laps })),
+        race: { phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
+          order, interrupted },
       }
       const message = JSON.stringify(snapshot)
       for (const { socket } of players.values()) {

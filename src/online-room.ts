@@ -1,5 +1,5 @@
 import type { CarState } from './driving.ts'
-import { applyInput, roomPath, spawnForSlot } from './room-protocol.ts'
+import { applyInput, raceLaps, roomPath, spawnForSlot } from './room-protocol.ts'
 import type { InputTick, RoomSnapshot } from './room-protocol.ts'
 
 export class OnlineRoom {
@@ -8,10 +8,12 @@ export class OnlineRoom {
   private sequence = 0
   private pending: InputTick[] = []
   private outgoing: InputTick[] = []
+  private canDrive = false
+  private canReset = false
   car: CarState | undefined
   remote: CarState | undefined
 
-  constructor(code: string, report: (message: string) => void) {
+  constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
     report('Joining room…')
     const url = new URL(roomPath, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -28,11 +30,31 @@ export class OnlineRoom {
       const local = message.players.find((player) => player.slot === this.slot)
       if (!local) return
       this.pending = this.pending.filter((input) => input.sequence > local.acknowledged)
+      const { phase, countdown, order, interrupted } = message.race
+      this.canReset = phase === 'practice'
+      this.canDrive = this.canReset || (phase === 'racing' && local.laps < raceLaps)
       this.car = local.car
-      for (const input of this.pending) applyInput(this.car, local.slot, input)
+      if (this.canDrive) {
+        for (const input of this.pending) {
+          if (!input.reset || this.canReset) applyInput(this.car, local.slot, input)
+        }
+      }
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
-      report(remote ? '2 players connected' : 'Waiting for a friend')
+      if (phase === 'countdown') {
+        report(String(countdown))
+      } else if (phase === 'racing' || phase === 'finished') {
+        const position = order.indexOf(local.slot)
+        const result = position === 0 ? '1st place' : '2nd place'
+        const status = position < 0 ? `Lap ${local.laps + 1} of ${raceLaps}`
+          : phase === 'finished'
+            ? `${result} · 1st Player ${order[0] + 1} · 2nd Player ${order[1] + 1}`
+            : `${result} · Waiting for the other driver`
+        report(status, phase === 'finished', false, phase === 'finished')
+      } else {
+        const status = remote ? '2 players connected' : 'Waiting for a friend'
+        report(interrupted ? `Race interrupted · ${status}` : status, !!remote, true)
+      }
     })
     this.socket.addEventListener('close', (event) => {
       this.remote = undefined
@@ -40,8 +62,13 @@ export class OnlineRoom {
     })
   }
 
+  startRace() {
+    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify('start'))
+  }
+
   tick(controls: InputTick['controls'], reset = false) {
-    if (this.slot === undefined || !this.car || this.socket.readyState !== WebSocket.OPEN) return
+    if (!this.canDrive || (reset && !this.canReset) || this.slot === undefined ||
+        !this.car || this.socket.readyState !== WebSocket.OPEN) return
     if (this.pending.length >= 240) {
       this.socket.close(4002, 'Connection fell behind')
       return
