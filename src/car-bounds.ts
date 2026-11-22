@@ -34,16 +34,25 @@ export function carOverlap(a: CarPose, b: CarPose) {
   return { depth, nx, ny }
 }
 
-export function trailingCarPosition(trailing: CarPose, leading: CarPose) {
+export function trailingCarPosition(trailing: CarPose, leading: CarPose, confirmed = false) {
   const x = Math.cos(leading.heading)
   const y = Math.sin(leading.heading)
   const gap = (leading.x - trailing.x) * x + (leading.y - trailing.y) * y
   const alignment = Math.cos(trailing.heading - leading.heading)
-  if (gap <= 0 || alignment < 0.85 || !carOverlap(trailing, leading)) return trailing
+  if (alignment < 0.85) return trailing
+  if (!confirmed && (gap <= 0 || !carOverlap(trailing, leading))) return trailing
 
   const extent = halfLength * (1 + alignment) +
     halfWidth * Math.abs(Math.sin(trailing.heading - leading.heading))
-  const correction = extent - gap + 0.01
+  const penetration = extent - gap
+  if (penetration <= 0 || gap < -38) return trailing
+  if (confirmed) {
+    // Check the lateral alignment at contact even if prediction crossed the lead car.
+    const contact = { ...trailing, x: trailing.x - x * (penetration - 0.01),
+      y: trailing.y - y * (penetration - 0.01) }
+    if (!carOverlap(contact, leading)) return trailing
+  }
+  const correction = penetration + 0.01
   return { x: trailing.x - x * correction, y: trailing.y - y * correction }
 }
 
