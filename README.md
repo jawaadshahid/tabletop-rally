@@ -39,3 +39,17 @@ Hold Gas and a steering button together. Ease off or brake before tight bends. T
 Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. The display speed is an arcade scale. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. The client predicts its own car and smooths the remote car toward the latest state.
 
 Online practice and races support two players with individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. If a driver disconnects mid-race, the remaining driver returns to practice. Shared-camera elimination is a later milestone.
+
+## Hosted playtest
+
+Use one Node.js 22.18+ web service for both the built page and the WebSocket rooms. Rooms live in process memory, so run one instance for this playtest.
+
+| Service setting | Value |
+| --- | --- |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `node server/start.ts` |
+| Health check path | `/healthz` |
+
+The server listens on the host-provided `PORT`, or 8080 locally. For a local production smoke test, build and run the start command, then open `http://localhost:8080`. The host should provide HTTPS and forward WebSocket upgrades on the same hostname. Deploys and restarts close active rooms.
+
+For the remote playtest, open the public HTTPS URL on one phone, create a room, and open the invite on a second phone with Wi‑Fi off. Complete a race and rematch, checking steering response, remote-car motion, countdown and finishing order.

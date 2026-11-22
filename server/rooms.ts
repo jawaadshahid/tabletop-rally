@@ -71,6 +71,8 @@ function isInput(value: unknown): value is InputTick {
 export function attachRooms(server: HttpServer) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 })
   const rooms = new Map<string, Room>()
+  const awaitingPong = new Set<WebSocket>()
+  let closed = false
   const stepMs = fixedStep * 1000
   let lastTick = performance.now()
   let accumulated = 0
@@ -85,8 +87,14 @@ export function attachRooms(server: HttpServer) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return
     }
+    if (!rooms.has(code) && rooms.size >= 100) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
+      return
+    }
     wss.handleUpgrade(request, socket, head, (peer) => {
       peer.on('error', () => peer.terminate())
+      peer.on('pong', () => awaitingPong.delete(peer))
+      peer.on('close', () => awaitingPong.delete(peer))
       const room: Room = rooms.get(code) ?? {
         players: new Map(), phase: 'practice', startTick: 0, order: [], interrupted: false,
       }
@@ -171,8 +179,24 @@ export function attachRooms(server: HttpServer) {
   }, stepMs)
   timer.unref()
 
+  const heartbeat = setInterval(() => {
+    for (const peer of wss.clients) {
+      if (peer.readyState !== WebSocket.OPEN) continue
+      if (awaitingPong.has(peer)) {
+        peer.terminate()
+      } else {
+        awaitingPong.add(peer)
+        peer.ping()
+      }
+    }
+  }, 15_000)
+  heartbeat.unref()
+
   function close() {
+    if (closed) return
+    closed = true
     clearInterval(timer)
+    clearInterval(heartbeat)
     for (const peer of wss.clients) peer.terminate()
     wss.close()
   }
