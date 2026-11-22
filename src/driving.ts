@@ -53,6 +53,10 @@ export function stepCar(car: CarState, controls: Controls) {
   car.x += car.vx * dt
   car.y += car.vy * dt
 
+  containCar(car)
+}
+
+export function containCar(car: CarState) {
   const edge = nearestRoad(car.x, car.y)
   const maxDistance = wallDistance - bodyRadius
   if (edge.distance > maxDistance) {

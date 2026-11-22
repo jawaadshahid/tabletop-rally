@@ -4,6 +4,7 @@ import { fixedStep } from '../src/driving.ts'
 import { applyInput, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { InputTick, PlayerState, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
+import { resolveCarContact } from './car-contact.ts'
 import type { LapProgress } from './laps.ts'
 
 interface Player extends PlayerState, LapProgress {
@@ -36,22 +37,30 @@ function startRace(room: Room, tick: number) {
 
 function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
-  const finishers: Array<{ slot: number; fraction: number }> = []
+  const racing = room.phase === 'racing'
+  const active = room.phase === 'practice' || racing
+  const drivers = active ? [...room.players.values()].filter((player) => player.laps < raceLaps) : []
+  const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
+
   for (const player of room.players.values()) {
     const input = player.queue.shift()
     if (!input) continue
     player.acknowledged = input.sequence
-    if (room.phase === 'practice') {
+    if (room.phase === 'practice' || (racing && player.laps < raceLaps && !input.reset)) {
       applyInput(player.car, player.slot, input)
-    } else if (room.phase === 'racing' && player.laps < raceLaps && !input.reset) {
-      const previous = { x: player.car.x, y: player.car.y }
-      applyInput(player.car, player.slot, input)
-      const fraction = advanceLap(player, previous, player.car)
-      if (fraction !== undefined && player.laps === raceLaps) {
-        player.car.vx = 0
-        player.car.vy = 0
-        finishers.push({ slot: player.slot, fraction })
-      }
+    }
+  }
+
+  if (drivers.length === 2) resolveCarContact(drivers[0].car, drivers[1].car)
+  if (!racing) return
+
+  const finishers: Array<{ slot: number; fraction: number }> = []
+  for (const [index, player] of drivers.entries()) {
+    const fraction = advanceLap(player, previous[index], player.car)
+    if (fraction !== undefined && player.laps === raceLaps) {
+      player.car.vx = 0
+      player.car.vy = 0
+      finishers.push({ slot: player.slot, fraction })
     }
   }
   finishers.sort((a, b) => a.fraction - b.fraction || a.slot - b.slot)
