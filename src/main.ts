@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
-import { trailingCarPosition } from './car-bounds.ts'
+import { closeRearBumpGap, trailingCarPosition } from './car-bounds.ts'
 import { OnlineRoom } from './online-room.ts'
 import { roomCodePattern } from './room-protocol.ts'
 import './style.css'
@@ -150,6 +150,10 @@ class Workshop extends Phaser.Scene {
     const car = room?.car ?? this.car
     this.updateRemote(delta)
     const remote = this.remoteSprite
+    if (room?.showRearBump() && remote.visible) {
+      const position = closeRearBumpGap({ x: remote.x, y: remote.y, heading: remote.rotation }, car)
+      remote.setPosition(position.x, position.y)
+    }
     const position = room?.canShowContact && remote.visible
       ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
       : car

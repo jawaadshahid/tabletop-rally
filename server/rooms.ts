@@ -17,12 +17,14 @@ interface Room {
   players: Map<number, Player>
   phase: RacePhase
   startTick: number
+  rearBump?: { trailingSlot: number; tick: number }
   order: number[]
   interrupted: boolean
 }
 
 function startRace(room: Room, tick: number) {
   room.phase = 'countdown'
+  room.rearBump = undefined
   room.startTick = tick + Math.round(3 / fixedStep)
   room.order = []
   room.interrupted = false
@@ -51,7 +53,10 @@ function stepRoom(room: Room, tick: number) {
     }
   }
 
-  if (drivers.length === 2) resolveCarContact(drivers[0].car, drivers[1].car)
+  if (drivers.length === 2) {
+    const index = resolveCarContact(drivers[0].car, drivers[1].car)
+    if (index !== undefined) room.rearBump = { trailingSlot: drivers[index].slot, tick }
+  }
   if (!racing) return
 
   const finishers: Array<{ slot: number; fraction: number }> = []
@@ -118,6 +123,7 @@ export function attachRooms(server: HttpServer) {
       players.set(slot, player)
       peer.on('close', () => {
         players.delete(slot)
+        room.rearBump = undefined
         if (!players.size) rooms.delete(code)
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
@@ -173,6 +179,8 @@ export function attachRooms(server: HttpServer) {
     for (const room of rooms.values()) {
       const { players, phase, order, interrupted } = room
       const snapshot: RoomSnapshot = {
+        rearBumpTrailingSlot: room.rearBump && tick - room.rearBump.tick < 12
+          ? room.rearBump.trailingSlot : undefined,
         players: Array.from(players.values(), ({ slot, car, acknowledged, laps }) => ({ slot, car, acknowledged, laps })),
         race: { phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },

@@ -14,6 +14,7 @@ export class OnlineRoom {
   car: CarState | undefined
   remote: CarState | undefined
   canShowContact = false
+  private rearBumpReceivedAt = -Infinity
 
   constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
     report('Joining room…')
@@ -45,6 +46,8 @@ export class OnlineRoom {
       this.remote = remote?.car
       this.canShowContact = this.canDrive && !!remote && remote.laps < raceLaps
       this.remoteReceivedAt = performance.now()
+      this.rearBumpReceivedAt = remote && message.rearBumpTrailingSlot === remote.slot
+        ? this.remoteReceivedAt : -Infinity
       if (phase === 'countdown') {
         report(String(countdown))
       } else if (phase === 'racing' || phase === 'finished') {
@@ -65,6 +68,10 @@ export class OnlineRoom {
       this.canShowContact = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
+  }
+
+  showRearBump() {
+    return this.canShowContact && performance.now() - this.rearBumpReceivedAt < 70
   }
 
   displayRemote() {

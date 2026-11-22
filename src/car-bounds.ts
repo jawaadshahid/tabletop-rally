@@ -46,3 +46,22 @@ export function trailingCarPosition(trailing: CarPose, leading: CarPose) {
   const correction = extent - gap + 0.01
   return { x: trailing.x - x * correction, y: trailing.y - y * correction }
 }
+
+export function closeRearBumpGap(trailing: CarPose, leading: CarPose) {
+  const x = Math.cos(leading.heading)
+  const y = Math.sin(leading.heading)
+  const gap = (leading.x - trailing.x) * x + (leading.y - trailing.y) * y
+  const alignment = Math.cos(trailing.heading - leading.heading)
+  if (alignment < 0.85) return trailing
+
+  const extent = halfLength * (1 + alignment) +
+    halfWidth * Math.abs(Math.sin(trailing.heading - leading.heading))
+  const distance = gap - extent
+  if (distance <= 0 || distance > 24) return trailing
+
+  // Check for lateral alignment just inside the bumper contact plane.
+  const contact = { ...trailing, x: trailing.x + x * (distance + 0.01),
+    y: trailing.y + y * (distance + 0.01) }
+  if (!carOverlap(contact, leading)) return trailing
+  return { x: trailing.x + x * distance, y: trailing.y + y * distance }
+}

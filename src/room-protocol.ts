@@ -28,6 +28,7 @@ export interface PlayerState {
 }
 
 export interface RoomSnapshot {
+  rearBumpTrailingSlot?: number
   players: PlayerState[]
   race: RaceState
 }
