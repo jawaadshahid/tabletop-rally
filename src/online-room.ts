@@ -14,6 +14,8 @@ export class OnlineRoom {
   car: CarState | undefined
   remote: CarState | undefined
   canShowContact = false
+  private smoothRearBump = false
+  private rearBumpOffset = 0
   private rearBumpReceivedAt = -Infinity
 
   constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
@@ -45,6 +47,8 @@ export class OnlineRoom {
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
       this.canShowContact = this.canDrive && !!remote && remote.laps < raceLaps
+      this.smoothRearBump = this.canShowContact && message.rearBumpTrailingSlot === local.slot
+      if (!this.canShowContact) this.rearBumpOffset = 0
       this.remoteReceivedAt = performance.now()
       this.rearBumpReceivedAt = remote && message.rearBumpTrailingSlot === remote.slot
         ? this.remoteReceivedAt : -Infinity
@@ -66,8 +70,28 @@ export class OnlineRoom {
     this.socket.addEventListener('close', (event) => {
       this.remote = undefined
       this.canShowContact = false
+      this.rearBumpOffset = 0
+      this.smoothRearBump = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
+  }
+
+  easeRearBump(
+    target: Pick<CarState, 'x' | 'y'>,
+    displayed: Pick<CarState, 'x' | 'y'>,
+    heading: number,
+    delta: number,
+  ) {
+    const x = Math.cos(heading)
+    const y = Math.sin(heading)
+    this.rearBumpOffset *= Math.exp(-delta / 65)
+    if (this.smoothRearBump) {
+      const backward = (displayed.x - target.x) * x + (displayed.y - target.y) * y
+      // Absorb a backward correction on the frame it arrives. Physics already uses the new speed.
+      if (backward > 0 && backward <= 60) this.rearBumpOffset = Math.max(this.rearBumpOffset, Math.min(backward, 32))
+      this.smoothRearBump = false
+    }
+    return { x: target.x + x * this.rearBumpOffset, y: target.y + y * this.rearBumpOffset }
   }
 
   showRearBump() {
@@ -99,6 +123,10 @@ export class OnlineRoom {
     const input = { sequence: ++this.sequence, controls, reset }
     this.pending.push(input)
     this.outgoing.push(input)
+    if (reset) {
+      this.rearBumpOffset = 0
+      this.smoothRearBump = false
+    }
     applyInput(this.car, this.slot, input)
   }
 

@@ -154,9 +154,13 @@ class Workshop extends Phaser.Scene {
       const position = closeRearBumpGap({ x: remote.x, y: remote.y, heading: remote.rotation }, car)
       remote.setPosition(position.x, position.y)
     }
-    const position = room?.canShowContact && remote.visible
-      ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
-      : car
+    let position = car
+    if (room?.canShowContact && remote.visible) {
+      const remotePose = { x: remote.x, y: remote.y, heading: remote.rotation }
+      const contactPosition = trailingCarPosition(car, remotePose)
+      const eased = room.easeRearBump(contactPosition, this.sprite, car.heading, delta)
+      position = { ...car, ...trailingCarPosition({ ...car, ...eased }, remotePose) }
+    }
     this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
     const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
     if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
