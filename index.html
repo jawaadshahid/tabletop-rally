@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171c1d">
+  <title>Tabletop Rally</title>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">FREE DRIVE / 01</p><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
+      <div class="readout"><span id="speed">0</span><small> km/h</small><button id="reset" type="button">Reset car</button></div>
+    </header>
+    <section id="game" aria-label="Top-down workshop racing circuit"></section>
+    <footer>
+      <div class="controls" aria-label="Driving controls">
+        <div><button data-drive="left" aria-label="Steer left">←</button><button data-drive="right" aria-label="Steer right">→</button></div>
+        <div><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div>
+      </div>
+      <p class="keys">Arrow keys or WASD to drive <span>·</span> R to reset</p>
+    </footer>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
