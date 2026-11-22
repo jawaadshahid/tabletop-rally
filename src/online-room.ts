@@ -10,6 +10,7 @@ export class OnlineRoom {
   private outgoing: InputTick[] = []
   private canDrive = false
   private canReset = false
+  private remoteReceivedAt = 0
   car: CarState | undefined
   remote: CarState | undefined
 
@@ -41,6 +42,7 @@ export class OnlineRoom {
       }
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
+      this.remoteReceivedAt = performance.now()
       if (phase === 'countdown') {
         report(String(countdown))
       } else if (phase === 'racing' || phase === 'finished') {
@@ -60,6 +62,17 @@ export class OnlineRoom {
       this.remote = undefined
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
+  }
+
+  displayRemote() {
+    if (!this.remote) return
+    // Cover part of the network delay plus elapsed time since the last snapshot.
+    const seconds = Math.min(85, 30 + performance.now() - this.remoteReceivedAt) / 1000
+    return {
+      x: this.remote.x + this.remote.vx * seconds,
+      y: this.remote.y + this.remote.vy * seconds,
+      heading: this.remote.heading,
+    }
   }
 
   startRace() {

@@ -154,14 +154,14 @@ class Workshop extends Phaser.Scene {
   }
 
   private updateRemote(delta: number) {
-    const remote = room?.remote
+    const remote = room?.displayRemote()
     const sprite = this.remoteSprite
     if (!remote) {
       sprite.setVisible(false)
       return
     }
     const distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, remote.x, remote.y)
-    const blend = !sprite.visible || distance > 140 ? 1 : 1 - Math.exp(-delta / 45)
+    const blend = !sprite.visible || distance > 140 ? 1 : 1 - Math.exp(-delta / 24)
     const turn = Phaser.Math.Angle.Wrap(remote.heading - sprite.rotation)
     sprite.setVisible(true)
       .setPosition(Phaser.Math.Linear(sprite.x, remote.x, blend), Phaser.Math.Linear(sprite.y, remote.y, blend))
