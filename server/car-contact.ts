@@ -1,43 +1,13 @@
+import { carOverlap } from '../src/car-bounds.ts'
 import { containCar } from '../src/driving.ts'
 import type { CarState } from '../src/driving.ts'
 
-const halfLength = 19
-const halfWidth = 10
 const restitution = 0.18
-const broadPhaseDistance = 2 * Math.hypot(halfLength, halfWidth)
-
-function overlap(a: CarState, b: CarState) {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  if (dx * dx + dy * dy >= broadPhaseDistance ** 2) return
-
-  const ax = Math.cos(a.heading)
-  const ay = Math.sin(a.heading)
-  const bx = Math.cos(b.heading)
-  const by = Math.sin(b.heading)
-  let depth = Infinity
-  let nx = 0
-  let ny = 0
-
-  for (const [x, y] of [[ax, ay], [-ay, ax], [bx, by], [-by, bx]]) {
-    const extentA = halfLength * Math.abs(x * ax + y * ay) + halfWidth * Math.abs(y * ax - x * ay)
-    const extentB = halfLength * Math.abs(x * bx + y * by) + halfWidth * Math.abs(y * bx - x * by)
-    const offset = dx * x + dy * y
-    const penetration = extentA + extentB - Math.abs(offset)
-    if (penetration <= 0) return
-    if (penetration < depth) {
-      depth = penetration
-      nx = offset < 0 ? -x : x
-      ny = offset < 0 ? -y : y
-    }
-  }
-  return { depth, nx, ny }
-}
 
 export function resolveCarContact(a: CarState, b: CarState) {
   // A second pass absorbs most of the remaining overlap when a rail blocks separation.
   for (let pass = 0; pass < 2; pass++) {
-    const contact = overlap(a, b)
+    const contact = carOverlap(a, b)
     if (!contact) return
     const { depth, nx, ny } = contact
     const correction = depth / 2 + 0.01

@@ -1,0 +1,48 @@
+import type { CarState } from './driving.ts'
+
+type CarPose = Pick<CarState, 'x' | 'y' | 'heading'>
+
+const halfLength = 19
+const halfWidth = 10
+const broadPhaseDistance = 2 * Math.hypot(halfLength, halfWidth)
+
+export function carOverlap(a: CarPose, b: CarPose) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  if (dx * dx + dy * dy >= broadPhaseDistance ** 2) return
+
+  const ax = Math.cos(a.heading)
+  const ay = Math.sin(a.heading)
+  const bx = Math.cos(b.heading)
+  const by = Math.sin(b.heading)
+  let depth = Infinity
+  let nx = 0
+  let ny = 0
+
+  for (const [x, y] of [[ax, ay], [-ay, ax], [bx, by], [-by, bx]]) {
+    const extentA = halfLength * Math.abs(x * ax + y * ay) + halfWidth * Math.abs(y * ax - x * ay)
+    const extentB = halfLength * Math.abs(x * bx + y * by) + halfWidth * Math.abs(y * bx - x * by)
+    const offset = dx * x + dy * y
+    const penetration = extentA + extentB - Math.abs(offset)
+    if (penetration <= 0) return
+    if (penetration < depth) {
+      depth = penetration
+      nx = offset < 0 ? -x : x
+      ny = offset < 0 ? -y : y
+    }
+  }
+  return { depth, nx, ny }
+}
+
+export function trailingCarPosition(trailing: CarPose, leading: CarPose) {
+  const x = Math.cos(leading.heading)
+  const y = Math.sin(leading.heading)
+  const gap = (leading.x - trailing.x) * x + (leading.y - trailing.y) * y
+  const alignment = Math.cos(trailing.heading - leading.heading)
+  if (gap <= 0 || alignment < 0.85 || !carOverlap(trailing, leading)) return trailing
+
+  const extent = halfLength * (1 + alignment) +
+    halfWidth * Math.abs(Math.sin(trailing.heading - leading.heading))
+  const correction = extent - gap + 0.01
+  return { x: trailing.x - x * correction, y: trailing.y - y * correction }
+}

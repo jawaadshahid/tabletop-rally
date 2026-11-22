@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
+import { trailingCarPosition } from './car-bounds.ts'
 import { OnlineRoom } from './online-room.ts'
 import { roomCodePattern } from './room-protocol.ts'
 import './style.css'
@@ -147,8 +148,12 @@ class Workshop extends Phaser.Scene {
     }
     room?.flush()
     const car = room?.car ?? this.car
-    this.sprite.setPosition(car.x, car.y).setRotation(car.heading)
     this.updateRemote(delta)
+    const remote = this.remoteSprite
+    const position = room?.canShowContact && remote.visible
+      ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
+      : car
+    this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
     const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
     if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
   }

@@ -13,6 +13,7 @@ export class OnlineRoom {
   private remoteReceivedAt = 0
   car: CarState | undefined
   remote: CarState | undefined
+  canShowContact = false
 
   constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
     report('Joining room…')
@@ -42,6 +43,7 @@ export class OnlineRoom {
       }
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
+      this.canShowContact = this.canDrive && !!remote && remote.laps < raceLaps
       this.remoteReceivedAt = performance.now()
       if (phase === 'countdown') {
         report(String(countdown))
@@ -60,6 +62,7 @@ export class OnlineRoom {
     })
     this.socket.addEventListener('close', (event) => {
       this.remote = undefined
+      this.canShowContact = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
   }
