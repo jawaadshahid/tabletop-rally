@@ -7,12 +7,24 @@ export interface Controls {
   brake: boolean
 }
 
+export interface CarState {
+  x: number
+  y: number
+  heading: number
+  vx: number
+  vy: number
+}
+
 export const fixedStep = 1 / 120
-export const spawn = { x: 690, y: 285, heading: 0, vx: 0, vy: 0 }
 const bodyRadius = 19
 const maxRoadSpeed = 435
 
-export function drive(car: typeof spawn, controls: Controls, dt: number) {
+export function createCar(): CarState {
+  return { x: 690, y: 285, heading: 0, vx: 0, vy: 0 }
+}
+
+export function stepCar(car: CarState, controls: Controls) {
+  const dt = fixedStep
   const { distance } = nearestRoad(car.x, car.y)
   const offRoad = distance > roadHalfWidth - 5
   const cos = Math.cos(car.heading)

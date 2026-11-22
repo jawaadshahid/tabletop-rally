@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { drive, fixedStep, spawn } from './driving.ts'
+import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
 import './style.css'
@@ -54,16 +54,16 @@ document.addEventListener('visibilitychange', () => {
 })
 
 class Workshop extends Phaser.Scene {
-  private car = { ...spawn }
+  private car = createCar()
   private sprite!: Phaser.GameObjects.Graphics
   private accumulated = 0
 
   create() {
     drawWorkshop(this)
     this.sprite = drawCar(this)
-    this.sprite.setPosition(spawn.x, spawn.y)
+    this.sprite.setPosition(this.car.x, this.car.y)
     this.cameras.main.setBounds(0, 0, world.width, world.height)
-    this.cameras.main.centerOn(spawn.x, spawn.y)
+    this.cameras.main.centerOn(this.car.x, this.car.y)
     this.cameras.main.startFollow(this.sprite, false, 0.16, 0.16)
 
     const fitCamera = (size: Phaser.Structs.Size) => {
@@ -79,10 +79,10 @@ class Workshop extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     if (resetRequested) {
-      this.car = { ...spawn }
+      this.car = createCar()
       this.accumulated = 0
-      this.sprite.setPosition(spawn.x, spawn.y).setRotation(spawn.heading)
-      this.cameras.main.centerOn(spawn.x, spawn.y)
+      this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
+      this.cameras.main.centerOn(this.car.x, this.car.y)
       speedDisplay.textContent = '0'
       resetRequested = false
       return
@@ -93,7 +93,7 @@ class Workshop extends Phaser.Scene {
     for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
     this.accumulated += Math.min(delta / 1000, 0.1)
     while (this.accumulated >= fixedStep) {
-      drive(this.car, controls, fixedStep)
+      stepCar(this.car, controls)
       this.accumulated -= fixedStep
     }
     this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)

@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { drive, fixedStep, spawn } from '../src/driving.ts'
+import { createCar, stepCar } from '../src/driving.ts'
 import { nearestRoad, wallDistance } from '../src/track.ts'
 
+const spawn = createCar()
 const idle = { left: false, right: false, gas: false, brake: false }
 const gas = { ...idle, gas: true }
 const speed = car => Math.hypot(car.vx, car.vy)
 function run(car, controls, steps) {
-  for (let i = 0; i < steps; i++) drive(car, controls, fixedStep)
+  for (let i = 0; i < steps; i++) stepCar(car, controls)
 }
 
 test('rest, acceleration, coasting and braking', () => {
-  const car = { ...spawn }
+  const car = createCar()
   run(car, idle, 120)
   assert.deepEqual(car, spawn)
   run(car, gas, 65)
@@ -25,7 +26,7 @@ test('rest, acceleration, coasting and braking', () => {
 
 test('steering turns in either direction while moving', () => {
   for (const direction of ['left', 'right']) {
-    const car = { ...spawn }
+    const car = createCar()
     run(car, gas, 30)
     run(car, { ...gas, [direction]: true }, 33)
     const sign = direction === 'right' ? 1 : -1
