@@ -137,7 +137,7 @@ class Workshop extends Phaser.Scene {
   }
 
   private updateCamera() {
-    const view = room?.sharedCamera
+    const view = room?.displaySharedCamera()
     const camera = this.cameras.main
     if (!!view !== this.sharedCameraActive) {
       this.sharedCameraActive = !!view

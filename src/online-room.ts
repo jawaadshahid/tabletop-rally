@@ -12,7 +12,9 @@ export class OnlineRoom {
   private canReset = false
   private remoteReceivedAt = 0
   car: CarState | undefined
-  sharedCamera: SharedCamera | undefined
+  private sharedCamera: SharedCamera | undefined
+  private cameraFrom: Pick<SharedCamera, 'x' | 'y'> | undefined
+  private cameraReceivedAt = 0
   mode: RaceMode = 'laps'
   remote: CarState | undefined
   canShowContact = false
@@ -37,6 +39,13 @@ export class OnlineRoom {
       this.pending = this.pending.filter((input) => input.sequence > local.acknowledged)
       const { phase, countdown, order, interrupted, mode, camera } = message.race
       this.mode = mode
+      const now = performance.now()
+      if (!camera || phase === 'countdown') {
+        this.cameraFrom = undefined
+      } else if (!this.sharedCamera || camera.x !== this.sharedCamera.x || camera.y !== this.sharedCamera.y) {
+        this.cameraFrom = this.displaySharedCamera(now)
+        this.cameraReceivedAt = now
+      }
       this.sharedCamera = camera
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
@@ -82,6 +91,15 @@ export class OnlineRoom {
       this.canShowContact = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
+  }
+
+  displaySharedCamera(now = performance.now()) {
+    const target = this.sharedCamera
+    const from = this.cameraFrom
+    if (!target || !from) return target
+    // Room snapshots arrive at 20 Hz. Render continuously from the current camera position.
+    const progress = Math.min(1, Math.max(0, (now - this.cameraReceivedAt) / 50))
+    return { x: from.x + (target.x - from.x) * progress, y: from.y + (target.y - from.y) * progress }
   }
 
   showRearBump() {
