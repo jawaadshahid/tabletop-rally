@@ -155,7 +155,7 @@ class Workshop extends Phaser.Scene {
       remote.setPosition(position.x, position.y)
     }
     const position = room?.canShowContact && remote.visible
-      ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation }, room.confirmedTrailing)
+      ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
       : car
     this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
     const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))

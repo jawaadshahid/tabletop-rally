@@ -14,7 +14,6 @@ export class OnlineRoom {
   car: CarState | undefined
   remote: CarState | undefined
   canShowContact = false
-  confirmedTrailing = false
   private rearBumpReceivedAt = -Infinity
 
   constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
@@ -46,7 +45,6 @@ export class OnlineRoom {
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
       this.canShowContact = this.canDrive && !!remote && remote.laps < raceLaps
-      this.confirmedTrailing = this.canShowContact && message.rearBumpTrailingSlot === local.slot
       this.remoteReceivedAt = performance.now()
       this.rearBumpReceivedAt = remote && message.rearBumpTrailingSlot === remote.slot
         ? this.remoteReceivedAt : -Infinity
@@ -68,7 +66,6 @@ export class OnlineRoom {
     this.socket.addEventListener('close', (event) => {
       this.remote = undefined
       this.canShowContact = false
-      this.confirmedTrailing = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
   }
@@ -102,7 +99,6 @@ export class OnlineRoom {
     const input = { sequence: ++this.sequence, controls, reset }
     this.pending.push(input)
     this.outgoing.push(input)
-    if (reset) this.confirmedTrailing = false
     applyInput(this.car, this.slot, input)
   }
 
