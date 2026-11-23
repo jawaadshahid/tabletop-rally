@@ -4,7 +4,7 @@ import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
 import { closeRearBumpGap, trailingCarPosition } from './car-bounds.ts'
 import { OnlineRoom } from './online-room.ts'
-import { roomCodePattern } from './room-protocol.ts'
+import { roomCodePattern, sharedView } from './room-protocol.ts'
 import './style.css'
 
 const speedDisplay = document.querySelector<HTMLElement>('#speed')!
@@ -16,6 +16,7 @@ const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
+const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 let room: OnlineRoom | undefined
 
@@ -37,12 +38,14 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.href = pageUrl.href
     room = new OnlineRoom(roomCode, (message, canStart = false, canReset = false, rematch = false) => {
       if (roomStatus.textContent !== message) roomStatus.textContent = message
+      if (rematch && startRace.hidden && room) raceMode.value = room.mode
+      raceMode.hidden = !canStart
       startRace.hidden = !canStart
       const label = rematch ? 'Race again' : 'Start race'
       if (startRace.textContent !== label) startRace.textContent = label
       resetButton.disabled = !canReset
     })
-    startRace.addEventListener('click', () => room?.startRace())
+    startRace.addEventListener('click', () => room?.startRace(raceMode.value === 'elimination' ? 'elimination' : 'laps'))
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
   }
@@ -99,6 +102,7 @@ class Workshop extends Phaser.Scene {
   private car = createCar()
   private sprite!: Phaser.GameObjects.Graphics
   private accumulated = 0
+  private sharedCameraActive = false
   private remoteSprite!: Phaser.GameObjects.Graphics
 
   create() {
@@ -110,15 +114,43 @@ class Workshop extends Phaser.Scene {
     this.cameras.main.centerOn(this.car.x, this.car.y)
     this.cameras.main.startFollow(this.sprite, false, 0.16, 0.16)
 
-    const fitCamera = (size: Phaser.Structs.Size) => {
-      this.cameras.main.setZoom(Math.max(size.width / world.width, size.height / world.height,
+    this.fitCamera(this.scale.gameSize)
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this)
+    })
+  }
+
+  private fitCamera(size: Phaser.Structs.Size) {
+    const camera = this.cameras.main
+    if (this.sharedCameraActive) {
+      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height)
+      const width = sharedView.width * zoom
+      const height = sharedView.height * zoom
+      camera.setViewport((size.width - width) / 2, (size.height - height) / 2, width, height)
+      camera.setZoom(zoom)
+    } else {
+      camera.setViewport(0, 0, size.width, size.height)
+      camera.setZoom(Math.max(size.width / world.width, size.height / world.height,
         Phaser.Math.Clamp(size.width / 640, 0.83, 1.32)))
     }
-    fitCamera(this.scale.gameSize)
-    this.scale.on(Phaser.Scale.Events.RESIZE, fitCamera)
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off(Phaser.Scale.Events.RESIZE, fitCamera)
-    })
+  }
+
+  private updateCamera() {
+    const view = room?.sharedCamera
+    const camera = this.cameras.main
+    if (!!view !== this.sharedCameraActive) {
+      this.sharedCameraActive = !!view
+      if (view) {
+        camera.stopFollow().removeBounds()
+      } else {
+        camera.setBounds(0, 0, world.width, world.height)
+        camera.centerOn(this.sprite.x, this.sprite.y)
+        camera.startFollow(this.sprite, false, 0.16, 0.16)
+      }
+      this.fitCamera(this.scale.gameSize)
+    }
+    if (view) camera.centerOn(view.x, view.y)
   }
 
   update(_time: number, delta: number) {
@@ -158,6 +190,7 @@ class Workshop extends Phaser.Scene {
       ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
       : car
     this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
+    this.updateCamera()
     const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
     if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
   }

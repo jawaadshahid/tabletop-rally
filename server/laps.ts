@@ -38,3 +38,11 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
     return fraction
   }
 }
+
+export function compareTrackProgress(a: LapProgress & { car: Point }, b: LapProgress & { car: Point }) {
+  const progress = b.laps - a.laps || b.nextGate - a.nextGate
+  if (progress) return progress
+  const gate = gates[a.nextGate]
+  const distance = (car: Point) => (gate.x - car.x) ** 2 + (gate.y - car.y) ** 2
+  return distance(a.car) - distance(b.car)
+}

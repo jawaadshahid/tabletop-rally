@@ -1,6 +1,6 @@
 import type { CarState } from './driving.ts'
 import { applyInput, raceLaps, roomPath, spawnForSlot } from './room-protocol.ts'
-import type { InputTick, RoomSnapshot } from './room-protocol.ts'
+import type { InputTick, RaceMode, RoomSnapshot, SharedCamera } from './room-protocol.ts'
 
 export class OnlineRoom {
   private readonly socket: WebSocket
@@ -12,6 +12,8 @@ export class OnlineRoom {
   private canReset = false
   private remoteReceivedAt = 0
   car: CarState | undefined
+  sharedCamera: SharedCamera | undefined
+  mode: RaceMode = 'laps'
   remote: CarState | undefined
   canShowContact = false
   private rearBumpReceivedAt = -Infinity
@@ -33,9 +35,12 @@ export class OnlineRoom {
       const local = message.players.find((player) => player.slot === this.slot)
       if (!local) return
       this.pending = this.pending.filter((input) => input.sequence > local.acknowledged)
-      const { phase, countdown, order, interrupted } = message.race
+      const { phase, countdown, order, interrupted, mode, camera } = message.race
+      this.mode = mode
+      this.sharedCamera = camera
+      const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (phase === 'racing' && local.laps < raceLaps)
+      this.canDrive = this.canReset || (phase === 'racing' && (elimination || local.laps < raceLaps))
       this.car = local.car
       if (this.canDrive) {
         for (const input of this.pending) {
@@ -44,12 +49,20 @@ export class OnlineRoom {
       }
       const remote = message.players.find((player) => player.slot !== local.slot)
       this.remote = remote?.car
-      this.canShowContact = this.canDrive && !!remote && remote.laps < raceLaps
+      this.canShowContact = this.canDrive && !!remote && (elimination || remote.laps < raceLaps)
       this.remoteReceivedAt = performance.now()
       this.rearBumpReceivedAt = remote && message.rearBumpTrailingSlot === remote.slot
         ? this.remoteReceivedAt : -Infinity
       if (phase === 'countdown') {
         report(String(countdown))
+      } else if (elimination && phase === 'finished') {
+        report(order[0] === local.slot ? 'You win' : 'Eliminated · Player ' + (order[0] + 1) + ' wins',
+          true, false, true)
+      } else if (elimination && phase === 'racing') {
+        const outside = camera?.outsideSlot
+        const time = camera?.secondsLeft?.toFixed(1)
+        report(outside === undefined ? 'Elimination · Stay in view'
+          : outside === local.slot ? `Get back in view · ${time}s` : `Opponent out of view · ${time}s`)
       } else if (phase === 'racing' || phase === 'finished') {
         const position = order.indexOf(local.slot)
         const result = position === 0 ? '1st place' : '2nd place'
@@ -65,6 +78,7 @@ export class OnlineRoom {
     })
     this.socket.addEventListener('close', (event) => {
       this.remote = undefined
+      this.sharedCamera = undefined
       this.canShowContact = false
       report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
     })
@@ -85,8 +99,10 @@ export class OnlineRoom {
     }
   }
 
-  startRace() {
-    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify('start'))
+  startRace(mode: RaceMode) {
+    if (this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(mode === 'elimination' ? 'start-elimination' : 'start'))
+    }
   }
 
   tick(controls: InputTick['controls'], reset = false) {

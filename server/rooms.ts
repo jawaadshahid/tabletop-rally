@@ -2,9 +2,11 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { fixedStep } from '../src/driving.ts'
 import { applyInput, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
-import type { InputTick, PlayerState, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
+import type { InputTick, PlayerState, RaceMode, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
+import { stepElimination } from './elimination.ts'
+import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 
 interface Player extends PlayerState, LapProgress {
@@ -15,6 +17,8 @@ interface Player extends PlayerState, LapProgress {
 
 interface Room {
   players: Map<number, Player>
+  mode: RaceMode
+  elimination?: EliminationState
   phase: RacePhase
   startTick: number
   rearBump?: { trailingSlot: number; tick: number }
@@ -22,7 +26,10 @@ interface Room {
   interrupted: boolean
 }
 
-function startRace(room: Room, tick: number) {
+function startRace(room: Room, tick: number, mode: RaceMode) {
+  room.mode = mode
+  const spawn = spawnForSlot(0)
+  room.elimination = mode === 'elimination' ? { x: spawn.x, y: spawn.y, outsideTicks: 0 } : undefined
   room.phase = 'countdown'
   room.rearBump = undefined
   room.startTick = tick + Math.round(3 / fixedStep)
@@ -41,14 +48,14 @@ function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
   const racing = room.phase === 'racing'
   const active = room.phase === 'practice' || racing
-  const drivers = active ? [...room.players.values()].filter((player) => player.laps < raceLaps) : []
+  const drivers = active ? [...room.players.values()].filter((player) => (room.mode === 'elimination' || player.laps < raceLaps)) : []
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
   for (const player of room.players.values()) {
     const input = player.queue.shift()
     if (!input) continue
     player.acknowledged = input.sequence
-    if (room.phase === 'practice' || (racing && player.laps < raceLaps && !input.reset)) {
+    if (room.phase === 'practice' || (racing && (room.mode === 'elimination' || player.laps < raceLaps) && !input.reset)) {
       applyInput(player.car, player.slot, input)
     }
   }
@@ -62,11 +69,20 @@ function stepRoom(room: Room, tick: number) {
   const finishers: Array<{ slot: number; fraction: number }> = []
   for (const [index, player] of drivers.entries()) {
     const fraction = advanceLap(player, previous[index], player.car)
-    if (fraction !== undefined && player.laps === raceLaps) {
+    if (room.mode === 'laps' && fraction !== undefined && player.laps === raceLaps) {
       player.car.vx = 0
       player.car.vy = 0
       finishers.push({ slot: player.slot, fraction })
     }
+  }
+  if (room.elimination && drivers.length === 2) {
+    const result = stepElimination(room.elimination, drivers[0], drivers[1])
+    if (result) {
+      room.order = result
+      room.phase = 'finished'
+      for (const { car } of drivers) car.vx = car.vy = 0
+    }
+    return
   }
   finishers.sort((a, b) => a.fraction - b.fraction || a.slot - b.slot)
   for (const { slot } of finishers) room.order.push(slot)
@@ -110,7 +126,7 @@ export function attachRooms(server: HttpServer) {
       peer.on('pong', () => awaitingPong.delete(peer))
       peer.on('close', () => awaitingPong.delete(peer))
       const room: Room = rooms.get(code) ?? {
-        players: new Map(), phase: 'practice', startTick: 0, order: [], interrupted: false,
+        players: new Map(), mode: 'laps', phase: 'practice', startTick: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
@@ -128,6 +144,7 @@ export function attachRooms(server: HttpServer) {
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
           room.phase = 'practice'
+          room.elimination = undefined
           room.order = []
           for (const remaining of players.values()) {
             remaining.laps = 0
@@ -145,9 +162,9 @@ export function attachRooms(server: HttpServer) {
           peer.close(1008, 'Invalid inputs')
           return
         }
-        if (inputs === 'start') {
+        if (inputs === 'start' || inputs === 'start-elimination') {
           if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished')) {
-            startRace(room, tick)
+            startRace(room, tick, inputs === 'start-elimination' ? 'elimination' : 'laps')
           }
           return
         }
@@ -182,7 +199,7 @@ export function attachRooms(server: HttpServer) {
         rearBumpTrailingSlot: room.rearBump && tick - room.rearBump.tick < 12
           ? room.rearBump.trailingSlot : undefined,
         players: Array.from(players.values(), ({ slot, car, acknowledged, laps }) => ({ slot, car, acknowledged, laps })),
-        race: { phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
+        race: { mode: room.mode, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }
       const message = JSON.stringify(snapshot)
