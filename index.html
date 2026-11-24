@@ -9,8 +9,8 @@
 <body>
   <main>
     <header>
-      <div><p class="eyebrow">FREE DRIVE / 01</p><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
-      <div class="readout"><span id="speed">0</span><small> km/h</small><button id="reset" type="button">Reset car</button></div>
+      <div><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
+      <div class="readout"><span id="speed">0</span><small> km/h</small><button id="fullscreen" type="button" hidden>Full screen</button><button id="reset" type="button">Reset car</button></div>
     </header>
     <div id="room-controls" hidden>
       <button id="create-room" type="button">Create room</button>
@@ -20,16 +20,23 @@
       </select>
       <button id="start-race" type="button" hidden>Start race</button>
       <span id="room-status" role="status"></span>
-      <input id="invite-link" type="url" aria-label="Room invite link" readonly hidden>
+      <button id="share-room" type="button" hidden>Share invite</button>
+      <div id="share-options" hidden>
+        <button id="copy-invite" type="button">Copy link</button>
+        <a id="whatsapp-invite" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a id="email-invite">Email</a>
+        <input id="invite-link" type="url" aria-label="Room invite link" readonly hidden>
+        <span id="share-feedback" role="status"></span>
+      </div>
       <a id="leave-room" hidden>Solo drive</a>
     </div>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
     <footer>
       <div class="controls" aria-label="Driving controls">
         <div><button data-drive="left" aria-label="Steer left">←</button><button data-drive="right" aria-label="Steer right">→</button></div>
-        <div><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div>
+        <div><button data-drive="brake" aria-label="Brake or reverse">Brake / R</button><button data-drive="gas">Gas</button></div>
       </div>
-      <p class="keys">Arrow keys or WASD to drive <span>·</span> R to reset</p>
+      <p class="keys">Arrow keys or WASD to drive <span>·</span> Hold brake to reverse · R to reset</p>
     </footer>
   </main>
   <script type="module" src="/src/main.ts"></script>

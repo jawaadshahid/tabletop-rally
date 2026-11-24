@@ -52,3 +52,17 @@ test('both barriers contain the car and damp impact', () => {
     assert.ok(nearestRoad(car.x, car.y).distance <= wallDistance - 19 + 1e-6)
   }
 })
+
+test('holding the brake reverses a stopped car with a bounded speed', () => {
+  const car = createCar()
+  run(car, { ...idle, brake: true }, 120)
+  assert.ok(car.x < spawn.x - 20)
+  assert.ok(car.vx < 0 && car.vx >= -95)
+})
+
+test('a glancing rail hit preserves most of the speed along the rail', () => {
+  const car = { ...spawn, x: 645, y: spawn.y - 110.5, vx: 200, vy: -100 }
+  run(car, idle, 1)
+  assert.ok(car.vx > 175)
+  assert.ok(car.vy > 0)
+})

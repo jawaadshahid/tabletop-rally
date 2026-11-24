@@ -33,7 +33,11 @@ export function stepCar(car: CarState, controls: Controls) {
   let sideways = -car.vx * sin + car.vy * cos
 
   if (controls.brake) {
-    forward = Math.max(0, forward - 780 * dt)
+    if (forward > 0 || controls.gas) {
+      forward = Math.max(0, forward - 780 * dt)
+    } else {
+      forward = Math.max(-95, forward - 230 * dt)
+    }
   } else if (controls.gas) {
     forward += (offRoad ? 240 : 410) * dt
   }
@@ -43,7 +47,7 @@ export function stepCar(car: CarState, controls: Controls) {
   sideways *= Math.exp(-(offRoad ? 4 : 7.5) * dt)
 
   const steering = Number(controls.right) - Number(controls.left)
-  const turn = steering * 3.15 * Math.min(1, Math.max(0, forward) / 115) * dt
+  const turn = steering * 3.15 * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
   car.heading += turn
   sideways -= forward * turn * 0.8
   const fx = Math.cos(car.heading)
@@ -66,7 +70,7 @@ export function containCar(car: CarState) {
     car.x -= nx * correction
     car.y -= ny * correction
     const outward = Math.max(0, car.vx * nx + car.vy * ny)
-    car.vx = (car.vx - 1.22 * outward * nx) * 0.68
-    car.vy = (car.vy - 1.22 * outward * ny) * 0.68
+    car.vx = (car.vx - outward * nx) * 0.97 - 0.18 * outward * nx
+    car.vy = (car.vy - outward * ny) * 0.97 - 0.18 * outward * ny
   }
 }

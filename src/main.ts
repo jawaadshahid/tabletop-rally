@@ -15,10 +15,62 @@ const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
+const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
+const shareOptions = document.querySelector<HTMLElement>('#share-options')!
+const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!
+const gameShell = document.querySelector<HTMLElement>('main')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 let room: OnlineRoom | undefined
+let gridLocked = false
+
+fullscreen.hidden = !document.fullscreenEnabled || !gameShell.requestFullscreen
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await gameShell.requestFullscreen()
+  } catch {
+    fullscreen.hidden = true
+  }
+})
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+})
+
+function configureSharing(url: string) {
+  shareButton.hidden = false
+  const feedback = document.querySelector<HTMLElement>('#share-feedback')!
+  const data = { title: 'Tabletop Rally', text: 'Join my Tabletop Rally room', url }
+  inviteLink.value = url
+  inviteLink.addEventListener('focus', () => inviteLink.select())
+  document.querySelector<HTMLAnchorElement>('#whatsapp-invite')!.href =
+    'https://wa.me/?text=' + encodeURIComponent(data.text + ' ' + url)
+  document.querySelector<HTMLAnchorElement>('#email-invite')!.href =
+    'mailto:?subject=' + encodeURIComponent(data.title) + '&body=' + encodeURIComponent(data.text + '\n' + url)
+  shareButton.addEventListener('click', async () => {
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      try {
+        await navigator.share(data)
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+      }
+    }
+    shareOptions.hidden = !shareOptions.hidden
+    shareButton.setAttribute('aria-expanded', String(!shareOptions.hidden))
+  })
+  document.querySelector<HTMLButtonElement>('#copy-invite')!.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      feedback.textContent = 'Link copied'
+    } catch {
+      inviteLink.hidden = false
+      inviteLink.select()
+      feedback.textContent = 'Select and copy the link'
+    }
+  })
+}
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
   roomControls.hidden = false
@@ -30,15 +82,23 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   })
   if (roomCode !== null && roomCodePattern.test(roomCode)) {
     createRoom.hidden = true
-    inviteLink.hidden = false
-    inviteLink.value = pageUrl.href
-    inviteLink.addEventListener('focus', () => inviteLink.select())
+    configureSharing(pageUrl.href)
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
     room = new OnlineRoom(roomCode, (message, canStart = false, canReset = false, rematch = false) => {
+      const countdown = (room?.countdown ?? 0) > 0
+      if (countdown !== gridLocked) {
+        gridLocked = countdown
+        clearControls()
+      }
       if (roomStatus.textContent !== message) roomStatus.textContent = message
       if (rematch && startRace.hidden && room) raceMode.value = room.mode
+      shareButton.hidden = !(canReset || rematch)
+      if (shareButton.hidden) {
+        shareOptions.hidden = true
+        shareButton.setAttribute('aria-expanded', 'false')
+      }
       raceMode.hidden = !canStart
       startRace.hidden = !canStart
       const label = rematch ? 'Race again' : 'Start race'
@@ -62,9 +122,9 @@ let resetRequested = false
 window.addEventListener('keydown', (event) => {
   if (keyActions.has(event.code)) {
     event.preventDefault()
-    keys.add(event.code)
+    if (!gridLocked && !event.repeat) keys.add(event.code)
   }
-  if (event.code === 'KeyR' && !event.repeat) resetRequested = true
+  if (event.code === 'KeyR' && !event.repeat && !gridLocked) resetRequested = true
 })
 window.addEventListener('keyup', (event) => keys.delete(event.code))
 resetButton.addEventListener('click', () => { resetRequested = true })
@@ -72,28 +132,40 @@ resetButton.addEventListener('click', () => { resetRequested = true })
 const driveButtons = document.querySelectorAll<HTMLButtonElement>('[data-drive]')
 for (const button of driveButtons) {
   button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || gridLocked) return
     event.preventDefault()
-    button.setPointerCapture(event.pointerId)
+    try {
+      button.setPointerCapture(event.pointerId)
+    } catch {
+      // Window-level release handling is also installed.
+    }
     heldPointers.set(event.pointerId, button)
     button.dataset.held = ''
   })
-  const release = (event: PointerEvent) => {
-    heldPointers.delete(event.pointerId)
-    if (![...heldPointers.values()].includes(button)) delete button.dataset.held
-  }
-  button.addEventListener('pointerup', release)
-  button.addEventListener('pointercancel', release)
-  button.addEventListener('lostpointercapture', release)
+  button.addEventListener('lostpointercapture', releasePointer)
   button.addEventListener('contextmenu', (event) => event.preventDefault())
 }
 
+function releasePointer(event: PointerEvent) {
+  const button = heldPointers.get(event.pointerId)
+  heldPointers.delete(event.pointerId)
+  if (button && ![...heldPointers.values()].includes(button)) delete button.dataset.held
+}
+window.addEventListener('pointerup', releasePointer, true)
+window.addEventListener('pointercancel', releasePointer, true)
+
 function clearControls() {
+  resetRequested = false
+  for (const [pointer, button] of heldPointers) {
+    if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer)
+  }
   keys.clear()
   heldPointers.clear()
   for (const button of driveButtons) delete button.dataset.held
 }
 window.addEventListener('blur', clearControls)
+window.addEventListener('pagehide', clearControls)
+document.addEventListener('fullscreenchange', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearControls()
 })
@@ -103,12 +175,16 @@ class Workshop extends Phaser.Scene {
   private sprite!: Phaser.GameObjects.Graphics
   private accumulated = 0
   private sharedCameraActive = false
+  private gridLights!: Phaser.GameObjects.Graphics
+  private lastLight = 0
   private remoteSprite!: Phaser.GameObjects.Graphics
 
   create() {
     drawWorkshop(this)
     this.remoteSprite = drawCar(this, 0x65c7ff, 0x3b79bd).setVisible(false)
     this.sprite = drawCar(this)
+    const spawn = createCar()
+    this.gridLights = this.add.graphics().setPosition(spawn.x + 18, spawn.y - 61).setDepth(10)
     this.sprite.setPosition(this.car.x, this.car.y)
     this.cameras.main.setBounds(0, 0, world.width, world.height)
     this.cameras.main.centerOn(this.car.x, this.car.y)
@@ -136,8 +212,8 @@ class Workshop extends Phaser.Scene {
     }
   }
 
-  private updateCamera() {
-    const view = room?.displaySharedCamera()
+  private updateCamera(delta: number) {
+    const view = room?.displaySharedCamera(delta)
     const camera = this.cameras.main
     if (!!view !== this.sharedCameraActive) {
       this.sharedCameraActive = !!view
@@ -190,9 +266,24 @@ class Workshop extends Phaser.Scene {
       ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
       : car
     this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
-    this.updateCamera()
+    this.updateCamera(delta)
+    this.updateLights()
     const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
     if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
+  }
+
+  private updateLights() {
+    const state = room?.startLight ?? 0
+    if (state === this.lastLight) return
+    this.lastLight = state
+    const lights = this.gridLights.clear()
+    if (!state) return
+    lights.fillStyle(0x15191b).fillRoundedRect(-38, -13, 76, 26, 7)
+    for (let i = 0; i < 4; i++) {
+      const on = state === 4 ? i === 3 : i < 4 - state
+      lights.fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
+        .fillCircle(-27 + i * 18, 0, 6)
+    }
   }
 
   private updateRemote(delta: number) {
