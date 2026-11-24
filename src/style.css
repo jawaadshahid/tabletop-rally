@@ -8,17 +8,14 @@ main:fullscreen { width: 100%; height: 100%; }
 #game canvas { display: block; }
 header, #room-controls, footer { position: absolute; z-index: 1; }
 header, footer { pointer-events: none; }
-header { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; }
-header > div, #room-controls, .keys { background: #171c1deb; border: 1px solid #ffffff26; border-radius: 10px; padding: 6px 9px; }
+header { z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; }
+header > div, #room-controls, .help-panel { background: #171c1deb; border: 1px solid #ffffff26; border-radius: 10px; padding: 6px 9px; }
 h1, p { margin: 0; }
 h1 { font-size: clamp(1.1rem, 3vw, 1.5rem); line-height: 1.1; }
-header p, small { color: #dfcfbb; font-size: .75rem; }
-.readout { pointer-events: auto; text-align: right; white-space: nowrap; }
-#speed { font-variant-numeric: tabular-nums; font-weight: 800; }
+header p { color: #dfcfbb; font-size: .75rem; }
 button, select, input { font: inherit; color: inherit; background: #293234; border: 1px solid #596260; border-radius: 8px; }
 button { cursor: pointer; font-weight: 750; }
 button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid #fff3de; outline-offset: 2px; }
-#reset, #fullscreen { padding: 4px 7px; font-size: .75rem; margin-left: 4px; }
 #room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 57px); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); width: fit-content; max-width: calc(100% - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: .8rem; }
 #room-controls button, #race-mode { padding: 5px 8px; }
 #room-controls a { color: #ffda99; }
@@ -27,9 +24,19 @@ button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid
 footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12dvh, calc(env(safe-area-inset-bottom) + 12px)); }
 .controls { display: flex; justify-content: space-between; }
 .controls > div { display: flex; gap: 8px; }
-.controls button { pointer-events: auto; min-width: clamp(50px, 12vw, 72px); min-height: 54px; padding: 0 9px; touch-action: none; user-select: none; background: #263133d9; }
-.controls [data-drive="gas"] { background: #ffbf64dc; color: #242023; border-color: #ffbf64; }
+.controls button { pointer-events: auto; min-width: clamp(50px, 12vw, 72px); min-height: 54px; padding: 0 9px; touch-action: none; user-select: none; background: #263133b8; }
+.controls [data-drive="gas"] { background: #ffbf64ba; color: #242023; border-color: #ffbf64; }
 .controls button[data-held] { background: #ffc879; color: #242023; box-shadow: inset 0 3px 0 #0004; }
-.keys { width: fit-content; margin: 6px auto 0; font-size: .75rem; }
-@media (pointer: coarse), (max-height: 460px) { .keys { display: none; } }
 @media (orientation: landscape) { footer { bottom: max(22dvh, calc(env(safe-area-inset-bottom) + 12px)); } }
+
+.toolbar { position: relative; pointer-events: auto; display: flex; gap: 4px; padding: 3px; }
+.icon-button { display: inline-grid; place-items: center; min-width: 42px; min-height: 42px; padding: 5px; }
+.icon-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.controls .icon-button svg { width: 27px; height: 27px; }
+.icon-button:disabled { opacity: .45; }
+.controls-help summary { cursor: pointer; border-radius: 8px; list-style: none; }
+.controls-help summary::-webkit-details-marker { display: none; }
+.help-panel { position: absolute; right: 0; top: calc(100% + 8px); width: max-content; max-width: calc(100vw - 24px); font-size: .85rem; }
+.help-panel p + p { margin-top: 7px; }
+#fullscreen .collapse-icon, #fullscreen[data-active="true"] .expand-icon { display: none; }
+#fullscreen[data-active="true"] .collapse-icon { display: block; }

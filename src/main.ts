@@ -7,7 +7,6 @@ import { OnlineRoom } from './online-room.ts'
 import { roomCodePattern, sharedView } from './room-protocol.ts'
 import './style.css'
 
-const speedDisplay = document.querySelector<HTMLElement>('#speed')!
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
@@ -35,7 +34,11 @@ fullscreen.addEventListener('click', async () => {
   }
 })
 document.addEventListener('fullscreenchange', () => {
-  fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+  const active = !!document.fullscreenElement
+  const label = active ? 'Exit full screen' : 'Full screen'
+  fullscreen.dataset.active = String(active)
+  fullscreen.setAttribute('aria-label', label)
+  fullscreen.title = label
 })
 
 function configureSharing(url: string) {
@@ -235,7 +238,6 @@ class Workshop extends Phaser.Scene {
       this.accumulated = 0
       this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
       this.cameras.main.centerOn(this.car.x, this.car.y)
-      speedDisplay.textContent = '0'
       resetRequested = false
       return
     }
@@ -268,8 +270,6 @@ class Workshop extends Phaser.Scene {
     this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
     this.updateCamera(delta)
     this.updateLights()
-    const speed = String(Math.round(Math.hypot(car.vx, car.vy) * 0.22))
-    if (speedDisplay.textContent !== speed) speedDisplay.textContent = speed
   }
 
   private updateLights() {
