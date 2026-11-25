@@ -57,7 +57,7 @@ export class PlaytestMetrics {
     return this.probe
   }
 
-  frame(holding: boolean, appliedProbe?: number, now = performance.now()) {
+  frame(holding: boolean, bufferTargetMs: number, appliedProbe?: number, now = performance.now()) {
     if (this.lastFrame !== undefined) {
       const gap = now - this.lastFrame
       this.renderGaps.add(gap)
@@ -78,6 +78,7 @@ export class PlaytestMetrics {
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
+      `Buffer target: ${Math.round(bufferTargetMs)} ms`,
       `Steering:      ${this.steeringDelay.summary()}`,
     ].join('\n')
   }

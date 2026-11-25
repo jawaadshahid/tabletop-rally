@@ -1,7 +1,12 @@
 import type { CarState } from './driving.ts'
 import type { RoomSnapshot } from './room-protocol.ts'
 
-const bufferMs = 75
+const baseBufferMs = 75
+const maxBufferMs = 150
+const lateGapMs = 20
+const repeatWindowMs = 2000
+const recoveryWaitMs = 3000
+const recoveryPerSecondMs = 10
 
 function lerp(a: number, b: number, progress: number) {
   return a + (b - a) * progress
@@ -24,11 +29,29 @@ export class RoomPlayback {
   private snapshots: RoomSnapshot[] = []
   private time = 0
 
-  push(snapshot: RoomSnapshot) {
+  private bufferMs = baseBufferMs
+  private lastArrival: number | undefined
+  private lastLateArrival = -Infinity
+
+  push(snapshot: RoomSnapshot, arrival = performance.now()) {
     const latest = this.snapshots.at(-1)
+    if (latest && this.lastArrival !== undefined) {
+      const serverGap = snapshot.time - latest.time
+      const arrivalGap = arrival - this.lastArrival
+      if (arrivalGap - serverGap > lateGapMs) {
+        if (arrival - this.lastLateArrival <= repeatWindowMs) {
+          this.bufferMs = Math.min(maxBufferMs, this.bufferMs + 25)
+        }
+        this.lastLateArrival = arrival
+      } else {
+        const recoveryTime = Math.max(0, arrival - Math.max(this.lastArrival, this.lastLateArrival + recoveryWaitMs))
+        this.bufferMs = Math.max(baseBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
+      }
+    }
+    this.lastArrival = arrival
     if (!latest || latest.round !== snapshot.round) {
       this.snapshots = [snapshot]
-      this.time = snapshot.time - bufferMs
+      this.time = snapshot.time - this.bufferMs
       return
     }
     this.snapshots.push(snapshot)
@@ -40,7 +63,7 @@ export class RoomPlayback {
     if (!latest) return
     const holding = this.time === latest.time
     const delay = latest.time - this.time
-    const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - bufferMs) / 300))
+    const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - this.bufferMs) / 300))
     this.time = Math.min(latest.time, Math.max(latest.time - 250, this.time) + Math.min(delta, 50) * rate)
     while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.snapshots.shift()
     const [from, to] = this.snapshots
@@ -54,6 +77,7 @@ export class RoomPlayback {
     const nextCamera = to?.race.camera
     return {
       holding,
+      bufferTargetMs: this.bufferMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
       car: carFor(false),
       remote: carFor(true),
@@ -66,5 +90,8 @@ export class RoomPlayback {
 
   clear() {
     this.snapshots = []
+    this.bufferMs = baseBufferMs
+    this.lastArrival = undefined
+    this.lastLateArrival = -Infinity
   }
 }

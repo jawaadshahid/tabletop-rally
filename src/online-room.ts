@@ -36,8 +36,9 @@ export class OnlineRoom {
       if (!local) return
       if (this.round !== message.round) this.metrics?.resetSteering()
       this.round = message.round
-      this.metrics?.snapshot()
-      this.playback.push(message)
+      const arrival = performance.now()
+      this.metrics?.snapshot(arrival)
+      this.playback.push(message, arrival)
       const { phase, countdown, order, interrupted, mode, camera } = message.race
       this.mode = mode
       if (phase === 'racing' && this.countdown > 0) this.greenUntil = performance.now() + 650
@@ -87,7 +88,7 @@ export class OnlineRoom {
   frame(delta: number) {
     if (this.slot === undefined) return
     const frame = this.playback.frame(delta, this.slot)
-    if (frame) this.metrics?.frame(frame.holding, frame.appliedSteeringProbe)
+    if (frame) this.metrics?.frame(frame.holding, frame.bufferTargetMs, frame.appliedSteeringProbe)
     return frame
   }
 
