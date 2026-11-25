@@ -71,3 +71,33 @@ test('the playback target rises on repeated late arrivals and eases back after a
   playback.clear()
   assert.equal(push(50), 75)
 })
+
+test('a burst after a short stall resumes motion without skipping ahead', () => {
+  const playback = new RoomPlayback()
+  playback.push(snapshot(0, 100), 0)
+  for (let i = 0; i < 10; i++) playback.frame(16, 0)
+  assert.equal(playback.frame(16, 0).holding, true)
+
+  for (let time = 50; time <= 350; time += 50) {
+    playback.push(snapshot(time, 100 + time / 5), 350)
+  }
+
+  const frame = playback.frame(16, 0)
+  assert.ok(frame.car.x > 100 && frame.car.x < 105)
+  assert.ok(Math.abs(frame.remote.x - frame.car.x - 38) < 1e-9)
+  assert.equal(frame.camera.x, frame.car.x)
+})
+
+test('a long outage bounds the backlog and resumes from snapshots the client retains', () => {
+  const playback = new RoomPlayback()
+  playback.push(snapshot(0, 100), 0)
+  for (let i = 0; i < 10; i++) playback.frame(16, 0)
+
+  for (let time = 50; time <= 1000; time += 50) {
+    playback.push(snapshot(time, 100 + time / 5), 1000)
+  }
+
+  const frame = playback.frame(16, 0)
+  assert.ok(frame.car.x > 200 && frame.car.x < 205)
+  assert.equal(frame.camera.x, frame.car.x)
+})

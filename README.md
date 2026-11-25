@@ -56,8 +56,8 @@ For the remote playtest, open the public HTTPS URL on one phone, create a room, 
 
 ### Multiplayer timing playtest
 
-Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your invite link). The panel shows snapshot-arrival gaps, render-frame gaps, approximate time held at the latest snapshot, the current playback buffer target, and steering delay. Steering delay is measured from sending a steering change to rendering the first buffered snapshot marked with that input. This is a proxy for visible response: interpolation can show a response sooner, and very short inputs can be superseded before appearing in a snapshot.
+Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your invite link). The panel shows snapshot-arrival gaps, render-frame gaps, approximate total and longest continuous hold at the latest snapshot, the current playback buffer target, and steering delay. Steering delay is measured from sending a steering change to rendering the first buffered snapshot marked with that input. This is a proxy for visible response: interpolation can show a response sooner, and very short inputs can be superseded before appearing in a snapshot.
 
-Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle.
+Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
 
 Reload before each run to reset the totals. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.

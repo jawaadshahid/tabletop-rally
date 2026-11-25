@@ -29,6 +29,8 @@ export class PlaytestMetrics {
   private probe: number | undefined
   private stalledFrames = 0
   private stallMs = 0
+  private currentHoldMs = 0
+  private longestHoldMs = 0
   private nextPaint = 0
 
   constructor() {
@@ -64,8 +66,11 @@ export class PlaytestMetrics {
       if (holding) {
         this.stalledFrames++
         this.stallMs += gap
+        this.currentHoldMs += gap
+        this.longestHoldMs = Math.max(this.longestHoldMs, this.currentHoldMs)
       }
     }
+    if (!holding) this.currentHoldMs = 0
     this.lastFrame = now
     if (appliedProbe !== undefined && appliedProbe > this.lastProbe) {
       this.lastProbe = appliedProbe
@@ -78,6 +83,7 @@ export class PlaytestMetrics {
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
+      `Longest hold: ~${Math.round(this.longestHoldMs)} ms`,
       `Buffer target: ${Math.round(bufferTargetMs)} ms`,
       `Steering:      ${this.steeringDelay.summary()}`,
     ].join('\n')
