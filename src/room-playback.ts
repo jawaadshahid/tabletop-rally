@@ -7,6 +7,8 @@ const lateGapMs = 20
 const repeatWindowMs = 2000
 const recoveryWaitMs = 3000
 const recoveryPerSecondMs = 10
+const maxBacklogMs = 500
+const fastCatchUpAfterMs = 250
 
 function lerp(a: number, b: number, progress: number) {
   return a + (b - a) * progress
@@ -62,9 +64,12 @@ export class RoomPlayback {
     const latest = this.snapshots.at(-1)
     if (!latest) return
     const holding = this.time === latest.time
-    const delay = latest.time - this.time
-    const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - this.bufferMs) / 300))
-    this.time = Math.min(latest.time, Math.max(latest.time - 250, this.time) + Math.min(delta, 50) * rate)
+    // Play through short backlogs and limit how far behind the live race we can stay.
+    const start = Math.max(latest.time - maxBacklogMs, this.time)
+    const delay = latest.time - start
+    const extraRate = Math.max(0, delay - fastCatchUpAfterMs) / 1000
+    const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - this.bufferMs) / 300) + extraRate)
+    this.time = Math.min(latest.time, start + Math.min(delta, 50) * rate)
     while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.snapshots.shift()
     const [from, to] = this.snapshots
     const progress = to ? Math.max(0, (this.time - from.time) / (to.time - from.time)) : 0
