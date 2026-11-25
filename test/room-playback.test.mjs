@@ -12,9 +12,9 @@ const snapshot = (time, x, round = 0) => ({
 
 test('both cars and the shared camera use the same interpolation and stop at the newest snapshot', () => {
   const playback = new RoomPlayback()
-  playback.push(snapshot(0, 100))
-  playback.push(snapshot(50, 110))
-  playback.push(snapshot(100, 120))
+  playback.push(snapshot(0, 100), 0)
+  playback.push(snapshot(50, 110), 50)
+  playback.push(snapshot(100, 120), 100)
   playback.frame(50, 0)
   const frame = playback.frame(50, 0)
   assert.ok(frame.car.x > 100 && frame.car.x < 110)
@@ -26,8 +26,8 @@ test('both cars and the shared camera use the same interpolation and stop at the
 
 test('a new round does not interpolate from the previous finish position', () => {
   const playback = new RoomPlayback()
-  playback.push(snapshot(0, 100))
-  playback.push(snapshot(50, 500, 1))
+  playback.push(snapshot(0, 100), 0)
+  playback.push(snapshot(50, 500, 1), 50)
   assert.equal(playback.frame(16, 0).car.x, 500)
 })
 
@@ -35,12 +35,39 @@ test('steering probes follow the rendered timeline and playback reports a hold a
   const playback = new RoomPlayback()
   const latest = snapshot(50, 110)
   latest.players[0].appliedSteeringProbe = 123
-  playback.push(snapshot(0, 100))
-  playback.push(latest)
+  playback.push(snapshot(0, 100), 0)
+  playback.push(latest, 50)
 
   assert.equal(playback.frame(50, 0).appliedSteeringProbe, undefined)
   for (let i = 0; i < 4; i++) playback.frame(50, 0)
   const frame = playback.frame(16, 0)
   assert.equal(frame.appliedSteeringProbe, 123)
   assert.equal(frame.holding, true)
+})
+
+test('the playback target rises on repeated late arrivals and eases back after a quiet period', () => {
+  const playback = new RoomPlayback()
+  let time = 0
+  let arrival = 0
+  playback.push(snapshot(time, 100), arrival)
+  const push = (gap, round = 0) => {
+    time += 50
+    arrival += gap
+    playback.push(snapshot(time, 100, round), arrival)
+    return playback.frame(16, 0).bufferTargetMs
+  }
+
+  assert.equal(push(600), 75)
+  assert.equal(push(100), 100)
+  assert.equal(push(100), 125)
+  assert.equal(push(100), 150)
+  assert.equal(push(100, 1), 150)
+  for (let i = 0; i < 59; i++) assert.equal(push(50, 1), 150)
+  assert.equal(push(50, 1), 150)
+  assert.equal(push(50, 1), 149.5)
+  for (let i = 0; i < 149; i++) push(50, 1)
+  assert.equal(push(50, 1), 75)
+
+  playback.clear()
+  assert.equal(push(50), 75)
 })
