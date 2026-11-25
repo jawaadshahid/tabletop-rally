@@ -28,6 +28,61 @@ const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 let room: OnlineRoom | undefined
 let gridLocked = false
 let lastRoster = ''
+let lastReadiness = ''
+let lastRoomUpdate: RoomUpdate = {}
+let orientationWithdrawal: number | undefined
+const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)')
+const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
+const readyDrivers = document.querySelector<HTMLUListElement>('#ready-drivers')!
+const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
+const rotatePrompt = document.querySelector<HTMLElement>('#rotate-to-race')!
+
+function needsLandscape(mode?: string) {
+  return mode === 'elimination' && portraitTouch.matches
+}
+
+function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
+  if (!snapshot || snapshot.players.length !== 2 ||
+      (snapshot.race.phase !== 'practice' && snapshot.race.phase !== 'finished')) {
+    raceSetupPanel.hidden = true
+    return
+  }
+  const { setup } = snapshot.race
+  if (raceSetupPanel.hidden) raceSetupPanel.hidden = false
+
+  const rotate = needsLandscape(setup.mode)
+  const localReady = slot !== undefined && setup.ready.includes(slot)
+  if (!rotate || !localReady) orientationWithdrawal = undefined
+  if (rotate && localReady && orientationWithdrawal !== setup.revision) {
+    room?.updateRaceSetup(setup.revision, { action: 'ready', ready: false })
+    orientationWithdrawal = setup.revision
+  }
+
+  if (raceMode.value !== setup.mode) raceMode.value = setup.mode
+  rotatePrompt.hidden = !rotate
+  readyButton.disabled = rotate
+  readyButton.setAttribute('aria-pressed', String(localReady))
+  const readyLabel = localReady ? 'Cancel ready' : 'Confirm ready'
+  if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
+  startRace.disabled = rotate || setup.ready.length !== 2
+  const label = rematch ? 'Race again' : 'Start race'
+  if (startRace.textContent !== label) startRace.textContent = label
+  const readiness = snapshot.players.map(player => ({
+    name: player.name ?? `Driver ${player.slot + 1}`,
+    ready: setup.ready.includes(player.slot),
+    local: player.slot === slot,
+  }))
+  const key = JSON.stringify(readiness)
+  if (key === lastReadiness) return
+  lastReadiness = key
+  readyDrivers.replaceChildren(...readiness.map(({ name, ready, local }) => {
+    const entry = document.createElement('li')
+    const driver = document.createElement('bdi')
+    driver.textContent = local ? `${name} (you)` : name
+    entry.append(driver, ready ? ' · Ready' : ' · Not ready')
+    return entry
+  }))
+}
 
 const carIcon = '<svg class="driver-car" viewBox="0 0 40 24" aria-hidden="true">' +
   '<rect x="5" y="1" width="8" height="22" rx="2" fill="#171c1d"/>' +
@@ -37,14 +92,20 @@ const carIcon = '<svg class="driver-car" viewBox="0 0 40 24" aria-hidden="true">
   '<path d="M24 7v10" stroke="#83adb2" stroke-width="3"/>' +
   '<path d="M36 7v3m0 4v3" stroke="#ffefb8" stroke-width="2"/></svg>'
 
-function renderRoom({ message, snapshot, slot, canStart, canReset, rematch }: RoomUpdate) {
+function renderRoom(update: RoomUpdate) {
+  lastRoomUpdate = update
+  const { message, snapshot, slot, canReset, rematch } = update
+  renderRaceSetup(update)
   const countdown = snapshot?.race.phase === 'countdown'
   if (countdown !== gridLocked) {
     gridLocked = countdown
     clearControls()
     if (countdown && roomMenu.open) roomMenu.close()
   }
-  const status = message ?? ''
+  const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
+  const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
+    : snapshot?.players.length === 2 && needsLandscape(snapshot.race.setup.mode)
+  const status = rotate ? 'Rotate to landscape for Elimination' : message ?? ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const roster = snapshot?.players.length === 2 ? [...snapshot.players].sort((a, b) => a.slot - b.slot).map(player => ({
@@ -84,16 +145,11 @@ function renderRoom({ message, snapshot, slot, canStart, canReset, rematch }: Ro
     }))
   }
 
-  if (rematch && startRace.hidden && race) raceMode.value = race.mode
   shareButton.hidden = !(canReset || rematch)
   if (shareButton.hidden) {
     shareOptions.hidden = true
     shareButton.setAttribute('aria-expanded', 'false')
   }
-  raceMode.hidden = !canStart
-  startRace.hidden = !canStart
-  const label = rematch ? 'Race again' : 'Start race'
-  if (startRace.textContent !== label) startRace.textContent = label
   resetButton.disabled = !canReset
 }
 
@@ -172,10 +228,25 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       clearControls()
       roomMenu.showModal()
     })
-    startRace.addEventListener('click', () => {
-      room?.startRace(raceMode.value === 'elimination' ? 'elimination' : 'laps')
-      roomMenu.close()
+    raceMode.addEventListener('change', () => {
+      const setup = lastRoomUpdate.snapshot?.race.setup
+      if (!setup) return
+      const mode = raceMode.value === 'elimination' ? 'elimination' : 'laps'
+      room?.updateRaceSetup(setup.revision, { action: 'mode', mode })
+      raceMode.value = setup.mode
     })
+    readyButton.addEventListener('click', () => {
+      const setup = lastRoomUpdate.snapshot?.race.setup
+      const slot = lastRoomUpdate.slot
+      if (!setup || slot === undefined || readyButton.disabled || needsLandscape(setup.mode)) return
+      room?.updateRaceSetup(setup.revision, { action: 'ready', ready: !setup.ready.includes(slot) })
+    })
+    startRace.addEventListener('click', () => {
+      const setup = lastRoomUpdate.snapshot?.race.setup
+      if (!setup || startRace.disabled || needsLandscape(setup.mode)) return
+      room?.updateRaceSetup(setup.revision, { action: 'start' })
+    })
+    portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
     const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
     nameInput.maxLength = driverNameLimit
@@ -299,16 +370,17 @@ class Workshop extends Phaser.Scene {
 
   private fitCamera(size: Phaser.Structs.Size) {
     const camera = this.cameras.main
+    const followZoom = Math.max(size.width / world.width, size.height / world.height,
+      Phaser.Math.Clamp(size.width / 640, 0.83, 1.32))
     if (this.sharedCameraActive) {
-      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height)
+      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85)
       const width = sharedView.width * zoom
       const height = sharedView.height * zoom
       camera.setViewport((size.width - width) / 2, (size.height - height) / 2, width, height)
       camera.setZoom(zoom)
     } else {
       camera.setViewport(0, 0, size.width, size.height)
-      camera.setZoom(Math.max(size.width / world.width, size.height / world.height,
-        Phaser.Math.Clamp(size.width / 640, 0.83, 1.32)))
+      camera.setZoom(followZoom)
     }
   }
 

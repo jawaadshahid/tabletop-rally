@@ -27,11 +27,19 @@
     </header>
     <div id="room-controls" hidden>
       <button type="button" class="icon-button" id="create-room" aria-label="Create room" title="Create room"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m14-12h5m-2.5-2.5v5M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg></button>
-      <select id="race-mode" aria-label="Race mode" hidden>
-        <option value="laps">Lap Race</option>
-        <option value="elimination">Elimination</option>
-      </select>
-      <button id="start-race" type="button" hidden>Start race</button>
+      <section id="race-setup" hidden aria-label="Race setup">
+        <label for="race-mode">Race mode</label>
+        <select id="race-mode">
+          <option value="laps">Lap Race</option>
+          <option value="elimination">Elimination</option>
+        </select>
+        <ul id="ready-drivers" aria-label="Driver readiness"></ul>
+        <p id="rotate-to-race" role="status" hidden>Rotate your phone to landscape before confirming ready for Elimination.</p>
+        <div class="race-actions">
+          <button id="confirm-ready" type="button" aria-pressed="false">Confirm ready</button>
+          <button id="start-race" type="button" disabled>Start race</button>
+        </div>
+      </section>
       <button id="share-room" type="button" hidden>Share invite</button>
       <div id="share-options" hidden>
         <button id="copy-invite" type="button">Copy link</button>

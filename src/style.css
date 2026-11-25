@@ -91,3 +91,10 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #room-tools { display: flex; gap: 8px; margin-top: 12px; }
 #driver-form { display: grid; gap: 12px; }
 #driver-name { width: 100%; font-size: 16px; }
+
+#race-setup { display: grid; gap: 8px; width: 100%; }
+#ready-drivers { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+#ready-drivers li + li { margin-top: 4px; }
+.race-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#rotate-to-race { color: #ffda99; }
+#confirm-ready[aria-pressed="true"] { border-color: #a8c9a6; }
