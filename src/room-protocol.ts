@@ -30,6 +30,7 @@ export interface RaceState {
 export interface DriveInput {
   round: number
   controls: Controls
+  steeringProbe?: number
 }
 
 export const idleControls: Controls = { left: false, right: false, gas: false, brake: false }
@@ -38,6 +39,7 @@ export interface PlayerState {
   slot: number
   car: CarState
   laps: number
+  appliedSteeringProbe?: number
 }
 
 export interface RoomSnapshot {

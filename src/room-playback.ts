@@ -38,6 +38,7 @@ export class RoomPlayback {
   frame(delta: number, localSlot: number) {
     const latest = this.snapshots.at(-1)
     if (!latest) return
+    const holding = this.time === latest.time
     const delay = latest.time - this.time
     const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - bufferMs) / 300))
     this.time = Math.min(latest.time, Math.max(latest.time - 250, this.time) + Math.min(delta, 50) * rate)
@@ -52,6 +53,8 @@ export class RoomPlayback {
     const camera = from.race.camera
     const nextCamera = to?.race.camera
     return {
+      holding,
+      appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
       car: carFor(false),
       remote: carFor(true),
       camera: camera && nextCamera ? {
