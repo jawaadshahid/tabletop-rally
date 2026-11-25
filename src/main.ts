@@ -2,7 +2,6 @@ import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
-import { closeRearBumpGap, trailingCarPosition } from './car-bounds.ts'
 import { OnlineRoom } from './online-room.ts'
 import { roomCodePattern, sharedView } from './room-protocol.ts'
 import './style.css'
@@ -163,6 +162,7 @@ function clearControls() {
     if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer)
   }
   keys.clear()
+  room?.releaseControls()
   heldPointers.clear()
   for (const button of driveButtons) delete button.dataset.held
 }
@@ -215,8 +215,7 @@ class Workshop extends Phaser.Scene {
     }
   }
 
-  private updateCamera(delta: number) {
-    const view = room?.displaySharedCamera(delta)
+  private updateCamera(view?: { x: number; y: number }) {
     const camera = this.cameras.main
     if (!!view !== this.sharedCameraActive) {
       this.sharedCameraActive = !!view
@@ -245,30 +244,23 @@ class Workshop extends Phaser.Scene {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
     for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
-    if (resetRequested) {
-      room?.tick(controls, true)
+    if (room) {
+      room.sendControls(controls, resetRequested)
       resetRequested = false
-      this.accumulated = 0
+      const frame = room.frame(delta)
+      const remote = frame?.remote
+      this.remoteSprite.setVisible(!!remote)
+      if (remote) this.remoteSprite.setPosition(remote.x, remote.y).setRotation(remote.heading)
+      if (frame?.car) this.sprite.setPosition(frame.car.x, frame.car.y).setRotation(frame.car.heading)
+      this.updateCamera(frame?.camera)
+    } else {
+      this.accumulated += Math.min(delta / 1000, 0.1)
+      while (this.accumulated >= fixedStep) {
+        stepCar(this.car, controls)
+        this.accumulated -= fixedStep
+      }
+      this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
     }
-    this.accumulated += Math.min(delta / 1000, 0.1)
-    while (this.accumulated >= fixedStep) {
-      if (room) room.tick(controls)
-      else stepCar(this.car, controls)
-      this.accumulated -= fixedStep
-    }
-    room?.flush()
-    const car = room?.car ?? this.car
-    this.updateRemote(delta)
-    const remote = this.remoteSprite
-    if (room?.showRearBump() && remote.visible) {
-      const position = closeRearBumpGap({ x: remote.x, y: remote.y, heading: remote.rotation }, car)
-      remote.setPosition(position.x, position.y)
-    }
-    const position = room?.canShowContact && remote.visible
-      ? trailingCarPosition(car, { x: remote.x, y: remote.y, heading: remote.rotation })
-      : car
-    this.sprite.setPosition(position.x, position.y).setRotation(car.heading)
-    this.updateCamera(delta)
     this.updateLights()
   }
 
@@ -284,21 +276,6 @@ class Workshop extends Phaser.Scene {
       lights.fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
         .fillCircle(-27 + i * 18, 0, 6)
     }
-  }
-
-  private updateRemote(delta: number) {
-    const remote = room?.displayRemote()
-    const sprite = this.remoteSprite
-    if (!remote) {
-      sprite.setVisible(false)
-      return
-    }
-    const distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, remote.x, remote.y)
-    const blend = !sprite.visible || distance > 140 ? 1 : 1 - Math.exp(-delta / 24)
-    const turn = Phaser.Math.Angle.Wrap(remote.heading - sprite.rotation)
-    sprite.setVisible(true)
-      .setPosition(Phaser.Math.Linear(sprite.x, remote.x, blend), Phaser.Math.Linear(sprite.y, remote.y, blend))
-      .setRotation(sprite.rotation + turn * blend)
   }
 }
 

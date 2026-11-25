@@ -1,8 +1,8 @@
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
-import { fixedStep } from '../src/driving.ts'
-import { applyInput, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
-import type { InputTick, PlayerState, RaceMode, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
+import { fixedStep, stepCar } from '../src/driving.ts'
+import { idleControls, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import type { DriveInput, PlayerState, RaceMode, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { stepElimination } from './elimination.ts'
@@ -11,8 +11,8 @@ import type { LapProgress } from './laps.ts'
 
 interface Player extends PlayerState, LapProgress {
   socket: WebSocket
-  queue: InputTick[]
-  received: number
+  controls: DriveInput['controls']
+  inputExpires: number
 }
 
 interface Room {
@@ -21,7 +21,7 @@ interface Room {
   elimination?: EliminationState
   phase: RacePhase
   startTick: number
-  rearBump?: { trailingSlot: number; tick: number }
+  round: number
   order: number[]
   interrupted: boolean
 }
@@ -31,7 +31,7 @@ function startRace(room: Room, tick: number, mode: RaceMode) {
   const spawn = spawnForSlot(0)
   room.elimination = mode === 'elimination' ? { x: spawn.x, y: spawn.y, outsideTicks: 0 } : undefined
   room.phase = 'countdown'
-  room.rearBump = undefined
+  room.round++
   room.startTick = tick + Math.round(3 / fixedStep)
   room.order = []
   room.interrupted = false
@@ -39,8 +39,8 @@ function startRace(room: Room, tick: number, mode: RaceMode) {
     player.car = spawnForSlot(player.slot)
     player.laps = 0
     player.nextGate = 0
-    player.queue.length = 0
-    player.acknowledged = player.received
+    player.controls = idleControls
+    player.inputExpires = 0
   }
 }
 
@@ -51,19 +51,11 @@ function stepRoom(room: Room, tick: number) {
   const drivers = active ? [...room.players.values()].filter((player) => (room.mode === 'elimination' || player.laps < raceLaps)) : []
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
-  for (const player of room.players.values()) {
-    const input = player.queue.shift()
-    if (!input) continue
-    player.acknowledged = input.sequence
-    if (room.phase === 'practice' || (racing && (room.mode === 'elimination' || player.laps < raceLaps) && !input.reset)) {
-      applyInput(player.car, player.slot, input)
-    }
+  for (const player of drivers) {
+    stepCar(player.car, tick < player.inputExpires ? player.controls : idleControls)
   }
 
-  if (drivers.length === 2) {
-    const index = resolveCarContact(drivers[0].car, drivers[1].car)
-    if (index !== undefined) room.rearBump = { trailingSlot: drivers[index].slot, tick }
-  }
+  if (drivers.length === 2) resolveCarContact(drivers[0].car, drivers[1].car)
   if (!racing) return
 
   const finishers: Array<{ slot: number; fraction: number }> = []
@@ -89,11 +81,11 @@ function stepRoom(room: Room, tick: number) {
   if (room.order.length === 2) room.phase = 'finished'
 }
 
-function isInput(value: unknown): value is InputTick {
+function isInput(value: unknown): value is DriveInput {
   if (!value || typeof value !== 'object') return false
-  const input = value as Partial<InputTick>
+  const input = value as Partial<DriveInput>
   const controls = input.controls
-  return Number.isSafeInteger(input.sequence) && typeof input.reset === 'boolean' &&
+  return Number.isSafeInteger(input.round) &&
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean'
 }
@@ -126,7 +118,7 @@ export function attachRooms(server: HttpServer) {
       peer.on('pong', () => awaitingPong.delete(peer))
       peer.on('close', () => awaitingPong.delete(peer))
       const room: Room = rooms.get(code) ?? {
-        players: new Map(), mode: 'laps', phase: 'practice', startTick: 0, order: [], interrupted: false,
+        players: new Map(), mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
@@ -135,22 +127,22 @@ export function attachRooms(server: HttpServer) {
         return
       }
       const slot = players.has(0) ? 1 : 0
-      const player: Player = { socket: peer, slot, car: spawnForSlot(slot), acknowledged: 0, received: 0, queue: [], laps: 0, nextGate: 0 }
+      const player: Player = { socket: peer, slot, car: spawnForSlot(slot), controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0 }
       players.set(slot, player)
       peer.on('close', () => {
         players.delete(slot)
-        room.rearBump = undefined
         if (!players.size) rooms.delete(code)
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
           room.phase = 'practice'
+          room.round++
           room.elimination = undefined
           room.order = []
           for (const remaining of players.values()) {
             remaining.laps = 0
             remaining.nextGate = 0
-            remaining.queue.length = 0
-            remaining.acknowledged = remaining.received
+            remaining.controls = idleControls
+            remaining.inputExpires = 0
           }
         }
       })
@@ -168,14 +160,17 @@ export function attachRooms(server: HttpServer) {
           }
           return
         }
-        if (!Array.isArray(inputs) || !inputs.length || inputs.length > 16 ||
-            player.queue.length + inputs.length > 120 ||
-            !inputs.every((input, index) => isInput(input) && input.sequence === player.received + index + 1)) {
-          peer.close(1008, 'Invalid input sequence')
+        if (inputs === 'reset') {
+          if (room.phase === 'practice') player.car = spawnForSlot(slot)
           return
         }
-        player.queue.push(...inputs)
-        player.received += inputs.length
+        if (!isInput(inputs)) {
+          peer.close(1008, 'Invalid driving input')
+          return
+        }
+        if (inputs.round !== room.round || (room.phase !== 'practice' && room.phase !== 'racing')) return
+        player.controls = inputs.controls
+        player.inputExpires = tick + Math.round(0.25 / fixedStep)
       })
       peer.send(JSON.stringify({ slot }))
     })
@@ -196,9 +191,9 @@ export function attachRooms(server: HttpServer) {
     for (const room of rooms.values()) {
       const { players, phase, order, interrupted } = room
       const snapshot: RoomSnapshot = {
-        rearBumpTrailingSlot: room.rearBump && tick - room.rearBump.tick < 12
-          ? room.rearBump.trailingSlot : undefined,
-        players: Array.from(players.values(), ({ slot, car, acknowledged, laps }) => ({ slot, car, acknowledged, laps })),
+        time: tick * stepMs,
+        round: room.round,
+        players: Array.from(players.values(), ({ slot, car, laps }) => ({ slot, car, laps })),
         race: { mode: room.mode, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }
