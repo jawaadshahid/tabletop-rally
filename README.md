@@ -36,9 +36,9 @@ Hold Gas and a steering button together. Ease off or brake before tight bends. T
 
 ## Implementation
 
-Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. The display speed is an arcade scale. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. The client predicts its own car and smooths the remote car toward the latest state.
+Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render both cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
 
-Online practice and races support two players with individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. If a driver disconnects mid-race, the remaining driver returns to practice. Shared-camera elimination is a later milestone.
+Online practice and races support two players with individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. If a driver disconnects mid-race, the remaining driver returns to practice. Elimination uses a server-controlled shared camera and a one-second out-of-view grace period.
 
 ## Hosted playtest
 

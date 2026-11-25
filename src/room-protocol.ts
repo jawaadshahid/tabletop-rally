@@ -1,4 +1,4 @@
-import { createCar, stepCar } from './driving.ts'
+import { createCar } from './driving.ts'
 import type { CarState, Controls } from './driving.ts'
 
 export const roomPath = '/rally-room'
@@ -27,21 +27,22 @@ export interface RaceState {
   interrupted: boolean
 }
 
-export interface InputTick {
-  sequence: number
+export interface DriveInput {
+  round: number
   controls: Controls
-  reset: boolean
 }
+
+export const idleControls: Controls = { left: false, right: false, gas: false, brake: false }
 
 export interface PlayerState {
   slot: number
   car: CarState
-  acknowledged: number
   laps: number
 }
 
 export interface RoomSnapshot {
-  rearBumpTrailingSlot?: number
+  time: number
+  round: number
   players: PlayerState[]
   race: RaceState
 }
@@ -52,7 +53,3 @@ export function spawnForSlot(slot: number): CarState {
   return car
 }
 
-export function applyInput(car: CarState, slot: number, input: InputTick) {
-  if (input.reset) Object.assign(car, spawnForSlot(slot))
-  else stepCar(car, input.controls)
-}
