@@ -9,8 +9,9 @@
 <body>
   <main>
     <header>
-      <div><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
+      <div id="game-title"><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
       <div class="toolbar">
+        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Room menu" aria-haspopup="dialog" title="Room menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <details class="controls-help">
           <summary class="icon-button" aria-label="Driving controls" title="Driving controls"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v5m0-8h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg></summary>
           <div class="help-panel">
@@ -31,7 +32,6 @@
         <option value="elimination">Elimination</option>
       </select>
       <button id="start-race" type="button" hidden>Start race</button>
-      <span id="room-status" role="status"></span>
       <button id="share-room" type="button" hidden>Share invite</button>
       <div id="share-options" hidden>
         <button id="copy-invite" type="button">Copy link</button>
@@ -42,6 +42,28 @@
       </div>
       <a id="leave-room" hidden>Solo drive</a>
     </div>
+    <aside id="room-hud" aria-label="Race information">
+      <span id="room-status" role="status"></span>
+      <ul id="drivers" aria-label="Drivers" hidden></ul>
+    </aside>
+    <dialog id="room-menu" aria-labelledby="room-menu-title">
+      <div class="dialog-heading">
+        <h2 id="room-menu-title">Tabletop Rally</h2>
+        <form method="dialog"><button type="submit" autofocus>Close</button></form>
+      </div>
+      <div id="room-tools"></div>
+    </dialog>
+    <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
+      <form id="driver-form">
+        <h2 id="driver-prompt-title">Join the room</h2>
+        <label for="driver-name">Your display name</label>
+        <input id="driver-name" name="driver-name" type="text" autocomplete="nickname" enterkeyhint="go" required autofocus>
+        <div class="dialog-actions">
+          <button type="submit">Join room</button>
+          <a id="cancel-join">Solo drive</a>
+        </div>
+      </form>
+    </dialog>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
     <footer>
       <div class="controls" aria-label="Driving controls">

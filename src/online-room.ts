@@ -4,6 +4,15 @@ import type { DriveInput, RaceMode, RoomSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 
+export interface RoomUpdate {
+  message?: string
+  snapshot?: RoomSnapshot
+  slot?: number
+  canStart?: boolean
+  canReset?: boolean
+  rematch?: boolean
+}
+
 export class OnlineRoom {
   private readonly socket: WebSocket
   private readonly playback = new RoomPlayback()
@@ -19,8 +28,8 @@ export class OnlineRoom {
   private greenUntil = 0
   mode: RaceMode = 'laps'
 
-  constructor(code: string, report: (message: string, canStart?: boolean, canReset?: boolean, rematch?: boolean) => void) {
-    report('Joining room…')
+  constructor(code: string, name: string, report: (update: RoomUpdate) => void) {
+    report({ message: 'Joining room…' })
     const url = new URL(roomPath, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.searchParams.set('room', code)
@@ -29,7 +38,7 @@ export class OnlineRoom {
       const message = JSON.parse(event.data) as RoomSnapshot | { slot: number }
       if ('slot' in message) {
         this.slot = message.slot
-        report('Waiting for a friend')
+        this.socket.send(JSON.stringify({ name }))
         return
       }
       const local = message.players.find((player) => player.slot === this.slot)
@@ -39,7 +48,7 @@ export class OnlineRoom {
       const arrival = performance.now()
       this.metrics?.snapshot(arrival)
       this.playback.push(message, arrival)
-      const { phase, countdown, order, interrupted, mode, camera } = message.race
+      const { phase, countdown, interrupted, mode, camera } = message.race
       this.mode = mode
       if (phase === 'racing' && this.countdown > 0) this.greenUntil = performance.now() + 650
       if (phase !== 'racing') this.greenUntil = 0
@@ -47,29 +56,21 @@ export class OnlineRoom {
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
       this.canDrive = this.canReset || (phase === 'racing' && (elimination || local.laps < raceLaps))
-      const remote = message.players.some((player) => player.slot !== local.slot)
-      if (phase === 'countdown') {
-        report(String(countdown))
-      } else if (elimination && phase === 'finished') {
-        report(order[0] === local.slot ? 'You win' : 'Eliminated · Player ' + (order[0] + 1) + ' wins',
-          true, false, true)
-      } else if (elimination && phase === 'racing') {
-        const outside = camera?.outsideSlot
-        const time = camera?.secondsLeft?.toFixed(1)
-        report(outside === undefined ? 'Elimination · Stay in view'
-          : outside === local.slot ? `Get back in view · ${time}s` : `Opponent out of view · ${time}s`)
-      } else if (phase === 'racing' || phase === 'finished') {
-        const position = order.indexOf(local.slot)
-        const result = position === 0 ? '1st place' : '2nd place'
-        const status = position < 0 ? `Lap ${local.laps + 1} of ${raceLaps}`
-          : phase === 'finished'
-            ? `${result} · 1st Player ${order[0] + 1} · 2nd Player ${order[1] + 1}`
-            : `${result} · Waiting for the other driver`
-        report(status, phase === 'finished', false, phase === 'finished')
-      } else {
-        const status = remote ? '2 players connected' : 'Waiting for a friend'
-        report(interrupted ? `Race interrupted · ${status}` : status, !!remote, true)
+      const ready = message.players.length === 2
+      let status: string | undefined
+      if (phase === 'practice' && !ready) {
+        status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
+      } else if (phase === 'countdown') {
+        status = `Race starts in ${countdown}`
+      } else if (elimination && phase === 'racing' && camera?.outsideSlot !== undefined) {
+        const warning = camera.outsideSlot === local.slot ? 'Get back in view' : 'Opponent out of view'
+        status = `${warning} · ${camera.secondsLeft?.toFixed(1)}s`
       }
+      report({
+        message: status, snapshot: message, slot: local.slot,
+        canStart: ready && (phase === 'practice' || phase === 'finished'),
+        canReset: this.canReset, rematch: phase === 'finished',
+      })
     })
     this.socket.addEventListener('close', (event) => {
       this.playback.clear()
@@ -77,7 +78,7 @@ export class OnlineRoom {
       this.canReset = false
       this.countdown = 0
       this.greenUntil = 0
-      report(event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.')
+      report({ message: event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.' })
     })
   }
 

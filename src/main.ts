@@ -3,7 +3,8 @@ import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { drawCar, drawWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
-import { roomCodePattern, sharedView } from './room-protocol.ts'
+import type { RoomUpdate } from './online-room.ts'
+import { driverNameLimit, parseDriverName, raceLaps, roomCodePattern, sharedView } from './room-protocol.ts'
 import './style.css'
 
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
@@ -11,6 +12,10 @@ const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
+const drivers = document.querySelector<HTMLUListElement>('#drivers')!
+const roomMenu = document.querySelector<HTMLDialogElement>('#room-menu')!
+const menuButton = document.querySelector<HTMLButtonElement>('#room-menu-button')!
+const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
@@ -22,10 +27,80 @@ const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 let room: OnlineRoom | undefined
 let gridLocked = false
+let lastRoster = ''
+
+const carIcon = '<svg class="driver-car" viewBox="0 0 40 24" aria-hidden="true">' +
+  '<rect x="5" y="1" width="8" height="22" rx="2" fill="#171c1d"/>' +
+  '<rect x="26" y="1" width="8" height="22" rx="2" fill="#171c1d"/>' +
+  '<rect x="1" y="4" width="38" height="16" rx="5" fill="currentColor"/>' +
+  '<rect x="12" y="6" width="15" height="12" rx="3" fill="#26383c"/>' +
+  '<path d="M24 7v10" stroke="#83adb2" stroke-width="3"/>' +
+  '<path d="M36 7v3m0 4v3" stroke="#ffefb8" stroke-width="2"/></svg>'
+
+function renderRoom({ message, snapshot, slot, canStart, canReset, rematch }: RoomUpdate) {
+  const countdown = snapshot?.race.phase === 'countdown'
+  if (countdown !== gridLocked) {
+    gridLocked = countdown
+    clearControls()
+    if (countdown && roomMenu.open) roomMenu.close()
+  }
+  const status = message ?? ''
+  if (roomStatus.textContent !== status) roomStatus.textContent = status
+  const race = snapshot?.race
+  const roster = snapshot?.players.length === 2 ? [...snapshot.players].sort((a, b) => a.slot - b.slot).map(player => ({
+    name: player.name ?? `Driver ${player.slot + 1}`,
+    remote: player.slot !== slot,
+    lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
+      ? Math.min(player.laps + 1, raceLaps) : undefined,
+    winner: race?.phase === 'finished' && race.order[0] === player.slot,
+  })) : []
+  const rosterKey = JSON.stringify(roster)
+  if (rosterKey !== lastRoster) {
+    lastRoster = rosterKey
+    drivers.hidden = roster.length === 0
+    drivers.replaceChildren(...roster.map(({ name, remote, lap, winner }) => {
+      const row = document.createElement('li')
+      row.innerHTML = carIcon
+      row.firstElementChild?.classList.toggle('remote', remote)
+      const label = document.createElement('bdi')
+      label.className = 'driver-name'
+      label.textContent = name
+      row.append(label)
+      if (lap !== undefined) {
+        const detail = document.createElement('span')
+        detail.className = 'driver-detail'
+        detail.textContent = `Lap ${lap}/${raceLaps}`
+        row.append(detail)
+      }
+      if (winner) {
+        const trophy = document.createElement('span')
+        trophy.className = 'driver-detail'
+        trophy.setAttribute('role', 'img')
+        trophy.setAttribute('aria-label', 'Winner')
+        trophy.textContent = '🏆'
+        row.append(trophy)
+      }
+      return row
+    }))
+  }
+
+  if (rematch && startRace.hidden && race) raceMode.value = race.mode
+  shareButton.hidden = !(canReset || rematch)
+  if (shareButton.hidden) {
+    shareOptions.hidden = true
+    shareButton.setAttribute('aria-expanded', 'false')
+  }
+  raceMode.hidden = !canStart
+  startRace.hidden = !canStart
+  const label = rematch ? 'Race again' : 'Start race'
+  if (startRace.textContent !== label) startRace.textContent = label
+  resetButton.disabled = !canReset
+}
 
 fullscreen.hidden = !document.fullscreenEnabled || !gameShell.requestFullscreen
 fullscreen.addEventListener('click', async () => {
   try {
+    if (roomMenu.open) roomMenu.close()
     if (document.fullscreenElement) await document.exitFullscreen()
     else await gameShell.requestFullscreen()
   } catch {
@@ -88,26 +163,37 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
-    room = new OnlineRoom(roomCode, (message, canStart = false, canReset = false, rematch = false) => {
-      const countdown = (room?.countdown ?? 0) > 0
-      if (countdown !== gridLocked) {
-        gridLocked = countdown
-        clearControls()
-      }
-      if (roomStatus.textContent !== message) roomStatus.textContent = message
-      if (rematch && startRace.hidden && room) raceMode.value = room.mode
-      shareButton.hidden = !(canReset || rematch)
-      if (shareButton.hidden) {
-        shareOptions.hidden = true
-        shareButton.setAttribute('aria-expanded', 'false')
-      }
-      raceMode.hidden = !canStart
-      startRace.hidden = !canStart
-      const label = rematch ? 'Race again' : 'Start race'
-      if (startRace.textContent !== label) startRace.textContent = label
-      resetButton.disabled = !canReset
+    gameShell.classList.add('room-active')
+    document.querySelector<HTMLElement>('#game-title')!.hidden = true
+    document.querySelector('#room-tools')!.append(fullscreen, resetButton)
+    roomMenu.insertBefore(roomControls, document.querySelector('#room-tools'))
+    menuButton.hidden = false
+    menuButton.addEventListener('click', () => {
+      clearControls()
+      roomMenu.showModal()
     })
-    startRace.addEventListener('click', () => room?.startRace(raceMode.value === 'elimination' ? 'elimination' : 'laps'))
+    startRace.addEventListener('click', () => {
+      room?.startRace(raceMode.value === 'elimination' ? 'elimination' : 'laps')
+      roomMenu.close()
+    })
+
+    const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
+    nameInput.maxLength = driverNameLimit
+    document.querySelector<HTMLAnchorElement>('#cancel-join')!.href = leaveRoom.href
+    driverPrompt.addEventListener('cancel', event => event.preventDefault())
+    nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
+    document.querySelector('#driver-form')!.addEventListener('submit', event => {
+      event.preventDefault()
+      const name = parseDriverName(nameInput.value)
+      if (!name) {
+        nameInput.setCustomValidity('Enter a display name.')
+        nameInput.reportValidity()
+        return
+      }
+      driverPrompt.close()
+      room = new OnlineRoom(roomCode, name, renderRoom)
+    })
+    driverPrompt.showModal()
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
   }
@@ -122,6 +208,8 @@ const heldPointers = new Map<number, HTMLButtonElement>()
 let resetRequested = false
 
 window.addEventListener('keydown', (event) => {
+  if (driverPrompt.open || roomMenu.open || event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLSelectElement) return
   if (keyActions.has(event.code)) {
     event.preventDefault()
     if (!gridLocked && !event.repeat) keys.add(event.code)
@@ -129,13 +217,23 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR' && !event.repeat && !gridLocked) resetRequested = true
 })
 window.addEventListener('keyup', (event) => keys.delete(event.code))
-resetButton.addEventListener('click', () => { resetRequested = true })
+resetButton.addEventListener('click', () => {
+  if (roomMenu.open) roomMenu.close()
+  resetRequested = true
+})
+
+for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
+  document.addEventListener(eventName, event => {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+  })
+}
 
 const driveButtons = document.querySelectorAll<HTMLButtonElement>('[data-drive]')
 for (const button of driveButtons) {
   button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || gridLocked) return
+    if (event.button !== 0) return
     event.preventDefault()
+    if (gridLocked) return
     try {
       button.setPointerCapture(event.pointerId)
     } catch {
@@ -145,7 +243,6 @@ for (const button of driveButtons) {
     button.dataset.held = ''
   })
   button.addEventListener('lostpointercapture', releasePointer)
-  button.addEventListener('contextmenu', (event) => event.preventDefault())
 }
 
 function releasePointer(event: PointerEvent) {
