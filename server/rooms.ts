@@ -2,9 +2,10 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { fixedStep, stepCar } from '../src/driving.ts'
 import { idleControls, parseDriverName, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
-import type { DriveInput, PlayerState, RaceMode, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
+import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
+import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
@@ -20,6 +21,7 @@ interface Room {
   players: Map<number, Player>
   mode: RaceMode
   elimination?: EliminationState
+  setup: RaceSetup
   phase: RacePhase
   startTick: number
   round: number
@@ -33,6 +35,7 @@ function startRace(room: Room, tick: number, mode: RaceMode) {
   room.elimination = mode === 'elimination' ? { x: spawn.x, y: spawn.y, outsideTicks: 0 } : undefined
   room.phase = 'countdown'
   room.round++
+  resetReadiness(room.setup)
   room.startTick = tick + Math.round(3 / fixedStep)
   room.order = []
   room.interrupted = false
@@ -124,7 +127,7 @@ export function attachRooms(server: HttpServer) {
       peer.on('pong', () => awaitingPong.delete(peer))
       peer.on('close', () => awaitingPong.delete(peer))
       const room: Room = rooms.get(code) ?? {
-        players: new Map(), mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
+        players: new Map(), mode: 'laps', phase: 'practice', setup: { mode: 'laps', revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
@@ -137,6 +140,7 @@ export function attachRooms(server: HttpServer) {
       players.set(slot, player)
       peer.on('close', () => {
         players.delete(slot)
+        resetReadiness(room.setup)
         if (!players.size) rooms.delete(code)
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
@@ -167,12 +171,14 @@ export function attachRooms(server: HttpServer) {
           if (name && player.name === undefined) player.name = name
           return
         }
-        if (inputs === 'start' || inputs === 'start-elimination') {
-          if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished')) {
-            startRace(room, tick, inputs === 'start-elimination' ? 'elimination' : 'laps')
+        if (inputs && typeof inputs === 'object' && 'action' in inputs) {
+          if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished') &&
+              applyRaceSetup(room.setup, slot, inputs)) {
+            startRace(room, tick, room.setup.mode)
           }
           return
         }
+        if (inputs === 'start' || inputs === 'start-elimination') return
         if (inputs === 'reset') {
           if (room.phase === 'practice') player.car = spawnForSlot(slot)
           return
@@ -209,7 +215,7 @@ export function attachRooms(server: HttpServer) {
         round: room.round,
         players: Array.from(players.values(), ({ slot, name, car, laps, appliedSteeringProbe }) =>
           ({ slot, name, car, laps, appliedSteeringProbe })),
-        race: { mode: room.mode, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
+        race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }
       const message = JSON.stringify(snapshot)

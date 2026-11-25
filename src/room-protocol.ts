@@ -13,7 +13,18 @@ export function parseDriverName(value: unknown) {
 }
 
 export type RaceMode = 'laps' | 'elimination'
-export const sharedView = { width: 740, height: 490 }
+export interface RaceSetup {
+  mode: RaceMode
+  revision: number
+  ready: number[]
+}
+
+export type RaceSetupCommand =
+  | { action: 'mode'; mode: RaceMode }
+  | { action: 'ready'; ready: boolean }
+  | { action: 'start' }
+
+export const sharedView = { width: 1120, height: 630 }
 export const eliminationGrace = 1
 
 export interface SharedCamera {
@@ -28,6 +39,7 @@ export type RacePhase = 'practice' | 'countdown' | 'racing' | 'finished'
 
 export interface RaceState {
   mode: RaceMode
+  setup: RaceSetup
   camera?: SharedCamera
   phase: RacePhase
   countdown: number

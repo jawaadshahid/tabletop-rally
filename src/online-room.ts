@@ -1,6 +1,6 @@
 import type { Controls } from './driving.ts'
 import { idleControls, raceLaps, roomPath } from './room-protocol.ts'
-import type { DriveInput, RaceMode, RoomSnapshot } from './room-protocol.ts'
+import type { DriveInput, RaceSetupCommand, RoomSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 
@@ -8,7 +8,6 @@ export interface RoomUpdate {
   message?: string
   snapshot?: RoomSnapshot
   slot?: number
-  canStart?: boolean
   canReset?: boolean
   rematch?: boolean
 }
@@ -26,7 +25,6 @@ export class OnlineRoom {
   private nextInputAt = 0
   countdown = 0
   private greenUntil = 0
-  mode: RaceMode = 'laps'
 
   constructor(code: string, name: string, report: (update: RoomUpdate) => void) {
     report({ message: 'Joining room…' })
@@ -49,7 +47,6 @@ export class OnlineRoom {
       this.metrics?.snapshot(arrival)
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
-      this.mode = mode
       if (phase === 'racing' && this.countdown > 0) this.greenUntil = performance.now() + 650
       if (phase !== 'racing') this.greenUntil = 0
       this.countdown = phase === 'countdown' ? countdown : 0
@@ -68,7 +65,6 @@ export class OnlineRoom {
       }
       report({
         message: status, snapshot: message, slot: local.slot,
-        canStart: ready && (phase === 'practice' || phase === 'finished'),
         canReset: this.canReset, rematch: phase === 'finished',
       })
     })
@@ -93,9 +89,9 @@ export class OnlineRoom {
     return frame
   }
 
-  startRace(mode: RaceMode) {
+  updateRaceSetup(revision: number, command: RaceSetupCommand) {
     if (this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify(mode === 'elimination' ? 'start-elimination' : 'start'))
+      this.socket.send(JSON.stringify({ revision, ...command }))
     }
   }
 
