@@ -4,6 +4,14 @@ import type { CarState, Controls } from './driving.ts'
 export const roomPath = '/rally-room'
 export const roomCodePattern = /^[a-f0-9]{16}$/
 
+export const driverNameLimit = 24
+
+export function parseDriverName(value: unknown) {
+  if (typeof value !== 'string') return
+  const name = value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+  if (name && name.length <= driverNameLimit) return name
+}
+
 export type RaceMode = 'laps' | 'elimination'
 export const sharedView = { width: 740, height: 490 }
 export const eliminationGrace = 1
@@ -37,6 +45,7 @@ export const idleControls: Controls = { left: false, right: false, gas: false, b
 
 export interface PlayerState {
   slot: number
+  name?: string
   car: CarState
   laps: number
   appliedSteeringProbe?: number

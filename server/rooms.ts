@@ -1,7 +1,7 @@
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { fixedStep, stepCar } from '../src/driving.ts'
-import { idleControls, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import { idleControls, parseDriverName, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
@@ -162,6 +162,11 @@ export function attachRooms(server: HttpServer) {
           peer.close(1008, 'Invalid inputs')
           return
         }
+        if (inputs && typeof inputs === 'object' && 'name' in inputs) {
+          const name = parseDriverName(inputs.name)
+          if (name && player.name === undefined) player.name = name
+          return
+        }
         if (inputs === 'start' || inputs === 'start-elimination') {
           if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished')) {
             startRace(room, tick, inputs === 'start-elimination' ? 'elimination' : 'laps')
@@ -202,8 +207,8 @@ export function attachRooms(server: HttpServer) {
       const snapshot: RoomSnapshot = {
         time: tick * stepMs,
         round: room.round,
-        players: Array.from(players.values(), ({ slot, car, laps, appliedSteeringProbe }) =>
-          ({ slot, car, laps, appliedSteeringProbe })),
+        players: Array.from(players.values(), ({ slot, name, car, laps, appliedSteeringProbe }) =>
+          ({ slot, name, car, laps, appliedSteeringProbe })),
         race: { mode: room.mode, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }
