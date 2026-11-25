@@ -1,11 +1,14 @@
 import type { Controls } from './driving.ts'
 import { idleControls, raceLaps, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceMode, RoomSnapshot } from './room-protocol.ts'
+import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 
 export class OnlineRoom {
   private readonly socket: WebSocket
   private readonly playback = new RoomPlayback()
+  private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
+    ? new PlaytestMetrics() : undefined
   private slot: number | undefined
   private round = 0
   private canDrive = false
@@ -31,7 +34,9 @@ export class OnlineRoom {
       }
       const local = message.players.find((player) => player.slot === this.slot)
       if (!local) return
+      if (this.round !== message.round) this.metrics?.resetSteering()
       this.round = message.round
+      this.metrics?.snapshot()
       this.playback.push(message)
       const { phase, countdown, order, interrupted, mode, camera } = message.race
       this.mode = mode
@@ -80,7 +85,10 @@ export class OnlineRoom {
   }
 
   frame(delta: number) {
-    if (this.slot !== undefined) return this.playback.frame(delta, this.slot)
+    if (this.slot === undefined) return
+    const frame = this.playback.frame(delta, this.slot)
+    if (frame) this.metrics?.frame(frame.holding, frame.appliedSteeringProbe)
+    return frame
   }
 
   startRace(mode: RaceMode) {
@@ -96,7 +104,9 @@ export class OnlineRoom {
     const message = JSON.stringify(input)
     const now = performance.now()
     if (message === this.lastInput && now < this.nextInputAt) return
-    this.socket.send(message)
+    const probe = this.metrics?.steering(controls, now)
+    if (probe !== undefined) input.steeringProbe = probe
+    this.socket.send(probe === undefined ? message : JSON.stringify(input))
     this.lastInput = message
     this.nextInputAt = now + 80
   }

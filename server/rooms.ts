@@ -12,6 +12,7 @@ import type { LapProgress } from './laps.ts'
 interface Player extends PlayerState, LapProgress {
   socket: WebSocket
   controls: DriveInput['controls']
+  steeringProbe?: number
   inputExpires: number
 }
 
@@ -41,6 +42,8 @@ function startRace(room: Room, tick: number, mode: RaceMode) {
     player.nextGate = 0
     player.controls = idleControls
     player.inputExpires = 0
+    player.steeringProbe = undefined
+    player.appliedSteeringProbe = undefined
   }
 }
 
@@ -52,7 +55,9 @@ function stepRoom(room: Room, tick: number) {
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
   for (const player of drivers) {
-    stepCar(player.car, tick < player.inputExpires ? player.controls : idleControls)
+    const inputActive = tick < player.inputExpires
+    stepCar(player.car, inputActive ? player.controls : idleControls)
+    if (inputActive) player.appliedSteeringProbe = player.steeringProbe
   }
 
   if (drivers.length === 2) resolveCarContact(drivers[0].car, drivers[1].car)
@@ -86,6 +91,7 @@ function isInput(value: unknown): value is DriveInput {
   const input = value as Partial<DriveInput>
   const controls = input.controls
   return Number.isSafeInteger(input.round) &&
+    (input.steeringProbe === undefined || (Number.isSafeInteger(input.steeringProbe) && input.steeringProbe >= 0)) &&
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean'
 }
@@ -143,6 +149,8 @@ export function attachRooms(server: HttpServer) {
             remaining.nextGate = 0
             remaining.controls = idleControls
             remaining.inputExpires = 0
+            remaining.steeringProbe = undefined
+            remaining.appliedSteeringProbe = undefined
           }
         }
       })
@@ -170,6 +178,7 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs.round !== room.round || (room.phase !== 'practice' && room.phase !== 'racing')) return
         player.controls = inputs.controls
+        player.steeringProbe = inputs.steeringProbe
         player.inputExpires = tick + Math.round(0.25 / fixedStep)
       })
       peer.send(JSON.stringify({ slot }))
@@ -193,7 +202,8 @@ export function attachRooms(server: HttpServer) {
       const snapshot: RoomSnapshot = {
         time: tick * stepMs,
         round: room.round,
-        players: Array.from(players.values(), ({ slot, car, laps }) => ({ slot, car, laps })),
+        players: Array.from(players.values(), ({ slot, car, laps, appliedSteeringProbe }) =>
+          ({ slot, car, laps, appliedSteeringProbe })),
         race: { mode: room.mode, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }

@@ -30,3 +30,17 @@ test('a new round does not interpolate from the previous finish position', () =>
   playback.push(snapshot(50, 500, 1))
   assert.equal(playback.frame(16, 0).car.x, 500)
 })
+
+test('steering probes follow the rendered timeline and playback reports a hold at the newest snapshot', () => {
+  const playback = new RoomPlayback()
+  const latest = snapshot(50, 110)
+  latest.players[0].appliedSteeringProbe = 123
+  playback.push(snapshot(0, 100))
+  playback.push(latest)
+
+  assert.equal(playback.frame(50, 0).appliedSteeringProbe, undefined)
+  for (let i = 0; i < 4; i++) playback.frame(50, 0)
+  const frame = playback.frame(16, 0)
+  assert.equal(frame.appliedSteeringProbe, 123)
+  assert.equal(frame.holding, true)
+})
