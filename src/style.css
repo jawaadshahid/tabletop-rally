@@ -2,17 +2,16 @@
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
 input { -webkit-user-select: text; user-select: text; }
 #invite-link { -webkit-touch-callout: default; }
-@media (hover: none), (pointer: coarse) { .controls-help { display: none; } }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #171c1d; }
 main:fullscreen { width: 100%; height: 100%; }
-#game { position: absolute; inset: 0; overflow: hidden; background: #a97651; touch-action: none; }
+#game { position: absolute; inset: 0; overflow: hidden; background: #171c1d; touch-action: none; }
 #game canvas { display: block; touch-action: none; }
 header, #room-controls, footer { position: absolute; z-index: 1; }
 header, footer { pointer-events: none; }
 header { z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; }
-header > div, #room-controls, .help-panel { background: #171c1deb; border: 1px solid #ffffff26; border-radius: 10px; padding: 6px 9px; }
+header > div, #room-controls { background: #171c1deb; border: 1px solid #ffffff26; border-radius: 10px; padding: 6px 9px; }
 h1, p { margin: 0; }
 h1 { font-size: clamp(1.1rem, 3vw, 1.5rem); line-height: 1.1; }
 header p { color: #dfcfbb; font-size: .75rem; }
@@ -37,10 +36,6 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 .icon-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .controls .icon-button svg { width: 27px; height: 27px; }
 .icon-button:disabled { opacity: .45; }
-.controls-help summary { cursor: pointer; border-radius: 8px; list-style: none; }
-.controls-help summary::-webkit-details-marker { display: none; }
-.help-panel { position: absolute; right: 0; top: calc(100% + 8px); width: max-content; max-width: calc(100vw - 24px); font-size: .85rem; }
-.help-panel p + p { margin-top: 7px; }
 #fullscreen .collapse-icon, #fullscreen[data-active="true"] .expand-icon { display: none; }
 #fullscreen[data-active="true"] .collapse-icon { display: block; }
 
@@ -93,8 +88,40 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #driver-name { width: 100%; font-size: 16px; }
 
 #race-setup { display: grid; gap: 8px; width: 100%; }
-#ready-drivers { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-#ready-drivers li + li { margin-top: 4px; }
-.race-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#rotate-to-race { color: #ffda99; }
+#room-hud button {
+  pointer-events: auto;
+  flex: none;
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: .78rem;
+}
 #confirm-ready[aria-pressed="true"] { border-color: #a8c9a6; }
+#start-race { margin-top: 6px; }
+#start-race:disabled { opacity: .65; }
+.driver-ready-status { margin-left: 3px; font-size: .78rem; }
+#elimination-frame {
+  position: absolute;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px #ffe4b66b;
+}
+
+.keyboard-help { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  footer { bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px)); }
+  .controls { display: none; }
+  .keyboard-help {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 14px;
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: #171c1ddd;
+    color: #dfcfbb;
+    font-size: .75rem;
+  }
+  .keyboard-help strong { color: #fff3de; }
+}
