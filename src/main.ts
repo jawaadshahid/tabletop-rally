@@ -47,7 +47,6 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
       (snapshot.race.phase !== 'practice' && snapshot.race.phase !== 'finished')) {
     raceSetupPanel.hidden = true
     readyButton.hidden = true
-    startRace.hidden = true
     return undefined
   }
   const { setup } = snapshot.race
@@ -63,7 +62,6 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
   readyButton.hidden = false
-  startRace.hidden = false
   readyButton.disabled = rotate
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
