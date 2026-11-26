@@ -60,6 +60,7 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
     orientationWithdrawal = setup.revision
   }
 
+  raceMode.hidden = !!rematch
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
   readyButton.hidden = false
   readyButton.disabled = rotate
@@ -69,7 +70,7 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
   const readyLabel = localReady ? 'Cancel ready' : 'Confirm ready'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
   startRace.disabled = rotate || setup.ready.length !== 2
-  const label = rematch ? 'Race again' : 'Start race'
+  const label = rematch ? 'Rematch' : 'Start race'
   if (startRace.textContent !== label) startRace.textContent = label
   const opponent = snapshot.players.find(player => player.slot !== slot)
   const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)
