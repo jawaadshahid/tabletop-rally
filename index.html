@@ -33,12 +33,6 @@
           <option value="laps">Lap Race</option>
           <option value="elimination">Elimination</option>
         </select>
-        <ul id="ready-drivers" aria-label="Driver readiness"></ul>
-        <p id="rotate-to-race" role="status" hidden>Rotate your phone to landscape before confirming ready for Elimination.</p>
-        <div class="race-actions">
-          <button id="confirm-ready" type="button" aria-pressed="false">Confirm ready</button>
-          <button id="start-race" type="button" disabled>Start race</button>
-        </div>
       </section>
       <button id="share-room" type="button" hidden>Share invite</button>
       <div id="share-options" hidden>
@@ -53,6 +47,8 @@
     <aside id="room-hud" aria-label="Race information">
       <span id="room-status" role="status"></span>
       <ul id="drivers" aria-label="Drivers" hidden></ul>
+      <button id="confirm-ready" type="button" aria-pressed="false" hidden>Confirm ready</button>
+      <button id="start-race" type="button" disabled hidden>Start race</button>
     </aside>
     <dialog id="room-menu" aria-labelledby="room-menu-title">
       <div class="dialog-heading">
@@ -73,6 +69,7 @@
       </form>
     </dialog>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
+    <div id="elimination-frame" aria-hidden="true" hidden></div>
     <footer>
       <div class="controls" aria-label="Driving controls">
         <div><button type="button" class="icon-button" data-drive="left" aria-label="Steer left" title="Steer left"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button type="button" class="icon-button" data-drive="right" aria-label="Steer right" title="Steer right"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
