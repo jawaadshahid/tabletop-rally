@@ -47,7 +47,6 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
       (snapshot.race.phase !== 'practice' && snapshot.race.phase !== 'finished')) {
     raceSetupPanel.hidden = true
     readyButton.hidden = true
-    startRace.hidden = true
     return undefined
   }
   const { setup } = snapshot.race
@@ -63,7 +62,6 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
   readyButton.hidden = false
-  startRace.hidden = false
   readyButton.disabled = rotate
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
@@ -71,7 +69,7 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
   const readyLabel = localReady ? 'Cancel ready' : 'Confirm ready'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
   startRace.disabled = rotate || setup.ready.length !== 2
-  const label = rematch ? 'Race again' : 'Start race'
+  const label = rematch && setup.mode === snapshot.race.mode ? 'Rematch' : 'Start race'
   if (startRace.textContent !== label) startRace.textContent = label
   const opponent = snapshot.players.find(player => player.slot !== slot)
   const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)

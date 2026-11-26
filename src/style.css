@@ -19,7 +19,7 @@ button, select, input { font: inherit; color: inherit; background: #293234; bord
 button { cursor: pointer; font-weight: 750; }
 button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid #fff3de; outline-offset: 2px; }
 #room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 57px); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); width: fit-content; max-width: calc(100% - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: .8rem; }
-#room-controls button, #race-mode { padding: 5px 8px; }
+#room-controls button { padding: 5px 8px; }
 a { color: #ffda99; }
 #share-options { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #invite-link { max-width: 100%; padding: 4px; }
@@ -87,8 +87,8 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #driver-form { display: grid; gap: 12px; }
 #driver-name { width: 100%; font-size: 16px; }
 
-#race-setup { display: grid; gap: 8px; width: 100%; }
-#room-hud button {
+#race-setup { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#room-hud button, #race-mode {
   pointer-events: auto;
   flex: none;
   min-height: 32px;
@@ -96,7 +96,6 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
   font-size: .78rem;
 }
 #confirm-ready[aria-pressed="true"] { border-color: #a8c9a6; }
-#start-race { margin-top: 6px; }
 #start-race:disabled { opacity: .65; }
 .driver-ready-status { margin-left: 3px; font-size: .78rem; }
 #elimination-frame {
