@@ -12,6 +12,20 @@ export interface RoomUpdate {
   rematch?: boolean
 }
 
+function roomResumeKey(code: string) {
+  try {
+    const key = `rally-room:${code}`
+    const saved = sessionStorage.getItem(key)
+    if (saved && /^[a-f0-9]{32}$/.test(saved)) return saved
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    const token = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+    sessionStorage.setItem(key, token)
+    return token
+  } catch {
+    return undefined
+  }
+}
+
 export class OnlineRoom {
   private readonly socket: WebSocket
   private readonly playback = new RoomPlayback()
@@ -31,7 +45,7 @@ export class OnlineRoom {
     const url = new URL(roomPath, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     url.searchParams.set('room', code)
-    this.socket = new WebSocket(url)
+    this.socket = new WebSocket(url, roomResumeKey(code))
     this.socket.addEventListener('message', (event) => {
       const message = JSON.parse(event.data) as RoomSnapshot | { slot: number }
       if ('slot' in message) {
