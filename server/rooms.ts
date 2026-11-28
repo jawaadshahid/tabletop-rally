@@ -12,6 +12,7 @@ import type { LapProgress } from './laps.ts'
 
 interface Player extends PlayerState, LapProgress {
   socket: WebSocket
+  resumeKey?: string
   controls: DriveInput['controls']
   steeringProbe?: number
   inputExpires: number
@@ -131,14 +132,30 @@ export function attachRooms(server: HttpServer) {
       }
       rooms.set(code, room)
       const players = room.players
-      if (players.size === 2) {
+      const resumeKey = /^[a-f0-9]{32}$/.test(peer.protocol) ? peer.protocol : undefined
+      const previous = resumeKey && [...players.values()].find(player => player.resumeKey === resumeKey)
+      if (!previous && players.size === 2) {
         peer.close(4001, 'Room is full')
         return
       }
-      const slot = players.has(0) ? 1 : 0
-      const player: Player = { socket: peer, slot, car: spawnForSlot(slot), controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0 }
+      const slot = previous ? previous.slot : players.has(0) ? 1 : 0
+      const player: Player = previous || {
+        slot, resumeKey, socket: peer, car: spawnForSlot(slot), controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
+      }
+      const replacedSocket = previous ? previous.socket : undefined
+      player.socket = peer
       players.set(slot, player)
+      if (previous) {
+        player.controls = idleControls
+        player.inputExpires = 0
+        player.steeringProbe = undefined
+        player.appliedSteeringProbe = undefined
+        resetReadiness(room.setup)
+        // Install the new connection before closing the old socket.
+        replacedSocket?.terminate()
+      }
       peer.on('close', () => {
+        if (player.socket !== peer) return
         players.delete(slot)
         resetReadiness(room.setup)
         if (!players.size) rooms.delete(code)
@@ -159,6 +176,7 @@ export function attachRooms(server: HttpServer) {
         }
       })
       peer.on('message', (data, isBinary) => {
+        if (player.socket !== peer) return
         let inputs: unknown
         try {
           if (!isBinary) inputs = JSON.parse(data.toString())
