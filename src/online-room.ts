@@ -40,7 +40,7 @@ export class OnlineRoom {
   countdown = 0
   private greenUntil = 0
 
-  constructor(code: string, name: string, report: (update: RoomUpdate) => void) {
+  constructor(code: string, private name: string, report: (update: RoomUpdate) => void) {
     report({ message: 'Joining room…' })
     const url = new URL(roomPath, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -50,7 +50,7 @@ export class OnlineRoom {
       const message = JSON.parse(event.data) as RoomSnapshot | { slot: number }
       if ('slot' in message) {
         this.slot = message.slot
-        this.socket.send(JSON.stringify({ name }))
+        this.setName(this.name)
         return
       }
       const local = message.players.find((player) => player.slot === this.slot)
@@ -90,6 +90,13 @@ export class OnlineRoom {
       this.greenUntil = 0
       report({ message: event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.' })
     })
+  }
+
+  setName(name: string) {
+    this.name = name
+    if (this.slot !== undefined && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ name }))
+    }
   }
 
   get startLight() {

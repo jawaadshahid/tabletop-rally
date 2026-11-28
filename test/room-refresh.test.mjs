@@ -42,4 +42,7 @@ test('refresh reclaims an occupied slot without removing the other driver', { ti
   assert.deepEqual(snapshot.players.map(player => player.slot), [0, 1])
   assert.equal(snapshot.players[0].name, 'Driver One')
   assert.equal(second.readyState, WebSocket.OPEN)
+  const renamed = nextMessage(second, message => message.players?.some(player => player.name === 'New Name'))
+  replacement.send(JSON.stringify({ name: 'New Name' }))
+  assert.equal((await renamed).players[0].name, 'New Name')
 })

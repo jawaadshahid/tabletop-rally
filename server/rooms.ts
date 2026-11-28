@@ -186,7 +186,7 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs && typeof inputs === 'object' && 'name' in inputs) {
           const name = parseDriverName(inputs.name)
-          if (name && player.name === undefined) player.name = name
+          if (name) player.name = name
           return
         }
         if (inputs && typeof inputs === 'object' && 'action' in inputs) {
