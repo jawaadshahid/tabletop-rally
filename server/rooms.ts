@@ -1,5 +1,6 @@
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
+import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
 import { idleControls, parseDriverName, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
@@ -214,18 +215,34 @@ export function attachRooms(server: HttpServer) {
     })
   })
 
+  const metrics = process.env.RALLY_PERF_LOG === '1' ? new RoomPerformanceMetrics() : undefined
+  const metricsTimer = metrics && setInterval(() => {
+    let drivers = 0
+    for (const room of rooms.values()) drivers += room.players.size
+    metrics.log(rooms.size, drivers)
+  }, 10_000)
+  metricsTimer?.unref()
+
   const timer = setInterval(() => {
     const now = performance.now()
-    accumulated += Math.min(now - lastTick, 100)
+    const elapsed = now - lastTick
+    accumulated += Math.min(elapsed, 100)
     lastTick = now
-    let snapshotDue = false
+    let snapshotsDue = 0
+    const previousTick = tick
     while (accumulated >= stepMs) {
       accumulated -= stepMs
       tick++
-      snapshotDue ||= tick % 6 === 0
+      if (tick % 6 === 0) snapshotsDue++
       for (const room of rooms.values()) stepRoom(room, tick)
     }
-    if (!snapshotDue) return
+    if (metrics && rooms.size) metrics.simulation(tick - previousTick, performance.now() - now, Math.max(0, elapsed - 100))
+    if (!snapshotsDue) return
+    if (!rooms.size) {
+      metrics?.idle()
+      return
+    }
+    if (metrics) metrics.broadcast(performance.now(), snapshotsDue)
     for (const room of rooms.values()) {
       const { players, phase, order, interrupted } = room
       const snapshot: RoomSnapshot = {
@@ -237,10 +254,17 @@ export function attachRooms(server: HttpServer) {
           order, interrupted },
       }
       const message = JSON.stringify(snapshot)
+      const payloadBytes = metrics ? Buffer.byteLength(message) : 0
       for (const { socket } of players.values()) {
         if (socket.readyState === WebSocket.OPEN) {
-          if (socket.bufferedAmount > 64 * 1024) socket.terminate()
-          else socket.send(message)
+          const backlog = socket.bufferedAmount
+          if (backlog > 64 * 1024) {
+            metrics?.socket(backlog)
+            socket.terminate()
+          } else {
+            metrics?.socket(backlog, payloadBytes)
+            socket.send(message)
+          }
         }
       }
     }
@@ -265,6 +289,8 @@ export function attachRooms(server: HttpServer) {
     closed = true
     clearInterval(timer)
     clearInterval(heartbeat)
+    clearInterval(metricsTimer)
+    metrics?.close()
     for (const peer of wss.clients) peer.terminate()
     wss.close()
   }
