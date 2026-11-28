@@ -2,7 +2,7 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
-import { idleControls, parseDriverName, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, parseDriverName, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
@@ -20,6 +20,9 @@ interface Player extends PlayerState, LapProgress {
 }
 
 interface Room {
+  lastSnapshotTick: number
+  lastSnapshotIdle?: boolean
+  snapshotDirty: boolean
   players: Map<number, Player>
   mode: RaceMode
   elimination?: EliminationState
@@ -129,7 +132,7 @@ export function attachRooms(server: HttpServer) {
       peer.on('pong', () => awaitingPong.delete(peer))
       peer.on('close', () => awaitingPong.delete(peer))
       const room: Room = rooms.get(code) ?? {
-        players: new Map(), mode: 'laps', phase: 'practice', setup: { mode: 'laps', revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
+        players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
@@ -146,6 +149,7 @@ export function attachRooms(server: HttpServer) {
       const replacedSocket = previous ? previous.socket : undefined
       player.socket = peer
       players.set(slot, player)
+      room.snapshotDirty = true
       if (previous) {
         player.controls = idleControls
         player.inputExpires = 0
@@ -158,6 +162,7 @@ export function attachRooms(server: HttpServer) {
       peer.on('close', () => {
         if (player.socket !== peer) return
         players.delete(slot)
+        room.snapshotDirty = true
         resetReadiness(room.setup)
         if (!players.size) rooms.delete(code)
         else if (room.phase !== 'practice') {
@@ -187,10 +192,14 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs && typeof inputs === 'object' && 'name' in inputs) {
           const name = parseDriverName(inputs.name)
-          if (name) player.name = name
+          if (name && name !== player.name) {
+            player.name = name
+            room.snapshotDirty = true
+          }
           return
         }
         if (inputs && typeof inputs === 'object' && 'action' in inputs) {
+          room.snapshotDirty = true
           if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished') &&
               applyRaceSetup(room.setup, slot, inputs)) {
             startRace(room, tick, room.setup.mode)
@@ -199,7 +208,10 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs === 'start' || inputs === 'start-elimination') return
         if (inputs === 'reset') {
-          if (room.phase === 'practice') player.car = spawnForSlot(slot)
+          if (room.phase === 'practice') {
+            player.car = spawnForSlot(slot)
+            room.snapshotDirty = true
+          }
           return
         }
         if (!isInput(inputs)) {
@@ -242,10 +254,24 @@ export function attachRooms(server: HttpServer) {
       metrics?.idle()
       return
     }
-    if (metrics) metrics.broadcast(performance.now(), snapshotsDue)
+    let activeBroadcast = false
     for (const room of rooms.values()) {
       const { players, phase, order, interrupted } = room
+      const idle = phase === 'finished' || (phase === 'practice' &&
+        [...players.values()].every(({ car, controls, inputExpires }) =>
+          Math.hypot(car.vx, car.vy) < 1 && (tick >= inputExpires || !controls.gas && !controls.brake)))
+      // Keep motion and race clocks at 20 Hz. Idle rooms still send status changes on the next broadcast.
+      if (idle && room.lastSnapshotIdle && !room.snapshotDirty &&
+          tick - room.lastSnapshotTick < Math.round(0.5 / fixedStep)) continue
+      if (!idle && !activeBroadcast) {
+        activeBroadcast = true
+        if (metrics) metrics.broadcast(performance.now(), snapshotsDue)
+      }
+      room.lastSnapshotIdle = idle
+      room.lastSnapshotTick = tick
+      room.snapshotDirty = false
       const snapshot: RoomSnapshot = {
+        idle,
         time: tick * stepMs,
         round: room.round,
         players: Array.from(players.values(), ({ slot, name, car, laps, appliedSteeringProbe }) =>
@@ -253,7 +279,7 @@ export function attachRooms(server: HttpServer) {
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted },
       }
-      const message = JSON.stringify(snapshot)
+      const message = JSON.stringify(encodeSnapshot(snapshot))
       const payloadBytes = metrics ? Buffer.byteLength(message) : 0
       for (const { socket } of players.values()) {
         if (socket.readyState === WebSocket.OPEN) {
@@ -268,6 +294,7 @@ export function attachRooms(server: HttpServer) {
         }
       }
     }
+    if (!activeBroadcast) metrics?.idle()
   }, stepMs)
   timer.unref()
 

@@ -1,6 +1,6 @@
 import type { Controls } from './driving.ts'
-import { idleControls, raceLaps, roomPath } from './room-protocol.ts'
-import type { DriveInput, RaceSetupCommand, RoomSnapshot } from './room-protocol.ts'
+import { decodeSnapshot, idleControls, raceLaps, roomPath } from './room-protocol.ts'
+import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 
@@ -47,18 +47,19 @@ export class OnlineRoom {
     url.searchParams.set('room', code)
     this.socket = new WebSocket(url, roomResumeKey(code))
     this.socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data) as RoomSnapshot | { slot: number }
-      if ('slot' in message) {
-        this.slot = message.slot
+      const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number }
+      if ('slot' in wire) {
+        this.slot = wire.slot
         this.setName(this.name)
         return
       }
+      const message = 's' in wire ? decodeSnapshot(wire) : wire
       const local = message.players.find((player) => player.slot === this.slot)
       if (!local) return
       if (this.round !== message.round) this.metrics?.resetSteering()
       this.round = message.round
       const arrival = performance.now()
-      this.metrics?.snapshot(arrival)
+      this.metrics?.snapshot(arrival, message.idle)
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
       if (phase === 'racing' && this.countdown > 0) this.greenUntil = performance.now() + 650

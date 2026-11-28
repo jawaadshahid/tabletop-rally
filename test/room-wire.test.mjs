@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { encodeSnapshot, decodeSnapshot } from '../src/room-protocol.ts'
+import { RoomPlayback } from '../src/room-playback.ts'
+
+const snapshot = {
+  time: 50, round: 1, idle: false,
+  players: [
+    { slot: 0, name: 'Driver A', laps: 1, car: { x: 690.123456789, y: 285, heading: 0.123456789, vx: -10, vy: 4 }, appliedSteeringProbe: 123 },
+    { slot: 1, name: undefined, laps: 0, car: { x: 690, y: 315, heading: 0, vx: 0, vy: 0 }, appliedSteeringProbe: undefined },
+  ],
+  race: { mode: 'elimination', setup: { mode: 'laps', revision: 2, ready: [] },
+    phase: 'racing', countdown: 0, order: [], interrupted: false,
+    camera: { x: 690, y: 300, outsideSlot: 1, secondsLeft: 0.75 } },
+}
+
+test('compact snapshots preserve state and full numeric precision', () => {
+  const wire = JSON.stringify(encodeSnapshot(snapshot))
+  assert.deepEqual(decodeSnapshot(JSON.parse(wire)), snapshot)
+  assert.ok(Buffer.byteLength(wire) < Buffer.byteLength(JSON.stringify(snapshot)))
+})
+
+test('idle frames do not count as holds and waking discards the idle interpolation gap', () => {
+  const playback = new RoomPlayback()
+  playback.push({ ...snapshot, idle: true }, 50)
+  assert.equal(playback.frame(16, 0).holding, false)
+  const wake = { ...snapshot, time: 550, players: [
+    { ...snapshot.players[0], car: { ...snapshot.players[0].car, x: 700 } },
+    snapshot.players[1],
+  ] }
+  playback.push(wake, 550)
+  assert.equal(playback.frame(16, 0).car.x, 700)
+})

@@ -37,7 +37,7 @@ export class RoomPlayback {
 
   push(snapshot: RoomSnapshot, arrival = performance.now()) {
     const latest = this.snapshots.at(-1)
-    if (latest && this.lastArrival !== undefined) {
+    if (latest && !snapshot.idle && this.lastArrival !== undefined) {
       const serverGap = snapshot.time - latest.time
       const arrivalGap = arrival - this.lastArrival
       if (arrivalGap - serverGap > lateGapMs) {
@@ -50,10 +50,10 @@ export class RoomPlayback {
         this.bufferMs = Math.max(baseBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
       }
     }
-    this.lastArrival = arrival
-    if (!latest || latest.round !== snapshot.round) {
+    this.lastArrival = snapshot.idle ? undefined : arrival
+    if (!latest || latest.round !== snapshot.round || snapshot.idle || latest.idle) {
       this.snapshots = [snapshot]
-      this.time = snapshot.time - this.bufferMs
+      this.time = snapshot.idle ? snapshot.time : snapshot.time - this.bufferMs
       return
     }
     this.snapshots.push(snapshot)
@@ -63,7 +63,7 @@ export class RoomPlayback {
   frame(delta: number, localSlot: number) {
     const latest = this.snapshots.at(-1)
     if (!latest) return
-    const holding = this.time === latest.time
+    const holding = !latest.idle && this.time === latest.time
     // Play through short backlogs and limit how far behind the live race we can stay.
     const start = Math.max(latest.time - maxBacklogMs, this.time)
     const delay = latest.time - start

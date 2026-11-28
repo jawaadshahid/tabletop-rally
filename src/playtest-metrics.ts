@@ -54,7 +54,11 @@ export class PlaytestMetrics {
     })
   }
 
-  snapshot(now = performance.now()) {
+  snapshot(now = performance.now(), idle = false) {
+    if (idle) {
+      this.lastArrival = undefined
+      return
+    }
     if (this.lastArrival !== undefined) {
       const gap = now - this.lastArrival
       this.arrivalGaps.add(gap)

@@ -3,12 +3,14 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
+import { decodeSnapshot } from '../src/room-protocol.ts'
 import { attachRooms } from '../server/rooms.ts'
 
 function nextMessage(socket, matches) {
   return new Promise(resolve => {
     const listener = data => {
-      const message = JSON.parse(data.toString())
+      const wire = JSON.parse(data.toString())
+      const message = 's' in wire ? decodeSnapshot(wire) : wire
       if (!matches(message)) return
       socket.off('message', listener)
       resolve(message)
@@ -41,8 +43,15 @@ test('refresh reclaims an occupied slot without removing the other driver', { ti
   const snapshot = await nextMessage(replacement, message => 'players' in message)
   assert.deepEqual(snapshot.players.map(player => player.slot), [0, 1])
   assert.equal(snapshot.players[0].name, 'Driver One')
+  assert.equal(snapshot.idle, true)
   assert.equal(second.readyState, WebSocket.OPEN)
   const renamed = nextMessage(second, message => message.players?.some(player => player.name === 'New Name'))
   replacement.send(JSON.stringify({ name: 'New Name' }))
   assert.equal((await renamed).players[0].name, 'New Name')
+  const driving = nextMessage(second, message => message.idle === false && message.players?.[0].car.vx > 0)
+  replacement.send(JSON.stringify({
+    round: snapshot.round,
+    controls: { gas: true, brake: false, left: false, right: false },
+  }))
+  assert.equal((await driving).race.phase, 'practice')
 })
