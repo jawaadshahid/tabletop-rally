@@ -35,9 +35,10 @@ export class PlaytestMetrics {
 
   constructor() {
     this.panel.setAttribute('aria-label', 'Multiplayer playtest timings')
-    this.panel.style.cssText = 'position:fixed;top:0;left:0;z-index:1000;margin:0;padding:6px;' +
-      'color:white;background:#111e;font:10px monospace;pointer-events:none'
-    document.body.append(this.panel)
+    this.panel.className = 'playtest-metrics'
+    const game = document.querySelector('main')!
+    game.classList.add('with-playtest-metrics')
+    game.append(this.panel)
   }
 
   snapshot(now = performance.now()) {

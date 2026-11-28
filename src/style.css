@@ -124,3 +124,27 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
   }
   .keyboard-help strong { color: #fff3de; }
 }
+
+.playtest-metrics {
+  position: absolute;
+  z-index: 3;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  max-width: calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+  margin: 0;
+  padding: 5px;
+  background: #111e;
+  color: white;
+  font: 10px/12px monospace;
+  pointer-events: none;
+}
+
+.with-playtest-metrics footer {
+  bottom: max(12dvh, calc(max(8px, env(safe-area-inset-bottom)) + 90px));
+}
+
+@media (orientation: landscape) {
+  .with-playtest-metrics footer {
+    bottom: max(22dvh, calc(max(8px, env(safe-area-inset-bottom)) + 90px));
+  }
+}
