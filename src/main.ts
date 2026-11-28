@@ -34,6 +34,10 @@ const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)'
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
 const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
 const eliminationFrame = document.querySelector<HTMLElement>('#elimination-frame')!
+const rotateReady = document.createElement('span')
+rotateReady.className = 'driver-detail driver-ready-status'
+rotateReady.textContent = 'Rotate to landscape'
+rotateReady.setAttribute('role', 'status')
 const remoteReadiness = document.createElement('span')
 remoteReadiness.className = 'driver-detail driver-ready-status'
 const surround = '#171c1d'
@@ -61,8 +65,9 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
   }
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
-  readyButton.hidden = false
+  readyButton.hidden = rotate
   readyButton.disabled = rotate
+  rotateReady.hidden = !rotate
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
@@ -99,7 +104,7 @@ function renderRoom(update: RoomUpdate) {
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
     : snapshot?.players.length === 2 && needsLandscape(snapshot.race.setup.mode)
-  const status = rotate ? 'Rotate to landscape for Elimination' : message ?? ''
+  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : message ?? ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const roster = snapshot?.players.length === 2 ? [...snapshot.players].sort((a, b) => a.slot - b.slot).map(player => ({
@@ -122,7 +127,10 @@ function renderRoom(update: RoomUpdate) {
       label.className = 'driver-name'
       label.textContent = name
       row.append(label)
-      if (setup) row.append(remote ? remoteReadiness : readyButton)
+      if (setup) {
+        if (remote) row.append(remoteReadiness)
+        else row.append(readyButton, rotateReady)
+      }
       if (lap !== undefined) {
         const detail = document.createElement('span')
         detail.className = 'driver-detail'
@@ -245,10 +253,29 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     })
     portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
+    const editName = document.querySelector<HTMLButtonElement>('#edit-name')!
+    const cancelEdit = document.querySelector<HTMLButtonElement>('#cancel-edit-name')!
+    const cancelJoin = document.querySelector<HTMLAnchorElement>('#cancel-join')!
+    const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
+    const submitName = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
+    const nameKey = `rally-name:${roomCode}`
+    let driverName: string | undefined
+    try { driverName = parseDriverName(sessionStorage.getItem(nameKey)) } catch { /* Storage can be unavailable. */ }
     const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
     nameInput.maxLength = driverNameLimit
     document.querySelector<HTMLAnchorElement>('#cancel-join')!.href = leaveRoom.href
-    driverPrompt.addEventListener('cancel', event => event.preventDefault())
+    driverPrompt.addEventListener('cancel', event => { if (!room) event.preventDefault() })
+    cancelEdit.addEventListener('click', () => driverPrompt.close())
+    editName.addEventListener('click', () => {
+      roomMenu.close()
+      title.textContent = 'Edit display name'
+      submitName.textContent = 'Save name'
+      cancelJoin.hidden = true
+      cancelEdit.hidden = false
+      nameInput.value = driverName ?? ''
+      nameInput.setCustomValidity('')
+      driverPrompt.showModal()
+    })
     nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
     document.querySelector('#driver-form')!.addEventListener('submit', event => {
       event.preventDefault()
@@ -258,10 +285,14 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
         nameInput.reportValidity()
         return
       }
+      driverName = name
+      try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
-      room = new OnlineRoom(roomCode, name, renderRoom)
+      if (room) room.setName(name)
+      else room = new OnlineRoom(roomCode, name, renderRoom)
     })
-    driverPrompt.showModal()
+    if (driverName) room = new OnlineRoom(roomCode, driverName, renderRoom)
+    else driverPrompt.showModal()
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
   }
@@ -272,6 +303,7 @@ const keyActions = new Map<string, keyof Controls>([
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
+const heldTouches = new Map<number, HTMLButtonElement>()
 const heldPointers = new Map<number, HTMLButtonElement>()
 let resetRequested = false
 
@@ -299,7 +331,7 @@ for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
 const driveButtons = document.querySelectorAll<HTMLButtonElement>('[data-drive]')
 for (const button of driveButtons) {
   button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return
+    if (event.pointerType === 'touch' || event.button !== 0) return
     event.preventDefault()
     if (gridLocked) return
     try {
@@ -311,12 +343,37 @@ for (const button of driveButtons) {
     button.dataset.held = ''
   })
   button.addEventListener('lostpointercapture', releasePointer)
+  button.addEventListener('touchstart', event => {
+    if (event.cancelable) event.preventDefault()
+    reconcileTouches(event)
+    if (gridLocked) return
+    for (const touch of event.changedTouches) heldTouches.set(touch.identifier, button)
+    updateHeldButtons()
+  }, { passive: false })
 }
 
 function releasePointer(event: PointerEvent) {
-  const button = heldPointers.get(event.pointerId)
-  heldPointers.delete(event.pointerId)
-  if (button && ![...heldPointers.values()].includes(button)) delete button.dataset.held
+  if (heldPointers.delete(event.pointerId)) updateHeldButtons()
+}
+
+function updateHeldButtons() {
+  const held = new Set([...heldPointers.values(), ...heldTouches.values()])
+  for (const button of driveButtons) {
+    if (held.has(button)) button.dataset.held = ''
+    else delete button.dataset.held
+  }
+}
+
+function reconcileTouches(event: TouchEvent) {
+  const active = new Set(Array.from(event.touches, touch => touch.identifier))
+  for (const id of heldTouches.keys()) {
+    if (!active.has(id)) heldTouches.delete(id)
+  }
+  updateHeldButtons()
+}
+
+for (const eventName of ['touchstart', 'touchend', 'touchcancel'] as const) {
+  window.addEventListener(eventName, reconcileTouches, { capture: true, passive: true })
 }
 window.addEventListener('pointerup', releasePointer, true)
 window.addEventListener('pointercancel', releasePointer, true)
@@ -329,6 +386,7 @@ function clearControls() {
   keys.clear()
   room?.releaseControls()
   heldPointers.clear()
+  heldTouches.clear()
   for (const button of driveButtons) delete button.dataset.held
 }
 window.addEventListener('blur', clearControls)
@@ -358,11 +416,17 @@ class Workshop extends Phaser.Scene {
     this.cameras.main.centerOn(this.car.x, this.car.y)
     this.cameras.main.startFollow(this.sprite, false, 0.16, 0.16)
 
-    this.fitCamera(this.scale.gameSize)
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this)
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this)
-    })
+    const gameArea = document.querySelector<HTMLElement>('#game')!
+    const resize = () => {
+      const { clientWidth: width, clientHeight: height } = gameArea
+      if (!width || !height) return
+      if (this.scale.width !== width || this.scale.height !== height) this.scale.resize(width, height)
+      this.fitCamera(this.scale.gameSize)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(gameArea)
+    resize()
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => observer.disconnect())
   }
 
   private fitCamera(size: Phaser.Structs.Size) {
@@ -419,6 +483,7 @@ class Workshop extends Phaser.Scene {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
     for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
+    for (const button of heldTouches.values()) controls[button.dataset.drive as keyof Controls] = true
     if (room) {
       room.sendControls(controls, resetRequested)
       resetRequested = false
@@ -458,6 +523,6 @@ new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: surround,
-  scale: { mode: Phaser.Scale.RESIZE },
+  scale: { mode: Phaser.Scale.NONE },
   scene: Workshop,
 })

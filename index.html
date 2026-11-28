@@ -45,7 +45,7 @@
         <h2 id="room-menu-title">Tabletop Rally</h2>
         <form method="dialog"><button type="submit" autofocus>Close</button></form>
       </div>
-      <div id="room-tools"></div>
+      <div id="room-tools"><button id="edit-name" type="button">Edit name</button></div>
     </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
@@ -53,7 +53,8 @@
         <label for="driver-name">Your display name</label>
         <input id="driver-name" name="driver-name" type="text" autocomplete="nickname" enterkeyhint="go" required autofocus>
         <div class="dialog-actions">
-          <button type="submit">Join room</button>
+          <button id="submit-driver-name" type="submit">Join room</button>
+          <button id="cancel-edit-name" type="button" hidden>Cancel</button>
           <a id="cancel-join">Solo drive</a>
         </div>
       </form>
