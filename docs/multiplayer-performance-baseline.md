@@ -15,3 +15,16 @@ Recorded 25 November 2026 on the hosted Render build after [PR #4](https://githu
 The tester found Wi-Fi and mobile data hard to distinguish and noticed no pauses, jumps or visible catch-up. Steering delay measures a server-confirmed input reaching the buffered playback timeline and approximates visible response. A previous mobile-data run recorded a 589 ms snapshot gap. This run did not reproduce a gap of that size. Two-player collision and shared-camera elimination testing is pending.
 
 For a repeat, use `&metrics=1`, reload for each connection, and capture the panel after about 30 seconds on the same section of track. Record any visible pause or jump as well as the panel readings.
+
+## Two-driver captures, 28 November 2026
+
+Both race modes were played with Android on 5G mobile data and iPhone on Wi-Fi. Lap Race was set to three laps. Metrics accumulate from room connection and include setup and both drivers confirming ready. The approximate windows below come from the snapshot counts and average gaps. Elimination ended sooner, so its shorter windows and smaller steering samples limit comparisons with lap racing.
+
+| Mode | Device and connection | Capture window | Snapshot gap avg / max | Render gap avg / max | Playback hold total / longest | Buffer target at capture | Estimated steering avg / max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lap Race | Android · 5G | ~37 s | 50 / 204 ms | 16 / 20 ms | ~92 / ~92 ms (6 frames) | 75 ms | 171 / 250 ms (49 samples) |
+| Lap Race | iPhone · Wi-Fi | ~35 s | 50 / 251 ms | 17 / 32 ms | ~117 / ~83 ms (7 frames) | 75 ms | 186 / 248 ms (50 samples) |
+| Elimination | Android · 5G | ~24 s | 50 / 225 ms | 16 / 21 ms | ~255 / ~125 ms (18 frames) | 75 ms | 196 / 257 ms (12 samples) |
+| Elimination | iPhone · Wi-Fi | ~19 s | 50 / 63 ms | 17 / 46 ms | 0 / 0 ms | 75 ms | 166 / 183 ms (6 samples) |
+
+The Android Lap Race retest replaces the earlier interrupted capture. That earlier capture showed the track rendering in a narrow strip after rotation. The two phones used different connections, so the table describes the observed runs and does not isolate the effect of the network. The tester reported no snap-back or camera jumps during sustained bumper contact, variable steering response with no major impact, and one unreproduced iPhone right-steering lock.
