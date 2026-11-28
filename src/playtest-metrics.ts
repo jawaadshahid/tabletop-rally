@@ -11,6 +11,12 @@ class Timings {
     this.max = Math.max(this.max, ms)
   }
 
+  reset() {
+    this.count = 0
+    this.total = 0
+    this.max = 0
+  }
+
   summary() {
     if (!this.count) return 'waiting for samples'
     return `${Math.round(this.total / this.count)} avg / ${Math.round(this.max)} max ms (n=${this.count})`
@@ -20,6 +26,7 @@ class Timings {
 export class PlaytestMetrics {
   private readonly panel = document.createElement('pre')
   private readonly arrivalGaps = new Timings()
+  private readonly arrivalBuckets = new Uint32Array(2001)
   private readonly renderGaps = new Timings()
   private readonly steeringDelay = new Timings()
   private lastArrival: number | undefined
@@ -39,11 +46,48 @@ export class PlaytestMetrics {
     const game = document.querySelector('main')!
     game.classList.add('with-playtest-metrics')
     game.append(this.panel)
+    const reset = document.querySelector<HTMLButtonElement>('#reset-metrics')!
+    reset.hidden = false
+    reset.addEventListener('click', () => {
+      this.reset()
+      reset.closest('dialog')?.close()
+    })
   }
 
   snapshot(now = performance.now()) {
-    if (this.lastArrival !== undefined) this.arrivalGaps.add(now - this.lastArrival)
+    if (this.lastArrival !== undefined) {
+      const gap = now - this.lastArrival
+      this.arrivalGaps.add(gap)
+      this.arrivalBuckets[Math.min(2000, Math.ceil(gap))]++
+    }
     this.lastArrival = now
+  }
+
+  private reset(now = performance.now()) {
+    this.arrivalGaps.reset()
+    this.arrivalBuckets.fill(0)
+    this.renderGaps.reset()
+    this.steeringDelay.reset()
+    this.lastArrival = undefined
+    this.lastFrame = undefined
+    this.lastProbe = Math.round(now * 1000)
+    this.stalledFrames = 0
+    this.stallMs = 0
+    this.currentHoldMs = 0
+    this.longestHoldMs = 0
+    this.nextPaint = 0
+    this.panel.textContent = 'Waiting for samples…'
+  }
+
+  private arrivalPercentile(percentile: number) {
+    const rank = Math.ceil(this.arrivalGaps.count * percentile)
+    if (!rank) return '—'
+    let count = 0
+    for (let ms = 0; ms < this.arrivalBuckets.length; ms++) {
+      count += this.arrivalBuckets[ms]
+      if (count >= rank) return ms === 2000 ? '≥2000' : String(ms)
+    }
+    return '—'
   }
 
   resetSteering() {
@@ -82,6 +126,7 @@ export class PlaytestMetrics {
     this.nextPaint = now + 500
     this.panel.textContent = [
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,
+      `Snapshot p95 / p99: ${this.arrivalPercentile(0.95)} / ${this.arrivalPercentile(0.99)} ms`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
       `Longest hold: ~${Math.round(this.longestHoldMs)} ms`,

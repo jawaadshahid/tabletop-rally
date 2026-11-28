@@ -83,7 +83,7 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
   border: none;
   padding: 0;
 }
-#room-tools { display: flex; gap: 8px; margin-top: 12px; }
+#room-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #driver-form { display: grid; gap: 12px; }
 #driver-name { width: 100%; font-size: 16px; }
 
@@ -140,11 +140,11 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 }
 
 .with-playtest-metrics footer {
-  bottom: max(12dvh, calc(max(8px, env(safe-area-inset-bottom)) + 90px));
+  bottom: max(12dvh, calc(max(8px, env(safe-area-inset-bottom)) + 105px));
 }
 
 @media (orientation: landscape) {
   .with-playtest-metrics footer {
-    bottom: max(22dvh, calc(max(8px, env(safe-area-inset-bottom)) + 90px));
+    bottom: max(22dvh, calc(max(8px, env(safe-area-inset-bottom)) + 105px));
   }
 }

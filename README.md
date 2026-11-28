@@ -60,4 +60,11 @@ Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your
 
 Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
 
-Reload before each run to reset the totals. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
+Once both drivers are ready, use **Room menu → Reset metrics** on each phone before starting. This clears the panel’s counters and arrival-gap percentiles without changing the connection or playback buffer. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
+
+
+### Capacity-test logs
+
+Set `RALLY_PERF_LOG=1` on the game service for the test. In Render, add it under the service’s **Environment** settings and save before testing. Filter the service logs for `rally-performance`. Each JSON line covers roughly 10 seconds and includes active rooms and drivers at the end of the window, simulation batch duration, snapshot broadcast gaps, catch-up steps, coalesced intervals, discarded simulation time, WebSocket application payload bytes and backlog, and Node event-loop measurements. A simulation batch covers all rooms stepped during one timer callback. WebSocket byte counts exclude framing and transport overhead. The event-loop delay histogram uses a 10 ms sampling resolution.
+
+Record the test’s start and end times and compare the log windows with Render CPU, memory, and outbound bandwidth. Keep the snapshot rate at 20 Hz for the baseline. Remove `RALLY_PERF_LOG` after testing to stop the periodic summaries.
