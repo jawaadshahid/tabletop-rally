@@ -28,3 +28,14 @@ Both race modes were played with Android on 5G mobile data and iPhone on Wi-Fi. 
 | Elimination | iPhone · Wi-Fi | ~19 s | 50 / 63 ms | 17 / 46 ms | 0 / 0 ms | 75 ms | 166 / 183 ms (6 samples) |
 
 The Android Lap Race retest replaces the earlier interrupted capture. That earlier capture showed the track rendering in a narrow strip after rotation. The two phones used different connections, so the table describes the observed runs and does not isolate the effect of the network. The tester reported no snap-back or camera jumps during sustained bumper contact, variable steering response with no major impact, and one unreproduced iPhone right-steering lock.
+
+## One-room capacity baseline, 29 November 2026
+
+Hosted Render practice room, two connected phones, one car driven at a time. The iPhone used Wi-Fi and the Android used 5G in separate approximately 30-second runs. Server figures use complete 10-second windows. Both run pairs averaged 400 sends per driving window. Stationary figures describe room traffic, including the final car state.
+
+| Run | Driving payload per 10 s | Stationary payload per 10 s after driving | Server send p99 range | Client arrival p95 / p99 | Estimated steering avg / max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| iPhone · Wi-Fi | 80,648 B | 8,344 B | 57.28–57.50 ms | 59 / 63 ms | 159 / 188 ms (46 samples) |
+| Android · 5G | 80,633 B | 8,378 B | 57.31–57.92 ms | 61 / 67 ms | 182 / 246 ms (60 samples) |
+
+Stationary rooms sent 40 snapshots per 10 seconds across both connections, down 90% from driving. Both phones reported zero playback holds and a 75 ms buffer target. There was no socket backlog, coalesced snapshot interval, or discarded simulation time in these runs. The Android driving windows ended at 14:25:44 and 14:25:54 UTC. The iPhone windows ended at 14:20:44 and 14:20:54 UTC. These captures establish a one-room reference and do not isolate phone model from connection type.
