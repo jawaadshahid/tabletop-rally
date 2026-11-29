@@ -39,3 +39,20 @@ Hosted Render practice room, two connected phones, one car driven at a time. The
 | Android · 5G | 80,633 B | 8,378 B | 57.31–57.92 ms | 61 / 67 ms | 182 / 246 ms (60 samples) |
 
 Stationary rooms sent 40 snapshots per 10 seconds across both connections, down 90% from driving. Both phones reported zero playback holds and a 75 ms buffer target. There was no socket backlog, coalesced snapshot interval, or discarded simulation time in these runs. The Android driving windows ended at 14:25:44 and 14:25:54 UTC. The iPhone windows ended at 14:20:44 and 14:20:54 UTC. These captures establish a one-room reference and do not isolate phone model from connection type.
+
+## Scripted hosted capacity baseline, 29 November 2026
+
+The load generator ran against the Render service at 20 Hz with two simulated drivers per practice room. Client metrics cover each full run. Server metrics use complete ten-second windows within the client measurement period.
+
+| Active rooms | Idle rooms | Duration | Sends per server window | Server send p99 range | Active client arrival p99 | Server event-loop utilisation | Client payload |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 60 s | 400 | 57.1–57.5 ms | 59.5 ms | 1.2–1.6% | 0.70 MB |
+| 1 | 4 | 60 s | 560 | 57.3–57.8 ms | 60.4 ms | 1.6–2.3% | 0.83 MB |
+| 5 | 0 | 60 s | 2,000 | 57.2–57.6 ms | 58.7 ms | 2.1–2.4% | 3.40 MB |
+| 10 | 0 | 60 s | 4,000 | 57.0–57.9 ms | 59.2 ms | 3.1–3.5% | 6.81 MB |
+| 20 | 0 | 60 s | 8,000 | 56.9–57.6 ms | 59.3 ms | 5.5–6.5% | 13.66 MB |
+| 20 | 0 | 300 s | 8,000 | 56.9–57.8 ms | 59.8 ms | 5.3–6.8% | 70.90 MB |
+
+The five-minute run measured 15:12:43.089–15:17:43.100 UTC. All 29 complete server windows sustained 8,000 sends. The longest server send gap was 64.0 ms and simulation batch p99 ranged from 0.178 to 0.338 ms. The client received 240,000 snapshots. None of the runs reported socket backlog, backlog disconnects, coalesced snapshot intervals, discarded simulation time, or client failures.
+
+The tested workload is 20 concurrent two-driver practice rooms for five minutes. Higher concurrency and performance with more drivers per room remain unmeasured.
