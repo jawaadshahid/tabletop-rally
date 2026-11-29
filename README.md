@@ -71,3 +71,15 @@ Record the test’s start and end times and compare the log windows with Render 
 
 
 Active rooms broadcast at 20 Hz. Stationary practice rooms and finished races send a 2 Hz keepalive snapshot and send player, readiness, reset, and race-state changes on the next broadcast. Intentional idle gaps are excluded from the phone’s snapshot-gap and playback-hold metrics. Server snapshot-gap summaries measure active broadcasts, while payload bytes include all sends. Snapshots use a compact wire format and retain full numeric precision.
+
+### Scripted multi-room capacity test
+
+From a checkout with `npm ci` completed, use Node 22.18 or newer. The script opens two WebSocket drivers per room in practice mode and generates steering inputs for active rooms. Idle rooms connect both drivers without sending controls. Start the local server as described above, then run:
+
+```sh
+node scripts/load-rooms.mjs --active 1 --idle 2 --seconds 20
+```
+
+For an isolated hosted test, pass its base URL with `--url`. Enable `RALLY_PERF_LOG=1` on that service first. Keep snapshot rate and instance size fixed. Run one active room as a reference, then test one active room plus increasing idle counts, then increasing active counts. Use separate 60-second runs at each size. Begin at 1, 5, then 10 rooms and increase only while server timing is near the one-room baseline and backlog/disconnects remain zero. The script stops automatically and closes its sockets. Ctrl+C also stops the run.
+
+The script prints UTC start and end times and separate totals for active and idle clients. Use full server log windows between those times and compare snapshot send p99, catch-up, payload throughput, and socket backlog. Check `movingSamples` to confirm the scripted cars actually moved. The script measures practice-room server capacity. A phone in a separate room can check perceived play quality under the same load.
