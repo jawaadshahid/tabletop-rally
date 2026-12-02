@@ -52,7 +52,10 @@ The load generator ran against the Render service at 20 Hz with two simulated dr
 | 10 | 0 | 60 s | 4,000 | 57.0–57.9 ms | 59.2 ms | 3.1–3.5% | 6.81 MB |
 | 20 | 0 | 60 s | 8,000 | 56.9–57.6 ms | 59.3 ms | 5.5–6.5% | 13.66 MB |
 | 20 | 0 | 300 s | 8,000 | 56.9–57.8 ms | 59.8 ms | 5.3–6.8% | 70.90 MB |
+| 40 | 0 | 60 s | 16,000 | 57.0–57.4 ms | 60.1 ms | 9.5–10.1% | 27.40 MB |
 
 The five-minute run measured 15:12:43.089–15:17:43.100 UTC. All 29 complete server windows sustained 8,000 sends. The longest server send gap was 64.0 ms and simulation batch p99 ranged from 0.178 to 0.338 ms. The client received 240,000 snapshots. None of the runs reported socket backlog, backlog disconnects, coalesced snapshot intervals, discarded simulation time, or client failures.
 
-The tested workload is 20 concurrent two-driver practice rooms for five minutes. Higher concurrency and performance with more drivers per room remain unmeasured.
+The 40-room run measured 15:22:44.139–15:23:44.156 UTC. All five complete server windows sent 16,000 snapshots to 80 connected drivers. The longest server send gap was 62.9 ms and simulation batch p99 ranged from 0.392 to 0.454 ms. The client received 96,080 snapshots. No backlog, disconnects, coalesced intervals, discarded simulation time, or client failures were reported.
+
+Verified workloads are 20 concurrent two-driver practice rooms for five minutes and 40 for one minute. The capacity ceiling and performance with more drivers per room remain unmeasured.
