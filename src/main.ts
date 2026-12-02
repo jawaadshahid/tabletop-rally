@@ -12,14 +12,16 @@ const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
 const viewButton = document.querySelector<HTMLSelectElement>('#view-3d')!
-if (roomCode) viewButton.querySelector('option[value="iso"]')?.remove()
+const isoOption = viewButton.querySelector<HTMLOptionElement>('option[value="iso"]')!
 let preferred = pageUrl.searchParams.get('view')
 if (!preferred) {
   try { preferred = sessionStorage.getItem('rally-view') } catch { /* Storage is optional. */ }
 }
-viewButton.value = preferred === 'iso' && !roomCode ? 'iso' : preferred === '3d' || preferred === 'iso' ? '3d' : '2d'
+let preferredView = preferred === '2d' || preferred === '3d' ? preferred : 'iso'
+viewButton.value = preferredView
 viewButton.addEventListener('change', () => {
-  try { sessionStorage.setItem('rally-view', viewButton.value) } catch { /* Keep the in-memory choice. */ }
+  preferredView = viewButton.value
+  try { sessionStorage.setItem('rally-view', preferredView) } catch { /* Keep the in-memory choice. */ }
   viewButton.blur()
   if (roomMenu.open) roomMenu.close()
 })
@@ -500,14 +502,20 @@ class Workshop extends Phaser.Scene {
   }
 
   private drawPresentation(time: number) {
-    const changed = this.view !== viewButton.value
-    this.view = viewButton.value
+    const { snapshot, slot } = lastRoomUpdate
+    const race = snapshot?.race
+    const setupPhase = race?.phase === 'practice' || race?.phase === 'finished'
+    const elimination = this.sharedCameraActive || (setupPhase ? race.setup.mode : race?.mode) === 'elimination'
+    if (isoOption.disabled !== elimination) isoOption.disabled = elimination
+    const effectiveView = elimination && preferredView === 'iso' ? '3d' : preferredView
+    if (viewButton.value !== effectiveView) viewButton.value = effectiveView
+    const changed = this.view !== effectiveView
+    this.view = effectiveView
     const useModels = this.view !== '2d'
     const iso = this.view === 'iso'
     const driveYaw = iso ? Math.PI / 4 : 0
     if (changed) this.fitCamera(this.scale.gameSize)
-    const { snapshot, slot } = lastRoomUpdate
-    const phase = snapshot?.race.phase
+    const phase = race?.phase
     const winner = snapshot?.race.order[0]
     const target = winner === slot ? this.sprite : this.remoteSprite
     const canShowResult = useModels && phase === 'finished' && winner !== undefined &&
