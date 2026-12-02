@@ -104,7 +104,7 @@ export function drawWorkshop(scene: Phaser.Scene) {
   ctx.restore()
 
   texture.refresh()
-  scene.add.image(0, 0, 'workshop').setOrigin(0)
+  return scene.add.image(0, 0, 'workshop').setOrigin(0)
 
   function strokeTrack(color: string, width: number, dash: number[] = []) {
     ctx.beginPath()

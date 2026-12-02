@@ -38,7 +38,12 @@ function model(remote: boolean) {
   return faces
 }
 
-export const drivingTilt = 12 * Math.PI / 180
+export const drivingTilt = Math.PI / 6
+export const isometricTilt = Math.acos(1 / Math.sqrt(3))
+
+export function groundPoint(x: number, y: number, yaw: number) {
+  return { x: x * Math.cos(yaw) - y * Math.sin(yaw), y: x * Math.sin(yaw) + y * Math.cos(yaw) }
+}
 
 export class ModelCar {
   private readonly faces: Face[]
@@ -51,13 +56,14 @@ export class ModelCar {
     this.surface = scene.add.graphics()
   }
 
-  draw(pose: Phaser.GameObjects.Graphics, enabled: boolean, tilt: number) {
+  draw(pose: Phaser.GameObjects.Graphics, enabled: boolean, tilt: number, yaw: number) {
     this.surface.setVisible(enabled && pose.visible)
     pose.setAlpha(enabled ? 0 : 1)
     if (!this.surface.visible) return
-    this.surface.setPosition(pose.x, pose.y).setDepth(1 + pose.y / 10000)
-    if (this.heading === pose.rotation && this.tilt === tilt) return
-    this.heading = pose.rotation
+    const centre = groundPoint(pose.x, pose.y, yaw)
+    this.surface.setPosition(centre.x, centre.y).setDepth(1 + centre.y / 10000)
+    if (this.heading === (pose.rotation + yaw) && this.tilt === tilt) return
+    this.heading = (pose.rotation + yaw)
     this.tilt = tilt
     const c = Math.cos(this.heading), s = Math.sin(this.heading)
     const ct = Math.cos(tilt), st = Math.sin(tilt)
