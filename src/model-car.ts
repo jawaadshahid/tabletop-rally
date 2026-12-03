@@ -1,4 +1,6 @@
 import Phaser from 'phaser'
+import { groundPoint, groundScale, yaw } from './isometric.ts'
+import type { CarState } from './driving.ts'
 
 // Coordinates are in simulation units: nose forward on X, height above the road on Z.
 type Point = [number, number, number]
@@ -38,35 +40,25 @@ function model(remote: boolean) {
   return faces
 }
 
-export const drivingTilt = Math.PI / 6
-export const isometricTilt = Math.acos(1 / Math.sqrt(3))
-
-export function groundPoint(x: number, y: number, yaw: number) {
-  return { x: x * Math.cos(yaw) - y * Math.sin(yaw), y: x * Math.sin(yaw) + y * Math.cos(yaw) }
-}
-
 export class ModelCar {
   private readonly faces: Face[]
-  private readonly surface: Phaser.GameObjects.Graphics
+  readonly surface: Phaser.GameObjects.Graphics
   private heading = NaN
-  private tilt = NaN
 
   constructor(scene: Phaser.Scene, remote: boolean) {
     this.faces = model(remote)
     this.surface = scene.add.graphics()
   }
 
-  draw(pose: Phaser.GameObjects.Graphics, enabled: boolean, tilt: number, yaw: number) {
-    this.surface.setVisible(enabled && pose.visible)
-    pose.setAlpha(enabled ? 0 : 1)
-    if (!this.surface.visible) return
-    const centre = groundPoint(pose.x, pose.y, yaw)
+  draw(pose?: Pick<CarState, 'x' | 'y' | 'heading'>) {
+    this.surface.setVisible(!!pose)
+    if (!pose) return
+    const centre = groundPoint(pose.x, pose.y)
     this.surface.setPosition(centre.x, centre.y).setDepth(1 + centre.y / 10000)
-    if (this.heading === (pose.rotation + yaw) && this.tilt === tilt) return
-    this.heading = (pose.rotation + yaw)
-    this.tilt = tilt
+    if (this.heading === pose.heading + yaw) return
+    this.heading = pose.heading + yaw
     const c = Math.cos(this.heading), s = Math.sin(this.heading)
-    const ct = Math.cos(tilt), st = Math.sin(tilt)
+    const ct = groundScale, st = Math.sqrt(2 / 3)
     const g = this.surface.clear()
     g.fillStyle(0x191616, 0.30).fillEllipse(2, 3, 39 * Math.abs(c) + 19 * Math.abs(s),
       19 * Math.abs(c) + 36 * Math.abs(s))

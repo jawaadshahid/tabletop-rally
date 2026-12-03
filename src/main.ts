@@ -1,30 +1,17 @@
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { drawCar, drawWorkshop, world } from './workshop.ts'
+import { drawWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, parseDriverName, raceLaps, roomCodePattern, sharedView } from './room-protocol.ts'
-import { drivingTilt, isometricTilt, groundPoint, ModelCar } from './model-car.ts'
+import { groundPoint, groundScale, yaw } from './isometric.ts'
+import { ModelCar } from './model-car.ts'
 import './style.css'
 
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
-const viewButton = document.querySelector<HTMLSelectElement>('#view-3d')!
-const isoOption = viewButton.querySelector<HTMLOptionElement>('option[value="iso"]')!
-let preferred = pageUrl.searchParams.get('view')
-if (!preferred) {
-  try { preferred = sessionStorage.getItem('rally-view') } catch { /* Storage is optional. */ }
-}
-let preferredView = preferred === '2d' || preferred === '3d' ? preferred : 'iso'
-viewButton.value = preferredView
-viewButton.addEventListener('change', () => {
-  preferredView = viewButton.value
-  try { sessionStorage.setItem('rally-view', preferredView) } catch { /* Keep the in-memory choice. */ }
-  viewButton.blur()
-  if (roomMenu.open) roomMenu.close()
-})
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -241,7 +228,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.href = pageUrl.href
     gameShell.classList.add('room-active')
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
-    document.querySelector('#room-tools')!.append(viewButton, fullscreen, resetButton)
+    document.querySelector('#room-tools')!.append(fullscreen, resetButton)
     roomMenu.insertBefore(roomControls, document.querySelector('#room-tools'))
     menuButton.hidden = false
     menuButton.addEventListener('click', () => {
@@ -413,38 +400,22 @@ document.addEventListener('visibilitychange', () => {
 
 class Workshop extends Phaser.Scene {
   private car = createCar()
-  private sprite!: Phaser.GameObjects.Graphics
   private accumulated = 0
   private sharedCameraActive = false
   private gridLights!: Phaser.GameObjects.Graphics
   private lastLight = 0
-  private remoteSprite!: Phaser.GameObjects.Graphics
-
-  private view = ''
-  private board!: Phaser.GameObjects.Image
-  private followPoint!: Phaser.GameObjects.Zone
-  private lightAnchor = createCar()
-  private groundYaw = NaN
   private localModel!: ModelCar
   private remoteModel!: ModelCar
-  private resultCamera?: Phaser.Cameras.Scene2D.Camera
-  private victoryStart = 0
-  private previousPhase?: string
-  private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
   create() {
+    drawWorkshop(this).setRotation(yaw)
     this.localModel = new ModelCar(this, false)
     this.remoteModel = new ModelCar(this, true)
-    this.board = drawWorkshop(this)
-    this.followPoint = this.add.zone(this.car.x, this.car.y, 1, 1)
-    this.remoteSprite = drawCar(this, 0x65c7ff, 0x3b79bd).setVisible(false)
-    this.sprite = drawCar(this)
-    const spawn = this.lightAnchor
-    this.gridLights = this.add.graphics().setPosition(spawn.x + 18, spawn.y - 61).setDepth(10)
-    this.sprite.setPosition(this.car.x, this.car.y)
-    this.cameras.main.setBounds(0, 0, world.width, world.height)
-    this.cameras.main.centerOn(this.car.x, this.car.y)
-    this.cameras.main.startFollow(this.followPoint, false, 0.16, 0.16)
+    this.localModel.draw(this.car)
+    this.remoteModel.draw()
+    const lights = groundPoint(this.car.x + 18, this.car.y - 61)
+    this.gridLights = this.add.graphics().setPosition(lights.x, lights.y).setRotation(yaw).setDepth(10)
+    this.followLocalCar()
 
     const gameArea = document.querySelector<HTMLElement>('#game')!
     const resize = () => {
@@ -461,13 +432,12 @@ class Workshop extends Phaser.Scene {
 
   private fitCamera(size: Phaser.Structs.Size) {
     const camera = this.cameras.main
-    const groundScale = Math.cos(this.view === 'iso' ? isometricTilt : this.view === '3d' ? drivingTilt : 0)
     const followZoom = Math.max(size.width / world.width, size.height / (world.height * groundScale),
       Phaser.Math.Clamp(size.width / 640, 0.83, 1.32))
     if (this.sharedCameraActive) {
-      const zoom = Math.min(size.width / sharedView.width, size.height / (sharedView.height * groundScale), followZoom * 0.85)
+      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85)
       const width = sharedView.width * zoom
-      const height = sharedView.height * zoom * groundScale
+      const height = sharedView.height * zoom
       const left = (size.width - width) / 2
       const top = (size.height - height) / 2
       camera.setViewport(left, top, width, height)
@@ -485,6 +455,13 @@ class Workshop extends Phaser.Scene {
     }
   }
 
+  private followLocalCar() {
+    const target = this.localModel.surface
+    const camera = this.cameras.main
+    camera.centerOn(target.x, target.y)
+    camera.startFollow(target, false, 0.16, 0.16)
+  }
+
   private updateCamera(view?: { x: number; y: number }) {
     const camera = this.cameras.main
     if (!!view !== this.sharedCameraActive) {
@@ -492,87 +469,23 @@ class Workshop extends Phaser.Scene {
       if (view) {
         camera.stopFollow().removeBounds()
       } else {
-        camera.setBounds(0, 0, world.width, world.height)
-        camera.centerOn(this.sprite.x, this.sprite.y)
-        camera.startFollow(this.followPoint, false, 0.16, 0.16)
+        this.followLocalCar()
       }
       this.fitCamera(this.scale.gameSize)
     }
-    if (view) camera.centerOn(view.x, view.y)
+    if (view) {
+      const centre = groundPoint(view.x, view.y)
+      camera.centerOn(centre.x, centre.y)
+    }
   }
 
-  private drawPresentation(time: number) {
-    const { snapshot, slot } = lastRoomUpdate
-    const race = snapshot?.race
-    const setupPhase = race?.phase === 'practice' || race?.phase === 'finished'
-    const elimination = this.sharedCameraActive || (setupPhase ? race.setup.mode : race?.mode) === 'elimination'
-    if (isoOption.disabled !== elimination) isoOption.disabled = elimination
-    const effectiveView = elimination && preferredView === 'iso' ? '3d' : preferredView
-    if (viewButton.value !== effectiveView) viewButton.value = effectiveView
-    const changed = this.view !== effectiveView
-    this.view = effectiveView
-    const useModels = this.view !== '2d'
-    const iso = this.view === 'iso'
-    const driveYaw = iso ? Math.PI / 4 : 0
-    if (changed) this.fitCamera(this.scale.gameSize)
-    const phase = race?.phase
-    const winner = snapshot?.race.order[0]
-    const target = winner === slot ? this.sprite : this.remoteSprite
-    const canShowResult = useModels && phase === 'finished' && winner !== undefined &&
-      target.visible && !this.reducedMotion.matches
-    if (canShowResult && this.previousPhase === 'racing') {
-      this.victoryStart = time
-      this.resultCamera = this.cameras.add().setBackgroundColor(surround)
-    }
-    this.previousPhase = phase
-    const baseTilt = iso ? isometricTilt : drivingTilt
-    let tilt = baseTilt
-    let yaw = driveYaw
-    if (this.resultCamera) {
-      const elapsed = time - this.victoryStart
-      if (!canShowResult || elapsed >= 2500) {
-        this.cameras.remove(this.resultCamera)
-        this.resultCamera = undefined
-        this.cameras.main.visible = true
-        this.fitCamera(this.scale.gameSize)
-      } else {
-        this.cameras.main.visible = false
-        eliminationFrame.hidden = true
-        const { width, height } = this.scale.gameSize
-        const ease = Phaser.Math.Easing.Sine.Out(Math.min(elapsed / 650, 1))
-        tilt = baseTilt + ease * (isometricTilt - baseTilt)
-        yaw = driveYaw + ease * (Math.PI / 4 - driveYaw)
-        const zoom = Phaser.Math.Clamp(Math.min(width / 130, height / 88), 1, 5)
-        this.resultCamera.setViewport(0, 0, width, height).setZoom(zoom, zoom * Math.cos(tilt))
-        const focus = groundPoint(target.x, target.y, yaw)
-        this.resultCamera.centerOn(focus.x, focus.y)
-      }
-    }
-    if (yaw !== this.groundYaw) {
-      this.groundYaw = yaw
-      this.board.setRotation(yaw)
-      const lights = groundPoint(this.lightAnchor.x + 18, this.lightAnchor.y - 61, yaw)
-      this.gridLights.setPosition(lights.x, lights.y).setRotation(yaw)
-    }
-    const follow = groundPoint(this.sprite.x, this.sprite.y, driveYaw)
-    this.followPoint.setPosition(follow.x, follow.y)
-    if (changed) {
-      if (iso) this.cameras.main.removeBounds()
-      else if (!this.sharedCameraActive) this.cameras.main.setBounds(0, 0, world.width, world.height)
-      if (!this.sharedCameraActive) this.cameras.main.centerOn(follow.x, follow.y)
-    }
-    this.localModel.draw(this.sprite, useModels, tilt, yaw)
-    this.remoteModel.draw(this.remoteSprite, useModels, tilt, yaw)
-  }
-
-  update(time: number, delta: number) {
+  update(_time: number, delta: number) {
     if (resetRequested && !room) {
       this.car = createCar()
       this.accumulated = 0
-      this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
+      this.localModel.draw(this.car)
       resetRequested = false
-      this.drawPresentation(time)
-      this.cameras.main.centerOn(this.followPoint.x, this.followPoint.y)
+      this.followLocalCar()
       return
     }
 
@@ -584,10 +497,8 @@ class Workshop extends Phaser.Scene {
       room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
-      const remote = frame?.remote
-      this.remoteSprite.setVisible(!!remote)
-      if (remote) this.remoteSprite.setPosition(remote.x, remote.y).setRotation(remote.heading)
-      if (frame?.car) this.sprite.setPosition(frame.car.x, frame.car.y).setRotation(frame.car.heading)
+      this.remoteModel.draw(frame?.remote)
+      if (frame?.car) this.localModel.draw(frame.car)
       this.updateCamera(frame?.camera)
     } else {
       this.accumulated += Math.min(delta / 1000, 0.1)
@@ -595,9 +506,8 @@ class Workshop extends Phaser.Scene {
         stepCar(this.car, controls)
         this.accumulated -= fixedStep
       }
-      this.sprite.setPosition(this.car.x, this.car.y).setRotation(this.car.heading)
+      this.localModel.draw(this.car)
     }
-    this.drawPresentation(time)
     this.updateLights()
   }
 
