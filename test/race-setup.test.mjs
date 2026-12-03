@@ -40,7 +40,9 @@ test('elimination uses the full widened frame and keeps the out-of-view grace pe
   const camera = { x: car.x, y: car.y, outsideTicks: 0 }
   stepElimination(camera, leader, follower)
   assert.equal(camera.outsideTicks, 0)
-  follower.car.x = car.x - sharedView.width / 2 - 1
+  const diagonal = (sharedView.width / 2 + 1) * Math.SQRT1_2
+  follower.car.x = car.x - diagonal
+  follower.car.y = car.y + diagonal
   for (let tick = 1; tick < Math.round(eliminationGrace / fixedStep); tick++) {
     assert.equal(stepElimination(camera, leader, follower), undefined)
   }

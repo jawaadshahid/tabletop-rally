@@ -1,3 +1,4 @@
+import { groundPoint, groundScale } from '../src/isometric.ts'
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace, sharedView } from '../src/room-protocol.ts'
 import type { PlayerState, SharedCamera } from '../src/room-protocol.ts'
@@ -19,8 +20,9 @@ export function stepElimination(camera: EliminationState, a: Driver, b: Driver) 
   camera.x += (leader.car.x - camera.x) * follow
   camera.y += (leader.car.y - camera.y) * follow
 
-  const outside = Math.abs(follower.car.x - camera.x) > sharedView.width / 2 ||
-    Math.abs(follower.car.y - camera.y) > sharedView.height / 2
+  const offset = groundPoint(follower.car.x - camera.x, follower.car.y - camera.y)
+  const outside = Math.abs(offset.x) > sharedView.width / 2 ||
+    Math.abs(offset.y * groundScale) > sharedView.height / 2
   if (!outside) {
     camera.outsideSlot = undefined
     camera.secondsLeft = undefined
