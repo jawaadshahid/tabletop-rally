@@ -10,7 +10,7 @@ const snapshot = {
     { slot: 1, name: undefined, laps: 0, car: { x: 690, y: 315, heading: 0, vx: 0, vy: 0 }, appliedSteeringProbe: undefined },
   ],
   race: { mode: 'elimination', setup: { mode: 'laps', revision: 2, ready: [] },
-    phase: 'racing', countdown: 0, order: [], interrupted: false,
+    phase: 'racing', countdown: 0, order: [], interrupted: false, lives: [2, 3], roundWinner: 1,
     camera: { x: 690, y: 300, outsideSlot: 1, secondsLeft: 0.75 } },
 }
 

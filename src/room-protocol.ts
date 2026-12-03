@@ -24,8 +24,9 @@ export type RaceSetupCommand =
   | { action: 'ready'; ready: boolean }
   | { action: 'start' }
 
-export const sharedView = { width: 1120, height: 630 }
-export const eliminationGrace = 1
+export const sharedView = { width: 1024, height: 576 }
+export const eliminationGrace = 3
+export const startingLives = 3
 
 export interface SharedCamera {
   x: number
@@ -40,6 +41,8 @@ export type RacePhase = 'practice' | 'countdown' | 'racing' | 'finished'
 export interface RaceState {
   mode: RaceMode
   setup: RaceSetup
+  lives?: number[]
+  roundWinner?: number
   camera?: SharedCamera
   phase: RacePhase
   countdown: number
@@ -86,7 +89,7 @@ type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLef
 export interface WireSnapshot {
   s: [time: number, round: number, idle: boolean, players: WirePlayer[],
     mode: RaceMode, setupMode: RaceMode, revision: number, ready: number[],
-    phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera]
+    phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
 }
 
 export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapshot): WireSnapshot {
@@ -104,18 +107,22 @@ export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapsho
       view.push(camera.outsideSlot ?? null, camera.secondsLeft)
     }
     s.push(view)
+    if (race.lives) s.push(race.lives)
+    if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
   return { s }
 }
 
 export function decodeSnapshot({ s }: WireSnapshot): RoomSnapshot {
-  const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view] = s
+  const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle,
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe]) =>
       ({ slot, name: name ?? undefined, laps, car: { x, y, heading, vx, vy }, appliedSteeringProbe })),
     race: {
       mode, setup: { mode: setupMode, revision, ready }, phase, countdown, order, interrupted,
+      ...(lives && { lives }),
+      ...(roundWinner !== undefined && { roundWinner }),
       camera: view && { x: view[0], y: view[1], outsideSlot: view[2] ?? undefined, secondsLeft: view[3] ?? undefined },
     },
   }

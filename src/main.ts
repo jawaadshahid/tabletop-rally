@@ -4,7 +4,7 @@ import type { Controls } from './driving.ts'
 import { drawWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
-import { driverNameLimit, parseDriverName, raceLaps, roomCodePattern, sharedView } from './room-protocol.ts'
+import { driverNameLimit, parseDriverName, raceLaps, startingLives, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
 import { ModelCar } from './model-car.ts'
 import './style.css'
@@ -35,6 +35,7 @@ let orientationWithdrawal: number | undefined
 const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)')
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
 const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
+const recoveryCount = document.querySelector<HTMLElement>('#recovery-count')!
 const eliminationFrame = document.querySelector<HTMLElement>('#elimination-frame')!
 const rotateReady = document.createElement('span')
 rotateReady.className = 'driver-detail driver-ready-status'
@@ -109,8 +110,13 @@ function renderRoom(update: RoomUpdate) {
   const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : message ?? ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
+  const remaining = race?.phase === 'racing' ? race.camera?.secondsLeft : undefined
+  const digit = remaining === undefined ? '' : String(Math.ceil(remaining))
+  if (recoveryCount.textContent !== digit) recoveryCount.textContent = digit
+  recoveryCount.hidden = !digit
   const roster = snapshot?.players.length === 2 ? [...snapshot.players].sort((a, b) => a.slot - b.slot).map(player => ({
     name: player.name ?? `Driver ${player.slot + 1}`,
+    lives: race?.lives?.[player.slot],
     remote: player.slot !== slot,
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
       ? Math.min(player.laps + 1, raceLaps) : undefined,
@@ -121,7 +127,7 @@ function renderRoom(update: RoomUpdate) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, remote, lap, winner }) => {
+    drivers.replaceChildren(...roster.map(({ name, remote, lap, lives, winner }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
       row.firstElementChild?.classList.toggle('remote', remote)
@@ -132,6 +138,14 @@ function renderRoom(update: RoomUpdate) {
       if (setup) {
         if (remote) row.append(remoteReadiness)
         else row.append(readyButton, rotateReady)
+      }
+      if (lives !== undefined) {
+        const detail = document.createElement('span')
+        detail.className = 'driver-detail'
+        detail.setAttribute('role', 'img')
+        detail.setAttribute('aria-label', `${lives} lives remaining`)
+        detail.textContent = '●'.repeat(lives) + '○'.repeat(startingLives - lives)
+        row.append(detail)
       }
       if (lap !== undefined) {
         const detail = document.createElement('span')
@@ -435,7 +449,7 @@ class Workshop extends Phaser.Scene {
     const followZoom = Math.max(size.width / world.width, size.height / (world.height * groundScale),
       Phaser.Math.Clamp(size.width / 640, 0.83, 1.32))
     if (this.sharedCameraActive) {
-      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85)
+      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85 * (1120 / sharedView.width))
       const width = sharedView.width * zoom
       const height = sharedView.height * zoom
       const left = (size.width - width) / 2
@@ -512,7 +526,7 @@ class Workshop extends Phaser.Scene {
   }
 
   private updateLights() {
-    const state = room?.startLight ?? 0
+    const state = lastRoomUpdate.snapshot?.race.roundWinner === undefined ? room?.startLight ?? 0 : 0
     if (state === this.lastLight) return
     this.lastLight = state
     const lights = this.gridLights.clear()

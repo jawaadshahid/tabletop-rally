@@ -10,13 +10,30 @@ export interface LapProgress {
   laps: number
 }
 
-const gates = [64, 88, 112, 136, 152, 8, 24, 40].map((index) => {
+const gateIndices = [64, 88, 112, 136, 152, 8, 24, 40]
+const gates = gateIndices.map((index) => {
   const before = centerline[index - 1]
   const after = centerline[index + 1]
   const length = Math.hypot(after.x - before.x, after.y - before.y)
   return { ...centerline[index], dx: (after.x - before.x) / length, dy: (after.y - before.y) / length }
 })
 gates.push({ x: 712, y: 285, dx: 1, dy: 0 })
+
+// Restart on a centreline sample clear of gate planes so both lanes share a next gate.
+const restartGates = [...gateIndices, centerline.reduce((best, p, i) =>
+  Math.hypot(p.x - 712, p.y - 285) < Math.hypot(centerline[best].x - 712, centerline[best].y - 285) ? i : best, 0)]
+const gridSites = centerline.flatMap((point, i) => {
+  if (gates.some(gate => Math.hypot(point.x - gate.x, point.y - gate.y) < 24)) return []
+  const next = centerline[(i + 1) % centerline.length]
+  const forward = restartGates.map(index => (index - i + centerline.length) % centerline.length)
+  return [{ ...point, heading: Math.atan2(next.y - point.y, next.x - point.x),
+    nextGate: forward.indexOf(Math.min(...forward)) }]
+})
+
+export function restartSite(car: Point) {
+  const distance = (p: Point) => (p.x - car.x) ** 2 + (p.y - car.y) ** 2
+  return gridSites.reduce((best, p) => distance(p) < distance(best) ? p : best)
+}
 
 // Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
 export function advanceLap(progress: LapProgress, previous: Point, current: Point) {
