@@ -74,13 +74,13 @@ export class OnlineRoom {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
       } else if (phase === 'countdown') {
         const winner = message.players.find(player => player.slot === message.race.roundWinner)
-        status = winner ? `${winner.name ?? `Driver ${winner.slot + 1}`} won the round · Restart in ${countdown}`
-          : `Race starts in ${countdown}`
+        const loser = message.players.find(player => player.slot !== winner?.slot)
+        status = winner ? (winner.slot === local.slot ? (loser?.name ?? 'Opponent') + ' lost a life' : 'You lost a life') + ' · Next round in ' + countdown : undefined
       } else if (elimination && phase === 'finished') {
         const winner = message.players.find(player => player.slot === message.race.order[0])
         status = winner?.slot === local.slot ? 'You won the match' : `${winner?.name ?? 'Opponent'} won the match`
       } else if (elimination && phase === 'racing' && camera?.outsideSlot !== undefined) {
-        const warning = camera.outsideSlot === local.slot ? 'Get back in view' : 'Opponent out of view'
+        const warning = camera.outsideSlot === local.slot ? 'Get back on screen' : (message.players.find(player => player.slot === camera.outsideSlot)?.name ?? 'Opponent') + ' is off-screen'
         status = warning
       }
       report({

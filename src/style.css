@@ -198,3 +198,33 @@ button, select, input { border-radius: 5px; }
 
 .lives { letter-spacing: .08em; color: var(--amber); font-size: .83em; }
 #recovery-count { color: var(--amber); font-family: Rockwell, Georgia, serif; font-weight: 900; }
+
+/* Panels own the viewport during setup and after a match. */
+.room-active header, header { flex-direction: row-reverse; }
+.room-active header { justify-content: flex-end; }
+#room-hud:not(.pit-panel) { left: max(66px, calc(env(safe-area-inset-left) + 66px)); }
+.room-panel-open footer { display: none; }
+.room-panel-open #game { filter: brightness(.48); }
+#room-hud.pit-panel, #room-hud.pit-panel:has(#race-setup:not([hidden])) {
+  inset: max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+    max(12px,env(safe-area-inset-bottom)) max(64px,calc(env(safe-area-inset-left) + 59px));
+  width: auto; max-width: none; overflow: auto; display: flex; flex-direction: column;
+  align-items: stretch; justify-content: safe center; padding: clamp(12px,3vh,36px) max(16px,calc((100% - 560px)/2));
+  gap: 7px; border-top: 3px solid var(--amber); pointer-events: auto;
+}
+#panel-title { margin: 0; font: italic 900 clamp(22px,5vh,38px)/1.1 Georgia,serif; color: var(--cream); }
+.pit-panel #drivers li { padding: 5px 0; border-bottom: 1px solid #ffffff26; }
+.pit-panel #drivers button { margin-left: auto; }
+.pit-panel #race-setup { display: flex; flex-flow: row wrap; justify-content: start; align-items: center;
+  align-self: stretch; border: 0; margin: 0; padding: 0; }
+#mode-rule { flex-basis: 100%; font-weight: 500; }
+#race-mode { order: -1; }
+#room-hud #back-lobby, #room-hud #leave-room { align-self: flex-start; }
+#room-hud button, #room-hud select { min-height: 42px; }
+#room-tools { display: grid; gap: 0; }
+#room-tools button { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 0; }
+#room-tools .icon-button::after { content: attr(aria-label); }
+#settings-note { margin: 8px 0; }
+#share-options { padding-block: 8px; }
+.room-panel-open .playtest-metrics { opacity: .9; max-height: 72px; overflow: auto; }
+.with-playtest-metrics.room-panel-open #room-hud.pit-panel { bottom: 84px; }

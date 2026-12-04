@@ -28,12 +28,31 @@ interface Room {
   elimination?: EliminationState
   lives?: number[]
   roundWinner?: number
+  hostKey?: string
   setup: RaceSetup
   phase: RacePhase
   startTick: number
   round: number
   order: number[]
   interrupted: boolean
+}
+
+export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
+  if (room.phase === 'finished' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
+    resetReadiness(room.setup)
+    room.setup.returnedBy = slot
+    room.phase = 'practice'
+    room.interrupted = false
+    room.elimination = undefined
+    room.roundWinner = undefined
+    room.lives = undefined
+    room.order = []
+    room.round++
+  } else if ((room.phase === 'practice' || room.phase === 'finished') &&
+      (room.players.size === 2 || command.action === 'mode') &&
+      applyRaceSetup(room.setup, slot, command, room.phase === 'finished')) {
+    startRace(room, tick, room.setup.mode)
+  }
 }
 
 export function startRace(room: Room, tick: number, mode: RaceMode) {
@@ -163,7 +182,12 @@ export function attachRooms(server: HttpServer) {
         peer.close(4001, 'Room is full')
         return
       }
+      if (!previous && !players.has(0) && room.hostKey && room.hostKey !== resumeKey && players.has(1)) {
+        peer.close(4001, 'Host slot reserved')
+        return
+      }
       const slot = previous ? previous.slot : players.has(0) ? 1 : 0
+      if (slot === 0 && resumeKey) room.hostKey = resumeKey
       const player: Player = previous || {
         slot, resumeKey, socket: peer, car: spawnForSlot(slot), controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
       }
@@ -223,10 +247,7 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs && typeof inputs === 'object' && 'action' in inputs) {
           room.snapshotDirty = true
-          if (players.size === 2 && (room.phase === 'practice' || room.phase === 'finished') &&
-              applyRaceSetup(room.setup, slot, inputs)) {
-            startRace(room, tick, room.setup.mode)
-          }
+          handleRoomAction(room, tick, slot, inputs)
           return
         }
         if (inputs === 'start' || inputs === 'start-elimination') return

@@ -11,14 +11,14 @@
     <header>
       <div id="game-title"><h1>Tabletop Rally</h1></div>
       <div class="toolbar">
-        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Game menu" aria-haspopup="dialog" title="Game menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Settings" aria-haspopup="dialog" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.2 2 .9 2-.9 2 3.5-1.6 1.6v2.5l1.6 1.6-2 3.5-2-.7-2 .9L14 21h-4l-.6-2.2-2-.9-2 .8-2-3.5L5 13.6v-2.5L3.4 9.5l2-3.5 2 .9 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button>
         <button type="button" class="icon-button" id="fullscreen" hidden aria-label="Full screen" title="Full screen"><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg><svg class="collapse-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M9 21v-6H3m12 6v-6h6"/></svg></button>
         <button type="button" class="icon-button" id="reset" aria-label="Reset car" title="Reset car"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 11V5m0 6h6"/></svg></button>
       </div>
     </header>
     <div id="room-controls" hidden>
       <button type="button" id="create-room">Play with friends</button>
-      <button id="share-room" type="button" hidden>Share invite</button>
+      <button id="share-room" type="button" hidden>Invite a friend</button>
       <div id="share-options" hidden>
         <button id="copy-invite" type="button">Copy link</button>
         <a id="whatsapp-invite" target="_blank" rel="noopener noreferrer">WhatsApp</a>
@@ -26,28 +26,31 @@
         <input id="invite-link" type="url" aria-label="Room invite link" readonly hidden>
         <span id="share-feedback" role="status"></span>
       </div>
-      <a id="leave-room" hidden>Solo drive</a>
+      <a id="leave-room" hidden>Leave room · Solo drive</a>
     </div>
     <aside id="room-hud" aria-label="Race information">
+      <h2 id="panel-title" hidden>Race lobby</h2>
       <span id="room-status" role="status"></span>
       <div id="lobby-invite"></div>
       <ul id="drivers" aria-label="Drivers" hidden></ul>
       <button id="confirm-ready" type="button" aria-pressed="false" hidden>Ready up</button>
       <div id="setup-note" role="status" hidden></div>
       <section id="race-setup" hidden aria-label="Race setup">
+        <span id="mode-rule"></span>
         <select id="race-mode" aria-label="Race mode">
           <option value="laps">Lap Race</option>
           <option value="elimination">Elimination</option>
         </select>
         <button id="start-race" type="button" disabled>Start race</button>
       </section>
+      <button id="back-lobby" type="button" hidden>Back to lobby</button>
     </aside>
     <dialog id="room-menu" aria-labelledby="room-menu-title">
       <div class="dialog-heading">
-        <h2 id="room-menu-title">Tabletop Rally</h2>
+        <h2 id="room-menu-title">Settings</h2>
         <form method="dialog"><button type="submit" autofocus>Close</button></form>
       </div>
-      <div id="room-tools"><button id="edit-name" type="button">Edit name</button><button id="reset-metrics" type="button" hidden>Reset metrics</button></div>
+      <p id="settings-note" hidden>Race continues</p><div id="room-tools"><button id="edit-name" type="button">Edit name</button><button id="reset-metrics" type="button" hidden>Reset metrics</button></div>
     </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
