@@ -73,10 +73,15 @@ export class OnlineRoom {
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
       } else if (phase === 'countdown') {
-        status = `Race starts in ${countdown}`
+        const winner = message.players.find(player => player.slot === message.race.roundWinner)
+        status = winner ? `${winner.name ?? `Driver ${winner.slot + 1}`} won the round · Restart in ${countdown}`
+          : `Race starts in ${countdown}`
+      } else if (elimination && phase === 'finished') {
+        const winner = message.players.find(player => player.slot === message.race.order[0])
+        status = winner?.slot === local.slot ? 'You won the match' : `${winner?.name ?? 'Opponent'} won the match`
       } else if (elimination && phase === 'racing' && camera?.outsideSlot !== undefined) {
         const warning = camera.outsideSlot === local.slot ? 'Get back in view' : 'Opponent out of view'
-        status = `${warning} · ${camera.secondsLeft?.toFixed(1)}s`
+        status = warning
       }
       report({
         message: status, snapshot: message, slot: local.slot,

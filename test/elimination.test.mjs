@@ -10,12 +10,12 @@ function horizontalOffset(centre, distance) {
   return driver(1, centre.x + delta, centre.y - delta)
 }
 
-const graceTicks = Math.round(1 / fixedStep)
+const graceTicks = Math.round(3 / fixedStep)
 const driver = (slot, x, y = 285, nextGate = 0) => ({
   slot, car: { x, y }, nextGate, laps: 0,
 })
 
-test('the follower gets a full second outside the shared view', () => {
+test('the follower gets three full seconds outside the shared view', () => {
   const camera = { x: 800, y: 285, outsideTicks: 0 }
   const leader = { ...driver(0, 800), laps: 1 }
   const follower = horizontalOffset(leader.car, -sharedView.width / 2 - 1)

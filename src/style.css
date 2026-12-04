@@ -148,3 +148,15 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
     bottom: max(22dvh, calc(max(8px, env(safe-area-inset-bottom)) + 105px));
   }
 }
+
+#recovery-count {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  color: #ffe5aa;
+  text-shadow: 0 2px 4px #171c1d;
+  font: bold clamp(36px, 10vh, 64px)/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
