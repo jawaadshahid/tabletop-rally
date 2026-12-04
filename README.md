@@ -17,9 +17,8 @@ npm run preview
 ## Two-player race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
-2. Select **Create room** and copy the invite link to a second device on the same network.
-3. Open the invite. Both devices should show **2 players connected**, with the other car in blue.
-4. Below the driver list, select **Lap Race**. Both drivers select **Confirm ready** next to their own name, then either driver can select **Start race** below the driver list. Wait for the shared countdown, then complete three clockwise laps. Both devices show the finishing order. Keep the same mode for a **Rematch**, or select another mode for a new race. Both drivers confirm ready before starting again.
+2. Select **Play with friends**, enter your name and use **Share invite** to invite the other driver. Each screen marks the local driver with **You**.
+3. Below the driver list, select **Lap Race**. Both drivers select **Ready up** next to their own name, then either driver can select **Start race** below the driver list. Wait for the shared countdown, then complete three clockwise laps. Both devices show the finishing order. Keep the same mode for a **Rematch**, or select another mode for a new race. Both drivers confirm ready before starting again.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 

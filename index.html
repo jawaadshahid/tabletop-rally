@@ -9,15 +9,15 @@
 <body>
   <main>
     <header>
-      <div id="game-title"><h1>Tabletop Rally</h1><p>Workshop Circuit</p></div>
+      <div id="game-title"><h1>Tabletop Rally</h1></div>
       <div class="toolbar">
-        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Room menu" aria-haspopup="dialog" title="Room menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Game menu" aria-haspopup="dialog" title="Game menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <button type="button" class="icon-button" id="fullscreen" hidden aria-label="Full screen" title="Full screen"><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg><svg class="collapse-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M9 21v-6H3m12 6v-6h6"/></svg></button>
         <button type="button" class="icon-button" id="reset" aria-label="Reset car" title="Reset car"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 11V5m0 6h6"/></svg></button>
       </div>
     </header>
     <div id="room-controls" hidden>
-      <button type="button" class="icon-button" id="create-room" aria-label="Create room" title="Create room"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m14-12h5m-2.5-2.5v5M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg></button>
+      <button type="button" id="create-room">Play with friends</button>
       <button id="share-room" type="button" hidden>Share invite</button>
       <div id="share-options" hidden>
         <button id="copy-invite" type="button">Copy link</button>
@@ -30,8 +30,10 @@
     </div>
     <aside id="room-hud" aria-label="Race information">
       <span id="room-status" role="status"></span>
+      <div id="lobby-invite"></div>
       <ul id="drivers" aria-label="Drivers" hidden></ul>
-      <button id="confirm-ready" type="button" aria-pressed="false" hidden>Confirm ready</button>
+      <button id="confirm-ready" type="button" aria-pressed="false" hidden>Ready up</button>
+      <div id="setup-note" role="status" hidden></div>
       <section id="race-setup" hidden aria-label="Race setup">
         <select id="race-mode" aria-label="Race mode">
           <option value="laps">Lap Race</option>
@@ -49,7 +51,7 @@
     </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
-        <h2 id="driver-prompt-title">Join the room</h2>
+        <h2 id="driver-prompt-title">Join the race</h2>
         <label for="driver-name">Your display name</label>
         <input id="driver-name" name="driver-name" type="text" autocomplete="nickname" enterkeyhint="go" required autofocus>
         <div class="dialog-actions">

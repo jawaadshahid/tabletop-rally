@@ -4,7 +4,7 @@ import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
 import { encodeSnapshot, idleControls, parseDriverName, startingLives, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
-import { advanceLap, restartSite } from './laps.ts'
+import { advanceLap, compareTrackProgress, restartSite } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
@@ -293,11 +293,13 @@ export function attachRooms(server: HttpServer) {
       room.lastSnapshotIdle = idle
       room.lastSnapshotTick = tick
       room.snapshotDirty = false
+      const field = [...players.values()]
+      if (room.mode === 'laps' && phase === 'racing') field.sort(compareTrackProgress)
       const snapshot: RoomSnapshot = {
         idle,
         time: tick * stepMs,
         round: room.round,
-        players: Array.from(players.values(), ({ slot, name, car, laps, appliedSteeringProbe }) =>
+        players: field.map(({ slot, name, car, laps, appliedSteeringProbe }) =>
           ({ slot, name, car, laps, appliedSteeringProbe })),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner },
