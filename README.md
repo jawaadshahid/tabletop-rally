@@ -17,8 +17,8 @@ npm run preview
 ## Two-player race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
-2. Select **Play with friends**, enter your name and use **Share invite** to invite the other driver. Each screen marks the local driver with **You**.
-3. Below the driver list, select **Lap Race**. Both drivers select **Ready up** next to their own name, then either driver can select **Start race** below the driver list. Wait for the shared countdown, then complete three clockwise laps. Both devices show the finishing order. Keep the same mode for a **Rematch**, or select another mode for a new race. Both drivers confirm ready before starting again.
+2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other driver. Each screen marks the local driver with **You**.
+3. The host selects the mode. Once the guest readies up, the host starts the race. After the match, both drivers can agree to a rematch, or either can take both back to their lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
@@ -59,7 +59,7 @@ Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your
 
 Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
 
-Once both drivers are ready, use **Room menu → Reset metrics** on each phone before starting. This clears the panel’s counters and arrival-gap percentiles without changing the connection or playback buffer. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
+Once the guest is ready, use **Reset metrics** on each phone before starting. This clears the panel’s counters and arrival-gap percentiles without changing the connection or playback buffer. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
 
 
 ### Capacity-test logs

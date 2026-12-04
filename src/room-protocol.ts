@@ -16,13 +16,14 @@ export type RaceMode = 'laps' | 'elimination'
 export interface RaceSetup {
   mode: RaceMode
   revision: number
+  returnedBy?: number
   ready: number[]
 }
 
 export type RaceSetupCommand =
   | { action: 'mode'; mode: RaceMode }
   | { action: 'ready'; ready: boolean }
-  | { action: 'start' }
+  | { action: 'start' | 'rematch' | 'lobby' }
 
 export const sharedView = { width: 784, height: 441 }
 export const eliminationGrace = 3
@@ -87,6 +88,7 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number]
 
 export interface WireSnapshot {
+  lobbyReturn?: number
   s: [time: number, round: number, idle: boolean, players: WirePlayer[],
     mode: RaceMode, setupMode: RaceMode, revision: number, ready: number[],
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
@@ -110,17 +112,17 @@ export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapsho
     if (race.lives) s.push(race.lives)
     if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
-  return { s }
+  return setup.returnedBy === undefined ? { s } : { s, lobbyReturn: setup.returnedBy }
 }
 
-export function decodeSnapshot({ s }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle,
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe]) =>
       ({ slot, name: name ?? undefined, laps, car: { x, y, heading, vx, vy }, appliedSteeringProbe })),
     race: {
-      mode, setup: { mode: setupMode, revision, ready }, phase, countdown, order, interrupted,
+      mode, setup: { mode: setupMode, revision, ready, ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       camera: view && { x: view[0], y: view[1], outsideSlot: view[2] ?? undefined, secondsLeft: view[3] ?? undefined },

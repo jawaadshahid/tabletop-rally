@@ -31,15 +31,11 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 .controls button[data-held] { background: #ffc879; color: #242023; box-shadow: inset 0 3px 0 #0004; }
 @media (orientation: landscape) { footer { bottom: max(22dvh, calc(env(safe-area-inset-bottom) + 12px)); } }
 
-.toolbar { position: relative; pointer-events: auto; display: flex; gap: 4px; padding: 3px; }
 .icon-button { display: inline-grid; place-items: center; min-width: 42px; min-height: 42px; padding: 5px; }
 .icon-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .controls .icon-button svg { width: 27px; height: 27px; }
 .icon-button:disabled { opacity: .45; }
-#fullscreen .collapse-icon, #fullscreen[data-active="true"] .expand-icon { display: none; }
-#fullscreen[data-active="true"] .collapse-icon { display: block; }
 
-.room-active header { justify-content: flex-end; }
 #room-hud {
   position: absolute;
   z-index: 1;
@@ -73,17 +69,7 @@ dialog {
 dialog::backdrop { background: #0008; }
 dialog h2 { font-size: 1.2rem; margin: 0; }
 dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px; }
-.dialog-heading, .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#room-menu #room-controls {
-  position: static;
-  max-width: none;
-  width: 100%;
-  margin-top: 12px;
-  background: none;
-  border: none;
-  padding: 0;
-}
-#room-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #driver-form { display: grid; gap: 12px; }
 #driver-name { width: 100%; font-size: 16px; }
 
@@ -167,7 +153,6 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #game-title { padding: 7px 12px; border-left: 4px solid var(--amber); }
 h1, dialog h2, .results #room-status { font-family: Rockwell, Georgia, serif; font-weight: 900; }
 h1 { text-transform: uppercase; letter-spacing: -.04em; line-height: 1; }
-.toolbar { border: 0; background: none; padding: 0; }
 button, select, input { border-radius: 5px; }
 #room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 45px); background: transparent; padding: 0; border: 0; }
 #create-room, #submit-driver-name, #lobby-invite button, #confirm-ready[aria-pressed="false"], #start-race:enabled {
@@ -198,3 +183,28 @@ button, select, input { border-radius: 5px; }
 
 .lives { letter-spacing: .08em; color: var(--amber); font-size: .83em; }
 #recovery-count { color: var(--amber); font-family: Rockwell, Georgia, serif; font-weight: 900; }
+
+/* Panels own the viewport during setup and after a match. */
+.room-panel-open footer { display: none; }
+.room-panel-open #game { filter: brightness(.48); }
+#room-hud.pit-panel, #room-hud.pit-panel:has(#race-setup:not([hidden])) {
+  --panel-gutter: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+  inset: max(12px, env(safe-area-inset-top)) var(--panel-gutter) max(12px, env(safe-area-inset-bottom));
+  width: auto; max-width: none; overflow: auto; display: flex; flex-direction: column;
+  align-items: stretch; justify-content: safe center; padding: clamp(12px,3vh,36px) max(16px,calc((100% - 560px)/2));
+  gap: 7px; border-top: 3px solid var(--amber); pointer-events: auto;
+}
+#panel-title { margin: 0; font: italic 900 clamp(22px,5vh,38px)/1.1 Georgia,serif; color: var(--cream); }
+.pit-panel #drivers li { padding: 5px 0; border-bottom: 1px solid #ffffff26; }
+.pit-panel #drivers button { margin-left: auto; }
+.pit-panel #race-setup { display: flex; flex-flow: row wrap; justify-content: start; align-items: center;
+  align-self: stretch; border: 0; margin: 0; padding: 0; }
+#mode-rule { flex-basis: 100%; font-weight: 500; }
+#race-mode { order: -1; }
+#room-hud #back-lobby, #room-hud #leave-room { align-self: flex-start; }
+#room-hud button, #room-hud select { min-height: 42px; }
+#share-options { padding-block: 8px; }
+.room-panel-open .playtest-metrics { opacity: .9; max-height: 72px; overflow: auto; }
+.with-playtest-metrics.room-panel-open #room-hud.pit-panel { bottom: 84px; }
+
+.metrics-reset { position: absolute; z-index: 4; right: max(8px,env(safe-area-inset-right)); bottom: max(8px,env(safe-area-inset-bottom)); padding: 5px 8px; font-size: .7rem; }

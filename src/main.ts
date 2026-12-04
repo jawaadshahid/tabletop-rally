@@ -9,20 +9,16 @@ import { groundPoint, groundScale, yaw } from './isometric.ts'
 import { ModelCar } from './model-car.ts'
 import './style.css'
 
-const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
-const roomMenu = document.querySelector<HTMLDialogElement>('#room-menu')!
-const menuButton = document.querySelector<HTMLButtonElement>('#room-menu-button')!
 const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
-const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!
 const gameShell = document.querySelector<HTMLElement>('main')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
@@ -32,7 +28,7 @@ const lobbyInvite = document.querySelector<HTMLElement>('#lobby-invite')!
 const setupNote = document.querySelector<HTMLElement>('#setup-note')!
 let modeChanged = false
 let room: OnlineRoom | undefined
-let gridLocked = false
+let gridLocked = !!roomCode
 let lastRoster = ''
 let lastRoomUpdate: RoomUpdate = {}
 let orientationWithdrawal: number | undefined
@@ -53,8 +49,12 @@ function needsLandscape(mode?: string) {
   return mode === 'elimination' && portraitTouch.matches
 }
 
-function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
-  if (!snapshot || snapshot.players.length !== 2 ||
+const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
+const modeRule = document.querySelector<HTMLElement>('#mode-rule')!
+const backLobby = document.querySelector<HTMLButtonElement>('#back-lobby')!
+
+function renderRaceSetup({ snapshot, slot }: RoomUpdate) {
+  if (!snapshot || slot === undefined ||
       (snapshot.race.phase !== 'practice' && snapshot.race.phase !== 'finished')) {
     raceSetupPanel.hidden = true
     readyButton.hidden = true
@@ -72,17 +72,21 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
   }
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
-  readyButton.hidden = rotate
+  const finished = snapshot.race.phase === 'finished'
+  readyButton.hidden = rotate || slot === 0 || finished || snapshot.players.length < 2
   readyButton.disabled = rotate
-  rotateReady.hidden = !rotate
+  rotateReady.hidden = !rotate || finished
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
   const readyLabel = localReady ? 'Cancel ready' : 'Ready up'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
-  startRace.disabled = rotate || setup.ready.length !== 2
-  const label = rematch && setup.mode === snapshot.race.mode ? 'Rematch' : 'Start race'
-  if (startRace.textContent !== label) startRace.textContent = label
+  raceMode.hidden = slot !== 0 || finished
+  const rule = setup.mode === 'elimination' ? '3 lives · Stay on screen' : '3 laps · First to finish wins'
+  modeRule.textContent = finished ? '' : slot === 0 ? rule : (setup.mode === 'elimination' ? 'Elimination · ' : 'Lap race · ') + rule
+  startRace.hidden = finished ? rotate || localReady : slot !== 0 || rotate || !setup.ready.includes(1)
+  startRace.disabled = startRace.hidden
+  startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
   const opponent = snapshot.players.find(player => player.slot !== slot)
   const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)
   const opponentLabel = opponentReady ? '✓ Ready' : 'Not ready'
@@ -104,13 +108,12 @@ function renderRoom(update: RoomUpdate) {
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
-  const { message, snapshot, slot, canReset, rematch } = update
+  const { message, snapshot, slot } = update
   const setup = renderRaceSetup(update)
-  const countdown = snapshot?.race.phase === 'countdown'
-  if (countdown !== gridLocked) {
-    gridLocked = countdown
+  const locked = snapshot?.race.phase !== 'racing'
+  if (locked !== gridLocked) {
+    gridLocked = locked
     clearControls()
-    if (countdown && roomMenu.open) roomMenu.close()
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
@@ -123,19 +126,29 @@ function renderRoom(update: RoomUpdate) {
   if (finished) {
     result = localWon ? 'You won!' : snapshot?.race.mode === 'elimination' ? 'You were eliminated' : 'You finished 2nd'
   }
-  const panel = phase === 'practice' || finished
+  const panel = !snapshot || phase === 'practice' || finished
+  gameShell.classList.toggle('room-panel-open', panel)
+  panelTitle.hidden = !panel
+  panelTitle.textContent = finished ? 'Race results' : 'Race lobby'
+  backLobby.hidden = !finished
+  leaveRoom.hidden = !panel || finished
   hud.classList.toggle('pit-panel', panel)
   hud.classList.toggle('results', finished)
   const opponent = players.find(player => player.slot !== slot)
   let note = ''
-  if (setup && slot !== undefined && !rotate) {
-    if (setup.ready.length === players.length) note = 'Everyone ready'
-    else if (setup.ready.includes(slot)) note = `Waiting for ${opponent?.name ?? 'the other driver'}`
-    else if (modeChanged) note = 'Mode changed · Ready up again'
+  if (setup && slot !== undefined) {
+    const other = opponent?.name ?? 'the other driver'
+    if (rotate && (slot === 0 || finished)) note = 'Rotate to landscape for Elimination'
+    else if (finished && setup.ready.includes(slot)) note = 'Rematch requested · Waiting for ' + other
+    else if (finished && setup.ready.length) note = other + ' wants a rematch'
+    else if (!finished && opponent && setup.returnedBy === opponent.slot && !setup.ready.length) note = other + ' returned to the lobby'
+    else if (!finished && slot === 0 && opponent && !setup.ready.includes(1)) note = 'Waiting for ' + other + ' to ready up'
+    else if (!finished && slot !== 0 && setup.ready.includes(slot)) note = 'Waiting for ' + other + ' to start'
+    else if (!finished && modeChanged && slot !== 0) note = 'Mode changed · Ready up again'
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || message || ''
+  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && players.length === 1 && slot === 1 ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const remaining = race?.phase === 'racing' ? race.camera?.secondsLeft : undefined
@@ -151,19 +164,20 @@ function renderRoom(update: RoomUpdate) {
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
     remote: player.slot !== slot,
+    host: player.slot === 0,
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
       ? Math.min(player.laps + 1, raceLaps) : undefined,
     winner: race?.phase === 'finished' && race.order[0] === player.slot,
   }))
-  const rosterKey = JSON.stringify([!!setup, roster])
+  const rosterKey = JSON.stringify([!!setup, finished, roster])
   if (rosterKey !== lastRoster) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, remote, lap, lives, winner, rank }) => {
+    drivers.replaceChildren(...roster.map(({ name, remote, host, lap, lives, winner, rank }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
-      row.firstElementChild?.classList.toggle('remote', remote)
+      row.firstElementChild?.classList.toggle('remote', host)
       const label = document.createElement('bdi')
       label.className = 'driver-name'
       label.textContent = name
@@ -180,8 +194,13 @@ function renderRoom(update: RoomUpdate) {
         you.textContent = 'You'
         row.append(you)
       }
-      if (setup) {
-        if (remote) row.append(remoteReadiness)
+      if (setup && !finished) {
+        if (host) {
+          const badge = document.createElement('span')
+          badge.className = 'you'
+          badge.textContent = 'Host'
+          row.append(badge)
+        } else if (remote) row.append(remoteReadiness)
         else row.append(readyButton, rotateReady)
       }
       if (lives !== undefined) {
@@ -211,43 +230,20 @@ function renderRoom(update: RoomUpdate) {
     if (readyFocused && setup && !readyButton.disabled) readyButton.focus()
   }
 
-  const inviting = phase === 'practice' && players.length === 1
+  const inviting = phase === 'practice' && players.length === 1 && slot === 0
   const inviteParent = inviting ? lobbyInvite : roomControls
   if (shareButton.parentElement !== inviteParent) inviteParent.prepend(shareButton)
-  shareButton.hidden = !(canReset || rematch)
+  shareButton.hidden = !inviting
   if (shareButton.hidden) {
     shareOptions.hidden = true
     shareButton.setAttribute('aria-expanded', 'false')
   }
-  resetButton.disabled = !canReset
 }
-
-fullscreen.hidden = !document.fullscreenEnabled || !gameShell.requestFullscreen
-fullscreen.addEventListener('click', async () => {
-  try {
-    if (roomMenu.open) roomMenu.close()
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await gameShell.requestFullscreen()
-  } catch {
-    fullscreen.hidden = true
-  }
-})
-document.addEventListener('fullscreenchange', () => {
-  const active = !!document.fullscreenElement
-  const label = active ? 'Exit full screen' : 'Full screen'
-  fullscreen.dataset.active = String(active)
-  fullscreen.setAttribute('aria-label', label)
-  fullscreen.title = label
-})
 
 function configureSharing(url: string) {
   shareButton.hidden = false
   const feedback = document.querySelector<HTMLElement>('#share-feedback')!
   const data = { title: 'Tabletop Rally', text: 'Join my Tabletop Rally room', url }
-  roomMenu.addEventListener('close', () => {
-    shareOptions.hidden = true
-    shareButton.setAttribute('aria-expanded', 'false')
-  })
   inviteLink.value = url
   inviteLink.addEventListener('focus', () => inviteLink.select())
   document.querySelector<HTMLAnchorElement>('#whatsapp-invite')!.href =
@@ -263,12 +259,8 @@ function configureSharing(url: string) {
         if (error instanceof DOMException && error.name === 'AbortError') return
       }
     }
-    if (!roomMenu.open) {
-      clearControls()
-      roomMenu.showModal()
-      shareOptions.hidden = false
-      document.querySelector<HTMLButtonElement>('#copy-invite')!.focus()
-    } else shareOptions.hidden = !shareOptions.hidden
+    shareOptions.hidden = !shareOptions.hidden
+    if (!shareOptions.hidden) document.querySelector<HTMLButtonElement>('#copy-invite')!.focus()
     shareButton.setAttribute('aria-expanded', String(!shareOptions.hidden))
   })
   document.querySelector<HTMLButtonElement>('#copy-invite')!.addEventListener('click', async () => {
@@ -283,31 +275,48 @@ function configureSharing(url: string) {
   })
 }
 
-document.querySelector('#room-tools')!.append(fullscreen, resetButton)
-menuButton.hidden = false
-menuButton.addEventListener('click', () => {
-  clearControls()
-  roomMenu.showModal()
-})
-document.querySelector<HTMLButtonElement>('#edit-name')!.hidden = !(roomCode && roomCodePattern.test(roomCode))
+const keyActions = new Map<string, keyof Controls>([
+  ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
+  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
+])
+const keys = new Set<string>()
+const heldTouches = new Map<number, HTMLButtonElement>()
+const heldPointers = new Map<number, HTMLButtonElement>()
+let resetRequested = false
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
   roomControls.hidden = false
   createRoom.addEventListener('click', () => {
     const random = crypto.getRandomValues(new Uint8Array(8))
     const code = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    pageUrl.hash = 'create'
     pageUrl.searchParams.set('room', code)
     location.assign(pageUrl)
   })
   if (roomCode !== null && roomCodePattern.test(roomCode)) {
     createRoom.hidden = true
+    const creating = pageUrl.hash === '#create'
+    pageUrl.hash = ''
+    history.replaceState(null, '', pageUrl)
+    if (creating) {
+      document.querySelector<HTMLElement>('#driver-prompt-title')!.textContent = 'Create a room'
+      document.querySelector<HTMLButtonElement>('#submit-driver-name')!.textContent = 'Create room'
+    }
     configureSharing(pageUrl.href)
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
     gameShell.classList.add('room-active')
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
-    roomMenu.insertBefore(roomControls, document.querySelector('#room-tools'))
+    hud.append(leaveRoom)
+    leaveRoom.addEventListener('click', event => {
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) room?.leave()
+    })
+    lobbyInvite.append(shareOptions)
+    backLobby.addEventListener('click', () => {
+      const setup = lastRoomUpdate.snapshot?.race.setup
+      if (setup) room?.updateRaceSetup(setup.revision, { action: 'lobby' })
+    })
 
     raceMode.addEventListener('change', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
@@ -325,15 +334,10 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     startRace.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       if (!setup || startRace.disabled || needsLandscape(setup.mode)) return
-      room?.updateRaceSetup(setup.revision, { action: 'start' })
+      room?.updateRaceSetup(setup.revision, { action: lastRoomUpdate.snapshot?.race.phase === 'finished' ? 'rematch' : 'start' })
     })
     portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
-    const editName = document.querySelector<HTMLButtonElement>('#edit-name')!
-    const cancelEdit = document.querySelector<HTMLButtonElement>('#cancel-edit-name')!
-    const cancelJoin = document.querySelector<HTMLAnchorElement>('#cancel-join')!
-    const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
-    const submitName = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
     const nameKey = `rally-name:${roomCode}`
     let driverName: string | undefined
     try { driverName = parseDriverName(sessionStorage.getItem(nameKey)) } catch { /* Storage can be unavailable. */ }
@@ -341,17 +345,6 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     nameInput.maxLength = driverNameLimit
     document.querySelector<HTMLAnchorElement>('#cancel-join')!.href = leaveRoom.href
     driverPrompt.addEventListener('cancel', event => { if (!room) event.preventDefault() })
-    cancelEdit.addEventListener('click', () => driverPrompt.close())
-    editName.addEventListener('click', () => {
-      roomMenu.close()
-      title.textContent = 'Edit display name'
-      submitName.textContent = 'Save name'
-      cancelJoin.hidden = true
-      cancelEdit.hidden = false
-      nameInput.value = driverName ?? ''
-      nameInput.setCustomValidity('')
-      driverPrompt.showModal()
-    })
     nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
     document.querySelector('#driver-form')!.addEventListener('submit', event => {
       event.preventDefault()
@@ -364,8 +357,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       driverName = name
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
-      if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode, name, renderRoom)
+      room = new OnlineRoom(roomCode, name, renderRoom)
     })
     if (driverName) room = new OnlineRoom(roomCode, driverName, renderRoom)
     else driverPrompt.showModal()
@@ -374,17 +366,8 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   }
 }
 
-const keyActions = new Map<string, keyof Controls>([
-  ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
-  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
-])
-const keys = new Set<string>()
-const heldTouches = new Map<number, HTMLButtonElement>()
-const heldPointers = new Map<number, HTMLButtonElement>()
-let resetRequested = false
-
 window.addEventListener('keydown', (event) => {
-  if (driverPrompt.open || roomMenu.open || event.target instanceof HTMLInputElement ||
+  if (driverPrompt.open || event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement) return
   if (keyActions.has(event.code)) {
     event.preventDefault()
@@ -393,10 +376,6 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR' && !event.repeat && !gridLocked) resetRequested = true
 })
 window.addEventListener('keyup', (event) => keys.delete(event.code))
-resetButton.addEventListener('click', () => {
-  if (roomMenu.open) roomMenu.close()
-  resetRequested = true
-})
 
 for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
   document.addEventListener(eventName, event => {
@@ -466,7 +445,13 @@ function clearControls() {
   for (const button of driveButtons) delete button.dataset.held
 }
 window.addEventListener('blur', clearControls)
-window.addEventListener('pagehide', clearControls)
+window.addEventListener('pagehide', () => {
+  clearControls()
+  room?.leave()
+})
+window.addEventListener('pageshow', event => {
+  if (event.persisted && room) location.reload()
+})
 document.addEventListener('fullscreenchange', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearControls()
@@ -478,6 +463,7 @@ class Workshop extends Phaser.Scene {
   private sharedCameraActive = false
   private gridLights!: Phaser.GameObjects.Graphics
   private lastLight = 0
+  private followedSlot?: number
   private localModel!: ModelCar
   private remoteModel!: ModelCar
 
@@ -530,7 +516,7 @@ class Workshop extends Phaser.Scene {
   }
 
   private followLocalCar() {
-    const target = this.localModel.surface
+    const target = lastRoomUpdate.slot === 0 ? this.remoteModel.surface : this.localModel.surface
     const camera = this.cameras.main
     camera.centerOn(target.x, target.y)
     camera.startFollow(target, false, 0.16, 0.16)
@@ -571,8 +557,13 @@ class Workshop extends Phaser.Scene {
       room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
-      this.remoteModel.draw(frame?.remote)
-      if (frame?.car) this.localModel.draw(frame.car)
+      const localIsBlue = lastRoomUpdate.slot === 0
+      this.localModel.draw(localIsBlue ? frame?.remote : frame?.car)
+      this.remoteModel.draw(localIsBlue ? frame?.car : frame?.remote)
+      if (lastRoomUpdate.slot !== this.followedSlot) {
+        this.followedSlot = lastRoomUpdate.slot
+        if (!this.sharedCameraActive) this.followLocalCar()
+      }
       this.updateCamera(frame?.camera)
     } else {
       this.accumulated += Math.min(delta / 1000, 0.1)

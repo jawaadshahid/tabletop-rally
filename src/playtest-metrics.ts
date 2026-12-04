@@ -46,12 +46,12 @@ export class PlaytestMetrics {
     const game = document.querySelector('main')!
     game.classList.add('with-playtest-metrics')
     game.append(this.panel)
-    const reset = document.querySelector<HTMLButtonElement>('#reset-metrics')!
-    reset.hidden = false
-    reset.addEventListener('click', () => {
-      this.reset()
-      reset.closest('dialog')?.close()
-    })
+    const reset = document.createElement('button')
+    reset.type = 'button'
+    reset.className = 'metrics-reset'
+    reset.textContent = 'Reset metrics'
+    reset.addEventListener('click', () => this.reset())
+    game.append(reset)
   }
 
   snapshot(now = performance.now(), idle = false) {
