@@ -160,3 +160,41 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
   font: bold clamp(36px, 10vh, 64px)/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+/* Workshop HUD: actions sit on enamel panels while race information floats over the track. */
+:root { --cream: #fff1cf; --amber: #ffc16b; --panel: #222829f5; --line: #807765; color: var(--cream); }
+#game-title, .pit-panel, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 3px 0 #17171780; }
+#game-title { padding: 7px 12px; border-left: 4px solid var(--amber); }
+h1, dialog h2, .results #room-status { font-family: Rockwell, Georgia, serif; font-weight: 900; }
+h1 { text-transform: uppercase; letter-spacing: -.04em; line-height: 1; }
+.toolbar { border: 0; background: none; padding: 0; }
+button, select, input { border-radius: 5px; }
+#room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 45px); background: transparent; padding: 0; border: 0; }
+#create-room, #submit-driver-name, #lobby-invite button, #confirm-ready[aria-pressed="false"], #start-race:enabled {
+  background: var(--amber); border-color: #ecb060; color: #26221c; font-weight: 800;
+  box-shadow: 0 2px 0 #49351e;
+}
+#room-controls #create-room { min-height: 40px; padding: 6px 13px; }
+.pit-panel { padding: 8px 10px; text-shadow: none !important; }
+#room-hud { max-width: min(28rem, calc(100% - 76px)); }
+#room-hud.pit-panel { width: max-content; }
+#room-status, #setup-note { overflow-wrap: anywhere; }
+#setup-note { margin-top: 5px; color: #e9dbc2; font-weight: 550; font-size: .78rem; }
+#lobby-invite:not(:empty) { margin: 5px 0 7px; }
+#drivers li { min-width: 0; }
+.you { color: #ffdc9a; font-size: .7rem; font-weight: 650; }
+.place { font-variant-numeric: tabular-nums; min-width: 1ch; }
+#start-race:disabled { opacity: 1; color: #aaa89f; background: #373a37; }
+.results #room-status { color: var(--cream); font-size: 1.15rem; }
+#race-setup { border-top: 1px solid #625f55; padding-top: 6px; }
+#room-hud button, #race-mode { min-height: 36px; }
+@media (orientation: landscape) and (max-height: 430px) {
+  #room-hud.pit-panel:has(#race-setup:not([hidden])) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; }
+  .pit-panel #drivers { grid-column: 1; }
+  .pit-panel #race-setup { grid-column: 2; grid-row: 1 / span 4; align-self: center; flex-direction: column; align-items: stretch; margin: 0; padding: 0 0 0 8px; border: 0; border-left: 1px solid #625f55; }
+  .pit-panel #lobby-invite:empty, .pit-panel #room-status:empty { display: none; }
+  .pit-panel #setup-note { grid-column: 1; margin: 0; }
+}
+
+.lives { letter-spacing: .08em; color: var(--amber); font-size: .83em; }
+#recovery-count { color: var(--amber); font-family: Rockwell, Georgia, serif; font-weight: 900; }

@@ -27,6 +27,10 @@ const gameShell = document.querySelector<HTMLElement>('main')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
+const hud = document.querySelector<HTMLElement>('#room-hud')!
+const lobbyInvite = document.querySelector<HTMLElement>('#lobby-invite')!
+const setupNote = document.querySelector<HTMLElement>('#setup-note')!
+let modeChanged = false
 let room: OnlineRoom | undefined
 let gridLocked = false
 let lastRoster = ''
@@ -74,14 +78,14 @@ function renderRaceSetup({ snapshot, slot, rematch }: RoomUpdate) {
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
-  const readyLabel = localReady ? 'Cancel ready' : 'Confirm ready'
+  const readyLabel = localReady ? 'Cancel ready' : 'Ready up'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
   startRace.disabled = rotate || setup.ready.length !== 2
   const label = rematch && setup.mode === snapshot.race.mode ? 'Rematch' : 'Start race'
   if (startRace.textContent !== label) startRace.textContent = label
   const opponent = snapshot.players.find(player => player.slot !== slot)
   const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)
-  const opponentLabel = opponentReady ? 'Ready' : 'Not ready'
+  const opponentLabel = opponentReady ? '✓ Ready' : 'Not ready'
   if (remoteReadiness.textContent !== opponentLabel) remoteReadiness.textContent = opponentLabel
   return setup
 }
@@ -95,6 +99,10 @@ const carIcon = '<svg class="driver-car" viewBox="0 0 40 24" aria-hidden="true">
   '<path d="M36 7v3m0 4v3" stroke="#ffefb8" stroke-width="2"/></svg>'
 
 function renderRoom(update: RoomUpdate) {
+  const previous = lastRoomUpdate.snapshot?.race
+  const current = update.snapshot?.race
+  if (!previous || !current || current.phase !== previous.phase) modeChanged = false
+  else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
   const { message, snapshot, slot, canReset, rematch } = update
   const setup = renderRaceSetup(update)
@@ -107,41 +115,78 @@ function renderRoom(update: RoomUpdate) {
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
     : snapshot?.players.length === 2 && needsLandscape(snapshot.race.setup.mode)
-  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : message ?? ''
+  const phase = snapshot?.race.phase
+  const finished = phase === 'finished'
+  const players = snapshot?.players ?? []
+  const localWon = finished && snapshot?.race.order[0] === slot
+  let result = ''
+  if (finished) {
+    result = localWon ? 'You won!' : snapshot?.race.mode === 'elimination' ? 'You were eliminated' : 'You finished 2nd'
+  }
+  const panel = phase === 'practice' || finished
+  hud.classList.toggle('pit-panel', panel)
+  hud.classList.toggle('results', finished)
+  const opponent = players.find(player => player.slot !== slot)
+  let note = ''
+  if (setup && slot !== undefined && !rotate) {
+    if (setup.ready.length === players.length) note = 'Everyone ready'
+    else if (setup.ready.includes(slot)) note = `Waiting for ${opponent?.name ?? 'the other driver'}`
+    else if (modeChanged) note = 'Mode changed · Ready up again'
+  }
+  if (setupNote.textContent !== note) setupNote.textContent = note
+  setupNote.hidden = !note
+  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || message || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const remaining = race?.phase === 'racing' ? race.camera?.secondsLeft : undefined
   const digit = remaining === undefined ? '' : String(Math.ceil(remaining))
   if (recoveryCount.textContent !== digit) recoveryCount.textContent = digit
   recoveryCount.hidden = !digit
-  const roster = snapshot?.players.length === 2 ? [...snapshot.players].sort((a, b) => a.slot - b.slot).map(player => ({
+  const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
+  const sorted = [...players]
+  if (finished && race) sorted.sort((a, b) => race.order.indexOf(a.slot) - race.order.indexOf(b.slot))
+  else if (!ranked) sorted.sort((a, b) => a.slot - b.slot)
+  const roster = sorted.map((player, index) => ({
+    rank: ranked ? index + 1 : undefined,
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
     remote: player.slot !== slot,
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
       ? Math.min(player.laps + 1, raceLaps) : undefined,
     winner: race?.phase === 'finished' && race.order[0] === player.slot,
-  })) : []
+  }))
   const rosterKey = JSON.stringify([!!setup, roster])
   if (rosterKey !== lastRoster) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, remote, lap, lives, winner }) => {
+    drivers.replaceChildren(...roster.map(({ name, remote, lap, lives, winner, rank }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
       row.firstElementChild?.classList.toggle('remote', remote)
       const label = document.createElement('bdi')
       label.className = 'driver-name'
       label.textContent = name
+      if (rank) {
+        const place = document.createElement('span')
+        place.className = 'place'
+        place.textContent = String(rank)
+        row.prepend(place)
+      }
       row.append(label)
+      if (!remote) {
+        const you = document.createElement('span')
+        you.className = 'you'
+        you.textContent = 'You'
+        row.append(you)
+      }
       if (setup) {
         if (remote) row.append(remoteReadiness)
         else row.append(readyButton, rotateReady)
       }
       if (lives !== undefined) {
         const detail = document.createElement('span')
-        detail.className = 'driver-detail'
+        detail.className = 'driver-detail lives'
         detail.setAttribute('role', 'img')
         detail.setAttribute('aria-label', `${lives} lives remaining`)
         detail.textContent = '●'.repeat(lives) + '○'.repeat(startingLives - lives)
@@ -166,6 +211,9 @@ function renderRoom(update: RoomUpdate) {
     if (readyFocused && setup && !readyButton.disabled) readyButton.focus()
   }
 
+  const inviting = phase === 'practice' && players.length === 1
+  const inviteParent = inviting ? lobbyInvite : roomControls
+  if (shareButton.parentElement !== inviteParent) inviteParent.prepend(shareButton)
   shareButton.hidden = !(canReset || rematch)
   if (shareButton.hidden) {
     shareOptions.hidden = true
@@ -196,6 +244,10 @@ function configureSharing(url: string) {
   shareButton.hidden = false
   const feedback = document.querySelector<HTMLElement>('#share-feedback')!
   const data = { title: 'Tabletop Rally', text: 'Join my Tabletop Rally room', url }
+  roomMenu.addEventListener('close', () => {
+    shareOptions.hidden = true
+    shareButton.setAttribute('aria-expanded', 'false')
+  })
   inviteLink.value = url
   inviteLink.addEventListener('focus', () => inviteLink.select())
   document.querySelector<HTMLAnchorElement>('#whatsapp-invite')!.href =
@@ -211,7 +263,12 @@ function configureSharing(url: string) {
         if (error instanceof DOMException && error.name === 'AbortError') return
       }
     }
-    shareOptions.hidden = !shareOptions.hidden
+    if (!roomMenu.open) {
+      clearControls()
+      roomMenu.showModal()
+      shareOptions.hidden = false
+      document.querySelector<HTMLButtonElement>('#copy-invite')!.focus()
+    } else shareOptions.hidden = !shareOptions.hidden
     shareButton.setAttribute('aria-expanded', String(!shareOptions.hidden))
   })
   document.querySelector<HTMLButtonElement>('#copy-invite')!.addEventListener('click', async () => {
@@ -225,6 +282,14 @@ function configureSharing(url: string) {
     }
   })
 }
+
+document.querySelector('#room-tools')!.append(fullscreen, resetButton)
+menuButton.hidden = false
+menuButton.addEventListener('click', () => {
+  clearControls()
+  roomMenu.showModal()
+})
+document.querySelector<HTMLButtonElement>('#edit-name')!.hidden = !(roomCode && roomCodePattern.test(roomCode))
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
   roomControls.hidden = false
@@ -242,13 +307,8 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.href = pageUrl.href
     gameShell.classList.add('room-active')
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
-    document.querySelector('#room-tools')!.append(fullscreen, resetButton)
     roomMenu.insertBefore(roomControls, document.querySelector('#room-tools'))
-    menuButton.hidden = false
-    menuButton.addEventListener('click', () => {
-      clearControls()
-      roomMenu.showModal()
-    })
+
     raceMode.addEventListener('change', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       if (!setup) return
