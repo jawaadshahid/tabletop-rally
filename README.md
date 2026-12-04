@@ -59,7 +59,7 @@ Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your
 
 Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
 
-Once both drivers are ready, use **Room menu → Reset metrics** on each phone before starting. This clears the panel’s counters and arrival-gap percentiles without changing the connection or playback buffer. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
+Once the guest is ready, use **Reset metrics** on each phone before starting. This clears the panel’s counters and arrival-gap percentiles without changing the connection or playback buffer. Keep the game in the foreground, drive the same section for about 30 seconds on Wi-Fi and then on mobile data, and capture the panel from each run. Try a few distinct left and right presses while moving. The panel stays on the device and sends no analytics reports.
 
 
 ### Capacity-test logs

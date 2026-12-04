@@ -10,11 +10,6 @@
   <main>
     <header>
       <div id="game-title"><h1>Tabletop Rally</h1></div>
-      <div class="toolbar">
-        <button type="button" class="icon-button" id="room-menu-button" hidden aria-label="Settings" aria-haspopup="dialog" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.2 2 .9 2-.9 2 3.5-1.6 1.6v2.5l1.6 1.6-2 3.5-2-.7-2 .9L14 21h-4l-.6-2.2-2-.9-2 .8-2-3.5L5 13.6v-2.5L3.4 9.5l2-3.5 2 .9 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button>
-        <button type="button" class="icon-button" id="fullscreen" hidden aria-label="Full screen" title="Full screen"><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg><svg class="collapse-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M9 21v-6H3m12 6v-6h6"/></svg></button>
-        <button type="button" class="icon-button" id="reset" aria-label="Reset car" title="Reset car"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 11V5m0 6h6"/></svg></button>
-      </div>
     </header>
     <div id="room-controls" hidden>
       <button type="button" id="create-room">Play with friends</button>
@@ -45,13 +40,6 @@
       </section>
       <button id="back-lobby" type="button" hidden>Back to lobby</button>
     </aside>
-    <dialog id="room-menu" aria-labelledby="room-menu-title">
-      <div class="dialog-heading">
-        <h2 id="room-menu-title">Settings</h2>
-        <form method="dialog"><button type="submit" autofocus>Close</button></form>
-      </div>
-      <p id="settings-note" hidden>Race continues</p><div id="room-tools"><button id="edit-name" type="button">Edit name</button><button id="reset-metrics" type="button" hidden>Reset metrics</button></div>
-    </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
         <h2 id="driver-prompt-title">Join the race</h2>
@@ -59,7 +47,6 @@
         <input id="driver-name" name="driver-name" type="text" autocomplete="nickname" enterkeyhint="go" required autofocus>
         <div class="dialog-actions">
           <button id="submit-driver-name" type="submit">Join room</button>
-          <button id="cancel-edit-name" type="button" hidden>Cancel</button>
           <a id="cancel-join">Solo drive</a>
         </div>
       </form>

@@ -9,20 +9,16 @@ import { groundPoint, groundScale, yaw } from './isometric.ts'
 import { ModelCar } from './model-car.ts'
 import './style.css'
 
-const resetButton = document.querySelector<HTMLButtonElement>('#reset')!
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
-const roomMenu = document.querySelector<HTMLDialogElement>('#room-menu')!
-const menuButton = document.querySelector<HTMLButtonElement>('#room-menu-button')!
 const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
-const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!
 const gameShell = document.querySelector<HTMLElement>('main')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
@@ -112,15 +108,13 @@ function renderRoom(update: RoomUpdate) {
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
-  const { message, snapshot, slot, canReset } = update
+  const { message, snapshot, slot } = update
   const setup = renderRaceSetup(update)
-  const countdown = snapshot?.race.phase === 'countdown'
   const locked = snapshot?.race.phase !== 'racing'
   if (locked !== gridLocked) {
     gridLocked = locked
     clearControls()
   }
-  if (countdown && roomMenu.open) roomMenu.close()
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
     : snapshot?.players.length === 2 && needsLandscape(snapshot.race.setup.mode)
@@ -138,7 +132,6 @@ function renderRoom(update: RoomUpdate) {
   panelTitle.textContent = finished ? 'Race results' : 'Race lobby'
   backLobby.hidden = !finished
   leaveRoom.hidden = !panel || finished
-  document.querySelector<HTMLElement>('#settings-note')!.hidden = !raceInProgress
   hud.classList.toggle('pit-panel', panel)
   hud.classList.toggle('results', finished)
   const opponent = players.find(player => player.slot !== slot)
@@ -245,35 +238,12 @@ function renderRoom(update: RoomUpdate) {
     shareOptions.hidden = true
     shareButton.setAttribute('aria-expanded', 'false')
   }
-  resetButton.hidden = !canReset || panel
 }
-
-fullscreen.hidden = !document.fullscreenEnabled || !gameShell.requestFullscreen
-fullscreen.addEventListener('click', async () => {
-  try {
-    if (roomMenu.open) roomMenu.close()
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await gameShell.requestFullscreen()
-  } catch {
-    fullscreen.hidden = true
-  }
-})
-document.addEventListener('fullscreenchange', () => {
-  const active = !!document.fullscreenElement
-  const label = active ? 'Exit full screen' : 'Full screen'
-  fullscreen.dataset.active = String(active)
-  fullscreen.setAttribute('aria-label', label)
-  fullscreen.title = label
-})
 
 function configureSharing(url: string) {
   shareButton.hidden = false
   const feedback = document.querySelector<HTMLElement>('#share-feedback')!
   const data = { title: 'Tabletop Rally', text: 'Join my Tabletop Rally room', url }
-  roomMenu.addEventListener('close', () => {
-    shareOptions.hidden = true
-    shareButton.setAttribute('aria-expanded', 'false')
-  })
   inviteLink.value = url
   inviteLink.addEventListener('focus', () => inviteLink.select())
   document.querySelector<HTMLAnchorElement>('#whatsapp-invite')!.href =
@@ -304,14 +274,6 @@ function configureSharing(url: string) {
     }
   })
 }
-
-document.querySelector('#room-tools')!.append(fullscreen, resetButton)
-menuButton.hidden = false
-menuButton.addEventListener('click', () => {
-  clearControls()
-  roomMenu.showModal()
-})
-document.querySelector<HTMLButtonElement>('#edit-name')!.hidden = !(roomCode && roomCodePattern.test(roomCode))
 
 const keyActions = new Map<string, keyof Controls>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
@@ -347,6 +309,9 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     gameShell.classList.add('room-active')
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
     hud.append(leaveRoom)
+    leaveRoom.addEventListener('click', event => {
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) room?.leave()
+    })
     lobbyInvite.append(shareOptions)
     backLobby.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
@@ -373,11 +338,6 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     })
     portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
-    const editName = document.querySelector<HTMLButtonElement>('#edit-name')!
-    const cancelEdit = document.querySelector<HTMLButtonElement>('#cancel-edit-name')!
-    const cancelJoin = document.querySelector<HTMLAnchorElement>('#cancel-join')!
-    const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
-    const submitName = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
     const nameKey = `rally-name:${roomCode}`
     let driverName: string | undefined
     try { driverName = parseDriverName(sessionStorage.getItem(nameKey)) } catch { /* Storage can be unavailable. */ }
@@ -385,17 +345,6 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     nameInput.maxLength = driverNameLimit
     document.querySelector<HTMLAnchorElement>('#cancel-join')!.href = leaveRoom.href
     driverPrompt.addEventListener('cancel', event => { if (!room) event.preventDefault() })
-    cancelEdit.addEventListener('click', () => driverPrompt.close())
-    editName.addEventListener('click', () => {
-      roomMenu.close()
-      title.textContent = 'Edit display name'
-      submitName.textContent = 'Save name'
-      cancelJoin.hidden = true
-      cancelEdit.hidden = false
-      nameInput.value = driverName ?? ''
-      nameInput.setCustomValidity('')
-      driverPrompt.showModal()
-    })
     nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
     document.querySelector('#driver-form')!.addEventListener('submit', event => {
       event.preventDefault()
@@ -408,8 +357,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       driverName = name
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
-      if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode, name, renderRoom)
+      room = new OnlineRoom(roomCode, name, renderRoom)
     })
     if (driverName) room = new OnlineRoom(roomCode, driverName, renderRoom)
     else driverPrompt.showModal()
@@ -419,7 +367,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (driverPrompt.open || roomMenu.open || event.target instanceof HTMLInputElement ||
+  if (driverPrompt.open || event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement) return
   if (keyActions.has(event.code)) {
     event.preventDefault()
@@ -428,10 +376,6 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR' && !event.repeat && !gridLocked) resetRequested = true
 })
 window.addEventListener('keyup', (event) => keys.delete(event.code))
-resetButton.addEventListener('click', () => {
-  if (roomMenu.open) roomMenu.close()
-  resetRequested = true
-})
 
 for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
   document.addEventListener(eventName, event => {
@@ -501,7 +445,13 @@ function clearControls() {
   for (const button of driveButtons) delete button.dataset.held
 }
 window.addEventListener('blur', clearControls)
-window.addEventListener('pagehide', clearControls)
+window.addEventListener('pagehide', () => {
+  clearControls()
+  room?.leave()
+})
+window.addEventListener('pageshow', event => {
+  if (event.persisted && room) location.reload()
+})
 document.addEventListener('fullscreenchange', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearControls()

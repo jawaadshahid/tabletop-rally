@@ -98,6 +98,10 @@ export class OnlineRoom {
     })
   }
 
+  leave() {
+    if (this.socket.readyState < WebSocket.CLOSING) this.socket.close(1000, 'Left room')
+  }
+
   setName(name: string) {
     this.name = name
     if (this.slot !== undefined && this.socket.readyState === WebSocket.OPEN) {
