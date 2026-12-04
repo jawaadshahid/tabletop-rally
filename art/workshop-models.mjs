@@ -1,0 +1,132 @@
+// Original toy coupe and bench vise, measured in track simulation units.
+// Open art/bake.html to export the PNGs used by the game.
+const steel = 0xaebdbb, rubber = 0x33383b, ivory = 0xffeac7
+const tilt = 1 / Math.sqrt(3), lift = Math.sqrt(2 / 3)
+
+function ring(back, nose, w, z, b) {
+  return [[back,-w+b],[back+b,-w],[nose-b,-w],[nose,-w+b],
+    [nose,w-b],[nose-b,w],[back+b,w],[back,w-b]].map(([x,y]) => [x,y,z])
+}
+
+function shell(mesh, low, high, top, side) {
+  mesh.push([high,top])
+  for (let i=0; i<low.length; i++) {
+    const j=(i+1)%low.length
+    mesh.push([[low[i],low[j],high[j],high[i]],side])
+  }
+}
+
+function box(mesh,x0,x1,y0,y1,z0,z1,colour) {
+  const level = z => [[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]]
+  shell(mesh,level(z0),level(z1),colour,colour)
+}
+
+function cylinder(mesh,x,y,z,radius,start,end,axis,colour) {
+  const circle = offset => Array.from({length:16}, (_,i) => {
+    const a=i*Math.PI/8, u=radius*Math.cos(a), v=radius*Math.sin(a)
+    return axis==='y' ? [x+u,y+offset,z+v] : [x+offset,y+u,z+v]
+  })
+  const low=circle(start)
+  shell(mesh,low,circle(end),colour,colour)
+  mesh.push([low,colour])
+}
+
+function coupe(paint) {
+  const mesh=[]
+  for (const x of [-11.6,11]) for (const side of [-1,1]) {
+    cylinder(mesh,x,0,4,4,side*6.7,side*9.75,'y',rubber)
+    cylinder(mesh,x,0,4,2.15,side*9.75,side*9.86,'y',steel)
+    cylinder(mesh,x,0,4,.9,side*9.86,side*9.94,'y',rubber)
+  }
+  shell(mesh,ring(-18,18,7.6,2,2),ring(-19,19,9.4,4.5,2.5),rubber,rubber)
+  shell(mesh,ring(-19,19,9.4,4.5,2.5),ring(-18.2,17.6,8.8,7,2.5),paint,paint)
+  shell(mesh,ring(-13,7.5,8,7,1),ring(-8.4,2.2,6.5,12.7,1),ivory,0x456473)
+  for (const side of [-1,1]) {
+    mesh.push([[[-5.7,side*8.03,7],[-4.2,side*8.03,7],[-4.2,side*6.53,12.7],[-5.7,side*6.53,12.7]],paint])
+  }
+  shell(mesh,ring(-8.6,2.4,6.6,12.7,.9),ring(-8.4,2.2,6.4,13.1,.8),paint,paint)
+  for (const [y0,y1] of [[-3,-.4],[.5,1.4]]) {
+    box(mesh,7.55,16.6,y0,y1,7,7.1,ivory)
+    box(mesh,-7.6,1.6,y0,y1,13.1,13.2,ivory)
+  }
+  for (const y of [-5.9,5.9]) {
+    box(mesh,17.65,18.65,y-1.6,y+1.6,4.9,6.5,0xffdeb0)
+    box(mesh,-18.65,-17.9,y-1.6,y+1.6,4.9,6.5,0xe54b38)
+  }
+  box(mesh,-17.7,-15,-7.3,7.3,7,8,paint)
+  return mesh
+}
+
+function vise() {
+  const mesh=[], teal=0x507872
+  shell(mesh,ring(-33,34,18,0,5),ring(-32,33,17,5,5),teal,teal)
+  box(mesh,-23,26,-8,8,5,14,0x414e50)
+  for (const x of [-20,14]) {
+    box(mesh,x-5,x+5,-17,17,9,25,teal)
+    box(mesh,x-6,x+6,-18,18,24,29,steel)
+  }
+  cylinder(mesh,0,0,11,4,-40,-20,'x',steel)
+  cylinder(mesh,-38,0,11,1.8,-20,20,'y',steel)
+  for (const y of [-20,20]) cylinder(mesh,-38,y,11,3,-2,2,'y',steel)
+  return mesh
+}
+
+function canvas(w,h) {
+  const c=document.createElement('canvas')
+  c.width=w
+  c.height=h
+  return c
+}
+
+function bake(mesh,angle,w,h,cx,cy,scale,shadow) {
+  const c=canvas(w*2,h*2), ctx=c.getContext('2d'), k=2*scale
+  const project=([x,y,z])=>{
+    const u=x*Math.cos(angle)-y*Math.sin(angle), v=x*Math.sin(angle)+y*Math.cos(angle)
+    return [cx*2+u*k,cy*2+(v*tilt-z*lift)*k,(v*lift+z*tilt)*k]
+  }
+  ctx.beginPath()
+  for(let i=0;i<=48;i++) {
+    const a=i*Math.PI/24
+    const [x,y]=project([2+shadow[0]*Math.cos(a),3+shadow[1]*Math.sin(a),0])
+    if(i===0)ctx.moveTo(x,y)
+    else ctx.lineTo(x,y)
+  }
+  ctx.fillStyle='rgba(42,30,26,.35)'
+  ctx.fill()
+  const img=ctx.getImageData(0,0,c.width,c.height), depth=new Float64Array(c.width*c.height).fill(-Infinity)
+  for(const [face,colour] of mesh) {
+    const points=face.map(project), a=points[0]
+    for(let i=1;i<points.length-1;i++) {
+      const b=points[i], d=points[i+1]
+      const u=b.map((v,j)=>v-a[j]), v=d.map((n,j)=>n-a[j])
+      const det=u[0]*v[1]-u[1]*v[0]
+      if(Math.abs(det)<1e-7)continue
+      const nx=u[1]*v[2]-u[2]*v[1], ny=u[2]*v[0]-u[0]*v[2]
+      const light=.74+.33*Math.max(0,Math.sign(det)*(-.35*nx-.78*ny+.51*det)/Math.hypot(nx,ny,det))
+      const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],d[0]))), x1=Math.min(c.width,Math.ceil(Math.max(a[0],b[0],d[0])))
+      const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],d[1]))), y1=Math.min(c.height,Math.ceil(Math.max(a[1],b[1],d[1])))
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const dx=x+.5-a[0],dy=y+.5-a[1], s=(dx*v[1]-dy*v[0])/det, t=(u[0]*dy-u[1]*dx)/det
+        if(s<0||t<0||s+t>1)continue
+        const id=y*c.width+x,z=a[2]+s*u[2]+t*v[2]
+        if(z<depth[id])continue
+        depth[id]=z
+        img.data.set([((colour>>16)&255)*light,((colour>>8)&255)*light,(colour&255)*light,255],id*4)
+      }
+    }
+  }
+  ctx.putImageData(img,0,0)
+  const out=canvas(w,h)
+  out.getContext('2d').drawImage(c,0,0,w,h)
+  return out
+}
+
+export function bakeAsset(name) {
+  if(name==='bench-vise')return bake(vise(),Math.PI/4,160,120,80,70,1.6,[40,18])
+  const mesh=coupe(name==='coupe-blue'?0x5bc1ff:0xff9f38), atlas=canvas(96*12,80*8)
+  for(let i=0;i<96;i++) {
+    const frame=bake(mesh,2*Math.PI*i/96,96,80,48,46,2,[19,9])
+    atlas.getContext('2d').drawImage(frame,(i%12)*96,Math.floor(i/12)*80)
+  }
+  return atlas
+}

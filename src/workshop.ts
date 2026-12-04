@@ -1,6 +1,13 @@
 import Phaser from 'phaser'
 import { centerline, roadHalfWidth, wallDistance } from './track.ts'
 
+import { groundPoint, groundScale } from './isometric.ts'
+import benchVise from './assets/bench-vise.png'
+
+export function loadWorkshop(scene: Phaser.Scene) {
+  scene.load.image('bench-vise', benchVise)
+}
+
 export const world = { width: 1640, height: 1200 }
 
 export function drawWorkshop(scene: Phaser.Scene) {
@@ -103,6 +110,9 @@ export function drawWorkshop(scene: Phaser.Scene) {
   ctx.fill()
   ctx.restore()
 
+  const vise = groundPoint(837, 110)
+  scene.add.image(vise.x, vise.y, 'bench-vise').setOrigin(0.5, 70 / 120)
+    .setScale(1 / 1.6, 1 / (1.6 * groundScale)).setDepth(1 + vise.y / 10000)
   texture.refresh()
   return scene.add.image(0, 0, 'workshop').setOrigin(0)
 

@@ -8,6 +8,7 @@ const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
+  '.png': 'image/png',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
 }

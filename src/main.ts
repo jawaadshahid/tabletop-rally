@@ -1,12 +1,12 @@
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { drawWorkshop, world } from './workshop.ts'
+import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, parseDriverName, raceLaps, startingLives, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
-import { ModelCar } from './model-car.ts'
+import { loadCars, ModelCar } from './model-car.ts'
 import './style.css'
 
 const pageUrl = new URL(location.href)
@@ -466,6 +466,11 @@ class Workshop extends Phaser.Scene {
   private followedSlot?: number
   private localModel!: ModelCar
   private remoteModel!: ModelCar
+
+  preload() {
+    loadCars(this)
+    loadWorkshop(this)
+  }
 
   create() {
     drawWorkshop(this).setRotation(yaw)
