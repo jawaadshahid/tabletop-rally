@@ -24,7 +24,7 @@ export type RaceSetupCommand =
   | { action: 'ready'; ready: boolean }
   | { action: 'start' }
 
-export const sharedView = { width: 1024, height: 576 }
+export const sharedView = { width: 864, height: 486 }
 export const eliminationGrace = 3
 export const startingLives = 3
 
