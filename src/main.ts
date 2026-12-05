@@ -1,16 +1,18 @@
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { drawWorkshop, world } from './workshop.ts'
+import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, parseDriverName, raceLaps, startingLives, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
-import { ModelCar } from './model-car.ts'
+import { loadCars, ModelCar } from './model-car.ts'
 import './style.css'
+import { openModelReview } from './model-review.ts'
 
 const pageUrl = new URL(location.href)
-const roomCode = pageUrl.searchParams.get('room')
+const reviewingModels = pageUrl.searchParams.get('modelReview') === '1'
+const roomCode = reviewingModels ? null : pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -89,7 +91,7 @@ function renderRaceSetup({ snapshot, slot }: RoomUpdate) {
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
   const opponent = snapshot.players.find(player => player.slot !== slot)
   const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)
-  const opponentLabel = opponentReady ? '✓ Ready' : 'Not ready'
+  const opponentLabel = opponentReady ? 'V Ready' : 'Not ready'
   if (remoteReadiness.textContent !== opponentLabel) remoteReadiness.textContent = opponentLabel
   return setup
 }
@@ -208,7 +210,7 @@ function renderRoom(update: RoomUpdate) {
         detail.className = 'driver-detail lives'
         detail.setAttribute('role', 'img')
         detail.setAttribute('aria-label', `${lives} lives remaining`)
-        detail.textContent = '●'.repeat(lives) + '○'.repeat(startingLives - lives)
+        detail.textContent = '?'.repeat(lives) + '	'.repeat(startingLives - lives)
         row.append(detail)
       }
       if (lap !== undefined) {
@@ -222,7 +224,7 @@ function renderRoom(update: RoomUpdate) {
         trophy.className = 'driver-detail'
         trophy.setAttribute('role', 'img')
         trophy.setAttribute('aria-label', 'Winner')
-        trophy.textContent = '🏆'
+        trophy.textContent = '??'
         row.append(trophy)
       }
       return row
@@ -467,6 +469,11 @@ class Workshop extends Phaser.Scene {
   private localModel!: ModelCar
   private remoteModel!: ModelCar
 
+  preload() {
+    loadCars(this)
+    loadWorkshop(this)
+  }
+
   create() {
     drawWorkshop(this).setRotation(yaw)
     this.localModel = new ModelCar(this, false)
@@ -582,19 +589,31 @@ class Workshop extends Phaser.Scene {
     this.lastLight = state
     const lights = this.gridLights.clear()
     if (!state) return
-    lights.fillStyle(0x15191b).fillRoundedRect(-38, -13, 76, 26, 7)
+    lights.fillStyle(0x171512, .4).fillRoundedRect(-39, -12, 81, 29, 8)
+    for (let height = 0; height <= 7; height++) {
+      lights.fillStyle(height < 4 ? 0x343439 : 0x5b5a55)
+        .fillRoundedRect(-38 - height, -13 - height, 76, 26, 7)
+    }
+    lights.fillStyle(0x202629).fillRoundedRect(-43, -18, 72, 22, 6)
     for (let i = 0; i < 4; i++) {
       const on = state === 4 ? i === 3 : i < 4 - state
-      lights.fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
-        .fillCircle(-27 + i * 18, 0, 6)
+      const x = -34 + i * 18
+      lights.fillStyle(0x111618).fillCircle(x + 1, -6, 7)
+        .fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
+        .fillCircle(x, -7, 5.5)
+        .fillStyle(0xf7eacb, on ? .65 : .22).fillCircle(x - 1.5, -8.5, 1.5)
     }
   }
 }
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  backgroundColor: surround,
-  scale: { mode: Phaser.Scale.NONE },
-  scene: Workshop,
-})
+if (reviewingModels) {
+  openModelReview(pageUrl)
+} else {
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    backgroundColor: surround,
+    scale: { mode: Phaser.Scale.NONE },
+    scene: Workshop,
+  })
+}
