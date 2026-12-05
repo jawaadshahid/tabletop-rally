@@ -43,15 +43,19 @@ export class PlaytestMetrics {
   constructor() {
     this.panel.setAttribute('aria-label', 'Multiplayer playtest timings')
     this.panel.className = 'playtest-metrics'
+    this.panel.tabIndex = 0
     const game = document.querySelector('main')!
     game.classList.add('with-playtest-metrics')
-    game.append(this.panel)
+    const dock = document.createElement('aside')
+    dock.className = 'metrics-dock'
+    dock.setAttribute('aria-label', 'Playtest metrics')
     const reset = document.createElement('button')
     reset.type = 'button'
     reset.className = 'metrics-reset'
     reset.textContent = 'Reset metrics'
     reset.addEventListener('click', () => this.reset())
-    game.append(reset)
+    dock.append(this.panel, reset)
+    game.append(dock)
   }
 
   snapshot(now = performance.now(), idle = false) {
