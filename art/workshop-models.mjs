@@ -31,128 +31,166 @@ function cylinder(mesh,x,y,z,radius,start,end,axis,colour) {
   mesh.push([low,colour])
 }
 
-function clipFace(face, distance) {
-  const clipped = []
-  for (let i = 0; i < face.length; i++) {
-    const start = face[i]
-    const end = face[(i + 1) % face.length]
-    const a = distance(start)
-    const b = distance(end)
-    if (a >= 0) clipped.push(start)
-    if ((a < 0) !== (b < 0)) {
-      clipped.push(start.map((value, axis) => value + (end[axis] - value) * a / (a - b)))
-    }
-  }
-  return clipped
+const axles = [-11.6, 11]
+const tyreRadius = 4
+const archRadius = 4.5
+const archOffsets = [-4.5, -4.3, -3.8, -2.7, -1.4, 0, 1.4, 2.7, 3.8, 4.3, 4.5]
+
+// Each body station describes the centre deck, shoulder height and half-width.
+const gtBody = [
+  [-19, 6.2, 5.6, 6.1], [-18, 7.3, 7.2, 8.2], [-16, 8.05, 8.6, 9.8],
+  [-12, 8.65, 9.65, 10.55], [-8, 8.65, 9.6, 10.15], [-5, 8.25, 8.9, 9.25],
+  [0, 7.75, 8.45, 9.05], [4.5, 7.8, 8.8, 9.55],
+  [10.5, 7.6, 9.8, 10.5], [14, 7.1, 9.15, 10.25],
+  [16.5, 6.4, 7.85, 9.65], [18, 5.55, 6.35, 8.5], [19, 4.85, 5.15, 7.15],
+]
+const wedgeBody = [
+  [-19, 7.3, 7.15, 8.8], [-17, 8.6, 8.9, 10.3], [-13, 9.15, 9.55, 10.65],
+  [-8, 8.55, 9.45, 10.5], [-4, 7.95, 8.4, 9.55], [2, 7.7, 8.2, 9.25],
+  [6.5, 7.25, 8.65, 9.9], [10.8, 6.7, 9.45, 10.45],
+  [14.8, 5.9, 8.55, 10.3], [17, 5.05, 6.6, 9.9], [19, 4.25, 4.65, 8.5],
+]
+
+function bodyAt(profile, x) {
+  const end = profile.findIndex(station => station[0] >= x)
+  if (end === 0) return profile[0]
+  const a = profile[end - 1], b = profile[end]
+  const fraction = (x - a[0]) / (b[0] - a[0])
+  return a.map((value, i) => value + (b[i] - value) * fraction)
 }
 
-const axles = [-11.6, 11]
-// Longitudinal sections through the bumper shoulders and squared arch crown.
-// Each section gives the opening height and the painted fender height above it.
-const fenderProfile = [
-  [-5.3, 2, 6.5, 8.6],
-  [-4.8, 2, 7.6, 9.85],
-  [-4.45, 5.5, 8.7, 10.45],
-  [-2.4, 8.2, 9.5, 10.45],
-  [2.4, 8.2, 9.5, 10.45],
-  [4.45, 5.5, 8.7, 10.45],
-  [4.8, 2, 7.6, 9.85],
-  [5.3, 2, 6.5, 8.6],
-]
+function archHeight(x) {
+  const offset = Math.min(...axles.map(axle => Math.abs(x - axle)))
+  if (offset >= archRadius - .001) return 2
+  return 4 + Math.sqrt(archRadius ** 2 - offset ** 2)
+}
 
-const roundedFender = [
-  [-6, 2, 7, 8.7], [-4.7, 2, 8, 9.7],
-  [-4.3, 5.5, 8.95, 10.25], [-2.85, 7.65, 9.45, 10.5],
-  [-.95, 8.35, 9.65, 10.55], [.95, 8.35, 9.65, 10.55],
-  [2.85, 7.65, 9.45, 10.5], [4.3, 5.5, 8.95, 10.25],
-  [4.7, 2, 8, 9.7], [6, 2, 7, 8.7],
-]
+function shoulderCrease(x, deck, shoulder) {
+  const offset = Math.min(...axles.map(axle => Math.abs(x - axle)))
+  const tyreTop = 4 + Math.sqrt(Math.max(0, tyreRadius ** 2 - offset ** 2))
+  return Math.max(deck + (shoulder - deck) * .25, tyreTop + .32)
+}
 
-function carBody(mesh, paint, fastback) {
-  const wings = fastback ? roundedFender : fenderProfile
-  const bevel = fastback ? 4 : 2.5
-  const body = []
-  shell(body, ring(-18,18,7.6,2,2), ring(-19,19,9.4,4.5,2.5), rubber, rubber)
-  shell(body, ring(-19,19,9.4,4.5,bevel), ring(-18.2,17.6,8.8,7,bevel), paint, paint)
-  const profile = [[-20, 2], ...axles.flatMap(axle => wings.map(([offset, height]) => [axle + offset, height])), [20, 2]]
-  for (const [face, colour] of body) {
-    if (face.every(([, , z]) => z === 7)) {
-      mesh.push([face, colour])
-      continue
-    }
-    for (let i = 1; i < profile.length; i++) {
-      const [left, low] = profile[i - 1]
-      const [right, high] = profile[i]
-      const band = clipFace(clipFace(face, ([x]) => x - left), ([x]) => right - x)
-      const aboveArch = clipFace(band, ([x,,z]) => z - low - (high - low) * (x - left) / (right - left))
-      if (aboveArch.length >= 3) mesh.push([aboveArch, colour])
-    }
-  }
-  for (const axle of axles) for (const side of [-1, 1]) {
-    const sections = wings.map(([offset, opening, crown, width]) => {
-      const x = axle + offset
+function carBody(mesh, profile, paint) {
+  const stations = [...new Set([...profile.map(([x]) => x),
+    ...axles.flatMap(axle => archOffsets.map(offset => axle + offset))])].sort((a, b) => a - b)
+  const sidePaint = profile === gtBody ? 0xe88b30 : 0x3279cd
+  for (const side of [-1, 1]) {
+    const sections = stations.map(x => {
+      const [, deck, shoulder, width] = bodyAt(profile, x)
+      const opening = archHeight(x)
       return {
-        shoulder: [x, side * 6.55, Math.max(7, crown - 1.15)],
-        crown: [x, side * (width - .35), crown],
-        lip: [x, side * width, opening],
-        liner: [x, side * 6.4, opening],
+        centre: [x, 0, deck],
+        crease: [x, side * width * .65, shoulderCrease(x, deck, shoulder)],
+        crown: [x, side * (width - .35), shoulder],
+        sill: [x, side * width, Math.max(4.2, opening)],
+        lip: [x, side * (width - (opening < 4.2 ? .48 : 0)), opening],
+        liner: [x, side * 6.4, Math.min(opening, onDeck(profile, x, side * 6.4, -.18)[2])],
       }
     })
     for (let i = 1; i < sections.length; i++) {
       const a = sections[i - 1], b = sections[i]
-      const deck = ([x, y]) => [x, y, 7]
-      mesh.push([[deck(a.shoulder), deck(b.shoulder), b.shoulder, a.shoulder], paint])
-      mesh.push([[a.shoulder, b.shoulder, b.crown, a.crown], paint])
-      mesh.push([[a.crown, b.crown, b.lip, a.lip], paint])
-      mesh.push([[a.lip, b.lip, b.liner, a.liner], 0x383c3d])
+      mesh.push([[a.centre, b.centre, b.crease, a.crease], paint])
+      mesh.push([[a.crease, b.crease, b.crown, a.crown], paint])
+      mesh.push([[a.crown, b.crown, b.sill, a.sill], sidePaint])
+      mesh.push([[a.sill, b.sill, b.lip, a.lip], sidePaint])
+      mesh.push([[a.lip, b.lip, b.liner, a.liner], 0x242a2b])
+    }
+    for (const end of [sections[0], sections.at(-1)]) {
+      const bottom = [end.centre[0], 0, 2]
+      // Split the nose and tail faces so their outlines follow the body creases.
+      mesh.push([[bottom, end.centre, end.crease], paint])
+      mesh.push([[bottom, end.crease, end.crown, end.sill, end.lip], paint])
     }
   }
 }
 
+function cabin(mesh, profile, sections, paint, glass, stripe) {
+  for (const side of [-1, 1]) {
+    const points = sections.map(([x, base, roof, height, top, window]) => ({
+      sill: [x, side * base, bodyAt(profile, x)[1] - .15],
+      edge: [x, side * roof, height - .32],
+      ridge: [x, 0, height],
+      top, window,
+    }))
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i]
+      mesh.push([[a.sill, b.sill, b.edge, a.edge], a.window ? glass : paint])
+      mesh.push([[a.edge, b.edge, b.ridge, a.ridge], a.top ? glass : paint])
+      if (stripe && !a.top) {
+        const line = ({ ridge, edge }) => [ridge[0], side * Math.min(stripe, Math.abs(edge[1])), ridge[2] + .035]
+        mesh.push([[a.ridge.map((v, j) => v + (j === 2 ? .06 : 0)), b.ridge.map((v, j) => v + (j === 2 ? .06 : 0)), line(b), line(a)], ivory])
+      }
+    }
+  }
+}
+
+function onDeck(profile, x, y, lift = .07) {
+  const [, deck, shoulder, width] = bodyAt(profile, x)
+  const position = Math.abs(y)
+  const crease = width * .65
+  const creaseHeight = shoulderCrease(x, deck, shoulder)
+  const height = position <= crease ? deck + (creaseHeight - deck) * position / crease :
+    creaseHeight + (shoulder - creaseHeight) * (position - crease) / (width - .35 - crease)
+  return [x, y, height + lift]
+}
+
 function rallyCar(name) {
-  const fastback = name === 'coupe-amber'
-  const paint = fastback ? 0xff9f38 : 0x5bc1ff
-  const mesh=[]
-  for (const x of axles) for (const side of [-1,1]) {
-    cylinder(mesh,x,0,4,4,side*6.7,side*9.75,'y',rubber)
-    cylinder(mesh,x,0,4,2.15,side*9.75,side*9.86,'y',steel)
-    cylinder(mesh,x,0,4,.9,side*9.86,side*9.94,'y',rubber)
+  const gt = name === 'coupe-amber'
+  const paint = gt ? 0xffa342 : 0x418eef
+  const profile = gt ? gtBody : wedgeBody
+  const glass = 0x263e50
+  const mesh = []
+  for (const x of axles) for (const side of [-1, 1]) {
+    cylinder(mesh, x, 0, 4, tyreRadius, side * 6.7, side * 9.7, 'y', rubber)
+    cylinder(mesh, x, 0, 4, 2.5, side * 9.7, side * 9.82, 'y', gt ? 0xe9bc62 : steel)
+    cylinder(mesh, x, 0, 4, 1.65, side * 9.82, side * 9.89, 'y', 0x485156)
+    cylinder(mesh, x, 0, 4, .75, side * 9.89, side * 9.96, 'y', steel)
   }
-  carBody(mesh, paint, fastback)
-  if (fastback) {
-    // A low bonnet and a continuous slope from the short roof into the tail.
-    shell(mesh, ring(-15.8,7.3,7.4,7,1.8), ring(-10.8,4.6,6.6,10.4,1.4), paint, 0x456473)
-    shell(mesh, ring(-10.8,4.6,6.6,10.4,1.4), ring(-5.8,1.5,5.7,12.9,1.65), paint, 0x456473)
-    shell(mesh, ring(-5.8,1.5,5.7,12.9,1.65), ring(-5,.8,5.25,13.35,1.7), paint, paint)
-    for (const side of [-1, 1]) {
-      const sill = [[-9.1,side*7.43,7],[-7.5,side*7.43,7]]
-      const window = [[-6.9,side*6.63,10.4],[-5.5,side*6.63,10.4]]
-      const roof = [[-3.95,side*5.73,12.9],[-2.75,side*5.73,12.9]]
-      mesh.push([[...sill, window[1], window[0]], paint])
-      mesh.push([[...window, roof[1], roof[0]], paint])
-    }
-    box(mesh,8.1,16.4,-1.5,1.5,7,7.1,ivory)
-    box(mesh,-4.6,.45,-1.5,1.5,13.35,13.45,ivory)
-    for (const y of [-6.55,6.55]) {
-      cylinder(mesh,0,y,7.15,1.45,15.6,16.8,'x',ivory)
-    }
+  carBody(mesh, profile, paint)
+  if (gt) {
+    cabin(mesh, profile, [
+      [-16, 6.2, 0, 8.05], [-13.3, 7.1, 3.5, 9.3, true, false],
+      [-10.6, 7.4, 4.9, 12.05, true, true], [-8.7, 7.2, 5.3, 13.15, false, false],
+      [-7.9, 7.2, 5.4, 13.4, false, true], [-3.8, 6.9, 5.2, 13.45, false, false],
+      [-2.9, 6.8, 4.85, 13.15, true, true], [-.6, 6.45, 3.6, 11.5, true, true],
+      [3.25, 5.8, 0, 7.9],
+    ], paint, glass, 1.3)
+    const grille = [[19.04,-4.8,3.65],[19.04,-3.5,2.75],[19.04,3.5,2.75],
+      [19.04,4.8,3.65],[19.04,3.5,4.5],[19.04,-3.5,4.5]]
+    mesh.push([grille, 0x292827])
+    box(mesh, 19.04, 19.09, -3.4, 3.4, 3.53, 3.68, 0xc8a661)
   } else {
-    // The hatch has a taller, longer roof, an upright tail and a visor spoiler.
-    shell(mesh, ring(-16.4,7.2,7.85,7,.85), ring(-13.8,2.4,6.9,14.55,.85), paint, 0x365a70)
-    shell(mesh, ring(-13.8,2.4,6.9,14.55,.85), ring(-13.5,2.1,6.65,15.15,.8), ivory, paint)
+    cabin(mesh, profile, [
+      [-11, 6.4, 0, 9], [-8.4, 7.4, 3.9, 10.2, true, false],
+      [-4.4, 7.5, 5.05, 12.4, false, false], [-3.5, 7.4, 5.3, 12.9, false, true],
+      [1.9, 7.3, 5.25, 12.95, false, false], [2.9, 7.2, 5, 12.6, true, true],
+      [6.4, 6.7, 3.7, 10.25, true, true], [9.25, 6.1, 0, 6.9],
+    ], paint, glass, 0)
     for (const side of [-1, 1]) {
-      mesh.push([[[-8.2,side*7.88,7],[-6.7,side*7.88,7],
-        [-7.7,side*6.93,14.55],[-9,side*6.93,14.55]], paint])
+      const flash = [[9.5,1.25],[11.75,1.7],[11.15,2.7],[15.9,3.5],[12.45,1.55],[12.9,1.05]]
+      for (const indices of [[0,1,2],[0,2,5],[5,2,4],[2,3,4]]) {
+        mesh.push([indices.map(i => onDeck(profile, flash[i][0], side * flash[i][1], .28)), 0xc8e9ff])
+      }
+      mesh.push([[[-7.15,side*10.38,4.75],[-6.3,side*10.24,7.3],
+        [-3.8,side*9.55,7.65],[-5.25,side*9.95,4.75]], glass])
     }
-    box(mesh,-15,-12.6,-7.2,7.2,14.1,14.95,paint)
-    for (const [y0,y1] of [[-5,-3.5],[3.5,5]]) box(mesh,7.55,16.15,y0,y1,7,7.1,ivory)
-    for (const y of [-5.9,5.9]) box(mesh,17.65,18.65,y-1.6,y+1.6,4.9,6.5,0xffdeb0)
+    box(mesh, 19, 19.06, -5.9, 5.9, 2.55, 3.7, 0x242a2b)
+    for (const x of [-15.9, -14.7, -13.5]) {
+      const points = [[x,-3.8],[x+.45,-3.8],[x+.45,3.8],[x,3.8]]
+      mesh.push([points.map(([at, y]) => onDeck(profile, at, y)), 0x29363d])
+    }
   }
-  for (const y of [-5.9,5.9]) {
-    box(mesh,-18.65,-17.9,y-1.6,y+1.6,4.9,6.5,0xe54b38)
+  for (const side of [-1, 1]) {
+    const headlamp = gt ? [[16.1,5.8],[17.4,5.25],[17.8,6.3],[16.5,7.45]] :
+      [[15.7,6.15],[17.65,6],[17.95,7.1],[16.25,8.0]]
+    mesh.push([headlamp.map(([x, y]) => onDeck(profile, x, side * y, .28)), 0xffefcf])
+    const [y0, y1] = [4, 6].map(y => side * y).sort((a, b) => a - b)
+    box(mesh, -19.07, -19, y0, y1, 4.65, 5.35, 0xe54b38)
   }
   return mesh
 }
+
 
 function vise() {
   const mesh=[], teal=0x507872
@@ -220,8 +258,8 @@ function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch=Math.asin(tilt)) {
 }
 
 export const workshopAssets = [
-  { id: 'coupe-amber', label: 'Amber rally fastback' },
-  { id: 'coupe-blue', label: 'Blue rally hatchback' },
+  { id: 'coupe-amber', label: 'Amber long-bonnet GT' },
+  { id: 'coupe-blue', label: 'Blue mid-engine wedge' },
   { id: 'bench-vise', label: 'Workshop bench vise' },
 ]
 
