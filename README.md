@@ -1,6 +1,6 @@
 # Tabletop Rally · Milestone 1
 
-Drive around Workshop Circuit solo or in a two-player room. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
+Drive around Workshop Circuit solo or in a room with up to four drivers. Lap Race supports two to four drivers. Elimination supports two. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
 
 ## Development
 

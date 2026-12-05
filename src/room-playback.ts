@@ -73,10 +73,10 @@ export class RoomPlayback {
     while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.snapshots.shift()
     const [from, to] = this.snapshots
     const progress = to ? Math.max(0, (this.time - from.time) / (to.time - from.time)) : 0
-    const carFor = (remote: boolean) => {
-      const player = from.players.find(({ slot }) => (slot !== localSlot) === remote)
-      const next = player && to?.players.find(({ slot }) => slot === player.slot)
-      return player && (next ? interpolateCar(player.car, next.car, progress) : player.car)
+    const cars: Array<CarState | undefined> = []
+    for (const player of from.players) {
+      const next = to?.players.find(({ slot }) => slot === player.slot)
+      cars[player.slot] = next ? interpolateCar(player.car, next.car, progress) : player.car
     }
     const camera = from.race.camera
     const nextCamera = to?.race.camera
@@ -84,8 +84,7 @@ export class RoomPlayback {
       holding,
       bufferTargetMs: this.bufferMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
-      car: carFor(false),
-      remote: carFor(true),
+      cars,
       camera: camera && nextCamera ? {
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),

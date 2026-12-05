@@ -68,7 +68,7 @@ export class OnlineRoom {
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
       this.canDrive = this.canReset || (phase === 'racing' && (elimination || local.laps < raceLaps))
-      const ready = message.players.length === 2
+      const ready = message.players.length >= 2
       let status: string | undefined
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
@@ -94,7 +94,9 @@ export class OnlineRoom {
       this.canReset = false
       this.countdown = 0
       this.greenUntil = 0
-      report({ message: event.code === 4001 ? 'Room is full' : 'Disconnected. Reload to rejoin.' })
+      const message = event.code === 4001 ? 'Room is full' : event.code === 4002
+        ? 'Race in progress. Reload when the drivers return to the lobby.' : 'Disconnected. Reload to rejoin.'
+      report({ message })
     })
   }
 

@@ -33,9 +33,6 @@ test('refresh reclaims an occupied slot without removing the other driver', { ti
   const second = new WebSocket(url, 'b'.repeat(32))
   assert.equal((await nextMessage(second, message => 'slot' in message)).slot, 1)
 
-  const stranger = new WebSocket(url, 'c'.repeat(32))
-  assert.equal((await once(stranger, 'close'))[0], 4001)
-
   const oldClosed = once(first, 'close')
   const replacement = new WebSocket(url, key)
   assert.equal((await nextMessage(replacement, message => 'slot' in message)).slot, 0)
@@ -54,4 +51,41 @@ test('refresh reclaims an occupied slot without removing the other driver', { ti
     controls: { gas: true, brake: false, left: false, right: false },
   }))
   assert.equal((await driving).race.phase, 'practice')
+})
+
+test('a full lap room admits four drivers and reloads an occupied slot', { timeout: 7000 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef`
+  const peers = []
+  for (const [slot, letter] of [...'abcd'].entries()) {
+    const peer = new WebSocket(url, letter.repeat(32))
+    assert.equal((await nextMessage(peer, message => 'slot' in message)).slot, slot)
+    peers.push(peer)
+  }
+  assert.equal((await once(new WebSocket(url, 'e'.repeat(32)), 'close'))[0], 4001)
+  const snapshot = await nextMessage(peers[0], message => message.players?.length === 4)
+  const revision = snapshot.race.setup.revision
+  const hostUpdate = nextMessage(peers[0], message => message.race?.setup.revision === revision)
+  peers[0].send(JSON.stringify({ action: 'mode', mode: 'elimination', revision }))
+  assert.equal((await hostUpdate).race.setup.mode, 'laps')
+
+  const allReady = nextMessage(peers[0], message => message.race?.setup.ready.length === 3)
+  for (const peer of peers.slice(1)) peer.send(JSON.stringify({ action: 'ready', ready: true, revision }))
+  await allReady
+  const countdown = nextMessage(peers[0], message => message.race?.phase === 'countdown')
+  peers[0].send(JSON.stringify({ action: 'start', revision }))
+  await countdown
+  assert.equal((await once(new WebSocket(url, 'e'.repeat(32)), 'close'))[0], 4002)
+
+  const oldClosed = once(peers[2], 'close')
+  const replacement = new WebSocket(url, 'c'.repeat(32))
+  assert.equal((await nextMessage(replacement, message => 'slot' in message)).slot, 2)
+  await oldClosed
+  const resumed = await nextMessage(replacement, message => message.players?.length === 4)
+  assert.deepEqual(resumed.players.map(player => player.slot), [0, 1, 2, 3])
+  assert.equal(resumed.race.phase, 'countdown')
 })

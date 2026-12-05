@@ -53,8 +53,8 @@ main:not(.room-active) #room-hud { top: calc(max(8px, env(safe-area-inset-top)) 
 .driver-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .driver-car, .driver-detail { flex: none; }
 .driver-car { width: 25px; height: 16px; filter: drop-shadow(0 1px 2px #000b); }
-.driver-car { color: #ffa948; }
-.driver-car.remote { color: #65c7ff; }
+.driver-car { color: var(--driver-colour, #ffa948); }
+.driver-number { color: var(--driver-colour); font-size: .75em; font-weight: 800; }
 #room-status:not(:empty) { display: block; margin-bottom: 5px; }
 
 dialog {
