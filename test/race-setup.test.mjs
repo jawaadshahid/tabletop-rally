@@ -48,10 +48,11 @@ test('changing mode and resetting the lobby invalidate earlier confirmations', (
   assert.deepEqual(setup.ready, [])
 })
 
-test('elimination uses the full widened frame and keeps the out-of-view grace period', () => {
+test('elimination uses the configured frame and keeps the out-of-view grace period', () => {
   const car = { x: 800, y: 400, heading: 0, vx: 0, vy: 0 }
   const leader = { slot: 0, car, laps: 1, nextGate: 0 }
-  const follower = { slot: 1, car: { ...car, x: car.x - 500 }, laps: 0, nextGate: 0 }
+  const inside = (sharedView.width / 2 - 1) * Math.SQRT1_2
+  const follower = { slot: 1, car: { ...car, x: car.x - inside, y: car.y + inside }, laps: 0, nextGate: 0 }
   const camera = { x: car.x, y: car.y, outsideTicks: [] }
   stepElimination(camera, [leader, follower])
   assert.equal(camera.outsideTicks[1], 0)

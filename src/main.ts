@@ -1,4 +1,4 @@
-import { courses, defaultCourse, isCourseId, isPastRoad, projectedPosition } from './courses.ts'
+import { courses, defaultCourse, isCourseId, projectedPosition } from './courses.ts'
 import type { Course } from './courses.ts'
 import { drawCourseArt, courseCardArt } from './course-art.ts'
 import Phaser from 'phaser'
@@ -73,6 +73,8 @@ function needsLandscape(mode?: string) {
 }
 
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
+const gridArt = document.querySelector<HTMLElement>('#grid-track-art')!
+let gridTrack: Course['id'] | undefined
 const modeRule = document.querySelector<HTMLElement>('#mode-rule')!
 const backLobby = document.querySelector<HTMLButtonElement>('#back-lobby')!
 const resultActions = document.querySelector<HTMLElement>('#result-actions')!
@@ -115,8 +117,14 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   modeCards.hidden = stage !== 0 || !host
   trackCards.hidden = stage !== 1 || !host
   setupStep.textContent = ['1 of 3 · Race mode','2 of 3 · Track','3 of 3 · Starting grid'][stage]
+  const selectedTrack = courses[setup.track ?? defaultCourse]
+  gridArt.hidden = finished || stage !== 2
+  if (selectedTrack.id !== gridTrack) {
+    gridTrack = selectedTrack.id
+    gridArt.replaceChildren(courseCardArt(selectedTrack))
+  }
   modeRule.hidden = stage !== 2
-  modeRule.textContent = (setup.mode === 'elimination' ? 'Elimination' : 'Lap Race') + ' · ' + courses[setup.track ?? defaultCourse].name
+  modeRule.textContent = (setup.mode === 'elimination' ? 'Elimination' : 'Lap Race') + ' · ' + selectedTrack.name
   previousStage.hidden = !host || stage === 0
   nextStage.hidden = !host || stage === 2
   nextStage.disabled = expectedSetupRevision !== undefined || !!reconnecting
@@ -571,7 +579,6 @@ document.addEventListener('visibilitychange', () => {
 class Workshop extends Phaser.Scene {
   private course: Course = courses[defaultCourse]
   private car = createCar()
-  private lastSafe = 12
   private art: Phaser.GameObjects.Image[] = []
   private drawnPose?: { x:number;y:number }
   private accumulated = 0
@@ -609,12 +616,12 @@ class Workshop extends Phaser.Scene {
 
   private drawTrack() {
     for (const object of this.art) object.destroy()
-    const old = this.textures.getTextureKeys().find(key=>key.startsWith('course-'))
+    const old = this.textures.getTextureKeys().find(key=>key.startsWith('course-') || key === 'workshop')
     if (old) this.textures.remove(old)
-    if (this.course.open) this.art = [drawCourseArt(this,this.course).setDepth(-1)]
+    if (this.course.open) this.art = [drawCourseArt(this,this.course)]
     else {
-      const first = this.children.length
-      drawWorkshop(this).setRotation(yaw).setDepth(-1)
+      const first = this.children.list.length
+      drawWorkshop(this).setRotation(yaw)
       this.art = this.children.list.slice(first) as Phaser.GameObjects.Image[]
     }
   }

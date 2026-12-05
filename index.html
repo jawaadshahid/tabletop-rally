@@ -34,10 +34,11 @@
         <div id="setup-stages" hidden>
           <p id="setup-step" class="setup-step"></p>
           <div id="mode-cards" class="choice-grid">
-            <button type="button" class="choice-card" data-mode="laps"><span class="mode-symbol" aria-hidden="true">↻</span><strong>Lap Race</strong><small>Three laps · Individual camera</small></button>
-            <button type="button" class="choice-card" data-mode="elimination"><span class="mode-symbol" aria-hidden="true">◫</span><strong>Elimination</strong><small>Three lives · Shared camera</small></button>
+            <button type="button" class="choice-card" data-mode="laps"><span class="mode-symbol lap-symbol" aria-hidden="true"><i></i></span><strong>Lap Race</strong><small>Three laps · Individual camera</small></button>
+            <button type="button" class="choice-card" data-mode="elimination"><span class="mode-symbol elimination-symbol" aria-hidden="true"><i></i><i></i><i></i></span><strong>Elimination</strong><small>Three lives · Shared camera</small></button>
           </div>
           <div id="track-cards" class="choice-grid" hidden></div>
+          <div id="grid-track-art" hidden></div>
           <p id="mode-rule"></p>
           <div class="stage-actions">
             <button type="button" id="setup-back" hidden>Back</button>
