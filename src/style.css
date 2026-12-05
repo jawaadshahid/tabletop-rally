@@ -270,3 +270,29 @@ body, main { background:#101728; }
 .elimination-symbol i { width:11px; height:17px; background:currentColor; border-radius:3px; transform:rotate(-35deg); margin:0 3px; }
 .elimination-symbol i:nth-child(2) { margin-top:11px; opacity:.72; }
 .elimination-symbol i:nth-child(3) { margin-top:-8px; opacity:.84; }
+
+#leave-race {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 2;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--panel);
+  border-color: var(--line);
+  font-size: .8rem;
+}
+#leave-race-prompt p { margin: 8px 0 16px; }
+#leave-race-prompt button[value="leave"] { background: var(--coral); color: #182039; border-color: var(--coral); }
+
+#solo-track-picker {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: .8rem;
+  background: var(--panel);
+}
+#solo-track-prompt { width: min(42rem, calc(100% - 32px)); }
+#solo-track-cards { margin: 12px 0; grid-template-columns: repeat(auto-fit, minmax(min(132px, 45%), 1fr)); }
+#solo-track-cards .choice-card { display: grid; gap: 3px; text-align: left; padding: 7px; }
+#solo-track-cards .choice-card[aria-pressed="true"] { border-color: var(--mint); }
