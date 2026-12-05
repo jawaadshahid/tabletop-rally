@@ -28,6 +28,11 @@ export type RaceSetupCommand =
 export const sharedView = { width: 784, height: 441 }
 export const eliminationGrace = 3
 export const startingLives = 3
+export const maxDrivers = 4
+
+export function roomCapacity(mode: RaceMode) {
+  return mode === 'elimination' ? 2 : maxDrivers
+}
 
 export interface SharedCamera {
   x: number
@@ -77,7 +82,8 @@ export interface RoomSnapshot {
 
 export function spawnForSlot(slot: number): CarState {
   const car = createCar()
-  car.y += slot * 30
+  car.x -= Math.floor(slot / 2) * 48
+  car.y += (slot % 2) * 30
   return car
 }
 

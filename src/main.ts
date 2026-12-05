@@ -4,9 +4,9 @@ import type { Controls } from './driving.ts'
 import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
-import { driverNameLimit, parseDriverName, raceLaps, startingLives, roomCodePattern, sharedView } from './room-protocol.ts'
+import { driverNameLimit, parseDriverName, raceLaps, startingLives, maxDrivers, roomCapacity, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
-import { loadCars, ModelCar } from './model-car.ts'
+import { carColours, loadCars, ModelCar } from './model-car.ts'
 import './style.css'
 import { openModelReview } from './model-review.ts'
 
@@ -43,8 +43,6 @@ const rotateReady = document.createElement('span')
 rotateReady.className = 'driver-detail driver-ready-status'
 rotateReady.textContent = 'Rotate to landscape'
 rotateReady.setAttribute('role', 'status')
-const remoteReadiness = document.createElement('span')
-remoteReadiness.className = 'driver-detail driver-ready-status'
 const surround = '#171c1d'
 
 function needsLandscape(mode?: string) {
@@ -74,6 +72,8 @@ function renderRaceSetup({ snapshot, slot }: RoomUpdate) {
   }
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
+  raceMode.querySelector<HTMLOptionElement>('option[value="elimination"]')!.disabled =
+    snapshot.players.length > roomCapacity('elimination')
   const finished = snapshot.race.phase === 'finished'
   readyButton.hidden = rotate || slot === 0 || finished || snapshot.players.length < 2
   readyButton.disabled = rotate
@@ -86,13 +86,11 @@ function renderRaceSetup({ snapshot, slot }: RoomUpdate) {
   raceMode.hidden = slot !== 0 || finished
   const rule = setup.mode === 'elimination' ? '3 lives · Stay on screen' : '3 laps · First to finish wins'
   modeRule.textContent = finished ? '' : slot === 0 ? rule : (setup.mode === 'elimination' ? 'Elimination · ' : 'Lap race · ') + rule
-  startRace.hidden = finished ? rotate || localReady : slot !== 0 || rotate || !setup.ready.includes(1)
+  const allGuestsReady = snapshot.players.length >= 2 &&
+    snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
+  startRace.hidden = finished ? rotate || localReady : slot !== 0 || rotate || !allGuestsReady
   startRace.disabled = startRace.hidden
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
-  const opponent = snapshot.players.find(player => player.slot !== slot)
-  const opponentReady = opponent !== undefined && setup.ready.includes(opponent.slot)
-  const opponentLabel = opponentReady ? 'V Ready' : 'Not ready'
-  if (remoteReadiness.textContent !== opponentLabel) remoteReadiness.textContent = opponentLabel
   return setup
 }
 
@@ -123,10 +121,12 @@ function renderRoom(update: RoomUpdate) {
   const phase = snapshot?.race.phase
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
-  const localWon = finished && snapshot?.race.order[0] === slot
+  const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
   let result = ''
   if (finished) {
-    result = localWon ? 'You won!' : snapshot?.race.mode === 'elimination' ? 'You were eliminated' : 'You finished 2nd'
+    const place = ['1st', '2nd', '3rd', '4th'][finishPosition]
+    result = finishPosition === 0 ? 'You won!' : snapshot?.race.mode === 'elimination'
+      ? 'You were eliminated' : place ? 'You finished ' + place : 'Race finished'
   }
   const panel = !snapshot || phase === 'practice' || finished
   gameShell.classList.toggle('room-panel-open', panel)
@@ -136,21 +136,26 @@ function renderRoom(update: RoomUpdate) {
   leaveRoom.hidden = !panel || finished
   hud.classList.toggle('pit-panel', panel)
   hud.classList.toggle('results', finished)
-  const opponent = players.find(player => player.slot !== slot)
   let note = ''
   if (setup && slot !== undefined) {
-    const other = opponent?.name ?? 'the other driver'
+    const pending = players.filter(player => !setup.ready.includes(player.slot))
+    const returned = players.find(player => player.slot === setup.returnedBy)
+    const requester = players.find(player => setup.ready.includes(player.slot))
     if (rotate && (slot === 0 || finished)) note = 'Rotate to landscape for Elimination'
-    else if (finished && setup.ready.includes(slot)) note = 'Rematch requested · Waiting for ' + other
-    else if (finished && setup.ready.length) note = other + ' wants a rematch'
-    else if (!finished && opponent && setup.returnedBy === opponent.slot && !setup.ready.length) note = other + ' returned to the lobby'
-    else if (!finished && slot === 0 && opponent && !setup.ready.includes(1)) note = 'Waiting for ' + other + ' to ready up'
-    else if (!finished && slot !== 0 && setup.ready.includes(slot)) note = 'Waiting for ' + other + ' to start'
+    else if (finished && setup.ready.includes(slot)) {
+      note = 'Rematch requested · Waiting for ' + (pending.length === 1
+        ? pending[0].name ?? 'the other driver' : pending.length + ' drivers')
+    } else if (finished && requester) note = (requester.name ?? 'Another driver') + ' wants a rematch'
+    else if (!finished && returned && returned.slot !== slot && !setup.ready.length) {
+      note = (returned.name ?? 'Another driver') + ' returned to the lobby'
+    } else if (!finished && slot === 0 && pending.some(player => player.slot !== 0)) {
+      note = 'Waiting for drivers to ready up'
+    } else if (!finished && slot !== 0 && setup.ready.includes(slot)) note = 'Waiting for the host to start'
     else if (!finished && modeChanged && slot !== 0) note = 'Mode changed · Ready up again'
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && players.length === 1 && slot === 1 ? 'Waiting for the host to rejoin' : message) || ''
+  const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const remaining = race?.phase === 'racing' ? race.camera?.secondsLeft : undefined
@@ -165,6 +170,8 @@ function renderRoom(update: RoomUpdate) {
     rank: ranked ? index + 1 : undefined,
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
+    slot: player.slot,
+    ready: setup?.ready.includes(player.slot),
     remote: player.slot !== slot,
     host: player.slot === 0,
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
@@ -176,10 +183,17 @@ function renderRoom(update: RoomUpdate) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, remote, host, lap, lives, winner, rank }) => {
+    drivers.replaceChildren(...roster.map(({ name, slot: driverSlot, ready, remote, host, lap, lives, winner, rank }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
-      row.firstElementChild?.classList.toggle('remote', host)
+      row.style.setProperty('--driver-colour', carColours[driverSlot])
+      if (roster.length > 2) {
+        const number = document.createElement('span')
+        number.className = 'driver-number'
+        number.textContent = String(driverSlot + 1)
+        number.setAttribute('aria-label', 'Car ' + (driverSlot + 1))
+        row.append(number)
+      }
       const label = document.createElement('bdi')
       label.className = 'driver-name'
       label.textContent = name
@@ -202,8 +216,12 @@ function renderRoom(update: RoomUpdate) {
           badge.className = 'you'
           badge.textContent = 'Host'
           row.append(badge)
-        } else if (remote) row.append(remoteReadiness)
-        else row.append(readyButton, rotateReady)
+        } else if (remote) {
+          const status = document.createElement('span')
+          status.className = 'driver-detail driver-ready-status'
+          status.textContent = ready ? 'Ready' : 'Not ready'
+          row.append(status)
+        } else row.append(readyButton, rotateReady)
       }
       if (lives !== undefined) {
         const detail = document.createElement('span')
@@ -228,7 +246,7 @@ function renderRoom(update: RoomUpdate) {
     if (readyFocused && setup && !readyButton.disabled) readyButton.focus()
   }
 
-  const inviting = phase === 'practice' && players.length === 1 && slot === 0
+  const inviting = phase === 'practice' && slot === 0 && players.length < roomCapacity(setup?.mode ?? 'laps')
   const inviteParent = inviting ? lobbyInvite : roomControls
   if (shareButton.parentElement !== inviteParent) inviteParent.prepend(shareButton)
   shareButton.hidden = !inviting
@@ -462,8 +480,7 @@ class Workshop extends Phaser.Scene {
   private gridLights!: Phaser.GameObjects.Graphics
   private lastLight = 0
   private followedSlot?: number
-  private localModel!: ModelCar
-  private remoteModel!: ModelCar
+  private models!: ModelCar[]
 
   preload() {
     loadCars(this)
@@ -472,10 +489,8 @@ class Workshop extends Phaser.Scene {
 
   create() {
     drawWorkshop(this).setRotation(yaw)
-    this.localModel = new ModelCar(this, false)
-    this.remoteModel = new ModelCar(this, true)
-    this.localModel.draw(this.car)
-    this.remoteModel.draw()
+    this.models = Array.from({ length: maxDrivers }, (_, slot) => new ModelCar(this, slot))
+    this.models.forEach((model, slot) => model.draw(slot === 1 ? this.car : undefined))
     const lights = groundPoint(this.car.x + 18, this.car.y - 61)
     this.gridLights = this.add.graphics().setPosition(lights.x, lights.y).setRotation(yaw).setDepth(10)
     this.followLocalCar()
@@ -519,7 +534,7 @@ class Workshop extends Phaser.Scene {
   }
 
   private followLocalCar() {
-    const target = lastRoomUpdate.slot === 0 ? this.remoteModel.surface : this.localModel.surface
+    const target = this.models[lastRoomUpdate.slot ?? 1].surface
     const camera = this.cameras.main
     camera.centerOn(target.x, target.y)
     camera.startFollow(target, false, 0.16, 0.16)
@@ -546,7 +561,7 @@ class Workshop extends Phaser.Scene {
     if (resetRequested && !room) {
       this.car = createCar()
       this.accumulated = 0
-      this.localModel.draw(this.car)
+      this.models[1].draw(this.car)
       resetRequested = false
       this.followLocalCar()
       return
@@ -560,9 +575,8 @@ class Workshop extends Phaser.Scene {
       room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
-      const localIsBlue = lastRoomUpdate.slot === 0
-      this.localModel.draw(localIsBlue ? frame?.remote : frame?.car)
-      this.remoteModel.draw(localIsBlue ? frame?.car : frame?.remote)
+      const showNumbers = (lastRoomUpdate.snapshot?.players.length ?? 0) > 2
+      this.models.forEach((model, slot) => model.draw(frame?.cars[slot], showNumbers))
       if (lastRoomUpdate.slot !== this.followedSlot) {
         this.followedSlot = lastRoomUpdate.slot
         if (!this.sharedCameraActive) this.followLocalCar()
@@ -574,7 +588,7 @@ class Workshop extends Phaser.Scene {
         stepCar(this.car, controls)
         this.accumulated -= fixedStep
       }
-      this.localModel.draw(this.car)
+      this.models[1].draw(this.car)
     }
     this.updateLights()
   }

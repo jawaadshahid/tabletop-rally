@@ -1,3 +1,4 @@
+import { roomCapacity } from '../src/room-protocol.ts'
 import type { RaceSetup } from '../src/room-protocol.ts'
 
 export function resetReadiness(setup: RaceSetup) {
@@ -7,7 +8,7 @@ export function resetReadiness(setup: RaceSetup) {
 }
 
 // Messages refer to the exact race setup shown when a driver confirmed.
-export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, finished = false) {
+export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, finished = false, slots = [0, 1]) {
   if (!('revision' in command) || command.revision !== setup.revision || !('action' in command)) return false
 
   if (finished) {
@@ -16,12 +17,13 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
     }
     if (command.action !== 'rematch' || setup.ready.includes(slot)) return false
     setup.ready.push(slot)
-    return setup.ready.length === 2
+    return slots.length >= 2 && slots.every(driver => setup.ready.includes(driver))
   }
 
   switch (command.action) {
     case 'mode':
-      if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination') && command.mode !== setup.mode) {
+      if (slot === 0 && 'mode' in command && (command.mode === 'laps' ||
+          (command.mode === 'elimination' && slots.length <= roomCapacity('elimination'))) && command.mode !== setup.mode) {
         setup.mode = command.mode
         resetReadiness(setup)
       }
@@ -33,7 +35,7 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
       }
       return false
     case 'start':
-      return slot === 0 && setup.ready.includes(1)
+      return slot === 0 && slots.length >= 2 && slots.every(driver => driver === 0 || setup.ready.includes(driver))
     default:
       return false
   }

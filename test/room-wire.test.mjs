@@ -29,5 +29,5 @@ test('idle frames do not count as holds and waking discards the idle interpolati
     snapshot.players[1],
   ] }
   playback.push(wake, 550)
-  assert.equal(playback.frame(16, 0).car.x, 700)
+  assert.equal(playback.frame(16, 0).cars[0].x, 700)
 })

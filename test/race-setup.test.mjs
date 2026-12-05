@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyRaceSetup, resetReadiness } from '../server/race-setup.ts'
-import { handleRoomAction } from '../server/rooms.ts'
+import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
+import { carOverlap } from '../src/car-bounds.ts'
 import { stepElimination } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace, sharedView } from '../src/room-protocol.ts'
@@ -76,4 +77,38 @@ test('either driver can return both to the lobby before or after a rematch reque
       assert.deepEqual(room.setup, { mode: 'laps', revision: 6, ready: [], returnedBy: slot })
     }
   }
+})
+
+test('larger lap fields require every guest to ready up and every driver to accept a rematch', () => {
+  for (const size of [3, 4]) {
+    const slots = Array.from({ length: size }, (_, slot) => slot)
+    const setup = { mode: 'laps', revision: 0, ready: [] }
+    const send = (slot, action, finished = false) =>
+      applyRaceSetup(setup, slot, { action, revision: setup.revision, ready: true }, finished, slots)
+    for (const slot of slots.slice(1, -1)) send(slot, 'ready')
+    assert.equal(send(0, 'start'), false)
+    send(slots.at(-1), 'ready')
+    assert.equal(send(0, 'start'), true)
+    resetReadiness(setup)
+    for (const slot of slots.slice(0, -1)) assert.equal(send(slot, 'rematch', true), false)
+    assert.equal(send(slots.at(-1), 'rematch', true), true)
+  }
+})
+
+test('four drivers have clear grid positions and all must finish to end a lap race', () => {
+  const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
+  const room = { round: 0, players: new Map(drivers.map(driver => [driver.slot, driver])),
+    setup: { mode: 'laps', revision: 0, ready: [] } }
+  startRace(room, 0, 'laps')
+  for (const [i, driver] of drivers.entries()) {
+    for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
+    Object.assign(driver, { laps: 2, nextGate: 8 })
+    Object.assign(driver.car, { x: 711, y: 249 + i * 24 })
+  }
+  for (const [i, slot] of [2, 0, 3, 1].entries()) {
+    drivers[slot].car.vx = 240
+    stepRoom(room, room.startTick + i)
+    assert.equal(room.phase, i === 3 ? 'finished' : 'racing')
+  }
+  assert.deepEqual(room.order, [2, 0, 3, 1])
 })

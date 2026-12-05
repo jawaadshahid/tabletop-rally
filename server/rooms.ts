@@ -2,7 +2,7 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, parseDriverName, startingLives, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, maxDrivers, parseDriverName, startingLives, raceLaps, roomCapacity, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap, compareTrackProgress, restartSite } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
@@ -49,15 +49,17 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.order = []
     room.round++
   } else if ((room.phase === 'practice' || room.phase === 'finished') &&
-      (room.players.size === 2 || command.action === 'mode') &&
-      applyRaceSetup(room.setup, slot, command, room.phase === 'finished')) {
+      (room.players.size >= 2 || command.action === 'mode') &&
+      applyRaceSetup(room.setup, slot, command, room.phase === 'finished', [...room.players.keys()])) {
     startRace(room, tick, room.setup.mode)
   }
 }
 
 export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.mode = mode
-  room.lives = mode === 'elimination' ? [startingLives, startingLives] : undefined
+  room.lives = mode === 'elimination'
+    ? Array.from({ length: Math.max(...room.players.keys()) + 1 }, (_, slot) => room.players.has(slot) ? startingLives : 0)
+    : undefined
   room.roundWinner = undefined
   resetReadiness(room.setup)
   beginRound(room, tick)
@@ -76,7 +78,7 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
     player.car = site ? {
       x: site.x - Math.sin(site.heading) * lane, y: site.y + Math.cos(site.heading) * lane,
       heading: site.heading, vx: 0, vy: 0,
-    } : spawnForSlot(player.slot)
+    } : spawnForSlot(room.mode === 'elimination' ? Number(player.slot !== 0) : player.slot)
     player.laps = 0
     player.nextGate = site?.nextGate ?? 0
     player.controls = idleControls
@@ -99,7 +101,9 @@ export function stepRoom(room: Room, tick: number) {
     if (inputActive) player.appliedSteeringProbe = player.steeringProbe
   }
 
-  if (drivers.length === 2) resolveCarContact(drivers[0].car, drivers[1].car)
+  for (let a = 0; a < drivers.length; a++) {
+    for (let b = a + 1; b < drivers.length; b++) resolveCarContact(drivers[a].car, drivers[b].car)
+  }
   if (!racing) return
 
   const finishers: Array<{ slot: number; fraction: number }> = []
@@ -131,7 +135,7 @@ export function stepRoom(room: Room, tick: number) {
   }
   finishers.sort((a, b) => a.fraction - b.fraction || a.slot - b.slot)
   for (const { slot } of finishers) room.order.push(slot)
-  if (room.order.length === 2) room.phase = 'finished'
+  if (room.order.length >= 2 && room.order.length === room.players.size) room.phase = 'finished'
 }
 
 function isInput(value: unknown): value is DriveInput {
@@ -178,15 +182,21 @@ export function attachRooms(server: HttpServer) {
       const players = room.players
       const resumeKey = /^[a-f0-9]{32}$/.test(peer.protocol) ? peer.protocol : undefined
       const previous = resumeKey && [...players.values()].find(player => player.resumeKey === resumeKey)
-      if (!previous && players.size === 2) {
+      if (!previous && room.phase !== 'practice') {
+        peer.close(4002, 'Race in progress')
+        return
+      }
+      const hostReserved = !!room.hostKey && room.hostKey !== resumeKey && !players.has(0)
+      const occupied = players.size + Number(hostReserved)
+      const available = occupied < roomCapacity(room.setup.mode)
+        ? Array.from({ length: maxDrivers }, (_, slot) => slot)
+          .find(slot => !players.has(slot) && (slot > 0 || !hostReserved))
+        : undefined
+      const slot = previous ? previous.slot : available
+      if (slot === undefined) {
         peer.close(4001, 'Room is full')
         return
       }
-      if (!previous && !players.has(0) && room.hostKey && room.hostKey !== resumeKey && players.has(1)) {
-        peer.close(4001, 'Host slot reserved')
-        return
-      }
-      const slot = previous ? previous.slot : players.has(0) ? 1 : 0
       if (slot === 0 && resumeKey) room.hostKey = resumeKey
       const player: Player = previous || {
         slot, resumeKey, socket: peer, car: spawnForSlot(slot), controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
@@ -195,12 +205,12 @@ export function attachRooms(server: HttpServer) {
       player.socket = peer
       players.set(slot, player)
       room.snapshotDirty = true
+      resetReadiness(room.setup)
       if (previous) {
         player.controls = idleControls
         player.inputExpires = 0
         player.steeringProbe = undefined
         player.appliedSteeringProbe = undefined
-        resetReadiness(room.setup)
         // Install the new connection before closing the old socket.
         replacedSocket?.terminate()
       }
@@ -315,7 +325,13 @@ export function attachRooms(server: HttpServer) {
       room.lastSnapshotTick = tick
       room.snapshotDirty = false
       const field = [...players.values()]
-      if (room.mode === 'laps' && phase === 'racing') field.sort(compareTrackProgress)
+      if (room.mode === 'laps' && phase === 'racing') {
+        const finishRank = (slot: number) => {
+          const index = order.indexOf(slot)
+          return index < 0 ? players.size : index
+        }
+        field.sort((a, b) => finishRank(a.slot) - finishRank(b.slot) || compareTrackProgress(a, b))
+      }
       const snapshot: RoomSnapshot = {
         idle,
         time: tick * stepMs,
