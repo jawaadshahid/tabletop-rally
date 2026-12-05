@@ -31,11 +31,20 @@
       <button id="confirm-ready" type="button" aria-pressed="false" hidden>Ready up</button>
       <div id="setup-note" role="status" hidden></div>
       <section id="race-setup" hidden aria-label="Race setup">
-        <span id="mode-rule"></span>
-        <select id="race-mode" aria-label="Race mode">
-          <option value="laps">Lap Race</option>
-          <option value="elimination">Elimination</option>
-        </select>
+        <div id="setup-stages" hidden>
+          <p id="setup-step" class="setup-step"></p>
+          <div id="mode-cards" class="choice-grid">
+            <button type="button" class="choice-card" data-mode="laps"><span class="mode-symbol lap-symbol" aria-hidden="true"><i></i></span><strong>Lap Race</strong><small>Three laps · Individual camera</small></button>
+            <button type="button" class="choice-card" data-mode="elimination"><span class="mode-symbol elimination-symbol" aria-hidden="true"><i></i><i></i><i></i></span><strong>Elimination</strong><small>Three lives · Shared camera</small></button>
+          </div>
+          <div id="track-cards" class="choice-grid" hidden></div>
+          <div id="grid-track-art" hidden></div>
+          <p id="mode-rule"></p>
+          <div class="stage-actions">
+            <button type="button" id="setup-back" hidden>Back</button>
+            <button type="button" id="setup-next">Choose track</button>
+          </div>
+        </div>
         <button id="start-race" type="button" disabled>Start race</button>
       </section>
       <div id="result-actions" hidden>
@@ -58,7 +67,6 @@
     </dialog>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
     <div id="elimination-frame" aria-hidden="true" hidden></div>
-    <div id="recovery-count" aria-hidden="true" hidden></div>
     <footer>
       <p class="keyboard-help" aria-label="Keyboard controls">
         <span><strong>Steer</strong> ← → or A / D</span>

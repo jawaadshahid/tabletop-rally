@@ -84,7 +84,7 @@ export class OnlineRoom {
       this.countdown = phase === 'countdown' ? countdown : 0
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
+      this.canDrive = this.canReset || (!local.inPortal && phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
       if (phase === 'practice' && !ready) {
@@ -92,6 +92,8 @@ export class OnlineRoom {
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
         status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'
+      } else if (local.inPortal) {
+        status = 'Waiting for the other drivers at the pocket'
       } else if (phase === 'countdown' && message.race.roundWinner !== undefined) {
         const winner = message.players.find(player => player.slot === message.race.roundWinner)
         const loser = message.players.find(player => player.slot !== winner?.slot)

@@ -1,7 +1,10 @@
+import { courses, defaultCourse, isCourseId, projectedPosition } from './courses.ts'
+import type { Course } from './courses.ts'
+import { drawCourseArt, courseCardArt } from './course-art.ts'
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
+import { drawWorkshop, loadWorkshop } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern, sharedView } from './room-protocol.ts'
@@ -23,7 +26,28 @@ const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
-const raceMode = document.querySelector<HTMLSelectElement>('#race-mode')!
+const modeCards = document.querySelector<HTMLElement>('#mode-cards')!
+const trackCards = document.querySelector<HTMLElement>('#track-cards')!
+const stages = document.querySelector<HTMLElement>('#setup-stages')!
+const setupStep = document.querySelector<HTMLElement>('#setup-step')!
+const nextStage = document.querySelector<HTMLButtonElement>('#setup-next')!
+const previousStage = document.querySelector<HTMLButtonElement>('#setup-back')!
+let setupStage = 0
+let expectedSetupRevision: number | undefined
+const modeChoices = [...modeCards.querySelectorAll<HTMLButtonElement>('button')]
+const trackChoices = Object.values(courses).map(course => {
+  const card = document.createElement('button')
+  card.type = 'button'
+  card.className = 'choice-card'
+  card.dataset.track = course.id
+  const title = document.createElement('strong')
+  const caption = document.createElement('small')
+  title.textContent = course.name
+  caption.textContent = course.setting
+  card.append(courseCardArt(course),title,caption)
+  trackCards.append(card)
+  return card
+})
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const hud = document.querySelector<HTMLElement>('#room-hud')!
 const lobbyInvite = document.querySelector<HTMLElement>('#lobby-invite')!
@@ -37,7 +61,6 @@ let orientationWithdrawal: number | undefined
 const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)')
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
 const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
-const recoveryCount = document.querySelector<HTMLElement>('#recovery-count')!
 const eliminationFrame = document.querySelector<HTMLElement>('#elimination-frame')!
 const rotateReady = document.createElement('span')
 rotateReady.className = 'driver-detail driver-ready-status'
@@ -50,6 +73,8 @@ function needsLandscape(mode?: string) {
 }
 
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
+const gridArt = document.querySelector<HTMLElement>('#grid-track-art')!
+let gridTrack: Course['id'] | undefined
 const modeRule = document.querySelector<HTMLElement>('#mode-rule')!
 const backLobby = document.querySelector<HTMLButtonElement>('#back-lobby')!
 const resultActions = document.querySelector<HTMLElement>('#result-actions')!
@@ -75,7 +100,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
     orientationWithdrawal = setup.revision
   }
 
-  if (raceMode.value !== setup.mode) raceMode.value = setup.mode
+  if (expectedSetupRevision !== undefined && expectedSetupRevision !== setup.revision) expectedSetupRevision = undefined
   const finished = snapshot.race.phase === 'finished'
   const driverAway = snapshot.players.some(player => player.reconnecting)
   readyButton.hidden = rotate || slot === 0 || finished || snapshot.players.length < 2
@@ -86,14 +111,33 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   }
   const readyLabel = localReady ? 'Cancel ready' : 'Ready up'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
-  raceMode.hidden = slot !== 0 || finished
-  raceMode.disabled = !!reconnecting
-  const rule = setup.mode === 'elimination' ? '3 lives · Stay on screen' : '3 laps · First to finish wins'
-  modeRule.textContent = finished ? '' : slot === 0 ? rule : (setup.mode === 'elimination' ? 'Elimination · ' : 'Lap race · ') + rule
+  const host = slot === 0
+  const stage = host ? setupStage : 2
+  stages.hidden = finished
+  modeCards.hidden = stage !== 0 || !host
+  trackCards.hidden = stage !== 1 || !host
+  setupStep.textContent = ['1 of 3 · Race mode','2 of 3 · Track','3 of 3 · Starting grid'][stage]
+  const selectedTrack = courses[setup.track ?? defaultCourse]
+  gridArt.hidden = finished || stage !== 2
+  if (selectedTrack.id !== gridTrack) {
+    gridTrack = selectedTrack.id
+    gridArt.replaceChildren(courseCardArt(selectedTrack))
+  }
+  modeRule.hidden = stage !== 2
+  modeRule.textContent = (setup.mode === 'elimination' ? 'Elimination' : 'Lap Race') + ' · ' + selectedTrack.name
+  previousStage.hidden = !host || stage === 0
+  nextStage.hidden = !host || stage === 2
+  nextStage.disabled = expectedSetupRevision !== undefined || !!reconnecting
+  nextStage.textContent = stage === 0 ? 'Choose track' : 'Review starting grid'
+  for (const card of [...modeChoices,...trackChoices]) {
+    const selected = card.dataset.mode === setup.mode || card.dataset.track === (setup.track ?? defaultCourse)
+    card.setAttribute('aria-pressed', String(selected))
+    card.disabled = !!reconnecting || expectedSetupRevision !== undefined
+  }
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
-  startRace.hidden = finished ? rotate || localReady : slot !== 0 || rotate || !allGuestsReady
-  startRace.disabled = startRace.hidden || driverAway || !!reconnecting
+  startRace.hidden = finished ? rotate || localReady : slot !== 0 || stage !== 2 || rotate
+  startRace.disabled = startRace.hidden || (!finished && !allGuestsReady) || driverAway || !!reconnecting
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
   return setup
 }
@@ -113,6 +157,7 @@ function renderRoom(update: RoomUpdate) {
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
+  if (current?.phase === 'practice' && previous?.phase !== 'practice') setupStage = 0
   const setup = renderRaceSetup(update)
   const sittingOut = snapshot?.race.mode === 'elimination' && slot !== undefined && isDriverOut(snapshot.race, slot)
   const locked = !!update.reconnecting || snapshot?.race.phase !== 'racing' || sittingOut
@@ -171,14 +216,6 @@ function renderRoom(update: RoomUpdate) {
   const status = update.reconnecting ? message ?? '' : rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
-  const camera = race?.camera
-  const remaining = !update.reconnecting && race?.phase === 'racing' && slot !== undefined && !sittingOut
-    ? camera?.recoveries?.find(([driver]) => driver === slot)?.[1] ??
-      (camera?.outsideSlot === slot ? camera?.secondsLeft : undefined)
-    : undefined
-  const digit = remaining === undefined ? '' : String(Math.ceil(remaining))
-  if (recoveryCount.textContent !== digit) recoveryCount.textContent = digit
-  recoveryCount.hidden = !digit
   const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
   const sorted = [...players]
   if (finished && race) sorted.sort((a, b) => race.order.indexOf(a.slot) - race.order.indexOf(b.slot))
@@ -198,6 +235,7 @@ function renderRoom(update: RoomUpdate) {
     winner: race?.phase === 'finished' && race.order[0] === player.slot,
   }))
   const rosterKey = JSON.stringify([!!setup, finished, roster])
+  drivers.classList.toggle('setup-grid-hidden', phase === 'practice' && slot === 0 && setupStage < 2)
   if (rosterKey !== lastRoster) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
@@ -389,13 +427,29 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     })
     shareMetrics.addEventListener('click', sharePlaytestMetrics)
 
-    raceMode.addEventListener('change', () => {
-      const setup = lastRoomUpdate.snapshot?.race.setup
-      if (!setup) return
-      const mode = raceMode.value === 'elimination' ? 'elimination' : 'laps'
-      room?.updateRaceSetup(setup.revision, { action: 'mode', mode })
-      raceMode.value = setup.mode
+    nextStage.addEventListener('click', () => {
+      setupStage=Math.min(2,setupStage+1)
+      renderRoom(lastRoomUpdate)
     })
+    previousStage.addEventListener('click', () => {
+      setupStage=Math.max(0,setupStage-1)
+      renderRoom(lastRoomUpdate)
+    })
+    for (const card of [...modeChoices,...trackChoices]) {
+      card.addEventListener('click', () => {
+        const setup=lastRoomUpdate.snapshot?.race.setup
+        if (!setup || expectedSetupRevision !== undefined) return
+        const { mode,track }=card.dataset
+        if ((mode === 'laps' || mode === 'elimination') && mode !== setup.mode) {
+          expectedSetupRevision=setup.revision
+          room?.updateRaceSetup(setup.revision,{ action:'mode',mode })
+        } else if (isCourseId(track) && track !== (setup.track ?? defaultCourse)) {
+          expectedSetupRevision=setup.revision
+          room?.updateRaceSetup(setup.revision,{ action:'track',track })
+        }
+        renderRoom(lastRoomUpdate)
+      })
+    }
     readyButton.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       const slot = lastRoomUpdate.slot
@@ -523,7 +577,10 @@ document.addEventListener('visibilitychange', () => {
 })
 
 class Workshop extends Phaser.Scene {
+  private course: Course = courses[defaultCourse]
   private car = createCar()
+  private art: Phaser.GameObjects.Image[] = []
+  private drawnPose?: { x:number;y:number }
   private accumulated = 0
   private sharedCameraActive = false
   private gridLights!: Phaser.GameObjects.Graphics
@@ -537,7 +594,7 @@ class Workshop extends Phaser.Scene {
   }
 
   create() {
-    drawWorkshop(this).setRotation(yaw)
+    this.drawTrack()
     this.models = Array.from({ length: maxDrivers }, (_, slot) => new ModelCar(this, slot))
     this.models.forEach((model, slot) => model.draw(slot === 1 ? this.car : undefined))
     const lights = groundPoint(this.car.x + 18, this.car.y - 61)
@@ -557,9 +614,21 @@ class Workshop extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => observer.disconnect())
   }
 
+  private drawTrack() {
+    for (const object of this.art) object.destroy()
+    const old = this.textures.getTextureKeys().find(key=>key.startsWith('course-') || key === 'workshop')
+    if (old) this.textures.remove(old)
+    if (this.course.open) this.art = [drawCourseArt(this,this.course)]
+    else {
+      const first = this.children.list.length
+      drawWorkshop(this).setRotation(yaw)
+      this.art = this.children.list.slice(first) as Phaser.GameObjects.Image[]
+    }
+  }
+
   private fitCamera(size: Phaser.Structs.Size) {
     const camera = this.cameras.main
-    const followZoom = Math.max(size.width / world.width, size.height / (world.height * groundScale),
+    const followZoom = Math.max(size.width / this.course.size.width, size.height / (this.course.size.height * groundScale),
       Phaser.Math.Clamp(size.width / 640, 0.83, 1.32))
     if (this.sharedCameraActive) {
       const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85 * (1120 / sharedView.width))
@@ -607,8 +676,15 @@ class Workshop extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    const track=lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse
+    if (track !== this.course.id) {
+      this.course=courses[track]
+      this.drawTrack()
+      this.drawnPose=undefined
+      this.fitCamera(this.scale.gameSize)
+    }
     if (resetRequested && !room) {
-      this.car = createCar()
+      this.car = createCar(this.course)
       this.accumulated = 0
       this.models[1].draw(this.car)
       resetRequested = false
@@ -627,13 +703,24 @@ class Workshop extends Phaser.Scene {
       const snapshot = lastRoomUpdate.snapshot
       const showNumbers = (snapshot?.players.length ?? 0) > 2
       const race = snapshot?.race
-      this.models.forEach((model, slot) =>
-        model.draw(race?.mode === 'elimination' && isDriverOut(race, slot) ? undefined : frame?.cars[slot], showNumbers))
+      this.models.forEach((model, slot) => {
+        const player=snapshot?.players.find(player=>player.slot===slot)
+        const car=frame?.cars[slot]
+        const visible=car && !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot))
+        if (!visible) { model.draw(undefined); return }
+        const pose = projectedPosition(this.course,car.x,car.y)
+        model.draw({ ...car,...pose },showNumbers)
+        if (slot === lastRoomUpdate.slot && !frame?.camera) {
+          if (this.drawnPose && Math.hypot(pose.x-this.drawnPose.x,pose.y-this.drawnPose.y)>125) this.followLocalCar()
+          this.drawnPose=pose
+        }
+      })
       if (lastRoomUpdate.slot !== this.followedSlot) {
         this.followedSlot = lastRoomUpdate.slot
         if (!this.sharedCameraActive) this.followLocalCar()
       }
       this.updateCamera(frame?.camera)
+      this.gridLights.setVisible(!this.course.open)
     } else {
       this.accumulated += Math.min(delta / 1000, 0.1)
       while (this.accumulated >= fixedStep) {

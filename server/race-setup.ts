@@ -1,3 +1,4 @@
+import { isCourseId, defaultCourse } from '../src/courses.ts'
 import type { RaceSetup } from '../src/room-protocol.ts'
 
 export function resetReadiness(setup: RaceSetup) {
@@ -24,6 +25,12 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
       if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination') &&
           command.mode !== setup.mode) {
         setup.mode = command.mode
+        resetReadiness(setup)
+      }
+      return false
+    case 'track':
+      if (slot === 0 && 'track' in command && isCourseId(command.track) && command.track !== (setup.track ?? defaultCourse)) {
+        setup.track = command.track
         resetReadiness(setup)
       }
       return false

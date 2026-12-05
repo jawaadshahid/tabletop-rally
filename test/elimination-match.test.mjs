@@ -3,6 +3,7 @@ import test from 'node:test'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { centerline, nearestRoad } from '../src/track.ts'
 import { fixedStep } from '../src/driving.ts'
+import { eliminationGrace } from '../src/room-protocol.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 
 test('three losses end the match; earlier losses regrid both cars near the winner', () => {
@@ -19,7 +20,7 @@ test('three losses end the match; earlier losses regrid both cars near the winne
     Object.assign(follower.car, centerline[35])
     leader.laps = 1
     Object.assign(room.elimination, anchor)
-    for (let i = 1; i < Math.round(3 / fixedStep); i++) stepRoom(room, tick++)
+    for (let i = 1; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, tick++)
     assert.equal(room.phase, 'racing')
     assert.equal(room.lives[1], remaining + 1)
     stepRoom(room, tick++)
@@ -62,7 +63,7 @@ test('drivers sit out after losing a life and only eligible drivers rejoin the n
   const far = centerline[35]
   room.lives = [3, 2, 1, 1]
   let tick = room.startTick
-  const grace = Math.round(3 / fixedStep)
+  const grace = Math.round(eliminationGrace / fixedStep)
   function placeField() {
     Object.assign(leader.car, anchor)
     leader.laps = 1
@@ -123,7 +124,7 @@ test('a simultaneous loss restarts four eligible drivers on a clear grid', () =>
     Object.assign(driver.car, centerline[30 + index * 3])
   }
   Object.assign(room.elimination, anchor)
-  for (let offset = 0; offset < Math.round(3 / fixedStep); offset++) {
+  for (let offset = 0; offset < Math.round(eliminationGrace / fixedStep); offset++) {
     stepRoom(room, room.startTick + offset)
   }
   assert.equal(room.phase, 'countdown')

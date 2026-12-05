@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { stepElimination } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
-import { sharedView } from '../src/room-protocol.ts'
+import { groundScale } from '../src/isometric.ts'
+import { sharedView, eliminationGrace } from '../src/room-protocol.ts'
 
 // Move along the screen's horizontal axis in workshop coordinates.
 function horizontalOffset(centre, distance) {
@@ -10,12 +11,12 @@ function horizontalOffset(centre, distance) {
   return driver(1, centre.x + delta, centre.y - delta)
 }
 
-const graceTicks = Math.round(3 / fixedStep)
+const graceTicks = Math.round(eliminationGrace / fixedStep)
 const driver = (slot, x, y = 285, nextGate = 0) => ({
   slot, car: { x, y }, nextGate, laps: 0,
 })
 
-test('the follower gets three full seconds outside the shared view', () => {
+test('the follower gets one full second outside the shared view', () => {
   const camera = { x: 800, y: 285, outsideTicks: [] }
   const leader = { ...driver(0, 800), laps: 1 }
   const follower = horizontalOffset(leader.car, -sharedView.width / 2 - 1)
@@ -48,7 +49,7 @@ test('both vertical isometric edges match the visible frame', () => {
   for (const sign of [-1, 1]) {
     for (const margin of [-1, 1]) {
       const camera = { ...leader.car, outsideTicks: [] }
-      const delta = sign * (sharedView.height / 2 + margin) * Math.sqrt(3 / 2)
+      const delta = sign * (sharedView.height / 2 + margin) / (groundScale * Math.SQRT2)
       stepElimination(camera, [leader, driver(1, camera.x + delta, camera.y + delta)])
       assert.equal(camera.outsideTicks[1], margin > 0 ? 1 : 0)
     }
