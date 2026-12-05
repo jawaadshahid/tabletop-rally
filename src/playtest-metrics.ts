@@ -39,6 +39,9 @@ export class PlaytestMetrics {
   private currentHoldMs = 0
   private longestHoldMs = 0
   private nextPaint = 0
+  private bufferTargetMs?: number
+  private finished = false
+  finishedReport?: string
 
   constructor() {
     this.panel.setAttribute('aria-label', 'Multiplayer playtest timings')
@@ -59,7 +62,7 @@ export class PlaytestMetrics {
   }
 
   snapshot(now = performance.now(), idle = false) {
-    if (idle) {
+    if (idle || this.finished) {
       this.lastArrival = undefined
       return
     }
@@ -69,6 +72,25 @@ export class PlaytestMetrics {
       this.arrivalBuckets[Math.min(2000, Math.ceil(gap))]++
     }
     this.lastArrival = now
+  }
+
+  pause() {
+    this.lastArrival = undefined
+    this.lastFrame = undefined
+    this.currentHoldMs = 0
+    this.resetSteering()
+  }
+
+  setFinished(finished: boolean) {
+    if (this.finished === finished) return
+    this.finished = finished
+    this.pause()
+    if (finished) {
+      this.finishedReport = this.summary()
+      this.panel.textContent = this.finishedReport
+    } else {
+      this.finishedReport = undefined
+    }
   }
 
   private reset(now = performance.now()) {
@@ -84,7 +106,8 @@ export class PlaytestMetrics {
     this.currentHoldMs = 0
     this.longestHoldMs = 0
     this.nextPaint = 0
-    this.panel.textContent = 'Waiting for samples…'
+    this.bufferTargetMs = undefined
+    this.panel.textContent = this.finishedReport ?? 'Waiting for samples…'
   }
 
   private arrivalPercentile(percentile: number) {
@@ -113,6 +136,8 @@ export class PlaytestMetrics {
   }
 
   frame(holding: boolean, bufferTargetMs: number, appliedProbe?: number, now = performance.now()) {
+    if (this.finished) return
+    this.bufferTargetMs = bufferTargetMs
     if (this.lastFrame !== undefined) {
       const gap = now - this.lastFrame
       this.renderGaps.add(gap)
@@ -132,13 +157,17 @@ export class PlaytestMetrics {
 
     if (now < this.nextPaint) return
     this.nextPaint = now + 500
-    this.panel.textContent = [
+    this.panel.textContent = this.summary()
+  }
+
+  private summary() {
+    return [
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,
       `Snapshot p95 / p99: ${this.arrivalPercentile(0.95)} / ${this.arrivalPercentile(0.99)} ms`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
       `Longest hold: ~${Math.round(this.longestHoldMs)} ms`,
-      `Buffer target: ${Math.round(bufferTargetMs)} ms`,
+      `Buffer target: ${this.bufferTargetMs === undefined ? '—' : `${Math.round(this.bufferTargetMs)} ms`}`,
       `Steering:      ${this.steeringDelay.summary()}`,
     ].join('\n')
   }

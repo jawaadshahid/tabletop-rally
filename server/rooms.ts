@@ -2,7 +2,7 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, maxDrivers, parseDriverName, startingLives, raceLaps, roomCapacity, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCapacity, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
 import { advanceLap, compareTrackProgress, restartSite } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
@@ -14,6 +14,7 @@ import type { LapProgress } from './laps.ts'
 interface Player extends PlayerState, LapProgress {
   socket: WebSocket
   resumeKey?: string
+  disconnectTimer?: ReturnType<typeof setTimeout>
   controls: DriveInput['controls']
   steeringProbe?: number
   inputExpires: number
@@ -48,8 +49,11 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.lives = undefined
     room.order = []
     room.round++
+    for (const player of room.players.values()) resetPlayer(player, spawnForSlot(player.slot))
   } else if ((room.phase === 'practice' || room.phase === 'finished') &&
       (room.players.size >= 2 || command.action === 'mode') &&
+      ((command.action !== 'start' && command.action !== 'rematch') ||
+        [...room.players.values()].every(player => !player.disconnectTimer)) &&
       applyRaceSetup(room.setup, slot, command, room.phase === 'finished', [...room.players.keys()])) {
     startRace(room, tick, room.setup.mode)
   }
@@ -65,6 +69,20 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   beginRound(room, tick)
 }
 
+function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
+  player.car = car
+  player.laps = 0
+  player.nextGate = nextGate
+  releasePlayerInput(player)
+}
+
+function releasePlayerInput(player: Player) {
+  player.controls = idleControls
+  player.inputExpires = 0
+  player.steeringProbe = undefined
+  player.appliedSteeringProbe = undefined
+}
+
 function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSite>) {
   const spawn = spawnForSlot(0)
   room.elimination = room.mode === 'elimination' ? { x: site?.x ?? spawn.x, y: site?.y ?? spawn.y, outsideTicks: 0 } : undefined
@@ -75,16 +93,11 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
   room.interrupted = false
   for (const player of room.players.values()) {
     const lane = player.slot === 0 ? -16 : 16
-    player.car = site ? {
+    const car = site ? {
       x: site.x - Math.sin(site.heading) * lane, y: site.y + Math.cos(site.heading) * lane,
       heading: site.heading, vx: 0, vy: 0,
     } : spawnForSlot(room.mode === 'elimination' ? Number(player.slot !== 0) : player.slot)
-    player.laps = 0
-    player.nextGate = site?.nextGate ?? 0
-    player.controls = idleControls
-    player.inputExpires = 0
-    player.steeringProbe = undefined
-    player.appliedSteeringProbe = undefined
+    resetPlayer(player, car, site?.nextGate)
   }
 }
 
@@ -92,7 +105,7 @@ export function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
   const racing = room.phase === 'racing'
   const active = room.phase === 'practice' || racing
-  const drivers = active ? [...room.players.values()].filter((player) => (room.mode === 'elimination' || player.laps < raceLaps)) : []
+  const drivers = active ? [...room.players.values()].filter((player) => (!racing || room.mode === 'elimination' || player.laps < raceLaps)) : []
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
   for (const player of drivers) {
@@ -207,16 +220,14 @@ export function attachRooms(server: HttpServer) {
       room.snapshotDirty = true
       resetReadiness(room.setup)
       if (previous) {
-        player.controls = idleControls
-        player.inputExpires = 0
-        player.steeringProbe = undefined
-        player.appliedSteeringProbe = undefined
+        clearTimeout(player.disconnectTimer)
+        player.disconnectTimer = undefined
+        releasePlayerInput(player)
         // Install the new connection before closing the old socket.
-        replacedSocket?.terminate()
+        replacedSocket?.close(4003, 'Driver connected elsewhere')
       }
-      peer.on('close', () => {
-        if (player.socket !== peer) return
-        players.delete(slot)
+      function removePlayer() {
+        players.delete(player.slot)
         room.snapshotDirty = true
         resetReadiness(room.setup)
         if (!players.size) rooms.delete(code)
@@ -228,15 +239,20 @@ export function attachRooms(server: HttpServer) {
           room.lives = undefined
           room.roundWinner = undefined
           room.order = []
-          for (const remaining of players.values()) {
-            remaining.laps = 0
-            remaining.nextGate = 0
-            remaining.controls = idleControls
-            remaining.inputExpires = 0
-            remaining.steeringProbe = undefined
-            remaining.appliedSteeringProbe = undefined
-          }
+          for (const remaining of players.values()) resetPlayer(remaining, remaining.car)
         }
+      }
+      peer.on('close', (status, reason) => {
+        if (closed || player.socket !== peer) return
+        if (!player.resumeKey || status === 1008 || (status === 1000 && reason.toString() === 'Left room')) {
+          removePlayer()
+          return
+        }
+        releasePlayerInput(player)
+        resetReadiness(room.setup)
+        room.snapshotDirty = true
+        player.disconnectTimer = setTimeout(removePlayer, reconnectGraceMs)
+        player.disconnectTimer.unref()
       })
       peer.on('message', (data, isBinary) => {
         if (player.socket !== peer) return
@@ -336,8 +352,8 @@ export function attachRooms(server: HttpServer) {
         idle,
         time: tick * stepMs,
         round: room.round,
-        players: field.map(({ slot, name, car, laps, appliedSteeringProbe }) =>
-          ({ slot, name, car, laps, appliedSteeringProbe })),
+        players: field.map(({ slot, name, car, laps, appliedSteeringProbe, disconnectTimer }) =>
+          ({ slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer })),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner },
       }
@@ -380,6 +396,9 @@ export function attachRooms(server: HttpServer) {
     clearInterval(heartbeat)
     clearInterval(metricsTimer)
     metrics?.close()
+    for (const room of rooms.values()) {
+      for (const player of room.players.values()) clearTimeout(player.disconnectTimer)
+    }
     for (const peer of wss.clients) peer.terminate()
     wss.close()
   }

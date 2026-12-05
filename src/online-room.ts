@@ -1,5 +1,5 @@
 import type { Controls } from './driving.ts'
-import { decodeSnapshot, idleControls, raceLaps, roomPath } from './room-protocol.ts'
+import { decodeSnapshot, idleControls, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
@@ -10,6 +10,7 @@ export interface RoomUpdate {
   slot?: number
   canReset?: boolean
   rematch?: boolean
+  reconnecting?: boolean
 }
 
 function roomResumeKey(code: string) {
@@ -27,7 +28,14 @@ function roomResumeKey(code: string) {
 }
 
 export class OnlineRoom {
-  private readonly socket: WebSocket
+  private socket!: WebSocket
+  private readonly url: URL
+  private readonly resumeKey: string | undefined
+  private lastUpdate: RoomUpdate = {}
+  private retryTimer?: ReturnType<typeof setTimeout>
+  private retryUntil?: number
+  private retryDelay = 250
+  private leaving = false
   private readonly playback = new RoomPlayback()
   private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
     ? new PlaytestMetrics() : undefined
@@ -40,13 +48,19 @@ export class OnlineRoom {
   countdown = 0
   private greenUntil = 0
 
-  constructor(code: string, private name: string, report: (update: RoomUpdate) => void) {
-    report({ message: 'Joining room…' })
-    const url = new URL(roomPath, location.href)
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.searchParams.set('room', code)
-    this.socket = new WebSocket(url, roomResumeKey(code))
-    this.socket.addEventListener('message', (event) => {
+  constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void) {
+    this.report({ message: 'Joining room…' })
+    this.url = new URL(roomPath, location.href)
+    this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.url.searchParams.set('room', code)
+    this.resumeKey = roomResumeKey(code)
+    this.connect()
+  }
+
+  private connect() {
+    const socket = new WebSocket(this.url, this.resumeKey)
+    this.socket = socket
+    socket.addEventListener('message', (event) => {
       const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number }
       if ('slot' in wire) {
         this.slot = wire.slot
@@ -56,9 +70,12 @@ export class OnlineRoom {
       const message = 's' in wire ? decodeSnapshot(wire) : wire
       const local = message.players.find((player) => player.slot === this.slot)
       if (!local) return
+      this.retryUntil = undefined
+      this.retryDelay = 250
       if (this.round !== message.round) this.metrics?.resetSteering()
       this.round = message.round
       const arrival = performance.now()
+      this.metrics?.setFinished(message.race.phase === 'finished')
       this.metrics?.snapshot(arrival, message.idle)
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
@@ -83,24 +100,45 @@ export class OnlineRoom {
         const warning = camera.outsideSlot === local.slot ? 'Get back on screen' : (message.players.find(player => player.slot === camera.outsideSlot)?.name ?? 'Opponent') + ' is off-screen'
         status = warning
       }
-      report({
+      this.lastUpdate = {
         message: status, snapshot: message, slot: local.slot,
         canReset: this.canReset, rematch: phase === 'finished',
-      })
+      }
+      this.report(this.lastUpdate)
     })
-    this.socket.addEventListener('close', (event) => {
-      this.playback.clear()
-      this.canDrive = false
-      this.canReset = false
-      this.countdown = 0
-      this.greenUntil = 0
-      const message = event.code === 4001 ? 'Room is full' : event.code === 4002
-        ? 'Race in progress. Reload when the drivers return to the lobby.' : 'Disconnected. Reload to rejoin.'
-      report({ message })
-    })
+    socket.addEventListener('close', (event) => this.onDisconnect(event))
+  }
+
+  private onDisconnect({ code }: CloseEvent) {
+    if (this.leaving) return
+    this.canDrive = false
+    this.canReset = false
+    this.countdown = 0
+    this.greenUntil = 0
+    this.lastInput = ''
+    this.metrics?.pause()
+    this.playback.clear()
+    this.retryUntil ??= performance.now() + reconnectGraceMs
+    if (this.resumeKey && this.slot !== undefined && ![1008, 4001, 4002, 4003].includes(code) &&
+        performance.now() + this.retryDelay < this.retryUntil) {
+      this.report({ ...this.lastUpdate, reconnecting: true, message: 'Reconnecting…' })
+      this.retryTimer = setTimeout(() => this.connect(), this.retryDelay)
+      this.retryDelay = Math.min(this.retryDelay * 2, 2000)
+      return
+    }
+    const message = code === 4001 ? 'Room is full' : code === 4002
+      ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
+        ? 'You joined this room in another tab.' : 'Disconnected. Reload to rejoin.'
+    this.report({ message })
+  }
+
+  get metricsReport() {
+    return this.metrics?.finishedReport
   }
 
   leave() {
+    this.leaving = true
+    clearTimeout(this.retryTimer)
     if (this.socket.readyState < WebSocket.CLOSING) this.socket.close(1000, 'Left room')
   }
 
