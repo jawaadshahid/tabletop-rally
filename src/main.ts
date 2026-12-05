@@ -158,7 +158,9 @@ function renderRoom(update: RoomUpdate) {
   const status = rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
-  const remaining = race?.phase === 'racing' ? race.camera?.secondsLeft : undefined
+  const camera = race?.camera
+  const remaining = race?.phase === 'racing' && slot !== undefined && camera?.outsideSlot === slot
+    ? camera.secondsLeft : undefined
   const digit = remaining === undefined ? '' : String(Math.ceil(remaining))
   if (recoveryCount.textContent !== digit) recoveryCount.textContent = digit
   recoveryCount.hidden = !digit
