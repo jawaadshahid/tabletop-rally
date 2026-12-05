@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
+import { drawWorkshop, loadWorkshop, workshopSurface, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern, sharedView } from './room-protocol.ts'
@@ -530,6 +530,7 @@ class Workshop extends Phaser.Scene {
   private lastLight = 0
   private followedSlot?: number
   private models!: ModelCar[]
+  private track!: Phaser.GameObjects.Image
 
   preload() {
     loadCars(this)
@@ -537,7 +538,7 @@ class Workshop extends Phaser.Scene {
   }
 
   create() {
-    drawWorkshop(this).setRotation(yaw)
+    this.track = drawWorkshop(this).setRotation(yaw)
     this.models = Array.from({ length: maxDrivers }, (_, slot) => new ModelCar(this, slot))
     this.models.forEach((model, slot) => model.draw(slot === 1 ? this.car : undefined))
     const lights = groundPoint(this.car.x + 18, this.car.y - 61)
@@ -593,6 +594,7 @@ class Workshop extends Phaser.Scene {
     const camera = this.cameras.main
     if (!!view !== this.sharedCameraActive) {
       this.sharedCameraActive = !!view
+      this.track.setTexture(workshopSurface(this, this.sharedCameraActive))
       if (view) {
         camera.stopFollow().removeBounds()
       } else {

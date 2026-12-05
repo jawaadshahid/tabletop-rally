@@ -1,4 +1,4 @@
-import { centerline, nearestRoad, roadHalfWidth, wallDistance } from '../src/track.ts'
+import { centerline, nearestRoad, outerWallDistance, roadHalfWidth, wallDistance } from '../src/track.ts'
 
 interface Point {
   x: number
@@ -59,7 +59,7 @@ export function restartSite(car: Point, size = 2) {
 }
 
 // Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
-export function advanceLap(progress: LapProgress, previous: Point, current: Point) {
+export function advanceLap(progress: LapProgress, previous: Point, current: Point, openRunoff = false) {
   const gate = gates[progress.nextGate]
   const x = previous.x - gate.x
   const y = previous.y - gate.y
@@ -69,7 +69,10 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const fraction = -alongBefore / (alongAfter - alongBefore)
   const crossX = x + (current.x - previous.x) * fraction
   const crossY = y + (current.y - previous.y) * fraction
-  if (Math.abs(crossX * gate.dy - crossY * gate.dx) > wallDistance) return
+  const cross = crossX * gate.dy - crossY * gate.dx
+  const sample = gateIndices[progress.nextGate]
+  const outerLimit = openRunoff && sample !== undefined ? outerWallDistance(sample) : wallDistance
+  if (cross < -wallDistance || cross > outerLimit) return
 
   progress.nextGate++
   if (progress.nextGate === gates.length) {

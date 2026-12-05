@@ -1,4 +1,4 @@
-import { nearestRoad, roadHalfWidth, wallDistance } from './track.ts'
+import { nearestRoad, outerWallDistance, roadHalfWidth, wallDistance } from './track.ts'
 
 export interface Controls {
   left: boolean
@@ -23,7 +23,7 @@ export function createCar(): CarState {
   return { x: 690, y: 285, heading: 0, vx: 0, vy: 0 }
 }
 
-export function stepCar(car: CarState, controls: Controls) {
+export function stepCar(car: CarState, controls: Controls, openRunoff = false) {
   const dt = fixedStep
   const { distance } = nearestRoad(car.x, car.y)
   const offRoad = distance > roadHalfWidth - 5
@@ -57,12 +57,13 @@ export function stepCar(car: CarState, controls: Controls) {
   car.x += car.vx * dt
   car.y += car.vy * dt
 
-  containCar(car)
+  containCar(car, openRunoff)
 }
 
-export function containCar(car: CarState) {
+export function containCar(car: CarState, openRunoff = false) {
   const edge = nearestRoad(car.x, car.y)
-  const maxDistance = wallDistance - bodyRadius
+  const wall = openRunoff && edge.outside ? outerWallDistance(edge.sample) : wallDistance
+  const maxDistance = wall - bodyRadius
   if (edge.distance > maxDistance) {
     const nx = edge.offsetX / edge.distance
     const ny = edge.offsetY / edge.distance
