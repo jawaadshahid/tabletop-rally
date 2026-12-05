@@ -47,14 +47,29 @@ function clipFace(face, distance) {
 }
 
 const axles = [-11.6, 11]
-const archProfile = [[-4.8, 2], [-4.2, 5], [-2.6, 6.65], [2.6, 6.65], [4.2, 5], [4.8, 2]]
+// Longitudinal sections through the bumper shoulders and squared arch crown.
+// Each section gives the opening height and the painted fender height above it.
+const fenderProfile = [
+  [-5.3, 2, 6.5, 8.6],
+  [-4.8, 2, 7.6, 9.85],
+  [-4.45, 5.5, 8.7, 10.45],
+  [-2.4, 8.2, 9.5, 10.45],
+  [2.4, 8.2, 9.5, 10.45],
+  [4.45, 5.5, 8.7, 10.45],
+  [4.8, 2, 7.6, 9.85],
+  [5.3, 2, 6.5, 8.6],
+]
 
 function coupeBody(mesh, paint) {
   const body = []
   shell(body, ring(-18,18,7.6,2,2), ring(-19,19,9.4,4.5,2.5), rubber, rubber)
   shell(body, ring(-19,19,9.4,4.5,2.5), ring(-18.2,17.6,8.8,7,2.5), paint, paint)
-  const profile = [[-20, 2], ...axles.flatMap(axle => archProfile.map(([offset, height]) => [axle + offset, height])), [20, 2]]
+  const profile = [[-20, 2], ...axles.flatMap(axle => fenderProfile.map(([offset, height]) => [axle + offset, height])), [20, 2]]
   for (const [face, colour] of body) {
+    if (face.every(([, , z]) => z === 7)) {
+      mesh.push([face, colour])
+      continue
+    }
     for (let i = 1; i < profile.length; i++) {
       const [left, low] = profile[i - 1]
       const [right, high] = profile[i]
@@ -63,16 +78,23 @@ function coupeBody(mesh, paint) {
       if (aboveArch.length >= 3) mesh.push([aboveArch, colour])
     }
   }
-  // The recessed liner closes each opening behind the tyre and shades the cut edge.
   for (const axle of axles) for (const side of [-1, 1]) {
-    const inner = archProfile.map(([offset, z]) => [axle + offset, side * 6.4, z])
-    const outer = archProfile.map(([offset, z]) => {
-      const width = z <= 4.5 ? 7.6 + (z - 2) * .72 : 9.4 - (z - 4.5) * .24
-      return [axle + offset, side * width, z]
+    const sections = fenderProfile.map(([offset, opening, crown, width]) => {
+      const x = axle + offset
+      return {
+        shoulder: [x, side * 6.55, Math.max(7, crown - 1.15)],
+        crown: [x, side * (width - .35), crown],
+        lip: [x, side * width, opening],
+        liner: [x, side * 6.4, opening],
+      }
     })
-    mesh.push([inner, 0x22282a])
-    for (let i = 1; i < inner.length; i++) {
-      mesh.push([[inner[i - 1], outer[i - 1], outer[i], inner[i]], 0x383c3d])
+    for (let i = 1; i < sections.length; i++) {
+      const a = sections[i - 1], b = sections[i]
+      const deck = ([x, y]) => [x, y, 7]
+      mesh.push([[deck(a.shoulder), deck(b.shoulder), b.shoulder, a.shoulder], paint])
+      mesh.push([[a.shoulder, b.shoulder, b.crown, a.crown], paint])
+      mesh.push([[a.crown, b.crown, b.lip, a.lip], paint])
+      mesh.push([[a.lip, b.lip, b.liner, a.liner], 0x383c3d])
     }
   }
 }
