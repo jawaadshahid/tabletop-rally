@@ -1,6 +1,6 @@
 # Tabletop Rally · Milestone 1
 
-Drive around Workshop Circuit solo or in a room with up to four drivers. Lap Race and Elimination each support two to four drivers. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
+Drive solo on Workshop Circuit or choose from eight circuits in a room with up to four drivers. Lap Race and Elimination each support two to four drivers. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
 
 ## Development
 
@@ -18,7 +18,7 @@ npm run preview
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
 2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
-3. The host selects the mode. Once all guests are ready, the host starts the race. After the match, everyone can agree to a rematch, or any driver can return the room to the lobby.
+3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. After the match, everyone can agree to a rematch, or any driver can return the room to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
@@ -37,7 +37,13 @@ Hold Gas and a steering button together. Ease off or brake before tight bends. R
 
 Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render the cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
 
-Online practice and lap races use individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 784 × 441 shared frame. Each driver starts with three lives. Each trailing driver gets a private three-second countdown outside the frame. Getting back inside clears their countdown. On expiry they lose one life and sit out until the end of the round. The last active driver wins the round. Drivers with lives left line up near the winner for the next round. Drivers with zero lives spectate, and the last driver with a life wins the match. On touch devices, rotate to landscape before confirming ready for Elimination. Changing race mode clears readiness.
+Online practice and lap races use individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 736 × 414 shared frame. Each driver starts with three lives. A driver has one second to recover outside the frame, with a text warning. On the longer courses, the shared camera prefers the leading car that is close to the marked route. On expiry they lose one life and sit out until the end of the round. The last active driver wins the round. Drivers with lives left line up near the winner for the next round. Drivers with zero lives spectate, and the last driver with a life wins the match. On touch devices, rotate to landscape before confirming ready for Elimination. Changing race mode clears readiness.
+
+## Longer circuits
+
+Dinner Dash descends from a table to the floor. Desk Drop links different desk heights. Dune Run and Garden Switchback cross narrow bridges. Pocket Circuit links two pockets. Checkmate Chase and Workbench Relay use furniture and props to shape the route. The long circuits have painted boundaries with open shoulders, solid obstacles where shown, and themed spills and boost pads.
+
+Lap Race returns a driver to the last safe stretch without advancing checkpoints. Its pocket transitions are immediate. In Elimination, cars that enter a pocket wait safely while remaining active drivers catch up. Once the active field is in, the view pans across and cars emerge in order.
 
 ## Hosted playtest
 

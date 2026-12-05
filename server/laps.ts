@@ -1,3 +1,5 @@
+import { courses, defaultCourse } from '../src/courses.ts'
+import type { Course } from '../src/courses.ts'
 import { centerline, nearestRoad, outerWallDistance, roadHalfWidth, wallDistance } from '../src/track.ts'
 
 interface Point {
@@ -52,15 +54,50 @@ const largeGridSites = gridSites.filter(site => {
   })
 })
 
-export function restartSite(car: Point, size = 2) {
+export function restartSite(car: Point, size = 2, course = courses[defaultCourse]) {
+  if (course.open) {
+    const safe = course.locate(car.x,car.y).sample
+    const sample = course.portal && safe >= course.portal.entrance-4 && safe <= course.portal.exit+3
+      ? course.portal.exit+4 : safe
+    const site = course.pose(sample)
+    const nextGate = courseGates(course).reduce((best,gate,i,list) =>
+      forward(gate.sample,sample,course) < forward(list[best].sample,sample,course) ? i : best,0)
+    return { ...site,nextGate }
+  }
   const distance = (p: Point) => (p.x - car.x) ** 2 + (p.y - car.y) ** 2
   const sites = size > 2 ? largeGridSites : gridSites
   return sites.reduce((best, p) => distance(p) < distance(best) ? p : best)
 }
 
+const forward = (to:number,from:number,course:Course) => (to-from+course.points.length)%course.points.length
+const cache = new Map<Course,Array<{x:number;y:number;dx:number;dy:number;sample:number}>>()
+function courseGates(course: Course) {
+  let result = cache.get(course)
+  if (!result) {
+    result = [...course.gateSamples,13].map(sample => {
+      const { x,y,heading } = course.pose(sample)
+      return {x,y,dx:Math.cos(heading),dy:Math.sin(heading),sample}
+    })
+    cache.set(course,result)
+  }
+  return result
+}
+
+export function safeSample(course:Course,nextGate:number,sample:number) {
+  const list = courseGates(course)
+  const start = list.at(nextGate-1)!.sample
+  const end = list[nextGate].sample
+  return forward(sample,start,course) <= forward(end,start,course)+.1
+}
+
+export function portalGate(course: Course) {
+  return courseGates(course).findIndex(gate => gate.sample >= (course.portal?.exit ?? Infinity)+3)
+}
+
 // Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
-export function advanceLap(progress: LapProgress, previous: Point, current: Point) {
-  const gate = gates[progress.nextGate]
+export function advanceLap(progress: LapProgress, previous: Point, current: Point, course = courses[defaultCourse]) {
+  const activeGates = course.open ? courseGates(course) : gates
+  const gate = activeGates[progress.nextGate]
   const x = previous.x - gate.x
   const y = previous.y - gate.y
   const alongBefore = x * gate.dx + y * gate.dy
@@ -72,20 +109,21 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const cross = crossX * gate.dy - crossY * gate.dx
   const sample = gateIndices[progress.nextGate]
   const outerLimit = sample === undefined ? wallDistance : outerWallDistance(sample)
-  if (cross < -wallDistance || cross > outerLimit) return
+  const width = course.open ? course.widthAt(course.gateSamples[progress.nextGate] ?? 13)+28 : wallDistance
+  if (cross < -width || cross > (course.open ? width : outerLimit)) return
 
   progress.nextGate++
-  if (progress.nextGate === gates.length) {
+  if (progress.nextGate === activeGates.length) {
     progress.nextGate = 0
     progress.laps++
     return fraction
   }
 }
 
-export function compareTrackProgress(a: LapProgress & { car: Point }, b: LapProgress & { car: Point }) {
+export function compareTrackProgress(a: LapProgress & { car: Point }, b: LapProgress & { car: Point }, course = courses[defaultCourse]) {
   const progress = b.laps - a.laps || b.nextGate - a.nextGate
   if (progress) return progress
-  const gate = gates[a.nextGate]
+  const gate = (course.open ? courseGates(course) : gates)[a.nextGate]
   const distance = (car: Point) => (gate.x - car.x) ** 2 + (gate.y - car.y) ** 2
   return distance(a.car) - distance(b.car)
 }

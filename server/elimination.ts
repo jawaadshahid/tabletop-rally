@@ -1,3 +1,5 @@
+import { courses, defaultCourse, isPastRoad, projectedPosition } from '../src/courses.ts'
+import type { Point } from '../src/courses.ts'
 import { groundPoint, groundScale } from '../src/isometric.ts'
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace, sharedView } from '../src/room-protocol.ts'
@@ -14,18 +16,31 @@ type Driver = PlayerState & LapProgress
 const graceTicks = Math.round(eliminationGrace / fixedStep)
 const follow = 1 - Math.exp(-fixedStep / 0.15)
 
-export function stepElimination(camera: EliminationState, drivers: Driver[]) {
-  const [leader, ...followers] = [...drivers].sort((a, b) => compareTrackProgress(a, b) || a.slot - b.slot)
-  camera.x += (leader.car.x - camera.x) * follow
-  camera.y += (leader.car.y - camera.y) * follow
+export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse], anchor?:Point) {
+  const ranked = [...drivers].sort((a, b) => compareTrackProgress(a, b, course) || a.slot - b.slot)
+  const positions = new Map(ranked.map(driver => [driver.slot,course.open ? course.locate(driver.car.x,driver.car.y) : undefined]))
+  const far = (driver:Driver) => {
+    const location = positions.get(driver.slot)
+    return location ? isPastRoad(course,location,76) : false
+  }
+  const leader = ranked.find(driver => !driver.inPortal && !far(driver)) ??
+    ranked.find(driver => driver.inPortal) ??
+    ranked.reduce((best,driver)=>(positions.get(driver.slot)?.distance ?? 0) < (positions.get(best.slot)?.distance ?? 0) ? driver : best)
+  const followers = ranked.filter(driver=>driver !== leader)
+  const target = anchor ?? projectedPosition(course,leader.car.x,leader.car.y)
+  camera.x += (target.x - camera.x) * follow
+  camera.y += (target.y - camera.y) * follow
   camera.outsideTicks[leader.slot] = 0
 
   const recoveries: Recovery[] = []
   const losers: number[] = []
   // On a simultaneous expiry, the lowest-ranked car goes out first.
-  for (const { slot, car } of followers.reverse()) {
-    const offset = groundPoint(car.x - camera.x, car.y - camera.y)
-    const outside = Math.abs(offset.x) > sharedView.width / 2 ||
+  for (const driver of followers.reverse()) {
+    const { slot,car,inPortal } = driver
+    if (inPortal) { camera.outsideTicks[slot]=0; continue }
+    const pos = projectedPosition(course,car.x,car.y)
+    const offset = groundPoint(pos.x - camera.x, pos.y - camera.y)
+    const outside = far(driver) || Math.abs(offset.x) > sharedView.width / 2 ||
       Math.abs(offset.y * groundScale) > sharedView.height / 2
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0
     camera.outsideTicks[slot] = ticks
