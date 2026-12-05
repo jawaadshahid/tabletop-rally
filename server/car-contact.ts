@@ -6,6 +6,7 @@ import type { CarState } from '../src/driving.ts'
 const restitution = 0.18
 
 export function resolveCarContact(a: CarState, b: CarState, course?: Course) {
+  if (a.z !== undefined && b.z !== undefined && Math.abs(a.z-b.z)>15) return
   // A second pass absorbs most of the remaining overlap when a rail blocks separation.
   for (let pass = 0; pass < 2; pass++) {
     const contact = carOverlap(a, b)

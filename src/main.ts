@@ -1,6 +1,7 @@
+import { deskCrashed, deskGrounded, deskSurface } from './desk-drop.ts'
 import { courses, defaultCourse, isCourseId, isPastRoad, projectedPosition } from './courses.ts'
 import type { Course } from './courses.ts'
-import { drawCourseArt, courseCardArt } from './course-art.ts'
+import { drawCourseArt, courseCardArt, loadDeskDrop } from './course-art.ts'
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
@@ -642,6 +643,7 @@ class Workshop extends Phaser.Scene {
   preload() {
     loadCars(this)
     loadWorkshop(this)
+    loadDeskDrop(this)
   }
 
   create() {
@@ -738,9 +740,9 @@ class Workshop extends Phaser.Scene {
     if (resetRequested && !room) {
       this.car = createCar(this.course)
       this.accumulated = 0
-      this.soloSafeSample = 12
+      this.soloSafeSample = this.course.id === 'desk' ? 0 : 12
       this.soloBoostCooldown = 0
-      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y) })
+      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y, this.car.z) })
       resetRequested = false
       this.followLocalCar()
       return
@@ -762,7 +764,7 @@ class Workshop extends Phaser.Scene {
         const car=frame?.cars[slot]
         const visible=car && !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot))
         if (!visible) { model.draw(undefined); return }
-        const pose = projectedPosition(this.course,car.x,car.y)
+        const pose = projectedPosition(this.course,car.x,car.y,car.z)
         model.draw({ ...car,...pose },showNumbers)
         if (slot === lastRoomUpdate.slot && !frame?.camera) {
           if (this.drawnPose && Math.hypot(pose.x-this.drawnPose.x,pose.y-this.drawnPose.y)>125) this.followLocalCar()
@@ -782,7 +784,7 @@ class Workshop extends Phaser.Scene {
         relocated = this.stepSolo(controls) || relocated
         this.accumulated -= fixedStep
       }
-      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y) })
+      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y, this.car.z) })
       if (relocated) this.followLocalCar()
     }
     this.updateLights()
@@ -792,6 +794,16 @@ class Workshop extends Phaser.Scene {
     const { car, course } = this
     stepCar(car, controls, course)
     if (!course.open) return false
+    if (course.id === 'desk') {
+      if (deskCrashed(car)) {
+        const pose=course.pose(this.soloSafeSample)
+        this.car={...pose,vx:0,vy:0,z:deskSurface(pose.x,pose.y)?.height}
+        return true
+      }
+      const location=course.locate(car.x,car.y)
+      if (deskGrounded(car,true) && location.distance<18) this.soloSafeSample=location.sample
+      return false
+    }
 
     this.soloBoostCooldown -= fixedStep
     const boost = course.boost

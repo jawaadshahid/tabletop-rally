@@ -1,3 +1,4 @@
+import { deskSurface } from '../src/desk-drop.ts'
 import { courses, defaultCourse } from '../src/courses.ts'
 import type { Course } from '../src/courses.ts'
 import { centerline, nearestRoad, outerWallDistance, roadHalfWidth, wallDistance } from '../src/track.ts'
@@ -57,6 +58,23 @@ const largeGridSites = gridSites.filter(site => {
 export function restartSite(car: Point, size = 2, course = courses[defaultCourse]) {
   if (course.open) {
     const safe = course.locate(car.x,car.y).sample
+    if (course.id === 'desk') {
+      const sites = course.points.flatMap((point,index) => {
+        const site = course.pose(index)
+        const nextGate = courseGates(course).reduce((best,gate,i,list) =>
+          forward(gate.sample,index,course) < forward(list[best].sample,index,course) ? i : best,0)
+        const gate=courseGates(course)[nextGate]
+        const finish=courseGates(course).at(nextGate-1)!
+        const valid=Array.from({length:size},(_,slot)=>restartCar({...site,nextGate},slot)).every(grid=>{
+          const along=(line:typeof gate)=>(grid.x-line.x)*line.dx+(grid.y-line.y)*line.dy
+          return deskSurface(grid.x,grid.y)?.restart && along(gate)<0 && along(finish)>0 &&
+            course.locate(grid.x,grid.y).distance<27
+        })
+        return valid ? [{...site,nextGate,distance:Math.hypot(point.x-car.x,point.y-car.y)}] : []
+      })
+      return sites.reduce((best,site) => site.distance<best.distance ? site : best,
+        {...course.start,nextGate:0,distance:Infinity})
+    }
     const sample = course.portal && safe >= course.portal.entrance-4 && safe <= course.portal.exit+3
       ? course.portal.exit+4 : safe
     const site = course.pose(sample)
@@ -74,7 +92,7 @@ const cache = new Map<Course,Array<{x:number;y:number;dx:number;dy:number;sample
 function courseGates(course: Course) {
   let result = cache.get(course)
   if (!result) {
-    result = [...course.gateSamples,13].map(sample => {
+    result = [...course.gateSamples,course.finishSample].map(sample => {
       const { x,y,heading } = course.pose(sample)
       return {x,y,dx:Math.cos(heading),dy:Math.sin(heading),sample}
     })
@@ -109,7 +127,7 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const cross = crossX * gate.dy - crossY * gate.dx
   const sample = gateIndices[progress.nextGate]
   const outerLimit = sample === undefined ? wallDistance : outerWallDistance(sample)
-  const width = course.open ? course.widthAt(course.gateSamples[progress.nextGate] ?? 13)+28 : wallDistance
+  const width = course.open ? course.widthAt(course.gateSamples[progress.nextGate] ?? course.finishSample)+28 : wallDistance
   if (cross < -width || cross > (course.open ? width : outerLimit)) return
 
   progress.nextGate++

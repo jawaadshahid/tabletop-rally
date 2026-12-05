@@ -101,7 +101,7 @@ export function spawnForSlot(slot: number, track = defaultCourse): CarState {
 
 
 type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y: number,
-  heading: number, vx: number, vy: number, probe?: number]
+  heading: number, vx: number, vy: number, probe?: number | null, z?: number]
 
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
@@ -119,7 +119,8 @@ export interface WireSnapshot {
 export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapshot): WireSnapshot {
   const drivers: WirePlayer[] = players.map(({ slot, name, laps, car, appliedSteeringProbe }) => {
     const row: WirePlayer = [slot, name ?? null, laps, car.x, car.y, car.heading, car.vx, car.vy]
-    if (appliedSteeringProbe !== undefined) row.push(appliedSteeringProbe)
+    if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,car.z)
+    else if (appliedSteeringProbe !== undefined) row.push(appliedSteeringProbe)
     return row
   })
   const { mode, setup, phase, countdown, order, interrupted, camera } = race
@@ -147,8 +148,8 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle,
-    players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe]) =>
-      ({ slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }), ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy }, appliedSteeringProbe })),
+    players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z]) =>
+      ({ slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }), ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) }, appliedSteeringProbe: appliedSteeringProbe ?? undefined })),
     race: {
       mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
