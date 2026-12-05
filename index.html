@@ -10,6 +10,7 @@
   <main>
     <header>
       <div id="game-title"><h1>Tabletop Rally</h1></div>
+      <button id="solo-track-picker" type="button" hidden>Choose track</button>
     </header>
     <div id="room-controls" hidden>
       <button type="button" id="create-room">Play with friends</button>
@@ -54,6 +55,20 @@
       <span id="metrics-feedback" role="status" hidden></span>
       <textarea id="metrics-report" aria-label="Playtest metrics report" rows="4" readonly hidden></textarea>
     </aside>
+    <button id="leave-race" type="button" hidden>Leave race</button>
+    <dialog id="leave-race-prompt" aria-labelledby="leave-race-title" aria-describedby="leave-race-description">
+      <h2 id="leave-race-title">Leave this race?</h2>
+      <p id="leave-race-description">The race will end for everyone. You’ll return to solo drive.</p>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="stay" autofocus>Keep racing</button>
+        <button type="submit" value="leave">Leave race</button>
+      </form>
+    </dialog>
+    <dialog id="solo-track-prompt" aria-labelledby="solo-track-title">
+      <h2 id="solo-track-title">Choose a solo track</h2>
+      <div id="solo-track-cards" class="choice-grid"></div>
+      <form method="dialog"><button type="submit">Back to driving</button></form>
+    </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
         <h2 id="driver-prompt-title">Join the race</h2>

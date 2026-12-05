@@ -274,7 +274,7 @@ export function drawWorkshop(scene: Phaser.Scene) {
   track(ctx)
 
   const vise = groundPoint(837 - tableHeight, 110 - tableHeight)
-  scene.add.image(vise.x, vise.y, 'bench-vise').setOrigin(0.5, 70 / 120)
+  scene.add.image(vise.x, vise.y, 'bench-vise').setOrigin(0.5, 82 / 144)
     .setScale(1 / 1.6, 1 / (1.6 * groundScale)).setDepth(1 + vise.y / 10000)
   texture.refresh()
   return scene.add.image(0, 0, 'workshop').setOrigin(0)

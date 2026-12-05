@@ -1,7 +1,6 @@
 // Original toy rally cars and bench vise, measured in track simulation units.
 // Open art/bake.html to export the PNGs used by the game.
 const steel = 0xaebdbb, rubber = 0x33383b, ivory = 0xffeac7
-const tilt = 1 / Math.sqrt(3)
 
 function ring(back, nose, w, z, b) {
   return [[back,-w+b],[back+b,-w],[nose-b,-w],[nose,-w+b],
@@ -213,7 +212,7 @@ function canvas(w,h) {
   return c
 }
 
-function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch=Math.asin(tilt)) {
+function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch) {
   const c=canvas(w*2,h*2), ctx=c.getContext('2d'), k=2*scale
   const tilt=Math.sin(pitch), lift=Math.cos(pitch)
   const project=([x,y,z])=>{
@@ -269,12 +268,12 @@ export function previewAsset(name, angle, pitch) {
   return bake(mesh, angle, 480, 300, 240, 176, isVise ? 4.2 : 7.4, isVise ? [40,18] : [19,9], pitch)
 }
 
-export function bakeAsset(name) {
-  if(name==='bench-vise')return bake(vise(),Math.PI/4,160,120,80,70,1.6,[40,18])
-  const mesh=rallyCar(name), atlas=canvas(96*12,80*8)
+export function bakeAsset(name, pitch) {
+  if(name==='bench-vise')return bake(vise(),Math.PI/4,176,144,88,82,1.6,[40,18],pitch)
+  const mesh=rallyCar(name), atlas=canvas(96*12,96*8)
   for(let i=0;i<96;i++) {
-    const frame=bake(mesh,2*Math.PI*i/96,96,80,48,46,2,[19,9])
-    atlas.getContext('2d').drawImage(frame,(i%12)*96,Math.floor(i/12)*80)
+    const frame=bake(mesh,2*Math.PI*i/96,96,96,48,48,2,[19,9],pitch)
+    atlas.getContext('2d').drawImage(frame,(i%12)*96,Math.floor(i/12)*96)
   }
   return atlas
 }

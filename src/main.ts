@@ -1,4 +1,4 @@
-import { courses, defaultCourse, isCourseId, projectedPosition } from './courses.ts'
+import { courses, defaultCourse, isCourseId, isPastRoad, projectedPosition } from './courses.ts'
 import type { Course } from './courses.ts'
 import { drawCourseArt, courseCardArt } from './course-art.ts'
 import Phaser from 'phaser'
@@ -35,7 +35,7 @@ const previousStage = document.querySelector<HTMLButtonElement>('#setup-back')!
 let setupStage = 0
 let expectedSetupRevision: number | undefined
 const modeChoices = [...modeCards.querySelectorAll<HTMLButtonElement>('button')]
-const trackChoices = Object.values(courses).map(course => {
+function createTrackCard(course: Course) {
   const card = document.createElement('button')
   card.type = 'button'
   card.className = 'choice-card'
@@ -45,10 +45,17 @@ const trackChoices = Object.values(courses).map(course => {
   title.textContent = course.name
   caption.textContent = course.setting
   card.append(courseCardArt(course),title,caption)
-  trackCards.append(card)
   return card
-})
+}
+const trackChoices = Object.values(courses).map(createTrackCard)
+trackCards.append(...trackChoices)
+const soloPicker = document.querySelector<HTMLButtonElement>('#solo-track-picker')!
+const soloTrackPrompt = document.querySelector<HTMLDialogElement>('#solo-track-prompt')!
+const soloTrackCards = document.querySelector<HTMLElement>('#solo-track-cards')!
+let soloCourse: Course['id'] = defaultCourse
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
+const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
+const leavePrompt = document.querySelector<HTMLDialogElement>('#leave-race-prompt')!
 const hud = document.querySelector<HTMLElement>('#room-hud')!
 const lobbyInvite = document.querySelector<HTMLElement>('#lobby-invite')!
 const setupNote = document.querySelector<HTMLElement>('#setup-note')!
@@ -190,7 +197,9 @@ function renderRoom(update: RoomUpdate) {
     metricsFeedback.hidden = true
     metricsReport.hidden = true
   }
-  leaveRoom.hidden = !panel || finished
+  leaveRoom.hidden = !panel
+  leaveRace.hidden = !raceInProgress
+  if (!raceInProgress && leavePrompt.open) leavePrompt.close('stay')
   hud.classList.toggle('pit-panel', panel)
   hud.classList.toggle('results', finished)
   let note = ''
@@ -420,6 +429,16 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.addEventListener('click', event => {
       if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) room?.leave()
     })
+    leaveRace.addEventListener('click', () => {
+      clearControls()
+      leavePrompt.returnValue = 'stay'
+      leavePrompt.showModal()
+    })
+    leavePrompt.addEventListener('close', () => {
+      if (leavePrompt.returnValue !== 'leave') return
+      room?.leave()
+      location.assign(leaveRoom.href)
+    })
     lobbyInvite.append(shareOptions)
     backLobby.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
@@ -491,7 +510,37 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   }
 }
 
+if (!roomCode && !reviewingModels) {
+  soloPicker.hidden = false
+  soloPicker.addEventListener('click', () => {
+    clearControls()
+    soloTrackPrompt.showModal()
+  })
+  const soloChoices = Object.values(courses).map(createTrackCard)
+  function showSoloSelection() {
+    for (const card of soloChoices) card.setAttribute('aria-pressed', String(card.dataset.track === soloCourse))
+    soloPicker.setAttribute('aria-label', 'Choose track. Current track: ' + courses[soloCourse].name)
+  }
+  for (const card of soloChoices) {
+    card.addEventListener('click', () => {
+      const track = card.dataset.track
+      if (!isCourseId(track)) return
+      soloCourse = track
+      showSoloSelection()
+      soloTrackPrompt.close()
+    })
+  }
+  soloTrackCards.append(...soloChoices)
+  showSoloSelection()
+}
+
 window.addEventListener('keydown', (event) => {
+  if (leavePrompt.open || soloTrackPrompt.open) return
+  if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
+    event.preventDefault()
+    leaveRace.click()
+    return
+  }
   if (driverPrompt.open || event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
   if (keyActions.has(event.code)) {
@@ -582,6 +631,8 @@ class Workshop extends Phaser.Scene {
   private art: Phaser.GameObjects.Image[] = []
   private drawnPose?: { x:number;y:number }
   private accumulated = 0
+  private soloSafeSample = 12
+  private soloBoostCooldown = 0
   private sharedCameraActive = false
   private gridLights!: Phaser.GameObjects.Graphics
   private lastLight = 0
@@ -676,17 +727,20 @@ class Workshop extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    const track=lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse
+    const track = room ? lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse : soloCourse
     if (track !== this.course.id) {
       this.course=courses[track]
       this.drawTrack()
       this.drawnPose=undefined
       this.fitCamera(this.scale.gameSize)
+      if (!room) resetRequested = true
     }
     if (resetRequested && !room) {
       this.car = createCar(this.course)
       this.accumulated = 0
-      this.models[1].draw(this.car)
+      this.soloSafeSample = 12
+      this.soloBoostCooldown = 0
+      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y) })
       resetRequested = false
       this.followLocalCar()
       return
@@ -723,13 +777,43 @@ class Workshop extends Phaser.Scene {
       this.gridLights.setVisible(!this.course.open)
     } else {
       this.accumulated += Math.min(delta / 1000, 0.1)
+      let relocated = false
       while (this.accumulated >= fixedStep) {
-        stepCar(this.car, controls)
+        relocated = this.stepSolo(controls) || relocated
         this.accumulated -= fixedStep
       }
-      this.models[1].draw(this.car)
+      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y) })
+      if (relocated) this.followLocalCar()
     }
     this.updateLights()
+  }
+
+  private stepSolo(controls: Controls) {
+    const { car, course } = this
+    stepCar(car, controls, course)
+    if (!course.open) return false
+
+    this.soloBoostCooldown -= fixedStep
+    const boost = course.boost
+    if (boost && this.soloBoostCooldown <= 0 && Math.hypot(car.x - boost.x, car.y - boost.y) < boost.radius) {
+      car.vx += Math.cos(car.heading) * 165
+      car.vy += Math.sin(car.heading) * 165
+      this.soloBoostCooldown = 3
+    }
+    const portal = course.portal
+    const entrance = portal && course.pose(portal.entrance)
+    if (portal && entrance && Math.hypot(car.x - entrance.x, car.y - entrance.y) < 32) {
+      this.soloSafeSample = portal.exit + 1.5
+      this.car = { ...course.pose(this.soloSafeSample), vx: 0, vy: 0 }
+      return true
+    }
+    const location = course.locate(car.x, car.y)
+    if (isPastRoad(course, location, 112)) {
+      this.car = { ...course.pose(this.soloSafeSample), vx: 0, vy: 0 }
+      return true
+    }
+    if (location.distance < course.widthAt(location.sample) - 10) this.soloSafeSample = location.sample
+    return false
   }
 
   private updateLights() {

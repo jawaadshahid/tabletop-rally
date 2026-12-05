@@ -1,8 +1,9 @@
 <!doctype html><meta charset="utf-8"><title>Workshop asset exports</title><p>Save each PNG in src/assets.</p><script type="module">
 import { bakeAsset } from './workshop-models.mjs'
+import { cameraPitch } from '../src/isometric.ts'
 for (const name of ['coupe-amber','coupe-blue','bench-vise']) {
   const link=document.createElement('a')
-  link.href=bakeAsset(name).toDataURL()
+  link.href=bakeAsset(name, cameraPitch).toDataURL()
   link.download=name+'.png'
   link.textContent=link.download
   document.body.append(link, document.createElement('br'))

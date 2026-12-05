@@ -1,3 +1,4 @@
+import { cameraPitch } from './isometric.ts'
 import { previewAsset, workshopAssets } from '../art/workshop-models.mjs'
 import './model-review.css'
 
@@ -10,7 +11,7 @@ export function openModelReview(pageUrl: URL) {
     <label>Model <select></select></label>
     <div class="model-review-stage"></div>
     <label>Rotation <input type="range" min="0" max="360" value="45"></label>
-    <label>Tilt <input type="range" min="5" max="85" value="35"></label>
+    <label>Elevation <input type="range" min="5" max="85" value="${Math.round(cameraPitch * 180 / Math.PI)}"></label>
   `
   const exitUrl = new URL(pageUrl)
   exitUrl.searchParams.delete('modelReview')
