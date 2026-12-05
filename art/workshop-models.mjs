@@ -1,7 +1,7 @@
 // Original toy coupe and bench vise, measured in track simulation units.
 // Open art/bake.html to export the PNGs used by the game.
 const steel = 0xaebdbb, rubber = 0x33383b, ivory = 0xffeac7
-const tilt = 1 / Math.sqrt(3), lift = Math.sqrt(2 / 3)
+const tilt = 1 / Math.sqrt(3)
 
 function ring(back, nose, w, z, b) {
   return [[back,-w+b],[back+b,-w],[nose-b,-w],[nose,-w+b],
@@ -31,15 +31,60 @@ function cylinder(mesh,x,y,z,radius,start,end,axis,colour) {
   mesh.push([low,colour])
 }
 
+function clipFace(face, distance) {
+  const clipped = []
+  for (let i = 0; i < face.length; i++) {
+    const start = face[i]
+    const end = face[(i + 1) % face.length]
+    const a = distance(start)
+    const b = distance(end)
+    if (a >= 0) clipped.push(start)
+    if ((a < 0) !== (b < 0)) {
+      clipped.push(start.map((value, axis) => value + (end[axis] - value) * a / (a - b)))
+    }
+  }
+  return clipped
+}
+
+const axles = [-11.6, 11]
+const archProfile = [[-4.8, 2], [-4.2, 5], [-2.6, 6.65], [2.6, 6.65], [4.2, 5], [4.8, 2]]
+
+function coupeBody(mesh, paint) {
+  const body = []
+  shell(body, ring(-18,18,7.6,2,2), ring(-19,19,9.4,4.5,2.5), rubber, rubber)
+  shell(body, ring(-19,19,9.4,4.5,2.5), ring(-18.2,17.6,8.8,7,2.5), paint, paint)
+  const profile = [[-20, 2], ...axles.flatMap(axle => archProfile.map(([offset, height]) => [axle + offset, height])), [20, 2]]
+  for (const [face, colour] of body) {
+    for (let i = 1; i < profile.length; i++) {
+      const [left, low] = profile[i - 1]
+      const [right, high] = profile[i]
+      const band = clipFace(clipFace(face, ([x]) => x - left), ([x]) => right - x)
+      const aboveArch = clipFace(band, ([x,,z]) => z - low - (high - low) * (x - left) / (right - left))
+      if (aboveArch.length >= 3) mesh.push([aboveArch, colour])
+    }
+  }
+  // The recessed liner closes each opening behind the tyre and shades the cut edge.
+  for (const axle of axles) for (const side of [-1, 1]) {
+    const inner = archProfile.map(([offset, z]) => [axle + offset, side * 6.4, z])
+    const outer = archProfile.map(([offset, z]) => {
+      const width = z <= 4.5 ? 7.6 + (z - 2) * .72 : 9.4 - (z - 4.5) * .24
+      return [axle + offset, side * width, z]
+    })
+    mesh.push([inner, 0x22282a])
+    for (let i = 1; i < inner.length; i++) {
+      mesh.push([[inner[i - 1], outer[i - 1], outer[i], inner[i]], 0x383c3d])
+    }
+  }
+}
+
 function coupe(paint) {
   const mesh=[]
-  for (const x of [-11.6,11]) for (const side of [-1,1]) {
+  for (const x of axles) for (const side of [-1,1]) {
     cylinder(mesh,x,0,4,4,side*6.7,side*9.75,'y',rubber)
     cylinder(mesh,x,0,4,2.15,side*9.75,side*9.86,'y',steel)
     cylinder(mesh,x,0,4,.9,side*9.86,side*9.94,'y',rubber)
   }
-  shell(mesh,ring(-18,18,7.6,2,2),ring(-19,19,9.4,4.5,2.5),rubber,rubber)
-  shell(mesh,ring(-19,19,9.4,4.5,2.5),ring(-18.2,17.6,8.8,7,2.5),paint,paint)
+  coupeBody(mesh, paint)
   shell(mesh,ring(-13,7.5,8,7,1),ring(-8.4,2.2,6.5,12.7,1),ivory,0x456473)
   for (const side of [-1,1]) {
     mesh.push([[[-5.7,side*8.03,7],[-4.2,side*8.03,7],[-4.2,side*6.53,12.7],[-5.7,side*6.53,12.7]],paint])
@@ -78,8 +123,9 @@ function canvas(w,h) {
   return c
 }
 
-function bake(mesh,angle,w,h,cx,cy,scale,shadow) {
+function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch=Math.asin(tilt)) {
   const c=canvas(w*2,h*2), ctx=c.getContext('2d'), k=2*scale
+  const tilt=Math.sin(pitch), lift=Math.cos(pitch)
   const project=([x,y,z])=>{
     const u=x*Math.cos(angle)-y*Math.sin(angle), v=x*Math.sin(angle)+y*Math.cos(angle)
     return [cx*2+u*k,cy*2+(v*tilt-z*lift)*k,(v*lift+z*tilt)*k]
@@ -119,6 +165,18 @@ function bake(mesh,angle,w,h,cx,cy,scale,shadow) {
   const out=canvas(w,h)
   out.getContext('2d').drawImage(c,0,0,w,h)
   return out
+}
+
+export const workshopAssets = [
+  { id: 'coupe-amber', label: 'Amber rally coupe' },
+  { id: 'coupe-blue', label: 'Blue rally coupe' },
+  { id: 'bench-vise', label: 'Workshop bench vise' },
+]
+
+export function previewAsset(name, angle, pitch) {
+  const isVise = name === 'bench-vise'
+  const mesh = isVise ? vise() : coupe(name === 'coupe-blue' ? 0x5bc1ff : 0xff9f38)
+  return bake(mesh, angle, 480, 300, 240, 176, isVise ? 4.2 : 7.4, isVise ? [40,18] : [19,9], pitch)
 }
 
 export function bakeAsset(name) {
