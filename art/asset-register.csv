@@ -1,4 +1,4 @@
 asset_id,file_path,source_type,source_url_or_prompt,license,attribution,derivatives,verified
-coupe-amber,src/assets/coupe-amber.png,Original procedural model,art/workshop-models.mjs,Project original,AI-assisted original,96 amber headings,Baked from source
-coupe-blue,src/assets/coupe-blue.png,Original procedural model,art/workshop-models.mjs,Project original,AI-assisted original,96 blue headings,Baked from source
+coupe-amber,src/assets/coupe-amber.png,Original procedural model,art/workshop-models.mjs,Project original,AI-assisted original,96 fastback headings,Baked from source
+coupe-blue,src/assets/coupe-blue.png,Original procedural model,art/workshop-models.mjs,Project original,AI-assisted original,96 hatchback headings,Baked from source
 bench-vise,src/assets/bench-vise.png,Original procedural model,art/workshop-models.mjs,Project original,AI-assisted original,Isometric corner prop,Baked from source

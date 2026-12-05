@@ -1,4 +1,4 @@
-// Original toy coupe and bench vise, measured in track simulation units.
+// Original toy rally cars and bench vise, measured in track simulation units.
 // Open art/bake.html to export the PNGs used by the game.
 const steel = 0xaebdbb, rubber = 0x33383b, ivory = 0xffeac7
 const tilt = 1 / Math.sqrt(3)
@@ -60,11 +60,21 @@ const fenderProfile = [
   [5.3, 2, 6.5, 8.6],
 ]
 
-function coupeBody(mesh, paint) {
+const roundedFender = [
+  [-6, 2, 7, 8.7], [-4.7, 2, 8, 9.7],
+  [-4.3, 5.5, 8.95, 10.25], [-2.85, 7.65, 9.45, 10.5],
+  [-.95, 8.35, 9.65, 10.55], [.95, 8.35, 9.65, 10.55],
+  [2.85, 7.65, 9.45, 10.5], [4.3, 5.5, 8.95, 10.25],
+  [4.7, 2, 8, 9.7], [6, 2, 7, 8.7],
+]
+
+function carBody(mesh, paint, fastback) {
+  const wings = fastback ? roundedFender : fenderProfile
+  const bevel = fastback ? 4 : 2.5
   const body = []
   shell(body, ring(-18,18,7.6,2,2), ring(-19,19,9.4,4.5,2.5), rubber, rubber)
-  shell(body, ring(-19,19,9.4,4.5,2.5), ring(-18.2,17.6,8.8,7,2.5), paint, paint)
-  const profile = [[-20, 2], ...axles.flatMap(axle => fenderProfile.map(([offset, height]) => [axle + offset, height])), [20, 2]]
+  shell(body, ring(-19,19,9.4,4.5,bevel), ring(-18.2,17.6,8.8,7,bevel), paint, paint)
+  const profile = [[-20, 2], ...axles.flatMap(axle => wings.map(([offset, height]) => [axle + offset, height])), [20, 2]]
   for (const [face, colour] of body) {
     if (face.every(([, , z]) => z === 7)) {
       mesh.push([face, colour])
@@ -79,7 +89,7 @@ function coupeBody(mesh, paint) {
     }
   }
   for (const axle of axles) for (const side of [-1, 1]) {
-    const sections = fenderProfile.map(([offset, opening, crown, width]) => {
+    const sections = wings.map(([offset, opening, crown, width]) => {
       const x = axle + offset
       return {
         shoulder: [x, side * 6.55, Math.max(7, crown - 1.15)],
@@ -99,28 +109,48 @@ function coupeBody(mesh, paint) {
   }
 }
 
-function coupe(paint) {
+function rallyCar(name) {
+  const fastback = name === 'coupe-amber'
+  const paint = fastback ? 0xff9f38 : 0x5bc1ff
   const mesh=[]
   for (const x of axles) for (const side of [-1,1]) {
     cylinder(mesh,x,0,4,4,side*6.7,side*9.75,'y',rubber)
     cylinder(mesh,x,0,4,2.15,side*9.75,side*9.86,'y',steel)
     cylinder(mesh,x,0,4,.9,side*9.86,side*9.94,'y',rubber)
   }
-  coupeBody(mesh, paint)
-  shell(mesh,ring(-13,7.5,8,7,1),ring(-8.4,2.2,6.5,12.7,1),ivory,0x456473)
-  for (const side of [-1,1]) {
-    mesh.push([[[-5.7,side*8.03,7],[-4.2,side*8.03,7],[-4.2,side*6.53,12.7],[-5.7,side*6.53,12.7]],paint])
-  }
-  shell(mesh,ring(-8.6,2.4,6.6,12.7,.9),ring(-8.4,2.2,6.4,13.1,.8),paint,paint)
-  for (const [y0,y1] of [[-3,-.4],[.5,1.4]]) {
-    box(mesh,7.55,16.6,y0,y1,7,7.1,ivory)
-    box(mesh,-7.6,1.6,y0,y1,13.1,13.2,ivory)
+  carBody(mesh, paint, fastback)
+  if (fastback) {
+    // A low bonnet and a continuous slope from the short roof into the tail.
+    shell(mesh, ring(-15.8,7.3,7.4,7,1.8), ring(-10.8,4.6,6.6,10.4,1.4), paint, 0x456473)
+    shell(mesh, ring(-10.8,4.6,6.6,10.4,1.4), ring(-5.8,1.5,5.7,12.9,1.65), paint, 0x456473)
+    shell(mesh, ring(-5.8,1.5,5.7,12.9,1.65), ring(-5,.8,5.25,13.35,1.7), paint, paint)
+    for (const side of [-1, 1]) {
+      const sill = [[-9.1,side*7.43,7],[-7.5,side*7.43,7]]
+      const window = [[-6.9,side*6.63,10.4],[-5.5,side*6.63,10.4]]
+      const roof = [[-3.95,side*5.73,12.9],[-2.75,side*5.73,12.9]]
+      mesh.push([[...sill, window[1], window[0]], paint])
+      mesh.push([[...window, roof[1], roof[0]], paint])
+    }
+    box(mesh,8.1,16.4,-1.5,1.5,7,7.1,ivory)
+    box(mesh,-4.6,.45,-1.5,1.5,13.35,13.45,ivory)
+    for (const y of [-6.55,6.55]) {
+      cylinder(mesh,0,y,7.15,1.45,15.6,16.8,'x',ivory)
+    }
+  } else {
+    // The hatch has a taller, longer roof, an upright tail and a visor spoiler.
+    shell(mesh, ring(-16.4,7.2,7.85,7,.85), ring(-13.8,2.4,6.9,14.55,.85), paint, 0x365a70)
+    shell(mesh, ring(-13.8,2.4,6.9,14.55,.85), ring(-13.5,2.1,6.65,15.15,.8), ivory, paint)
+    for (const side of [-1, 1]) {
+      mesh.push([[[-8.2,side*7.88,7],[-6.7,side*7.88,7],
+        [-7.7,side*6.93,14.55],[-9,side*6.93,14.55]], paint])
+    }
+    box(mesh,-15,-12.6,-7.2,7.2,14.1,14.95,paint)
+    for (const [y0,y1] of [[-5,-3.5],[3.5,5]]) box(mesh,7.55,16.15,y0,y1,7,7.1,ivory)
+    for (const y of [-5.9,5.9]) box(mesh,17.65,18.65,y-1.6,y+1.6,4.9,6.5,0xffdeb0)
   }
   for (const y of [-5.9,5.9]) {
-    box(mesh,17.65,18.65,y-1.6,y+1.6,4.9,6.5,0xffdeb0)
     box(mesh,-18.65,-17.9,y-1.6,y+1.6,4.9,6.5,0xe54b38)
   }
-  box(mesh,-17.7,-15,-7.3,7.3,7,8,paint)
   return mesh
 }
 
@@ -190,20 +220,20 @@ function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch=Math.asin(tilt)) {
 }
 
 export const workshopAssets = [
-  { id: 'coupe-amber', label: 'Amber rally coupe' },
-  { id: 'coupe-blue', label: 'Blue rally coupe' },
+  { id: 'coupe-amber', label: 'Amber rally fastback' },
+  { id: 'coupe-blue', label: 'Blue rally hatchback' },
   { id: 'bench-vise', label: 'Workshop bench vise' },
 ]
 
 export function previewAsset(name, angle, pitch) {
   const isVise = name === 'bench-vise'
-  const mesh = isVise ? vise() : coupe(name === 'coupe-blue' ? 0x5bc1ff : 0xff9f38)
+  const mesh = isVise ? vise() : rallyCar(name)
   return bake(mesh, angle, 480, 300, 240, 176, isVise ? 4.2 : 7.4, isVise ? [40,18] : [19,9], pitch)
 }
 
 export function bakeAsset(name) {
   if(name==='bench-vise')return bake(vise(),Math.PI/4,160,120,80,70,1.6,[40,18])
-  const mesh=coupe(name==='coupe-blue'?0x5bc1ff:0xff9f38), atlas=canvas(96*12,80*8)
+  const mesh=rallyCar(name), atlas=canvas(96*12,80*8)
   for(let i=0;i<96;i++) {
     const frame=bake(mesh,2*Math.PI*i/96,96,80,48,46,2,[19,9])
     atlas.getContext('2d').drawImage(frame,(i%12)*96,Math.floor(i/12)*80)
