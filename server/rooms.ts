@@ -105,25 +105,24 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
 export function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
   const racing = room.phase === 'racing'
-  const openRunoff = racing && room.elimination !== undefined
   const active = room.phase === 'practice' || racing
   const drivers = active ? [...room.players.values()].filter((player) => (!racing || (room.elimination ? !isDriverOut(room, player.slot) : player.laps < raceLaps))) : []
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
   for (const player of drivers) {
     const inputActive = tick < player.inputExpires
-    stepCar(player.car, inputActive ? player.controls : idleControls, openRunoff)
+    stepCar(player.car, inputActive ? player.controls : idleControls)
     if (inputActive) player.appliedSteeringProbe = player.steeringProbe
   }
 
   for (let a = 0; a < drivers.length; a++) {
-    for (let b = a + 1; b < drivers.length; b++) resolveCarContact(drivers[a].car, drivers[b].car, openRunoff)
+    for (let b = a + 1; b < drivers.length; b++) resolveCarContact(drivers[a].car, drivers[b].car)
   }
   if (!racing) return
 
   const finishers: Array<{ slot: number; fraction: number }> = []
   for (const [index, player] of drivers.entries()) {
-    const fraction = advanceLap(player, previous[index], player.car, openRunoff)
+    const fraction = advanceLap(player, previous[index], player.car)
     if (room.mode === 'laps' && fraction !== undefined && player.laps === raceLaps) {
       player.car.vx = 0
       player.car.vy = 0

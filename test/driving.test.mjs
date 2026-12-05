@@ -35,12 +35,12 @@ test('steering turns in either direction while moving', () => {
   }
 })
 
-test('shoulder reduces speed', () => {
+test('a regular shoulder has the same acceleration as the road', () => {
   const road = { ...spawn, vx: 150 }
   const shoulder = { ...road, y: spawn.y - 99 }
   run(road, gas, 30)
   run(shoulder, gas, 30)
-  assert.ok(speed(shoulder) < speed(road) / 2)
+  assert.equal(speed(shoulder), speed(road))
 })
 
 test('both barriers contain the car and damp impact', () => {

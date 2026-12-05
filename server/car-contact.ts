@@ -4,7 +4,7 @@ import type { CarState } from '../src/driving.ts'
 
 const restitution = 0.18
 
-export function resolveCarContact(a: CarState, b: CarState, openRunoff = false) {
+export function resolveCarContact(a: CarState, b: CarState) {
   // A second pass absorbs most of the remaining overlap when a rail blocks separation.
   for (let pass = 0; pass < 2; pass++) {
     const contact = carOverlap(a, b)
@@ -24,7 +24,7 @@ export function resolveCarContact(a: CarState, b: CarState, openRunoff = false) 
       b.vx += nx * impulse
       b.vy += ny * impulse
     }
-    containCar(a, openRunoff)
-    containCar(b, openRunoff)
+    containCar(a)
+    containCar(b)
   }
 }

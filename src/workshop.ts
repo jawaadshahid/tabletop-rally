@@ -115,7 +115,7 @@ const railPath = centerline.map((point, i) => {
   return { ...point, nx: -dy / length, ny: dx / length }
 })
 
-function track(ctx: CanvasRenderingContext2D, openRunoff: boolean) {
+function track(ctx: CanvasRenderingContext2D) {
   function stroke(colour: string | CanvasPattern, radius: number, z: number, dash: number[] = []) {
     ctx.beginPath()
     for (const { x, y } of centerline) ctx.lineTo(x - z, y - z)
@@ -156,7 +156,7 @@ function track(ctx: CanvasRenderingContext2D, openRunoff: boolean) {
       return [x + nx * distance * side, y + ny * distance * side, z]
     }
     for (let i = 0; i < railPath.length; i++) {
-      const open = openRunoff && side === -1 && i >= runoff.start && i < runoff.end
+      const open = side === -1 && i >= runoff.start && i < runoff.end
       const edge = (sample: number) => (open ? outerWallDistance(sample) : wallDistance) - 1
       if (open) {
         // The wood starts at the painted edge and meets the bumper at the back of the apron.
@@ -262,10 +262,8 @@ function pencil(ctx: CanvasRenderingContext2D) {
   }
 }
 
-export function workshopSurface(scene: Phaser.Scene, openRunoff = false) {
-  const key = openRunoff ? 'workshop-runoff' : 'workshop'
-  if (scene.textures.exists(key)) return key
-  const texture = scene.textures.createCanvas(key, world.width, world.height)!
+export function drawWorkshop(scene: Phaser.Scene) {
+  const texture = scene.textures.createCanvas('workshop', world.width, world.height)!
   const ctx = texture.context
   table(ctx)
   cuttingMat(ctx)
@@ -273,14 +271,11 @@ export function workshopSurface(scene: Phaser.Scene, openRunoff = false) {
   for (const [x, y, radius] of [[105, 340, 28], [1500, 790, 36], [1120, 650, 24], [490, 675, 29]]) {
     washer(ctx, x, y, radius)
   }
-  track(ctx, openRunoff)
-  texture.refresh()
-  return key
-}
+  track(ctx)
 
-export function drawWorkshop(scene: Phaser.Scene) {
   const vise = groundPoint(837 - tableHeight, 110 - tableHeight)
   scene.add.image(vise.x, vise.y, 'bench-vise').setOrigin(0.5, 70 / 120)
     .setScale(1 / 1.6, 1 / (1.6 * groundScale)).setDepth(1 + vise.y / 10000)
-  return scene.add.image(0, 0, workshopSurface(scene)).setOrigin(0)
+  texture.refresh()
+  return scene.add.image(0, 0, 'workshop').setOrigin(0)
 }

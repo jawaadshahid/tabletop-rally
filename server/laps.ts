@@ -59,7 +59,7 @@ export function restartSite(car: Point, size = 2) {
 }
 
 // Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
-export function advanceLap(progress: LapProgress, previous: Point, current: Point, openRunoff = false) {
+export function advanceLap(progress: LapProgress, previous: Point, current: Point) {
   const gate = gates[progress.nextGate]
   const x = previous.x - gate.x
   const y = previous.y - gate.y
@@ -71,7 +71,7 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const crossY = y + (current.y - previous.y) * fraction
   const cross = crossX * gate.dy - crossY * gate.dx
   const sample = gateIndices[progress.nextGate]
-  const outerLimit = openRunoff && sample !== undefined ? outerWallDistance(sample) : wallDistance
+  const outerLimit = sample === undefined ? wallDistance : outerWallDistance(sample)
   if (cross < -wallDistance || cross > outerLimit) return
 
   progress.nextGate++
