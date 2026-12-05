@@ -1,5 +1,5 @@
 import type { Controls } from './driving.ts'
-import { decodeSnapshot, idleControls, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
+import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
@@ -84,21 +84,32 @@ export class OnlineRoom {
       this.countdown = phase === 'countdown' ? countdown : 0
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (phase === 'racing' && (elimination || local.laps < raceLaps))
+      this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
-      } else if (phase === 'countdown') {
+      } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
+          isDriverOut(message.race, local.slot)) {
+        status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'
+      } else if (phase === 'countdown' && message.race.roundWinner !== undefined) {
         const winner = message.players.find(player => player.slot === message.race.roundWinner)
         const loser = message.players.find(player => player.slot !== winner?.slot)
-        status = winner ? (winner.slot === local.slot ? (loser?.name ?? 'Opponent') + ' lost a life' : 'You lost a life') + ' · Next round in ' + countdown : undefined
+        const roundResult = winner?.slot === local.slot
+          ? message.players.length === 2 ? (loser?.name ?? 'Opponent') + ' lost a life' : 'You won the round'
+          : message.players.length === 2 ? 'You lost a life' : `${winner?.name ?? 'Another driver'} won the round`
+        status = roundResult + ' · Next round in ' + countdown
       } else if (elimination && phase === 'finished') {
         const winner = message.players.find(player => player.slot === message.race.order[0])
         status = winner?.slot === local.slot ? 'You won the match' : `${winner?.name ?? 'Opponent'} won the match`
-      } else if (elimination && phase === 'racing' && camera?.outsideSlot !== undefined) {
-        const warning = camera.outsideSlot === local.slot ? 'Get back on screen' : (message.players.find(player => player.slot === camera.outsideSlot)?.name ?? 'Opponent') + ' is off-screen'
-        status = warning
+      } else if (elimination && phase === 'racing') {
+        const recovering = camera?.recoveries?.map(([slot]) => slot) ??
+          (camera?.outsideSlot === undefined ? [] : [camera.outsideSlot])
+        if (recovering.includes(local.slot)) status = 'Get back on screen'
+        else if (recovering.length === 1) {
+          const driver = message.players.find(player => player.slot === recovering[0])
+          status = (driver?.name ?? 'Another driver') + ' is off-screen'
+        } else if (recovering.length > 1) status = recovering.length + ' drivers are off-screen'
       }
       this.lastUpdate = {
         message: status, snapshot: message, slot: local.slot,

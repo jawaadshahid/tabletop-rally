@@ -16,30 +16,30 @@ const driver = (slot, x, y = 285, nextGate = 0) => ({
 })
 
 test('the follower gets three full seconds outside the shared view', () => {
-  const camera = { x: 800, y: 285, outsideTicks: 0 }
+  const camera = { x: 800, y: 285, outsideTicks: [] }
   const leader = { ...driver(0, 800), laps: 1 }
   const follower = horizontalOffset(leader.car, -sharedView.width / 2 - 1)
   for (let i = 1; i < graceTicks; i++) {
-    assert.equal(stepElimination(camera, leader, follower), undefined)
+    assert.equal(stepElimination(camera, [leader, follower]), undefined)
   }
-  assert.deepEqual(stepElimination(camera, leader, follower), [0, 1])
-  assert.equal(camera.secondsLeft, 0)
+  assert.deepEqual(stepElimination(camera, [leader, follower]), { winner: leader, losers: [1] })
+  assert.deepEqual(camera.recoveries, [])
 })
 
 test('returning to the shared view resets the grace period', () => {
-  const camera = { x: 800, y: 285, outsideTicks: 0 }
+  const camera = { x: 800, y: 285, outsideTicks: [] }
   const leader = { ...driver(0, 800), laps: 1 }
   const follower = horizontalOffset(leader.car, -sharedView.width / 2 - 1)
-  for (let i = 0; i < graceTicks - 1; i++) stepElimination(camera, leader, follower)
-  assert.equal(stepElimination(camera, leader, horizontalOffset(leader.car, -sharedView.width / 2 + 1)), undefined)
-  assert.equal(camera.outsideSlot, undefined)
-  assert.equal(stepElimination(camera, leader, follower), undefined)
-  assert.equal(camera.outsideTicks, 1)
+  for (let i = 0; i < graceTicks - 1; i++) stepElimination(camera, [leader, follower])
+  assert.equal(stepElimination(camera, [leader, horizontalOffset(leader.car, -sharedView.width / 2 + 1)]), undefined)
+  assert.deepEqual(camera.recoveries, [])
+  assert.equal(stepElimination(camera, [leader, follower]), undefined)
+  assert.equal(camera.outsideTicks[1], 1)
 })
 
 test('ordered checkpoint progress outranks proximity to the next gate', () => {
-  const camera = { x: 800, y: 285, outsideTicks: 0 }
-  stepElimination(camera, driver(0, 810), driver(1, 940, 355, 1))
+  const camera = { x: 800, y: 285, outsideTicks: [] }
+  stepElimination(camera, [driver(0, 810), driver(1, 940, 355, 1)])
   assert.ok(camera.x > 805)
 })
 
@@ -47,10 +47,27 @@ test('both vertical isometric edges match the visible frame', () => {
   const leader = { ...driver(0, 800), laps: 1 }
   for (const sign of [-1, 1]) {
     for (const margin of [-1, 1]) {
-      const camera = { ...leader.car, outsideTicks: 0 }
+      const camera = { ...leader.car, outsideTicks: [] }
       const delta = sign * (sharedView.height / 2 + margin) * Math.sqrt(3 / 2)
-      stepElimination(camera, leader, driver(1, camera.x + delta, camera.y + delta))
-      assert.equal(camera.outsideTicks, margin > 0 ? 1 : 0)
+      stepElimination(camera, [leader, driver(1, camera.x + delta, camera.y + delta)])
+      assert.equal(camera.outsideTicks[1], margin > 0 ? 1 : 0)
     }
   }
+})
+
+test('multiple off-screen drivers have independent recovery clocks', () => {
+  const leader = { ...driver(0, 800), laps: 1 }
+  const camera = { ...leader.car, outsideTicks: [] }
+  const first = horizontalOffset(leader.car, -sharedView.width / 2 - 20)
+  const second = { ...horizontalOffset(leader.car, -sharedView.width / 2 - 40), slot: 2 }
+  stepElimination(camera, [leader, first])
+  stepElimination(camera, [leader, first, second])
+  const secondsBySlot = new Map(camera.recoveries)
+  assert.equal(secondsBySlot.size, 2)
+  assert.ok(secondsBySlot.get(1) < secondsBySlot.get(2))
+  first.car = leader.car
+  stepElimination(camera, [leader, first, second])
+  assert.deepEqual(camera.recoveries.map(([slot]) => slot), [2])
+  assert.equal(camera.outsideTicks[1], 0)
+  assert.equal(camera.outsideTicks[2], 2)
 })

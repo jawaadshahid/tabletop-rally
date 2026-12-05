@@ -31,3 +31,10 @@ test('idle frames do not count as holds and waking discards the idle interpolati
   playback.push(wake, 550)
   assert.equal(playback.frame(16, 0).cars[0].x, 700)
 })
+
+test('simultaneous warnings and round sit-outs survive compact snapshots', () => {
+  const race = { ...snapshot.race, outOfRound: [3], camera: {
+    x: 690, y: 300, outsideSlot: undefined, secondsLeft: undefined, recoveries: [[0, 1.8], [2, 0.5]],
+  } }
+  assert.deepEqual(decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ ...snapshot, race })))).race, race)
+})

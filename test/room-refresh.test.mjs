@@ -53,7 +53,7 @@ test('refresh reclaims an occupied slot without removing the other driver', { ti
   assert.equal((await driving).race.phase, 'practice')
 })
 
-test('a full lap room admits four drivers and reloads an occupied slot', { timeout: 7000 }, async t => {
+test('a full room can switch to Elimination, start and reload an occupied slot', { timeout: 7000 }, async t => {
   const server = createServer()
   const closeRooms = attachRooms(server)
   t.after(() => { closeRooms(); server.close() })
@@ -68,10 +68,9 @@ test('a full lap room admits four drivers and reloads an occupied slot', { timeo
   }
   assert.equal((await once(new WebSocket(url, 'e'.repeat(32)), 'close'))[0], 4001)
   const snapshot = await nextMessage(peers[0], message => message.players?.length === 4)
-  const revision = snapshot.race.setup.revision
-  const hostUpdate = nextMessage(peers[0], message => message.race?.setup.revision === revision)
-  peers[0].send(JSON.stringify({ action: 'mode', mode: 'elimination', revision }))
-  assert.equal((await hostUpdate).race.setup.mode, 'laps')
+  const hostUpdate = nextMessage(peers[0], message => message.race?.setup.mode === 'elimination')
+  peers[0].send(JSON.stringify({ action: 'mode', mode: 'elimination', revision: snapshot.race.setup.revision }))
+  const revision = (await hostUpdate).race.setup.revision
 
   const allReady = nextMessage(peers[0], message => message.race?.setup.ready.length === 3)
   for (const peer of peers.slice(1)) peer.send(JSON.stringify({ action: 'ready', ready: true, revision }))
@@ -88,6 +87,8 @@ test('a full lap room admits four drivers and reloads an occupied slot', { timeo
   const resumed = await nextMessage(replacement, message => message.players?.length === 4)
   assert.deepEqual(resumed.players.map(player => player.slot), [0, 1, 2, 3])
   assert.equal(resumed.race.phase, 'countdown')
+  assert.equal(resumed.race.mode, 'elimination')
+  assert.deepEqual(resumed.race.lives, [3, 3, 3, 3])
 })
 
 test('an unexpected disconnect preserves the race and the reserved driver can rejoin', { timeout: 5000 }, async t => {

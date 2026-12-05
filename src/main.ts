@@ -4,7 +4,7 @@ import type { Controls } from './driving.ts'
 import { drawWorkshop, loadWorkshop, world } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
-import { driverNameLimit, parseDriverName, raceLaps, startingLives, maxDrivers, roomCapacity, roomCodePattern, sharedView } from './room-protocol.ts'
+import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
 import { carColours, loadCars, ModelCar } from './model-car.ts'
 import './style.css'
@@ -76,8 +76,6 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   }
 
   if (raceMode.value !== setup.mode) raceMode.value = setup.mode
-  raceMode.querySelector<HTMLOptionElement>('option[value="elimination"]')!.disabled =
-    snapshot.players.length > roomCapacity('elimination')
   const finished = snapshot.race.phase === 'finished'
   const driverAway = snapshot.players.some(player => player.reconnecting)
   readyButton.hidden = rotate || slot === 0 || finished || snapshot.players.length < 2
@@ -116,14 +114,16 @@ function renderRoom(update: RoomUpdate) {
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
   const setup = renderRaceSetup(update)
-  const locked = !!update.reconnecting || snapshot?.race.phase !== 'racing'
+  const sittingOut = snapshot?.race.mode === 'elimination' && slot !== undefined && isDriverOut(snapshot.race, slot)
+  const locked = !!update.reconnecting || snapshot?.race.phase !== 'racing' || sittingOut
+  gameShell.classList.toggle('spectating', !!sittingOut)
   if (locked !== gridLocked) {
     gridLocked = locked
     clearControls()
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
-    : snapshot?.players.length === 2 && needsLandscape(snapshot.race.setup.mode)
+    : !!snapshot && snapshot.players.length >= 2 && needsLandscape(snapshot.race.setup.mode)
   const phase = snapshot?.race.phase
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
@@ -172,8 +172,10 @@ function renderRoom(update: RoomUpdate) {
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const camera = race?.camera
-  const remaining = !update.reconnecting && race?.phase === 'racing' && slot !== undefined && camera?.outsideSlot === slot
-    ? camera.secondsLeft : undefined
+  const remaining = !update.reconnecting && race?.phase === 'racing' && slot !== undefined && !sittingOut
+    ? camera?.recoveries?.find(([driver]) => driver === slot)?.[1] ??
+      (camera?.outsideSlot === slot ? camera?.secondsLeft : undefined)
+    : undefined
   const digit = remaining === undefined ? '' : String(Math.ceil(remaining))
   if (recoveryCount.textContent !== digit) recoveryCount.textContent = digit
   recoveryCount.hidden = !digit
@@ -184,6 +186,7 @@ function renderRoom(update: RoomUpdate) {
   const roster = sorted.map((player, index) => ({
     rank: ranked ? index + 1 : undefined,
     reconnecting: player.reconnecting,
+    sittingOut: race?.mode === 'elimination' && race.phase === 'racing' && isDriverOut(race, player.slot),
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
     slot: player.slot,
@@ -199,7 +202,7 @@ function renderRoom(update: RoomUpdate) {
     const readyFocused = document.activeElement === readyButton
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, slot: driverSlot, ready, remote, host, lap, lives, winner, rank, reconnecting }) => {
+    drivers.replaceChildren(...roster.map(({ name, slot: driverSlot, ready, remote, host, lap, lives, winner, rank, reconnecting, sittingOut }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
       row.style.setProperty('--driver-colour', carColours[driverSlot])
@@ -249,6 +252,7 @@ function renderRoom(update: RoomUpdate) {
         const detail = document.createElement('span')
         detail.className = 'driver-detail lives'
         detail.textContent = `${lives}/${startingLives} lives`
+        if (sittingOut) row.classList.add('driver-out')
         row.append(detail)
       }
       if (lap !== undefined) {
@@ -268,7 +272,7 @@ function renderRoom(update: RoomUpdate) {
     if (readyFocused && setup && !readyButton.disabled) readyButton.focus()
   }
 
-  const inviting = phase === 'practice' && slot === 0 && players.length < roomCapacity(setup?.mode ?? 'laps')
+  const inviting = phase === 'practice' && slot === 0 && players.length < maxDrivers
   const inviteParent = inviting ? lobbyInvite : roomControls
   if (shareButton.parentElement !== inviteParent) inviteParent.prepend(shareButton)
   shareButton.hidden = !inviting
@@ -620,8 +624,11 @@ class Workshop extends Phaser.Scene {
       room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
-      const showNumbers = (lastRoomUpdate.snapshot?.players.length ?? 0) > 2
-      this.models.forEach((model, slot) => model.draw(frame?.cars[slot], showNumbers))
+      const snapshot = lastRoomUpdate.snapshot
+      const showNumbers = (snapshot?.players.length ?? 0) > 2
+      const race = snapshot?.race
+      this.models.forEach((model, slot) =>
+        model.draw(race?.mode === 'elimination' && isDriverOut(race, slot) ? undefined : frame?.cars[slot], showNumbers))
       if (lastRoomUpdate.slot !== this.followedSlot) {
         this.followedSlot = lastRoomUpdate.slot
         if (!this.sharedCameraActive) this.followLocalCar()

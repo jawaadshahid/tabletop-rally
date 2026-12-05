@@ -3,6 +3,7 @@ import test from 'node:test'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { centerline, nearestRoad } from '../src/track.ts'
 import { fixedStep } from '../src/driving.ts'
+import { carOverlap } from '../src/car-bounds.ts'
 
 test('three losses end the match; earlier losses regrid both cars near the winner', () => {
   const leader = { slot: 0 }, follower = { slot: 1 }
@@ -49,4 +50,89 @@ test('three losses end the match; earlier losses regrid both cars near the winne
   startRace(room, tick, 'laps')
   assert.equal(room.lives, undefined)
   assert.equal(room.elimination, undefined)
+})
+
+test('drivers sit out after losing a life and only eligible drivers rejoin the next round', () => {
+  const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
+  const room = { players: new Map(drivers.map(driver => [driver.slot, driver])), round: 0,
+    setup: { mode: 'elimination', revision: 0, ready: [] } }
+  startRace(room, 0, 'elimination')
+  const [leader, second, third, fourth] = drivers
+  const anchor = centerline[113]
+  const far = centerline[35]
+  room.lives = [3, 2, 1, 1]
+  let tick = room.startTick
+  const grace = Math.round(3 / fixedStep)
+  function placeField() {
+    Object.assign(leader.car, anchor)
+    leader.laps = 1
+    Object.assign(second.car, { x: anchor.x - 55, y: anchor.y })
+    Object.assign(third.car, { x: anchor.x + 55, y: anchor.y })
+    Object.assign(room.elimination, anchor)
+  }
+  function stepGrace() {
+    for (let i = 0; i < grace; i++) stepRoom(room, tick++)
+  }
+  placeField()
+  Object.assign(fourth.car, far)
+  stepGrace()
+  assert.equal(room.phase, 'racing')
+  assert.deepEqual(room.outOfRound, [3])
+  assert.deepEqual(room.lives, [3, 2, 1, 0])
+  assert.deepEqual(room.order, [3])
+
+  Object.assign(second.car, far)
+  stepGrace()
+  assert.equal(room.phase, 'racing')
+  assert.deepEqual(room.outOfRound, [3, 1])
+  assert.deepEqual(room.lives, [3, 1, 1, 0])
+  const parked = { ...second.car }
+  second.controls = { gas: true, brake: false, left: false, right: false }
+  second.inputExpires = Infinity
+  Object.assign(third.car, far)
+  stepRoom(room, tick++)
+  assert.deepEqual(second.car, parked)
+  for (let i = 1; i < grace; i++) stepRoom(room, tick++)
+  assert.equal(room.phase, 'countdown')
+  assert.deepEqual(room.lives, [3, 1, 0, 0])
+  assert.deepEqual(room.order, [2, 3])
+  assert.equal(room.roundWinner, 0)
+  assert.equal(room.outOfRound, undefined)
+  assert.equal(second.nextGate, leader.nextGate)
+  assert.ok(Math.hypot(second.car.x - leader.car.x, second.car.y - leader.car.y) < 33)
+
+  tick = room.startTick
+  Object.assign(leader.car, anchor)
+  leader.laps = 1
+  Object.assign(second.car, far)
+  Object.assign(room.elimination, anchor)
+  stepGrace()
+  assert.equal(room.phase, 'finished')
+  assert.deepEqual(room.order, [0, 1, 2, 3])
+})
+
+test('a simultaneous loss restarts four eligible drivers on a clear grid', () => {
+  const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
+  const room = { players: new Map(drivers.map(driver => [driver.slot, driver])), round: 0,
+    setup: { mode: 'elimination', revision: 0, ready: [] } }
+  startRace(room, 0, 'elimination')
+  const anchor = centerline[113]
+  Object.assign(drivers[0].car, anchor)
+  drivers[0].laps = 1
+  for (const [index, driver] of drivers.slice(1).entries()) {
+    Object.assign(driver.car, centerline[30 + index * 3])
+  }
+  Object.assign(room.elimination, anchor)
+  for (let offset = 0; offset < Math.round(3 / fixedStep); offset++) {
+    stepRoom(room, room.startTick + offset)
+  }
+  assert.equal(room.phase, 'countdown')
+  assert.equal(room.round, 2)
+  assert.deepEqual(room.lives, [3, 2, 2, 2])
+  for (const [i, driver] of drivers.entries()) {
+    assert.equal(driver.nextGate, drivers[0].nextGate)
+    assert.ok(Math.hypot(driver.car.x - anchor.x, driver.car.y - anchor.y) < 100)
+    assert.ok(nearestRoad(driver.car.x, driver.car.y).distance < 72)
+    for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
+  }
 })

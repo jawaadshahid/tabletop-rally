@@ -236,3 +236,10 @@ button, select, input { border-radius: 5px; }
   width: 100%; min-height: 4rem; padding: 6px; color: inherit; background: #171c1d;
   font: .8rem monospace; -webkit-user-select: text; user-select: text;
 }
+
+.spectating footer { display: none; }
+.spectating:not(.room-panel-open) #room-status {
+  width: fit-content; padding: 6px 9px; border: 1px solid var(--line);
+  border-left: 3px solid var(--amber); border-radius: 5px; background: var(--panel);
+}
+.driver-out { opacity: .7; }
