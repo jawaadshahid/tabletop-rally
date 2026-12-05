@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { centerline, roadHalfWidth, wallDistance } from './track.ts'
+import { centerline, outerWallDistance, roadHalfWidth, runoff, wallDistance } from './track.ts'
 import { groundPoint, groundScale } from './isometric.ts'
 import benchVise from './assets/bench-vise.png'
 
@@ -156,10 +156,26 @@ function track(ctx: CanvasRenderingContext2D) {
       return [x + nx * distance * side, y + ny * distance * side, z]
     }
     for (let i = 0; i < railPath.length; i++) {
-      const edge = wallDistance - 1
-      const rail = [point(i, edge - 6, 7), point(i + 1, edge - 6, 7),
-        point(i + 1, edge, 7), point(i, edge, 7)]
+      const open = side === -1 && i >= runoff.start && i < runoff.end
+      const edge = (sample: number) => (open ? outerWallDistance(sample) : wallDistance) - 1
+      if (open) {
+        // The wood starts at the painted edge and meets the bumper at the back of the apron.
+        face(ctx, [point(i, roadHalfWidth + 2, 0), point(i + 1, roadHalfWidth + 2, 0),
+          point(i + 1, edge(i + 1), 0), point(i, edge(i), 0)], '#ac805a')
+        for (const position of [.22, .48, .74]) {
+          const grain = (sample: number) => roadHalfWidth + 2 + (edge(sample) - roadHalfWidth - 2) * position
+          face(ctx, [point(i, grain(i), .02), point(i + 1, grain(i + 1), .02),
+            point(i + 1, grain(i + 1) + 1, .02), point(i, grain(i) + 1, .02)], '#714d354d')
+        }
+      }
+      const rail = [point(i, edge(i) - 6, 7), point(i + 1, edge(i + 1) - 6, 7),
+        point(i + 1, edge(i + 1), 7), point(i, edge(i), 7)]
       plate(ctx, rail, atHeight(rail, 0), [i % 4 === 0 ? '#b9a184' : '#a88d72', '#695343', '#785d47'])
+      if (open) {
+        face(ctx, [point(i, roadHalfWidth - 2, .05), point(i + 1, roadHalfWidth - 2, .05),
+          point(i + 1, roadHalfWidth + 3, .05), point(i, roadHalfWidth + 3, .05)], '#eee0bf')
+        continue
+      }
       const kerb = [point(i, roadHalfWidth - 1, 1.8), point(i + 1, roadHalfWidth - 1, 1.8),
         point(i + 1, roadHalfWidth + 9, 1.8), point(i, roadHalfWidth + 9, 1.8)]
       plate(ctx, kerb, atHeight(kerb, 0), [Math.floor(i / 2) % 2 ? '#d9c7a3' : '#a55542', '#59463e', '#725446'])

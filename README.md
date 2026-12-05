@@ -31,11 +31,11 @@ Use the Network URL even when creating the room from the development computer. T
 | Brake | ↓ or S | Brake |
 | Return to start | R | Reset car |
 
-Hold Gas and a steering button together. Ease off or brake before tight bends. The shoulder slows the car and the inner and outer rails contain it.
+Hold Gas and a steering button together. Ease off or brake before tight bends. Rails contain the cars. At the far bend, the painted outer edge opens onto a timber recovery area with the same grip and speed as the road. Workshop Circuit uses the same layout in solo, Lap Race, and Elimination.
 
 ## Implementation
 
-Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render the cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
+Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render the cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
 
 Online practice and lap races use individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 784 × 441 shared frame. Each driver starts with three lives. Each trailing driver gets a private three-second countdown outside the frame. Getting back inside clears their countdown. On expiry they lose one life and sit out until the end of the round. The last active driver wins the round. Drivers with lives left line up near the winner for the next round. Drivers with zero lives spectate, and the last driver with a life wins the match. On touch devices, rotate to landscape before confirming ready for Elimination. Changing race mode clears readiness.
 

@@ -1,4 +1,4 @@
-import { nearestRoad, roadHalfWidth, wallDistance } from './track.ts'
+import { nearestRoad, outerWallDistance, wallDistance } from './track.ts'
 
 export interface Controls {
   left: boolean
@@ -25,8 +25,6 @@ export function createCar(): CarState {
 
 export function stepCar(car: CarState, controls: Controls) {
   const dt = fixedStep
-  const { distance } = nearestRoad(car.x, car.y)
-  const offRoad = distance > roadHalfWidth - 5
   const cos = Math.cos(car.heading)
   const sin = Math.sin(car.heading)
   let forward = car.vx * cos + car.vy * sin
@@ -39,12 +37,13 @@ export function stepCar(car: CarState, controls: Controls) {
       forward = Math.max(-95, forward - 230 * dt)
     }
   } else if (controls.gas) {
-    forward += (offRoad ? 240 : 410) * dt
+    forward += 410 * dt
   }
-  forward *= Math.exp(-(offRoad ? 3.6 : controls.gas ? 0.68 : 1.3) * dt)
-  const limit = offRoad ? 106 : maxRoadSpeed
-  forward = Math.min(forward, limit + Math.max(0, forward - limit) * Math.exp(-8 * dt))
-  sideways *= Math.exp(-(offRoad ? 4 : 7.5) * dt)
+  forward *= Math.exp(-(controls.gas ? 0.68 : 1.3) * dt)
+  if (forward > maxRoadSpeed) {
+    forward = maxRoadSpeed + (forward - maxRoadSpeed) * Math.exp(-8 * dt)
+  }
+  sideways *= Math.exp(-7.5 * dt)
 
   const steering = Number(controls.right) - Number(controls.left)
   const turn = steering * 3.15 * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
@@ -62,7 +61,8 @@ export function stepCar(car: CarState, controls: Controls) {
 
 export function containCar(car: CarState) {
   const edge = nearestRoad(car.x, car.y)
-  const maxDistance = wallDistance - bodyRadius
+  const wall = edge.outside ? outerWallDistance(edge.sample) : wallDistance
+  const maxDistance = wall - bodyRadius
   if (edge.distance > maxDistance) {
     const nx = edge.offsetX / edge.distance
     const ny = edge.offsetY / edge.distance

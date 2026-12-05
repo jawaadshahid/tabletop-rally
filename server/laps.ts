@@ -1,4 +1,4 @@
-import { centerline, nearestRoad, roadHalfWidth, wallDistance } from '../src/track.ts'
+import { centerline, nearestRoad, outerWallDistance, roadHalfWidth, wallDistance } from '../src/track.ts'
 
 interface Point {
   x: number
@@ -69,7 +69,10 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const fraction = -alongBefore / (alongAfter - alongBefore)
   const crossX = x + (current.x - previous.x) * fraction
   const crossY = y + (current.y - previous.y) * fraction
-  if (Math.abs(crossX * gate.dy - crossY * gate.dx) > wallDistance) return
+  const cross = crossX * gate.dy - crossY * gate.dx
+  const sample = gateIndices[progress.nextGate]
+  const outerLimit = sample === undefined ? wallDistance : outerWallDistance(sample)
+  if (cross < -wallDistance || cross > outerLimit) return
 
   progress.nextGate++
   if (progress.nextGate === gates.length) {
