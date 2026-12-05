@@ -1,3 +1,4 @@
+import { collideDeskProps, deskSurface, stepDeskHeight } from './desk-drop.ts'
 import { courses, defaultCourse, nearestRoad, outerWallDistance, wallDistance } from './courses.ts'
 import type { Course } from './courses.ts'
 
@@ -14,6 +15,8 @@ export interface CarState {
   heading: number
   vx: number
   vy: number
+  z?: number
+  vz?: number
 }
 
 export const fixedStep = 1 / 120
@@ -21,11 +24,21 @@ const bodyRadius = 19
 const maxRoadSpeed = 435
 
 export function createCar(course = courses[defaultCourse]): CarState {
-  return { ...course.start, vx: 0, vy: 0 }
+  const car: CarState = { ...course.start, vx: 0, vy: 0 }
+  if (course.id === 'desk') car.z=deskSurface(car.x,car.y)?.height
+  return car
 }
 
 export function stepCar(car: CarState, controls: Controls, course = courses[defaultCourse]) {
   const dt = fixedStep
+  const desk = course.id === 'desk'
+  const surface = desk ? deskSurface(car.x,car.y) : undefined
+  if (desk && (!surface || Math.abs((car.z ?? surface.height)-surface.height)>=2)) {
+    car.x+=car.vx*dt
+    car.y+=car.vy*dt
+    stepDeskHeight(car,surface,dt)
+    return
+  }
   const spill = course.spill
   const wet = spill && Math.hypot(car.x-spill.x,car.y-spill.y) < spill.radius
   if (wet) { car.vx *= .94; car.vy *= .94 }
@@ -61,9 +74,14 @@ export function stepCar(car: CarState, controls: Controls, course = courses[defa
   car.y += car.vy * dt
 
   containCar(car, course)
+  if (desk) stepDeskHeight(car,surface,dt)
 }
 
 export function containCar(car: CarState, course: Course = courses[defaultCourse]) {
+  if (course.id === 'desk') {
+    collideDeskProps(car)
+    return
+  }
   if (course.open) {
     const solid = course.solid
     if (!solid) return

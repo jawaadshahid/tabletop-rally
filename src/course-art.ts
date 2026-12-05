@@ -1,3 +1,5 @@
+import { groundScale } from './isometric.ts'
+import deskDropArt from './assets/desk-drop.png'
 import type Phaser from 'phaser'
 import { yaw } from './isometric.ts'
 import type { Course } from './courses.ts'
@@ -45,7 +47,12 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
   ctx.restore()
 }
 
+export function loadDeskDrop(scene:Phaser.Scene) {
+  scene.load.image('desk-drop-tabletops',deskDropArt)
+}
+
 export function drawCourseArt(scene: Phaser.Scene,course:Course) {
+  if (course.id === 'desk') return scene.add.image(0,0,'desk-drop-tabletops').setScale(1,1/groundScale).setDepth(-1)
   const key='course-'+course.id
   const texture=scene.textures.createCanvas(key,course.size.width,course.size.height)!
   const ctx=texture.context

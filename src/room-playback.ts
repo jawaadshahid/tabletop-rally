@@ -24,6 +24,7 @@ function interpolateCar(from: CarState, to: CarState, progress: number): CarStat
     heading: from.heading + Math.atan2(Math.sin(angle), Math.cos(angle)) * progress,
     vx: lerp(from.vx, to.vx, progress),
     vy: lerp(from.vy, to.vy, progress),
+    ...(from.z !== undefined && to.z !== undefined && {z:lerp(from.z,to.z,progress)}),
   }
 }
 

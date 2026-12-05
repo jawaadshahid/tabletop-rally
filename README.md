@@ -41,7 +41,7 @@ Online practice and lap races use individual cameras. The server counts clockwis
 
 ## Longer circuits
 
-Dinner Dash descends from a table to the floor. Desk Drop links different desk heights. Dune Run and Garden Switchback cross narrow bridges. Pocket Circuit links two pockets. Checkmate Chase and Workbench Relay use furniture and props to shape the route. The long circuits have painted boundaries with open shoulders, solid obstacles where shown, and themed spills and boost pads.
+Dinner Dash descends from a table to the floor. Desk Drop uses the approved four-desk layout, with editable masking-tape geometry baked into the 20-degree view. Rulers span three gaps, and the book ramp sends cars across an actual jump to the lower sorting table. Stay on the furniture: in Lap Race, a fall returns you to the last safe section without adding progress. In Elimination, a completed fall costs a life. Dune Run and Garden Switchback cross narrow bridges. Pocket Circuit links two pockets. Checkmate Chase and Workbench Relay use furniture and props to shape the route. The long circuits have painted boundaries with open shoulders, solid obstacles where shown, and themed spills and boost pads.
 
 Lap Race returns a driver to the last safe stretch without advancing checkpoints. Its pocket transitions are immediate. In Elimination, cars that enter a pocket wait safely while remaining active drivers catch up. Once the active field is in, the view pans across and cars emerge in order.
 

@@ -1,3 +1,4 @@
+import { deskCrashed, deskGrounded, deskSurface } from '../src/desk-drop.ts'
 import { courses, defaultCourse, isPastRoad, projectedPosition } from '../src/courses.ts'
 import type { Course } from '../src/courses.ts'
 import type { HttpServer } from 'vite'
@@ -114,12 +115,14 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
   for (const [index, player] of entrants.entries()) {
     const car = site ? restartCar(site, index) : spawnForSlot(room.lives ? index : player.slot,course.id)
     resetPlayer(player, car, site?.nextGate)
+    if (course.id === 'desk') player.car.z=deskSurface(car.x,car.y)?.height
     if (course.open) player.lastSafe = course.locate(car.x,car.y).sample
   }
 }
 
 function placeOnCourse(player:Player,course:Course,sample:number,lateral=0) {
   player.car = { ...course.pose(sample,lateral),vx:0,vy:0 }
+  if (course.id === 'desk') player.car.z=deskSurface(player.car.x,player.car.y)?.height
   player.lastSafe = sample
   releasePlayerInput(player)
 }
@@ -186,14 +189,30 @@ export function stepRoom(room: Room, tick: number) {
   for (let a = 0; a < physical.length; a++) {
     for (let b = a + 1; b < physical.length; b++) resolveCarContact(physical[a].car,physical[b].car,course)
   }
-  if (!racing) return
+  if (!racing) {
+    if (course.id === 'desk') {
+      for (const player of drivers) {
+        if (deskCrashed(player.car)) resetPlayer(player,spawnForSlot(player.slot,course.id))
+      }
+    }
+    return
+  }
 
   const anchor = updatePortal(room,drivers,course,tick)
   const finishers: Array<{ slot: number; fraction: number }> = []
   for (const [index, player] of drivers.entries()) {
     if (player.inPortal || Math.hypot(player.car.x-previous[index].x,player.car.y-previous[index].y)>75) continue
+    if (course.id === 'desk' && !deskGrounded(player.car)) {
+      if (!room.elimination && deskCrashed(player.car)) placeOnCourse(player,course,player.lastSafe ?? 0)
+      continue
+    }
     const fraction = advanceLap(player, previous[index], player.car,course)
-    if (course.open) {
+    if (course.id === 'desk') {
+      const location=course.locate(player.car.x,player.car.y)
+      if (deskGrounded(player.car,true) && location.distance<16 && safeSample(course,player.nextGate,location.sample)) {
+        player.lastSafe=location.sample
+      }
+    } else if (course.open) {
       const location = course.locate(player.car.x,player.car.y)
       if (location.distance < course.widthAt(location.sample)-10 && !isPastRoad(course,location) && safeSample(course,player.nextGate,location.sample)) {
         player.lastSafe = location.sample
