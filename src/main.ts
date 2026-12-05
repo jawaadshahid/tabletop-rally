@@ -84,8 +84,8 @@ function renderRaceSetup({ snapshot, slot }: RoomUpdate) {
   const readyLabel = localReady ? 'Cancel ready' : 'Ready up'
   if (readyButton.textContent !== readyLabel) readyButton.textContent = readyLabel
   raceMode.hidden = slot !== 0 || finished
-  const rule = setup.mode === 'elimination' ? '3 lives � Stay on screen' : '3 laps � First to finish wins'
-  modeRule.textContent = finished ? '' : slot === 0 ? rule : (setup.mode === 'elimination' ? 'Elimination � ' : 'Lap race � ') + rule
+  const rule = setup.mode === 'elimination' ? '3 lives · Stay on screen' : '3 laps · First to finish wins'
+  modeRule.textContent = finished ? '' : slot === 0 ? rule : (setup.mode === 'elimination' ? 'Elimination · ' : 'Lap race · ') + rule
   startRace.hidden = finished ? rotate || localReady : slot !== 0 || rotate || !setup.ready.includes(1)
   startRace.disabled = startRace.hidden
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
@@ -141,12 +141,12 @@ function renderRoom(update: RoomUpdate) {
   if (setup && slot !== undefined) {
     const other = opponent?.name ?? 'the other driver'
     if (rotate && (slot === 0 || finished)) note = 'Rotate to landscape for Elimination'
-    else if (finished && setup.ready.includes(slot)) note = 'Rematch requested � Waiting for ' + other
+    else if (finished && setup.ready.includes(slot)) note = 'Rematch requested · Waiting for ' + other
     else if (finished && setup.ready.length) note = other + ' wants a rematch'
     else if (!finished && opponent && setup.returnedBy === opponent.slot && !setup.ready.length) note = other + ' returned to the lobby'
     else if (!finished && slot === 0 && opponent && !setup.ready.includes(1)) note = 'Waiting for ' + other + ' to ready up'
     else if (!finished && slot !== 0 && setup.ready.includes(slot)) note = 'Waiting for ' + other + ' to start'
-    else if (!finished && modeChanged && slot !== 0) note = 'Mode changed � Ready up again'
+    else if (!finished && modeChanged && slot !== 0) note = 'Mode changed · Ready up again'
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
