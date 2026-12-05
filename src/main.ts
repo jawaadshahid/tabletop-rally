@@ -589,11 +589,19 @@ class Workshop extends Phaser.Scene {
     this.lastLight = state
     const lights = this.gridLights.clear()
     if (!state) return
-    lights.fillStyle(0x15191b).fillRoundedRect(-38, -13, 76, 26, 7)
+    lights.fillStyle(0x171512, .4).fillRoundedRect(-39, -12, 81, 29, 8)
+    for (let height = 0; height <= 7; height++) {
+      lights.fillStyle(height < 4 ? 0x343439 : 0x5b5a55)
+        .fillRoundedRect(-38 - height, -13 - height, 76, 26, 7)
+    }
+    lights.fillStyle(0x202629).fillRoundedRect(-43, -18, 72, 22, 6)
     for (let i = 0; i < 4; i++) {
       const on = state === 4 ? i === 3 : i < 4 - state
-      lights.fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
-        .fillCircle(-27 + i * 18, 0, 6)
+      const x = -34 + i * 18
+      lights.fillStyle(0x111618).fillCircle(x + 1, -6, 7)
+        .fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
+        .fillCircle(x, -7, 5.5)
+        .fillStyle(0xf7eacb, on ? .65 : .22).fillCircle(x - 1.5, -8.5, 1.5)
     }
   }
 }
