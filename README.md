@@ -1,6 +1,6 @@
 # Tabletop Rally · Milestone 1
 
-Drive around Workshop Circuit solo or in a room with up to four drivers. Lap Race supports two to four drivers. Elimination supports two. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
+Drive around Workshop Circuit solo or in a room with up to four drivers. Lap Race and Elimination each support two to four drivers. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
 
 ## Development
 
@@ -14,11 +14,11 @@ npm run build
 npm run preview
 ```
 
-## Two-player race
+## Multiplayer race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
-2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other driver. Each screen marks the local driver with **You**.
-3. The host selects the mode. Once the guest readies up, the host starts the race. After the match, both drivers can agree to a rematch, or either can take both back to their lobby.
+2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
+3. The host selects the mode. Once all guests are ready, the host starts the race. After the match, everyone can agree to a rematch, or any driver can return the room to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
@@ -35,9 +35,9 @@ Hold Gas and a steering button together. Ease off or brake before tight bends. T
 
 ## Implementation
 
-Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render both cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
+Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip, shoulder drag and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render the cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
 
-Online practice and races support two players with individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 784 × 441 shared frame. Each driver starts with three lives. Both drivers see a three-second countdown while the trailing car is outside the frame. Getting back inside cancels it. On expiry the trailing driver loses a life. If both drivers still have lives, they line up near the round winner for an automatic restart. At zero lives the match ends. On touch devices, rotate to landscape before confirming ready for Elimination. Changing the race mode clears both ready confirmations.
+Online practice and lap races use individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 784 × 441 shared frame. Each driver starts with three lives. Each trailing driver gets a private three-second countdown outside the frame. Getting back inside clears their countdown. On expiry they lose one life and sit out until the end of the round. The last active driver wins the round. Drivers with lives left line up near the winner for the next round. Drivers with zero lives spectate, and the last driver with a life wins the match. On touch devices, rotate to landscape before confirming ready for Elimination. Changing race mode clears readiness.
 
 ## Hosted playtest
 

@@ -2,9 +2,9 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCapacity, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath, spawnForSlot } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot } from '../src/room-protocol.ts'
-import { advanceLap, compareTrackProgress, restartSite } from './laps.ts'
+import { advanceLap, compareTrackProgress, restartCar, restartSite } from './laps.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
@@ -29,6 +29,7 @@ interface Room {
   elimination?: EliminationState
   lives?: number[]
   roundWinner?: number
+  outOfRound?: number[]
   hostKey?: string
   setup: RaceSetup
   phase: RacePhase
@@ -46,6 +47,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.interrupted = false
     room.elimination = undefined
     room.roundWinner = undefined
+    room.outOfRound = undefined
     room.lives = undefined
     room.order = []
     room.round++
@@ -65,6 +67,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
     ? Array.from({ length: Math.max(...room.players.keys()) + 1 }, (_, slot) => room.players.has(slot) ? startingLives : 0)
     : undefined
   room.roundWinner = undefined
+  room.order = []
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -85,18 +88,16 @@ function releasePlayerInput(player: Player) {
 
 function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSite>) {
   const spawn = spawnForSlot(0)
-  room.elimination = room.mode === 'elimination' ? { x: site?.x ?? spawn.x, y: site?.y ?? spawn.y, outsideTicks: 0 } : undefined
+  room.elimination = room.mode === 'elimination' ? { x: site?.x ?? spawn.x, y: site?.y ?? spawn.y, outsideTicks: [] } : undefined
   room.phase = 'countdown'
   room.round++
   room.startTick = tick + Math.round(3 / fixedStep)
-  room.order = []
+  room.outOfRound = undefined
   room.interrupted = false
-  for (const player of room.players.values()) {
-    const lane = player.slot === 0 ? -16 : 16
-    const car = site ? {
-      x: site.x - Math.sin(site.heading) * lane, y: site.y + Math.cos(site.heading) * lane,
-      heading: site.heading, vx: 0, vy: 0,
-    } : spawnForSlot(room.mode === 'elimination' ? Number(player.slot !== 0) : player.slot)
+  const entrants = [...room.players.values()].filter(({ slot }) => !isDriverOut(room, slot))
+    .sort((a, b) => a.slot - b.slot)
+  for (const [index, player] of entrants.entries()) {
+    const car = site ? restartCar(site, index) : spawnForSlot(room.lives ? index : player.slot)
     resetPlayer(player, car, site?.nextGate)
   }
 }
@@ -105,7 +106,7 @@ export function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
   const racing = room.phase === 'racing'
   const active = room.phase === 'practice' || racing
-  const drivers = active ? [...room.players.values()].filter((player) => (!racing || room.mode === 'elimination' || player.laps < raceLaps)) : []
+  const drivers = active ? [...room.players.values()].filter((player) => (!racing || (room.elimination ? !isDriverOut(room, player.slot) : player.laps < raceLaps))) : []
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
 
   for (const player of drivers) {
@@ -128,21 +129,28 @@ export function stepRoom(room: Room, tick: number) {
       finishers.push({ slot: player.slot, fraction })
     }
   }
-  if (room.elimination && drivers.length === 2) {
-    const result = stepElimination(room.elimination, drivers[0], drivers[1])
-    if (result && room.lives) {
-      const [winner, loser] = result
-      room.roundWinner = winner
-      room.lives[loser]--
-      if (room.lives[loser] > 0) {
-        beginRound(room, tick, restartSite(room.players.get(winner)!.car))
-        return
-      }
-      room.elimination.outsideSlot = undefined
-      room.elimination.secondsLeft = undefined
-      room.order = result
+  if (room.elimination && room.lives) {
+    const result = stepElimination(room.elimination, drivers)
+    if (!result) return
+    const { winner, losers } = result
+    room.outOfRound ??= []
+    for (const slot of losers) {
+      room.outOfRound.push(slot)
+      if (--room.lives[slot] === 0) room.order.unshift(slot)
+      const driver = room.players.get(slot)!
+      driver.car.vx = driver.car.vy = 0
+      releasePlayerInput(driver)
+    }
+    if (drivers.length - losers.length > 1) return
+
+    room.roundWinner = winner.slot
+    const remaining = room.players.size - room.order.length
+    if (remaining > 1) {
+      beginRound(room, tick, restartSite(winner.car, remaining))
+    } else {
+      room.order.unshift(winner.slot)
       room.phase = 'finished'
-      for (const { car } of drivers) car.vx = car.vy = 0
+      winner.car.vx = winner.car.vy = 0
     }
     return
   }
@@ -201,7 +209,7 @@ export function attachRooms(server: HttpServer) {
       }
       const hostReserved = !!room.hostKey && room.hostKey !== resumeKey && !players.has(0)
       const occupied = players.size + Number(hostReserved)
-      const available = occupied < roomCapacity(room.setup.mode)
+      const available = occupied < maxDrivers
         ? Array.from({ length: maxDrivers }, (_, slot) => slot)
           .find(slot => !players.has(slot) && (slot > 0 || !hostReserved))
         : undefined
@@ -238,6 +246,7 @@ export function attachRooms(server: HttpServer) {
           room.elimination = undefined
           room.lives = undefined
           room.roundWinner = undefined
+          room.outOfRound = undefined
           room.order = []
           for (const remaining of players.values()) resetPlayer(remaining, remaining.car)
         }
@@ -289,6 +298,7 @@ export function attachRooms(server: HttpServer) {
           return
         }
         if (inputs.round !== room.round || (room.phase !== 'practice' && room.phase !== 'racing')) return
+        if (isDriverOut(room, slot)) return
         player.controls = inputs.controls
         player.steeringProbe = inputs.steeringProbe
         player.inputExpires = tick + Math.round(0.25 / fixedStep)
@@ -355,7 +365,7 @@ export function attachRooms(server: HttpServer) {
         players: field.map(({ slot, name, car, laps, appliedSteeringProbe, disconnectTimer }) =>
           ({ slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer })),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
-          order, interrupted, lives: room.lives, roundWinner: room.roundWinner },
+          order, interrupted, lives: room.lives, roundWinner: room.roundWinner, outOfRound: room.outOfRound },
       }
       const message = JSON.stringify(encodeSnapshot(snapshot))
       const payloadBytes = metrics ? Buffer.byteLength(message) : 0

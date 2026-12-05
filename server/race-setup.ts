@@ -1,4 +1,3 @@
-import { roomCapacity } from '../src/room-protocol.ts'
 import type { RaceSetup } from '../src/room-protocol.ts'
 
 export function resetReadiness(setup: RaceSetup) {
@@ -22,8 +21,8 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
 
   switch (command.action) {
     case 'mode':
-      if (slot === 0 && 'mode' in command && (command.mode === 'laps' ||
-          (command.mode === 'elimination' && slots.length <= roomCapacity('elimination'))) && command.mode !== setup.mode) {
+      if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination') &&
+          command.mode !== setup.mode) {
         setup.mode = command.mode
         resetReadiness(setup)
       }

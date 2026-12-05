@@ -52,16 +52,16 @@ test('elimination uses the full widened frame and keeps the out-of-view grace pe
   const car = { x: 800, y: 400, heading: 0, vx: 0, vy: 0 }
   const leader = { slot: 0, car, laps: 1, nextGate: 0 }
   const follower = { slot: 1, car: { ...car, x: car.x - 500 }, laps: 0, nextGate: 0 }
-  const camera = { x: car.x, y: car.y, outsideTicks: 0 }
-  stepElimination(camera, leader, follower)
-  assert.equal(camera.outsideTicks, 0)
+  const camera = { x: car.x, y: car.y, outsideTicks: [] }
+  stepElimination(camera, [leader, follower])
+  assert.equal(camera.outsideTicks[1], 0)
   const diagonal = (sharedView.width / 2 + 1) * Math.SQRT1_2
   follower.car.x = car.x - diagonal
   follower.car.y = car.y + diagonal
   for (let tick = 1; tick < Math.round(eliminationGrace / fixedStep); tick++) {
-    assert.equal(stepElimination(camera, leader, follower), undefined)
+    assert.equal(stepElimination(camera, [leader, follower]), undefined)
   }
-  assert.deepEqual(stepElimination(camera, leader, follower), [0, 1])
+  assert.deepEqual(stepElimination(camera, [leader, follower]), { winner: leader, losers: [1] })
 })
 
 test('either driver can return both to the lobby before or after a rematch request', () => {
