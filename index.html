@@ -38,7 +38,12 @@
         </select>
         <button id="start-race" type="button" disabled>Start race</button>
       </section>
-      <button id="back-lobby" type="button" hidden>Back to lobby</button>
+      <div id="result-actions" hidden>
+        <button id="back-lobby" type="button">Back to lobby</button>
+        <button id="share-metrics" type="button" hidden>Share metrics</button>
+      </div>
+      <span id="metrics-feedback" role="status" hidden></span>
+      <textarea id="metrics-report" aria-label="Playtest metrics report" rows="4" readonly hidden></textarea>
     </aside>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">

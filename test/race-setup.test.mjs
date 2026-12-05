@@ -67,7 +67,8 @@ test('elimination uses the full widened frame and keeps the out-of-view grace pe
 test('either driver can return both to the lobby before or after a rematch request', () => {
   for (const slot of [0, 1]) {
     for (const requested of [false, true]) {
-      const room = { phase: 'finished', round: 4, order: [1, 0], players: new Map([[0, {}], [1, {}]]),
+      const players = new Map([0, 1, 2, 3].map(slot => [slot, { slot, laps: 3, nextGate: 8 }]))
+      const room = { mode: 'laps', phase: 'finished', round: 4, order: [1, 0, 2, 3], players,
         setup: { mode: 'laps', revision: 5, ready: [] } }
       const send = (driver, action) => handleRoomAction(room, 10, driver, { action, revision: 5 })
       if (requested) send(1 - slot, 'rematch')
@@ -75,6 +76,12 @@ test('either driver can return both to the lobby before or after a rematch reque
       send(1 - slot, 'rematch')
       assert.equal(room.phase, 'practice')
       assert.deepEqual(room.setup, { mode: 'laps', revision: 6, ready: [], returnedBy: slot })
+      assert.equal(room.players, players)
+      for (const player of players.values()) {
+        assert.equal(player.laps, 0)
+        assert.equal(player.nextGate, 0)
+        assert.equal(player.car.vx, 0)
+      }
     }
   }
 })

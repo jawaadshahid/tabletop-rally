@@ -89,3 +89,40 @@ test('a full lap room admits four drivers and reloads an occupied slot', { timeo
   assert.deepEqual(resumed.players.map(player => player.slot), [0, 1, 2, 3])
   assert.equal(resumed.race.phase, 'countdown')
 })
+
+test('an unexpected disconnect preserves the race and the reserved driver can rejoin', { timeout: 5000 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef`
+  const host = new WebSocket(url, 'a'.repeat(32))
+  await nextMessage(host, message => message.slot === 0)
+  const key = 'b'.repeat(32)
+  const guest = new WebSocket(url, key)
+  await nextMessage(guest, message => message.slot === 1)
+  const inLobby = await nextMessage(host, message => message.players?.length === 2)
+  const revision = inLobby.race.setup.revision
+  const ready = nextMessage(host, message => message.race?.setup.ready.includes(1))
+  guest.send(JSON.stringify({ action: 'ready', ready: true, revision }))
+  await ready
+  const countdown = nextMessage(host, message => message.race?.phase === 'countdown')
+  host.send(JSON.stringify({ action: 'start', revision }))
+  const started = await countdown
+
+  const away = nextMessage(host, message => message.players?.[1].reconnecting)
+  guest.terminate()
+  assert.equal((await away).round, started.round)
+
+  const replacement = new WebSocket(url, key)
+  assert.equal((await nextMessage(replacement, message => 'slot' in message)).slot, 1)
+  const resumed = await nextMessage(replacement, message => message.players?.length === 2)
+  assert.equal(resumed.players[1].reconnecting, undefined)
+  assert.equal(resumed.round, started.round)
+  assert.equal(resumed.race.phase, 'countdown')
+
+  const lobby = nextMessage(host, message => message.race?.phase === 'practice')
+  replacement.close(1000, 'Left room')
+  assert.equal((await lobby).race.interrupted, true)
+})

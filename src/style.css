@@ -229,3 +229,10 @@ button, select, input { border-radius: 5px; }
 }
 
 .metrics-reset { pointer-events: auto; min-height: 36px; padding: 5px 8px; font-size: .7rem; }
+
+#result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#metrics-feedback { font-size: .78rem; }
+#metrics-report {
+  width: 100%; min-height: 4rem; padding: 6px; color: inherit; background: #171c1d;
+  font: .8rem monospace; -webkit-user-select: text; user-select: text;
+}
