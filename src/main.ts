@@ -208,9 +208,7 @@ function renderRoom(update: RoomUpdate) {
       if (lives !== undefined) {
         const detail = document.createElement('span')
         detail.className = 'driver-detail lives'
-        detail.setAttribute('role', 'img')
-        detail.setAttribute('aria-label', `${lives} lives remaining`)
-        detail.textContent = '?'.repeat(lives) + '	'.repeat(startingLives - lives)
+        detail.textContent = `${lives}/${startingLives} lives`
         row.append(detail)
       }
       if (lap !== undefined) {
@@ -220,12 +218,10 @@ function renderRoom(update: RoomUpdate) {
         row.append(detail)
       }
       if (winner) {
-        const trophy = document.createElement('span')
-        trophy.className = 'driver-detail'
-        trophy.setAttribute('role', 'img')
-        trophy.setAttribute('aria-label', 'Winner')
-        trophy.textContent = '??'
-        row.append(trophy)
+        const badge = document.createElement('span')
+        badge.className = 'driver-detail you'
+        badge.textContent = 'Winner'
+        row.append(badge)
       }
       return row
     }))
