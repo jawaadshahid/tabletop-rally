@@ -83,7 +83,7 @@ async function boot() {
       view.z += ((soloSurface(car.x, car.y)?.height ?? view.z) - view.z) * follow
     }
     followedCar = car
-    draw(view, [car])
+    draw(view, [car], undefined, session.props)
     write(lap, 'Lap ' + (session.laps + 1))
     write(time, clock(session.time))
     if (session.best !== undefined) write(best, 'Best ' + clock(session.best))

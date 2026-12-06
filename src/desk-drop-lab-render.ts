@@ -1,5 +1,5 @@
 import { AppBase, AppOptions, BLEND_NORMAL, CameraComponentSystem, Color, createGraphicsDevice,
-  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, Mesh as PCMesh, MeshInstance, PROJECTION_ORTHOGRAPHIC,
+  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, Mesh as PCMesh, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
   Quat, RenderComponentSystem, StandardMaterial, Vec3 } from 'playcanvas'
 import type { PropPose } from './desk-drop-playtest-protocol.ts'
 
@@ -7,7 +7,7 @@ import { assets, scene as deskArt, transform } from '../art/desk-drop-geometry.m
 import { cameraPitch } from './isometric.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
-import { circuit, courseProps, floorScale, heightScale, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
+import { circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
 
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
@@ -121,7 +121,7 @@ function circuitMesh() {
   const mesh = new Mesh()
   for (const prop of deskArt) {
     const { asset, extras } = prop
-    if (extras.role === 'scale only' || extras.role === 'visual route markings' ||
+    if (isLooseDeskAsset(asset) || extras.role === 'scale only' || extras.role === 'visual route markings' ||
         asset === 'Start-tape' || asset === 'Launch-book-ramp' || asset === 'Landing-taper') continue
     const scenery = extras.role === 'drive surface' || extras.role === 'drivable bridge' || extras.role === 'context'
     const point = (vertex: number[]): Point => {
@@ -174,6 +174,17 @@ function circuitMesh() {
   return mesh
 }
 
+function roomShadows() {
+  const mesh = new Mesh()
+  const colour = paint(0x22221e)
+  for (const { x0, x1, y0, y1, height } of decks) {
+    const dx = height * .32, dy = height * .21
+    mesh.quad([x0 + dx, 1, y0 + dy], [x1 + dx, 1, y0 + dy],
+      [x1 + dx, 1, y1 + dy], [x0 + dx, 1, y1 + dy], colour)
+  }
+  return mesh
+}
+
 function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
   const { x, y, height, halfWidth: w, halfDepth: d } = prop
   const block = (inset: number, base: number, top: number, colour: number) =>
@@ -216,7 +227,10 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   options.componentSystems = [CameraComponentSystem, RenderComponentSystem]
   app.init(options)
   const camera = new Entity('Desk Drop camera', app)
-  camera.addComponent('camera', { projection: PROJECTION_ORTHOGRAPHIC, nearClip: 1, farClip: 4500, clearColor: new Color(.12, .16, .17) })
+  const perspective = sceneType === 'circuit'
+  const cameraDistance = perspective ? 1200 : 2100
+  camera.addComponent('camera', { projection: perspective ? PROJECTION_PERSPECTIVE : PROJECTION_ORTHOGRAPHIC,
+    nearClip: 15, farClip: 4500, clearColor: new Color(.12, .16, .17) })
   app.root.addChild(camera)
   const material = new StandardMaterial()
   material.diffuse = Color.BLACK
@@ -245,6 +259,11 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   }
   const surfaceAt = sceneType === 'circuit' ? soloSurface : labSurface
   model('Furniture and floor', sceneType === 'circuit' ? circuitMesh() : sceneMesh())
+  const looseModels = perspective ? looseDeskProps.map(({ asset }) => {
+    const mesh = new Mesh()
+    mesh.prop(asset, 0, 0, 0, propScale)
+    return model(asset, mesh)
+  }) : []
   const cars = [0xefa74a, 0x65c7ff].map((tint, i) => {
     const mesh = new Mesh()
     mesh.prop('Toy-car-scale-reference', 0, 0, 0, 5.35, Math.PI / 2, paint(tint))
@@ -266,6 +285,12 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   shade.blendType = BLEND_NORMAL
   shade.update()
   const shadows = cars.map((_, i) => model('Shadow ' + i, shadow, shade))
+  if (perspective) {
+    const floorShade = shade.clone()
+    floorShade.opacity = .27
+    floorShade.update()
+    model('Desk shadows on floor', roomShadows(), floorShade)
+  }
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   const deg = 180 / Math.PI
   function place(entity: Entity, pose: Pose) {
@@ -276,7 +301,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
   const cameraOffset = new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch),
-    Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(2100)
+    Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(cameraDistance)
   const centre = new Vec3(), eye = new Vec3()
   let width = 0, height = 0
   function resize() {
@@ -286,11 +311,14 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
     if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
-    camera.camera!.orthoHeight = Math.min(455 * height / width, 650 / 1.5)
+    const halfHeight = Math.min(455 * height / width, 650 / 1.5)
+    camera.camera!.orthoHeight = halfHeight
+    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / cameraDistance) * deg
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
-  return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose) => {
+  return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
+    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[]) => {
     if (!width || !height) return
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))
@@ -310,6 +338,11 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       book.setPosition(prop[0], prop[1], prop[2])
       book.setRotation(prop[3], prop[4], prop[5], prop[6])
     }
+    looseModels.forEach((entity, i) => {
+      const item = loose?.[i]
+      entity.enabled = !!item && !item.fallen
+      if (item && entity.enabled) place(entity, { ...item, z: item.height })
+    })
     app.render()
   }
 }

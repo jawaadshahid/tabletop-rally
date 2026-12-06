@@ -24,6 +24,8 @@ function lookAhead(sample, distance) {
 
 test('a driving lap uses all four desks, all three rulers and the gap jump', () => {
   const run = soloSession()
+  const removed = run.props.find(item => item.asset === 'Eraser')
+  removed.fallen = true
   const seenDecks = new Set()
   let onRuler = false
   let rulerCrossings = 0
@@ -59,6 +61,7 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
   assert.deepEqual([...seenDecks], ['A', 'B', 'C', 'D'])
   assert.equal(rulerCrossings, 3)
   assert.ok(landedAfterJump)
+  assert.equal(removed.fallen, true)
 })
 
 test('an edge fall drops to the floor and respawns without adding lap progress', () => {
@@ -135,4 +138,40 @@ test('rejoining after skipping gates updates the respawn without earning lap pro
   assert.equal(run.car.z, decks[2].height)
   assert.equal(run.gate, 0)
   assert.equal(run.laps, 0)
+})
+
+test('stepping onto a ruler and falling sideways respawns on that ruler’s approach', () => {
+  const run = soloSession()
+  const y = -52 * 10.45
+  Object.assign(run.car, soloCar(0, y + 57, Math.PI / 2, 240))
+  assert.equal(soloSurface(run.car.x, run.car.y).kind, 'bridge')
+  const before = run.car
+  for (let i = 0; i < 220 && run.car === before; i++) run.tick(coast)
+  assert.notEqual(run.car, before)
+  assert.equal(run.car.y, y)
+  assert.ok(run.car.x < -84 && run.car.x > -170)
+  assert.equal(run.gate, 0)
+})
+
+test('a pencil and eraser give on impact and removed props stay gone across car recoveries', () => {
+  for (const asset of ['Red-pencil', 'Eraser']) {
+    const run = soloSession()
+    const item = run.props.find(p => p.asset === asset)
+    const desk = decks[0]
+    const x = desk.x0 + 28, y = desk.y0 + 26
+    Object.assign(item, { x, y, height: desk.height, heading: 0, cos: 1, sin: 0 })
+    const car = run.car
+    Object.assign(car, soloCar(x + item.halfWidth + 13, y, Math.PI, 180))
+    for (let i = 0; i < 8; i++) run.tick(coast)
+    assert.ok(item.x < x - 2, asset)
+    assert.ok(Math.abs(car.vx) < 115, asset)
+    const moved = item.x
+    run.recover()
+    assert.equal(item.x, moved)
+    for (let i = 0; i < 200; i++) run.tick(coast)
+    assert.equal(item.fallen, true)
+    run.recover()
+    assert.equal(item.fallen, true)
+    assert.equal(soloSession().props.find(p => p.asset === asset).fallen, false)
+  }
 })

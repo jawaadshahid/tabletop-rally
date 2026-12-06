@@ -7,6 +7,7 @@ import type { Controls } from './driving.ts'
 import { roadHalfWidth } from './track.ts'
 import { advanceAir, labCar, labHandling } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
+import { assets, scene as deskArt } from '../art/desk-drop-geometry.mjs'
 
 export const floorScale = 10.45
 export const heightScale = 3.25
@@ -34,12 +35,37 @@ export const courseProps = [
   { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73 },
   { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57 },
 ] as const
-const obstacles = [...deskLayout.obstacles.map(o => ({
-  ...o, cos: Math.cos(o.yaw), sin: Math.sin(o.yaw),
-  x: o.x * floorScale, y: o.z * floorScale, height: o.y * heightScale,
-  halfWidth: o.width * propScale / 2, halfDepth: o.depth * propScale / 2,
-})), ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0 }))]
-type Support = { height: number; riseX: number; riseY: number; kind: 'desk' | 'bridge' | 'ramp' }
+type Obstacle = { x: number; y: number; height: number; top: number; cos: number; sin: number; halfWidth: number; halfDepth: number }
+type LooseProp = Obstacle & {
+  asset: string; heading: number; vx: number; vy: number; vz: number; fallen: boolean; movable: true
+}
+const looseAssets = new Set(['Graphite-pencil', 'Red-pencil', 'Eraser', 'Loose-steel-ruler', 'Navy-hardback', 'Oxide-hardback', 'Ruled-notepad'])
+export function isLooseDeskAsset(asset: string) { return looseAssets.has(asset) }
+function itemBounds(asset: string) {
+  const points = assets.get(asset)!.faces.flatMap(face => face.p)
+  return {
+    halfWidth: Math.max(...points.map(p => Math.abs(p[0]))) * propScale,
+    halfDepth: Math.max(...points.map(p => Math.abs(p[2]))) * propScale,
+    top: Math.max(...points.map(p => p[1])) * propScale,
+  }
+}
+export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => {
+  const byLaunch = p.y === 69 && Math.abs(p.x - 84) <= 3 && Math.abs(p.z + 41) <= 3
+  return {
+    asset: p.asset, x: (p.x - (byLaunch ? 19 : 0)) * floorScale,
+    y: (p.z + (byLaunch ? 12 : 0)) * floorScale, height: p.y * heightScale,
+    heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
+  }
+})
+const obstacles: Obstacle[] = [
+  ...deskArt.filter(p => p.asset === 'Open-ring-binder' || p.asset === 'Desk-lamp').map(p => ({
+    ...itemBounds(p.asset), x: p.x * floorScale, y: p.z * floorScale,
+    height: p.y * heightScale, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw),
+  })),
+  ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0, top: prop.kind === 'book stack' ? 63 : 28 })),
+]
+type Support = { height: number; riseX: number; riseY: number } &
+  ({ kind: 'desk' | 'ramp' } | { kind: 'bridge'; bridge: typeof bridges[number] })
 
 export function soloSurface(x: number, y: number): Support | undefined {
   if (x >= ramp.x0 && x <= ramp.x1 && y >= ramp.y0 && y <= ramp.y1) {
@@ -50,7 +76,7 @@ export function soloSurface(x: number, y: number): Support | undefined {
     const dx = x - b.x, dy = y - b.y
     const along = dx * b.dx + dy * b.dy
     if (along >= 0 && along <= b.run && Math.abs(dx * b.dy - dy * b.dx) <= b.width / 2) {
-      return { height: b.height + b.slope * along, riseX: b.slope * b.dx, riseY: b.slope * b.dy, kind: 'bridge' }
+      return { height: b.height + b.slope * along, riseX: b.slope * b.dx, riseY: b.slope * b.dy, kind: 'bridge', bridge: b }
     }
   }
   const desk = decks.find(d => x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1)
@@ -103,16 +129,17 @@ export function soloTapeEdge(side: -1 | 1) {
   })
 }
 
-function propOverlap(car: Pick<LabCar, 'x' | 'y' | 'z'>, o: typeof obstacles[number]) {
-  if (Math.abs(car.z - o.height) > 15) return
+function propOverlap(car: Pick<LabCar, 'x' | 'y' | 'z'>, o: Obstacle) {
+  if (car.z > o.height + o.top || car.z + 10 < o.height) return
   const dx = car.x - o.x, dy = car.y - o.y
   const x = dx * o.cos - dy * o.sin, y = dx * o.sin + dy * o.cos
   const px = o.halfWidth + propRadius - Math.abs(x), py = o.halfDepth + propRadius - Math.abs(y)
   if (px > 0 && py > 0) return { x, y, px, py }
 }
 
-function collideProps(car: LabCar) {
-  for (const o of obstacles) {
+function collideProps(car: LabCar, loose: LooseProp[]) {
+  for (const o of [...obstacles, ...loose]) {
+    if ('fallen' in o && o.fallen) continue
     const contact = propOverlap(car, o)
     if (!contact) continue
     const { x, y, px, py } = contact
@@ -122,8 +149,79 @@ function collideProps(car: LabCar) {
     car.x += normalX * separation
     car.y += normalY * separation
     const speed = Math.min(0, car.vx * normalX + car.vy * normalY)
-    car.vx -= 1.15 * speed * normalX
-    car.vy -= 1.15 * speed * normalY
+    if ('movable' in o && speed < 0) {
+      const item = o as LooseProp
+      item.vx += .7 * speed * normalX
+      item.vy += .7 * speed * normalY
+      car.vx -= .62 * speed * normalX
+      car.vy -= .62 * speed * normalY
+    } else {
+      car.vx -= 1.15 * speed * normalX
+      car.vy -= 1.15 * speed * normalY
+    }
+  }
+}
+
+function itemOverlap(a: Obstacle, b: Obstacle) {
+  if (a.height + a.top < b.height || b.height + b.top < a.height) return
+  const dx = a.x - b.x, dy = a.y - b.y
+  if (Math.hypot(dx, dy) > Math.hypot(a.halfWidth, a.halfDepth) + Math.hypot(b.halfWidth, b.halfDepth)) return
+  let depth = Infinity, nx = 0, ny = 0
+  for (const [x, y] of [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]]) {
+    const extent = (o: Obstacle) => Math.abs(x * o.cos + y * o.sin) * o.halfWidth +
+      Math.abs(y * o.cos - x * o.sin) * o.halfDepth
+    const along = dx * x + dy * y
+    const overlap = extent(a) + extent(b) - Math.abs(along)
+    if (overlap <= 0) return
+    if (overlap < depth) {
+      depth = overlap
+      const sign = Math.sign(along) || 1
+      nx = x * sign
+      ny = y * sign
+    }
+  }
+  return { depth, nx, ny }
+}
+
+function stepLooseProps(loose: LooseProp[]) {
+  const colliders = [...obstacles, ...loose]
+  for (const item of loose) {
+    if (item.fallen || (!item.vx && !item.vy && !item.vz)) continue
+    item.x += item.vx * fixedStep
+    item.y += item.vy * fixedStep
+    const support = soloSurface(item.x, item.y)
+    const next = item.height + item.vz * fixedStep
+    if (support && item.height >= support.height - 5 && next <= support.height) {
+      item.height = support.height
+      item.vz = 0
+      item.vx *= .975
+      item.vy *= .975
+    } else {
+      item.height = next
+      item.vz -= 1250 * fixedStep
+    }
+    if (item.height <= 0) {
+      item.fallen = true
+      continue
+    }
+    for (const other of colliders) {
+      if (other === item || ('fallen' in other && other.fallen)) continue
+      const contact = itemOverlap(item, other)
+      if (!contact) continue
+      const { depth, nx, ny } = contact
+      const speed = Math.min(0, item.vx * nx + item.vy * ny)
+      if (!speed) continue
+      item.x += (depth + .01) * nx
+      item.y += (depth + .01) * ny
+      item.vx -= speed * nx
+      item.vy -= speed * ny
+      if ('movable' in other) {
+        const struck = other as LooseProp
+        struck.vx += speed * .52 * nx
+        struck.vy += speed * .52 * ny
+      }
+    }
+    if (!item.vz && Math.hypot(item.vx, item.vy) < 2) item.vx = item.vy = 0
   }
 }
 
@@ -133,9 +231,14 @@ export function soloCar(x: number, y: number, heading: number, speed = 0): LabCa
 
 const rampRetry = soloCar((ramp.x0 + ramp.x1) / 2, points[23].y, Math.PI / 2)
 
-function recoveryAt(car: LabCar) {
+function recoveryAt(car: LabCar, loose: LooseProp[]) {
   const support = soloSurface(car.x, car.y)
-  if (!support || support.kind === 'bridge') return
+  if (!support) return
+  if (support.kind === 'ramp') return rampRetry
+  if (support.kind === 'bridge') {
+    const { bridge: b } = support
+    return soloCar(b.x - 55 * b.dx, b.y - 55 * b.dy, Math.atan2(b.dy, b.dx))
+  }
   const location = circuit.locate(car.x, car.y)
   const { sample, distance } = location
   if (distance > circuit.widthAt(sample) - propRadius) return
@@ -146,17 +249,17 @@ function recoveryAt(car: LabCar) {
   const target = soloSurface(x, y)
   if (target?.kind !== 'desk' || target.height !== support.height) return
   const to = soloCar(x, y, heading)
-  if (!obstacles.some(o => propOverlap(to, o))) return to
+  if (![...obstacles, ...loose.filter(o => !o.fallen)].some(o => propOverlap(to, o))) return to
 }
 
-export function stepSoloCar(car: LabCar, controls: Controls) {
+export function stepSoloCar(car: LabCar, controls: Controls, loose: LooseProp[] = []) {
   if (car.phase === 'crashed') return
   const x = car.x, y = car.y
   const onGround = car.phase === 'surface' || car.phase === 'landed'
   const before = soloSurface(car.x, car.y)
   if (onGround) {
     stepCar(car, controls, labHandling)
-    collideProps(car)
+    collideProps(car, loose)
   } else {
     car.x += car.vx * fixedStep
     car.y += car.vy * fixedStep
@@ -178,10 +281,12 @@ export function stepSoloCar(car: LabCar, controls: Controls) {
   }
   const launch = before?.kind === 'ramp' && car.vy > 0 && car.y > ramp.y1 ? car.vy * before.riseY : 0
   advanceAir(car, onGround, after?.height, launch)
+  if (car.phase === 'landed') collideProps(car, loose)
 }
 
 export function soloSession() {
   let car = soloCar(circuit.start.x, circuit.start.y, circuit.start.heading)
+  const props: LooseProp[] = looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, fallen: false, movable: true }))
   const progress = { laps: 0, nextGate: 0 }
   let checkpoint = { ...car }
   let downFor = 0
@@ -191,12 +296,22 @@ export function soloSession() {
   let last: number | undefined
   let recoverySampledAt = 0
   function recover() {
-    car = { ...checkpoint }
+    const colliders = [...obstacles, ...props.filter(p => !p.fallen)]
+    const dx = Math.cos(checkpoint.heading), dy = Math.sin(checkpoint.heading)
+    const candidates = [checkpoint, ...[25, 48, 72].flatMap(offset => [
+      soloCar(checkpoint.x + dy * offset, checkpoint.y - dx * offset, checkpoint.heading),
+      soloCar(checkpoint.x - dy * offset, checkpoint.y + dx * offset, checkpoint.heading),
+      soloCar(checkpoint.x - dx * offset, checkpoint.y - dy * offset, checkpoint.heading),
+    ])]
+    const clear = candidates.find(p => soloSurface(p.x, p.y)?.kind === 'desk' &&
+      p.z === checkpoint.z && !colliders.some(o => propOverlap(p, o)))
+    car = { ...(clear ?? checkpoint) }
     downFor = 0
   }
 
   return {
     get car() { return car },
+    props,
     get laps() { return progress.laps },
     get gate() { return progress.nextGate },
     get time() { return time - lapAt },
@@ -204,6 +319,7 @@ export function soloSession() {
     get last() { return last },
     recover,
     tick(controls: Controls) {
+      stepLooseProps(props)
       if (time || controls.gas || controls.brake) time += fixedStep
       if (car.phase === 'crashed') {
         downFor += fixedStep
@@ -211,7 +327,11 @@ export function soloSession() {
         return
       }
       const previous = { x: car.x, y: car.y }
-      stepSoloCar(car, controls)
+      const support = soloSurface(car.x, car.y)
+      if ((car.phase === 'surface' || car.phase === 'landed') && support && support.kind !== 'desk') {
+        checkpoint = recoveryAt(car, props) ?? checkpoint
+      }
+      stepSoloCar(car, controls, props)
       if (car.phase !== 'surface' && car.phase !== 'landed') return
       if (advanceLap(progress, previous, car, circuit) !== undefined) {
         last = time - lapAt
@@ -220,7 +340,7 @@ export function soloSession() {
       }
       if (time < recoverySampledAt + .15) return
       // A safe place to resume driving does not grant any skipped lap checkpoints.
-      checkpoint = recoveryAt(car) ?? checkpoint
+      checkpoint = recoveryAt(car, props) ?? checkpoint
       recoverySampledAt = time
     },
   }
