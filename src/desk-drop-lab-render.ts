@@ -7,7 +7,7 @@ import { assets, scene as deskArt, transform } from '../art/desk-drop-geometry.m
 import { cameraPitch } from './isometric.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
-import { circuit, floorScale, heightScale, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
+import { circuit, courseProps, floorScale, heightScale, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
 
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
@@ -132,6 +132,7 @@ function circuitMesh() {
     }
     for (const { p, color } of assets.get(asset)!.faces) mesh.triangle(point(p[0]), point(p[1]), point(p[2]), color)
   }
+  for (const prop of courseProps) drawCourseProp(mesh, prop)
   const { x0, x1, y0, y1, height, rise } = ramp
   const a: Point = [x0, height, y0], b: Point = [x1, height, y0]
   const c: Point = [x1, height + rise, y1], d: Point = [x0, height + rise, y1]
@@ -171,6 +172,40 @@ function circuitMesh() {
     if (top !== undefined) mesh.block(x, x + half / 6 - .6, y, y + 7.5, top + .45, top + .55, paint(0xf0daa5))
   }
   return mesh
+}
+
+function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
+  const { x, y, height, halfWidth: w, halfDepth: d } = prop
+  const block = (inset: number, base: number, top: number, colour: number) =>
+    mesh.block(x - w + inset, x + w - inset, y - d + inset, y + d - inset, height + base, height + top, paint(colour))
+  if (prop.kind === 'book stack') {
+    block(0, 0, 4, 0x963c30)
+    block(3, 4, 20, 0xd6bb96)
+    block(0, 20, 23, 0x963c30)
+    block(4, 23, 27, 0x334f6b)
+    block(8, 27, 45, 0xeee1bd)
+    block(4, 45, 49, 0x334f6b)
+    block(13, 49, 63, 0x445e50)
+    mesh.block(x - 13, x + 13, y - 11, y + 11, height + 63, height + 63.4, paint(0xe6d1a8))
+    return
+  }
+  const skin = prop.kind === 'pencil case' ? 0x3b655e : prop.kind === 'drafting rack' ? 0x455a67 : 0x79574c
+  block(0, 0, 8, skin)
+  const wallHeight = prop.kind === 'pencil case' ? 18 : 28
+  for (const side of [-1, 1]) {
+    const dx = x + side * (w - 4), dy = y + side * (d - 4)
+    mesh.block(dx - 4, dx + 4, y - d, y + d, height + 7, height + wallHeight, paint(skin))
+    mesh.block(x - w, x + w, dy - 4, dy + 4, height + 7, height + wallHeight, paint(skin))
+  }
+  if (prop.kind === 'pencil case') {
+    mesh.prop('Red-pencil', x, y - 6, height + 8, 5, Math.PI / 2)
+    mesh.prop('Graphite-pencil', x, y + 9, height + 8, 5, Math.PI / 2)
+  } else if (prop.kind === 'drafting rack') {
+    mesh.prop('Loose-steel-ruler', x, y - 3, height + 8, 5.4)
+    mesh.prop('Red-pencil', x + 8, y + 3, height + 8, 5)
+  } else {
+    mesh.prop('Ruled-notepad', x, y, height + 8, 4.2, .05)
+  }
 }
 
 export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 'circuit' = 'lab') {

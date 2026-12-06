@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circuit, decks, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
+import { circuit, courseProps, decks, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
@@ -88,6 +88,16 @@ test('the main route tape does not cross itself or its opposite edge', () => {
   for (const [i, [a, b]] of lines.entries()) for (const [c, d] of lines.slice(i + 1)) {
     assert.ok(!(orientation(a, b, c) * orientation(a, b, d) < 0 &&
       orientation(c, d, a) * orientation(c, d, b) < 0))
+  }
+})
+
+test('the route-shaping props stop cars at their visible edges', () => {
+  for (const prop of courseProps) {
+    const edge = prop.x - prop.halfWidth
+    const car = soloCar(edge - 27, prop.y, 0, 200)
+    for (let i = 0; i < 30; i++) stepSoloCar(car, accelerate)
+    assert.equal(car.z, prop.height, prop.kind)
+    assert.ok(car.x <= edge - 9 && car.x > edge - 33, prop.kind)
   }
 })
 

@@ -28,11 +28,17 @@ const bridges = deskLayout.bridges.map(b => ({
   run: b.run * floorScale, width: b.width * floorScale,
   slope: b.rise * heightScale / (b.run * floorScale),
 }))
-const obstacles = deskLayout.obstacles.map(o => ({
+export const courseProps = [
+  { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26 },
+  { kind: 'drafting rack', x: 94 * floorScale, y: -44 * floorScale, height: 69 * heightScale, halfWidth: 29, halfDepth: 64 },
+  { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73 },
+  { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57 },
+] as const
+const obstacles = [...deskLayout.obstacles.map(o => ({
   ...o, cos: Math.cos(o.yaw), sin: Math.sin(o.yaw),
   x: o.x * floorScale, y: o.z * floorScale, height: o.y * heightScale,
   halfWidth: o.width * propScale / 2, halfDepth: o.depth * propScale / 2,
-}))
+})), ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0 }))]
 type Support = { height: number; riseX: number; riseY: number; kind: 'desk' | 'bridge' | 'ramp' }
 
 export function soloSurface(x: number, y: number): Support | undefined {
@@ -55,16 +61,17 @@ const runUp = new Map([
   [18, [94, -70]], [19, [83, -63]], [20, [64, -64]], [21, [58, -55]], [22, [64, -44]], [23, [82, -44]],
 ])
 const pinchWidths = new Map([
-  [8, 70], [9, 60], [10, 60], [11, 60], [36, 60], [37, 60],
-  [45, 76], [46, 68], [47, 62], [48, 68], [49, 75], [50, 63], [51, 63], [52, 63],
+  [8, 70], [9, 60], [10, 60], [11, 60], [36, 60], [37, 60], [45, 63], [46, 63],
 ])
-const points = deskLayout.route.slice(0, -1).map((point, index) => {
+// The reference desk follows the atlas island straight to the return ruler.
+const points = deskLayout.route.slice(0, -1).flatMap((point, index) => {
+  if (index >= 45 && index <= 50) return []
   const [x, y] = runUp.get(index) ?? point
-  return { x: x * floorScale, y: y * floorScale }
+  return [{ x: x * floorScale, y: y * floorScale }]
 })
 export const circuit: Course = {
   ...courses.desk, points, gateSamples: [3.45, 6.55, 9.65, 11.7, 15.5, 18.45, 23.32,
-    26.45, 29.65, 32.55, 35.25, 38.62, 41.7, 44.55, 47.5, 50.35],
+    26.45, 29.65, 32.55, 35.25, 38.62, 41.7, 43.55, 44.52],
   length: points.reduce((sum, a, i) => {
     const b = points[(i + 1) % points.length]
     return sum + Math.hypot(a.x - b.x, a.y - b.y)
