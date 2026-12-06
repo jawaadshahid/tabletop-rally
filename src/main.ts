@@ -526,6 +526,10 @@ if (!roomCode && !reviewingModels) {
     card.addEventListener('click', () => {
       const track = card.dataset.track
       if (!isCourseId(track)) return
+      if (track === 'desk') {
+        location.assign(new URL('desk-drop-solo.html', pageUrl))
+        return
+      }
       soloCourse = track
       showSoloSelection()
       soloTrackPrompt.close()
@@ -533,6 +537,7 @@ if (!roomCode && !reviewingModels) {
   }
   soloTrackCards.append(...soloChoices)
   showSoloSelection()
+  if (pageUrl.searchParams.get('chooseTrack') === '1') soloTrackPrompt.showModal()
 }
 
 window.addEventListener('keydown', (event) => {

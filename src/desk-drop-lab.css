@@ -20,6 +20,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 #timing { margin-top: 5px; font-size: .78rem; color: #ddd0b8; }
 #timing summary { width: fit-content; cursor: pointer; }
 #timing-report { display: block; max-width: 46ch; margin-top: 4px; }
+.solo-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
 .touch-controls { display: none; }
 @media (pointer: coarse) {
   .touch-controls { display: flex; position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; justify-content: space-between; pointer-events: none; }

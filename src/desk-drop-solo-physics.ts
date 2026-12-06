@@ -1,0 +1,175 @@
+import { advanceLap, safeSample } from '../server/laps.ts'
+import { courses, pose, project } from './courses.ts'
+import type { Course } from './courses.ts'
+import { deskLayout } from './desk-drop-layout.ts'
+import { fixedStep, stepCar } from './driving.ts'
+import type { Controls } from './driving.ts'
+import { roadHalfWidth } from './track.ts'
+import { advanceAir, labCar, labHandling } from './desk-drop-lab-physics.ts'
+import type { LabCar } from './desk-drop-lab-physics.ts'
+
+export const floorScale = 10.45
+export const heightScale = 3.25
+export const propScale = 6
+const propRadius = 10
+
+export const ramp = {
+  x0: 82 * floorScale - roadHalfWidth, x1: 82 * floorScale + roadHalfWidth,
+  y0: -29 * floorScale, y1: -12 * floorScale, height: 69 * heightScale, rise: 48,
+}
+export const decks = deskLayout.decks.map(({ bounds, top, id }) => ({
+  id, height: top * heightScale,
+  x0: bounds[0] * floorScale, x1: bounds[1] * floorScale,
+  y0: bounds[2] * floorScale, y1: bounds[3] * floorScale,
+}))
+const bridges = deskLayout.bridges.map(b => ({
+  ...b, dx: Math.sin(b.yaw), dy: Math.cos(b.yaw),
+  x: b.x * floorScale, y: b.z * floorScale, height: b.y * heightScale,
+  run: b.run * floorScale, width: b.width * floorScale,
+  slope: b.rise * heightScale / (b.run * floorScale),
+}))
+const obstacles = deskLayout.obstacles.map(o => ({
+  ...o, cos: Math.cos(o.yaw), sin: Math.sin(o.yaw),
+  x: o.x * floorScale, y: o.z * floorScale, height: o.y * heightScale,
+  halfWidth: o.width * propScale / 2, halfDepth: o.depth * propScale / 2,
+}))
+type Support = { height: number; riseX: number; riseY: number; kind: 'desk' | 'bridge' | 'ramp' }
+
+export function soloSurface(x: number, y: number): Support | undefined {
+  if (x >= ramp.x0 && x <= ramp.x1 && y >= ramp.y0 && y <= ramp.y1) {
+    const riseY = ramp.rise / (ramp.y1 - ramp.y0)
+    return { height: ramp.height + riseY * (y - ramp.y0), riseX: 0, riseY, kind: 'ramp' }
+  }
+  for (const b of bridges) {
+    const dx = x - b.x, dy = y - b.y
+    const along = dx * b.dx + dy * b.dy
+    if (along >= 0 && along <= b.run && Math.abs(dx * b.dy - dy * b.dx) <= b.width / 2) {
+      return { height: b.height + b.slope * along, riseX: b.slope * b.dx, riseY: b.slope * b.dy, kind: 'bridge' }
+    }
+  }
+  const desk = decks.find(d => x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1)
+  if (desk) return { height: desk.height, riseX: 0, riseY: 0, kind: 'desk' }
+}
+
+const runUp = new Map([[21, [60, -48]], [22, [72, -44]], [23, [82, -38]]])
+const points = deskLayout.route.slice(0, -1).map((point, index) => {
+  const [x, y] = runUp.get(index) ?? point
+  return { x: x * floorScale, y: y * floorScale }
+})
+export const circuit: Course = {
+  ...courses.desk, points, gateSamples: [3.45, 6.55, 9.65, 11.7, 15.5, 18.45, 23.32,
+    26.45, 29.65, 32.55, 35.25, 38.62, 41.7, 44.55, 47.5, 50.35],
+  length: points.reduce((sum, a, i) => {
+    const b = points[(i + 1) % points.length]
+    return sum + Math.hypot(a.x - b.x, a.y - b.y)
+  }, 0),
+  start: pose(points, .12), finish: pose(points, 0),
+  widthAt: () => roadHalfWidth, heightAt: (sample: number) => {
+    const { x, y } = pose(points, sample)
+    return soloSurface(x, y)?.height ?? 0
+  },
+  locate: (x: number, y: number) => project(points, x, y),
+  pose: (sample: number, lateral = 0) => pose(points, sample, lateral),
+}
+
+function collideProps(car: LabCar) {
+  for (const o of obstacles) {
+    if (Math.abs(car.z - o.height) > 15) continue
+    const dx = car.x - o.x, dy = car.y - o.y
+    const x = dx * o.cos - dy * o.sin, y = dx * o.sin + dy * o.cos
+    const px = o.halfWidth + propRadius - Math.abs(x), py = o.halfDepth + propRadius - Math.abs(y)
+    if (px <= 0 || py <= 0) continue
+    const nx = px < py ? Math.sign(x) || 1 : 0, ny = px < py ? 0 : Math.sign(y) || 1
+    const normalX = nx * o.cos + ny * o.sin, normalY = -nx * o.sin + ny * o.cos
+    const separation = Math.min(px, py)
+    car.x += normalX * separation
+    car.y += normalY * separation
+    const speed = Math.min(0, car.vx * normalX + car.vy * normalY)
+    car.vx -= 1.15 * speed * normalX
+    car.vy -= 1.15 * speed * normalY
+  }
+}
+
+export function soloCar(x: number, y: number, heading: number, speed = 0): LabCar {
+  return { ...labCar(x, y, heading, speed), z: soloSurface(x, y)?.height ?? 0 }
+}
+
+export function stepSoloCar(car: LabCar, controls: Controls) {
+  if (car.phase === 'crashed') return
+  const x = car.x, y = car.y
+  const onGround = car.phase === 'surface' || car.phase === 'landed'
+  const before = soloSurface(car.x, car.y)
+  if (onGround) {
+    stepCar(car, controls, labHandling)
+    collideProps(car)
+  } else {
+    car.x += car.vx * fixedStep
+    car.y += car.vy * fixedStep
+  }
+  const after = soloSurface(car.x, car.y)
+  if (onGround && before?.kind === 'desk' && after?.kind === 'ramp' && after.height > car.z + 6) {
+    car.x = x
+    car.y = y
+    car.vx *= -.15
+    car.vy *= -.15
+    return
+  }
+  if (onGround && after && Math.abs(car.z - after.height) < 6) {
+    car.z = after.height
+    const grade = after.riseX * Math.cos(car.heading) + after.riseY * Math.sin(car.heading)
+    car.pitch += .25 * (Math.atan(grade) - car.pitch)
+    car.roll *= .82
+    return
+  }
+  const launch = before?.kind === 'ramp' && car.vy > 0 && car.y > ramp.y1 ? car.vy * before.riseY : 0
+  advanceAir(car, onGround, after?.height, launch)
+}
+
+export function soloSession() {
+  let car = soloCar(circuit.start.x, circuit.start.y, circuit.start.heading)
+  const progress = { laps: 0, nextGate: 0 }
+  let checkpoint = { ...car }
+  let downFor = 0
+  let time = 0
+  let lapAt = 0
+  let best: number | undefined
+  let last: number | undefined
+  let recoverySampledAt = 0
+  function recover() {
+    car = { ...checkpoint }
+    downFor = 0
+  }
+
+  return {
+    get car() { return car },
+    get laps() { return progress.laps },
+    get gate() { return progress.nextGate },
+    get time() { return time - lapAt },
+    get best() { return best },
+    get last() { return last },
+    recover,
+    tick(controls: Controls) {
+      if (time || controls.gas || controls.brake) time += fixedStep
+      if (car.phase === 'crashed') {
+        downFor += fixedStep
+        if (downFor > .55) recover()
+        return
+      }
+      const previous = { x: car.x, y: car.y }
+      stepSoloCar(car, controls)
+      if (car.phase !== 'surface' && car.phase !== 'landed') return
+      if (advanceLap(progress, previous, car, circuit) !== undefined) {
+        last = time - lapAt
+        best = Math.min(best ?? last, last)
+        lapAt = time
+      }
+      if (time < recoverySampledAt + .15) return
+      const location = circuit.locate(car.x, car.y)
+      if (soloSurface(car.x, car.y)?.kind === 'desk' && location.distance < 55 && safeSample(circuit, progress.nextGate, location.sample)) {
+        const target = circuit.pose(location.sample)
+        if (soloSurface(target.x, target.y)?.kind === 'desk') checkpoint = soloCar(target.x, target.y, target.heading)
+      }
+      recoverySampledAt = time
+    },
+  }
+}

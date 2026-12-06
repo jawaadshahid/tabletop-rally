@@ -9,6 +9,7 @@ import { playtestPath } from '../src/desk-drop-playtest-protocol.ts'
 const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
 const playtest = await readFile(new URL('desk-drop-lab.html', dist))
+const soloDesk = await readFile(new URL('desk-drop-solo.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.png': 'image/png',
@@ -37,8 +38,8 @@ const server = createServer((request, response) => {
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html' || path === '/desk-drop-lab.html') {
-    const page = path === '/desk-drop-lab.html' ? playtest : index
+  } else if (path === '/' || path === '/index.html' || path === '/desk-drop-lab.html' || path === '/desk-drop-solo.html') {
+    const page = path === '/desk-drop-lab.html' ? playtest : path === '/desk-drop-solo.html' ? soloDesk : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': page.length,

@@ -56,7 +56,7 @@ const definitions: Record<Exclude<CourseId,'workshop'|'desk'>,Definition> = {
   garage: { vertices:[[430,670],[650,330],[1670,300],[2560,435],[2760,920],[2280,1320],[2740,1700],[2180,2110],[1090,2080],[550,1800],[370,1170]], bridge:{from:46,to:55}, spill:103, solid:81 },
 }
 
-function pose(points: Point[], sample: number, lateral = 0) {
+export function pose(points: Point[], sample: number, lateral = 0) {
   const index = (Math.floor(sample) + points.length) % points.length
   const a = points[index], b = points[(index+1)%points.length]
   const heading = Math.atan2(b.y-a.y,b.x-a.x)
@@ -64,7 +64,7 @@ function pose(points: Point[], sample: number, lateral = 0) {
   return { x:a.x+(b.x-a.x)*t-Math.sin(heading)*lateral, y:a.y+(b.y-a.y)*t+Math.cos(heading)*lateral, heading }
 }
 
-function project(points: Point[], x: number, y: number, from = 0, to = points.length - 1) {
+export function project(points: Point[], x: number, y: number, from = 0, to = points.length - 1) {
   let best = Infinity
   let sample = 0
   for (let i = from; i <= to; i++) {
@@ -100,7 +100,7 @@ function course(id: CourseId) {
   }
   const gateSamples = desk ? deskGates : spec ? Array.from({length: Math.ceil(points.length / 6)},(_,i)=>(19+i*6)%points.length)
     .filter(sample => sample !== 13 && !(portal && sample > portal.entrance-4 && sample < portal.exit+3)) : [64,88,112,136,152,8,24,40]
-  const widthAt = (sample: number) => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : 91
+  const widthAt = (sample: number): number => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : 91
   const locate = (x: number,y: number) => project(points,x,y)
   const length = points.reduce((total,p,i) => total + Math.hypot(p.x-points[(i+1)%points.length].x,p.y-points[(i+1)%points.length].y),0)
   return { id,name,setting,backdrop,road,accent,kind,points,props,length,gateSamples,bridge,portal,
