@@ -7,7 +7,7 @@ import { assets, scene as deskArt, transform } from '../art/desk-drop-geometry.m
 import { cameraPitch } from './isometric.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
-import { circuit, floorScale, heightScale, propScale, ramp, soloSurface } from './desk-drop-solo-physics.ts'
+import { circuit, floorScale, heightScale, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
 
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
@@ -147,18 +147,9 @@ function circuitMesh() {
     mesh.quad([x0 + 15, h(y), y], [x1 - 15, h(y), y],
       [x1 - 15, h(y + 3), y + 3], [x0 + 15, h(y + 3), y + 3], paint(0xe3c58c))
   }
-  const points = circuit.points
   const half = circuit.widthAt(0)
-  for (const side of [-1, 1]) {
-    const edges = points.map((p, i) => {
-      const previous = points.at(i - 1)!, next = points[(i + 1) % points.length]
-      const a = Math.atan2(p.y - previous.y, p.x - previous.x)
-      const b = Math.atan2(next.y - p.y, next.x - p.x)
-      const difference = Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2
-      const angle = a + difference
-      const offset = side * half / Math.max(.75, Math.cos(difference))
-      return { x: p.x - Math.sin(angle) * offset, y: p.y + Math.cos(angle) * offset }
-    })
+  for (const side of [-1, 1] as const) {
+    const edges = soloTapeEdge(side)
     for (let i = 0; i < edges.length; i++) {
       const from = edges[i], to = edges[(i + 1) % edges.length]
       const pieces = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 52)

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circuit, decks, soloCar, soloSession, soloSurface, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
+import { circuit, decks, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
+const coast = { gas: false, brake: false, left: false, right: false }
+const accelerate = { ...coast, gas: true }
 
 function lookAhead(sample, distance) {
   let edge = Math.floor(sample)
@@ -62,7 +64,6 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
 test('an edge fall drops to the floor and respawns without adding lap progress', () => {
   const deck = decks[0]
   const car = soloCar(deck.x0 + 2, deck.y0 + 45, Math.PI, 200)
-  const coast = { gas: false, brake: false, left: false, right: false }
   for (let i = 0; i < 120; i++) stepSoloCar(car, coast)
   assert.equal(car.z, 0)
   assert.equal(car.phase, 'crashed')
@@ -74,6 +75,54 @@ test('an edge fall drops to the floor and respawns without adding lap progress',
   for (let i = 0; i < 80; i++) run.tick(coast)
   assert.deepEqual([run.car.x, run.car.y, run.car.z, run.car.heading, run.car.phase],
     [start.x, start.y, start.z, start.heading, start.phase])
+  assert.equal(run.gate, 0)
+  assert.equal(run.laps, 0)
+})
+
+test('the main route tape does not cross itself or its opposite edge', () => {
+  const lines = [-1, 1].flatMap(side => {
+    const edge = soloTapeEdge(side)
+    return edge.map((point, i) => [point, edge[(i + 1) % edge.length]])
+  })
+  const orientation = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+  for (const [i, [a, b]] of lines.entries()) for (const [c, d] of lines.slice(i + 1)) {
+    assert.ok(!(orientation(a, b, c) * orientation(a, b, d) < 0 &&
+      orientation(c, d, a) * orientation(c, d, b) < 0))
+  }
+})
+
+test('a missed ramp jump resets far enough back to clear the gap from rest', () => {
+  const run = soloSession()
+  const x = (ramp.x0 + ramp.x1) / 2
+  Object.assign(run.car, soloCar(x, ramp.y0 + 5, Math.PI / 2))
+  run.tick(accelerate)
+  for (let i = 0; i < 25; i++) run.tick(coast)
+  const beforeFall = run.car
+  Object.assign(beforeFall, soloCar(x, ramp.y1 - 1, Math.PI / 2, 80))
+  for (let i = 0; i < 240 && run.car === beforeFall; i++) run.tick(coast)
+  assert.notEqual(run.car, beforeFall)
+  assert.ok(run.car.y < ramp.y0 - 120)
+  assert.equal(run.car.x, x)
+  assert.equal(run.car.heading, Math.PI / 2)
+  assert.equal(run.car.vy, 0)
+  for (let i = 0; i < 360 && run.car.phase !== 'landed'; i++) run.tick(accelerate)
+  assert.equal(run.car.phase, 'landed')
+  assert.equal(run.car.z, decks[2].height)
+})
+
+test('rejoining after skipping gates updates the respawn without earning lap progress', () => {
+  const run = soloSession()
+  const rejoin = circuit.pose(30.5)
+  Object.assign(run.car, soloCar(rejoin.x, rejoin.y, rejoin.heading))
+  run.tick(accelerate)
+  for (let i = 0; i < 25; i++) run.tick(coast)
+  assert.equal(run.gate, 0)
+  const fallen = run.car
+  Object.assign(fallen, { phase: 'crashed', z: 0 })
+  for (let i = 0; i < 80 && run.car === fallen; i++) run.tick(coast)
+  assert.notEqual(run.car, fallen)
+  assert.ok(Math.hypot(run.car.x - rejoin.x, run.car.y - rejoin.y) < 15)
+  assert.equal(run.car.z, decks[2].height)
   assert.equal(run.gate, 0)
   assert.equal(run.laps, 0)
 })

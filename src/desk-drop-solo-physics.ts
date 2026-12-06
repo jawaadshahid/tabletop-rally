@@ -1,4 +1,4 @@
-import { advanceLap, safeSample } from '../server/laps.ts'
+import { advanceLap } from '../server/laps.ts'
 import { courses, pose, project } from './courses.ts'
 import type { Course } from './courses.ts'
 import { deskLayout } from './desk-drop-layout.ts'
@@ -51,7 +51,13 @@ export function soloSurface(x: number, y: number): Support | undefined {
   if (desk) return { height: desk.height, riseX: 0, riseY: 0, kind: 'desk' }
 }
 
-const runUp = new Map([[21, [60, -48]], [22, [72, -44]], [23, [82, -38]]])
+const runUp = new Map([
+  [18, [94, -70]], [19, [83, -63]], [20, [64, -64]], [21, [58, -55]], [22, [64, -44]], [23, [82, -44]],
+])
+const pinchWidths = new Map([
+  [8, 70], [9, 60], [10, 60], [11, 60], [36, 60], [37, 60],
+  [45, 76], [46, 68], [47, 62], [48, 68], [49, 75], [50, 63], [51, 63], [52, 63],
+])
 const points = deskLayout.route.slice(0, -1).map((point, index) => {
   const [x, y] = runUp.get(index) ?? point
   return { x: x * floorScale, y: y * floorScale }
@@ -64,7 +70,13 @@ export const circuit: Course = {
     return sum + Math.hypot(a.x - b.x, a.y - b.y)
   }, 0),
   start: pose(points, .12), finish: pose(points, 0),
-  widthAt: () => roadHalfWidth, heightAt: (sample: number) => {
+  widthAt(sample: number) {
+    const index = ((Math.floor(sample) % points.length) + points.length) % points.length
+    const from = pinchWidths.get(index) ?? roadHalfWidth
+    const to = pinchWidths.get((index + 1) % points.length) ?? roadHalfWidth
+    return from + (to - from) * (sample - Math.floor(sample))
+  },
+  heightAt: (sample: number) => {
     const { x, y } = pose(points, sample)
     return soloSurface(x, y)?.height ?? 0
   },
@@ -72,13 +84,31 @@ export const circuit: Course = {
   pose: (sample: number, lateral = 0) => pose(points, sample, lateral),
 }
 
+export function soloTapeEdge(side: -1 | 1) {
+  return points.map((p, i) => {
+    const previous = points.at(i - 1)!, next = points[(i + 1) % points.length]
+    const a = Math.atan2(p.y - previous.y, p.x - previous.x)
+    const b = Math.atan2(next.y - p.y, next.x - p.x)
+    const difference = Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2
+    const angle = a + difference
+    const offset = side * circuit.widthAt(i) / Math.max(.75, Math.cos(difference))
+    return { x: p.x - Math.sin(angle) * offset, y: p.y + Math.cos(angle) * offset }
+  })
+}
+
+function propOverlap(car: Pick<LabCar, 'x' | 'y' | 'z'>, o: typeof obstacles[number]) {
+  if (Math.abs(car.z - o.height) > 15) return
+  const dx = car.x - o.x, dy = car.y - o.y
+  const x = dx * o.cos - dy * o.sin, y = dx * o.sin + dy * o.cos
+  const px = o.halfWidth + propRadius - Math.abs(x), py = o.halfDepth + propRadius - Math.abs(y)
+  if (px > 0 && py > 0) return { x, y, px, py }
+}
+
 function collideProps(car: LabCar) {
   for (const o of obstacles) {
-    if (Math.abs(car.z - o.height) > 15) continue
-    const dx = car.x - o.x, dy = car.y - o.y
-    const x = dx * o.cos - dy * o.sin, y = dx * o.sin + dy * o.cos
-    const px = o.halfWidth + propRadius - Math.abs(x), py = o.halfDepth + propRadius - Math.abs(y)
-    if (px <= 0 || py <= 0) continue
+    const contact = propOverlap(car, o)
+    if (!contact) continue
+    const { x, y, px, py } = contact
     const nx = px < py ? Math.sign(x) || 1 : 0, ny = px < py ? 0 : Math.sign(y) || 1
     const normalX = nx * o.cos + ny * o.sin, normalY = -nx * o.sin + ny * o.cos
     const separation = Math.min(px, py)
@@ -92,6 +122,24 @@ function collideProps(car: LabCar) {
 
 export function soloCar(x: number, y: number, heading: number, speed = 0): LabCar {
   return { ...labCar(x, y, heading, speed), z: soloSurface(x, y)?.height ?? 0 }
+}
+
+const rampRetry = soloCar((ramp.x0 + ramp.x1) / 2, points[23].y, Math.PI / 2)
+
+function recoveryAt(car: LabCar) {
+  const support = soloSurface(car.x, car.y)
+  if (!support || support.kind === 'bridge') return
+  const location = circuit.locate(car.x, car.y)
+  const { sample, distance } = location
+  if (distance > circuit.widthAt(sample) - propRadius) return
+  // The ramp needs a rolling approach. Sample its entry and deck run-up as one recovery site.
+  if (sample >= 23 && sample < 24 && car.y >= rampRetry.y && car.y <= ramp.y1) return rampRetry
+  if (support.kind !== 'desk') return
+  const { x, y, heading } = circuit.pose(sample)
+  const target = soloSurface(x, y)
+  if (target?.kind !== 'desk' || target.height !== support.height) return
+  const to = soloCar(x, y, heading)
+  if (!obstacles.some(o => propOverlap(to, o))) return to
 }
 
 export function stepSoloCar(car: LabCar, controls: Controls) {
@@ -164,11 +212,8 @@ export function soloSession() {
         lapAt = time
       }
       if (time < recoverySampledAt + .15) return
-      const location = circuit.locate(car.x, car.y)
-      if (soloSurface(car.x, car.y)?.kind === 'desk' && location.distance < 55 && safeSample(circuit, progress.nextGate, location.sample)) {
-        const target = circuit.pose(location.sample)
-        if (soloSurface(target.x, target.y)?.kind === 'desk') checkpoint = soloCar(target.x, target.y, target.heading)
-      }
+      // A safe place to resume driving does not grant any skipped lap checkpoints.
+      checkpoint = recoveryAt(car) ?? checkpoint
       recoverySampledAt = time
     },
   }
