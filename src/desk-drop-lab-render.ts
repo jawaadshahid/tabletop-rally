@@ -1,3 +1,8 @@
+import { AppBase, AppOptions, BLEND_NORMAL, CameraComponentSystem, Color, createGraphicsDevice,
+  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, Mesh as PCMesh, MeshInstance, PROJECTION_ORTHOGRAPHIC,
+  Quat, RenderComponentSystem, StandardMaterial, Vec3 } from 'playcanvas'
+import type { PropPose } from './desk-drop-playtest-protocol.ts'
+
 import { assets } from '../art/desk-drop-geometry.mjs'
 import { cameraPitch } from './isometric.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
@@ -110,114 +115,97 @@ function tape(mesh: Mesh, x0: number, y0: number, x1: number, y1: number, z: num
   }
 }
 
-const vertexSource = `#version 300 es
-in vec3 point;
-in vec3 colour;
-out vec3 tint;
-uniform vec3 centre, rotation;
-uniform vec2 target, scale, tilt;
-vec2 rotate(vec2 point, float theta) {
-  float c = cos(theta), s = sin(theta);
-  return vec2(c * point.x - s * point.y, s * point.x + c * point.y);
-}
-void main() {
-  vec3 p = point;
-  p.yz = rotate(p.yz, rotation.z);
-  p.xy = rotate(p.xy, rotation.y);
-  p.xz = rotate(p.xz, rotation.x);
-  p += centre;
-  float u = (p.x - p.z) * .70710678;
-  float v = (p.x + p.z) * .70710678;
-  gl_Position = vec4((vec2(u, p.y * tilt.y - v * tilt.x) - target) * scale,
-    -(v * tilt.y + p.y * tilt.x) / 2600., 1.);
-  tint = colour;
-}`
+export async function labRenderer(canvas: HTMLCanvasElement) {
+  const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
+  const app = new AppBase(canvas)
+  const options = new AppOptions()
+  options.graphicsDevice = device
+  options.componentSystems = [CameraComponentSystem, RenderComponentSystem]
+  app.init(options)
+  const camera = new Entity('Desk Drop camera', app)
+  camera.addComponent('camera', { projection: PROJECTION_ORTHOGRAPHIC, nearClip: 1, farClip: 4500, clearColor: new Color(.12, .16, .17) })
+  app.root.addChild(camera)
+  const material = new StandardMaterial()
+  material.diffuse = Color.BLACK
+  material.emissive = Color.WHITE
+  material.emissiveVertexColor = true
+  material.useLighting = false
+  material.cull = CULLFACE_NONE
+  material.update()
 
-const fragmentSource = `#version 300 es
-precision mediump float;
-in vec3 tint;
-out vec4 colour;
-uniform float opacity;
-void main() { colour = vec4(tint, opacity); }`
-
-export function labRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
-  if (!gl) throw new Error('WebGL 2 is required for the 3D prototype.')
-  function shader(type: number, source: string) {
-    const part = gl!.createShader(type)!
-    gl!.shaderSource(part, source)
-    gl!.compileShader(part)
-    if (!gl!.getShaderParameter(part, gl!.COMPILE_STATUS)) throw new Error(gl!.getShaderInfoLog(part) ?? 'Shader failed')
-    return part
+  function model(name: string, data: Mesh, style = material) {
+    const mesh = new PCMesh(device)
+    const points: number[] = [], colours: number[] = []
+    for (let i = 0; i < data.data.length; i += 6) {
+      points.push(...data.data.slice(i, i + 3))
+      // The authored palette is sRGB. PlayCanvas expects linear vertex colours.
+      const linear = data.data.slice(i + 3, i + 6).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      colours.push(...linear.map(c => Math.round(c * 255)), 255)
+    }
+    mesh.setPositions(points)
+    mesh.setColors32(colours)
+    mesh.update()
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, style)] })
+    app.root.addChild(node)
+    return node
   }
-  const program = gl.createProgram()!
-  gl.attachShader(program, shader(gl.VERTEX_SHADER, vertexSource))
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragmentSource))
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'Could not link shaders')
-  gl.useProgram(program)
-  const point = gl.getAttribLocation(program, 'point'), colour = gl.getAttribLocation(program, 'colour')
-  const uniform = (name: string) => gl.getUniformLocation(program, name)
-  const centre = uniform('centre'), rotation = uniform('rotation'), target = uniform('target')
-  const scale = uniform('scale'), opacity = uniform('opacity')
-  const sin = Math.sin(cameraPitch), cos = Math.cos(cameraPitch)
-  gl.uniform2f(uniform('tilt'), sin, cos)
-  gl.enable(gl.DEPTH_TEST)
-  gl.enable(gl.BLEND)
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-  gl.clearColor(.12, .16, .17, 1)
-  const ground = { x: 0, y: 0, z: 0, heading: 0 }
-  function upload(mesh: Mesh) {
-    const buffer = gl!.createBuffer()
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, buffer)
-    gl!.bufferData(gl!.ARRAY_BUFFER, new Float32Array(mesh.data), gl!.STATIC_DRAW)
-    return { buffer, vertices: mesh.data.length / 6 }
-  }
-  const scene = upload(sceneMesh())
-  const cars = [0xefa74a, 0x65c7ff].map(tint => {
+  model('Furniture and floor', sceneMesh())
+  const cars = [0xefa74a, 0x65c7ff].map((tint, i) => {
     const mesh = new Mesh()
     mesh.prop('Toy-car-scale-reference', 0, 0, 0, 5.35, Math.PI / 2, paint(tint))
-    return upload(mesh)
+    return model('Driver ' + (i + 1), mesh)
   })
+  const bookShape = new Mesh()
+  bookShape.block(-24, 24, -16, 16, -5, 5, paint(0xae5751))
+  bookShape.block(-22, 22, -14, 14, -3, 3, paint(0xefdfb8))
+  bookShape.block(-10, 10, -5, 5, 5, 5.15, paint(0xeed8ae))
+  const book = model('Movable book', bookShape)
   const shadow = new Mesh()
   for (let i = 0; i < 24; i++) {
-    const rim = (index: number): Point => [21 * Math.cos(index * Math.PI / 12), 0, 12 * Math.sin(index * Math.PI / 12)]
+    const rim = (n: number): Point => [21 * Math.cos(n * Math.PI / 12), 0, 12 * Math.sin(n * Math.PI / 12)]
     shadow.triangle([0, 0, 0], rim(i), rim(i + 1), paint(0x14191a))
   }
-  const shadowMesh = upload(shadow)
-  function draw(mesh: ReturnType<typeof upload>, pose: Pose, alpha = 1) {
-    gl!.uniform3f(centre, pose.x, pose.z, pose.y)
-    gl!.uniform3f(rotation, pose.heading, pose.pitch ?? 0, pose.roll ?? 0)
-    gl!.uniform1f(opacity, alpha)
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, mesh.buffer)
-    gl!.enableVertexAttribArray(point)
-    gl!.enableVertexAttribArray(colour)
-    gl!.vertexAttribPointer(point, 3, gl!.FLOAT, false, 24, 0)
-    gl!.vertexAttribPointer(colour, 3, gl!.FLOAT, false, 24, 12)
-    gl!.drawArrays(gl!.TRIANGLES, 0, mesh.vertices)
+  const shade = material.clone()
+  shade.opacity = .44
+  shade.depthWrite = false
+  shade.blendType = BLEND_NORMAL
+  shade.update()
+  const shadows = cars.map((_, i) => model('Shadow ' + i, shadow, shade))
+  const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+  const deg = 180 / Math.PI
+  function place(entity: Entity, pose: Pose) {
+    entity.setPosition(pose.x, pose.z, pose.y)
+    yaw.setFromAxisAngle(Vec3.UP, -pose.heading * deg)
+    pitch.setFromAxisAngle(Vec3.FORWARD, -(pose.pitch ?? 0) * deg)
+    roll.setFromAxisAngle(Vec3.RIGHT, (pose.roll ?? 0) * deg)
+    entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  return (view: { x: number; y: number; z: number }, drivers: LabCar[]) => {
+  const cameraOffset = new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch),
+    Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(2100)
+  const centre = new Vec3(), eye = new Vec3()
+  return (view: { x: number; y: number; z: number }, drivers: (LabCar | undefined)[], prop?: PropPose) => {
     const density = Math.min(devicePixelRatio, 2)
     const width = Math.round(canvas.clientWidth * density), height = Math.round(canvas.clientHeight * density)
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width
-      canvas.height = height
-    }
     if (!width || !height) return
-    gl.viewport(0, 0, width, height)
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    const zoom = Math.max(2 / 910, 1.5 / (650 * width / height))
-    gl.uniform2f(scale, zoom, zoom * width / height)
-    gl.uniform2f(target, (view.x - view.y) * Math.SQRT1_2, view.z * cos - (view.x + view.y) * Math.SQRT1_2 * sin)
-    draw(scene, ground)
-    gl.depthMask(false)
-    for (const car of drivers) {
+    if (device.width !== width || device.height !== height) device.resizeCanvas(width, height)
+    camera.camera!.orthoHeight = Math.min(455 * height / width, 650 / 1.5)
+    centre.set(view.x, view.z, view.y)
+    camera.setPosition(eye.add2(centre, cameraOffset))
+    camera.lookAt(centre)
+    for (const [i, car] of drivers.entries()) {
+      if (!car) continue
       const surface = labSurface(car.x, car.y)
       const above = surface && car.z + .5 >= surface.height
-      draw(shadowMesh, { ...car, z: above ? surface.height + .42 : -.25, pitch: above ? Math.atan(surface.slope) : 0, roll: 0 },
-        Math.max(.12, .5 - Math.abs(car.z - (above ? surface.height : 0)) / 500))
+      place(shadows[i], { ...car, z: above ? surface.height + .42 : .1, pitch: above ? Math.atan(surface.slope) : 0, roll: 0 })
+      place(cars[i], car)
     }
-    gl.depthMask(true)
-    drivers.forEach((car, i) => draw(cars[i], car))
+    for (const [i, car] of cars.entries()) car.enabled = shadows[i].enabled = !!drivers[i]
+    book.enabled = !!prop
+    if (prop) {
+      book.setPosition(prop[0], prop[1], prop[2])
+      book.setRotation(prop[3], prop[4], prop[5], prop[6])
+    }
+    app.render()
   }
 }

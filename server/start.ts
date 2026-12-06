@@ -3,14 +3,18 @@ import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { roomPath } from '../src/room-protocol.ts'
 import { attachRooms } from './rooms.ts'
+import { attachDeskDropPlaytest } from './desk-drop-playtest.ts'
+import { playtestPath } from '../src/desk-drop-playtest-protocol.ts'
 
 const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
+const playtest = await readFile(new URL('desk-drop-lab.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.png': 'image/png',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 }
 for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: true })) {
   const type = contentTypes[extname(entry.name)]
@@ -33,12 +37,13 @@ const server = createServer((request, response) => {
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html') {
+  } else if (path === '/' || path === '/index.html' || path === '/desk-drop-lab.html') {
+    const page = path === '/desk-drop-lab.html' ? playtest : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': index.length,
+      'Content-Length': page.length,
       'Cache-Control': 'no-cache',
-    }).end(isHead ? undefined : index)
+    }).end(isHead ? undefined : page)
   } else if (path === '/healthz') {
     response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       .end(isHead ? undefined : 'ok\n')
@@ -48,8 +53,10 @@ const server = createServer((request, response) => {
 })
 
 const closeRooms = attachRooms(server)
+const closePlaytest = attachDeskDropPlaytest(server)
 server.on('upgrade', (request, socket) => {
-  if (URL.parse(request.url ?? '/', 'http://localhost')?.pathname !== roomPath) socket.destroy()
+  const path = URL.parse(request.url ?? '/', 'http://localhost')?.pathname
+  if (path !== roomPath && path !== playtestPath) socket.destroy()
 })
 const port = Number(process.env.PORT ?? 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT')
@@ -58,6 +65,7 @@ server.listen(port, '0.0.0.0', () => console.log(`Tabletop Rally listening on po
 
 function shutdown() {
   closeRooms()
+  closePlaytest()
   server.close()
 }
 process.once('SIGTERM', shutdown)

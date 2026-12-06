@@ -3,14 +3,18 @@ import type { Controls } from './driving.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import { labCar, labSurface, stepLabCar, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
+import { joinDeskDropPlaytest, playtestLink } from './desk-drop-playtest-client.ts'
+import { playtestRoomPattern } from './desk-drop-playtest-protocol.ts'
+import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
 import './desk-drop-lab.css'
 
-type Trial = 'drive' | 'bend' | 'fall' | 'jump'
+type Trial = 'drive' | 'bend' | 'fall' | 'jump' | 'online'
 const messages: Record<Trial, string> = {
   drive: 'Arrows or WASD to drive. R to reset.',
   bend: 'Two Workshop-sized cars through a Workshop-width bend.',
   fall: 'Watch the car lose support, rotate and drop below the ruler.',
   jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
+  online: 'Connecting to the Desk Drop playtest room.',
 }
 const controlKeys: Record<string, keyof Controls> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
@@ -19,6 +23,8 @@ const controlKeys: Record<string, keyof Controls> = {
 const trialButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-trial]')]
 const canvas = document.querySelector('canvas')!
 const status = document.querySelector('#status')!
+const invite = document.querySelector<HTMLButtonElement>('#playtest-invite')!
+const reset = document.querySelector<HTMLButtonElement>('#playtest-reset')!
 const keys = new Set<string>()
 const touches = new Map<number, keyof Controls>()
 const bend = waypoints.slice(0, 7)
@@ -34,6 +40,11 @@ let drivers: LabCar[] = []
 let elapsed = 0
 let complete = false
 let view = { x: 0, y: 0, z: 155 }
+let network: ReturnType<typeof joinDeskDropPlaytest> | undefined
+let inviteLink: URL | undefined
+let lastInput = 0
+let onlineReady = false
+let onlineReset = -1
 
 function announce(message: string) {
   if (status.textContent !== message) status.textContent = message
@@ -41,6 +52,25 @@ function announce(message: string) {
 
 function start(next: Trial) {
   trial = next
+  const previous = network
+  network = undefined
+  previous?.close()
+  onlineReady = false
+  onlineReset = -1
+  invite.hidden = reset.hidden = next !== 'online'
+  trialButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.trial === next)))
+  if (next === 'online') {
+    inviteLink = playtestLink()
+    history.replaceState(null, '', inviteLink)
+    const joining = joinDeskDropPlaytest(inviteLink, message => {
+      if (network !== joining) return
+      network = undefined
+      announce(message)
+    })
+    network = joining
+    announce(messages.online)
+    return
+  }
   elapsed = 0
   complete = false
   drivers = next === 'bend' ? [labCar(-520, 54), labCar(-520, 128)]
@@ -49,7 +79,6 @@ function start(next: Trial) {
     : [labCar(-523, 91)]
   const [car] = drivers
   view = { x: car.x + 85, y: drivers.length === 2 ? 91 : car.y, z: car.z }
-  trialButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.trial === next)))
   announce(next === 'drive' && matchMedia('(pointer: coarse)').matches ? 'Use the on-screen arrows to drive.' : messages[next])
 }
 
@@ -105,11 +134,18 @@ function tick() {
   }
 }
 
-function boot() {
-  const paint = labRenderer(canvas)
+async function boot() {
+  const paint = await labRenderer(canvas)
+  const licenseLink = document.createElement('link')
+  licenseLink.rel = 'license'
+  licenseLink.href = playCanvasLicense
+  document.head.append(licenseLink)
   trialButtons.forEach(button => button.addEventListener('click', () => start(button.dataset.trial as Trial)))
   addEventListener('keydown', event => {
-    if (event.code === 'KeyR') start(trial)
+    if (event.code === 'KeyR') {
+      if (trial === 'online') network?.reset()
+      else start(trial)
+    }
     if (controlKeys[event.code]) {
       event.preventDefault()
       keys.add(event.code)
@@ -124,10 +160,53 @@ function boot() {
     })
     button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId))
   }
-  start('drive')
+  invite.addEventListener('click', async () => {
+    if (!inviteLink) return
+    try {
+      await navigator.clipboard.writeText(inviteLink.href)
+      invite.textContent = 'Invite copied'
+      setTimeout(() => { invite.textContent = 'Copy invite' }, 1500)
+    } catch {
+      announce('Copy the playtest link from the address bar.')
+    }
+  })
+  reset.addEventListener('click', () => network?.reset())
+  const initialRoom = new URL(location.href).searchParams.get('playtest') ?? ''
+  start(playtestRoomPattern.test(initialRoom) ? 'online' : 'drive')
   let last = performance.now()
   let carry = 0
   function render(time: number) {
+    if (trial === 'online') {
+      last = time
+      if (time - lastInput >= 33) {
+        network?.send(playerControls())
+        lastInput = time
+      }
+      const frame = network?.sample(time)
+      if (frame) {
+        const onlineCars = frame.cars.map(car => car && ({
+          ...labCar(car[0], car[1], car[3]), z: car[2], pitch: car[4], roll: car[5], phase: car[6],
+        }))
+        const local = onlineCars[frame.slot]
+        if (local) {
+          if (!onlineReady || onlineReset !== frame.reset) {
+            onlineReady = true
+            onlineReset = frame.reset
+            view = { x: local.x + 65, y: local.y, z: local.z }
+          }
+          follow(local)
+          paint(view, onlineCars.map(car => car ?? undefined), frame.book)
+          const count = onlineCars.filter(Boolean).length
+          announce(local.phase === 'crashed' ? 'Fell to the floor. Reset the room to drive again.'
+            : count === 2 ? '2 drivers connected. Bump the book, then try the ramp.'
+            : '1 driver connected. Copy the invite to bring in a second driver.')
+        }
+      } else if (!onlineReady) {
+        paint({ x: 130, y: 0, z: 155 }, [])
+      }
+      requestAnimationFrame(render)
+      return
+    }
     carry += Math.max(0, Math.min(.06, (time - last) / 1000))
     last = time
     while (carry >= fixedStep) {
@@ -145,13 +224,18 @@ function boot() {
     paint(view, drivers)
     requestAnimationFrame(render)
   }
+  function follow(car: LabCar) {
+    if (car.phase === 'fall' || car.phase === 'crashed') return
+    const surface = labSurface(car.x, car.y)
+    view.x += (car.x + 65 * Math.cos(car.heading) - view.x) * .12
+    view.y += (car.y + 65 * Math.sin(car.heading) - view.y) * .12
+    view.z += ((surface?.height ?? view.z) - view.z) * .12
+  }
   requestAnimationFrame(render)
 }
 
-try {
-  boot()
-} catch (error) {
+void boot().catch(error => {
   console.error(error)
   trialButtons.forEach(button => { button.disabled = true })
   announce('The 3D prototype needs a browser with WebGL 2 enabled.')
-}
+})

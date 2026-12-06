@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Desk Drop � 3D prototype</title>
+    <title>Desk Drop · 3D prototype</title>
     <script type="module" src="/src/desk-drop-lab.ts"></script>
   </head>
   <body>
     <main>
       <canvas aria-label="Desk Drop driving prototype"></canvas>
       <header>
-        <div><h1>Desk Drop</h1><p>3D prototype</p></div>
+        <div><h1>Desk Drop</h1><p>PlayCanvas playtest</p></div>
         <a href="./">Back to game</a>
       </header>
       <section class="actions" aria-label="Playtest controls">
@@ -19,12 +19,15 @@
           <button type="button" data-trial="bend" aria-pressed="false">Two-car bend</button>
           <button type="button" data-trial="fall" aria-pressed="false">Ruler drop</button>
           <button type="button" data-trial="jump" aria-pressed="false">Ramp jump</button>
+          <button type="button" data-trial="online" aria-pressed="false">Multiplayer</button>
+          <button type="button" id="playtest-invite" hidden>Copy invite</button>
+          <button type="button" id="playtest-reset" hidden>Reset room</button>
         </div>
         <p id="status" role="status">Drive with the arrow keys or WASD. Press R to reset.</p>
       </section>
       <section class="touch-controls" aria-label="Driving controls">
-        <div><button data-control="left" aria-label="Steer left"></button><button data-control="right" aria-label="Steer right"></button></div>
-        <div><button data-control="brake" aria-label="Brake or reverse"></button><button data-control="gas" aria-label="Accelerate"></button></div>
+        <div><button data-control="left" aria-label="Steer left">←</button><button data-control="right" aria-label="Steer right">→</button></div>
+        <div><button data-control="brake" aria-label="Brake or reverse">↓</button><button data-control="gas" aria-label="Accelerate">↑</button></div>
       </section>
       <noscript>Enable JavaScript to drive the prototype.</noscript>
     </main>

@@ -16,7 +16,7 @@ export const surfaces = [
   { kind: 'sage', x0: 675, x1: 1125, y0: -200, y1: 240, height: 125, rise: 0 },
 ] as const
 
-const flatHandling: typeof courses.workshop = { ...courses.workshop, open: true }
+export const labHandling: typeof courses.workshop = { ...courses.workshop, open: true }
 const gravity = 1250
 
 export type LabCar = CarState & {
@@ -47,7 +47,7 @@ export function stepLabCar(car: LabCar, controls: Controls) {
   if (car.phase === 'crashed') return
   const before = labSurface(car.x, car.y)
   const onGround = car.phase === 'surface' || car.phase === 'landed'
-  if (onGround) stepCar(car, controls, flatHandling)
+  if (onGround) stepCar(car, controls, labHandling)
   else {
     car.x += car.vx * fixedStep
     car.y += car.vy * fixedStep
