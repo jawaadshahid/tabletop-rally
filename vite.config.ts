@@ -3,6 +3,7 @@ import { attachRooms } from './server/rooms.ts'
 
 export default defineConfig({
   base: './',
+  build: { rollupOptions: { input: { game: 'index.html', deskDropLab: 'desk-drop-lab.html' } } },
   plugins: [{
     name: 'tabletop-rally-rooms',
     configureServer(server) {

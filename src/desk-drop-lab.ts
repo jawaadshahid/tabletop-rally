@@ -1,0 +1,157 @@
+import { fixedStep } from './driving.ts'
+import type { Controls } from './driving.ts'
+import { labRenderer } from './desk-drop-lab-render.ts'
+import { labCar, labSurface, stepLabCar, waypoints } from './desk-drop-lab-physics.ts'
+import type { LabCar } from './desk-drop-lab-physics.ts'
+import './desk-drop-lab.css'
+
+type Trial = 'drive' | 'bend' | 'fall' | 'jump'
+const messages: Record<Trial, string> = {
+  drive: 'Arrows or WASD to drive. R to reset.',
+  bend: 'Two Workshop-sized cars through a Workshop-width bend.',
+  fall: 'Watch the car lose support, rotate and drop below the ruler.',
+  jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
+}
+const controlKeys: Record<string, keyof Controls> = {
+  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+}
+const trialButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-trial]')]
+const canvas = document.querySelector('canvas')!
+const status = document.querySelector('#status')!
+const keys = new Set<string>()
+const touches = new Map<number, keyof Controls>()
+const bend = waypoints.slice(0, 7)
+const segments = bend.slice(1).map(([x, y], i) => {
+  const [startX, startY] = bend[i]
+  return { x: startX, y: startY, dx: x - startX, dy: y - startY, length: Math.hypot(x - startX, y - startY) }
+})
+const bendLength = segments.reduce((total, segment) => total + segment.length, 0)
+const throttle = { left: false, right: false, gas: true, brake: false }
+
+let trial: Trial = 'drive'
+let drivers: LabCar[] = []
+let elapsed = 0
+let complete = false
+let view = { x: 0, y: 0, z: 155 }
+
+function announce(message: string) {
+  if (status.textContent !== message) status.textContent = message
+}
+
+function start(next: Trial) {
+  trial = next
+  elapsed = 0
+  complete = false
+  drivers = next === 'bend' ? [labCar(-520, 54), labCar(-520, 128)]
+    : next === 'fall' ? [labCar(-24, -37, Math.PI / 2, 255)]
+    : next === 'jump' ? [labCar(224, 0, 0, 328)]
+    : [labCar(-523, 91)]
+  const [car] = drivers
+  view = { x: car.x + 85, y: drivers.length === 2 ? 91 : car.y, z: car.z }
+  trialButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.trial === next)))
+  announce(next === 'drive' && matchMedia('(pointer: coarse)').matches ? 'Use the on-screen arrows to drive.' : messages[next])
+}
+
+function bendCar(car: LabCar, distance: number, offset: number) {
+  const position = Math.min(bendLength - 12, distance)
+  let rest = position
+  const segment = segments.find(s => {
+    if (rest <= s.length) return true
+    rest -= s.length
+    return false
+  })!
+  const { x, y, dx, dy, length } = segment
+  const heading = Math.atan2(dy, dx)
+  const angleDelta = Math.atan2(Math.sin(heading - car.heading), Math.cos(heading - car.heading))
+  car.heading += angleDelta * .14
+  const normalX = -Math.sin(car.heading), normalY = Math.cos(car.heading)
+  car.x = x + dx * rest / length + offset * normalX
+  car.y = y + dy * rest / length + offset * normalY
+}
+
+function playerControls() {
+  const controls: Controls = { left: false, right: false, gas: false, brake: false }
+  for (const key of keys) controls[controlKeys[key]] = true
+  for (const control of touches.values()) controls[control] = true
+  return controls
+}
+
+function tick() {
+  elapsed += fixedStep
+  const [car] = drivers
+  if (trial === 'bend') {
+    if (complete) return
+    const distance = elapsed * 181
+    drivers.forEach((driver, i) => bendCar(driver, distance, i === 0 ? -37 : 37))
+    if (distance >= bendLength - 12) {
+      complete = true
+      announce('Both cars cleared the bend. Select Two-car bend to replay.')
+    }
+    return
+  }
+  if (complete) return
+  stepLabCar(car, trial === 'drive' ? playerControls() : throttle)
+  if (car.phase === 'jump') announce('Airborne')
+  if (car.phase === 'fall') announce('Off the edge')
+  if (trial === 'jump' && car.phase === 'landed') {
+    announce('Landed on the lower desk. Select Ramp jump to replay.')
+    if (car.x >= 940) complete = true
+  }
+  if (trial === 'drive' && car.phase === 'landed') announce('Landed on the lower desk')
+  if (car.phase === 'crashed') {
+    complete = true
+    announce(trial === 'drive' ? 'Fell to the floor. Select Drive to reset.' : 'Fell to the floor. Select the trial to replay.')
+  }
+}
+
+function boot() {
+  const paint = labRenderer(canvas)
+  trialButtons.forEach(button => button.addEventListener('click', () => start(button.dataset.trial as Trial)))
+  addEventListener('keydown', event => {
+    if (event.code === 'KeyR') start(trial)
+    if (controlKeys[event.code]) {
+      event.preventDefault()
+      keys.add(event.code)
+    }
+  })
+  addEventListener('keyup', event => keys.delete(event.code))
+  addEventListener('blur', () => { keys.clear(); touches.clear() })
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
+    button.addEventListener('pointerdown', event => {
+      button.setPointerCapture(event.pointerId)
+      touches.set(event.pointerId, button.dataset.control as keyof Controls)
+    })
+    button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId))
+  }
+  start('drive')
+  let last = performance.now()
+  let carry = 0
+  function render(time: number) {
+    carry += Math.max(0, Math.min(.06, (time - last) / 1000))
+    last = time
+    while (carry >= fixedStep) {
+      tick()
+      carry -= fixedStep
+    }
+    const [car, second] = drivers
+    const belowDesk = car.phase === 'fall' || car.phase === 'crashed'
+    const surface = labSurface(car.x, car.y)
+    if (!belowDesk) {
+      view.x += ((second ? (car.x + second.x) / 2 + 64 : car.x + 65 * Math.cos(car.heading)) - view.x) * .12
+      view.y += ((second ? (car.y + second.y) / 2 : car.y + 65 * Math.sin(car.heading)) - view.y) * .12
+      view.z += ((surface?.height ?? view.z) - view.z) * .12
+    }
+    paint(view, drivers)
+    requestAnimationFrame(render)
+  }
+  requestAnimationFrame(render)
+}
+
+try {
+  boot()
+} catch (error) {
+  console.error(error)
+  trialButtons.forEach(button => { button.disabled = true })
+  announce('The 3D prototype needs a browser with WebGL 2 enabled.')
+}
