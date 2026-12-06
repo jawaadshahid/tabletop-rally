@@ -1,6 +1,7 @@
 import { fixedStep } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
+import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { labCar, labSurface, stepLabCar, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { joinDeskDropPlaytest, playtestLink } from './desk-drop-playtest-client.ts'
@@ -25,6 +26,8 @@ const canvas = document.querySelector('canvas')!
 const status = document.querySelector('#status')!
 const invite = document.querySelector<HTMLButtonElement>('#playtest-invite')!
 const reset = document.querySelector<HTMLButtonElement>('#playtest-reset')!
+const timing = document.querySelector<HTMLDetailsElement>('#timing')!
+const report = document.querySelector<HTMLOutputElement>('#timing-report')!
 const keys = new Set<string>()
 const touches = new Map<number, keyof Controls>()
 const bend = waypoints.slice(0, 7)
@@ -45,6 +48,9 @@ let inviteLink: URL | undefined
 let lastInput = 0
 let onlineReady = false
 let onlineReset = -1
+let recentFrames: number[] = []
+let recentHolds: boolean[] = []
+let lastReport = 0
 
 function announce(message: string) {
   if (status.textContent !== message) status.textContent = message
@@ -57,6 +63,8 @@ function start(next: Trial) {
   previous?.close()
   onlineReady = false
   onlineReset = -1
+  recentFrames = []
+  recentHolds = []
   invite.hidden = reset.hidden = next !== 'online'
   trialButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.trial === next)))
   if (next === 'online') {
@@ -176,16 +184,22 @@ async function boot() {
   let last = performance.now()
   let carry = 0
   function render(time: number) {
+    const delta = Math.max(0, time - last)
+    last = time
+    const followAmount = 1 - Math.exp(-Math.min(delta, 50) / 130)
+    let holding = false
+    let targetMs = 0
     if (trial === 'online') {
-      last = time
       if (time - lastInput >= 33) {
         network?.send(playerControls())
         lastInput = time
       }
-      const frame = network?.sample(time)
+      const frame = network?.sample(delta)
       if (frame) {
+        holding = frame.holding
+        targetMs = frame.bufferTargetMs
         const onlineCars = frame.cars.map(car => car && ({
-          ...labCar(car[0], car[1], car[3]), z: car[2], pitch: car[4], roll: car[5], phase: car[6],
+          x: car[0], y: car[1], z: car[2], heading: car[3], pitch: car[4], roll: car[5], phase: car[6],
         }))
         const local = onlineCars[frame.slot]
         if (local) {
@@ -194,7 +208,7 @@ async function boot() {
             onlineReset = frame.reset
             view = { x: local.x + 65, y: local.y, z: local.z }
           }
-          follow(local)
+          follow(local, followAmount)
           paint(view, onlineCars.map(car => car ?? undefined), frame.book)
           const count = onlineCars.filter(Boolean).length
           announce(local.phase === 'crashed' ? 'Fell to the floor. Reset the room to drive again.'
@@ -204,11 +218,11 @@ async function boot() {
       } else if (!onlineReady) {
         paint({ x: 130, y: 0, z: 155 }, [])
       }
+      recordTiming(delta, time, holding, targetMs)
       requestAnimationFrame(render)
       return
     }
-    carry += Math.max(0, Math.min(.06, (time - last) / 1000))
-    last = time
+    carry += Math.min(.06, delta / 1000)
     while (carry >= fixedStep) {
       tick()
       carry -= fixedStep
@@ -217,19 +231,41 @@ async function boot() {
     const belowDesk = car.phase === 'fall' || car.phase === 'crashed'
     const surface = labSurface(car.x, car.y)
     if (!belowDesk) {
-      view.x += ((second ? (car.x + second.x) / 2 + 64 : car.x + 65 * Math.cos(car.heading)) - view.x) * .12
-      view.y += ((second ? (car.y + second.y) / 2 : car.y + 65 * Math.sin(car.heading)) - view.y) * .12
-      view.z += ((surface?.height ?? view.z) - view.z) * .12
+      view.x += ((second ? (car.x + second.x) / 2 + 64 : car.x + 65 * Math.cos(car.heading)) - view.x) * followAmount
+      view.y += ((second ? (car.y + second.y) / 2 : car.y + 65 * Math.sin(car.heading)) - view.y) * followAmount
+      view.z += ((surface?.height ?? view.z) - view.z) * followAmount
     }
     paint(view, drivers)
+    recordTiming(delta, time, holding, targetMs)
     requestAnimationFrame(render)
   }
-  function follow(car: LabCar) {
+  function follow(car: LabDisplayCar, amount: number) {
     if (car.phase === 'fall' || car.phase === 'crashed') return
     const surface = labSurface(car.x, car.y)
-    view.x += (car.x + 65 * Math.cos(car.heading) - view.x) * .12
-    view.y += (car.y + 65 * Math.sin(car.heading) - view.y) * .12
-    view.z += ((surface?.height ?? view.z) - view.z) * .12
+    view.x += (car.x + 65 * Math.cos(car.heading) - view.x) * amount
+    view.y += (car.y + 65 * Math.sin(car.heading) - view.y) * amount
+    view.z += ((surface?.height ?? view.z) - view.z) * amount
+  }
+  function recordTiming(delta: number, time: number, holding: boolean, targetMs: number) {
+    if (document.hidden || delta <= 0 || delta >= 1000) return
+    recentFrames.push(delta)
+    recentHolds.push(holding)
+    if (recentFrames.length > 180) {
+      recentFrames.shift()
+      recentHolds.shift()
+    }
+    if (!timing.open || time - lastReport < 500) return
+    lastReport = time
+    const p95 = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b)
+      return Math.round(sorted[Math.max(0, Math.ceil(sorted.length * .95) - 1)] ?? 0)
+    }
+    const longFrames = recentFrames.filter(ms => ms > 33.5).length
+    const net = network && targetMs && network.arrivalGaps.length > 0
+      ? ' · Packet gap p95 ' + p95(network.arrivalGaps) + ' ms · Buffer target ' + Math.round(targetMs)
+        + ' ms · Playback holds ' + recentHolds.filter(Boolean).length
+      : ''
+    report.textContent = 'Frame gap p95 ' + p95(recentFrames) + ' ms · Frames over 33 ms ' + longFrames + net
   }
   requestAnimationFrame(render)
 }

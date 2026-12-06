@@ -1,6 +1,7 @@
 import { playtestPath, playtestRoomPattern, playtestSnapshotMs } from './desk-drop-playtest-protocol.ts'
 import type { BoxCarPose, PlaytestFrame, PropPose } from './desk-drop-playtest-protocol.ts'
 import type { Controls } from './driving.ts'
+import { SnapshotTimeline } from './snapshot-timeline.ts'
 
 function lerp(a: number, b: number, t: number) { return a + (b - a) * t }
 
@@ -28,24 +29,43 @@ export function playtestLink() {
   return url
 }
 
+export class DeskDropPlayback {
+  private timeline = new SnapshotTimeline<PlaytestFrame & { time: number; round: number }>()
+
+  push(frame: PlaytestFrame, arrival = performance.now()) {
+    this.timeline.push({ ...frame, time: frame.sequence * playtestSnapshotMs, round: frame.reset }, arrival)
+  }
+
+  sample(delta: number) {
+    const frame = this.timeline.frame(delta)
+    if (!frame) return
+    const { from, to, progress, holding, bufferTargetMs } = frame
+    return { reset: from.reset, slot: from.slot, holding, bufferTargetMs,
+      cars: from.cars.map((car, i) => {
+        const next = to?.cars[i]
+        return car && next ? interpolateCar(car, next, progress) : car
+      }),
+      book: to ? interpolateBook(from.book, to.book, progress) : from.book }
+  }
+}
+
 export function joinDeskDropPlaytest(link: URL, onDisconnect: (message: string) => void) {
   const url = new URL(playtestPath, link)
   url.protocol = link.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('room', link.searchParams.get('playtest')!)
   const socket = new WebSocket(url)
-  let frames: PlaytestFrame[] = []
-  let latestAt = 0
-  let retained = false
+  const playback = new DeskDropPlayback()
+  const arrivalGaps: number[] = []
+  let lastArrival = 0
   socket.addEventListener('message', event => {
     const frame = JSON.parse(event.data) as PlaytestFrame
-    if (!frames.length || frames.at(-1)!.reset !== frame.reset) {
-      frames = []
-      retained = false
+    const arrival = performance.now()
+    if (lastArrival) {
+      arrivalGaps.push(arrival - lastArrival)
+      if (arrivalGaps.length > 180) arrivalGaps.shift()
     }
-    frames.push(frame)
-    if (frames.length > 9) frames.shift()
-    latestAt = performance.now()
-    if (frames.length >= 2) retained = true
+    lastArrival = arrival
+    playback.push(frame, arrival)
   })
   socket.addEventListener('close', event => {
     onDisconnect(event.code === 4001 ? 'This playtest room is full.' : 'Disconnected. Select Multiplayer to retry.')
@@ -57,16 +77,7 @@ export function joinDeskDropPlaytest(link: URL, onDisconnect: (message: string) 
       const bits = Number(controls.gas) | Number(controls.brake) << 1 | Number(controls.left) << 2 | Number(controls.right) << 3
       if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 256) socket.send(String(bits))
     },
-    sample(now: number) {
-      const last = frames.at(-1)
-      if (!last || !retained) return
-      const desired = Math.min(last.sequence, last.sequence - 2 + (now - latestAt) / playtestSnapshotMs)
-      const end = frames.findIndex(frame => frame.sequence >= desired)
-      const after = frames[end]
-      const before = frames[Math.max(0, end - 1)]
-      const t = before === after ? 1 : (desired - before.sequence) / (after.sequence - before.sequence)
-      return { ...after, cars: after.cars.map((car, i) => car && interpolateCar(before.cars[i], car, t)),
-        book: interpolateBook(before.book, after.book, t) }
-    },
+    sample: (delta: number) => playback.sample(delta),
+    arrivalGaps,
   }
 }

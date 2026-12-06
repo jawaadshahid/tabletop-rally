@@ -17,6 +17,9 @@ button { border: 1px solid #aca18865; border-radius: 6px; background: #31423e; c
 button[aria-pressed="true"] { color: #241c14; background: #efbd73; border-color: #efbd73; }
 button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #status { margin-top: 7px; font-size: .87rem; }
+#timing { margin-top: 5px; font-size: .78rem; color: #ddd0b8; }
+#timing summary { width: fit-content; cursor: pointer; }
+#timing-report { display: block; max-width: 46ch; margin-top: 4px; }
 .touch-controls { display: none; }
 @media (pointer: coarse) {
   .touch-controls { display: flex; position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; justify-content: space-between; pointer-events: none; }

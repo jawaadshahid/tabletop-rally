@@ -11,6 +11,7 @@ import type { LabCar } from './desk-drop-lab-physics.ts'
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
 type Pose = { x: number; y: number; z: number; heading: number; pitch?: number; roll?: number }
+export type LabDisplayCar = Pick<LabCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'>
 const paint = (hex: number): Colour => [hex >> 16, hex >> 8 & 255, hex & 255].map(c => c / 255)
 
 class Mesh {
@@ -184,12 +185,20 @@ export async function labRenderer(canvas: HTMLCanvasElement) {
   const cameraOffset = new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch),
     Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(2100)
   const centre = new Vec3(), eye = new Vec3()
-  return (view: { x: number; y: number; z: number }, drivers: (LabCar | undefined)[], prop?: PropPose) => {
-    const density = Math.min(devicePixelRatio, 2)
-    const width = Math.round(canvas.clientWidth * density), height = Math.round(canvas.clientHeight * density)
+  let width = 0, height = 0
+  function resize() {
+    // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
+    const density = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)
+    width = Math.round(canvas.clientWidth * density)
+    height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
-    if (device.width !== width || device.height !== height) device.resizeCanvas(width, height)
+    if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
     camera.camera!.orthoHeight = Math.min(455 * height / width, 650 / 1.5)
+  }
+  new ResizeObserver(resize).observe(canvas)
+  resize()
+  return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose) => {
+    if (!width || !height) return
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))
     camera.lookAt(centre)
