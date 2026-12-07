@@ -10,6 +10,7 @@ import { circuit, decks, looseDeskProps, ramp, soloCar, soloSurface } from '../s
 import { insideDeskView, deskSharedView } from '../src/desk-drop-camera.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { stepElimination } from '../server/elimination.ts'
+import { deskDistanceNear, deskRouteDistance, trackDeskProgress } from '../server/desk-drop-progress.ts'
 import { deskRace } from '../server/desk-drop-race.ts'
 
 const desk=courses.desk
@@ -126,6 +127,56 @@ test('four-car Desk Drop rounds preserve moved props and sit drivers out until t
   startRace(room, room.startTick + 1, 'elimination')
   assert.deepEqual(room.lives, [3, 3, 3, 3])
   assert.deepEqual(room.desk.propChanges(), [])
+})
+
+test('Desk Drop keeps the actual leader even if they missed a lap checkpoint', () => {
+  const at = sample => {
+    const { x, y, heading } = circuit.pose(sample)
+    return soloCar(x, y, heading)
+  }
+  const leader = { slot: 0, car: at(16.2), laps: 0, nextGate: 0 }
+  const trailing = { slot: 1, car: at(13.5), laps: 0, nextGate: 2 }
+  const camera = { x: trailing.car.x, y: trailing.car.y, z: trailing.car.z, outsideTicks: [] }
+  let result
+  for (let i = 0; !result && i < 240; i++) result = stepElimination(camera, [leader, trailing], circuit)
+  assert.deepEqual(result, { winner: leader, losers: [1] })
+  assert.equal(camera.outsideTicks[0], 0)
+})
+
+test('route progress stays on the current leg at a nearby hairpin and wraps at the finish', () => {
+  const beforeHairpin = deskRouteDistance(19)
+  const adjacentLeg = circuit.pose(23)
+  const projected = trackDeskProgress(adjacentLeg, beforeHairpin, true)
+  assert.ok(Math.abs(projected - beforeHairpin) <= 100)
+  assert.ok(Math.abs(projected - deskRouteDistance(23)) > 500)
+  const beforeFinish = deskRouteDistance(circuit.points.length - .1)
+  const afterFinish = trackDeskProgress(circuit.pose(.08), beforeFinish, true)
+  assert.ok(afterFinish > beforeFinish)
+  assert.ok(afterFinish > deskRouteDistance(circuit.points.length - .01))
+})
+
+test('the next grid uses the surviving leader’s route position even with the camera on an earlier leg', () => {
+  const [leader, trailing] = [{ slot: 0 }, { slot: 1 }]
+  const room = { players: new Map([[0, leader], [1, trailing]]),
+    setup: { mode: 'elimination', track: 'desk', revision: 0, ready: [] }, round: 0 }
+  startRace(room, 0, 'elimination')
+  const position = (driver, sample) => {
+    const { x, y, heading } = circuit.pose(sample)
+    Object.assign(driver.car, soloCar(x, y, heading))
+  }
+  position(leader, 23)
+  position(trailing, 19)
+  Object.assign(room.elimination, { x: trailing.car.x, y: trailing.car.y, z: trailing.car.z })
+  stepRoom(room, room.startTick)
+  assert.ok(room.elimination.deskProgress[0].distance > room.elimination.deskProgress[1].distance)
+  Object.assign(trailing.car, { z: 0, phase: 'crashed' })
+  stepRoom(room, room.startTick + 1)
+  assert.equal(room.phase, 'countdown')
+  assert.deepEqual(room.lives, [3, 2])
+  const grid = deskRouteDistance(circuit.locate(room.elimination.x, room.elimination.y).sample)
+  const leaderDistance = deskRouteDistance(23)
+  assert.ok(Math.abs(deskDistanceNear(grid, leaderDistance) - leaderDistance) < 150)
+  assert.ok(Math.abs(grid - deskRouteDistance(19)) > 450)
 })
 
 test('restart grids avoid ramps and keep four cars supported',()=>{

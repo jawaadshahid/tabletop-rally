@@ -10,9 +10,11 @@ import type { LapProgress } from './laps.ts'
 import { insideDeskView } from '../src/desk-drop-camera.ts'
 import { circuit, soloSurface } from '../src/desk-drop-solo-physics.ts'
 import type { LabCar } from '../src/desk-drop-lab-physics.ts'
+import { deskRouteDistance, trackDeskProgress } from './desk-drop-progress.ts'
 
 export interface EliminationState extends SharedCamera {
   outsideTicks: number[]
+  deskProgress?: Array<{ distance: number; far: boolean }>
 }
 
 type Driver = PlayerState & LapProgress
@@ -23,19 +25,22 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse], anchor?:Point) {
   if (drivers.length < 2) return
   const desk = course === circuit
-  const ranked = [...drivers].sort((a, b) => compareTrackProgress(a, b, course) || a.slot - b.slot)
-  const positions = new Map(ranked.map(driver => [driver.slot,course.open ? course.locate(driver.car.x,driver.car.y) : undefined]))
+  const positions = new Map(drivers.map(driver => [driver.slot,course.open ? course.locate(driver.car.x,driver.car.y) : undefined]))
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
     return location ? isPastRoad(course,location,76) : false
   }
   const hasFallen = (driver:Driver) => desk ? (driver.car as LabCar).phase === 'crashed' :
     course.id === 'desk' && deskCrashed(driver.car)
+  const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
+  const ranked = [...drivers].sort((a, b) =>
+    (ranking ? ranking[b.slot].distance - ranking[a.slot].distance : compareTrackProgress(a, b, course)) || a.slot - b.slot)
   const remaining = ranked.filter(driver=>!hasFallen(driver))
   const eligible = remaining.length ? remaining : ranked
   const leader = eligible.find(driver => !driver.inPortal && !far(driver) &&
     (!desk || (driver.car as LabCar).phase !== 'fall')) ??
-    (desk ? eligible.find(driver => (driver.car as LabCar).phase !== 'fall') : undefined) ??
+    (desk ? eligible.filter(driver => (driver.car as LabCar).phase !== 'fall').reduce<Driver | undefined>(
+      (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) : undefined) ??
     eligible.find(driver => driver.inPortal) ??
     eligible.reduce((best,driver)=>(positions.get(driver.slot)?.distance ?? 0) < (positions.get(best.slot)?.distance ?? 0) ? driver : best)
   const followers = ranked.filter(driver=>driver !== leader)
@@ -68,4 +73,19 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   }
   camera.recoveries = recoveries
   if (losers.length) return { winner: leader, losers }
+}
+
+function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (driver: Driver) => boolean) {
+  const progress = camera.deskProgress ??= []
+  let roundStart: number | undefined
+  for (const driver of drivers) {
+    const previous = progress[driver.slot]
+    const outside = far(driver)
+    const reference = previous?.distance ?? (roundStart ??= deskRouteDistance(circuit.locate(camera.x, camera.y).sample))
+    const phase = (driver.car as LabCar).phase
+    const distance = previous && (outside || phase === 'fall' || phase === 'crashed')
+      ? previous.distance : trackDeskProgress(driver.car, reference, !!previous && !previous.far)
+    progress[driver.slot] = { distance, far: outside }
+  }
+  return progress
 }

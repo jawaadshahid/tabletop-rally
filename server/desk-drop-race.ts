@@ -4,6 +4,7 @@ import type { Controls } from '../src/driving.ts'
 import type { DeskPropChange } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar } from './laps.ts'
+import { deskDistanceNear, deskRouteDistance } from './desk-drop-progress.ts'
 
 const present = (car: ReturnType<typeof soloCar>) => car.phase !== 'crashed'
 const startingSite = { ...circuit.start, nextGate: 0 }
@@ -26,7 +27,7 @@ export function deskRace() {
   }
   return {
     join,
-    restartNear(anchor: { x: number; y: number; z: number }, size: number) {
+    restartNear(progress: number, size: number) {
       const gates = [...circuit.gateSamples, circuit.finishSample]
       const length = circuit.points.length
       const nearby: Array<{ site: Site; distance: number }> = []
@@ -37,18 +38,15 @@ export function deskRace() {
         const forward = (gate: number) => (gate - sample + length) % length
         const nextGate = gates.reduce((best, gate, i) => forward(gate) < forward(gates[best]) ? i : best, 0)
         const site = { ...pose, nextGate }
-        const previous = circuit.pose(gates.at(nextGate - 1)!)
-        const distance = Math.hypot(pose.x - anchor.x, pose.y - anchor.y, (surface.height - anchor.z) * 3)
-        const next = circuit.pose(gates[nextGate])
-        const along = (car: typeof pose, gate: typeof pose) =>
-          (car.x - gate.x) * Math.cos(gate.heading) + (car.y - gate.y) * Math.sin(gate.heading)
-        const grid = Array.from({ length: size }, (_, i) => gridCar(site, i))
-        if (!grid.every(car => along(car, next) < -15 && along(car, previous) > 15)) continue
+        const distance = Math.abs(deskDistanceNear(deskRouteDistance(sample), progress) - progress)
         nearby.push({ site, distance })
       }
       nearby.sort((a, b) => a.distance - b.distance)
-      return nearby.find(({ site }) => Array.from({ length: size }, (_, i) => gridCar(site, i))
-        .every(car => deskGridClear(car, props)))?.site ?? startingSite
+      return nearby.find(({ site }) => {
+        const height = soloSurface(site.x, site.y)!.height
+        return Array.from({ length: size }, (_, i) => gridCar(site, i))
+          .every(car => car.z === height && deskGridClear(car, props))
+      })?.site ?? startingSite
     },
     leave: (slot: number) => drivers.delete(slot),
     driver: (slot: number) => drivers.get(slot)!,

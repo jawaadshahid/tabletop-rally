@@ -298,8 +298,9 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
   room.roundWinner = winner.slot
   const remaining = room.players.size - room.order.length
   if (remaining > 1) {
-    const site = room.desk?.restartNear({ ...winner.car, z: room.elimination.z ?? winner.car.z ?? 0 }, remaining)
-      ?? restartSite(winner.car, remaining, course)
+    const progress = room.elimination.deskProgress?.[winner.slot]
+    const site = room.desk && progress ? room.desk.restartNear(progress.distance, remaining)
+      : restartSite(winner.car, remaining, course)
     beginRound(room, tick, site)
   } else {
     room.order.unshift(winner.slot)
