@@ -1,6 +1,6 @@
 import { SnapshotTimeline } from './snapshot-timeline.ts'
 import type { CarState } from './driving.ts'
-import type { RoomSnapshot } from './room-protocol.ts'
+import type { DeskCarMotion, RoomSnapshot } from './room-protocol.ts'
 
 function lerp(a: number, b: number, progress: number) {
   return a + (b - a) * progress
@@ -32,9 +32,18 @@ export class RoomPlayback {
     if (!frame) return
     const { from, to, progress, holding, bufferTargetMs } = frame
     const cars: Array<CarState | undefined> = []
+    const deskCars: Array<DeskCarMotion | undefined> = []
     for (const player of from.players) {
       const next = to?.players.find(({ slot }) => slot === player.slot)
-      cars[player.slot] = next ? interpolateCar(player.car, next.car, progress) : player.car
+      const smooth = next && player.desk?.recovery === next.desk?.recovery
+      cars[player.slot] = smooth ? interpolateCar(player.car, next.car, progress) : player.car
+      const motion = player.desk
+      if (motion) {
+        deskCars[player.slot] = smooth && next.desk ? { ...motion,
+          pitch: lerp(motion.pitch, next.desk.pitch, progress),
+          roll: lerp(motion.roll, next.desk.roll, progress),
+        } : motion
+      }
     }
     const camera = from.race.camera
     const nextCamera = to?.race.camera
@@ -43,6 +52,7 @@ export class RoomPlayback {
       bufferTargetMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
       cars,
+      desk: from.deskProps && { cars: deskCars, props: from.deskProps, nextProps: to?.deskProps, progress, round: from.round },
       camera: camera && nextCamera ? {
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),

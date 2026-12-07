@@ -25,11 +25,13 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
       if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination') &&
           command.mode !== setup.mode) {
         setup.mode = command.mode
+        if (setup.mode === 'elimination' && setup.track === 'desk') setup.track = defaultCourse
         resetReadiness(setup)
       }
       return false
     case 'track':
-      if (slot === 0 && 'track' in command && isCourseId(command.track) && command.track !== (setup.track ?? defaultCourse)) {
+      if (slot === 0 && 'track' in command && isCourseId(command.track) && command.track !== (setup.track ?? defaultCourse) &&
+          (command.track !== 'desk' || setup.mode === 'laps')) {
         setup.track = command.track
         resetReadiness(setup)
       }

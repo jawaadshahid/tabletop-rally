@@ -19,6 +19,47 @@ function nextMessage(socket, matches) {
   })
 }
 
+test('four room clients start Desk Drop and receive the same 3D state after reconnect', { timeout: 8500 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef`
+  const keys = [...'abcd'].map(letter => letter.repeat(32))
+  const peers = []
+  for (const [slot, key] of keys.entries()) {
+    const peer = new WebSocket(url, key)
+    assert.equal((await nextMessage(peer, msg => 'slot' in msg)).slot, slot)
+    peers.push(peer)
+  }
+  const [host, guest] = peers
+  const lobby = await nextMessage(host, msg => msg.players?.length === 4)
+  const send = (peer, command) => peer.send(JSON.stringify(command))
+  const selected = nextMessage(host, msg => msg.deskProps !== undefined)
+  send(host, { action: 'track', track: 'desk', revision: lobby.race.setup.revision })
+  const { race: { setup: { revision } } } = await selected
+  const everyoneReady = nextMessage(host, msg => msg.race?.setup.ready.length === 3)
+  for (const peer of peers.slice(1)) send(peer, { action: 'ready', ready: true, revision })
+  await everyoneReady
+  const racing = nextMessage(host, msg => msg.race?.phase === 'racing')
+  send(host, { action: 'start', revision })
+  const opening = await racing
+  assert.ok(opening.players.every(player => player.car.z > 0 && player.desk.phase === 'surface'))
+  assert.deepEqual(opening.deskProps, [])
+  const moving = msg => msg.players?.find(player => player.slot === 0)?.car.vy < -10
+  const driving = [host, guest].map(peer => nextMessage(peer, moving))
+  send(host, { round: opening.round, controls: { gas: true, brake: false, left: false, right: false } })
+  const [a, b] = await Promise.all(driving)
+  assert.equal(a.time, b.time)
+  assert.deepEqual(a.players, b.players)
+  const resumed = new WebSocket(url, keys[1])
+  assert.equal((await nextMessage(resumed, msg => 'slot' in msg)).slot, 1)
+  const rejoined = await nextMessage(resumed, msg => msg.race?.phase === 'racing')
+  assert.equal(rejoined.round, opening.round)
+  assert.deepEqual(rejoined.deskProps, [])
+})
+
 test('refresh reclaims an occupied slot without removing the other driver', { timeout: 5000 }, async t => {
   const server = createServer()
   const closeRooms = attachRooms(server)

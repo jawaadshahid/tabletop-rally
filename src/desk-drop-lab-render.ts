@@ -212,14 +212,15 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
     mesh.prop('Red-pencil', x, y - 6, height + 8, 5, Math.PI / 2)
     mesh.prop('Graphite-pencil', x, y + 9, height + 8, 5, Math.PI / 2)
   } else if (prop.kind === 'drafting rack') {
-    mesh.prop('Loose-steel-ruler', x, y - 3, height + 8, 5.4)
-    mesh.prop('Red-pencil', x + 8, y + 3, height + 8, 5)
+    mesh.prop('Loose-steel-ruler', x - 9, y - 3, height + 8, 5.4)
+    mesh.prop('Red-pencil', x + 10, y + 3, height + 8, 5)
   } else {
     mesh.prop('Ruled-notepad', x, y, height + 8, 4.2, .05)
   }
 }
 
-export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 'circuit' = 'lab') {
+export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 'circuit' = 'lab',
+  colours = [0xefa74a, 0x65c7ff]) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new AppBase(canvas)
   const options = new AppOptions()
@@ -264,7 +265,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     mesh.prop(asset, 0, 0, 0, propScale)
     return model(asset, mesh)
   }) : []
-  const cars = [0xefa74a, 0x65c7ff].map((tint, i) => {
+  const cars = colours.map((tint, i) => {
     const mesh = new Mesh()
     mesh.prop('Toy-car-scale-reference', 0, 0, 0, 5.35, Math.PI / 2, paint(tint))
     return model('Driver ' + (i + 1), mesh)

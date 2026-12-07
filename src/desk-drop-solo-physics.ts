@@ -183,7 +183,7 @@ function itemOverlap(a: Obstacle, b: Obstacle) {
   return { depth, nx, ny }
 }
 
-function stepLooseProps(loose: LooseProp[]) {
+export function stepLooseProps(loose: LooseProp[]) {
   const colliders = [...obstacles, ...loose]
   for (const item of loose) {
     if (item.fallen || (!item.vx && !item.vy && !item.vz)) continue
@@ -284,14 +284,18 @@ export function stepSoloCar(car: LabCar, controls: Controls, loose: LooseProp[] 
   if (car.phase === 'landed') collideProps(car, loose)
 }
 
-export function soloSession() {
-  let car = soloCar(circuit.start.x, circuit.start.y, circuit.start.heading)
-  const props: LooseProp[] = looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, fallen: false, movable: true }))
+export function createDeskProps(): LooseProp[] {
+  return looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, fallen: false, movable: true }))
+}
+
+export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candidate: LabCar) => boolean = () => false) {
+  let car = initial
   const progress = { laps: 0, nextGate: 0 }
   let checkpoint = { ...car }
   let downFor = 0
   let time = 0
   let lapAt = 0
+  let recovery = 0
   let best: number | undefined
   let last: number | undefined
   let recoverySampledAt = 0
@@ -304,22 +308,23 @@ export function soloSession() {
       soloCar(checkpoint.x - dx * offset, checkpoint.y - dy * offset, checkpoint.heading),
     ])]
     const clear = candidates.find(p => soloSurface(p.x, p.y)?.kind === 'desk' &&
-      p.z === checkpoint.z && !colliders.some(o => propOverlap(p, o)))
+      p.z === checkpoint.z && !occupied(p) && !colliders.some(o => propOverlap(p, o)))
+    if (!clear && occupied(checkpoint)) return
     car = { ...(clear ?? checkpoint) }
+    recovery++
     downFor = 0
   }
 
   return {
     get car() { return car },
-    props,
     get laps() { return progress.laps },
     get gate() { return progress.nextGate },
+    get recovery() { return recovery },
     get time() { return time - lapAt },
     get best() { return best },
     get last() { return last },
     recover,
     tick(controls: Controls) {
-      stepLooseProps(props)
       if (time || controls.gas || controls.brake) time += fixedStep
       if (car.phase === 'crashed') {
         downFor += fixedStep
@@ -333,15 +338,28 @@ export function soloSession() {
       }
       stepSoloCar(car, controls, props)
       if (car.phase !== 'surface' && car.phase !== 'landed') return
-      if (advanceLap(progress, previous, car, circuit) !== undefined) {
+      const finish = advanceLap(progress, previous, car, circuit)
+      if (finish !== undefined) {
         last = time - lapAt
         best = Math.min(best ?? last, last)
         lapAt = time
       }
-      if (time < recoverySampledAt + .15) return
       // A safe place to resume driving does not grant any skipped lap checkpoints.
-      checkpoint = recoveryAt(car, props) ?? checkpoint
-      recoverySampledAt = time
+      if (time >= recoverySampledAt + .15) {
+        checkpoint = recoveryAt(car, props) ?? checkpoint
+        recoverySampledAt = time
+      }
+      return finish
     },
   }
+}
+
+export function soloSession() {
+  const props = createDeskProps()
+  const driver = deskDriver(soloCar(circuit.start.x, circuit.start.y, circuit.start.heading), props)
+  const tickDriver = driver.tick
+  return Object.assign(driver, { props, tick(controls: Controls) {
+    stepLooseProps(props)
+    tickDriver(controls)
+  } })
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { circuit, courseProps, decks, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
+import { startRace, stepRoom } from '../server/rooms.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
 const coast = { gas: false, brake: false, left: false, right: false }
@@ -22,6 +23,19 @@ function lookAhead(sample, distance) {
   }
 }
 
+function driveCircuit(car) {
+  const sample = circuit.locate(car.x, car.y).sample
+  const speed = Math.hypot(car.vx, car.vy)
+  const target = lookAhead(sample, 25 + speed * .12)
+  const desired = Math.atan2(target.y - car.y, target.x - car.x)
+  const error = angle(desired - car.heading)
+  const curve = Math.abs(angle(target.heading - desired))
+  const speedLimit = sample >= 23.1 && sample < 26.5 ? 435
+    : sample > 22.4 && sample < 23.1 ? 235
+    : Math.max(130, 345 - 145 * curve - 180 * Math.abs(error))
+  return { gas: speed < speedLimit, brake: speed > speedLimit + 28, left: error < -.025, right: error > .025 }
+}
+
 test('a driving lap uses all four desks, all three rulers and the gap jump', () => {
   const run = soloSession()
   const removed = run.props.find(item => item.asset === 'Eraser')
@@ -35,15 +49,6 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
   for (let i = 0; i < 5800 && run.laps === 0; i++) {
     const car = run.car
     const support = soloSurface(car.x, car.y)
-    const sample = circuit.locate(car.x, car.y).sample
-    const speed = Math.hypot(car.vx, car.vy)
-    const target = lookAhead(sample, 25 + speed * .12)
-    const desired = Math.atan2(target.y - car.y, target.x - car.x)
-    const error = angle(desired - car.heading)
-    const curve = Math.abs(angle(target.heading - desired))
-    const speedLimit = sample >= 23.1 && sample < 26.5 ? 435
-      : sample > 22.4 && sample < 23.1 ? 235
-      : Math.max(130, 345 - 145 * curve - 180 * Math.abs(error))
     if (support?.kind === 'bridge' && !onRuler) rulerCrossings++
     onRuler = support?.kind === 'bridge'
     if (support?.kind === 'desk') {
@@ -53,7 +58,7 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
     if (car.phase === 'jump') tookOff = true
     if (tookOff && car.phase === 'landed') landedAfterJump = true
     assert.notEqual(car.phase, 'crashed')
-    run.tick({ gas: speed < speedLimit, brake: speed > speedLimit + 28, left: error < -.025, right: error > .025 })
+    run.tick(driveCircuit(car))
   }
   assert.equal(run.laps, 1)
   assert.equal(run.best, run.last)
@@ -62,6 +67,32 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
   assert.equal(rulerCrossings, 3)
   assert.ok(landedAfterJump)
   assert.equal(removed.fallen, true)
+})
+
+test('two drivers can finish three laps of the full desk circuit and rematch', () => {
+  const drivers = [0, 1].map(slot => ({ slot }))
+  const room = { players: new Map(drivers.map(p => [p.slot, p])),
+    setup: { mode: 'laps', track: 'desk', revision: 0, ready: [] }, round: 0 }
+  startRace(room, 0, 'laps')
+  const firstStart = room.startTick
+  assert.notEqual(drivers[0].car.x, drivers[1].car.x)
+  for (let i = 0; i < 25000 && room.phase !== 'finished'; i++) {
+    const tick = firstStart + i
+    for (const driver of drivers) {
+      if (driver.slot === 1 && i < 240) continue
+      driver.controls = driveCircuit(driver.car)
+      driver.inputExpires = tick + 1
+    }
+    stepRoom(room, tick)
+  }
+  assert.equal(room.phase, 'finished')
+  assert.deepEqual(drivers.map(driver => driver.laps), [3, 3])
+  assert.deepEqual(room.order, [0, 1])
+  const completed = room.desk
+  startRace(room, firstStart + 25000, 'laps')
+  assert.notEqual(room.desk, completed)
+  assert.deepEqual(room.desk.propChanges(), [])
+  assert.deepEqual(drivers.map(driver => driver.laps), [0, 0])
 })
 
 test('an edge fall drops to the floor and respawns without adding lap progress', () => {

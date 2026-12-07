@@ -13,6 +13,7 @@ import { groundPoint, groundScale, yaw } from './isometric.ts'
 import { carColours, loadCars, ModelCar } from './model-car.ts'
 import './style.css'
 import { openModelReview } from './model-review.ts'
+import type { deskRoomRenderer } from './desk-drop-room-render.ts'
 
 const pageUrl = new URL(location.href)
 const reviewingModels = pageUrl.searchParams.get('modelReview') === '1'
@@ -140,7 +141,10 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   for (const card of [...modeChoices,...trackChoices]) {
     const selected = card.dataset.mode === setup.mode || card.dataset.track === (setup.track ?? defaultCourse)
     card.setAttribute('aria-pressed', String(selected))
-    card.disabled = !!reconnecting || expectedSetupRevision !== undefined
+    const deskUnavailable = card.dataset.track === 'desk' && setup.mode === 'elimination'
+    card.disabled = !!reconnecting || expectedSetupRevision !== undefined || deskUnavailable
+    if (card.dataset.track === 'desk') card.querySelector('small')!.textContent =
+      deskUnavailable ? 'Available in Lap Race' : courses.desk.setting
   }
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
@@ -644,6 +648,8 @@ class Workshop extends Phaser.Scene {
   private lastLight = 0
   private followedSlot?: number
   private models!: ModelCar[]
+  private deskCanvas?: HTMLCanvasElement
+  private deskDraw?: Awaited<ReturnType<typeof deskRoomRenderer>>
 
   preload() {
     loadCars(this)
@@ -733,7 +739,44 @@ class Workshop extends Phaser.Scene {
     }
   }
 
+  private showDesk(active: boolean) {
+    if (this.cameras.main.visible === !active && (!active || this.deskCanvas)) return
+    if (active && !this.deskCanvas) {
+      const canvas = document.createElement('canvas')
+      canvas.className = 'desk-room-canvas'
+      document.querySelector('#game')!.append(canvas)
+      this.deskCanvas = canvas
+      void import('./desk-drop-room-render.ts')
+        .then(({ deskRoomRenderer }) => deskRoomRenderer(canvas, carColours.map(colour => parseInt(colour.slice(1), 16))))
+        .then(draw => { this.deskDraw = draw })
+        .catch(error => {
+          console.error(error)
+          canvas.dataset.failed = 'true'
+        })
+    }
+    if (this.deskCanvas) this.deskCanvas.hidden = !active
+    this.cameras.main.visible = !active
+    document.querySelector('#game')!.setAttribute('aria-label', active ? 'Desk Drop circuit' : 'Top-down workshop racing circuit')
+    if (active) eliminationFrame.hidden = true
+  }
+
   update(_time: number, delta: number) {
+    const controls: Controls = { left: false, right: false, gas: false, brake: false }
+    for (const key of keys) controls[keyActions.get(key)!] = true
+    for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
+    for (const button of heldTouches.values()) controls[button.dataset.drive as keyof Controls] = true
+    const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
+    this.showDesk(desk)
+    if (room && desk) {
+      const failed = this.deskCanvas?.dataset.failed
+      const slot = lastRoomUpdate.slot
+      if (failed) roomStatus.textContent = 'Desk Drop needs a browser with WebGL 2 enabled.'
+      if (this.deskDraw && !failed) room.sendControls(controls, resetRequested)
+      resetRequested = false
+      const frame = room.frame(delta)
+      if (frame && slot !== undefined) this.deskDraw?.(frame, slot, delta)
+      return
+    }
     const track = room ? lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse : soloCourse
     if (track !== this.course.id) {
       this.course=courses[track]
@@ -753,10 +796,6 @@ class Workshop extends Phaser.Scene {
       return
     }
 
-    const controls: Controls = { left: false, right: false, gas: false, brake: false }
-    for (const key of keys) controls[keyActions.get(key)!] = true
-    for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
-    for (const button of heldTouches.values()) controls[button.dataset.drive as keyof Controls] = true
     if (room) {
       room.sendControls(controls, resetRequested)
       resetRequested = false

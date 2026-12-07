@@ -89,6 +89,8 @@ export class OnlineRoom {
       let status: string | undefined
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
+      } else if (message.deskProps && phase === 'countdown') {
+        status = 'Race starts in ' + countdown
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
         status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'

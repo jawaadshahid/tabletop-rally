@@ -8,6 +8,8 @@ main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow:
 main:fullscreen { width: 100%; height: 100%; }
 #game { position: absolute; inset: 0; overflow: hidden; background: #171c1d; touch-action: none; }
 #game canvas { display: block; touch-action: none; }
+#game .desk-room-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#game .desk-room-canvas[hidden] { display: none; }
 header, #room-controls, footer { position: absolute; z-index: 1; }
 header, footer { pointer-events: none; }
 header { z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; }
