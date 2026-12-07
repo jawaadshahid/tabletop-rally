@@ -72,19 +72,6 @@
       <div id="solo-track-cards" class="choice-grid"></div>
       <form method="dialog"><button type="submit">Back to driving</button></form>
     </dialog>
-    <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
-      <form id="driver-form">
-        <h2 id="driver-prompt-title" tabindex="-1" autofocus>Join the race</h2>
-        <label for="driver-name">Your display name</label>
-        <input id="driver-name" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
-        <div class="dialog-actions">
-          <button id="submit-driver-name" type="submit">Join room</button>
-          <button id="skip-driver-name" type="button">Join as guest</button>
-          <button id="cancel-driver-edit" type="button" hidden>Cancel</button>
-          <a id="cancel-join">Solo drive</a>
-        </div>
-      </form>
-    </dialog>
     <section id="game" aria-label="Top-down workshop racing circuit"></section>
     <div id="elimination-frame" aria-hidden="true" hidden></div>
     <footer>
@@ -100,6 +87,19 @@
       </div>
     </footer>
   </main>
+  <section id="driver-prompt" aria-labelledby="driver-prompt-title" hidden>
+    <form id="driver-form">
+      <h2 id="driver-prompt-title" tabindex="-1">Join the race</h2>
+      <label for="driver-name">Your display name</label>
+      <input id="driver-name" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
+      <div class="dialog-actions">
+        <button id="submit-driver-name" type="submit">Join room</button>
+        <button id="skip-driver-name" type="button">Join as guest</button>
+        <button id="cancel-driver-edit" type="button" hidden>Cancel</button>
+        <a id="cancel-join">Solo drive</a>
+      </div>
+    </form>
+  </section>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
