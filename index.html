@@ -25,7 +25,10 @@
       <a id="leave-room" hidden>Leave room · Solo drive</a>
     </div>
     <aside id="room-hud" aria-label="Race information">
-      <h2 id="panel-title" hidden>Race lobby</h2>
+      <div class="lobby-heading" hidden>
+        <h2 id="panel-title">Race lobby</h2>
+        <button id="edit-driver-name" type="button" hidden>Edit name</button>
+      </div>
       <span id="room-status" role="status"></span>
       <div id="lobby-invite"></div>
       <ul id="drivers" aria-label="Drivers" hidden></ul>
@@ -71,11 +74,13 @@
     </dialog>
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form">
-        <h2 id="driver-prompt-title">Join the race</h2>
+        <h2 id="driver-prompt-title" tabindex="-1" autofocus>Join the race</h2>
         <label for="driver-name">Your display name</label>
-        <input id="driver-name" name="driver-name" type="text" autocomplete="nickname" enterkeyhint="go" required autofocus>
+        <input id="driver-name" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
         <div class="dialog-actions">
           <button id="submit-driver-name" type="submit">Join room</button>
+          <button id="skip-driver-name" type="button">Join as guest</button>
+          <button id="cancel-driver-edit" type="button" hidden>Cancel</button>
           <a id="cancel-join">Solo drive</a>
         </div>
       </form>
@@ -87,7 +92,7 @@
         <span><strong>Steer</strong> ← → or A / D</span>
         <span><strong>Accelerate</strong> ↑ or W</span>
         <span><strong>Brake / reverse</strong> ↓ or S</span>
-        <span><strong>Reset</strong> R</span>
+        <span class="keyboard-reset"><strong>Reset</strong> R</span>
       </p>
       <div class="controls" aria-label="Driving controls">
         <div><button type="button" class="icon-button" data-drive="left" aria-label="Steer left" title="Steer left"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button type="button" class="icon-button" data-drive="right" aria-label="Steer right" title="Steer right"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>

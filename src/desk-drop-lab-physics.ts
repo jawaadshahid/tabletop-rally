@@ -59,10 +59,14 @@ export function stepLabCar(car: LabCar, controls: Controls) {
     car.roll *= .82
     return
   }
-  if (onGround) {
-    const launching = before?.kind === 'ramp' && car.vx > 0 && car.x > surfaces[1].x1
-    car.phase = launching ? 'jump' : 'fall'
-    car.vz = launching ? car.vx * before.slope : 0
+  const launch = before?.kind === 'ramp' && car.vx > 0 && car.x > surfaces[1].x1 ? car.vx * before.slope : 0
+  advanceAir(car, onGround, after?.height, launch)
+}
+
+export function advanceAir(car: LabCar, leavingSurface: boolean, landingHeight: number | undefined, launch: number) {
+  if (leavingSurface) {
+    car.phase = launch > 0 ? 'jump' : 'fall'
+    car.vz = launch
     car.pitchAtTakeoff = car.pitch
     car.airborneFor = 0
     car.tumble = Math.sign(Math.cos(car.heading) * car.vy - Math.sin(car.heading) * car.vx) || 1
@@ -70,8 +74,8 @@ export function stepLabCar(car: LabCar, controls: Controls) {
   car.airborneFor += fixedStep
   const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
   car.vz -= gravity * fixedStep
-  if (car.vz < 0 && after && car.z >= after.height && nextZ <= after.height) {
-    car.z = after.height
+  if (car.vz < 0 && landingHeight !== undefined && car.z >= landingHeight && nextZ <= landingHeight) {
+    car.z = landingHeight
     car.vz = 0
     car.phase = 'landed'
     car.pitch = -.14

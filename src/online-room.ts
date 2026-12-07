@@ -64,7 +64,7 @@ export class OnlineRoom {
       const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number }
       if ('slot' in wire) {
         this.slot = wire.slot
-        this.setName(this.name)
+        if (this.name) this.setName(this.name)
         return
       }
       const message = 's' in wire ? decodeSnapshot(wire) : wire
@@ -89,6 +89,10 @@ export class OnlineRoom {
       let status: string | undefined
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
+      } else if (message.deskProps && !elimination && phase === 'countdown') {
+        status = 'Race starts in ' + countdown
+      } else if (message.deskProps && !elimination && phase === 'racing' && local.desk?.missed) {
+        status = 'Lap didn’t count. Missed ' + local.desk.missed + '.'
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
         status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'
@@ -104,6 +108,8 @@ export class OnlineRoom {
       } else if (elimination && phase === 'finished') {
         const winner = message.players.find(player => player.slot === message.race.order[0])
         status = winner?.slot === local.slot ? 'You won the match' : `${winner?.name ?? 'Opponent'} won the match`
+      } else if (elimination && message.deskProps && phase === 'countdown') {
+        status = 'Race starts in ' + countdown
       } else if (elimination && phase === 'racing') {
         const recovering = camera?.recoveries?.map(([slot]) => slot) ??
           (camera?.outsideSlot === undefined ? [] : [camera.outsideSlot])

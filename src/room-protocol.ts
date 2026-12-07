@@ -2,6 +2,7 @@ import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
 import { createCar } from './driving.ts'
 import type { CarState, Controls } from './driving.ts'
+import type { LabCar } from './desk-drop-lab-physics.ts'
 
 export const roomPath = '/rally-room'
 export const roomCodePattern = /^[a-f0-9]{16}$/
@@ -40,6 +41,7 @@ export type Recovery = [slot: number, secondsLeft: number]
 export interface SharedCamera {
   x: number
   y: number
+  z?: number
   outsideSlot?: number
   secondsLeft?: number
   recoveries?: Recovery[]
@@ -81,7 +83,12 @@ export interface PlayerState {
   car: CarState
   laps: number
   appliedSteeringProbe?: number
+  desk?: DeskCarMotion
 }
+
+export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase'> & { recovery: number; missed?: string }
+export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number]
+type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string]
 
 export interface RoomSnapshot {
   time: number
@@ -89,6 +96,7 @@ export interface RoomSnapshot {
   round: number
   players: PlayerState[]
   race: RaceState
+  deskProps?: DeskPropChange[]
 }
 
 export function spawnForSlot(slot: number, track = defaultCourse): CarState {
@@ -111,12 +119,15 @@ export interface WireSnapshot {
   lobbyReturn?: number
   reconnecting?: number[]
   outOfRound?: number[]
+  deskProps?: DeskPropChange[]
+  deskCars?: WireDeskCar[]
+  deskCameraHeight?: number
   s: [time: number, round: number, idle: boolean, players: WirePlayer[],
     mode: RaceMode, setupMode: RaceMode, revision: number, ready: number[],
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
 }
 
-export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapshot): WireSnapshot {
+export function encodeSnapshot({ time, round, idle, players, race, deskProps }: RoomSnapshot): WireSnapshot {
   const drivers: WirePlayer[] = players.map(({ slot, name, laps, car, appliedSteeringProbe }) => {
     const row: WirePlayer = [slot, name ?? null, laps, car.x, car.y, car.heading, car.vx, car.vy]
     if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,car.z)
@@ -138,24 +149,39 @@ export function encodeSnapshot({ time, round, idle, players, race }: RoomSnapsho
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
   const inPortal = players.filter(player => player.inPortal).map(player => player.slot)
+  const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
+    if (!desk) return []
+    const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
+    if (desk.missed) row.push(desk.missed)
+    return [row]
+  })
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
+    ...(deskProps && { deskProps, deskCars }),
+    ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(inPortal.length && { inPortal }), ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars, deskCameraHeight }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
-    time, round, idle,
+    time, round, idle, ...(deskProps && { deskProps }),
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z]) =>
-      ({ slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }), ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) }, appliedSteeringProbe: appliedSteeringProbe ?? undefined })),
+      {
+        const motion = deskCars?.find(row => row[0] === slot)
+        const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
+          ...(motion[5] && { missed: motion[5] }) }
+        return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
+          ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) },
+          appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
+      }),
     race: {
       mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(outOfRound && { outOfRound }),
-      camera: view && { x: view[0], y: view[1], outsideSlot: view[2] ?? undefined,
+      camera: view && { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
         secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }) },
     },
   }
