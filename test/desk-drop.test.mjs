@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
-import { deskCrashed, deskGrounded, deskScale, deskSurface } from '../src/desk-drop.ts'
+import { deskGrounded, deskScale, deskSurface } from '../src/desk-drop.ts'
 import { fixedStep, stepCar } from '../src/driving.ts'
 import { decodeSnapshot, encodeSnapshot, idleControls, spawnForSlot } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { restartSite, restartCar } from '../server/laps.ts'
-import { decks, looseDeskProps, ramp, soloCar } from '../src/desk-drop-solo-physics.ts'
+import { circuit, decks, looseDeskProps, ramp, soloCar, soloSurface } from '../src/desk-drop-solo-physics.ts'
+import { insideDeskView, deskSharedView } from '../src/desk-drop-camera.ts'
+import { eliminationGrace } from '../src/room-protocol.ts'
+import { stepElimination } from '../server/elimination.ts'
 import { deskRace } from '../server/desk-drop-race.ts'
 
 const desk=courses.desk
@@ -56,11 +59,73 @@ test('a completed fall costs a life in Elimination',()=>{
   const [driver,other]=[{slot:0},{slot:1}]
   const room={players:new Map([[0,driver],[1,other]]),setup:{mode:'elimination',track:'desk',revision:0,ready:[]},round:0}
   startRace(room,0,'elimination')
-  driver.car={...car(82,-3,0),z:16*deskScale,vz:-200}
-  assert.ok(deskCrashed(driver.car))
+  Object.assign(driver.car, { z: 0, phase: 'crashed' })
   stepRoom(room,room.startTick)
   assert.deepEqual(room.lives,[2,3])
   assert.equal(room.phase,'countdown')
+})
+
+test('the Desk Drop camera follows an on-route driver and gives off-screen cars one second', () => {
+  const onRoute = soloCar(circuit.start.x, circuit.start.y, circuit.start.heading)
+  const camera = { x: onRoute.x, y: onRoute.y, z: onRoute.z, outsideTicks: [] }
+  const leader = { slot: 1, car: onRoute, laps: 0, nextGate: 0 }
+  const straying = { slot: 0, car: { ...onRoute, x: onRoute.x - 800 }, laps: 1, nextGate: 0 }
+  const ticks = Math.round(eliminationGrace / fixedStep)
+  for (let i = 0; i < ticks - 1; i++) {
+    assert.equal(stepElimination(camera, [leader, straying], circuit), undefined)
+  }
+  assert.equal(camera.x, onRoute.x)
+  assert.equal(camera.z, onRoute.z)
+  assert.deepEqual(stepElimination(camera, [leader, straying], circuit), { winner: leader, losers: [0] })
+  const edge = deskSharedView.width / 2 * Math.SQRT1_2
+  const atSide = { x: edge * 1.01, y: -edge * 1.01 }
+  assert.equal(insideDeskView({ x: 0, y: 0, z: 200 }, { ...atSide, z: 200 }), false)
+  assert.equal(insideDeskView({ x: 0, y: 0, z: 200 }, { ...atSide, z: 120 }), true)
+})
+
+test('four-car Desk Drop rounds preserve moved props and sit drivers out until the next grid', () => {
+  const entrants = [0, 1, 2, 3].map(slot => ({ slot }))
+  const room = { players: new Map(entrants.map(player => [player.slot, player])),
+    setup: { mode: 'elimination', track: 'desk', revision: 0, ready: [] }, round: 0 }
+  startRace(room, 0, 'elimination')
+  const round = room.round
+  const world = room.desk
+  const id = looseDeskProps.findIndex(prop => prop.asset === 'Eraser')
+  const item = looseDeskProps[id]
+  Object.assign(entrants[0].car, soloCar(item.x - 35, item.y, 0, 400))
+  for (let i = 0; i < 210; i++) world.step([{ slot: 0, controls: idleControls }])
+  assert.deepEqual(world.propChanges().find(row => row[0] === id), [id])
+  const anchor = circuit.pose(20.8)
+  for (const entrant of entrants) Object.assign(entrant.car, soloCar(anchor.x, anchor.y, anchor.heading))
+  Object.assign(entrants[3].car, { z: 0, phase: 'crashed' })
+  room.elimination = { x: anchor.x, y: anchor.y, z: entrants[0].car.z, outsideTicks: [] }
+  const tick = room.startTick
+  stepRoom(room, tick)
+  assert.deepEqual(room.lives, [3, 3, 3, 2])
+  assert.deepEqual(room.outOfRound, [3])
+  assert.equal(room.round, round)
+  Object.assign(entrants[1].car, { z: 0, phase: 'crashed' })
+  Object.assign(entrants[2].car, { z: 0, phase: 'crashed' })
+  stepRoom(room, tick + 1)
+  assert.equal(room.phase, 'countdown')
+  assert.equal(room.round, round + 1)
+  assert.deepEqual(room.lives, [3, 2, 2, 2])
+  assert.equal(room.desk, world)
+  assert.deepEqual(world.propChanges().find(row => row[0] === id), [id])
+  for (const { car } of entrants) {
+    assert.equal(soloSurface(car.x, car.y)?.kind, 'desk')
+    assert.ok(Math.hypot(car.x - anchor.x, car.y - anchor.y) < 340)
+  }
+  for (let round = 0; round < 2; round++) {
+    for (const entrant of entrants.slice(1)) Object.assign(entrant.car, { z: 0, phase: 'crashed' })
+    stepRoom(room, room.startTick)
+  }
+  assert.equal(room.phase, 'finished')
+  assert.equal(room.order[0], 0)
+  assert.deepEqual(room.lives, [3, 0, 0, 0])
+  startRace(room, room.startTick + 1, 'elimination')
+  assert.deepEqual(room.lives, [3, 3, 3, 3])
+  assert.deepEqual(room.desk.propChanges(), [])
 })
 
 test('restart grids avoid ramps and keep four cars supported',()=>{

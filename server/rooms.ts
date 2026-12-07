@@ -82,6 +82,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
     : undefined
   room.roundWinner = undefined
   room.order = []
+  room.desk = room.setup.track === 'desk' ? deskRace() : undefined
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -97,7 +98,7 @@ function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
 }
 
 function resetGrid(room: Room) {
-  room.desk = room.setup.track === 'desk' && room.setup.mode === 'laps' ? deskRace() : undefined
+  room.desk = room.setup.track === 'desk' ? deskRace() : undefined
   for (const player of room.players.values()) {
     resetPlayer(player, room.desk?.join(player.slot).car ?? spawnForSlot(player.slot, room.setup.track))
   }
@@ -120,12 +121,19 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
   room.startTick = tick + Math.round(3 / fixedStep)
   room.outOfRound = undefined
   room.interrupted = false
-  if (room.mode === 'laps' && course.id === 'desk') {
-    resetGrid(room)
-    return
-  }
   const entrants = [...room.players.values()].filter(({ slot }) => !isDriverOut(room, slot))
     .sort((a, b) => a.slot - b.slot)
+  if (room.desk) {
+    for (const [index, player] of entrants.entries()) {
+      resetPlayer(player, room.desk.join(player.slot, site, room.lives ? index : player.slot).car, site?.nextGate)
+    }
+    const leader = entrants[0]?.car
+    if (room.elimination && leader) {
+      room.elimination = { x: site?.x ?? circuit.start.x, y: site?.y ?? circuit.start.y,
+        z: leader.z, outsideTicks: [] }
+    }
+    return
+  }
   for (const [index, player] of entrants.entries()) {
     const car = site ? restartCar(site, index) : spawnForSlot(room.lives ? index : player.slot,course.id)
     resetPlayer(player, car, site?.nextGate)
@@ -189,7 +197,7 @@ export function stepRoom(room: Room, tick: number) {
       const inputActive = tick < player.inputExpires
       if (inputActive) player.appliedSteeringProbe = player.steeringProbe
       return { slot: player.slot, controls: inputActive ? player.controls : idleControls }
-    }))
+    }), !racing || !room.elimination)
     for (const player of drivers) {
       const driver = room.desk.driver(player.slot)
       player.car = driver.car
@@ -198,7 +206,8 @@ export function stepRoom(room: Room, tick: number) {
         player.nextGate = driver.gate
       }
     }
-    if (racing) recordFinishers(room, finishers.filter(({ slot }) => room.players.get(slot)?.laps === raceLaps))
+    if (racing && room.elimination) finishEliminationStep(room, tick, drivers, circuit)
+    else if (racing) recordFinishers(room, finishers.filter(({ slot }) => room.players.get(slot)?.laps === raceLaps))
     return
   }
   const previous = racing ? drivers.map(({ car }) => ({ x: car.x, y: car.y })) : []
@@ -264,31 +273,39 @@ export function stepRoom(room: Room, tick: number) {
       room.elimination.y += ((anchor?.y ?? room.elimination.y)-room.elimination.y)*.065
       return
     }
-    const result = stepElimination(room.elimination, drivers,course,anchor)
-    if (!result) return
-    const { winner, losers } = result
-    room.outOfRound ??= []
-    for (const slot of losers) {
-      room.outOfRound.push(slot)
-      if (--room.lives[slot] === 0) room.order.unshift(slot)
-      const driver = room.players.get(slot)!
-      driver.car.vx = driver.car.vy = 0
-      releasePlayerInput(driver)
-    }
-    if (drivers.length - losers.length > 1) return
-
-    room.roundWinner = winner.slot
-    const remaining = room.players.size - room.order.length
-    if (remaining > 1) {
-      beginRound(room, tick, restartSite(winner.car, remaining,course))
-    } else {
-      room.order.unshift(winner.slot)
-      room.phase = 'finished'
-      winner.car.vx = winner.car.vy = 0
-    }
+    finishEliminationStep(room, tick, drivers, course, anchor)
     return
   }
   recordFinishers(room, finishers)
+}
+
+function finishEliminationStep(room: Room, tick: number, drivers: Player[], course: Course,
+  anchor?: ReturnType<typeof updatePortal>) {
+  if (!room.elimination || !room.lives) return
+  const result = stepElimination(room.elimination, drivers, course, anchor)
+  if (!result) return
+  const { winner, losers } = result
+  room.outOfRound ??= []
+  for (const slot of losers) {
+    room.outOfRound.push(slot)
+    if (--room.lives[slot] === 0) room.order.unshift(slot)
+    const driver = room.players.get(slot)!
+    driver.car.vx = driver.car.vy = 0
+    releasePlayerInput(driver)
+  }
+  if (drivers.length - losers.length > 1) return
+
+  room.roundWinner = winner.slot
+  const remaining = room.players.size - room.order.length
+  if (remaining > 1) {
+    const site = room.desk?.restartNear({ ...winner.car, z: room.elimination.z ?? winner.car.z ?? 0 }, remaining)
+      ?? restartSite(winner.car, remaining, course)
+    beginRound(room, tick, site)
+  } else {
+    room.order.unshift(winner.slot)
+    room.phase = 'finished'
+    winner.car.vx = winner.car.vy = 0
+  }
 }
 
 function recordFinishers(room: Room, finishers: Array<{ slot: number; fraction: number }>) {

@@ -5,6 +5,7 @@ import type { PropPose } from './desk-drop-playtest-protocol.ts'
 
 import { assets, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
 import { cameraPitch } from './isometric.ts'
+import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
@@ -255,7 +256,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   app.init(options)
   const camera = new Entity('Desk Drop camera', app)
   const perspective = sceneType === 'circuit'
-  const cameraDistance = perspective ? 1200 : 2100
+  const cameraDistance = perspective ? deskCameraDistance : 2100
   camera.addComponent('camera', { projection: perspective ? PROJECTION_PERSPECTIVE : PROJECTION_ORTHOGRAPHIC,
     nearClip: 15, farClip: 4500, clearColor: new Color(.12, .16, .17) })
   app.root.addChild(camera)
@@ -331,6 +332,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(cameraDistance)
   const centre = new Vec3(), eye = new Vec3()
   let width = 0, height = 0
+  let shared = false
   function resize() {
     // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
     const density = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)
@@ -338,14 +340,18 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
     if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
-    const halfHeight = Math.min(455 * height / width, 650 / 1.5)
+    const halfHeight = shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
     camera.camera!.orthoHeight = halfHeight
     if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / cameraDistance) * deg
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
   return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
-    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[]) => {
+    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false) => {
+    if (shared !== sharedView) {
+      shared = sharedView
+      resize()
+    }
     if (!width || !height) return
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))

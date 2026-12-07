@@ -1,5 +1,6 @@
 import { SnapshotTimeline } from './snapshot-timeline.ts'
 import type { CarState } from './driving.ts'
+import { isDriverOut } from './room-protocol.ts'
 import type { DeskCarMotion, RoomSnapshot } from './room-protocol.ts'
 
 function lerp(a: number, b: number, progress: number) {
@@ -38,7 +39,7 @@ export class RoomPlayback {
       const smooth = next && player.desk?.recovery === next.desk?.recovery
       cars[player.slot] = smooth ? interpolateCar(player.car, next.car, progress) : player.car
       const motion = player.desk
-      if (motion) {
+      if (motion && !isDriverOut(from.race, player.slot)) {
         deskCars[player.slot] = smooth && next.desk ? { ...motion,
           pitch: lerp(motion.pitch, next.desk.pitch, progress),
           roll: lerp(motion.roll, next.desk.roll, progress),
@@ -56,6 +57,7 @@ export class RoomPlayback {
       camera: camera && nextCamera ? {
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),
+        ...(camera.z !== undefined && nextCamera.z !== undefined && { z: lerp(camera.z, nextCamera.z, progress) }),
       } : camera,
     }
   }

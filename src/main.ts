@@ -14,6 +14,7 @@ import { carColours, loadCars, ModelCar } from './model-car.ts'
 import './style.css'
 import { openModelReview } from './model-review.ts'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
+import { deskSharedView } from './desk-drop-camera.ts'
 
 const pageUrl = new URL(location.href)
 const reviewingModels = pageUrl.searchParams.get('modelReview') === '1'
@@ -141,10 +142,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   for (const card of [...modeChoices,...trackChoices]) {
     const selected = card.dataset.mode === setup.mode || card.dataset.track === (setup.track ?? defaultCourse)
     card.setAttribute('aria-pressed', String(selected))
-    const deskUnavailable = card.dataset.track === 'desk' && setup.mode === 'elimination'
-    card.disabled = !!reconnecting || expectedSetupRevision !== undefined || deskUnavailable
-    if (card.dataset.track === 'desk') card.querySelector('small')!.textContent =
-      deskUnavailable ? 'Available in Lap Race' : courses.desk.setting
+    card.disabled = !!reconnecting || expectedSetupRevision !== undefined
   }
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
@@ -653,6 +651,7 @@ class Workshop extends Phaser.Scene {
   private models!: ModelCar[]
   private deskCanvas?: HTMLCanvasElement
   private deskDraw?: Awaited<ReturnType<typeof deskRoomRenderer>>
+  private deskShared = false
 
   preload() {
     loadCars(this)
@@ -674,6 +673,7 @@ class Workshop extends Phaser.Scene {
       if (!width || !height) return
       if (this.scale.width !== width || this.scale.height !== height) this.scale.resize(width, height)
       this.fitCamera(this.scale.gameSize)
+      if (this.deskCanvas && !this.deskCanvas.hidden) this.fitDesk()
     }
     const observer = new ResizeObserver(resize)
     observer.observe(gameArea)
@@ -760,7 +760,21 @@ class Workshop extends Phaser.Scene {
     if (this.deskCanvas) this.deskCanvas.hidden = !active
     this.cameras.main.visible = !active
     document.querySelector('#game')!.setAttribute('aria-label', active ? 'Desk Drop circuit' : 'Top-down workshop racing circuit')
-    if (active) eliminationFrame.hidden = true
+    if (active) this.fitDesk()
+    else this.fitCamera(this.scale.gameSize)
+  }
+
+  private fitDesk() {
+    if (!this.deskCanvas) return
+    const { width, height } = this.scale.gameSize
+    const zoom = Math.min(width / deskSharedView.width, height / deskSharedView.height)
+    const w = this.deskShared ? zoom * deskSharedView.width : width
+    const h = this.deskShared ? zoom * deskSharedView.height : height
+    const frame = { left: `${(width - w) / 2}px`, top: `${(height - h) / 2}px`,
+      width: `${w}px`, height: `${h}px` }
+    Object.assign(this.deskCanvas.style, frame)
+    Object.assign(eliminationFrame.style, frame)
+    eliminationFrame.hidden = !this.deskShared
   }
 
   update(_time: number, delta: number) {
@@ -778,6 +792,11 @@ class Workshop extends Phaser.Scene {
       if (this.deskDraw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
+      const shared = (frame?.camera ?? lastRoomUpdate.snapshot?.race.camera)?.z !== undefined
+      if (shared !== this.deskShared) {
+        this.deskShared = shared
+        this.fitDesk()
+      }
       if (frame && slot !== undefined) this.deskDraw?.(frame, slot, delta)
       return
     }

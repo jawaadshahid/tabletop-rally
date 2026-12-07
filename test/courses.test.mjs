@@ -41,10 +41,14 @@ test('the host selects the same track for the room and clears readiness',()=>{
   assert.ok(Math.hypot(car.x - circuit.start.x, car.y - circuit.start.y) < 20)
   assert.equal(car.z, soloSurface(car.x, car.y).height)
   handleRoomAction(room, 0, 0, { action: 'mode', mode: 'elimination', revision: room.setup.revision })
+  assert.equal(room.setup.track, 'desk')
+  assert.equal(room.players.get(0).car, car)
+  handleRoomAction(room, 0, 0, { action: 'track', track: 'workshop', revision: room.setup.revision })
   assert.equal(room.setup.track, 'workshop')
   assert.equal(room.desk, undefined)
   handleRoomAction(room, 0, 0, { action: 'track', track: 'desk', revision: room.setup.revision })
-  assert.equal(room.setup.track, 'workshop')
+  assert.equal(room.setup.track, 'desk')
+  assert.deepEqual(room.players.get(0).car, car)
 })
 
 test('Lap Race returns a car to its last safe segment without awarding progress',()=>{

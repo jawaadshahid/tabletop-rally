@@ -89,9 +89,9 @@ export class OnlineRoom {
       let status: string | undefined
       if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
-      } else if (message.deskProps && phase === 'countdown') {
+      } else if (message.deskProps && !elimination && phase === 'countdown') {
         status = 'Race starts in ' + countdown
-      } else if (message.deskProps && phase === 'racing' && local.desk?.missed) {
+      } else if (message.deskProps && !elimination && phase === 'racing' && local.desk?.missed) {
         status = 'Lap didn’t count. Missed ' + local.desk.missed + '.'
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
@@ -108,6 +108,8 @@ export class OnlineRoom {
       } else if (elimination && phase === 'finished') {
         const winner = message.players.find(player => player.slot === message.race.order[0])
         status = winner?.slot === local.slot ? 'You won the match' : `${winner?.name ?? 'Opponent'} won the match`
+      } else if (elimination && message.deskProps && phase === 'countdown') {
+        status = 'Race starts in ' + countdown
       } else if (elimination && phase === 'racing') {
         const recovering = camera?.recoveries?.map(([slot]) => slot) ??
           (camera?.outsideSlot === undefined ? [] : [camera.outsideSlot])

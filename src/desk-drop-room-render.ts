@@ -18,17 +18,23 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
       if (motion && car?.z !== undefined) return { ...car, ...motion, z: car.z }
     })
     const local = cars[slot]
-    if (!local) return
-    const reset = round !== desk.round || recovery !== local.recovery
-    round = desk.round
-    recovery = local.recovery
-    if (reset || (local.phase !== 'fall' && local.phase !== 'crashed')) {
-      const blend = reset ? 1 : 1 - Math.exp(-Math.min(delta, 50) / 130)
-      const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)
-      view.x = lerp(view.x, local.x + Math.cos(local.heading) * lead, blend)
-      view.y = lerp(view.y, local.y + Math.sin(local.heading) * lead, blend)
-      view.z = lerp(view.z, soloSurface(local.x, local.y)?.height ?? (reset ? local.z : view.z), blend)
+    const camera = frame.camera
+    const shared = camera?.z !== undefined
+    if (shared) {
+      Object.assign(view, camera)
+    } else {
+      if (!local) return
+      const reset = round !== desk.round || recovery !== local.recovery
+      if (reset || (local.phase !== 'fall' && local.phase !== 'crashed')) {
+        const blend = reset ? 1 : 1 - Math.exp(-Math.min(delta, 50) / 130)
+        const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)
+        view.x = lerp(view.x, local.x + Math.cos(local.heading) * lead, blend)
+        view.y = lerp(view.y, local.y + Math.sin(local.heading) * lead, blend)
+        view.z = lerp(view.z, soloSurface(local.x, local.y)?.height ?? (reset ? local.z : view.z), blend)
+      }
     }
+    round = desk.round
+    recovery = local?.recovery
     const changes = new Map(desk.props.map(row => [row[0], row]))
     const upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
     const props = looseDeskProps.map(({ x, y, height, heading }, id) => {
@@ -43,6 +49,6 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
         heading, fallen: false,
       }
     })
-    draw(view, cars, undefined, props)
+    draw(view, cars, undefined, props, shared)
   }
 }

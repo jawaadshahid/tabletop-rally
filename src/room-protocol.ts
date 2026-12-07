@@ -41,6 +41,7 @@ export type Recovery = [slot: number, secondsLeft: number]
 export interface SharedCamera {
   x: number
   y: number
+  z?: number
   outsideSlot?: number
   secondsLeft?: number
   recoveries?: Recovery[]
@@ -120,6 +121,7 @@ export interface WireSnapshot {
   outOfRound?: number[]
   deskProps?: DeskPropChange[]
   deskCars?: WireDeskCar[]
+  deskCameraHeight?: number
   s: [time: number, round: number, idle: boolean, players: WirePlayer[],
     mode: RaceMode, setupMode: RaceMode, revision: number, ready: number[],
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
@@ -155,12 +157,13 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
   })
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
     ...(deskProps && { deskProps, deskCars }),
+    ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(inPortal.length && { inPortal }), ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars, deskCameraHeight }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(deskProps && { deskProps }),
@@ -178,7 +181,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(outOfRound && { outOfRound }),
-      camera: view && { x: view[0], y: view[1], outsideSlot: view[2] ?? undefined,
+      camera: view && { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
         secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }) },
     },
   }

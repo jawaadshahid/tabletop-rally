@@ -304,9 +304,20 @@ function acceptsDeskGate(index: number, x: number, y: number, lateral: number) {
   return actual?.kind === 'desk' && actual.height === expected?.height && Math.abs(lateral) <= gate.width!
 }
 
-export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candidate: LabCar) => boolean = () => false) {
+export function deskGridClear(car: LabCar, props: LooseProp[]) {
+  if ([...obstacles, ...props.filter(p => !p.fallen)].some(o => propOverlap(car, o))) return false
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  return [-1, 1].every(end => [-1, 1].every(side => {
+    const surface = soloSurface(car.x + end * carHalfLength * cos - side * carHalfWidth * sin,
+      car.y + end * carHalfLength * sin + side * carHalfWidth * cos)
+    return surface?.kind === 'desk' && surface.height === car.z
+  }))
+}
+
+export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candidate: LabCar) => boolean = () => false,
+  nextGate = 0) {
   let car = initial
-  const progress = { laps: 0, nextGate: 0 }
+  const progress = { laps: 0, nextGate }
   let checkpoint = { ...car }
   let downFor = 0
   let time = 0
@@ -343,11 +354,11 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
     get last() { return last },
     get missed() { return time < missedUntil ? missed : undefined },
     recover,
-    tick(controls: Controls) {
+    tick(controls: Controls, recoverFalls = true) {
       if (time || controls.gas || controls.brake) time += fixedStep
       if (car.phase === 'crashed') {
         downFor += fixedStep
-        if (downFor > .55) recover()
+        if (recoverFalls && downFor > .55) recover()
         return
       }
       const previous = { x: car.x, y: car.y }
