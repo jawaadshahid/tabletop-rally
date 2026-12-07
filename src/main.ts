@@ -22,7 +22,7 @@ const roomCode = reviewingModels ? null : pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
-const driverPrompt = document.querySelector<HTMLElement>('#driver-prompt')!
+const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
 const editDriverName = document.querySelector<HTMLButtonElement>('#edit-driver-name')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
@@ -187,7 +187,7 @@ function renderRoom(update: RoomUpdate) {
   const phase = snapshot?.race.phase
   editDriverName.hidden = phase !== 'practice' || slot === undefined
   editDriverName.disabled = !!update.reconnecting
-  if (room && !driverPrompt.hidden && editDriverName.hidden) closeNameForm()
+  if (room && driverPrompt.open && editDriverName.hidden) driverPrompt.close()
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
   const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
@@ -512,30 +512,22 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       nameInput.value = driverName
       nameInput.setCustomValidity('')
       if (editing) clearControls()
-      gameShell.hidden = true
-      driverPrompt.hidden = false
-      document.body.classList.add('editing-driver-name')
-      if (matchMedia('(hover: hover) and (pointer: fine)').matches) nameInput.focus()
-      else title.focus()
+      driverPrompt.showModal()
+      if (editing || matchMedia('(hover: hover) and (pointer: fine)').matches) nameInput.focus()
     }
 
     function useDriverName(name: string) {
       driverName = name
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
-      closeNameForm(!!room)
+      driverPrompt.close()
       if (room) room.setName(name)
-      else {
-        room = new OnlineRoom(roomCode!, name, renderRoom)
-        startWorkshop()
-      }
+      else room = new OnlineRoom(roomCode!, name, renderRoom)
     }
 
     editDriverName.addEventListener('click', () => openNameForm(true))
-    cancelEdit.addEventListener('click', () => closeNameForm(true))
+    cancelEdit.addEventListener('click', () => driverPrompt.close())
     skip.addEventListener('click', () => useDriverName(''))
-    driverPrompt.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !event.isComposing && room) closeNameForm(true)
-    })
+    driverPrompt.addEventListener('cancel', event => { if (!room) event.preventDefault() })
     nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
     document.querySelector('#driver-form')!.addEventListener('submit', event => {
       event.preventDefault()
@@ -583,15 +575,8 @@ if (!roomCode && !reviewingModels) {
   if (pageUrl.searchParams.get('chooseTrack') === '1') soloTrackPrompt.showModal()
 }
 
-function closeNameForm(restoreFocus = false) {
-  driverPrompt.hidden = true
-  document.body.classList.remove('editing-driver-name')
-  gameShell.hidden = false
-  if (restoreFocus && !editDriverName.hidden) editDriverName.focus()
-}
-
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || !driverPrompt.hidden) return
+  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open) return
   if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
     event.preventDefault()
     leaveRace.click()
@@ -966,16 +951,14 @@ class Workshop extends Phaser.Scene {
   }
 }
 
-function startWorkshop() {
+if (reviewingModels) {
+  openModelReview(pageUrl)
+} else {
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
     backgroundColor: surround,
-    input: { keyboard: false, mouse: false, touch: false },
     scale: { mode: Phaser.Scale.NONE },
     scene: Workshop,
   })
 }
-
-if (reviewingModels) openModelReview(pageUrl)
-else if (driverPrompt.hidden) startWorkshop()

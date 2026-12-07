@@ -71,16 +71,12 @@ dialog::backdrop { background: #0008; }
 dialog h2 { font-size: 1.2rem; margin: 0; }
 dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-#driver-prompt { width: min(26rem, calc(100% - 32px)); margin: 24px auto; }
-body.editing-driver-name { overflow: auto; overscroll-behavior: auto; -webkit-touch-callout: default; }
-#driver-form {
-  display: grid; gap: 12px; padding: 16px; color: inherit;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-}
-#driver-form h2 { margin: 0; font-size: 1.25rem; }
-#driver-form input, #driver-form button { min-height: 42px; padding: 6px 10px; }
-#driver-name { width: 100%; font-size: 16px; }
+#driver-form { display: grid; gap: 12px; }
+#driver-name { width: 100%; font-size: 16px; touch-action: manipulation; }
 .lobby-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) {
+  #driver-prompt { margin-top: max(12px, env(safe-area-inset-top)); }
+}
 
 #race-setup { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 #room-hud button, #race-mode {
