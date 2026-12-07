@@ -17,12 +17,22 @@ button { border: 1px solid #aca18865; border-radius: 6px; background: #31423e; c
 button[aria-pressed="true"] { color: #241c14; background: #efbd73; border-color: #efbd73; }
 button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #status { margin-top: 7px; font-size: .87rem; }
+#status:empty { display: none; }
+.solo-keyboard-help {
+  position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); width: max-content;
+  max-width: calc(100% - 24px); text-align: center; pointer-events: none;
+  padding: 10px 16px; border-radius: 8px; background: #172222f5; border: 1px solid #aca18880;
+  color: #fff4dd; font-size: .9rem; transition: opacity 450ms ease, visibility 450ms;
+}
+.solo-keyboard-help.faded { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .solo-keyboard-help { transition: none; } }
 #timing { margin-top: 5px; font-size: .78rem; color: #ddd0b8; }
 #timing summary { width: fit-content; cursor: pointer; }
 #timing-report { display: block; max-width: 46ch; margin-top: 4px; }
 .solo-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
 .touch-controls { display: none; }
 @media (pointer: coarse) {
+  .solo-keyboard-help { display: none; }
   .touch-controls { display: flex; position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; justify-content: space-between; pointer-events: none; }
   .touch-controls button { min-width: 47px; min-height: 44px; pointer-events: auto; touch-action: none; font-size: 23px; line-height: 1; }
   .actions { bottom: auto; top: 73px; padding: 7px; }

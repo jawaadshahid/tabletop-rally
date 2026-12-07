@@ -15,11 +15,10 @@ const lap = document.querySelector('#lap-number')!
 const time = document.querySelector('#lap-time')!
 const best = document.querySelector('#best-lap')!
 const recover = document.querySelector<HTMLButtonElement>('#solo-recover')!
+const keyboardHelp = document.querySelector<HTMLElement>('.solo-keyboard-help')!
 const session = soloSession()
 const keys = new Set<string>()
 const touches = new Map<number, keyof Controls>()
-const hint = matchMedia('(pointer: coarse)').matches
-  ? 'Use the onscreen arrows to drive.' : 'Arrow keys or WASD to drive. R to recover.'
 
 function write(node: Element, text: string) {
   if (node.textContent !== text) node.textContent = text
@@ -43,7 +42,6 @@ async function boot() {
   license.rel = 'license'
   license.href = playCanvasLicense
   document.head.append(license)
-  write(status, hint)
   recover.addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
     if (event.code === 'KeyR' && !event.repeat) session.recover()
@@ -70,6 +68,7 @@ async function boot() {
     lastFrame = now
     carry += delta / 1000
     const input = controls()
+    if (input.gas || input.brake) keyboardHelp.classList.add('faded')
     while (carry >= fixedStep) {
       session.tick(input)
       carry -= fixedStep
@@ -88,8 +87,9 @@ async function boot() {
     write(time, clock(session.time))
     if (session.best !== undefined) write(best, 'Best ' + clock(session.best))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+      : session.missed ? 'Lap didn’t count. Missed ' + session.missed + '.'
       : session.last !== undefined && session.time < 2.5 ? 'Lap complete · ' + clock(session.last)
-      : session.time > 4 ? '' : hint)
+      : '')
     requestAnimationFrame(render)
   }
   requestAnimationFrame(render)

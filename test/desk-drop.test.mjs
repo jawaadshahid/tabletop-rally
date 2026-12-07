@@ -85,7 +85,7 @@ test('the room broadcasts prop movement and removal through car recovery', () =>
   const other = race.join(1)
   const id = looseDeskProps.findIndex(p => p.asset === 'Eraser')
   const eraser = looseDeskProps[id]
-  Object.assign(driver.car, soloCar(eraser.x, eraser.y - 26, Math.PI / 2, 400))
+  Object.assign(driver.car, soloCar(eraser.x - 35, eraser.y, 0, 400))
   const inputs = [{ slot: 0, controls: idleControls }, { slot: 1, controls: idleControls }]
   const snapshot = () => decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({
     time: 50, round: 1, deskProps: race.propChanges(),

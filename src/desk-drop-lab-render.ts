@@ -185,6 +185,32 @@ function roomShadows() {
   return mesh
 }
 
+function drawTrayRuler(mesh: Mesh, x: number, y: number, base: number) {
+  const width = 7, end = 43, top = base + 2.4
+  const metal = paint(0xbfc8c2), ink = paint(0x344246)
+  const surface = (left: number, right: number, from: number, to: number, colour: Colour) =>
+    mesh.quad([x + left, top, y + from], [x + right, top, y + from],
+      [x + right, top, y + to], [x + left, top, y + to], colour)
+  // The markings share the top face with the metal, without overlapping it.
+  let start = -end
+  for (let i = 1; i <= 15; i++) {
+    const mark = -end + i * 5.35
+    const right = i % 5 === 0 ? -1 : -3
+    surface(-width, width, start, mark, metal)
+    surface(-width, right, mark, mark + .8, ink)
+    surface(right, width, mark, mark + .8, metal)
+    start = mark + .8
+  }
+  surface(-width, width, start, end, metal)
+  const edge = paint(0x899793)
+  for (const sign of [-1, 1]) {
+    mesh.quad([x + width * sign, base, y - end], [x + width * sign, top, y - end],
+      [x + width * sign, top, y + end], [x + width * sign, base, y + end], edge)
+    mesh.quad([x - width, base, y + end * sign], [x + width, base, y + end * sign],
+      [x + width, top, y + end * sign], [x - width, top, y + end * sign], edge)
+  }
+}
+
 function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
   const { x, y, height, halfWidth: w, halfDepth: d } = prop
   const block = (inset: number, base: number, top: number, colour: number) =>
@@ -206,13 +232,13 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
   for (const side of [-1, 1]) {
     const dx = x + side * (w - 4), dy = y + side * (d - 4)
     mesh.block(dx - 4, dx + 4, y - d, y + d, height + 7, height + wallHeight, paint(skin))
-    mesh.block(x - w, x + w, dy - 4, dy + 4, height + 7, height + wallHeight, paint(skin))
+    mesh.block(x - w + 8, x + w - 8, dy - 4, dy + 4, height + 7, height + wallHeight, paint(skin))
   }
   if (prop.kind === 'pencil case') {
     mesh.prop('Red-pencil', x, y - 6, height + 8, 5, Math.PI / 2)
     mesh.prop('Graphite-pencil', x, y + 9, height + 8, 5, Math.PI / 2)
   } else if (prop.kind === 'drafting rack') {
-    mesh.prop('Loose-steel-ruler', x - 9, y - 3, height + 8, 5.4)
+    drawTrayRuler(mesh, x - 9, y - 3, height + 8)
     mesh.prop('Red-pencil', x + 10, y + 3, height + 8, 5)
   } else {
     mesh.prop('Ruled-notepad', x, y, height + 8, 4.2, .05)

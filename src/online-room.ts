@@ -91,6 +91,8 @@ export class OnlineRoom {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
       } else if (message.deskProps && phase === 'countdown') {
         status = 'Race starts in ' + countdown
+      } else if (message.deskProps && phase === 'racing' && local.desk?.missed) {
+        status = 'Lap didn’t count. Missed ' + local.desk.missed + '.'
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
         status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'

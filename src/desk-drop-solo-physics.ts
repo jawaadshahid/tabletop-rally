@@ -1,4 +1,5 @@
-import { advanceLap } from '../server/laps.ts'
+import { advanceLap, crossesFinish } from '../server/laps.ts'
+import { carHalfLength, carHalfWidth } from './car-bounds.ts'
 import { courses, pose, project } from './courses.ts'
 import type { Course } from './courses.ts'
 import { deskLayout } from './desk-drop-layout.ts'
@@ -12,7 +13,6 @@ import { assets, scene as deskArt } from '../art/desk-drop-geometry.mjs'
 export const floorScale = 10.45
 export const heightScale = 3.25
 export const propScale = 6
-const propRadius = 10
 
 export const ramp = {
   x0: 82 * floorScale - roadHalfWidth, x1: 82 * floorScale + roadHalfWidth,
@@ -95,9 +95,18 @@ const points = deskLayout.route.slice(0, -1).flatMap((point, index) => {
   const [x, y] = runUp.get(index) ?? point
   return [{ x: x * floorScale, y: y * floorScale }]
 })
+const checkpoints = [
+  { sample: 3.45, label: 'the writing desk turn', width: 160 },
+  { sample: 10.5, label: 'the first ruler bridge' },
+  { sample: 15.5, label: 'the drafting desk turn', width: 175 },
+  { sample: 23.6, label: 'the jump ramp' },
+  { sample: 29.65, label: 'the sorting desk turn', width: 175 },
+  { sample: 36.5, label: 'the uphill ruler bridge' },
+  { sample: 41.7, label: 'the reference desk turn', width: 175 },
+  { sample: 45.5, label: 'the return ruler bridge' },
+]
 export const circuit: Course = {
-  ...courses.desk, points, gateSamples: [3.45, 6.55, 9.65, 11.7, 15.5, 18.45, 23.32,
-    26.45, 29.65, 32.55, 35.25, 38.62, 41.7, 43.55, 44.52],
+  ...courses.desk, points, gateSamples: checkpoints.map(gate => gate.sample),
   length: points.reduce((sum, a, i) => {
     const b = points[(i + 1) % points.length]
     return sum + Math.hypot(a.x - b.x, a.y - b.y)
@@ -129,12 +138,11 @@ export function soloTapeEdge(side: -1 | 1) {
   })
 }
 
-function propOverlap(car: Pick<LabCar, 'x' | 'y' | 'z'>, o: Obstacle) {
-  if (car.z > o.height + o.top || car.z + 10 < o.height) return
-  const dx = car.x - o.x, dy = car.y - o.y
-  const x = dx * o.cos - dy * o.sin, y = dx * o.sin + dy * o.cos
-  const px = o.halfWidth + propRadius - Math.abs(x), py = o.halfDepth + propRadius - Math.abs(y)
-  if (px > 0 && py > 0) return { x, y, px, py }
+function propOverlap(car: LabCar, o: Obstacle) {
+  return itemOverlap({
+    x: car.x, y: car.y, height: car.z, top: 10, halfWidth: carHalfLength, halfDepth: carHalfWidth,
+    cos: Math.cos(car.heading), sin: Math.sin(car.heading),
+  }, o)
 }
 
 function collideProps(car: LabCar, loose: LooseProp[]) {
@@ -142,10 +150,7 @@ function collideProps(car: LabCar, loose: LooseProp[]) {
     if ('fallen' in o && o.fallen) continue
     const contact = propOverlap(car, o)
     if (!contact) continue
-    const { x, y, px, py } = contact
-    const nx = px < py ? Math.sign(x) || 1 : 0, ny = px < py ? 0 : Math.sign(y) || 1
-    const normalX = nx * o.cos + ny * o.sin, normalY = -nx * o.sin + ny * o.cos
-    const separation = Math.min(px, py)
+    const { depth: separation, nx: normalX, ny: normalY } = contact
     car.x += normalX * separation
     car.y += normalY * separation
     const speed = Math.min(0, car.vx * normalX + car.vy * normalY)
@@ -241,7 +246,7 @@ function recoveryAt(car: LabCar, loose: LooseProp[]) {
   }
   const location = circuit.locate(car.x, car.y)
   const { sample, distance } = location
-  if (distance > circuit.widthAt(sample) - propRadius) return
+  if (distance > circuit.widthAt(sample) - carHalfWidth) return
   // The ramp needs a rolling approach. Sample its entry and deck run-up as one recovery site.
   if (sample >= 23 && sample < 24 && car.y >= rampRetry.y && car.y <= ramp.y1) return rampRetry
   if (support.kind !== 'desk') return
@@ -288,6 +293,17 @@ export function createDeskProps(): LooseProp[] {
   return looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, fallen: false, movable: true }))
 }
 
+function acceptsDeskGate(index: number, x: number, y: number, lateral: number) {
+  const gate = checkpoints[index]
+  if (!gate) return Math.abs(lateral) <= circuit.widthAt(circuit.finishSample)
+  const reference = circuit.pose(gate.sample)
+  const expected = soloSurface(reference.x, reference.y)
+  const actual = soloSurface(x, y)
+  if (expected?.kind === 'bridge') return actual?.kind === 'bridge' && expected.bridge === actual.bridge
+  if (expected?.kind === 'ramp') return actual?.kind === 'ramp'
+  return actual?.kind === 'desk' && actual.height === expected?.height && Math.abs(lateral) <= gate.width!
+}
+
 export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candidate: LabCar) => boolean = () => false) {
   let car = initial
   const progress = { laps: 0, nextGate: 0 }
@@ -299,6 +315,8 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
   let best: number | undefined
   let last: number | undefined
   let recoverySampledAt = 0
+  let missed: string | undefined
+  let missedUntil = 0
   function recover() {
     const colliders = [...obstacles, ...props.filter(p => !p.fallen)]
     const dx = Math.cos(checkpoint.heading), dy = Math.sin(checkpoint.heading)
@@ -323,6 +341,7 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
     get time() { return time - lapAt },
     get best() { return best },
     get last() { return last },
+    get missed() { return time < missedUntil ? missed : undefined },
     recover,
     tick(controls: Controls) {
       if (time || controls.gas || controls.brake) time += fixedStep
@@ -338,11 +357,16 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
       }
       stepSoloCar(car, controls, props)
       if (car.phase !== 'surface' && car.phase !== 'landed') return
-      const finish = advanceLap(progress, previous, car, circuit)
+      const finish = advanceLap(progress, previous, car, circuit, acceptsDeskGate)
       if (finish !== undefined) {
         last = time - lapAt
         best = Math.min(best ?? last, last)
         lapAt = time
+        missedUntil = 0
+      } else if (crossesFinish(previous, car, circuit, acceptsDeskGate)) {
+        missed = checkpoints[progress.nextGate]?.label
+        missedUntil = time + 4
+        progress.nextGate = 0
       }
       // A safe place to resume driving does not grant any skipped lap checkpoints.
       if (time >= recoverySampledAt + .15) {

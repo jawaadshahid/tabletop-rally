@@ -179,6 +179,9 @@ function renderRoom(update: RoomUpdate) {
     clearControls()
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
+  if (previous?.phase !== 'countdown' && current?.phase === 'countdown') {
+    gameShell.classList.remove('keyboard-help-faded')
+  }
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
     : !!snapshot && snapshot.players.length >= 2 && needsLandscape(snapshot.race.setup.mode)
   const phase = snapshot?.race.phase
@@ -765,6 +768,7 @@ class Workshop extends Phaser.Scene {
     for (const key of keys) controls[keyActions.get(key)!] = true
     for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
     for (const button of heldTouches.values()) controls[button.dataset.drive as keyof Controls] = true
+    if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
     this.showDesk(desk)
     if (room && desk) {
@@ -783,7 +787,10 @@ class Workshop extends Phaser.Scene {
       this.drawTrack()
       this.drawnPose=undefined
       this.fitCamera(this.scale.gameSize)
-      if (!room) resetRequested = true
+      if (!room) {
+        resetRequested = true
+        gameShell.classList.remove('keyboard-help-faded')
+      }
     }
     if (resetRequested && !room) {
       this.car = createCar(this.course)

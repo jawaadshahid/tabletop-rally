@@ -112,10 +112,9 @@ export function portalGate(course: Course) {
   return courseGates(course).findIndex(gate => gate.sample >= (course.portal?.exit ?? Infinity)+3)
 }
 
-// Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
-export function advanceLap(progress: LapProgress, previous: Point, current: Point, course = courses[defaultCourse]) {
-  const activeGates = course.open ? courseGates(course) : gates
-  const gate = activeGates[progress.nextGate]
+type AcceptGate = (index: number, x: number, y: number, lateral: number) => boolean
+
+function gateCrossing(previous: Point, current: Point, course: Course, index: number, gate: typeof gates[number], accept?: AcceptGate) {
   const x = previous.x - gate.x
   const y = previous.y - gate.y
   const alongBefore = x * gate.dx + y * gate.dy
@@ -125,11 +124,24 @@ export function advanceLap(progress: LapProgress, previous: Point, current: Poin
   const crossX = x + (current.x - previous.x) * fraction
   const crossY = y + (current.y - previous.y) * fraction
   const cross = crossX * gate.dy - crossY * gate.dx
-  const sample = gateIndices[progress.nextGate]
+  if (accept) return accept(index, crossX + gate.x, crossY + gate.y, cross) ? fraction : undefined
+  const sample = gateIndices[index]
   const outerLimit = sample === undefined ? wallDistance : outerWallDistance(sample)
-  const width = course.open ? course.widthAt(course.gateSamples[progress.nextGate] ?? course.finishSample)+28 : wallDistance
+  const width = course.open ? course.widthAt(course.gateSamples[index] ?? course.finishSample)+28 : wallDistance
   if (cross < -width || cross > (course.open ? width : outerLimit)) return
+  return fraction
+}
 
+export function crossesFinish(previous: Point, current: Point, course: Course, accept: AcceptGate) {
+  const activeGates = courseGates(course)
+  return gateCrossing(previous, current, course, activeGates.length - 1, activeGates.at(-1)!, accept) !== undefined
+}
+
+// Return the crossing fraction on a completed lap so that same-tick finishes can be ordered.
+export function advanceLap(progress: LapProgress, previous: Point, current: Point, course = courses[defaultCourse], accept?: AcceptGate) {
+  const activeGates = course.open ? courseGates(course) : gates
+  const fraction = gateCrossing(previous, current, course, progress.nextGate, activeGates[progress.nextGate], accept)
+  if (fraction === undefined) return
   progress.nextGate++
   if (progress.nextGate === activeGates.length) {
     progress.nextGate = 0

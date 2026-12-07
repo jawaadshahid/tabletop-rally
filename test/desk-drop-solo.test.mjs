@@ -1,12 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circuit, courseProps, decks, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
+import { circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
 const coast = { gas: false, brake: false, left: false, right: false }
 const accelerate = { ...coast, gas: true }
+
+test('a wide desktop line counts, while skipping the first bridge reports the missed crossing', () => {
+  const turn = circuit.pose(circuit.gateSamples[0], 130)
+  const approach = ({ x, y, heading }) => soloCar(x - Math.cos(heading) * 4, y - Math.sin(heading) * 4, heading, 200)
+  const run = deskDriver(approach(turn), [])
+  for (let i = 0; i < 10; i++) run.tick(accelerate)
+  assert.equal(run.gate, 1)
+
+  Object.assign(run.car, approach(circuit.finish))
+  for (let i = 0; i < 10; i++) run.tick(accelerate)
+  assert.equal(run.laps, 0)
+  assert.equal(run.missed, 'the first ruler bridge')
+  assert.equal(run.gate, 0)
+})
+
+test('a book makes contact at the bumper or door according to the car heading', () => {
+  const run = soloSession()
+  const book = run.props.find(p => p.asset === 'Navy-hardback')
+  Object.assign(book, { cos: 1, sin: 0, heading: 0 })
+  const edge = book.x - book.halfWidth
+  const endOn = soloCar(edge - 18, book.y, 0)
+  stepSoloCar(endOn, coast, [book])
+  assert.ok(endOn.x <= edge - 19 + .01)
+  const sideOn = soloCar(edge - 18, book.y, Math.PI / 2)
+  stepSoloCar(sideOn, coast, [book])
+  assert.equal(sideOn.x, edge - 18)
+})
 
 function lookAhead(sample, distance) {
   let edge = Math.floor(sample)

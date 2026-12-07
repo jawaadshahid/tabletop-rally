@@ -513,7 +513,8 @@ export function attachRooms(server: HttpServer) {
         round: room.round,
         players: field.map(({ slot, name, car, laps, appliedSteeringProbe, disconnectTimer, inPortal }) => {
           const driver = room.desk?.driver(slot)
-          const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase, recovery: driver.recovery }
+          const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase,
+            recovery: driver.recovery, missed: driver.missed }
           return { slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, inPortal, desk }
         }),
         deskProps: room.desk?.propChanges(),

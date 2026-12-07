@@ -85,9 +85,9 @@ export interface PlayerState {
   desk?: DeskCarMotion
 }
 
-export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase'> & { recovery: number }
+export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase'> & { recovery: number; missed?: string }
 export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number]
-type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number]
+type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string]
 
 export interface RoomSnapshot {
   time: number
@@ -147,8 +147,12 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
   const inPortal = players.filter(player => player.inPortal).map(player => player.slot)
-  const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] =>
-    desk ? [[slot, desk.pitch, desk.roll, desk.phase, desk.recovery]] : [])
+  const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
+    if (!desk) return []
+    const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
+    if (desk.missed) row.push(desk.missed)
+    return [row]
+  })
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
     ...(deskProps && { deskProps, deskCars }),
     ...(inPortal.length && { inPortal }), ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
@@ -163,7 +167,8 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z]) =>
       {
         const motion = deskCars?.find(row => row[0] === slot)
-        const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4] }
+        const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
+          ...(motion[5] && { missed: motion[5] }) }
         return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
           ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }

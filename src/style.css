@@ -100,18 +100,23 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 4px 14px;
+    gap: 5px 20px;
     width: fit-content;
     max-width: 100%;
     margin-inline: auto;
-    padding: 5px 9px;
+    padding: 10px 16px;
+    border: 1px solid #e4c79780;
     border-radius: 8px;
-    background: #171c1ddd;
+    background: #171c1df5;
     color: #dfcfbb;
-    font-size: .75rem;
+    font-size: .9rem;
+    transition: opacity 450ms ease, visibility 450ms;
   }
   .keyboard-help strong { color: #fff3de; }
+  .keyboard-help-faded .keyboard-help { opacity: 0; visibility: hidden; }
+  .room-active .keyboard-reset { display: none; }
 }
+@media (prefers-reduced-motion: reduce) { .keyboard-help { transition: none; } }
 
 .with-playtest-metrics {
   display: grid;
