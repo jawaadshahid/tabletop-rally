@@ -64,7 +64,7 @@ export class OnlineRoom {
       const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number }
       if ('slot' in wire) {
         this.slot = wire.slot
-        this.setName(this.name)
+        if (this.name) this.setName(this.name)
         return
       }
       const message = 's' in wire ? decodeSnapshot(wire) : wire

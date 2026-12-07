@@ -23,6 +23,7 @@ const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
 const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
+const editDriverName = document.querySelector<HTMLButtonElement>('#edit-driver-name')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
@@ -83,6 +84,7 @@ function needsLandscape(mode?: string) {
 }
 
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
+const lobbyHeading = document.querySelector<HTMLElement>('.lobby-heading')!
 const gridArt = document.querySelector<HTMLElement>('#grid-track-art')!
 let gridTrack: Course['id'] | undefined
 const modeRule = document.querySelector<HTMLElement>('#mode-rule')!
@@ -183,6 +185,9 @@ function renderRoom(update: RoomUpdate) {
   const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
     : !!snapshot && snapshot.players.length >= 2 && needsLandscape(snapshot.race.setup.mode)
   const phase = snapshot?.race.phase
+  editDriverName.hidden = phase !== 'practice' || slot === undefined
+  editDriverName.disabled = !!update.reconnecting
+  if (room && driverPrompt.open && editDriverName.hidden) driverPrompt.close()
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
   const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
@@ -194,7 +199,7 @@ function renderRoom(update: RoomUpdate) {
   }
   const panel = !snapshot || phase === 'practice' || finished
   gameShell.classList.toggle('room-panel-open', panel)
-  panelTitle.hidden = !panel
+  lobbyHeading.hidden = !panel
   panelTitle.textContent = finished ? 'Race results' : 'Race lobby'
   resultActions.hidden = !finished
   backLobby.disabled = !!update.reconnecting
@@ -421,10 +426,6 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     const creating = pageUrl.hash === '#create'
     pageUrl.hash = ''
     history.replaceState(null, '', pageUrl)
-    if (creating) {
-      document.querySelector<HTMLElement>('#driver-prompt-title')!.textContent = 'Create a room'
-      document.querySelector<HTMLButtonElement>('#submit-driver-name')!.textContent = 'Create room'
-    }
     configureSharing(pageUrl.href)
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
@@ -489,11 +490,43 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
     const nameKey = `rally-name:${roomCode}`
-    let driverName: string | undefined
-    try { driverName = parseDriverName(sessionStorage.getItem(nameKey)) } catch { /* Storage can be unavailable. */ }
+    let saved: string | null = null
+    try { saved = sessionStorage.getItem(nameKey) } catch { /* Storage can be unavailable. */ }
+    let driverName = parseDriverName(saved) ?? ''
     const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
+    const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
+    const submit = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
+    const skip = document.querySelector<HTMLButtonElement>('#skip-driver-name')!
+    const cancelEdit = document.querySelector<HTMLButtonElement>('#cancel-driver-edit')!
+    const cancelJoin = document.querySelector<HTMLAnchorElement>('#cancel-join')!
     nameInput.maxLength = driverNameLimit
-    document.querySelector<HTMLAnchorElement>('#cancel-join')!.href = leaveRoom.href
+    cancelJoin.href = leaveRoom.href
+
+    function openNameForm(editing: boolean) {
+      title.textContent = editing ? 'Edit display name' : creating ? 'Create a room' : 'Join the race'
+      submit.textContent = editing ? 'Save name' : creating ? 'Create room' : 'Join room'
+      skip.textContent = creating ? 'Create as guest' : 'Join as guest'
+      skip.hidden = cancelJoin.hidden = editing
+      cancelEdit.hidden = !editing
+      nameInput.enterKeyHint = editing ? 'done' : 'go'
+      nameInput.value = driverName
+      nameInput.setCustomValidity('')
+      if (editing) clearControls()
+      driverPrompt.showModal()
+      if (editing || matchMedia('(hover: hover) and (pointer: fine)').matches) nameInput.focus()
+    }
+
+    function useDriverName(name: string) {
+      driverName = name
+      try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
+      driverPrompt.close()
+      if (room) room.setName(name)
+      else room = new OnlineRoom(roomCode!, name, renderRoom)
+    }
+
+    editDriverName.addEventListener('click', () => openNameForm(true))
+    cancelEdit.addEventListener('click', () => driverPrompt.close())
+    skip.addEventListener('click', () => useDriverName(''))
     driverPrompt.addEventListener('cancel', event => { if (!room) event.preventDefault() })
     nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
     document.querySelector('#driver-form')!.addEventListener('submit', event => {
@@ -504,13 +537,10 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
         nameInput.reportValidity()
         return
       }
-      driverName = name
-      try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
-      driverPrompt.close()
-      room = new OnlineRoom(roomCode, name, renderRoom)
+      useDriverName(name)
     })
-    if (driverName) room = new OnlineRoom(roomCode, driverName, renderRoom)
-    else driverPrompt.showModal()
+    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom)
+    else openNameForm(false)
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
   }
@@ -546,13 +576,13 @@ if (!roomCode && !reviewingModels) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (leavePrompt.open || soloTrackPrompt.open) return
+  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open) return
   if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
     event.preventDefault()
     leaveRace.click()
     return
   }
-  if (driverPrompt.open || event.target instanceof HTMLInputElement ||
+  if (event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
   if (keyActions.has(event.code)) {
     event.preventDefault()
@@ -564,7 +594,7 @@ window.addEventListener('keyup', (event) => keys.delete(event.code))
 
 for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
   document.addEventListener(eventName, event => {
-    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) event.preventDefault()
+    if (event.target instanceof Element && event.target.closest('#game, .controls')) event.preventDefault()
   })
 }
 
