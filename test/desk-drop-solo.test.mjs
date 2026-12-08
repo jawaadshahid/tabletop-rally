@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
+import { bridges, circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
@@ -18,8 +18,26 @@ test('a wide desktop line counts, while skipping the first bridge reports the mi
   Object.assign(run.car, approach(circuit.finish))
   for (let i = 0; i < 10; i++) run.tick(accelerate)
   assert.equal(run.laps, 0)
-  assert.equal(run.missed, 'the first ruler bridge')
+  assert.equal(run.missed, 'the clipboard crossing')
   assert.equal(run.gate, 0)
+})
+
+test('all bridge approaches meet the adjacent desktops at tyre height', () => {
+  for (const b of bridges) {
+    for (const edge of [0, b.run]) {
+      const intoBridge = edge === 0 ? 1 : -1
+      for (const cross of [-b.width / 3, 0, b.width / 3]) {
+        const sample = offset => soloSurface(
+          b.x + (edge + offset) * b.dx - cross * b.dy,
+          b.y + (edge + offset) * b.dy + cross * b.dx)
+        const deck = sample(-intoBridge)
+        const bridge = sample(intoBridge)
+        assert.equal(deck?.kind, 'desk')
+        assert.equal(bridge?.kind, 'bridge')
+        assert.ok(Math.abs(deck.height - bridge.height) < .3)
+      }
+    }
+  }
 })
 
 test('a book makes contact at the bumper or door according to the car heading', () => {

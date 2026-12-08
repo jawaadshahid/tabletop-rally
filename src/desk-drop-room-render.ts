@@ -1,6 +1,7 @@
 import { labRenderer } from './desk-drop-lab-render.ts'
 import { looseDeskProps, soloSurface } from './desk-drop-solo-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
+import { victoryCamera } from './race-celebration.ts'
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -49,6 +50,15 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
         heading, fallen: false,
       }
     })
-    draw(view, cars, undefined, props, shared)
+    const effect = victoryCamera()
+    const winner = effect && cars[effect.slot]
+    if (effect && winner) {
+      const focus = {
+        x: lerp(view.x, winner.x, effect.blend),
+        y: lerp(view.y, winner.y, effect.blend),
+        z: lerp(view.z, winner.z + 8, effect.blend),
+      }
+      draw(focus, cars, undefined, props, shared, effect)
+    } else draw(view, cars, undefined, props, shared)
   }
 }

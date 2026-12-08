@@ -75,7 +75,7 @@ function desk(d) {
     for(let i=0;i<22;i++){
       const z=-depth/2+2+i*(depth-4)/21
       const x=((i*91)%43)-21
-      box(p,x,.014,z,w*.48, .018, .14, d.id==='A'?'bf8c5f':'925e47')
+      box(p,x,.035,z,w*.48, .075, .2, d.id==='A'?'bf8c5f':'925e47')
     }
   }
   return register(p)

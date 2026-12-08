@@ -8,12 +8,13 @@ import { cameraPitch } from './isometric.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
-import { circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
+import { bridges, circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, obstacles, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
 
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
 type Pose = { x: number; y: number; z: number; heading: number; pitch?: number; roll?: number }
 export type LabDisplayCar = Pick<LabCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'>
+type CameraStyle = { orbit: number; zoom: number }
 const paint = (hex: number): Colour => [hex >> 16, hex >> 8 & 255, hex & 255].map(c => c / 255)
 
 class Mesh {
@@ -23,8 +24,9 @@ class Mesh {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
     const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    const light = .69 + .31 * Math.abs((-.27 * normal[0] + .91 * normal[1] + .31 * normal[2]) / (Math.hypot(...normal) || 1))
-    for (const p of [a, b, c]) this.data.push(...p, ...colour.map(value => value * light))
+    const light = Math.abs((-.45 * normal[0] + .82 * normal[1] - .35 * normal[2]) / (Math.hypot(...normal) || 1))
+    const tint = [.57 + light * .48, .60 + light * .42, .65 + light * .30]
+    for (const p of [a, b, c]) this.data.push(...p, ...colour.map((value, i) => Math.min(1, value * tint[i])))
   }
 
   quad(a: Point, b: Point, c: Point, d: Point, colour: Colour) {
@@ -118,13 +120,81 @@ function tape(mesh: Mesh, x0: number, y0: number, x1: number, y1: number, z: num
   }
 }
 
+function bridgeProps(mesh: Mesh) {
+  const styles = [
+    { top: 0xb88d63, edge: 0x947052, detail: 0x73888a }, // clipboard
+    { top: 0xd9cda7, edge: 0x58705d, detail: 0xb0a47e }, // graph notebook
+    { top: 0x67798f, edge: 0x414f62, detail: 0xc1a46d }, // document portfolio
+  ]
+  bridges.forEach((b, i) => {
+    const { top, edge, detail } = styles[i]
+    const half = b.width / 2
+    const point = (along: number, cross: number, lift = 0): Point => [
+      b.x + b.dx * along - b.dy * cross, b.height + b.slope * along + lift,
+      b.y + b.dy * along + b.dx * cross,
+    ]
+    mesh.quad(point(0, -half), point(b.run, -half), point(b.run, half), point(0, half), paint(top))
+    for (const side of [-half, half]) {
+      mesh.quad(point(0, side), point(b.run, side), point(b.run, side, -11), point(0, side, -11), paint(edge))
+      const accent = Math.sign(side) * (half - 4)
+      mesh.quad(point(3, accent, .55), point(b.run - 3, accent, .55),
+        point(b.run - 3, accent - Math.sign(side) * 2, .55), point(3, accent - Math.sign(side) * 2, .55), paint(detail))
+      if (i === 0) {
+        // The metal clip is mounted to the side, clear of the car tyres.
+        const clip = side + Math.sign(side) * .4
+        mesh.quad(point(10, clip, -1), point(39, clip, -1),
+          point(39, clip, -8), point(10, clip, -8), paint(0xbfc9c7))
+      }
+    }
+    if (i === 1) for (let line = 18; line < b.run - 12; line += 19) {
+      mesh.quad(point(line, -half + 8, .5), point(line + 1.3, -half + 8, .5),
+        point(line + 1.3, half - 8, .5), point(line, half - 8, .5), paint(detail))
+    }
+    if (i === 1) for (let cross = -half + 15; cross < half - 10; cross += 19) {
+      mesh.quad(point(10, cross, .56), point(b.run - 10, cross, .56),
+        point(b.run - 10, cross + .8, .56), point(10, cross + .8, .56), paint(detail))
+    }
+    if (i === 2) {
+      const tab = b.run * .57
+      mesh.quad(point(tab, -half + 8, .55), point(tab + 24, -half + 8, .55),
+        point(tab + 24, -half + 23, .55), point(tab, -half + 23, .55), paint(0xe6d8bb))
+    }
+  })
+}
+
+function deskMark(mesh: Mesh, from: { x: number; y: number }, to: { x: number; y: number },
+  z: number, desk: string, seed: number) {
+  const dx = to.x - from.x, dy = to.y - from.y
+  const length = Math.hypot(dx, dy)
+  const width = desk === 'A' ? 7 : desk === 'D' ? 5.5 : 3.6
+  const tones = desk === 'A' ? [0xe7c993, 0xdfc18b] : desk === 'B' ? [0xdbefed, 0xa9cfd7] :
+    desk === 'C' ? [0xf3bc83, 0xe5aa75] : [0xbfd0ae, 0xa8bc98]
+  const point = (at: number, cross: number): Point => [
+    from.x + dx * at - dy / length * cross, z, from.y + dy * at + dx / length * cross,
+  ]
+  const colour = paint(tones[seed % 2])
+  if (desk === 'A' || desk === 'D') {
+    const tear = Math.min(.19, 4.4 / length)
+    const edge = seed % 3 === 0 ? tear : 0
+    const left = point(edge, -width), right = point(0, width)
+    const endLeft = point(1, -width), endRight = point(1 - tear, width)
+    mesh.quad(left, endLeft, endRight, right, colour)
+    mesh.triangle(left, right, point(-tear * .45, -width * .2), colour)
+    mesh.triangle(endLeft, point(1 + (seed % 2 ? tear : 0), width * .1), endRight, colour)
+  } else {
+    mesh.quad(point(0, -width), point(1, -width), point(1, width), point(0, width), colour)
+    const tab = desk === 'B' ? width * 2.7 : width * 1.5
+    mesh.quad(point(.39, width), point(.55, width), point(.55, tab), point(.39, tab), colour)
+  }
+}
+
 function circuitMesh() {
   const mesh = new Mesh()
   for (const prop of deskArt) {
     const { asset, extras } = prop
-    if (isLooseDeskAsset(asset) || extras.role === 'scale only' || extras.role === 'visual route markings' ||
+    if (isLooseDeskAsset(asset) || extras.role === 'scale only' || extras.role === 'visual route markings' || extras.role === 'drivable bridge' ||
         asset === 'Start-tape' || asset === 'Launch-book-ramp' || asset === 'Landing-taper') continue
-    const scenery = extras.role === 'drive surface' || extras.role === 'drivable bridge' || extras.role === 'context'
+    const scenery = extras.role === 'drive surface' || extras.role === 'context'
     const point = (vertex: number[]): Point => {
       const [x, y, z] = transform(vertex, prop)
       if (scenery) return [x * floorScale, y * heightScale, z * floorScale]
@@ -132,6 +202,21 @@ function circuitMesh() {
         prop.y * heightScale + (y - prop.y) * propScale, prop.z * floorScale + (z - prop.z) * propScale]
     }
     for (const { p, color } of assets.get(asset)!.faces) mesh.triangle(point(p[0]), point(p[1]), point(p[2]), color)
+  }
+  bridgeProps(mesh)
+  const draftingSurface = decks.find(deck => deck.id === 'B')!
+  const gridX = [46 * floorScale, 87 * floorScale]
+  const gridY = [-82 * floorScale, -69 * floorScale]
+  const gridHeight = draftingSurface.height + .16
+  const graphite = paint(0x759da2)
+  mesh.block(gridX[0], gridX[1], gridY[0], gridY[1], draftingSurface.height, gridHeight, paint(0x395b68))
+  for (let x = gridX[0] + 12; x < gridX[1] - 6; x += 24) {
+    mesh.quad([x, gridHeight + .18, gridY[0] + 5], [x + 1, gridHeight + .18, gridY[0] + 5],
+      [x + 1, gridHeight + .18, gridY[1] - 5], [x, gridHeight + .18, gridY[1] - 5], graphite)
+  }
+  for (let y = gridY[0] + 12; y < gridY[1] - 6; y += 24) {
+    mesh.quad([gridX[0] + 5, gridHeight + .24, y], [gridX[1] - 5, gridHeight + .24, y],
+      [gridX[1] - 5, gridHeight + .24, y + 1], [gridX[0] + 5, gridHeight + .24, y + 1], graphite)
   }
   for (const prop of courseProps) drawCourseProp(mesh, prop)
   const { x0, x1, y0, y1, height, rise } = ramp
@@ -154,13 +239,17 @@ function circuitMesh() {
     const edges = soloTapeEdge(side)
     for (let i = 0; i < edges.length; i++) {
       const from = edges[i], to = edges[(i + 1) % edges.length]
-      const pieces = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 52)
+      const approach = [0, 9, 10, 11, 22, 23, 24, 25, 35, 36, 37, 44, 45, 46].includes(i)
+      const length = Math.hypot(to.x - from.x, to.y - from.y)
+      const pieces = Math.ceil(length / (approach ? 48 : 72))
       for (let j = 0; j < pieces; j++) {
+        if (!approach && pieces >= 3 && j !== 0 && j !== pieces - 1 && (j + i + side) % 3 !== 0) continue
         const at = (t: number) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
-        const a = at((j + .035) / pieces), b = at((j + .965) / pieces)
+        const a = at((j + .12) / pieces), b = at((j + (approach ? .9 : .78)) / pieces)
         const sa = soloSurface(a.x, a.y), sb = soloSurface(b.x, b.y)
         if (sa?.kind === 'desk' && sb?.kind === 'desk' && sa.height === sb.height) {
-          tape(mesh, a.x, a.y, b.x, b.y, sa.height + .5)
+          const deck = decks.find(d => d.height === sa.height)!
+          deskMark(mesh, a, b, sa.height + .65, deck.id, i + j)
         }
       }
     }
@@ -175,13 +264,33 @@ function circuitMesh() {
   return mesh
 }
 
-function roomShadows() {
+function roomShadows(soft: boolean) {
   const mesh = new Mesh()
   const colour = paint(0x22221e)
   for (const { x0, x1, y0, y1, height } of decks) {
-    const dx = height * .32, dy = height * .21
-    mesh.quad([x0 + dx, 1, y0 + dy], [x1 + dx, 1, y0 + dy],
-      [x1 + dx, 1, y1 + dy], [x0 + dx, 1, y1 + dy], colour)
+    const dx = height * .32, dy = height * .24, spread = soft ? 32 : 0, z = soft ? .8 : 1
+    mesh.quad([x0 + dx - spread, z, y0 + dy - spread], [x1 + dx + spread, z, y0 + dy - spread],
+      [x1 + dx + spread, z, y1 + dy + spread], [x0 + dx - spread, z, y1 + dy + spread], colour)
+  }
+  for (const b of bridges) {
+    const half = b.width / 2 + (soft ? 17 : 0)
+    const point = (along: number, cross: number): Point => {
+      const height = b.height + along * b.slope
+      return [b.x + b.dx * along - b.dy * cross + height * .32, soft ? .75 : .95,
+        b.y + b.dy * along + b.dx * cross + height * .24]
+    }
+    mesh.quad(point(0, -half), point(b.run, -half), point(b.run, half), point(0, half), colour)
+  }
+  for (const prop of obstacles) {
+    const desk = decks.find(d => prop.x >= d.x0 && prop.x <= d.x1 && prop.y >= d.y0 && prop.y <= d.y1)
+    if (!desk) continue
+    const point = (x: number, y: number): Point => [
+      Math.max(desk.x0, Math.min(desk.x1, prop.x + x * prop.cos - y * prop.sin + prop.top * .24)),
+      desk.height + (soft ? .28 : .34),
+      Math.max(desk.y0, Math.min(desk.y1, prop.y + x * prop.sin + y * prop.cos + prop.top * .18)),
+    ]
+    const w = prop.halfWidth + (soft ? 9 : 2), d = prop.halfDepth + (soft ? 9 : 2)
+    mesh.quad(point(-w, -d), point(w, -d), point(w, d), point(-w, d), colour)
   }
   return mesh
 }
@@ -236,13 +345,21 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
     mesh.block(x - w + 8, x + w - 8, dy - 4, dy + 4, height + 7, height + wallHeight, paint(skin))
   }
   if (prop.kind === 'pencil case') {
+    for (const side of [-1, 1]) {
+      const seam = y + side * (d - 4)
+      mesh.block(x - w + 12, x + w - 12, seam - 1, seam + 1, height + 18, height + 18.7, paint(0xb7a67b))
+    }
     mesh.prop('Red-pencil', x, y - 6, height + 8, 5, Math.PI / 2)
     mesh.prop('Graphite-pencil', x, y + 9, height + 8, 5, Math.PI / 2)
   } else if (prop.kind === 'drafting rack') {
     drawTrayRuler(mesh, x - 9, y - 3, height + 8)
     mesh.prop('Red-pencil', x + 10, y + 3, height + 8, 5)
   } else {
-    mesh.prop('Ruled-notepad', x, y, height + 8, 4.2, .05)
+    for (const [i, colour] of [0xd4b988, 0xd28f62, 0xc4c9a8, 0xe1cda4].entries()) {
+      const card = y + (i - 1.5) * 25
+      mesh.block(x - w + 9, x + w - 9, card - 8, card + 8, height + 8, height + 13 + i, paint(colour))
+      mesh.block(x + 4, x + 17, card - 8, card - 3, height + 13 + i, height + 13.6 + i, paint(0xece1c3))
+    }
   }
 }
 
@@ -313,11 +430,14 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   shade.blendType = BLEND_NORMAL
   shade.update()
   const shadows = cars.map((_, i) => model('Shadow ' + i, shadow, shade))
+  const looseShadows = looseModels.map(entity => model(entity.name + ' contact shadow', shadow, shade))
   if (perspective) {
-    const floorShade = shade.clone()
-    floorShade.opacity = .27
-    floorShade.update()
-    model('Desk shadows on floor', roomShadows(), floorShade)
+    for (const soft of [true, false]) {
+      const roomShade = shade.clone()
+      roomShade.opacity = soft ? .12 : .24
+      roomShade.update()
+      model(soft ? 'Room shadow penumbra' : 'Room contact shadows', roomShadows(soft), roomShade)
+    }
   }
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   const deg = 180 / Math.PI
@@ -328,10 +448,9 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     roll.setFromAxisAngle(Vec3.RIGHT, (pose.roll ?? 0) * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const cameraOffset = new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch),
-    Math.cos(cameraPitch) * Math.SQRT1_2).mulScalar(cameraDistance)
+  const cameraOffset = new Vec3()
   const centre = new Vec3(), eye = new Vec3()
-  let width = 0, height = 0
+  let width = 0, height = 0, halfHeight = 0
   let shared = false
   function resize() {
     // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
@@ -340,19 +459,24 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
     if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
-    const halfHeight = shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
+    halfHeight = shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
     camera.camera!.orthoHeight = halfHeight
     if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / cameraDistance) * deg
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
   return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
-    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false) => {
+    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false,
+    cameraStyle?: CameraStyle) => {
     if (shared !== sharedView) {
       shared = sharedView
       resize()
     }
     if (!width || !height) return
+    const azimuth = Math.PI / 4 + (cameraStyle?.orbit ?? 0)
+    cameraOffset.set(Math.cos(cameraPitch) * Math.cos(azimuth), Math.sin(cameraPitch),
+      Math.cos(cameraPitch) * Math.sin(azimuth)).mulScalar(cameraDistance)
+    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / (cameraDistance * (cameraStyle?.zoom ?? 1))) * deg
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))
     camera.lookAt(centre)
@@ -362,7 +486,11 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       const above = surface && car.z + .5 >= surface.height
       const grade = !above ? 0 : 'slope' in surface ? surface.slope
         : surface.riseX * Math.cos(car.heading) + surface.riseY * Math.sin(car.heading)
-      place(shadows[i], { ...car, z: above ? surface.height + .42 : .1, pitch: Math.atan(grade), roll: 0 })
+      const lift = above ? Math.max(0, car.z - surface.height) : 0
+      const stretch = 1 + Math.min(.45, lift / 180)
+      shadows[i].setLocalScale(stretch, 1, stretch)
+      place(shadows[i], { ...car, x: car.x + Math.min(22, lift * .18), y: car.y + Math.min(15, lift * .12),
+        z: above ? surface.height + .42 : .1, pitch: Math.atan(grade), roll: 0 })
       place(cars[i], car)
     }
     for (const [i, car] of cars.entries()) car.enabled = shadows[i].enabled = !!drivers[i]
@@ -373,8 +501,19 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     }
     looseModels.forEach((entity, i) => {
       const item = loose?.[i]
+      const contact = looseShadows[i]
       entity.enabled = !!item && !item.fallen
-      if (item && entity.enabled) place(entity, { ...item, z: item.height })
+      contact.enabled = false
+      if (item && entity.enabled) {
+        place(entity, { ...item, z: item.height })
+        const bounds = looseDeskProps[i]
+        const surface = soloSurface(item.x, item.y)
+        if (surface?.kind === 'desk' && Math.abs(item.height - surface.height) < 10) {
+          contact.enabled = true
+          contact.setLocalScale((bounds.halfWidth + 3) / 21, 1, (bounds.halfDepth + 3) / 12)
+          place(contact, { ...item, x: item.x + 3, y: item.y + 2, z: surface.height + .39 })
+        }
+      }
     })
     app.render()
   }

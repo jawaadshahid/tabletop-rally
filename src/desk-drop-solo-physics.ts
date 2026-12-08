@@ -23,7 +23,7 @@ export const decks = deskLayout.decks.map(({ bounds, top, id }) => ({
   x0: bounds[0] * floorScale, x1: bounds[1] * floorScale,
   y0: bounds[2] * floorScale, y1: bounds[3] * floorScale,
 }))
-const bridges = deskLayout.bridges.map(b => ({
+export const bridges = deskLayout.bridges.map(b => ({
   ...b, dx: Math.sin(b.yaw), dy: Math.cos(b.yaw),
   x: b.x * floorScale, y: b.z * floorScale, height: b.y * heightScale,
   run: b.run * floorScale, width: b.width * floorScale,
@@ -57,7 +57,7 @@ export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(ass
     heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
   }
 })
-const obstacles: Obstacle[] = [
+export const obstacles: Obstacle[] = [
   ...deskArt.filter(p => p.asset === 'Open-ring-binder' || p.asset === 'Desk-lamp').map(p => ({
     ...itemBounds(p.asset), x: p.x * floorScale, y: p.z * floorScale,
     height: p.y * heightScale, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw),
@@ -84,7 +84,9 @@ export function soloSurface(x: number, y: number): Support | undefined {
 }
 
 const runUp = new Map([
+  [1, [-98, -63]], [2, [-86, -72]], [3, [-66, -72]], [4, [-56, -63]],
   [18, [94, -70]], [19, [83, -63]], [20, [64, -64]], [21, [58, -55]], [22, [64, -44]], [23, [82, -44]],
+  [38, [-24, 49]], [39, [-35, 62]], [40, [-36, 78]], [41, [-51, 89]],
 ])
 const pinchWidths = new Map([
   [8, 70], [9, 60], [10, 60], [11, 60], [36, 60], [37, 60], [45, 63], [46, 63],
@@ -97,13 +99,13 @@ const points = deskLayout.route.slice(0, -1).flatMap((point, index) => {
 })
 const checkpoints = [
   { sample: 3.45, label: 'the writing desk turn', width: 160 },
-  { sample: 10.5, label: 'the first ruler bridge' },
+  { sample: 10.5, label: 'the clipboard crossing' },
   { sample: 15.5, label: 'the drafting desk turn', width: 175 },
   { sample: 23.6, label: 'the jump ramp' },
   { sample: 29.65, label: 'the sorting desk turn', width: 175 },
-  { sample: 36.5, label: 'the uphill ruler bridge' },
+  { sample: 36.5, label: 'the notebook crossing' },
   { sample: 41.7, label: 'the reference desk turn', width: 175 },
-  { sample: 45.5, label: 'the return ruler bridge' },
+  { sample: 45.5, label: 'the portfolio crossing' },
 ]
 export const circuit: Course = {
   ...courses.desk, points, gateSamples: checkpoints.map(gate => gate.sample),

@@ -4,9 +4,16 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Desk Drop · Solo Drive</title>
+    <style>
+      body{margin:0;background:#171c1d}
+      #game-loading{position:fixed;inset:0;z-index:99;display:grid;place-content:center;gap:.55rem;text-align:center;background:#171c1d;color:#fff4df;font:600 1rem system-ui}
+      #game-loading strong{font:700 clamp(2rem,8vw,4rem) Georgia,serif;color:#f3c87a}
+      #game-loading[hidden]{display:none}
+    </style>
     <script type="module" src="/src/desk-drop-solo.ts"></script>
   </head>
   <body>
+    <div id="game-loading" role="status"><strong>Tabletop Rally</strong><span>Loading Desk Drop…</span></div>
     <main>
       <canvas aria-label="Desk Drop circuit"></canvas>
       <header>
