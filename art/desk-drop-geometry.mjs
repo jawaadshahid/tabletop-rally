@@ -103,7 +103,7 @@ function notebook(name,cover,open=false) {
 function ruler(name,length,width=10) {
   const p=part(name)
   const left=-width/2, right=width/2, near=-length/2, far=length/2, top=.19
-  const face=(x0,x1,z0,z1,colour)=>quad(p,[x0,top,z0],[x1,top,z0],[x1,top,z1],[x0,top,z1],colour)
+  const face=(x0,x1,z0,z1,colour)=>quad(p,[x0,top,z0],[x0,top,z1],[x1,top,z1],[x1,top,z0],colour)
   // Engravings replace strips of the face, so metal and ink never overlap in depth.
   let from=near
   for(let i=1;i<length;i++){
@@ -114,8 +114,10 @@ function ruler(name,length,width=10) {
     from=z+.11
   }
   face(left,right,from,far,'bfc8c2')
-  for(const x of [left,right]) quad(p,[x,0,near],[x,0,far],[x,top,far],[x,top,near],'metal')
-  for(const z of [near,far]) quad(p,[left,0,z],[right,0,z],[right,top,z],[left,top,z],'metal')
+  quad(p,[left,0,near],[left,0,far],[left,top,far],[left,top,near],'metal')
+  quad(p,[right,0,far],[right,0,near],[right,top,near],[right,top,far],'metal')
+  quad(p,[right,0,near],[left,0,near],[left,top,near],[right,top,near],'metal')
+  quad(p,[left,0,far],[right,0,far],[right,top,far],[left,top,far],'metal')
   return register(p)
 }
 function pencil(name,color) {

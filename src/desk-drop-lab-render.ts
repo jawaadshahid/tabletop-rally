@@ -1,9 +1,10 @@
 import { AppBase, AppOptions, BLEND_NORMAL, CameraComponentSystem, Color, createGraphicsDevice,
-  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, Mesh as PCMesh, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
+  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, LightComponentSystem, Mesh as PCMesh, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
   Quat, RenderComponentSystem, StandardMaterial, Vec3 } from 'playcanvas'
 import type { PropPose } from './desk-drop-playtest-protocol.ts'
 
 import { assets, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
+import { rallyCar } from '../art/workshop-models.mjs'
 import { cameraPitch } from './isometric.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
@@ -23,20 +24,23 @@ class Mesh {
   readonly data: number[] = []
   readonly uv: number[] = []
   readonly alpha: number[] = []
-  constructor(private readonly texture?: DeskMaterial, private readonly worldLight = false) {}
+  readonly normals: number[] = []
+  constructor(private readonly texture?: DeskMaterial, private readonly worldLight = false, private readonly lit = false) {}
 
   triangle(a: Point, b: Point, c: Point, colour: Colour, alpha: readonly number[] = [255, 255, 255]) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
     const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    const light = Math.abs((-.45 * normal[0] + .82 * normal[1] - .35 * normal[2]) / (Math.hypot(...normal) || 1))
+    const magnitude = Math.hypot(...normal) || 1
+    const light = Math.abs((-.45 * normal[0] + .82 * normal[1] - .35 * normal[2]) / magnitude)
     const tint = [.53 + light * .52, .58 + light * .45, .66 + light * .31]
     const axes = normal.map(Math.abs)
     const face = axes.indexOf(Math.max(...axes))
     for (const [i, p] of [a, b, c].entries()) {
       const local = this.worldLight ? 1.02 + .12 * Math.cos((p[0] + p[2] * .8) / 600) : 1
-      this.data.push(...p, ...colour.map((value, channel) => Math.min(1, value * tint[channel] * local)))
+      this.data.push(...p, ...(this.lit ? colour : colour.map((value, channel) => Math.min(1, value * tint[channel] * local))))
       this.alpha.push(alpha[i])
+      if (this.lit) this.normals.push(...normal.map(n => n / magnitude))
       if (this.texture) {
         const u = face === 0 ? p[2] : p[0], v = face === 1 ? p[2] : p[1]
         this.uv.push(u / (this.texture === 'wood' ? 540 : 155), v / (this.texture === 'wood' ? 156 : 155))
@@ -49,9 +53,9 @@ class Mesh {
     this.triangle(a, c, d, colour)
   }
 
-  feather(inner: Point[], outer: Point[], colour: Colour) {
-    for (let i = 0; i < 4; i++) {
-      const next = (i + 1) % 4
+  feather(inner: readonly Point[], outer: readonly Point[], colour: Colour) {
+    for (let i = 0; i < inner.length; i++) {
+      const next = (i + 1) % inner.length
       this.triangle(inner[i], inner[next], outer[next], colour, [255, 255, 0])
       this.triangle(inner[i], outer[next], outer[i], colour, [255, 0, 0])
     }
@@ -62,12 +66,12 @@ class Mesh {
     const c: Point = [x1, top + rise, y1], d: Point = [x0, top, y1]
     const e: Point = [x0, base, y0], f: Point = [x1, base, y0]
     const g: Point = [x1, base, y1], h: Point = [x0, base, y1]
-    this.quad(a, b, c, d, colour)
-    this.quad(e, h, g, f, colour)
-    this.quad(a, e, f, b, colour)
-    this.quad(b, f, g, c, colour)
-    this.quad(c, g, h, d, colour)
-    this.quad(d, h, e, a, colour)
+    this.quad(a, d, c, b, colour)
+    this.quad(e, f, g, h, colour)
+    this.quad(a, b, f, e, colour)
+    this.quad(b, c, g, f, colour)
+    this.quad(c, d, h, g, colour)
+    this.quad(d, a, e, h, colour)
   }
 
   prop(name: string, x: number, y: number, z: number, scale: number, heading = 0, body?: Colour) {
@@ -78,6 +82,64 @@ class Mesh {
       this.triangle(point(p[0]), point(p[1]), point(p[2]), colour)
     }
   }
+}
+
+function shapedShadow(points: Point[]) {
+  const vertices = points.sort((a, b) => a[0] - b[0] || a[2] - b[2])
+  const halfHull = (points: readonly Point[]) => {
+    const result: Point[] = []
+    for (const c of points) {
+      while (result.length > 1) {
+        const a = result[result.length - 2], b = result[result.length - 1]
+        if ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) > 0) break
+        result.pop()
+      }
+      result.push(c)
+    }
+    return result.slice(0, -1)
+  }
+  const outline = [...halfHull(vertices), ...halfHull(vertices.reverse())]
+  const centre: Point = [outline.reduce((sum, p) => sum + p[0], 0) / outline.length,
+    0, outline.reduce((sum, p) => sum + p[2], 0) / outline.length]
+  const outer = outline.map(([x, , z], i): Point => {
+    const a = outline[(i + outline.length - 1) % outline.length], b = outline[(i + 1) % outline.length]
+    const dx = b[2] - a[2], dz = a[0] - b[0]
+    const length = Math.hypot(dx, dz) || 1
+    return [x + dx / length * 2.4, 0, z + dz / length * 2.4]
+  })
+  const mesh = new Mesh()
+  const colour = paint(0x24201e)
+  for (const [i, p] of outline.entries()) mesh.triangle(centre, p, outline[(i + 1) % outline.length], colour)
+  mesh.feather(outline, outer, colour)
+  return mesh
+}
+
+function propShadow({ asset, cos, sin }: typeof looseDeskProps[number]) {
+  return shapedShadow(assets.get(asset)!.faces.flatMap(({ p }) => p.map(([x, height, z]): Point => [
+    (x * cos - z * sin + height * .40) * propScale, 0, (x * sin + z * cos + height * .27) * propScale,
+  ])))
+}
+
+function deskRallyCar(tint: number, slot: number) {
+  const warm = (tint >> 16) > (tint & 255)
+  const shape = slot < 2 ? (warm ? 'coupe-amber' : 'coupe-blue') : (slot === 2 ? 'coupe-amber' : 'coupe-blue')
+  const faces = rallyCar(shape, tint)
+  const mesh = new Mesh(undefined, false, true)
+  const footprint: Point[] = []
+  for (const [polygon, colour] of faces) {
+    const points = polygon.map(([x, y, z]): Point => [x, z, -y])
+    for (const [x, , z] of points) footprint.push([x, 0, z])
+    for (let i = 1; i < points.length - 1; i++) {
+      const [a, b, c] = [points[0], points[i], points[i + 1]]
+      const u = b.map((n, j) => n - a[j]), v = c.map((n, j) => n - a[j])
+      const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const centre = a.map((n, j) => (n + b[j] + c[j]) / 3 - (j === 1 ? 5.5 : 0))
+      // Sprite baking is two-sided. Point the normals out from the shell for real-time lighting.
+      if (normal.reduce((dot, n, j) => dot + n * centre[j], 0) < 0) mesh.triangle(a, c, b, paint(colour))
+      else mesh.triangle(a, b, c, paint(colour))
+    }
+  }
+  return { mesh, shadow: shapedShadow(footprint) }
 }
 
 const surfacePaint = { oak: 0xbe875b, blue: 0x6b8791, sage: 0x7b8e72, ruler: 0xa9bab9, ramp: 0x31516a }
@@ -197,6 +259,14 @@ function bridgeProps(mesh: Mesh, textureMesh: (kind: DeskMaterial) => Mesh) {
         point(b.run - 8, -half + 16, .4), point(8, -half + 16, .4), paint(0x515f75))
       mesh.quad(point(tab, -half + 8, .55), point(tab + 24, -half + 8, .55),
         point(tab + 24, -half + 23, .55), point(tab, -half + 23, .55), paint(0xe6d8bb))
+      // The overlapping envelope flap and snap sit on the cover artwork.
+      mesh.quad(point(14, half - 9, .62), point(b.run - 14, half - 9, .62),
+        point(b.run * .74, half - 27, .62), point(b.run * .26, half - 27, .62), paint(0x808da0))
+      mesh.quad(point(tab - 7, half - 13, .8), point(tab + 9, half - 13, .8),
+        point(tab + 9, half - 32, .8), point(tab - 7, half - 32, .8), paint(0xc6a77b))
+      const snap = tab + 1
+      mesh.quad(point(snap - 4, half - 25, 1), point(snap, half - 20, 1),
+        point(snap + 4, half - 25, 1), point(snap, half - 30, 1), paint(0xe5d6b0))
     }
   })
 }
@@ -229,6 +299,8 @@ function deskMark(mesh: Mesh, from: { x: number; y: number }, to: { x: number; y
 
 function circuitMesh() {
   const mesh = new Mesh(undefined, true)
+  const furniture = new Mesh(undefined, false, true)
+  const cloth = new Mesh('canvas', false, true)
   const textures = new Map<DeskMaterial, Mesh>()
   const textureMesh = (kind: DeskMaterial) => {
     let target = textures.get(kind)
@@ -240,7 +312,7 @@ function circuitMesh() {
   }
   const surfaces: Partial<Record<string, DeskMaterial>> = {
     'Room-shell': 'wood', 'Desk-A': 'wood', 'Desk-B': 'laminate', 'Desk-C': 'paint', 'Desk-D': 'wood',
-    'Felt-desk-mat': 'felt', 'Landing-cutting-mat': 'felt', 'Open-ring-binder': 'paper',
+    'Felt-desk-mat': 'felt', 'Landing-cutting-mat': 'felt',
   }
   for (const prop of deskArt) {
     const { asset, extras } = prop
@@ -254,7 +326,7 @@ function circuitMesh() {
         prop.y * heightScale + (y - prop.y) * propScale, prop.z * floorScale + (z - prop.z) * propScale]
     }
     const finish = surfaces[asset]
-    const target = finish ? textureMesh(finish) : mesh
+    const target = finish ? textureMesh(finish) : furniture
     for (const { p, color } of assets.get(asset)!.faces) target.triangle(point(p[0]), point(p[1]), point(p[2]), color)
   }
   bridgeProps(mesh, textureMesh)
@@ -272,7 +344,7 @@ function circuitMesh() {
     mesh.quad([gridX[0] + 5, gridHeight + .24, y], [gridX[1] - 5, gridHeight + .24, y],
       [gridX[1] - 5, gridHeight + .24, y + 1], [gridX[0] + 5, gridHeight + .24, y + 1], graphite)
   }
-  for (const prop of courseProps) drawCourseProp(textureMesh(prop.kind === 'book stack' ? 'paper' : 'canvas'), prop)
+  for (const prop of courseProps) drawCourseProp(prop.kind === 'book stack' || prop.kind === 'drafting sketchbook' ? furniture : cloth, prop)
   const { x0, x1, y0, y1, height, rise } = ramp
   const a: Point = [x0, height, y0], b: Point = [x1, height, y0]
   const c: Point = [x1, height + rise, y1], d: Point = [x0, height + rise, y1]
@@ -300,8 +372,8 @@ function circuitMesh() {
     const edges = soloTapeEdge(side)
     for (let i = 0; i < edges.length; i++) {
       // Fixed stationery defines these edges. Use tape at the crossings and decisions.
-      if (i === 23 || i === 20 || i === 21 || (side === -1 && [0, 1, 15, 17, 18, 27, 28, 29, 41, 42].includes(i)) ||
-          (side === 1 && [5, 16, 19, 22, 31, 40].includes(i))) continue
+      if ((i >= 18 && i <= 23) || (side === -1 && [0, 1, 15, 17, 27, 28, 29, 38, 39, 41, 42].includes(i)) ||
+          (side === 1 && [5, 16, 31, 40, 42].includes(i))) continue
       const from = edges[i], to = edges[(i + 1) % edges.length]
       const approach = [0, 9, 10, 11, 22, 23, 24, 25, 35, 36, 37, 44, 45, 46].includes(i)
       const length = Math.hypot(to.x - from.x, to.y - from.y)
@@ -325,7 +397,7 @@ function circuitMesh() {
     const top = soloSurface(x, y)?.height
     if (top !== undefined) mesh.block(x, x + half / 6 - .6, y, y + 7.5, top + .45, top + .55, paint(0xf0daa5))
   }
-  return { mesh, textures }
+  return { mesh, textures, furniture, cloth }
 }
 
 function roomShadows(soft: boolean) {
@@ -372,8 +444,8 @@ function drawTrayRuler(mesh: Mesh, x: number, y: number, base: number) {
   const width = 7, end = 43, top = base + 2.4
   const metal = paint(0xbfc8c2), ink = paint(0x344246)
   const surface = (left: number, right: number, from: number, to: number, colour: Colour) =>
-    mesh.quad([x + left, top, y + from], [x + right, top, y + from],
-      [x + right, top, y + to], [x + left, top, y + to], colour)
+    mesh.quad([x + left, top, y + from], [x + left, top, y + to],
+      [x + right, top, y + to], [x + right, top, y + from], colour)
   // The markings share the top face with the metal, without overlapping it.
   let start = -end
   for (let i = 1; i <= 15; i++) {
@@ -409,6 +481,17 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
     mesh.block(x - 13, x + 13, y - 11, y + 11, height + 63, height + 63.4, paint(0xe6d1a8))
     return
   }
+  if (prop.kind === 'drafting sketchbook') {
+    block(0, 0, 4, 0x36595b)
+    block(2, 4, 19, 0xd8cfb9)
+    block(0, 19, top, 0x416c68)
+    mesh.block(x - w, x + w, y - d, y - d + 7, height + 4, height + top, paint(0x294844))
+    mesh.block(x - 26, x + 30, y - 13, y + 13, height + top, height + top + .75, paint(0xd8cda8))
+    for (let ring = x - w + 8; ring < x + w - 6; ring += 12) {
+      mesh.block(ring, ring + 2.6, y - d + 1, y - d + 9, height + top, height + top + 2.5, paint(0xa9b4ad))
+    }
+    return
+  }
   if (prop.kind === 'writing supply box' || prop.kind === 'instrument case' ||
       prop.kind === 'sorting bin' || prop.kind === 'archive box') {
     const colours = {
@@ -419,8 +502,30 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
     }
     const [body, lid] = colours[prop.kind]
     block(2, 0, top - 8, body)
+    if (prop.kind === 'sorting bin') {
+      block(9, top - 8, top - 7.4, 0x686b50)
+      for (const side of [-1, 1]) {
+        const wall = x + side * (w - 5)
+        const end = y + side * (d - 5)
+        mesh.block(wall - 5, wall + 5, y - d, y + d, height + top - 8, height + top, paint(lid))
+        mesh.block(x - w + 10, x + w - 10, end - 5, end + 5, height + top - 8, height + top, paint(lid))
+      }
+      for (const divider of [-d / 3, d / 3]) {
+        const z = y + divider
+        mesh.block(x - w + 10, x + w - 10, z - 2, z + 2, height + top - 7.4, height + top - 2, paint(lid))
+      }
+      return
+    }
     block(0, top - 8, top, lid)
-    mesh.block(x - 12, x + 12, y - 9, y + 9, height + top, height + top + .65, paint(0xd9c39a))
+    if (prop.kind === 'archive box') {
+      mesh.block(x - w + 15, x + w - 15, y - d + 10, y + d - 8, height + top, height + top + 3, paint(0xb5a081))
+      mesh.block(x - 19, x + 19, y + d - 6, y + d - 1, height + top, height + top + 2.5, paint(0x40362e))
+    } else {
+      for (const latch of [-d * .57, d * .57]) {
+        mesh.block(x - w + 1, x - w + 8, y + latch - 5, y + latch + 5,
+          height + top, height + top + 3, paint(0xc2ab81))
+      }
+    }
     for (const side of [-1, 1]) {
       const trim = x + side * (w - 5)
       mesh.block(trim - 1.2, trim + 1.2, y - d + 5, y + d - 5,
@@ -460,10 +565,21 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   const app = new AppBase(canvas)
   const options = new AppOptions()
   options.graphicsDevice = device
-  options.componentSystems = [CameraComponentSystem, RenderComponentSystem]
+  options.componentSystems = [CameraComponentSystem, RenderComponentSystem, LightComponentSystem]
   app.init(options)
   const camera = new Entity('Desk Drop camera', app)
   const perspective = sceneType === 'circuit'
+  if (perspective) {
+    app.scene.ambientLight = new Color(.48, .50, .54)
+    const light = (name: string, colour: Color, intensity: number, direction: Vec3) => {
+      const node = new Entity(name, app)
+      node.setRotation(new Quat().setFromDirections(Vec3.UP, direction.normalize()))
+      node.addComponent('light', { type: 'directional', color: colour, intensity, castShadows: false })
+      app.root.addChild(node)
+    }
+    light('Warm desk light', new Color(1, .89, .73), 1.12, new Vec3(-.40, 1, -.27))
+    light('Cool room fill', new Color(.75, .87, 1), .48, new Vec3(.58, .38, .49))
+  }
   const cameraDistance = perspective ? deskCameraDistance : 2100
   camera.addComponent('camera', { projection: perspective ? PROJECTION_PERSPECTIVE : PROJECTION_ORTHOGRAPHIC,
     nearClip: 15, farClip: 4500, clearColor: new Color(.12, .16, .17) })
@@ -475,6 +591,17 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   material.useLighting = false
   material.cull = CULLFACE_NONE
   material.update()
+  const satin = new StandardMaterial()
+  satin.diffuseVertexColor = true
+  satin.diffuse = Color.WHITE
+  satin.specular = new Color(.21, .21, .20)
+  satin.gloss = .42
+  satin.cull = CULLFACE_NONE
+  satin.update()
+  const enamel = satin.clone()
+  enamel.specular = new Color(.20, .20, .19)
+  enamel.gloss = .58
+  enamel.update()
 
   function model(name: string, data: Mesh, style = material) {
     const mesh = new PCMesh(device)
@@ -487,6 +614,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     }
     mesh.setPositions(points)
     mesh.setColors32(colours)
+    if (data.normals.length) mesh.setNormals(data.normals)
     if (data.uv.length) mesh.setUvs(0, data.uv)
     mesh.update()
     const node = new Entity(name, app)
@@ -496,7 +624,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   }
   const surfaceAt = sceneType === 'circuit' ? soloSurface : labSurface
   if (perspective) {
-    const { mesh, textures } = circuitMesh()
+    const { mesh, textures, furniture, cloth } = circuitMesh()
     model('Furniture details', mesh)
     for (const [kind, data] of textures) {
       const style = material.clone()
@@ -504,13 +632,21 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       style.update()
       model('Desk Drop ' + kind, data, style)
     }
+    const fabric = satin.clone()
+    fabric.diffuseMap = deskTexture(device, 'canvas')
+    fabric.specular = new Color(.1, .1, .1)
+    fabric.update()
+    model('Lit stationery', furniture, satin)
+    model('Fabric cases and trays', cloth, fabric)
   } else model('Furniture and floor', sceneMesh())
   const looseModels = perspective ? looseDeskProps.map(({ asset }) => {
-    const mesh = new Mesh()
+    const mesh = new Mesh(undefined, false, true)
     mesh.prop(asset, 0, 0, 0, propScale)
-    return model(asset, mesh)
+    return model(asset, mesh, asset === 'Loose-steel-ruler' ? enamel : satin)
   }) : []
+  const rally = perspective ? colours.map(deskRallyCar) : undefined
   const cars = colours.map((tint, i) => {
+    if (rally) return model('Driver ' + (i + 1), rally[i].mesh, enamel)
     const mesh = new Mesh()
     mesh.prop('Toy-car-scale-reference', 0, 0, 0, 5.35, Math.PI / 2, paint(tint))
     return model('Driver ' + (i + 1), mesh)
@@ -530,8 +666,13 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   shade.depthWrite = false
   shade.blendType = BLEND_NORMAL
   shade.update()
-  const shadows = cars.map((_, i) => model('Shadow ' + i, shadow, shade))
-  const looseShadows = looseModels.map(entity => model(entity.name + ' contact shadow', shadow, shade))
+  const contactShade = shade.clone()
+  contactShade.opacity = .43
+  contactShade.opacityVertexColor = true
+  contactShade.opacityVertexColorChannel = 'a'
+  contactShade.update()
+  const shadows = cars.map((_, i) => model('Shadow ' + i, rally?.[i].shadow ?? shadow, rally ? contactShade : shade))
+  const looseShadows = perspective ? looseDeskProps.map(prop => model(prop.asset + ' shadow', propShadow(prop), contactShade)) : []
   if (perspective) {
     for (const soft of [true, false]) {
       const roomShade = shade.clone()
@@ -609,12 +750,10 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       contact.enabled = false
       if (item && entity.enabled) {
         place(entity, { ...item, z: item.height })
-        const bounds = looseDeskProps[i]
         const surface = soloSurface(item.x, item.y)
         if (surface?.kind === 'desk' && Math.abs(item.height - surface.height) < 10) {
           contact.enabled = true
-          contact.setLocalScale((bounds.halfWidth + 3) / 21, 1, (bounds.halfDepth + 3) / 12)
-          place(contact, { ...item, x: item.x + 3, y: item.y + 2, z: surface.height + .22 })
+          contact.setPosition(item.x, surface.height + .22, item.y)
         }
       }
     })

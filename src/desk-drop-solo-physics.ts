@@ -36,6 +36,7 @@ export const courseProps = [
   { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57, top: 63 },
   { kind: 'writing supply box', x: -109 * floorScale, y: -43 * floorScale, height: 78 * heightScale, halfWidth: 28, halfDepth: 108, top: 42 },
   { kind: 'instrument case', x: 67.5 * floorScale, y: -29 * floorScale, height: 69 * heightScale, halfWidth: 42, halfDepth: 67, top: 44 },
+  { kind: 'drafting sketchbook', x: 76 * floorScale, y: -54 * floorScale, height: 69 * heightScale, halfWidth: 94, halfDepth: 30, top: 24 },
   { kind: 'sorting bin', x: 117 * floorScale, y: 58 * floorScale, height: 49 * heightScale, halfWidth: 30, halfDepth: 112, top: 46 },
   { kind: 'archive box', x: -73 * floorScale, y: 97 * floorScale, height: 60 * heightScale, halfWidth: 118, halfDepth: 34, top: 52 },
 ] as const
