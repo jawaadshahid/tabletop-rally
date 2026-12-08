@@ -55,12 +55,19 @@ function itemBounds(asset: string) {
     top: Math.max(...points.map(p => p[1])) * propScale,
   }
 }
+const stationeryOffsets = [
+  { x: -33, y: 78, z: -12, dx: 0, dz: -14 }, // Writing straight
+  { x: 19, y: 69, z: -75, dx: 21, dz: -1 }, // Drafting straight
+  { x: 84, y: 69, z: -41, dx: -30, dz: 12 }, // Away from the jump entrance
+  { x: 92, y: 49, z: 64, dx: 10, dz: -15 }, // Sorting desk sweep
+  { x: -58, y: 60, z: 77, dx: -3, dz: -3.5 }, // Inside the reference desk's perimeter turn
+]
+
 export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => {
-  const byLaunch = p.y === 69 && Math.abs(p.x - 84) <= 3 && Math.abs(p.z + 41) <= 3
-  const bySortingTray = p.y === 49 && Math.abs(p.x - 92) <= 3 && Math.abs(p.z - 64) <= 3
+  const offset = stationeryOffsets.find(({ x, y, z }) => p.y === y && Math.abs(p.x - x) <= 3 && Math.abs(p.z - z) <= 3)
   return {
-    asset: p.asset, x: (p.x - (byLaunch ? 30 : 0)) * floorScale,
-    y: (p.z + (byLaunch ? 12 : bySortingTray ? -15 : 0)) * floorScale, height: p.y * heightScale,
+    asset: p.asset, x: (p.x + (offset?.dx ?? 0)) * floorScale,
+    y: (p.z + (offset?.dz ?? 0)) * floorScale, height: p.y * heightScale,
     heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
   }
 })
