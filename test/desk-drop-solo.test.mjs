@@ -183,6 +183,20 @@ test('the route-shaping props stop cars at their visible edges', () => {
   }
 })
 
+test('the drafting folder closes the shortcut beside the sketchbook', () => {
+  const sketchbook = courseProps.find(prop => prop.kind === 'drafting sketchbook')
+  const folder = courseProps.find(prop => prop.kind === 'drafting folder')
+  const seam = (sketchbook.x + sketchbook.halfWidth + folder.x - folder.halfWidth) / 2
+  const desk = decks.find(deck => deck.id === 'B')
+  const edgeGap = (folder.x + folder.halfWidth + desk.x1) / 2
+  for (const x of [seam, folder.x, edgeGap]) {
+    const car = soloCar(x, folder.y - 85, Math.PI / 2, 210)
+    for (let i = 0; i < 40; i++) stepSoloCar(car, accelerate)
+    assert.equal(car.z, folder.height)
+    assert.ok(car.y < folder.y - folder.halfDepth)
+  }
+})
+
 test('a missed ramp jump resets far enough back to clear the gap from rest', () => {
   const run = soloSession()
   const x = (ramp.x0 + ramp.x1) / 2

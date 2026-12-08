@@ -144,12 +144,18 @@ function eraser() {
   box(p,.68,.49,0,1.65,1,2.35,'navy',.09)
   return register(p)
 }
+export const lampShadowComponents = []
 function lamp() {
   const p=part('Desk-lamp')
-  tube(p,[0,0,0],[0,.65,0],6,6,'graphite',24)
-  tube(p,[0,.65,0],[0,18,0],.65,.65,'metal')
-  tube(p,[0,18,0],[7,26,0],.65,.65,'metal')
-  tube(p,[7,24.5,0],[7,30,0],6.1,3.4,'felt',24)
+  const component=(...args)=>{
+    const start=p.faces.length
+    tube(p,...args)
+    lampShadowComponents.push(p.faces.slice(start))
+  }
+  component([0,0,0],[0,.65,0],6,6,'graphite',24)
+  component([0,.65,0],[0,18,0],.65,.65,'metal')
+  component([0,18,0],[7,26,0],.65,.65,'metal')
+  component([7,24.5,0],[7,30,0],6.1,3.4,'felt',24)
   tube(p,[7,24.38,0],[7,24.53,0],5.35,5.35,'tape',24)
   return register(p)
 }
