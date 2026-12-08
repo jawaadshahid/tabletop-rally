@@ -27,7 +27,8 @@ class Mesh {
   readonly normals: number[] = []
   constructor(private readonly texture?: DeskMaterial, private readonly worldLight = false, private readonly lit = false) {}
 
-  triangle(a: Point, b: Point, c: Point, colour: Colour, alpha: readonly number[] = [255, 255, 255]) {
+  triangle(a: Point, b: Point, c: Point, colour: Colour, alpha: readonly number[] = [255, 255, 255],
+    vertexNormals?: readonly number[][]) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
     const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
@@ -40,7 +41,7 @@ class Mesh {
       const local = this.worldLight ? 1.02 + .12 * Math.cos((p[0] + p[2] * .8) / 600) : 1
       this.data.push(...p, ...(this.lit ? colour : colour.map((value, channel) => Math.min(1, value * tint[channel] * local))))
       this.alpha.push(alpha[i])
-      if (this.lit) this.normals.push(...normal.map(n => n / magnitude))
+      if (this.lit) this.normals.push(...(vertexNormals?.[i] ?? normal.map(n => n / magnitude)))
       if (this.texture) {
         const u = face === 0 ? p[2] : p[0], v = face === 1 ? p[2] : p[1]
         this.uv.push(u / (this.texture === 'wood' ? 540 : 155), v / (this.texture === 'wood' ? 156 : 155))
@@ -128,32 +129,62 @@ function deskShadow(mesh: Mesh, points: Point[], x: number, z: number, height: n
   if (sole.length > 2) shapedShadow(sole.map(([x, , z]) => clip([x, height + .27, z])), mesh, 5, 230, clip)
 }
 
-function propShadow({ asset, cos, sin }: typeof looseDeskProps[number]) {
-  return shapedShadow(assets.get(asset)!.faces.flatMap(({ p }) => p.map(([x, height, z]): Point => [
-    (x * cos - z * sin + height * .40) * propScale, 0, (x * sin + z * cos + height * .27) * propScale,
+function propShadow({ asset }: typeof looseDeskProps[number]) {
+  return shapedShadow(assets.get(asset)!.faces.flatMap(({ p }) => p.map(([x, , z]): Point => [
+    x * propScale, 0, z * propScale,
   ])))
 }
 
 function deskRallyCar(tint: number, slot: number) {
   const warm = (tint >> 16) > (tint & 255)
   const shape = slot < 2 ? (warm ? 'coupe-amber' : 'coupe-blue') : (slot === 2 ? 'coupe-amber' : 'coupe-blue')
-  const faces = rallyCar(shape, tint)
   const mesh = new Mesh(undefined, false, true)
   const footprint: Point[] = []
-  for (const [polygon, colour] of faces) {
+  const normals = new Map<string, number[]>()
+  const faces = rallyCar(shape, tint).map(([polygon, colour, panel]) => {
     const points = polygon.map(([x, y, z]): Point => [x, z, -y])
+    const axis = panel === 'deck' ? 1 : 2
+    const outward = axis === 1 ? 1 : Math.sign(points[0][2])
+    if (panel) {
+      // Average adjacent panel normals while keeping the wheel lip and body seams crisp.
+      const face = [0, 0, 0]
+      for (let i = 1; i + 1 < points.length; i++) {
+        const n = carFaceNormal(points[0], points[i], points[i + 1])
+        n.forEach((value, j) => { face[j] += value })
+      }
+      const magnitude = Math.hypot(...face) || 1
+      const sign = Math.sign(face[axis] * outward) || 1
+      for (const p of points) {
+        const key = panel + ':' + p.join(',')
+        const sum = normals.get(key) ?? [0, 0, 0]
+        face.forEach((value, j) => { sum[j] += value * sign / magnitude })
+        normals.set(key, sum)
+      }
+    }
+    return { points, colour: paint(colour), panel, axis, outward }
+  })
+  for (const { points, colour, panel, axis, outward } of faces) {
     for (const [x, , z] of points) footprint.push([x, 0, z])
     for (let i = 1; i < points.length - 1; i++) {
       const [a, b, c] = [points[0], points[i], points[i + 1]]
-      const u = b.map((n, j) => n - a[j]), v = c.map((n, j) => n - a[j])
-      const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const normal = carFaceNormal(a, b, c)
       const centre = a.map((n, j) => (n + b[j] + c[j]) / 3 - (j === 1 ? 5.5 : 0))
       // Sprite baking is two-sided. Point the normals out from the shell for real-time lighting.
-      if (normal.reduce((dot, n, j) => dot + n * centre[j], 0) < 0) mesh.triangle(a, c, b, paint(colour))
-      else mesh.triangle(a, b, c, paint(colour))
+      const direction = panel ? normal[axis] * outward : normal.reduce((dot, n, j) => dot + n * centre[j], 0)
+      const triangle = direction < 0 ? [a, c, b] as const : [a, b, c] as const
+      const smooth = panel ? triangle.map(p => {
+        const n = normals.get(panel + ':' + p.join(','))!
+        return n.map(value => value / (Math.hypot(...n) || 1))
+      }) : undefined
+      mesh.triangle(...triangle, colour, undefined, smooth)
     }
   }
   return { mesh, shadow: shapedShadow(footprint) }
+}
+
+function carFaceNormal(a: Point, b: Point, c: Point) {
+  const u = b.map((n, j) => n - a[j]), v = c.map((n, j) => n - a[j])
+  return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 }
 
 const surfacePaint = { oak: 0xbe875b, blue: 0x6b8791, sage: 0x7b8e72, ruler: 0xa9bab9, ramp: 0x31516a }
@@ -802,7 +833,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
         const surface = soloSurface(item.x, item.y)
         if (surface?.kind === 'desk' && Math.abs(item.height - surface.height) < 10) {
           contact.enabled = true
-          contact.setPosition(item.x, surface.height + .22, item.y)
+          place(contact, { ...item, z: surface.height + .22 })
         }
       }
     })

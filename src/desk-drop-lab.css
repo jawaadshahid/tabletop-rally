@@ -31,10 +31,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 #timing-report { display: block; max-width: 46ch; margin-top: 4px; }
 .solo-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
 .touch-controls { display: none; }
+.touch-controls button, .touch-controls button * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch-controls button svg { pointer-events: none; }
 @media (pointer: coarse) {
   .solo-keyboard-help { display: none; }
   .touch-controls { display: flex; position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; justify-content: space-between; pointer-events: none; }
   .touch-controls button { min-width: 47px; min-height: 44px; pointer-events: auto; touch-action: none; font-size: 23px; line-height: 1; }
+  .touch-controls button[data-held] { color: #241c14; background: #efbd73; border-color: #efbd73; }
   .actions { bottom: auto; top: 73px; padding: 7px; }
   header { padding: 9px 12px; }
 }

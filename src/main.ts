@@ -5,6 +5,7 @@ import { drawCourseArt, courseCardArt, loadDeskDrop } from './course-art.ts'
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
+import { bindDrivingButtons } from './driving-buttons.ts'
 import { drawWorkshop, loadWorkshop } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import type { RoomUpdate } from './online-room.ts'
@@ -180,7 +181,7 @@ function renderRoom(update: RoomUpdate) {
   gameShell.classList.toggle('spectating', !!sittingOut)
   if (locked !== gridLocked) {
     gridLocked = locked
-    clearControls()
+    if (locked) clearControls()
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   if (previous?.phase !== 'countdown' && current?.phase === 'countdown') {
@@ -405,8 +406,7 @@ const keyActions = new Map<string, keyof Controls>([
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
-const heldTouches = new Map<number, HTMLButtonElement>()
-const heldPointers = new Map<number, HTMLButtonElement>()
+const driveButtons = bindDrivingButtons()
 let resetRequested = false
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
@@ -591,70 +591,15 @@ window.addEventListener('keyup', (event) => keys.delete(event.code))
 
 for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
   document.addEventListener(eventName, event => {
-    if (event.target instanceof Element && event.target.closest('#game, .controls')) event.preventDefault()
+    if (event.target instanceof Element && event.target.closest('#game')) event.preventDefault()
   })
 }
-
-const driveButtons = document.querySelectorAll<HTMLButtonElement>('[data-drive]')
-for (const button of driveButtons) {
-  button.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'touch' || event.button !== 0) return
-    event.preventDefault()
-    if (gridLocked) return
-    try {
-      button.setPointerCapture(event.pointerId)
-    } catch {
-      // Window-level release handling is also installed.
-    }
-    heldPointers.set(event.pointerId, button)
-    button.dataset.held = ''
-  })
-  button.addEventListener('lostpointercapture', releasePointer)
-  button.addEventListener('touchstart', event => {
-    if (event.cancelable) event.preventDefault()
-    reconcileTouches(event)
-    if (gridLocked) return
-    for (const touch of event.changedTouches) heldTouches.set(touch.identifier, button)
-    updateHeldButtons()
-  }, { passive: false })
-}
-
-function releasePointer(event: PointerEvent) {
-  if (heldPointers.delete(event.pointerId)) updateHeldButtons()
-}
-
-function updateHeldButtons() {
-  const held = new Set([...heldPointers.values(), ...heldTouches.values()])
-  for (const button of driveButtons) {
-    if (held.has(button)) button.dataset.held = ''
-    else delete button.dataset.held
-  }
-}
-
-function reconcileTouches(event: TouchEvent) {
-  const active = new Set(Array.from(event.touches, touch => touch.identifier))
-  for (const id of heldTouches.keys()) {
-    if (!active.has(id)) heldTouches.delete(id)
-  }
-  updateHeldButtons()
-}
-
-for (const eventName of ['touchstart', 'touchend', 'touchcancel'] as const) {
-  window.addEventListener(eventName, reconcileTouches, { capture: true, passive: true })
-}
-window.addEventListener('pointerup', releasePointer, true)
-window.addEventListener('pointercancel', releasePointer, true)
 
 function clearControls() {
   resetRequested = false
-  for (const [pointer, button] of heldPointers) {
-    if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer)
-  }
   keys.clear()
+  driveButtons.clear()
   room?.releaseControls()
-  heldPointers.clear()
-  heldTouches.clear()
-  for (const button of driveButtons) delete button.dataset.held
 }
 window.addEventListener('blur', clearControls)
 window.addEventListener('pagehide', clearControls)
@@ -835,8 +780,7 @@ class Workshop extends Phaser.Scene {
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
-    for (const button of heldPointers.values()) controls[button.dataset.drive as keyof Controls] = true
-    for (const button of heldTouches.values()) controls[button.dataset.drive as keyof Controls] = true
+    driveButtons.apply(controls, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
     this.showDesk(desk)

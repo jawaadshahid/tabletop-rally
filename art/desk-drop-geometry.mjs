@@ -263,15 +263,22 @@ place('Ruled-notepad','C · ruled pad',101,49,16,.13)
 place('Open-ring-binder','D · open atlas',-80,60,72,.17)
 place('Oxide-hardback','D · reference book',-54,60,64,1.53)
 place('Navy-hardback','D · book set',-15,60,73,0)
-for(const [x,y,z,a] of [[-33,78,-12,.9],[-67,78,-37,1.14],[-32,78,-72,1.1],[19,69,-75,.65],
-  [50,69,-19,1.4],[84,69,-41,.4],[33,49,23,.9],[65,49,46,.14],[92,49,64,1.34],
-  [-107,60,47,.10],[-20,60,91,1.5],[-58,60,77,.98],[-109,60,93,1.7]]) {
+// Each group lists the graphite pencil, then the red pencil and eraser positions.
+for(const [x,y,z,a,redX,redZ,eraserX,eraserZ] of [
+  [-33,78,-26,.9,-34.5,-29,-31,-22], [-67,78,-37,1.14,-69,-39,-64,-33],
+  [-32.5,78,-75.5,1.1,-34.5,-74,-33,-66.5],
+  [40,69,-76,.65,36.5,-77.5,44,-74], [50,69,-19,1.4,48,-21,53,-16],
+  [54,69,-29,.4,51,-31,57.5,-26.5],
+  [33,49,23,.9,31.5,20,35,27], [65,49,46,.14,63,44,68,49], [102,49,49,1.34,100,47,105,52],
+  [-107,60,47,.10,-109,45,-104,50], [-20,60,91,1.5,-22,89,-17,94],
+  [-61,60,73.5,.98,-63,70.5,-58.5,77.5], [-109,60,93,1.7,-111,91,-106,96],
+]) {
   place('Graphite-pencil','Pencil lane cue',x,y,z,a)
-  place('Red-pencil','Red pencil',x-2,y,z-2,a+.18)
-  place('Eraser','Eraser',x+3,y,z+3,-a)
+  place('Red-pencil','Red pencil',redX,y,redZ,a+.18)
+  place('Eraser','Eraser',eraserX,y,eraserZ,-a)
 }
 place('Toy-car-scale-reference','7 cm toy car · scale reference',-99,78,-41,0,0,{role:'scale only'})
-place('Loose-steel-ruler','B · drafting straightedge',32,69,-32,.62)
+place('Loose-steel-ruler','B · drafting straightedge',33,69,-33,.62)
 const tape=part('Start-tape')
 for(let i=0;i<4;i++) box(tape,-3+i*2,.035,0,1.1,.05,.56,'tape')
 register(tape)

@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { bindDrivingButtons } from '../src/driving-buttons.ts'
+
+test('driving buttons sample independent touches and keep a quick steering tap', t => {
+  class Button extends EventTarget {
+    dataset = {}
+    constructor(action) {
+      super()
+      this.action = action
+    }
+    getAttribute() { return this.action }
+    setPointerCapture() {}
+    hasPointerCapture() { return false }
+  }
+
+  const gas = new Button('gas')
+  const left = new Button('left')
+  const right = new Button('right')
+  const window = new EventTarget()
+  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [gas, left, right] })
+  Object.assign(globalThis, { window, document })
+  t.after(() => { delete globalThis.window; delete globalThis.document })
+  const controls = bindDrivingButtons()
+
+  function pointer(target, type, pointerId) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { pointerId, button: 0, pointerType: 'touch' })
+    target.dispatchEvent(event)
+    return event
+  }
+  function sample(enabled = true) {
+    const input = { left: false, right: false, gas: false, brake: false }
+    controls.apply(input, enabled)
+    return input
+  }
+
+  assert.ok(pointer(gas, 'pointerdown', 1).defaultPrevented)
+  assert.equal(sample(false).gas, false)
+  pointer(left, 'pointerdown', 2)
+  assert.deepEqual(sample(), { left: true, right: false, gas: true, brake: false })
+  pointer(window, 'pointerup', 2)
+  assert.equal(sample().left, false)
+  assert.equal(gas.dataset.held, '')
+
+  pointer(right, 'pointerdown', 3)
+  pointer(window, 'pointerup', 3)
+  assert.deepEqual(sample(), { left: false, right: true, gas: true, brake: false })
+  assert.equal(sample().right, false)
+
+  pointer(right, 'pointerdown', 4)
+  pointer(window, 'pointercancel', 4)
+  assert.equal(sample().right, false)
+  const menu = new Event('contextmenu', { cancelable: true })
+  gas.dispatchEvent(menu)
+  assert.ok(menu.defaultPrevented)
+  window.dispatchEvent(new Event('blur'))
+  assert.equal(sample().gas, false)
+  assert.equal(gas.dataset.held, undefined)
+})

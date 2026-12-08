@@ -43,7 +43,7 @@ export const courseProps = [
 ] as const
 type Obstacle = { x: number; y: number; height: number; top: number; cos: number; sin: number; halfWidth: number; halfDepth: number }
 type LooseProp = Obstacle & {
-  asset: string; heading: number; vx: number; vy: number; vz: number; fallen: boolean; movable: true
+  asset: string; heading: number; vx: number; vy: number; vz: number; spin: number; fallen: boolean; movable: true
 }
 const looseAssets = new Set(['Graphite-pencil', 'Red-pencil', 'Eraser', 'Loose-steel-ruler', 'Navy-hardback', 'Oxide-hardback', 'Ruled-notepad'])
 export function isLooseDeskAsset(asset: string) { return looseAssets.has(asset) }
@@ -55,22 +55,10 @@ function itemBounds(asset: string) {
     top: Math.max(...points.map(p => p[1])) * propScale,
   }
 }
-const stationeryOffsets = [
-  { x: -33, y: 78, z: -12, dx: 0, dz: -14 }, // Writing straight
-  { x: 19, y: 69, z: -75, dx: 21, dz: -1 }, // Drafting straight
-  { x: 84, y: 69, z: -41, dx: -30, dz: 12 }, // Away from the jump entrance
-  { x: 92, y: 49, z: 64, dx: 10, dz: -15 }, // Sorting desk sweep
-  { x: -58, y: 60, z: 77, dx: -3, dz: -3.5 }, // Inside the reference desk's perimeter turn
-]
-
-export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => {
-  const offset = stationeryOffsets.find(({ x, y, z }) => p.y === y && Math.abs(p.x - x) <= 3 && Math.abs(p.z - z) <= 3)
-  return {
-    asset: p.asset, x: (p.x + (offset?.dx ?? 0)) * floorScale,
-    y: (p.z + (offset?.dz ?? 0)) * floorScale, height: p.y * heightScale,
-    heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
-  }
-})
+export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => ({
+  asset: p.asset, x: p.x * floorScale, y: p.z * floorScale, height: p.y * heightScale,
+  heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
+}))
 export const obstacles: Obstacle[] = [
   ...deskArt.filter(p => p.asset === 'Open-ring-binder' || p.asset === 'Desk-lamp').map(p => ({
     ...itemBounds(p.asset), x: p.x * floorScale, y: p.z * floorScale,
@@ -167,13 +155,12 @@ function collideProps(car: LabCar, loose: LooseProp[]) {
     const contact = propOverlap(car, o)
     if (!contact) continue
     const { depth: separation, nx: normalX, ny: normalY } = contact
+    const item = 'movable' in o ? o as LooseProp : undefined
+    const speed = Math.min(0, car.vx * normalX + car.vy * normalY - (item ? contactSpeed(item, contact) : 0))
     car.x += normalX * separation
     car.y += normalY * separation
-    const speed = Math.min(0, car.vx * normalX + car.vy * normalY)
-    if ('movable' in o && speed < 0) {
-      const item = o as LooseProp
-      item.vx += .7 * speed * normalX
-      item.vy += .7 * speed * normalY
+    if (item && speed < 0) {
+      pushProp(item, contact, .7 * speed)
       car.vx -= .62 * speed * normalX
       car.vy -= .62 * speed * normalY
     } else {
@@ -183,16 +170,19 @@ function collideProps(car: LabCar, loose: LooseProp[]) {
   }
 }
 
-function itemOverlap(a: Obstacle, b: Obstacle) {
+function itemExtent(item: Obstacle, x: number, y: number) {
+  return Math.abs(x * item.cos + y * item.sin) * item.halfWidth +
+    Math.abs(y * item.cos - x * item.sin) * item.halfDepth
+}
+
+export function itemOverlap(a: Obstacle, b: Obstacle) {
   if (a.height + a.top < b.height || b.height + b.top < a.height) return
   const dx = a.x - b.x, dy = a.y - b.y
   if (Math.hypot(dx, dy) > Math.hypot(a.halfWidth, a.halfDepth) + Math.hypot(b.halfWidth, b.halfDepth)) return
   let depth = Infinity, nx = 0, ny = 0
   for (const [x, y] of [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]]) {
-    const extent = (o: Obstacle) => Math.abs(x * o.cos + y * o.sin) * o.halfWidth +
-      Math.abs(y * o.cos - x * o.sin) * o.halfDepth
     const along = dx * x + dy * y
-    const overlap = extent(a) + extent(b) - Math.abs(along)
+    const overlap = itemExtent(a, x, y) + itemExtent(b, x, y) - Math.abs(along)
     if (overlap <= 0) return
     if (overlap < depth) {
       depth = overlap
@@ -201,15 +191,41 @@ function itemOverlap(a: Obstacle, b: Obstacle) {
       ny = y * sign
     }
   }
-  return { depth, nx, ny }
+  // Use the centre of the shared contact span along the tangent.
+  const along = -dx * ny + dy * nx
+  const aSpan = itemExtent(a, -ny, nx), bSpan = itemExtent(b, -ny, nx)
+  const tangent = (Math.max(-bSpan, along - aSpan) + Math.min(bSpan, along + aSpan)) / 2
+  return { depth, nx, ny, x: b.x - tangent * ny, y: b.y + tangent * nx }
+}
+
+type PropContact = NonNullable<ReturnType<typeof itemOverlap>>
+
+function leverArm(item: LooseProp, { x, y, nx, ny }: PropContact) {
+  return (x - item.x) * ny - (y - item.y) * nx
+}
+
+function contactSpeed(item: LooseProp, contact: PropContact) {
+  return item.vx * contact.nx + item.vy * contact.ny + item.spin * leverArm(item, contact)
+}
+
+function pushProp(item: LooseProp, contact: PropContact, speed: number) {
+  const arm = leverArm(item, contact)
+  const inertia = (item.halfWidth ** 2 + item.halfDepth ** 2) / 3
+  const impulse = speed / (1 + arm ** 2 / inertia)
+  item.vx += impulse * contact.nx
+  item.vy += impulse * contact.ny
+  item.spin = Math.max(-10, Math.min(10, item.spin + impulse * arm / inertia))
 }
 
 export function stepLooseProps(loose: LooseProp[]) {
   const colliders = [...obstacles, ...loose]
   for (const item of loose) {
-    if (item.fallen || (!item.vx && !item.vy && !item.vz)) continue
+    if (item.fallen || (!item.vx && !item.vy && !item.vz && !item.spin)) continue
     item.x += item.vx * fixedStep
     item.y += item.vy * fixedStep
+    item.heading += item.spin * fixedStep
+    item.cos = Math.cos(item.heading)
+    item.sin = Math.sin(item.heading)
     const support = soloSurface(item.x, item.y)
     const next = item.height + item.vz * fixedStep
     if (support && item.height >= support.height - 5 && next <= support.height) {
@@ -217,6 +233,7 @@ export function stepLooseProps(loose: LooseProp[]) {
       item.vz = 0
       item.vx *= .975
       item.vy *= .975
+      item.spin *= .963
     } else {
       item.height = next
       item.vz -= 1250 * fixedStep
@@ -229,20 +246,18 @@ export function stepLooseProps(loose: LooseProp[]) {
       if (other === item || ('fallen' in other && other.fallen)) continue
       const contact = itemOverlap(item, other)
       if (!contact) continue
+      const struck = 'movable' in other ? other as LooseProp : undefined
       const { depth, nx, ny } = contact
-      const speed = Math.min(0, item.vx * nx + item.vy * ny)
-      if (!speed) continue
+      const speed = Math.min(0, contactSpeed(item, contact) - (struck ? contactSpeed(struck, contact) : 0))
+      if (speed) {
+        pushProp(item, contact, -speed)
+        if (struck) pushProp(struck, contact, speed * .52)
+      }
       item.x += (depth + .01) * nx
       item.y += (depth + .01) * ny
-      item.vx -= speed * nx
-      item.vy -= speed * ny
-      if ('movable' in other) {
-        const struck = other as LooseProp
-        struck.vx += speed * .52 * nx
-        struck.vy += speed * .52 * ny
-      }
     }
     if (!item.vz && Math.hypot(item.vx, item.vy) < 2) item.vx = item.vy = 0
+    if (!item.vz && Math.abs(item.spin) < .025) item.spin = 0
   }
 }
 
@@ -306,7 +321,7 @@ export function stepSoloCar(car: LabCar, controls: Controls, loose: LooseProp[] 
 }
 
 export function createDeskProps(): LooseProp[] {
-  return looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, fallen: false, movable: true }))
+  return looseDeskProps.map(p => ({ ...p, vx: 0, vy: 0, vz: 0, spin: 0, fallen: false, movable: true }))
 }
 
 function acceptsDeskGate(index: number, x: number, y: number, lateral: number) {
