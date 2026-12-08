@@ -36,6 +36,14 @@ export function bindDrivingButtons(attribute: 'data-drive' | 'data-control' = 'd
   window.addEventListener('pointerup', release, true)
   window.addEventListener('pointercancel', release, true)
 
+  // Safari can dispatch a viewport gesture when two thumbs meet on different controls.
+  const surface = document.querySelector('main')
+  for (const type of ['gesturestart', 'gesturechange']) {
+    window.addEventListener(type, event => {
+      if (surface?.matches('.driving:not(:has(dialog[open]))')) event.preventDefault()
+    }, { capture: true, passive: false })
+  }
+
   function clear() {
     const pointers = [...held]
     held.clear()

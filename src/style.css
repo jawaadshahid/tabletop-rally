@@ -5,6 +5,7 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #171c1d; }
 main:fullscreen { width: 100%; height: 100%; }
+main.driving:not(:has(dialog[open])) { touch-action: none; }
 #game { position: absolute; inset: 0; overflow: hidden; background: #171c1d; touch-action: none; }
 #game canvas { display: block; touch-action: none; }
 #game .desk-room-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
