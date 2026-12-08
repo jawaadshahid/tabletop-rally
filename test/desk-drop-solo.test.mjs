@@ -172,11 +172,14 @@ test('the main route tape does not cross itself or its opposite edge', () => {
 
 test('the route-shaping props stop cars at their visible edges', () => {
   for (const prop of courseProps) {
-    const edge = prop.x - prop.halfWidth
-    const car = soloCar(edge - 27, prop.y, 0, 200)
+    const fromLeft = soloSurface(prop.x - prop.halfWidth - 27, prop.y)?.height === prop.height
+    const side = fromLeft ? -1 : 1
+    const edge = prop.x + side * prop.halfWidth
+    const car = soloCar(edge + side * 27, prop.y, fromLeft ? 0 : Math.PI, 200)
     for (let i = 0; i < 30; i++) stepSoloCar(car, accelerate)
     assert.equal(car.z, prop.height, prop.kind)
-    assert.ok(car.x <= edge - 9 && car.x > edge - 33, prop.kind)
+    const clearance = side * (car.x - edge)
+    assert.ok(clearance >= 9 && clearance < 33, prop.kind)
   }
 })
 

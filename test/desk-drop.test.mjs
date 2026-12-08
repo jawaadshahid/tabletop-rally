@@ -169,10 +169,24 @@ test('the next grid uses the surviving leader’s route position even with the c
   Object.assign(room.elimination, { x: trailing.car.x, y: trailing.car.y, z: trailing.car.z })
   stepRoom(room, room.startTick)
   assert.ok(room.elimination.deskProgress[0].distance > room.elimination.deskProgress[1].distance)
+  const finish = { x: leader.car.x, y: leader.car.y, z: leader.car.z, heading: leader.car.heading, vx: 0, vy: 0 }
   Object.assign(trailing.car, { z: 0, phase: 'crashed' })
-  stepRoom(room, room.startTick + 1)
+  const endTick = room.startTick + 1
+  stepRoom(room, endTick)
   assert.equal(room.phase, 'countdown')
+  assert.equal(room.startTick - endTick, Math.round(3 / fixedStep))
   assert.deepEqual(room.lives, [3, 2])
+  assert.deepEqual(room.roundVictory.car, finish)
+  assert.notDeepEqual({ x: leader.car.x, y: leader.car.y }, { x: finish.x, y: finish.y })
+  const celebration = {
+    time: 50, round: room.round, players: [leader, trailing], race: {
+      mode: 'elimination', setup: room.setup, phase: room.phase, countdown: 3,
+      order: [], lives: room.lives, camera: room.elimination, interrupted: false,
+      roundWinner: room.roundWinner, roundVictory: room.roundVictory,
+    },
+  }
+  const received = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(celebration))))
+  assert.deepEqual(received.race.roundVictory, room.roundVictory)
   const grid = deskRouteDistance(circuit.locate(room.elimination.x, room.elimination.y).sample)
   const leaderDistance = deskRouteDistance(23)
   assert.ok(Math.abs(deskDistanceNear(grid, leaderDistance) - leaderDistance) < 150)

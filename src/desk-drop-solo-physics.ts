@@ -30,10 +30,14 @@ export const bridges = deskLayout.bridges.map(b => ({
   slope: b.rise * heightScale / (b.run * floorScale),
 }))
 export const courseProps = [
-  { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26 },
-  { kind: 'drafting rack', x: 94 * floorScale, y: -44 * floorScale, height: 69 * heightScale, halfWidth: 29, halfDepth: 64 },
-  { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73 },
-  { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57 },
+  { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26, top: 18 },
+  { kind: 'drafting rack', x: 95 * floorScale, y: -35 * floorScale, height: 69 * heightScale, halfWidth: 33, halfDepth: 104, top: 28 },
+  { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73, top: 28 },
+  { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57, top: 63 },
+  { kind: 'writing supply box', x: -109 * floorScale, y: -43 * floorScale, height: 78 * heightScale, halfWidth: 28, halfDepth: 108, top: 42 },
+  { kind: 'instrument case', x: 67.5 * floorScale, y: -29 * floorScale, height: 69 * heightScale, halfWidth: 42, halfDepth: 67, top: 44 },
+  { kind: 'sorting bin', x: 117 * floorScale, y: 58 * floorScale, height: 49 * heightScale, halfWidth: 30, halfDepth: 112, top: 46 },
+  { kind: 'archive box', x: -73 * floorScale, y: 97 * floorScale, height: 60 * heightScale, halfWidth: 118, halfDepth: 34, top: 52 },
 ] as const
 type Obstacle = { x: number; y: number; height: number; top: number; cos: number; sin: number; halfWidth: number; halfDepth: number }
 type LooseProp = Obstacle & {
@@ -51,9 +55,10 @@ function itemBounds(asset: string) {
 }
 export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => {
   const byLaunch = p.y === 69 && Math.abs(p.x - 84) <= 3 && Math.abs(p.z + 41) <= 3
+  const bySortingTray = p.y === 49 && Math.abs(p.x - 92) <= 3 && Math.abs(p.z - 64) <= 3
   return {
-    asset: p.asset, x: (p.x - (byLaunch ? 19 : 0)) * floorScale,
-    y: (p.z + (byLaunch ? 12 : 0)) * floorScale, height: p.y * heightScale,
+    asset: p.asset, x: (p.x - (byLaunch ? 30 : 0)) * floorScale,
+    y: (p.z + (byLaunch ? 12 : bySortingTray ? -15 : 0)) * floorScale, height: p.y * heightScale,
     heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
   }
 })
@@ -62,7 +67,7 @@ export const obstacles: Obstacle[] = [
     ...itemBounds(p.asset), x: p.x * floorScale, y: p.z * floorScale,
     height: p.y * heightScale, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw),
   })),
-  ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0, top: prop.kind === 'book stack' ? 63 : 28 })),
+  ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0 })),
 ]
 type Support = { height: number; riseX: number; riseY: number } &
   ({ kind: 'desk' | 'ramp' } | { kind: 'bridge'; bridge: typeof bridges[number] })

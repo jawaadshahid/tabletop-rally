@@ -340,7 +340,7 @@ body, main { background:#101728; }
   width: .52rem;
   height: .95rem;
   opacity: 0;
-  animation: victory-confetti 1.48s var(--delay) both;
+  animation: victory-confetti var(--flight) var(--delay) both;
 }
 @keyframes victory-confetti {
   0% { opacity: 0; transform: translate(0, 0) rotate(0); }
@@ -350,6 +350,7 @@ body, main { background:#101728; }
   100% { opacity: 0; transform: translate(var(--x), 58vh) rotate(calc(var(--spin) * 1.8)); }
 }
 .celebrating-win #room-hud.results { visibility: hidden; }
+.celebrating-win .room-panel-open #game { filter: none; }
 #game.loading-desk::after {
   content: "Loading Desk Drop…";
   position: absolute;

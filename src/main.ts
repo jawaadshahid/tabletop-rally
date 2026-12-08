@@ -770,17 +770,21 @@ class Workshop extends Phaser.Scene {
   }
 
   private celebrating = false
-  private celebrateFlatRace() {
-    const effect = victoryCamera()
+  private celebrateFlatRace(effect: ReturnType<typeof victoryCamera>) {
     const camera = this.cameras.main
     if (effect) {
       const from = this.models[lastRoomUpdate.slot ?? 1].surface
       const shared = lastRoomUpdate.snapshot?.race.camera
       const centre = this.sharedCameraActive && shared ? groundPoint(shared.x, shared.y) : from
       const driver = this.models[effect.slot].surface
+      const start = effect.pose ? groundPoint(effect.pose.camera.x, effect.pose.camera.y) : centre
+      const pose = effect.pose && projectedPosition(this.course, effect.pose.car.x, effect.pose.car.y, effect.pose.car.z)
+      const winner = pose ? groundPoint(pose.x, pose.y) : driver
+      const focus = (axis: 'x' | 'y') =>
+        Phaser.Math.Linear(Phaser.Math.Linear(start[axis], winner[axis], effect.push), centre[axis], effect.pull)
       this.fitCamera(this.scale.gameSize)
       camera.stopFollow()
-        .centerOn(Phaser.Math.Linear(centre.x, driver.x, effect.blend), Phaser.Math.Linear(centre.y, driver.y, effect.blend))
+        .centerOn(focus('x'), focus('y'))
         .setZoom(camera.zoomX * effect.zoom, camera.zoomY * effect.zoom)
         .setRotation(effect.orbit * .75)
       this.celebrating = true
@@ -886,10 +890,13 @@ class Workshop extends Phaser.Scene {
       const snapshot = lastRoomUpdate.snapshot
       const showNumbers = (snapshot?.players.length ?? 0) > 2
       const race = snapshot?.race
+      const victory = victoryCamera()
+      const hold = victory?.pose && !victory.showGrid ? victory : undefined
       this.models.forEach((model, slot) => {
         const player=snapshot?.players.find(player=>player.slot===slot)
-        const car=frame?.cars[slot]
-        const visible=car && !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot))
+        const car=hold && slot === hold.slot ? hold.pose?.car : frame?.cars[slot]
+        const visible=car && (hold ? slot === hold.slot
+          : !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot)))
         if (!visible) { model.draw(undefined); return }
         const pose = projectedPosition(this.course,car.x,car.y,car.z)
         model.draw({ ...car,...pose },showNumbers)
@@ -903,7 +910,7 @@ class Workshop extends Phaser.Scene {
         if (!this.sharedCameraActive) this.followLocalCar()
       }
       this.updateCamera(frame?.camera)
-      this.celebrateFlatRace()
+      this.celebrateFlatRace(victory)
       this.gridLights.setVisible(!this.course.open)
     } else {
       this.accumulated += Math.min(delta / 1000, 0.1)
