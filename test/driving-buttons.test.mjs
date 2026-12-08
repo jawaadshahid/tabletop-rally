@@ -18,7 +18,12 @@ test('driving buttons sample independent touches and keep a quick steering tap',
   const left = new Button('left')
   const right = new Button('right')
   const window = new EventTarget()
-  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [gas, left, right] })
+  let driving = true
+  let dialogOpen = false
+  const document = Object.assign(new EventTarget(), {
+    querySelector: () => ({ matches: () => driving && !dialogOpen }),
+    querySelectorAll: () => [gas, left, right],
+  })
   Object.assign(globalThis, { window, document })
   t.after(() => { delete globalThis.window; delete globalThis.document })
   const controls = bindDrivingButtons()
@@ -56,4 +61,15 @@ test('driving buttons sample independent touches and keep a quick steering tap',
   window.dispatchEvent(new Event('blur'))
   assert.equal(sample().gas, false)
   assert.equal(gas.dataset.held, undefined)
+
+  for (const type of ['gesturestart', 'gesturechange']) {
+    const gesture = () => new Event(type, { cancelable: true })
+    assert.equal(window.dispatchEvent(gesture()), false)
+    dialogOpen = true
+    assert.equal(window.dispatchEvent(gesture()), true)
+    dialogOpen = false
+    driving = false
+    assert.equal(window.dispatchEvent(gesture()), true)
+    driving = true
+  }
 })
