@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
+import { bridges, circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/track.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
@@ -18,8 +18,26 @@ test('a wide desktop line counts, while skipping the first bridge reports the mi
   Object.assign(run.car, approach(circuit.finish))
   for (let i = 0; i < 10; i++) run.tick(accelerate)
   assert.equal(run.laps, 0)
-  assert.equal(run.missed, 'the first ruler bridge')
+  assert.equal(run.missed, 'the clipboard crossing')
   assert.equal(run.gate, 0)
+})
+
+test('all bridge approaches meet the adjacent desktops at tyre height', () => {
+  for (const b of bridges) {
+    for (const edge of [0, b.run]) {
+      const intoBridge = edge === 0 ? 1 : -1
+      for (const cross of [-b.width / 3, 0, b.width / 3]) {
+        const sample = offset => soloSurface(
+          b.x + (edge + offset) * b.dx - cross * b.dy,
+          b.y + (edge + offset) * b.dy + cross * b.dx)
+        const deck = sample(-intoBridge)
+        const bridge = sample(intoBridge)
+        assert.equal(deck?.kind, 'desk')
+        assert.equal(bridge?.kind, 'bridge')
+        assert.ok(Math.abs(deck.height - bridge.height) < .3)
+      }
+    }
+  }
 })
 
 test('a book makes contact at the bumper or door according to the car heading', () => {
@@ -154,11 +172,28 @@ test('the main route tape does not cross itself or its opposite edge', () => {
 
 test('the route-shaping props stop cars at their visible edges', () => {
   for (const prop of courseProps) {
-    const edge = prop.x - prop.halfWidth
-    const car = soloCar(edge - 27, prop.y, 0, 200)
+    const fromLeft = soloSurface(prop.x - prop.halfWidth - 27, prop.y)?.height === prop.height
+    const side = fromLeft ? -1 : 1
+    const edge = prop.x + side * prop.halfWidth
+    const car = soloCar(edge + side * 27, prop.y, fromLeft ? 0 : Math.PI, 200)
     for (let i = 0; i < 30; i++) stepSoloCar(car, accelerate)
     assert.equal(car.z, prop.height, prop.kind)
-    assert.ok(car.x <= edge - 9 && car.x > edge - 33, prop.kind)
+    const clearance = side * (car.x - edge)
+    assert.ok(clearance >= 9 && clearance < 33, prop.kind)
+  }
+})
+
+test('the drafting folder closes the shortcut beside the sketchbook', () => {
+  const sketchbook = courseProps.find(prop => prop.kind === 'drafting sketchbook')
+  const folder = courseProps.find(prop => prop.kind === 'drafting folder')
+  const seam = (sketchbook.x + sketchbook.halfWidth + folder.x - folder.halfWidth) / 2
+  const desk = decks.find(deck => deck.id === 'B')
+  const edgeGap = (folder.x + folder.halfWidth + desk.x1) / 2
+  for (const x of [seam, folder.x, edgeGap]) {
+    const car = soloCar(x, folder.y - 85, Math.PI / 2, 210)
+    for (let i = 0; i < 40; i++) stepSoloCar(car, accelerate)
+    assert.equal(car.z, folder.height)
+    assert.ok(car.y < folder.y - folder.halfDepth)
   }
 })
 

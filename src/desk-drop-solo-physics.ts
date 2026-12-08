@@ -23,17 +23,23 @@ export const decks = deskLayout.decks.map(({ bounds, top, id }) => ({
   x0: bounds[0] * floorScale, x1: bounds[1] * floorScale,
   y0: bounds[2] * floorScale, y1: bounds[3] * floorScale,
 }))
-const bridges = deskLayout.bridges.map(b => ({
+export const bridges = deskLayout.bridges.map(b => ({
   ...b, dx: Math.sin(b.yaw), dy: Math.cos(b.yaw),
   x: b.x * floorScale, y: b.z * floorScale, height: b.y * heightScale,
   run: b.run * floorScale, width: b.width * floorScale,
   slope: b.rise * heightScale / (b.run * floorScale),
 }))
 export const courseProps = [
-  { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26 },
-  { kind: 'drafting rack', x: 94 * floorScale, y: -44 * floorScale, height: 69 * heightScale, halfWidth: 29, halfDepth: 64 },
-  { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73 },
-  { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57 },
+  { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26, top: 18 },
+  { kind: 'drafting rack', x: 95 * floorScale, y: -35 * floorScale, height: 69 * heightScale, halfWidth: 33, halfDepth: 104, top: 28 },
+  { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73, top: 28 },
+  { kind: 'book stack', x: -88 * floorScale, y: 52 * floorScale, height: 60 * heightScale, halfWidth: 47, halfDepth: 57, top: 63 },
+  { kind: 'writing supply box', x: -109 * floorScale, y: -43 * floorScale, height: 78 * heightScale, halfWidth: 28, halfDepth: 108, top: 42 },
+  { kind: 'instrument case', x: 67.5 * floorScale, y: -29 * floorScale, height: 69 * heightScale, halfWidth: 42, halfDepth: 67, top: 44 },
+  { kind: 'drafting sketchbook', x: 76 * floorScale, y: -54 * floorScale, height: 69 * heightScale, halfWidth: 94, halfDepth: 30, top: 24 },
+  { kind: 'drafting folder', x: 94 * floorScale, y: -54 * floorScale, height: 69 * heightScale, halfWidth: 88, halfDepth: 27, top: 20 },
+  { kind: 'sorting bin', x: 117 * floorScale, y: 58 * floorScale, height: 49 * heightScale, halfWidth: 30, halfDepth: 112, top: 46 },
+  { kind: 'archive box', x: -73 * floorScale, y: 97 * floorScale, height: 60 * heightScale, halfWidth: 118, halfDepth: 34, top: 52 },
 ] as const
 type Obstacle = { x: number; y: number; height: number; top: number; cos: number; sin: number; halfWidth: number; halfDepth: number }
 type LooseProp = Obstacle & {
@@ -49,20 +55,28 @@ function itemBounds(asset: string) {
     top: Math.max(...points.map(p => p[1])) * propScale,
   }
 }
+const stationeryOffsets = [
+  { x: -33, y: 78, z: -12, dx: 0, dz: -14 }, // Writing straight
+  { x: 19, y: 69, z: -75, dx: 21, dz: -1 }, // Drafting straight
+  { x: 84, y: 69, z: -41, dx: -30, dz: 12 }, // Away from the jump entrance
+  { x: 92, y: 49, z: 64, dx: 10, dz: -15 }, // Sorting desk sweep
+  { x: -58, y: 60, z: 77, dx: -3, dz: -3.5 }, // Inside the reference desk's perimeter turn
+]
+
 export const looseDeskProps = deskArt.filter(({ asset }) => isLooseDeskAsset(asset)).map(p => {
-  const byLaunch = p.y === 69 && Math.abs(p.x - 84) <= 3 && Math.abs(p.z + 41) <= 3
+  const offset = stationeryOffsets.find(({ x, y, z }) => p.y === y && Math.abs(p.x - x) <= 3 && Math.abs(p.z - z) <= 3)
   return {
-    asset: p.asset, x: (p.x - (byLaunch ? 19 : 0)) * floorScale,
-    y: (p.z + (byLaunch ? 12 : 0)) * floorScale, height: p.y * heightScale,
+    asset: p.asset, x: (p.x + (offset?.dx ?? 0)) * floorScale,
+    y: (p.z + (offset?.dz ?? 0)) * floorScale, height: p.y * heightScale,
     heading: -p.yaw, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw), ...itemBounds(p.asset),
   }
 })
-const obstacles: Obstacle[] = [
+export const obstacles: Obstacle[] = [
   ...deskArt.filter(p => p.asset === 'Open-ring-binder' || p.asset === 'Desk-lamp').map(p => ({
     ...itemBounds(p.asset), x: p.x * floorScale, y: p.z * floorScale,
     height: p.y * heightScale, cos: Math.cos(p.yaw), sin: -Math.sin(p.yaw),
   })),
-  ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0, top: prop.kind === 'book stack' ? 63 : 28 })),
+  ...courseProps.map(prop => ({ ...prop, cos: 1, sin: 0 })),
 ]
 type Support = { height: number; riseX: number; riseY: number } &
   ({ kind: 'desk' | 'ramp' } | { kind: 'bridge'; bridge: typeof bridges[number] })
@@ -84,7 +98,9 @@ export function soloSurface(x: number, y: number): Support | undefined {
 }
 
 const runUp = new Map([
+  [1, [-98, -63]], [2, [-86, -72]], [3, [-66, -72]], [4, [-56, -63]],
   [18, [94, -70]], [19, [83, -63]], [20, [64, -64]], [21, [58, -55]], [22, [64, -44]], [23, [82, -44]],
+  [38, [-24, 49]], [39, [-35, 62]], [40, [-36, 78]], [41, [-51, 89]],
 ])
 const pinchWidths = new Map([
   [8, 70], [9, 60], [10, 60], [11, 60], [36, 60], [37, 60], [45, 63], [46, 63],
@@ -97,13 +113,13 @@ const points = deskLayout.route.slice(0, -1).flatMap((point, index) => {
 })
 const checkpoints = [
   { sample: 3.45, label: 'the writing desk turn', width: 160 },
-  { sample: 10.5, label: 'the first ruler bridge' },
+  { sample: 10.5, label: 'the clipboard crossing' },
   { sample: 15.5, label: 'the drafting desk turn', width: 175 },
   { sample: 23.6, label: 'the jump ramp' },
   { sample: 29.65, label: 'the sorting desk turn', width: 175 },
-  { sample: 36.5, label: 'the uphill ruler bridge' },
+  { sample: 36.5, label: 'the notebook crossing' },
   { sample: 41.7, label: 'the reference desk turn', width: 175 },
-  { sample: 45.5, label: 'the return ruler bridge' },
+  { sample: 45.5, label: 'the portfolio crossing' },
 ]
 export const circuit: Course = {
   ...courses.desk, points, gateSamples: checkpoints.map(gate => gate.sample),

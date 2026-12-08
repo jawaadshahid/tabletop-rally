@@ -75,7 +75,7 @@ function desk(d) {
     for(let i=0;i<22;i++){
       const z=-depth/2+2+i*(depth-4)/21
       const x=((i*91)%43)-21
-      box(p,x,.014,z,w*.48, .018, .14, d.id==='A'?'bf8c5f':'925e47')
+      box(p,x,.035,z,w*.48, .075, .2, d.id==='A'?'bf8c5f':'925e47')
     }
   }
   return register(p)
@@ -102,13 +102,22 @@ function notebook(name,cover,open=false) {
 }
 function ruler(name,length,width=10) {
   const p=part(name)
-  box(p,0,-.25,0,width,.5,length,'metal',.07)
-  box(p,0,.013,0,width*.72,.025,length-.7,'bfc8c2')
-  for(let i=0;i<Math.floor(length)-1;i++){
-    const z=-length/2+1+i
-    box(p,-width/2+(i%5===0?1.04:.68),.06,z,i%5===0?1.42:.72,.025,.073,'graphite')
-    if(i%5===0)box(p,width/2-.6,.06,z,.64,.025,.074,'graphite')
+  const left=-width/2, right=width/2, near=-length/2, far=length/2, top=.19
+  const face=(x0,x1,z0,z1,colour)=>quad(p,[x0,top,z0],[x0,top,z1],[x1,top,z1],[x1,top,z0],colour)
+  // Engravings replace strips of the face, so metal and ink never overlap in depth.
+  let from=near
+  for(let i=1;i<length;i++){
+    const z=near+i, end=left+width*(i%5===0?.65:.36)
+    face(left,right,from,z,'bfc8c2')
+    face(left,end,z,z+.11,'graphite')
+    face(end,right,z,z+.11,'bfc8c2')
+    from=z+.11
   }
+  face(left,right,from,far,'bfc8c2')
+  quad(p,[left,0,near],[left,0,far],[left,top,far],[left,top,near],'metal')
+  quad(p,[right,0,far],[right,0,near],[right,top,near],[right,top,far],'metal')
+  quad(p,[right,0,near],[left,0,near],[left,top,near],[right,top,near],'metal')
+  quad(p,[left,0,far],[right,0,far],[right,top,far],[left,top,far],'metal')
   return register(p)
 }
 function pencil(name,color) {
@@ -135,12 +144,18 @@ function eraser() {
   box(p,.68,.49,0,1.65,1,2.35,'navy',.09)
   return register(p)
 }
+export const lampShadowComponents = []
 function lamp() {
   const p=part('Desk-lamp')
-  tube(p,[0,0,0],[0,.65,0],6,6,'graphite',24)
-  tube(p,[0,.65,0],[0,18,0],.65,.65,'metal')
-  tube(p,[0,18,0],[7,26,0],.65,.65,'metal')
-  tube(p,[7,24.5,0],[7,30,0],6.1,3.4,'felt',24)
+  const component=(...args)=>{
+    const start=p.faces.length
+    tube(p,...args)
+    lampShadowComponents.push(p.faces.slice(start))
+  }
+  component([0,0,0],[0,.65,0],6,6,'graphite',24)
+  component([0,.65,0],[0,18,0],.65,.65,'metal')
+  component([0,18,0],[7,26,0],.65,.65,'metal')
+  component([7,24.5,0],[7,30,0],6.1,3.4,'felt',24)
   tube(p,[7,24.38,0],[7,24.53,0],5.35,5.35,'tape',24)
   return register(p)
 }

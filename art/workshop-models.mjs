@@ -70,10 +70,9 @@ function shoulderCrease(x, deck, shoulder) {
   return Math.max(deck + (shoulder - deck) * .25, tyreTop + .32)
 }
 
-function carBody(mesh, profile, paint) {
+function carBody(mesh, profile, paint, sidePaint) {
   const stations = [...new Set([...profile.map(([x]) => x),
     ...axles.flatMap(axle => archOffsets.map(offset => axle + offset))])].sort((a, b) => a - b)
-  const sidePaint = profile === gtBody ? 0xe88b30 : 0x3279cd
   for (const side of [-1, 1]) {
     const sections = stations.map(x => {
       const [, deck, shoulder, width] = bodyAt(profile, x)
@@ -134,9 +133,12 @@ function onDeck(profile, x, y, lift = .07) {
   return [x, y, height + lift]
 }
 
-function rallyCar(name) {
+export function rallyCar(name, livery) {
   const gt = name === 'coupe-amber'
-  const paint = gt ? 0xffa342 : 0x418eef
+  const paint = livery ?? (gt ? 0xffa342 : 0x418eef)
+  const sidePaint = livery === undefined ? (gt ? 0xe88b30 : 0x3279cd)
+    : (Math.round((livery >> 16) * .87) << 16) +
+      (Math.round((livery >> 8 & 255) * .87) << 8) + Math.round((livery & 255) * .87)
   const profile = gt ? gtBody : wedgeBody
   const glass = 0x263e50
   const mesh = []
@@ -146,7 +148,7 @@ function rallyCar(name) {
     cylinder(mesh, x, 0, 4, 1.65, side * 9.82, side * 9.89, 'y', 0x485156)
     cylinder(mesh, x, 0, 4, .75, side * 9.89, side * 9.96, 'y', steel)
   }
-  carBody(mesh, profile, paint)
+  carBody(mesh, profile, paint, sidePaint)
   if (gt) {
     cabin(mesh, profile, [
       [-16, 6.2, 0, 8.05], [-13.3, 7.1, 3.5, 9.3, true, false],

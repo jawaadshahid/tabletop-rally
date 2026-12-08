@@ -6,7 +6,7 @@ import { fixedStep, stepCar } from '../src/driving.ts'
 import { decodeSnapshot, encodeSnapshot, idleControls, spawnForSlot } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { restartSite, restartCar } from '../server/laps.ts'
-import { circuit, decks, looseDeskProps, ramp, soloCar, soloSurface } from '../src/desk-drop-solo-physics.ts'
+import { circuit, decks, floorScale, looseDeskProps, ramp, soloCar, soloSurface } from '../src/desk-drop-solo-physics.ts'
 import { insideDeskView, deskSharedView } from '../src/desk-drop-camera.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { stepElimination } from '../server/elimination.ts'
@@ -16,6 +16,15 @@ import { deskRace } from '../server/desk-drop-race.ts'
 const desk=courses.desk
 const car=(x,y,vy)=>({x:x*deskScale,y:y*deskScale,z:deskSurface(x*deskScale,y*deskScale)?.height,
   heading:Math.PI/2,vx:0,vy})
+
+function setUpEraserPush(car) {
+  // This eraser has a clear path to the drafting desk's drop-off.
+  const id = looseDeskProps.findIndex(p => p.asset === 'Eraser' && p.x === 53 * floorScale && p.y === -16 * floorScale)
+  assert.notEqual(id, -1)
+  const eraser = looseDeskProps[id]
+  Object.assign(car, soloCar(eraser.x, eraser.y - 32, Math.PI / 2, 435))
+  return { id, eraser }
+}
 
 test('Desk Drop keeps four grids on the tabletop and has three solid ruler crossings',()=>{
   for(let slot=0;slot<4;slot++)assert.ok(deskGrounded(spawnForSlot(slot,'desk'),true))
@@ -91,10 +100,8 @@ test('four-car Desk Drop rounds preserve moved props and sit drivers out until t
   startRace(room, 0, 'elimination')
   const round = room.round
   const world = room.desk
-  const id = looseDeskProps.findIndex(prop => prop.asset === 'Eraser')
-  const item = looseDeskProps[id]
-  Object.assign(entrants[0].car, soloCar(item.x - 35, item.y, 0, 400))
-  for (let i = 0; i < 210; i++) world.step([{ slot: 0, controls: idleControls }])
+  const { id } = setUpEraserPush(entrants[0].car)
+  for (let i = 0; i < 220; i++) world.step([{ slot: 0, controls: idleControls }])
   assert.deepEqual(world.propChanges().find(row => row[0] === id), [id])
   const anchor = circuit.pose(20.8)
   for (const entrant of entrants) Object.assign(entrant.car, soloCar(anchor.x, anchor.y, anchor.heading))
@@ -169,10 +176,24 @@ test('the next grid uses the surviving leader’s route position even with the c
   Object.assign(room.elimination, { x: trailing.car.x, y: trailing.car.y, z: trailing.car.z })
   stepRoom(room, room.startTick)
   assert.ok(room.elimination.deskProgress[0].distance > room.elimination.deskProgress[1].distance)
+  const finish = { x: leader.car.x, y: leader.car.y, z: leader.car.z, heading: leader.car.heading, vx: 0, vy: 0 }
   Object.assign(trailing.car, { z: 0, phase: 'crashed' })
-  stepRoom(room, room.startTick + 1)
+  const endTick = room.startTick + 1
+  stepRoom(room, endTick)
   assert.equal(room.phase, 'countdown')
+  assert.equal(room.startTick - endTick, Math.round(3 / fixedStep))
   assert.deepEqual(room.lives, [3, 2])
+  assert.deepEqual(room.roundVictory.car, finish)
+  assert.notDeepEqual({ x: leader.car.x, y: leader.car.y }, { x: finish.x, y: finish.y })
+  const celebration = {
+    time: 50, round: room.round, players: [leader, trailing], race: {
+      mode: 'elimination', setup: room.setup, phase: room.phase, countdown: 3,
+      order: [], lives: room.lives, camera: room.elimination, interrupted: false,
+      roundWinner: room.roundWinner, roundVictory: room.roundVictory,
+    },
+  }
+  const received = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(celebration))))
+  assert.deepEqual(received.race.roundVictory, room.roundVictory)
   const grid = deskRouteDistance(circuit.locate(room.elimination.x, room.elimination.y).sample)
   const leaderDistance = deskRouteDistance(23)
   assert.ok(Math.abs(deskDistanceNear(grid, leaderDistance) - leaderDistance) < 150)
@@ -199,9 +220,7 @@ test('the room broadcasts prop movement and removal through car recovery', () =>
   const race = deskRace()
   const driver = race.join(0)
   const other = race.join(1)
-  const id = looseDeskProps.findIndex(p => p.asset === 'Eraser')
-  const eraser = looseDeskProps[id]
-  Object.assign(driver.car, soloCar(eraser.x - 35, eraser.y, 0, 400))
+  const { id, eraser } = setUpEraserPush(driver.car)
   const inputs = [{ slot: 0, controls: idleControls }, { slot: 1, controls: idleControls }]
   const snapshot = () => decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({
     time: 50, round: 1, deskProps: race.propChanges(),
@@ -216,7 +235,7 @@ test('the room broadcasts prop movement and removal through car recovery', () =>
   assert.notDeepEqual(moved.slice(1), [eraser.x, eraser.y, eraser.height])
   driver.recover()
   assert.deepEqual(snapshot().deskProps.find(row => row[0] === id), moved)
-  for (let i = 0; i < 200; i++) race.step(inputs)
+  for (let i = 0; i < 210; i++) race.step(inputs)
   const removed = snapshot()
   assert.deepEqual(removed.deskProps.find(row => row[0] === id), [id])
   assert.equal(removed.players[0].desk.recovery, 1)

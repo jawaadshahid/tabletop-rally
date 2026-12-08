@@ -5,8 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#171c1d">
   <title>Tabletop Rally</title>
+  <style>
+    body{margin:0;background:#171c1d}
+    #game-loading{position:fixed;inset:0;z-index:99;display:grid;place-content:center;gap:.55rem;text-align:center;background:#171c1d;color:#fff4df;font:600 1rem system-ui}
+    #game-loading strong{font:700 clamp(2rem,8vw,4rem) Georgia,serif;color:#f3c87a}
+    #game-loading[hidden]{display:none}
+  </style>
 </head>
 <body>
+  <div id="game-loading" role="status"><strong>Tabletop Rally</strong><span>Loading circuit…</span></div>
   <main>
     <header>
       <div id="game-title"><h1>Tabletop Rally</h1></div>

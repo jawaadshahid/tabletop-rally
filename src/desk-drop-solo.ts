@@ -2,6 +2,7 @@ import { fixedStep } from './driving.ts'
 import type { Controls } from './driving.ts'
 import { circuit, soloSession, soloSurface } from './desk-drop-solo-physics.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
+import { finishLoading } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
 import './desk-drop-lab.css'
 
@@ -60,6 +61,7 @@ async function boot() {
     button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId))
   }
   let lastFrame = performance.now()
+  let firstFrame = true
   let carry = 0
   let followedCar = session.car
   const view = { x: circuit.start.x, y: circuit.start.y - 55, z: session.car.z }
@@ -83,6 +85,10 @@ async function boot() {
     }
     followedCar = car
     draw(view, [car], undefined, session.props)
+    if (firstFrame) {
+      firstFrame = false
+      finishLoading()
+    }
     write(lap, 'Lap ' + (session.laps + 1))
     write(time, clock(session.time))
     if (session.best !== undefined) write(best, 'Best ' + clock(session.best))
@@ -95,6 +101,7 @@ async function boot() {
   requestAnimationFrame(render)
 }
 void boot().catch(error => {
+  finishLoading()
   console.error(error)
   recover.disabled = true
   write(status, 'Desk Drop needs a browser with WebGL 2 enabled.')

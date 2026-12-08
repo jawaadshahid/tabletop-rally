@@ -55,6 +55,7 @@ export interface RaceState {
   setup: RaceSetup
   lives?: number[]
   roundWinner?: number
+  roundVictory?: RoundVictory
   outOfRound?: number[]
   camera?: SharedCamera
   phase: RacePhase
@@ -87,6 +88,11 @@ export interface PlayerState {
 }
 
 export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase'> & { recovery: number; missed?: string }
+export type RoundVictory = {
+  car: CarState
+  camera: Pick<SharedCamera, 'x' | 'y' | 'z'>
+  desk?: Pick<DeskCarMotion, 'pitch' | 'roll' | 'phase'>
+}
 export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number]
 type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string]
 
@@ -114,6 +120,7 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
 export interface WireSnapshot {
+  roundVictory?: RoundVictory
   track?: CourseId
   inPortal?: number[]
   lobbyReturn?: number
@@ -156,6 +163,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
     return [row]
   })
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
+    ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(deskProps && { deskProps, deskCars }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(inPortal.length && { inPortal }), ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
@@ -163,7 +171,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars, deskCameraHeight }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars, deskCameraHeight, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(deskProps && { deskProps }),
@@ -180,6 +188,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
       mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
+      ...(roundVictory && { roundVictory }),
       ...(outOfRound && { outOfRound }),
       camera: view && { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
         secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }) },

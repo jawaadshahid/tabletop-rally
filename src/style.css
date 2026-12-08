@@ -306,3 +306,61 @@ body, main { background:#101728; }
 #solo-track-cards { margin: 12px 0; grid-template-columns: repeat(auto-fit, minmax(min(132px, 45%), 1fr)); }
 #solo-track-cards .choice-card { display: grid; gap: 3px; text-align: left; padding: 7px; }
 #solo-track-cards .choice-card[aria-pressed="true"] { border-color: var(--mint); }
+#race-celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  pointer-events: none;
+}
+#race-celebration p {
+  position: absolute;
+  z-index: 1;
+  top: max(11%, env(safe-area-inset-top));
+  left: 50%;
+  width: max-content;
+  max-width: 86%;
+  margin: 0;
+  padding: .32em .68em .42em;
+  transform: translateX(-50%);
+  overflow-wrap: anywhere;
+  border: 1px solid #f3c87a;
+  border-radius: .35em;
+  background: #202a28;
+  color: #fff3d9;
+  font: 700 clamp(1.5rem, 5vw, 3.3rem) Georgia, serif;
+  line-height: 1;
+  text-align: center;
+  box-shadow: 0 6px 28px #10151488;
+}
+#race-celebration i {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  width: .52rem;
+  height: .95rem;
+  opacity: 0;
+  animation: victory-confetti var(--flight) var(--delay) both;
+}
+@keyframes victory-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0); }
+  8% { opacity: 1; }
+  36% { transform: translate(calc(var(--x) * .72), var(--peak)) rotate(var(--spin)); }
+  88% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), 58vh) rotate(calc(var(--spin) * 1.8)); }
+}
+.celebrating-win #room-hud.results { visibility: hidden; }
+.celebrating-win .room-panel-open #game { filter: none; }
+#game.loading-desk::after {
+  content: "Loading Desk Drop…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #171c1d;
+  color: #fff4df;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #race-celebration i { display: none; }
+}
