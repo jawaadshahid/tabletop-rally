@@ -1,5 +1,6 @@
 import { fixedStep } from './driving.ts'
 import type { Controls } from './driving.ts'
+import { bindDrivingButtons } from './driving-buttons.ts'
 import { circuit, soloSession, soloSurface } from './desk-drop-solo-physics.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import { finishLoading } from './loading-screen.ts'
@@ -19,7 +20,7 @@ const recover = document.querySelector<HTMLButtonElement>('#solo-recover')!
 const keyboardHelp = document.querySelector<HTMLElement>('.solo-keyboard-help')!
 const session = soloSession()
 const keys = new Set<string>()
-const touches = new Map<number, keyof Controls>()
+const driveButtons = bindDrivingButtons('data-control')
 
 function write(node: Element, text: string) {
   if (node.textContent !== text) node.textContent = text
@@ -33,7 +34,7 @@ function clock(seconds: number) {
 function controls(): Controls {
   const input = { left: false, right: false, gas: false, brake: false }
   for (const key of keys) input[keyMap[key]] = true
-  for (const touch of touches.values()) input[touch] = true
+  driveButtons.apply(input)
   return input
 }
 
@@ -52,14 +53,7 @@ async function boot() {
     }
   })
   addEventListener('keyup', event => keys.delete(event.code))
-  addEventListener('blur', () => { keys.clear(); touches.clear() })
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
-    button.addEventListener('pointerdown', event => {
-      button.setPointerCapture(event.pointerId)
-      touches.set(event.pointerId, button.dataset.control as keyof Controls)
-    })
-    button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId))
-  }
+  addEventListener('blur', () => keys.clear())
   let lastFrame = performance.now()
   let firstFrame = true
   let carry = 0

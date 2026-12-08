@@ -63,11 +63,12 @@ export function deskRace() {
       }
       return finishers
     },
-    get moving() { return props.some(p => !p.fallen && (p.vx || p.vy || p.vz)) },
+    get moving() { return props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin)) },
     propChanges() {
       return props.flatMap((p, i): DeskPropChange[] => {
         if (p.fallen) return [[i]]
         const start = looseDeskProps[i]
+        if (p.heading !== start.heading) return [[i, p.x, p.y, p.height, p.heading]]
         if (p.x === start.x && p.y === start.y && p.height === start.height) return []
         return [[i, p.x, p.y, p.height]]
       })

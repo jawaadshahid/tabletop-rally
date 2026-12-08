@@ -66,8 +66,11 @@ function archHeight(x) {
 
 function shoulderCrease(x, deck, shoulder) {
   const offset = Math.min(...axles.map(axle => Math.abs(x - axle)))
-  const tyreTop = 4 + Math.sqrt(Math.max(0, tyreRadius ** 2 - offset ** 2))
-  return Math.max(deck + (shoulder - deck) * .25, tyreTop + .32)
+  const tyreClearance = 4.45 + Math.sqrt(Math.max(0, tyreRadius ** 2 - offset ** 2))
+  const crease = deck + (shoulder - deck) * .25
+  // Blend the rise into the bonnet before the tyre reaches the body panel.
+  const blend = Math.max(0, .65 - Math.abs(tyreClearance - crease)) / .65
+  return Math.max(crease, tyreClearance) + blend * blend * .1625
 }
 
 function carBody(mesh, profile, paint, sidePaint) {
@@ -77,20 +80,21 @@ function carBody(mesh, profile, paint, sidePaint) {
     const sections = stations.map(x => {
       const [, deck, shoulder, width] = bodyAt(profile, x)
       const opening = archHeight(x)
+      const archEdge = Math.max(4.2, opening + .28)
       return {
         centre: [x, 0, deck],
         crease: [x, side * width * .65, shoulderCrease(x, deck, shoulder)],
-        crown: [x, side * (width - .35), shoulder],
-        sill: [x, side * width, Math.max(4.2, opening)],
-        lip: [x, side * (width - (opening < 4.2 ? .48 : 0)), opening],
+        crown: [x, side * (width - .35), Math.max(shoulder, archEdge + .38)],
+        sill: [x, side * width, archEdge],
+        lip: [x, side * (width - .24), opening],
         liner: [x, side * 6.4, Math.min(opening, onDeck(profile, x, side * 6.4, -.18)[2])],
       }
     })
     for (let i = 1; i < sections.length; i++) {
       const a = sections[i - 1], b = sections[i]
-      mesh.push([[a.centre, b.centre, b.crease, a.crease], paint])
-      mesh.push([[a.crease, b.crease, b.crown, a.crown], paint])
-      mesh.push([[a.crown, b.crown, b.sill, a.sill], sidePaint])
+      mesh.push([[a.centre, b.centre, b.crease, a.crease], paint, 'deck'])
+      mesh.push([[a.crease, b.crease, b.crown, a.crown], paint, 'deck'])
+      mesh.push([[a.crown, b.crown, b.sill, a.sill], sidePaint, 'fender'])
       mesh.push([[a.sill, b.sill, b.lip, a.lip], sidePaint])
       mesh.push([[a.lip, b.lip, b.liner, a.liner], 0x242a2b])
     }
@@ -141,6 +145,7 @@ export function rallyCar(name, livery) {
       (Math.round((livery >> 8 & 255) * .87) << 8) + Math.round((livery & 255) * .87)
   const profile = gt ? gtBody : wedgeBody
   const glass = 0x263e50
+  /** @type {Array<[number[][], number, ('deck' | 'fender')?]>} */
   const mesh = []
   for (const x of axles) for (const side of [-1, 1]) {
     cylinder(mesh, x, 0, 4, tyreRadius, side * 6.7, side * 9.7, 'y', rubber)

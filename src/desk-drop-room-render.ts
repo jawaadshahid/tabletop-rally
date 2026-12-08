@@ -43,11 +43,13 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
       const next = upcoming.get(id)
       if (row?.length === 1) return { x, y, height, heading, fallen: true }
       const t = desk.progress
+      const fromHeading = row?.[4] ?? heading
+      const angle = (next?.[4] ?? fromHeading) - fromHeading
       return {
         x: lerp(row?.[1] ?? x, next?.[1] ?? row?.[1] ?? x, t),
         y: lerp(row?.[2] ?? y, next?.[2] ?? row?.[2] ?? y, t),
         height: lerp(row?.[3] ?? height, next?.[3] ?? row?.[3] ?? height, t),
-        heading, fallen: false,
+        heading: fromHeading + Math.atan2(Math.sin(angle), Math.cos(angle)) * t, fallen: false,
       }
     })
     const effect = victoryCamera()

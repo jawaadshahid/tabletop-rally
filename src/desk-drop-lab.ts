@@ -1,5 +1,6 @@
 import { fixedStep } from './driving.ts'
 import type { Controls } from './driving.ts'
+import { bindDrivingButtons } from './driving-buttons.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { labCar, labSurface, stepLabCar, waypoints } from './desk-drop-lab-physics.ts'
@@ -29,7 +30,7 @@ const reset = document.querySelector<HTMLButtonElement>('#playtest-reset')!
 const timing = document.querySelector<HTMLDetailsElement>('#timing')!
 const report = document.querySelector<HTMLOutputElement>('#timing-report')!
 const keys = new Set<string>()
-const touches = new Map<number, keyof Controls>()
+const driveButtons = bindDrivingButtons('data-control')
 const bend = waypoints.slice(0, 7)
 const segments = bend.slice(1).map(([x, y], i) => {
   const [startX, startY] = bend[i]
@@ -110,7 +111,7 @@ function bendCar(car: LabCar, distance: number, offset: number) {
 function playerControls() {
   const controls: Controls = { left: false, right: false, gas: false, brake: false }
   for (const key of keys) controls[controlKeys[key]] = true
-  for (const control of touches.values()) controls[control] = true
+  driveButtons.apply(controls)
   return controls
 }
 
@@ -160,14 +161,7 @@ async function boot() {
     }
   })
   addEventListener('keyup', event => keys.delete(event.code))
-  addEventListener('blur', () => { keys.clear(); touches.clear() })
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
-    button.addEventListener('pointerdown', event => {
-      button.setPointerCapture(event.pointerId)
-      touches.set(event.pointerId, button.dataset.control as keyof Controls)
-    })
-    button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId))
-  }
+  addEventListener('blur', () => keys.clear())
   invite.addEventListener('click', async () => {
     if (!inviteLink) return
     try {

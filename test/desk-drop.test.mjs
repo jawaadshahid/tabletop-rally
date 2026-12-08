@@ -6,7 +6,8 @@ import { fixedStep, stepCar } from '../src/driving.ts'
 import { decodeSnapshot, encodeSnapshot, idleControls, spawnForSlot } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { restartSite, restartCar } from '../server/laps.ts'
-import { circuit, decks, floorScale, looseDeskProps, ramp, soloCar, soloSurface } from '../src/desk-drop-solo-physics.ts'
+import { circuit, createDeskProps, decks, floorScale, itemOverlap, looseDeskProps, obstacles, ramp, soloCar,
+  soloSurface, stepLooseProps, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { insideDeskView, deskSharedView } from '../src/desk-drop-camera.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { stepElimination } from '../server/elimination.ts'
@@ -25,6 +26,32 @@ function setUpEraserPush(car) {
   Object.assign(car, soloCar(eraser.x, eraser.y - 32, Math.PI / 2, 435))
   return { id, eraser }
 }
+
+test('loose stationery starts clear of loose and fixed obstacles', () => {
+  for (const [i, prop] of looseDeskProps.entries()) {
+    assert.equal(soloSurface(prop.x, prop.y)?.height, prop.height)
+    for (const other of [...looseDeskProps.slice(i + 1), ...obstacles]) {
+      assert.equal(itemOverlap(prop, other), undefined, `Overlapping ${prop.asset} at ${prop.x}, ${prop.y}`)
+    }
+  }
+})
+
+test('side impacts turn pencils, erasers, rulers and books according to where they are hit', () => {
+  for (const asset of ['Graphite-pencil', 'Eraser', 'Loose-steel-ruler', 'Navy-hardback']) {
+    function hit(offset) {
+      const prop = createDeskProps().find(prop => prop.asset === asset)
+      Object.assign(prop, { x: 72 * floorScale, y: 22 * floorScale, height: decks[2].height, heading: 0, cos: 1, sin: 0 })
+      const driver = soloCar(prop.x - prop.halfWidth - 16, prop.y + prop.halfDepth * offset, 0, 420)
+      stepSoloCar(driver, idleControls, [prop])
+      assert.ok(prop.vx > 0)
+      stepLooseProps([prop])
+      return prop.heading
+    }
+    assert.equal(hit(0), 0)
+    assert.ok(hit(-.75) > 0, asset)
+    assert.ok(hit(.75) < 0, asset)
+  }
+})
 
 test('Desk Drop keeps four grids on the tabletop and has three solid ruler crossings',()=>{
   for(let slot=0;slot<4;slot++)assert.ok(deskGrounded(spawnForSlot(slot,'desk'),true))
@@ -150,6 +177,28 @@ test('Desk Drop keeps the actual leader even if they missed a lap checkpoint', (
   assert.equal(camera.outsideTicks[0], 0)
 })
 
+test('a driver who skips the drafting loop cannot pull the elimination camera', () => {
+  function at(sample) {
+    const { x, y, heading } = circuit.pose(sample)
+    return soloCar(x, y, heading)
+  }
+  const shortcut = { slot: 0, car: at(12), laps: 0, nextGate: 2 }
+  const legal = { slot: 1, car: at(12), laps: 0, nextGate: 2 }
+  const camera = { x: legal.car.x, y: legal.car.y, z: legal.car.z, outsideTicks: [] }
+  stepElimination(camera, [shortcut, legal], circuit)
+  shortcut.car = at(22.8)
+  legal.car = at(13)
+  let result
+  for (let i = 0; !result && i < Math.round(eliminationGrace / fixedStep); i++) {
+    legal.car = at(13 + i * .085)
+    result = stepElimination(camera, [shortcut, legal], circuit)
+  }
+  assert.equal(camera.deskProgress[0].bypassed, true)
+  assert.equal(camera.deskProgress[1].bypassed, false)
+  assert.ok(camera.deskProgress[1].distance > deskRouteDistance(15.5))
+  assert.deepEqual(result, { winner: legal, losers: [0] })
+})
+
 test('route progress stays on the current leg at a nearby hairpin and wraps at the finish', () => {
   const beforeHairpin = deskRouteDistance(19)
   const adjacentLeg = circuit.pose(23)
@@ -216,11 +265,12 @@ test('wire snapshots preserve jump heights without changing flat-car tuples',()=
   assert.equal(restored.players[0].appliedSteeringProbe,undefined)
 })
 
-test('the room broadcasts prop movement and removal through car recovery', () => {
+test('the room broadcasts prop movement, rotation and removal through car recovery', () => {
   const race = deskRace()
   const driver = race.join(0)
   const other = race.join(1)
   const { id, eraser } = setUpEraserPush(driver.car)
+  driver.car.x += 6
   const inputs = [{ slot: 0, controls: idleControls }, { slot: 1, controls: idleControls }]
   const snapshot = () => decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({
     time: 50, round: 1, deskProps: race.propChanges(),
@@ -231,8 +281,9 @@ test('the room broadcasts prop movement and removal through car recovery', () =>
   }))))
   for (let i = 0; i < 10; i++) race.step(inputs)
   const moved = snapshot().deskProps.find(row => row[0] === id)
-  assert.equal(moved.length, 4)
-  assert.notDeepEqual(moved.slice(1), [eraser.x, eraser.y, eraser.height])
+  assert.equal(moved.length, 5)
+  assert.notDeepEqual(moved.slice(1, 4), [eraser.x, eraser.y, eraser.height])
+  assert.notEqual(moved[4], eraser.heading)
   driver.recover()
   assert.deepEqual(snapshot().deskProps.find(row => row[0] === id), moved)
   for (let i = 0; i < 210; i++) race.step(inputs)
