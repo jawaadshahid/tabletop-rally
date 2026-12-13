@@ -22,6 +22,12 @@ npm run preview
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
+### Room voice chat
+
+Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
+
+Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_STUN_URLS` with comma-separated STUN URLs and `RALLY_TURN_URLS` with comma-separated TURN URLs. Set `RALLY_TURN_SECRET` to the matching coturn REST shared secret on the game server, which issues short-lived credentials to joined drivers. Without relay configuration, peers need a usable direct route. Test across Wi-Fi and mobile data before relying on voice for remote sessions.
+
 ## Controls
 
 | Action | Keyboard | Touch |
@@ -32,6 +38,8 @@ Use the Network URL even when creating the room from the development computer. T
 | Return to start | R | Reset car |
 
 Hold Gas and a steering button together. Ease off or brake before tight bends. Rails contain the cars. At the far bend, the painted outer edge opens onto a timber recovery area with the same grip and speed as the road. Workshop Circuit uses the same layout in solo, Lap Race, and Elimination.
+
+On touchscreens, press close to the steering rocker's centre for a small correction or press toward either outer edge for full lock. Slide across the rocker to change direction without lifting your thumb.
 
 ## Implementation
 

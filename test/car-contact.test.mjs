@@ -45,3 +45,16 @@ test('a perpendicular car can bump the side of a car', () => {
   assert.ok(b.y - a.y >= 29)
   assert.ok(b.vy > 0)
 })
+
+test('a fast side hit delivers a stronger capped shove in the impact direction', () => {
+  const impact = speed => {
+    const struck = createCar()
+    const driver = { ...struck, y: struck.y - 18, vy: speed }
+    resolveCarContact(driver, struck)
+    assert.equal(struck.vx, 0)
+    return struck.vy
+  }
+  assert.equal(impact(35), 35 * 1.18 / 2)
+  assert.ok(impact(170) > 170 * 1.18 / 2)
+  assert.ok(Math.abs(impact(435) - (435 * 1.18 / 2 + 38)) < 1e-9)
+})

@@ -65,6 +65,19 @@
       <span id="metrics-feedback" role="status" hidden></span>
       <textarea id="metrics-report" aria-label="Playtest metrics report" rows="4" readonly hidden></textarea>
     </aside>
+    <button id="voice-open" type="button" hidden>Voice chat</button>
+    <dialog id="voice-dialog" aria-labelledby="voice-title">
+      <h2 id="voice-title">Room voice chat</h2>
+      <p>Join to talk with others in this room. Your microphone starts muted.</p>
+      <p id="voice-status" role="status"></p>
+      <ul id="voice-listeners" aria-label="Other drivers in voice chat"></ul>
+      <form method="dialog" class="dialog-actions">
+        <button id="voice-join" type="button">Join voice</button>
+        <button id="voice-mic" type="button" hidden>Unmute my mic</button>
+        <button id="voice-leave" type="button" hidden>Leave voice</button>
+        <button type="submit" autofocus>Done</button>
+      </form>
+    </dialog>
     <button id="leave-race" type="button" hidden>Leave race</button>
     <dialog id="leave-race-prompt" aria-labelledby="leave-race-title" aria-describedby="leave-race-description">
       <h2 id="leave-race-title">Leave this race?</h2>

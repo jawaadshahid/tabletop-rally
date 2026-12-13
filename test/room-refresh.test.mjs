@@ -19,6 +19,41 @@ function nextMessage(socket, matches) {
   })
 }
 
+test('voice signalling stays between opted-in drivers and drops the old connection on refresh', { timeout: 4500 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef`
+  const host = new WebSocket(url, 'a'.repeat(32))
+  await nextMessage(host, msg => msg.slot === 0)
+  const guest = new WebSocket(url, 'b'.repeat(32))
+  await nextMessage(guest, msg => msg.slot === 1)
+  const send = (socket, message) => socket.send(JSON.stringify(message))
+  const silent = []
+  guest.on('message', data => {
+    const message = JSON.parse(data)
+    if (message.voice) silent.push(message)
+  })
+  const hostJoined = nextMessage(host, msg => msg.voice === 'roster')
+  send(host, { voice: 'join' })
+  assert.deepEqual((await hostJoined).slots, [0])
+  const signal = { type: 'offer', sdp: 'v=0' }
+  send(host, { voice: 'signal', to: 1, signal })
+  const guestJoined = nextMessage(guest, msg => msg.voice === 'roster')
+  send(guest, { voice: 'join' })
+  assert.deepEqual((await guestJoined).slots, [0, 1])
+  assert.equal(silent.length, 1)
+  const forwarded = nextMessage(guest, msg => msg.voice === 'signal')
+  send(host, { voice: 'signal', to: 1, from: 2, signal })
+  assert.deepEqual(await forwarded, { voice: 'signal', from: 0, signal })
+  const hostRefreshed = nextMessage(guest, msg => msg.voice === 'roster')
+  const replacement = new WebSocket(url, 'a'.repeat(32))
+  assert.equal((await nextMessage(replacement, msg => 'slot' in msg)).slot, 0)
+  assert.deepEqual((await hostRefreshed).slots, [1])
+})
+
 test('four room clients start Desk Drop and receive the same 3D state after reconnect', { timeout: 8500 }, async t => {
   const server = createServer()
   const closeRooms = attachRooms(server)

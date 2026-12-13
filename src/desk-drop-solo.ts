@@ -1,5 +1,5 @@
 import { fixedStep } from './driving.ts'
-import type { Controls } from './driving.ts'
+import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { circuit, soloSession, soloSurface } from './desk-drop-solo-physics.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
@@ -7,7 +7,7 @@ import { finishLoading } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
 import './desk-drop-lab.css'
 
-const keyMap: Record<string, keyof Controls> = {
+const keyMap: Record<string, DigitalControl> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }

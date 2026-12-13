@@ -3,6 +3,8 @@ import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, 
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
+import type { RoomVoice } from './room-voice.ts'
+import type { VoiceMessage, VoiceRequest } from './voice-protocol.ts'
 
 export interface RoomUpdate {
   message?: string
@@ -48,7 +50,8 @@ export class OnlineRoom {
   countdown = 0
   private greenUntil = 0
 
-  constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void) {
+  constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
+    private readonly voice?: RoomVoice) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -61,7 +64,11 @@ export class OnlineRoom {
     const socket = new WebSocket(this.url, this.resumeKey)
     this.socket = socket
     socket.addEventListener('message', (event) => {
-      const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number }
+      const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
+      if ('voice' in wire) {
+        if (this.slot !== undefined) this.voice?.receive(wire, this.slot)
+        return
+      }
       if ('slot' in wire) {
         this.slot = wire.slot
         if (this.name) this.setName(this.name)
@@ -130,6 +137,7 @@ export class OnlineRoom {
 
   private onDisconnect({ code }: CloseEvent) {
     if (this.leaving) return
+    this.voice?.disconnect(false, 'Race connection lost. Rejoin voice when you reconnect.')
     this.canDrive = false
     this.canReset = false
     this.countdown = 0
@@ -157,8 +165,15 @@ export class OnlineRoom {
 
   leave() {
     this.leaving = true
+    this.voice?.disconnect(true)
     clearTimeout(this.retryTimer)
     if (this.socket.readyState < WebSocket.CLOSING) this.socket.close(1000, 'Left room')
+  }
+
+  sendVoice(request: VoiceRequest) {
+    if (this.slot === undefined || this.socket.readyState !== WebSocket.OPEN) return false
+    this.socket.send(JSON.stringify(request))
+    return true
   }
 
   setName(name: string) {

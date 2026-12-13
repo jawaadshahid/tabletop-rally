@@ -7,7 +7,9 @@ export interface Controls {
   right: boolean
   gas: boolean
   brake: boolean
+  steering?: number
 }
+export type DigitalControl = Exclude<keyof Controls, 'steering'>
 
 export interface CarState {
   x: number
@@ -62,7 +64,7 @@ export function stepCar(car: CarState, controls: Controls, course = courses[defa
   }
   sideways *= Math.exp(-7.5 * dt)
 
-  const steering = Number(controls.right) - Number(controls.left)
+  const steering = controls.steering ?? (Number(controls.right) - Number(controls.left))
   const turn = steering * 3.15 * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
   car.heading += turn
   sideways -= forward * turn * 0.8

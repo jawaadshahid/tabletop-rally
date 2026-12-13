@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bindDrivingButtons } from '../src/driving-buttons.ts'
+import { bindDrivingButtons, rockerSteering } from '../src/driving-buttons.ts'
 
 test('driving buttons sample independent touches and keep a quick steering tap', t => {
   class Button extends EventTarget {
@@ -28,8 +28,8 @@ test('driving buttons sample independent touches and keep a quick steering tap',
   t.after(() => { delete globalThis.window; delete globalThis.document })
   const controls = bindDrivingButtons()
 
-  function pointer(target, type, pointerId) {
-    const event = Object.assign(new Event(type, { cancelable: true }), { pointerId, button: 0, pointerType: 'touch' })
+  function pointer(target, type, pointerId, clientX = 0) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { pointerId, button: 0, pointerType: 'touch', clientX })
     target.dispatchEvent(event)
     return event
   }
@@ -61,6 +61,20 @@ test('driving buttons sample independent touches and keep a quick steering tap',
   window.dispatchEvent(new Event('blur'))
   assert.equal(sample().gas, false)
   assert.equal(gas.dataset.held, undefined)
+
+  left.parentElement = right.parentElement = { getBoundingClientRect: () => ({ left: 100, width: 200 }) }
+  pointer(gas, 'pointerdown', 5)
+  pointer(left, 'pointerdown', 6, 165)
+  const partial = rockerSteering(165, 100, 200)
+  assert.ok(partial < 0 && partial > -1)
+  assert.deepEqual(sample(), { left: true, right: false, gas: true, brake: false, steering: partial })
+  pointer(window, 'pointermove', 6, 200)
+  assert.deepEqual(sample(), { left: false, right: false, gas: true, brake: false })
+  pointer(window, 'pointermove', 6, 293)
+  assert.deepEqual(sample(), { left: false, right: true, gas: true, brake: false })
+  assert.equal(right.dataset.held, '')
+  window.dispatchEvent(new Event('blur'))
+  assert.equal(right.dataset.held, undefined)
 
   for (const type of ['gesturestart', 'gesturechange']) {
     const gesture = () => new Event(type, { cancelable: true })

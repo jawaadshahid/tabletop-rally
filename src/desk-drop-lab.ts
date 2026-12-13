@@ -1,5 +1,5 @@
 import { fixedStep } from './driving.ts'
-import type { Controls } from './driving.ts'
+import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
@@ -18,7 +18,7 @@ const messages: Record<Trial, string> = {
   jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
   online: 'Connecting to the Desk Drop playtest room.',
 }
-const controlKeys: Record<string, keyof Controls> = {
+const controlKeys: Record<string, DigitalControl> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }

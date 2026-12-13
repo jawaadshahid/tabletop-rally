@@ -18,7 +18,7 @@ export class ModelCar {
   readonly surface: Phaser.GameObjects.Image
   private readonly number: Phaser.GameObjects.Text
 
-  constructor(scene: Phaser.Scene, slot: number) {
+  constructor(scene: Phaser.Scene, private readonly slot: number) {
     this.surface = scene.add.image(0, 0, slot === 0 || slot === 3 ? 'coupe-blue' : 'coupe-amber', 0)
       .setOrigin(0.5).setScale(0.5, 0.5 / groundScale)
     if (slot >= 2) this.surface.setTint(extraTints[slot - 2])
@@ -28,14 +28,16 @@ export class ModelCar {
     }).setOrigin(.5).setScale(1, 1 / groundScale).setDepth(2).setVisible(false)
   }
 
-  draw(pose?: Pick<CarState, 'x' | 'y' | 'heading'>, showNumber = false) {
+  draw(pose?: Pick<CarState, 'x' | 'y' | 'heading'>, showNumber = false, local = false) {
     this.surface.setVisible(!!pose)
-    this.number.setVisible(!!pose && showNumber)
+    this.number.setVisible(!!pose && (showNumber || local))
     if (!pose) return
     const centre = groundPoint(pose.x, pose.y)
     const nearest = Math.round((pose.heading + yaw) * headings / (2 * Math.PI))
     const frame = ((nearest % headings) + headings) % headings
     this.surface.setFrame(frame).setPosition(centre.x, centre.y).setDepth(1 + centre.y / 10000)
     this.number.setPosition(centre.x, centre.y - 31)
+    const label = local ? 'YOU' : String(this.slot + 1)
+    if (this.number.text !== label) this.number.setText(label).setColor(local ? '#fff' : carColours[this.slot])
   }
 }

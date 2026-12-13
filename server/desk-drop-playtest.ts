@@ -77,9 +77,10 @@ export function attachDeskDropPlaytest(server: HttpServer) {
           room.world.reset()
           return
         }
-        if (!Number.isInteger(input) || (input as number) < 0 || (input as number) > 15) return
-        const mask = input as number
-        player.controls = { gas: !!(mask & 1), brake: !!(mask & 2), left: !!(mask & 4), right: !!(mask & 8) }
+        const [mask, steering] = Array.isArray(input) ? input : [input]
+        if (typeof mask !== 'number' || !Number.isInteger(mask) || mask < 0 || mask > 15 ||
+            (steering !== undefined && (typeof steering !== 'number' || !Number.isFinite(steering) || Math.abs(steering) > 1))) return
+        player.controls = { gas: !!(mask & 1), brake: !!(mask & 2), left: !!(mask & 4), right: !!(mask & 8), steering }
         player.expires = performance.now() + 500
       })
       peer.on('close', () => {

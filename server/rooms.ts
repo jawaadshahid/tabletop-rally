@@ -15,8 +15,12 @@ import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { circuit } from '../src/desk-drop-solo-physics.ts'
 import { deskRace } from './desk-drop-race.ts'
+import { parseVoiceSignal } from '../src/voice-protocol.ts'
+import type { VoiceMessage } from '../src/voice-protocol.ts'
+import { roomIceServers } from './voice-ice.ts'
 
 interface Player extends PlayerState, LapProgress {
+  voice?: boolean
   socket: WebSocket
   resumeKey?: string
   disconnectTimer?: ReturnType<typeof setTimeout>
@@ -336,7 +340,9 @@ function isInput(value: unknown): value is DriveInput {
   return Number.isSafeInteger(input.round) &&
     (input.steeringProbe === undefined || (Number.isSafeInteger(input.steeringProbe) && input.steeringProbe >= 0)) &&
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
-    typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean'
+    typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
+    (controls.steering === undefined ||
+      (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1))
 }
 
 export function attachRooms(server: HttpServer) {
@@ -394,10 +400,26 @@ export function attachRooms(server: HttpServer) {
         controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
       }
       const replacedSocket = previous ? previous.socket : undefined
+      const hadVoice = player.voice
+      player.voice = false
       player.socket = peer
       players.set(slot, player)
       room.snapshotDirty = true
       resetReadiness(room.setup)
+      function sendVoice(target: Player, message: VoiceMessage) {
+        if (target.socket.readyState === WebSocket.OPEN && target.socket.bufferedAmount < 4096) {
+          target.socket.send(JSON.stringify(message))
+        }
+      }
+      function updateVoiceRoster() {
+        const joined = [...players.values()].filter(driver => driver.voice)
+        const slots = joined.map(driver => driver.slot)
+        for (const driver of joined) {
+          sendVoice(driver, { voice: 'roster', slots, iceServers: roomIceServers(code, driver.slot) })
+        }
+      }
+      if (hadVoice) updateVoiceRoster()
+      let voiceWindow = 0, voiceCount = 0
       if (previous) {
         clearTimeout(player.disconnectTimer)
         player.disconnectTimer = undefined
@@ -427,6 +449,10 @@ export function attachRooms(server: HttpServer) {
       }
       peer.on('close', (status, reason) => {
         if (closed || player.socket !== peer) return
+        if (player.voice) {
+          player.voice = false
+          updateVoiceRoster()
+        }
         if (!player.resumeKey || status === 1008 || (status === 1000 && reason.toString() === 'Left room')) {
           removePlayer()
           return
@@ -444,6 +470,26 @@ export function attachRooms(server: HttpServer) {
           if (!isBinary) inputs = JSON.parse(data.toString())
         } catch {
           peer.close(1008, 'Invalid inputs')
+          return
+        }
+        if (inputs && typeof inputs === 'object' && 'voice' in inputs) {
+          const now = performance.now()
+          if (now - voiceWindow >= 1000) { voiceWindow = now; voiceCount = 0 }
+          if (++voiceCount > 120) return
+          if (inputs.voice === 'join' || inputs.voice === 'leave') {
+            const joining = inputs.voice === 'join'
+            if (joining !== player.voice) {
+              player.voice = joining
+              updateVoiceRoster()
+            }
+          } else if (player.voice && inputs.voice === 'signal' && 'to' in inputs &&
+              typeof inputs.to === 'number' && 'signal' in inputs) {
+            const target = players.get(inputs.to)
+            const signal = parseVoiceSignal(inputs.signal)
+            if (target?.voice && target !== player && signal) {
+              sendVoice(target, { voice: 'signal', from: slot, signal })
+            }
+          }
           return
         }
         if (inputs && typeof inputs === 'object' && 'name' in inputs) {

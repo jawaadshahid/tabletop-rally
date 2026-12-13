@@ -4,10 +4,11 @@ import type { Course } from './courses.ts'
 import { drawCourseArt, courseCardArt, loadDeskDrop } from './course-art.ts'
 import Phaser from 'phaser'
 import { createCar, fixedStep, stepCar } from './driving.ts'
-import type { Controls } from './driving.ts'
+import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { drawWorkshop, loadWorkshop } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
+import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern, sharedView } from './room-protocol.ts'
 import { groundPoint, groundScale, yaw } from './isometric.ts'
@@ -73,6 +74,12 @@ let room: OnlineRoom | undefined
 let gridLocked = !!roomCode
 let lastRoster = ''
 let lastRoomUpdate: RoomUpdate = {}
+const voiceButton = document.querySelector<HTMLButtonElement>('#voice-open')!
+const voiceDialog = document.querySelector<HTMLDialogElement>('#voice-dialog')!
+const roomVoice = new RoomVoice(voiceDialog, voiceButton, request => room?.sendVoice(request) ?? false,
+  slot => lastRoomUpdate.snapshot?.players.find(player => player.slot === slot)?.name ?? `Driver ${slot + 1}`)
+voiceButton.addEventListener('click', () => clearControls())
+let identifyUntil = 0
 let orientationWithdrawal: number | undefined
 const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)')
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
@@ -175,6 +182,7 @@ function renderRoom(update: RoomUpdate) {
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
+  voiceButton.hidden = slot === undefined
   if (current?.phase === 'practice' && previous?.phase !== 'practice') setupStage = 0
   const setup = renderRaceSetup(update)
   const sittingOut = snapshot?.race.mode === 'elimination' && slot !== undefined && isDriverOut(snapshot.race, slot)
@@ -185,6 +193,7 @@ function renderRoom(update: RoomUpdate) {
     if (locked) clearControls()
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
+  if (current?.phase === 'racing' && previous?.phase !== 'racing') identifyUntil = performance.now() + 2200
   gameShell.classList.toggle('driving', raceInProgress)
   if (previous?.phase !== 'countdown' && current?.phase === 'countdown') {
     gameShell.classList.remove('keyboard-help-faded')
@@ -403,7 +412,7 @@ function configureSharing(url: string) {
   })
 }
 
-const keyActions = new Map<string, keyof Controls>([
+const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
@@ -520,7 +529,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
       if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode!, name, renderRoom)
+      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice)
     }
 
     editDriverName.addEventListener('click', () => openNameForm(true))
@@ -575,7 +584,7 @@ if (!roomCode && !reviewingModels) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open) return
+  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open || voiceDialog.open) return
   if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
     event.preventDefault()
     leaveRace.click()
@@ -624,6 +633,7 @@ class Workshop extends Phaser.Scene {
   private followedSlot?: number
   private models!: ModelCar[]
   private deskCanvas?: HTMLCanvasElement
+  private deskMarker?: HTMLElement
   private deskDraw?: Awaited<ReturnType<typeof deskRoomRenderer>>
   private deskShared = false
 
@@ -749,6 +759,12 @@ class Workshop extends Phaser.Scene {
       const canvas = document.createElement('canvas')
       canvas.className = 'desk-room-canvas'
       gameArea.append(canvas)
+      this.deskMarker = document.createElement('span')
+      this.deskMarker.className = 'local-car-marker'
+      this.deskMarker.textContent = 'YOU'
+      this.deskMarker.hidden = true
+      this.deskMarker.setAttribute('aria-hidden', 'true')
+      gameArea.append(this.deskMarker)
       this.deskCanvas = canvas
       void import('./desk-drop-room-render.ts')
         .then(({ deskRoomRenderer }) => deskRoomRenderer(canvas, carColours.map(colour => parseInt(colour.slice(1), 16))))
@@ -760,6 +776,7 @@ class Workshop extends Phaser.Scene {
     }
     gameArea.classList.toggle('loading-desk', active && !this.deskDraw && !this.deskCanvas?.dataset.failed)
     if (this.deskCanvas) this.deskCanvas.hidden = !active
+    if (!active && this.deskMarker) this.deskMarker.hidden = true
     this.cameras.main.visible = !active
     gameArea.setAttribute('aria-label', active ? 'Desk Drop circuit' : 'Top-down workshop racing circuit')
     if (active) this.fitDesk()
@@ -785,6 +802,8 @@ class Workshop extends Phaser.Scene {
     driveButtons.apply(controls, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
+    const racePhase = lastRoomUpdate.snapshot?.race.phase
+    const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
     this.showDesk(desk)
     if (room && desk) {
       const failed = this.deskCanvas?.dataset.failed
@@ -802,9 +821,16 @@ class Workshop extends Phaser.Scene {
         this.fitDesk()
       }
       if (frame && slot !== undefined && this.deskDraw) {
-        this.deskDraw(frame, slot, delta)
+        const marker = this.deskDraw(frame, slot, delta, identify)
+        if (this.deskMarker && this.deskCanvas) {
+          this.deskMarker.hidden = !marker
+          if (marker) {
+            this.deskMarker.style.left = (this.deskCanvas.offsetLeft + marker.x) + 'px'
+            this.deskMarker.style.top = (this.deskCanvas.offsetTop + marker.y) + 'px'
+          }
+        }
         gameArea.classList.remove('loading-desk')
-      }
+      } else if (this.deskMarker) this.deskMarker.hidden = true
       return
     }
     const track = room ? lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse : soloCourse
@@ -845,7 +871,7 @@ class Workshop extends Phaser.Scene {
           : !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot)))
         if (!visible) { model.draw(undefined); return }
         const pose = projectedPosition(this.course,car.x,car.y,car.z)
-        model.draw({ ...car,...pose },showNumbers)
+        model.draw({ ...car,...pose },showNumbers, identify && !victory && slot === lastRoomUpdate.slot)
         if (slot === lastRoomUpdate.slot && !frame?.camera) {
           if (this.drawnPose && Math.hypot(pose.x-this.drawnPose.x,pose.y-this.drawnPose.y)>125) this.followLocalCar()
           this.drawnPose=pose
