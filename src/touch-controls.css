@@ -59,8 +59,8 @@ button.drive-slider {
 }
 
 .drive-slider-cap {
-  width: calc(100 * var(--drive-unit));
-  height: calc(100 * var(--drive-unit));
+  width: calc(128 * var(--drive-unit));
+  height: calc(128 * var(--drive-unit));
   background-image: var(--cap-art);
   opacity: .45;
   transform: translate(calc(-50% + var(--cap-x, 0px)), calc(-50% + var(--cap-y, 0px)));
@@ -80,3 +80,11 @@ button.drive-slider {
 }
 
 .drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }
+
+@media (pointer: coarse) and (orientation: portrait) {
+  main > footer:has(.controls), main > .touch-controls {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + clamp(24px, 8dvh, 64px));
+    transform: none;
+  }
+}

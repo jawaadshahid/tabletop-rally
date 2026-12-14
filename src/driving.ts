@@ -67,7 +67,8 @@ export function stepCar(car: CarState, controls: Controls, course = courses[defa
   sideways *= Math.exp(-7.5 * dt)
 
   const steering = controls.steering ?? (Number(controls.right) - Number(controls.left))
-  const turn = steering * 3.15 * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
+  const steeringRate = 3.15 * (1 + .25 * steering ** 4)
+  const turn = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
   car.heading += turn
   sideways -= forward * turn * 0.8
   const fx = Math.cos(car.heading)

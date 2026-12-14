@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createCar, stepCar } from '../src/driving.ts'
+import { createCar, fixedStep, stepCar } from '../src/driving.ts'
 import { nearestRoad, wallDistance } from '../src/track.ts'
 
 const spawn = createCar()
@@ -32,6 +32,24 @@ test('steering turns in either direction while moving', () => {
     const sign = direction === 'right' ? 1 : -1
     assert.ok(car.heading * sign > 0.4)
     assert.ok((car.y - spawn.y) * sign > 4)
+  }
+})
+
+test('full lock gets more turning power while half steering stays close to its previous rate', () => {
+  for (const sign of [-1, 1]) {
+    const start = { ...spawn, vx: 150 }
+    const half = { ...start }
+    const full = { ...start }
+    const digital = { ...start }
+    run(half, { ...gas, steering: sign * .5 }, 1)
+    run(full, { ...gas, steering: sign }, 1)
+    run(digital, { ...gas, left: sign < 0, right: sign > 0 }, 1)
+
+    const halfRate = (half.heading - start.heading) * sign / fixedStep
+    const fullRate = (full.heading - start.heading) * sign / fixedStep
+    assert.ok(halfRate > 1.57 && halfRate < 1.61)
+    assert.ok(fullRate > 3.9 && fullRate < 4)
+    assert.equal(digital.heading, full.heading)
   }
 })
 
