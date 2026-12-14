@@ -28,7 +28,7 @@ a { color: #ffda99; }
 #invite-link { max-width: 100%; padding: 4px; }
 footer { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); top: 56%; transform: translateY(-50%); }
 .controls { display: flex; justify-content: space-between; }
-.controls button, .controls button * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.controls button, .controls button * { -webkit-touch-callout: none; }
 .local-car-marker { position: absolute; z-index: 1; pointer-events: none; transform: translate(-50%, -100%); padding: 2px 5px; background: #172020; color: #fff; border: 1px solid #fff; border-radius: 4px; font: 800 11px system-ui; }
 .local-car-marker::after { content: ''; position: absolute; left: calc(50% - 4px); top: 100%; border: 4px solid transparent; border-top-color: #fff; }
 
@@ -233,7 +233,7 @@ button, select, input { border-radius: 5px; }
 #metrics-feedback { font-size: .78rem; }
 #metrics-report {
   width: 100%; min-height: 4rem; padding: 6px; color: inherit; background: #171c1d;
-  font: .8rem monospace; -webkit-user-select: text; user-select: text;
+  font: .8rem monospace;
 }
 
 .spectating footer { display: none; }
