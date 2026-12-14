@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bindDrivingButtons } from '../src/driving-buttons.ts'
 
-test('direct rail presses and broad drag zones track each thumb independently', t => {
+test('presses and drags across full touch zones track each thumb independently', t => {
   class Slider extends EventTarget {
     style = { setProperty() {}, removeProperty() {} }
     constructor(axis) {
@@ -22,11 +22,7 @@ test('direct rail presses and broad drag zones track each thumb independently', 
 
   const steer = new Slider('steering')
   const pedal = new Slider('throttle')
-  const window = Object.assign(new EventTarget(), {
-    getComputedStyle: slider => slider === steer
-      ? { width: '204px', height: '60px' }
-      : { width: '60px', height: '204px' },
-  })
+  const window = new EventTarget()
   let driving = true
   let dialogOpen = false
   const document = Object.assign(new EventTarget(), {
@@ -49,59 +45,59 @@ test('direct rail presses and broad drag zones track each thumb independently', 
     return input
   }
 
-  assert.ok(pointer(steer, 'pointerdown', 1, 24, 136).defaultPrevented)
-  pointer(pedal, 'pointerdown', 2, 850, 332)
+  assert.ok(pointer(steer, 'pointerdown', 1, 152, 136).defaultPrevented)
+  pointer(pedal, 'pointerdown', 2, 850, 240.5)
   assert.deepEqual(sample(), idle)
 
-  pointer(window, 'pointermove', 1, 56.5, 140)
-  pointer(window, 'pointermove', 2, 800, 299.5)
+  pointer(window, 'pointermove', 1, 184.5, 140)
+  pointer(window, 'pointermove', 2, 850, 208)
   assert.deepEqual(sample(false), idle)
   assert.deepEqual(sample(), { ...idle, right: true, gas: true, steering: .45, pedal: .45 })
   assert.deepEqual(sample(true, { ...idle, left: true, brake: true }), { ...idle, left: true, brake: true })
 
-  pointer(window, 'pointermove', 1, 91, 140)
-  pointer(window, 'pointermove', 2, 800, 400)
+  pointer(window, 'pointermove', 1, 219, 140)
+  pointer(window, 'pointermove', 2, 850, 360)
   assert.deepEqual(sample(), { ...idle, right: true, brake: true, steering: 1, pedal: 1 })
-  pointer(window, 'pointercancel', 2, 800, 400)
+  pointer(window, 'pointercancel', 2, 850, 360)
   assert.deepEqual(sample(), { ...idle, right: true, steering: 1 })
   assert.equal(pedal.dataset.held, undefined)
 
-  pointer(window, 'pointerup', 1, 91, 140)
-  pointer(steer, 'pointerdown', 3, 180, 225)
-  pointer(window, 'pointermove', 3, 115, 220)
-  pointer(window, 'pointerup', 3, 115, 220)
+  pointer(window, 'pointerup', 1, 219, 140)
+  pointer(steer, 'pointerdown', 3, 152, 225)
+  pointer(window, 'pointermove', 3, 87, 225)
+  pointer(window, 'pointerup', 3, 87, 225)
   assert.deepEqual(sample(), { ...idle, left: true, steering: -1 })
   assert.deepEqual(sample(), idle)
 
-  pointer(pedal, 'pointerdown', 4, 810, 163)
+  pointer(pedal, 'pointerdown', 4, 880, 124)
   assert.deepEqual(sample(), { ...idle, gas: true, pedal: 1 })
-  pointer(window, 'pointermove', 4, 810, 195.5)
+  pointer(window, 'pointermove', 4, 880, 156.5)
   assert.deepEqual(sample(), { ...idle, gas: true, pedal: .45 })
-  pointer(window, 'pointerup', 4, 810, 195.5)
+  pointer(window, 'pointerup', 4, 880, 156.5)
   assert.deepEqual(sample(), idle)
 
   pointer(pedal, 'pointerdown', 5, 800, 240.5)
   assert.deepEqual(sample(), idle)
   pointer(window, 'pointerup', 5, 800, 240.5)
-  pointer(pedal, 'pointerdown', 6, 800, 290)
+  pointer(pedal, 'pointerdown', 6, 720, 290)
   assert.deepEqual(sample(), { ...idle, brake: true, pedal: .75 })
   window.dispatchEvent(new Event('blur'))
   assert.deepEqual(sample(), idle)
   assert.equal(pedal.dataset.held, undefined)
 
-  pointer(steer, 'pointerdown', 7, 74.5, 190)
+  pointer(steer, 'pointerdown', 7, 20, 138)
   assert.deepEqual(sample(), { ...idle, left: true, steering: -1 })
-  pointer(window, 'pointermove', 7, 107, 190)
+  pointer(window, 'pointermove', 7, 52.5, 138)
   assert.deepEqual(sample(), { ...idle, left: true, steering: -.45 })
-  pointer(window, 'pointerup', 7, 107, 190)
+  pointer(window, 'pointerup', 7, 52.5, 138)
   assert.deepEqual(sample(), idle)
 
   pointer(steer, 'pointerdown', 8, 152, 190)
   assert.deepEqual(sample(), idle)
   pointer(window, 'pointerup', 8, 152, 190)
-  pointer(steer, 'pointerdown', 9, 201.5, 190)
+  pointer(steer, 'pointerdown', 9, 201.5, 253)
   assert.deepEqual(sample(), { ...idle, right: true, steering: .75 })
-  pointer(window, 'pointercancel', 9, 201.5, 190)
+  pointer(window, 'pointercancel', 9, 201.5, 253)
   assert.deepEqual(sample(), idle)
 
   const menu = new Event('contextmenu', { cancelable: true })

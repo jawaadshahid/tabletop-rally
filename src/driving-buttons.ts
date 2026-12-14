@@ -37,16 +37,10 @@ export function bindDrivingButtons() {
       event.preventDefault()
       if (horizontal) steeringTap = 0
       const position = horizontal ? event.clientX : event.clientY
-      const drag = { slider, horizontal, travel, origin: position, amount: 0 }
       const bounds = slider.getBoundingClientRect()
-      const rail = window.getComputedStyle(slider, '::before')
-      const offsetX = event.clientX - (bounds.left + bounds.width / 2)
-      const offsetY = event.clientY - (bounds.top + bounds.height / 2)
-      // The visible rail takes positional input. The extra hit area still starts at neutral.
-      if (Math.abs(offsetX) <= parseFloat(rail.width) / 2 && Math.abs(offsetY) <= parseFloat(rail.height) / 2) {
-        const offset = horizontal ? offsetX : offsetY
-        drag.origin -= Math.max(-travel, Math.min(travel, offset))
-      }
+      const center = horizontal ? bounds.left + bounds.width / 2 : bounds.top + bounds.height / 2
+      const offset = Math.max(-travel, Math.min(travel, position - center))
+      const drag = { slider, horizontal, travel, origin: position - offset, amount: 0 }
       held.set(event.pointerId, drag)
       updateDrag(drag, position)
       slider.dataset.held = ''
