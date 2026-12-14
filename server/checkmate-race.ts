@@ -1,0 +1,352 @@
+import { checkmateLayout as layout, checkmateEvents } from '../src/checkmate-layout.ts'
+import { checkmateBranch, checkmateScale as scale, checkmateStartSample } from '../src/checkmate-route.ts'
+import { courses, project } from '../src/courses.ts'
+import { fixedStep as dt, stepCar } from '../src/driving.ts'
+import type { Controls } from '../src/driving.ts'
+import type { LabCar } from '../src/desk-drop-lab-physics.ts'
+import { carOverlap } from '../src/car-bounds.ts'
+import type { DeskPropChange } from '../src/room-protocol.ts'
+import { resolveCarContact } from './car-contact.ts'
+import { advanceLap, restartCar, safeSample } from './laps.ts'
+
+const course = courses.games
+const cm = scale / 100
+const [left, right, top, bottom] = layout.raceGeometry.floorBoundsCm.map(n => n * cm)
+const split = layout.raceGeometry.shortcut.splitSample
+const merge = layout.raceGeometry.shortcut.mergeSample
+type Site = ReturnType<typeof course.pose> & { nextGate: number }
+type Instance = (typeof layout.instances)[number]
+const initialSite = { ...course.start, nextGate: 0 }
+const yaw = (instance: Instance) => 2 * Math.atan2(instance.rotation[1], instance.rotation[3])
+const physical = layout.instances.filter(i => i.role === 'fixed' || i.role === 'dynamic' || i.role === 'actuator')
+export const checkmateMoving = physical.filter(i => i.role === 'dynamic' || i.role === 'actuator')
+export const checkmateLocation = (x: number, y: number, onBranch: boolean) => {
+  if (!onBranch) return course.locate(x, y)
+  const point = project(checkmateBranch, x, y, 0, checkmateBranch.length - 2)
+  return { ...point, sample: split + (merge - split) * point.sample / (checkmateBranch.length - 1) }
+}
+const inFloor = (x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom
+const near = (x: number, y: number, anchor: readonly number[], radius: number) =>
+  Math.hypot(x - anchor[0] * cm, y - anchor[2] * cm) < radius * cm
+const anchors = layout.raceGeometry.anchors
+const ribbons = layout.instances.flatMap(i => 'collider' in i && i.collider.shape === 'ribbon'
+  ? [{ name: i.name, width: i.collider.widthCm * cm, path: i.collider.profileCm.map(([x,z,y]) => ({ x: x * cm, y: y * cm, z: z * cm })) }]
+  : [])
+export function checkmateSupport(x: number, y: number, maxHeight = Infinity) {
+  if (!inFloor(x, y)) return
+  let height = 0
+  for (const ribbon of ribbons) {
+    const p = project(ribbon.path, x, y, 0, ribbon.path.length - 2)
+    const n = Math.floor(p.sample), a = ribbon.path[n], b = ribbon.path[n + 1] ?? a
+    const z = a.z + (b.z - a.z) * (p.sample - n)
+    if (p.distance <= ribbon.width / 2 && z <= maxHeight) height = Math.max(height, z)
+  }
+  return height
+}
+
+function body(instance: Instance) {
+  const [x,z,y] = instance.position.map(v => v * scale)
+  const collider = 'collider' in instance ? instance.collider : undefined
+  const radius = collider && 'radiusCm' in collider ? collider.radiusCm * cm : 0
+  const size = collider && 'sizeCm' in collider ? collider.sizeCm : []
+  const group = 'group' in instance ? instance.group : undefined
+  return { instance, group, x, y, z, heading: yaw(instance), pitch: 0, spin: 0,
+    width: (size[0] ?? 0) * cm / 2, depth: (size[2] ?? 0) * cm / 2, radius,
+    vx: 0, vy: 0, vz: 0, removed: false, detached: false }
+}
+
+type Body = ReturnType<typeof body>
+function contact(x: number, y: number, p: Body, buffer: number) {
+  const dx = x - p.x, dy = y - p.y
+  if (Math.hypot(dx, dy) > Math.max(p.radius, Math.hypot(p.width, p.depth)) + buffer) return
+  if (p.radius) {
+    const length = Math.hypot(dx, dy)
+    if (length < p.radius + buffer) return { nx: length ? dx / length : 1, ny: length ? dy / length : 0, depth: p.radius + buffer - length }
+    return
+  }
+  const c = Math.cos(p.heading), s = Math.sin(p.heading)
+  const px = c * dx - s * dy, py = s * dx + c * dy
+  const rx = px - Math.max(-p.width, Math.min(p.width, px))
+  const ry = py - Math.max(-p.depth, Math.min(p.depth, py))
+  const d = Math.hypot(rx, ry)
+  if (d >= buffer) return
+  if (d) return { nx: (c * rx + s * ry) / d, ny: (-s * rx + c * ry) / d, depth: buffer - d }
+  const width = p.width - Math.abs(px), depth = p.depth - Math.abs(py)
+  return width < depth
+    ? { nx: Math.sign(px || 1) * c, ny: -Math.sign(px || 1) * s, depth: buffer + width }
+    : { nx: Math.sign(py || 1) * s, ny: Math.sign(py || 1) * c, depth: buffer + depth }
+}
+
+const threshold = (seconds: number) => Math.round(seconds / dt)
+const carAt = (site: Site, index: number): LabCar => ({
+  ...restartCar(site, index), z: 0, vz: 0, pitch: 0, roll: 0, phase: 'surface',
+  airborneFor: 0, pitchAtTakeoff: 0, tumble: 1,
+})
+type Driver = { car: LabCar; laps: number; gate: number; recovery: number; safe: number; branch: boolean; branchProgress: number; recover: () => void; missed?: string }
+export function checkmateRace() {
+  const drivers = new Map<number, Driver>()
+  const props = checkmateMoving.map(body)
+  const fixtures = physical.filter(i => i.role === 'fixed').map(body)
+  const dominoes = props.filter(p => p.group === 'domino-row')
+  const marbles = props.filter(p => p.group === 'marble-release')
+  const paddle = props.find(p => p.instance.role === 'actuator')!
+  const [dominoEvent, bridgeEvent, marbleEvent, paddleEvent] = checkmateEvents.events
+  let elapsed = 0, cascade = Infinity, cascadeStart = 0, marbleAt = -Infinity, paddleAt = -Infinity
+  let wobble: { body: Body; until: number; nx: number; ny: number } | undefined
+  let bridgeReady = 0, wave = 0
+
+  function join(slot: number, site = initialSite, index = slot) {
+    const car = carAt(site, index)
+    car.z = checkmateSupport(car.x, car.y) ?? 0
+    const driver: Driver = { car, gate: site.nextGate, laps: 0, recovery: 0,
+      safe: course.locate(car.x, car.y).sample, branch: false, branchProgress: 0, recover: () => recover(driver) }
+    drivers.set(slot, driver)
+    return driver
+  }
+
+  function recover(run: Driver) {
+    const site = course.pose(run.safe)
+    Object.assign(run.car, site, { vx: 0, vy: 0, z: checkmateSupport(site.x, site.y) ?? 0, vz: 0,
+      phase: 'surface', pitch: 0, roll: 0 })
+    run.recovery++
+    run.branch = false
+    run.branchProgress = 0
+  }
+
+  function tickProps(cars: LabCar[]) {
+    if (wobble) {
+      const { body, until, nx, ny } = wobble
+      body.pitch = .13 * Math.sin((until - elapsed) * 1.9)
+      if (elapsed >= until) {
+        body.detached = true
+        body.vx = -nx * 125
+        body.vy = -ny * 125
+        body.spin = 2
+        wobble = undefined
+        bridgeReady = elapsed + threshold(bridgeEvent.cooldownSeconds)
+      }
+    }
+    dominoes.forEach((body, i) => {
+      const time = elapsed - cascade - Math.abs(i - cascadeStart) * threshold(dominoEvent.propagationIntervalSeconds)
+      if (time >= 0) {
+        body.detached = true
+        body.pitch = Math.min(Math.PI / 2, time * .055)
+      } else if (i === cascadeStart && elapsed >= cascade - threshold(dominoEvent.warningSeconds)) body.pitch = .16
+    })
+    const marbleAge = elapsed - marbleAt
+    if (marbleAge > threshold(marbleEvent.cooldownSeconds) && cars.some(c => near(c.x,c.y,anchors.diceScoop,18))) {
+      marbleAt = elapsed
+      wave++
+    }
+    const warn = threshold(marbleEvent.warningSeconds)
+    const marbleTime = elapsed - marbleAt
+    if (marbleTime >= 0 && marbleTime < warn) {
+      for (const [i,p] of marbles.entries()) p.pitch = Math.sin(elapsed * .22 + i) * .13
+    }
+    if (marbleTime === warn) {
+      for (const [i,p] of marbles.entries()) {
+        if (p.removed) continue
+        const spread = ((wave * 17 + i * 29) % 13) - 6
+        p.vx += spread * 7
+        p.vy += 65 + (i % 3) * 15
+      }
+    }
+    const paddleWarning = threshold(paddleEvent.warningSeconds)
+    if (elapsed > paddleAt + threshold(paddleEvent.cooldownSeconds) && cars.some(c => near(c.x,c.y,anchors.paddleBypass,18))) paddleAt = elapsed
+    const age = elapsed - paddleAt
+    paddle.pitch = age < paddleWarning ? -.21 * age / paddleWarning : 0
+    if (age >= paddleWarning && age < paddleWarning + 24) paddle.pitch = .50 * (1 - (age - paddleWarning) / 24)
+    if (age === paddleWarning) for (const car of cars) {
+      if (!near(car.x,car.y,anchors.paddlePivot,10) || Math.hypot(car.vx,car.vy) < 18) continue
+      const boost = 435 * paddleEvent.maximumForwardGainRelativeToTopSpeed
+      car.vx += Math.cos(car.heading) * boost
+      car.vy += Math.sin(car.heading) * boost
+      car.vz = 76
+      car.phase = 'jump'
+    }
+
+    for (const p of props) {
+      if (p.removed || p.instance.role === 'actuator' || !(p.vx || p.vy || p.vz || p.spin)) continue
+      p.x += p.vx * dt; p.y += p.vy * dt; p.heading += p.spin * dt
+      if (p.radius > 0 && p.group !== 'domino-row') p.pitch = (p.pitch + Math.hypot(p.vx,p.vy) * dt / p.radius) % (2 * Math.PI)
+      const support = checkmateSupport(p.x, p.y, p.z + 2)
+      if (support === undefined || p.z > support + 1 || p.vz) {
+        p.vz -= 1100 * dt
+        p.z += p.vz * dt
+        if (support !== undefined && p.z <= support) {
+          p.z = support; p.vz = 0
+        } else if (p.z < -100) p.removed = true
+      }
+      if (p.group === 'marble-release' && !p.removed) {
+        const min = -34 * cm, max = 37 * cm, low = 64 * cm, high = 106 * cm
+        if (p.x < min || p.x > max) { p.x = Math.max(min, Math.min(max,p.x)); p.vx *= -.68 }
+        if (p.y < low || p.y > high) { p.y = Math.max(low, Math.min(high,p.y)); p.vy *= -.68 }
+      } else for (const fixture of fixtures) {
+        const hit = contact(p.x, p.y, fixture, p.radius || Math.min(p.width,p.depth))
+        if (!hit) continue
+        p.x += hit.nx * hit.depth; p.y += hit.ny * hit.depth
+        const v = Math.min(0,p.vx * hit.nx + p.vy * hit.ny)
+        p.vx -= 1.35 * v * hit.nx; p.vy -= 1.35 * v * hit.ny
+      }
+      const friction = p.group === 'marble-release' ? .986 : .965
+      p.vx *= friction; p.vy *= friction; p.spin *= .954
+      if (Math.hypot(p.vx,p.vy) < 2) p.vx = p.vy = 0
+      if (Math.abs(p.spin) < .02) p.spin = 0
+    }
+    const rolling = props.filter(p=>!p.removed && p.radius>0 &&
+      (p.group === 'marble-release' || p.instance.asset === 'D20' || p.instance.asset === 'Fallen-pawn'))
+    for(let i=0;i<rolling.length;i++) for(let j=i+1;j<rolling.length;j++){
+      const a=rolling[i],b=rolling[j]
+      if (!(a.vx || a.vy || b.vx || b.vy) || Math.abs(a.z-b.z)>12) continue
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
+      const overlap=a.radius+b.radius-d
+      if(overlap<=0 || !d)continue
+      const nx=dx/d,ny=dy/d,closing=Math.max(0,(a.vx-b.vx)*nx+(a.vy-b.vy)*ny)
+      a.x-=nx*overlap*.5; a.y-=ny*overlap*.5
+      b.x+=nx*overlap*.5; b.y+=ny*overlap*.5
+      a.vx-=nx*closing*.65; a.vy-=ny*closing*.65
+      b.vx+=nx*closing*.65; b.vy+=ny*closing*.65
+    }
+  }
+
+  function collide(car: LabCar) {
+    for (const p of [...fixtures, ...props]) {
+      if (p.removed || p.instance.role === 'actuator' || Math.abs(p.z - car.z) > 22) continue
+      if (p.group === 'domino-row' && p.pitch > 1.2) continue
+      const hit = contact(car.x,car.y,p,13)
+      if (!hit) continue
+      const { nx, ny, depth } = hit
+      const closing = Math.max(0,(p.vx-car.vx)*nx + (p.vy-car.vy)*ny)
+      if (p.group === 'domino-row' && closing > 42 && cascade === Infinity) {
+        cascade = elapsed + threshold(dominoEvent.warningSeconds)
+        cascadeStart = dominoes.indexOf(p)
+      }
+      if (p.group === 'jenga-shoulder' && !p.detached && !wobble && elapsed >= bridgeReady && closing > 180 * bridgeEvent.impulseRelativeToCarMassTimesReferenceSpeed) {
+        wobble = { body:p, until:elapsed+threshold(bridgeEvent.warningSeconds), nx, ny }
+      }
+      const movable = p.instance.role === 'dynamic' &&
+        (p.group !== 'jenga-shoulder' || p.detached) && p.group !== 'domino-row'
+      const transfer = movable ? ('class' in p.instance && p.instance.class === 'Heavy' ? .42 : .76) : 0
+      const impulse = closing * transfer
+      if (movable) {
+        p.vx -= nx * impulse; p.vy -= ny * impulse
+        p.spin += Math.max(-4,Math.min(4,((car.x-p.x)*ny-(car.y-p.y)*nx) * impulse / 950))
+        p.x -= nx * depth * .44; p.y -= ny * depth * .44
+      }
+      car.x += nx * depth * (movable ? .56 : 1)
+      car.y += ny * depth * (movable ? .56 : 1)
+      car.vx += nx * closing * (movable ? 1 - transfer * .77 : 1.14)
+      car.vy += ny * closing * (movable ? 1 - transfer * .77 : 1.14)
+    }
+  }
+
+  function move(run: Driver, controls: Controls, recoverFalls: boolean) {
+    const car = run.car
+    if (car.phase === 'crashed') { if (recoverFalls) recover(run); return }
+    const previous = { x:car.x, y:car.y }
+    const grounded = car.phase === 'surface' || car.phase === 'landed'
+    if (grounded) {
+      const drift = car.x >= 90*cm && car.x <= 168*cm && car.y >= -50*cm && car.y <= 18*cm
+      stepCar(car, controls, course, drift || run.branch && car.z > 10 ? .75 : 1)
+      collide(car)
+    } else { car.x += car.vx * dt; car.y += car.vy * dt }
+    const surface = checkmateSupport(car.x,car.y,car.z + (grounded ? 13 : 2))
+    if (grounded && surface !== undefined && Math.abs(surface - car.z) <= 13) {
+      car.pitch += (Math.max(-.27,Math.min(.27,(surface-car.z)*.16)) - car.pitch) * .24
+      car.roll *= .85
+      car.z = surface; car.phase = 'surface'
+    } else {
+      if (grounded) { car.vz = 0; car.phase = 'fall' }
+      const next = car.z + car.vz * dt
+      car.vz -= 1100 * dt
+      car.pitch -= car.phase === 'fall' ? dt * .8 : 0
+      car.roll += car.phase === 'fall' ? dt * 1.2 : 0
+      if (surface !== undefined && car.vz < 0 && next <= surface && car.z >= surface - 2) {
+        car.z = surface; car.vz = 0; car.phase = 'landed'
+      } else car.z = next
+      if (car.z < -105) { car.phase = 'crashed'; car.vx = car.vy = 0 }
+      return
+    }
+    const main = course.locate(car.x,car.y)
+    const branch = project(checkmateBranch,car.x,car.y,0,checkmateBranch.length-2)
+    const expected = course.gateSamples[run.gate] ?? course.finishSample
+    if (!run.branch && expected > split && expected <= merge + 10 &&
+        branch.distance < 9 * cm && branch.sample < 12 && car.z > 2) {
+      run.branch = true
+      run.branchProgress = 0
+    }
+    if (run.branch && branch.distance < 11 * cm && branch.sample >= run.branchProgress - 4 &&
+        branch.sample <= run.branchProgress + 5) run.branchProgress = Math.max(run.branchProgress, branch.sample)
+    const branchExit = run.branch && run.branchProgress >= checkmateBranch.length - 8 && main.distance < 55 &&
+      main.sample >= merge - 3
+    if (branchExit) run.branch = false
+    else if (run.branch && branch.sample < 4 && car.z < 4 && branch.distance > 8 * cm) {
+      run.branch = false
+      run.branchProgress = 0
+    } else if (run.branch && branch.distance > 13 * cm && recoverFalls) {
+      recover(run)
+      return
+    }
+    const state = { laps: run.laps, nextGate: run.gate }
+    const fraction = advanceLap(state, previous, car, course, (_index,x,y,lateral) => {
+      if (run.branch || Math.abs(lateral) > course.widthAt(expected)) return false
+      const delta = Math.abs(course.locate(x,y).sample - expected)
+      return Math.min(delta,course.points.length-delta) < 8
+    })
+    run.laps = state.laps; run.gate = state.nextGate
+    const valid = run.branch && branch.distance < 11 * cm || main.distance < 72 && safeSample(course,run.gate,main.sample)
+    if (valid && !run.branch && car.z < 3) run.safe = main.sample
+    if (recoverFalls && !valid && (main.distance > 122 || !inFloor(car.x,car.y))) recover(run)
+    return fraction
+  }
+
+  return {
+    join,
+    leave: (slot: number) => drivers.delete(slot),
+    driver: (slot: number) => drivers.get(slot)!,
+    restartNear(progress: number, size: number) {
+      const candidates = course.points.flatMap((_,sample) => {
+        const site = course.pose(sample)
+        const nextGate = [...course.gateSamples,0].findIndex((_, gate) => safeSample(course,gate,sample))
+        if (nextGate < 0) return []
+        const fit = Array.from({length:size},(_,i)=>carAt({...site,nextGate},i)).every(car =>
+          checkmateSupport(car.x,car.y) === 0 && course.locate(car.x,car.y).distance < 45 &&
+          safeSample(course,nextGate,course.locate(car.x,car.y).sample) &&
+          !fixtures.some(p => contact(car.x,car.y,p,23)) &&
+          !props.some(p => !p.removed && contact(car.x,car.y,p,23)))
+        const delta = Math.abs(sample-progress)
+        return fit ? [{...site,nextGate,delta:Math.min(delta,course.points.length-delta)}] : []
+      })
+      return candidates.reduce<Site & {delta:number}>((best, site)=>site.delta<best.delta?site:best,
+        {...course.pose(checkmateStartSample),nextGate:0,delta:Infinity})
+    },
+    step(inputs: Array<{ slot: number; controls: Controls }>, recoverFalls = true) {
+      elapsed++
+      const present = inputs.map(({slot}) => drivers.get(slot)!.car).filter(car=>car.phase !== 'crashed')
+      tickProps(present)
+      const finishers = inputs.flatMap(({slot,controls})=>{
+        const fraction = move(drivers.get(slot)!,controls,recoverFalls)
+        return fraction !== undefined ? [{slot,fraction}] : []
+      })
+      const cars = present.filter(car=>car.phase !== 'crashed')
+      for (let i=0;i<cars.length;i++) for (let j=i+1;j<cars.length;j++) {
+        if (carOverlap(cars[i],cars[j])) resolveCarContact(cars[i],cars[j],course)
+      }
+      return finishers
+    },
+    get moving() {
+      return !!wobble || elapsed <= cascade + dominoes.length*9 + 29 && cascade !== Infinity ||
+        elapsed <= marbleAt + threshold(marbleEvent.warningSeconds) || elapsed <= paddleAt+threshold(paddleEvent.warningSeconds)+24 ||
+        props.some(p=>!p.removed && (p.vx || p.vy || p.vz || p.spin))
+    },
+    propChanges(): DeskPropChange[] {
+      return props.flatMap((p,index): DeskPropChange[]=>{
+        if (p.removed) return [[index]]
+        const [x,z,y] = p.instance.position.map(v=>v*scale)
+        return p.x !== x || p.y !== y || p.z !== z || p.pitch || p.heading !== yaw(p.instance)
+          ? [[index,p.x,p.y,p.z,p.heading,p.pitch]] : []
+      })
+    },
+  }
+}
+

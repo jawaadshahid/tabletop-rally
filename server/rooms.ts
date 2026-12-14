@@ -15,6 +15,7 @@ import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { circuit } from '../src/desk-drop-solo-physics.ts'
 import { deskRace } from './desk-drop-race.ts'
+import { checkmateLocation, checkmateRace } from './checkmate-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
 import { roomIceServers } from './voice-ice.ts'
@@ -29,6 +30,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
   lastSafe?: number
   boostAt?: number
+  routeBranch?: boolean
 }
 
 interface Room {
@@ -49,8 +51,13 @@ interface Room {
   round: number
   order: number[]
   interrupted: boolean
-  desk?: ReturnType<typeof deskRace>
+  desk?: ReturnType<typeof deskRace> | ReturnType<typeof checkmateRace>
   portal?: { queue: number[]; releaseAt?: number; released: number }
+}
+
+function createSpatialRace(track: RaceSetup['track']) {
+  if (track === 'desk') return deskRace()
+  if (track === 'games') return checkmateRace()
 }
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
@@ -89,7 +96,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundWinner = undefined
   room.roundVictory = undefined
   room.order = []
-  room.desk = room.setup.track === 'desk' ? deskRace() : undefined
+  room.desk = createSpatialRace(room.setup.track)
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -99,13 +106,14 @@ function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
   player.laps = 0
   player.nextGate = nextGate
   player.lastSafe = undefined
+  player.routeBranch = undefined
   player.boostAt = undefined
   player.inPortal = undefined
   releasePlayerInput(player)
 }
 
 function resetGrid(room: Room) {
-  room.desk = room.setup.track === 'desk' ? deskRace() : undefined
+  room.desk = createSpatialRace(room.setup.track)
   for (const player of room.players.values()) {
     resetPlayer(player, room.desk?.join(player.slot).car ?? spawnForSlot(player.slot, room.setup.track))
   }
@@ -136,7 +144,8 @@ function beginRound(room: Room, tick: number, site?: ReturnType<typeof restartSi
     }
     const leader = entrants[0]?.car
     if (room.elimination && leader) {
-      room.elimination = { x: site?.x ?? circuit.start.x, y: site?.y ?? circuit.start.y,
+      const start = site ?? (course.id === 'desk' ? circuit.start : course.start)
+      room.elimination = { x: start.x, y: start.y,
         z: leader.z, outsideTicks: [] }
     }
     return
@@ -208,12 +217,13 @@ export function stepRoom(room: Room, tick: number) {
     for (const player of drivers) {
       const driver = room.desk.driver(player.slot)
       player.car = driver.car
+      player.routeBranch = 'branch' in driver && driver.branch === true
       if (racing) {
         player.laps = driver.laps
         player.nextGate = driver.gate
       }
     }
-    if (racing && room.elimination) finishEliminationStep(room, tick, drivers, circuit)
+    if (racing && room.elimination) finishEliminationStep(room, tick, drivers, course.id === 'desk' ? circuit : course)
     else if (racing) recordFinishers(room, finishers.filter(({ slot }) => room.players.get(slot)?.laps === raceLaps))
     return
   }
@@ -314,7 +324,9 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
     }
     const progress = room.elimination.deskProgress?.[winner.slot]
     const site = room.desk && progress ? room.desk.restartNear(progress.distance, remaining)
-      : restartSite(winner.car, remaining, course)
+      : room.desk && course.id === 'games'
+        ? room.desk.restartNear(checkmateLocation(winner.car.x,winner.car.y,!!winner.routeBranch).sample,remaining)
+        : restartSite(winner.car, remaining, course)
     beginRound(room, tick, site)
   } else {
     room.order.unshift(winner.slot)
@@ -580,7 +592,7 @@ export function attachRooms(server: HttpServer) {
           const index = order.indexOf(slot)
           return index < 0 ? players.size : index
         }
-        const course = room.desk ? circuit : courses[room.setup.track ?? defaultCourse]
+        const course = room.setup.track === 'desk' ? circuit : courses[room.setup.track ?? defaultCourse]
         field.sort((a, b) => finishRank(a.slot) - finishRank(b.slot) || compareTrackProgress(a, b, course))
       }
       const snapshot: RoomSnapshot = {

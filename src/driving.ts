@@ -32,7 +32,7 @@ export function createCar(course = courses[defaultCourse]): CarState {
   return car
 }
 
-export function stepCar(car: CarState, controls: Controls, course = courses[defaultCourse]) {
+export function stepCar(car: CarState, controls: Controls, course = courses[defaultCourse], grip = 1) {
   const dt = fixedStep
   const desk = course.id === 'desk'
   const surface = desk ? deskSurface(car.x,car.y) : undefined
@@ -64,11 +64,11 @@ export function stepCar(car: CarState, controls: Controls, course = courses[defa
   if (forward > maxRoadSpeed) {
     forward = maxRoadSpeed + (forward - maxRoadSpeed) * Math.exp(-8 * dt)
   }
-  sideways *= Math.exp(-7.5 * dt)
+  sideways *= Math.exp(-7.5 * grip * dt)
 
   const steering = controls.steering ?? (Number(controls.right) - Number(controls.left))
   const steeringRate = 3.15 * (1 + .25 * steering ** 4)
-  const turn = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
+  const turn = steering * grip * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
   car.heading += turn
   sideways -= forward * turn * 0.8
   const fx = Math.cos(car.heading)

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { checkmateLocation, checkmateMoving, checkmateRace, checkmateSupport } from '../server/checkmate-race.ts'
+import { checkmateLayout as layout } from '../src/checkmate-layout.ts'
+import { checkmateBranch, checkmateScale } from '../src/checkmate-route.ts'
+import { courses } from '../src/courses.ts'
+import { encodeSnapshot, decodeSnapshot, idleControls } from '../src/room-protocol.ts'
+import { startRace,stepRoom } from '../server/rooms.ts'
+
+const course=courses.games
+const cm=checkmateScale/100
+const input=slot=>[{slot,controls:idleControls}]
+
+test('the Jenga crossing and ladder ride on the authored height profiles',()=>{
+  assert.equal(checkmateSupport(81*cm,-120*cm),11*cm)
+  assert.equal(checkmateSupport(81*cm,-150*cm),0)
+  const crest = checkmateBranch[24]
+  assert.ok(Math.abs(checkmateSupport(crest.x,crest.y)-13*cm)<1e-6)
+  const first = checkmateLayoutSample(layout.raceGeometry.shortcut.splitSample)
+  const last = checkmateLayoutSample(layout.raceGeometry.shortcut.mergeSample)
+  assert.ok(Math.hypot(checkmateBranch[0].x-first.x,checkmateBranch[0].y-first.y)<1e-7)
+  assert.ok(Math.hypot(checkmateBranch.at(-1).x-last.x,checkmateBranch.at(-1).y-last.y)<1e-7)
+  const projected = checkmateLocation(crest.x,crest.y,true)
+  assert.equal(projected.distance,0)
+  assert.ok(projected.sample>252&&projected.sample<312)
+})
+
+function checkmateLayoutSample(sample) {
+  const [x,,y]=layout.raceGeometry.main[sample]
+  return {x:x*checkmateScale,y:y*checkmateScale}
+}
+
+test('a domino hit is simulated once and its tilt survives recovery and snapshots',()=>{
+  const race=checkmateRace(), driver=race.join(0)
+  const id=checkmateMoving.findIndex(prop=>prop.group==='domino-row')
+  const [x,z,y]=checkmateMoving[id].position.map(value=>value*checkmateScale)
+  Object.assign(driver.car,{x,y:y-15,z,vx:0,vy:255,heading:Math.PI/2})
+  race.step(input(0),false)
+  for(let i=0;i<65;i++)race.step([],false)
+  const row=race.propChanges().find(prop=>prop[0]===id)
+  assert.ok(row[5]>1.2)
+  driver.recover()
+  assert.deepEqual(race.propChanges().find(prop=>prop[0]===id),row)
+  const raceState={mode:'laps',setup:{track:'games',mode:'laps',revision:1,ready:[]},
+    phase:'racing',countdown:0,order:[],interrupted:false}
+  const decoded=decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({
+    time:1,round:1,players:[],race:raceState,deskProps:race.propChanges()
+  }))))
+  assert.equal(decoded.race.setup.track,'games')
+  assert.deepEqual(decoded.deskProps,race.propChanges())
+})
+
+test('four Checkmate drivers use a shared 3D race and an off-route follower loses a life',()=>{
+  const players=new Map([0,1,2,3].map(slot=>[slot,{slot}]))
+  const room={players,round:0,phase:'practice',setup:{track:'games',mode:'elimination',revision:0,ready:[]}}
+  startRace(room,0,'elimination')
+  const [first,second,third,fourth]=players.values()
+  assert.equal(new Set([...players.values()].map(({car})=>car.x+','+car.y)).size,4)
+  assert.ok([...players.values()].every(({car})=>car.z===0))
+  const front=course.pose(9)
+  Object.assign(first.car,front)
+  Object.assign(second.car,course.pose(7))
+  Object.assign(third.car,course.pose(5))
+  Object.assign(fourth.car,{x:front.x+620,y:front.y-610})
+  for(let tick=room.startTick;tick<room.startTick+123;tick++)stepRoom(room,tick)
+  assert.equal(room.lives[3],2)
+  assert.ok(room.outOfRound.includes(3))
+})
+
+test('ordered Checkmate gates credit a lap and reject an early finish',()=>{
+  const race=checkmateRace(), run=race.join(0)
+  const cross=sample=>{
+    const p=course.pose(sample,sample===348 ? -40 : 0)
+    Object.assign(run.car,p,{x:p.x-Math.cos(p.heading),y:p.y-Math.sin(p.heading),vx:Math.cos(p.heading)*320,
+      vy:Math.sin(p.heading)*320,z:checkmateSupport(p.x,p.y)??0,phase:'surface'})
+    race.step(input(0),false)
+  }
+  cross(0)
+  assert.equal(run.laps,0)
+  for(const [index,sample] of course.gateSamples.entries()){
+    cross(sample)
+    assert.equal(run.gate,index+1,'missed gate '+sample)
+  }
+  cross(0)
+  assert.equal(run.laps,1)
+})
+
+test('the alternate lane rejoins the same lap gate with continuous progress',()=>{
+  const race=checkmateRace(), run=race.join(0)
+  run.gate=course.gateSamples.indexOf(layout.raceGeometry.shortcut.splitSample)+1
+  for(const [i,p] of checkmateBranch.entries()){
+    const next=checkmateBranch[i+1]??p
+    Object.assign(run.car,p,{z:checkmateSupport(p.x,p.y)??0,vx:0,vy:0,heading:Math.atan2(next.y-p.y,next.x-p.x),phase:'surface'})
+    race.step(input(0),false)
+    if (i===24) assert.ok(run.branch)
+  }
+  assert.ok(!run.branch)
+  assert.ok(run.branchProgress>=checkmateBranch.length-8)
+})
+

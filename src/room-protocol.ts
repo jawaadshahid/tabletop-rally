@@ -93,7 +93,7 @@ export type RoundVictory = {
   camera: Pick<SharedCamera, 'x' | 'y' | 'z'>
   desk?: Pick<DeskCarMotion, 'pitch' | 'roll' | 'phase'>
 }
-export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number, heading?: number]
+export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number, heading?: number, pitch?: number]
 type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string]
 
 export interface RoomSnapshot {
@@ -195,3 +195,4 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
     },
   }
 }
+

@@ -1,3 +1,4 @@
+import { checkmateGates, checkmateHeight, checkmatePoints, checkmateStartSample } from './checkmate-route.ts'
 import { cameraPitch } from './isometric.ts'
 import { deskGates, deskPoints, deskScale, deskSurface } from './desk-drop.ts'
 import { centerline, nearestRoad, outerWallDistance, wallDistance } from './track.ts'
@@ -85,8 +86,9 @@ function elevation(span: Span | undefined, sample: number) {
 function course(id: CourseId) {
   const [name, setting, backdrop, road, accent, kind] = themes[id]
   const desk = id === 'desk'
-  const spec = desk || id === 'workshop' ? undefined : definitions[id]
-  const points = desk ? deskPoints : spec ? sampleLoop(spec.vertices) : centerline
+  const games = id === 'games'
+  const spec = desk || games || id === 'workshop' ? undefined : definitions[id]
+  const points = desk ? deskPoints : games ? checkmatePoints : spec ? sampleLoop(spec.vertices) : centerline
   const bridge = spec?.bridge
   const portal = spec?.portal
   const props: Prop[] = spec ? [7,27,47,73,94,110].map((sample, i) => {
@@ -98,22 +100,23 @@ function course(id: CourseId) {
     const { x, y } = pose(points,sample,lateral)
     return { x,y,radius }
   }
-  const gateSamples = desk ? deskGates : spec ? Array.from({length: Math.ceil(points.length / 6)},(_,i)=>(19+i*6)%points.length)
+  const gateSamples = desk ? deskGates : games ? checkmateGates : spec ? Array.from({length: Math.ceil(points.length / 6)},(_,i)=>(19+i*6)%points.length)
     .filter(sample => sample !== 13 && !(portal && sample > portal.entrance-4 && sample < portal.exit+3)) : [64,88,112,136,152,8,24,40]
-  const widthAt = (sample: number): number => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : 91
+  const widthAt = (sample: number): number => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : games ? 67 : 91
   const locate = (x: number,y: number) => project(points,x,y)
   const length = points.reduce((total,p,i) => total + Math.hypot(p.x-points[(i+1)%points.length].x,p.y-points[(i+1)%points.length].y),0)
   return { id,name,setting,backdrop,road,accent,kind,points,props,length,gateSamples,bridge,portal,
-    spill:hazard(spec?.spill,13,55), solid:hazard(spec?.solid,27,30), boost:hazard(spec ? 33 : undefined,-24,29), open:desk || !!spec, finishSample:desk ? 0 : 13,
+    spill:hazard(spec?.spill,13,55), solid:hazard(spec?.solid,27,30), boost:hazard(spec ? 33 : undefined,-24,29), open:desk || games || !!spec, finishSample:desk || games ? 0 : 13,
     widthAt, locate, heightAt:(sample:number)=>{
+      if (games) return checkmateHeight(sample)
       if (!desk) return elevation(spec?.high,sample)
       const point=pose(points,sample)
       return deskSurface(point.x,point.y)?.height ?? 0
     },
     pose:(sample:number,lateral=0)=>pose(points,sample,lateral),
-    start:desk ? {x:-99*deskScale,y:-21*deskScale,heading:-Math.PI/2} : spec ? pose(points,12) : {x:690,y:285,heading:0},
-    finish:desk ? pose(points,0) : spec ? pose(points,13) : {x:712,y:285,heading:0},
-    size:desk ? {width:290*deskScale,height:240*deskScale} : spec ? {width:3200,height:2360} : {width:1640,height:1200},
+    start:desk ? {x:-99*deskScale,y:-21*deskScale,heading:-Math.PI/2} : games ? pose(points,checkmateStartSample) : spec ? pose(points,12) : {x:690,y:285,heading:0},
+    finish:desk || games ? pose(points,0) : spec ? pose(points,13) : {x:712,y:285,heading:0},
+    size:desk ? {width:290*deskScale,height:240*deskScale} : games ? {width:2380,height:1650} : spec ? {width:3200,height:2360} : {width:1640,height:1200},
   }
 }
 export const courses = Object.fromEntries(Object.keys(themes).map(id => [id,course(id as CourseId)])) as Record<CourseId,ReturnType<typeof course>>

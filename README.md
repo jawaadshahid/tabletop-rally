@@ -96,3 +96,7 @@ node scripts/load-rooms.mjs --active 1 --idle 2 --seconds 20
 For an isolated hosted test, pass its base URL with `--url`. Enable `RALLY_PERF_LOG=1` on that service first. Keep snapshot rate and instance size fixed. Run one active room as a reference, then test one active room plus increasing idle counts, then increasing active counts. Use separate 60-second runs at each size. Begin at 1, 5, then 10 rooms and increase only while server timing is near the one-room baseline and backlog/disconnects remain zero. The script stops automatically and closes its sockets. Ctrl+C also stops the run.
 
 The script prints UTC start and end times and separate totals for active and idle clients. Use full server log windows between those times and compare snapshot send p99, catch-up, payload throughput, and socket backlog. Check `movingSamples` to confirm the scripted cars actually moved. The script measures practice-room server capacity. A phone in a separate room can check perceived play quality under the same load.
+
+### Checkmate Chase
+
+Choose **Checkmate Chase** from the Solo Drive track picker or the multiplayer lobby. It uses the same PlayCanvas scene and race simulation for both modes. Follow the tile cues to the Jenga bridge, then turn through the card arch. The ladder and snake form an optional route that rejoins before the dice tray. The dominoes, bridge shoulders, rolling props and spring paddle are simulated by the room host. Prop changes carry through elimination rounds and reset when a new match starts.
