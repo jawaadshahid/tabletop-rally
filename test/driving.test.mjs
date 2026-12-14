@@ -35,6 +35,19 @@ test('steering turns in either direction while moving', () => {
   }
 })
 
+test('partial pedal travel accelerates and brakes less than full travel', () => {
+  const gentle = createCar()
+  const full = createCar()
+  run(gentle, { ...gas, pedal: .5 }, 30)
+  run(full, gas, 30)
+  assert.ok(speed(gentle) > 0 && speed(gentle) < speed(full))
+
+  const gentleBrake = { ...full }
+  run(gentleBrake, { ...idle, brake: true, pedal: .5 }, 6)
+  run(full, { ...idle, brake: true }, 6)
+  assert.ok(speed(gentleBrake) > speed(full))
+})
+
 test('a regular shoulder has the same acceleration as the road', () => {
   const road = { ...spawn, vx: 150 }
   const shoulder = { ...road, y: spawn.y - 99 }

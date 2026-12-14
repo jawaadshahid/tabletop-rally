@@ -25,15 +25,13 @@ button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid
 #room-controls button { padding: 5px 8px; }
 a { color: #ffda99; }
 #share-options { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-footer { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); top: 56%; transform: translateY(-50%); }
+footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: 56%; transform: translateY(-50%); }
 .controls { display: flex; justify-content: space-between; }
-.controls button, .controls button * { -webkit-touch-callout: none; }
 .local-car-marker { position: absolute; z-index: 1; pointer-events: none; transform: translate(-50%, -100%); padding: 2px 5px; background: #172020; color: #fff; border: 1px solid #fff; border-radius: 4px; font: 800 11px system-ui; }
 .local-car-marker::after { content: ''; position: absolute; left: calc(50% - 4px); top: 100%; border: 4px solid transparent; border-top-color: #fff; }
 
 .icon-button { display: inline-grid; place-items: center; min-width: 42px; min-height: 42px; padding: 5px; }
 .icon-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.controls .icon-button svg { width: 27px; height: 27px; pointer-events: none; }
 .icon-button:disabled { opacity: .45; }
 
 #room-hud {

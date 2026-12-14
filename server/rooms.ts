@@ -342,7 +342,9 @@ function isInput(value: unknown): value is DriveInput {
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
     (controls.steering === undefined ||
-      (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1))
+      (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
+    (controls.pedal === undefined ||
+      (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }
 
 export function attachRooms(server: HttpServer) {

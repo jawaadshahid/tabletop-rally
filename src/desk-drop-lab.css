@@ -33,12 +33,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 #timing-report { display: block; max-width: 46ch; margin-top: 4px; }
 .solo-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
 .touch-controls { display: none; }
-.touch-controls button, .touch-controls button * { -webkit-touch-callout: none; }
-.touch-controls button svg { pointer-events: none; }
 @media (pointer: coarse) {
   .solo-keyboard-help { display: none; }
-  .touch-controls { display: flex; position: absolute; top: 56%; transform: translateY(-50%); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); justify-content: space-between; pointer-events: none; }
-  .touch-controls button { font-size: 26px; line-height: 1; }
+  .touch-controls { display: flex; position: absolute; top: 56%; transform: translateY(-50%); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); justify-content: space-between; pointer-events: none; }
   .actions { bottom: auto; top: 73px; padding: 7px; }
   header { padding: 9px 12px; }
 }

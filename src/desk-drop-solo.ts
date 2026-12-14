@@ -20,7 +20,7 @@ const recover = document.querySelector<HTMLButtonElement>('#solo-recover')!
 const keyboardHelp = document.querySelector<HTMLElement>('.solo-keyboard-help')!
 const session = soloSession()
 const keys = new Set<string>()
-const driveButtons = bindDrivingButtons('data-control')
+const driveButtons = bindDrivingButtons()
 
 function write(node: Element, text: string) {
   if (node.textContent !== text) node.textContent = text

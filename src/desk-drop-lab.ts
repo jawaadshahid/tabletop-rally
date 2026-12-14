@@ -30,7 +30,7 @@ const reset = document.querySelector<HTMLButtonElement>('#playtest-reset')!
 const timing = document.querySelector<HTMLDetailsElement>('#timing')!
 const report = document.querySelector<HTMLOutputElement>('#timing-report')!
 const keys = new Set<string>()
-const driveButtons = bindDrivingButtons('data-control')
+const driveButtons = bindDrivingButtons()
 const bend = waypoints.slice(0, 7)
 const segments = bend.slice(1).map(([x, y], i) => {
   const [startX, startY] = bend[i]

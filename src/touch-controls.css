@@ -1,23 +1,73 @@
 .controls, .touch-controls {
-  --drive-button: clamp(62px, 16vw, 104px);
-  --drive-height: clamp(64px, 21dvh, 92px);
+  --drive-unit: min(.11848vw, .25641dvh);
+  align-items: center;
 }
-.controls > div, .touch-controls > div { display: flex; align-items: center; gap: 0; }
-.controls button, .touch-controls button {
-  width: var(--drive-button); height: var(--drive-height);
-  padding: 0; border: 1px solid #fff6; color: #fff;
-  background: #131b29a6; text-shadow: 0 1px 4px #000; touch-action: none; pointer-events: auto;
+
+button.drive-slider {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+  pointer-events: auto;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
-:is(.controls, .touch-controls) > div:first-child button:first-child { border-radius: 999px 0 0 999px; }
-:is(.controls, .touch-controls) > div:first-child button:last-child { border-radius: 0 999px 999px 0; }
-:is(.controls, .touch-controls) > div:last-child { gap: 5px; }
-:is(.controls, .touch-controls) :is([data-drive="gas"], [data-control="gas"]) {
-  border-radius: 999px; background: #93602585; border-color: #ffd79caa;
+
+[data-drive-slider="steering"] {
+  width: calc(304 * var(--drive-unit));
+  height: calc(180 * var(--drive-unit));
+  --rail-width: 204;
+  --rail-height: 42;
+  --rail-art: url('./assets/touch-sliders/steering-rail.png');
+  --cap-art: url('./assets/touch-sliders/steering-cap-neutral.png');
+  --held-art: url('./assets/touch-sliders/steering-cap-active.png');
+  --cap-x: calc(var(--slider-offset, 0) * 65 * var(--drive-unit));
 }
-:is(.controls, .touch-controls) :is([data-drive="brake"], [data-control="brake"]) {
-  width: calc(var(--drive-button) * .84); height: calc(var(--drive-height) * .84);
-  border-radius: 999px; transform: translateY(-16%);
+
+[data-drive-slider="throttle"] {
+  width: calc(194 * var(--drive-unit));
+  height: calc(281 * var(--drive-unit));
+  --rail-width: 42;
+  --rail-height: 204;
+  --rail-art: url('./assets/touch-sliders/throttle-rail.png');
+  --cap-art: url('./assets/touch-sliders/throttle-cap-neutral.png');
+  --held-art: url('./assets/touch-sliders/throttle-cap-active.png');
+  --cap-y: calc(var(--slider-offset, 0) * 65 * var(--drive-unit));
 }
-.controls button[data-held], .touch-controls button[data-held] {
-  color: #fff; background: #ffd09088; border-color: #ffe3ba;
+
+.drive-slider::before, .drive-slider-cap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+  background: center / contain no-repeat;
+  transform: translate(-50%, -50%);
 }
+
+.drive-slider::before {
+  content: '';
+  width: calc(var(--rail-width) * var(--drive-unit));
+  height: calc(var(--rail-height) * var(--drive-unit));
+  background-image: var(--rail-art);
+}
+
+.drive-slider-cap {
+  width: calc(76 * var(--drive-unit));
+  height: calc(76 * var(--drive-unit));
+  background-image: var(--cap-art);
+  transform: translate(calc(-50% + var(--cap-x, 0px)), calc(-50% + var(--cap-y, 0px)));
+}
+
+.drive-slider-cap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--held-art) center / contain no-repeat;
+  opacity: 0;
+}
+
+.drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }

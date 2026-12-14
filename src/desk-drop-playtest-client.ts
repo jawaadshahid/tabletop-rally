@@ -76,7 +76,8 @@ export function joinDeskDropPlaytest(link: URL, onDisconnect: (message: string) 
     send(controls: Controls) {
       const bits = Number(controls.gas) | Number(controls.brake) << 1 | Number(controls.left) << 2 | Number(controls.right) << 3
       if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 256) {
-        socket.send(controls.steering === undefined ? String(bits) : JSON.stringify([bits, controls.steering]))
+        socket.send(controls.pedal !== undefined ? JSON.stringify([bits, controls.steering ?? null, controls.pedal])
+          : controls.steering === undefined ? String(bits) : JSON.stringify([bits, controls.steering]))
       }
     },
     sample: (delta: number) => playback.sample(delta),
