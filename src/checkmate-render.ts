@@ -57,7 +57,6 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
           const glass=(mesh.material as StandardMaterial).clone()
           glass.gloss=.93
           glass.specular=new Color(.72,.78,.77)
-          glass.fresnelModel=1
           glass.update()
           mesh.material=glass
         }
@@ -244,5 +243,6 @@ export async function checkmateRoomRenderer(canvas:HTMLCanvasElement,tints:numbe
     return renderer.draw(view,cars,world.props,world.nextProps,world.progress,!!frame.camera,identify?local:undefined,effect)
   }
 }
+
 
 
