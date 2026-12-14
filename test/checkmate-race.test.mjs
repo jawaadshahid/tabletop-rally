@@ -30,15 +30,16 @@ function checkmateLayoutSample(sample) {
   return {x:x*checkmateScale,y:y*checkmateScale}
 }
 
-test('a domino hit is simulated once and its tilt survives recovery and snapshots',()=>{
+test('dominoes transfer a physical hit along the row and stay fallen after recovery',()=>{
   const race=checkmateRace(), driver=race.join(0)
   const id=checkmateMoving.findIndex(prop=>prop.group==='domino-row')
   const [x,z,y]=checkmateMoving[id].position.map(value=>value*checkmateScale)
-  Object.assign(driver.car,{x,y:y-15,z,vx:0,vy:255,heading:Math.PI/2})
+  Object.assign(driver.car,{x:x-15,y,z,vx:255,vy:0,heading:0})
   race.step(input(0),false)
-  for(let i=0;i<65;i++)race.step([],false)
+  for(let i=0;i<129;i++)race.step([],false)
   const row=race.propChanges().find(prop=>prop[0]===id)
   assert.ok(row[5]>1.2)
+  assert.ok(race.propChanges().find(prop=>prop[0]===id+1)[5]>.7)
   driver.recover()
   assert.deepEqual(race.propChanges().find(prop=>prop[0]===id),row)
   const raceState={mode:'laps',setup:{track:'games',mode:'laps',revision:1,ready:[]},
@@ -174,3 +175,31 @@ test('the central boxes leave the marked road and its normal shoulders clear',()
   }
 })
 
+
+test('a side hit can fell a single domino without animating the rest of the row',()=>{
+  const race=checkmateRace(), {car}=race.join(0)
+  const id=checkmateMoving.findIndex(prop=>prop.group==='domino-row')
+  const [x,z,y]=checkmateMoving[id].position.map(v=>v*checkmateScale)
+  Object.assign(car,{x,y:y-15,z,vx:0,vy:255,heading:Math.PI/2})
+  race.step(input(0),false)
+  for(let i=0;i<130;i++)race.step([],false)
+  const before=race.propChanges().find(row=>row[0]===id)
+  assert.ok(Math.abs(before[6])>1.2)
+  assert.ok(!race.propChanges().some(row=>row[0]===id+1))
+  Object.assign(car,{x,y:y+33,z,vx:0,vy:-245,heading:-Math.PI/2})
+  race.step(input(0),false)
+  const after=race.propChanges().find(row=>row[0]===id)
+  assert.ok(Math.abs(after[2]-before[2])>.1)
+})
+
+test('striking a card support physically brings the roof down',()=>{
+  const race=checkmateRace(), {car}=race.join(0)
+  const support=checkmateMoving.find(prop=>prop.group==='card-support')
+  const roof=checkmateMoving.findIndex(prop=>prop.group==='card-canopy')
+  const [x,z,y]=support.position.map(v=>v*checkmateScale)
+  Object.assign(car,{x:x-33,y,z,vx:310,vy:0,heading:0})
+  race.step(input(0),false)
+  for(let i=0;i<150;i++)race.step([],false)
+  const row=race.propChanges().find(change=>change[0]===roof)
+  assert.ok(row && row[3] < 3)
+})
