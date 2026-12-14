@@ -14,6 +14,7 @@ button.drive-slider {
   touch-action: none;
   pointer-events: auto;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
 
@@ -21,7 +22,7 @@ button.drive-slider {
   width: calc(304 * var(--drive-unit));
   height: calc(180 * var(--drive-unit));
   --rail-width: 204;
-  --rail-height: 42;
+  --rail-height: 60;
   --rail-art: url('./assets/touch-sliders/steering-rail.png');
   --cap-art: url('./assets/touch-sliders/steering-cap-neutral.png');
   --held-art: url('./assets/touch-sliders/steering-cap-active.png');
@@ -31,7 +32,7 @@ button.drive-slider {
 [data-drive-slider="throttle"] {
   width: calc(194 * var(--drive-unit));
   height: calc(281 * var(--drive-unit));
-  --rail-width: 42;
+  --rail-width: 60;
   --rail-height: 204;
   --rail-art: url('./assets/touch-sliders/throttle-rail.png');
   --cap-art: url('./assets/touch-sliders/throttle-cap-neutral.png');
@@ -53,6 +54,7 @@ button.drive-slider {
   width: calc(var(--rail-width) * var(--drive-unit));
   height: calc(var(--rail-height) * var(--drive-unit));
   background-image: var(--rail-art);
+  background-size: 100% 100%;
 }
 
 .drive-slider-cap {

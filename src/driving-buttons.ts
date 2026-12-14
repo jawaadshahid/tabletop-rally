@@ -20,6 +20,14 @@ export function bindDrivingButtons() {
     reset(drag.slider)
   }
 
+  function updateDrag(drag: Drag, position: number) {
+    const distance = Math.max(-1, Math.min(1, (position - drag.origin) / drag.travel))
+    drag.slider.style.setProperty('--slider-offset', String(distance))
+    const strength = Math.max(0, (Math.abs(distance) - .07) / .93)
+    drag.amount = Math.sign(distance) * Math.round(strength * 20) / 20
+    if (drag.horizontal) steeringTap = drag.amount
+  }
+
   for (const slider of sliders) {
     const horizontal = slider.dataset.driveSlider === 'steering'
     slider.addEventListener('pointerdown', event => {
@@ -28,11 +36,20 @@ export function bindDrivingButtons() {
       if (!travel) return
       event.preventDefault()
       if (horizontal) steeringTap = 0
-      held.set(event.pointerId, {
-        slider, horizontal, travel,
-        origin: horizontal ? event.clientX : event.clientY,
-        amount: 0,
-      })
+      const position = horizontal ? event.clientX : event.clientY
+      const drag = { slider, horizontal, travel, origin: position, amount: 0 }
+      if (!horizontal) {
+        const bounds = slider.getBoundingClientRect()
+        const rail = window.getComputedStyle(slider, '::before')
+        const offsetX = event.clientX - (bounds.left + bounds.width / 2)
+        const offsetY = event.clientY - (bounds.top + bounds.height / 2)
+        // The visible rail takes positional input. The extra hit area still starts at neutral.
+        if (Math.abs(offsetX) <= parseFloat(rail.width) / 2 && Math.abs(offsetY) <= parseFloat(rail.height) / 2) {
+          drag.origin -= Math.max(-travel, Math.min(travel, offsetY))
+        }
+      }
+      held.set(event.pointerId, drag)
+      updateDrag(drag, position)
       slider.dataset.held = ''
       try {
         slider.setPointerCapture(event.pointerId)
@@ -50,12 +67,7 @@ export function bindDrivingButtons() {
   window.addEventListener('pointermove', event => {
     const drag = held.get(event.pointerId)
     if (!drag) return
-    const delta = (drag.horizontal ? event.clientX : event.clientY) - drag.origin
-    const distance = Math.max(-1, Math.min(1, delta / drag.travel))
-    drag.slider.style.setProperty('--slider-offset', String(distance))
-    const strength = Math.max(0, (Math.abs(distance) - .07) / .93)
-    drag.amount = Math.sign(distance) * Math.round(strength * 20) / 20
-    if (drag.horizontal) steeringTap = drag.amount
+    updateDrag(drag, drag.horizontal ? event.clientX : event.clientY)
   }, true)
 
   const surface = document.querySelector('main')
