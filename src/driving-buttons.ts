@@ -1,42 +1,68 @@
 import type { Controls } from './driving.ts'
 
-export function bindDrivingButtons(attribute: 'data-drive' | 'data-control' = 'data-drive') {
-  const buttons = document.querySelectorAll<HTMLButtonElement>(`[${attribute}]`)
-  const held = new Map<number, HTMLButtonElement>()
-  const steeringTaps = new Map<number, 'left' | 'right'>()
-  const action = (button: HTMLButtonElement) => button.getAttribute(attribute) as keyof Controls
+type Drag = { slider: HTMLButtonElement; horizontal: boolean; origin: number; travel: number; amount: number }
 
-  function release(event: PointerEvent) {
-    const button = held.get(event.pointerId)
-    if (!button) return
-    held.delete(event.pointerId)
-    if (event.type !== 'pointerup') steeringTaps.delete(event.pointerId)
-    if (![...held.values()].includes(button)) delete button.dataset.held
+export function bindDrivingButtons() {
+  const sliders = document.querySelectorAll<HTMLButtonElement>('[data-drive-slider]')
+  const held = new Map<number, Drag>()
+  let steeringTap = 0
+
+  function reset(slider: HTMLButtonElement) {
+    delete slider.dataset.held
+    slider.style.removeProperty('--slider-offset')
   }
 
-  for (const button of buttons) {
-    button.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return
+  function release(event: PointerEvent) {
+    const drag = held.get(event.pointerId)
+    if (!drag) return
+    held.delete(event.pointerId)
+    if (drag.horizontal && event.type !== 'pointerup') steeringTap = 0
+    reset(drag.slider)
+  }
+
+  function updateDrag(drag: Drag, position: number) {
+    const distance = Math.max(-1, Math.min(1, (position - drag.origin) / drag.travel))
+    drag.slider.style.setProperty('--slider-offset', String(distance))
+    const strength = Math.max(0, (Math.abs(distance) - .07) / .93)
+    drag.amount = Math.sign(distance) * Math.round(strength * 20) / 20
+    if (drag.horizontal) steeringTap = drag.amount
+  }
+
+  for (const slider of sliders) {
+    const horizontal = slider.dataset.driveSlider === 'steering'
+    slider.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || [...held.values()].some(drag => drag.slider === slider)) return
+      const travel = horizontal ? slider.clientWidth * 65 / 304 : slider.clientHeight * 65 / 281
+      if (!travel) return
       event.preventDefault()
-      held.set(event.pointerId, button)
-      const drive = action(button)
-      if (drive === 'left' || drive === 'right') steeringTaps.set(event.pointerId, drive)
-      button.dataset.held = ''
+      if (horizontal) steeringTap = 0
+      const position = horizontal ? event.clientX : event.clientY
+      const bounds = slider.getBoundingClientRect()
+      const center = horizontal ? bounds.left + bounds.width / 2 : bounds.top + bounds.height / 2
+      const offset = Math.max(-travel, Math.min(travel, position - center))
+      const drag = { slider, horizontal, travel, origin: position - offset, amount: 0 }
+      held.set(event.pointerId, drag)
+      updateDrag(drag, position)
+      slider.dataset.held = ''
       try {
-        button.setPointerCapture(event.pointerId)
+        slider.setPointerCapture(event.pointerId)
       } catch {
         // Window listeners still handle releases if capture is unavailable.
       }
     })
-    button.addEventListener('lostpointercapture', release)
-    for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
-      button.addEventListener(eventName, event => event.preventDefault())
+    slider.addEventListener('lostpointercapture', release)
+    for (const type of ['selectstart', 'contextmenu', 'dragstart']) {
+      slider.addEventListener(type, event => event.preventDefault())
     }
   }
   window.addEventListener('pointerup', release, true)
   window.addEventListener('pointercancel', release, true)
+  window.addEventListener('pointermove', event => {
+    const drag = held.get(event.pointerId)
+    if (!drag) return
+    updateDrag(drag, drag.horizontal ? event.clientX : event.clientY)
+  }, true)
 
-  // Safari can dispatch a viewport gesture when two thumbs meet on different controls.
   const surface = document.querySelector('main')
   for (const type of ['gesturestart', 'gesturechange']) {
     window.addEventListener(type, event => {
@@ -47,15 +73,16 @@ export function bindDrivingButtons(attribute: 'data-drive' | 'data-control' = 'd
   function clear() {
     const pointers = [...held]
     held.clear()
-    steeringTaps.clear()
-    for (const [id, button] of pointers) {
-      if (button.hasPointerCapture(id)) button.releasePointerCapture(id)
-      delete button.dataset.held
+    steeringTap = 0
+    for (const [id, { slider }] of pointers) {
+      if (slider.hasPointerCapture(id)) slider.releasePointerCapture(id)
+      reset(slider)
     }
   }
 
   window.addEventListener('blur', clear)
   window.addEventListener('pagehide', clear)
+  window.addEventListener('resize', clear)
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear() })
   document.addEventListener('fullscreenchange', clear)
 
@@ -63,13 +90,24 @@ export function bindDrivingButtons(attribute: 'data-drive' | 'data-control' = 'd
     clear,
     apply(controls: Controls, enabled = true) {
       if (enabled) {
-        for (const button of held.values()) controls[action(button)] = true
-        // Keep a quick tap that began and ended between input samples.
-        if (!controls.left && !controls.right) {
-          for (const direction of steeringTaps.values()) controls[direction] = true
+        let steering = steeringTap
+        let pedal = 0
+        for (const drag of held.values()) {
+          if (drag.horizontal) steering = drag.amount
+          else pedal = drag.amount
+        }
+        if (steering && !controls.left && !controls.right) {
+          controls.left = steering < 0
+          controls.right = steering > 0
+          controls.steering = steering
+        }
+        if (pedal && !controls.gas && !controls.brake) {
+          controls.gas = pedal < 0
+          controls.brake = pedal > 0
+          controls.pedal = Math.abs(pedal)
         }
       }
-      steeringTaps.clear()
+      steeringTap = 0
     },
   }
 }

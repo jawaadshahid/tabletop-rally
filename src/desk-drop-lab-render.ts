@@ -774,6 +774,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   }
   const cameraOffset = new Vec3()
   const centre = new Vec3(), eye = new Vec3()
+  const marker = new Vec3(), markerScreen = new Vec3()
   let width = 0, height = 0, halfHeight = 0
   let shared = false
   function resize() {
@@ -791,7 +792,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   resize()
   return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
     loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false,
-    cameraStyle?: CameraStyle) => {
+    cameraStyle?: CameraStyle, markerCar?: LabDisplayCar) => {
     if (shared !== sharedView) {
       shared = sharedView
       resize()
@@ -838,5 +839,12 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       }
     })
     app.render()
+    if (markerCar) {
+      const w = canvas.clientWidth, h = canvas.clientHeight
+      camera.camera!.worldToScreen(marker.set(markerCar.x, markerCar.z + 20, markerCar.y), markerScreen, w, h)
+      if (markerScreen.z > 0 && markerScreen.x >= 12 && markerScreen.x <= w - 12 && markerScreen.y >= 16 && markerScreen.y <= h) {
+        return { x: markerScreen.x, y: markerScreen.y }
+      }
+    }
   }
 }

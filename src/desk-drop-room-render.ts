@@ -11,7 +11,7 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
   const view = { x: 0, y: 0, z: 0 }
   let round: number | undefined
   let recovery: number | undefined
-  return (frame: Frame, slot: number, delta: number) => {
+  return (frame: Frame, slot: number, delta: number, identify = false) => {
     const desk = frame.desk
     if (!desk) return
     const cars = frame.cars.map((car, i) => {
@@ -64,6 +64,7 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
       }
       const shown = effect.pose && !effect.showGrid ? cars.map((_, i) => i === effect.slot ? winner : undefined) : cars
       draw(focus, shown, undefined, props, shared, effect)
-    } else draw(view, cars, undefined, props, shared)
+    } else return draw(view, cars, undefined, props, shared, undefined,
+      identify && local?.phase !== 'crashed' && local?.phase !== 'fall' ? local : undefined)
   }
 }

@@ -20,7 +20,9 @@ export function resolveCarContact(a: CarState, b: CarState, course?: Course) {
 
     const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
     if (closing > 0) {
-      const impulse = closing * (1 + restitution) / 2
+      // Stronger contact earns a small extra nudge along the contact normal.
+      const nudge = Math.min(38, Math.max(0, closing - 55) * .14)
+      const impulse = closing * (1 + restitution) / 2 + nudge
       a.vx -= nx * impulse
       a.vy -= ny * impulse
       b.vx += nx * impulse

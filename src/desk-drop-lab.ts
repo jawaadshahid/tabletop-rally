@@ -1,5 +1,5 @@
 import { fixedStep } from './driving.ts'
-import type { Controls } from './driving.ts'
+import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
@@ -18,7 +18,7 @@ const messages: Record<Trial, string> = {
   jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
   online: 'Connecting to the Desk Drop playtest room.',
 }
-const controlKeys: Record<string, keyof Controls> = {
+const controlKeys: Record<string, DigitalControl> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
@@ -30,7 +30,7 @@ const reset = document.querySelector<HTMLButtonElement>('#playtest-reset')!
 const timing = document.querySelector<HTMLDetailsElement>('#timing')!
 const report = document.querySelector<HTMLOutputElement>('#timing-report')!
 const keys = new Set<string>()
-const driveButtons = bindDrivingButtons('data-control')
+const driveButtons = bindDrivingButtons()
 const bend = waypoints.slice(0, 7)
 const segments = bend.slice(1).map(([x, y], i) => {
   const [startX, startY] = bend[i]
