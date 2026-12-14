@@ -29,7 +29,6 @@ const drivers = document.querySelector<HTMLUListElement>('#drivers')!
 const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
 const editDriverName = document.querySelector<HTMLButtonElement>('#edit-driver-name')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
-const inviteLink = document.querySelector<HTMLInputElement>('#invite-link')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
@@ -104,7 +103,6 @@ const backLobby = document.querySelector<HTMLButtonElement>('#back-lobby')!
 const resultActions = document.querySelector<HTMLElement>('#result-actions')!
 const shareMetrics = document.querySelector<HTMLButtonElement>('#share-metrics')!
 const metricsFeedback = document.querySelector<HTMLElement>('#metrics-feedback')!
-const metricsReport = document.querySelector<HTMLTextAreaElement>('#metrics-report')!
 
 function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   if (!snapshot || slot === undefined ||
@@ -222,7 +220,6 @@ function renderRoom(update: RoomUpdate) {
   shareMetrics.hidden = !finished || !room?.metricsReport
   if (!finished) {
     metricsFeedback.hidden = true
-    metricsReport.hidden = true
   }
   leaveRoom.hidden = !panel
   leaveRace.hidden = !raceInProgress
@@ -368,11 +365,13 @@ async function sharePlaytestMetrics() {
     metricsFeedback.textContent = 'Metrics copied'
   } catch {
     if (lastRoomUpdate.snapshot?.race.phase !== 'finished') return
-    metricsReport.value = text
-    metricsReport.hidden = false
-    metricsReport.focus()
-    metricsReport.select()
-    metricsFeedback.textContent = 'Copy the selected metrics'
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+    const download = document.createElement('a')
+    download.href = url
+    download.download = 'tabletop-rally-metrics.txt'
+    download.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    metricsFeedback.textContent = 'Metrics download started'
   }
   metricsFeedback.hidden = lastRoomUpdate.snapshot?.race.phase !== 'finished'
 }
@@ -381,8 +380,6 @@ function configureSharing(url: string) {
   shareButton.hidden = false
   const feedback = document.querySelector<HTMLElement>('#share-feedback')!
   const data = { title: 'Tabletop Rally', text: 'Join my Tabletop Rally room', url }
-  inviteLink.value = url
-  inviteLink.addEventListener('focus', () => inviteLink.select())
   document.querySelector<HTMLAnchorElement>('#whatsapp-invite')!.href =
     'https://wa.me/?text=' + encodeURIComponent(data.text + ' ' + url)
   document.querySelector<HTMLAnchorElement>('#email-invite')!.href =
@@ -405,9 +402,7 @@ function configureSharing(url: string) {
       await navigator.clipboard.writeText(url)
       feedback.textContent = 'Link copied'
     } catch {
-      inviteLink.hidden = false
-      inviteLink.select()
-      feedback.textContent = 'Select and copy the link'
+      feedback.textContent = 'Use WhatsApp or Email to share the invite'
     }
   })
 }
