@@ -2,16 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bindDrivingButtons } from '../src/driving-buttons.ts'
 
-test('direct pedal presses and broad drag zones track each thumb independently', t => {
+test('direct rail presses and broad drag zones track each thumb independently', t => {
   class Slider extends EventTarget {
-    clientWidth = 304
-    clientHeight = 281
     style = { setProperty() {}, removeProperty() {} }
     constructor(axis) {
       super()
       this.dataset = { driveSlider: axis }
     }
-    getBoundingClientRect() { return { left: 703, top: 100, width: 194, height: 281 } }
+    get clientWidth() { return this.getBoundingClientRect().width }
+    get clientHeight() { return this.getBoundingClientRect().height }
+    getBoundingClientRect() {
+      return this.dataset.driveSlider === 'steering'
+        ? { left: 0, top: 100, width: 304, height: 180 }
+        : { left: 703, top: 100, width: 194, height: 281 }
+    }
     setPointerCapture() {}
     hasPointerCapture() { return false }
   }
@@ -19,7 +23,9 @@ test('direct pedal presses and broad drag zones track each thumb independently',
   const steer = new Slider('steering')
   const pedal = new Slider('throttle')
   const window = Object.assign(new EventTarget(), {
-    getComputedStyle: () => ({ width: '60px', height: '204px' }),
+    getComputedStyle: slider => slider === steer
+      ? { width: '204px', height: '60px' }
+      : { width: '60px', height: '204px' },
   })
   let driving = true
   let dialogOpen = false
@@ -61,7 +67,7 @@ test('direct pedal presses and broad drag zones track each thumb independently',
   assert.equal(pedal.dataset.held, undefined)
 
   pointer(window, 'pointerup', 1, 91, 140)
-  pointer(steer, 'pointerdown', 3, 180, 220)
+  pointer(steer, 'pointerdown', 3, 180, 225)
   pointer(window, 'pointermove', 3, 115, 220)
   pointer(window, 'pointerup', 3, 115, 220)
   assert.deepEqual(sample(), { ...idle, left: true, steering: -1 })
@@ -82,6 +88,21 @@ test('direct pedal presses and broad drag zones track each thumb independently',
   window.dispatchEvent(new Event('blur'))
   assert.deepEqual(sample(), idle)
   assert.equal(pedal.dataset.held, undefined)
+
+  pointer(steer, 'pointerdown', 7, 74.5, 190)
+  assert.deepEqual(sample(), { ...idle, left: true, steering: -1 })
+  pointer(window, 'pointermove', 7, 107, 190)
+  assert.deepEqual(sample(), { ...idle, left: true, steering: -.45 })
+  pointer(window, 'pointerup', 7, 107, 190)
+  assert.deepEqual(sample(), idle)
+
+  pointer(steer, 'pointerdown', 8, 152, 190)
+  assert.deepEqual(sample(), idle)
+  pointer(window, 'pointerup', 8, 152, 190)
+  pointer(steer, 'pointerdown', 9, 201.5, 190)
+  assert.deepEqual(sample(), { ...idle, right: true, steering: .75 })
+  pointer(window, 'pointercancel', 9, 201.5, 190)
+  assert.deepEqual(sample(), idle)
 
   const menu = new Event('contextmenu', { cancelable: true })
   steer.dispatchEvent(menu)
