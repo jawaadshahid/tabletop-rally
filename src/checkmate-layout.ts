@@ -499,7 +499,15 @@ export const checkmateLayout = {
     {"asset":"Mouse-trap-paddle","name":"Springboard paddle","position":[0.52,0,1.1300000000000001],"rotation":[0,0.16918234906699603,0,0.9855847669095608],"role":"actuator","event":"paddle-pop","pivotCm":[-4.9,1,0]},
     {"asset":"Overhead-lamp-shade","name":"Chess pendant","position":[-1.16,0.92,0.19],"rotation":[0,0,0,1],"role":"dressing","lightAnchorCm":[0,-2,0]},
     {"asset":"Overhead-lamp-shade","name":"Cards pendant","position":[1.35,0.98,-0.18],"rotation":[0,0,0,1],"role":"dressing","lightAnchorCm":[0,-2,0]},
-    {"asset":"Scale-car","name":"7 cm scale reference","position":[-1.45,0.0014000000000000002,1.12],"rotation":[0,-0.8248857133384501,0,0.5652995311603544],"role":"preview"}
+    {"asset":"Scale-car","name":"7 cm scale reference","position":[-1.45,0.0014000000000000002,1.12],"rotation":[0,-0.8248857133384501,0,0.5652995311603544],"role":"preview"},
+    {"asset":"Centre-game-case-1","name":"Fixed centre game box 1","position":[-0.3285,0,-0.4435],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,8.6,27.1]}},
+    {"asset":"Centre-game-case-2","name":"Fixed centre game box 2","position":[0.20799999999999996,0,-0.4435],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,9.9,27.1]}},
+    {"asset":"Centre-game-case-3","name":"Fixed centre game box 3","position":[-0.3285,0,-0.17],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,11.2,27.1]}},
+    {"asset":"Centre-game-case-4","name":"Fixed centre game box 4","position":[0.20799999999999996,0,-0.17],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,8.6,27.1]}},
+    {"asset":"Centre-game-case-5","name":"Fixed centre game box 5","position":[-0.3285,0,0.10350000000000002],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,9.9,27.1]}},
+    {"asset":"Centre-game-case-6","name":"Fixed centre game box 6","position":[0.20799999999999996,0,0.10350000000000002],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,11.2,27.1]}},
+    {"asset":"Centre-game-case-7","name":"Fixed centre game box 7","position":[-0.3285,0,0.3770000000000001],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,8.6,27.1]}},
+    {"asset":"Centre-game-case-8","name":"Fixed centre game box 8","position":[0.20799999999999996,0,0.3770000000000001],"rotation":[0,0,0,1],"role":"fixed","collider":{"shape":"box","sizeCm":[53.35,9.9,27.1]}}
   ]
 } as const
 

@@ -102,10 +102,11 @@ test('the alternate lane rejoins the same lap gate with continuous progress',()=
 test('Checkmate permits off-route driving on the floor and only recovers after a fall',()=>{
   const race=checkmateRace(), run=race.join(0)
   const first=run.safe
-  Object.assign(run.car,{x:0,y:0,z:0,heading:0,vx:150,vy:0})
+  const openFloor={x:56*cm,y:52*cm}
+  Object.assign(run.car,{...openFloor,z:0,heading:0,vx:150,vy:0})
   assert.ok(course.locate(run.car.x,run.car.y).distance>122)
   for(let i=0;i<24;i++)race.step(input(0))
-  assert.ok(run.car.x>20)
+  assert.ok(run.car.x>openFloor.x+20)
   assert.equal(run.recovery,0)
   assert.equal(run.car.phase,'surface')
   assert.equal(run.laps,0)
@@ -135,9 +136,41 @@ test('Checkmate permits off-route driving on the floor and only recovers after a
 test('a Checkmate driver can leave the shortcut and keep driving on the floor',()=>{
   const race=checkmateRace(), run=race.join(0)
   run.branch=true
-  Object.assign(run.car,{x:0,y:0,z:0,heading:0,vx:120,vy:0})
+  const openFloor={x:56*cm,y:52*cm}
+  Object.assign(run.car,{...openFloor,z:0,heading:0,vx:120,vy:0})
   race.step(input(0))
   assert.equal(run.branch,false)
   assert.equal(run.recovery,0)
-  assert.ok(run.car.x>0)
+  assert.ok(run.car.x>openFloor.x)
 })
+
+test('the visible centre game boxes block a straight cut across the play area',()=>{
+  const boxes=layout.instances.filter(prop=>prop.asset.startsWith('Centre-game-case-'))
+  assert.equal(boxes.length,8)
+  assert.ok(boxes.every(box=>box.role==='fixed' && box.collider.shape==='box'))
+  for(const z of [-30,-3.325,23]){
+    for(const direction of [-1,1]){
+      const race=checkmateRace(), run=race.join(0)
+      Object.assign(run.car,{x:-direction*78*cm,y:z*cm,z:0,vx:direction*325,vy:0,
+        heading:direction===1?0:Math.PI})
+      for(let i=0;i<120;i++){
+        race.step([{slot:0,controls:{...idleControls,gas:true}}])
+        assert.ok(run.car.x*direction<-45*cm)
+      }
+      assert.equal(run.recovery,0)
+    }
+  }
+})
+
+test('the central boxes leave the marked road and its normal shoulders clear',()=>{
+  const props=layout.instances.filter(prop=>prop.asset.startsWith('Centre-game-case-'))
+  for(const [x,,z] of layout.raceGeometry.main){
+    for(const node of props){
+      const [dx,,dz]=node.position
+      const [width,,depth]=node.collider.sizeCm
+      const clearance=Math.hypot(Math.max(0,Math.abs(x-dx)-width/200),Math.max(0,Math.abs(z-dz)-depth/200))
+      assert.ok(clearance>.17,node.name+' encroaches on the open route')
+    }
+  }
+})
+
