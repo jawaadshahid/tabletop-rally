@@ -98,3 +98,46 @@ test('the alternate lane rejoins the same lap gate with continuous progress',()=
   assert.ok(run.branchProgress>=checkmateBranch.length-8)
 })
 
+
+test('Checkmate permits off-route driving on the floor and only recovers after a fall',()=>{
+  const race=checkmateRace(), run=race.join(0)
+  const first=run.safe
+  Object.assign(run.car,{x:0,y:0,z:0,heading:0,vx:150,vy:0})
+  assert.ok(course.locate(run.car.x,run.car.y).distance>122)
+  for(let i=0;i<24;i++)race.step(input(0))
+  assert.ok(run.car.x>20)
+  assert.equal(run.recovery,0)
+  assert.equal(run.car.phase,'surface')
+  assert.equal(run.laps,0)
+
+  const rejoin=course.pose(60)
+  Object.assign(run.car,rejoin,{vx:0,vy:0})
+  for(let i=0;i<18;i++)race.step(input(0))
+  assert.ok(Math.abs(run.safe-60)<1)
+  assert.notEqual(run.safe,first)
+  assert.equal(run.gate,0)
+
+  const [,right]=layout.raceGeometry.floorBoundsCm
+  Object.assign(run.car,{x:right*cm-2,y:0,z:0,heading:0,vx:330,vy:0,phase:'surface'})
+  race.step(input(0))
+  assert.equal(run.car.phase,'fall')
+  for(let i=0;i<100 && run.car.phase!=='crashed';i++)race.step(input(0))
+  assert.equal(run.car.phase,'crashed')
+  for(let i=0;i<60;i++)race.step(input(0))
+  assert.equal(run.recovery,0)
+  for(let i=0;i<15;i++)race.step(input(0))
+  assert.equal(run.car.phase,'surface')
+  assert.equal(run.recovery,1)
+  assert.ok(Math.abs(course.locate(run.car.x,run.car.y).sample-60)<2)
+  assert.equal(run.gate,0)
+})
+
+test('a Checkmate driver can leave the shortcut and keep driving on the floor',()=>{
+  const race=checkmateRace(), run=race.join(0)
+  run.branch=true
+  Object.assign(run.car,{x:0,y:0,z:0,heading:0,vx:120,vy:0})
+  race.step(input(0))
+  assert.equal(run.branch,false)
+  assert.equal(run.recovery,0)
+  assert.ok(run.car.x>0)
+})

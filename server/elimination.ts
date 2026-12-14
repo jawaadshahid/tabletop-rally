@@ -35,17 +35,18 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
     if (!location) return false
-    if (games) {
-      if (driver.routeBranch) return location.distance > 63
-      const atGrid = driver.nextGate === 0 && location.sample > course.points.length-25
-      return location.distance > 122 || !atGrid && !safeSample(course,driver.nextGate,location.sample)
-    }
     return isPastRoad(course,location,76)
   }
   const hasFallen = (driver:Driver) => spatial ? (driver.car as LabCar).phase === 'crashed' :
     course.id === 'desk' && deskCrashed(driver.car)
   const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
-  const bypassed = (driver: Driver) => ranking?.[driver.slot].bypassed === true
+  const bypassed = (driver: Driver) => {
+    if (!games) return ranking?.[driver.slot].bypassed === true
+    const location=positions.get(driver.slot)
+    if (!location || driver.routeBranch || safeSample(course,driver.nextGate,location.sample)) return false
+    const gate=course.pose(course.gateSamples[driver.nextGate] ?? course.finishSample)
+    return (driver.car.x-gate.x)*Math.cos(gate.heading)+(driver.car.y-gate.y)*Math.sin(gate.heading)>100
+  }
   const checkmateProgress = (driver: Driver) => {
     const sample = positions.get(driver.slot)?.sample ?? 0
     return driver.nextGate === 0 && sample > course.points.length - 25 ? sample - course.points.length : sample
@@ -56,10 +57,10 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
       : compareTrackProgress(a, b, course)) || a.slot - b.slot)
   const remaining = ranked.filter(driver=>!hasFallen(driver))
   const eligible = remaining.length ? remaining : ranked
-  const allBypassed = desk && eligible.every(bypassed)
+  const allBypassed = spatial && eligible.every(bypassed)
   const leader = eligible.find(driver => !driver.inPortal && !far(driver) && !bypassed(driver) &&
     (!spatial || (driver.car as LabCar).phase !== 'fall')) ??
-    (desk ? eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
+    (spatial ? eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
       (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) : undefined) ??
     eligible.find(driver => driver.inPortal) ??
     (allBypassed ? eligible[0] : undefined) ??

@@ -7,7 +7,7 @@ import type { LabCar } from '../src/desk-drop-lab-physics.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import type { DeskPropChange } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
-import { advanceLap, restartCar, safeSample } from './laps.ts'
+import { advanceLap, crossesFinish, restartCar, safeSample } from './laps.ts'
 
 const course = courses.games
 const cm = scale / 100
@@ -82,7 +82,7 @@ const carAt = (site: Site, index: number): LabCar => ({
   ...restartCar(site, index), z: 0, vz: 0, pitch: 0, roll: 0, phase: 'surface',
   airborneFor: 0, pitchAtTakeoff: 0, tumble: 1,
 })
-type Driver = { car: LabCar; laps: number; gate: number; recovery: number; safe: number; branch: boolean; branchProgress: number; recover: () => void; missed?: string }
+type Driver = { car: LabCar; laps: number; gate: number; recovery: number; safe: number; downFor: number; missedUntil: number; started: boolean; branch: boolean; branchProgress: number; recover: () => void; missed?: string }
 export function checkmateRace() {
   const drivers = new Map<number, Driver>()
   const props = checkmateMoving.map(body)
@@ -98,16 +98,29 @@ export function checkmateRace() {
   function join(slot: number, site = initialSite, index = slot) {
     const car = carAt(site, index)
     car.z = checkmateSupport(car.x, car.y) ?? 0
-    const driver: Driver = { car, gate: site.nextGate, laps: 0, recovery: 0,
-      safe: course.locate(car.x, car.y).sample, branch: false, branchProgress: 0, recover: () => recover(driver) }
+    const safe = course.locate(car.x,car.y).sample
+    const driver: Driver = { car, gate: site.nextGate, laps: 0, recovery: 0, safe,
+      downFor: 0, missedUntil: 0, started: site.nextGate !== 0 || safe < course.points.length - 25,
+      branch: false, branchProgress: 0, recover: () => recover(driver) }
     drivers.set(slot, driver)
     return driver
   }
 
   function recover(run: Driver) {
-    const site = course.pose(run.safe)
-    Object.assign(run.car, site, { vx: 0, vy: 0, z: checkmateSupport(site.x, site.y) ?? 0, vz: 0,
-      phase: 'surface', pitch: 0, roll: 0 })
+    const home = course.pose(run.safe)
+    const dx=Math.cos(home.heading), dy=Math.sin(home.heading)
+    const options=[home,...[25,48,72].flatMap(offset=>[
+      {...home,x:home.x-dy*offset,y:home.y+dx*offset},
+      {...home,x:home.x+dy*offset,y:home.y-dx*offset},
+      {...home,x:home.x-dx*offset,y:home.y-dy*offset},
+    ])]
+    const site = options.find(p=>checkmateSupport(p.x,p.y)===0 &&
+      !fixtures.some(prop=>contact(p.x,p.y,prop,23)) &&
+      !props.some(prop=>!prop.removed && prop.z<16 && prop.instance.role!=='actuator' && contact(p.x,p.y,prop,23)) &&
+      ![...drivers.values()].some(other=>other!==run && other.car.phase!=='crashed' && other.car.z<16 && carOverlap(p,other.car)))
+    if (!site) return
+    Object.assign(run.car, site, { vx: 0, vy: 0, z: 0, vz: 0, phase: 'surface', pitch: 0, roll: 0 })
+    run.downFor = 0
     run.recovery++
     run.branch = false
     run.branchProgress = 0
@@ -242,7 +255,12 @@ export function checkmateRace() {
 
   function move(run: Driver, controls: Controls, recoverFalls: boolean) {
     const car = run.car
-    if (car.phase === 'crashed') { if (recoverFalls) recover(run); return }
+    if (car.phase === 'crashed') {
+      run.downFor += dt
+      if (recoverFalls && run.downFor > .55) recover(run)
+      return
+    }
+    if (run.missedUntil && elapsed >= run.missedUntil) { run.missed = undefined; run.missedUntil = 0 }
     const previous = { x:car.x, y:car.y }
     const grounded = car.phase === 'surface' || car.phase === 'landed'
     if (grounded) {
@@ -280,12 +298,10 @@ export function checkmateRace() {
     const branchExit = run.branch && run.branchProgress >= checkmateBranch.length - 8 && main.distance < 55 &&
       main.sample >= merge - 3
     if (branchExit) run.branch = false
-    else if (run.branch && branch.sample < 4 && car.z < 4 && branch.distance > 8 * cm) {
+    else if (run.branch && car.z < 4 && branch.distance > 13 * cm) {
+      // Once back on the floor, the car can continue on the main route.
       run.branch = false
       run.branchProgress = 0
-    } else if (run.branch && branch.distance > 13 * cm && recoverFalls) {
-      recover(run)
-      return
     }
     const state = { laps: run.laps, nextGate: run.gate }
     const fraction = advanceLap(state, previous, car, course, (_index,x,y,lateral) => {
@@ -293,10 +309,22 @@ export function checkmateRace() {
       const delta = Math.abs(course.locate(x,y).sample - expected)
       return Math.min(delta,course.points.length-delta) < 8
     })
+    if (fraction !== undefined) {
+      run.missed = undefined
+      run.missedUntil = 0
+    } else if (!run.branch && crossesFinish(previous,car,course,(_gate,_x,_y,lateral)=>Math.abs(lateral)<=course.widthAt(0))) {
+      if (run.started) {
+        const checkpoint=layout.raceGeometry.checkpoints.filter(gate=>gate.routeSample<=expected).at(-1)
+        run.missed = checkpoint?.name ?? 'a checkpoint'
+        run.missedUntil = elapsed + threshold(4)
+      }
+      run.started = true
+      state.nextGate = 0
+    }
+    if (state.nextGate !== 0) run.started = true
     run.laps = state.laps; run.gate = state.nextGate
-    const valid = run.branch && branch.distance < 11 * cm || main.distance < 72 && safeSample(course,run.gate,main.sample)
-    if (valid && !run.branch && car.z < 3) run.safe = main.sample
-    if (recoverFalls && !valid && (main.distance > 122 || !inFloor(car.x,car.y))) recover(run)
+    // A grounded return to the route updates recovery without awarding skipped gates.
+    if (!run.branch && main.distance < 30 && car.z < 3 && elapsed % threshold(.15) === 0) run.safe = main.sample
     return fraction
   }
 
@@ -349,4 +377,5 @@ export function checkmateRace() {
     },
   }
 }
+
 
