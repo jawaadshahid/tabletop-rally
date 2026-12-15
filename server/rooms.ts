@@ -96,6 +96,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundWinner = undefined
   room.roundVictory = undefined
   room.order = []
+  disposeSpatialRace(room)
   room.desk = createSpatialRace(room.setup.track)
   resetReadiness(room.setup)
   beginRound(room, tick)
@@ -112,7 +113,12 @@ function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
   releasePlayerInput(player)
 }
 
+function disposeSpatialRace(room: Room) {
+  if (room.desk && 'dispose' in room.desk) room.desk.dispose()
+}
+
 function resetGrid(room: Room) {
+  disposeSpatialRace(room)
   room.desk = createSpatialRace(room.setup.track)
   for (const player of room.players.values()) {
     resetPlayer(player, room.desk?.join(player.slot).car ?? spawnForSlot(player.slot, room.setup.track))
@@ -446,7 +452,10 @@ export function attachRooms(server: HttpServer) {
         room.desk?.leave(player.slot)
         room.snapshotDirty = true
         resetReadiness(room.setup)
-        if (!players.size) rooms.delete(code)
+        if (!players.size) {
+          disposeSpatialRace(room)
+          rooms.delete(code)
+        }
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
           room.phase = 'practice'
@@ -650,6 +659,7 @@ export function attachRooms(server: HttpServer) {
     clearInterval(metricsTimer)
     metrics?.close()
     for (const room of rooms.values()) {
+      disposeSpatialRace(room)
       for (const player of room.players.values()) clearTimeout(player.disconnectTimer)
     }
     for (const peer of wss.clients) peer.terminate()

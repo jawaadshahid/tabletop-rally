@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkmateLocation, checkmateMoving, checkmateRace, checkmateSupport } from '../server/checkmate-race.ts'
-import { checkmateLayout as layout } from '../src/checkmate-layout.ts'
+import { cardCrossing, checkmateLayout as layout } from '../src/checkmate-course.ts'
 import { checkmateBranch, checkmateScale } from '../src/checkmate-route.ts'
 import { courses } from '../src/courses.ts'
 import { encodeSnapshot, decodeSnapshot, idleControls } from '../src/room-protocol.ts'
@@ -34,12 +34,13 @@ test('dominoes transfer a physical hit along the row and stay fallen after recov
   const race=checkmateRace(), driver=race.join(0)
   const id=checkmateMoving.findIndex(prop=>prop.group==='domino-row')
   const [x,z,y]=checkmateMoving[id].position.map(value=>value*checkmateScale)
-  Object.assign(driver.car,{x:x-15,y,z,vx:255,vy:0,heading:0})
-  race.step(input(0),false)
-  for(let i=0;i<129;i++)race.step([],false)
+  Object.assign(driver.car,{x:x-56,y:y+2,z,vx:255,vy:0,heading:0})
+  for(let i=0;i<22;i++) race.step(input(0),false)
+  for(let i=0;i<250;i++)race.step([],false)
   const row=race.propChanges().find(prop=>prop[0]===id)
-  assert.ok(row[5]>1.2)
-  assert.ok(race.propChanges().find(prop=>prop[0]===id+1)[5]>.7)
+  assert.ok(row && Math.abs(Math.cos(row[5])*Math.cos(row[6]))<.85)
+  const next = race.propChanges().find(prop=>prop[0]===id+1)
+  assert.ok(next && Math.abs(Math.cos(next[5])*Math.cos(next[6]))<.75)
   driver.recover()
   assert.deepEqual(race.propChanges().find(prop=>prop[0]===id),row)
   const raceState={mode:'laps',setup:{track:'games',mode:'laps',revision:1,ready:[]},
@@ -185,21 +186,59 @@ test('a side hit can fell a single domino without animating the rest of the row'
   for(let i=0;i<130;i++)race.step([],false)
   const before=race.propChanges().find(row=>row[0]===id)
   assert.ok(Math.abs(before[6])>1.2)
-  assert.ok(!race.propChanges().some(row=>row[0]===id+1))
+  const neighbour=race.propChanges().find(row=>row[0]===id+1)
+  assert.ok(!neighbour || Math.cos(neighbour[5])*Math.cos(neighbour[6])>.98)
   Object.assign(car,{x,y:y+33,z,vx:0,vy:-245,heading:-Math.PI/2})
   race.step(input(0),false)
+  for (let i=0;i<18;i++) race.step(input(0),false)
   const after=race.propChanges().find(row=>row[0]===id)
   assert.ok(Math.abs(after[2]-before[2])>.1)
 })
 
-test('striking a card support physically brings the roof down',()=>{
+
+test('the fixed card crossing carries cars up, over and back to the floor',()=>{
   const race=checkmateRace(), {car}=race.join(0)
-  const support=checkmateMoving.find(prop=>prop.group==='card-support')
-  const roof=checkmateMoving.findIndex(prop=>prop.group==='card-canopy')
-  const [x,z,y]=support.position.map(v=>v*checkmateScale)
-  Object.assign(car,{x:x-33,y,z,vx:310,vy:0,heading:0})
-  race.step(input(0),false)
-  for(let i=0;i<150;i++)race.step([],false)
-  const row=race.propChanges().find(change=>change[0]===roof)
-  assert.ok(row && row[3] < 3)
+  const [start,,crest,end]=cardCrossing.profileCm
+  const heading=Math.atan2(end[2]-start[2],end[0]-start[0])
+  Object.assign(car,{x:start[0]*cm,y:start[2]*cm,z:0,vx:180*Math.cos(heading),vy:180*Math.sin(heading),heading})
+  let high=0
+  for(let i=0;i<260;i++){
+    race.step([{slot:0,controls:{...idleControls,gas:true}}],false)
+    high=Math.max(high,car.z)
+    if(Math.hypot(car.x-end[0]*cm,car.y-end[2]*cm)<5)break
+  }
+  assert.ok(high>=crest[1]*cm-1)
+  assert.ok(car.z<5)
+  assert.equal(car.phase,'surface')
+  assert.ok(Math.hypot(car.x-end[0]*cm,car.y-end[2]*cm)<5)
+})
+
+test('a wide line through both card gates keeps lap credit',()=>{
+  for(const offset of [-70,70]){
+    const race=checkmateRace(), run=race.join(0)
+    run.gate=course.gateSamples.indexOf(204)
+    for(const [n,sample] of [204,228].entries()){
+      const p=course.pose(sample,offset)
+      Object.assign(run.car,p,{x:p.x-Math.cos(p.heading),y:p.y-Math.sin(p.heading),vx:Math.cos(p.heading)*250,
+        vy:Math.sin(p.heading)*250,z:checkmateSupport(p.x,p.y)??0,phase:'surface'})
+      race.step(input(0),false)
+      assert.equal(run.gate,course.gateSamples.indexOf(204)+n+1)
+    }
+  }
+})
+
+test('both loose chess pieces slide and stay on the board when struck',()=>{
+  for(const asset of ['Fallen-pawn','Fallen-knight']){
+    const race=checkmateRace(),{car}=race.join(0)
+    const id=checkmateMoving.findIndex(prop=>prop.asset===asset)
+    const [x,z,y]=checkmateMoving[id].position.map(value=>value*checkmateScale)
+    Object.assign(car,{x:x-15,y:y+3,z,vx:230,vy:0,heading:0})
+    race.step(input(0),false)
+    for(let i=0;i<90;i++)race.step([],false)
+    const row=race.propChanges().find(prop=>prop[0]===id)
+    assert.ok(row && Math.hypot(row[1]-x,row[2]-y)>8)
+    assert.equal(row[3],0)
+    assert.equal(row[5],0)
+    assert.equal(row[6],0)
+  }
 })

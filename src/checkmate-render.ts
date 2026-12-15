@@ -5,7 +5,7 @@ import { deskRallyCar } from './desk-drop-lab-render.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
 import { cameraPitch } from './isometric.ts'
 import { checkmateScale } from './checkmate-route.ts'
-import { checkmateLayout } from './checkmate-layout.ts'
+import { cardCrossing, checkmateFixtures, checkmateLayout, hiddenCheckmateNodes } from './checkmate-course.ts'
 import { victoryCamera } from './race-celebration.ts'
 import type { DeskPropChange } from './room-protocol.ts'
 import type { RoomPlayback } from './room-playback.ts'
@@ -34,6 +34,20 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
     const model = kit.resource.instantiateRenderEntity() as Entity
     app.root.addChild(model)
     model.findByName('7 cm scale reference')!.enabled = false
+    for (const name of hiddenCheckmateNodes) model.findByName(name)!.enabled=false
+    for (const fixture of checkmateFixtures) {
+      const source=model.findByName(fixture.source)!
+      const original=checkmateLayout.instances.find(instance=>instance.name===fixture.source)!
+      const clone=source.clone()
+      const size=('collider' in original && original.collider && 'sizeCm' in original.collider ? original.collider.sizeCm : undefined) ?? fixture.sizeCm
+      clone.name=fixture.name
+      const [width,height,depth]=fixture.sizeCm
+      clone.setLocalScale(width/(size[0] ?? width),height/(size[1] ?? height),depth/(size[2] ?? depth))
+      clone.setLocalEulerAngles(0,fixture.rotation*deg,0)
+      clone.setLocalPosition(...fixture.position)
+      model.addChild(clone)
+    }
+    model.findByName('Snake head sign')!.setLocalPosition(.76,0,1.32)
     const verticesByAsset = new Map<string, number[]>()
     const nodes = moving.map(instance=>{
       const node = model.findByName(instance.name) as Entity | null
@@ -63,15 +77,6 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
       }
       return { node, instance, vertices }
     })
-    const canopy = model.findByName('Card canopy') as Entity
-    const canopyMeshes = canopy.findComponents('render').flatMap(render=>render.meshInstances ?? [])
-    const canopyMaterials = canopyMeshes.map(mesh=>mesh.material)
-    const ghost = canopyMeshes.map(mesh=>{
-      const material = (mesh.material as StandardMaterial).clone()
-      material.opacity=.25; material.blendType=BLEND_NORMAL; material.depthWrite=false
-      material.update()
-      return material
-    })
     const lamps = ['Chess pendant','Cards pendant'].map(name=>model.findByName(name)!)
     const cue = new StandardMaterial()
     cue.diffuse = Color.WHITE
@@ -81,8 +86,8 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
     cue.update()
     const path = checkmateLayout.raceGeometry.main
     const trim = new Mesh(device), positions: number[] = [], colours: number[] = [], normals: number[] = []
-    const tile = (x:number,y:number,z:number,dx:number,dz:number,side:number,w:number,h:number,palette:number[])=>{
-      const point = (length:number,width:number)=>[x+dx*length-dz*(side+width),y,z+dz*length+dx*(side+width)]
+    const tile = (x:number,y:number,z:number,dx:number,dz:number,side:number,w:number,h:number,palette:number[],slope=0)=>{
+      const point = (length:number,width:number)=>[x+dx*length-dz*(side+width),y+slope*length,z+dz*length+dx*(side+width)]
       for (const vertex of [point(-h,-w),point(-h,w),point(h,w),point(-h,-w),point(h,w),point(h,-w)]) {
         positions.push(...vertex);normals.push(0,1,0);colours.push(...palette,255)
       }
@@ -91,6 +96,70 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
     for(let row=0;row<2;row++)for(let lane=-4;lane<5;lane++)if((row+lane)%2===0)
       tile(sx+row*.012*Math.cos(startHeading),sy+.0024,sz+row*.012*Math.sin(startHeading),
         Math.cos(startHeading),Math.sin(startHeading),lane*.023,.010,.005,[241,218,176])
+    const deck = cardCrossing.profileCm.map(point=>point.map(value=>value/100))
+    const paperEdge=new StandardMaterial()
+    paperEdge.diffuse=new Color(.72,.62,.47)
+    paperEdge.update()
+    for(let i=0;i<deck.length-1;i++) {
+      const [x,y,z]=deck[i], [endX,endY,endZ]=deck[i+1]
+      const length=Math.hypot(endX-x,endZ-z), dx=(endX-x)/length, dz=(endZ-z)/length
+      const slope=(endY-y)/length, half=cardCrossing.widthCm/200
+      const midX=(x+endX)/2,midY=(y+endY)/2,midZ=(z+endZ)/2
+      const angle=Math.atan2(dx,dz)*deg, thickness=.008
+      const root=new Entity('Card crossing section',app)
+      root.setPosition(midX,midY-thickness/2,midZ)
+      root.setEulerAngles(0,angle,0)
+      const plank=new Entity('Rigid card deck',app)
+      plank.addComponent('render',{type:'box',material:paperEdge})
+      plank.setLocalEulerAngles(-Math.atan(slope)*deg,0,0)
+      plank.setLocalScale(half*2,thickness,Math.hypot(length,endY-y))
+      root.addChild(plank)
+      app.root.addChild(root)
+      const count=Math.ceil(length/.11)
+      for(let row=0;row<count;row++) for(const lane of [-1,0,1]) {
+        const along=length*(row+.5)/count
+        const px=x+dx*along, py=y+slope*along+.002, pz=z+dz*along
+        const side=lane*half*2/3, w=half/3-.001, h=length/count/2-.001
+        tile(px,py,pz,dx,dz,side,w,h,[248,226,184],slope)
+        tile(px,py+.0006,pz,dx,dz,side,w-.006,h-.007,[135,37,61],slope)
+        tile(px,py+.0012,pz,dx,dz,side,.011,.014,[237,181,123],slope)
+      }
+      if(i===1) for(const direction of [-1,1]) {
+        const support=new Entity('Laminated card stack pier',app)
+        support.addComponent('render',{type:'box',material:paperEdge})
+        support.setPosition(midX+direction*.06*dx,midY/2-thickness/2,midZ+direction*.06*dz)
+        support.setEulerAngles(0,angle,0)
+        support.setLocalScale(.19,midY-thickness,.072)
+        app.root.addChild(support)
+      }
+    }
+    // Short clusters reinforce decisions while fixed game pieces define the running lane.
+    function arrows(samples:number[],palette:number[]) {
+      for(const index of samples) {
+        const [x,y,z]=path[index], before=path[index-1], after=path[index+1]
+        const heading=Math.atan2(after[2]-before[2],after[0]-before[0])
+        for(const arm of [-1,1]) {
+          const a=heading-arm*.66, offset=arm*.017
+          tile(x-Math.sin(heading)*offset,y+.0035,z+Math.cos(heading)*offset,
+            Math.cos(a),Math.sin(a),0,.008,.026,palette)
+        }
+      }
+    }
+    arrows([21,24,33,36,49,52,69,72,89,92],[218,167,110])
+    arrows([114,116,120,122,151,153,174,177],[230,212,165])
+    arrows([185,188,224,226,232,235],[193,73,77])
+    arrows([244,247,250,266,269,278,281,304,307],[229,189,102])
+    arrows([318,321,331,334,360,363,380,383],[229,212,158])
+    const snake=checkmateLayout.instances.find(item=>item.name==='Snake-slide')
+    if (snake && 'collider' in snake && snake.collider.shape==='ribbon') {
+      const profile=snake.collider.profileCm
+      for(let i=3;i<profile.length-1;i+=4) {
+        const [x,y,z]=profile[i].map(n=>n/100)
+        const [nx,ny,nz]=profile[i+1].map(n=>n/100)
+        const length=Math.hypot(nx-x,nz-z)
+        tile(x,y+.002,z,(nx-x)/length,(nz-z)/length,0,.068,.013,[183,198,76],(ny-y)/length)
+      }
+    }
     trim.setPositions(positions);trim.setNormals(normals);trim.setColors32(colours);trim.update()
     const motifs=new Entity('Sector tile cues and starting grid',app)
     motifs.addComponent('render',{meshInstances:[new MeshInstance(trim,cue)],castShadows:false})
@@ -136,7 +205,7 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
     })
     let width=0,height=0
     const focus = new Vec3(), screen = new Vec3(), localUp = new Vec3()
-    const rotationOffset = new Quat()
+    const rotationOffset = new Quat(), dominoFrom=new Quat(), dominoTo=new Quat(), dominoPose=new Quat()
     canvas.dataset.course='games'
     return {
       destroy: () => app.destroy(),
@@ -166,6 +235,14 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
           node.setLocalEulerAngles(mix(row?.[5] ?? 0,future?.[5] ?? row?.[5] ?? 0,progress)*deg,
             (heading+Math.atan2(Math.sin(angle),Math.cos(angle))*progress)*deg,
             mix(row?.[6] ?? 0,future?.[6] ?? row?.[6] ?? 0,progress)*deg)
+          if ('group' in instance && instance.group === 'domino-row') {
+            dominoFrom.setFromEulerAngles((row?.[5] ?? 0)*deg,heading*deg,(row?.[6] ?? 0)*deg)
+            dominoTo.setFromEulerAngles((future?.[5] ?? row?.[5] ?? 0)*deg,(future?.[4] ?? heading)*deg,
+              (future?.[6] ?? row?.[6] ?? 0)*deg)
+            node.setLocalRotation(dominoPose.slerp(dominoFrom,dominoTo,progress))
+            node.setLocalPosition(at(row?.[1],future?.[1],x),at(row?.[3],future?.[3],z),at(row?.[2],future?.[2],y))
+            return
+          }
           rotationOffset.copy(node.getLocalRotation()).invert().transformVector(Vec3.UP,localUp)
           let lowest=Infinity
           for(let i=0;i<vertices.length;i+=3) {
@@ -185,8 +262,6 @@ export async function checkmateRenderer(canvas: HTMLCanvasElement, tints: number
           shadow.setPosition(pose.x*metre,Math.max(.001,pose.z*metre+.001),pose.y*metre)
           shadow.setEulerAngles(0,-pose.heading*deg,0)
         })
-        const underCanopy=canopy.getLocalPosition().y>.074 && poses.some(p=>p && Math.hypot(p.x*metre-1,p.y*metre+.03)<.30)
-        canopyMeshes.forEach((mesh,i)=>{mesh.material=(underCanopy?ghost:canopyMaterials)[i]})
         lamps.forEach((lamp,i)=>{
           const [x,,y]=checkmateLayout.lights[i].position
           lamp.enabled=!poses.some(p=>p && Math.hypot(p.x*metre-x,p.y*metre-y)<.62)
