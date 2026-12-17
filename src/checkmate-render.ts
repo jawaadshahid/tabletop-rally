@@ -1,6 +1,6 @@
 import { Application, Asset, Color, Entity, Mesh, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
-import { checkmateSurface, checkmateUnits, movablePieces, snapshotProps } from './checkmate-course.ts'
+import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
 import { deskRallyCar } from './desk-drop-lab-render.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
@@ -97,13 +97,17 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
         node.setLocalPosition(mix(x,to?.[1]??x,t)*metres,mix(z,to?.[3]??z,t)*metres,mix(y,to?.[2]??y,t)*metres)
         if(i<movablePieces.length) {
           const angle=from?.[4]??(Math.PI/2-item.yaw), change=(to?.[4]??angle)-angle
-          node.setLocalEulerAngles(90,90-(angle+Math.atan2(Math.sin(change),Math.cos(change))*t)*deg,0)
+          node.setLocalEulerAngles(item.rotation?.[0]??0,90-(angle+Math.atan2(Math.sin(change),Math.cos(change))*t)*deg,item.rotation?.[2]??0)
         }
       }
       for(const [i,car] of cars.entries()){
         const pose=poses[i]
         car.enabled=!!pose&&pose.phase!=='crashed'
         if(!pose||!car.enabled)continue
+        const panel=pose.phase==='fall'&&breakPanels.find(item=>item.contains(pose.x,pose.y))
+        const opening=pose.phase==='fall'?(panel?bridgeDrop(panel):mazeTrap(pose.x,pose.y)):undefined
+        const drop=opening?Math.max(0,Math.min(1,(opening.lip-pose.z)/cm(1.8))):0
+        car.setLocalScale(1-drop*.24,1-drop*.2,1-drop*.24)
         car.setPosition(pose.x*metres,pose.z*metres,pose.y*metres)
         yaw.setFromAxisAngle(Vec3.UP,-pose.heading*deg)
         pitch.setFromAxisAngle(Vec3.FORWARD,pose.pitch*deg)

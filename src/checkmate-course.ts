@@ -20,7 +20,7 @@ export const checkmateLayout = manifest as unknown as {
   route: { centerlineCm: Vec[]; gates: { id: string; centerCm: Vec; halfWidthCm: number }[] }
   jumps: { id:string; gate:string; x:number; z:number; exitZ:number; length:number; width:number; height:number }[]
   maze: { hops: {id:string;x:number;z:number;wall:string}[]; interiorProgressX:[number,number] }
-  bridge: { deckBoundsCm:Bounds; boxBoundsCm:Bounds; heightCm:number; maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds }[] }
+  bridge: { deckBoundsCm:Bounds; boxBoundsCm:Bounds; heightCm:number; maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds; guaranteed?: boolean }[] }
 }
 export const cm = (length: number) => length * checkmateUnits
 const radians = Math.PI / 180
@@ -67,11 +67,24 @@ export const breakPanels = checkmateLayout.bridge.breakCandidates.map(panel=>({
   ...panel,contains:(x:number,y:number)=>fitsBounds(panel.boundsCm,x,y),
 }))
 export type BridgePanel = typeof breakPanels[number]
+export type CheckmateDrop = {x:number;y:number;lip:number;depth:number;heading?:number}
+export const bridgeDrop=(panel:BridgePanel):CheckmateDrop=>({
+  x:cm((panel.boundsCm[0]+panel.boundsCm[2])/2),y:cm((panel.boundsCm[1]+panel.boundsCm[3])/2),
+  lip:cm(checkmateLayout.bridge.heightCm),depth:cm(3.5),heading:0,
+})
 const surfaces=kitInstances.filter(item=>item.role==='surface')
+export const ramps=surfaces.flatMap(item=>{
+  const shape=item.shape
+  return shape?.type==='surface'&&shape.startHeightCm<shape.endHeightCm?[{...item,shape}]:[]
+})
 const maze=kitInstances.find(item=>item.shape?.type==='surface-with-holes')!
+const mazeDeck=maze.shape
+const mazeLip=maze.z+cm(mazeDeck?.type==='surface-with-holes'?mazeDeck.heightCm:0)
+export const mazeTraps=mazeDeck?.type==='surface-with-holes'?mazeDeck.holes.map(hole=>({
+  x:cm(hole.centerCm[0]),y:cm(hole.centerCm[1]),radius:cm(hole.triggerRadiusCm),lip:mazeLip,depth:cm(2.62),
+})):[]
 export function mazeTrap(x:number,y:number) {
-  if (maze.shape?.type!=='surface-with-holes') return false
-  return maze.shape.holes.some(hole=>Math.hypot(x-cm(hole.centerCm[0]),y-cm(hole.centerCm[1]))<cm(hole.triggerRadiusCm))
+  return mazeTraps.find(hole=>Math.hypot(x-hole.x,y-hole.y)<hole.radius)
 }
 export function checkmateSurface(x:number,y:number,maxHeight=Infinity): {height:number;item:KitItem;slope:number} | undefined {
   let best: {height:number;item:KitItem;slope:number} | undefined

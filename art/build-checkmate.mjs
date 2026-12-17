@@ -86,9 +86,13 @@ model('scale-car',null,()=>{
   box(tire,0,1.25,.05,2.25,.48,2.35);box(gold,0,1.69,.16,1.82,.14,1.29)
   for(const x of [-1.25,1.25])box(paper,x,1.04,3.3,.41,.14,.3)
 })
-model('chessboard',walk(60,60,1.2,1.2),()=>{
-  box(walnut,0,0,0,60,1.15,60)
-  for(let row=0;row<8;row++)for(let col=0;col<8;col++)box((row+col)%2?walnut:beige,(col-3.5)*7.5,1.15,(row-3.5)*7.5,7.5,.05,7.5)
+const chessScale=1.125
+const chessX=x=>49+(x-76)*chessScale
+const chessZ=z=>69+(z-69)*chessScale
+const boardSide=60*chessScale, square=boardSide/8
+model('chessboard',walk(boardSide,boardSide,1.2,1.2),()=>{
+  box(walnut,0,0,0,boardSide,1.15,boardSide)
+  for(let row=0;row<8;row++)for(let col=0;col<8;col++)box((row+col)%2?walnut:beige,(col-3.5)*square,1.15,(row-3.5)*square,square,.05,square)
 })
 for(const kind of ['king','queen','rook','pawn-light','pawn-dark']) {
   const height={king:9,queen:8.42,rook:6.29,'pawn-light':4.15,'pawn-dark':4.15}[kind]
@@ -106,7 +110,7 @@ for(const [name,wood] of [['wood-block',maple],['wood-block-pale',paleMaple]]){
   })
 }
 model('bridge-ramp',walk(22.5,17,0,4),()=>ramp(maple,22.5,17,0,4))
-model('board-entry-ramp',walk(22,5,0,1.2),()=>ramp(walnut,22,5,0,1.2))
+model('board-entry-ramp',walk(28,5,0,1.2),()=>ramp(walnut,28,5,0,1.2))
 model('maze-entry-ramp',walk(19,8,0,3.3),()=>ramp(maple,19,8,0,3.3))
 const glyphs={
   A:[2,5,7,5,5], C:[3,4,4,4,3], D:[6,5,5,5,6], E:[7,4,6,4,7],
@@ -150,36 +154,57 @@ model('bridge-box',null,()=>{
   }
 })
 const boxArt=[
-  ['cards','HIGH CARD',green,gold],
-  ['dice','DICE',turquoise,cream],
-  ['checkers','CHECKERS',ruby,paper],
-  ['puzzle','PUZZLE',violet,gold],
+  ['cards','HIGH CARD',green,gold,18,3.2,8],
+  ['dice','DICE',turquoise,cream,14,6.1,10.5],
+  ['checkers','CHECKERS',ruby,paper,16,3.7,15],
+  ['puzzle','PUZZLE',violet,gold,22,5.2,13],
 ]
-for(const [id,title,ink,accent] of boxArt)model('box-'+id,slab([18,4.5,8]),()=>{
-  // Match the existing collision footprint while varying the printed cover composition.
-  box(ink,0,0,0,17.65,3.75,7.66)
-  box(accent,0,3.7,0,17.75,.18,7.75)
-  box(ink,0,3.88,0,18,.62,8)
-  lidPrint(accent,0,-3.45,16,.12)
-  lidPrint(accent,0,3.45,16,.12)
-  printWord(title,paper,.32,(x,z)=>[x,4.65,z-1.67])
-  for(const side of [-1,1]){
-    printWord(title,paper,.26,(x,y)=>[x*side,2.15-y,side*3.9])
+for(const [id,title,ink,accent,w,h,d] of boxArt)model('box-'+id,
+  id==='dice'?{type:'cylinder',radiusCm:6,heightCm:h}:slab([w,h,d]),()=>{
+  if(id==='dice'){
+    lathe(accent,[[0,0],[5.64,0],[5.81,.22],[5.81,h-.55],[0,h-.55]])
+    lathe(ink,[[5.81,h-.65],[6,h-.47],[6,h-.17],[5.8,h],[0,h]])
+  } else {
+    box(ink,0,0,0,w-.42,h-.76,d-.42)
+    box(accent,0,h-.76,0,w-.15,.16,d-.15)
+    box(ink,0,h-.6,0,w,.6,d)
   }
+  const top=h+.08
+  if(id==='cards'){
+    for(const side of [-1,1])lidPrint(accent,0,side*(d/2-.55),w-2,.14,top)
+  } else if(id==='dice'){
+    lidPrint(blue,0,-1.9,8,2.6,top)
+  } else if(id==='checkers'){
+    lidPrint(paper,0,0,w-.8,d-.8,top)
+    lidPrint(ink,0,0,w-1.5,d-1.5,top+.04)
+  } else {
+    lidPrint(blue,0,d*.16,w-1.5,d*.54,top)
+    lidPrint(accent,-w*.36,-d*.27,w*.16,d*.22,top)
+  }
+  printWord(title,id==='dice'?paper:cream,.34,(x,z)=>[x,top+.09,z-d*.25])
+  for(const side of [-1,1]){
+    printWord(title,id==='dice'?blue:paper,.26,(x,y)=>id==='dice'
+      ?[side*x,h*.45-y,side*(Math.sqrt(5.81**2-x*x)+.08)]
+      :[x*side,h*.45-y,side*(d/2-.12)])
+  }
+  if(id==='checkers')for(const x of [-w*.26,w*.26])
+    box(gold,x,h*.42,d/2-.1,1.15,1.1,.38)
+  if(id==='cards')lidPrint(accent,0,d/2-.75,w*.46,.36,top)
   for(let i=0;i<3;i++){
-    const x=(i-1)*2.6, z=1.62+(i%2)*.3
+    const x=(i-1)*(id==='puzzle'?3.6:2.6), z=d*.15+(i%2)*.28
     if(id==='cards'){
-      lidPrint(paper,x,z,1.52,2.21)
-      quad(ruby,[x,4.67,z-.62],[x-.42,4.67,z],[x,4.67,z+.62],[x+.42,4.67,z])
+      lidPrint(paper,x,z,1.52,2.21,top)
+      quad(ruby,[x,top+.07,z-.62],[x-.42,top+.07,z],[x,top+.07,z+.62],[x+.42,top+.07,z])
     } else if(id==='dice'){
-      lidPrint(paper,x,z,1.8,1.8)
-      for(const [dx,dz] of [[0,0],[-.48,-.48],[.48,.48]].slice(0,i+1))lidPrint(blue,x+dx,z+dz,.26,.26,4.67)
+      lidPrint(paper,x,z,1.8,1.8,top)
+      for(const [dx,dz] of [[0,0],[-.48,-.48],[.48,.48]].slice(0,i+1))lidPrint(blue,x+dx,z+dz,.26,.26,top+.07)
     } else if(id==='checkers'){
       for(let row=0;row<3;row++)for(let col=0;col<3;col++)
-        lidPrint((row+col)%2?paper:ebon,x+(col-1)*.56,z+(row-1)*.56,.56,.56)
+        lidPrint((row+col)%2?paper:ebon,x+(col-1)*.71,z+(row-1)*.71,.71,.71,top+.12)
     } else {
-      lidPrint(accent,x,z,1.82,1.37)
-      lidPrint(accent,x+.78,z-.55,.62,.63)
+      const colour=[accent,paper,turquoise][i]
+      lidPrint(colour,x,z,2.3,1.6,top+.08)
+      lidPrint(colour,x+1.27,z-.55,.24,.63,top+.08)
     }
   }
 })
@@ -208,12 +233,16 @@ model('maze-card-hop',walk(6.3,8.8,0,2.6),()=>cardSlope(6.3,8.8,2.6,blue,1,1))
 model('maze-wall',slab([1.15,2.4,10]),()=>{
   box(oakShade,0,0,0,1.15,2.3,10);box(maple,0,2.3,0,1.07,.1,9.96)
 })
-const holes=[[180,228],[181,244],[164,242],[165,216],[150,208],[147,243],[137,227],[130,244],[116,239],[116,210],[100,203],[93,229]]
-model('maze-base',slab([96,2.7,53]),()=>box(oakShade,0,0,0,96,2.7,53))
+const holes=[[180,228],[181,244],[164,241],[165,216],[148,206],[143,245],[136,217],[130,244],[116,239],[116,210],[100,203],[93,229]]
+const holeRadius=3.9
+model('maze-base',slab([96,2.7,53]),()=>{
+  box(oakShade,0,0,0,96,.08,53)
+  for(const side of [-1,1])box(oakShade,side*47.75,0,0,.5,2.5,53)
+})
 // Each circular opening is cut out of the mesh using a surrounding square patch.
 model('maze-floor',null,()=>{
-  const left=86,right=190,top=190,bottom=251, half=3.1
-  const zs=[top,bottom,...holes.flatMap(([,z])=>[z-half,z+half])].sort((a,b)=>a-b)
+  const left=86,right=190,top=190,bottom=251, half=4.05
+  const zs=[...new Set([top,bottom,...holes.flatMap(([,z])=>[z-half,z+half])])].sort((a,b)=>a-b)
   const point=(x,y,z)=>[x-138,y,z-220.5]
   const well=material('Recessed black felt',[17,12,9],.98)
   const inner=material('Dark bore wall',[76,44,26],.91)
@@ -230,7 +259,7 @@ model('maze-floor',null,()=>{
   for(const [x,z] of holes)for(let i=0;i<32;i++){
     const ring=(index,inner,y)=>{
       const angle=index*Math.PI/16, c=Math.cos(angle),s=Math.sin(angle)
-      const radius=inner?2.65:half/Math.max(Math.abs(c),Math.abs(s))
+      const radius=inner?holeRadius:half/Math.max(Math.abs(c),Math.abs(s))
       return point(x+c*radius,y,z+s*radius)
     }
     quad(maple,ring(i,true,.8),ring(i+1,true,.8),ring(i+1,false,.8),ring(i,false,.8))
@@ -238,15 +267,16 @@ model('maze-floor',null,()=>{
     face(well,point(x,-2.4,z),ring(i+1,true,-2.4),ring(i,true,-2.4))
   }
 })
-const roomWidth=390, roomDepth=293
+const roomWidth=496, roomDepth=293, roomX=71
 const plaster=material('Sage wall paint',[123,142,119],.92)
 const trim=material('Painted skirting',[218,204,172],.72)
 model('oak-floor',walk(roomWidth,roomDepth,0,0),()=>{
   box(oak,0,-2,0,roomWidth,2,roomDepth)
   for(let i=0;i<44;i++){
     const z=-144+i*6.6
-    quad(i%2?oakShade:maple,[-194,.002,z],[-193,.002,z+.05],[194,.002,z+.05],[193,.002,z])
-    for(let x=-181+(i%3)*12;x<187;x+=43)
+    const edge=roomWidth/2-1
+    quad(i%2?oakShade:maple,[-edge,.002,z],[1-edge,.002,z+.05],[edge,.002,z+.05],[edge-1,.002,z])
+    for(let x=13-edge+(i%3)*12;x<edge-7;x+=43)
       quad(oakShade,[x,.002,z+.1],[x,.002,z+6.5],[x+.08,.002,z+6.5],[x+.08,.002,z+.1])
   }
 })
@@ -269,9 +299,34 @@ model('score-pad',slab([9,.45,12]),()=>{
 model('game-die',slab([2.6,2.6,2.6]),()=>{
   box(cream,0,0,0,2.6,2.6,2.6)
   for(const [x,z] of [[-.64,-.64],[0,0],[.64,.64]])lidPrint(black,x,z,.31,.31,2.63)
+  for(const side of [-1,1])for(const x of [-.52,.52])
+    quad(black,[x-.14,.85,side*1.33],[x+.14,.85,side*1.33],[x+.14,1.13,side*1.33],[x-.14,1.13,side*1.33])
+})
+model('domino',slab([2.7,.62,5.5]),()=>{
+  box(ebon,0,0,0,2.7,.49,5.5)
+  box(cream,0,.49,0,2.58,.13,5.37)
+  lidPrint(black,0,0,2.35,.09,.65)
+  for(const [x,z] of [[0,-1.32],[-.54,.77],[.54,1.79]])lidPrint(black,x,z,.32,.32,.65)
+})
+model('domino-tray',slab([19,3.2,9]),()=>{
+  box(ebon,0,0,0,19,1.8,9)
+  for(const side of [-1,1])box(walnut,0,1.8,side*4.15,19,1.4,.7)
+  for(let i=0;i<6;i++){
+    const x=(i-2.5)*2.9
+    box(cream,x,1.8,0,2.62,.72,6.3)
+    lidPrint(black,x,0,2.42,.12,2.56)
+    for(const z of [-1.3,1.3])lidPrint(black,x,z,.35,.35,2.56)
+  }
+})
+model('game-storage',slab([32,8,16]),()=>{
+  box(walnut,0,0,0,31.5,7.25,15.5)
+  box(oakShade,0,7.25,0,32,.75,16)
+  for(const x of [-11,11])lidPrint(gold,x,0,1.3,13,8.06)
+  for(const side of [-1,1])box(ebon,0,3.1,side*7.8,5,.85,.25)
 })
 model('marker-stroke',null,()=>{
-  quad(black,[-.21,.017,-2.6],[-.3,.017,2.05],[.14,.017,2.6],[.22,.017,-2.27])
+  quad(black,[-.36,.021,-2.6],[-.42,.021,2.05],[.32,.021,2.6],[.32,.021,-2.27])
+  quad(oak,[-.27,.024,-2.25],[-.24,.024,-.98],[-.17,.024,-1.02],[-.18,.024,-2.1])
 })
 
 model('start-grid',null,()=>{
@@ -285,33 +340,33 @@ function place(asset,id,x,y,z,options={}) {
 }
 const fixed={role:'fixed'}
 const supported={role:'surface'}
-place('oak-floor','floor',124,0,146,supported)
+place('oak-floor','floor',roomX,0,146,supported)
 for(const [id,x,z,yaw,length] of [
-  ['north',124,1.5,0,roomWidth],['south',124,290.5,180,roomWidth],
-  ['west',-69,146,90,roomDepth],['east',317,146,-90,roomDepth],
+  ['north',roomX,1.5,0,roomWidth],['south',roomX,290.5,180,roomWidth],
+  ['west',-175,146,90,roomDepth],['east',317,146,-90,roomDepth],
 ]) place('room-wall','wall-'+id,x,0,z,{...fixed,yaw,scale:[length/100,1,1]})
 for(const x of [-55,-9])place('cabinet-foot','cabinet-leg-'+x,x,0,23,fixed)
 place('cabinet-apron','cabinet-apron',-32,19,23,{role:'dressing'})
-place('score-pad','return-score-pad',4,0,200,{...fixed,yaw:22})
-place('game-die','return-die',1,0,209,{...fixed,yaw:38})
-place('game-die','return-die-two',8,0,208,{...fixed,yaw:68})
-place('chessboard','board-opening',-14,0,69,supported)
-place('chessboard','board',46,0,69,supported)
-place('board-entry-ramp','board-in',-29,0,101.5,{...supported,yaw:180})
-place('board-entry-ramp','board-out',78.5,0,54,{...supported,yaw:-90})
+place('score-pad','return-score-pad',11,0,191,{...fixed,yaw:22})
+place('chessboard','board-first',chessX(-74),0,69,supported)
+place('chessboard','board-opening',chessX(-14),0,69,supported)
+place('chessboard','board',chessX(46),0,69,supported)
+place('board-entry-ramp','board-in',chessX(-88),0,chessZ(99)+2.5,{...supported,yaw:180})
+place('board-entry-ramp','board-out',chessX(76)+2.5,0,chessZ(54),{...supported,yaw:-90})
 for(const [id,asset,x,z] of [
-  [1,'king',42,71],[2,'king',20,66],[3,'rook',58,82],[4,'queen',39,50],[5,'rook',68,41],[6,'queen',66,86],
-  [7,'king',-17,67],[8,'queen',-16,91],[9,'rook',-36,46],[10,'rook',-2,83],
+  [1,'king',39,67],[2,'king',20,63],[3,'rook',62,83],[4,'queen',39,48],[5,'rook',68,41],[6,'queen',67,89],
+  [7,'king',-17,70],[8,'queen',-16,91],[9,'rook',-36,46],[10,'rook',-2,87],
+  [11,'queen',-73,73],[12,'rook',-98,46],[13,'king',-53,46],[14,'rook',-95,88],
 ]) {
-  place('chess-'+asset,'upright-'+id,x,1.2,z,fixed)
+  place('chess-'+asset,'upright-'+id,chessX(x),1.2,chessZ(z),fixed)
 }
-place('chess-pawn-light','fallen-pawn-light',58,2.9,49,{role:'movable',rotation:[90,48,0],
+place('chess-pawn-light','fallen-pawn-light',chessX(58),2.9,chessZ(44),{role:'movable',rotation:[90,48,0],
   collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('chess-pawn-dark','fallen-pawn-dark',36,2.89,79,{role:'movable',rotation:[90,112,0],
+place('chess-pawn-dark','fallen-pawn-dark',chessX(34),2.89,chessZ(75),{role:'movable',rotation:[90,112,0],
   collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('chess-pawn-light','fallen-pawn-opening',-10,2.89,49,{role:'movable',rotation:[90,48,0],
+place('chess-pawn-light','fallen-pawn-opening',chessX(-10),2.89,chessZ(49),{role:'movable',rotation:[90,48,0],
   collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('start-grid','start-grid',-29,.01,105.7,{role:'guide',scale:[1.7,1,1]})
+place('start-grid','start-grid',chessX(-88),.01,chessZ(105.7),{role:'guide',scale:[2.1,1,1]})
 
 const bridge={start:124,end:214,centreZ:39,width:22.5,height:4,columns:12,rows:9}
 const bridgeMid=(bridge.start+bridge.end)/2
@@ -325,10 +380,15 @@ place('bridge-ramp','bridge-out',222.5,0,39,{...supported,yaw:-90})
 const breakCandidates=[]
 for(let col=0;col<bridge.columns;col++)for(let row=0;row<bridge.rows;row++){
   const id='bridge-'+col+'-'+row
-  const weak=col>0&&col<bridge.columns-1&&(row<2||row>=7)
+  const central=(col===6||col===7)&&(row===3||row===4)
+  const weak=central||col>0&&col<bridge.columns-1&&(row<2||row>=7)
   place((col+row)%3===0?'wood-block-pale':'wood-block',id,bridge.start+3.75+col*7.5,2.5,deckEdge+1.25+row*2.5,
     {role:'bridge-deck',breakCandidate:weak})
-  if(weak&&(row===0||row===7)) breakCandidates.push({
+  if(central&&col===6&&row===3)breakCandidates.push({
+    id:'panel-centre',tiles:[id,'bridge-6-4','bridge-7-3','bridge-7-4'],guaranteed:true,
+    boundsCm:[bridge.start+45,deckEdge+7.5,bridge.start+60,deckEdge+12.5],
+  })
+  if(weak&&!central&&(row===0||row===7)) breakCandidates.push({
     id:'panel-'+col+'-'+row,tiles:[id,'bridge-'+col+'-'+(row+1)],
     boundsCm:[bridge.start+7.5*col,deckEdge+row*2.5,bridge.start+7.5*(col+1),deckEdge+(row+2)*2.5],
   })
@@ -353,16 +413,18 @@ for(const jump of jumps){
 place('maze-base','maze-base',138,0,220.5,fixed)
 place('maze-floor','maze-floor',138,2.5,220.5,{...supported,collider:{
   type:'surface-with-holes',heightCm:.8,boundsCm:[86,190,190,251],holes:holes.map(([x,z],i)=>({
-    id:'hole-'+(i+1),centerCm:[x,z],openingRadiusCm:2.65,triggerRadiusCm:2.05,action:'despawn'
+    id:'hole-'+(i+1),centerCm:[x,z],openingRadiusCm:holeRadius,triggerRadiusCm:2.15,action:'despawn'
   }))
 }})
 place('maze-entry-ramp','maze-in',194,0,236,{...supported,yaw:-90})
 place('maze-entry-ramp','maze-out',82,0,211,{...supported,yaw:90})
 const walls=[
-  [86,190,190,190],[86,251,190,251],[86,190,86,201.5],[86,220.5,86,251],[190,190,190,226.5],[190,245.5,190,251],
-  [170,190,170,225],[149,229,149,251],[125,190,125,226],[103,222,103,251],
-  [92,197,105,197],[110,202,125,202],[130,199,147,199],[153,209,170,209],
-  [176,212,183,212],[152,244,163,244],[114,244,125,244],[90,235,103,235],
+  [85.43,190,190.57,190],[85.43,251,190.57,251],[86,190.58,86,201.5],[86,220.5,86,250.42],
+  [190,190.58,190,226.5],[190,245.5,190,250.42],
+  [170,190.58,170,225],[149,229,149,250.42],[125,190.58,125,226],[103,222,103,250.42],
+  [92,197,105,197],[110,202,124.42,202],[130,199,147,199],[153,209,169.42,209],
+  [176,212,183,212],[152,248,163,248],[114,246,125,246],[90,235,102.42,235],
+  [174.5,246,174.5,250.42],[159,213,159,217],[110,228,110,240],
 ]
 for(const [i,[x,z,a,b]] of walls.entries()){
   const d=Math.hypot(a-x,b-z)
@@ -378,24 +440,47 @@ for(const hop of hops)for(const [part,sign,yaw] of [['in',1,-90],['out',-1,90]])
 }
 for(const [i,artwork,x,z,scale,yaw=0] of [
   [1,'checkers',87,75,[1.4,1,1]],[2,'dice',245,25,[1.4,1,1]],[3,'cards',264,132,[1.5,1,1],20],
-  [4,'puzzle',197,253,[1.2,1,1]],[5,'checkers',36,201,[1.2,1,1],45],[6,'dice',-14,165,[1.4,1,1.3],90],
-  [7,'puzzle',103,65,[1.2,1,1]],[8,'puzzle',-12,201,[1.7,1,1.5],25],
+  [4,'puzzle',205,256,[1.2,1,1]],[5,'checkers',36,198,[1.2,1,1],45],[6,'dice',-28,156,[1.4,1,1.3],90],
+  [7,'puzzle',116,69,[1.2,1,1]],[8,'puzzle',-12,201,[1.7,1,1.5],25],
 ]){
   place('box-'+artwork,'box-'+i,x,0,z,{...fixed,scale,yaw})
 }
+for(const [id,x,z,yaw] of [['before-bridge',94,26,-30],['card-turn',275,170,18],['return',-52,190,-23],['chess-entry',-107,113,-12]])
+  place('domino-tray','tray-'+id,x,0,z,{...fixed,yaw})
+for(const [id,x,z,yaw,scale] of [
+  ['bridge-outside',105,8.5,0,[1.25,1,.85]],['card-inner',232,128,18,[.9,1,1]],
+  ['second-jump-outside',302,184,0,[.87,1,.92]],['maze-outside',205,277,90,[.84,1,.95]],
+  ['game-night-centre',95,151,20,[1.26,1,1.18]],['game-night-corner',-125,246,-12,[1.2,1,1.2]],
+]) place('game-storage','storage-'+id,x,0,z,{...fixed,yaw,scale})
+for(const [art,id,x,z,yaw,scale] of [
+  ['checkers','centre-checkers',26,148,-16,[1.25,1,1.05]],['cards','centre-cards',142,163,26,[1,1,1]],
+  ['puzzle','corner-puzzle',-73,261,20,[1.25,1,1.25]],['dice','corner-dice',-122,218,-12,[1.45,1,1.7]],
+]) place('box-'+art,'dressing-'+id,x,0,z,{...fixed,yaw,scale})
+for(const [asset,id,x,y,z,yaw] of [
+  ['domino','chess-domino',-81,1.2,70,28],['game-die','chess-die',32,1.2,88,39],
+  ['game-die','bridge-die',102,0,47,-10],['domino','card-domino',280,0,119,24],
+  ['game-die','card-die',262,0,154,38],['domino','maze-approach-domino',208,0,240,72],
+  ['game-die','maze-die',174,3.3,230,32],['domino','return-domino',46,0,224,23],
+  ['game-die','return-die',1,0,209,38],['game-die','return-die-two',8,0,208,68],
+  ['domino','return-chess-domino',-69,0,154,53],
+]) place(asset,id,id.startsWith('chess-')?chessX(x):x,y,id.startsWith('chess-')?chessZ(z):z,{role:'movable',yaw})
 
-const route=[
-  [-29,0,106],[-29,1.2,96],[-30,1.2,76],[-28,1.2,59],[-18,1.2,52],[-5,1.2,55],
+const chessRoute=[
+  [-88,0,106],[-88,1.2,96],[-89,1.2,77],[-85,1.2,62],[-76,1.2,53],[-64,1.2,55],[-55,1.2,62],
+  [-43,1.2,65],[-33,1.2,63],[-25,1.2,58],[-18,1.2,52],[-5,1.2,55],
   [2,1.2,66],[9,1.2,77],[23,1.2,81],[40,1.2,83],[52,1.2,75],
   [50,1.2,64],[55,1.2,54],[65,1.2,58],[76,1.2,54],
-  [90,0,51],[99,0,43],[107,0,39],[124,4,39],[183,4,39],[214,4,39],[231,0,39],
+].map(([x,h,z])=>[chessX(x),h,chessZ(z)])
+const route=[
+  ...chessRoute,
+  [61,0,53],[76,0,51],[90,0,45],[107,0,39],[124,4,39],[152,4,43.2],[187,4,43.2],[214,4,39],[231,0,39],
   [251,0,39],[274,0,46],[285,0,59],[287,0,72],[287,4.6,90.5],[287,0,108],[287,0,123],
   [283,0,138],[270,0,149],[251,0,151],[240,0,159],[237,0,169],[237,4.6,187.5],[237,0,206],[237,0,216],
   [229,0,230],[215,0,236],[198,0,236],[190,3.3,236],
-  [177,3.3,236],[170,3.3,234],[161,3.3,222],[154,3.3,217],[147,3.3,219],[141,3.3,232],
-  [133,3.3,236],[125,3.3,235],[119,3.3,231],[114,3.3,219],[105,3.3,212],[86,3.3,211],
+  [177,3.3,236],[170,3.3,234],[162,3.3,224],[155,3.3,223],[147,3.3,219],[141,3.3,232],
+  [133,3.3,236],[125,3.3,235],[119,3.3,231],[115,3.3,220],[107,3.3,216],[96,3.3,214],[86,3.3,211],
   [69,0,211],[52,0,218],[33,0,219],[15,0,227],[-5,0,226],[-24,0,220],[-38,0,204],[-41,0,186],
-  [-37,0,168],[-32,0,149],[-29,0,128],[-29,0,106]
+  [-52,0,169],[-75,0,155],[-99,0,149],[-122,0,138],[chessX(-88),0,126],chessRoute[0]
 ]
 function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,skip=()=>false) {
   let remaining=2, number=0
@@ -408,9 +493,10 @@ function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,sk
       for(const side of [-1,1]){
         const px=x+(dx*remaining+side*dz*halfWidth)/length
         const pz=z+(dz*remaining-side*dx*halfWidth)/length
-        if(skip(px,pz)||used.some(([a,b])=>Math.hypot(px-a,pz-b)<spacing*.65))continue
+        if(skip(px,pz)||used.some(([a,b])=>Math.hypot(px-a,pz-b)<(role==='fixed'?4.25:spacing*.78)))continue
         used.push([px,pz])
-        place(asset,prefix+'-'+number++,px,height,pz,{role,yaw})
+        const scale=role==='guide'?[1,1,[.85,1.15,1][number%3]]:undefined
+        place(asset,prefix+'-'+number++,px,height,pz,{role,yaw,scale})
       }
       remaining+=spacing
     }
@@ -418,33 +504,52 @@ function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,sk
   }
 }
 function closeToChessLine(x,z){
-  return route.slice(1,15).some(([ax,,az],i)=>{
+  return chessRoute.slice(1).some(([ax,,az],i)=>{
     const [bx,,bz]=route[i+2]
     const dx=bx-ax,dz=bz-az
     const fraction=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)))
-    return Math.hypot(x-ax-dx*fraction,z-az-dz*fraction)<8.5
+    return Math.hypot(x-ax-dx*fraction,z-az-dz*fraction)<11
   })
 }
-placeRouteEdges('checker',2,14,4.2,10.5,'checker-red','fixed',1.2,
-  (x,z)=>x< -42.4||x>74.4||z<40.6||z>97.4||closeToChessLine(x,z)||links.some(item=>{
-    if(!item.id.startsWith('upright-') && !item.id.startsWith('fallen-pawn-'))return false
+placeRouteEdges('checker',1,chessRoute.length-1,4.7,13.8,'checker-red','fixed',1.2,
+  (x,z)=>x<chessX(-102.4)||x>chessX(74.4)||z<chessZ(40.6)||z>chessZ(97.4)||closeToChessLine(x,z)||links.some(item=>{
+    if(!item.id.startsWith('upright-')&&item.role!=='movable')return false
     const [px,,pz]=item.positionCm
-    return Math.hypot(x-px,z-pz)<4.5
+    return Math.hypot(x-px,z-pz)<6.1
   }))
-const marker=(start,end)=>placeRouteEdges('ink-'+start,start,end,6.8,14,'marker-stroke','guide',0)
-for(const [start,end] of [[14,17],[21,25],[27,33],[35,39],[52,62]])marker(start,end)
-place('scale-car','scale-reference',-29,0,111,{role:'reference',yaw:180})
+const markerRanges=[
+  [[chessX(76),chessZ(54)],[107,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[198,236]],[[69,211],[chessX(-88),chessZ(106)]],
+]
+function routeIndex([x,z],last=false){
+  return last?route.findLastIndex(point=>point[0]===x&&point[2]===z):route.findIndex(point=>point[0]===x&&point[2]===z)
+}
+for(const [from,to] of markerRanges){
+  const start=routeIndex(from),end=routeIndex(to,true)
+  placeRouteEdges('ink-'+start,start,end,7.1,14.5,'marker-stroke','guide',0,(x,z)=>links.some(item=>{
+    if(item.id==='floor'||item.asset==='bridge-box')return false
+    const shape=item.collider??catalog.get(item.asset).collision
+    if(shape?.type!=='box'&&shape?.type!=='surface'&&shape?.type!=='cylinder')return false
+    const size=shape.type==='box'?shape.sizeCm:shape.type==='surface'?[shape.widthCm,0,shape.lengthCm]:
+      [shape.radiusCm*2,shape.heightCm,shape.radiusCm*2]
+    const [px,y,pz]=item.positionCm
+    if(y>.05)return false
+    const angle=(item.yaw??0)*Math.PI/180,dx=x-px,dz=z-pz
+    return Math.abs(dx*Math.cos(angle)-dz*Math.sin(angle))<size[0]*(item.scale?.[0]??1)/2+2.5&&
+      Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<size[2]*(item.scale?.[2]??1)/2+2.5
+  }))
+}
+place('scale-car','scale-reference',chessX(-88),0,chessZ(111),{role:'reference',yaw:180})
 
 const gate=(id,centerCm,halfWidthCm)=>({id,centerCm,halfWidthCm})
 const kit={
-  id:'checkmate-chase-rebuild',version:3,
+  id:'checkmate-chase-rebuild',version:5,
   coordinates:{placement:'centimetres [x,height,z]',gltf:'metres, +Y up, +Z down the plan'},
   carReferenceCm:{length:7,height:1.83,width:3.45},
   models:Object.fromEntries([...catalog].map(([id,value])=>[id,{collider:value.collision}])),
   instances:links,
   route:{direction:'clockwise',centerlineCm:route,
     gates:[
-      gate('start-finish',[-29,0,106],11),gate('chessboard-exit',[76,1.2,54],11),
+      gate('start-finish',chessRoute[0],14),gate('chessboard-exit',chessRoute.at(-1),14),
       gate('bridge-exit',[233,0,39],11),gate('jump-one-exit',[287,0,113],14),
       gate('jump-two-exit',[237,0,210],14),gate('maze-entry',[190,3.3,236],9.5),
       gate('maze-exit',[86,3.3,211],9.5),

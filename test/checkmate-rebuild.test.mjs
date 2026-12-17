@@ -4,6 +4,7 @@ import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, snaps
 import { checkmateRace } from '../src/checkmate-race.ts'
 import { courses } from '../src/courses.ts'
 import { fixedStep } from '../src/driving.ts'
+import { bodyOverlap } from '../src/car-bounds.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
@@ -33,12 +34,12 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   for(;ticks<5500&&!run.laps;ticks++){
     const {car}=run,{sample}=course.locate(car.x,car.y)
     const speed=Math.hypot(car.vx,car.vy)
-    const target=aimAt(sample,9+speed*.23)
+    const target=aimAt(sample,9+speed*.30)
     const desired=Math.atan2(target.y-car.y,target.x-car.x)
     const normalize=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
     const error=normalize(desired-car.heading)
     const bend=Math.abs(normalize(target.heading-desired))
-    const limit=Math.max(62,385-205*bend-205*Math.abs(error))
+    const limit=Math.max(62,450-145*bend-145*Math.abs(error))
     race.step(input({...idleControls,gas:speed<limit,brake:speed>limit+15,steering:Math.max(-1,Math.min(1,2.8*error))}))
     if(car.phase==='jump')for(const launch of run.launches)takeoffs.add(launch)
     if(!nudgedLanding && run.launches.has('jump-1-launch') && car.phase==='jump'){
@@ -56,19 +57,19 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   assert.ok(nudgedLanding)
   assert.equal(run.laps,1)
   assert.equal(run.recovery,0)
-  assert.deepEqual([...boards],['board-opening','board'])
-  assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=22,`Lap took ${ticks*fixedStep}s`)
+  assert.deepEqual([...boards],['board-first','board-opening','board'])
+  assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=29,`Lap took ${ticks*fixedStep}s`)
 })
 
 test('room walls hold a wide car on the floor without despawning it',()=>{
-  for(const [x,y,heading] of [[306,260,0],[-57,260,Math.PI],[115,13,-Math.PI/2],[115,279,Math.PI/2]]){
+  for(const [x,y,heading] of [[306,260,0],[-160,267,Math.PI],[140,13,-Math.PI/2],[160,279,Math.PI/2]]){
     const race=checkmateRace(),run=race.join(0)
     Object.assign(run.car,{x:cm(x),y:cm(y),heading,z:0,vx:250*Math.cos(heading),vy:250*Math.sin(heading)})
     for(let i=0;i<200;i++)race.step(input(gas),false)
     assert.equal(run.car.phase,'surface')
     assert.equal(run.recovery,0)
     assert.equal(checkmateSurface(run.car.x,run.car.y)?.item.id,'floor')
-    assert.ok(run.car.x>cm(-69)&&run.car.x<cm(317)&&run.car.y>cm(1.5)&&run.car.y<cm(290.5))
+    assert.ok(run.car.x>cm(-175)&&run.car.x<cm(317)&&run.car.y>cm(1.5)&&run.car.y<cm(290.5))
   }
 })
 
@@ -79,6 +80,60 @@ test('a missed maze entry cannot take a car underneath the tray',()=>{
   assert.ok(run.car.x>cm(190))
   assert.equal(run.car.phase,'surface')
   assert.equal(run.car.z,0)
+})
+
+test('card jumps block low approaches from the sides and the high face',()=>{
+  const jump=checkmateLayout.jumps[0]
+  const centerY=jump.z+jump.length/2
+  const approaches=[
+    {x:jump.x-jump.width/2-.5,y:centerY,heading:0,axis:'x',limit:jump.x-jump.width/2,side:-1},
+    {x:jump.x+jump.width/2+.5,y:centerY,heading:Math.PI,axis:'x',limit:jump.x+jump.width/2,side:1},
+    {x:jump.x,y:jump.z+jump.length+8,heading:-Math.PI/2,axis:'y',limit:jump.z+jump.length,side:1},
+  ]
+  for(const {x,y,heading,axis,limit,side} of approaches){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run.car,{x:cm(x),y:cm(y),z:0,heading,vx:180*Math.cos(heading),vy:180*Math.sin(heading)})
+    for(let i=0;i<90;i++){
+      race.step(input(gas),false)
+      assert.ok(side*(run.car[axis]-cm(limit))>=0)
+      assert.equal(run.car.z,0)
+    }
+    assert.equal(run.launches.size,0)
+  }
+})
+
+test('loose dice and dominoes react to car hits and keep their new positions through recovery',()=>{
+  for(const id of ['return-die','return-domino']){
+    const item=kitInstances.find(prop=>prop.id===id)
+    const index=snapshotProps.indexOf(item)
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run.car,{x:item.x,y:item.y+cm(7),z:0,heading:-Math.PI/2,vx:0,vy:-135})
+    for(let i=0;i<24;i++)race.step(input(gas),false)
+    const change=race.propChanges().find(row=>row[0]===index)
+    assert.ok(change?.length===5,id)
+    assert.ok(change[2]<item.y,id)
+    run.recover()
+    assert.deepEqual(race.propChanges().find(row=>row[0]===index),change)
+  }
+})
+
+test('freestanding props have clearance from each other on their starting surfaces',()=>{
+  const props=kitInstances.flatMap(item=>{
+    const {shape}=item
+    if(!['fixed','movable'].includes(item.role)||item.id.startsWith('wall-')||item.id==='maze-base'||!shape)return []
+    const scale=item.collider?[1,1,1]:item.scale??[1,1,1]
+    const size=shape.type==='box'?shape.sizeCm:shape.type==='cylinder'?[shape.radiusCm*2,shape.heightCm,shape.radiusCm*2]:
+      shape.type==='capsule'?[shape.radiusCm*2,shape.radiusCm*2,shape.lengthCm]:null
+    if(!size)return []
+    const [w,height,l]=size.map((value,i)=>cm(value*scale[i]))
+    const z=item.z-(shape.type==='capsule'?cm(shape.radiusCm):0)
+    return [{...item,z,width:w/2,length:l/2,height,heading:Math.PI/2-item.yaw}]
+  })
+  for(const [index,a] of props.entries())for(const b of props.slice(index+1)){
+    if(a.z+a.height<=b.z||b.z+b.height<=a.z)continue
+    const overlap=bodyOverlap(a,a.length,a.width,b,b.length,b.width)
+    assert.ok(!overlap||overlap.depth<cm(.015),`${a.id} overlaps ${b.id}`)
+  }
 })
 
 test('a car can run wide across open tabletop and rejoin without a forced reset or gate credit',()=>{
@@ -98,26 +153,31 @@ test('a car can run wide across open tabletop and rejoin without a forced reset 
   assert.equal(run.gate,0)
 })
 
-test('weak bridge tiles drop and the protected centre stays driveable',()=>{
+test('the centre bridge panel always drops and a clear lane remains beside it',()=>{
   const race=checkmateRace(()=>0), run=race.join(0)
-  const panel=breakPanels[0]
+  const panel=breakPanels.find(candidate=>candidate.guaranteed)
   const [left,top,right,bottom]=panel.boundsCm
+  assert.ok(top<39&&bottom>39)
   Object.assign(run.car,{x:cm((left+right)/2),y:cm((top+bottom)/2),z:cm(4)})
   for(let i=0;i<60;i++)race.step(input(),false)
   assert.equal(run.car.phase,'crashed')
+  assert.ok(run.car.z>0)
+  assert.ok(panel.contains(run.car.x,run.car.y))
   assert.deepEqual(race.propChanges().filter(row=>row.length===1).map(row=>snapshotProps[row[0]].id),panel.tiles)
   const second=race.join(1)
-  Object.assign(second.car,{x:cm(checkmateLayout.bridge.deckBoundsCm[0]+7),y:cm(39),z:cm(4),heading:0,vx:200})
+  Object.assign(second.car,{x:cm(left-6),y:cm(43.3),z:cm(4),heading:0,vx:200})
   for(let i=0;i<65;i++)race.step([{slot:1,controls:gas}],false)
-  assert.ok(second.car.x>cm(checkmateLayout.bridge.deckBoundsCm[0]+23))
+  assert.ok(second.car.x>cm(right))
   assert.equal(second.car.z,cm(4))
 })
 
-test('a maze hole despawns even if forward momentum carries the car past it',()=>{
+test('a maze hole captures forward momentum and despawns the car in the shaft above the room floor',()=>{
   const race=checkmateRace(),run=race.join(0)
   Object.assign(run.car,{x:cm(180),y:cm(231.5),z:cm(3.3),heading:-Math.PI/2,vx:0,vy:-180})
   for(let i=0;i<70;i++)race.step(input(),false)
   assert.equal(run.car.phase,'crashed')
+  assert.ok(Math.hypot(run.car.x-cm(180),run.car.y-cm(228))<cm(.15))
+  assert.ok(run.car.z>0)
 })
 
 test('a room selecting Checkmate Chase uses the same 3D course and grid',()=>{

@@ -1,6 +1,6 @@
-import { carOverlap } from './car-bounds.ts'
-import { breakPanels, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
-import type { BridgePanel } from './checkmate-course.ts'
+import { bodyOverlap, carHalfLength, carHalfWidth, carOverlap } from './car-bounds.ts'
+import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, movablePieces, ramps, snapshotProps } from './checkmate-course.ts'
+import type { BridgePanel, CheckmateDrop } from './checkmate-course.ts'
 import { courses } from './courses.ts'
 import { fixedStep as dt, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
@@ -31,7 +31,8 @@ const fixtures=kitInstances.flatMap(item=>{
     const [width,height,length]=shape.sizeCm.map((value,i)=>cm(value*(item.collider===undefined ? item.scale?.[i]??1 : 1)))
     return [{...base,width:width/2,height,length:length/2}]
   }
-  if(shape.type==='cylinder')return [{...base,width:cm(shape.radiusCm),length:cm(shape.radiusCm),height:cm(shape.heightCm??0)}]
+  if(shape.type==='cylinder')return [{...base,width:cm(shape.radiusCm*(item.scale?.[0]??1)),
+    length:cm(shape.radiusCm*(item.scale?.[2]??1)),height:cm((shape.heightCm??0)*(item.scale?.[1]??1))}]
   if(shape.type==='compound')return shape.boxes.map(({centerCm:[x,z,y],sizeCm:[width,height,length]})=>({
     ...base,x:base.x+cm(x),y:base.y+cm(y),z:base.z+cm(z),width:cm(width)/2,length:cm(length)/2,height:cm(height)
   }))
@@ -41,23 +42,31 @@ const { bridge, jumps, maze } = checkmateLayout
 const bridgeHeight=cm(bridge.heightCm)
 const [bridgeStart,,bridgeEnd]=bridge.deckBoundsCm
 const bridgeMiddle=cm((bridgeStart+bridgeEnd)/2)
-const makePawn=(item:typeof movablePieces[number])=>({
-  x:item.x,y:item.y,z:item.z,heading:Math.PI/2-item.yaw,
-  length:cm(2.1),width:cm(1.65),height:cm(2.9),vx:0,vy:0,spin:0,fallen:false
-})
-type Pawn = ReturnType<typeof makePawn>
+function makeProp(item:typeof movablePieces[number]){
+  const shape=item.shape
+  const [width,height,length]=shape?.type==='box'?shape.sizeCm:[3.38,3.38,4.15]
+  return {x:item.x,y:item.y,z:item.z,heading:Math.PI/2-item.yaw,
+    length:cm(length/2),width:cm(width/2),height:cm(height),pivot:shape?.type==='capsule'?cm(1.69):0,
+    vx:0,vy:0,spin:0,fallen:false}
+}
+type Prop = ReturnType<typeof makeProp>
+const propBase=(prop:Prop)=>prop.z-prop.pivot
+const propContact=(a:Prop,b:Body,z=b.z)=>propBase(a)<z+b.height&&propBase(a)+a.height>z&&
+  bodyOverlap(a,a.length,a.width,b,b.length,b.width)
+const propBody=(prop:Prop)=>({...prop,z:propBase(prop)})
 function hit(car:LabCar,body:Body){
   if(car.z >= body.z+body.height || car.z+cm(1.8) <= body.z)return
   return carOverlap(car,body,body.length,body.width)
 }
 type Driver = {car:LabCar;laps:number;gate:number;recovery:number;missed?:string;missedFor:number;hint?:string;
-  safe:Site;downFor:number;started:boolean;launches:Set<string>;crossedBridge:boolean;inMaze:boolean;trapped:boolean;recover:()=>void}
+  safe:Site;downFor:number;started:boolean;launches:Set<string>;crossedBridge:boolean;inMaze:boolean;trapped:boolean;
+  hole?:CheckmateDrop;recover:()=>void}
 
 export function checkmateRace(random = Math.random) {
   const drivers=new Map<number,Driver>()
-  const pawns=movablePieces.map(makePawn)
-  const possible=[...breakPanels]
-  const weakPanels: BridgePanel[]=[]
+  const props=movablePieces.map(makeProp)
+  const possible=breakPanels.filter(panel=>!panel.guaranteed)
+  const weakPanels: BridgePanel[]=breakPanels.filter(panel=>panel.guaranteed)
   while (possible.length && weakPanels.length<checkmateLayout.bridge.maxWeakPanels) {
     const index=Math.min(possible.length-1,Math.floor(random()*possible.length))
     weakPanels.push(possible.splice(index,1)[0])
@@ -66,8 +75,7 @@ export function checkmateRace(random = Math.random) {
   const tiles=new Map(weakPanels.flatMap(panel=>panel.tiles.map(id=>[id,panel] as const)))
   const timer=new Map<BridgePanel,number>()
   const bridgeFloor=(x:number,y:number)=>fitsBounds(bridge.boxBoundsCm,x,y)
-  const fallingHere=(car:LabCar)=>bridgeFloor(car.x,car.y)&&car.z<bridgeHeight-cm(.2) ||
-    car.z>cm(1.8)&&car.z<=cm(3.4)&&mazeTrap(car.x,car.y)
+  const fallingHere=(car:LabCar)=>bridgeFloor(car.x,car.y)&&car.z<bridgeHeight-cm(.2)
   function support(x:number,y:number,maxHeight=Infinity) {
     if([...dropped].some(panel=>panel.contains(x,y)))return
     return checkmateSurface(x,y,maxHeight)
@@ -75,9 +83,10 @@ export function checkmateRace(random = Math.random) {
   function clear(car:LabCar) {
     const surface=support(car.x,car.y)
     return surface && !surface.item.id.startsWith('jump-') && !surface.item.id.startsWith('bridge-') &&
-      !mazeTrap(car.x,car.y) && !fixtures.some(body=>hit(car,body)) && !pawns.some(body=>!body.fallen&&hit(car,body))
+      !mazeTrap(car.x,car.y) && !fixtures.some(body=>hit(car,body)) && !props.some(prop=>!prop.fallen&&hit(car,propBody(prop)))
   }
   function recover(run:Driver) {
+    run.hole=undefined
     const {safe}=run
     for(const offset of [0,-16,16,-30,30,-48,48]) {
       const car=startCar(safe,0)
@@ -110,34 +119,102 @@ export function checkmateRace(random = Math.random) {
     drivers.set(slot,run)
     return run
   }
-  function bump(car:LabCar,body:Body,pawn?:Pawn) {
+  function propBlocked(prop:Prop){
+    return fixtures.some(body=>propContact(prop,body))||
+      props.some(other=>other!==prop&&!other.fallen&&propContact(prop,other,propBase(other)))
+  }
+  function bump(car:LabCar,body:Body,prop?:Prop) {
     const contact=hit(car,body)
     if(!contact)return
     const {nx,ny,depth}=contact
-    const speed=Math.max(0,(car.vx-(pawn?.vx??0))*nx+(car.vy-(pawn?.vy??0))*ny)
-    const share=pawn ? .35 : 0
-    car.x-=nx*depth*(1-share);car.y-=ny*depth*(1-share)
-    car.vx-=nx*speed*(pawn ? .65 : 1.09);car.vy-=ny*speed*(pawn ? .65 : 1.09)
-    if(!pawn)return
-    pawn.x+=nx*depth*share;pawn.y+=ny*depth*share
-    pawn.vx+=nx*speed*.48;pawn.vy+=ny*speed*.48
-    pawn.spin+=Math.max(-3,Math.min(3,((car.x-pawn.x)*ny-(car.y-pawn.y)*nx)*speed/900))
-  }
-  function movePawns() {
-    for(const pawn of pawns) {
-      if(pawn.fallen||!(pawn.vx||pawn.vy||pawn.spin))continue
-      const x=pawn.x,y=pawn.y
-      pawn.x+=pawn.vx*dt;pawn.y+=pawn.vy*dt;pawn.heading+=pawn.spin*dt
-      const floor=support(pawn.x,pawn.y)
-      if(!floor){pawn.fallen=true;continue}
-      pawn.z=floor.height+cm(1.69)
-      if(fixtures.some(body=>pawn.z<body.z+body.height&&carOverlap(pawn,body,body.length,body.width))){
-        pawn.x=x;pawn.y=y;pawn.vx*=-.28;pawn.vy*=-.28
+    const speed=Math.max(0,(car.vx-(prop?.vx??0))*nx+(car.vy-(prop?.vy??0))*ny)
+    let share=prop?.pivot ? .35 : .55
+    if(prop){
+      prop.x+=nx*depth*share;prop.y+=ny*depth*share
+      if(propBlocked(prop)){
+        prop.x-=nx*depth*share;prop.y-=ny*depth*share
+        share=0
       }
-      pawn.vx*=.956;pawn.vy*=.956;pawn.spin*=.954
-      if(Math.hypot(pawn.vx,pawn.vy)<1)pawn.vx=pawn.vy=0
-      if(Math.abs(pawn.spin)<.02)pawn.spin=0
+    } else share=0
+    car.x-=nx*depth*(1-share);car.y-=ny*depth*(1-share)
+    car.vx-=nx*speed*(share ? .65 : 1.09);car.vy-=ny*speed*(share ? .65 : 1.09)
+    if(!prop||!share)return
+    prop.vx+=nx*speed*share*1.35;prop.vy+=ny*speed*share*1.35
+    prop.spin+=Math.max(-5,Math.min(5,((car.x-prop.x)*ny-(car.y-prop.y)*nx)*speed/900))
+  }
+  function moveProps() {
+    for(const prop of props) {
+      if(prop.fallen||!(prop.vx||prop.vy||prop.spin))continue
+      const {x,y,z,heading}=prop
+      prop.x+=prop.vx*dt;prop.y+=prop.vy*dt;prop.heading+=prop.spin*dt
+      const floor=support(prop.x,prop.y,propBase(prop)+cm(.75))
+      if(!floor || (mazeTrap(prop.x,prop.y)&&z>cm(2)&&z<cm(5))){
+        prop.fallen=true
+        continue
+      }
+      prop.z=floor.height+prop.pivot
+      if(propBlocked(prop)){
+        Object.assign(prop,{x,y,z,heading})
+        prop.vx*=-.28;prop.vy*=-.28;prop.spin*=-.28
+      }
+      prop.vx*=.956;prop.vy*=.956;prop.spin*=.954
+      if(Math.hypot(prop.vx,prop.vy)<1)prop.vx=prop.vy=0
+      if(Math.abs(prop.spin)<.02)prop.spin=0
     }
+  }
+  function blockRampFaces(car:LabCar,prev:{x:number;y:number},before:ReturnType<typeof checkmateSurface>) {
+    for(const ramp of ramps){
+      const {shape}=ramp, halfX=cm(shape.widthCm/2), halfY=cm(shape.lengthCm/2)
+      if(Math.abs(car.x-ramp.x)>halfX+halfY+cm(5)||Math.abs(car.y-ramp.y)>halfX+halfY+cm(5))continue
+      const from=localPoint(ramp,prev.x,prev.y), at=localPoint(ramp,car.x,car.y)
+      const high=ramp.z+cm(shape.endHeightCm)
+      const faceHeight=ramp.z+cm(shape.startHeightCm)+(high-ramp.z-cm(shape.startHeightCm))*
+        Math.max(0,Math.min(1,(at.y+halfY)/(2*halfY)))
+      const xAxis=[Math.cos(ramp.yaw),-Math.sin(ramp.yaw)] as const
+      const yAxis=[Math.sin(ramp.yaw),Math.cos(ramp.yaw)] as const
+      const extent=([x,y]:readonly [number,number])=>{
+        const along=x*Math.cos(car.heading)+y*Math.sin(car.heading)
+        const across=y*Math.cos(car.heading)-x*Math.sin(car.heading)
+        return carHalfLength*Math.abs(along)+carHalfWidth*Math.abs(across)
+      }
+      const width=extent(xAxis),length=extent(yAxis)
+      const pushOut=([x,y]:readonly [number,number],side:number,depth:number)=>{
+        if(depth<=0)return
+        car.x+=x*side*depth;car.y+=y*side*depth
+        const inward=Math.min(0,(car.vx*x+car.vy*y)*side)
+        car.vx-=1.09*x*side*inward;car.vy-=1.09*y*side*inward
+      }
+      for(const side of [-1,1]){
+        if(from.x*side<halfX||Math.abs(at.y)>halfY+cm(4)||car.z>=faceHeight-cm(.24))continue
+        pushOut(xAxis,side,halfX+width-at.x*side)
+      }
+      if(from.y>=halfY&&Math.abs(at.x)<halfX+width&&car.z<high-cm(.24)){
+        const pairedHop=maze.hops.some(hop=>ramp.id.startsWith(hop.id)&&before?.item.id.startsWith(hop.id)&&
+          before.item.id!==ramp.id&&car.z>=before.height-cm(.24))
+        if(pairedHop)continue
+        pushOut(yAxis,1,halfY+length-at.y)
+      }
+    }
+  }
+  function fallIntoHole(run:Driver,hole:CheckmateDrop){
+    const {car}=run
+    car.phase='fall'
+    car.vx=car.vy=0
+    car.airborneFor+=dt
+    car.x+=(hole.x-car.x)*.2
+    car.y+=(hole.y-car.y)*.2
+    if(hole.heading!==undefined){
+      const target=Math.cos(car.heading-hole.heading)<0?hole.heading+Math.PI:hole.heading
+      const turn=target-car.heading
+      car.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*.17
+    }
+    car.pitch+=(Math.PI*.42-car.pitch)*.14
+    car.roll*=.82
+    if(car.airborneFor<.085)return
+    car.vz-=gravity*.76*dt
+    const bottom=hole.lip-hole.depth
+    car.z=Math.max(bottom,car.z+car.vz*dt)
+    if(car.z<=bottom)car.phase='crashed'
   }
   function move(run:Driver,controls:Controls,recoverFalls:boolean) {
     const car=run.car
@@ -146,6 +223,7 @@ export function checkmateRace(random = Math.random) {
       if(recoverFalls&&run.downFor>.50)recover(run)
       return
     }
+    if(run.hole){fallIntoHole(run,run.hole);return}
     run.missedFor-=dt
     if(run.missedFor<=0)run.missed=undefined
     const prev={x:car.x,y:car.y}
@@ -159,8 +237,19 @@ export function checkmateRace(random = Math.random) {
       if(hop&&fixture.id===hop.wall)continue
       bump(car,fixture)
     }
-    for(const pawn of pawns)if(!pawn.fallen)bump(car,pawn,pawn)
+    for(const prop of props)if(!prop.fallen)bump(car,propBody(prop),prop)
+    blockRampFaces(car,prev,before)
     const after=support(car.x,car.y,car.z+cm(grounded?1.7:.35))
+    const panel=car.z>=bridgeHeight-cm(.35)&&car.z<=bridgeHeight+cm(.5)
+      ?[...dropped].find(candidate=>candidate.contains(car.x,car.y)):undefined
+    const hole=panel?bridgeDrop(panel):mazeTrap(car.x,car.y)
+    if(hole&&car.z>=hole.lip-cm(.3)&&car.z<=hole.lip+cm(.45)&&car.vz<=0){
+      run.hole=hole
+      car.vz=0
+      car.airborneFor=0
+      fallIntoHole(run,hole)
+      return
+    }
     if(grounded) {
       const launch=before && before.item.id.endsWith('-launch') && car.vy>cm(11) &&
         before.item.shape?.type==='surface' && localPoint(before.item,car.x,car.y).y>=cm(before.item.shape.lengthCm)/2
@@ -256,7 +345,7 @@ export function checkmateRace(random = Math.random) {
       return grid
     },
     step(inputs:{slot:number;controls:Controls}[], recoverFalls=true) {
-      movePawns()
+      moveProps()
       for(const [panel,time] of timer){
         if(time<=dt){dropped.add(panel);timer.delete(panel)}
         else timer.set(panel,time-dt)
@@ -271,14 +360,14 @@ export function checkmateRace(random = Math.random) {
       }
       return finishers
     },
-    get moving(){return timer.size>0||pawns.some(p=>!p.fallen&&(p.vx||p.vy||p.spin))},
+    get moving(){return timer.size>0||props.some(p=>!p.fallen&&(p.vx||p.vy||p.spin))},
     propChanges():DeskPropChange[]{
       const changes:DeskPropChange[]=[]
-      for(const [id,pawn] of pawns.entries()){
+      for(const [id,prop] of props.entries()){
         const item=movablePieces[id]
-        if(pawn.fallen)changes.push([id])
-        else if(pawn.x!==item.x||pawn.y!==item.y||pawn.z!==item.z||pawn.heading!==Math.PI/2-item.yaw){
-          changes.push([id,pawn.x,pawn.y,pawn.z,pawn.heading])
+        if(prop.fallen)changes.push([id])
+        else if(prop.x!==item.x||prop.y!==item.y||prop.z!==item.z||prop.heading!==Math.PI/2-item.yaw){
+          changes.push([id,prop.x,prop.y,prop.z,prop.heading])
         }
       }
       for(let id=movablePieces.length;id<snapshotProps.length;id++){
