@@ -1,6 +1,6 @@
 {
   "id": "checkmate-chase-rebuild",
-  "version": 2,
+  "version": 3,
   "coordinates": {
     "placement": "centimetres [x,height,z]",
     "gltf": "metres, +Y up, +Z down the plan"
@@ -130,7 +130,7 @@
     "board-entry-ramp": {
       "collider": {
         "type": "surface",
-        "widthCm": 17,
+        "widthCm": 22,
         "lengthCm": 5,
         "startHeightCm": 0,
         "endHeightCm": 1.2
@@ -139,7 +139,7 @@
     "maze-entry-ramp": {
       "collider": {
         "type": "surface",
-        "widthCm": 14,
+        "widthCm": 19,
         "lengthCm": 8,
         "startHeightCm": 0,
         "endHeightCm": 3.3
@@ -148,7 +148,52 @@
     "bridge-box": {
       "collider": null
     },
-    "game-box": {
+    "box-cards": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          18,
+          4.5,
+          8
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "box-dice": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          18,
+          4.5,
+          8
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "box-checkers": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          18,
+          4.5,
+          8
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "box-puzzle": {
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -196,16 +241,94 @@
         ]
       }
     },
+    "maze-base": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          96,
+          2.7,
+          53
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
     "maze-floor": {
       "collider": null
     },
-    "oak-table": {
+    "oak-floor": {
       "collider": {
         "type": "surface",
-        "widthCm": 298,
-        "lengthCm": 242,
+        "widthCm": 390,
+        "lengthCm": 293,
         "startHeightCm": 0,
         "endHeightCm": 0
+      }
+    },
+    "room-wall": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          100,
+          24,
+          4
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "cabinet-foot": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          11,
+          23,
+          11
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "cabinet-apron": {
+      "collider": null
+    },
+    "score-pad": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          9,
+          0.45,
+          12
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "game-die": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          2.6,
+          2.6,
+          2.6
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
       }
     },
     "marker-stroke": {
@@ -217,12 +340,149 @@
   },
   "instances": [
     {
-      "asset": "oak-table",
-      "id": "table",
+      "asset": "oak-floor",
+      "id": "floor",
       "positionCm": [
-        153,
+        124,
         0,
-        140
+        146
+      ],
+      "role": "surface"
+    },
+    {
+      "asset": "room-wall",
+      "id": "wall-north",
+      "positionCm": [
+        124,
+        0,
+        1.5
+      ],
+      "role": "fixed",
+      "yaw": 0,
+      "scale": [
+        3.9,
+        1,
+        1
+      ]
+    },
+    {
+      "asset": "room-wall",
+      "id": "wall-south",
+      "positionCm": [
+        124,
+        0,
+        290.5
+      ],
+      "role": "fixed",
+      "yaw": 180,
+      "scale": [
+        3.9,
+        1,
+        1
+      ]
+    },
+    {
+      "asset": "room-wall",
+      "id": "wall-west",
+      "positionCm": [
+        -69,
+        0,
+        146
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        2.93,
+        1,
+        1
+      ]
+    },
+    {
+      "asset": "room-wall",
+      "id": "wall-east",
+      "positionCm": [
+        317,
+        0,
+        146
+      ],
+      "role": "fixed",
+      "yaw": -90,
+      "scale": [
+        2.93,
+        1,
+        1
+      ]
+    },
+    {
+      "asset": "cabinet-foot",
+      "id": "cabinet-leg--55",
+      "positionCm": [
+        -55,
+        0,
+        23
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "cabinet-foot",
+      "id": "cabinet-leg--9",
+      "positionCm": [
+        -9,
+        0,
+        23
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "cabinet-apron",
+      "id": "cabinet-apron",
+      "positionCm": [
+        -32,
+        19,
+        23
+      ],
+      "role": "dressing"
+    },
+    {
+      "asset": "score-pad",
+      "id": "return-score-pad",
+      "positionCm": [
+        4,
+        0,
+        200
+      ],
+      "role": "fixed",
+      "yaw": 22
+    },
+    {
+      "asset": "game-die",
+      "id": "return-die",
+      "positionCm": [
+        1,
+        0,
+        209
+      ],
+      "role": "fixed",
+      "yaw": 38
+    },
+    {
+      "asset": "game-die",
+      "id": "return-die-two",
+      "positionCm": [
+        8,
+        0,
+        208
+      ],
+      "role": "fixed",
+      "yaw": 68
+    },
+    {
+      "asset": "chessboard",
+      "id": "board-opening",
+      "positionCm": [
+        -14,
+        0,
+        69
       ],
       "role": "surface"
     },
@@ -240,7 +500,7 @@
       "asset": "board-entry-ramp",
       "id": "board-in",
       "positionCm": [
-        26,
+        -29,
         0,
         101.5
       ],
@@ -274,7 +534,7 @@
       "positionCm": [
         20,
         1.2,
-        73
+        66
       ],
       "role": "fixed"
     },
@@ -282,9 +542,9 @@
       "asset": "chess-rook",
       "id": "upright-3",
       "positionCm": [
-        60,
+        58,
         1.2,
-        79
+        82
       ],
       "role": "fixed"
     },
@@ -304,7 +564,7 @@
       "positionCm": [
         68,
         1.2,
-        46
+        41
       ],
       "role": "fixed"
     },
@@ -314,6 +574,46 @@
       "positionCm": [
         66,
         1.2,
+        86
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "chess-king",
+      "id": "upright-7",
+      "positionCm": [
+        -17,
+        1.2,
+        67
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "chess-queen",
+      "id": "upright-8",
+      "positionCm": [
+        -16,
+        1.2,
+        91
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "chess-rook",
+      "id": "upright-9",
+      "positionCm": [
+        -36,
+        1.2,
+        46
+      ],
+      "role": "fixed"
+    },
+    {
+      "asset": "chess-rook",
+      "id": "upright-10",
+      "positionCm": [
+        -2,
+        1.2,
         83
       ],
       "role": "fixed"
@@ -322,9 +622,9 @@
       "asset": "chess-pawn-light",
       "id": "fallen-pawn-light",
       "positionCm": [
-        59,
+        58,
         2.9,
-        55
+        49
       ],
       "role": "movable",
       "rotation": [
@@ -361,14 +661,40 @@
       }
     },
     {
+      "asset": "chess-pawn-light",
+      "id": "fallen-pawn-opening",
+      "positionCm": [
+        -10,
+        2.89,
+        49
+      ],
+      "role": "movable",
+      "rotation": [
+        90,
+        48,
+        0
+      ],
+      "collider": {
+        "type": "capsule",
+        "radiusCm": 1.69,
+        "lengthCm": 4.15,
+        "axis": "local-y"
+      }
+    },
+    {
       "asset": "start-grid",
       "id": "start-grid",
       "positionCm": [
-        26,
+        -29,
         0.01,
         105.7
       ],
-      "role": "guide"
+      "role": "guide",
+      "scale": [
+        1.7,
+        1,
+        1
+      ]
     },
     {
       "asset": "bridge-box",
@@ -385,7 +711,7 @@
           {
             "centerCm": [
               0,
-              2.45,
+              0,
               -12.79
             ],
             "sizeCm": [
@@ -397,13 +723,37 @@
           {
             "centerCm": [
               0,
-              2.45,
+              0,
               12.79
             ],
             "sizeCm": [
               90,
               4.9,
               0.42
+            ]
+          },
+          {
+            "centerCm": [
+              0,
+              0,
+              -16.65
+            ],
+            "sizeCm": [
+              90,
+              4.85,
+              7.25
+            ]
+          },
+          {
+            "centerCm": [
+              0,
+              0,
+              16.65
+            ],
+            "sizeCm": [
+              90,
+              4.85,
+              7.25
             ]
           }
         ]
@@ -1623,19 +1973,19 @@
       "asset": "card-launch",
       "id": "jump-1-launch",
       "positionCm": [
-        278,
+        287,
         0,
-        89.25
+        81.25
       ],
       "role": "surface"
     },
     {
-      "asset": "game-box",
+      "asset": "box-cards",
       "id": "jump-1-approach--1",
       "positionCm": [
-        261,
+        267,
         0,
-        82
+        74
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1646,12 +1996,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-cards",
       "id": "jump-1-landing--1",
       "positionCm": [
-        261,
+        267,
         0,
-        111
+        103
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1662,12 +2012,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-cards",
       "id": "jump-1-approach-1",
       "positionCm": [
-        295,
+        307,
         0,
-        82
+        74
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1678,12 +2028,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-cards",
       "id": "jump-1-landing-1",
       "positionCm": [
-        295,
+        307,
         0,
-        111
+        103
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1699,17 +2049,17 @@
       "positionCm": [
         237,
         0,
-        170.25
+        178.25
       ],
       "role": "surface"
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "jump-2-approach--1",
       "positionCm": [
-        220,
+        217,
         0,
-        163
+        171
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1720,12 +2070,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "jump-2-landing--1",
       "positionCm": [
-        220,
+        217,
         0,
-        192
+        200
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1736,12 +2086,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "jump-2-approach-1",
       "positionCm": [
-        254,
+        257,
         0,
-        163
+        171
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1752,12 +2102,12 @@
       ]
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "jump-2-landing-1",
       "positionCm": [
-        254,
+        257,
         0,
-        192
+        200
       ],
       "role": "fixed",
       "yaw": 90,
@@ -1766,6 +2116,16 @@
         1.3,
         1
       ]
+    },
+    {
+      "asset": "maze-base",
+      "id": "maze-base",
+      "positionCm": [
+        138,
+        0,
+        220.5
+      ],
+      "role": "fixed"
     },
     {
       "asset": "maze-floor",
@@ -1936,21 +2296,21 @@
       "id": "maze-wall-0",
       "positionCm": [
         138,
-        3.3,
+        0,
         190
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
         1,
-        1,
+        2.375,
         10.4
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
+          5.7,
           104
         ],
         "centerCm": [
@@ -1965,21 +2325,21 @@
       "id": "maze-wall-1",
       "positionCm": [
         138,
-        3.3,
+        0,
         251
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
         1,
-        1,
+        2.375,
         10.4
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
+          5.7,
           104
         ],
         "centerCm": [
@@ -1994,22 +2354,22 @@
       "id": "maze-wall-2",
       "positionCm": [
         86,
-        3.3,
-        197
+        0,
+        195.75
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
-        1,
-        1.4
+        2.375,
+        1.15
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
-          14
+          5.7,
+          11.5
         ],
         "centerCm": [
           0,
@@ -2023,22 +2383,22 @@
       "id": "maze-wall-3",
       "positionCm": [
         86,
-        3.3,
-        234.5
+        0,
+        235.75
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
-        1,
-        3.3
+        2.375,
+        3.05
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
-          33
+          5.7,
+          30.5
         ],
         "centerCm": [
           0,
@@ -2052,22 +2412,22 @@
       "id": "maze-wall-4",
       "positionCm": [
         190,
-        3.3,
-        209.5
+        0,
+        208.25
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
-        1,
-        3.9
+        2.375,
+        3.65
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
-          39
+          5.7,
+          36.5
         ],
         "centerCm": [
           0,
@@ -2081,22 +2441,22 @@
       "id": "maze-wall-5",
       "positionCm": [
         190,
-        3.3,
-        247
+        0,
+        248.25
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
-        1,
-        0.8
+        2.375,
+        0.55
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
-          2.4,
-          8
+          5.7,
+          5.5
         ],
         "centerCm": [
           0,
@@ -2498,12 +2858,12 @@
       "yaw": 90
     },
     {
-      "asset": "game-box",
+      "asset": "box-checkers",
       "id": "box-1",
       "positionCm": [
-        85,
+        87,
         0,
-        69
+        75
       ],
       "role": "fixed",
       "scale": [
@@ -2514,12 +2874,12 @@
       "yaw": 0
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "box-2",
       "positionCm": [
         245,
         0,
-        28
+        25
       ],
       "role": "fixed",
       "scale": [
@@ -2530,12 +2890,12 @@
       "yaw": 0
     },
     {
-      "asset": "game-box",
+      "asset": "box-cards",
       "id": "box-3",
       "positionCm": [
-        258,
+        264,
         0,
-        130
+        132
       ],
       "role": "fixed",
       "scale": [
@@ -2546,12 +2906,12 @@
       "yaw": 20
     },
     {
-      "asset": "game-box",
+      "asset": "box-puzzle",
       "id": "box-4",
       "positionCm": [
         197,
         0,
-        249
+        253
       ],
       "role": "fixed",
       "scale": [
@@ -2562,12 +2922,12 @@
       "yaw": 0
     },
     {
-      "asset": "game-box",
+      "asset": "box-checkers",
       "id": "box-5",
       "positionCm": [
-        52,
+        36,
         0,
-        200
+        201
       ],
       "role": "fixed",
       "scale": [
@@ -2578,28 +2938,28 @@
       "yaw": 45
     },
     {
-      "asset": "game-box",
+      "asset": "box-dice",
       "id": "box-6",
       "positionCm": [
-        48,
+        -14,
         0,
-        152
+        165
       ],
       "role": "fixed",
       "scale": [
+        1.4,
         1,
-        1,
-        1
+        1.3
       ],
       "yaw": 90
     },
     {
-      "asset": "game-box",
+      "asset": "box-puzzle",
       "id": "box-7",
       "positionCm": [
         103,
         0,
-        60
+        65
       ],
       "role": "fixed",
       "scale": [
@@ -2610,1418 +2970,1786 @@
       "yaw": 0
     },
     {
+      "asset": "box-puzzle",
+      "id": "box-8",
+      "positionCm": [
+        -12,
+        0,
+        201
+      ],
+      "role": "fixed",
+      "scale": [
+        1.7,
+        1,
+        1.5
+      ],
+      "yaw": 25
+    },
+    {
       "asset": "checker-red",
       "id": "checker-0",
       "positionCm": [
-        33.00035713374682,
+        -19.338236159475006,
         1.2,
-        94.17193000900063
+        75.24053189081192
       ],
       "role": "fixed",
-      "yaw": 135
+      "yaw": 173.29016319224309
     },
     {
       "asset": "checker-red",
       "id": "checker-1",
       "positionCm": [
-        21.82806999099937,
+        -40.1943988502554,
         1.2,
-        82.99964286625318
+        72.78686569189658
       ],
       "role": "fixed",
-      "yaw": 135
+      "yaw": 173.29016319224309
     },
     {
       "asset": "checker-red",
       "id": "checker-2",
       "positionCm": [
-        35.72271824131503,
+        -39.703665610472335,
         1.2,
-        91.44956890143243
+        68.6156331537405
       ],
       "role": "fixed",
-      "yaw": 135
+      "yaw": 173.29016319224309
     },
     {
       "asset": "checker-red",
       "id": "checker-3",
       "positionCm": [
-        24.550431098567575,
+        -39.212932370689266,
         1.2,
-        80.27728175868498
+        64.44440061558441
       ],
       "role": "fixed",
-      "yaw": 135
+      "yaw": 173.29016319224309
     },
     {
       "asset": "checker-red",
       "id": "checker-4",
       "positionCm": [
-        33.21471862576143,
+        -38.722199130906205,
         1.2,
-        76.1
+        60.27316807742834
       ],
       "role": "fixed",
-      "yaw": 90
+      "yaw": 173.29016319224309
     },
     {
       "asset": "checker-red",
       "id": "checker-5",
       "positionCm": [
-        37.06471862576143,
+        -32.64278617738723,
         1.2,
-        76.1
+        49.43306692765067
       ],
       "role": "fixed",
-      "yaw": 90
+      "yaw": 124.99202019855868
     },
     {
       "asset": "checker-red",
       "id": "checker-6",
       "positionCm": [
-        40.914718625761424,
+        -29.20201211120726,
         1.2,
-        91.9
+        47.02452508132469
       ],
       "role": "fixed",
-      "yaw": 90
+      "yaw": 124.99202019855868
     },
     {
       "asset": "checker-red",
       "id": "checker-7",
       "positionCm": [
-        40.914718625761424,
+        -13.718528813397393,
         1.2,
-        76.1
+        61.81985356589856
       ],
       "role": "fixed",
-      "yaw": 90
+      "yaw": 124.99202019855868
     },
     {
       "asset": "checker-red",
       "id": "checker-8",
       "positionCm": [
-        50.41258501943651,
+        -25.761238045027287,
         1.2,
-        88.67691649969132
+        44.61598323499871
       ],
       "role": "fixed",
-      "yaw": 138.36646066342982
+      "yaw": 124.99202019855868
     },
     {
       "asset": "checker-red",
       "id": "checker-9",
       "positionCm": [
-        38.60351778423469,
+        -18.33799224556786,
         1.2,
-        78.17996784617858
+        62.69796122589407
       ],
       "role": "fixed",
-      "yaw": 138.36646066342982
+      "yaw": 77.00538320808349
     },
     {
       "asset": "checker-red",
       "id": "checker-10",
       "positionCm": [
-        52.9703857989317,
+        -13.615942604893933,
         1.2,
-        85.79939062275922
+        42.235746116307055
       ],
       "role": "fixed",
-      "yaw": 138.36646066342982
+      "yaw": 77.00538320808349
     },
     {
       "asset": "checker-red",
       "id": "checker-11",
       "positionCm": [
-        55.5281865784269,
+        -9.523499582976529,
         1.2,
-        82.92186474582714
+        43.18015604444184
       ],
       "role": "fixed",
-      "yaw": 138.36646066342982
+      "yaw": 77.00538320808349
     },
     {
       "asset": "checker-red",
       "id": "checker-12",
       "positionCm": [
-        43.719119343225074,
+        -10.153106201733053,
         1.2,
-        72.4249160923144
+        64.58678108216364
       ],
       "role": "fixed",
-      "yaw": 138.36646066342982
+      "yaw": 77.00538320808349
     },
     {
       "asset": "checker-red",
       "id": "checker-13",
       "positionCm": [
-        59.723714374964246,
+        -5.431056561059126,
         1.2,
-        73.31808650668249
+        44.124565972576626
       ],
       "role": "fixed",
-      "yaw": -169.69515353123398
+      "yaw": 77.00538320808349
     },
     {
       "asset": "checker-red",
       "id": "checker-14",
       "positionCm": [
-        44.178569795385705,
+        4.574926126007682,
         1.2,
-        76.14447643024222
+        50.488705268118416
       ],
       "role": "fixed",
-      "yaw": -169.69515353123398
+      "yaw": 32.47119229084849
     },
     {
       "asset": "checker-red",
       "id": "checker-15",
       "positionCm": [
-        59.03500543789431,
+        6.829803193218952,
         1.2,
-        69.53018735279785
+        54.03208351659327
       ],
       "role": "fixed",
-      "yaw": -169.69515353123398
+      "yaw": 32.47119229084849
     },
     {
       "asset": "checker-red",
       "id": "checker-16",
       "positionCm": [
-        58.34629650082437,
+        -8.632210981944034,
         1.2,
-        65.7422881989132
+        68.84984710112447
       ],
       "role": "fixed",
-      "yaw": -169.69515353123398
+      "yaw": 32.47119229084849
     },
     {
       "asset": "checker-red",
       "id": "checker-17",
       "positionCm": [
-        42.80115192124583,
+        9.08468026043022,
         1.2,
-        68.56867812247293
+        57.57546176506812
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-18",
+      "positionCm": [
+        -6.377333914732764,
+        1.2,
+        72.39322534959932
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-19",
+      "positionCm": [
+        11.33955732764149,
+        1.2,
+        61.11884001354297
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-20",
+      "positionCm": [
+        -4.122456847521495,
+        1.2,
+        75.93660359807416
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-21",
+      "positionCm": [
+        13.59443439485276,
+        1.2,
+        64.66221826201782
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-22",
+      "positionCm": [
+        15.84931146206403,
+        1.2,
+        68.20559651049267
+      ],
+      "role": "fixed",
+      "yaw": 32.47119229084849
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-23",
+      "positionCm": [
+        6.555544523955123,
+        1.2,
+        87.22174898362223
+      ],
+      "role": "fixed",
+      "yaw": 74.05460409907715
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-24",
+      "positionCm": [
+        10.593945104046579,
+        1.2,
+        88.37557772079123
+      ],
+      "role": "fixed",
+      "yaw": 74.05460409907715
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-25",
+      "positionCm": [
+        14.632345684138038,
+        1.2,
+        89.52940645796022
+      ],
+      "role": "fixed",
+      "yaw": 74.05460409907715
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-26",
+      "positionCm": [
+        18.670746264229493,
+        1.2,
+        90.6832351951292
+      ],
+      "role": "fixed",
+      "yaw": 74.05460409907715
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-27",
+      "positionCm": [
+        24.43988995007443,
+        1.2,
+        70.49123229467192
+      ],
+      "role": "fixed",
+      "yaw": 74.05460409907715
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-28",
+      "positionCm": [
+        24.452198752010666,
+        1.2,
+        91.74326156321001
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-29",
+      "positionCm": [
+        28.623431290166746,
+        1.2,
+        92.23399480299307
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-30",
+      "positionCm": [
+        31.07709748908209,
+        1.2,
+        71.37783211221267
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-31",
+      "positionCm": [
+        32.794663828322825,
+        1.2,
+        92.72472804277614
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-32",
+      "positionCm": [
+        35.24833002723817,
+        1.2,
+        71.86856535199574
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-33",
+      "positionCm": [
+        36.96589636647891,
+        1.2,
+        93.2154612825592
+      ],
+      "role": "fixed",
+      "yaw": 83.29016319224307
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-34",
+      "positionCm": [
+        47.8048525733257,
+        1.2,
+        90.41619441524017
+      ],
+      "role": "fixed",
+      "yaw": 123.6900675259798
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-35",
+      "positionCm": [
+        51.29946380954463,
+        1.2,
+        88.0864535910942
+      ],
+      "role": "fixed",
+      "yaw": 123.6900675259798
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-36",
+      "positionCm": [
+        54.79407504576358,
+        1.2,
+        85.75671276694824
+      ],
+      "role": "fixed",
+      "yaw": 123.6900675259798
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-37",
+      "positionCm": [
+        62.23080519802138,
+        1.2,
+        72.57264417974811
       ],
       "role": "fixed",
       "yaw": -169.69515353123398
     },
     {
       "asset": "checker-red",
-      "id": "checker-18",
+      "id": "checker-38",
       "positionCm": [
-        42.7952989820023,
+        61.47948635758145,
         1.2,
-        60.69614547582242
+        68.4403905573285
       ],
       "role": "fixed",
-      "yaw": 160.01689347810003
+      "yaw": -169.69515353123398
     },
     {
       "asset": "checker-red",
-      "id": "checker-19",
+      "id": "checker-39",
       "positionCm": [
-        58.959745866003416,
+        41.49297794286947,
         1.2,
-        62.47748119216186
+        57.535330350513256
       ],
       "role": "fixed",
-      "yaw": 160.01689347810003
+      "yaw": 153.43494882292202
     },
     {
       "asset": "checker-red",
-      "id": "checker-20",
+      "id": "checker-40",
       "positionCm": [
-        44.111009774886114,
+        43.3712750439693,
         1.2,
-        57.07794079539193
+        53.77873614831361
       ],
       "role": "fixed",
-      "yaw": 160.01689347810003
+      "yaw": 153.43494882292202
     },
     {
       "asset": "checker-red",
-      "id": "checker-21",
+      "id": "checker-41",
       "positionCm": [
-        60.27545665888723,
+        45.24957214506912,
         1.2,
-        58.85927651173138
+        50.02214194611396
       ],
       "role": "fixed",
-      "yaw": 160.01689347810003
+      "yaw": 153.43494882292202
     },
     {
       "asset": "checker-red",
-      "id": "checker-22",
+      "id": "checker-42",
       "positionCm": [
-        45.42672056776992,
+        62.053990712226444,
         1.2,
-        53.45973611496145
+        45.51275018990812
       ],
       "role": "fixed",
-      "yaw": 160.01689347810003
+      "yaw": 68.19859051364818
     },
     {
       "asset": "checker-red",
-      "id": "checker-23",
+      "id": "checker-43",
       "positionCm": [
-        51.17529227826067,
+        65.95359281394454,
         1.2,
-        60.39386587115459
+        47.072591030595355
       ],
       "role": "fixed",
-      "yaw": 65.55604521958347
+      "yaw": 68.19859051364818
     },
     {
       "asset": "checker-red",
-      "id": "checker-24",
+      "id": "checker-44",
       "positionCm": [
-        57.71337879821938,
+        69.55351783667405,
         1.2,
-        46.010075527245434
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-25",
-      "positionCm": [
-        54.6802032164917,
-        1.2,
-        61.987007206714146
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-26",
-      "positionCm": [
-        61.21828973645041,
-        1.2,
-        47.60321686280499
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-27",
-      "positionCm": [
-        64.72320067468144,
-        1.2,
-        49.19635819836455
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-28",
-      "positionCm": [
-        61.69002509295375,
-        1.2,
-        65.17328987783327
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-29",
-      "positionCm": [
-        68.22811161291246,
-        1.2,
-        50.78949953392411
-      ],
-      "role": "fixed",
-      "yaw": 65.55604521958347
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-30",
-      "positionCm": [
-        71.27572014549834,
-        1.2,
-        64.1240226102447
+        67.51684342871454
       ],
       "role": "fixed",
       "yaw": 109.98310652189998
     },
     {
       "asset": "checker-red",
-      "id": "checker-31",
+      "id": "checker-45",
       "positionCm": [
-        69.4943844291589,
+        73.50065021532549,
         1.2,
-        47.95957572624358
+        66.08152256375037
       ],
       "role": "fixed",
       "yaw": 109.98310652189998
     },
     {
       "asset": "checker-red",
-      "id": "checker-32",
+      "id": "checker-46",
       "positionCm": [
-        73.11258910958938,
+        70.27117826915614,
         1.2,
-        46.643864933359765
+        44.91053980552904
       ],
       "role": "fixed",
       "yaw": 109.98310652189998
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-0",
+      "id": "ink-14-0",
       "positionCm": [
-        80.4699538929253,
+        80.88901207038705,
         0,
-        65.31457079146716
+        67.270175619622
       ],
       "role": "guide",
       "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-1",
+      "id": "ink-14-1",
       "positionCm": [
-        75.44125576338433,
+        75.02219758592258,
         0,
-        41.84731285360934
+        39.89170802545452
       ],
       "role": "guide",
       "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-2",
+      "id": "ink-14-2",
       "positionCm": [
-        87.70569175709814,
+        87.53806848611343,
         0,
-        63.764055534858706
+        65.84537781625204
       ],
       "role": "guide",
       "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-3",
+      "id": "ink-14-3",
       "positionCm": [
-        82.67699362755717,
+        81.67125400164898,
         0,
-        40.296797597000875
+        38.46691022208458
       ],
       "role": "guide",
       "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-4",
+      "id": "ink-14-4",
       "positionCm": [
-        99.82756973390659,
+        100.25940622914604,
         0,
-        58.319841897139426
+        60.611897141102645
       ],
       "role": "guide",
       "yaw": 131.6335393365702
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-5",
+      "id": "ink-14-5",
       "positionCm": [
-        105.35839869216568,
+        105.34178959619493,
         0,
-        53.40354948979802
+        56.094223037059194
       ],
       "role": "guide",
       "yaw": 131.6335393365702
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-6",
+      "id": "ink-14-6",
       "positionCm": [
-        89.41366656024759,
+        86.73960210895717,
         0,
-        35.46572584139019
+        35.16676211391672
       ],
       "role": "guide",
       "yaw": 131.6335393365702
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-9-7",
+      "id": "ink-14-7",
       "positionCm": [
-        98.32075800046314,
+        95.27970555106343,
         0,
-        29.92321313476969
+        29.207671381969757
       ],
       "role": "guide",
       "yaw": 116.56505117707799
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-0",
+      "id": "ink-21-0",
       "positionCm": [
         233,
         0,
-        51
+        53
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-1",
+      "id": "ink-21-1",
       "positionCm": [
         233,
         0,
-        27
+        25
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-2",
+      "id": "ink-21-2",
       "positionCm": [
-        240.4,
+        239.8,
         0,
-        51
+        53
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-3",
+      "id": "ink-21-3",
       "positionCm": [
-        240.4,
+        239.8,
         0,
-        27
+        25
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-4",
+      "id": "ink-21-4",
       "positionCm": [
-        247.8,
+        246.6,
         0,
-        51
+        53
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-5",
+      "id": "ink-21-5",
       "positionCm": [
-        247.8,
+        246.6,
         0,
-        27
+        25
       ],
       "role": "guide",
       "yaw": 90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-6",
+      "id": "ink-21-6",
       "positionCm": [
-        260.12164756221864,
+        257.372279933987,
         0,
-        32.0067417910277
+        26.305353551874454
       ],
       "role": "guide",
-      "yaw": 60.94539590092286
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-7",
+      "id": "ink-21-7",
       "positionCm": [
-        254.93498105723086,
+        255.72513707898776,
         0,
-        56.58027410866648
+        55.07212119120482
       ],
       "role": "guide",
-      "yaw": 60.94539590092286
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-8",
+      "id": "ink-21-8",
       "positionCm": [
-        266.590411405518,
+        263.87766232090326,
         0,
-        35.60049948174958
+        28.285252539196787
       ],
       "role": "guide",
-      "yaw": 60.94539590092286
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-9",
+      "id": "ink-21-9",
       "positionCm": [
-        277.05746997202164,
+        262.23051946590397,
         0,
-        44.129999444457596
+        57.05202017852716
       ],
       "role": "guide",
-      "yaw": 30.465544919459884
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-10",
+      "id": "ink-21-10",
       "positionCm": [
-        260.1229977448043,
+        270.38304470781947,
         0,
-        62.67679567414655
+        30.26515152651912
       ],
       "role": "guide",
-      "yaw": 30.465544919459884
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-11",
+      "id": "ink-21-11",
       "positionCm": [
-        280.80941890859077,
+        268.73590185282023,
         0,
-        50.508312636625085
+        59.03191916584949
       ],
       "role": "guide",
-      "yaw": 30.465544919459884
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-12",
+      "id": "ink-21-12",
       "positionCm": [
-        263.87494668137344,
+        276.88842709473573,
         0,
-        69.05510886631404
+        32.24505051384145
       ],
       "role": "guide",
-      "yaw": 30.465544919459884
+      "yaw": 73.07248693585296
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-13",
+      "id": "ink-21-13",
       "positionCm": [
-        284.5613678451599,
+        288.27779360991696,
         0,
-        56.88662582879258
+        41.19999161872283
       ],
       "role": "guide",
-      "yaw": 30.465544919459884
+      "yaw": 40.23635830927382
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-14",
+      "id": "ink-21-14",
       "positionCm": [
-        288.4289087777146,
+        271.2953848615518,
         0,
-        68.14954770161651
+        64.47740112028568
       ],
       "role": "guide",
-      "yaw": 8.130102354155978
+      "yaw": 40.23635830927382
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-15",
+      "id": "ink-21-15",
       "positionCm": [
-        265.7166389660027,
+        292.670200851887,
         0,
-        78.86928650440457
+        46.39101835923281
       ],
       "role": "guide",
-      "yaw": 8.130102354155978
+      "yaw": 40.23635830927382
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-16-16",
+      "id": "ink-21-16",
       "positionCm": [
-        289.4754268138707,
+        299.16093093862446,
         0,
-        75.47517395470913
+        58.97542603529775
       ],
       "role": "guide",
-      "yaw": 8.130102354155978
+      "yaw": 8.74616226255521
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-22-0",
+      "id": "ink-21-17",
       "positionCm": [
-        266,
+        272.520512257334,
         0,
-        118
+        69.9539547384323
       ],
       "role": "guide",
-      "yaw": 0
+      "yaw": 8.74616226255521
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-22-1",
+      "id": "ink-21-18",
       "positionCm": [
-        290,
+        300.1949197915513,
         0,
-        118
+        65.69635357932195
       ],
       "role": "guide",
-      "yaw": 0
+      "yaw": 8.74616226255521
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-22-2",
+      "id": "ink-27-0",
       "positionCm": [
-        266,
+        273,
         0,
-        125.4
-      ],
-      "role": "guide",
-      "yaw": 0
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-3",
-      "positionCm": [
-        290,
-        0,
-        125.4
+        110
       ],
       "role": "guide",
       "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-22-4",
+      "id": "ink-27-1",
       "positionCm": [
-        287.9924677514969,
+        301,
         0,
-        135.50739650142424
-      ],
-      "role": "guide",
-      "yaw": -14.036243467926477
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-5",
-      "positionCm": [
-        277.59908890236704,
-        0,
-        149.85732421649033
-      ],
-      "role": "guide",
-      "yaw": -68.96248897457819
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-6",
-      "positionCm": [
-        262.07683351305155,
-        0,
-        130.11347485450253
-      ],
-      "role": "guide",
-      "yaw": -68.96248897457819
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-7",
-      "positionCm": [
-        270.6923314164644,
-        0,
-        152.51376940337596
-      ],
-      "role": "guide",
-      "yaw": -68.96248897457819
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-8",
-      "positionCm": [
-        256.4679614215717,
-        0,
-        132.0136927677541
-      ],
-      "role": "guide",
-      "yaw": -75.96375653207353
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-9",
-      "positionCm": [
-        262.2888164224437,
-        0,
-        155.29711277124207
-      ],
-      "role": "guide",
-      "yaw": -75.96375653207353
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-10",
-      "positionCm": [
-        249.28890692049626,
-        0,
-        133.80845639302296
-      ],
-      "role": "guide",
-      "yaw": -75.96375653207353
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-11",
-      "positionCm": [
-        255.10976192136823,
-        0,
-        157.0918763965109
-      ],
-      "role": "guide",
-      "yaw": -75.96375653207353
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-12",
-      "positionCm": [
-        237.9921021252062,
-        0,
-        138.00592340609535
-      ],
-      "role": "guide",
-      "yaw": -53.13010235415598
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-13",
-      "positionCm": [
-        232.0721021252062,
-        0,
-        142.44592340609535
-      ],
-      "role": "guide",
-      "yaw": -53.13010235415598
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-14",
-      "positionCm": [
-        246.4721021252062,
-        0,
-        161.64592340609536
-      ],
-      "role": "guide",
-      "yaw": -53.13010235415598
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-22-15",
-      "positionCm": [
-        225.37203950531375,
-        0,
-        157.27659097790746
-      ],
-      "role": "guide",
-      "yaw": -7.125016348901798
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-30-0",
-      "positionCm": [
-        225,
-        0,
-        200
+        110
       ],
       "role": "guide",
       "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-1",
+      "id": "ink-27-2",
       "positionCm": [
-        249,
+        273,
         0,
-        200
+        116.8
       ],
       "role": "guide",
       "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-2",
+      "id": "ink-27-3",
       "positionCm": [
-        225,
+        301,
         0,
-        207.4
+        116.8
       ],
       "role": "guide",
       "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-3",
+      "id": "ink-27-4",
       "positionCm": [
-        249,
+        300.37269156408126,
         0,
-        207.4
+        127.18701807160541
+      ],
+      "role": "guide",
+      "yaw": -14.93141717813755
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-5",
+      "positionCm": [
+        271.5660072314361,
+        0,
+        126.54286144520457
+      ],
+      "role": "guide",
+      "yaw": -14.93141717813755
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-6",
+      "positionCm": [
+        298.620585540271,
+        0,
+        133.75741566089388
+      ],
+      "role": "guide",
+      "yaw": -14.93141717813755
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-7",
+      "positionCm": [
+        269.8139012076258,
+        0,
+        133.11325903449304
+      ],
+      "role": "guide",
+      "yaw": -14.93141717813755
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-8",
+      "positionCm": [
+        296.86847951646075,
+        0,
+        140.32781325018234
+      ],
+      "role": "guide",
+      "yaw": -14.93141717813755
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-9",
+      "positionCm": [
+        287.86302144257417,
+        0,
+        152.2244748657426
+      ],
+      "role": "guide",
+      "yaw": -49.76364169072618
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-10",
+      "positionCm": [
+        264.58561194101134,
+        0,
+        135.24206611737736
+      ],
+      "role": "guide",
+      "yaw": -49.76364169072618
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-11",
+      "positionCm": [
+        282.6719947020642,
+        0,
+        156.61688210771257
+      ],
+      "role": "guide",
+      "yaw": -49.76364169072618
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-12",
+      "positionCm": [
+        269.4303923005263,
+        0,
+        163.13730736013403
+      ],
+      "role": "guide",
+      "yaw": -83.99099404250549
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-13",
+      "positionCm": [
+        259.73658125415557,
+        0,
+        136.00301121305736
+      ],
+      "role": "guide",
+      "yaw": -83.99099404250549
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-14",
+      "positionCm": [
+        262.66775522066075,
+        0,
+        163.84916389485673
+      ],
+      "role": "guide",
+      "yaw": -83.99099404250549
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-15",
+      "positionCm": [
+        252.97394417428998,
+        0,
+        136.71486774778003
+      ],
+      "role": "guide",
+      "yaw": -83.99099404250549
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-16",
+      "positionCm": [
+        255.9051181407952,
+        0,
+        164.5610204295794
+      ],
+      "role": "guide",
+      "yaw": -83.99099404250549
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-17",
+      "positionCm": [
+        240.0632322953286,
+        0,
+        141.64305041046137
+      ],
+      "role": "guide",
+      "yaw": -53.9726266148964
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-18",
+      "positionCm": [
+        234.5638269220669,
+        0,
+        145.64261795465168
+      ],
+      "role": "guide",
+      "yaw": -53.9726266148964
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-19",
+      "positionCm": [
+        251.0326344569682,
+        0,
+        168.28722831514096
+      ],
+      "role": "guide",
+      "yaw": -53.9726266148964
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-20",
+      "positionCm": [
+        225.63069143271153,
+        0,
+        158.176264849379
+      ],
+      "role": "guide",
+      "yaw": -16.69924423399362
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-21",
+      "positionCm": [
+        223.67672581086038,
+        0,
+        164.68948358888284
+      ],
+      "role": "guide",
+      "yaw": -16.69924423399362
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-27-22",
+      "positionCm": [
+        250.4958617970526,
+        0,
+        172.73522438474052
+      ],
+      "role": "guide",
+      "yaw": -16.69924423399362
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-35-0",
+      "positionCm": [
+        223,
+        0,
+        208
       ],
       "role": "guide",
       "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-4",
+      "id": "ink-35-1",
       "positionCm": [
-        224.051102316432,
+        251,
         0,
-        212.1569049368785
+        208
       ],
       "role": "guide",
-      "yaw": -12.094757077012103
+      "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-5",
+      "id": "ink-35-2",
       "positionCm": [
-        247.51836025428986,
+        223,
         0,
-        217.18560306641945
+        214.8
       ],
       "role": "guide",
-      "yaw": -12.094757077012103
+      "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-6",
+      "id": "ink-35-3",
       "positionCm": [
-        222.50058705982354,
+        251,
         0,
-        219.39264280105132
+        214.8
       ],
       "role": "guide",
-      "yaw": -12.094757077012103
+      "yaw": 0
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-7",
+      "id": "ink-35-4",
       "positionCm": [
-        245.9678449976814,
+        246.37702593494416,
         0,
-        224.4213409305923
+        227.80810673289264
       ],
       "role": "guide",
-      "yaw": -12.094757077012103
+      "yaw": -29.744881296942225
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-8",
+      "id": "ink-35-5",
       "positionCm": [
-        239.19690240397725,
+        218.69247317463282,
         0,
-        235.50831633740327
+        219.82026982534762
       ],
       "role": "guide",
-      "yaw": -39.8055710922652
+      "yaw": -29.744881296942225
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-9",
+      "id": "ink-35-6",
       "positionCm": [
-        216.02222713612306,
+        243.0032811541177,
         0,
-        225.82872821447634
+        233.71216009933897
       ],
       "role": "guide",
-      "yaw": -39.8055710922652
+      "yaw": -29.744881296942225
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-10",
+      "id": "ink-35-7",
       "positionCm": [
-        234.45953784646008,
+        231.68805388390803,
         0,
-        241.19315380642385
+        244.0795231186244
       ],
       "role": "guide",
-      "yaw": -39.8055710922652
+      "yaw": -66.80140948635182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-11",
+      "id": "ink-35-8",
       "positionCm": [
-        219.40716478219818,
+        214.40812731956854,
         0,
-        247.35863295637287
+        221.0221135084571
       ],
       "role": "guide",
-      "yaw": -85.91438322002512
+      "yaw": -66.80140948635182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-12",
+      "id": "ink-35-9",
       "positionCm": [
-        210.31604120374092,
+        225.43786767978523,
         0,
-        223.94685233034576
+        246.7581743489627
       ],
       "role": "guide",
-      "yaw": -85.91438322002512
+      "yaw": -66.80140948635182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-13",
+      "id": "ink-35-10",
       "positionCm": [
-        212.02597040345074,
+        213.5560617083249,
         0,
-        247.8858611262834
-      ],
-      "role": "guide",
-      "yaw": -85.91438322002512
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-30-14",
-      "positionCm": [
-        203.77398926270786,
-        0,
-        224
+        250
       ],
       "role": "guide",
       "yaw": -90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-15",
+      "id": "ink-35-11",
       "positionCm": [
-        203.77398926270786,
+        206.75606170832492,
         0,
-        248
+        222
       ],
       "role": "guide",
       "yaw": -90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-16",
+      "id": "ink-35-12",
       "positionCm": [
-        196.37398926270785,
+        206.75606170832492,
         0,
-        224
+        250
       ],
       "role": "guide",
       "yaw": -90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-30-17",
+      "id": "ink-35-13",
       "positionCm": [
-        196.37398926270785,
+        199.9560617083249,
         0,
-        248
+        222
       ],
       "role": "guide",
       "yaw": -90
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-0",
+      "id": "ink-35-14",
       "positionCm": [
-        62.58164613999903,
+        199.9560617083249,
         0,
-        200.665362428812
+        250
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-0",
+      "positionCm": [
+        84,
+        0,
+        197
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-1",
+      "positionCm": [
+        84,
+        0,
+        225
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-2",
+      "positionCm": [
+        77.2,
+        0,
+        197
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-3",
+      "positionCm": [
+        77.2,
+        0,
+        225
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-4",
+      "positionCm": [
+        70.39999999999999,
+        0,
+        197
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-5",
+      "positionCm": [
+        70.39999999999999,
+        0,
+        225
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-6",
+      "positionCm": [
+        58.676240994676405,
+        0,
+        200.11055556972718
       ],
       "role": "guide",
       "yaw": -67.61986494804043
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-1",
+      "id": "ink-52-7",
       "positionCm": [
-        71.7196414661021,
+        52.38842992504834,
         0,
-        222.85763679220517
+        202.69965424545637
       ],
       "role": "guide",
       "yaw": -67.61986494804043
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-2",
+      "id": "ink-52-8",
       "positionCm": [
-        55.73902821128613,
+        63.04942447216859,
         0,
-        203.48291098769377
+        228.5906410027484
       ],
       "role": "guide",
       "yaw": -67.61986494804043
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-3",
+      "id": "ink-52-9",
       "positionCm": [
-        64.8770235373892,
+        52.12145031870602,
         0,
-        225.67518535108695
+        232.01298504986633
       ],
       "role": "guide",
-      "yaw": -67.61986494804043
+      "yaw": -86.98721249581665
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-4",
+      "id": "ink-52-10",
       "positionCm": [
-        48.896410282573235,
+        43.85920175180756,
         0,
-        206.30045954657555
+        204.40908589379086
       ],
       "role": "guide",
-      "yaw": -67.61986494804043
+      "yaw": -86.98721249581665
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-5",
+      "id": "ink-52-11",
       "positionCm": [
-        58.03440560867631,
+        45.33084907924495,
         0,
-        228.49273390996873
+        232.37038511510113
       ],
       "role": "guide",
-      "yaw": -67.61986494804043
+      "yaw": -86.98721249581665
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-6",
+      "id": "ink-52-12",
       "positionCm": [
-        44.29111083963364,
+        37.0686005123465,
         0,
-        228.8807102005354
+        204.76648595902563
       ],
       "role": "guide",
-      "yaw": -99.46232220802563
+      "yaw": -86.98721249581665
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-7",
+      "id": "ink-52-13",
       "positionCm": [
-        40.93737149860435,
+        38.54024783978388,
         0,
-        203.99070352250428
+        232.72778518033593
       ],
       "role": "guide",
-      "yaw": -99.46232220802563
+      "yaw": -86.98721249581665
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-8",
+      "id": "ink-52-14",
       "positionCm": [
-        36.99179580327578,
+        25.496557836898926,
         0,
-        227.66415769447573
+        207.01441771413988
       ],
       "role": "guide",
-      "yaw": -99.46232220802563
+      "yaw": -66.03751102542182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-9",
+      "id": "ink-52-15",
       "positionCm": [
-        24.121405968992207,
+        19.282639306281176,
         0,
-        222.2121956756428
+        209.77615928330331
       ],
       "role": "guide",
-      "yaw": -132.70938995736148
+      "yaw": -66.03751102542182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-10",
+      "id": "ink-52-16",
       "positionCm": [
-        34.96258294434238,
+        30.65451635577771,
         0,
-        199.55764024435837
+        235.36288264467052
       ],
       "role": "guide",
-      "yaw": -132.70938995736148
+      "yaw": -66.03751102542182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-11",
+      "id": "ink-52-17",
       "positionCm": [
-        18.683860478748798,
+        13.068720775663426,
         0,
-        217.19292291541808
+        212.53790085246675
       ],
       "role": "guide",
-      "yaw": -132.70938995736148
+      "yaw": -66.03751102542182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-12",
+      "id": "ink-52-18",
       "positionCm": [
-        29.525037454098968,
+        24.440597825159962,
         0,
-        194.5383674841337
+        238.12462421383395
       ],
       "role": "guide",
-      "yaw": -132.70938995736148
+      "yaw": -66.03751102542182
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-13",
+      "id": "ink-52-19",
       "positionCm": [
-        13.24631498850539,
+        11.613020586374692,
         0,
-        212.1736501551934
+        240.84814010546927
       ],
       "role": "guide",
-      "yaw": -132.70938995736148
+      "yaw": -92.86240522611176
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-14",
+      "id": "ink-52-20",
       "positionCm": [
-        7.547683798011665,
+        6.219757956434329,
         0,
-        199.7902332652461
+        212.54349882167116
       ],
       "role": "guide",
-      "yaw": -163.6104596659652
+      "yaw": -92.86240522611176
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-15",
+      "id": "ink-52-21",
       "positionCm": [
-        28.484425038184682,
+        4.821504682005347,
         0,
-        185.9189367778215
+        240.50856431025082
       ],
       "role": "guide",
-      "yaw": -163.6104596659652
+      "yaw": -92.86240522611176
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-16",
+      "id": "ink-52-22",
       "positionCm": [
-        5.459653000474196,
+        -0.5717579479350139,
         0,
-        192.6909285536187
+        212.20392302645269
       ],
       "role": "guide",
-      "yaw": -163.6104596659652
+      "yaw": -92.86240522611176
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-17",
+      "id": "ink-52-23",
       "positionCm": [
-        5.3175389959188255,
+        -1.970011222363997,
         0,
-        179.25257650891277
+        240.16898851503234
       ],
       "role": "guide",
-      "yaw": 165.96375653207352
+      "yaw": -92.86240522611176
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-18",
+      "id": "ink-52-24",
       "positionCm": [
-        30.395722624675656,
+        -12.139739208048947,
         0,
-        177.8943770087093
+        238.42682045179495
       ],
       "role": "guide",
-      "yaw": 165.96375653207352
+      "yaw": -107.52556837372289
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-19",
+      "id": "ink-52-25",
       "positionCm": [
-        7.112302621187689,
+        -10.192423028722384,
         0,
-        172.0735220078373
+        209.67881252606674
       ],
       "role": "guide",
-      "yaw": 165.96375653207352
+      "yaw": -107.52556837372289
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-20",
+      "id": "ink-52-26",
       "positionCm": [
-        32.19048624994451,
+        -18.62410133096111,
         0,
-        170.71532250763386
+        236.3791271498227
       ],
       "role": "guide",
-      "yaw": 165.96375653207352
+      "yaw": -107.52556837372289
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-21",
+      "id": "ink-52-27",
       "positionCm": [
-        8.907066246456553,
+        -16.676785151634547,
         0,
-        164.89446750676186
+        207.63111922409448
       ],
       "role": "guide",
-      "yaw": 165.96375653207352
+      "yaw": -107.52556837372289
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-22",
+      "id": "ink-52-28",
       "positionCm": [
-        33.915943317231054,
+        -25.108463453873274,
         0,
-        163.1955218162176
+        234.33143384785043
+      ],
+      "role": "guide",
+      "yaw": -107.52556837372289
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-29",
+      "positionCm": [
+        -36.868080381761544,
+        0,
+        226.55391404631325
+      ],
+      "role": "guide",
+      "yaw": -138.81407483429035
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-30",
+      "positionCm": [
+        -20.273764263474888,
+        0,
+        202.99826350198796
+      ],
+      "role": "guide",
+      "yaw": -138.81407483429035
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-31",
+      "positionCm": [
+        -41.34591171526746,
+        0,
+        221.43639252230648
+      ],
+      "role": "guide",
+      "yaw": -138.81407483429035
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-32",
+      "positionCm": [
+        -24.751595596980813,
+        0,
+        197.8807419779812
+      ],
+      "role": "guide",
+      "yaw": -138.81407483429035
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-33",
+      "positionCm": [
+        -45.823743048773395,
+        0,
+        216.3188709982997
+      ],
+      "role": "guide",
+      "yaw": -138.81407483429035
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-34",
+      "positionCm": [
+        -52.2502810521071,
+        0,
+        203.65698911153248
+      ],
+      "role": "guide",
+      "yaw": -170.5376777919744
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-35",
+      "positionCm": [
+        -25.7491642984835,
+        0,
+        192.3463387849239
+      ],
+      "role": "guide",
+      "yaw": -170.5376777919744
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-36",
+      "positionCm": [
+        -53.368194165783535,
+        0,
+        196.9495104294739
+      ],
+      "role": "guide",
+      "yaw": -170.5376777919744
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-37",
+      "positionCm": [
+        -26.867077412159933,
+        0,
+        185.63886010286532
+      ],
+      "role": "guide",
+      "yaw": -170.5376777919744
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-38",
+      "positionCm": [
+        -54.48610727945996,
+        0,
+        190.24203174741533
+      ],
+      "role": "guide",
+      "yaw": -170.5376777919744
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-52-39",
+      "positionCm": [
+        -53.618239920716945,
+        0,
+        178.24526844217607
       ],
       "role": "guide",
       "yaw": 167.47119229084848
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-23",
+      "id": "ink-52-40",
       "positionCm": [
-        10.487453872816188,
+        -24.80987512239941,
         0,
-        157.98919082856983
+        177.68124925184756
       ],
       "role": "guide",
       "yaw": 167.47119229084848
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-24",
+      "id": "ink-52-41",
       "positionCm": [
-        35.5212287050891,
+        -52.14311280755008,
         0,
-        155.97173757085633
+        171.60719643292518
       ],
       "role": "guide",
       "yaw": 167.47119229084848
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-25",
+      "id": "ink-52-42",
       "positionCm": [
-        12.092739260674243,
+        -23.334748009232552,
         0,
-        150.7654065832086
+        171.04317724259667
       ],
       "role": "guide",
       "yaw": 167.47119229084848
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-26",
+      "id": "ink-52-43",
       "positionCm": [
-        36.444231798755936,
+        -50.667985694383226,
         0,
-        143.9206205422995
+        164.96912442367432
       ],
       "role": "guide",
-      "yaw": -169.38034472384487
+      "yaw": 167.47119229084848
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-27",
+      "id": "ink-52-44",
       "positionCm": [
-        35.08049663938456,
+        -21.732005573816906,
         0,
-        136.64736635898552
+        164.99289275279205
       ],
       "role": "guide",
-      "yaw": -169.38034472384487
+      "yaw": 165.25643716352926
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-28",
+      "id": "ink-52-45",
       "positionCm": [
-        11.49156415296084,
+        -48.81009261717101,
         0,
-        141.07029120018998
+        157.86708037296202
       ],
       "role": "guide",
-      "yaw": -169.38034472384487
+      "yaw": 165.25643716352926
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-29",
+      "id": "ink-52-46",
       "positionCm": [
-        10.16099166752393,
+        -20.00145113871533,
         0,
-        129.9960867910412
+        158.41678589940605
       ],
       "role": "guide",
-      "yaw": 172.40535663140858
+      "yaw": 165.25643716352926
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-48-30",
+      "id": "ink-52-47",
       "positionCm": [
-        34.928472812580694,
+        -47.07953818206943,
         0,
-        125.83292960817413
+        151.29097351957603
       ],
       "role": "guide",
-      "yaw": 172.40535663140858
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-48-31",
-      "positionCm": [
-        11.13900319619746,
-        0,
-        122.66100032598969
-      ],
-      "role": "guide",
-      "yaw": 172.40535663140858
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-48-32",
-      "positionCm": [
-        35.822342078049374,
-        0,
-        119.05915789572215
-      ],
-      "role": "guide",
-      "yaw": 169.69515353123398
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-48-33",
-      "positionCm": [
-        12.209464235651591,
-        0,
-        114.76590737892256
-      ],
-      "role": "guide",
-      "yaw": 169.69515353123398
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-48-34",
-      "positionCm": [
-        37.14609432072925,
-        0,
-        111.77852056098284
-      ],
-      "role": "guide",
-      "yaw": 169.69515353123398
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-48-35",
-      "positionCm": [
-        13.533216478331465,
-        0,
-        107.48527004418324
-      ],
-      "role": "guide",
-      "yaw": 169.69515353123398
+      "yaw": 165.25643716352926
     },
     {
       "asset": "scale-car",
       "id": "scale-reference",
       "positionCm": [
-        26,
+        -29,
         0,
         111
       ],
@@ -4033,29 +4761,54 @@
     "direction": "clockwise",
     "centerlineCm": [
       [
-        26,
+        -29,
         0,
         106
       ],
       [
-        26,
+        -29,
         1.2,
         96
       ],
       [
-        26,
+        -30,
         1.2,
-        90
+        76
       ],
       [
-        32,
+        -28,
         1.2,
-        84
+        59
       ],
       [
-        44,
+        -18,
         1.2,
-        84
+        52
+      ],
+      [
+        -5,
+        1.2,
+        55
+      ],
+      [
+        2,
+        1.2,
+        66
+      ],
+      [
+        9,
+        1.2,
+        77
+      ],
+      [
+        23,
+        1.2,
+        81
+      ],
+      [
+        40,
+        1.2,
+        83
       ],
       [
         52,
@@ -4068,9 +4821,9 @@
         64
       ],
       [
-        54,
+        55,
         1.2,
-        53
+        54
       ],
       [
         65,
@@ -4118,92 +4871,92 @@
         39
       ],
       [
-        248,
+        251,
         0,
         39
       ],
       [
-        266,
+        274,
         0,
-        49
+        46
       ],
       [
-        276,
+        285,
         0,
-        66
+        59
       ],
       [
-        278,
+        287,
         0,
-        80
+        72
       ],
       [
-        278,
+        287,
         4.6,
-        98.5
+        90.5
       ],
       [
-        278,
+        287,
         0,
-        116
+        108
       ],
       [
-        278,
+        287,
         0,
-        126
+        123
       ],
       [
-        275,
+        283,
         0,
         138
       ],
       [
-        262,
+        270,
         0,
-        143
+        149
       ],
       [
-        246,
+        251,
         0,
-        147
+        151
       ],
       [
-        238,
+        240,
         0,
-        153
+        159
       ],
       [
         237,
         0,
-        161
+        169
       ],
       [
         237,
         4.6,
-        179.5
+        187.5
       ],
       [
         237,
         0,
-        198
+        206
       ],
       [
         237,
         0,
-        209
+        216
       ],
       [
-        234,
+        229,
         0,
-        223
+        230
       ],
       [
-        224,
+        215,
         0,
-        235
+        236
       ],
       [
-        210,
+        198,
         0,
         236
       ],
@@ -4283,42 +5036,52 @@
         218
       ],
       [
-        34,
+        33,
         0,
-        215
+        219
       ],
       [
-        21,
+        15,
         0,
-        203
+        227
       ],
       [
-        16,
+        -5,
+        0,
+        226
+      ],
+      [
+        -24,
+        0,
+        220
+      ],
+      [
+        -38,
+        0,
+        204
+      ],
+      [
+        -41,
         0,
         186
       ],
       [
-        21,
+        -37,
         0,
-        166
+        168
       ],
       [
-        25,
+        -32,
         0,
-        148
+        149
       ],
       [
-        22,
+        -29,
         0,
-        132
+        128
       ],
       [
-        24,
-        0,
-        117
-      ],
-      [
-        26,
+        -29,
         0,
         106
       ]
@@ -4327,11 +5090,11 @@
       {
         "id": "start-finish",
         "centerCm": [
-          26,
+          -29,
           0,
           106
         ],
-        "halfWidthCm": 8
+        "halfWidthCm": 11
       },
       {
         "id": "chessboard-exit",
@@ -4340,7 +5103,7 @@
           1.2,
           54
         ],
-        "halfWidthCm": 8
+        "halfWidthCm": 11
       },
       {
         "id": "bridge-exit",
@@ -4354,20 +5117,20 @@
       {
         "id": "jump-one-exit",
         "centerCm": [
-          278,
+          287,
           0,
-          121
+          113
         ],
-        "halfWidthCm": 13
+        "halfWidthCm": 14
       },
       {
         "id": "jump-two-exit",
         "centerCm": [
           237,
           0,
-          202
+          210
         ],
-        "halfWidthCm": 13
+        "halfWidthCm": 14
       },
       {
         "id": "maze-entry",
@@ -4376,7 +5139,7 @@
           3.3,
           236
         ],
-        "halfWidthCm": 7
+        "halfWidthCm": 9.5
       },
       {
         "id": "maze-exit",
@@ -4385,7 +5148,7 @@
           3.3,
           211
         ],
-        "halfWidthCm": 7
+        "halfWidthCm": 9.5
       }
     ]
   },
@@ -4399,9 +5162,9 @@
     "heightCm": 4,
     "boxBoundsCm": [
       124,
-      26,
+      18.5,
       214,
-      52
+      59.5
     ],
     "breakCandidates": [
       {
@@ -4671,9 +5434,9 @@
     {
       "id": "jump-1",
       "gate": "jump-one-exit",
-      "x": 278,
-      "z": 80,
-      "exitZ": 121,
+      "x": 287,
+      "z": 72,
+      "exitZ": 113,
       "length": 18.5,
       "width": 25.2,
       "height": 4.6
@@ -4682,8 +5445,8 @@
       "id": "jump-2",
       "gate": "jump-two-exit",
       "x": 237,
-      "z": 161,
-      "exitZ": 202,
+      "z": 169,
+      "exitZ": 210,
       "length": 18.5,
       "width": 25.2,
       "height": 4.6
@@ -4725,11 +5488,11 @@
         86,
         190,
         86,
-        204
+        201.5
       ],
       [
         86,
-        218,
+        220.5,
         86,
         251
       ],
@@ -4737,11 +5500,11 @@
         190,
         190,
         190,
-        229
+        226.5
       ],
       [
         190,
-        243,
+        245.5,
         190,
         251
       ],

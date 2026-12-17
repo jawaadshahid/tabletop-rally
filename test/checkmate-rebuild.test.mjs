@@ -3,6 +3,7 @@ import test from 'node:test'
 import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, snapshotProps } from '../src/checkmate-course.ts'
 import { checkmateRace } from '../src/checkmate-race.ts'
 import { courses } from '../src/courses.ts'
+import { fixedStep } from '../src/driving.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
@@ -27,28 +28,57 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   const takeoffs=new Set()
   let onMazeFloor=false
   let nudgedLanding=false
-  for(let i=0;i<5500&&!run.laps;i++){
+  let ticks=0
+  const boards=new Set()
+  for(;ticks<5500&&!run.laps;ticks++){
     const {car}=run,{sample}=course.locate(car.x,car.y)
     const speed=Math.hypot(car.vx,car.vy)
-    const target=aimAt(sample,9+speed*.10)
+    const target=aimAt(sample,9+speed*.23)
     const desired=Math.atan2(target.y-car.y,target.x-car.x)
     const normalize=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
     const error=normalize(desired-car.heading)
     const bend=Math.abs(normalize(target.heading-desired))
-    const limit=Math.max(62,215-125*bend-130*Math.abs(error))
+    const limit=Math.max(62,385-205*bend-205*Math.abs(error))
     race.step(input({...idleControls,gas:speed<limit,brake:speed>limit+15,steering:Math.max(-1,Math.min(1,2.8*error))}))
     if(car.phase==='jump')for(const launch of run.launches)takeoffs.add(launch)
     if(!nudgedLanding && run.launches.has('jump-1-launch') && car.phase==='jump'){
       car.vx-=cm(14)
       nudgedLanding=true
     }
-    if(checkmateSurface(car.x,car.y)?.item.id==='maze-floor'&&car.phase==='surface')onMazeFloor=true
+    const surface=checkmateSurface(car.x,car.y)
+    if(car.phase==='surface'){
+      if(surface?.item.asset==='chessboard')boards.add(surface.item.id)
+      if(surface?.item.id==='maze-floor')onMazeFloor=true
+    }
   }
   assert.deepEqual([...takeoffs],['jump-1-launch','jump-2-launch'])
   assert.ok(onMazeFloor)
   assert.ok(nudgedLanding)
   assert.equal(run.laps,1)
   assert.equal(run.recovery,0)
+  assert.deepEqual([...boards],['board-opening','board'])
+  assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=22,`Lap took ${ticks*fixedStep}s`)
+})
+
+test('room walls hold a wide car on the floor without despawning it',()=>{
+  for(const [x,y,heading] of [[306,260,0],[-57,260,Math.PI],[115,13,-Math.PI/2],[115,279,Math.PI/2]]){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run.car,{x:cm(x),y:cm(y),heading,z:0,vx:250*Math.cos(heading),vy:250*Math.sin(heading)})
+    for(let i=0;i<200;i++)race.step(input(gas),false)
+    assert.equal(run.car.phase,'surface')
+    assert.equal(run.recovery,0)
+    assert.equal(checkmateSurface(run.car.x,run.car.y)?.item.id,'floor')
+    assert.ok(run.car.x>cm(-69)&&run.car.x<cm(317)&&run.car.y>cm(1.5)&&run.car.y<cm(290.5))
+  }
+})
+
+test('a missed maze entry cannot take a car underneath the tray',()=>{
+  const race=checkmateRace(),run=race.join(0)
+  Object.assign(run.car,{x:cm(209),y:cm(219),z:0,heading:Math.PI,vx:-260})
+  for(let i=0;i<160;i++)race.step(input(gas),false)
+  assert.ok(run.car.x>cm(190))
+  assert.equal(run.car.phase,'surface')
+  assert.equal(run.car.z,0)
 })
 
 test('a car can run wide across open tabletop and rejoin without a forced reset or gate credit',()=>{

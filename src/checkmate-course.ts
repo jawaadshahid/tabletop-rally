@@ -25,7 +25,8 @@ export const checkmateLayout = manifest as unknown as {
 export const cm = (length: number) => length * checkmateUnits
 const radians = Math.PI / 180
 export const checkmatePoints = checkmateLayout.route.centerlineCm.slice(0, -1).map(([x,,y]) => ({x:cm(x),y:cm(y)}))
-export const checkmateStart = {x:cm(26),y:cm(112),heading:-Math.PI/2}
+const [startX,,startY]=checkmateLayout.route.gates[0].centerCm
+export const checkmateStart = {x:cm(startX),y:cm(startY+6),heading:-Math.PI/2}
 
 function findGateSample([x,,y]: Vec) {
   let best = 0
@@ -42,7 +43,7 @@ function findGateSample([x,,y]: Vec) {
 export const checkmateGates = checkmateLayout.route.gates.slice(1).map(gate=>findGateSample(gate.centerCm))
 export function checkmateWidth(sample: number) {
   if (sample >= checkmateGates[4] && sample <= checkmateGates[5]) return cm(10)
-  return cm(13)
+  return cm(15)
 }
 
 export const kitInstances = checkmateLayout.instances.map(item => {
