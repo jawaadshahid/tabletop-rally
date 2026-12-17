@@ -1,7 +1,6 @@
 {
   "id": "checkmate-chase-rebuild",
-  "version": 1,
-  "reference": "Checkmate-Chase-Top-Down-Track-Design.png",
+  "version": 2,
   "coordinates": {
     "placement": "centimetres [x,height,z]",
     "gltf": "metres, +Y up, +Z down the plan"
@@ -13,13 +12,9 @@
   },
   "models": {
     "scale-car": {
-      "file": "models/scale-car.glb",
-      "origin": "Original procedural mesh",
       "collider": null
     },
     "chessboard": {
-      "file": "models/chessboard.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
         "widthCm": 60,
@@ -29,8 +24,6 @@
       }
     },
     "chess-king": {
-      "file": "models/chess-king.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "cylinder",
         "radiusCm": 2.6,
@@ -38,8 +31,6 @@
       }
     },
     "chess-queen": {
-      "file": "models/chess-queen.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "cylinder",
         "radiusCm": 2.6,
@@ -47,8 +38,6 @@
       }
     },
     "chess-rook": {
-      "file": "models/chess-rook.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "cylinder",
         "radiusCm": 2.6,
@@ -56,8 +45,6 @@
       }
     },
     "chess-pawn-light": {
-      "file": "models/chess-pawn-light.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "cylinder",
         "radiusCm": 1.69,
@@ -65,8 +52,6 @@
       }
     },
     "chess-pawn-dark": {
-      "file": "models/chess-pawn-dark.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "cylinder",
         "radiusCm": 1.69,
@@ -74,8 +59,6 @@
       }
     },
     "checker-red": {
-      "file": "models/checker-red.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -91,8 +74,6 @@
       }
     },
     "checker-dark": {
-      "file": "models/checker-dark.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -108,8 +89,21 @@
       }
     },
     "wood-block": {
-      "file": "models/wood-block.glb",
-      "origin": "Original procedural mesh",
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          7.5,
+          1.5,
+          2.5
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "wood-block-pale": {
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -125,19 +119,15 @@
       }
     },
     "bridge-ramp": {
-      "file": "models/bridge-ramp.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
-        "widthCm": 20,
+        "widthCm": 22.5,
         "lengthCm": 17,
         "startHeightCm": 0,
         "endHeightCm": 4
       }
     },
     "board-entry-ramp": {
-      "file": "models/board-entry-ramp.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
         "widthCm": 17,
@@ -147,8 +137,6 @@
       }
     },
     "maze-entry-ramp": {
-      "file": "models/maze-entry-ramp.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
         "widthCm": 14,
@@ -158,13 +146,9 @@
       }
     },
     "bridge-box": {
-      "file": "models/bridge-box.glb",
-      "origin": "Original procedural mesh",
       "collider": null
     },
     "game-box": {
-      "file": "models/game-box.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -179,65 +163,16 @@
         ]
       }
     },
-    "card-red": {
-      "file": "models/card-red.glb",
-      "origin": "Original procedural mesh",
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          6.3,
-          0.07,
-          8.8
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    "card-blue": {
-      "file": "models/card-blue.glb",
-      "origin": "Original procedural mesh",
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          6.3,
-          0.07,
-          8.8
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
     "card-launch": {
-      "file": "models/card-launch.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
-        "widthCm": 18.9,
-        "lengthCm": 8.8,
+        "widthCm": 25.2,
+        "lengthCm": 18.5,
         "startHeightCm": 0,
-        "endHeightCm": 3.2
-      }
-    },
-    "card-landing": {
-      "file": "models/card-landing.glb",
-      "origin": "Original procedural mesh",
-      "collider": {
-        "type": "surface",
-        "widthCm": 18.9,
-        "lengthCm": 8.8,
-        "startHeightCm": 3.2,
-        "endHeightCm": 0
+        "endHeightCm": 4.6
       }
     },
     "maze-card-hop": {
-      "file": "models/maze-card-hop.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
         "widthCm": 6.3,
@@ -247,8 +182,6 @@
       }
     },
     "maze-wall": {
-      "file": "models/maze-wall.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "box",
         "sizeCm": [
@@ -264,29 +197,21 @@
       }
     },
     "maze-floor": {
-      "file": "models/maze-floor.glb",
-      "origin": "Original procedural mesh",
       "collider": null
     },
     "oak-table": {
-      "file": "models/oak-table.glb",
-      "origin": "Original procedural mesh",
       "collider": {
         "type": "surface",
-        "widthCm": 234,
-        "lengthCm": 145,
+        "widthCm": 298,
+        "lengthCm": 242,
         "startHeightCm": 0,
         "endHeightCm": 0
       }
     },
     "marker-stroke": {
-      "file": "models/marker-stroke.glb",
-      "origin": "Original procedural mesh",
       "collider": null
     },
     "start-grid": {
-      "file": "models/start-grid.glb",
-      "origin": "Original procedural mesh",
       "collider": null
     }
   },
@@ -295,9 +220,9 @@
       "asset": "oak-table",
       "id": "table",
       "positionCm": [
-        125,
+        153,
         0,
-        95.5
+        140
       ],
       "role": "surface"
     },
@@ -337,9 +262,9 @@
       "asset": "chess-king",
       "id": "upright-1",
       "positionCm": [
-        43,
+        42,
         1.2,
-        74
+        71
       ],
       "role": "fixed"
     },
@@ -347,9 +272,9 @@
       "asset": "chess-king",
       "id": "upright-2",
       "positionCm": [
-        25,
+        20,
         1.2,
-        71
+        73
       ],
       "role": "fixed"
     },
@@ -357,9 +282,9 @@
       "asset": "chess-rook",
       "id": "upright-3",
       "positionCm": [
-        57,
+        60,
         1.2,
-        78
+        79
       ],
       "role": "fixed"
     },
@@ -367,9 +292,9 @@
       "asset": "chess-queen",
       "id": "upright-4",
       "positionCm": [
-        41,
+        39,
         1.2,
-        49
+        50
       ],
       "role": "fixed"
     },
@@ -377,9 +302,9 @@
       "asset": "chess-rook",
       "id": "upright-5",
       "positionCm": [
-        65,
+        68,
         1.2,
-        51
+        46
       ],
       "role": "fixed"
     },
@@ -387,9 +312,9 @@
       "asset": "chess-queen",
       "id": "upright-6",
       "positionCm": [
-        67,
+        66,
         1.2,
-        80
+        83
       ],
       "role": "fixed"
     },
@@ -397,9 +322,9 @@
       "asset": "chess-pawn-light",
       "id": "fallen-pawn-light",
       "positionCm": [
-        55.1,
+        59,
         2.9,
-        61.1
+        55
       ],
       "role": "movable",
       "rotation": [
@@ -418,9 +343,9 @@
       "asset": "chess-pawn-dark",
       "id": "fallen-pawn-dark",
       "positionCm": [
-        35.6,
+        36,
         2.89,
-        79.6
+        79
       ],
       "role": "movable",
       "rotation": [
@@ -436,126 +361,6 @@
       }
     },
     {
-      "asset": "checker-red",
-      "id": "checker-0",
-      "positionCm": [
-        19,
-        1.2,
-        91
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-1",
-      "positionCm": [
-        19,
-        1.2,
-        87
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-2",
-      "positionCm": [
-        31,
-        1.2,
-        91
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-dark",
-      "id": "checker-3",
-      "positionCm": [
-        37,
-        1.2,
-        89
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-4",
-      "positionCm": [
-        53,
-        1.2,
-        82
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-5",
-      "positionCm": [
-        57,
-        1.2,
-        70
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-6",
-      "positionCm": [
-        53,
-        1.2,
-        65
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-dark",
-      "id": "checker-7",
-      "positionCm": [
-        49,
-        1.2,
-        60
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-8",
-      "positionCm": [
-        47,
-        1.2,
-        56
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-9",
-      "positionCm": [
-        57,
-        1.2,
-        51
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-red",
-      "id": "checker-10",
-      "positionCm": [
-        70,
-        1.2,
-        64
-      ],
-      "role": "fixed"
-    },
-    {
-      "asset": "checker-dark",
-      "id": "checker-11",
-      "positionCm": [
-        73,
-        1.2,
-        60
-      ],
-      "role": "fixed"
-    },
-    {
       "asset": "start-grid",
       "id": "start-grid",
       "positionCm": [
@@ -569,7 +374,7 @@
       "asset": "bridge-box",
       "id": "bridge-box",
       "positionCm": [
-        135.25,
+        169,
         0,
         39
       ],
@@ -580,24 +385,24 @@
           {
             "centerCm": [
               0,
-              1.25,
-              -11.79
+              2.45,
+              -12.79
             ],
             "sizeCm": [
-              52.5,
-              2.5,
+              90,
+              4.9,
               0.42
             ]
           },
           {
             "centerCm": [
               0,
-              1.25,
-              11.79
+              2.45,
+              12.79
             ],
             "sizeCm": [
-              52.5,
-              2.5,
+              90,
+              4.9,
               0.42
             ]
           }
@@ -608,7 +413,7 @@
       "asset": "bridge-ramp",
       "id": "bridge-in",
       "positionCm": [
-        100.5,
+        115.5,
         0,
         39
       ],
@@ -619,7 +424,7 @@
       "asset": "bridge-ramp",
       "id": "bridge-out",
       "positionCm": [
-        170,
+        222.5,
         0,
         39
       ],
@@ -627,12 +432,12 @@
       "yaw": -90
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-0-0",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -641,9 +446,9 @@
       "asset": "wood-block",
       "id": "bridge-0-1",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -652,20 +457,20 @@
       "asset": "wood-block",
       "id": "bridge-0-2",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-0-3",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -674,9 +479,9 @@
       "asset": "wood-block",
       "id": "bridge-0-4",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -685,20 +490,20 @@
       "asset": "wood-block",
       "id": "bridge-0-5",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-0-6",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        45.25
+        44
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -707,9 +512,20 @@
       "asset": "wood-block",
       "id": "bridge-0-7",
       "positionCm": [
-        112.75,
+        127.75,
         2.5,
-        47.75
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-0-8",
+      "positionCm": [
+        127.75,
+        2.5,
+        49
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -718,9 +534,9 @@
       "asset": "wood-block",
       "id": "bridge-1-0",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -729,20 +545,20 @@
       "asset": "wood-block",
       "id": "bridge-1-1",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-1-2",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -751,9 +567,9 @@
       "asset": "wood-block",
       "id": "bridge-1-3",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -762,20 +578,20 @@
       "asset": "wood-block",
       "id": "bridge-1-4",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-1-5",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -784,20 +600,31 @@
       "asset": "wood-block",
       "id": "bridge-1-6",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        45.25
+        44
       ],
       "role": "bridge-deck",
-      "breakCandidate": true
+      "breakCandidate": false
     },
     {
       "asset": "wood-block",
       "id": "bridge-1-7",
       "positionCm": [
-        120.25,
+        135.25,
         2.5,
-        47.75
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-1-8",
+      "positionCm": [
+        135.25,
+        2.5,
+        49
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -806,20 +633,20 @@
       "asset": "wood-block",
       "id": "bridge-2-0",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-2-1",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -828,9 +655,9 @@
       "asset": "wood-block",
       "id": "bridge-2-2",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -839,20 +666,20 @@
       "asset": "wood-block",
       "id": "bridge-2-3",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-2-4",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -861,9 +688,9 @@
       "asset": "wood-block",
       "id": "bridge-2-5",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -872,31 +699,42 @@
       "asset": "wood-block",
       "id": "bridge-2-6",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        45.25
+        44
       ],
       "role": "bridge-deck",
-      "breakCandidate": true
+      "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-2-7",
       "positionCm": [
-        127.75,
+        142.75,
         2.5,
-        47.75
+        46.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
       "asset": "wood-block",
+      "id": "bridge-2-8",
+      "positionCm": [
+        142.75,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
       "id": "bridge-3-0",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -905,9 +743,9 @@
       "asset": "wood-block",
       "id": "bridge-3-1",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -916,20 +754,20 @@
       "asset": "wood-block",
       "id": "bridge-3-2",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-3-3",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -938,9 +776,9 @@
       "asset": "wood-block",
       "id": "bridge-3-4",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -949,31 +787,42 @@
       "asset": "wood-block",
       "id": "bridge-3-5",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        42.75
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-3-6",
+      "positionCm": [
+        150.25,
+        2.5,
+        44
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
       "asset": "wood-block",
-      "id": "bridge-3-6",
+      "id": "bridge-3-7",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        45.25
+        46.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
       "asset": "wood-block",
-      "id": "bridge-3-7",
+      "id": "bridge-3-8",
       "positionCm": [
-        135.25,
+        150.25,
         2.5,
-        47.75
+        49
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -982,9 +831,9 @@
       "asset": "wood-block",
       "id": "bridge-4-0",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -993,20 +842,20 @@
       "asset": "wood-block",
       "id": "bridge-4-1",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-4-2",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1015,9 +864,9 @@
       "asset": "wood-block",
       "id": "bridge-4-3",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1026,20 +875,20 @@
       "asset": "wood-block",
       "id": "bridge-4-4",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-4-5",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1048,20 +897,31 @@
       "asset": "wood-block",
       "id": "bridge-4-6",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        45.25
+        44
       ],
       "role": "bridge-deck",
-      "breakCandidate": true
+      "breakCandidate": false
     },
     {
       "asset": "wood-block",
       "id": "bridge-4-7",
       "positionCm": [
-        142.75,
+        157.75,
         2.5,
-        47.75
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-4-8",
+      "positionCm": [
+        157.75,
+        2.5,
+        49
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -1070,20 +930,20 @@
       "asset": "wood-block",
       "id": "bridge-5-0",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        30.25
+        29
       ],
       "role": "bridge-deck",
       "breakCandidate": true
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-5-1",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
       "breakCandidate": true
@@ -1092,9 +952,9 @@
       "asset": "wood-block",
       "id": "bridge-5-2",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1103,20 +963,20 @@
       "asset": "wood-block",
       "id": "bridge-5-3",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-5-4",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1125,9 +985,9 @@
       "asset": "wood-block",
       "id": "bridge-5-5",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1136,64 +996,75 @@
       "asset": "wood-block",
       "id": "bridge-5-6",
       "positionCm": [
-        150.25,
+        165.25,
         2.5,
-        45.25
-      ],
-      "role": "bridge-deck",
-      "breakCandidate": true
-    },
-    {
-      "asset": "wood-block",
-      "id": "bridge-5-7",
-      "positionCm": [
-        150.25,
-        2.5,
-        47.75
-      ],
-      "role": "bridge-deck",
-      "breakCandidate": true
-    },
-    {
-      "asset": "wood-block",
-      "id": "bridge-6-0",
-      "positionCm": [
-        157.75,
-        2.5,
-        30.25
+        44
       ],
       "role": "bridge-deck",
       "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-5-7",
+      "positionCm": [
+        165.25,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-5-8",
+      "positionCm": [
+        165.25,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-6-0",
+      "positionCm": [
+        172.75,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
     },
     {
       "asset": "wood-block",
       "id": "bridge-6-1",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        32.75
+        31.5
       ],
       "role": "bridge-deck",
-      "breakCandidate": false
+      "breakCandidate": true
     },
     {
       "asset": "wood-block",
       "id": "bridge-6-2",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        35.25
+        34
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-6-3",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        37.75
+        36.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1202,9 +1073,9 @@
       "asset": "wood-block",
       "id": "bridge-6-4",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        40.25
+        39
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1213,20 +1084,20 @@
       "asset": "wood-block",
       "id": "bridge-6-5",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        42.75
+        41.5
       ],
       "role": "bridge-deck",
       "breakCandidate": false
     },
     {
-      "asset": "wood-block",
+      "asset": "wood-block-pale",
       "id": "bridge-6-6",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        45.25
+        44
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1235,9 +1106,515 @@
       "asset": "wood-block",
       "id": "bridge-6-7",
       "positionCm": [
-        157.75,
+        172.75,
         2.5,
-        47.75
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-6-8",
+      "positionCm": [
+        172.75,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-0",
+      "positionCm": [
+        180.25,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-1",
+      "positionCm": [
+        180.25,
+        2.5,
+        31.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-7-2",
+      "positionCm": [
+        180.25,
+        2.5,
+        34
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-3",
+      "positionCm": [
+        180.25,
+        2.5,
+        36.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-4",
+      "positionCm": [
+        180.25,
+        2.5,
+        39
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-7-5",
+      "positionCm": [
+        180.25,
+        2.5,
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-6",
+      "positionCm": [
+        180.25,
+        2.5,
+        44
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-7-7",
+      "positionCm": [
+        180.25,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-7-8",
+      "positionCm": [
+        180.25,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-0",
+      "positionCm": [
+        187.75,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-8-1",
+      "positionCm": [
+        187.75,
+        2.5,
+        31.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-2",
+      "positionCm": [
+        187.75,
+        2.5,
+        34
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-3",
+      "positionCm": [
+        187.75,
+        2.5,
+        36.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-8-4",
+      "positionCm": [
+        187.75,
+        2.5,
+        39
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-5",
+      "positionCm": [
+        187.75,
+        2.5,
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-6",
+      "positionCm": [
+        187.75,
+        2.5,
+        44
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-8-7",
+      "positionCm": [
+        187.75,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-8-8",
+      "positionCm": [
+        187.75,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-9-0",
+      "positionCm": [
+        195.25,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-1",
+      "positionCm": [
+        195.25,
+        2.5,
+        31.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-2",
+      "positionCm": [
+        195.25,
+        2.5,
+        34
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-9-3",
+      "positionCm": [
+        195.25,
+        2.5,
+        36.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-4",
+      "positionCm": [
+        195.25,
+        2.5,
+        39
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-5",
+      "positionCm": [
+        195.25,
+        2.5,
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-9-6",
+      "positionCm": [
+        195.25,
+        2.5,
+        44
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-7",
+      "positionCm": [
+        195.25,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-9-8",
+      "positionCm": [
+        195.25,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-0",
+      "positionCm": [
+        202.75,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-1",
+      "positionCm": [
+        202.75,
+        2.5,
+        31.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-10-2",
+      "positionCm": [
+        202.75,
+        2.5,
+        34
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-3",
+      "positionCm": [
+        202.75,
+        2.5,
+        36.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-4",
+      "positionCm": [
+        202.75,
+        2.5,
+        39
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-10-5",
+      "positionCm": [
+        202.75,
+        2.5,
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-6",
+      "positionCm": [
+        202.75,
+        2.5,
+        44
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-10-7",
+      "positionCm": [
+        202.75,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-10-8",
+      "positionCm": [
+        202.75,
+        2.5,
+        49
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": true
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-0",
+      "positionCm": [
+        210.25,
+        2.5,
+        29
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-11-1",
+      "positionCm": [
+        210.25,
+        2.5,
+        31.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-2",
+      "positionCm": [
+        210.25,
+        2.5,
+        34
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-3",
+      "positionCm": [
+        210.25,
+        2.5,
+        36.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-11-4",
+      "positionCm": [
+        210.25,
+        2.5,
+        39
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-5",
+      "positionCm": [
+        210.25,
+        2.5,
+        41.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-6",
+      "positionCm": [
+        210.25,
+        2.5,
+        44
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block-pale",
+      "id": "bridge-11-7",
+      "positionCm": [
+        210.25,
+        2.5,
+        46.5
+      ],
+      "role": "bridge-deck",
+      "breakCandidate": false
+    },
+    {
+      "asset": "wood-block",
+      "id": "bridge-11-8",
+      "positionCm": [
+        210.25,
+        2.5,
+        49
       ],
       "role": "bridge-deck",
       "breakCandidate": false
@@ -1246,229 +1623,157 @@
       "asset": "card-launch",
       "id": "jump-1-launch",
       "positionCm": [
-        210.45,
+        278,
         0,
-        60.4
+        89.25
       ],
       "role": "surface"
     },
     {
-      "asset": "card-landing",
-      "id": "jump-1-landing",
+      "asset": "game-box",
+      "id": "jump-1-approach--1",
       "positionCm": [
-        210.45,
+        261,
         0,
-        72.4
+        82
       ],
-      "role": "surface"
-    },
-    {
-      "asset": "card-red",
-      "id": "jump-1-launch-card--1",
-      "positionCm": [
-        204.14999999999998,
-        1.645,
-        60.4
-      ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
-        0,
-        0
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.6,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-blue",
-      "id": "jump-1-landing-card--1",
+      "asset": "game-box",
+      "id": "jump-1-landing--1",
       "positionCm": [
-        204.14999999999998,
-        1.645,
-        72.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
+        261,
         0,
-        0
+        111
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.45,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-red",
-      "id": "jump-1-launch-card-0",
+      "asset": "game-box",
+      "id": "jump-1-approach-1",
       "positionCm": [
-        210.45,
-        1.645,
-        60.4
-      ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
+        295,
         0,
-        0
+        82
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.6,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-blue",
-      "id": "jump-1-landing-card-0",
+      "asset": "game-box",
+      "id": "jump-1-landing-1",
       "positionCm": [
-        210.45,
-        1.645,
-        72.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
+        295,
         0,
-        0
-      ]
-    },
-    {
-      "asset": "card-red",
-      "id": "jump-1-launch-card-1",
-      "positionCm": [
-        216.75,
-        1.645,
-        60.4
+        111
       ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
-        0,
-        0
-      ]
-    },
-    {
-      "asset": "card-blue",
-      "id": "jump-1-landing-card-1",
-      "positionCm": [
-        216.75,
-        1.645,
-        72.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
-        0,
-        0
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.45,
+        1.3,
+        1
       ]
     },
     {
       "asset": "card-launch",
       "id": "jump-2-launch",
       "positionCm": [
-        183.45,
+        237,
         0,
-        105.4
+        170.25
       ],
       "role": "surface"
     },
     {
-      "asset": "card-landing",
-      "id": "jump-2-landing",
+      "asset": "game-box",
+      "id": "jump-2-approach--1",
       "positionCm": [
-        183.45,
+        220,
         0,
-        117.4
+        163
       ],
-      "role": "surface"
-    },
-    {
-      "asset": "card-red",
-      "id": "jump-2-launch-card--1",
-      "positionCm": [
-        177.14999999999998,
-        1.645,
-        105.4
-      ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
-        0,
-        0
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.6,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-blue",
-      "id": "jump-2-landing-card--1",
+      "asset": "game-box",
+      "id": "jump-2-landing--1",
       "positionCm": [
-        177.14999999999998,
-        1.645,
-        117.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
+        220,
         0,
-        0
+        192
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.45,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-red",
-      "id": "jump-2-launch-card-0",
+      "asset": "game-box",
+      "id": "jump-2-approach-1",
       "positionCm": [
-        183.45,
-        1.645,
-        105.4
-      ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
+        254,
         0,
-        0
+        163
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.6,
+        1.3,
+        1
       ]
     },
     {
-      "asset": "card-blue",
-      "id": "jump-2-landing-card-0",
+      "asset": "game-box",
+      "id": "jump-2-landing-1",
       "positionCm": [
-        183.45,
-        1.645,
-        117.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
+        254,
         0,
-        0
-      ]
-    },
-    {
-      "asset": "card-red",
-      "id": "jump-2-launch-card-1",
-      "positionCm": [
-        189.75,
-        1.645,
-        105.4
+        192
       ],
-      "role": "skin",
-      "rotation": [
-        -19.98310652189998,
-        0,
-        0
-      ]
-    },
-    {
-      "asset": "card-blue",
-      "id": "jump-2-landing-card-1",
-      "positionCm": [
-        189.75,
-        1.645,
-        117.4
-      ],
-      "role": "skin",
-      "rotation": [
-        19.98310652189998,
-        0,
-        0
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.45,
+        1.3,
+        1
       ]
     },
     {
       "asset": "maze-floor",
       "id": "maze-floor",
       "positionCm": [
-        121,
+        138,
         2.5,
-        135.5
+        220.5
       ],
       "role": "surface",
       "collider": {
@@ -1476,59 +1781,129 @@
         "heightCm": 0.8,
         "boundsCm": [
           86,
-          115,
-          156,
-          156
+          190,
+          190,
+          251
         ],
         "holes": [
           {
             "id": "hole-1",
             "centerCm": [
-              148,
-              135
+              180,
+              228
             ],
-            "openingRadiusCm": 2.2,
-            "triggerRadiusCm": 1.65,
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
             "action": "despawn"
           },
           {
             "id": "hole-2",
             "centerCm": [
-              133,
-              148
+              181,
+              244
             ],
-            "openingRadiusCm": 2.2,
-            "triggerRadiusCm": 1.65,
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
             "action": "despawn"
           },
           {
             "id": "hole-3",
             "centerCm": [
-              117,
-              148
+              164,
+              242
             ],
-            "openingRadiusCm": 2.2,
-            "triggerRadiusCm": 1.65,
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
             "action": "despawn"
           },
           {
             "id": "hole-4",
             "centerCm": [
-              94,
-              123
+              165,
+              216
             ],
-            "openingRadiusCm": 2.2,
-            "triggerRadiusCm": 1.65,
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
             "action": "despawn"
           },
           {
             "id": "hole-5",
             "centerCm": [
               150,
-              120
+              208
             ],
-            "openingRadiusCm": 2.2,
-            "triggerRadiusCm": 1.65,
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-6",
+            "centerCm": [
+              147,
+              243
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-7",
+            "centerCm": [
+              137,
+              227
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-8",
+            "centerCm": [
+              130,
+              244
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-9",
+            "centerCm": [
+              116,
+              239
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-10",
+            "centerCm": [
+              116,
+              210
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-11",
+            "centerCm": [
+              100,
+              203
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
+            "action": "despawn"
+          },
+          {
+            "id": "hole-12",
+            "centerCm": [
+              93,
+              229
+            ],
+            "openingRadiusCm": 2.65,
+            "triggerRadiusCm": 2.05,
             "action": "despawn"
           }
         ]
@@ -1538,9 +1913,9 @@
       "asset": "maze-entry-ramp",
       "id": "maze-in",
       "positionCm": [
-        160,
+        194,
         0,
-        141.5
+        236
       ],
       "role": "surface",
       "yaw": -90
@@ -1551,7 +1926,7 @@
       "positionCm": [
         82,
         0,
-        131
+        211
       ],
       "role": "surface",
       "yaw": 90
@@ -1560,23 +1935,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-0",
       "positionCm": [
-        121,
+        138,
         3.3,
-        115
+        190
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
         1,
         1,
-        7
+        10.4
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          70
+          104
         ],
         "centerCm": [
           0,
@@ -1589,23 +1964,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-1",
       "positionCm": [
-        121,
+        138,
         3.3,
-        156
+        251
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
         1,
         1,
-        7
+        10.4
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          70
+          104
         ],
         "centerCm": [
           0,
@@ -1620,21 +1995,21 @@
       "positionCm": [
         86,
         3.3,
-        119.5
+        197
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        0.9
+        1.4
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          9
+          14
         ],
         "centerCm": [
           0,
@@ -1649,21 +2024,21 @@
       "positionCm": [
         86,
         3.3,
-        147
+        234.5
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        1.8
+        3.3
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          18
+          33
         ],
         "centerCm": [
           0,
@@ -1676,23 +2051,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-4",
       "positionCm": [
-        156,
+        190,
         3.3,
-        124.5
+        209.5
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        1.9
+        3.9
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          19
+          39
         ],
         "centerCm": [
           0,
@@ -1705,23 +2080,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-5",
       "positionCm": [
-        156,
+        190,
         3.3,
-        152.5
+        247
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        0.7
+        0.8
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          7
+          8
         ],
         "centerCm": [
           0,
@@ -1734,23 +2109,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-6",
       "positionCm": [
-        141,
+        170,
         3.3,
-        123.5
+        207.5
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        1.7
+        3.5
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          17
+          35
         ],
         "centerCm": [
           0,
@@ -1763,23 +2138,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-7",
       "positionCm": [
-        126,
+        149,
         3.3,
-        148
+        240
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        1.6
+        2.2
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          16
+          22
         ],
         "centerCm": [
           0,
@@ -1792,23 +2167,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-8",
       "positionCm": [
-        113,
+        125,
         3.3,
-        125
+        208
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        2
+        3.6
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          20
+          36
         ],
         "centerCm": [
           0,
@@ -1821,23 +2196,23 @@
       "asset": "maze-wall",
       "id": "maze-wall-9",
       "positionCm": [
-        100,
+        103,
         3.3,
-        147.5
+        236.5
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
         1,
         1,
-        1.7
+        2.9
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          17
+          29
         ],
         "centerCm": [
           0,
@@ -1850,154 +2225,9 @@
       "asset": "maze-wall",
       "id": "maze-wall-10",
       "positionCm": [
-        94,
+        98.5,
         3.3,
-        121
-      ],
-      "role": "fixed",
-      "yaw": 90,
-      "scale": [
-        1,
-        1,
-        0.8
-      ],
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          1.15,
-          2.4,
-          8
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "asset": "maze-wall",
-      "id": "maze-wall-11",
-      "positionCm": [
-        107.5,
-        3.3,
-        120
-      ],
-      "role": "fixed",
-      "yaw": 90,
-      "scale": [
-        1,
-        1,
-        1.1
-      ],
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          1.15,
-          2.4,
-          11
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "asset": "maze-wall",
-      "id": "maze-wall-12",
-      "positionCm": [
-        123.5,
-        3.3,
-        121
-      ],
-      "role": "fixed",
-      "yaw": 90,
-      "scale": [
-        1,
-        1,
-        0.9
-      ],
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          1.15,
-          2.4,
-          9
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "asset": "maze-wall",
-      "id": "maze-wall-13",
-      "positionCm": [
-        137,
-        3.3,
-        122
-      ],
-      "role": "fixed",
-      "yaw": 90,
-      "scale": [
-        1,
-        1,
-        0.8
-      ],
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          1.15,
-          2.4,
-          8
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "asset": "maze-wall",
-      "id": "maze-wall-14",
-      "positionCm": [
-        148,
-        3.3,
-        124
-      ],
-      "role": "fixed",
-      "yaw": 90,
-      "scale": [
-        1,
-        1,
-        0.6
-      ],
-      "collider": {
-        "type": "box",
-        "sizeCm": [
-          1.15,
-          2.4,
-          6
-        ],
-        "centerCm": [
-          0,
-          0,
-          0
-        ]
-      }
-    },
-    {
-      "asset": "maze-wall",
-      "id": "maze-wall-15",
-      "positionCm": [
-        143.5,
-        3.3,
-        150
+        197
       ],
       "role": "fixed",
       "yaw": 90,
@@ -2022,25 +2252,199 @@
     },
     {
       "asset": "maze-wall",
-      "id": "maze-wall-16",
+      "id": "maze-wall-11",
       "positionCm": [
-        95.5,
+        117.5,
         3.3,
-        148
+        202
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
         1,
         1,
-        0.9
+        1.5
       ],
       "collider": {
         "type": "box",
         "sizeCm": [
           1.15,
           2.4,
-          9
+          15
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-12",
+      "positionCm": [
+        138.5,
+        3.3,
+        199
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        1.7
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          17
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-13",
+      "positionCm": [
+        161.5,
+        3.3,
+        209
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        1.7
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          17
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-14",
+      "positionCm": [
+        179.5,
+        3.3,
+        212
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        0.7
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          7
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-15",
+      "positionCm": [
+        157.5,
+        3.3,
+        244
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        1.1
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          11
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-16",
+      "positionCm": [
+        119.5,
+        3.3,
+        244
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        1.1
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          11
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "maze-wall",
+      "id": "maze-wall-17",
+      "positionCm": [
+        96.5,
+        3.3,
+        235
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1,
+        1,
+        1.3
+      ],
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          1.15,
+          2.4,
+          13
         ],
         "centerCm": [
           0,
@@ -2051,361 +2455,1567 @@
     },
     {
       "asset": "maze-card-hop",
-      "id": "maze-hop-in",
+      "id": "maze-hop-inner-in",
       "positionCm": [
-        117.4,
+        129.4,
         3.3,
-        132.7
+        222
       ],
       "role": "surface",
       "yaw": -90
     },
     {
-      "asset": "card-blue",
-      "id": "maze-hop-skin-in",
-      "positionCm": [
-        117.4,
-        4.64,
-        132.7
-      ],
-      "role": "skin",
-      "rotation": [
-        -16.460014812040033,
-        -90,
-        0
-      ]
-    },
-    {
       "asset": "maze-card-hop",
-      "id": "maze-hop-out",
+      "id": "maze-hop-inner-out",
       "positionCm": [
-        108.6,
+        120.6,
         3.3,
-        132.7
+        222
       ],
       "role": "surface",
       "yaw": 90
     },
     {
-      "asset": "card-blue",
-      "id": "maze-hop-skin-out",
+      "asset": "maze-card-hop",
+      "id": "maze-hop-outer-in",
       "positionCm": [
-        108.6,
-        4.64,
-        132.7
+        153.4,
+        3.3,
+        234
       ],
-      "role": "skin",
-      "rotation": [
-        -16.460014812040033,
-        90,
-        0
-      ]
+      "role": "surface",
+      "yaw": -90
+    },
+    {
+      "asset": "maze-card-hop",
+      "id": "maze-hop-outer-out",
+      "positionCm": [
+        144.6,
+        3.3,
+        234
+      ],
+      "role": "surface",
+      "yaw": 90
     },
     {
       "asset": "game-box",
       "id": "box-1",
       "positionCm": [
-        87.5,
+        85,
         0,
-        60
+        69
       ],
       "role": "fixed",
       "scale": [
-        0.94,
+        1.4,
         1,
         1
-      ]
+      ],
+      "yaw": 0
     },
     {
       "asset": "game-box",
       "id": "box-2",
       "positionCm": [
-        182.5,
+        245,
         0,
-        29.5
+        28
       ],
       "role": "fixed",
       "scale": [
-        1.28,
-        1.2,
-        1.12
-      ]
+        1.4,
+        1,
+        1
+      ],
+      "yaw": 0
     },
     {
       "asset": "game-box",
       "id": "box-3",
       "positionCm": [
-        220,
+        258,
         0,
-        100.5
+        130
       ],
       "role": "fixed",
       "scale": [
-        0.78,
+        1.5,
         1,
-        1.88
-      ]
+        1
+      ],
+      "yaw": 20
     },
     {
       "asset": "game-box",
       "id": "box-4",
       "positionCm": [
-        167,
+        197,
         0,
-        155
+        249
       ],
       "role": "fixed",
       "scale": [
-        1.16,
+        1.2,
         1,
         1
-      ]
+      ],
+      "yaw": 0
     },
     {
       "asset": "game-box",
       "id": "box-5",
       "positionCm": [
-        57.5,
+        52,
         0,
-        130.5
+        200
       ],
       "role": "fixed",
       "scale": [
-        1.05,
+        1.2,
         1,
         1
-      ]
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-0",
-      "positionCm": [
-        80,
-        0,
-        48
       ],
-      "role": "guide",
-      "yaw": 56
+      "yaw": 45
     },
     {
-      "asset": "marker-stroke",
-      "id": "ink-1",
+      "asset": "game-box",
+      "id": "box-6",
       "positionCm": [
-        86,
-        0,
-        44
-      ],
-      "role": "guide",
-      "yaw": 49
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-2",
-      "positionCm": [
-        91,
-        0,
-        39
-      ],
-      "role": "guide",
-      "yaw": 40
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-3",
-      "positionCm": [
-        98,
-        0,
-        34
-      ],
-      "role": "guide",
-      "yaw": 70
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-4",
-      "positionCm": [
-        182,
-        0,
-        33
-      ],
-      "role": "guide",
-      "yaw": 80
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-5",
-      "positionCm": [
-        205,
-        0,
-        43
-      ],
-      "role": "guide",
-      "yaw": 55
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-6",
-      "positionCm": [
-        212,
-        0,
-        49
-      ],
-      "role": "guide",
-      "yaw": 53
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-7",
-      "positionCm": [
-        204,
-        0,
-        91
-      ],
-      "role": "guide",
-      "yaw": 141
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-8",
-      "positionCm": [
-        198,
-        0,
-        97
-      ],
-      "role": "guide",
-      "yaw": 133
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-9",
-      "positionCm": [
-        191,
-        0,
-        102
-      ],
-      "role": "guide",
-      "yaw": 134
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-10",
-      "positionCm": [
-        178,
-        0,
-        135
-      ],
-      "role": "guide",
-      "yaw": 132
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-11",
-      "positionCm": [
-        170,
-        0,
-        138
-      ],
-      "role": "guide",
-      "yaw": 112
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-12",
-      "positionCm": [
-        164,
-        0,
-        138
-      ],
-      "role": "guide",
-      "yaw": 87
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-13",
-      "positionCm": [
-        71,
-        0,
-        140
-      ],
-      "role": "guide",
-      "yaw": 130
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-14",
-      "positionCm": [
-        61,
-        0,
-        147
-      ],
-      "role": "guide",
-      "yaw": 124
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-15",
-      "positionCm": [
-        50,
-        0,
-        151
-      ],
-      "role": "guide",
-      "yaw": 110
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-16",
-      "positionCm": [
-        38,
+        48,
         0,
         152
       ],
-      "role": "guide",
-      "yaw": 75
+      "role": "fixed",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "yaw": 90
+    },
+    {
+      "asset": "game-box",
+      "id": "box-7",
+      "positionCm": [
+        103,
+        0,
+        60
+      ],
+      "role": "fixed",
+      "scale": [
+        1.2,
+        1,
+        1
+      ],
+      "yaw": 0
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-0",
+      "positionCm": [
+        33.00035713374682,
+        1.2,
+        94.17193000900063
+      ],
+      "role": "fixed",
+      "yaw": 135
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-1",
+      "positionCm": [
+        21.82806999099937,
+        1.2,
+        82.99964286625318
+      ],
+      "role": "fixed",
+      "yaw": 135
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-2",
+      "positionCm": [
+        35.72271824131503,
+        1.2,
+        91.44956890143243
+      ],
+      "role": "fixed",
+      "yaw": 135
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-3",
+      "positionCm": [
+        24.550431098567575,
+        1.2,
+        80.27728175868498
+      ],
+      "role": "fixed",
+      "yaw": 135
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-4",
+      "positionCm": [
+        33.21471862576143,
+        1.2,
+        76.1
+      ],
+      "role": "fixed",
+      "yaw": 90
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-5",
+      "positionCm": [
+        37.06471862576143,
+        1.2,
+        76.1
+      ],
+      "role": "fixed",
+      "yaw": 90
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-6",
+      "positionCm": [
+        40.914718625761424,
+        1.2,
+        91.9
+      ],
+      "role": "fixed",
+      "yaw": 90
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-7",
+      "positionCm": [
+        40.914718625761424,
+        1.2,
+        76.1
+      ],
+      "role": "fixed",
+      "yaw": 90
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-8",
+      "positionCm": [
+        50.41258501943651,
+        1.2,
+        88.67691649969132
+      ],
+      "role": "fixed",
+      "yaw": 138.36646066342982
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-9",
+      "positionCm": [
+        38.60351778423469,
+        1.2,
+        78.17996784617858
+      ],
+      "role": "fixed",
+      "yaw": 138.36646066342982
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-10",
+      "positionCm": [
+        52.9703857989317,
+        1.2,
+        85.79939062275922
+      ],
+      "role": "fixed",
+      "yaw": 138.36646066342982
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-11",
+      "positionCm": [
+        55.5281865784269,
+        1.2,
+        82.92186474582714
+      ],
+      "role": "fixed",
+      "yaw": 138.36646066342982
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-12",
+      "positionCm": [
+        43.719119343225074,
+        1.2,
+        72.4249160923144
+      ],
+      "role": "fixed",
+      "yaw": 138.36646066342982
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-13",
+      "positionCm": [
+        59.723714374964246,
+        1.2,
+        73.31808650668249
+      ],
+      "role": "fixed",
+      "yaw": -169.69515353123398
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-14",
+      "positionCm": [
+        44.178569795385705,
+        1.2,
+        76.14447643024222
+      ],
+      "role": "fixed",
+      "yaw": -169.69515353123398
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-15",
+      "positionCm": [
+        59.03500543789431,
+        1.2,
+        69.53018735279785
+      ],
+      "role": "fixed",
+      "yaw": -169.69515353123398
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-16",
+      "positionCm": [
+        58.34629650082437,
+        1.2,
+        65.7422881989132
+      ],
+      "role": "fixed",
+      "yaw": -169.69515353123398
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-17",
+      "positionCm": [
+        42.80115192124583,
+        1.2,
+        68.56867812247293
+      ],
+      "role": "fixed",
+      "yaw": -169.69515353123398
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-18",
+      "positionCm": [
+        42.7952989820023,
+        1.2,
+        60.69614547582242
+      ],
+      "role": "fixed",
+      "yaw": 160.01689347810003
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-19",
+      "positionCm": [
+        58.959745866003416,
+        1.2,
+        62.47748119216186
+      ],
+      "role": "fixed",
+      "yaw": 160.01689347810003
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-20",
+      "positionCm": [
+        44.111009774886114,
+        1.2,
+        57.07794079539193
+      ],
+      "role": "fixed",
+      "yaw": 160.01689347810003
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-21",
+      "positionCm": [
+        60.27545665888723,
+        1.2,
+        58.85927651173138
+      ],
+      "role": "fixed",
+      "yaw": 160.01689347810003
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-22",
+      "positionCm": [
+        45.42672056776992,
+        1.2,
+        53.45973611496145
+      ],
+      "role": "fixed",
+      "yaw": 160.01689347810003
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-23",
+      "positionCm": [
+        51.17529227826067,
+        1.2,
+        60.39386587115459
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-24",
+      "positionCm": [
+        57.71337879821938,
+        1.2,
+        46.010075527245434
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-25",
+      "positionCm": [
+        54.6802032164917,
+        1.2,
+        61.987007206714146
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-26",
+      "positionCm": [
+        61.21828973645041,
+        1.2,
+        47.60321686280499
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-27",
+      "positionCm": [
+        64.72320067468144,
+        1.2,
+        49.19635819836455
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-28",
+      "positionCm": [
+        61.69002509295375,
+        1.2,
+        65.17328987783327
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-29",
+      "positionCm": [
+        68.22811161291246,
+        1.2,
+        50.78949953392411
+      ],
+      "role": "fixed",
+      "yaw": 65.55604521958347
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-30",
+      "positionCm": [
+        71.27572014549834,
+        1.2,
+        64.1240226102447
+      ],
+      "role": "fixed",
+      "yaw": 109.98310652189998
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-31",
+      "positionCm": [
+        69.4943844291589,
+        1.2,
+        47.95957572624358
+      ],
+      "role": "fixed",
+      "yaw": 109.98310652189998
+    },
+    {
+      "asset": "checker-red",
+      "id": "checker-32",
+      "positionCm": [
+        73.11258910958938,
+        1.2,
+        46.643864933359765
+      ],
+      "role": "fixed",
+      "yaw": 109.98310652189998
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-17",
+      "id": "ink-9-0",
       "positionCm": [
-        27,
+        80.4699538929253,
         0,
-        149
+        65.31457079146716
       ],
       "role": "guide",
-      "yaw": 58
+      "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-18",
+      "id": "ink-9-1",
       "positionCm": [
-        19,
+        75.44125576338433,
         0,
-        142
+        41.84731285360934
       ],
       "role": "guide",
-      "yaw": 29
+      "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-19",
+      "id": "ink-9-2",
       "positionCm": [
-        17,
+        87.70569175709814,
         0,
-        133
+        63.764055534858706
       ],
       "role": "guide",
-      "yaw": 3
+      "yaw": 102.09475707701212
     },
     {
       "asset": "marker-stroke",
-      "id": "ink-20",
+      "id": "ink-9-3",
       "positionCm": [
-        17,
+        82.67699362755717,
         0,
-        121
+        40.296797597000875
       ],
       "role": "guide",
-      "yaw": -2
+      "yaw": 102.09475707701212
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-9-4",
+      "positionCm": [
+        99.82756973390659,
+        0,
+        58.319841897139426
+      ],
+      "role": "guide",
+      "yaw": 131.6335393365702
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-9-5",
+      "positionCm": [
+        105.35839869216568,
+        0,
+        53.40354948979802
+      ],
+      "role": "guide",
+      "yaw": 131.6335393365702
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-9-6",
+      "positionCm": [
+        89.41366656024759,
+        0,
+        35.46572584139019
+      ],
+      "role": "guide",
+      "yaw": 131.6335393365702
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-9-7",
+      "positionCm": [
+        98.32075800046314,
+        0,
+        29.92321313476969
+      ],
+      "role": "guide",
+      "yaw": 116.56505117707799
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-0",
+      "positionCm": [
+        233,
+        0,
+        51
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-1",
+      "positionCm": [
+        233,
+        0,
+        27
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-2",
+      "positionCm": [
+        240.4,
+        0,
+        51
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-3",
+      "positionCm": [
+        240.4,
+        0,
+        27
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-4",
+      "positionCm": [
+        247.8,
+        0,
+        51
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-5",
+      "positionCm": [
+        247.8,
+        0,
+        27
+      ],
+      "role": "guide",
+      "yaw": 90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-6",
+      "positionCm": [
+        260.12164756221864,
+        0,
+        32.0067417910277
+      ],
+      "role": "guide",
+      "yaw": 60.94539590092286
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-7",
+      "positionCm": [
+        254.93498105723086,
+        0,
+        56.58027410866648
+      ],
+      "role": "guide",
+      "yaw": 60.94539590092286
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-8",
+      "positionCm": [
+        266.590411405518,
+        0,
+        35.60049948174958
+      ],
+      "role": "guide",
+      "yaw": 60.94539590092286
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-9",
+      "positionCm": [
+        277.05746997202164,
+        0,
+        44.129999444457596
+      ],
+      "role": "guide",
+      "yaw": 30.465544919459884
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-10",
+      "positionCm": [
+        260.1229977448043,
+        0,
+        62.67679567414655
+      ],
+      "role": "guide",
+      "yaw": 30.465544919459884
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-11",
+      "positionCm": [
+        280.80941890859077,
+        0,
+        50.508312636625085
+      ],
+      "role": "guide",
+      "yaw": 30.465544919459884
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-12",
+      "positionCm": [
+        263.87494668137344,
+        0,
+        69.05510886631404
+      ],
+      "role": "guide",
+      "yaw": 30.465544919459884
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-13",
+      "positionCm": [
+        284.5613678451599,
+        0,
+        56.88662582879258
+      ],
+      "role": "guide",
+      "yaw": 30.465544919459884
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-14",
+      "positionCm": [
+        288.4289087777146,
+        0,
+        68.14954770161651
+      ],
+      "role": "guide",
+      "yaw": 8.130102354155978
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-15",
+      "positionCm": [
+        265.7166389660027,
+        0,
+        78.86928650440457
+      ],
+      "role": "guide",
+      "yaw": 8.130102354155978
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-16-16",
+      "positionCm": [
+        289.4754268138707,
+        0,
+        75.47517395470913
+      ],
+      "role": "guide",
+      "yaw": 8.130102354155978
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-0",
+      "positionCm": [
+        266,
+        0,
+        118
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-1",
+      "positionCm": [
+        290,
+        0,
+        118
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-2",
+      "positionCm": [
+        266,
+        0,
+        125.4
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-3",
+      "positionCm": [
+        290,
+        0,
+        125.4
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-4",
+      "positionCm": [
+        287.9924677514969,
+        0,
+        135.50739650142424
+      ],
+      "role": "guide",
+      "yaw": -14.036243467926477
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-5",
+      "positionCm": [
+        277.59908890236704,
+        0,
+        149.85732421649033
+      ],
+      "role": "guide",
+      "yaw": -68.96248897457819
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-6",
+      "positionCm": [
+        262.07683351305155,
+        0,
+        130.11347485450253
+      ],
+      "role": "guide",
+      "yaw": -68.96248897457819
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-7",
+      "positionCm": [
+        270.6923314164644,
+        0,
+        152.51376940337596
+      ],
+      "role": "guide",
+      "yaw": -68.96248897457819
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-8",
+      "positionCm": [
+        256.4679614215717,
+        0,
+        132.0136927677541
+      ],
+      "role": "guide",
+      "yaw": -75.96375653207353
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-9",
+      "positionCm": [
+        262.2888164224437,
+        0,
+        155.29711277124207
+      ],
+      "role": "guide",
+      "yaw": -75.96375653207353
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-10",
+      "positionCm": [
+        249.28890692049626,
+        0,
+        133.80845639302296
+      ],
+      "role": "guide",
+      "yaw": -75.96375653207353
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-11",
+      "positionCm": [
+        255.10976192136823,
+        0,
+        157.0918763965109
+      ],
+      "role": "guide",
+      "yaw": -75.96375653207353
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-12",
+      "positionCm": [
+        237.9921021252062,
+        0,
+        138.00592340609535
+      ],
+      "role": "guide",
+      "yaw": -53.13010235415598
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-13",
+      "positionCm": [
+        232.0721021252062,
+        0,
+        142.44592340609535
+      ],
+      "role": "guide",
+      "yaw": -53.13010235415598
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-14",
+      "positionCm": [
+        246.4721021252062,
+        0,
+        161.64592340609536
+      ],
+      "role": "guide",
+      "yaw": -53.13010235415598
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-22-15",
+      "positionCm": [
+        225.37203950531375,
+        0,
+        157.27659097790746
+      ],
+      "role": "guide",
+      "yaw": -7.125016348901798
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-0",
+      "positionCm": [
+        225,
+        0,
+        200
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-1",
+      "positionCm": [
+        249,
+        0,
+        200
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-2",
+      "positionCm": [
+        225,
+        0,
+        207.4
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-3",
+      "positionCm": [
+        249,
+        0,
+        207.4
+      ],
+      "role": "guide",
+      "yaw": 0
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-4",
+      "positionCm": [
+        224.051102316432,
+        0,
+        212.1569049368785
+      ],
+      "role": "guide",
+      "yaw": -12.094757077012103
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-5",
+      "positionCm": [
+        247.51836025428986,
+        0,
+        217.18560306641945
+      ],
+      "role": "guide",
+      "yaw": -12.094757077012103
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-6",
+      "positionCm": [
+        222.50058705982354,
+        0,
+        219.39264280105132
+      ],
+      "role": "guide",
+      "yaw": -12.094757077012103
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-7",
+      "positionCm": [
+        245.9678449976814,
+        0,
+        224.4213409305923
+      ],
+      "role": "guide",
+      "yaw": -12.094757077012103
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-8",
+      "positionCm": [
+        239.19690240397725,
+        0,
+        235.50831633740327
+      ],
+      "role": "guide",
+      "yaw": -39.8055710922652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-9",
+      "positionCm": [
+        216.02222713612306,
+        0,
+        225.82872821447634
+      ],
+      "role": "guide",
+      "yaw": -39.8055710922652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-10",
+      "positionCm": [
+        234.45953784646008,
+        0,
+        241.19315380642385
+      ],
+      "role": "guide",
+      "yaw": -39.8055710922652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-11",
+      "positionCm": [
+        219.40716478219818,
+        0,
+        247.35863295637287
+      ],
+      "role": "guide",
+      "yaw": -85.91438322002512
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-12",
+      "positionCm": [
+        210.31604120374092,
+        0,
+        223.94685233034576
+      ],
+      "role": "guide",
+      "yaw": -85.91438322002512
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-13",
+      "positionCm": [
+        212.02597040345074,
+        0,
+        247.8858611262834
+      ],
+      "role": "guide",
+      "yaw": -85.91438322002512
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-14",
+      "positionCm": [
+        203.77398926270786,
+        0,
+        224
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-15",
+      "positionCm": [
+        203.77398926270786,
+        0,
+        248
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-16",
+      "positionCm": [
+        196.37398926270785,
+        0,
+        224
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-30-17",
+      "positionCm": [
+        196.37398926270785,
+        0,
+        248
+      ],
+      "role": "guide",
+      "yaw": -90
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-0",
+      "positionCm": [
+        62.58164613999903,
+        0,
+        200.665362428812
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-1",
+      "positionCm": [
+        71.7196414661021,
+        0,
+        222.85763679220517
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-2",
+      "positionCm": [
+        55.73902821128613,
+        0,
+        203.48291098769377
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-3",
+      "positionCm": [
+        64.8770235373892,
+        0,
+        225.67518535108695
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-4",
+      "positionCm": [
+        48.896410282573235,
+        0,
+        206.30045954657555
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-5",
+      "positionCm": [
+        58.03440560867631,
+        0,
+        228.49273390996873
+      ],
+      "role": "guide",
+      "yaw": -67.61986494804043
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-6",
+      "positionCm": [
+        44.29111083963364,
+        0,
+        228.8807102005354
+      ],
+      "role": "guide",
+      "yaw": -99.46232220802563
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-7",
+      "positionCm": [
+        40.93737149860435,
+        0,
+        203.99070352250428
+      ],
+      "role": "guide",
+      "yaw": -99.46232220802563
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-8",
+      "positionCm": [
+        36.99179580327578,
+        0,
+        227.66415769447573
+      ],
+      "role": "guide",
+      "yaw": -99.46232220802563
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-9",
+      "positionCm": [
+        24.121405968992207,
+        0,
+        222.2121956756428
+      ],
+      "role": "guide",
+      "yaw": -132.70938995736148
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-10",
+      "positionCm": [
+        34.96258294434238,
+        0,
+        199.55764024435837
+      ],
+      "role": "guide",
+      "yaw": -132.70938995736148
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-11",
+      "positionCm": [
+        18.683860478748798,
+        0,
+        217.19292291541808
+      ],
+      "role": "guide",
+      "yaw": -132.70938995736148
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-12",
+      "positionCm": [
+        29.525037454098968,
+        0,
+        194.5383674841337
+      ],
+      "role": "guide",
+      "yaw": -132.70938995736148
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-13",
+      "positionCm": [
+        13.24631498850539,
+        0,
+        212.1736501551934
+      ],
+      "role": "guide",
+      "yaw": -132.70938995736148
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-14",
+      "positionCm": [
+        7.547683798011665,
+        0,
+        199.7902332652461
+      ],
+      "role": "guide",
+      "yaw": -163.6104596659652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-15",
+      "positionCm": [
+        28.484425038184682,
+        0,
+        185.9189367778215
+      ],
+      "role": "guide",
+      "yaw": -163.6104596659652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-16",
+      "positionCm": [
+        5.459653000474196,
+        0,
+        192.6909285536187
+      ],
+      "role": "guide",
+      "yaw": -163.6104596659652
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-17",
+      "positionCm": [
+        5.3175389959188255,
+        0,
+        179.25257650891277
+      ],
+      "role": "guide",
+      "yaw": 165.96375653207352
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-18",
+      "positionCm": [
+        30.395722624675656,
+        0,
+        177.8943770087093
+      ],
+      "role": "guide",
+      "yaw": 165.96375653207352
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-19",
+      "positionCm": [
+        7.112302621187689,
+        0,
+        172.0735220078373
+      ],
+      "role": "guide",
+      "yaw": 165.96375653207352
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-20",
+      "positionCm": [
+        32.19048624994451,
+        0,
+        170.71532250763386
+      ],
+      "role": "guide",
+      "yaw": 165.96375653207352
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-21",
+      "positionCm": [
+        8.907066246456553,
+        0,
+        164.89446750676186
+      ],
+      "role": "guide",
+      "yaw": 165.96375653207352
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-22",
+      "positionCm": [
+        33.915943317231054,
+        0,
+        163.1955218162176
+      ],
+      "role": "guide",
+      "yaw": 167.47119229084848
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-23",
+      "positionCm": [
+        10.487453872816188,
+        0,
+        157.98919082856983
+      ],
+      "role": "guide",
+      "yaw": 167.47119229084848
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-24",
+      "positionCm": [
+        35.5212287050891,
+        0,
+        155.97173757085633
+      ],
+      "role": "guide",
+      "yaw": 167.47119229084848
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-25",
+      "positionCm": [
+        12.092739260674243,
+        0,
+        150.7654065832086
+      ],
+      "role": "guide",
+      "yaw": 167.47119229084848
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-26",
+      "positionCm": [
+        36.444231798755936,
+        0,
+        143.9206205422995
+      ],
+      "role": "guide",
+      "yaw": -169.38034472384487
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-27",
+      "positionCm": [
+        35.08049663938456,
+        0,
+        136.64736635898552
+      ],
+      "role": "guide",
+      "yaw": -169.38034472384487
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-28",
+      "positionCm": [
+        11.49156415296084,
+        0,
+        141.07029120018998
+      ],
+      "role": "guide",
+      "yaw": -169.38034472384487
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-29",
+      "positionCm": [
+        10.16099166752393,
+        0,
+        129.9960867910412
+      ],
+      "role": "guide",
+      "yaw": 172.40535663140858
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-30",
+      "positionCm": [
+        34.928472812580694,
+        0,
+        125.83292960817413
+      ],
+      "role": "guide",
+      "yaw": 172.40535663140858
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-31",
+      "positionCm": [
+        11.13900319619746,
+        0,
+        122.66100032598969
+      ],
+      "role": "guide",
+      "yaw": 172.40535663140858
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-32",
+      "positionCm": [
+        35.822342078049374,
+        0,
+        119.05915789572215
+      ],
+      "role": "guide",
+      "yaw": 169.69515353123398
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-33",
+      "positionCm": [
+        12.209464235651591,
+        0,
+        114.76590737892256
+      ],
+      "role": "guide",
+      "yaw": 169.69515353123398
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-34",
+      "positionCm": [
+        37.14609432072925,
+        0,
+        111.77852056098284
+      ],
+      "role": "guide",
+      "yaw": 169.69515353123398
+    },
+    {
+      "asset": "marker-stroke",
+      "id": "ink-48-35",
+      "positionCm": [
+        13.533216478331465,
+        0,
+        107.48527004418324
+      ],
+      "role": "guide",
+      "yaw": 169.69515353123398
     },
     {
       "asset": "scale-car",
@@ -2438,34 +4048,34 @@
         90
       ],
       [
-        33,
+        32,
         1.2,
-        83
+        84
       ],
       [
-        45,
+        44,
         1.2,
-        83
-      ],
-      [
-        50,
-        1.2,
-        73
-      ],
-      [
-        45,
-        1.2,
-        64
+        84
       ],
       [
         52,
         1.2,
-        55
+        75
       ],
       [
-        64,
+        50,
         1.2,
-        62
+        64
+      ],
+      [
+        54,
+        1.2,
+        53
+      ],
+      [
+        65,
+        1.2,
+        58
       ],
       [
         76,
@@ -2473,204 +4083,239 @@
         54
       ],
       [
-        85,
+        90,
         0,
         51
       ],
       [
-        93,
+        99,
         0,
-        41
+        43
       ],
       [
-        105,
-        2.9,
+        107,
+        0,
         39
       ],
       [
-        112,
+        124,
         4,
         39
       ],
       [
-        158,
+        183,
         4,
         39
       ],
       [
-        167,
-        2.7,
+        214,
+        4,
         39
       ],
       [
-        181,
+        231,
         0,
         39
       ],
       [
-        197,
+        248,
         0,
-        45
+        39
       ],
       [
-        210.45,
+        266,
         0,
-        56
+        49
       ],
       [
-        210.45,
-        3.2,
-        64.8
-      ],
-      [
-        210.45,
-        3.2,
-        68
-      ],
-      [
-        210.45,
+        276,
         0,
-        76.8
+        66
       ],
       [
-        210.45,
+        278,
         0,
-        84
+        80
       ],
       [
-        199,
+        278,
+        4.6,
+        98.5
+      ],
+      [
+        278,
         0,
-        90
+        116
       ],
       [
-        189,
+        278,
         0,
-        95
+        126
       ],
       [
-        183.45,
-        0,
-        101
-      ],
-      [
-        183.45,
-        3.2,
-        109.8
-      ],
-      [
-        183.45,
-        3.2,
-        113
-      ],
-      [
-        183.45,
-        0,
-        121.8
-      ],
-      [
-        183.45,
-        0,
-        129
-      ],
-      [
-        177,
+        275,
         0,
         138
       ],
       [
-        168,
+        262,
         0,
-        142
+        143
       ],
       [
-        156,
-        3.3,
-        142
+        246,
+        0,
+        147
       ],
       [
-        146,
+        238,
+        0,
+        153
+      ],
+      [
+        237,
+        0,
+        161
+      ],
+      [
+        237,
+        4.6,
+        179.5
+      ],
+      [
+        237,
+        0,
+        198
+      ],
+      [
+        237,
+        0,
+        209
+      ],
+      [
+        234,
+        0,
+        223
+      ],
+      [
+        224,
+        0,
+        235
+      ],
+      [
+        210,
+        0,
+        236
+      ],
+      [
+        190,
         3.3,
-        142
+        236
+      ],
+      [
+        177,
+        3.3,
+        236
+      ],
+      [
+        170,
+        3.3,
+        234
+      ],
+      [
+        161,
+        3.3,
+        222
+      ],
+      [
+        154,
+        3.3,
+        217
+      ],
+      [
+        147,
+        3.3,
+        219
       ],
       [
         141,
         3.3,
-        139
+        232
       ],
       [
-        137,
+        133,
         3.3,
-        131
-      ],
-      [
-        131,
-        3.3,
-        128
+        236
       ],
       [
         125,
         3.3,
-        130
+        235
       ],
       [
         119,
         3.3,
-        137
+        231
       ],
       [
-        115,
+        114,
         3.3,
-        142
+        219
       ],
       [
-        109,
+        105,
         3.3,
-        141
-      ],
-      [
-        104,
-        3.3,
-        134
-      ],
-      [
-        97,
-        3.3,
-        131
+        212
       ],
       [
         86,
         3.3,
-        131
+        211
       ],
       [
-        76,
+        69,
         0,
-        131
+        211
       ],
       [
-        61,
+        52,
         0,
-        143
+        218
       ],
       [
-        44,
+        34,
+        0,
+        215
+      ],
+      [
+        21,
+        0,
+        203
+      ],
+      [
+        16,
+        0,
+        186
+      ],
+      [
+        21,
+        0,
+        166
+      ],
+      [
+        25,
         0,
         148
       ],
       [
-        32,
-        0,
-        143
-      ],
-      [
-        24,
+        22,
         0,
         132
       ],
       [
-        23,
+        24,
         0,
-        115
+        117
       ],
       [
         26,
@@ -2678,28 +4323,6 @@
         106
       ]
     ],
-    "sections": {
-      "chessboard": [
-        0,
-        9
-      ],
-      "bridge": [
-        10,
-        16
-      ],
-      "cardJumps": [
-        17,
-        30
-      ],
-      "marbleLabyrinth": [
-        31,
-        44
-      ],
-      "return": [
-        45,
-        50
-      ]
-    },
     "gates": [
       {
         "id": "start-finish",
@@ -2722,79 +4345,64 @@
       {
         "id": "bridge-exit",
         "centerCm": [
-          176,
+          233,
           0,
           39
         ],
-        "halfWidthCm": 9
+        "halfWidthCm": 11
       },
       {
         "id": "jump-one-exit",
         "centerCm": [
-          210.45,
+          278,
           0,
-          82
+          121
         ],
-        "halfWidthCm": 9
+        "halfWidthCm": 13
       },
       {
         "id": "jump-two-exit",
         "centerCm": [
-          183.45,
+          237,
           0,
-          127
+          202
         ],
-        "halfWidthCm": 9
+        "halfWidthCm": 13
       },
       {
         "id": "maze-entry",
         "centerCm": [
-          156,
+          190,
           3.3,
-          142
+          236
         ],
-        "halfWidthCm": 6
+        "halfWidthCm": 7
       },
       {
         "id": "maze-exit",
         "centerCm": [
           86,
           3.3,
-          131
+          211
         ],
-        "halfWidthCm": 6
+        "halfWidthCm": 7
       }
-    ],
-    "mazeHopCm": [
-      [
-        125,
-        3.3,
-        130
-      ],
-      [
-        121.8,
-        3.3,
-        132.7
-      ],
-      [
-        113,
-        5.9,
-        132.7
-      ],
-      [
-        104.2,
-        3.3,
-        132.7
-      ],
-      [
-        104,
-        3.3,
-        134
-      ]
     ]
   },
   "bridge": {
-    "gapDepthCm": 4,
+    "deckBoundsCm": [
+      124,
+      27.75,
+      214,
+      50.25
+    ],
+    "heightCm": 4,
+    "boxBoundsCm": [
+      124,
+      26,
+      214,
+      52
+    ],
     "breakCandidates": [
       {
         "id": "panel-1-0",
@@ -2802,26 +4410,24 @@
           "bridge-1-0",
           "bridge-1-1"
         ],
-        "side": "north",
         "boundsCm": [
-          116.5,
-          29,
-          124,
-          34
+          131.5,
+          27.75,
+          139,
+          32.75
         ]
       },
       {
-        "id": "panel-1-6",
+        "id": "panel-1-7",
         "tiles": [
-          "bridge-1-6",
-          "bridge-1-7"
+          "bridge-1-7",
+          "bridge-1-8"
         ],
-        "side": "south",
         "boundsCm": [
-          116.5,
-          44,
-          124,
-          49
+          131.5,
+          45.25,
+          139,
+          50.25
         ]
       },
       {
@@ -2830,26 +4436,24 @@
           "bridge-2-0",
           "bridge-2-1"
         ],
-        "side": "north",
         "boundsCm": [
-          124,
-          29,
-          131.5,
-          34
+          139,
+          27.75,
+          146.5,
+          32.75
         ]
       },
       {
-        "id": "panel-2-6",
+        "id": "panel-2-7",
         "tiles": [
-          "bridge-2-6",
-          "bridge-2-7"
+          "bridge-2-7",
+          "bridge-2-8"
         ],
-        "side": "south",
         "boundsCm": [
-          124,
-          44,
-          131.5,
-          49
+          139,
+          45.25,
+          146.5,
+          50.25
         ]
       },
       {
@@ -2858,26 +4462,24 @@
           "bridge-3-0",
           "bridge-3-1"
         ],
-        "side": "north",
         "boundsCm": [
-          131.5,
-          29,
-          139,
-          34
+          146.5,
+          27.75,
+          154,
+          32.75
         ]
       },
       {
-        "id": "panel-3-6",
+        "id": "panel-3-7",
         "tiles": [
-          "bridge-3-6",
-          "bridge-3-7"
+          "bridge-3-7",
+          "bridge-3-8"
         ],
-        "side": "south",
         "boundsCm": [
-          131.5,
-          44,
-          139,
-          49
+          146.5,
+          45.25,
+          154,
+          50.25
         ]
       },
       {
@@ -2886,26 +4488,24 @@
           "bridge-4-0",
           "bridge-4-1"
         ],
-        "side": "north",
         "boundsCm": [
-          139,
-          29,
-          146.5,
-          34
+          154,
+          27.75,
+          161.5,
+          32.75
         ]
       },
       {
-        "id": "panel-4-6",
+        "id": "panel-4-7",
         "tiles": [
-          "bridge-4-6",
-          "bridge-4-7"
+          "bridge-4-7",
+          "bridge-4-8"
         ],
-        "side": "south",
         "boundsCm": [
-          139,
-          44,
-          146.5,
-          49
+          154,
+          45.25,
+          161.5,
+          50.25
         ]
       },
       {
@@ -2914,160 +4514,309 @@
           "bridge-5-0",
           "bridge-5-1"
         ],
-        "side": "north",
         "boundsCm": [
-          146.5,
-          29,
-          154,
-          34
+          161.5,
+          27.75,
+          169,
+          32.75
         ]
       },
       {
-        "id": "panel-5-6",
+        "id": "panel-5-7",
         "tiles": [
-          "bridge-5-6",
-          "bridge-5-7"
+          "bridge-5-7",
+          "bridge-5-8"
         ],
-        "side": "south",
         "boundsCm": [
-          146.5,
-          44,
-          154,
-          49
+          161.5,
+          45.25,
+          169,
+          50.25
+        ]
+      },
+      {
+        "id": "panel-6-0",
+        "tiles": [
+          "bridge-6-0",
+          "bridge-6-1"
+        ],
+        "boundsCm": [
+          169,
+          27.75,
+          176.5,
+          32.75
+        ]
+      },
+      {
+        "id": "panel-6-7",
+        "tiles": [
+          "bridge-6-7",
+          "bridge-6-8"
+        ],
+        "boundsCm": [
+          169,
+          45.25,
+          176.5,
+          50.25
+        ]
+      },
+      {
+        "id": "panel-7-0",
+        "tiles": [
+          "bridge-7-0",
+          "bridge-7-1"
+        ],
+        "boundsCm": [
+          176.5,
+          27.75,
+          184,
+          32.75
+        ]
+      },
+      {
+        "id": "panel-7-7",
+        "tiles": [
+          "bridge-7-7",
+          "bridge-7-8"
+        ],
+        "boundsCm": [
+          176.5,
+          45.25,
+          184,
+          50.25
+        ]
+      },
+      {
+        "id": "panel-8-0",
+        "tiles": [
+          "bridge-8-0",
+          "bridge-8-1"
+        ],
+        "boundsCm": [
+          184,
+          27.75,
+          191.5,
+          32.75
+        ]
+      },
+      {
+        "id": "panel-8-7",
+        "tiles": [
+          "bridge-8-7",
+          "bridge-8-8"
+        ],
+        "boundsCm": [
+          184,
+          45.25,
+          191.5,
+          50.25
+        ]
+      },
+      {
+        "id": "panel-9-0",
+        "tiles": [
+          "bridge-9-0",
+          "bridge-9-1"
+        ],
+        "boundsCm": [
+          191.5,
+          27.75,
+          199,
+          32.75
+        ]
+      },
+      {
+        "id": "panel-9-7",
+        "tiles": [
+          "bridge-9-7",
+          "bridge-9-8"
+        ],
+        "boundsCm": [
+          191.5,
+          45.25,
+          199,
+          50.25
+        ]
+      },
+      {
+        "id": "panel-10-0",
+        "tiles": [
+          "bridge-10-0",
+          "bridge-10-1"
+        ],
+        "boundsCm": [
+          199,
+          27.75,
+          206.5,
+          32.75
+        ]
+      },
+      {
+        "id": "panel-10-7",
+        "tiles": [
+          "bridge-10-7",
+          "bridge-10-8"
+        ],
+        "boundsCm": [
+          199,
+          45.25,
+          206.5,
+          50.25
         ]
       }
     ],
-    "maxWeakPanels": 2,
-    "protectedDeckBoundsCm": [
-      109,
-      34,
-      161.5,
-      44
-    ],
-    "suggestedTrigger": "Assign with a race seed. Lose support only on the selected panel; show seams or a distinct block finish before contact.",
-    "fallOutcome": "despawn"
+    "maxWeakPanels": 5
   },
-  "jumps": {
-    "travelAxis": "+Z",
-    "heightCm": 3.2,
-    "gapCm": 3.2,
-    "widthCm": 18.9,
-    "straightLandingEndCm": [
-      84,
-      129
-    ],
-    "tuning": "Check launch speeds and steering recovery in the existing driving simulation; the GLB does not encode a launch impulse."
-  },
+  "jumps": [
+    {
+      "id": "jump-1",
+      "gate": "jump-one-exit",
+      "x": 278,
+      "z": 80,
+      "exitZ": 121,
+      "length": 18.5,
+      "width": 25.2,
+      "height": 4.6
+    },
+    {
+      "id": "jump-2",
+      "gate": "jump-two-exit",
+      "x": 237,
+      "z": 161,
+      "exitZ": 202,
+      "length": 18.5,
+      "width": 25.2,
+      "height": 4.6
+    }
+  ],
   "maze": {
-    "holeOutcome": "despawn",
+    "hops": [
+      {
+        "id": "maze-hop-inner",
+        "x": 125,
+        "z": 222,
+        "wall": "maze-wall-8"
+      },
+      {
+        "id": "maze-hop-outer",
+        "x": 149,
+        "z": 234,
+        "wall": "maze-wall-7"
+      }
+    ],
+    "interiorProgressX": [
+      129,
+      161
+    ],
     "wallsCm": [
       [
         86,
-        115,
-        156,
-        115
+        190,
+        190,
+        190
       ],
       [
         86,
-        156,
-        156,
-        156
+        251,
+        190,
+        251
       ],
       [
         86,
-        115,
+        190,
         86,
-        124
+        204
       ],
       [
         86,
-        138,
+        218,
         86,
-        156
+        251
       ],
       [
-        156,
-        115,
-        156,
-        134
+        190,
+        190,
+        190,
+        229
       ],
       [
-        156,
+        190,
+        243,
+        190,
+        251
+      ],
+      [
+        170,
+        190,
+        170,
+        225
+      ],
+      [
         149,
-        156,
-        156
+        229,
+        149,
+        251
       ],
       [
-        141,
-        115,
-        141,
-        132
+        125,
+        190,
+        125,
+        226
       ],
       [
-        126,
-        140,
-        126,
-        156
+        103,
+        222,
+        103,
+        251
       ],
       [
-        113,
-        115,
-        113,
-        135
+        92,
+        197,
+        105,
+        197
       ],
       [
-        100,
-        139,
-        100,
-        156
+        110,
+        202,
+        125,
+        202
+      ],
+      [
+        130,
+        199,
+        147,
+        199
+      ],
+      [
+        153,
+        209,
+        170,
+        209
+      ],
+      [
+        176,
+        212,
+        183,
+        212
+      ],
+      [
+        152,
+        244,
+        163,
+        244
+      ],
+      [
+        114,
+        244,
+        125,
+        244
       ],
       [
         90,
-        121,
-        98,
-        121
-      ],
-      [
-        102,
-        120,
-        113,
-        120
-      ],
-      [
-        119,
-        121,
-        128,
-        121
-      ],
-      [
-        133,
-        122,
-        141,
-        122
-      ],
-      [
-        145,
-        124,
-        151,
-        124
-      ],
-      [
-        137,
-        150,
-        150,
-        150
-      ],
-      [
-        91,
-        148,
-        100,
-        148
+        235,
+        103,
+        235
       ]
-    ],
-    "mainRouteIndices": [
-      32,
-      43
-    ],
-    "shortcut": "One wall only. Both lines use the same entrance and exit gates."
+    ]
   }
 }

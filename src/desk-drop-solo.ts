@@ -112,6 +112,7 @@ async function boot() {
     if (fastest !== undefined) write(best, 'Best ' + clock(fastest))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
       : (driver?.missed ?? session.missed) ? 'Lap didn’t count. Missed ' + (driver?.missed ?? session.missed) + '.'
+      : driver?.hint ? driver.hint
       : session.last !== undefined && session.time < 2.5 ? 'Lap complete · ' + clock(session.last)
       : '')
     requestAnimationFrame(render)

@@ -18,7 +18,9 @@ export const checkmateLayout = manifest as unknown as {
   instances: Instance[]
   models: Record<string, { collider: Shape | null }>
   route: { centerlineCm: Vec[]; gates: { id: string; centerCm: Vec; halfWidthCm: number }[] }
-  bridge: { maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds }[] }
+  jumps: { id:string; gate:string; x:number; z:number; exitZ:number; length:number; width:number; height:number }[]
+  maze: { hops: {id:string;x:number;z:number;wall:string}[]; interiorProgressX:[number,number] }
+  bridge: { deckBoundsCm:Bounds; boxBoundsCm:Bounds; heightCm:number; maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds }[] }
 }
 export const cm = (length: number) => length * checkmateUnits
 const radians = Math.PI / 180
@@ -39,8 +41,7 @@ function findGateSample([x,,y]: Vec) {
 }
 export const checkmateGates = checkmateLayout.route.gates.slice(1).map(gate=>findGateSample(gate.centerCm))
 export function checkmateWidth(sample: number) {
-  if (sample >= 32 && sample <= 43) return cm(9)
-  if (sample >= 12 && sample <= 15) return cm(11)
+  if (sample >= checkmateGates[4] && sample <= checkmateGates[5]) return cm(10)
   return cm(13)
 }
 
@@ -58,7 +59,7 @@ export function localPoint(item: { x:number; y:number; yaw:number }, x:number, y
   const c=Math.cos(item.yaw), s=Math.sin(item.yaw)
   return {x:dx*c-dy*s,y:dx*s+dy*c}
 }
-function fitsBounds(bounds: Bounds,x:number,y:number) {
+export function fitsBounds(bounds: Bounds,x:number,y:number) {
   return x>=cm(bounds[0]) && x<=cm(bounds[2]) && y>=cm(bounds[1]) && y<=cm(bounds[3])
 }
 export const breakPanels = checkmateLayout.bridge.breakCandidates.map(panel=>({
@@ -88,8 +89,9 @@ export function checkmateSurface(x:number,y:number,maxHeight=Infinity): {height:
     } else continue
     if(height<=maxHeight&&(!best || height>=best.height))best={height,item,slope}
   }
-  if(cm(4)<=maxHeight && x>=cm(109) && x<=cm(161.5) && y>=cm(29) && y<=cm(49) && (!best || best.height<cm(4))) {
-    return {height:cm(4),item:bridgeTiles[0],slope:0}
+  const bridgeHeight=cm(checkmateLayout.bridge.heightCm)
+  if(bridgeHeight<=maxHeight && fitsBounds(checkmateLayout.bridge.deckBoundsCm,x,y) && (!best || best.height<bridgeHeight)) {
+    return {height:bridgeHeight,item:bridgeTiles[0],slope:0}
   }
   return best
 }
