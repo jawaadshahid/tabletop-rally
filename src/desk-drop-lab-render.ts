@@ -135,7 +135,7 @@ function propShadow({ asset }: typeof looseDeskProps[number]) {
   ])))
 }
 
-function deskRallyCar(tint: number, slot: number) {
+export function deskRallyCar(tint: number, slot: number) {
   const warm = (tint >> 16) > (tint & 255)
   const shape = slot < 2 ? (warm ? 'coupe-amber' : 'coupe-blue') : (slot === 2 ? 'coupe-amber' : 'coupe-blue')
   const mesh = new Mesh(undefined, false, true)

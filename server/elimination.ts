@@ -1,3 +1,4 @@
+import { checkmateSurface } from '../src/checkmate-course.ts'
 import { deskCrashed } from '../src/desk-drop.ts'
 import { courses, defaultCourse, isPastRoad, projectedPosition } from '../src/courses.ts'
 import type { Point } from '../src/courses.ts'
@@ -26,12 +27,13 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse], anchor?:Point) {
   if (drivers.length < 2) return
   const desk = course === circuit
+  const spatial = desk || course.id==='games'
   const positions = new Map(drivers.map(driver => [driver.slot,course.open ? course.locate(driver.car.x,driver.car.y) : undefined]))
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
     return location ? isPastRoad(course,location,76) : false
   }
-  const hasFallen = (driver:Driver) => desk ? (driver.car as LabCar).phase === 'crashed' :
+  const hasFallen = (driver:Driver) => spatial ? (driver.car as LabCar).phase === 'crashed' :
     course.id === 'desk' && deskCrashed(driver.car)
   const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
   const bypassed = (driver: Driver) => ranking?.[driver.slot].bypassed === true
@@ -41,21 +43,21 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const eligible = remaining.length ? remaining : ranked
   const allBypassed = desk && eligible.every(bypassed)
   const leader = eligible.find(driver => !driver.inPortal && !far(driver) && !bypassed(driver) &&
-    (!desk || (driver.car as LabCar).phase !== 'fall')) ??
-    (desk ? eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
+    (!spatial || (driver.car as LabCar).phase !== 'fall')) ??
+    (spatial ? eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
       (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) : undefined) ??
     eligible.find(driver => driver.inPortal) ??
     (allBypassed ? eligible[0] : undefined) ??
     eligible.reduce((best,driver)=>(positions.get(driver.slot)?.distance ?? 0) < (positions.get(best.slot)?.distance ?? 0) ? driver : best)
   const followers = ranked.filter(driver=>driver !== leader)
-  const target = desk ? leader.car : anchor ?? projectedPosition(course,leader.car.x,leader.car.y,leader.car.z)
+  const target = spatial ? leader.car : anchor ?? projectedPosition(course,leader.car.x,leader.car.y,leader.car.z)
   if (!allBypassed) {
     camera.x += (target.x - camera.x) * follow
     camera.y += (target.y - camera.y) * follow
   }
-  if (desk && !allBypassed) {
+  if (spatial && !allBypassed) {
     const height = camera.z ?? leader.car.z ?? 0
-    const support = soloSurface(leader.car.x, leader.car.y)
+    const support = desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
     camera.z = height + ((support?.height ?? height) - height) * follow
   }
   camera.outsideTicks[leader.slot] = 0
@@ -67,9 +69,9 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     const { slot,car,inPortal } = driver
     if (hasFallen(driver)) { losers.push(slot); continue }
     if (inPortal) { camera.outsideTicks[slot]=0; continue }
-    const pos = desk ? undefined : projectedPosition(course,car.x,car.y,car.z)
+    const pos = spatial ? undefined : projectedPosition(course,car.x,car.y,car.z)
     const offset = pos && groundPoint(pos.x - camera.x, pos.y - camera.y)
-    const outside = !allBypassed && (far(driver) || bypassed(driver) || (offset ? Math.abs(offset.x) > sharedView.width / 2 ||
+    const outside = !allBypassed && ((course.id!=='games' && far(driver)) || bypassed(driver) || (offset ? Math.abs(offset.x) > sharedView.width / 2 ||
       Math.abs(offset.y * groundScale) > sharedView.height / 2 :
       !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 })))
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0

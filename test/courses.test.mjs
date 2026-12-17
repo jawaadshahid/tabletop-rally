@@ -16,8 +16,8 @@ function makeRoom(track,mode='laps') {
   return {room,drivers}
 }
 
-test('the seven original routes are longer than Workshop and can score a complete lap',()=>{
-  for(const course of Object.values(courses).filter(course=>course.open)) {
+test('the original flat routes and Desk Drop are longer than Workshop and can score a complete lap',()=>{
+  for(const course of Object.values(courses).filter(course=>course.open && course.id!=='games')) {
     assert.ok(course.length > courses.workshop.length*1.25,course.id)
     const progress={nextGate:0,laps:0}
     for(let sample=12;sample<course.points.length+14;sample+=.25) {

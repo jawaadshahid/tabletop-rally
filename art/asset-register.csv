@@ -5,3 +5,4 @@ bench-vise,src/assets/bench-vise.png,Original procedural model,art/workshop-mode
 workshop-stage,src/workshop.ts,Original procedural geometry and texture,src/workshop.ts,Project original,AI-assisted original,Timber tabletop and layered track with kerbs and barriers,Projected in game
 workshop-props,src/workshop.ts,Original procedural geometry,src/workshop.ts,Project original,AI-assisted original,Cutting mat and washers and pencil,Projected in game
 starting-lights,src/main.ts,Original procedural geometry,src/main.ts,Project original,AI-assisted original,Countdown housing and recessed lenses,Projected in game
+checkmate-rebuild,src/assets/checkmate-rebuild.glb,Original procedural model,Checkmate Chase Rebuild Asset Kit,Project original,AI-assisted original,Assembled course with 151 named kit instances,Loaded in PlayCanvas
