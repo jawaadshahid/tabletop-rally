@@ -6,7 +6,7 @@ import type { PropPose } from './desk-drop-playtest-protocol.ts'
 import { assets, lampShadowComponents, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
 import { Mesh as BaseMesh, paint, rallyCarMesh, rallyCarEnamel, shapedShadow, uploadMesh } from './rally-mesh.ts'
 import { cameraPitch } from './isometric.ts'
-import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
+import { deskCameraDistance, trackFov, trackHalfHeight } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { bridges, circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
@@ -623,7 +623,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   const cameraOffset = new Vec3()
   const centre = new Vec3(), eye = new Vec3()
   const marker = new Vec3(), markerScreen = new Vec3()
-  let width = 0, height = 0, halfHeight = 0
+  let width = 0, height = 0
   let shared = false
   function resize() {
     // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
@@ -632,9 +632,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
     if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
-    halfHeight = shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
-    camera.camera!.orthoHeight = halfHeight
-    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / cameraDistance) * deg
+    if (!perspective) camera.camera!.orthoHeight = trackHalfHeight(width, height, shared)
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
@@ -649,7 +647,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     const azimuth = Math.PI / 4 + (cameraStyle?.orbit ?? 0)
     cameraOffset.set(Math.cos(cameraPitch) * Math.cos(azimuth), Math.sin(cameraPitch),
       Math.cos(cameraPitch) * Math.sin(azimuth)).mulScalar(cameraDistance)
-    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / (cameraDistance * (cameraStyle?.zoom ?? 1))) * deg
+    if (perspective) camera.camera!.fov = trackFov(canvas.clientWidth, canvas.clientHeight, shared, cameraStyle?.zoom)
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))
     camera.lookAt(centre)

@@ -2,7 +2,7 @@ import { deskTexture, type DeskMaterial } from './desk-drop-materials.ts'
 import { Application, Asset, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
-import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from './desk-drop-camera.ts'
 import { rallyCarMesh, rallyCarEnamel, uploadMesh } from './rally-mesh.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { cameraPitch } from './isometric.ts'
@@ -123,8 +123,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
       }
       const orbit=Math.PI/4+(effect?.orbit??0)
       const distance=deskCameraDistance*metres
-      const halfHeight=shared?deskSharedView.height/2:Math.max(230,400*h/w)
-      camera.camera!.fov=2*Math.atan(halfHeight/deskCameraDistance/(effect?.zoom??1))*deg
+      camera.camera!.fov = trackFov(w, h, shared, effect?.zoom)
       focus.set(view.x*metres,view.z*metres,view.y*metres)
       camera.setPosition(focus.x+Math.cos(cameraPitch)*Math.cos(orbit)*distance,
         focus.y+Math.sin(cameraPitch)*distance,focus.z+Math.cos(cameraPitch)*Math.sin(orbit)*distance)
