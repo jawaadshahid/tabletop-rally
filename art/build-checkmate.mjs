@@ -234,7 +234,7 @@ function cardSlope(width,length,height,ink,rows,columns){
     }
   }
 }
-model('card-launch',walk(25.2,18.5,0,4.6),()=>cardSlope(25.2,18.5,4.6,ruby,2,4))
+model('card-launch',walk(25.2,18.5,0,5.8),()=>cardSlope(25.2,18.5,5.8,ruby,2,4))
 const hopWidth=9.6
 model('maze-card-hop',walk(hopWidth,8.8,0,2.6),()=>cardSlope(hopWidth,8.8,2.6,blue,1,2))
 model('maze-wall',slab([1.15,2.4,10]),()=>{
@@ -318,22 +318,28 @@ model('game-die',slab([2.6,2.6,2.6]),()=>{
   for(const side of [-1,1])for(const x of [-.52,.52])
     quad(black,[x-.14,.85,side*1.33],[x+.14,.85,side*1.33],[x+.14,1.13,side*1.33],[x-.14,1.13,side*1.33])
 })
-model('domino',slab([2.7,.62,5.5]),()=>{
-  box(ebon,0,0,0,2.7,.49,5.5)
-  box(cream,0,.49,0,2.58,.13,5.37)
-  lidPrint(black,0,0,2.35,.09,.65)
-  for(const [x,z] of [[0,-1.32],[-.54,.77],[.54,1.79]])lidPrint(black,x,z,.32,.32,.65)
-})
-model('domino-tray',slab([19,3.2,9]),()=>{
-  box(ebon,0,0,0,19,1.8,9)
-  for(const side of [-1,1])box(walnut,0,1.8,side*4.15,19,1.4,.7)
-  for(let i=0;i<6;i++){
-    const x=(i-2.5)*2.9
-    box(cream,x,1.8,0,2.62,.72,6.3)
-    lidPrint(black,x,0,2.42,.12,2.56)
-    for(const z of [-1.3,1.3])lidPrint(black,x,z,.35,.35,2.56)
+function domino(x,y,a,b){
+  box(ebon,x,y,0,2.7,.49,5.5)
+  box(cream,x,y+.49,0,2.58,.13,5.37)
+  lidPrint(black,x,0,2.35,.09,y+.65)
+  for(const [side,value] of [[-1,a],[1,b]]){
+    const pip=(dx,dz)=>lidPrint(black,x+dx,side*1.33+dz,.32,.32,y+.65)
+    if(value%2)pip(0,0)
+    if(value>=2){pip(-.65,-.67);pip(.65,.67)}
+    if(value>=4){pip(-.65,.67);pip(.65,-.67)}
+    if(value===6){pip(-.65,0);pip(.65,0)}
   }
-})
+}
+model('domino',slab([2.7,.62,5.5]),()=>domino(0,0,1,2))
+function tray(name,width,depth,tiles){
+  model(name,slab([width,3.2,depth]),()=>{
+    box(ebon,0,0,0,width,1.8,depth)
+    for(const side of [-1,1])box(walnut,0,1.8,side*(depth/2-.25),width,1.4,.5)
+    tiles.forEach(([a,b],i)=>domino((i-(tiles.length-1)/2)*2.9,1.8,a,b))
+  })
+}
+tray('domino-tray',19,9,[[2,5],[6,3],[1,4],[5,5],[3,2],[4,6]])
+tray('small-domino-tray',6.65,6.75,[[5,1],[2,6]])
 model('game-storage',slab([32,8,16]),()=>{
   box(walnut,0,0,0,31.5,7.25,15.5)
   box(oakShade,0,7.25,0,32,.75,16)
@@ -506,7 +512,7 @@ for(const [art,id,x,z,yaw,scale] of [
   ['puzzle','corner-puzzle',-73,261,20,[1.25,1,1.25]],['dice','corner-dice',-122,218,-12,[1.45,1,1.7]],
   ['dice','bend-inner',-124,155,21,[1,1,1]],['checkers','bend-outside',-167,182,-12,[.7,.85,.9]],
 ]) place('box-'+art,'dressing-'+id,x,0,z,{...fixed,yaw,scale})
-place('domino-tray','tray-card-gap',270,0,119.9,{...fixed,scale:[.35,1,.75],yaw:90})
+place('small-domino-tray','tray-card-gap',270,0,119.9,{...fixed,yaw:90})
 for(const [asset,id,x,y,z,yaw] of [
   ['domino','chess-domino',-81,1.2,70,28],['game-die','chess-die',32,1.2,88,39],
   ['game-die','bridge-die',102,0,47,-10],['domino','card-domino',280,0,119,24],
@@ -531,8 +537,8 @@ chessRoute.push([exitX,boardExitRise,exitZ])
 const route=[
   ...chessRoute,
   [61,0,53],[76,0,51],[90,0,45],[107,0,39],[124,4,39],[152,4,43.2],[187,4,43.2],[214,4,39],[231,0,39],
-  [251,0,39],[274,0,46],[285,0,59],[287,0,72],[287,4.6,90.5],[287,0,108],[287,0,123],
-  [283,0,138],[270,0,149],[251,0,151],[240,0,159],[237,0,169],[237,4.6,187.5],[237,0,206],[237,0,216],
+  [251,0,39],[274,0,46],[285,0,59],[287,0,72],[287,5.8,90.5],[287,0,108],[287,0,123],
+  [283,0,138],[270,0,149],[251,0,151],[240,0,159],[237,0,169],[237,5.8,187.5],[237,0,206],[237,0,216],
   [229,0,230],[215,0,236],[198,0,236],[190,3.3,236],
   [177,3.3,236],[170,3.3,234],[162,3.3,224],[155,3.3,223],[147,3.3,219],[141,3.3,232],
   [133,3.3,236],[125,3.3,235],[119,3.3,231],[115,3.3,220],[107,3.3,216],[96,3.3,214],[86,3.3,211],
@@ -617,7 +623,7 @@ const kit={
   bridge:{deckBoundsCm:[bridge.start,deckEdge,bridge.end,deckEdge+bridge.width],heightCm:bridge.height,
     boxBoundsCm:[bridge.start,bridge.centreZ-bridgeBoxWidth/2,bridge.end,bridge.centreZ+bridgeBoxWidth/2],
     breakCandidates,maxWeakPanels:5},
-  jumps:jumps.map(jump=>({...jump,length:18.5,width:25.2,height:4.6})),
+  jumps:jumps.map(jump=>({...jump,length:18.5,width:25.2,height:5.8})),
   maze:{hops,interiorProgressX:[129,161],wallsCm:wallSegments.map(item=>item.wall)},
 }
 function quaternion(rotation) {
@@ -631,13 +637,13 @@ function exportGLB(filename,instances) {
     meshes:[],accessors:[],bufferViews:[],buffers:[],materials:mats}
   const chunks=[]
   let offset=0
-  function put(values,bounds,target=34962) {
+  function put(values,bounds,target=34962,size=3) {
     const data=Buffer.from(values.buffer), view=doc.bufferViews.length
     doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:data.length,target})
     const padding=(4-data.length%4)%4
     chunks.push(data,Buffer.alloc(padding));offset+=data.length+padding
     const vertex=target===34962
-    const entry={bufferView:view,componentType:vertex?5126:5123,count:vertex?values.length/3:values.length,type:vertex?'VEC3':'SCALAR'}
+    const entry={bufferView:view,componentType:vertex?5126:5123,count:vertex?values.length/size:values.length,type:vertex?'VEC'+size:'SCALAR'}
     if(bounds){entry.min=[Infinity,Infinity,Infinity];entry.max=[-Infinity,-Infinity,-Infinity]
       for(let i=0;i<values.length;i++){const j=i%3;entry.min[j]=Math.min(entry.min[j],values[i]);entry.max[j]=Math.max(entry.max[j],values[i])}
     }
@@ -648,7 +654,7 @@ function exportGLB(filename,instances) {
     if(!indices.has(item.asset)){
       const primitives=[]
       for(const [mat,{pos,norm}] of catalog.get(item.asset).mesh){
-        const seen=new Map(),positions=[],normals=[],triangles=[]
+        const seen=new Map(),positions=[],normals=[],uv=[],triangles=[]
         for(let i=0;i<pos.length;i+=3){
           const point=pos.slice(i,i+3).map(Math.fround),normal=norm.slice(i,i+3).map(Math.fround)
           const key=point.concat(normal).join(',')
@@ -656,11 +662,17 @@ function exportGLB(filename,instances) {
           if(index===undefined){
             index=seen.size
             seen.set(key,index);positions.push(...point);normals.push(...normal)
+            // Local projection keeps the grain fixed to moving game pieces.
+            const [x,y,z]=normal.map(Math.abs)
+            const repeat=item.asset==='oak-floor' ? .46 : .16
+            uv.push((x>y && x>z ? point[2] : point[0])/repeat,
+              (y>=x && y>=z ? point[2] : point[1])/repeat)
           }
           triangles.push(index)
         }
         if(seen.size>65536)throw new Error('Mesh exceeds index range for '+item.asset)
         primitives.push({attributes:{
+          TEXCOORD_0:put(Float32Array.from(uv),false,34962,2),
           POSITION:put(Float32Array.from(positions),true),NORMAL:put(Float32Array.from(normals),false),
         },indices:put(Uint16Array.from(triangles),false,34963),material:mat,mode:4})
       }

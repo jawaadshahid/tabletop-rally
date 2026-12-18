@@ -1,3 +1,4 @@
+import { deskTexture, type DeskMaterial } from './desk-drop-materials.ts'
 import { Application, Asset, Color, Entity, Mesh, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
@@ -29,6 +30,27 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     if(!kit.resource)throw new Error("Checkmate Chase GLB did not load")
     const circuit=kit.resource.instantiateRenderEntity() as Entity
     app.root.addChild(circuit)
+    const textures=new Map<DeskMaterial,ReturnType<typeof deskTexture>>()
+    const finishes=new Set<StandardMaterial>()
+    for(const part of circuit.findComponents('render')){
+      for(const mesh of part.meshInstances??[]){
+        const mat=mesh.material as StandardMaterial
+        if(finishes.has(mat))continue
+        finishes.add(mat)
+        const name=mat.name
+        const kind=/oak|maple|walnut|wood|blocks/i.test(name)?'wood'
+          : /card stock/i.test(name)?'paper'
+          : /black felt/i.test(name)?'felt'
+          : /print/i.test(name)?'canvas'
+          : /laminate|varnish|moulded/i.test(name)?'laminate'
+          : /paint|skirting|stacking game/i.test(name)?'paint':undefined
+        if(!kind)continue
+        if(!textures.has(kind))textures.set(kind,deskTexture(device,kind))
+        mat.diffuseMap=textures.get(kind)!
+        mat.gloss={wood:.42,paper:.14,canvas:.23,felt:.08,laminate:.52,paint:.32}[kind]
+        mat.update()
+      }
+    }
     const reference=circuit.findByName('scale-reference') as Entity
     const props=snapshotProps.map(item=>circuit.findByName(item.id)!)
     const paint=new StandardMaterial()
@@ -68,11 +90,11 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     const camera=new Entity('Checkmate camera',app)
     camera.addComponent('camera',{nearClip:.02,farClip:15,clearColor:new Color(.11,.091,.08)})
     app.root.addChild(camera)
-    app.scene.ambientLight=new Color(.52,.48,.46)
+    app.scene.ambientLight=new Color(.46,.46,.53)
     const light=new Entity('Warm game-room light',app)
-    light.addComponent('light',{type:'directional',color:new Color(1,.9,.77),intensity:1.15,
-      castShadows:true,shadowResolution:1024,shadowDistance:4,normalOffsetBias:.015})
-    light.setEulerAngles(56,-33,0)
+    light.addComponent('light',{type:'directional',color:new Color(1,.9,.77),intensity:1.08,
+      castShadows:true,shadowResolution:2048,shadowDistance:4.6,normalOffsetBias:.002,shadowBias:.12,shadowIntensity:.68})
+    light.setEulerAngles(-36,132,0)
     app.root.addChild(light)
     const focus=new Vec3(), screen=new Vec3()
     const yaw=new Quat(),pitch=new Quat(),roll=new Quat()

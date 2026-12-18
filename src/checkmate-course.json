@@ -224,7 +224,7 @@
         "widthCm": 25.2,
         "lengthCm": 18.5,
         "startHeightCm": 0,
-        "endHeightCm": 4.6
+        "endHeightCm": 5.8
       }
     },
     "maze-card-hop": {
@@ -363,6 +363,21 @@
           19,
           3.2,
           9
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "small-domino-tray": {
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          6.65,
+          3.2,
+          6.75
         ],
         "centerCm": [
           0,
@@ -3416,7 +3431,7 @@
       ]
     },
     {
-      "asset": "domino-tray",
+      "asset": "small-domino-tray",
       "id": "tray-card-gap",
       "positionCm": [
         270,
@@ -3424,11 +3439,6 @@
         119.9
       ],
       "role": "fixed",
-      "scale": [
-        0.35,
-        1,
-        0.75
-      ],
       "yaw": 90
     },
     {
@@ -5961,7 +5971,7 @@
       ],
       [
         287,
-        4.6,
+        5.8,
         90.5
       ],
       [
@@ -6001,7 +6011,7 @@
       ],
       [
         237,
-        4.6,
+        5.8,
         187.5
       ],
       [
@@ -6559,7 +6569,7 @@
       "exitZ": 113,
       "length": 18.5,
       "width": 25.2,
-      "height": 4.6
+      "height": 5.8
     },
     {
       "id": "jump-2",
@@ -6569,7 +6579,7 @@
       "exitZ": 210,
       "length": 18.5,
       "width": 25.2,
-      "height": 4.6
+      "height": 5.8
     }
   ],
   "maze": {

@@ -262,7 +262,7 @@ export function checkmateRace(random = Math.random) {
         before.item.shape?.type==='surface' && localPoint(before.item,car.x,car.y).y>=cm(before.item.shape.lengthCm)/2
       if(launch) {
         car.phase='jump'
-        car.vz=Math.max(70,car.vy*.29)
+        car.vz=Math.max(82,car.vy*.36)
         run.launches.add(before.item.id)
       } else if(!after || fallingHere(car) ||
         (before?.height??car.z)-after.height>cm(1.7)){
