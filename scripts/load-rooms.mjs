@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { WebSocket } from 'ws'
 import { decodeSnapshot, roomPath } from '../src/room-protocol.ts'
-import { centerline } from '../src/track.ts'
+import { courses, defaultCourse } from '../src/courses.ts'
 
 const { values } = parseArgs({
   options: {
@@ -91,16 +91,9 @@ function drive(driver) {
   const car = snapshot.players.find(player => player.slot === slot)?.car
   if (!car) return
 
-  let nearest = 0
-  let best = Infinity
-  for (const [index, point] of centerline.entries()) {
-    const distance = (point.x - car.x) ** 2 + (point.y - car.y) ** 2
-    if (distance < best) {
-      nearest = index
-      best = distance
-    }
-  }
-  const target = centerline[(nearest + 5) % centerline.length]
+  const course = courses[snapshot.race.setup.track ?? defaultCourse]
+  const {sample} = course.locate(car.x, car.y)
+  const target = course.pose(sample + .65)
   const offset = Math.atan2(target.y - car.y, target.x - car.x) - car.heading
   const turn = Math.atan2(Math.sin(offset), Math.cos(offset))
   const speed = Math.hypot(car.vx, car.vy)

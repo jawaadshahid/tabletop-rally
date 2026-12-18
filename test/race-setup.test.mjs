@@ -3,9 +3,13 @@ import test from 'node:test'
 import { applyRaceSetup, resetReadiness } from '../server/race-setup.ts'
 import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { carOverlap } from '../src/car-bounds.ts'
-import { stepElimination } from '../server/elimination.ts'
+import { stepElimination as step } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
-import { eliminationGrace, sharedView } from '../src/room-protocol.ts'
+import { deskSharedView as sharedView } from '../src/desk-drop-camera.ts'
+import { courses } from '../src/courses.ts'
+import { eliminationGrace } from '../src/room-protocol.ts'
+
+const stepElimination = (camera, drivers) => step(camera, drivers, courses.games)
 
 test('a race needs independent confirmations from both slots', () => {
   const setup = { mode: 'laps', revision: 0, ready: [] }
@@ -49,7 +53,7 @@ test('changing mode and resetting the lobby invalidate earlier confirmations', (
 })
 
 test('elimination uses the configured frame and keeps the out-of-view grace period', () => {
-  const car = { x: 800, y: 400, heading: 0, vx: 0, vy: 0 }
+  const car = { x: 800, y: 285, heading: 0, vx: 0, vy: 0 }
   const leader = { slot: 0, car, laps: 1, nextGate: 0 }
   const inside = (sharedView.width / 2 - 1) * Math.SQRT1_2
   const follower = { slot: 1, car: { ...car, x: car.x - inside, y: car.y + inside }, laps: 0, nextGate: 0 }
@@ -107,14 +111,17 @@ test('four drivers have clear grid positions and all must finish to end a lap ra
   const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
   const room = { round: 0, players: new Map(drivers.map(driver => [driver.slot, driver])),
     setup: { mode: 'laps', revision: 0, ready: [] } }
+  room.setup.track = 'games'
   startRace(room, 0, 'laps')
   for (const [i, driver] of drivers.entries()) {
     for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
-    Object.assign(driver, { laps: 2, nextGate: 8 })
-    Object.assign(driver.car, { x: 711, y: 249 + i * 24 })
   }
   for (const [i, slot] of [2, 0, 3, 1].entries()) {
-    drivers[slot].car.vx = 240
+    const run = room.desk.driver(slot)
+    const { x, y, heading } = courses.games.finish
+    const dx = Math.cos(heading), dy = Math.sin(heading)
+    Object.assign(run, { laps: 2, gate: courses.games.gateSamples.length })
+    Object.assign(run.car, { x: x-dx, y: y-dy, heading, vx: 240*dx, vy: 240*dy })
     stepRoom(room, room.startTick + i)
     assert.equal(room.phase, i === 3 ? 'finished' : 'racing')
   }

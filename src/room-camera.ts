@@ -1,0 +1,63 @@
+import type { RoomPlayback } from './room-playback.ts'
+import { victoryCamera } from './race-celebration.ts'
+
+type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+type World = NonNullable<Frame['desk']>
+type Driver = NonNullable<Frame['cars'][number]> & Omit<NonNullable<World['cars'][number]>, 'recovery'> & { z: number }
+type View = { x: number; y: number; z: number }
+type Draw = (view: View, cars: (Driver | undefined)[], world: World, shared: boolean,
+  marker?: Driver, effect?: ReturnType<typeof victoryCamera>) => { x: number; y: number } | undefined | void
+
+export function roomCamera(draw: Draw, options: {
+  surface: (x: number, y: number) => { height: number } | undefined
+  followJump: boolean
+  victoryLift: number
+  useVictoryOrigin: boolean
+}) {
+  const view = { x: 0, y: 0, z: 0 }
+  let round: number | undefined
+  let recovery: number | undefined
+  return (frame: Frame, slot: number, delta: number, identify = false) => {
+    const desk = frame.desk
+    if (!desk) return
+    const cars = frame.cars.map((car, i) => {
+      const motion = desk.cars[i]
+      if (motion && car?.z !== undefined) return { ...car, ...motion, z: car.z }
+    })
+    const local = cars[slot]
+    const camera = frame.camera
+    const shared = camera?.z !== undefined
+    if (shared) {
+      Object.assign(view, camera)
+    } else {
+      if (!local) return
+      const reset = round !== desk.round || recovery !== local.recovery
+      if (reset || (local.phase !== 'fall' && local.phase !== 'crashed' && (options.followJump || local.phase !== 'jump'))) {
+        const blend = reset ? 1 : 1 - Math.exp(-Math.min(delta, 50) / 130)
+        const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)
+        view.x = lerp(view.x, local.x + Math.cos(local.heading) * lead, blend)
+        view.y = lerp(view.y, local.y + Math.sin(local.heading) * lead, blend)
+        view.z = lerp(view.z, options.surface(local.x, local.y)?.height ?? (reset || !options.followJump ? local.z : view.z), blend)
+      }
+    }
+    round = desk.round
+    recovery = local?.recovery
+    const effect = victoryCamera()
+    const winner = effect && (effect.pose?.desk && effect.pose.car.z !== undefined
+      ? { ...effect.pose.car, ...effect.pose.desk, z: effect.pose.car.z } : cars[effect.slot])
+    if (effect && winner) {
+      const start = options.useVictoryOrigin ? effect.pose?.camera ?? view : view
+      const focus = {
+        x: lerp(lerp(start.x, winner.x, effect.push), view.x, effect.pull),
+        y: lerp(lerp(start.y, winner.y, effect.push), view.y, effect.pull),
+        z: lerp(lerp(start.z ?? view.z, winner.z + options.victoryLift, effect.push), view.z, effect.pull),
+      }
+      const shown = effect.pose && !effect.showGrid ? cars.map((_, i) => i === effect.slot ? winner : undefined) : cars
+      draw(focus, shown, desk, shared, undefined, effect)
+      return
+    }
+    return draw(view, cars, desk, shared,
+      identify && local?.phase !== 'crashed' && local?.phase !== 'fall' ? local : undefined)
+  }
+}

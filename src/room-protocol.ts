@@ -1,6 +1,5 @@
-import { courses, defaultCourse, isCourseId } from './courses.ts'
+import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
-import { createCar } from './driving.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 
@@ -30,7 +29,6 @@ export type RaceSetupCommand =
   | { action: 'ready'; ready: boolean }
   | { action: 'start' | 'rematch' | 'lobby' }
 
-export const sharedView = { width: 736, height: 414 }
 export const eliminationGrace = 1
 export const startingLives = 3
 export const maxDrivers = 4
@@ -80,7 +78,6 @@ export interface PlayerState {
   slot: number
   name?: string
   reconnecting?: boolean
-  inPortal?: boolean
   car: CarState
   laps: number
   appliedSteeringProbe?: number
@@ -105,15 +102,6 @@ export interface RoomSnapshot {
   deskProps?: DeskPropChange[]
 }
 
-export function spawnForSlot(slot: number, track = defaultCourse): CarState {
-  const car = createCar(courses[track])
-  const row = Math.floor(slot/2)*48, lane = (slot%2)*30
-  car.x -= Math.cos(car.heading)*row + Math.sin(car.heading)*lane
-  car.y += Math.cos(car.heading)*lane - Math.sin(car.heading)*row
-  return car
-}
-
-
 type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y: number,
   heading: number, vx: number, vy: number, probe?: number | null, z?: number]
 
@@ -122,7 +110,6 @@ type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLef
 export interface WireSnapshot {
   roundVictory?: RoundVictory
   track?: CourseId
-  inPortal?: number[]
   lobbyReturn?: number
   reconnecting?: number[]
   outOfRound?: number[]
@@ -155,7 +142,6 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
     if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
-  const inPortal = players.filter(player => player.inPortal).map(player => player.slot)
   const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
     if (!desk) return []
     const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
@@ -166,12 +152,12 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
     ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(deskProps && { deskProps, deskCars }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
-    ...(inPortal.length && { inPortal }), ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
+    ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, inPortal, deskProps, deskCars, deskCameraHeight, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, deskProps, deskCars, deskCameraHeight, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(deskProps && { deskProps }),
@@ -181,7 +167,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
           ...(motion[5] && { missed: motion[5] }) }
         return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
-          ...(inPortal?.includes(slot) && { inPortal: true }), laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) },
+          laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {

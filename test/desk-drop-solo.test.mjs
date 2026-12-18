@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bridges, circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
-import { roadHalfWidth } from '../src/track.ts'
+import { roadHalfWidth } from '../src/driving.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))

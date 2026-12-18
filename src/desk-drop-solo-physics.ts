@@ -1,12 +1,10 @@
 import { advanceLap, crossesFinish } from '../server/laps.ts'
 import { carHalfLength, carHalfWidth } from './car-bounds.ts'
-import { courses, pose, project } from './courses.ts'
-import type { Course } from './courses.ts'
+import { defineCourse, pose } from './route.ts'
 import { deskLayout } from './desk-drop-layout.ts'
-import { fixedStep, stepCar } from './driving.ts'
+import { fixedStep, roadHalfWidth, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
-import { roadHalfWidth } from './track.ts'
-import { advanceAir, labCar, labHandling } from './desk-drop-lab-physics.ts'
+import { advanceAir, labCar } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { assets, scene as deskArt } from '../art/desk-drop-geometry.mjs'
 
@@ -109,13 +107,10 @@ const checkpoints = [
   { sample: 41.7, label: 'the reference desk turn', width: 175 },
   { sample: 45.5, label: 'the portfolio crossing' },
 ]
-export const circuit: Course = {
-  ...courses.desk, points, gateSamples: checkpoints.map(gate => gate.sample),
-  length: points.reduce((sum, a, i) => {
-    const b = points[(i + 1) % points.length]
-    return sum + Math.hypot(a.x - b.x, a.y - b.y)
-  }, 0),
-  start: pose(points, .12), finish: pose(points, 0),
+export const circuit = defineCourse({
+  id: 'desk', name: 'Desk Drop', setting: 'Split-level study desks',
+  backdrop: '#34345d', accent: '#c2b0ff', kind: 'book',
+  points, gateSamples: checkpoints.map(gate => gate.sample), start: pose(points, .12),
   widthAt(sample: number) {
     const index = ((Math.floor(sample) % points.length) + points.length) % points.length
     const from = pinchWidths.get(index) ?? roadHalfWidth
@@ -126,9 +121,7 @@ export const circuit: Course = {
     const { x, y } = pose(points, sample)
     return soloSurface(x, y)?.height ?? 0
   },
-  locate: (x: number, y: number) => project(points, x, y),
-  pose: (sample: number, lateral = 0) => pose(points, sample, lateral),
-}
+})
 
 export function soloTapeEdge(side: -1 | 1) {
   return points.map((p, i) => {
@@ -294,7 +287,7 @@ export function stepSoloCar(car: LabCar, controls: Controls, loose: LooseProp[] 
   const onGround = car.phase === 'surface' || car.phase === 'landed'
   const before = soloSurface(car.x, car.y)
   if (onGround) {
-    stepCar(car, controls, labHandling)
+    stepCar(car, controls)
     collideProps(car, loose)
   } else {
     car.x += car.vx * fixedStep

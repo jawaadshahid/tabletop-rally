@@ -4,7 +4,7 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { fixedStep } from '../src/driving.ts'
 import type { Controls } from '../src/driving.ts'
-import { labCar, stepLabCar, labHandling } from '../src/desk-drop-lab-physics.ts'
+import { labCar, stepLabCar } from '../src/desk-drop-lab-physics.ts'
 import { playtestPath, playtestRoomPattern } from '../src/desk-drop-playtest-protocol.ts'
 import type { BoxCarPose, PlaytestFrame } from '../src/desk-drop-playtest-protocol.ts'
 import { idleControls } from '../src/room-protocol.ts'
@@ -121,7 +121,7 @@ export function attachDeskDropPlaytest(server: HttpServer) {
           if (player) stepLabCar(player.car, player.expires > now ? player.controls : idleControls)
         })
         const [a, b] = players
-        if (a && b && a.car.phase !== 'crashed' && b.car.phase !== 'crashed') resolveCarContact(a.car, b.car, labHandling)
+        if (a && b && a.car.phase !== 'crashed' && b.car.phase !== 'crashed') resolveCarContact(a.car, b.car)
         world.step([a?.car, b?.car])
         if (!send) continue
         const carPose = (player: Driver | undefined): BoxCarPose | null => player

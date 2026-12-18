@@ -47,8 +47,6 @@ export class OnlineRoom {
   private canReset = false
   private lastInput = ''
   private nextInputAt = 0
-  countdown = 0
-  private greenUntil = 0
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice) {
@@ -86,12 +84,9 @@ export class OnlineRoom {
       this.metrics?.snapshot(arrival, message.idle)
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
-      if (phase === 'racing' && this.countdown > 0) this.greenUntil = performance.now() + 650
-      if (phase !== 'racing') this.greenUntil = 0
-      this.countdown = phase === 'countdown' ? countdown : 0
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (!local.inPortal && phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
+      this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
       if (phase === 'practice' && !ready) {
@@ -103,8 +98,6 @@ export class OnlineRoom {
       } else if (elimination && (phase === 'racing' || phase === 'countdown') &&
           isDriverOut(message.race, local.slot)) {
         status = message.race.lives?.[local.slot] === 0 ? 'You’re out. Watch the race finish.' : 'Life lost. Back next round.'
-      } else if (local.inPortal) {
-        status = 'Waiting for the other drivers at the pocket'
       } else if (phase === 'countdown' && message.race.roundWinner !== undefined) {
         const winner = message.players.find(player => player.slot === message.race.roundWinner)
         const loser = message.players.find(player => player.slot !== winner?.slot)
@@ -140,8 +133,6 @@ export class OnlineRoom {
     this.voice?.disconnect(false, 'Race connection lost. Rejoin voice when you reconnect.')
     this.canDrive = false
     this.canReset = false
-    this.countdown = 0
-    this.greenUntil = 0
     this.lastInput = ''
     this.metrics?.pause()
     this.playback.clear()
@@ -181,10 +172,6 @@ export class OnlineRoom {
     if (this.slot !== undefined && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify({ name }))
     }
-  }
-
-  get startLight() {
-    return this.countdown || (performance.now() < this.greenUntil ? 4 : 0)
   }
 
   frame(delta: number) {

@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { courses } from '../src/courses.ts'
-import { deskGrounded, deskScale, deskSurface } from '../src/desk-drop.ts'
-import { fixedStep, stepCar } from '../src/driving.ts'
-import { decodeSnapshot, encodeSnapshot, idleControls, spawnForSlot } from '../src/room-protocol.ts'
+import { fixedStep } from '../src/driving.ts'
+import { decodeSnapshot, encodeSnapshot, idleControls } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
-import { restartSite, restartCar } from '../server/laps.ts'
 import { circuit, createDeskProps, decks, floorScale, itemOverlap, looseDeskProps, obstacles, ramp, soloCar,
   soloSurface, stepLooseProps, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { insideDeskView, deskSharedView } from '../src/desk-drop-camera.ts'
@@ -13,10 +10,6 @@ import { eliminationGrace } from '../src/room-protocol.ts'
 import { stepElimination } from '../server/elimination.ts'
 import { deskDistanceNear, deskRouteDistance, trackDeskProgress } from '../server/desk-drop-progress.ts'
 import { deskRace } from '../server/desk-drop-race.ts'
-
-const desk=courses.desk
-const car=(x,y,vy)=>({x:x*deskScale,y:y*deskScale,z:deskSurface(x*deskScale,y*deskScale)?.height,
-  heading:Math.PI/2,vx:0,vy})
 
 function setUpEraserPush(car) {
   // This eraser has a clear path to the drafting desk's drop-off.
@@ -53,29 +46,13 @@ test('side impacts turn pencils, erasers, rulers and books according to where th
   }
 })
 
-test('Desk Drop keeps four grids on the tabletop and has three solid ruler crossings',()=>{
-  for(let slot=0;slot<4;slot++)assert.ok(deskGrounded(spawnForSlot(slot,'desk'),true))
-  assert.ok(deskSurface(0,-52*deskScale))
-  assert.ok(deskSurface(10*deskScale,48*deskScale))
-  assert.ok(deskSurface(-99*deskScale,11*deskScale))
-  assert.equal(deskSurface(82*deskScale,-3*deskScale),undefined)
-  assert.equal(desk.boost,undefined)
-})
-
-test('a speed-carrying jump crosses the gap and lands on the sorting table',()=>{
-  const driver=car(82,-31,370)
-  let airborne=false,landed=false
-  for(let i=0;i<160;i++){
-    stepCar(driver,{...idleControls,gas:true},desk)
-    if(!deskGrounded(driver))airborne=true
-    if(airborne&&deskGrounded(driver)&&driver.y>=5*deskScale){landed=true;break}
+test('all four Desk Drop grid slots start on a supported surface', () => {
+  const race = deskRace()
+  for (let slot = 0; slot < 4; slot++) {
+    const {car} = race.join(slot)
+    assert.equal(car.z, soloSurface(car.x,car.y).height)
   }
-  assert.ok(airborne)
-  assert.ok(landed)
-  assert.ok(driver.y<34*deskScale)
-  assert.ok(driver.z<51*deskScale)
 })
-
 test('a short jump falls below the furniture and Lap Race returns to the ramp approach',()=>{
   const [driver,other]=[{slot:0},{slot:1}]
   const room={players:new Map([[0,driver],[1,other]]),setup:{mode:'laps',track:'desk',revision:0,ready:[]},round:0}
@@ -250,12 +227,17 @@ test('the next grid uses the surviving leader’s route position even with the c
 })
 
 test('restart grids avoid ramps and keep four cars supported',()=>{
-  const site=restartSite({x:82*deskScale,y:-12*deskScale},4,desk)
-  for(let slot=0;slot<4;slot++)assert.ok(deskGrounded(restartCar(site,slot),true))
+  const race = deskRace()
+  const site = race.restartNear(deskRouteDistance(12),4)
+  for(let slot=0;slot<4;slot++){
+    const {car} = race.join(slot,site,slot)
+    const surface=soloSurface(car.x,car.y)
+    assert.equal(surface.height,car.z)
+    assert.notEqual(surface.kind,'ramp')
+  }
 })
-
-test('wire snapshots preserve jump heights without changing flat-car tuples',()=>{
-  const player={slot:0,laps:0,car:car(82,-3,410)}
+test('wire snapshots preserve jump heights and steering probes',()=>{
+  const player={slot:0,laps:0,car:soloCar(82*floorScale,-3*floorScale,Math.PI/2,410)}
   player.car.z=322
   const setup={mode:'laps',track:'desk',revision:1,ready:[]}
   const snapshot={time:50,round:1,players:[player],race:{mode:'laps',setup,

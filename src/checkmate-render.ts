@@ -1,17 +1,15 @@
 import { deskTexture, type DeskMaterial } from './desk-drop-materials.ts'
-import { Application, Asset, Color, Entity, Mesh, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
+import { Application, Asset, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
-import { deskRallyCar, rallyCarEnamel } from './desk-drop-lab-render.ts'
+import { rallyCarMesh, rallyCarEnamel, uploadMesh } from './rally-mesh.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { cameraPitch } from './isometric.ts'
-import { victoryCamera } from './race-celebration.ts'
-import type { RoomPlayback } from './room-playback.ts'
+import { roomCamera } from './room-camera.ts'
 import type { DeskPropChange } from './room-protocol.ts'
 
 type View = {x:number;y:number;z:number}
-type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
 const metres=1/(100*checkmateUnits)
 const deg=180/Math.PI
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -55,20 +53,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     const props=snapshotProps.map(item=>circuit.findByName(item.id)!)
     const paint=rallyCarEnamel()
     const cars=tints.map((tint,index)=>{
-      const source=deskRallyCar(tint,index).mesh
-      const mesh=new Mesh(device),vertices:number[]=[],colours:number[]=[]
-      for(let i=0;i<source.data.length;i+=6){
-        vertices.push(...source.data.slice(i,i+3).map(value=>value*metres))
-        for(const channel of source.data.slice(i+3,i+6)){
-          const linear=channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4
-          colours.push(Math.round(linear*255))
-        }
-        colours.push(255)
-      }
-      mesh.setPositions(vertices)
-      mesh.setNormals(source.normals)
-      mesh.setColors32(colours)
-      mesh.update()
+      const mesh=uploadMesh(device,rallyCarMesh(tint,index).mesh,metres)
       const car=new Entity('Driver '+(index+1),app)
       car.addComponent('render',{meshInstances:[new MeshInstance(mesh,paint)]})
       app.root.addChild(car)
@@ -158,36 +143,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
 
 export async function checkmateRoomRenderer(canvas:HTMLCanvasElement,tints:number[]) {
   const draw=await checkmateRenderer(canvas,tints)
-  const view={x:0,y:0,z:0}
-  let round:number|undefined,recovery:number|undefined
-  return (frame:Frame,slot:number,delta:number,identify=false)=>{
-    const world=frame.desk
-    if(!world)return
-    const cars=frame.cars.map((car,i)=>{
-      const motion=world.cars[i]
-      if(car?.z!==undefined&&motion)return {...car,...motion,z:car.z}
-    })
-    const local=cars[slot],shared=frame.camera?.z!==undefined
-    const target=shared?frame.camera:local
-    if(!target)return
-    const blend=shared||round!==world.round||local?.recovery!==recovery?1:1-Math.exp(-Math.min(delta,50)/130)
-    const leads=local&&!shared?35+Math.min(50,Math.hypot(local.vx,local.vy)/7):0
-    if(shared||!local||local.phase==='surface'||local.phase==='landed'||blend===1){
-      view.x=mix(view.x,target.x+(local?Math.cos(local.heading)*leads:0),blend)
-      view.y=mix(view.y,target.y+(local?Math.sin(local.heading)*leads:0),blend)
-      const height=shared?target.z:checkmateSurface(target.x,target.y)?.height??target.z
-      view.z=mix(view.z,height??view.z,blend)
-    }
-    round=world.round;recovery=local?.recovery
-    const effect=victoryCamera()
-    const winner=effect&&(effect.pose?.desk&&effect.pose.car.z!==undefined
-      ? {...effect.pose.car,...effect.pose.desk,z:effect.pose.car.z}:cars[effect.slot])
-    if(effect&&winner){
-      const push=effect.push*(1-effect.pull)
-      const focus={x:mix(view.x,winner.x,push),y:mix(view.y,winner.y,push),z:mix(view.z,winner.z,push)}
-      const shown=effect.pose&&!effect.showGrid?cars.map((_,i)=>i===effect.slot?winner:undefined):cars
-      return draw(focus,shown,world.props,world.nextProps,world.progress,shared,undefined,effect)
-    }
-    return draw(view,cars,world.props,world.nextProps,world.progress,shared,identify?local:undefined)
-  }
+  return roomCamera((view, cars, world, shared, marker, effect) =>
+    draw(view, cars, world.props, world.nextProps, world.progress, shared, marker, effect),
+    { surface: checkmateSurface, followJump: false, useVictoryOrigin: false, victoryLift: 0 })
 }

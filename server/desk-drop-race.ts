@@ -59,7 +59,7 @@ export function deskRace() {
       }
       const cars = inputs.map(({ slot }) => drivers.get(slot)!.car).filter(present)
       for (let a = 0; a < cars.length; a++) {
-        for (let b = a + 1; b < cars.length; b++) resolveCarContact(cars[a], cars[b], circuit)
+        for (let b = a + 1; b < cars.length; b++) resolveCarContact(cars[a], cars[b])
       }
       return finishers
     },
