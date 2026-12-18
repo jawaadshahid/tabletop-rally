@@ -28,6 +28,10 @@ export const bridges = deskLayout.bridges.map(b => ({
   slope: b.rise * heightScale / (b.run * floorScale),
 }))
 export const courseProps = [
+  { kind: 'drafting case', x: 40.8 * floorScale, y: -38 * floorScale, height: 69 * heightScale, halfWidth: 41, halfDepth: 265, top: 49 },
+  { kind: 'sorting organiser', x: 77 * floorScale, y: 53 * floorScale, height: 49 * heightScale, halfWidth: 155, halfDepth: 143, top: 54 },
+  // The long pen compartment runs beside the landing strip to close the diagonal cut.
+  { kind: 'pen compartment', x: 67 * floorScale, y: 22 * floorScale, height: 49 * heightScale, halfWidth: 49, halfDepth: 179, top: 43 },
   { kind: 'pencil case', x: -47 * floorScale, y: -20 * floorScale, height: 78 * heightScale, halfWidth: 76, halfDepth: 26, top: 18 },
   { kind: 'drafting rack', x: 95 * floorScale, y: -35 * floorScale, height: 69 * heightScale, halfWidth: 33, halfDepth: 104, top: 28 },
   { kind: 'sorting tray', x: 96 * floorScale, y: 62 * floorScale, height: 49 * heightScale, halfWidth: 37, halfDepth: 73, top: 28 },
@@ -97,12 +101,12 @@ const points = deskLayout.route.slice(0, -1).flatMap((point, index) => {
   const [x, y] = runUp.get(index) ?? point
   return [{ x: x * floorScale, y: y * floorScale }]
 })
-const checkpoints = [
+export const checkpoints = [
   { sample: 3.45, label: 'the writing desk turn', width: 160 },
   { sample: 10.5, label: 'the clipboard crossing' },
-  { sample: 15.5, label: 'the drafting desk turn', width: 175 },
+  { sample: 15.5, label: 'the drafting desk turn', width: 175, guardsLead: true },
   { sample: 23.6, label: 'the jump ramp' },
-  { sample: 29.65, label: 'the sorting desk turn', width: 175 },
+  { sample: 29.65, label: 'the sorting desk turn', width: 175, guardsLead: true },
   { sample: 36.5, label: 'the notebook crossing' },
   { sample: 41.7, label: 'the reference desk turn', width: 175 },
   { sample: 45.5, label: 'the portfolio crossing' },

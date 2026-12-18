@@ -4,6 +4,7 @@ import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { finishLoading, navigateTo } from './loading-screen.ts'
 import './desk-drop-lab.css'
+import { startupError } from './loading-screen.ts'
 
 const keyMap: Record<string, DigitalControl> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
@@ -82,5 +83,5 @@ void boot().catch(error => {
   finishLoading()
   console.error(error)
   recover.disabled = true
-  write(status, (games?'Checkmate Chase':'Desk Drop') + ' needs a browser with WebGL 2 enabled.')
+  write(status, startupError(canvas, games ? 'Checkmate Chase' : 'Desk Drop'))
 })

@@ -6,7 +6,7 @@ import type { PropPose } from './desk-drop-playtest-protocol.ts'
 import { assets, lampShadowComponents, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
 import { Mesh as BaseMesh, paint, rallyCarMesh, rallyCarEnamel, shapedShadow, uploadMesh } from './rally-mesh.ts'
 import { cameraPitch } from './isometric.ts'
-import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
+import { deskCameraDistance, trackFov, trackHalfHeight } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { bridges, circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
@@ -183,29 +183,56 @@ function bridgeProps(mesh: Mesh, textureMesh: (kind: DeskMaterial) => Mesh) {
   })
 }
 
-function deskMark(mesh: Mesh, from: { x: number; y: number }, to: { x: number; y: number },
-  z: number, desk: string, seed: number) {
-  const dx = to.x - from.x, dy = to.y - from.y
-  const length = Math.hypot(dx, dy)
-  const width = desk === 'A' ? 7 : desk === 'D' ? 5.5 : 3.6
-  const tones = desk === 'A' ? [0xe7c993, 0xdfc18b] : desk === 'B' ? [0xdbefed, 0xa9cfd7] :
-    desk === 'C' ? [0xf3bc83, 0xe5aa75] : [0xbfd0ae, 0xa8bc98]
-  const point = (at: number, cross: number): Point => [
-    from.x + dx * at - dy / length * cross, z, from.y + dy * at + dx / length * cross,
-  ]
-  const colour = paint(tones[seed % 2])
-  if (desk === 'A' || desk === 'D') {
-    const tear = Math.min(.19, 4.4 / length)
-    const edge = seed % 3 === 0 ? tear : 0
-    const left = point(edge, -width), right = point(0, width)
-    const endLeft = point(1, -width), endRight = point(1 - tear, width)
-    mesh.quad(left, endLeft, endRight, right, colour)
-    mesh.triangle(left, right, point(-tear * .45, -width * .2), colour)
-    mesh.triangle(endLeft, point(1 + (seed % 2 ? tear : 0), width * .1), endRight, colour)
-  } else {
-    mesh.quad(point(0, -width), point(1, -width), point(1, width), point(0, width), colour)
-    const tab = desk === 'B' ? width * 2.7 : width * 1.5
-    mesh.quad(point(.39, width), point(.55, width), point(.55, tab), point(.39, tab), colour)
+// Lay one strip per straight. Overlap the ends at bends, then trim to the
+// desktop so tape never spans an air gap or hangs over a desk edge.
+function maskingTape(mesh: Mesh) {
+  type XY = { x: number; y: number }
+  function clip(polygon: XY[], axis: keyof XY, limit: number, sign: number) {
+    const result: XY[] = []
+    for (const [i, current] of polygon.entries()) {
+      const previous = polygon.at(i - 1)!
+      const inside = (current[axis] - limit) * sign >= 0
+      if (inside !== ((previous[axis] - limit) * sign >= 0)) {
+        const t = (limit - previous[axis]) / (current[axis] - previous[axis])
+        result.push({ x: previous.x + t * (current.x - previous.x), y: previous.y + t * (current.y - previous.y) })
+      }
+      if (inside) result.push(current)
+    }
+    return result
+  }
+  const half = 6.5
+  const colour = paint(0xe7c993)
+  for (const side of [-1, 1] as const) {
+    const edge = soloTapeEdge(side).map((p, i) => {
+      const centre = circuit.points[i]
+      const deck = decks.find(d => centre.x >= d.x0 && centre.x <= d.x1 && centre.y >= d.y0 && centre.y <= d.y1)
+      if (!deck) return p
+      // Keep the outer tape on the tabletop around the tight perimeter bends.
+      return {
+        x: Math.max(deck.x0 + half, Math.min(deck.x1 - half, p.x)),
+        y: Math.max(deck.y0 + half, Math.min(deck.y1 - half, p.y)),
+      }
+    })
+    for (const [i, a] of edge.entries()) {
+      const b = edge[(i + 1) % edge.length]
+      const length = Math.hypot(b.x - a.x, b.y - a.y)
+      if (length < 1) continue
+      const dx = (b.x - a.x) / length, dy = (b.y - a.y) / length
+      const at = (along: number, across: number) => ({
+        x: a.x + along * dx - across * dy,
+        y: a.y + along * dy + across * dx,
+      })
+      const strip = [at(-half, -half), at(-half, half), at(length + half, half), at(length + half, -half)]
+      for (const deck of decks) {
+        let polygon = clip(strip, 'x', deck.x0, 1)
+        polygon = clip(polygon, 'x', deck.x1, -1)
+        polygon = clip(polygon, 'y', deck.y0, 1)
+        polygon = clip(polygon, 'y', deck.y1, -1)
+        // The cutting mats rise just over one unit above the desk surface.
+        const points = polygon.map(({ x, y }): Point => [x, deck.height + 1.35, y])
+        for (let j = 2; j < points.length; j++) mesh.triangle(points[0], points[j-1], points[j], colour)
+      }
+    }
   }
 }
 
@@ -298,28 +325,7 @@ function circuitMesh() {
     mesh.quad(launch(x, y1 - 5), launch(x + 20, y1 - 18), launch(x + 20, y1 - 24), launch(x, y1 - 11), paint(0xeab963))
   }
   const half = circuit.widthAt(0)
-  for (const side of [-1, 1] as const) {
-    const edges = soloTapeEdge(side)
-    for (let i = 0; i < edges.length; i++) {
-      // Fixed stationery defines these edges. Use tape at the crossings and decisions.
-      if ((i >= 18 && i <= 23) || (side === -1 && [0, 1, 15, 17, 27, 28, 29, 38, 39, 41, 42].includes(i)) ||
-          (side === 1 && [5, 16, 31, 40, 42].includes(i))) continue
-      const from = edges[i], to = edges[(i + 1) % edges.length]
-      const approach = [0, 9, 10, 11, 22, 23, 24, 25, 35, 36, 37, 44, 45, 46].includes(i)
-      const length = Math.hypot(to.x - from.x, to.y - from.y)
-      const pieces = Math.ceil(length / (approach ? 58 : 102))
-      for (let j = 0; j < pieces; j++) {
-        if (!approach && pieces >= 3 && j !== 0 && j !== pieces - 1 && (j + i + side) % 3 !== 0) continue
-        const at = (t: number) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
-        const a = at((j + .12) / pieces), b = at((j + (approach ? .9 : .78)) / pieces)
-        const sa = soloSurface(a.x, a.y), sb = soloSurface(b.x, b.y)
-        if (sa?.kind === 'desk' && sb?.kind === 'desk' && sa.height === sb.height) {
-          const deck = decks.find(d => d.height === sa.height)!
-          deskMark(mesh, a, b, sa.height + .65, deck.id, i + j)
-        }
-      }
-    }
-  }
+  maskingTape(textureMesh('paper'))
   const finish = circuit.finish
   for (let row = 0; row < 2; row++) for (let col = 0; col < 12; col++) {
     if ((row + col) % 2) continue
@@ -396,6 +402,56 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
   const { x, y, height, halfWidth: w, halfDepth: d, top } = prop
   const block = (inset: number, base: number, top: number, colour: number) =>
     mesh.block(x - w + inset, x + w - inset, y - d + inset, y + d - inset, height + base, height + top, paint(colour))
+  if (prop.kind === 'drafting case') {
+    // A long hinged metal case with brass clasps and a recessed handle.
+    block(2, 0, top - 13, 0x263942)
+    block(0, top - 13, top - 10, 0xbfa878)
+    block(0, top - 10, top - 2, 0x365964)
+    block(6, top - 2, top, 0x49727a)
+    for (const offset of [-.72, .72]) {
+      const along = y + offset * d
+      mesh.block(x-w, x-w+16, along-11, along+11, height+top-14, height+top+2, paint(0xe4bb74))
+      mesh.block(x-w+8, x+w-8, along-2, along+2, height+top, height+top+2, paint(0x28434d))
+    }
+    for (const side of [-1, 1]) {
+      const end = y + side * 34
+      mesh.block(x-9, x+9, end-6, end+6, height+top, height+top+8, paint(0xb1986a))
+    }
+    mesh.block(x-7, x+7, y-34, y+34, height+top+6, height+top+13, paint(0x252e32))
+    return
+  }
+  if (prop.kind === 'sorting organiser' || prop.kind === 'pen compartment') {
+    const base = height + top - 17
+    const cedar = paint(0xae6541)
+    block(0, 0, top - 17, 0x82422e)
+    block(7, top - 17, top - 16, 0x512e25)
+    for (const side of [-1, 1]) {
+      const edge = x + side * (w - 4), end = y + side * (d - 4)
+      mesh.block(edge-4, edge+4, y-d, y+d, base, height+top, cedar)
+      mesh.block(x-w+8, x+w-8, end-4, end+4, base, height+top, cedar)
+    }
+    if (prop.kind === 'pen compartment') {
+      for (const [i, colour] of [0x28586a, 0xe4b242, 0xa7312e, 0x314047].entries()) {
+        const cx = x - 27 + i * 18, start = y - d + 20 + (i%3)*13
+        mesh.block(cx-6, cx+6, start, start+256, base+1, base+13, paint(colour))
+        mesh.block(cx-6, cx+6, start+256, start+295, base+1, base+13, paint(0xece0be))
+      }
+    } else {
+      mesh.block(x-4, x+4, y-d+8, y+d-8, base, height+top, cedar)
+      for (const side of [-1, 1]) {
+        const cx = x + side * w/2
+        for (const [i, colour] of [0xc3b28f, 0xe8dab8, 0xffedc7].entries()) {
+          mesh.block(cx-60+i*2, cx+58+i*2, y-115+i*4, y+105+i*4, base+1+i*4, base+5+i*4, paint(colour))
+        }
+        for (let i=0; i<7; i++) {
+          const line = y-59+i*19
+          mesh.block(cx-40, cx+44, line, line+1.6, base+13, base+13.3, paint(0xb9b397))
+        }
+        mesh.block(cx-27, cx+27, y-117, y-87, base+13, base+14, paint(side<0 ? 0x367579 : 0xc78a42))
+      }
+    }
+    return
+  }
   if (prop.kind === 'book stack') {
     block(0, 0, 4, 0x963c30)
     block(3, 4, 20, 0xd6bb96)
@@ -623,7 +679,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   const cameraOffset = new Vec3()
   const centre = new Vec3(), eye = new Vec3()
   const marker = new Vec3(), markerScreen = new Vec3()
-  let width = 0, height = 0, halfHeight = 0
+  let width = 0, height = 0
   let shared = false
   function resize() {
     // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
@@ -632,9 +688,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     height = Math.round(canvas.clientHeight * density)
     if (!width || !height) return
     if (canvas.width !== width || canvas.height !== height) device.setResolution(width, height)
-    halfHeight = shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
-    camera.camera!.orthoHeight = halfHeight
-    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / cameraDistance) * deg
+    if (!perspective) camera.camera!.orthoHeight = trackHalfHeight(width, height, shared)
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
@@ -649,7 +703,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     const azimuth = Math.PI / 4 + (cameraStyle?.orbit ?? 0)
     cameraOffset.set(Math.cos(cameraPitch) * Math.cos(azimuth), Math.sin(cameraPitch),
       Math.cos(cameraPitch) * Math.sin(azimuth)).mulScalar(cameraDistance)
-    if (perspective) camera.camera!.fov = 2 * Math.atan(halfHeight / (cameraDistance * (cameraStyle?.zoom ?? 1))) * deg
+    if (perspective) camera.camera!.fov = trackFov(canvas.clientWidth, canvas.clientHeight, shared, cameraStyle?.zoom)
     centre.set(view.x, view.z, view.y)
     camera.setPosition(eye.add2(centre, cameraOffset))
     camera.lookAt(centre)

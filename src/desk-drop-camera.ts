@@ -3,6 +3,15 @@ import { cameraPitch, groundPoint, groundScale } from './isometric.ts'
 export const deskCameraDistance = 1200
 export const deskSharedView = { width: 760, height: 427.5 }
 
+// Keep a constant horizontal span in landscape and cap the vertical span on phones.
+export function trackHalfHeight(width: number, height: number, shared: boolean) {
+  return shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
+}
+
+export function trackFov(width: number, height: number, shared: boolean, zoom = 1) {
+  return 2 * Math.atan(trackHalfHeight(width, height, shared) / (deskCameraDistance * zoom)) * 180 / Math.PI
+}
+
 export function insideDeskView(camera: { x: number; y: number; z: number },
   car: { x: number; y: number; z: number }) {
   const offset = groundPoint(car.x - camera.x, car.y - camera.y)

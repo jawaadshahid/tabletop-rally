@@ -12,6 +12,7 @@ const playtest = await readFile(new URL('desk-drop-lab.html', dist))
 const soloDesk = await readFile(new URL('desk-drop-solo.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
+  '.glb': 'model/gltf-binary',
   '.png': 'image/png',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

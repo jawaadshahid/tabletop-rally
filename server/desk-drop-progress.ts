@@ -1,5 +1,5 @@
 import type { Point } from '../src/courses.ts'
-import { circuit } from '../src/desk-drop-solo-physics.ts'
+import { checkpoints, circuit } from '../src/desk-drop-solo-physics.ts'
 
 let routeLength = 0
 const segments = circuit.points.map((start, i) => {
@@ -43,11 +43,12 @@ export function trackDeskProgress(car: Point, reference: number, continuous: boo
 }
 
 // Mark the far side of a loop that can be bypassed by driving across the desktop.
-const leadGates = [{ sample: 15.5, halfWidth: 175 }].map(({ sample, halfWidth }) => {
-  const pose = circuit.pose(sample)
-  return { ...pose, dx: Math.cos(pose.heading), dy: Math.sin(pose.heading),
-    distance: deskRouteDistance(sample), height: circuit.heightAt(sample), halfWidth }
-})
+const leadGates = checkpoints.filter(gate => gate.guardsLead)
+  .map(({ sample, width: halfWidth = circuit.widthAt(sample) }) => {
+    const pose = circuit.pose(sample)
+    return { ...pose, dx: Math.cos(pose.heading), dy: Math.sin(pose.heading),
+      distance: deskRouteDistance(sample), height: circuit.heightAt(sample), halfWidth }
+  })
 
 export interface DeskLeadProgress {
   distance: number

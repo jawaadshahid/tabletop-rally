@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bridges, circuit, courseProps, decks, deskDriver, ramp, soloCar, soloSession, soloSurface, soloTapeEdge, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 import { roadHalfWidth } from '../src/driving.ts'
+import { advanceDeskLead } from '../server/desk-drop-progress.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
 const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
@@ -86,6 +87,7 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
   const removed = run.props.find(item => item.asset === 'Eraser')
   removed.fallen = true
   const seenDecks = new Set()
+  let lead
   let onRuler = false
   let rulerCrossings = 0
   let tookOff = false
@@ -103,6 +105,8 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
     if (car.phase === 'jump') tookOff = true
     if (tookOff && car.phase === 'landed') landedAfterJump = true
     assert.notEqual(car.phase, 'crashed')
+    lead = advanceDeskLead(car, lead?.distance ?? 0, false, car.phase !== 'fall', lead)
+    assert.equal(lead.bypassed, false, 'A clean lap must retain elimination camera eligibility')
     run.tick(driveCircuit(car))
   }
   assert.equal(run.laps, 1)
