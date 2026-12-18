@@ -3,7 +3,7 @@ import { Application, Asset, Color, Entity, Mesh, MeshInstance, Quat, StandardMa
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
 import { deskCameraDistance, deskSharedView } from './desk-drop-camera.ts'
-import { deskRallyCar } from './desk-drop-lab-render.ts'
+import { deskRallyCar, rallyCarEnamel } from './desk-drop-lab-render.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { cameraPitch } from './isometric.ts'
 import { victoryCamera } from './race-celebration.ts'
@@ -53,11 +53,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     }
     const reference=circuit.findByName('scale-reference') as Entity
     const props=snapshotProps.map(item=>circuit.findByName(item.id)!)
-    const paint=new StandardMaterial()
-    paint.diffuse=Color.WHITE
-    paint.diffuseVertexColor=true
-    paint.gloss=.56
-    paint.update()
+    const paint=rallyCarEnamel()
     const cars=tints.map((tint,index)=>{
       const source=deskRallyCar(tint,index).mesh
       const mesh=new Mesh(device),vertices:number[]=[],colours:number[]=[]
@@ -96,6 +92,10 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
       castShadows:true,shadowResolution:2048,shadowDistance:4.6,normalOffsetBias:.002,shadowBias:.12,shadowIntensity:.68})
     light.setEulerAngles(-36,132,0)
     app.root.addChild(light)
+    const fill=new Entity('Cool game-room fill',app)
+    fill.setRotation(new Quat().setFromDirections(Vec3.UP,new Vec3(.58,.38,.49).normalize()))
+    fill.addComponent('light',{type:'directional',color:new Color(.75,.87,1),intensity:.24,castShadows:false})
+    app.root.addChild(fill)
     const focus=new Vec3(), screen=new Vec3()
     const yaw=new Quat(),pitch=new Quat(),roll=new Quat()
     let width=0,height=0

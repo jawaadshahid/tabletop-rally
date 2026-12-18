@@ -135,6 +135,17 @@ function propShadow({ asset }: typeof looseDeskProps[number]) {
   ])))
 }
 
+export function rallyCarEnamel() {
+  const enamel = new StandardMaterial()
+  enamel.diffuseVertexColor = true
+  enamel.diffuse = Color.WHITE
+  enamel.specular = new Color(.20, .20, .19)
+  enamel.gloss = .58
+  enamel.cull = CULLFACE_NONE
+  enamel.update()
+  return enamel
+}
+
 export function deskRallyCar(tint: number, slot: number) {
   const warm = (tint >> 16) > (tint & 255)
   const shape = slot < 2 ? (warm ? 'coupe-amber' : 'coupe-blue') : (slot === 2 ? 'coupe-amber' : 'coupe-blue')
@@ -675,10 +686,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   satin.gloss = .42
   satin.cull = CULLFACE_NONE
   satin.update()
-  const enamel = satin.clone()
-  enamel.specular = new Color(.20, .20, .19)
-  enamel.gloss = .58
-  enamel.update()
+  const enamel = rallyCarEnamel()
 
   function model(name: string, data: Mesh, style = material) {
     const mesh = new PCMesh(device)
