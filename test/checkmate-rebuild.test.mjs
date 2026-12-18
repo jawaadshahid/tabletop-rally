@@ -61,6 +61,22 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=29,`Lap took ${ticks*fixedStep}s`)
 })
 
+test('both sides of each card jump stop airborne cars at the lip and landing',()=>{
+  for(const jump of checkmateLayout.jumps)for(const side of [-1,1]){
+    for(const offset of [jump.length,31]){
+      const race=checkmateRace(),{car}=race.join(0)
+      // Send a wide car toward the boxes near the peak of a fast launch.
+      Object.assign(car,{phase:'jump',x:cm(jump.x+side*10),y:cm(jump.z+offset),
+        z:cm(9),vx:cm(45)*side,vy:0,vz:0,heading:Math.PI/2})
+      for(let i=0;i<18;i++)race.step(input(),false)
+      const label=jump.id+' side '+side+' at '+offset
+      assert.equal(car.phase,'jump',label)
+      assert.ok(side*car.vx<=0,label)
+      assert.ok(side*(car.x-cm(jump.x))<cm(15),label)
+    }
+  }
+})
+
 test('room walls hold a wide car on the floor without despawning it',()=>{
   for(const [x,y,heading] of [[306,260,0],[-160,267,Math.PI],[140,13,-Math.PI/2],[160,279,Math.PI/2]]){
     const race=checkmateRace(),run=race.join(0)

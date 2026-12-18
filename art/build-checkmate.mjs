@@ -446,13 +446,25 @@ const jumps=[
 ]
 for(const jump of jumps){
   place('card-launch',jump.id+'-launch',jump.x,0,jump.z+9.25,supported)
-  // The game boxes frame the full-width straight and catch wide landings before the bend.
+  // Keep the inner edge clear of the ramp, even where a lid turns into the lane.
+  const cards=jump.id==='jump-1'
+  const asset=cards?'box-cards':'box-dice'
+  const height=(cards?3.2:6.1)*1.3
+  const stacks=cards
+    ? [['approach',2,1.6],['landing',31,1.45]]
+    : [['approach',.2,1.23],['lip',16,1.23],['landing',31.8,1.23]]
   for(const side of [-1,1]) {
-    const asset=jump.id==='jump-1'?'box-cards':'box-dice'
-    place(asset,jump.id+'-approach-'+side,jump.x+side*20,0,jump.z+2,
-      {...fixed,yaw:90,scale:[1.6,1.3,1]})
-    place(asset,jump.id+'-landing-'+side,jump.x+side*20,0,jump.z+31,
-      {...fixed,yaw:90,scale:[1.45,1.3,1]})
+    for(const [index,[section,offset,width]] of stacks.entries()){
+      const id=jump.id+'-'+section+'-'+side
+      const turn=side*(index%2?-1:1)
+      const layers=cards
+        ? [[0,0,0],[.46,.35*side,2.4*turn],[-.24,-.28*side,-1.8*turn]]
+        : [[0,0,0],[.38,.12*turn,1.2*turn]]
+      for(const [level,[outward,shift,angle]] of layers.entries()){
+        place(asset,level?id+'-tier-'+(level+1):id,jump.x+side*(20+outward),
+          level*height,jump.z+offset+shift,{...fixed,yaw:90+angle,scale:[width,1.3,1]})
+      }
+    }
   }
 }
 
