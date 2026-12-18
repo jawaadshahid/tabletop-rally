@@ -18,7 +18,14 @@ const time = document.querySelector('#lap-time')!
 const best = document.querySelector('#best-lap')!
 const recover = document.querySelector<HTMLButtonElement>('#solo-recover')!
 const keyboardHelp = document.querySelector<HTMLElement>('.solo-keyboard-help')!
+const games = new URLSearchParams(location.search).get('track')==='games'
 const session = soloSession()
+if(games){
+  document.title='Checkmate Chase · Solo Drive'
+  document.querySelector('h1')!.textContent='Checkmate Chase'
+  document.querySelector('#game-loading span')!.textContent='Loading Checkmate Chase.'
+  canvas.setAttribute('aria-label','Checkmate Chase circuit')
+}
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons()
 
@@ -39,14 +46,20 @@ function controls(): Controls {
 }
 
 async function boot() {
-  const draw = await labRenderer(canvas, 'circuit')
+  const match=games?(await import('./checkmate-race.ts')).checkmateRace():undefined
+  const driver=match?.join(0)
+  const drawGames=games?await (await import('./checkmate-render.ts')).checkmateRenderer(canvas,[0xefa74a]):undefined
+  const draw=games?undefined:await labRenderer(canvas,'circuit')
+  const ground=games?(await import('./checkmate-course.ts')).checkmateSurface:soloSurface
+  const reset=()=>driver?driver.recover():session.recover()
+  let raceTime=0, lapAt=0, bestLap:number|undefined
   const license = document.createElement('link')
   license.rel = 'license'
   license.href = playCanvasLicense
   document.head.append(license)
-  recover.addEventListener('click', () => session.recover())
+  recover.addEventListener('click', reset)
   addEventListener('keydown', event => {
-    if (event.code === 'KeyR' && !event.repeat) session.recover()
+    if (event.code === 'KeyR' && !event.repeat) reset()
     if (keyMap[event.code]) {
       event.preventDefault()
       keys.add(event.code)
@@ -57,8 +70,8 @@ async function boot() {
   let lastFrame = performance.now()
   let firstFrame = true
   let carry = 0
-  let followedCar = session.car
-  const view = { x: circuit.start.x, y: circuit.start.y - 55, z: session.car.z }
+  let followedCar = driver?.car ?? session.car
+  const view = { x: driver?.car.x ?? circuit.start.x, y: driver?.car.y ?? circuit.start.y - 55, z: followedCar.z }
   function render(now: number) {
     const delta = Math.max(0, Math.min(50, now - lastFrame))
     lastFrame = now
@@ -66,28 +79,40 @@ async function boot() {
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
     while (carry >= fixedStep) {
-      session.tick(input)
+      if(match&&driver){
+        raceTime+=fixedStep
+        const finish=match.step([{slot:0,controls:input}])[0]
+        if(finish){
+          const at=raceTime-fixedStep*(1-finish.fraction)
+          const duration=at-lapAt
+          bestLap=Math.min(bestLap??duration,duration)
+          lapAt=at
+        }
+      } else session.tick(input)
       carry -= fixedStep
     }
-    const car = session.car
+    const car = driver?.car ?? session.car
     if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
       const follow = car === followedCar ? 1 - Math.exp(-delta / 130) : 1
       const lookAhead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
       view.x += (car.x + Math.cos(car.heading) * lookAhead - view.x) * follow
       view.y += (car.y + Math.sin(car.heading) * lookAhead - view.y) * follow
-      view.z += ((soloSurface(car.x, car.y)?.height ?? view.z) - view.z) * follow
+      view.z += ((ground(car.x, car.y)?.height ?? view.z) - view.z) * follow
     }
     followedCar = car
-    draw(view, [car], undefined, session.props)
+    if(match&&drawGames)drawGames(view,[car],match.propChanges())
+    else draw?.(view,[car],undefined,session.props)
     if (firstFrame) {
       firstFrame = false
       finishLoading()
     }
-    write(lap, 'Lap ' + (session.laps + 1))
-    write(time, clock(session.time))
-    if (session.best !== undefined) write(best, 'Best ' + clock(session.best))
+    write(lap, 'Lap ' + ((driver?.laps ?? session.laps) + 1))
+    write(time, clock(driver ? raceTime-lapAt : session.time))
+    const fastest=driver?bestLap:session.best
+    if (fastest !== undefined) write(best, 'Best ' + clock(fastest))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
-      : session.missed ? 'Lap didn’t count. Missed ' + session.missed + '.'
+      : (driver?.missed ?? session.missed) ? 'Lap didn’t count. Missed ' + (driver?.missed ?? session.missed) + '.'
+      : driver?.hint ? driver.hint
       : session.last !== undefined && session.time < 2.5 ? 'Lap complete · ' + clock(session.last)
       : '')
     requestAnimationFrame(render)
@@ -98,5 +123,5 @@ void boot().catch(error => {
   finishLoading()
   console.error(error)
   recover.disabled = true
-  write(status, 'Desk Drop needs a browser with WebGL 2 enabled.')
+  write(status, (games?'Checkmate Chase':'Desk Drop') + ' needs a browser with WebGL 2 enabled.')
 })

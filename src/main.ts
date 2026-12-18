@@ -564,8 +564,8 @@ if (!roomCode && !reviewingModels) {
     card.addEventListener('click', () => {
       const track = card.dataset.track
       if (!isCourseId(track)) return
-      if (track === 'desk') {
-        navigateTo(new URL('desk-drop-solo.html', pageUrl))
+      if (track === 'desk' || track === 'games') {
+        navigateTo(new URL(track==='games'?'desk-drop-solo.html?track=games':'desk-drop-solo.html', pageUrl))
         return
       }
       soloCourse = track
@@ -630,6 +630,8 @@ class Workshop extends Phaser.Scene {
   private deskCanvas?: HTMLCanvasElement
   private deskMarker?: HTMLElement
   private deskDraw?: Awaited<ReturnType<typeof deskRoomRenderer>>
+  private spatialTrack?: 'desk'|'games'
+  private spatialViews = new Map<'desk'|'games',{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}>()
   private deskShared = false
 
   preload() {
@@ -748,33 +750,50 @@ class Workshop extends Phaser.Scene {
     }
   }
 
-  private showDesk(active: boolean) {
-    if (this.cameras.main.visible === !active && (!active || this.deskCanvas)) return
-    if (active && !this.deskCanvas) {
-      const canvas = document.createElement('canvas')
-      canvas.className = 'desk-room-canvas'
-      gameArea.append(canvas)
-      this.deskMarker = document.createElement('span')
-      this.deskMarker.className = 'local-car-marker'
-      this.deskMarker.textContent = 'YOU'
-      this.deskMarker.hidden = true
-      this.deskMarker.setAttribute('aria-hidden', 'true')
-      gameArea.append(this.deskMarker)
-      this.deskCanvas = canvas
-      void import('./desk-drop-room-render.ts')
-        .then(({ deskRoomRenderer }) => deskRoomRenderer(canvas, carColours.map(colour => parseInt(colour.slice(1), 16))))
-        .then(draw => { this.deskDraw = draw })
-        .catch(error => {
+  private showDesk(track: 'desk'|'games'|undefined) {
+    const active=track!==undefined
+    if(this.spatialTrack===track&&this.cameras.main.visible===!active)return
+    this.spatialTrack=track
+    if(this.deskCanvas)this.deskCanvas.hidden=true
+    if(this.deskMarker)this.deskMarker.hidden=true
+    this.deskDraw=undefined
+    if(track){
+      let view=this.spatialViews.get(track)
+      if(!view){
+        const canvas=document.createElement('canvas')
+        canvas.className='desk-room-canvas'
+        gameArea.append(canvas)
+        const next:{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}={canvas}
+        this.spatialViews.set(track,next)
+        view=next
+        const tints=carColours.map(colour=>parseInt(colour.slice(1),16))
+        const load=track==='games'
+          ? import('./checkmate-render.ts').then(({checkmateRoomRenderer})=>checkmateRoomRenderer(canvas,tints))
+          : import('./desk-drop-room-render.ts').then(({deskRoomRenderer})=>deskRoomRenderer(canvas,tints))
+        void load.then(draw=>{
+          next.draw=draw
+          if(this.spatialTrack===track)this.deskDraw=draw
+        }).catch(error=>{
           console.error(error)
-          canvas.dataset.failed = 'true'
+          canvas.dataset.failed='true'
         })
-    }
-    gameArea.classList.toggle('loading-desk', active && !this.deskDraw && !this.deskCanvas?.dataset.failed)
-    if (this.deskCanvas) this.deskCanvas.hidden = !active
-    if (!active && this.deskMarker) this.deskMarker.hidden = true
-    this.cameras.main.visible = !active
-    gameArea.setAttribute('aria-label', active ? 'Desk Drop circuit' : 'Top-down workshop racing circuit')
-    if (active) this.fitDesk()
+      }
+      this.deskCanvas=view.canvas
+      this.deskCanvas.hidden=false
+      this.deskDraw=view.draw
+      if(!this.deskMarker){
+        this.deskMarker=document.createElement('span')
+        this.deskMarker.className='local-car-marker'
+        this.deskMarker.textContent='YOU'
+        this.deskMarker.hidden=true
+        this.deskMarker.setAttribute('aria-hidden','true')
+        gameArea.append(this.deskMarker)
+      }
+    } else this.deskCanvas=undefined
+    gameArea.classList.toggle('loading-desk',active&&!this.deskDraw&&!this.deskCanvas?.dataset.failed)
+    this.cameras.main.visible=!active
+    gameArea.setAttribute('aria-label',track==='games'?'Checkmate Chase circuit':active?'Desk Drop circuit':'Top-down workshop racing circuit')
+    if(active)this.fitDesk()
     else this.fitCamera(this.scale.gameSize)
   }
 
@@ -799,13 +818,13 @@ class Workshop extends Phaser.Scene {
     const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
-    this.showDesk(desk)
+    this.showDesk(desk ? (lastRoomUpdate.snapshot?.race.setup.track==='games'?'games':'desk') : undefined)
     if (room && desk) {
       const failed = this.deskCanvas?.dataset.failed
       const slot = lastRoomUpdate.slot
       if (failed) {
         gameArea.classList.remove('loading-desk')
-        roomStatus.textContent = 'Desk Drop needs a browser with WebGL 2 enabled.'
+        roomStatus.textContent = (this.spatialTrack==='games'?'Checkmate Chase':'Desk Drop')+' needs a browser with WebGL 2 enabled.'
       }
       if (this.deskDraw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false

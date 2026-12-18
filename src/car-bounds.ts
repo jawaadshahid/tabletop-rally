@@ -4,12 +4,14 @@ type CarPose = Pick<CarState, 'x' | 'y' | 'heading'>
 
 export const carHalfLength = 19
 export const carHalfWidth = 10
-const broadPhaseDistance = 2 * Math.hypot(carHalfLength, carHalfWidth)
+export function carOverlap(a: CarPose, b: CarPose, halfLength = carHalfLength, halfWidth = carHalfWidth) {
+  return bodyOverlap(a,carHalfLength,carHalfWidth,b,halfLength,halfWidth)
+}
 
-export function carOverlap(a: CarPose, b: CarPose) {
+export function bodyOverlap(a: CarPose, lengthA: number, widthA: number, b: CarPose, lengthB: number, widthB: number) {
   const dx = b.x - a.x
   const dy = b.y - a.y
-  if (dx * dx + dy * dy >= broadPhaseDistance ** 2) return
+  if (dx * dx + dy * dy >= (Math.hypot(lengthA,widthA) + Math.hypot(lengthB,widthB)) ** 2) return
 
   const ax = Math.cos(a.heading)
   const ay = Math.sin(a.heading)
@@ -20,8 +22,8 @@ export function carOverlap(a: CarPose, b: CarPose) {
   let ny = 0
 
   for (const [x, y] of [[ax, ay], [-ay, ax], [bx, by], [-by, bx]]) {
-    const extentA = carHalfLength * Math.abs(x * ax + y * ay) + carHalfWidth * Math.abs(y * ax - x * ay)
-    const extentB = carHalfLength * Math.abs(x * bx + y * by) + carHalfWidth * Math.abs(y * bx - x * by)
+    const extentA = lengthA * Math.abs(x * ax + y * ay) + widthA * Math.abs(y * ax - x * ay)
+    const extentB = lengthB * Math.abs(x * bx + y * by) + widthB * Math.abs(y * bx - x * by)
     const offset = dx * x + dy * y
     const penetration = extentA + extentB - Math.abs(offset)
     if (penetration <= 0) return

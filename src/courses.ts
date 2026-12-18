@@ -1,3 +1,4 @@
+import { checkmateGates, checkmatePoints, checkmateStart, checkmateSurface, checkmateWidth } from './checkmate-course.ts'
 import { cameraPitch } from './isometric.ts'
 import { deskGates, deskPoints, deskScale, deskSurface } from './desk-drop.ts'
 import { centerline, nearestRoad, outerWallDistance, wallDistance } from './track.ts'
@@ -47,11 +48,10 @@ type Definition = {
   solid?: number
 }
 
-const definitions: Record<Exclude<CourseId,'workshop'|'desk'>,Definition> = {
+const definitions: Record<Exclude<CourseId,'workshop'|'desk'|'games'>,Definition> = {
   dinner: { vertices:[[420,550],[650,290],[1570,290],[2400,500],[2750,1000],[2480,1820],[1540,2000],[1400,1320],[890,1580],[370,1430]], high:{from:0,to:40}, spill:86, solid:63 },
   beach: { vertices:[[430,750],[660,350],[1810,290],[2680,580],[2870,1130],[2420,1690],[2060,1300],[1530,1750],[730,1960],[350,1520]], bridge:{from:38,to:52}, spill:80, solid:101 },
   pockets: { vertices:[[390,670],[650,310],[1620,300],[2480,400],[2780,1070],[2670,1770],[2080,2090],[1320,2030],[1480,1430],[830,1520],[360,1250]], portal:{entrance:54,exit:66}, solid:100 },
-  games: { vertices:[[410,650],[670,310],[1750,280],[2640,490],[2320,1070],[2840,1510],[2540,2050],[1700,2020],[1520,1430],[940,1790],[390,1600]], solid:56, spill:83 },
   garden: { vertices:[[460,510],[700,280],[1620,300],[2600,420],[2850,990],[2390,1480],[1730,1120],[1650,1980],[820,2080],[350,1550],[790,1100]], bridge:{from:83,to:93}, high:{from:85,to:104}, solid:55 },
   garage: { vertices:[[430,670],[650,330],[1670,300],[2560,435],[2760,920],[2280,1320],[2740,1700],[2180,2110],[1090,2080],[550,1800],[370,1170]], bridge:{from:46,to:55}, spill:103, solid:81 },
 }
@@ -85,8 +85,9 @@ function elevation(span: Span | undefined, sample: number) {
 function course(id: CourseId) {
   const [name, setting, backdrop, road, accent, kind] = themes[id]
   const desk = id === 'desk'
-  const spec = desk || id === 'workshop' ? undefined : definitions[id]
-  const points = desk ? deskPoints : spec ? sampleLoop(spec.vertices) : centerline
+  const games = id === 'games'
+  const spec = games || desk || id === 'workshop' ? undefined : definitions[id]
+  const points = desk ? deskPoints : games ? checkmatePoints : spec ? sampleLoop(spec.vertices) : centerline
   const bridge = spec?.bridge
   const portal = spec?.portal
   const props: Prop[] = spec ? [7,27,47,73,94,110].map((sample, i) => {
@@ -98,21 +99,25 @@ function course(id: CourseId) {
     const { x, y } = pose(points,sample,lateral)
     return { x,y,radius }
   }
-  const gateSamples = desk ? deskGates : spec ? Array.from({length: Math.ceil(points.length / 6)},(_,i)=>(19+i*6)%points.length)
+  const gateSamples = desk ? deskGates : games ? checkmateGates : spec ? Array.from({length: Math.ceil(points.length / 6)},(_,i)=>(19+i*6)%points.length)
     .filter(sample => sample !== 13 && !(portal && sample > portal.entrance-4 && sample < portal.exit+3)) : [64,88,112,136,152,8,24,40]
-  const widthAt = (sample: number): number => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : 91
+  const widthAt = (sample: number): number => bridge && sample >= bridge.from && sample < bridge.to ? 58 : desk ? 42 : games ? checkmateWidth(sample) : 91
   const locate = (x: number,y: number) => project(points,x,y)
   const length = points.reduce((total,p,i) => total + Math.hypot(p.x-points[(i+1)%points.length].x,p.y-points[(i+1)%points.length].y),0)
   return { id,name,setting,backdrop,road,accent,kind,points,props,length,gateSamples,bridge,portal,
-    spill:hazard(spec?.spill,13,55), solid:hazard(spec?.solid,27,30), boost:hazard(spec ? 33 : undefined,-24,29), open:desk || !!spec, finishSample:desk ? 0 : 13,
+    spill:hazard(spec?.spill,13,55), solid:hazard(spec?.solid,27,30), boost:hazard(spec ? 33 : undefined,-24,29), open:desk || games || !!spec, finishSample:desk || games ? 0 : 13,
     widthAt, locate, heightAt:(sample:number)=>{
+      if (games) {
+        const {x,y}=pose(points,sample)
+        return checkmateSurface(x,y)?.height ?? 0
+      }
       if (!desk) return elevation(spec?.high,sample)
       const point=pose(points,sample)
       return deskSurface(point.x,point.y)?.height ?? 0
     },
     pose:(sample:number,lateral=0)=>pose(points,sample,lateral),
-    start:desk ? {x:-99*deskScale,y:-21*deskScale,heading:-Math.PI/2} : spec ? pose(points,12) : {x:690,y:285,heading:0},
-    finish:desk ? pose(points,0) : spec ? pose(points,13) : {x:712,y:285,heading:0},
+    start:desk ? {x:-99*deskScale,y:-21*deskScale,heading:-Math.PI/2} : games ? checkmateStart : spec ? pose(points,12) : {x:690,y:285,heading:0},
+    finish:desk || games ? pose(points,0) : spec ? pose(points,13) : {x:712,y:285,heading:0},
     size:desk ? {width:290*deskScale,height:240*deskScale} : spec ? {width:3200,height:2360} : {width:1640,height:1200},
   }
 }
