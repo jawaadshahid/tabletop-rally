@@ -33,7 +33,7 @@ test('side impacts turn pencils, erasers, rulers and books according to where th
   for (const asset of ['Graphite-pencil', 'Eraser', 'Loose-steel-ruler', 'Navy-hardback']) {
     function hit(offset) {
       const prop = createDeskProps().find(prop => prop.asset === asset)
-      Object.assign(prop, { x: 72 * floorScale, y: 22 * floorScale, height: decks[2].height, heading: 0, cos: 1, sin: 0 })
+      Object.assign(prop, { x: 85 * floorScale, y: 22 * floorScale, height: decks[2].height, heading: 0, cos: 1, sin: 0 })
       const driver = soloCar(prop.x - prop.halfWidth - 16, prop.y + prop.halfDepth * offset, 0, 420)
       stepSoloCar(driver, idleControls, [prop])
       assert.ok(prop.vx > 0)
@@ -273,4 +273,58 @@ test('the room broadcasts prop movement, rotation and removal through car recove
   assert.deepEqual(removed.deskProps.find(row => row[0] === id), [id])
   assert.equal(removed.players[0].desk.recovery, 1)
   assert.deepEqual(deskRace().propChanges(), [])
+})
+
+test('the drafting case stops a straight run off the bridge towards the launch', () => {
+  const car = soloCar(9 * floorScale, -52 * floorScale, 0, 435)
+  const barrier = obstacles.find(o => o.kind === 'drafting case')
+  for (let i = 0; i < 160; i++) stepSoloCar(car, { ...idleControls, gas: true })
+  assert.equal(car.phase, 'surface')
+  const gap = barrier.x - barrier.halfWidth - car.x
+  assert.ok(gap >= 18 && gap <= 25)
+})
+
+test('a full-speed jump lands before the organiser and cannot drive straight through it', () => {
+  const car = soloCar(82 * floorScale, ramp.y0 - 5, Math.PI / 2, 435)
+  const barrier = obstacles.find(o => o.kind === 'sorting organiser')
+  const phases = new Set()
+  for (let i = 0; i < 250; i++) {
+    stepSoloCar(car, { ...idleControls, gas: true })
+    phases.add(car.phase)
+    assert.ok(car.y < barrier.y - barrier.halfDepth)
+  }
+  assert.ok(phases.has('jump') && phases.has('landed'))
+  assert.equal(car.z, decks[2].height)
+  assert.ok(barrier.y - barrier.halfDepth - car.y < 25)
+})
+
+test('the pen compartment closes the diagonal cut across the landing desk', () => {
+  const car = soloCar(82 * floorScale, 24 * floorScale, Math.PI, 410)
+  for (let i = 0; i < 90; i++) stepSoloCar(car, { ...idleControls, gas: true })
+  const pen = obstacles.find(o => o.kind === 'pen compartment')
+  assert.ok(car.x >= pen.x + pen.halfWidth + 18)
+  assert.ok(car.x < pen.x + pen.halfWidth + 25)
+})
+
+test('skipping the sorting loop cannot eliminate the other three drivers', () => {
+  const at = (sample, side = 0) => {
+    const { x, y, heading } = circuit.pose(sample, side)
+    return soloCar(x, y, heading)
+  }
+  const field = [0, 1, 2, 3].map(slot => ({
+    slot, car: at(26, (slot - 1.5) * 32), laps: 0, nextGate: 4,
+  }))
+  const camera = { ...at(26), outsideTicks: [] }
+  stepElimination(camera, field, circuit)
+  // Even if a car gets past the solid organiser, it must earn the far turn.
+  field[0].car = at(32)
+  let result
+  for (let i = 0; i < Math.round(eliminationGrace / fixedStep); i++) {
+    for (const driver of field.slice(1)) driver.car = at(26 + i * .035, (driver.slot - 2) * 32)
+    result = stepElimination(camera, field, circuit)
+    assert.equal(camera.deskProgress[0].bypassed, true)
+    assert.ok(field.slice(1).every(driver => !camera.deskProgress[driver.slot].bypassed))
+  }
+  assert.deepEqual(result?.losers, [0])
+  assert.ok(camera.deskProgress[1].distance > deskRouteDistance(29.65))
 })
