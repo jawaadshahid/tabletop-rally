@@ -1,5 +1,7 @@
 # Tabletop Rally
 
+Launch on a random track, or pick a specific one with **Choose track**. **Play with friends** opens a new room on the current track.
+
 Drive Desk Drop or Checkmate Chase solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Development
