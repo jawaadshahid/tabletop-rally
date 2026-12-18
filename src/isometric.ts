@@ -1,4 +1,4 @@
-// Rotate the workshop into camera coordinates, then foreshorten Y for the screen.
+// Rotate the world into camera coordinates, then foreshorten Y for the screen.
 export const yaw = Math.PI / 4
 export const cameraPitch = 70 * Math.PI / 180
 export const groundScale = Math.sin(cameraPitch)

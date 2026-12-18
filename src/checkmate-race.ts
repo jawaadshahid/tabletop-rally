@@ -241,7 +241,7 @@ export function checkmateRace(random = Math.random) {
     const prev={x:car.x,y:car.y}
     const before=support(car.x,car.y)
     const grounded=onSurface(car)
-    if(grounded)stepCar(car,controls,course)
+    if(grounded)stepCar(car,controls)
     else { car.x+=car.vx*dt;car.y+=car.vy*dt }
     for(const fixture of fixtures)bump(car,fixture)
     for(const prop of props)if(!prop.fallen)bump(car,propBody(prop),prop)
@@ -363,7 +363,7 @@ export function checkmateRace(random = Math.random) {
       })
       const cars=inputs.map(({slot})=>drivers.get(slot)!.car).filter(car=>car.phase!=='crashed'&&car.phase!=='fall')
       for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++)if(Math.abs(cars[i].z-cars[j].z)<cm(2)){
-        resolveCarContact(cars[i],cars[j],course)
+        resolveCarContact(cars[i],cars[j])
       }
       return finishers
     },

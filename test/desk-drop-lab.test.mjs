@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { labCar, labSurface, laneWidth, stepLabCar } from '../src/desk-drop-lab-physics.ts'
-import { roadHalfWidth } from '../src/track.ts'
+import { roadHalfWidth } from '../src/driving.ts'
 
 const coast = { gas: false, brake: false, left: false, right: false }
 const accelerate = { ...coast, gas: true }

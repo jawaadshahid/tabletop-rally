@@ -1,28 +1,21 @@
-import { deskCrashed, deskGrounded, deskSurface } from './desk-drop.ts'
-import { courses, defaultCourse, isCourseId, isPastRoad, projectedPosition } from './courses.ts'
+import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
-import { drawCourseArt, courseCardArt, loadDeskDrop } from './course-art.ts'
-import Phaser from 'phaser'
-import { createCar, fixedStep, stepCar } from './driving.ts'
+import { courseCardArt } from './course-art.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
-import { drawWorkshop, loadWorkshop } from './workshop.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
-import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern, sharedView } from './room-protocol.ts'
-import { groundPoint, groundScale, yaw } from './isometric.ts'
-import { carColours, loadCars, ModelCar } from './model-car.ts'
+import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
-import { openModelReview } from './model-review.ts'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
 import { deskSharedView } from './desk-drop-camera.ts'
 import { finishLoading, navigateTo } from './loading-screen.ts'
-import { presentWin, victoryCamera } from './race-celebration.ts'
+import { presentWin } from './race-celebration.ts'
 
+const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
-const reviewingModels = pageUrl.searchParams.get('modelReview') === '1'
-const roomCode = reviewingModels ? null : pageUrl.searchParams.get('room')
+const roomCode = pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -32,7 +25,7 @@ const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
-gameShell.classList.toggle('driving', !roomCode && !reviewingModels)
+gameShell.classList.toggle('driving', !roomCode)
 const gameArea = document.querySelector<HTMLElement>('#game')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const modeCards = document.querySelector<HTMLElement>('#mode-cards')!
@@ -61,7 +54,7 @@ trackCards.append(...trackChoices)
 const soloPicker = document.querySelector<HTMLButtonElement>('#solo-track-picker')!
 const soloTrackPrompt = document.querySelector<HTMLDialogElement>('#solo-track-prompt')!
 const soloTrackCards = document.querySelector<HTMLElement>('#solo-track-cards')!
-let soloCourse: Course['id'] = defaultCourse
+const soloCourse: Course['id'] = defaultCourse
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
 const leavePrompt = document.querySelector<HTMLDialogElement>('#leave-race-prompt')!
@@ -88,7 +81,6 @@ const rotateReady = document.createElement('span')
 rotateReady.className = 'driver-detail driver-ready-status'
 rotateReady.textContent = 'Rotate to landscape'
 rotateReady.setAttribute('role', 'status')
-const surround = '#171c1d'
 
 function needsLandscape(mode?: string) {
   return mode === 'elimination' && portraitTouch.matches
@@ -549,7 +541,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   }
 }
 
-if (!roomCode && !reviewingModels) {
+if (!roomCode) {
   soloPicker.hidden = false
   soloPicker.addEventListener('click', () => {
     clearControls()
@@ -564,13 +556,7 @@ if (!roomCode && !reviewingModels) {
     card.addEventListener('click', () => {
       const track = card.dataset.track
       if (!isCourseId(track)) return
-      if (track === 'desk' || track === 'games') {
-        navigateTo(new URL(track==='games'?'desk-drop-solo.html?track=games':'desk-drop-solo.html', pageUrl))
-        return
-      }
-      soloCourse = track
-      showSoloSelection()
-      soloTrackPrompt.close()
+      navigateTo(new URL('desk-drop-solo.html?track=' + track, pageUrl))
     })
   }
   soloTrackCards.append(...soloChoices)
@@ -614,149 +600,41 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearControls()
 })
 
-class Workshop extends Phaser.Scene {
-  private course: Course = courses[defaultCourse]
-  private car = createCar()
-  private art: Phaser.GameObjects.Image[] = []
-  private drawnPose?: { x:number;y:number }
-  private accumulated = 0
-  private soloSafeSample = 12
-  private soloBoostCooldown = 0
-  private sharedCameraActive = false
-  private gridLights!: Phaser.GameObjects.Graphics
-  private lastLight = 0
-  private followedSlot?: number
-  private models!: ModelCar[]
-  private deskCanvas?: HTMLCanvasElement
-  private deskMarker?: HTMLElement
-  private deskDraw?: Awaited<ReturnType<typeof deskRoomRenderer>>
-  private spatialTrack?: 'desk'|'games'
-  private spatialViews = new Map<'desk'|'games',{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}>()
-  private deskShared = false
+const renderers = {
+  desk: async () => (await import('./desk-drop-room-render.ts')).deskRoomRenderer,
+  games: async () => (await import('./checkmate-render.ts')).checkmateRoomRenderer,
+}
 
-  preload() {
-    loadCars(this)
-    loadWorkshop(this)
-    loadDeskDrop(this)
+class RaceView {
+  private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
+  private canvas?: HTMLCanvasElement
+  private marker?: HTMLElement
+  private draw?: Awaited<ReturnType<typeof deskRoomRenderer>>
+  private spatialTrack?: Course['id']
+  private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}>()
+  private shared = false
+  constructor() {
+    new ResizeObserver(() => this.fitCanvas()).observe(gameArea)
+    if (!roomCode) {
+      const canvas = document.createElement('canvas')
+      canvas.className = 'desk-room-canvas'
+      gameArea.append(canvas)
+      void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
+        .then(drive => { this.solo = drive })
+        .catch(error => {
+          console.error(error)
+          roomStatus.textContent = courses[soloCourse].name + ' needs WebGL 2 enabled.'
+          finishLoading()
+        })
+    } else finishLoading()
   }
-
-  create() {
-    this.drawTrack()
-    this.models = Array.from({ length: maxDrivers }, (_, slot) => new ModelCar(this, slot))
-    this.models.forEach((model, slot) => model.draw(slot === 1 ? this.car : undefined))
-    const lights = groundPoint(this.car.x + 18, this.car.y - 61)
-    this.gridLights = this.add.graphics().setPosition(lights.x, lights.y).setRotation(yaw).setDepth(10)
-    this.followLocalCar()
-
-    const resize = () => {
-      const { clientWidth: width, clientHeight: height } = gameArea
-      if (!width || !height) return
-      if (this.scale.width !== width || this.scale.height !== height) this.scale.resize(width, height)
-      this.fitCamera(this.scale.gameSize)
-      if (this.deskCanvas && !this.deskCanvas.hidden) this.fitDesk()
-    }
-    const observer = new ResizeObserver(resize)
-    observer.observe(gameArea)
-    resize()
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => observer.disconnect())
-    this.game.events.once(Phaser.Core.Events.POST_RENDER, finishLoading)
-  }
-
-  private drawTrack() {
-    for (const object of this.art) object.destroy()
-    const old = this.textures.getTextureKeys().find(key=>key.startsWith('course-') || key === 'workshop')
-    if (old) this.textures.remove(old)
-    if (this.course.open) this.art = [drawCourseArt(this,this.course)]
-    else {
-      const first = this.children.list.length
-      drawWorkshop(this).setRotation(yaw)
-      this.art = this.children.list.slice(first) as Phaser.GameObjects.Image[]
-    }
-  }
-
-  private fitCamera(size: Phaser.Structs.Size) {
-    const camera = this.cameras.main
-    const followZoom = Math.max(size.width / this.course.size.width, size.height / (this.course.size.height * groundScale),
-      Phaser.Math.Clamp(size.width / 640, 0.83, 1.32))
-    if (this.sharedCameraActive) {
-      const zoom = Math.min(size.width / sharedView.width, size.height / sharedView.height, followZoom * 0.85 * (1120 / sharedView.width))
-      const width = sharedView.width * zoom
-      const height = sharedView.height * zoom
-      const left = (size.width - width) / 2
-      const top = (size.height - height) / 2
-      camera.setViewport(left, top, width, height)
-      camera.setZoom(zoom, zoom * groundScale)
-      camera.setBackgroundColor('#594233')
-      Object.assign(eliminationFrame.style, {
-        left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
-      })
-      eliminationFrame.hidden = false
-    } else {
-      camera.setViewport(0, 0, size.width, size.height)
-      camera.setZoom(followZoom, followZoom * groundScale)
-      camera.setBackgroundColor('#a97651')
-      eliminationFrame.hidden = true
-    }
-  }
-
-  private followLocalCar() {
-    const target = this.models[lastRoomUpdate.slot ?? 1].surface
-    const camera = this.cameras.main
-    camera.centerOn(target.x, target.y)
-    camera.startFollow(target, false, 0.16, 0.16)
-  }
-
-  private updateCamera(view?: { x: number; y: number }) {
-    const camera = this.cameras.main
-    if (!!view !== this.sharedCameraActive) {
-      this.sharedCameraActive = !!view
-      if (view) {
-        camera.stopFollow().removeBounds()
-      } else {
-        this.followLocalCar()
-      }
-      this.fitCamera(this.scale.gameSize)
-    }
-    if (view) {
-      const centre = groundPoint(view.x, view.y)
-      camera.centerOn(centre.x, centre.y)
-    }
-  }
-
-  private celebrating = false
-  private celebrateFlatRace(effect: ReturnType<typeof victoryCamera>) {
-    const camera = this.cameras.main
-    if (effect) {
-      const from = this.models[lastRoomUpdate.slot ?? 1].surface
-      const shared = lastRoomUpdate.snapshot?.race.camera
-      const centre = this.sharedCameraActive && shared ? groundPoint(shared.x, shared.y) : from
-      const driver = this.models[effect.slot].surface
-      const start = effect.pose ? groundPoint(effect.pose.camera.x, effect.pose.camera.y) : centre
-      const pose = effect.pose && projectedPosition(this.course, effect.pose.car.x, effect.pose.car.y, effect.pose.car.z)
-      const winner = pose ? groundPoint(pose.x, pose.y) : driver
-      const focus = (axis: 'x' | 'y') =>
-        Phaser.Math.Linear(Phaser.Math.Linear(start[axis], winner[axis], effect.push), centre[axis], effect.pull)
-      this.fitCamera(this.scale.gameSize)
-      camera.stopFollow()
-        .centerOn(focus('x'), focus('y'))
-        .setZoom(camera.zoomX * effect.zoom, camera.zoomY * effect.zoom)
-        .setRotation(effect.orbit * .75)
-      this.celebrating = true
-    } else if (this.celebrating) {
-      camera.setRotation(0)
-      this.fitCamera(this.scale.gameSize)
-      if (!this.sharedCameraActive) this.followLocalCar()
-      this.celebrating = false
-    }
-  }
-
-  private showDesk(track: 'desk'|'games'|undefined) {
+  private showTrack(track: Course['id']|undefined) {
     const active=track!==undefined
-    if(this.spatialTrack===track&&this.cameras.main.visible===!active)return
+    if(this.spatialTrack===track)return
     this.spatialTrack=track
-    if(this.deskCanvas)this.deskCanvas.hidden=true
-    if(this.deskMarker)this.deskMarker.hidden=true
-    this.deskDraw=undefined
+    if(this.canvas)this.canvas.hidden=true
+    if(this.marker)this.marker.hidden=true
+    this.draw=undefined
     if(track){
       let view=this.spatialViews.get(track)
       if(!view){
@@ -767,47 +645,45 @@ class Workshop extends Phaser.Scene {
         this.spatialViews.set(track,next)
         view=next
         const tints=carColours.map(colour=>parseInt(colour.slice(1),16))
-        const load=track==='games'
-          ? import('./checkmate-render.ts').then(({checkmateRoomRenderer})=>checkmateRoomRenderer(canvas,tints))
-          : import('./desk-drop-room-render.ts').then(({deskRoomRenderer})=>deskRoomRenderer(canvas,tints))
+        const load = renderers[track]().then(create => create(canvas, tints))
         void load.then(draw=>{
           next.draw=draw
-          if(this.spatialTrack===track)this.deskDraw=draw
+          if(this.spatialTrack===track)this.draw=draw
         }).catch(error=>{
           console.error(error)
           canvas.dataset.failed='true'
         })
       }
-      this.deskCanvas=view.canvas
-      this.deskCanvas.hidden=false
-      this.deskDraw=view.draw
-      if(!this.deskMarker){
-        this.deskMarker=document.createElement('span')
-        this.deskMarker.className='local-car-marker'
-        this.deskMarker.textContent='YOU'
-        this.deskMarker.hidden=true
-        this.deskMarker.setAttribute('aria-hidden','true')
-        gameArea.append(this.deskMarker)
+      this.canvas=view.canvas
+      this.canvas.hidden=false
+      this.draw=view.draw
+      if(!this.marker){
+        this.marker=document.createElement('span')
+        this.marker.className='local-car-marker'
+        this.marker.textContent='YOU'
+        this.marker.hidden=true
+        this.marker.setAttribute('aria-hidden','true')
+        gameArea.append(this.marker)
       }
-    } else this.deskCanvas=undefined
-    gameArea.classList.toggle('loading-desk',active&&!this.deskDraw&&!this.deskCanvas?.dataset.failed)
-    this.cameras.main.visible=!active
-    gameArea.setAttribute('aria-label',track==='games'?'Checkmate Chase circuit':active?'Desk Drop circuit':'Top-down workshop racing circuit')
-    if(active)this.fitDesk()
-    else this.fitCamera(this.scale.gameSize)
+    } else this.canvas=undefined
+    gameArea.classList.toggle('loading-desk',active&&!this.draw&&!this.canvas?.dataset.failed)
+    if (track) {
+      gameArea.setAttribute('aria-label', courses[track].name + ' circuit')
+      this.fitCanvas()
+    }
   }
 
-  private fitDesk() {
-    if (!this.deskCanvas) return
-    const { width, height } = this.scale.gameSize
+  private fitCanvas() {
+    if (!this.canvas) return
+    const { clientWidth: width, clientHeight: height } = gameArea
     const zoom = Math.min(width / deskSharedView.width, height / deskSharedView.height)
-    const w = this.deskShared ? zoom * deskSharedView.width : width
-    const h = this.deskShared ? zoom * deskSharedView.height : height
+    const w = this.shared ? zoom * deskSharedView.width : width
+    const h = this.shared ? zoom * deskSharedView.height : height
     const frame = { left: `${(width - w) / 2}px`, top: `${(height - h) / 2}px`,
       width: `${w}px`, height: `${h}px` }
-    Object.assign(this.deskCanvas.style, frame)
+    Object.assign(this.canvas.style, frame)
     Object.assign(eliminationFrame.style, frame)
-    eliminationFrame.hidden = !this.deskShared
+    eliminationFrame.hidden = !this.shared
   }
 
   update(_time: number, delta: number) {
@@ -815,172 +691,52 @@ class Workshop extends Phaser.Scene {
     for (const key of keys) controls[keyActions.get(key)!] = true
     driveButtons.apply(controls, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
-    const desk = !!room && lastRoomUpdate.snapshot?.deskProps !== undefined
+    const snapshot = lastRoomUpdate.snapshot
+    if (this.solo) {
+      if (resetRequested) this.solo.reset()
+      resetRequested = false
+      this.solo.frame(controls, delta)
+      return
+    }
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
-    this.showDesk(desk ? (lastRoomUpdate.snapshot?.race.setup.track==='games'?'games':'desk') : undefined)
-    if (room && desk) {
-      const failed = this.deskCanvas?.dataset.failed
+    this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
+    if (room && snapshot) {
+      const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot
       if (failed) {
         gameArea.classList.remove('loading-desk')
-        roomStatus.textContent = (this.spatialTrack==='games'?'Checkmate Chase':'Desk Drop')+' needs a browser with WebGL 2 enabled.'
+        roomStatus.textContent = courses[this.spatialTrack ?? defaultCourse].name+' needs a browser with WebGL 2 enabled.'
       }
-      if (this.deskDraw && !failed) room.sendControls(controls, resetRequested)
+      if (this.draw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
       const shared = (frame?.camera ?? lastRoomUpdate.snapshot?.race.camera)?.z !== undefined
-      if (shared !== this.deskShared) {
-        this.deskShared = shared
-        this.fitDesk()
+      if (shared !== this.shared) {
+        this.shared = shared
+        this.fitCanvas()
       }
-      if (frame && slot !== undefined && this.deskDraw) {
-        const marker = this.deskDraw(frame, slot, delta, identify)
-        if (this.deskMarker && this.deskCanvas) {
-          this.deskMarker.hidden = !marker
+      if (frame && slot !== undefined && this.draw) {
+        const marker = this.draw(frame, slot, delta, identify)
+        if (this.marker && this.canvas) {
+          this.marker.hidden = !marker
           if (marker) {
-            this.deskMarker.style.left = (this.deskCanvas.offsetLeft + marker.x) + 'px'
-            this.deskMarker.style.top = (this.deskCanvas.offsetTop + marker.y) + 'px'
+            this.marker.style.left = (this.canvas.offsetLeft + marker.x) + 'px'
+            this.marker.style.top = (this.canvas.offsetTop + marker.y) + 'px'
           }
         }
         gameArea.classList.remove('loading-desk')
-      } else if (this.deskMarker) this.deskMarker.hidden = true
+      } else if (this.marker) this.marker.hidden = true
       return
-    }
-    const track = room ? lastRoomUpdate.snapshot?.race.setup.track ?? defaultCourse : soloCourse
-    if (track !== this.course.id) {
-      this.course=courses[track]
-      this.drawTrack()
-      this.drawnPose=undefined
-      this.fitCamera(this.scale.gameSize)
-      if (!room) {
-        resetRequested = true
-        gameShell.classList.remove('keyboard-help-faded')
-      }
-    }
-    if (resetRequested && !room) {
-      this.car = createCar(this.course)
-      this.accumulated = 0
-      this.soloSafeSample = this.course.id === 'desk' ? 0 : 12
-      this.soloBoostCooldown = 0
-      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y, this.car.z) })
-      resetRequested = false
-      this.followLocalCar()
-      return
-    }
-
-    if (room) {
-      room.sendControls(controls, resetRequested)
-      resetRequested = false
-      const frame = room.frame(delta)
-      const snapshot = lastRoomUpdate.snapshot
-      const showNumbers = (snapshot?.players.length ?? 0) > 2
-      const race = snapshot?.race
-      const victory = victoryCamera()
-      const hold = victory?.pose && !victory.showGrid ? victory : undefined
-      this.models.forEach((model, slot) => {
-        const player=snapshot?.players.find(player=>player.slot===slot)
-        const car=hold && slot === hold.slot ? hold.pose?.car : frame?.cars[slot]
-        const visible=car && (hold ? slot === hold.slot
-          : !player?.inPortal && !(race?.mode === 'elimination' && isDriverOut(race,slot)))
-        if (!visible) { model.draw(undefined); return }
-        const pose = projectedPosition(this.course,car.x,car.y,car.z)
-        model.draw({ ...car,...pose },showNumbers, identify && !victory && slot === lastRoomUpdate.slot)
-        if (slot === lastRoomUpdate.slot && !frame?.camera) {
-          if (this.drawnPose && Math.hypot(pose.x-this.drawnPose.x,pose.y-this.drawnPose.y)>125) this.followLocalCar()
-          this.drawnPose=pose
-        }
-      })
-      if (lastRoomUpdate.slot !== this.followedSlot) {
-        this.followedSlot = lastRoomUpdate.slot
-        if (!this.sharedCameraActive) this.followLocalCar()
-      }
-      this.updateCamera(frame?.camera)
-      this.celebrateFlatRace(victory)
-      this.gridLights.setVisible(!this.course.open)
-    } else {
-      this.accumulated += Math.min(delta / 1000, 0.1)
-      let relocated = false
-      while (this.accumulated >= fixedStep) {
-        relocated = this.stepSolo(controls) || relocated
-        this.accumulated -= fixedStep
-      }
-      this.models[1].draw({ ...this.car, ...projectedPosition(this.course, this.car.x, this.car.y, this.car.z) })
-      if (relocated) this.followLocalCar()
-    }
-    this.updateLights()
-  }
-
-  private stepSolo(controls: Controls) {
-    const { car, course } = this
-    stepCar(car, controls, course)
-    if (!course.open) return false
-    if (course.id === 'desk') {
-      if (deskCrashed(car)) {
-        const pose=course.pose(this.soloSafeSample)
-        this.car={...pose,vx:0,vy:0,z:deskSurface(pose.x,pose.y)?.height}
-        return true
-      }
-      const location=course.locate(car.x,car.y)
-      if (deskGrounded(car,true) && location.distance<18) this.soloSafeSample=location.sample
-      return false
-    }
-
-    this.soloBoostCooldown -= fixedStep
-    const boost = course.boost
-    if (boost && this.soloBoostCooldown <= 0 && Math.hypot(car.x - boost.x, car.y - boost.y) < boost.radius) {
-      car.vx += Math.cos(car.heading) * 165
-      car.vy += Math.sin(car.heading) * 165
-      this.soloBoostCooldown = 3
-    }
-    const portal = course.portal
-    const entrance = portal && course.pose(portal.entrance)
-    if (portal && entrance && Math.hypot(car.x - entrance.x, car.y - entrance.y) < 32) {
-      this.soloSafeSample = portal.exit + 1.5
-      this.car = { ...course.pose(this.soloSafeSample), vx: 0, vy: 0 }
-      return true
-    }
-    const location = course.locate(car.x, car.y)
-    if (isPastRoad(course, location, 112)) {
-      this.car = { ...course.pose(this.soloSafeSample), vx: 0, vy: 0 }
-      return true
-    }
-    if (location.distance < course.widthAt(location.sample) - 10) this.soloSafeSample = location.sample
-    return false
-  }
-
-  private updateLights() {
-    const state = lastRoomUpdate.snapshot?.race.roundWinner === undefined ? room?.startLight ?? 0 : 0
-    if (state === this.lastLight) return
-    this.lastLight = state
-    const lights = this.gridLights.clear()
-    if (!state) return
-    lights.fillStyle(0x171512, .4).fillRoundedRect(-39, -12, 81, 29, 8)
-    for (let height = 0; height <= 7; height++) {
-      lights.fillStyle(height < 4 ? 0x343439 : 0x5b5a55)
-        .fillRoundedRect(-38 - height, -13 - height, 76, 26, 7)
-    }
-    lights.fillStyle(0x202629).fillRoundedRect(-43, -18, 72, 22, 6)
-    for (let i = 0; i < 4; i++) {
-      const on = state === 4 ? i === 3 : i < 4 - state
-      const x = -34 + i * 18
-      lights.fillStyle(0x111618).fillCircle(x + 1, -6, 7)
-        .fillStyle(on ? (i === 3 ? 0x6cff94 : 0xff5057) : 0x555b5d)
-        .fillCircle(x, -7, 5.5)
-        .fillStyle(0xf7eacb, on ? .65 : .22).fillCircle(x - 1.5, -8.5, 1.5)
     }
   }
 }
 
-if (reviewingModels) {
-  openModelReview(pageUrl)
-  finishLoading()
-} else {
-  new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: 'game',
-    backgroundColor: surround,
-    scale: { mode: Phaser.Scale.NONE },
-    scene: Workshop,
-  })
+const raceView = new RaceView()
+let previous = performance.now()
+function animate(now: number) {
+  raceView.update(now, Math.min(100, Math.max(0, now - previous)))
+  previous = now
+  requestAnimationFrame(animate)
 }
+requestAnimationFrame(animate)

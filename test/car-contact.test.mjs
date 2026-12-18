@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveCarContact } from '../server/car-contact.ts'
-import { createCar } from '../src/driving.ts'
-import { nearestRoad, wallDistance } from '../src/track.ts'
+const createCar = () => ({ x: 0, y: 285, vx: 0, vy: 0, heading: 0 })
 
 test('a rear-end bump separates cars and transfers speed', () => {
   const rear = { ...createCar(), vx: 250 }
@@ -28,14 +27,6 @@ test('close cars in separate lanes can pass freely', () => {
   const original = [{ ...a }, { ...b }]
   resolveCarContact(a, b)
   assert.deepEqual([a, b], original)
-})
-
-test('a side shove near the edge stays within the rail', () => {
-  const edge = { ...createCar(), y: 395, vy: 30 }
-  const inside = { ...edge, y: edge.y - 17, vy: 110 }
-  resolveCarContact(inside, edge)
-  assert.ok(nearestRoad(edge.x, edge.y).distance <= wallDistance - 19 + 1e-6)
-  assert.ok(edge.y - inside.y > 17)
 })
 
 test('a perpendicular car can bump the side of a car', () => {

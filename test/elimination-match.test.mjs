@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { startRace, stepRoom } from '../server/rooms.ts'
-import { centerline, nearestRoad } from '../src/track.ts'
+import { courses } from '../src/courses.ts'
+const nearestRoad = courses.games.locate
+const anchorPoint = { ...courses.games.points[6], z:courses.games.heightAt(6) }
+const distantPoint = { x: 275*5.45, y: 45*5.45, z:0 }
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { carOverlap } from '../src/car-bounds.ts'
@@ -9,16 +12,16 @@ import { carOverlap } from '../src/car-bounds.ts'
 test('three losses end the match; earlier losses regrid both cars near the winner', () => {
   const leader = { slot: 0 }, follower = { slot: 1 }
   const room = { players: new Map([[0, leader], [1, follower]]), round: 0,
-    setup: { mode: 'elimination', revision: 0, ready: [0, 1] } }
+    setup: { track:'games', mode: 'elimination', revision: 0, ready: [0, 1] } }
   let tick = 0
   startRace(room, tick, 'elimination')
   assert.deepEqual(room.lives, [3, 3])
   for (let remaining = 2; remaining >= 0; remaining--) {
     tick = room.startTick
-    const anchor = centerline[113]
+    const anchor = anchorPoint
     Object.assign(leader.car, anchor)
-    Object.assign(follower.car, centerline[35])
-    leader.laps = 1
+    Object.assign(follower.car, distantPoint)
+    room.desk.driver(0).laps = 1
     Object.assign(room.elimination, anchor)
     for (let i = 1; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, tick++)
     assert.equal(room.phase, 'racing')
@@ -56,17 +59,17 @@ test('three losses end the match; earlier losses regrid both cars near the winne
 test('drivers sit out after losing a life and only eligible drivers rejoin the next round', () => {
   const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
   const room = { players: new Map(drivers.map(driver => [driver.slot, driver])), round: 0,
-    setup: { mode: 'elimination', revision: 0, ready: [] } }
+    setup: { track:'games', mode: 'elimination', revision: 0, ready: [] } }
   startRace(room, 0, 'elimination')
   const [leader, second, third, fourth] = drivers
-  const anchor = centerline[113]
-  const far = centerline[35]
+  const anchor = anchorPoint
+  const far = distantPoint
   room.lives = [3, 2, 1, 1]
   let tick = room.startTick
   const grace = Math.round(eliminationGrace / fixedStep)
   function placeField() {
     Object.assign(leader.car, anchor)
-    leader.laps = 1
+    room.desk.driver(0).laps = 1
     Object.assign(second.car, { x: anchor.x - 55, y: anchor.y })
     Object.assign(third.car, { x: anchor.x + 55, y: anchor.y })
     Object.assign(room.elimination, anchor)
@@ -104,7 +107,7 @@ test('drivers sit out after losing a life and only eligible drivers rejoin the n
 
   tick = room.startTick
   Object.assign(leader.car, anchor)
-  leader.laps = 1
+  room.desk.driver(0).laps = 1
   Object.assign(second.car, far)
   Object.assign(room.elimination, anchor)
   stepGrace()
@@ -115,13 +118,13 @@ test('drivers sit out after losing a life and only eligible drivers rejoin the n
 test('a simultaneous loss restarts four eligible drivers on a clear grid', () => {
   const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
   const room = { players: new Map(drivers.map(driver => [driver.slot, driver])), round: 0,
-    setup: { mode: 'elimination', revision: 0, ready: [] } }
+    setup: { track:'games', mode: 'elimination', revision: 0, ready: [] } }
   startRace(room, 0, 'elimination')
-  const anchor = centerline[113]
+  const anchor = anchorPoint
   Object.assign(drivers[0].car, anchor)
-  drivers[0].laps = 1
+  room.desk.driver(0).laps = 1
   for (const [index, driver] of drivers.slice(1).entries()) {
-    Object.assign(driver.car, centerline[30 + index * 3])
+    Object.assign(driver.car, { ...distantPoint, x:distantPoint.x-index*55 })
   }
   Object.assign(room.elimination, anchor)
   for (let offset = 0; offset < Math.round(eliminationGrace / fixedStep); offset++) {

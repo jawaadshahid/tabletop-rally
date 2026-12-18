@@ -1,5 +1,4 @@
-// Original toy rally cars and bench vise, measured in track simulation units.
-// Open art/bake.html to export the PNGs used by the game.
+// Original toy rally cars, measured in track simulation units.
 const steel = 0xaebdbb, rubber = 0x33383b, ivory = 0xffeac7
 
 function ring(back, nose, w, z, b) {
@@ -195,92 +194,4 @@ export function rallyCar(name, livery) {
     box(mesh, -19.07, -19, y0, y1, 4.65, 5.35, 0xe54b38)
   }
   return mesh
-}
-
-
-function vise() {
-  const mesh=[], teal=0x507872
-  shell(mesh,ring(-33,34,18,0,5),ring(-32,33,17,5,5),teal,teal)
-  box(mesh,-23,26,-8,8,5,14,0x414e50)
-  for (const x of [-20,14]) {
-    box(mesh,x-5,x+5,-17,17,9,25,teal)
-    box(mesh,x-6,x+6,-18,18,24,29,steel)
-  }
-  cylinder(mesh,0,0,11,4,-40,-20,'x',steel)
-  cylinder(mesh,-38,0,11,1.8,-20,20,'y',steel)
-  for (const y of [-20,20]) cylinder(mesh,-38,y,11,3,-2,2,'y',steel)
-  return mesh
-}
-
-function canvas(w,h) {
-  const c=document.createElement('canvas')
-  c.width=w
-  c.height=h
-  return c
-}
-
-function bake(mesh,angle,w,h,cx,cy,scale,shadow,pitch) {
-  const c=canvas(w*2,h*2), ctx=c.getContext('2d'), k=2*scale
-  const tilt=Math.sin(pitch), lift=Math.cos(pitch)
-  const project=([x,y,z])=>{
-    const u=x*Math.cos(angle)-y*Math.sin(angle), v=x*Math.sin(angle)+y*Math.cos(angle)
-    return [cx*2+u*k,cy*2+(v*tilt-z*lift)*k,(v*lift+z*tilt)*k]
-  }
-  ctx.beginPath()
-  for(let i=0;i<=48;i++) {
-    const a=i*Math.PI/24
-    const [x,y]=project([2+shadow[0]*Math.cos(a),3+shadow[1]*Math.sin(a),0])
-    if(i===0)ctx.moveTo(x,y)
-    else ctx.lineTo(x,y)
-  }
-  ctx.fillStyle='rgba(42,30,26,.35)'
-  ctx.fill()
-  const img=ctx.getImageData(0,0,c.width,c.height), depth=new Float64Array(c.width*c.height).fill(-Infinity)
-  for(const [face,colour] of mesh) {
-    const points=face.map(project), a=points[0]
-    for(let i=1;i<points.length-1;i++) {
-      const b=points[i], d=points[i+1]
-      const u=b.map((v,j)=>v-a[j]), v=d.map((n,j)=>n-a[j])
-      const det=u[0]*v[1]-u[1]*v[0]
-      if(Math.abs(det)<1e-7)continue
-      const nx=u[1]*v[2]-u[2]*v[1], ny=u[2]*v[0]-u[0]*v[2]
-      const light=.74+.33*Math.max(0,Math.sign(det)*(-.35*nx-.78*ny+.51*det)/Math.hypot(nx,ny,det))
-      const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],d[0]))), x1=Math.min(c.width,Math.ceil(Math.max(a[0],b[0],d[0])))
-      const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],d[1]))), y1=Math.min(c.height,Math.ceil(Math.max(a[1],b[1],d[1])))
-      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-        const dx=x+.5-a[0],dy=y+.5-a[1], s=(dx*v[1]-dy*v[0])/det, t=(u[0]*dy-u[1]*dx)/det
-        if(s<0||t<0||s+t>1)continue
-        const id=y*c.width+x,z=a[2]+s*u[2]+t*v[2]
-        if(z<depth[id])continue
-        depth[id]=z
-        img.data.set([((colour>>16)&255)*light,((colour>>8)&255)*light,(colour&255)*light,255],id*4)
-      }
-    }
-  }
-  ctx.putImageData(img,0,0)
-  const out=canvas(w,h)
-  out.getContext('2d').drawImage(c,0,0,w,h)
-  return out
-}
-
-export const workshopAssets = [
-  { id: 'coupe-amber', label: 'Amber long-bonnet GT' },
-  { id: 'coupe-blue', label: 'Blue mid-engine wedge' },
-  { id: 'bench-vise', label: 'Workshop bench vise' },
-]
-
-export function previewAsset(name, angle, pitch) {
-  const isVise = name === 'bench-vise'
-  const mesh = isVise ? vise() : rallyCar(name)
-  return bake(mesh, angle, 480, 300, 240, 176, isVise ? 4.2 : 7.4, isVise ? [40,18] : [19,9], pitch)
-}
-
-export function bakeAsset(name, pitch) {
-  if(name==='bench-vise')return bake(vise(),Math.PI/4,176,144,88,82,1.6,[40,18],pitch)
-  const mesh=rallyCar(name), atlas=canvas(96*12,96*8)
-  for(let i=0;i<96;i++) {
-    const frame=bake(mesh,2*Math.PI*i/96,96,96,48,48,2,[19,9],pitch)
-    atlas.getContext('2d').drawImage(frame,(i%12)*96,Math.floor(i/12)*96)
-  }
-  return atlas
 }

@@ -1,6 +1,6 @@
-# Tabletop Rally · Milestone 1
+# Tabletop Rally
 
-Drive solo on Workshop Circuit or choose from eight circuits in a room with up to four drivers. Lap Race and Elimination each support two to four drivers. The production archive includes `play.html`, which runs locally when opened in a browser after unzipping.
+Drive Desk Drop or Checkmate Chase solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Development
 
@@ -43,15 +43,11 @@ On touchscreens, start a touch on or near either slider, then drag from where yo
 
 ## Implementation
 
-Phaser renders the track and toy car and manages the player-following camera. The TypeScript simulation advances at 120 fixed steps per second and handles throttle, braking, steering, lateral grip and barrier response. All artwork is drawn in code. Vite serves in-memory rooms over WebSocket. The server applies the shared simulation to player inputs and broadcasts car states at 20 Hz. Phones send control states and render the cars and the shared camera from the same buffered snapshot timeline. Online steering waits for the server. Offline solo still uses local simulation.
+Both tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
 
-Online practice and lap races use individual cameras. The server counts clockwise laps by validating ordered checkpoint crossings and freezes each car at the finish. After an unexpected disconnect, the same tab can reclaim its car for up to 15 seconds while the race continues. If the driver does not return, the room goes back to the lobby. Elimination uses a server-controlled 736 × 414 shared frame. Each driver starts with three lives. A driver has one second to recover outside the frame, with a text warning. On the longer courses, the shared camera prefers the leading car that is close to the marked route. On expiry they lose one life and sit out until the end of the round. The last active driver wins the round. Drivers with lives left line up near the winner for the next round. Drivers with zero lives spectate, and the last driver with a life wins the match. On touch devices, rotate to landscape before confirming ready for Elimination. Changing race mode clears readiness.
+## Adding tracks
 
-## Longer circuits
-
-Dinner Dash descends from a table to the floor. Desk Drop uses the approved four-desk layout, with editable masking-tape geometry baked into the 20-degree view. Rulers span three gaps, and the book ramp sends cars across an actual jump to the lower sorting table. Stay on the furniture: in Lap Race, a fall returns you to the last safe section without adding progress. In Elimination, a completed fall costs a life. Dune Run and Garden Switchback cross narrow bridges. Pocket Circuit links two pockets. Checkmate Chase and Workbench Relay use furniture and props to shape the route. The long circuits have painted boundaries with open shoulders, solid obstacles where shown, and themed spills and boost pads.
-
-Lap Race returns a driver to the last safe stretch without advancing checkpoints. Its pocket transitions are immediate. In Elimination, cars that enter a pocket wait safely while remaining active drivers catch up. Once the active field is in, the view pans across and cars emerge in order.
+Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Test lap order, restarts, camera bounds and four-car grids.
 
 ## Hosted playtest
 
