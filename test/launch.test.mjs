@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { soloTrack, newRoomUrl } from '../src/launch.ts'
+
+test('launch can select either circuit and respects an explicit choice', () => {
+  assert.equal(soloTrack(null, () => 0), 'desk')
+  assert.equal(soloTrack(null, () => .99), 'games')
+  assert.equal(soloTrack('desk', () => .99), 'desk')
+  assert.equal(soloTrack('games', () => 0), 'games')
+})
+
+test('both solo entry points create clean room links under the game base path', () => {
+  for (const path of ['', 'desk-drop-solo.html?chooseTrack=1']) {
+    const url = newRoomUrl(new URL('https://example.org/game/' + path), 'games')
+    assert.equal(url.pathname, '/game/')
+    assert.match(url.searchParams.get('room'), /^[a-f0-9]{16}$/)
+    assert.equal(url.searchParams.get('track'), 'games')
+    assert.equal(url.searchParams.has('chooseTrack'), false)
+    assert.equal(url.hash, '#create')
+  }
+})

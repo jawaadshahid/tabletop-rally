@@ -203,3 +203,23 @@ test('an unexpected disconnect preserves the race and the reserved driver can re
   replacement.close(1000, 'Left room')
   assert.equal((await lobby).race.interrupted, true)
 })
+
+test('a new room inherits the solo track and ignores conflicting guest choices', { timeout: 5000 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=`
+  for (const [i, track] of ['games', 'desk', 'invalid'].entries()) {
+    const room = url + String(i).repeat(16)
+    const host = new WebSocket(room + '&track=' + track)
+    const initial = await nextMessage(host, msg => msg.race)
+    const expected = track === 'games' ? 'games' : 'desk'
+    assert.equal(initial.race.setup.track ?? 'desk', expected)
+    const guest = new WebSocket(room + '&track=' + (expected === 'desk' ? 'games' : 'desk'))
+    const joined = await nextMessage(guest, msg => msg.players?.length === 2)
+    assert.equal(joined.race.setup.track ?? 'desk', expected)
+    assert.equal(joined.race.setup.revision, initial.race.setup.revision + 1)
+  }
+})

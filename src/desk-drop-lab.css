@@ -42,3 +42,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 @media (pointer: coarse) and (orientation: landscape) {
   .actions { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
 }
+
+.solo-links { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
+.solo-links button { color: #241c14; background: #efbd73; }
+.solo-links > * { white-space: nowrap; }
+@media (max-width: 560px) {
+  .solo-links { flex-direction: column; align-items: stretch; text-align: center; font-size: 13px; }
+  .solo-links > * { padding: 8px 10px; }
+}

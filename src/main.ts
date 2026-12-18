@@ -1,3 +1,4 @@
+import { newRoomUrl, soloTrack } from './launch.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import { courseCardArt } from './course-art.ts'
@@ -54,7 +55,8 @@ trackCards.append(...trackChoices)
 const soloPicker = document.querySelector<HTMLButtonElement>('#solo-track-picker')!
 const soloTrackPrompt = document.querySelector<HTMLDialogElement>('#solo-track-prompt')!
 const soloTrackCards = document.querySelector<HTMLElement>('#solo-track-cards')!
-const soloCourse: Course['id'] = defaultCourse
+const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
 const leavePrompt = document.querySelector<HTMLDialogElement>('#leave-race-prompt')!
@@ -409,16 +411,13 @@ let resetRequested = false
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
   roomControls.hidden = false
-  createRoom.addEventListener('click', () => {
-    const random = crypto.getRandomValues(new Uint8Array(8))
-    const code = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('')
-    pageUrl.hash = 'create'
-    pageUrl.searchParams.set('room', code)
-    navigateTo(pageUrl)
-  })
+  createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse)))
   if (roomCode !== null && roomCodePattern.test(roomCode)) {
     createRoom.hidden = true
     const creating = pageUrl.hash === '#create'
+    const requested = pageUrl.searchParams.get('track')
+    const initialTrack = creating && isCourseId(requested) ? requested : undefined
+    pageUrl.searchParams.delete('track')
     pageUrl.hash = ''
     history.replaceState(null, '', pageUrl)
     configureSharing(pageUrl.href)
@@ -516,7 +515,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
       if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice)
+      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack)
     }
 
     editDriverName.addEventListener('click', () => openNameForm(true))
@@ -534,7 +533,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       }
       useDriverName(name)
     })
-    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom)
+    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack)
     else openNameForm(false)
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'

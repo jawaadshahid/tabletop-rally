@@ -1,7 +1,8 @@
+import { newRoomUrl, soloTrack } from './launch.ts'
 import { soloDrive } from './solo-drive.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
-import { finishLoading } from './loading-screen.ts'
+import { finishLoading, navigateTo } from './loading-screen.ts'
 import './desk-drop-lab.css'
 
 const keyMap: Record<string, DigitalControl> = {
@@ -15,7 +16,12 @@ const time = document.querySelector('#lap-time')!
 const best = document.querySelector('#best-lap')!
 const recover = document.querySelector<HTMLButtonElement>('#solo-recover')!
 const keyboardHelp = document.querySelector<HTMLElement>('.solo-keyboard-help')!
-const games = new URLSearchParams(location.search).get('track')==='games'
+const track = soloTrack(new URLSearchParams(location.search).get('track'))
+document.querySelector<HTMLAnchorElement>('#choose-track')!.href = './?chooseTrack=1&track=' + track
+document.querySelector('#create-room')!.addEventListener('click', () => {
+  navigateTo(newRoomUrl(new URL(location.href), track))
+})
+const games = track === 'games'
 if(games){
   document.title='Checkmate Chase · Solo Drive'
   document.querySelector('h1')!.textContent='Checkmate Chase'
@@ -42,7 +48,7 @@ function controls(): Controls {
 }
 
 async function boot() {
-  const { reset, frame } = await soloDrive(canvas, games ? 'games' : 'desk')
+  const { reset, frame } = await soloDrive(canvas, track)
   recover.addEventListener('click', reset)
   addEventListener('keydown', event => {
     if (event.code === 'KeyR' && !event.repeat) reset()

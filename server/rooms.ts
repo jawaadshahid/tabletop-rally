@@ -1,6 +1,6 @@
 import { compareTrackProgress } from './laps.ts'
 import type { GridSite } from './laps.ts'
-import { courses, defaultCourse } from '../src/courses.ts'
+import { courses, defaultCourse, isCourseId } from '../src/courses.ts'
 import type { Course } from '../src/courses.ts'
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -242,8 +242,11 @@ export function attachRooms(server: HttpServer) {
       peer.on('error', () => peer.terminate())
       peer.on('pong', () => awaitingPong.delete(peer))
       peer.on('close', () => awaitingPong.delete(peer))
+      // The host's solo choice only seeds a new room. Guests and reconnects cannot change it.
+      const requested = url.searchParams.get('track')
+      const track = isCourseId(requested) ? requested : defaultCourse
       const room: Room = rooms.get(code) ?? {
-        desk: simulations[defaultCourse](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
+        desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players

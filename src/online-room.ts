@@ -1,3 +1,4 @@
+import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
@@ -49,11 +50,12 @@ export class OnlineRoom {
   private nextInputAt = 0
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
-    private readonly voice?: RoomVoice) {
+    private readonly voice?: RoomVoice, initialTrack?: CourseId) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     this.url.searchParams.set('room', code)
+    if (initialTrack) this.url.searchParams.set('track', initialTrack)
     this.resumeKey = roomResumeKey(code)
     this.connect()
   }
