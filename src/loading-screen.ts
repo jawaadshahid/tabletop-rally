@@ -22,3 +22,9 @@ document.addEventListener('click', event => {
     splash.hidden = false
   }
 })
+
+export function startupError(canvas: HTMLCanvasElement, track: string) {
+  // A missing model or failed import can also interrupt startup.
+  if (!canvas.getContext('webgl2')) return track + ' needs a browser with WebGL 2 enabled.'
+  return track + ' could not load. Check your connection and reload the page.'
+}
