@@ -19,14 +19,15 @@ export const checkmateLayout = manifest as unknown as {
   models: Record<string, { collider: Shape | null }>
   route: { centerlineCm: Vec[]; gates: { id: string; centerCm: Vec; halfWidthCm: number }[] }
   jumps: { id:string; gate:string; x:number; z:number; exitZ:number; length:number; width:number; height:number }[]
-  maze: { hops: {id:string;x:number;z:number;wall:string}[]; interiorProgressX:[number,number] }
+  maze: { hops: {id:string;x:number;z:number;wall:number}[]; interiorProgressX:[number,number] }
   bridge: { deckBoundsCm:Bounds; boxBoundsCm:Bounds; heightCm:number; maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds; guaranteed?: boolean }[] }
 }
 export const cm = (length: number) => length * checkmateUnits
 const radians = Math.PI / 180
 export const checkmatePoints = checkmateLayout.route.centerlineCm.slice(0, -1).map(([x,,y]) => ({x:cm(x),y:cm(y)}))
 const [startX,,startY]=checkmateLayout.route.gates[0].centerCm
-export const checkmateStart = {x:cm(startX),y:cm(startY+6),heading:-Math.PI/2}
+const heading=Math.atan2(checkmatePoints[1].y-cm(startY),checkmatePoints[1].x-cm(startX))
+export const checkmateStart = {x:cm(startX)-cm(6)*Math.cos(heading),y:cm(startY)-cm(6)*Math.sin(heading),heading}
 
 function findGateSample([x,,y]: Vec) {
   let best = 0

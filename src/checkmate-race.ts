@@ -62,15 +62,27 @@ type Driver = {car:LabCar;laps:number;gate:number;recovery:number;missed?:string
   safe:Site;downFor:number;started:boolean;launches:Set<string>;crossedBridge:boolean;inMaze:boolean;trapped:boolean;
   hole?:CheckmateDrop;recover:()=>void}
 
+export function selectBridgePanels(random:()=>number) {
+  const weakPanels=breakPanels.filter(panel=>panel.guaranteed)
+  const [first,,last]=bridge.deckBoundsCm
+  const laneSeparation=10
+  const endClearance=7.5
+  let possible=breakPanels.filter(panel=>!panel.guaranteed&&panel.boundsCm[0]>=first+endClearance&&panel.boundsCm[2]<=last-endClearance)
+  const separated=(a:BridgePanel,b:BridgePanel)=>
+    a.boundsCm[2]+laneSeparation<=b.boundsCm[0]||b.boundsCm[2]+laneSeparation<=a.boundsCm[0]
+  while (possible.length && weakPanels.length<checkmateLayout.bridge.maxWeakPanels) {
+    possible=possible.filter(panel=>weakPanels.every(existing=>separated(panel,existing)))
+    if(!possible.length)break
+    const index=Math.min(possible.length-1,Math.floor(random()*possible.length))
+    weakPanels.push(possible[index])
+  }
+  return weakPanels
+}
+
 export function checkmateRace(random = Math.random) {
   const drivers=new Map<number,Driver>()
   const props=movablePieces.map(makeProp)
-  const possible=breakPanels.filter(panel=>!panel.guaranteed)
-  const weakPanels: BridgePanel[]=breakPanels.filter(panel=>panel.guaranteed)
-  while (possible.length && weakPanels.length<checkmateLayout.bridge.maxWeakPanels) {
-    const index=Math.min(possible.length-1,Math.floor(random()*possible.length))
-    weakPanels.push(possible.splice(index,1)[0])
-  }
+  const weakPanels=selectBridgePanels(random)
   const dropped = new Set<BridgePanel>()
   const tiles=new Map(weakPanels.flatMap(panel=>panel.tiles.map(id=>[id,panel] as const)))
   const timer=new Map<BridgePanel,number>()
@@ -231,12 +243,7 @@ export function checkmateRace(random = Math.random) {
     const grounded=onSurface(car)
     if(grounded)stepCar(car,controls,course)
     else { car.x+=car.vx*dt;car.y+=car.vy*dt }
-    const hop=maze.hops.find(hop=>before?.item.id.startsWith(hop.id)&&
-      Math.abs(car.y-cm(hop.z))<cm(1.4)&&Math.abs(Math.cos(car.heading))>.86)
-    for(const fixture of fixtures){
-      if(hop&&fixture.id===hop.wall)continue
-      bump(car,fixture)
-    }
+    for(const fixture of fixtures)bump(car,fixture)
     for(const prop of props)if(!prop.fallen)bump(car,propBody(prop),prop)
     blockRampFaces(car,prev,before)
     const after=support(car.x,car.y,car.z+cm(grounded?1.7:.35))

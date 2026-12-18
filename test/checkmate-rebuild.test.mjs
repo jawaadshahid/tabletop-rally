@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, snapshotProps } from '../src/checkmate-course.ts'
-import { checkmateRace } from '../src/checkmate-race.ts'
+import { checkmateRace, selectBridgePanels } from '../src/checkmate-race.ts'
 import { courses } from '../src/courses.ts'
 import { fixedStep } from '../src/driving.ts'
 import { bodyOverlap } from '../src/car-bounds.ts'
@@ -48,7 +48,7 @@ test('a complete driving lap takes both card jumps and drives through the maze',
     }
     const surface=checkmateSurface(car.x,car.y)
     if(car.phase==='surface'){
-      if(surface?.item.asset==='chessboard')boards.add(surface.item.id)
+      if(surface?.item.asset.startsWith('chessboard'))boards.add(surface.item.id)
       if(surface?.item.id==='maze-floor')onMazeFloor=true
     }
   }
@@ -193,10 +193,10 @@ test('a room selecting Checkmate Chase uses the same 3D course and grid',()=>{
 })
 
 
-test('both card shortcuts clear an interior wall and rejoin on the maze floor',()=>{
-  for(const hop of checkmateLayout.maze.hops){
+test('both card shortcuts accept off-centre approaches and rejoin on the maze floor',()=>{
+  for(const hop of checkmateLayout.maze.hops)for(const offset of [-2.1,0,2.1]){
     const race=checkmateRace(),run=race.join(0)
-    Object.assign(run.car,{x:cm(hop.x+11),y:cm(hop.z),z:cm(3.3),heading:Math.PI,vx:-110})
+    Object.assign(run.car,{x:cm(hop.x+11),y:cm(hop.z+offset),z:cm(3.3),heading:Math.PI,vx:-110})
     let crest=0
     for(let i=0;i<110&&run.car.x>cm(hop.x-9);i++){
       race.step(input(gas))
@@ -207,6 +207,23 @@ test('both card shortcuts clear an interior wall and rejoin on the maze floor',(
     assert.equal(run.car.z,cm(3.3))
     assert.equal(run.recovery,0)
   }
+})
+
+test('random bridge layouts keep a clear approach, exit and run of deck between holes',()=>{
+  const [first,,last]=checkmateLayout.bridge.deckBoundsCm
+  let seed=42
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
+  const layouts=new Set()
+  for(let i=0;i<128;i++){
+    const panels=selectBridgePanels(random).sort((a,b)=>a.boundsCm[0]-b.boundsCm[0])
+    assert.equal(panels.filter(panel=>panel.guaranteed).length,1)
+    assert.ok(panels.length>1)
+    assert.ok(panels[0].boundsCm[0]>=first+7.5)
+    assert.ok(panels.at(-1).boundsCm[2]<=last-7.5)
+    for(let j=1;j<panels.length;j++)assert.ok(panels[j].boundsCm[0]-panels[j-1].boundsCm[2]>=10)
+    layouts.add(panels.map(panel=>panel.id).join(','))
+  }
+  assert.ok(layouts.size>1)
 })
 
 test('a wide Checkmate follower can remain visible without losing a life',()=>{

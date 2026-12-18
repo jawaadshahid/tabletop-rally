@@ -14,7 +14,7 @@ const oak=material('Honey oak',[180,124,77],.53), oakShade=material('Oak end gra
   maple=material('Maple block',[208,164,108],.56), mapleShade=material('Maple seams',[171,121,75]),
   cream=material('Ivory varnish',[232,205,154],.38), walnut=material('Walnut varnish',[83,50,32],.4),
   ebon=material('Dark stained wood',[57,38,31],.44), beige=material('Maple board squares',[221,180,119],.49),
-  red=material('Checker red',[157,55,44],.46), blue=material('Card ink blue',[53,75,99],.66),
+  blue=material('Card ink blue',[53,75,99],.66),
   ruby=material('Card ink red',[151,56,69],.65), paper=material('Card stock',[247,231,192],.69),
   gold=material('Car amber',[232,157,40],.37), tire=material('Soft black rubber',[34,34,35],.93),
   black=material('Black marker',[47,36,30],.85), dark=material('Shadowed box interior',[58,41,38]),
@@ -38,9 +38,9 @@ function face(mat, a,b,c) {
   for(const point of [a,b,c]){group.pos.push(...point.map(meters));group.norm.push(...n.map(x=>x/d))}
 }
 function quad(mat,a,b,c,d){face(mat,a,b,c);face(mat,a,c,d)}
-function box(mat,x,y,z,w,h,d) {
+function box(mat,x,y,z,w,h,d,top=true) {
   const a=x-w/2,b=x+w/2,p=z-d/2,q=z+d/2,t=y+h
-  quad(mat,[a,t,p],[a,t,q],[b,t,q],[b,t,p])
+  if(top)quad(mat,[a,t,p],[a,t,q],[b,t,q],[b,t,p])
   quad(mat,[a,y,p],[b,y,p],[b,y,q],[a,y,q])
   quad(mat,[a,y,p],[a,t,p],[b,t,p],[b,y,p])
   quad(mat,[b,y,p],[b,t,p],[b,t,q],[b,y,q])
@@ -90,17 +90,21 @@ const chessScale=1.125
 const chessX=x=>49+(x-76)*chessScale
 const chessZ=z=>69+(z-69)*chessScale
 const boardSide=60*chessScale, square=boardSide/8
-model('chessboard',walk(boardSide,boardSide,1.2,1.2),()=>{
-  box(walnut,0,0,0,boardSide,1.15,boardSide)
-  for(let row=0;row<8;row++)for(let col=0;col<8;col++)box((row+col)%2?walnut:beige,(col-3.5)*square,1.15,(row-3.5)*square,square,.05,square)
+const boardDepth=1.2, upperDepth=.46
+for(const [id,depth] of [['chessboard',boardDepth],['chessboard-layer',upperDepth]])model(id,walk(boardSide,boardSide,depth,depth),()=>{
+  box(walnut,0,0,0,boardSide,depth-.05,boardSide)
+  for(let row=0;row<8;row++)for(let col=0;col<8;col++)box((row+col)%2?walnut:beige,(col-3.5)*square,depth-.05,(row-3.5)*square,square,.05,square)
 })
 for(const kind of ['king','queen','rook','pawn-light','pawn-dark']) {
   const height={king:9,queen:8.42,rook:6.29,'pawn-light':4.15,'pawn-dark':4.15}[kind]
   model('chess-'+kind,{type:'cylinder',radiusCm:kind.startsWith('pawn')?1.69:2.6,heightCm:height},()=>chessPiece(kind))
 }
-for(const [id,mat] of [['checker-red',red],['checker-dark',ebon]])model(id,slab([3,.55,3]),()=>{
-  lathe(mat,[[0,0],[1.37,0],[1.5,.14],[1.5,.42],[1.36,.55],[0,.55]])
-  lathe(mat,[[1.03,.55],[1.03,.57],[1.13,.57],[1.13,.55]])
+const whiteChecker=material('Ivory moulded checker',[231,225,206],.38)
+const blackChecker=material('Black moulded checker',[39,37,34],.36)
+for(const [id,mat] of [['checker-white',whiteChecker],['checker-black',blackChecker]])model(id,slab([3,.6,3]),()=>{
+  lathe(mat,[[0,0],[1.34,0],[1.49,.12],[1.49,.45],[1.39,.58],
+    [1.27,.58],[1.2,.49],[1.08,.49],[1.01,.57],[.9,.57],[.84,.49],[.67,.49],
+    [.61,.56],[.51,.56],[.45,.49],[.28,.49],[.23,.54],[0,.54]],0,0,20)
 })
 const paleMaple=material('Pale stacking blocks',[226,189,135],.56)
 for(const [name,wood] of [['wood-block',maple],['wood-block-pale',paleMaple]]){
@@ -111,6 +115,8 @@ for(const [name,wood] of [['wood-block',maple],['wood-block-pale',paleMaple]]){
 }
 model('bridge-ramp',walk(22.5,17,0,4),()=>ramp(maple,22.5,17,0,4))
 model('board-entry-ramp',walk(28,5,0,1.2),()=>ramp(walnut,28,5,0,1.2))
+const boardExitRise=boardDepth+2*upperDepth
+model('board-exit-ramp',walk(29,9,0,boardExitRise),()=>ramp(walnut,29,9,0,boardExitRise))
 model('maze-entry-ramp',walk(19,8,0,3.3),()=>ramp(maple,19,8,0,3.3))
 const glyphs={
   A:[2,5,7,5,5], C:[3,4,4,4,3], D:[6,5,5,5,6], E:[7,4,6,4,7],
@@ -229,11 +235,12 @@ function cardSlope(width,length,height,ink,rows,columns){
   }
 }
 model('card-launch',walk(25.2,18.5,0,4.6),()=>cardSlope(25.2,18.5,4.6,ruby,2,4))
-model('maze-card-hop',walk(6.3,8.8,0,2.6),()=>cardSlope(6.3,8.8,2.6,blue,1,1))
+const hopWidth=9.6
+model('maze-card-hop',walk(hopWidth,8.8,0,2.6),()=>cardSlope(hopWidth,8.8,2.6,blue,1,2))
 model('maze-wall',slab([1.15,2.4,10]),()=>{
   box(oakShade,0,0,0,1.15,2.3,10);box(maple,0,2.3,0,1.07,.1,9.96)
 })
-const holes=[[180,228],[181,244],[164,241],[165,216],[148,206],[143,245],[136,217],[130,244],[116,239],[116,210],[100,203],[93,229]]
+const holes=[[180,228],[181,244],[164,241],[165,216],[148,206],[143,245],[137,213],[130,244],[116,239],[116,210],[100,203],[95,229]]
 const holeRadius=3.9
 model('maze-base',slab([96,2.7,53]),()=>{
   box(oakShade,0,0,0,96,.08,53)
@@ -270,14 +277,23 @@ model('maze-floor',null,()=>{
 const roomWidth=496, roomDepth=293, roomX=71
 const plaster=material('Sage wall paint',[123,142,119],.92)
 const trim=material('Painted skirting',[218,204,172],.72)
+const plankTones=[oak,material('Warm laminate',[183,128,81],.56),material('Pale laminate',[189,135,88],.56)]
+const laminateJoint=material('Laminate seams',[151,99,61],.68)
 model('oak-floor',walk(roomWidth,roomDepth,0,0),()=>{
-  box(oak,0,-2,0,roomWidth,2,roomDepth)
-  for(let i=0;i<44;i++){
-    const z=-144+i*6.6
-    const edge=roomWidth/2-1
-    quad(i%2?oakShade:maple,[-edge,.002,z],[1-edge,.002,z+.05],[edge,.002,z+.05],[edge-1,.002,z])
-    for(let x=13-edge+(i%3)*12;x<edge-7;x+=43)
-      quad(oakShade,[x,.002,z+.1],[x,.002,z+6.5],[x+.08,.002,z+6.5],[x+.08,.002,z+.1])
+  box(oak,0,-2,0,roomWidth,2,roomDepth,false)
+  const edge=roomWidth/2,end=roomDepth/2, gap=.12
+  const patch=(mat,x,z,u,v)=>quad(mat,[x,0,z],[x,0,v],[u,0,v],[u,0,z])
+  for(let row=0,z=-end;z<end;row++,z+=6.6){
+    const back=Math.min(end,z+6.6), seam=Math.min(back,z+gap)
+    patch(laminateJoint,-edge,z,edge,seam)
+    let left=-edge
+    for(let col=0;left<edge;col++){
+      const right=Math.min(edge,left+(col===0?13+(row%3)*12:43))
+      const split=Math.min(right,left+gap)
+      patch(laminateJoint,left,seam,split,back)
+      patch(plankTones[(row*7+col*5+Math.floor(row/3))%plankTones.length],split,seam,right,back)
+      left=right
+    }
   }
 })
 model('room-wall',slab([100,24,4]),()=>{
@@ -348,25 +364,49 @@ for(const [id,x,z,yaw,length] of [
 for(const x of [-55,-9])place('cabinet-foot','cabinet-leg-'+x,x,0,23,fixed)
 place('cabinet-apron','cabinet-apron',-32,19,23,{role:'dressing'})
 place('score-pad','return-score-pad',11,0,191,{...fixed,yaw:22})
-place('chessboard','board-first',chessX(-74),0,69,supported)
-place('chessboard','board-opening',chessX(-14),0,69,supported)
-place('chessboard','board',chessX(46),0,69,supported)
-place('board-entry-ramp','board-in',chessX(-88),0,chessZ(99)+2.5,{...supported,yaw:180})
-place('board-entry-ramp','board-out',chessX(76)+2.5,0,chessZ(54),{...supported,yaw:-90})
+const boards=[
+  {id:'board-first',x:chessX(-74)+6,z:69,yaw:-13,base:0,top:boardDepth},
+  {id:'board-opening',x:chessX(-14)+1,z:65,yaw:14,base:boardDepth,top:boardDepth+upperDepth},
+  {id:'board',x:chessX(46)-4,z:70,yaw:-8,base:boardDepth+upperDepth,top:boardExitRise},
+]
+const halfBoard=boardSide/2
+function boardPoint(board,u,v){
+  const a=board.yaw*Math.PI/180
+  return [board.x+u*Math.cos(a)+v*Math.sin(a),board.z-u*Math.sin(a)+v*Math.cos(a)]
+}
+function boardAt(x,z,margin=0){
+  return boards.findLast(board=>{
+    const a=board.yaw*Math.PI/180,dx=x-board.x,dz=z-board.z
+    return Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<=halfBoard-margin&&
+      Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<=halfBoard-margin
+  })
+}
+const [firstBoard,,lastBoard]=boards
+const [startX,startZ]=boardPoint(firstBoard,-18,halfBoard+5.8)
+const [entryX,entryZ]=boardPoint(firstBoard,-18,halfBoard)
+const [inX,inZ]=boardPoint(firstBoard,-18,halfBoard+2.5)
+const [exitX,exitZ]=boardPoint(lastBoard,halfBoard,-16)
+const [outX,outZ]=boardPoint(lastBoard,halfBoard+4.5,-16)
+for(const board of boards)
+  place(board.base?'chessboard-layer':'chessboard',board.id,board.x,board.base,board.z,{...supported,yaw:board.yaw})
+place('board-entry-ramp','board-in',inX,0,inZ,{...supported,yaw:firstBoard.yaw+180})
+place('board-exit-ramp','board-out',outX,0,outZ,{...supported,yaw:lastBoard.yaw-90})
+function placeChess(asset,id,x,z,options={},lift=0){
+  x=chessX(x);z=chessZ(z)
+  const board=boardAt(x,z)
+  if(board)place(asset,id,x,board.top+lift,z,options)
+}
 for(const [id,asset,x,z] of [
   [1,'king',39,67],[2,'king',20,63],[3,'rook',62,83],[4,'queen',39,48],[5,'rook',68,41],[6,'queen',67,89],
   [7,'king',-17,70],[8,'queen',-16,91],[9,'rook',-36,46],[10,'rook',-2,87],
   [11,'queen',-73,73],[12,'rook',-98,46],[13,'king',-53,46],[14,'rook',-95,88],
 ]) {
-  place('chess-'+asset,'upright-'+id,chessX(x),1.2,chessZ(z),fixed)
+  placeChess('chess-'+asset,'upright-'+id,x,z,fixed)
 }
-place('chess-pawn-light','fallen-pawn-light',chessX(58),2.9,chessZ(44),{role:'movable',rotation:[90,48,0],
-  collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('chess-pawn-dark','fallen-pawn-dark',chessX(34),2.89,chessZ(75),{role:'movable',rotation:[90,112,0],
-  collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('chess-pawn-light','fallen-pawn-opening',chessX(-10),2.89,chessZ(49),{role:'movable',rotation:[90,48,0],
-  collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}})
-place('start-grid','start-grid',chessX(-88),.01,chessZ(105.7),{role:'guide',scale:[2.1,1,1]})
+for(const [tone,id,x,z,yaw] of [['light','light',58,44,48],['dark','dark',34,75,112],['light','opening',-10,49,48]])
+  placeChess('chess-pawn-'+tone,'fallen-pawn-'+id,x,z,{role:'movable',rotation:[90,yaw,0],
+    collider:{type:'capsule',radiusCm:1.69,lengthCm:4.15,axis:'local-y'}},1.69)
+place('start-grid','start-grid',startX,.01,startZ,{role:'guide',yaw:firstBoard.yaw,scale:[2.1,1,1]})
 
 const bridge={start:124,end:214,centreZ:39,width:22.5,height:4,columns:12,rows:9}
 const bridgeMid=(bridge.start+bridge.end)/2
@@ -418,6 +458,8 @@ place('maze-floor','maze-floor',138,2.5,220.5,{...supported,collider:{
 }})
 place('maze-entry-ramp','maze-in',194,0,236,{...supported,yaw:-90})
 place('maze-entry-ramp','maze-out',82,0,211,{...supported,yaw:90})
+const hops=[{id:'maze-hop-inner',x:125,z:222,wall:8},
+  {id:'maze-hop-outer',x:149,z:234,wall:7}]
 const walls=[
   [85.43,190,190.57,190],[85.43,251,190.57,251],[86,190.58,86,201.5],[86,220.5,86,250.42],
   [190,190.58,190,226.5],[190,245.5,190,250.42],
@@ -426,15 +468,22 @@ const walls=[
   [176,212,183,212],[152,248,163,248],[114,246,125,246],[90,235,102.42,235],
   [174.5,246,174.5,250.42],[159,213,159,217],[110,228,110,240],
 ]
-for(const [i,[x,z,a,b]] of walls.entries()){
+const wallSegments=walls.flatMap(([x,z,a,b],id)=>{
+  const hop=hops.find(item=>item.wall===id)
+  if(!hop)return [{id:String(id),wall:[x,z,a,b]}]
+  const start=hop.z-hopWidth/2-.16,end=hop.z+hopWidth/2+.16
+  return [
+    ...(z<start?[{id:id+'-near',wall:[x,z,a,start]}]:[]),
+    ...(b>end?[{id:id+'-far',wall:[x,end,a,b]}]:[]),
+  ]
+})
+for(const {id,wall:[x,z,a,b]} of wallSegments){
   const d=Math.hypot(a-x,b-z)
-  const perimeter=i<6
-  place('maze-wall','maze-wall-'+i,(x+a)/2,perimeter?0:3.3,(z+b)/2,{...fixed,
+  const perimeter=Number(id)<6
+  place('maze-wall','maze-wall-'+id,(x+a)/2,perimeter?0:3.3,(z+b)/2,{...fixed,
     yaw:Math.atan2(a-x,b-z)*180/Math.PI,scale:[1,perimeter?5.7/2.4:1,d/10],
     collider:slab([1.15,perimeter?5.7:2.4,d])})
 }
-const hops=[{id:'maze-hop-inner',x:125,z:222,wall:'maze-wall-8'},
-  {id:'maze-hop-outer',x:149,z:234,wall:'maze-wall-7'}]
 for(const hop of hops)for(const [part,sign,yaw] of [['in',1,-90],['out',-1,90]]){
   place('maze-card-hop',hop.id+'-'+part,hop.x+sign*4.4,3.3,hop.z,{...supported,yaw})
 }
@@ -445,17 +494,19 @@ for(const [i,artwork,x,z,scale,yaw=0] of [
 ]){
   place('box-'+artwork,'box-'+i,x,0,z,{...fixed,scale,yaw})
 }
-for(const [id,x,z,yaw] of [['before-bridge',94,26,-30],['card-turn',275,170,18],['return',-52,190,-23],['chess-entry',-107,113,-12]])
+for(const [id,x,z,yaw] of [['before-bridge',94,26,-30],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
   place('domino-tray','tray-'+id,x,0,z,{...fixed,yaw})
 for(const [id,x,z,yaw,scale] of [
-  ['bridge-outside',105,8.5,0,[1.25,1,.85]],['card-inner',232,128,18,[.9,1,1]],
+  ['bridge-outside',105,8.5,0,[1.25,1,.85]],['card-inner',236,126,12,[.94,1,1]],
   ['second-jump-outside',302,184,0,[.87,1,.92]],['maze-outside',205,277,90,[.84,1,.95]],
   ['game-night-centre',95,151,20,[1.26,1,1.18]],['game-night-corner',-125,246,-12,[1.2,1,1.2]],
 ]) place('game-storage','storage-'+id,x,0,z,{...fixed,yaw,scale})
 for(const [art,id,x,z,yaw,scale] of [
   ['checkers','centre-checkers',26,148,-16,[1.25,1,1.05]],['cards','centre-cards',142,163,26,[1,1,1]],
   ['puzzle','corner-puzzle',-73,261,20,[1.25,1,1.25]],['dice','corner-dice',-122,218,-12,[1.45,1,1.7]],
+  ['dice','bend-inner',-124,155,21,[1,1,1]],['checkers','bend-outside',-167,182,-12,[.7,.85,.9]],
 ]) place('box-'+art,'dressing-'+id,x,0,z,{...fixed,yaw,scale})
+place('domino-tray','tray-card-gap',270,0,119.9,{...fixed,scale:[.35,1,.75],yaw:90})
 for(const [asset,id,x,y,z,yaw] of [
   ['domino','chess-domino',-81,1.2,70,28],['game-die','chess-die',32,1.2,88,39],
   ['game-die','bridge-die',102,0,47,-10],['domino','card-domino',280,0,119,24],
@@ -463,14 +514,20 @@ for(const [asset,id,x,y,z,yaw] of [
   ['game-die','maze-die',174,3.3,230,32],['domino','return-domino',46,0,224,23],
   ['game-die','return-die',1,0,209,38],['game-die','return-die-two',8,0,208,68],
   ['domino','return-chess-domino',-69,0,154,53],
-]) place(asset,id,id.startsWith('chess-')?chessX(x):x,y,id.startsWith('chess-')?chessZ(z):z,{role:'movable',yaw})
+  ['domino','bend-domino',-145,0,168,52],['game-die','bend-die',-132,0,128,32],
+]){
+  if(id.startsWith('chess-'))placeChess(asset,id,x,z,{role:'movable',yaw})
+  else place(asset,id,x,y,z,{role:'movable',yaw})
+}
 
 const chessRoute=[
-  [-88,0,106],[-88,1.2,96],[-89,1.2,77],[-85,1.2,62],[-76,1.2,53],[-64,1.2,55],[-55,1.2,62],
+  [-89,1.2,77],[-85,1.2,62],[-76,1.2,53],[-64,1.2,55],[-55,1.2,62],
   [-43,1.2,65],[-33,1.2,63],[-25,1.2,58],[-18,1.2,52],[-5,1.2,55],
   [2,1.2,66],[9,1.2,77],[23,1.2,81],[40,1.2,83],[52,1.2,75],
-  [50,1.2,64],[55,1.2,54],[65,1.2,58],[76,1.2,54],
-].map(([x,h,z])=>[chessX(x),h,chessZ(z)])
+  [50,1.2,64],[55,1.2,54],[65,1.2,58],
+].map(([x,,z])=>[chessX(x),boardAt(chessX(x),chessZ(z))?.top??0,chessZ(z)])
+chessRoute.unshift([startX,0,startZ],[entryX,boardDepth,entryZ])
+chessRoute.push([exitX,boardExitRise,exitZ])
 const route=[
   ...chessRoute,
   [61,0,53],[76,0,51],[90,0,45],[107,0,39],[124,4,39],[152,4,43.2],[187,4,43.2],[214,4,39],[231,0,39],
@@ -480,7 +537,8 @@ const route=[
   [177,3.3,236],[170,3.3,234],[162,3.3,224],[155,3.3,223],[147,3.3,219],[141,3.3,232],
   [133,3.3,236],[125,3.3,235],[119,3.3,231],[115,3.3,220],[107,3.3,216],[96,3.3,214],[86,3.3,211],
   [69,0,211],[52,0,218],[33,0,219],[15,0,227],[-5,0,226],[-24,0,220],[-38,0,204],[-41,0,186],
-  [-52,0,169],[-75,0,155],[-99,0,149],[-122,0,138],[chessX(-88),0,126],chessRoute[0]
+  [-52,0,169],[-77,0,158],[-100,0,165],[-118,0,179],[-139,0,181],
+  [-154,0,168],[-159,0,151],[-155,0,132],[-145,0,119],chessRoute[0]
 ]
 function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,skip=()=>false) {
   let remaining=2, number=0
@@ -496,7 +554,8 @@ function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,sk
         if(skip(px,pz)||used.some(([a,b])=>Math.hypot(px-a,pz-b)<(role==='fixed'?4.25:spacing*.78)))continue
         used.push([px,pz])
         const scale=role==='guide'?[1,1,[.85,1.15,1][number%3]]:undefined
-        place(asset,prefix+'-'+number++,px,height,pz,{role,yaw,scale})
+        const colour=side===1?'checker-white':'checker-black'
+        place(role==='fixed'?colour:asset,prefix+'-'+number++,px,role==='fixed'?boardAt(px,pz).top:height,pz,{role,yaw,scale})
       }
       remaining+=spacing
     }
@@ -511,14 +570,14 @@ function closeToChessLine(x,z){
     return Math.hypot(x-ax-dx*fraction,z-az-dz*fraction)<11
   })
 }
-placeRouteEdges('checker',1,chessRoute.length-1,4.7,13.8,'checker-red','fixed',1.2,
-  (x,z)=>x<chessX(-102.4)||x>chessX(74.4)||z<chessZ(40.6)||z>chessZ(97.4)||closeToChessLine(x,z)||links.some(item=>{
+placeRouteEdges('checker',1,chessRoute.length-1,4.7,13.8,null,'fixed',0,
+  (x,z)=>!boardAt(x,z,1.6)||closeToChessLine(x,z)||links.some(item=>{
     if(!item.id.startsWith('upright-')&&item.role!=='movable')return false
     const [px,,pz]=item.positionCm
     return Math.hypot(x-px,z-pz)<6.1
   }))
 const markerRanges=[
-  [[chessX(76),chessZ(54)],[107,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[198,236]],[[69,211],[chessX(-88),chessZ(106)]],
+  [[exitX,exitZ],[107,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[198,236]],[[69,211],[startX,startZ]],
 ]
 function routeIndex([x,z],last=false){
   return last?route.findLastIndex(point=>point[0]===x&&point[2]===z):route.findIndex(point=>point[0]===x&&point[2]===z)
@@ -538,11 +597,11 @@ for(const [from,to] of markerRanges){
       Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<size[2]*(item.scale?.[2]??1)/2+2.5
   }))
 }
-place('scale-car','scale-reference',chessX(-88),0,chessZ(111),{role:'reference',yaw:180})
+place('scale-car','scale-reference',startX,0,startZ+5,{role:'reference',yaw:firstBoard.yaw+180})
 
 const gate=(id,centerCm,halfWidthCm)=>({id,centerCm,halfWidthCm})
 const kit={
-  id:'checkmate-chase-rebuild',version:5,
+  id:'checkmate-chase-rebuild',version:6,
   coordinates:{placement:'centimetres [x,height,z]',gltf:'metres, +Y up, +Z down the plan'},
   carReferenceCm:{length:7,height:1.83,width:3.45},
   models:Object.fromEntries([...catalog].map(([id,value])=>[id,{collider:value.collision}])),
@@ -559,7 +618,7 @@ const kit={
     boxBoundsCm:[bridge.start,bridge.centreZ-bridgeBoxWidth/2,bridge.end,bridge.centreZ+bridgeBoxWidth/2],
     breakCandidates,maxWeakPanels:5},
   jumps:jumps.map(jump=>({...jump,length:18.5,width:25.2,height:4.6})),
-  maze:{hops,interiorProgressX:[129,161],wallsCm:walls},
+  maze:{hops,interiorProgressX:[129,161],wallsCm:wallSegments.map(item=>item.wall)},
 }
 function quaternion(rotation) {
   const [x,y,z]=rotation.map(n=>n*Math.PI/360)
@@ -572,11 +631,13 @@ function exportGLB(filename,instances) {
     meshes:[],accessors:[],bufferViews:[],buffers:[],materials:mats}
   const chunks=[]
   let offset=0
-  function put(values,bounds) {
-    const data=Buffer.from(new Float32Array(values).buffer), view=doc.bufferViews.length
-    doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:data.length,target:34962})
-    chunks.push(data);offset+=data.length
-    const entry={bufferView:view,componentType:5126,count:values.length/3,type:'VEC3'}
+  function put(values,bounds,target=34962) {
+    const data=Buffer.from(values.buffer), view=doc.bufferViews.length
+    doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:data.length,target})
+    const padding=(4-data.length%4)%4
+    chunks.push(data,Buffer.alloc(padding));offset+=data.length+padding
+    const vertex=target===34962
+    const entry={bufferView:view,componentType:vertex?5126:5123,count:vertex?values.length/3:values.length,type:vertex?'VEC3':'SCALAR'}
     if(bounds){entry.min=[Infinity,Infinity,Infinity];entry.max=[-Infinity,-Infinity,-Infinity]
       for(let i=0;i<values.length;i++){const j=i%3;entry.min[j]=Math.min(entry.min[j],values[i]);entry.max[j]=Math.max(entry.max[j],values[i])}
     }
@@ -586,9 +647,23 @@ function exportGLB(filename,instances) {
   for(const item of instances){
     if(!indices.has(item.asset)){
       const primitives=[]
-      for(const [mat,group] of catalog.get(item.asset).mesh)primitives.push({
-        attributes:{POSITION:put(group.pos,true),NORMAL:put(group.norm,false)},material:mat,mode:4
-      })
+      for(const [mat,{pos,norm}] of catalog.get(item.asset).mesh){
+        const seen=new Map(),positions=[],normals=[],triangles=[]
+        for(let i=0;i<pos.length;i+=3){
+          const point=pos.slice(i,i+3).map(Math.fround),normal=norm.slice(i,i+3).map(Math.fround)
+          const key=point.concat(normal).join(',')
+          let index=seen.get(key)
+          if(index===undefined){
+            index=seen.size
+            seen.set(key,index);positions.push(...point);normals.push(...normal)
+          }
+          triangles.push(index)
+        }
+        if(seen.size>65536)throw new Error('Mesh exceeds index range for '+item.asset)
+        primitives.push({attributes:{
+          POSITION:put(Float32Array.from(positions),true),NORMAL:put(Float32Array.from(normals),false),
+        },indices:put(Uint16Array.from(triangles),false,34963),material:mat,mode:4})
+      }
       indices.set(item.asset,doc.meshes.push({name:item.asset,primitives})-1)
     }
     const node={name:item.id, mesh:indices.get(item.asset),translation:item.positionCm.map(meters)}
