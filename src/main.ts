@@ -10,7 +10,7 @@ import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives,
 import './style.css'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
 import { deskSharedView } from './desk-drop-camera.ts'
-import { finishLoading, navigateTo } from './loading-screen.ts'
+import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
@@ -623,7 +623,7 @@ class RaceView {
         .then(drive => { this.solo = drive })
         .catch(error => {
           console.error(error)
-          roomStatus.textContent = courses[soloCourse].name + ' needs WebGL 2 enabled.'
+          roomStatus.textContent = startupError(canvas, courses[soloCourse].name)
           finishLoading()
         })
     } else finishLoading()
@@ -651,7 +651,7 @@ class RaceView {
           if(this.spatialTrack===track)this.draw=draw
         }).catch(error=>{
           console.error(error)
-          canvas.dataset.failed='true'
+          canvas.dataset.failed=startupError(canvas, courses[track].name)
         })
       }
       this.canvas=view.canvas
@@ -706,7 +706,7 @@ class RaceView {
       const slot = lastRoomUpdate.slot
       if (failed) {
         gameArea.classList.remove('loading-desk')
-        roomStatus.textContent = courses[this.spatialTrack ?? defaultCourse].name+' needs a browser with WebGL 2 enabled.'
+        roomStatus.textContent = failed
       }
       if (this.draw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false

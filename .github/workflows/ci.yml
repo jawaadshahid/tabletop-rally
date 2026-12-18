@@ -24,3 +24,5 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Check production track assets
+        run: node scripts/check-track-assets.mjs

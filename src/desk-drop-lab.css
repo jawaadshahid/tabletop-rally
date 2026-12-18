@@ -36,8 +36,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 @media (pointer: coarse) {
   .solo-keyboard-help { display: none; }
   .touch-controls { display: flex; position: absolute; top: 56%; transform: translateY(-50%); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); justify-content: space-between; pointer-events: none; }
-  .actions { bottom: auto; top: 73px; padding: 7px; }
+  .actions { padding: 7px; }
   header { padding: 9px 12px; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .actions { position: relative; bottom: auto; }
+  h1 { font-size: clamp(18px, 5vw, 24px); }
 }
 @media (pointer: coarse) and (orientation: landscape) {
   .actions { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
