@@ -3125,17 +3125,17 @@
       "asset": "box-puzzle",
       "id": "box-7",
       "positionCm": [
-        116,
+        111.5,
         0,
-        69
+        60.2
       ],
       "role": "fixed",
       "scale": [
-        1.2,
+        1.02,
         1,
-        1
+        0.95
       ],
-      "yaw": 0
+      "yaw": 12.8
     },
     {
       "asset": "box-puzzle",
@@ -3157,12 +3157,12 @@
       "asset": "domino-tray",
       "id": "tray-before-bridge",
       "positionCm": [
-        83,
+        88,
         0,
-        20
+        19
       ],
       "role": "fixed",
-      "yaw": -12
+      "yaw": -7
     },
     {
       "asset": "domino-tray",
@@ -3212,16 +3212,16 @@
       "asset": "game-storage",
       "id": "storage-bridge-outside",
       "positionCm": [
-        105,
+        111,
         0,
-        8.5
+        12.9
       ],
       "role": "fixed",
       "yaw": 0,
       "scale": [
-        1.25,
+        0.78,
         1,
-        0.85
+        1.14
       ]
     },
     {
@@ -3244,32 +3244,48 @@
       "asset": "game-storage",
       "id": "storage-second-jump-outside",
       "positionCm": [
-        302,
+        298.5,
         0,
-        184
+        157.8
       ],
       "role": "fixed",
-      "yaw": 0,
+      "yaw": 31,
       "scale": [
-        0.87,
+        0.91,
         1,
-        0.92
+        0.95
       ]
     },
     {
       "asset": "game-storage",
       "id": "storage-maze-outside",
       "positionCm": [
-        205,
+        200.5,
         0,
-        277
+        271
       ],
       "role": "fixed",
       "yaw": 90,
       "scale": [
-        0.84,
+        1.14,
         1,
-        0.95
+        1
+      ]
+    },
+    {
+      "asset": "game-storage",
+      "id": "storage-start-side",
+      "positionCm": [
+        -164,
+        0,
+        72
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "scale": [
+        1.63,
+        1,
+        1.04
       ]
     },
     {
@@ -3302,6 +3318,38 @@
         1.2,
         1,
         1.2
+      ]
+    },
+    {
+      "asset": "box-checkers",
+      "id": "dressing-start-corner",
+      "positionCm": [
+        -159,
+        0,
+        37
+      ],
+      "role": "fixed",
+      "yaw": 0,
+      "scale": [
+        1.6,
+        1,
+        1.1
+      ]
+    },
+    {
+      "asset": "box-puzzle",
+      "id": "dressing-jump-turn",
+      "positionCm": [
+        213,
+        0,
+        147.8
+      ],
+      "role": "fixed",
+      "yaw": 44,
+      "scale": [
+        1.16,
+        1,
+        1.1
       ]
     },
     {
@@ -3437,9 +3485,9 @@
       "asset": "game-die",
       "id": "bridge-die",
       "positionCm": [
-        96,
+        89,
         0,
-        60
+        59
       ],
       "role": "movable",
       "yaw": -10
@@ -4613,9 +4661,9 @@
       "asset": "marker-stroke",
       "id": "ink-20-7",
       "positionCm": [
-        90.37937848503626,
+        96.05937848503626,
         0,
-        58.34046613622281
+        54.0804661362228
       ],
       "role": "guide",
       "yaw": 126.86989764584402,
@@ -4629,9 +4677,9 @@
       "asset": "marker-stroke",
       "id": "ink-20-8",
       "positionCm": [
-        96.05937848503626,
+        78.65937848503626,
         0,
-        54.0804661362228
+        30.880466136222807
       ],
       "role": "guide",
       "yaw": 126.86989764584402,
@@ -4645,12 +4693,12 @@
       "asset": "marker-stroke",
       "id": "ink-20-9",
       "positionCm": [
-        78.65937848503626,
+        90.87744468735828,
         0,
-        30.880466136222807
+        26.454887462161025
       ],
       "role": "guide",
-      "yaw": 126.86989764584402,
+      "yaw": 102.99461679191651,
       "scale": [
         1,
         1,
@@ -4917,12 +4965,12 @@
       "asset": "marker-stroke",
       "id": "ink-35-3",
       "positionCm": [
-        287.04091313525356,
+        267.39427324165035,
         0,
-        153.5750813706264
+        163.85439813408263
       ],
       "role": "guide",
-      "yaw": -49.76364169072618,
+      "yaw": -83.99099404250549,
       "scale": [
         1,
         1,
@@ -4933,12 +4981,12 @@
       "asset": "marker-stroke",
       "id": "ink-35-4",
       "positionCm": [
-        281.6208705091329,
+        237.3429381935815,
         0,
-        158.16127128503624
+        143.00319746133493
       ],
       "role": "guide",
-      "yaw": -49.76364169072618,
+      "yaw": -53.9726266148964,
       "scale": [
         1,
         1,
@@ -4949,38 +4997,6 @@
       "asset": "marker-stroke",
       "id": "ink-35-5",
       "positionCm": [
-        267.39427324165035,
-        0,
-        163.85439813408263
-      ],
-      "role": "guide",
-      "yaw": -83.99099404250549,
-      "scale": [
-        1,
-        1,
-        1
-      ]
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-35-6",
-      "positionCm": [
-        237.3429381935815,
-        0,
-        143.00319746133493
-      ],
-      "role": "guide",
-      "yaw": -53.9726266148964,
-      "scale": [
-        1,
-        1,
-        0.85
-      ]
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-35-7",
-      "positionCm": [
         231.60091199502887,
         0,
         147.17921651482774
@@ -4990,7 +5006,7 @@
       "scale": [
         1,
         1,
-        1.15
+        1
       ]
     },
     {
@@ -6202,6 +6218,11 @@
         58.85280305753709
       ],
       [
+        51.35452324472612,
+        1.06,
+        59.479082011857386
+      ],
+      [
         61,
         0,
         53
@@ -6494,7 +6515,7 @@
           2.12,
           58.85280305753709
         ],
-        "halfWidthCm": 14
+        "halfWidthCm": 14.5
       },
       {
         "id": "bridge-exit",

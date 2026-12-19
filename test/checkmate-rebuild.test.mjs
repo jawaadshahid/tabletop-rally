@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, snapshotProps } from '../src/checkmate-course.ts'
+import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, mazeTraps, snapshotProps } from '../src/checkmate-course.ts'
 import { checkmateRace, selectBridgePanels } from '../src/checkmate-race.ts'
 import { courses } from '../src/courses.ts'
 import { fixedStep } from '../src/driving.ts'
@@ -59,6 +59,50 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   assert.equal(run.recovery,0)
   assert.deepEqual([...boards],['board-first','board-opening','board'])
   assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=29,`Lap took ${ticks*fixedStep}s`)
+})
+
+test('chessboard exit counts the full ramp and near misses but rejects reverse passes and wide bypasses',()=>{
+  const ramp=kitInstances.find(item=>item.id==='board-out')
+  const heading=-Math.PI/2-ramp.yaw
+  const dx=Math.cos(heading),dy=Math.sin(heading)
+  function cross(offset,reverse=false){
+    const race=checkmateRace(),run=race.join(0)
+    const along=reverse?7:-10
+    const x=ramp.x+cm(along*dx-offset*dy),y=ramp.y+cm(along*dy+offset*dx)
+    const speed=reverse?-250:250
+    Object.assign(run.car,{x,y,z:checkmateSurface(x,y).height,heading:heading+(reverse?Math.PI:0),
+      vx:speed*dx,vy:speed*dy})
+    let usedRamp=false
+    for(let i=0;i<45;i++){
+      race.step(input(gas),false)
+      if(checkmateSurface(run.car.x,run.car.y)?.item.id===ramp.id)usedRamp=true
+    }
+    return {gate:run.gate,usedRamp}
+  }
+  for(const offset of [-14.4,-12,-10,0,10,12,14.4]){
+    assert.deepEqual(cross(offset),{gate:1,usedRamp:true},String(offset))
+  }
+  assert.deepEqual(cross(0,true),{gate:0,usedRamp:true})
+  assert.deepEqual(cross(-18),{gate:1,usedRamp:false})
+  assert.deepEqual(cross(-24),{gate:0,usedRamp:false})
+})
+
+test('wide bridge, card jump and finish crossings retain Checkmate lap credit',()=>{
+  for(const gate of [1,2,3,6]){
+    const race=checkmateRace(),run=race.join(0)
+    const sample=course.gateSamples[gate]??course.finishSample
+    const {x,y,heading}=course.pose(sample,cm(gate===1?13:16))
+    run.gate=gate
+    run.started=true
+    run.crossedBridge=true
+    run.launches.add('jump-1-launch')
+    run.launches.add('jump-2-launch')
+    const dx=Math.cos(heading),dy=Math.sin(heading)
+    Object.assign(run.car,{x:x-dx,y:y-dy,z:0,heading,vx:250*dx,vy:250*dy})
+    race.step(input(gas),false)
+    assert.equal(run.gate,(gate+1)%7,String(gate))
+    assert.equal(run.laps,gate===6?1:0)
+  }
 })
 
 test('both sides of each card jump stop airborne cars at the lip and landing',()=>{
@@ -187,6 +231,70 @@ test('the centre bridge panel always drops and a clear lane remains beside it',(
   assert.equal(second.car.z,cm(4))
 })
 
+test('first-lap bridge falls return to permanent timber even with a stale grid save',()=>{
+  const weak=selectBridgePanels(()=>0)
+  for(const panel of weak){
+    const race=checkmateRace(()=>0),run=race.join(0)
+    const [left,top,right,bottom]=panel.boundsCm
+    Object.assign(run,{gate:1,started:true})
+    Object.assign(run.car,{x:cm((left+right)/2),y:cm((top+bottom)/2),z:cm(4),heading:0})
+    for(let tick=0;tick<160;tick++)race.step(input())
+    assert.equal(run.recovery,1)
+    assert.equal(run.gate,1)
+    assert.equal(run.laps,0)
+    assert.ok(run.started)
+    assert.equal(run.car.z,cm(4))
+    assert.ok(run.car.x<cm(left)&&run.car.x>cm(left-10))
+    assert.ok(!weak.some(p=>p.contains(run.car.x,run.car.y)))
+    for(let tick=0;tick<130&&run.car.x<=cm(right);tick++)race.step(input(gas))
+    assert.ok(run.car.x>cm(right))
+    assert.ok(!run.hole)
+  }
+})
+
+test('bridge recovery finds another lane when the first return spot is occupied',()=>{
+  const race=checkmateRace(()=>0),run=race.join(0)
+  Object.assign(run,{gate:1,started:true})
+  Object.assign(run.car,{x:cm(175),y:cm(39),z:cm(4),heading:0})
+  const other=race.join(1).car
+  Object.assign(other,{x:cm(165),y:cm(42.75),z:cm(4),heading:0})
+  for(let i=0;i<160;i++)race.step(input())
+  assert.equal(run.recovery,1)
+  assert.equal(run.car.z,cm(4))
+  assert.ok(run.car.x>cm(155)&&run.car.x<cm(169))
+  assert.equal(bodyOverlap(run.car,19,10,other,19,10),undefined)
+})
+
+test('maze trap recovery stays on the tray behind each hole and preserves lap progress',()=>{
+  for(const hole of mazeTraps){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run,{gate:5,laps:1,started:true})
+    Object.assign(run.car,{x:hole.x,y:hole.y,z:hole.lip,heading:Math.PI})
+    for(let tick=0;tick<160;tick++)race.step(input())
+    assert.equal(run.recovery,1)
+    assert.equal(run.gate,5)
+    assert.equal(run.laps,1)
+    assert.equal(checkmateSurface(run.car.x,run.car.y).item.id,'maze-floor')
+    assert.ok(run.car.x>=hole.x&&run.car.x<hole.x+cm(20))
+    assert.ok(mazeTraps.every(h=>Math.hypot(h.x-run.car.x,h.y-run.car.y)>cm(6)))
+  }
+})
+
+test('a wide maze line is remembered and an occupied return spot is skipped',()=>{
+  for(const occupied of [false,true]){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run,{gate:5,started:true})
+    Object.assign(run.car,{x:cm(185),y:cm(232),z:cm(3.3),heading:Math.PI})
+    race.step(input())
+    if(occupied)Object.assign(race.join(1).car,run.car)
+    Object.assign(run.car,{x:cm(178),y:cm(227.4)})
+    for(let i=0;i<160;i++)race.step(input())
+    assert.equal(run.recovery,1)
+    assert.ok(run.car.x>=cm(178))
+    assert.equal(run.car.y===cm(232),!occupied)
+  }
+})
+
 test('a maze hole captures forward momentum and despawns the car in the shaft above the room floor',()=>{
   const race=checkmateRace(),run=race.join(0)
   Object.assign(run.car,{x:cm(178),y:cm(230.9),z:cm(3.3),heading:-Math.PI/2,vx:0,vy:-180})
@@ -259,6 +367,39 @@ test('flared ramps accept angled approaches on both shoulders',()=>{
       assert.equal(car.z,cm(ramp.shape.endHeightCm))
       assert.equal(car.phase,'surface')
     }
+  }
+})
+
+test('a wide line along the upper domino tray rejoins the bridge ramp',()=>{
+  const race=checkmateRace(),{car}=race.join(0)
+  const heading=Math.atan2(-.32,1)
+  Object.assign(car,{x:cm(89),y:cm(28),z:0,heading,vx:300*Math.cos(heading),vy:300*Math.sin(heading)})
+  for(let i=0;i<90;i++)race.step(input(gas),false)
+  assert.equal(checkmateSurface(car.x,car.y).item.id,'bridge-in')
+  assert.ok(car.z>cm(3))
+})
+
+test('missed approaches block bypasses and leave enough space to reverse',()=>{
+  // Start on the floor facing each former gap. The limit is measured along the driving axis.
+  for(const [id,x,y,dx,dy,axis,limit] of [
+    ['chessboard',-161,117,0,-1,'y',98],
+    ['lower bridge',87,53,1,.22,'x',101],
+    ['left of second jump',237,149,-1,0,'x',213],
+    ['right of second jump',293,135,0,1,'y',157],
+    ['maze',220,254,-1,0,'x',206],
+  ]){
+    const race=checkmateRace(),run=race.join(0),car=run.car
+    const heading=Math.atan2(dy,dx),direction=Math.sign(axis==='x'?dx:dy)
+    Object.assign(car,{x:cm(x),y:cm(y),z:0,heading,vx:300*Math.cos(heading),vy:300*Math.sin(heading)})
+    for(let i=0;i<90;i++){
+      race.step(input(gas),false)
+      assert.ok(direction*(car[axis]-cm(limit))<0,id)
+    }
+    const stopped=car[axis]
+    for(let i=0;i<85;i++)race.step(input({...idleControls,brake:true}),false)
+    assert.ok(direction*(stopped-car[axis])>cm(4),id)
+    assert.equal(car.phase,'surface',id)
+    assert.equal(run.recovery,0,id)
   }
 })
 

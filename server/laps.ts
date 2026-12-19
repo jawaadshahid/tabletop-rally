@@ -1,4 +1,9 @@
 import type { Course, Point } from '../src/route.ts'
+import { carHalfWidth } from '../src/car-bounds.ts'
+
+// Allow two car widths beyond either edge without changing the visible track.
+export const gateAllowance = 4 * carHalfWidth
+
 export interface LapProgress {
   nextGate: number
   laps: number
