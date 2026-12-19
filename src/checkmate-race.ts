@@ -23,6 +23,15 @@ const startCar=(site:Site,index:number):LabCar=>{
 }
 
 type Body = {id?:string;x:number;y:number;z:number;heading:number;length:number;width:number;height:number}
+// The overlapping board tops remain driveable. Close the space beneath
+// their exposed edges all the way down to the room floor.
+const boardBases=kitInstances.flatMap(item=>{
+  const {shape}=item
+  if(!item.asset.startsWith('chessboard')||shape?.type!=='surface')return []
+  return [{x:item.x,y:item.y,z:0,heading:Math.PI/2-item.yaw,
+    length:cm(shape.lengthCm/2),width:cm(shape.widthCm/2),height:item.z+cm(shape.endHeightCm)}]
+})
+const lowestBoard=Math.min(...boardBases.map(board=>board.height))
 const fixtures=kitInstances.flatMap(item=>{
   const shape=item.shape
   if(item.role!=='fixed'||!shape)return []
@@ -212,6 +221,13 @@ export function checkmateRace(random = Math.random) {
     prop.vx+=nx*speed*share*1.35;prop.vy+=ny*speed*share*1.35
     prop.spin+=Math.max(-5,Math.min(5,((car.x-prop.x)*ny-(car.y-prop.y)*nx)*speed/900))
   }
+  function blockBoardEdges(car:LabCar,before:ReturnType<typeof checkmateSurface>){
+    // Cars on the boards can cross the small steps between layers. On the
+    // slopes the nose reaches the board before the centre reaches the lip.
+    if(car.z>=lowestBoard)return
+    if((before?.item.id==='board-in'||before?.item.id==='board-out')&&car.z>=before.height-cm(.24))return
+    for(const board of boardBases)bump(car,board)
+  }
   function moveProps() {
     for(const prop of props) {
       if(prop.fallen||!(prop.vx||prop.vy||prop.spin))continue
@@ -310,6 +326,7 @@ export function checkmateRace(random = Math.random) {
     for(const fixture of fixtures)bump(car,fixture)
     for(const prop of props)if(!prop.fallen)bump(car,propBody(prop),prop)
     blockRampFaces(car,prev,before)
+    blockBoardEdges(car,before)
     const after=support(car.x,car.y,car.z+cm(grounded?1.7:.35))
     const panel=car.z>=bridgeHeight-cm(.35)&&car.z<=bridgeHeight+cm(.5)
       ?[...dropped].find(candidate=>candidate.contains(car.x,car.y)):undefined
@@ -446,6 +463,10 @@ export function checkmateRace(random = Math.random) {
       const cars=inputs.map(({slot})=>drivers.get(slot)!.car).filter(car=>car.phase!=='crashed'&&car.phase!=='fall')
       for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++)if(Math.abs(cars[i].z-cars[j].z)<cm(2)){
         resolveCarContact(cars[i],cars[j])
+      }
+      // Contact resolution can move a stopped car after its own physics step.
+      if(cars.length>1)for(const car of cars){
+        if(car.z<lowestBoard)blockBoardEdges(car,support(car.x,car.y))
       }
       return finishers
     },

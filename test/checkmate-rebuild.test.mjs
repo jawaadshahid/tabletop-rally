@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, mazeTraps, snapshotProps } from '../src/checkmate-course.ts'
+import { breakPanels, checkmateLayout, checkmateSurface, cm, kitInstances, localPoint, mazeTraps, snapshotProps } from '../src/checkmate-course.ts'
 import { checkmateRace, selectBridgePanels } from '../src/checkmate-race.ts'
 import { courses } from '../src/courses.ts'
 import { fixedStep } from '../src/driving.ts'
-import { bodyOverlap } from '../src/car-bounds.ts'
+import { bodyOverlap, carHalfLength } from '../src/car-bounds.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { startRace, stepRoom } from '../server/rooms.ts'
 
@@ -59,6 +59,44 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   assert.equal(run.recovery,0)
   assert.deepEqual([...boards],['board-first','board-opening','board'])
   assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=29,`Lap took ${ticks*fixedStep}s`)
+})
+
+test('ground-level cars cannot enter either exposed side of the three chessboards',()=>{
+  const boards=kitInstances.filter(item=>item.asset.startsWith('chessboard'))
+  assert.equal(boards.length,3)
+  for(const board of boards)for(const side of [-1,1]){
+    const race=checkmateRace(),{car}=race.join(0)
+    const heading=Math.PI/2-board.yaw+(side===1?Math.PI:0)
+    const dx=Math.cos(heading),dy=Math.sin(heading)
+    const edge=cm(board.shape.lengthCm/2)
+    Object.assign(car,{x:board.x-dx*(edge+cm(7)),y:board.y-dy*(edge+cm(7)),
+      heading,z:0,vx:dx*410,vy:dy*410})
+    assert.equal(checkmateSurface(car.x,car.y).item.id,'floor')
+    for(let i=0;i<60;i++){
+      race.step(input(gas),false)
+      const distance=side*localPoint(board,car.x,car.y).y
+      assert.ok(distance>=edge+carHalfLength-.001,board.id)
+      assert.equal(car.z,0)
+    }
+  }
+})
+
+test('contact from another driver cannot push a car underneath the raised board',()=>{
+  const board=kitInstances.find(item=>item.id==='board')
+  const race=checkmateRace(),heading=Math.PI/2-board.yaw
+  const edge=cm(board.shape.lengthCm/2)
+  const cars=[0,1].map(slot=>{
+    const {car}=race.join(slot)
+    const distance=edge+carHalfLength+slot*carHalfLength*2
+    const speed=slot*430
+    return Object.assign(car,{x:board.x-Math.cos(heading)*distance,y:board.y-Math.sin(heading)*distance,
+      z:0,heading,vx:speed*Math.cos(heading),vy:speed*Math.sin(heading)})
+  })
+  for(let i=0;i<30;i++){
+    race.step([{slot:0,controls:idleControls},{slot:1,controls:gas}],false)
+    assert.ok(-localPoint(board,cars[0].x,cars[0].y).y>=edge+carHalfLength-.001)
+    assert.equal(cars[0].z,0)
+  }
 })
 
 test('chessboard exit counts the full ramp and near misses but rejects reverse passes and wide bypasses',()=>{
