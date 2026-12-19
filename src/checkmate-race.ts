@@ -1,5 +1,5 @@
 import { bodyOverlap, carHalfLength, carHalfWidth, carOverlap } from './car-bounds.ts'
-import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, movablePieces, rampHalfWidth, ramps, snapshotProps } from './checkmate-course.ts'
+import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, mazeTraps, movablePieces, rampHalfWidth, ramps, snapshotProps } from './checkmate-course.ts'
 import type { BridgePanel, CheckmateDrop } from './checkmate-course.ts'
 import { courses } from './courses.ts'
 import { fixedStep as dt, stepCar } from './driving.ts'
@@ -59,7 +59,7 @@ function hit(car:LabCar,body:Body){
   return carOverlap(car,body,body.length,body.width)
 }
 type Driver = {car:LabCar;laps:number;gate:number;recovery:number;missed?:string;missedFor:number;hint?:string;
-  safe:Site;downFor:number;started:boolean;launches:Set<string>;crossedBridge:boolean;inMaze:boolean;trapped:boolean;
+  safe:Site;mazeHistory:Site[];downFor:number;started:boolean;launches:Set<string>;crossedBridge:boolean;inMaze:boolean;trapped:boolean;
   hole?:CheckmateDrop;recover:()=>void}
 
 export function selectBridgePanels(random:()=>number) {
@@ -92,28 +92,86 @@ export function checkmateRace(random = Math.random) {
     if([...dropped].some(panel=>panel.contains(x,y)))return
     return checkmateSurface(x,y,maxHeight)
   }
-  function clear(car:LabCar) {
+  function permanentDeck(x:number,y:number){
+    const [left,top,right,bottom]=bridge.deckBoundsCm.map(cm)
+    return x-carHalfLength>=left && x+carHalfLength<=right && y-carHalfWidth>=top && y+carHalfWidth<=bottom &&
+      !weakPanels.some(({boundsCm:[a,b,c,d]})=>
+        x+carHalfLength>cm(a)&&x-carHalfLength<cm(c)&&y+carHalfWidth>cm(b)&&y-carHalfWidth<cm(d))
+  }
+  function clear(car:LabCar,recovering=false) {
     const surface=support(car.x,car.y)
-    return surface && !surface.item.id.endsWith('-launch') && !surface.item.id.startsWith('jump-') && !surface.item.id.startsWith('bridge-') &&
-      !mazeTrap(car.x,car.y) && !fixtures.some(body=>hit(car,body)) && !props.some(prop=>!prop.fallen&&hit(car,propBody(prop)))
+    if(!surface||surface.item.id.endsWith('-launch')||surface.item.id.startsWith('jump-'))return false
+    if(surface.item.id.startsWith('bridge-')){
+      if(!recovering)return false
+      if(surface.item.id!=='bridge-in'&&!permanentDeck(car.x,car.y))return false
+    }
+    return !mazeTrap(car.x,car.y) && !fixtures.some(body=>hit(car,body)) && !props.some(prop=>!prop.fallen&&hit(car,propBody(prop)))
+  }
+  // The whole car must fit on permanent timber, even if a nearby panel
+  // has not yet started to drop. Try the clear lanes before backing up.
+  function* bridgeReturns(run:Driver,panel:BridgePanel) {
+    const [left,top,,bottom]=panel.boundsCm
+    const [,near,,far]=bridge.deckBoundsCm
+    const middle=(near+far)/2
+    const lanes=panel.guaranteed ? [bottom+2.5,top-2.5,middle] : [middle,middle+4,middle-4]
+    const first=cm(bridgeStart)+carHalfLength
+    for(let x=cm(left)-carHalfLength-cm(.2);x>=first;x-=cm(4)){
+      for(const lane of lanes){
+        const y=cm(lane)
+        yield {x,y,heading:0,nextGate:run.gate}
+      }
+    }
+    // A crowded first row can leave no room on the deck.
+    const ramp=ramps.find(item=>item.id==='bridge-in')!
+    for(const lane of [0,5,-5])yield {x:ramp.x,y:ramp.y+cm(lane),heading:0,nextGate:run.gate}
+  }
+  function awayFromHoles(x:number,y:number){
+    return mazeTraps.every(h=>Math.hypot(h.x-x,h.y-y)>cm(6.5))
+  }
+  function* recoverySites(run:Driver){
+    const {hole}=run
+    const panel=hole && weakPanels.find(p=>p.contains(hole.x,hole.y))
+    if(panel)yield* bridgeReturns(run,panel)
+    else if(hole){
+      // The maze runs towards decreasing X. Never move a driver past a trap.
+      for(const site of run.mazeHistory)if(site.x>=hole.x&&site.nextGate===run.gate)yield site
+      // Back up along the current section if the recorded positions are occupied.
+      const at=course.locate(hole.x,hole.y).sample
+      for(let sample=at;sample>=0 && safeSample(course,run.gate,sample);sample-=.25){
+        const site=course.pose(sample)
+        if(site.x<hole.x || !awayFromHoles(site.x,site.y))continue
+        if(support(site.x,site.y)?.item.id==='maze-floor')yield {...site,nextGate:run.gate}
+      }
+      const entry=ramps.find(item=>item.id==='maze-in')!
+      for(const lane of [0,5,-5])yield {x:entry.x,y:entry.y+cm(lane),heading:Math.PI,nextGate:run.gate}
+    }
+    const {safe}=run
+    for(const offset of [0,-16,16,-30,30,-48,48]){
+      yield {...safe,x:safe.x-Math.sin(safe.heading)*offset,y:safe.y+Math.cos(safe.heading)*offset}
+    }
   }
   function recover(run:Driver) {
-    run.hole=undefined
-    const {safe}=run
-    for(const offset of [0,-16,16,-30,30,-48,48]) {
-      const car=startCar(safe,0)
-      car.x=safe.x-Math.sin(safe.heading)*offset
-      car.y=safe.y+Math.cos(safe.heading)*offset
+    for(const site of recoverySites(run)) {
+      const car=startCar(site,0)
+      car.x=site.x;car.y=site.y
       car.z=support(car.x,car.y)?.height ?? 0
-      if (!clear(car) || [...drivers.values()].some(other=>other!==run&&onSurface(other.car)&&hit(car,{
-        ...other.car,length:19,width:10,height:cm(1.8)
+      if (!clear(car,true) || [...drivers.values()].some(other=>other!==run&&onSurface(other.car)&&hit(car,{
+        ...other.car,length:carHalfLength,width:carHalfWidth,height:cm(1.8)
       }))) continue
+      if(run.hole){
+        run.safe=site
+        run.mazeHistory.length=0
+      }
+      run.hole=undefined
       run.car=car
       run.recovery++
       run.downFor=0
       run.trapped=false
       return
     }
+    run.hole=undefined
+    run.mazeHistory=[]
+    run.safe=grid
     run.car=startCar(grid,0)
     run.recovery++
     run.downFor=0
@@ -126,7 +184,7 @@ export function checkmateRace(random = Math.random) {
   }
   function join(slot:number,site=grid,index=slot) {
     const car=startCar(site,index)
-    const run:Driver={car,laps:0,gate:site.nextGate,recovery:0,missedFor:0,safe:site,downFor:0,
+    const run:Driver={car,laps:0,gate:site.nextGate,recovery:0,missedFor:0,safe:site,mazeHistory:[],downFor:0,
       started:false,launches:new Set(),crossedBridge:false,inMaze:false,trapped:false,recover:()=>recover(run)}
     drivers.set(slot,run)
     return run
@@ -338,6 +396,21 @@ export function checkmateRace(random = Math.random) {
     run.laps=progress.laps;run.gate=progress.nextGate
     const location=course.locate(car.x,car.y)
     const inJumpGap=targetJump && car.y>=cm(targetJump.z-4) && car.y<=cm(targetJump.exitZ)
+    // Save actual wheel positions on the tray, including wide lines that
+    // never touch the centreline. Keep several alternatives for busy rooms.
+    if(after?.item.id!=='maze-floor') {
+      if(onSurface(car)&&after?.item.id!=='maze-launch')run.mazeHistory.length=0
+    } else if(onSurface(car)){
+      const last=run.mazeHistory[0]
+      if((!last||Math.hypot(last.x-car.x,last.y-car.y)>cm(4))&&
+        awayFromHoles(car.x,car.y)){
+        const heading=course.pose(location.sample).heading
+        if(clear({...car,heading})){
+          run.mazeHistory.unshift({x:car.x,y:car.y,heading,nextGate:run.gate})
+          if(run.mazeHistory.length>32)run.mazeHistory.pop()
+        }
+      }
+    }
     if (onSurface(car)&&!inJumpGap&&location.distance<cm(3)&&safeSample(course,run.gate,location.sample)&&clear(car)) {
       const next=course.pose(location.sample)
       run.safe={...next,nextGate:run.gate}
