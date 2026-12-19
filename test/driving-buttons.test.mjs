@@ -23,10 +23,7 @@ test('presses and drags across full touch zones track each thumb independently',
   const steer = new Slider('steering')
   const pedal = new Slider('throttle')
   const window = new EventTarget()
-  let driving = true
-  let dialogOpen = false
   const document = Object.assign(new EventTarget(), {
-    querySelector: () => ({ matches: () => driving && !dialogOpen }),
     querySelectorAll: () => [steer, pedal],
   })
   Object.assign(globalThis, { window, document })
@@ -103,15 +100,22 @@ test('presses and drags across full touch zones track each thumb independently',
   const menu = new Event('contextmenu', { cancelable: true })
   steer.dispatchEvent(menu)
   assert.ok(menu.defaultPrevented)
+})
 
-  for (const type of ['gesturestart', 'gesturechange']) {
-    const gesture = () => new Event(type, { cancelable: true })
-    assert.equal(window.dispatchEvent(gesture()), false)
-    dialogOpen = true
-    assert.equal(window.dispatchEvent(gesture()), true)
-    dialogOpen = false
-    driving = false
-    assert.equal(window.dispatchEvent(gesture()), true)
-    driving = true
+test('document zoom prevention leaves single touches and native input events alone', t => {
+  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [] })
+  Object.assign(globalThis, { window: new EventTarget(), document })
+  t.after(() => { delete globalThis.window; delete globalThis.document })
+  bindDrivingButtons()
+
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    assert.equal(document.dispatchEvent(new Event(type, { cancelable: true })), false, type)
+  }
+  for (const count of [1, 2, 3]) {
+    const move = Object.assign(new Event('touchmove', { cancelable: true }), { touches: Array(count) })
+    assert.equal(document.dispatchEvent(move), count === 1)
+  }
+  for (const type of ['touchstart', 'touchend', 'click', 'focus', 'beforeinput', 'input', 'selectstart']) {
+    assert.equal(document.dispatchEvent(new Event(type, { cancelable: true })), true, type)
   }
 })
