@@ -3842,619 +3842,957 @@
     },
     {
       "asset": "checker-black",
-      "id": "checker-0",
+      "id": "checker-entry-0",
       "positionCm": [
-        -124.94315146680015,
+        -123,
         1.2,
-        97.40798138266089
+        96
       ],
-      "role": "fixed",
-      "yaw": 173.51212689857408
+      "role": "dressing",
+      "yaw": 172.40535663140858
     },
     {
       "asset": "checker-black",
-      "id": "checker-1",
+      "id": "checker-entry-1",
       "positionCm": [
-        -124.41208475469054,
+        -122.5,
         1.2,
-        92.7380811538242
+        92.25
       ],
-      "role": "fixed",
-      "yaw": 173.51212689857408
+      "role": "dressing",
+      "yaw": 172.40535663140858
     },
     {
       "asset": "checker-black",
-      "id": "checker-2",
+      "id": "checker-entry-2",
       "positionCm": [
-        -123.88101804258092,
+        -122,
         1.2,
-        88.06818092498749
+        88.5
       ],
       "role": "fixed",
-      "yaw": 173.51212689857408
+      "yaw": 172.40535663140858,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          18.132745950421555
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-black",
-      "id": "checker-3",
+      "id": "checker-entry-3",
       "positionCm": [
-        -123.3499513304713,
+        -121.5,
         1.2,
-        83.39828069615079
+        84.75
       ],
-      "role": "fixed",
-      "yaw": 173.51212689857408
+      "role": "dressing",
+      "yaw": 172.40535663140858
     },
     {
       "asset": "checker-black",
-      "id": "checker-4",
+      "id": "checker-entry-4",
       "positionCm": [
-        -119.44243698654194,
+        -121,
         1.2,
-        67.12379140162933
+        81
       ],
-      "role": "fixed",
-      "yaw": 165.06858282186246
+      "role": "dressing",
+      "yaw": 172.40535663140858
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-entry-4-middle",
+      "positionCm": [
+        -120.82,
+        1.7799999999999998,
+        80.9
+      ],
+      "role": "dressing",
+      "yaw": 185.40535663140858
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-entry-4-top",
+      "positionCm": [
+        -120.92,
+        2.36,
+        81.09
+      ],
+      "role": "dressing",
+      "yaw": 163.40535663140858
     },
     {
       "asset": "checker-white",
-      "id": "checker-5",
+      "id": "checker-first-outer-0",
       "positionCm": [
-        -140.3475339616846,
+        -140,
         1.2,
-        49.8313868009359
+        49
       ],
-      "role": "fixed",
-      "yaw": 135
+      "role": "dressing",
+      "yaw": 146.30993247402023
     },
     {
       "asset": "checker-white",
-      "id": "checker-6",
+      "id": "checker-first-outer-1",
       "positionCm": [
-        -137.02413209010786,
+        -137,
         1.2,
-        46.50798492935913
+        44.5
       ],
       "role": "fixed",
-      "yaw": 135
+      "yaw": 146.30993247402023,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          13.816653826391969
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-white",
-      "id": "checker-7",
+      "id": "checker-first-outer-2",
       "positionCm": [
-        -133.70073021853108,
+        -134,
         1.2,
-        43.18458305778236
+        40
       ],
-      "role": "fixed",
-      "yaw": 135
+      "role": "dressing",
+      "yaw": 146.30993247402023
     },
     {
       "asset": "checker-white",
-      "id": "checker-8",
+      "id": "checker-first-apex-0",
       "positionCm": [
-        -117.80519349808368,
+        -122,
         1.2,
-        37.70878059730015
+        35
       ],
-      "role": "fixed",
-      "yaw": 80.53767779197439
+      "role": "dressing",
+      "yaw": 77.47119229084849
     },
     {
       "asset": "checker-white",
-      "id": "checker-9",
+      "id": "checker-first-apex-0-middle",
       "positionCm": [
-        -113.1691420560726,
+        -121.82,
+        1.7799999999999998,
+        34.9
+      ],
+      "role": "dressing",
+      "yaw": 90.47119229084849
+    },
+    {
+      "asset": "checker-white",
+      "id": "checker-first-apex-0-top",
+      "positionCm": [
+        -121.92,
+        2.36,
+        35.09
+      ],
+      "role": "dressing",
+      "yaw": 68.47119229084849
+    },
+    {
+      "asset": "checker-white",
+      "id": "checker-first-apex-1",
+      "positionCm": [
+        -117.5,
         1.2,
-        38.48145583763532
+        36
       ],
-      "role": "fixed",
-      "yaw": 80.53767779197439
+      "role": "dressing",
+      "yaw": 77.47119229084849
     },
     {
-      "asset": "checker-black",
-      "id": "checker-10",
+      "asset": "checker-white",
+      "id": "checker-first-apex-2",
       "positionCm": [
-        -113.0705026636894,
+        -113,
         1.2,
-        66.47860337573768
+        37
       ],
       "role": "fixed",
-      "yaw": 80.53767779197439
+      "yaw": 77.47119229084849,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          21.439088914585778
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-white",
-      "id": "checker-11",
+      "id": "checker-first-apex-3",
       "positionCm": [
-        -108.53309061406154,
+        -108.5,
         1.2,
-        39.254131077970506
+        38
       ],
-      "role": "fixed",
-      "yaw": 80.53767779197439
+      "role": "dressing",
+      "yaw": 77.47119229084849
     },
     {
-      "asset": "checker-black",
-      "id": "checker-12",
+      "asset": "checker-white",
+      "id": "checker-first-apex-4",
       "positionCm": [
-        -107.68450474599429,
+        -104,
         1.2,
-        71.366963937969
+        39
       ],
-      "role": "fixed",
-      "yaw": 52.125016348901795
+      "role": "dressing",
+      "yaw": 77.47119229084849
     },
     {
-      "asset": "checker-white",
-      "id": "checker-13",
+      "asset": "checker-black",
+      "id": "checker-first-inner-0",
       "positionCm": [
-        -90.73974381298248,
+        -114,
         1.2,
-        49.5808427383824
+        69
       ],
-      "role": "fixed",
-      "yaw": 52.125016348901795
+      "role": "dressing",
+      "yaw": 60.64224645720873
     },
     {
       "asset": "checker-black",
-      "id": "checker-14",
+      "id": "checker-first-inner-1",
       "positionCm": [
-        -98.19117797170067,
+        -110,
         1.2,
-        75.39566991545577
+        71.25
       ],
-      "role": "fixed",
-      "yaw": 75.96375653207353
+      "role": "dressing",
+      "yaw": 60.64224645720873
     },
     {
       "asset": "checker-black",
-      "id": "checker-15",
+      "id": "checker-first-inner-2",
       "positionCm": [
-        -93.63150822101761,
+        -106,
         1.2,
-        76.53558735312653
+        73.5
       ],
       "role": "fixed",
-      "yaw": 75.96375653207353
+      "yaw": 60.64224645720873,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          21.35755975068582
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-black",
-      "id": "checker-16",
+      "id": "checker-first-inner-3",
       "positionCm": [
-        -89.07183847033454,
+        -102,
         1.2,
-        77.67550479079729
+        75.75
+      ],
+      "role": "dressing",
+      "yaw": 60.64224645720873
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-first-inner-4",
+      "positionCm": [
+        -98,
+        1.2,
+        78
+      ],
+      "role": "dressing",
+      "yaw": 60.64224645720873
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-crossing-0",
+      "positionCm": [
+        -94,
+        1.2,
+        80
+      ],
+      "role": "dressing",
+      "yaw": 83.6598082540901
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-crossing-1",
+      "positionCm": [
+        -89.5,
+        1.2,
+        80.5
       ],
       "role": "fixed",
-      "yaw": 75.96375653207353
+      "yaw": 83.6598082540901,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          12.055385138137417
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-crossing-2",
+      "positionCm": [
+        -85,
+        1.2,
+        81
+      ],
+      "role": "dressing",
+      "yaw": 83.6598082540901
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-0",
+      "positionCm": [
+        -80,
+        1.66,
+        79
+      ],
+      "role": "dressing",
+      "yaw": 105.52411099675426
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-0-middle",
+      "positionCm": [
+        -79.82,
+        2.2399999999999998,
+        78.9
+      ],
+      "role": "dressing",
+      "yaw": 118.52411099675426
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-0-top",
+      "positionCm": [
+        -79.92,
+        2.82,
+        79.09
+      ],
+      "role": "dressing",
+      "yaw": 96.52411099675426
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-1",
+      "positionCm": [
+        -75.5,
+        1.66,
+        77.75
+      ],
+      "role": "dressing",
+      "yaw": 105.52411099675426
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-2",
+      "positionCm": [
+        -71,
+        1.66,
+        76.5
+      ],
+      "role": "fixed",
+      "yaw": 105.52411099675426,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          21.681541692269406
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-3",
+      "positionCm": [
+        -66.5,
+        1.66,
+        75.25
+      ],
+      "role": "dressing",
+      "yaw": 105.52411099675426
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-second-inner-4",
+      "positionCm": [
+        -62,
+        1.66,
+        74
+      ],
+      "role": "dressing",
+      "yaw": 105.52411099675426
     },
     {
       "asset": "checker-white",
-      "id": "checker-17",
+      "id": "checker-second-outer-0",
       "positionCm": [
-        -82.37785521933175,
+        -69,
         1.66,
-        50.89957178678613
+        40
       ],
-      "role": "fixed",
-      "yaw": 75.96375653207353
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-18",
-      "positionCm": [
-        -78.4188588676339,
-        1.66,
-        77.28206563104287
-      ],
-      "role": "fixed",
-      "yaw": 101.30993247402021
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-19",
-      "positionCm": [
-        -73.81012969188657,
-        1.66,
-        76.3603197958934
-      ],
-      "role": "fixed",
-      "yaw": 101.30993247402021
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-20",
-      "positionCm": [
-        -64.8259965909754,
-        1.66,
-        73.02424032215727
-      ],
-      "role": "fixed",
-      "yaw": 122.00538320808353
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-21",
-      "positionCm": [
-        -51.66711175916737,
-        1.66,
-        63.69391200937801
-      ],
-      "role": "fixed",
-      "yaw": 130.6012946450045
+      "role": "dressing",
+      "yaw": 113.96248897457818
     },
     {
       "asset": "checker-white",
-      "id": "checker-22",
+      "id": "checker-second-outer-1",
       "positionCm": [
-        -69.6289536665521,
+        -64.5,
         1.66,
-        42.73842978409582
+        38
       ],
       "role": "fixed",
-      "yaw": 130.6012946450045
+      "yaw": 113.96248897457818,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          12.848857801796104
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-white",
-      "id": "checker-23",
+      "id": "checker-second-outer-2",
       "positionCm": [
-        -66.06044763543521,
+        -60,
         1.66,
-        39.67971032885277
+        36
       ],
-      "role": "fixed",
-      "yaw": 130.6012946450045
+      "role": "dressing",
+      "yaw": 113.96248897457818
     },
     {
       "asset": "checker-white",
-      "id": "checker-24",
+      "id": "checker-second-apex-0",
       "positionCm": [
-        -49.490197922809024,
+        -52,
         1.66,
-        37.38764939589458
+        35
       ],
-      "role": "fixed",
-      "yaw": 77.00538320808349
+      "role": "dressing",
+      "yaw": 79.99202019855866
     },
     {
       "asset": "checker-white",
-      "id": "checker-25",
+      "id": "checker-second-apex-1",
       "positionCm": [
-        -44.91055930304431,
+        -47.75,
         1.66,
-        38.44448907737875
+        35.75
       ],
-      "role": "fixed",
-      "yaw": 77.00538320808349
+      "role": "dressing",
+      "yaw": 79.99202019855866
     },
     {
       "asset": "checker-white",
-      "id": "checker-26",
+      "id": "checker-second-apex-2",
       "positionCm": [
-        -40.3309206832796,
+        -43.5,
         1.66,
-        39.50132875886291
+        36.5
       ],
       "role": "fixed",
-      "yaw": 77.00538320808349
+      "yaw": 79.99202019855866,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          20.26267650163207
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-white",
-      "id": "checker-27",
+      "id": "checker-second-apex-3",
       "positionCm": [
-        -28.68038678604935,
+        -39.25,
         1.66,
-        48.672965567123434
+        37.25
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 79.99202019855866
     },
     {
-      "asset": "checker-black",
-      "id": "checker-28",
+      "asset": "checker-white",
+      "id": "checker-second-apex-4",
       "positionCm": [
-        -49.44212903414767,
+        -35,
         1.66,
-        67.45593814399554
+        38
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 79.99202019855866
     },
     {
       "asset": "checker-white",
-      "id": "checker-29",
+      "id": "checker-second-apex-4-middle",
       "positionCm": [
-        -26.1570719727415,
+        -34.82,
+        2.2399999999999998,
+        37.9
+      ],
+      "role": "dressing",
+      "yaw": 92.99202019855866
+    },
+    {
+      "asset": "checker-white",
+      "id": "checker-second-apex-4-top",
+      "positionCm": [
+        -34.92,
+        2.82,
+        38.09
+      ],
+      "role": "dressing",
+      "yaw": 70.99202019855866
+    },
+    {
+      "asset": "checker-white",
+      "id": "checker-descent-0",
+      "positionCm": [
+        -30,
         1.66,
-        52.63817455946434
+        43
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 29.744881296942225
     },
     {
-      "asset": "checker-black",
-      "id": "checker-30",
+      "asset": "checker-white",
+      "id": "checker-descent-1",
       "positionCm": [
-        -46.91881422083982,
+        -28,
         1.66,
-        71.42114713633644
+        46.5
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 29.744881296942225
     },
     {
       "asset": "checker-white",
-      "id": "checker-31",
+      "id": "checker-descent-2",
       "positionCm": [
-        -23.633757159433657,
+        -26,
         1.66,
-        56.603383551805244
+        50
       ],
       "role": "fixed",
-      "yaw": 32.47119229084849
+      "yaw": 29.744881296942225,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          19.1245154965971
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
-      "asset": "checker-black",
-      "id": "checker-32",
+      "asset": "checker-white",
+      "id": "checker-descent-3",
       "positionCm": [
-        -44.39549940753197,
+        -24,
         1.66,
-        75.38635612867735
+        53.5
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 29.744881296942225
     },
     {
       "asset": "checker-white",
-      "id": "checker-33",
+      "id": "checker-descent-4",
       "positionCm": [
-        -21.110442346125804,
-        2.12,
-        60.56859254414615
-      ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-34",
-      "positionCm": [
-        -41.87218459422412,
+        -22,
         1.66,
-        79.35156512101825
+        57
       ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
-    },
-    {
-      "asset": "checker-white",
-      "id": "checker-35",
-      "positionCm": [
-        -16.06381271951011,
-        2.12,
-        68.49901052882795
-      ],
-      "role": "fixed",
-      "yaw": 32.47119229084849
+      "role": "dressing",
+      "yaw": 29.744881296942225
     },
     {
       "asset": "checker-black",
-      "id": "checker-36",
+      "id": "checker-inside-0",
       "positionCm": [
-        -28.031371448297246,
+        -50,
         1.66,
-        91.87896765363952
+        69
+      ],
+      "role": "dressing",
+      "yaw": 28.610459665965216
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-inside-1",
+      "positionCm": [
+        -47,
+        1.66,
+        74.5
       ],
       "role": "fixed",
-      "yaw": 74.05460409907715
+      "yaw": 28.610459665965216,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          15.529964086141668
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-inside-2",
+      "positionCm": [
+        -44,
+        1.66,
+        80
+      ],
+      "role": "dressing",
+      "yaw": 28.610459665965216
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-sweep-0",
+      "positionCm": [
+        -34,
+        1.66,
+        93.8
+      ],
+      "role": "dressing",
+      "yaw": 104.42077312751096
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-sweep-1",
+      "positionCm": [
+        -30.5,
+        1.66,
+        92.9
+      ],
+      "role": "fixed",
+      "yaw": 104.42077312751096,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          10.22772439983706
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-sweep-2",
+      "positionCm": [
+        -27,
+        1.66,
+        92
+      ],
+      "role": "dressing",
+      "yaw": 104.42077312751096
     },
     {
       "asset": "checker-white",
-      "id": "checker-37",
+      "id": "checker-last-inner-0",
       "positionCm": [
-        -20.449068318329612,
+        -10,
         2.12,
-        65.3409066987528
+        67
       ],
-      "role": "fixed",
-      "yaw": 74.05460409907715
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-38",
-      "positionCm": [
-        -23.512208894385378,
-        2.12,
-        93.1701569547572
-      ],
-      "role": "fixed",
-      "yaw": 74.05460409907715
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-39",
-      "positionCm": [
-        -18.99304634047351,
-        2.12,
-        94.46134625587487
-      ],
-      "role": "fixed",
-      "yaw": 74.05460409907715
+      "role": "dressing",
+      "yaw": 90
     },
     {
       "asset": "checker-white",
-      "id": "checker-40",
+      "id": "checker-last-inner-1",
       "positionCm": [
-        -11.410743210505874,
+        -6,
         2.12,
-        67.92328530098816
+        67
       ],
       "role": "fixed",
-      "yaw": 74.05460409907715
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-41",
-      "positionCm": [
-        -14.473883786561638,
-        2.12,
-        95.75253555699256
-      ],
-      "role": "fixed",
-      "yaw": 74.05460409907715
-    },
-    {
-      "asset": "checker-white",
-      "id": "checker-42",
-      "positionCm": [
-        -6.891580656594002,
-        2.12,
-        69.21447460210584
-      ],
-      "role": "fixed",
-      "yaw": 74.05460409907715
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-43",
-      "positionCm": [
-        -7.629232538591249,
-        2.12,
-        96.74761677234261
-      ],
-      "role": "fixed",
-      "yaw": 83.29016319224307
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-44",
-      "positionCm": [
-        -2.961424698273733,
-        2.12,
-        97.29677063590938
-      ],
-      "role": "fixed",
-      "yaw": 83.29016319224307
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-45",
-      "positionCm": [
-        1.7063831420437854,
-        2.12,
-        97.84592449947614
-      ],
-      "role": "fixed",
-      "yaw": 83.29016319224307
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-46",
-      "positionCm": [
-        6.374190982361302,
-        2.12,
-        98.39507836304291
-      ],
-      "role": "fixed",
-      "yaw": 83.29016319224307
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-47",
-      "positionCm": [
-        19.63537856994784,
-        2.12,
-        93.91195015383579
-      ],
-      "role": "fixed",
-      "yaw": 123.6900675259798
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-48",
-      "positionCm": [
-        23.546014953335707,
-        2.12,
-        91.30485923157721
-      ],
-      "role": "fixed",
-      "yaw": 123.6900675259798
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-49",
-      "positionCm": [
-        27.45665133672357,
-        2.12,
-        88.69776830931863
-      ],
-      "role": "fixed",
-      "yaw": 123.6900675259798
-    },
-    {
-      "asset": "checker-black",
-      "id": "checker-50",
-      "positionCm": [
-        35.209244444098296,
-        2.12,
-        71.25649921879787
-      ],
-      "role": "fixed",
-      "yaw": -169.69515353123398
+      "yaw": 90,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          11
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     {
       "asset": "checker-white",
-      "id": "checker-51",
+      "id": "checker-last-inner-2",
       "positionCm": [
-        9.008017248951642,
+        -2,
         2.12,
-        54.00122741259962
+        67
       ],
-      "role": "fixed",
-      "yaw": 153.43494882292202
-    },
-    {
-      "asset": "checker-white",
-      "id": "checker-52",
-      "positionCm": [
-        35.237570935634544,
-        2.12,
-        41.20697350656259
-      ],
-      "role": "fixed",
-      "yaw": 68.19859051364818
-    },
-    {
-      "asset": "checker-white",
-      "id": "checker-53",
-      "positionCm": [
-        39.60141138279526,
-        2.12,
-        42.952509685426875
-      ],
-      "role": "fixed",
-      "yaw": 68.19859051364818
+      "role": "dressing",
+      "yaw": 90
     },
     {
       "asset": "checker-black",
-      "id": "checker-54",
+      "id": "checker-last-outer-0",
       "positionCm": [
-        40.625143478581975,
+        -16,
         2.12,
-        71.61319201218004
+        98
       ],
-      "role": "fixed",
-      "yaw": 77.76466188436822
+      "role": "dressing",
+      "yaw": 84.5596679689945
     },
     {
-      "asset": "checker-white",
-      "id": "checker-55",
+      "asset": "checker-black",
+      "id": "checker-last-outer-1",
       "positionCm": [
-        46.474345061201866,
+        -10.75,
         2.12,
-        44.6401157907722
+        98.5
+      ],
+      "role": "dressing",
+      "yaw": 84.5596679689945
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-last-outer-2",
+      "positionCm": [
+        -5.5,
+        2.12,
+        99
       ],
       "role": "fixed",
-      "yaw": 77.76466188436822
+      "yaw": 84.5596679689945,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          24.095023109728984
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-last-outer-3",
+      "positionCm": [
+        -0.25,
+        2.12,
+        99.5
+      ],
+      "role": "dressing",
+      "yaw": 84.5596679689945
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-last-outer-4",
+      "positionCm": [
+        5,
+        2.12,
+        100
+      ],
+      "role": "dressing",
+      "yaw": 84.5596679689945
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-last-outer-4-middle",
+      "positionCm": [
+        5.18,
+        2.7,
+        99.9
+      ],
+      "role": "dressing",
+      "yaw": 97.5596679689945
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-last-outer-4-top",
+      "positionCm": [
+        5.08,
+        3.2800000000000002,
+        100.09
+      ],
+      "role": "dressing",
+      "yaw": 75.5596679689945
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-turn-0",
+      "positionCm": [
+        17,
+        2.12,
+        96
+      ],
+      "role": "dressing",
+      "yaw": 119.05460409907714
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-turn-1",
+      "positionCm": [
+        21.5,
+        2.12,
+        93.5
+      ],
+      "role": "fixed",
+      "yaw": 119.05460409907714,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          13.295630140987
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-turn-2",
+      "positionCm": [
+        26,
+        2.12,
+        91
+      ],
+      "role": "dressing",
+      "yaw": 119.05460409907714
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-0",
+      "positionCm": [
+        35.5,
+        2.12,
+        74
+      ],
+      "role": "dressing",
+      "yaw": 90
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-1",
+      "positionCm": [
+        39,
+        2.12,
+        74
+      ],
+      "role": "fixed",
+      "yaw": 90,
+      "collider": {
+        "type": "box",
+        "sizeCm": [
+          3,
+          0.6,
+          10
+        ],
+        "centerCm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "asset": "checker-black",
+      "id": "checker-exit-2",
+      "positionCm": [
+        42.5,
+        2.12,
+        74
+      ],
+      "role": "dressing",
+      "yaw": 90
     },
     {
       "asset": "marker-stroke",
