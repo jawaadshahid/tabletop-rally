@@ -63,12 +63,15 @@ export function bindDrivingButtons() {
     updateDrag(drag, drag.horizontal ? event.clientX : event.clientY)
   }, true)
 
-  const surface = document.querySelector('main')
-  for (const type of ['gesturestart', 'gesturechange']) {
-    window.addEventListener(type, event => {
-      if (surface?.matches('.driving:not(:has(dialog[open]))')) event.preventDefault()
-    }, { capture: true, passive: false })
+  // WebKit sends pinch gestures even when the two thumbs start on different
+  // controls. Capture them before any dialog or game handler can stop propagation.
+  const capture = { capture: true, passive: false }
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    document.addEventListener(type, event => event.preventDefault(), capture)
   }
+  document.addEventListener('touchmove', event => {
+    if (event.touches.length > 1 && event.cancelable) event.preventDefault()
+  }, capture)
 
   function clear() {
     const pointers = [...held]

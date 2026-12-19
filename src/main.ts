@@ -26,7 +26,6 @@ const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
-gameShell.classList.toggle('driving', !roomCode)
 const gameArea = document.querySelector<HTMLElement>('#game')!
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const modeCards = document.querySelector<HTMLElement>('#mode-cards')!
@@ -186,7 +185,6 @@ function renderRoom(update: RoomUpdate) {
   }
   const raceInProgress = snapshot?.race.phase === 'countdown' || snapshot?.race.phase === 'racing'
   if (current?.phase === 'racing' && previous?.phase !== 'racing') identifyUntil = performance.now() + 2200
-  gameShell.classList.toggle('driving', raceInProgress)
   if (previous?.phase !== 'countdown' && current?.phase === 'countdown') {
     gameShell.classList.remove('keyboard-help-faded')
   }
