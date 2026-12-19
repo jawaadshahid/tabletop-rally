@@ -47,12 +47,12 @@ function box(mat,x,y,z,w,h,d,top=true) {
   quad(mat,[b,y,q],[b,t,q],[a,t,q],[a,y,q])
   quad(mat,[a,y,q],[a,t,q],[a,t,p],[a,y,p])
 }
-function lathe(mat,profile,x=0,z=0,segments=24) {
+function lathe(mat,profile,x=0,z=0,segments=24,transform=p=>p) {
   for(let j=0;j<profile.length-1;j++)for(let i=0;i<segments;i++){
     const a=2*Math.PI*i/segments,b=2*Math.PI*(i+1)/segments
     const [r,y]=profile[j], [s,h]=profile[j+1]
-    quad(mat,[x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+s*Math.cos(a),h,z+s*Math.sin(a)],
-      [x+s*Math.cos(b),h,z+s*Math.sin(b)],[x+r*Math.cos(b),y,z+r*Math.sin(b)])
+    quad(mat,...[[x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+s*Math.cos(a),h,z+s*Math.sin(a)],
+      [x+s*Math.cos(b),h,z+s*Math.sin(b)],[x+r*Math.cos(b),y,z+r*Math.sin(b)]].map(transform))
   }
 }
 function ramp(mat,w,d,low,high,top=true,base=0) {
@@ -117,7 +117,27 @@ model('bridge-ramp',walk(22.5,17,0,4),()=>ramp(maple,22.5,17,0,4))
 model('board-entry-ramp',walk(28,5,0,1.2),()=>ramp(walnut,28,5,0,1.2))
 const boardExitRise=boardDepth+2*upperDepth
 model('board-exit-ramp',walk(29,9,0,boardExitRise),()=>ramp(walnut,29,9,0,boardExitRise))
-model('maze-entry-ramp',walk(19,8,0,3.3),()=>ramp(maple,19,8,0,3.3))
+const birch=material('Blonde maple veneer',[246,218,173],.57)
+const rim=material('Honey maple end grain',[205,151,94],.48)
+function flaredRamp(name,width,endWidthCm,length,rise){
+  model(name,{...walk(width,length,0,rise),endWidthCm},()=>{
+    const a=width/2,b=endWidthCm/2,d=length/2
+    quad(birch,[-a,0,-d],[-b,rise,d],[b,rise,d],[a,0,-d])
+    quad(rim,[-b,0,d],[b,0,d],[b,rise,d],[-b,rise,d])
+    for(const side of [-1,1]){
+      const x=side*a,u=side*b
+      face(rim,[x,0,-d],[u,rise,d],[u,0,d])
+      // Raised tapered edge strips guide the wheels into the narrower opening.
+      const p=[x,0,-d],q=[u,rise,d],v=[u,rise+.55,d],w=[x,.55,-d]
+      const inset=([x,y,z])=>[x-side*.55,y,z]
+      quad(rim,p,q,v,w);quad(rim,inset(w),inset(v),inset(q),inset(p))
+      quad(maple,w,v,inset(v),inset(w))
+      quad(rim,p,w,inset(w),inset(p));quad(rim,q,inset(q),inset(v),v)
+    }
+  })
+}
+flaredRamp('bridge-entry',33,22.5,23,4)
+flaredRamp('maze-entry-ramp',29,21,16,3.3)
 const glyphs={
   A:[2,5,7,5,5], C:[3,4,4,4,3], D:[6,5,5,5,6], E:[7,4,6,4,7],
   H:[5,5,7,5,5], I:[7,2,2,2,7], K:[5,5,6,5,5], L:[4,4,4,4,7],
@@ -235,16 +255,42 @@ function cardSlope(width,length,height,ink,rows,columns){
   }
 }
 model('card-launch',walk(25.2,18.5,0,5.8),()=>cardSlope(25.2,18.5,5.8,ruby,2,4))
-const hopWidth=9.6
-model('maze-card-hop',walk(hopWidth,8.8,0,2.6),()=>cardSlope(hopWidth,8.8,2.6,blue,1,2))
-model('maze-wall',slab([1.15,2.4,10]),()=>{
-  box(oakShade,0,0,0,1.15,2.3,10);box(maple,0,2.3,0,1.07,.1,9.96)
+model('maze-wedge',walk(17,11,0,4.4),()=>{
+  ramp(rim,17,11,0,4.4,false)
+  // Pale edge laminations read against the darker centre from the follow camera.
+  for(const [a,b,mat] of [[-8.5,-8,birch],[-8,8,rim],[8,8.5,birch]]){
+    quad(mat,[a,0,-5.5],[a,4.4,5.5],[b,4.4,5.5],[b,0,-5.5])
+  }
 })
-const holes=[[180,228],[181,244],[164,241],[165,216],[148,206],[143,245],[137,213],[130,244],[116,239],[116,210],[100,203],[95,229]]
+model('maze-frame',slab([2.75,6.3,10]),()=>{
+  box(rim,0,0,0,2.75,5.75,10)
+  box(walnut,0,5.75,0,2.7,.12,10)
+  box(birch,0,5.87,0,2.7,.43,10)
+  for(const side of [-1,1])box(rim,side*1.06,6.3,0,.1,.012,10)
+})
+model('maze-wall',slab([1.15,2.4,10]),()=>{
+  box(maple,0,0,0,1.15,2.3,10);box(birch,0,2.3,0,1.07,.1,9.96)
+})
+model('maze-knob',slab([4.8,4.8,4.2]),()=>{
+  lathe(rim,[[0,0],[1.3,0],[1.3,.85],[2.2,1],[2.4,1.3],[2.4,3.3],[2.1,3.8],[1.5,4.1],[0,4.2]],
+    0,0,24,([x,y,z])=>[x,2.4-z,y-2.1])
+})
+const steel=material('Polished marble steel',[169,182,190],.14,.82)
+model('marble-tray',slab([10,3.6,6]),()=>{
+  box(rim,0,0,0,10,.45,6)
+  for(const side of [-1,1]){
+    box(maple,side*4.7,.45,0,.6,1.2,6)
+    box(maple,0,.45,side*2.7,8.8,1.2,.6)
+    lathe(steel,Array.from({length:13},(_,i)=>[1.7*Math.sin(i*Math.PI/12),2.15-1.7*Math.cos(i*Math.PI/12)]),side*1.85,0)
+  }
+})
+// The concept's vertical axis runs along world X. Its right edge is at Z=190.
+const holes=[[93.6,244.4],[93.6,211.9],[106,228.1],[124.2,195.6],
+  [150.2,246.2],[138.7,219],[156.1,205.8],[178,227.4]]
 const holeRadius=3.9
 model('maze-base',slab([96,2.7,53]),()=>{
   box(oakShade,0,0,0,96,.08,53)
-  for(const side of [-1,1])box(oakShade,side*47.75,0,0,.5,2.5,53)
+  for(const side of [-1,1])box(oakShade,side*49.75,0,0,.5,2.5,53)
 })
 // Each circular opening is cut out of the mesh using a surrounding square patch.
 model('maze-floor',null,()=>{
@@ -255,7 +301,7 @@ model('maze-floor',null,()=>{
   const inner=material('Dark bore wall',[76,44,26],.91)
   box(oakShade,0,-2.5,-30.42,104,3.3,.16)
   box(oakShade,0,-2.5,30.42,104,3.3,.16)
-  const topFace=(x0,x1,z0,z1)=>quad(maple,point(x0,.8,z0),point(x0,.8,z1),point(x1,.8,z1),point(x1,.8,z0))
+  const topFace=(x0,x1,z0,z1)=>quad(birch,point(x0,.8,z0),point(x0,.8,z1),point(x1,.8,z1),point(x1,.8,z0))
   for(let j=0;j<zs.length-1;j++){
     const z0=zs[j],z1=zs[j+1], mid=(z0+z1)/2
     const openings=holes.filter(([,z])=>Math.abs(mid-z)<half).map(([x])=>x).sort((a,b)=>a-b)
@@ -269,7 +315,7 @@ model('maze-floor',null,()=>{
       const radius=inner?holeRadius:half/Math.max(Math.abs(c),Math.abs(s))
       return point(x+c*radius,y,z+s*radius)
     }
-    quad(maple,ring(i,true,.8),ring(i+1,true,.8),ring(i+1,false,.8),ring(i,false,.8))
+    quad(birch,ring(i,true,.8),ring(i+1,true,.8),ring(i+1,false,.8),ring(i,false,.8))
     quad(inner,ring(i,true,-2.4),ring(i+1,true,-2.4),ring(i+1,true,.8),ring(i,true,.8))
     face(well,point(x,-2.4,z),ring(i+1,true,-2.4),ring(i,true,-2.4))
   }
@@ -421,7 +467,7 @@ place('bridge-box','bridge-box',bridgeMid,0,39,{...fixed,collider:{type:'compoun
   {centerCm:[0,0,-12.79],sizeCm:[90,4.9,.42]}, {centerCm:[0,0,12.79],sizeCm:[90,4.9,.42]},
   ...[-1,1].map(side=>({centerCm:[0,0,side*16.65],sizeCm:[90,4.85,7.25]}))
 ]}})
-place('bridge-ramp','bridge-in',115.5,0,39,{...supported,yaw:90})
+place('bridge-entry','bridge-in',112.5,0,39,{...supported,yaw:90})
 place('bridge-ramp','bridge-out',222.5,0,39,{...supported,yaw:-90})
 const breakCandidates=[]
 for(let col=0;col<bridge.columns;col++)for(let row=0;row<bridge.rows;row++){
@@ -474,45 +520,37 @@ place('maze-floor','maze-floor',138,2.5,220.5,{...supported,collider:{
     id:'hole-'+(i+1),centerCm:[x,z],openingRadiusCm:holeRadius,triggerRadiusCm:2.15,action:'despawn'
   }))
 }})
-place('maze-entry-ramp','maze-in',194,0,236,{...supported,yaw:-90})
-place('maze-entry-ramp','maze-out',82,0,211,{...supported,yaw:90})
-const hops=[{id:'maze-hop-inner',x:125,z:222,wall:8},
-  {id:'maze-hop-outer',x:149,z:234,wall:7}]
+place('maze-entry-ramp','maze-in',198,0,238,{...supported,yaw:-90})
+place('maze-entry-ramp','maze-out',78,0,203,{...supported,yaw:90})
+place('maze-wedge','maze-launch',151.2,3.3,225.1,{...supported,yaw:-117.5})
 const walls=[
-  [85.43,190,190.57,190],[85.43,251,190.57,251],[86,190.58,86,201.5],[86,220.5,86,250.42],
-  [190,190.58,190,226.5],[190,245.5,190,250.42],
-  [170,190.58,170,225],[149,229,149,250.42],[125,190.58,125,226],[103,222,103,250.42],
-  [92,197,105,197],[110,202,124.42,202],[130,199,147,199],[153,209,169.42,209],
-  [176,212,183,212],[152,248,163,248],[114,246,125,246],[90,235,102.42,235],
-  [174.5,246,174.5,250.42],[159,213,159,217],[110,228,110,240],
+  [83.83,189.2,192.17,189.2],[83.83,251.8,192.17,251.8],[85.2,190.58,85.2,192.5],[85.2,213.5,85.2,250.42],
+  [190.8,190.58,190.8,227.5],[190.8,248.5,190.8,250.42],
+  [110.6,240.4,110.6,250.42],[100.6,241,110,241],
+  [100.5,222.4,100.5,233.5],[101.1,232.8,110,232.8],[110.6,222.4,110.6,233.5],
+  [100.5,190.58,100.5,200.8],[123.3,226.8,123.3,250.42],
+  [117.7,190.58,117.7,201.2],[118.3,200.5,134.1,200.5],
+  [147.9,190.58,147.9,209.5],[135,208.8,147.3,208.8],
+  [159.4,240,159.4,250.42],[141.2,240.6,158.8,240.6],
+  [172.7,198.2,172.7,212.3],[160.8,198.9,172.1,198.9],
 ]
-const wallSegments=walls.flatMap(([x,z,a,b],id)=>{
-  const hop=hops.find(item=>item.wall===id)
-  if(!hop)return [{id:String(id),wall:[x,z,a,b]}]
-  const start=hop.z-hopWidth/2-.16,end=hop.z+hopWidth/2+.16
-  return [
-    ...(z<start?[{id:id+'-near',wall:[x,z,a,start]}]:[]),
-    ...(b>end?[{id:id+'-far',wall:[x,end,a,b]}]:[]),
-  ]
-})
-for(const {id,wall:[x,z,a,b]} of wallSegments){
-  const d=Math.hypot(a-x,b-z)
-  const perimeter=Number(id)<6
-  place('maze-wall','maze-wall-'+id,(x+a)/2,perimeter?0:3.3,(z+b)/2,{...fixed,
-    yaw:Math.atan2(a-x,b-z)*180/Math.PI,scale:[1,perimeter?5.7/2.4:1,d/10],
-    collider:slab([1.15,perimeter?5.7:2.4,d])})
+for(const [id,[x,z,a,b]] of walls.entries()){
+  const d=Math.hypot(a-x,b-z),perimeter=id<6
+  const yaw=Math.atan2(a-x,b-z)*180/Math.PI
+  place(perimeter?'maze-frame':'maze-wall','maze-wall-'+id,(x+a)/2,perimeter?0:3.3,(z+b)/2,{...fixed,
+    yaw,scale:[1,1,d/10]})
 }
-for(const hop of hops)for(const [part,sign,yaw] of [['in',1,-90],['out',-1,90]]){
-  place('maze-card-hop',hop.id+'-'+part,hop.x+sign*4.4,3.3,hop.z,{...supported,yaw})
-}
+place('maze-knob','maze-right-knob',138,.6,185.725,{...fixed,yaw:180})
+place('maze-knob','maze-front-knob',194.275,.6,218.4,{...fixed,yaw:90})
+place('marble-tray','marble-tray',195.3,0,197,{...fixed,yaw:90})
 for(const [i,artwork,x,z,scale,yaw=0] of [
   [1,'checkers',87,75,[1.4,1,1]],[2,'dice',245,25,[1.4,1,1]],[3,'cards',264,132,[1.5,1,1],20],
-  [4,'puzzle',205,256,[1.2,1,1]],[5,'checkers',36,198,[1.2,1,1],45],[6,'dice',-28,156,[1.4,1,1.3],90],
+  [4,'puzzle',236,263,[1.2,1,1]],[5,'checkers',36,198,[1.2,1,1],45],[6,'dice',-28,156,[1.4,1,1.3],90],
   [7,'puzzle',116,69,[1.2,1,1]],[8,'puzzle',-12,201,[1.7,1,1.5],25],
 ]){
   place('box-'+artwork,'box-'+i,x,0,z,{...fixed,scale,yaw})
 }
-for(const [id,x,z,yaw] of [['before-bridge',94,26,-30],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
+for(const [id,x,z,yaw] of [['before-bridge',83,20,-12],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
   place('domino-tray','tray-'+id,x,0,z,{...fixed,yaw})
 for(const [id,x,z,yaw,scale] of [
   ['bridge-outside',105,8.5,0,[1.25,1,.85]],['card-inner',236,126,12,[.94,1,1]],
@@ -527,9 +565,9 @@ for(const [art,id,x,z,yaw,scale] of [
 place('small-domino-tray','tray-card-gap',270,0,119.9,{...fixed,yaw:90})
 for(const [asset,id,x,y,z,yaw] of [
   ['domino','chess-domino',-81,1.2,70,28],['game-die','chess-die',32,1.2,88,39],
-  ['game-die','bridge-die',102,0,47,-10],['domino','card-domino',280,0,119,24],
-  ['game-die','card-die',262,0,154,38],['domino','maze-approach-domino',208,0,240,72],
-  ['game-die','maze-die',174,3.3,230,32],['domino','return-domino',46,0,224,23],
+  ['game-die','bridge-die',96,0,60,-10],['domino','card-domino',280,0,119,24],
+  ['game-die','card-die',262,0,154,38],['domino','maze-approach-domino',216,0,218,72],
+  ['domino','return-domino',46,0,224,23],
   ['game-die','return-die',1,0,209,38],['game-die','return-die-two',8,0,208,68],
   ['domino','return-chess-domino',-69,0,154,53],
   ['domino','bend-domino',-145,0,168,52],['game-die','bend-die',-132,0,128,32],
@@ -548,13 +586,13 @@ chessRoute.unshift([startX,0,startZ],[entryX,boardDepth,entryZ])
 chessRoute.push([exitX,boardExitRise,exitZ])
 const route=[
   ...chessRoute,
-  [61,0,53],[76,0,51],[90,0,45],[107,0,39],[124,4,39],[152,4,43.2],[187,4,43.2],[214,4,39],[231,0,39],
+  [61,0,53],[76,0,51],[88,0,42],[101,0,39],[124,4,39],[152,4,43.2],[187,4,43.2],[214,4,39],[231,0,39],
   [251,0,39],[274,0,46],[285,0,59],[287,0,72],[287,5.8,90.5],[287,0,108],[287,0,123],
   [283,0,138],[270,0,149],[251,0,151],[240,0,159],[237,0,169],[237,5.8,187.5],[237,0,206],[237,0,216],
-  [229,0,230],[215,0,236],[198,0,236],[190,3.3,236],
-  [177,3.3,236],[170,3.3,234],[162,3.3,224],[155,3.3,223],[147,3.3,219],[141,3.3,232],
-  [133,3.3,236],[125,3.3,235],[119,3.3,231],[115,3.3,220],[107,3.3,216],[96,3.3,214],[86,3.3,211],
-  [69,0,211],[52,0,218],[33,0,219],[15,0,227],[-5,0,226],[-24,0,220],[-38,0,204],[-41,0,186],
+  [229,0,230],[216,0,238],[206,0,238],[190,3.3,238],
+  [177,3.3,237],[163,3.3,231],[151.2,3.3,225.1],[136,3.3,217],[122,3.3,210],
+  [111,3.3,207],[101,3.3,206],[94,3.3,204],[86,3.3,203],[70,0,203],
+  [52,0,218],[33,0,219],[15,0,227],[-5,0,226],[-24,0,220],[-38,0,204],[-41,0,186],
   [-52,0,169],[-77,0,158],[-100,0,165],[-118,0,179],[-139,0,181],
   [-154,0,168],[-159,0,151],[-155,0,132],[-145,0,119],chessRoute[0]
 ]
@@ -620,7 +658,7 @@ checkerRow('last-outer','black',-16,98,5,100,5,4)
 checkerRow('exit-turn','black',17,96,26,91,3)
 checkerRow('exit','black',35.5,74,42.5,74,3)
 const markerRanges=[
-  [[exitX,exitZ],[107,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[198,236]],[[69,211],[startX,startZ]],
+  [[exitX,exitZ],[101,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[206,238]],[[70,203],[startX,startZ]],
 ]
 function routeIndex([x,z],last=false){
   return last?route.findLastIndex(point=>point[0]===x&&point[2]===z):route.findIndex(point=>point[0]===x&&point[2]===z)
@@ -653,15 +691,15 @@ const kit={
     gates:[
       gate('start-finish',chessRoute[0],14),gate('chessboard-exit',chessRoute.at(-1),14),
       gate('bridge-exit',[233,0,39],11),gate('jump-one-exit',[287,0,113],14),
-      gate('jump-two-exit',[237,0,210],14),gate('maze-entry',[190,3.3,236],9.5),
-      gate('maze-exit',[86,3.3,211],9.5),
+      gate('jump-two-exit',[237,0,210],14),gate('maze-entry',[190,3.3,238],10.5),
+      gate('maze-exit',[86,3.3,203],10.5),
     ],
   },
   bridge:{deckBoundsCm:[bridge.start,deckEdge,bridge.end,deckEdge+bridge.width],heightCm:bridge.height,
     boxBoundsCm:[bridge.start,bridge.centreZ-bridgeBoxWidth/2,bridge.end,bridge.centreZ+bridgeBoxWidth/2],
     breakCandidates,maxWeakPanels:5},
   jumps:jumps.map(jump=>({...jump,length:18.5,width:25.2,height:5.8})),
-  maze:{hops,interiorProgressX:[129,161],wallsCm:wallSegments.map(item=>item.wall)},
+  maze:{interiorProgressX:[109,161],wallsCm:walls},
 }
 function quaternion(rotation) {
   const [x,y,z]=rotation.map(n=>n*Math.PI/360)

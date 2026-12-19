@@ -1,5 +1,5 @@
 import { bodyOverlap, carHalfLength, carHalfWidth, carOverlap } from './car-bounds.ts'
-import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, movablePieces, ramps, snapshotProps } from './checkmate-course.ts'
+import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, movablePieces, rampHalfWidth, ramps, snapshotProps } from './checkmate-course.ts'
 import type { BridgePanel, CheckmateDrop } from './checkmate-course.ts'
 import { courses } from './courses.ts'
 import { fixedStep as dt, stepCar } from './driving.ts'
@@ -94,7 +94,7 @@ export function checkmateRace(random = Math.random) {
   }
   function clear(car:LabCar) {
     const surface=support(car.x,car.y)
-    return surface && !surface.item.id.startsWith('jump-') && !surface.item.id.startsWith('bridge-') &&
+    return surface && !surface.item.id.endsWith('-launch') && !surface.item.id.startsWith('jump-') && !surface.item.id.startsWith('bridge-') &&
       !mazeTrap(car.x,car.y) && !fixtures.some(body=>hit(car,body)) && !props.some(prop=>!prop.fallen&&hit(car,propBody(prop)))
   }
   function recover(run:Driver) {
@@ -196,14 +196,20 @@ export function checkmateRace(random = Math.random) {
         const inward=Math.min(0,(car.vx*x+car.vy*y)*side)
         car.vx-=1.09*x*side*inward;car.vy-=1.09*y*side*inward
       }
+      const edge=rampHalfWidth(shape,at.y)
       for(const side of [-1,1]){
-        if(from.x*side<halfX||Math.abs(at.y)>halfY+cm(4)||car.z>=faceHeight-cm(.24))continue
-        pushOut(xAxis,side,halfX+width-at.x*side)
+        if(shape.endWidthCm && before?.item.id===ramp.id && onSurface(car) && Math.abs(at.y)<=halfY){
+          // Follow the inside of the tapered timber strip, preserving forward speed.
+          const taper=(shape.widthCm-shape.endWidthCm)/(2*shape.lengthCm)
+          const scale=Math.hypot(1,taper)
+          const normal=[(side*xAxis[0]+taper*yAxis[0])/scale,(side*xAxis[1]+taper*yAxis[1])/scale] as const
+          pushOut(normal,-1,(at.x*side-edge+cm(.55))/scale+extent(normal))
+          continue
+        }
+        if(from.x*side<rampHalfWidth(shape,from.y)||Math.abs(at.y)>halfY+cm(4)||car.z>=faceHeight-cm(.24))continue
+        pushOut(xAxis,side,edge+width-at.x*side)
       }
-      if(from.y>=halfY&&Math.abs(at.x)<halfX+width&&car.z<high-cm(.24)){
-        const pairedHop=maze.hops.some(hop=>ramp.id.startsWith(hop.id)&&before?.item.id.startsWith(hop.id)&&
-          before.item.id!==ramp.id&&car.z>=before.height-cm(.24))
-        if(pairedHop)continue
+      if(from.y>=halfY&&Math.abs(at.x)<edge+width&&car.z<high-cm(.24)){
         pushOut(yAxis,1,halfY+length-at.y)
       }
     }
@@ -258,11 +264,12 @@ export function checkmateRace(random = Math.random) {
       return
     }
     if(grounded) {
-      const launch=before && before.item.id.endsWith('-launch') && car.vy>cm(11) &&
+      const forward=before?.item.id.endsWith('-launch') ? car.vx*Math.sin(before.item.yaw)+car.vy*Math.cos(before.item.yaw) : 0
+      const launch=before && forward>cm(11) &&
         before.item.shape?.type==='surface' && localPoint(before.item,car.x,car.y).y>=cm(before.item.shape.lengthCm)/2
       if(launch) {
         car.phase='jump'
-        car.vz=Math.max(82,car.vy*.36)
+        car.vz=before.item.id==='maze-launch'?105:Math.max(82,forward*.36)
         run.launches.add(before.item.id)
       } else if(!after || fallingHere(car) ||
         (before?.height??car.z)-after.height>cm(1.7)){

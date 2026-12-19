@@ -52,7 +52,7 @@ test('a complete driving lap takes both card jumps and drives through the maze',
       if(surface?.item.id==='maze-floor')onMazeFloor=true
     }
   }
-  assert.deepEqual([...takeoffs],['jump-1-launch','jump-2-launch'])
+  assert.deepEqual([...takeoffs],['jump-1-launch','jump-2-launch','maze-launch'])
   assert.ok(onMazeFloor)
   assert.ok(nudgedLanding)
   assert.equal(run.laps,1)
@@ -189,11 +189,25 @@ test('the centre bridge panel always drops and a clear lane remains beside it',(
 
 test('a maze hole captures forward momentum and despawns the car in the shaft above the room floor',()=>{
   const race=checkmateRace(),run=race.join(0)
-  Object.assign(run.car,{x:cm(180),y:cm(231.5),z:cm(3.3),heading:-Math.PI/2,vx:0,vy:-180})
+  Object.assign(run.car,{x:cm(178),y:cm(230.9),z:cm(3.3),heading:-Math.PI/2,vx:0,vy:-180})
   for(let i=0;i<70;i++)race.step(input(),false)
   assert.equal(run.car.phase,'crashed')
-  assert.ok(Math.hypot(run.car.x-cm(180),run.car.y-cm(228))<cm(.15))
+  assert.ok(Math.hypot(run.car.x-cm(178),run.car.y-cm(227.4))<cm(.15))
   assert.ok(run.car.z>0)
+})
+
+test('the exit line clears the shifted hole but an early turn still falls in',()=>{
+  for(const [lane,fall] of [[203,false],[211.9,true]]){
+    const race=checkmateRace(),{car}=race.join(0)
+    Object.assign(car,{x:cm(105),y:cm(lane),z:cm(3.3),heading:Math.PI,vx:-195,vy:0})
+    for(let tick=0;tick<110&&car.x>cm(69);tick++)race.step(input(gas),false)
+    if(fall)assert.equal(car.phase,'crashed')
+    else {
+      assert.ok(car.x<=cm(69))
+      assert.equal(car.phase,'surface')
+      assert.equal(car.z,0)
+    }
+  }
 })
 
 test('a room selecting Checkmate Chase uses the same 3D course and grid',()=>{
@@ -209,19 +223,42 @@ test('a room selecting Checkmate Chase uses the same 3D course and grid',()=>{
 })
 
 
-test('both card shortcuts accept off-centre approaches and rejoin on the maze floor',()=>{
-  for(const hop of checkmateLayout.maze.hops)for(const offset of [-2.1,0,2.1]){
-    const race=checkmateRace(),run=race.join(0)
-    Object.assign(run.car,{x:cm(hop.x+11),y:cm(hop.z+offset),z:cm(3.3),heading:Math.PI,vx:-110})
+test('the freestanding maze wedge launches off-centre cars across the hole onto clear wood',()=>{
+  const wedge=kitInstances.find(item=>item.id==='maze-launch')
+  const dx=Math.sin(wedge.yaw),dy=Math.cos(wedge.yaw)
+  for(const offset of [-4,0,4])for(const speed of [165,320,440]){
+    const race=checkmateRace(),run=race.join(0),car=run.car
+    Object.assign(car,{x:wedge.x-cm(10*dx+offset*dy),y:wedge.y-cm(10*dy-offset*dx),
+      z:cm(3.3),heading:Math.atan2(dy,dx),vx:dx*speed,vy:dy*speed})
     let crest=0
-    for(let i=0;i<110&&run.car.x>cm(hop.x-9);i++){
-      race.step(input(gas))
-      crest=Math.max(crest,run.car.z)
+    for(let i=0;i<160&&car.phase!=='landed';i++){
+      race.step(input(gas),false)
+      crest=Math.max(crest,car.z)
     }
-    assert.ok(run.car.x<=cm(hop.x-9),hop.id)
-    assert.ok(crest>cm(5.7),hop.id)
-    assert.equal(run.car.z,cm(3.3))
+    assert.ok(run.launches.has('maze-launch'))
+    assert.ok(crest>cm(8.7))
+    assert.equal(car.phase,'landed')
+    assert.ok(car.x<cm(135)&&car.x>cm(106))
+    assert.equal(checkmateSurface(car.x,car.y).item.id,'maze-floor')
     assert.equal(run.recovery,0)
+  }
+})
+
+test('flared ramps accept angled approaches on both shoulders',()=>{
+  for(const id of ['bridge-in','maze-in']){
+    const ramp=kitInstances.find(item=>item.id===id)
+    const dir=Math.sign(ramp.yaw)
+    for(const side of [-1,1])for(const degrees of [0,12,23]){
+      const race=checkmateRace(),{car}=race.join(0)
+      const heading=(dir===1?0:Math.PI)-dir*side*degrees*Math.PI/180
+      Object.assign(car,{x:ramp.x-dir*cm(ramp.shape.lengthCm/2+1),y:ramp.y+side*cm(ramp.shape.widthCm/2-2),
+        z:0,heading,vx:225*Math.cos(heading),vy:225*Math.sin(heading)})
+      const end=ramp.x+dir*cm(ramp.shape.lengthCm/2)
+      for(let i=0;i<120&&dir*(car.x-end)<cm(2);i++)race.step(input(gas),false)
+      assert.ok(dir*(car.x-end)>=cm(2),[id,side,degrees,car.x/cm(1),car.y/cm(1)].join(' '))
+      assert.equal(car.z,cm(ramp.shape.endHeightCm))
+      assert.equal(car.phase,'surface')
+    }
   }
 })
 

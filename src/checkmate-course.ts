@@ -6,7 +6,7 @@ type Shape =
   | { type: 'box'; sizeCm: Vec }
   | { type: 'capsule' | 'cylinder'; radiusCm: number; heightCm?: number; lengthCm?: number }
   | { type: 'compound'; boxes: { centerCm: Vec; sizeCm: Vec }[] }
-  | { type: 'surface'; widthCm: number; lengthCm: number; startHeightCm: number; endHeightCm: number }
+  | { type: 'surface'; widthCm: number; endWidthCm?: number; lengthCm: number; startHeightCm: number; endHeightCm: number }
   | { type: 'surface-with-holes'; heightCm: number; boundsCm: Bounds; holes: { id: string; centerCm: [number, number]; triggerRadiusCm: number }[] }
 type Instance = {
   id: string; asset: string; positionCm: Vec; yaw?: number; scale?: Vec; rotation?: Vec
@@ -19,7 +19,7 @@ export const checkmateLayout = manifest as unknown as {
   models: Record<string, { collider: Shape | null }>
   route: { centerlineCm: Vec[]; gates: { id: string; centerCm: Vec; halfWidthCm: number }[] }
   jumps: { id:string; gate:string; x:number; z:number; exitZ:number; length:number; width:number; height:number }[]
-  maze: { hops: {id:string;x:number;z:number;wall:number}[]; interiorProgressX:[number,number] }
+  maze: { interiorProgressX:[number,number] }
   bridge: { deckBoundsCm:Bounds; boxBoundsCm:Bounds; heightCm:number; maxWeakPanels: number; breakCandidates: { id: string; tiles: string[]; boundsCm: Bounds; guaranteed?: boolean }[] }
 }
 export const cm = (length: number) => length * checkmateUnits
@@ -78,6 +78,11 @@ export const ramps=surfaces.flatMap(item=>{
   const shape=item.shape
   return shape?.type==='surface'&&shape.startHeightCm<shape.endHeightCm?[{...item,shape}]:[]
 })
+export function rampHalfWidth(shape:Extract<Shape,{type:'surface'}>,along:number){
+  if(shape.endWidthCm===undefined)return cm(shape.widthCm)/2
+  const t=Math.max(0,Math.min(1,.5+along/cm(shape.lengthCm)))
+  return cm(shape.widthCm+(shape.endWidthCm-shape.widthCm)*t)/2
+}
 const maze=kitInstances.find(item=>item.shape?.type==='surface-with-holes')!
 const mazeDeck=maze.shape
 const mazeLip=maze.z+cm(mazeDeck?.type==='surface-with-holes'?mazeDeck.heightCm:0)
@@ -95,7 +100,7 @@ export function checkmateSurface(x:number,y:number,maxHeight=Infinity): {height:
     let height: number, slope = 0
     if (shape.type==='surface') {
       const local=localPoint(item,x,y), half=cm(shape.lengthCm)/2
-      if(Math.abs(local.x)>cm(shape.widthCm)/2 || Math.abs(local.y)>half) continue
+      if(Math.abs(local.x)>rampHalfWidth(shape,local.y) || Math.abs(local.y)>half) continue
       slope=(shape.endHeightCm-shape.startHeightCm)/shape.lengthCm
       height=item.z+cm(shape.startHeightCm)+(local.y+half)*slope
     } else if(shape.type==='surface-with-holes' && fitsBounds(shape.boundsCm,x,y)){
