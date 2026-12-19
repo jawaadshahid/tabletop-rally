@@ -143,6 +143,16 @@ test('wide bridge, card jump and finish crossings retain Checkmate lap credit',(
   }
 })
 
+test('cars hugging either card stack launch instead of driving alongside the first ramp',()=>{
+  const jump=checkmateLayout.jumps[0]
+  for(const side of [-1,1])for(const offset of [13,14,15]){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run.car,{x:cm(jump.x+side*offset),y:cm(jump.z-6),z:0,heading:Math.PI/2,vy:260})
+    for(let i=0;i<65;i++)race.step(input(gas),false)
+    assert.ok(run.launches.has('jump-1-launch'),`offset ${side*offset}`)
+  }
+})
+
 test('both sides of each card jump stop airborne cars at the lip and landing',()=>{
   for(const jump of checkmateLayout.jumps)for(const side of [-1,1]){
     for(const offset of [jump.length,31]){
@@ -415,6 +425,30 @@ test('a wide line along the upper domino tray rejoins the bridge ramp',()=>{
   for(let i=0;i<90;i++)race.step(input(gas),false)
   assert.equal(checkmateSurface(car.x,car.y).item.id,'bridge-in')
   assert.ok(car.z>cm(3))
+})
+
+test('wide turns after the first jump slide past the domino tray and clear the dice',()=>{
+  for(const y of [157,158,159]){
+    const race=checkmateRace(),run=race.join(0)
+    Object.assign(run.car,{x:cm(279),y:cm(y),z:0,heading:Math.PI-.18,vx:-325,vy:60})
+    for(let i=0;i<65;i++)race.step(input(gas),false)
+    assert.ok(run.car.x<cm(250))
+    assert.ok(run.car.vx < -250)
+    assert.equal(run.recovery,0)
+  }
+})
+
+test('the start case stays flush along the first board without overlapping it',()=>{
+  const board=kitInstances.find(item=>item.id==='board-first')
+  const box=kitInstances.find(item=>item.id==='storage-start-side')
+  const halfLength=cm(box.shape.sizeCm[0]*box.scale[0]/2)
+  const halfDepth=cm(box.shape.sizeCm[2]*box.scale[2]/2)
+  for(const end of [-halfLength,halfLength]){
+    const x=box.x+end*Math.cos(box.yaw)+halfDepth*Math.sin(box.yaw)
+    const y=box.y-end*Math.sin(box.yaw)+halfDepth*Math.cos(box.yaw)
+    const gap=-localPoint(board,x,y).x-cm(board.shape.widthCm/2)
+    assert.ok(gap>0 && gap<cm(1))
+  }
 })
 
 test('missed approaches block bypasses and leave enough space to reverse',()=>{

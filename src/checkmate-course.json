@@ -229,6 +229,15 @@
         ]
       }
     },
+    "card-launch-wide": {
+      "collider": {
+        "type": "surface",
+        "widthCm": 31.5,
+        "lengthCm": 18.5,
+        "startHeightCm": 0,
+        "endHeightCm": 5.8
+      }
+    },
     "card-launch": {
       "collider": {
         "type": "surface",
@@ -2108,7 +2117,7 @@
       "breakCandidate": false
     },
     {
-      "asset": "card-launch",
+      "asset": "card-launch-wide",
       "id": "jump-1-launch",
       "positionCm": [
         287,
@@ -3168,12 +3177,12 @@
       "asset": "domino-tray",
       "id": "tray-card-turn",
       "positionCm": [
-        275,
+        273.7,
         0,
-        170
+        165.6
       ],
       "role": "fixed",
-      "yaw": 18
+      "yaw": -3
     },
     {
       "asset": "domino-tray",
@@ -3276,14 +3285,14 @@
       "asset": "game-storage",
       "id": "storage-start-side",
       "positionCm": [
-        -164,
+        -158.2,
         0,
-        72
+        72.4
       ],
       "role": "fixed",
-      "yaw": 90,
+      "yaw": 77,
       "scale": [
-        1.63,
+        1.56,
         1,
         1.04
       ]
@@ -4965,12 +4974,12 @@
       "asset": "marker-stroke",
       "id": "ink-35-3",
       "positionCm": [
-        267.39427324165035,
+        237.3429381935815,
         0,
-        163.85439813408263
+        143.00319746133493
       ],
       "role": "guide",
-      "yaw": -83.99099404250549,
+      "yaw": -53.9726266148964,
       "scale": [
         1,
         1,
@@ -4981,22 +4990,6 @@
       "asset": "marker-stroke",
       "id": "ink-35-4",
       "positionCm": [
-        237.3429381935815,
-        0,
-        143.00319746133493
-      ],
-      "role": "guide",
-      "yaw": -53.9726266148964,
-      "scale": [
-        1,
-        1,
-        1.15
-      ]
-    },
-    {
-      "asset": "marker-stroke",
-      "id": "ink-35-5",
-      "positionCm": [
         231.60091199502887,
         0,
         147.17921651482774
@@ -5006,7 +4999,7 @@
       "scale": [
         1,
         1,
-        1
+        1.15
       ]
     },
     {
@@ -6865,8 +6858,8 @@
       "x": 287,
       "z": 72,
       "exitZ": 113,
+      "width": 31.5,
       "length": 18.5,
-      "width": 25.2,
       "height": 5.8
     },
     {
@@ -6875,8 +6868,8 @@
       "x": 237,
       "z": 169,
       "exitZ": 210,
-      "length": 18.5,
       "width": 25.2,
+      "length": 18.5,
       "height": 5.8
     }
   ],

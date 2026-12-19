@@ -255,7 +255,13 @@ function cardSlope(width,length,height,ink,rows,columns){
     }
   }
 }
-model('card-launch',walk(25.2,18.5,0,5.8),()=>cardSlope(25.2,18.5,5.8,ruby,2,4))
+// The slimmer card boxes leave room for a fifth card across the first ramp.
+const launchColumns={'card-launch-wide':5,'card-launch':4}
+const launchWidth=asset=>launchColumns[asset]*6.3
+for(const [asset,columns] of Object.entries(launchColumns)){
+  const width=launchWidth(asset)
+  model(asset,walk(width,18.5,0,5.8),()=>cardSlope(width,18.5,5.8,ruby,2,columns))
+}
 model('maze-wedge',walk(17,11,0,4.4),()=>{
   ramp(rim,17,11,0,4.4,false)
   // Pale edge laminations read against the darker centre from the follow camera.
@@ -492,9 +498,11 @@ const jumps=[
   {id:'jump-2',gate:'jump-two-exit',x:237,z:169,exitZ:210},
 ]
 for(const jump of jumps){
-  place('card-launch',jump.id+'-launch',jump.x,0,jump.z+9.25,supported)
-  // Keep the inner edge clear of the ramp, even where a lid turns into the lane.
   const cards=jump.id==='jump-1'
+  const launch=cards?'card-launch-wide':'card-launch'
+  jump.width=launchWidth(launch)
+  place(launch,jump.id+'-launch',jump.x,0,jump.z+9.25,supported)
+  // Keep the inner edge clear of the ramp, even where a lid turns into the lane.
   const asset=cards?'box-cards':'box-dice'
   const height=(cards?3.2:6.1)*1.3
   const stacks=cards
@@ -551,12 +559,12 @@ for(const [i,artwork,x,z,scale,yaw=0] of [
 ]){
   place('box-'+artwork,'box-'+i,x,0,z,{...fixed,scale,yaw})
 }
-for(const [id,x,z,yaw] of [['before-bridge',88,19,-7],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
+for(const [id,x,z,yaw] of [['before-bridge',88,19,-7],['card-turn',273.7,165.6,-3],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
   place('domino-tray','tray-'+id,x,0,z,{...fixed,yaw})
 for(const [id,x,z,yaw,scale] of [
   ['bridge-outside',111,12.9,0,[.78,1,1.14]],['card-inner',236,126,12,[.94,1,1]],
   ['second-jump-outside',298.5,157.8,31,[.91,1,.95]],['maze-outside',200.5,271,90,[1.14,1,1]],
-  ['start-side',-164,72,90,[1.63,1,1.04]],
+  ['start-side',-158.2,72.4,77,[1.56,1,1.04]],
   ['game-night-centre',95,151,20,[1.26,1,1.18]],['game-night-corner',-125,246,-12,[1.2,1,1.2]],
 ]) place('game-storage','storage-'+id,x,0,z,{...fixed,yaw,scale})
 for(const [art,id,x,z,yaw,scale] of [
@@ -705,7 +713,7 @@ const kit={
   bridge:{deckBoundsCm:[bridge.start,deckEdge,bridge.end,deckEdge+bridge.width],heightCm:bridge.height,
     boxBoundsCm:[bridge.start,bridge.centreZ-bridgeBoxWidth/2,bridge.end,bridge.centreZ+bridgeBoxWidth/2],
     breakCandidates,maxWeakPanels:5},
-  jumps:jumps.map(jump=>({...jump,length:18.5,width:25.2,height:5.8})),
+  jumps:jumps.map(jump=>({...jump,length:18.5,height:5.8})),
   maze:{interiorProgressX:[109,161],wallsCm:walls},
 }
 function quaternion(rotation) {
