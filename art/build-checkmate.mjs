@@ -116,7 +116,8 @@ for(const [name,wood] of [['wood-block',maple],['wood-block-pale',paleMaple]]){
 model('bridge-ramp',walk(22.5,17,0,4),()=>ramp(maple,22.5,17,0,4))
 model('board-entry-ramp',walk(28,5,0,1.2),()=>ramp(walnut,28,5,0,1.2))
 const boardExitRise=boardDepth+2*upperDepth
-model('board-exit-ramp',walk(29,9,0,boardExitRise),()=>ramp(walnut,29,9,0,boardExitRise))
+const exitWidth=29
+model('board-exit-ramp',walk(exitWidth,9,0,boardExitRise),()=>ramp(walnut,exitWidth,9,0,boardExitRise))
 const birch=material('Blonde maple veneer',[246,218,173],.57)
 const rim=material('Honey maple end grain',[205,151,94],.48)
 function flaredRamp(name,width,endWidthCm,length,rise){
@@ -683,6 +684,9 @@ for(const [from,to] of markerRanges){
 }
 place('scale-car','scale-reference',startX,0,startZ+5,{role:'reference',yaw:firstBoard.yaw+180})
 
+// The lap gate is perpendicular to the next centreline segment. Align it with
+// the ramp before the turn, keeping the painted guide strokes unchanged.
+const centerlineCm=route.toSpliced(chessRoute.length,0,[outX,boardExitRise/2,outZ])
 const gate=(id,centerCm,halfWidthCm)=>({id,centerCm,halfWidthCm})
 const kit={
   id:'checkmate-chase-rebuild',version:6,
@@ -690,9 +694,9 @@ const kit={
   carReferenceCm:{length:7,height:1.83,width:3.45},
   models:Object.fromEntries([...catalog].map(([id,value])=>[id,{collider:value.collision}])),
   instances:links,
-  route:{direction:'clockwise',centerlineCm:route,
+  route:{direction:'clockwise',centerlineCm,
     gates:[
-      gate('start-finish',chessRoute[0],14),gate('chessboard-exit',chessRoute.at(-1),14),
+      gate('start-finish',chessRoute[0],14),gate('chessboard-exit',chessRoute.at(-1),exitWidth/2),
       gate('bridge-exit',[233,0,39],11),gate('jump-one-exit',[287,0,113],14),
       gate('jump-two-exit',[237,0,210],14),gate('maze-entry',[190,3.3,238],10.5),
       gate('maze-exit',[86,3.3,203],10.5),

@@ -61,6 +61,50 @@ test('a complete driving lap takes both card jumps and drives through the maze',
   assert.ok(ticks*fixedStep>=18&&ticks*fixedStep<=29,`Lap took ${ticks*fixedStep}s`)
 })
 
+test('chessboard exit counts the full ramp and near misses but rejects reverse passes and wide bypasses',()=>{
+  const ramp=kitInstances.find(item=>item.id==='board-out')
+  const heading=-Math.PI/2-ramp.yaw
+  const dx=Math.cos(heading),dy=Math.sin(heading)
+  function cross(offset,reverse=false){
+    const race=checkmateRace(),run=race.join(0)
+    const along=reverse?7:-10
+    const x=ramp.x+cm(along*dx-offset*dy),y=ramp.y+cm(along*dy+offset*dx)
+    const speed=reverse?-250:250
+    Object.assign(run.car,{x,y,z:checkmateSurface(x,y).height,heading:heading+(reverse?Math.PI:0),
+      vx:speed*dx,vy:speed*dy})
+    let usedRamp=false
+    for(let i=0;i<45;i++){
+      race.step(input(gas),false)
+      if(checkmateSurface(run.car.x,run.car.y)?.item.id===ramp.id)usedRamp=true
+    }
+    return {gate:run.gate,usedRamp}
+  }
+  for(const offset of [-14.4,-12,-10,0,10,12,14.4]){
+    assert.deepEqual(cross(offset),{gate:1,usedRamp:true},String(offset))
+  }
+  assert.deepEqual(cross(0,true),{gate:0,usedRamp:true})
+  assert.deepEqual(cross(-18),{gate:1,usedRamp:false})
+  assert.deepEqual(cross(-24),{gate:0,usedRamp:false})
+})
+
+test('wide bridge, card jump and finish crossings retain Checkmate lap credit',()=>{
+  for(const gate of [1,2,3,6]){
+    const race=checkmateRace(),run=race.join(0)
+    const sample=course.gateSamples[gate]??course.finishSample
+    const {x,y,heading}=course.pose(sample,cm(gate===1?13:16))
+    run.gate=gate
+    run.started=true
+    run.crossedBridge=true
+    run.launches.add('jump-1-launch')
+    run.launches.add('jump-2-launch')
+    const dx=Math.cos(heading),dy=Math.sin(heading)
+    Object.assign(run.car,{x:x-dx,y:y-dy,z:0,heading,vx:250*dx,vy:250*dy})
+    race.step(input(gas),false)
+    assert.equal(run.gate,(gate+1)%7,String(gate))
+    assert.equal(run.laps,gate===6?1:0)
+  }
+})
+
 test('both sides of each card jump stop airborne cars at the lip and landing',()=>{
   for(const jump of checkmateLayout.jumps)for(const side of [-1,1]){
     for(const offset of [jump.length,31]){

@@ -7,14 +7,14 @@ import type { Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import type { DeskPropChange } from './room-protocol.ts'
 import { resolveCarContact } from '../server/car-contact.ts'
-import { advanceLap, crossesFinish, restartCar, safeSample } from '../server/laps.ts'
+import { advanceLap, crossesFinish, gateAllowance, restartCar, safeSample } from '../server/laps.ts'
 
 const course=courses.games
 type Site = ReturnType<typeof course.pose> & { nextGate:number }
 const grid={...course.start,nextGate:0}
 const gravity=730
 const gates=[...checkmateLayout.route.gates.slice(1),checkmateLayout.route.gates[0]]
-const matchGate=(lateral:number,index:number)=>Math.abs(lateral)<=cm(gates[index].halfWidthCm)
+const matchGate=(lateral:number,index:number)=>Math.abs(lateral)<=cm(gates[index].halfWidthCm)+gateAllowance
 const onSurface=(car:LabCar)=>car.phase==='surface'||car.phase==='landed'
 const startCar=(site:Site,index:number):LabCar=>{
   const car=restartCar(site,index)
@@ -375,7 +375,9 @@ export function checkmateRace(random = Math.random) {
       run.hint='Return to card jump '+(jumps.indexOf(targetJump)+1)+'.'
     }
     const fraction=advanceLap(progress,prev,car,course,(index,_x,_y,lateral)=>{
-      if(!matchGate(lateral,index)||car.phase==='fall'||car.phase==='crashed')return false
+      if(!matchGate(lateral,index)||car.phase==='crashed')return false
+      // A wheel over the board edge can start a short drop on the crossing tick.
+      if(car.phase==='fall'&&gates[index].id!=='chessboard-exit')return false
       switch(gates[index].id){
         case 'bridge-exit': return run.crossedBridge
         case 'jump-one-exit': return run.launches.has('jump-1-launch')

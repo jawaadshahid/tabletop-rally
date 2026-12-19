@@ -9,6 +9,21 @@ const angle = value => Math.atan2(Math.sin(value), Math.cos(value))
 const coast = { gas: false, brake: false, left: false, right: false }
 const accelerate = { ...coast, gas: true }
 
+test('Desk Drop allows a near miss at each checkpoint and the finish', () => {
+  const offsets = [180, 66, 185, 105, 180, 67, 195, 72, 110]
+  for (const [index, offset] of offsets.entries()) {
+    const sample = circuit.gateSamples[index] ?? circuit.finishSample
+    const { x, y, heading } = circuit.pose(sample, offset)
+    const car = soloCar(x - Math.cos(heading), y - Math.sin(heading), heading, 250)
+    // Simulate leaving the side of a bridge while still at deck height.
+    if (!soloSurface(car.x, car.y)) car.z = circuit.heightAt(sample)
+    const run = deskDriver(car, [], undefined, index)
+    run.tick(accelerate)
+    assert.equal(run.gate, (index + 1) % offsets.length, String(index))
+    assert.equal(run.laps, index === circuit.gateSamples.length ? 1 : 0)
+  }
+})
+
 test('a wide desktop line counts, while skipping the first bridge reports the missed crossing', () => {
   const turn = circuit.pose(circuit.gateSamples[0], 130)
   const approach = ({ x, y, heading }) => soloCar(x - Math.cos(heading) * 4, y - Math.sin(heading) * 4, heading, 200)

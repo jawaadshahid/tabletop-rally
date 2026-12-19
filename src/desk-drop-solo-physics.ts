@@ -1,4 +1,4 @@
-import { advanceLap, crossesFinish } from '../server/laps.ts'
+import { advanceLap, crossesFinish, gateAllowance } from '../server/laps.ts'
 import { carHalfLength, carHalfWidth } from './car-bounds.ts'
 import { defineCourse, pose } from './route.ts'
 import { deskLayout } from './desk-drop-layout.ts'
@@ -323,13 +323,13 @@ export function createDeskProps(): LooseProp[] {
 
 function acceptsDeskGate(index: number, x: number, y: number, lateral: number) {
   const gate = checkpoints[index]
-  if (!gate) return Math.abs(lateral) <= circuit.widthAt(circuit.finishSample)
+  if (!gate) return Math.abs(lateral) <= circuit.widthAt(circuit.finishSample) + gateAllowance
   const reference = circuit.pose(gate.sample)
   const expected = soloSurface(reference.x, reference.y)
   const actual = soloSurface(x, y)
-  if (expected?.kind === 'bridge') return actual?.kind === 'bridge' && expected.bridge === actual.bridge
-  if (expected?.kind === 'ramp') return actual?.kind === 'ramp'
-  return actual?.kind === 'desk' && actual.height === expected?.height && Math.abs(lateral) <= gate.width!
+  if (expected?.kind === 'bridge') return Math.abs(lateral) <= expected.bridge.width / 2 + gateAllowance
+  if (expected?.kind === 'ramp') return Math.abs(lateral) <= (ramp.x1 - ramp.x0) / 2 + gateAllowance
+  return actual?.kind === 'desk' && actual.height === expected?.height && Math.abs(lateral) <= gate.width! + gateAllowance
 }
 
 export function deskGridClear(car: LabCar, props: LooseProp[]) {
@@ -395,7 +395,18 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
         checkpoint = recoveryAt(car, props) ?? checkpoint
       }
       stepSoloCar(car, controls, props)
-      if (car.phase !== 'surface' && car.phase !== 'landed') return
+      if (car.phase !== 'surface' && car.phase !== 'landed') {
+        // A glancing exit can leave the timber just as the car crosses the gate.
+        const gate = checkpoints[progress.nextGate]
+        if (gate && car.phase === 'fall') {
+          const { x, y } = circuit.pose(gate.sample)
+          const crossing = soloSurface(x, y)
+          if (crossing?.kind === 'bridge' && Math.abs(car.z - crossing.height) <= carHalfWidth) {
+            advanceLap(progress, previous, car, circuit, acceptsDeskGate)
+          }
+        }
+        return
+      }
       const finish = advanceLap(progress, previous, car, circuit, acceptsDeskGate)
       if (finish !== undefined) {
         last = time - lapAt
