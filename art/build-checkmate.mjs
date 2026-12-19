@@ -546,18 +546,21 @@ place('marble-tray','marble-tray',195.3,0,197,{...fixed,yaw:90})
 for(const [i,artwork,x,z,scale,yaw=0] of [
   [1,'checkers',87,75,[1.4,1,1]],[2,'dice',245,25,[1.4,1,1]],[3,'cards',264,132,[1.5,1,1],20],
   [4,'puzzle',236,263,[1.2,1,1]],[5,'checkers',36,198,[1.2,1,1],45],[6,'dice',-28,156,[1.4,1,1.3],90],
-  [7,'puzzle',116,69,[1.2,1,1]],[8,'puzzle',-12,201,[1.7,1,1.5],25],
+  [7,'puzzle',111.5,60.2,[1.02,1,.95],12.8],[8,'puzzle',-12,201,[1.7,1,1.5],25],
 ]){
   place('box-'+artwork,'box-'+i,x,0,z,{...fixed,scale,yaw})
 }
-for(const [id,x,z,yaw] of [['before-bridge',83,20,-12],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
+for(const [id,x,z,yaw] of [['before-bridge',88,19,-7],['card-turn',275,170,18],['return',-58,190,-23],['chess-entry',-102,114,-12],['return-bend',-139,144,82]])
   place('domino-tray','tray-'+id,x,0,z,{...fixed,yaw})
 for(const [id,x,z,yaw,scale] of [
-  ['bridge-outside',105,8.5,0,[1.25,1,.85]],['card-inner',236,126,12,[.94,1,1]],
-  ['second-jump-outside',302,184,0,[.87,1,.92]],['maze-outside',205,277,90,[.84,1,.95]],
+  ['bridge-outside',111,12.9,0,[.78,1,1.14]],['card-inner',236,126,12,[.94,1,1]],
+  ['second-jump-outside',298.5,157.8,31,[.91,1,.95]],['maze-outside',200.5,271,90,[1.14,1,1]],
+  ['start-side',-164,72,90,[1.63,1,1.04]],
   ['game-night-centre',95,151,20,[1.26,1,1.18]],['game-night-corner',-125,246,-12,[1.2,1,1.2]],
 ]) place('game-storage','storage-'+id,x,0,z,{...fixed,yaw,scale})
 for(const [art,id,x,z,yaw,scale] of [
+  ['checkers','start-corner',-159,37,0,[1.6,1,1.1]],
+  ['puzzle','jump-turn',213,147.8,44,[1.16,1,1.1]],
   ['checkers','centre-checkers',26,148,-16,[1.25,1,1.05]],['cards','centre-cards',142,163,26,[1,1,1]],
   ['puzzle','corner-puzzle',-73,261,20,[1.25,1,1.25]],['dice','corner-dice',-122,218,-12,[1.45,1,1.7]],
   ['dice','bend-inner',-124,155,21,[1,1,1]],['checkers','bend-outside',-167,182,-12,[.7,.85,.9]],
@@ -565,7 +568,7 @@ for(const [art,id,x,z,yaw,scale] of [
 place('small-domino-tray','tray-card-gap',270,0,119.9,{...fixed,yaw:90})
 for(const [asset,id,x,y,z,yaw] of [
   ['domino','chess-domino',-81,1.2,70,28],['game-die','chess-die',32,1.2,88,39],
-  ['game-die','bridge-die',96,0,60,-10],['domino','card-domino',280,0,119,24],
+  ['game-die','bridge-die',89,0,59,-10],['domino','card-domino',280,0,119,24],
   ['game-die','card-die',262,0,154,38],['domino','maze-approach-domino',216,0,218,72],
   ['domino','return-domino',46,0,224,23],
   ['game-die','return-die',1,0,209,38],['game-die','return-die-two',8,0,208,68],

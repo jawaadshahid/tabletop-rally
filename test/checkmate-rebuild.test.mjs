@@ -262,6 +262,39 @@ test('flared ramps accept angled approaches on both shoulders',()=>{
   }
 })
 
+test('a wide line along the upper domino tray rejoins the bridge ramp',()=>{
+  const race=checkmateRace(),{car}=race.join(0)
+  const heading=Math.atan2(-.32,1)
+  Object.assign(car,{x:cm(89),y:cm(28),z:0,heading,vx:300*Math.cos(heading),vy:300*Math.sin(heading)})
+  for(let i=0;i<90;i++)race.step(input(gas),false)
+  assert.equal(checkmateSurface(car.x,car.y).item.id,'bridge-in')
+  assert.ok(car.z>cm(3))
+})
+
+test('missed approaches block bypasses and leave enough space to reverse',()=>{
+  // Start on the floor facing each former gap. The limit is measured along the driving axis.
+  for(const [id,x,y,dx,dy,axis,limit] of [
+    ['chessboard',-161,117,0,-1,'y',98],
+    ['lower bridge',87,53,1,.22,'x',101],
+    ['left of second jump',237,149,-1,0,'x',213],
+    ['right of second jump',293,135,0,1,'y',157],
+    ['maze',220,254,-1,0,'x',206],
+  ]){
+    const race=checkmateRace(),run=race.join(0),car=run.car
+    const heading=Math.atan2(dy,dx),direction=Math.sign(axis==='x'?dx:dy)
+    Object.assign(car,{x:cm(x),y:cm(y),z:0,heading,vx:300*Math.cos(heading),vy:300*Math.sin(heading)})
+    for(let i=0;i<90;i++){
+      race.step(input(gas),false)
+      assert.ok(direction*(car[axis]-cm(limit))<0,id)
+    }
+    const stopped=car[axis]
+    for(let i=0;i<85;i++)race.step(input({...idleControls,brake:true}),false)
+    assert.ok(direction*(stopped-car[axis])>cm(4),id)
+    assert.equal(car.phase,'surface',id)
+    assert.equal(run.recovery,0,id)
+  }
+})
+
 test('random bridge layouts keep a clear approach, exit and run of deck between holes',()=>{
   const [first,,last]=checkmateLayout.bridge.deckBoundsCm
   let seed=42
