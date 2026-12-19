@@ -272,12 +272,40 @@ test('missing a card ramp prompts a return before the lap ends, and rejoining ea
   assert.equal(run.recovery,0)
 })
 
-test('chessboard checkers physically hold their position when hit',()=>{
+test('checker rows follow the visible discs and leave the racing line clear',()=>{
+  const discs=kitInstances.filter(item=>item.asset.startsWith('checker-')&&/-\d+$/.test(item.id))
+  const rails=discs.filter(item=>item.role==='fixed')
+  assert.ok(rails.length>0)
+  for(const disc of discs){
+    assert.ok(course.locate(disc.x,disc.y).distance>=cm(13.5),disc.id)
+    const rail=rails.find(item=>item.id.slice(0,-1)===disc.id.slice(0,-1))
+    assert.ok(rail,disc.id)
+    const dx=disc.x-rail.x,dy=disc.y-rail.y
+    assert.ok(Math.abs(dx*Math.cos(rail.yaw)-dy*Math.sin(rail.yaw))<.001)
+    assert.ok(Math.hypot(dx,dy)+cm(1.5)<=cm(rail.shape.sizeCm[2]/2)+.001)
+    assert.equal(disc.z,rail.z)
+  }
+})
+
+test('a head-on shortcut between discs is blocked by the entry row',()=>{
   const race=checkmateRace(),run=race.join(0)
-  const checker=kitInstances.find(item=>item.id==='checker-1')
-  assert.ok(checker)
-  Object.assign(run.car,{x:checker.x,y:checker.y-21,z:cm(1.2),vx:0,vy:130,heading:Math.PI/2})
-  for(let i=0;i<26;i++)race.step(input(gas))
-  assert.ok(run.car.y<checker.y-14)
+  const checker=kitInstances.find(item=>item.id==='checker-entry-2')
+  const {x,y,z}=checker
+  Object.assign(run.car,{x:x-cm(9),y:y+cm(1.875),z,vx:290,vy:0,heading:0})
+  for(let i=0;i<45;i++)race.step(input(gas))
+  assert.ok(run.car.x<x-cm(4.5))
+  assert.equal(run.recovery,0)
+})
+
+test('a shallow scrape slides past successive checkers without snagging',()=>{
+  const race=checkmateRace(),run=race.join(0)
+  const {x,y,z}=kitInstances.find(item=>item.id==='checker-entry-2')
+  const heading=Math.atan2(-15,2)+.13
+  Object.assign(run.car,{x:x-cm(5),y:y+cm(7),z,heading,
+    vx:220*Math.cos(heading),vy:220*Math.sin(heading)})
+  for(let i=0;i<36;i++)race.step(input(gas))
+  assert.ok(run.car.y<y-cm(6))
+  assert.ok(run.car.vy < -180)
+  assert.ok(run.car.x<x-cm(2))
   assert.equal(run.recovery,0)
 })

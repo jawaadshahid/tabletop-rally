@@ -558,7 +558,7 @@ const route=[
   [-52,0,169],[-77,0,158],[-100,0,165],[-118,0,179],[-139,0,181],
   [-154,0,168],[-159,0,151],[-155,0,132],[-145,0,119],chessRoute[0]
 ]
-function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,skip=()=>false) {
+function placeRouteEdges(prefix,start,end,spacing,halfWidth,skip) {
   let remaining=2, number=0
   const used=[]
   for(let index=start;index<end;index++) {
@@ -569,31 +569,56 @@ function placeRouteEdges(prefix,start,end,spacing,halfWidth,asset,role,height,sk
       for(const side of [-1,1]){
         const px=x+(dx*remaining+side*dz*halfWidth)/length
         const pz=z+(dz*remaining-side*dx*halfWidth)/length
-        if(skip(px,pz)||used.some(([a,b])=>Math.hypot(px-a,pz-b)<(role==='fixed'?4.25:spacing*.78)))continue
+        if(skip(px,pz)||used.some(([a,b])=>Math.hypot(px-a,pz-b)<spacing*.78))continue
         used.push([px,pz])
-        const scale=role==='guide'?[1,1,[.85,1.15,1][number%3]]:undefined
-        const colour=side===1?'checker-white':'checker-black'
-        place(role==='fixed'?colour:asset,prefix+'-'+number++,px,role==='fixed'?boardAt(px,pz).top:height,pz,{role,yaw,scale})
+        const scale=[1,1,[.85,1.15,1][number%3]]
+        place('marker-stroke',prefix+'-'+number++,px,0,pz,{role:'guide',yaw,scale})
       }
       remaining+=spacing
     }
     remaining-=length
   }
 }
-function closeToChessLine(x,z){
-  return chessRoute.slice(1).some(([ax,,az],i)=>{
-    const [bx,,bz]=route[i+2]
-    const dx=bx-ax,dz=bz-az
-    const fraction=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)))
-    return Math.hypot(x-ax-dx*fraction,z-az-dz*fraction)<11
-  })
+// Each straight run shares a flush face. Anchor its collider on the middle
+// disc so the collision ends at the two visible tips, even on angled rows.
+function checkerRow(id,colour,x,z,endX,endZ,count,stack=-1){
+  const dx=endX-x,dz=endZ-z
+  const length=Math.hypot(dx,dz)
+  const yaw=Math.atan2(dx,dz)*180/Math.PI
+  const asset='checker-'+colour
+  const surface=boardAt(x,z)
+  if(count<3||count%2===0||length/(count-1)<3.4)throw Error('Invalid checker spacing: '+id)
+  for(let i=0;i<count;i++){
+    const t=i/(count-1),px=x+t*dx,pz=z+t*dz
+    const board=boardAt(px,pz)
+    if(!board||board!==surface||boardAt(px,pz,1.5)!==board)throw Error('Unsupported checker: '+id+' '+i)
+    const name='checker-'+id+'-'+i
+    const middle=i===(count-1)/2
+    place(asset,name,px,board.top,pz,middle
+      ? {...fixed,yaw,collider:slab([3,.6,length+3])}
+      : {role:'dressing',yaw})
+    if(i===stack){
+      place(asset,name+'-middle',px+.18,board.top+.58,pz-.1,{role:'dressing',yaw:yaw+13})
+      place(asset,name+'-top',px+.08,board.top+1.16,pz+.09,{role:'dressing',yaw:yaw-9})
+    }
+  }
 }
-placeRouteEdges('checker',1,chessRoute.length-1,4.7,13.8,null,'fixed',0,
-  (x,z)=>!boardAt(x,z,1.6)||closeToChessLine(x,z)||links.some(item=>{
-    if(!item.id.startsWith('upright-')&&item.role!=='movable')return false
-    const [px,,pz]=item.positionCm
-    return Math.hypot(x-px,z-pz)<6.1
-  }))
+// Leave room for the car to drift wide through the S bends.
+checkerRow('entry','black',-123,96,-121,81,5,4)
+checkerRow('first-outer','white',-140,49,-134,40,3)
+checkerRow('first-apex','white',-122,35,-104,39,5,0)
+checkerRow('first-inner','black',-114,69,-98,78,5)
+checkerRow('crossing','black',-94,80,-85,81,3)
+checkerRow('second-inner','black',-80,79,-62,74,5,0)
+checkerRow('second-outer','white',-69,40,-60,36,3)
+checkerRow('second-apex','white',-52,35,-35,38,5,4)
+checkerRow('descent','white',-30,43,-22,57,5)
+checkerRow('inside','black',-50,69,-44,80,3)
+checkerRow('sweep','black',-34,93.8,-27,92,3)
+checkerRow('last-inner','white',-10,67,-2,67,3)
+checkerRow('last-outer','black',-16,98,5,100,5,4)
+checkerRow('exit-turn','black',17,96,26,91,3)
+checkerRow('exit','black',35.5,74,42.5,74,3)
 const markerRanges=[
   [[exitX,exitZ],[107,39]],[[231,39],[287,72]],[[287,108],[237,169]],[[237,206],[198,236]],[[69,211],[startX,startZ]],
 ]
@@ -602,7 +627,7 @@ function routeIndex([x,z],last=false){
 }
 for(const [from,to] of markerRanges){
   const start=routeIndex(from),end=routeIndex(to,true)
-  placeRouteEdges('ink-'+start,start,end,7.1,14.5,'marker-stroke','guide',0,(x,z)=>links.some(item=>{
+  placeRouteEdges('ink-'+start,start,end,7.1,14.5,(x,z)=>links.some(item=>{
     if(item.id==='floor'||item.asset==='bridge-box')return false
     const shape=item.collider??catalog.get(item.asset).collision
     if(shape?.type!=='box'&&shape?.type!=='surface'&&shape?.type!=='cylinder')return false
