@@ -1,3 +1,4 @@
 asset_id,file_path,source_type,source_url_or_prompt,license,attribution,derivatives,verified
 checkmate-rebuild,src/assets/checkmate-rebuild.glb,Original procedural model,art/build-checkmate.mjs,Project original,AI-assisted original,Assembled tabletop course,Loaded in PlayCanvas
 rally-cars,art/rally-car.mjs,Original procedural model,art/rally-car.mjs,Project original,AI-assisted original,GT and wedge bodies,Loaded in PlayCanvas
+garage-shed,art/garage/garage-shed.blend,Original Blender scene,art/garage/build_garage_blend.py,Project original,AI-assisted original,Baked GLB lightmap env and track JSON in src/assets/garage,Loaded in PlayCanvas

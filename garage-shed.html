@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Garage Shed · New engine preview</title>
+    <style>
+      body{margin:0;background:#141515}
+      #game-loading{position:fixed;inset:0;z-index:99;display:grid;place-content:center;gap:.55rem;text-align:center;background:#141515;color:#fff4df;font:600 1rem system-ui}
+      #game-loading strong{font:700 clamp(2rem,8vw,4rem) Georgia,serif;color:#f3c87a}
+      #game-loading[hidden]{display:none}
+      .garage-badge{font:600 .72rem system-ui;letter-spacing:.06em;text-transform:uppercase;color:#f3c87a}
+    </style>
+    <script type="module" src="/src/garage/garage-main.ts"></script>
+  </head>
+  <body>
+    <div id="game-loading" role="status"><strong>Tabletop Rally</strong><span>Loading Garage Shed…</span></div>
+    <main class="driving">
+      <canvas aria-label="Garage Shed circuit"></canvas>
+      <header>
+        <div><h1>Garage Shed</h1><p><span class="garage-badge">New engine preview</span> · Solo Drive</p></div>
+        <nav class="solo-links">
+          <a href="./">Back to the game</a>
+        </nav>
+      </header>
+      <p class="solo-keyboard-help"><strong>Steer</strong> ← → or A / D · <strong>Accelerate</strong> ↑ or W · <strong>Brake</strong> ↓ or S · <strong>Recover</strong> R</p>
+      <section class="actions" aria-label="Lap timing and controls">
+        <div class="trials">
+          <p class="solo-times"><span id="lap-number">Lap 1</span><span id="lap-time">0:00.0</span><span id="best-lap"></span></p>
+          <button type="button" id="solo-recover">Recover car</button>
+        </div>
+        <p id="status" role="status"></p>
+      </section>
+      <section class="touch-controls" aria-label="Driving controls">
+        <button type="button" class="drive-slider" data-drive-slider="steering" aria-label="Steering. Slide left or right."><span class="drive-slider-cap" aria-hidden="true"></span></button>
+        <button type="button" class="drive-slider" data-drive-slider="throttle" aria-label="Throttle. Slide up to accelerate or down to brake or reverse."><span class="drive-slider-cap" aria-hidden="true"></span></button>
+      </section>
+      <noscript>Enable JavaScript to drive the Garage Shed.</noscript>
+    </main>
+  </body>
+</html>

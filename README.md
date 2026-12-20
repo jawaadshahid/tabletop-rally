@@ -4,6 +4,10 @@ Launch on a random track, or pick a specific one with **Choose track**. **Play w
 
 Drive Desk Drop or Checkmate Chase solo, or race up to four drivers in Lap Race and Elimination.
 
+## Garage Shed (new engine preview)
+
+A track modelled, lit and baked in Blender, on its own page so the main game is unchanged. Run `npm run dev` and open `/garage-shed.html`. See [art/garage/README.md](art/garage/README.md) for the Blender pipeline.
+
 ## Development
 
 Use Node.js 22.18 or newer.
