@@ -9,17 +9,23 @@ props, change lights and materials, then run export_garage.py to bake and
 export. Re-running this script overwrites the .blend, so only do that to
 start over.
 
-Units: metres, Z up. The playable floor is the XY plane at Z = 0.
+Units: metres, Z up. The shed floor is the XY plane at Z = 0.
 The game camera looks from +X / -Y, so walls only stand on the -X and +Y sides.
 
 Collections (the "scene contract" export_garage.py reads):
   Visual     everything that is drawn in game and gets baked lighting
+    Overhead   (inside Visual) things the car can drive under; the game fades
+               them out while you are beneath them
   BakeOnly   ceiling and near walls that bounce light during the bake but are
              not exported (they would block the game camera)
   Lights     Blender lights used for the bake
-  Route      TrackCentre: a closed poly curve the car follows (with width)
-  Collision  invisible boxes the cars bump into
-  Markers    Start (position + heading) and Gate.* checkpoints in lap order
+  Route      TrackCentre: a closed 3D poly curve along the middle of the course
+  Surfaces   faces the cars drive on (floor, bench, planks, scooter deck...),
+             custom properties kind, grip and no_recover
+  Collision  invisible boxes, and rail/wall curves, the cars bump into
+  Loose      props the cars can push around (screws, nails, screwdriver, sponge)
+  Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.* and
+             NoRecover.* zones
 """
 import math
 import os
@@ -29,7 +35,7 @@ import sys
 import bpy  # must come before bmesh when run as the bpy module
 import bmesh
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX_DIR = os.path.join(HERE, "textures")
@@ -114,7 +120,29 @@ def make_textures():
     # Scuffed painted metal (greyscale, tinted per material).
     tex["paint"] = save_png("painted-metal", tint(.35 * periodic_noise(s, 25) + .2 * periodic_noise(s, 150), (.78, .78, .78), (1, 1, 1)))
     # Plaster wall.
+    # Plaster wall.
     tex["plaster"] = save_png("plaster", tint(.5 * periodic_noise(s, 10) + .3 * periodic_noise(s, 110), (.62, .6, .55), (.78, .76, .7)))
+    # Masking tape for the raised sections, the way Desk Drop marks its desks.
+    tex["masking"] = save_png("masking", tint(.3 * periodic_noise(s, 70, aniso=(6, 1)) + .1 * periodic_noise(s, 8), (.78, .70, .52), (.93, .86, .68)))
+    # Scooter grip tape: dark sandpaper grit.
+    grit = rng.random((s, s)) * 2 - 1
+    tex["grip"] = save_png("griptape", tint(.55 * grit + .25 * periodic_noise(s, 60), (.025, .025, .028), (.12, .12, .13)))
+    # Brick: one brick face per tile with mortar edges.
+    yy, xx = np.mgrid[0:s, 0:s]
+    mortar = (np.minimum(xx, s - 1 - xx) < 10) | (np.minimum(yy, s - 1 - yy) < 10)
+    b = .5 * periodic_noise(s, 30) + .2 * periodic_noise(s, 140)
+    brick = tint(b, (.38, .13, .08), (.62, .27, .16))
+    brick[mortar] = (.55, .52, .47)
+    tex["brick"] = save_png("brick", brick)
+    # Plywood: pale, straight grain.
+    g = periodic_noise(s, 20, aniso=(16, 1))
+    tex["ply"] = save_png("plywood", tint(.6 * g + .2 * periodic_noise(s, 90), (.62, .48, .30), (.86, .72, .52)))
+    # Sponge: open-cell yellow foam.
+    pores = (rng.random((s, s)) > .86) * -.6
+    tex["sponge"] = save_png("sponge", tint(.4 * periodic_noise(s, 70) + pores, (.55, .42, .05), (.98, .82, .25)))
+    # Corrugated garage door: horizontal ribs along V.
+    rib = .5 + .5 * np.sin(np.linspace(0, 2 * np.pi * 8, s, endpoint=False))[:, None] * np.ones((1, s))
+    tex["door"] = save_png("garage-door", tint(rib * 1.4 - .7 + .15 * periodic_noise(s, 50), (.55, .57, .58), (.88, .89, .88)))
     return tex
 
 # --------------------------------------------------------------- materials
@@ -152,6 +180,7 @@ def material(name, image=None, colour=(1, 1, 1), roughness=.6, metallic=0., tile
         bsdf.inputs["Emission Color"].default_value = (*emission[0], 1)
         bsdf.inputs["Emission Strength"].default_value = emission[1]
     MAT_TILE[name] = tile
+    mat["tile"] = tile
     return mat
 
 # ---------------------------------------------------------------- geometry
@@ -232,53 +261,238 @@ def torus(name, centre, major, minor, mat, col):
         f.use_smooth = True
     return obj
 
+def tube(name, a, b, radius, mat, col, segments=16):
+    """Cylinder from point a to point b."""
+    a, b = Vector(a), Vector(b)
+    axis = b - a
+    obj = cylinder(name, (a + b) / 2, radius, axis.length, mat, col, segments=segments)
+    obj.rotation_euler = axis.to_track_quat("Z", "Y").to_euler()
+    return obj
+
+
+def tyre(name, centre, outer, inner, width, mat, col, rot=(0, 0, 0), segments=48):
+    """Car or bike tyre: a revolved, rounded rectangle. Axis along local Z."""
+    bm = bmesh.new()
+    mid, half_r, half_w = (outer + inner) / 2, (outer - inner) / 2, width / 2
+    profile = []
+    for k in range(16):
+        a = 2 * math.pi * k / 16
+        c, s = math.cos(a), math.sin(a)
+        # Squircle: flat tread and sidewalls with rounded shoulders.
+        profile.append((mid + half_r * math.copysign(abs(c) ** .45, c), half_w * math.copysign(abs(s) ** .45, s)))
+    rings = []
+    for i in range(segments):
+        t = 2 * math.pi * i / segments
+        rings.append([bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for r, z in profile])
+    for i in range(segments):
+        for j in range(16):
+            bm.faces.new((rings[i][j], rings[(i + 1) % segments][j], rings[(i + 1) % segments][(j + 1) % 16], rings[i][(j + 1) % 16]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_object(name, bm, mat, col)
+    obj.location = centre
+    obj.rotation_euler = rot
+    for f in obj.data.polygons:
+        f.use_smooth = True
+    return obj
+
+
+def slab(name, corners, thickness, mat, col):
+    """A board whose top face is the four given corners (any heights)."""
+    bm = bmesh.new()
+    top = [bm.verts.new(c) for c in corners]
+    bottom = [bm.verts.new((c[0], c[1], c[2] - thickness)) for c in corners]
+    bm.faces.new(top)
+    bm.faces.new(bottom[::-1])
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((top[i], bottom[i], bottom[j], top[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_object(name, bm, mat, col)
+
+
+def disc(name, centre, radius, mat, col, segments=28, wobble=0.0, seed=0):
+    """Flat puddle or decal lying on a surface."""
+    r = random.Random(seed)
+    bm = bmesh.new()
+    phase = [r.random() * 6.3 for _ in range(3)]
+    ring = []
+    for i in range(segments):
+        a = 2 * math.pi * i / segments
+        k = 1 + wobble * (.5 * math.sin(2 * a + phase[0]) + .3 * math.sin(3 * a + phase[1]) + .2 * math.sin(5 * a + phase[2]))
+        ring.append(bm.verts.new((radius * k * math.cos(a), radius * k * math.sin(a), 0)))
+    bm.faces.new(ring)
+    obj = new_object(name, bm, mat, col)
+    obj.location = centre
+    return obj
+
 # ------------------------------------------------------------------ route
-CONTROL = [(-2.0, -1.55), (0.0, -1.6), (1.7, -1.55), (2.42, -1.05), (2.5, -0.1), (2.38, .72), (1.85, 1.22),
-           (1.2, 1.12), (.85, .5), (.35, -.12), (-.35, -.02), (-.65, .62), (-1.15, 1.18), (-1.95, 1.24),
-           (-2.47, .62), (-2.52, -.4), (-2.45, -1.15)]
+# Shed floor, metres. The camera looks from the +X / -Y corner.
+FLOOR_X, FLOOR_Y = (-4.2, 4.2), (-3.2, 3.2)
+BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": .62}
+DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.49, "y1": 2.75, "wall": .008, "floor": .626, "lip": .67}
+TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
+SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
+
+# Control points (x, y, height hint). The centreline passes through each one.
+CONTROL = [
+    (-2.6, -2.35, 0), (-1.6, -2.35, 0), (-.8, -2.35, 0), (-.1, -2.35, 0),       # start straight
+    (.4, -2.35, .14), (.95, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),         # mower blade jump
+    (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.37, -1.33, 0),      # tyre-stack hairpin
+    (2.95, -1.15, 0), (2.3, -1.15, 0), (1.85, -1.15, 0), (1.53, -1.02, 0),
+    (1.4, -.75, 0), (1.4, -.62, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
+    (1.4, .52, .22), (1.4, 1.36, .42), (1.4, 2.2, .62),                         # crate, plank to bench
+    (1.28, 2.5, .62), (1.0, 2.62, .62),
+    (.85, 2.71, .62), (.55, 2.51, .62), (.25, 2.73, .62), (.02, 2.62, .62),     # paint tin slalom
+    (-.25, 2.62, .626), (-.55, 2.62, .626), (-.85, 2.62, .626),                 # toolbox drawer
+    (-1.1, 2.62, .62), (-1.32, 2.58, .62), (-1.52, 2.42, .62), (-1.6, 2.2, .62), # turn onto the down plank
+    (-1.6, 1.36, .31), (-1.6, .55, 0), (-1.6, .3, 0),
+    (-1.73, -.02, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
+    (-2.5, 1.2, 0), (-2.5, 2.3, 0), (-2.63, 2.62, 0), (-2.95, 2.75, 0),        # under the workbench
+    (-3.27, 2.62, 0), (-3.4, 2.3, 0), (-3.4, 1.2, 0), (-3.4, 0, 0),             # past the garage door
+    (-3.4, -1.5, 0), (-3.4, -1.9, 0), (-3.27, -2.22, 0), (-2.95, -2.35, 0),
+]
+RAIL_GAPS = [((2.3, 2.6), (-2.25, -2.05)), ((2.3, 2.6), (-1.45, -1.25))]   # x range, y range: the tyre shortcut
 
 
 def catmull_rom(points, step=.04):
-    pts = [Vector((x, y, 0)) for x, y in points]
+    pts = [Vector(p) for p in points]
     dense = []
     n = len(pts)
     for i in range(n):
         p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
-        for k in range(40):
-            t = k / 40
+        for k in range(60):
+            t = k / 60
             dense.append(.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    # Resample evenly by arc length.
+    # Resample evenly by plan-view arc length.
+    flat = lambda v: Vector((v.x, v.y, 0))
     out, carry = [dense[0]], 0.0
     for a, b in zip(dense, dense[1:] + dense[:1]):
-        seg = (b - a).length
+        seg = (flat(b) - flat(a)).length
         while carry + seg >= step:
             t = (step - carry) / seg
             a = a.lerp(b, t)
-            seg = (b - a).length
+            seg = (flat(b) - flat(a)).length
             out.append(a.copy())
             carry = 0.0
         carry += seg
-    if (out[-1] - out[0]).length < step * .5:
+    if (flat(out[-1]) - flat(out[0])).length < step * .5:
         out.pop()
     return out
 
+# --------------------------------------------------------------- gameplay
+SURFACES = []   # (kind, [triangles]) kept here as well so the route can snap to them
 
-def ribbon(name, centre, left, right, z, mat, col, u_tile, closed=True):
-    """Flat strip between two lateral offsets from the centreline, UV u along length."""
+
+def surface(name, corners, col, kind="floor", grip=1.0, no_recover=False):
+    """A drivable face (quad or triangle, any heights) in the Surfaces collection."""
     bm = bmesh.new()
+    bm.faces.new([bm.verts.new(c) for c in corners])
+    obj = new_object("Surface." + name, bm, None, col)
+    obj["kind"], obj["grip"], obj["no_recover"] = kind, grip, no_recover
+    tris = [(corners[0], corners[i], corners[i + 1]) for i in range(1, len(corners) - 1)]
+    SURFACES.append((kind, tris))
+    return obj
+
+
+def flat_surface(name, x0, x1, y0, y1, z, col, **kw):
+    return surface(name, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], col, **kw)
+
+
+def ramp_y(name, x0, x1, y0, z0, y1, z1, col, **kw):
+    """Ramp running along Y from (y0, z0) to (y1, z1)."""
+    return surface(name, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], col, **kw)
+
+
+def ramp_x(name, x0, z0, x1, z1, y0, y1, col, **kw):
+    return surface(name, [(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)], col, **kw)
+
+
+def heights_at(x, y):
+    out = []
+    for _, tris in SURFACES:
+        for a, b, c in tris:
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-12:
+                continue
+            l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d
+            l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d
+            l3 = 1 - l1 - l2
+            if min(l1, l2, l3) >= -1e-6:
+                out.append(l1 * a[2] + l2 * b[2] + l3 * c[2])
+    return out
+
+
+def snap_route(points):
+    """Put each centreline sample on the surface nearest its height hint (bench top
+    rather than the floor beneath it, the plank rather than the floor under it)."""
+    for p in points:
+        options = [h for h in heights_at(p.x, p.y) if abs(h - p.z) < .1]
+        if options:
+            p.z = min(options, key=lambda h: abs(h - p.z))
+
+
+def collider(name, x0, x1, y0, y1, z0, z1, col, rot_z=0.0):
+    """Invisible solid box. Rotated boxes take their centre from the given extents."""
+    return box(name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), None, col, rot_z=rot_z)
+
+
+def wall_curve(name, points, width, height, col):
+    """A rail or wall polyline the cars bump into (exported as short box colliders)."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(points) - 1)
+    for sp, p in zip(spline.points, points):
+        sp.co = (p.x, p.y, 0, 1)
+    obj = bpy.data.objects.new(name, curve)
+    obj["wall_width"], obj["wall_height"] = width, height
+    col.objects.link(obj)
+    return obj
+
+
+def frames(centre):
+    """Unit tangent and left normal at each centreline sample."""
     n = len(centre)
-    uvs = []
-    rows, dist = [], 0.0
-    for i in range(n + (1 if closed else 0)):
-        p = centre[i % n]
-        q = centre[(i + 1) % n] if i < n else centre[1]
-        prev = centre[(i - 1) % n]
-        tangent = (q - prev).normalized()
-        normal = Vector((-tangent.y, tangent.x, 0))
-        if i:
-            dist += (centre[i % n] - centre[(i - 1) % n]).length
-        rows.append((bm.verts.new(p + normal * left + Vector((0, 0, z))), bm.verts.new(p + normal * right + Vector((0, 0, z))), dist))
+    out = []
+    for i in range(n):
+        t = Vector((centre[(i + 1) % n].x - centre[i - 1].x, centre[(i + 1) % n].y - centre[i - 1].y, 0)).normalized()
+        out.append((t, Vector((-t.y, t.x, 0))))
+    return out
+
+
+def runs(mask):
+    """Index runs (start, stop) where mask is true, treating the list as a loop."""
+    n = len(mask)
+    if all(mask):
+        return [(0, n)]
+    first = next(i for i in range(n) if not mask[i])
+    out, start = [], None
+    for k in range(1, n + 1):
+        i = (first + k) % n
+        if mask[i] and start is None:
+            start = first + k
+        if not mask[i] and start is not None:
+            out.append((start, first + k))
+            start = None
+    if start is not None:
+        out.append((start, first + n + 1))
+    return out
+
+
+def strip(name, centre, fr, run, left, right, z_of, mat, col, u_tile):
+    """Flat ribbon over an index run, between two lateral offsets, UV u along length."""
+    bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
+    n = len(centre)
+    rows, dist = [], 0.0
+    for k in range(run[0], run[1]):
+        i = k % n
+        p, (_, nrm) = centre[i], fr[i]
+        if rows:
+            dist += (Vector((p.x, p.y, 0)) - Vector((centre[(k - 1) % n].x, centre[(k - 1) % n].y, 0))).length
+        z = z_of(p)
+        rows.append((bm.verts.new((p.x + nrm.x * left, p.y + nrm.y * left, z)),
+                     bm.verts.new((p.x + nrm.x * right, p.y + nrm.y * right, z)), dist))
     for (a, b, d0), (c, e, d1) in zip(rows, rows[1:]):
         f = bm.faces.new((a, b, e, c))
         for loop, uv in zip(f.loops, ((d0 / u_tile, 0), (d0 / u_tile, 1), (d1 / u_tile, 1), (d1 / u_tile, 0))):
@@ -291,31 +505,34 @@ def ribbon(name, centre, left, right, z, mat, col, u_tile, closed=True):
     return obj
 
 
-def rail(name, centre, offset, mat, col):
-    """Timber batten: a rectangular tube along the centreline at a lateral offset."""
+def rail_mesh(name, pts, side, mat, col):
+    """Timber batten along a polyline; side=+1 puts it to the left of the direction of travel."""
     bm = bmesh.new()
-    n = len(centre)
     uv_layer = bm.loops.layers.uv.new("UVMap")
-    profile = [(0, 0), (0, RAIL_H), (RAIL_W, RAIL_H), (RAIL_W, 0)]
-    side = 1 if offset > 0 else -1
+    profile = [(-RAIL_W / 2, 0), (-RAIL_W / 2, RAIL_H), (RAIL_W / 2, RAIL_H), (RAIL_W / 2, 0)]
     rings, dist = [], 0.0
-    for i in range(n + 1):
-        p = centre[i % n]
-        tangent = (centre[(i + 1) % n] - centre[(i - 1) % n]).normalized()
-        normal = Vector((-tangent.y, tangent.x, 0))
+    for i, p in enumerate(pts):
+        q, r = pts[min(i + 1, len(pts) - 1)], pts[max(i - 1, 0)]
+        t = Vector((q.x - r.x, q.y - r.y, 0)).normalized()
+        nrm = Vector((-t.y, t.x, 0))
         if i:
-            dist += (centre[i % n] - centre[i - 1]).length
-        ring = [bm.verts.new(p + normal * (offset + side * w) + Vector((0, 0, h))) for w, h in profile]
-        rings.append((ring, dist))
+            dist += (p - pts[i - 1]).length
+        rings.append(([bm.verts.new((p.x + nrm.x * w, p.y + nrm.y * w, h)) for w, h in profile], dist))
     for (r0, d0), (r1, d1) in zip(rings, rings[1:]):
         for j in range(3):
             f = bm.faces.new((r0[j], r1[j], r1[j + 1], r0[j + 1]))
             for loop, uv in zip(f.loops, ((d0 / .5, j / 3), (d1 / .5, j / 3), (d1 / .5, (j + 1) / 3), (d0 / .5, (j + 1) / 3))):
                 loop[uv_layer].uv = uv
+    for ring, _ in (rings[0], rings[-1]):
+        bm.faces.new(ring)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = new_object(name, bm, mat, col)
     obj["custom_uv"] = True
     return obj
+
+
+def in_gap(p):
+    return any(x0 <= p.x <= x1 and y0 <= p.y <= y1 for (x0, x1), (y0, y1) in RAIL_GAPS)
 
 
 def route_curve(points, col):
@@ -324,7 +541,7 @@ def route_curve(points, col):
     spline = curve.splines.new("POLY")
     spline.points.add(len(points) - 1)
     for sp, p in zip(spline.points, points):
-        sp.co = (p.x, p.y, 0.002, 1)
+        sp.co = (p.x, p.y, p.z, 1)
     spline.use_cyclic_u = True
     obj = bpy.data.objects.new("TrackCentre", curve)
     obj["half_width"] = ROAD_HALF_WIDTH
@@ -338,143 +555,453 @@ def build():
     scene.unit_settings.system = "METRIC"
     tex = make_textures()
 
-    visual, bake_only, lights, route_col, collide, markers = (collection(n) for n in
-        ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers"))
-    collide.hide_render = True
-    markers.hide_render = True
-    route_col.hide_render = True
+    visual, bake_only, lights, route_col, collide, markers, surfaces, loose = (collection(n) for n in
+        ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose"))
+    overhead = bpy.data.collections.new("Overhead")
+    visual.children.link(overhead)
+    for c in (collide, markers, route_col, surfaces):
+        c.hide_render = True
+        c.hide_viewport = False
 
     m = {
         "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=1.2),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", tex["hazard"], roughness=.5),
+        "masking": material("Masking tape", tex["masking"], roughness=.7),
         "chequer": material("Start chequer", tex["chequer"], roughness=.5),
         "timber": material("Pine batten", tex["timber"], roughness=.62, tile=.6),
         "bench": material("Workbench timber", tex["timber"], colour=(.85, .72, .58), roughness=.58, tile=.9),
+        "ply": material("Plywood plank", tex["ply"], roughness=.66, tile=.7),
+        "crate": material("Crate pine", tex["ply"], colour=(.9, .8, .66), roughness=.7, tile=.45),
         "peg": material("Pegboard", tex["pegboard"], roughness=.8, tile=.5),
         "plaster": material("Shed wall", tex["plaster"], roughness=.9, tile=1.6),
+        "door": material("Garage door", tex["door"], roughness=.45, metallic=.4, tile=.55),
         "red": material("Tool chest red", tex["paint"], colour=(.62, .05, .04), roughness=.32, tile=.5),
         "steel": material("Brushed steel", tex["paint"], colour=(.62, .63, .64), roughness=.3, metallic=1, tile=.4),
+        "blade": material("Mower blade steel", tex["paint"], colour=(.4, .41, .42), roughness=.38, metallic=1, tile=.25),
+        "drawer": material("Drawer steel grey", tex["paint"], colour=(.42, .45, .47), roughness=.4, metallic=.6, tile=.4),
+        "mower": material("Mower green", tex["paint"], colour=(.07, .3, .1), roughness=.4, tile=.5),
         "drum": material("Oil drum blue", tex["paint"], colour=(.05, .17, .45), roughness=.38, tile=.6),
         "rubber": material("Tyre rubber", tex["rubber"], roughness=.9, tile=.3),
+        "grip": material("Scooter grip tape", tex["grip"], roughness=.95, tile=.2),
+        "scooter": material("Scooter teal", tex["paint"], colour=(.03, .42, .45), roughness=.3, metallic=.3, tile=.4),
+        "brick": material("Brick", tex["brick"], roughness=.85, tile=.2),
         "card": material("Cardboard", tex["cardboard"], roughness=.85, tile=.6),
         "can_g": material("Paint tin green", tex["paint"], colour=(.1, .38, .18), roughness=.35, tile=.3),
         "can_w": material("Paint tin white", tex["paint"], colour=(.85, .84, .8), roughness=.35, tile=.3),
         "can_o": material("Paint tin orange", tex["paint"], colour=(.85, .35, .05), roughness=.35, tile=.3),
+        "spill_g": material("Spilt paint green", None, (.1, .42, .2), roughness=.12),
+        "spill_w": material("Spilt paint white", None, (.88, .87, .83), roughness=.12),
+        "spill_o": material("Spilt paint orange", None, (.9, .38, .06), roughness=.12),
+        "oil": material("Oil stain", None, (.05, .045, .04), roughness=.25),
         "jerry": material("Jerry can red", tex["paint"], colour=(.55, .06, .04), roughness=.45, tile=.4),
         "black": material("Black plastic", None, (.03, .03, .03), roughness=.55),
+        "hose": material("Garden hose green", None, (.12, .5, .12), roughness=.4),
         "yellow": material("Tool handle yellow", None, (.85, .62, .05), roughness=.45),
+        "blue": material("Bottle blue", None, (.1, .3, .75), roughness=.25),
+        "pink": material("Bottle pink", None, (.85, .25, .45), roughness=.25),
+        "wedge": material("Rubber wedge orange", None, (.85, .3, .05), roughness=.7),
+        "sponge": material("Sponge yellow", tex["sponge"], roughness=.95, tile=.08),
+        "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
+        "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
+        "bike": material("Bike frame red", tex["paint"], colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
+        "chrome": material("Chrome", None, (.8, .8, .82), roughness=.15, metallic=1),
         "glass": material("Window frame", None, (.85, .85, .82), roughness=.5),
         "sky": material("Daylight outside", None, (.7, .85, 1), emission=((.75, .86, 1), 3.0)),
+        "leak": material("Daylight under the door", None, (1, .95, .85), emission=((1, .93, .8), 6.0)),
+        "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
     }
+    L = loose   # movable props: exported separately, moved by the game physics
 
-    # Floor, walls (back = +Y, left = -X), skirting.
-    box("Floor", (0, 0, -.025), (6.4, 4.9, .05), m["concrete"], visual, keep={"+Z"})
-    box("BackWall", (0, 2.3, 1.2), (6.4, .1, 2.4), m["plaster"], visual, keep={"-Y"})
-    # Left wall with a window hole between y=-.6..1.0, z=.9..1.9.
-    box("LeftWall.low", (-3.05, 0, .45), (.1, 4.9, .9), m["plaster"], visual, keep={"+X", "+Z"})
-    box("LeftWall.high", (-3.05, 0, 2.15), (.1, 4.9, .5), m["plaster"], visual, keep={"+X", "-Z"})
-    box("LeftWall.front", (-3.05, -1.625, 1.4), (.1, 1.65, 1.0), m["plaster"], visual, keep={"+X", "+Y"})
-    box("LeftWall.back", (-3.05, 1.7, 1.4), (.1, 1.4, 1.0), m["plaster"], visual, keep={"+X", "-Y"})
-    for y in (-.6, .2, 1.0):
-        box(f"WindowMullion.{y}", (-3.03, y, 1.4), (.06, .05, 1.0), m["glass"], visual)
-    box("WindowSill", (-2.98, .2, .89), (.14, 1.7, .04), m["glass"], visual)
-    box("WindowHead", (-3.03, .2, 1.9), (.06, 1.6, .05), m["glass"], visual)
-    sky = box("OutsideSky", (-3.9, .2, 1.4), (.02, 4, 3), m["sky"], bake_only)
-    sky.visible_shadow = False   # glows through the window without blocking the sun
-    # Bounce-only enclosure on the camera side; hidden from preview cameras.
-    for wall in (box("Ceiling", (0, 0, 2.45), (6.4, 4.9, .1), m["plaster"], bake_only, keep={"-Z"}),
-                 box("FrontWall", (0, -2.5, 1.2), (6.4, .1, 2.4), m["plaster"], bake_only, keep={"+Y"}),
-                 box("RightWall", (3.25, 0, 1.2), (.1, 4.9, 2.4), m["plaster"], bake_only, keep={"-X"})):
+    # ------------------------------------------------------------- the room
+    fx0, fx1 = FLOOR_X
+    fy0, fy1 = FLOOR_Y
+    box("Floor", (0, 0, -.025), (fx1 - fx0, fy1 - fy0, .05), m["concrete"], visual, keep={"+Z"})
+    flat_surface("Floor", fx0, fx1, fy0, fy1, 0, surfaces)
+    # Back wall (+Y) with a window above the bench, x -.6..1.2, z 1.0..1.9.
+    wy = fy1 + .05
+    box("BackWall.low", (0, wy, .5), (fx1 - fx0, .1, 1.0), m["plaster"], visual, keep={"-Y", "+Z"})
+    box("BackWall.high", (0, wy, 2.2), (fx1 - fx0, .1, .6), m["plaster"], visual, keep={"-Y", "-Z"})
+    box("BackWall.left", ((fx0 - .6) / 2, wy, 1.45), (-.6 - fx0, .1, .9), m["plaster"], visual, keep={"-Y", "+X"})
+    box("BackWall.right", ((1.2 + fx1) / 2, wy, 1.45), (fx1 - 1.2, .1, .9), m["plaster"], visual, keep={"-Y", "-X"})
+    for x in (-.6, .3, 1.2):
+        box(f"WindowMullion.{x}", (x, fy1 + .02, 1.45), (.05, .06, .9), m["glass"], visual)
+    box("WindowSill", (.3, fy1 - .03, .99), (1.9, .12, .04), m["glass"], visual)
+    box("WindowHead", (.3, fy1 + .02, 1.9), (1.85, .06, .05), m["glass"], visual)
+    sky = box("OutsideSky", (.3, fy1 + .6, 1.45), (2.6, .02, 1.4), m["sky"], bake_only)
+    sky.visible_shadow = False
+    # Left wall (-X) is the garage door.
+    lx = fx0 - .05
+    box("LeftWall.head", (lx, 0, 2.3), (.1, fy1 - fy0, .4), m["plaster"], visual, keep={"+X", "-Z"})
+    box("LeftWall.front", (lx, (fy0 - 2.7) / 2, 1.05), (.1, -2.7 - fy0, 2.1), m["plaster"], visual, keep={"+X", "+Y"})
+    box("LeftWall.back", (lx, (1.7 + fy1) / 2, 1.05), (.1, fy1 - 1.7, 2.1), m["plaster"], visual, keep={"+X", "-Y"})
+    for i in range(6):
+        z0 = .015 + i * .35
+        box(f"GarageDoor.panel.{i}", (fx0 + .01, -.5, z0 + .17), (.025, 4.36, .33), m["door"], visual, bevel=.004)
+    box("GarageDoor.handle", (fx0 + .04, -.5, .42), (.03, .22, .03), m["steel"], visual, bevel=.006)
+    for y in (-2.72, 1.72):
+        box(f"GarageDoor.track.{y}", (fx0 + .03, y, 1.1), (.05, .05, 2.2), m["steel"], visual)
+    box("GarageDoor.gap", (fx0 + .002, -.5, .007), (.004, 4.3, .012), m["leak"], visual)
+    for wall in (box("Ceiling", (0, 0, 2.55), (fx1 - fx0, fy1 - fy0, .1), m["plaster"], bake_only, keep={"-Z"}),
+                 box("FrontWall", (0, fy0 - .05, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
+                 box("RightWall", (fx1 + .05, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
         wall["hide_from_camera"] = True
+    for x in (-1.6, 1.6):
+        box(f"Strip light.{x}", (x, .2, 2.47), (1.2, .05, .03), m["tube"], bake_only)["hide_from_camera"] = True
 
-    # Workbench and pegboard along the back wall.
-    box("Bench.top", (.4, 1.95, .86), (2.6, .62, .05), m["bench"], visual, bevel=.004)
-    for x in (-.8, 1.6):
-        for y in (1.7, 2.2):
-            box(f"Bench.leg.{x}.{y}", (x, y, .42), (.07, .07, .84), m["bench"], visual)
-    box("Bench.shelf", (.4, 1.95, .2), (2.5, .58, .03), m["bench"], visual)
-    box("Pegboard", (.4, 2.24, 1.45), (2.4, .02, 1.0), m["peg"], visual, keep={"-Y", "+Z", "-X", "+X", "-Z"})
-    box("Vice.body", (1.45, 1.75, .95), (.16, .2, .12), m["steel"], visual, bevel=.01)
-    for i, (x, h) in enumerate(((-.5, .26), (-.3, .3), (-.1, .22), (.15, .34))):
-        box(f"Tool.{i}", (x, 2.2, 1.6 - h / 2), (.03, .02, h), m["steel"] if i % 2 else m["yellow"], visual)
-    box("Hammer.head", (.5, 2.2, 1.7), (.12, .03, .04), m["steel"], visual)
-    box("Hammer.handle", (.5, 2.2, 1.56), (.025, .025, .26), m["timber"], visual)
-    for i, x in enumerate((-.6, -.25, .1)):
-        cylinder(f"BenchJar.{i}", (x, 1.95, .95), .05, .13, m["can_w"] if i != 1 else m["can_o"], visual)
-    box("BenchBox", (.9, 2.0, .97), (.38, .3, .18), m["card"], visual)
+    # --------------------------------------------------------- workbench
+    b = BENCH
+    top, t = b["top"], .05
+    box("Bench.top.east", ((b["split"] + b["x1"]) / 2, (b["y0"] + b["y1"]) / 2, top - t / 2),
+        (b["x1"] - b["split"], b["y1"] - b["y0"], t), m["bench"], visual, bevel=.004)
+    # The west end of the top hangs over the dark run underneath; the game fades it when you drive below.
+    box("Bench.top.west", ((b["x0"] + b["split"]) / 2, (b["y0"] + b["y1"]) / 2, top - t / 2),
+        (b["split"] - b["x0"], b["y1"] - b["y0"], t), m["bench"], overhead, bevel=.004)
+    flat_surface("Bench", b["x0"], b["x1"], b["y0"], b["y1"], top, surfaces, kind="bench")
+    # Apron boards under the front edge keep the space beneath the bench in shadow.
+    box("Bench.apron.east", ((b["split"] + b["x1"]) / 2, b["y0"] + .012, top - t - .07), (b["x1"] - b["split"], .022, .14), m["bench"], visual)
+    box("Bench.apron.west", ((b["x0"] + b["split"]) / 2, b["y0"] + .012, top - t - .07), (b["split"] - b["x0"], .022, .14), m["bench"], overhead)
+    box("Bench.back.west", ((b["x0"] + b["split"]) / 2, b["y1"] - .012, top - t - .2), (b["split"] - b["x0"], .022, .4), m["bench"], visual)
+    for x in (-3.70, -1.0, 1.9):
+        for y in (2.25, 3.13):
+            box(f"Bench.leg.{x}.{y}", (x, y, (top - t) / 2), (.06, .06, top - t), m["bench"], visual)
+            collider(f"Collide.BenchLeg.{x}.{y}", x - .03, x + .03, y - .03, y + .03, 0, top - t, collide)
+    box("Bench.rail.back", ((b["x0"] + b["x1"]) / 2, 3.13, .12), (b["x1"] - b["x0"], .04, .06), m["bench"], visual)
+    box("Pegboard", (-2.4, fy1 - .015, 1.15), (2.4, .02, .9), m["peg"], visual, keep={"-Y", "+Z", "-X", "+X", "-Z"})
+    for i, (x, h) in enumerate(((-3.3, .26), (-3.05, .3), (-2.8, .22), (-2.5, .34), (-2.2, .24), (-1.9, .3), (-1.6, .2))):
+        box(f"PegTool.{i}", (x, fy1 - .04, 1.45 - h / 2), (.03, .02, h), m["steel"] if i % 2 else m["yellow"], visual)
+    box("Hammer.head", (-1.35, fy1 - .04, 1.5), (.12, .03, .04), m["steel"], visual)
+    box("Hammer.handle", (-1.35, fy1 - .04, 1.36), (.025, .025, .26), m["timber"], visual)
+    box("Vice.body", (1.7, 3.0, top + .07), (.16, .2, .12), m["steel"], visual, bevel=.01)
+    box("Vice.jaw", (1.7, 2.86, top + .1), (.14, .05, .08), m["steel"], visual, bevel=.006)
+    collider("Collide.Vice", 1.62, 1.78, 2.83, 3.1, top, top + .14, collide)
+    # Clutter on the west end of the top (over the dark run).
+    box("BenchBox", (-3.3, 2.9, top + .09), (.38, .3, .18), m["card"], overhead, rot_z=.1)
+    for i, x in enumerate((-2.85, -2.62, -2.4)):
+        cylinder(f"BenchJar.{i}", (x, 2.98, top + .065), .05, .13, m["can_w"] if i != 1 else m["can_o"], overhead)
+    box("Rag", (-2.6, 2.55, top + .004), (.22, .16, .008), m["cloth"], overhead, rot_z=.4)
 
-    # Tool chest (right back corner, outside the track).
-    box("ToolChest", (2.65, 1.85, .45), (.6, .45, .9), m["red"], visual, bevel=.012)
-    for i in range(5):
-        z = .12 + i * .17
-        box(f"ToolChest.handle.{i}", (2.65, 1.615, z + .07), (.4, .02, .02), m["steel"], visual)
-    for x in (2.4, 2.9):
-        cylinder(f"ToolChest.wheel.{x}", (x, 1.65, .04), .04, .04, m["black"], visual, rot=(0, math.pi / 2, 0))
-
-    # Oil drum by the window corner, broom against the wall.
-    cylinder("OilDrum", (-2.62, 1.82, .44), .29, .88, m["drum"], visual, segments=40)
-    for z in (.3, .6):
-        cylinder(f"OilDrum.rib.{z}", (-2.62, 1.82, z), .297, .02, m["drum"], visual, segments=40)
-    box("Broom.handle", (-1.55, 2.18, .7), (.025, .025, 1.4), m["timber"], visual, rot_z=0).rotation_euler[1] = .12
-    box("Broom.head", (-1.63, 2.12, .04), (.3, .07, .07), m["black"], visual)
-
-    # In-field props: tyre stack inside the hairpin, paint tins, boxes, jerry can.
+    # Red tool chest on the bench, bottom drawer missing: it is lying on the bench as the track.
+    cx0, cx1, cy0, cy1 = -1.0, -.15, 2.82, 3.18
+    box("BenchChest", ((cx0 + cx1) / 2, (cy0 + cy1) / 2, top + .18), (cx1 - cx0, cy1 - cy0, .36), m["red"], visual, bevel=.008)
+    box("BenchChest.slot", ((cx0 + cx1) / 2, cy0 - .001, top + .045), (cx1 - cx0 - .04, .004, .06), m["black"], visual)
     for i in range(3):
-        torus(f"Tyre.{i}", (1.72, .5, .085 + i * .17), .2, .085, m["rubber"], visual)
-    box("Collide.Tyres", (1.72, .5, .25), (.58, .58, .5), None, collide)
-    tins = [((.05, -.85), .085, m["can_g"]), ((.25, -.95), .085, m["can_w"]), ((.12, -.68), .07, m["can_o"]),
-            ((-.15, -.8), .07, m["can_w"]), ((.35, -.75), .06, m["can_g"])]
-    for i, ((x, y), r, mat) in enumerate(tins):
-        h = r * 2.1
-        cylinder(f"Tin.{i}", (x, y, h / 2), r, h, mat, visual)
-        cylinder(f"Tin.lid.{i}", (x, y, h + .004), r * .96, .008, m["steel"], visual)
-    box("Collide.Tins", (.1, -.82, .1), (.62, .45, .2), None, collide)
-    box("Crate.a", (-1.6, -.35, .17), (.55, .42, .34), m["card"], visual, rot_z=.18)
-    box("Crate.b", (-1.55, -.3, .44), (.4, .34, .22), m["card"], visual, rot_z=-.1)
-    box("Collide.Crates", (-1.6, -.35, .2), (.6, .48, .4), None, collide, rot_z=.18)
-    box("JerryCan", (-1.3, .42, .17), (.16, .34, .34), m["jerry"], visual, rot_z=.5, bevel=.02)
-    box("JerryCan.cap", (-1.32, .5, .37), (.04, .04, .05), m["yellow"], visual, rot_z=.5)
-    box("Collide.JerryCan", (-1.3, .42, .17), (.2, .38, .34), None, collide, rot_z=.5)
-    cylinder("CableReel", (2.7, -1.95, .09), .17, .18, m["yellow"], visual, rot=(math.pi / 2, 0, .3))
-    cylinder("Bucket", (-2.6, -1.9, .14), .14, .28, m["black"], visual)
+        z = top + .12 + i * .09
+        box(f"BenchChest.handle.{i}", ((cx0 + cx1) / 2, cy0 - .012, z + .03), (.3, .02, .016), m["steel"], visual)
+    collider("Collide.BenchChest", cx0, cx1, cy0, cy1, top, top + .36, collide)
 
-    # The track: epoxy road, hazard tape edges, timber rails, chequered start.
+    # Removed drawer, open side up, lying along the route. Rubber wedges get you over its ends.
+    d = DRAWER
+    dz0, w = top, d["wall"]
+    box("Drawer.floor", ((d["x0"] + d["x1"]) / 2, (d["y0"] + d["y1"]) / 2, (dz0 + d["floor"]) / 2),
+        (d["x1"] - d["x0"], d["y1"] - d["y0"], d["floor"] - dz0), m["drawer"], visual)
+    box("Drawer.back", ((d["x0"] + d["x1"]) / 2, d["y1"] - w / 2, (dz0 + d["lip"]) / 2), (d["x1"] - d["x0"], w, d["lip"] - dz0), m["drawer"], visual)
+    box("Drawer.front", ((d["x0"] + d["x1"]) / 2, d["y0"] + w / 2, (dz0 + .69) / 2), (d["x1"] - d["x0"], w, .69 - dz0), m["red"], visual)
+    box("Drawer.handle", ((d["x0"] + d["x1"]) / 2, d["y0"] - .012, .665), (.3, .02, .016), m["steel"], visual)
+    for x in (d["x0"], d["x1"] - w):
+        box(f"Drawer.end.{x}", (x + w / 2, (d["y0"] + d["y1"]) / 2, (dz0 + d["lip"]) / 2), (w, d["y1"] - d["y0"], d["lip"] - dz0), m["drawer"], visual)
+    for y0, y1, zt in ((d["y0"], d["y0"] + w, .69), (d["y1"] - w, d["y1"], d["lip"])):
+        collider(f"Collide.Drawer.side.{y0}", d["x0"], d["x1"], y0, y1, dz0, zt, collide)
+    for x in (d["x0"], d["x1"] - w):
+        collider(f"Collide.Drawer.end.{x}", x, x + w, d["y0"], d["y1"], dz0, d["lip"] - .02, collide)
+        flat_surface(f"Drawer.lip.{x}", x, x + w, d["y0"] + w, d["y1"] - w, d["lip"], surfaces, kind="drawer")
+    flat_surface("Drawer.floor", d["x0"] + w, d["x1"] - w, d["y0"] + w, d["y1"] - w, d["floor"], surfaces, kind="drawer")
+    wy0, wy1 = 2.54, 2.70
+    for name, xa, za, xb, zb, base in (("in", d["x1"] + .12, top, d["x1"], d["lip"], top),
+                                       ("out", d["x0"] + w + .12, d["floor"], d["x0"] + w, d["lip"], d["floor"])):
+        ramp_x(f"Wedge.{name}", xa, za, xb, zb, wy0, wy1, surfaces, kind="wedge")
+        bm = bmesh.new()
+        v = [bm.verts.new(p) for p in ((xa, wy0, base), (xb, wy0, base), (xb, wy0, zb), (xa, wy1, base), (xb, wy1, base), (xb, wy1, zb))]
+        for f in ((0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (0, 2, 5, 3)):
+            bm.faces.new([v[i] for i in f])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        new_object(f"Wedge.{name}", bm, m["wedge"], visual)
+
+    # Paint tin slalom with spills you have to drive through.
+    tins = [((.85, 2.49), .075, .17, m["can_w"]), ((.55, 2.75), .08, .18, m["can_g"]),
+            ((.25, 2.49), .075, .17, m["can_o"]), ((1.55, 3.0), .07, .16, m["can_g"]), ((-1.5, 3.02), .08, .18, m["can_w"])]
+    for i, ((x, y), r, h, mat) in enumerate(tins):
+        cylinder(f"BenchTin.{i}", (x, y, top + h / 2), r, h, mat, visual)
+        cylinder(f"BenchTin.lid.{i}", (x, y, top + h + .004), r * .96, .008, m["steel"], visual)
+        tube(f"BenchTin.bail.{i}", (x - r, y, top + h * .8), (x + r, y, top + h * .8), .003, m["steel"], visual)
+        collider(f"Collide.BenchTin.{i}", x - r * .9, x + r * .9, y - r * .9, y + r * .9, top, top + h, collide, rot_z=0)
+    # A tipped tin pouring green across the line.
+    tube("TippedTin", (.42, 3.0, top + .075), (.36, 2.86, top + .075), .075, m["can_g"], visual, segments=28)
+    collider("Collide.TippedTin", .3, .48, 2.84, 3.06, top, top + .15, collide)
+    spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
+              ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
+    for i, ((x, y), r, mat, seed) in enumerate(spills):
+        disc(f"Spill.{i}", (x, y, top + .0012), r, mat, visual, wobble=.28, seed=seed)
+        corners = [(x + r * math.cos(a), y + r * math.sin(a), top + .0012) for a in [2 * math.pi * k / 8 for k in range(8)]]
+        surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.32)
+
+    # ----------------------------------------- the climb: scooter, crate, plank
+    sx = SCOOTER_X
+    sw = .08   # half the deck width
+    ramp_y("ScooterFender", sx - sw, sx + sw, -.62, 0, -.52, .09, surfaces, kind="scooter", no_recover=True)
+    ramp_y("ScooterDeck", sx - sw, sx + sw, -.52, .09, .02, .22, surfaces, kind="scooter", no_recover=True)
+    slab("Scooter.deck", [(sx - sw, -.52, .09), (sx + sw, -.52, .09), (sx + sw, .02, .22), (sx - sw, .02, .22)], .025, m["scooter"], visual)
+    slab("Scooter.grip", [(sx - sw + .012, -.5, .0915), (sx + sw - .012, -.5, .0915), (sx + sw - .012, .0, .2215), (sx - sw + .012, .0, .2215)], .001, m["grip"], visual)
+    slab("Scooter.fender", [(sx - sw + .01, -.62, .004), (sx + sw - .01, -.62, .004), (sx + sw - .01, -.52, .09), (sx - sw + .01, -.52, .09)], .006, m["black"], visual)
+    tyre("Scooter.wheel.rear", (sx, -.47, .046), .045, .018, .03, m["rubber"], visual, rot=(0, math.pi / 2, 0), segments=24)
+    tyre("Scooter.wheel.front", (sx, -.03, .17), .045, .018, .03, m["rubber"], visual, rot=(0, math.pi / 2, 0), segments=24)
+    collider("Collide.ScooterUnder", sx - sw, sx + sw, -.52, .02, 0, .03, collide)
+    # The stem is off for repair, leaning on the crate.
+    tube("Scooter.stem", (1.75, .1, .0), (1.75, .3, .75), .016, m["chrome"], visual)
+    tube("Scooter.bar", (1.55, .3, .75), (1.95, .3, .75), .014, m["chrome"], visual)
+    for x in (1.55, 1.95):
+        tube(f"Scooter.grip.{x}", (x - .03 if x < 1.7 else x - .06, .3, .75), (x + .06 if x < 1.7 else x + .03, .3, .75), .019, m["black"], visual)
+    # Crate the scooter leans on.
+    cr = (1.15, 1.65, .02, .52, .22)
+    for i in range(5):
+        y = cr[2] + .01 + i * .1
+        box(f"Crate.top.{i}", ((cr[0] + cr[1]) / 2, y + .04, cr[4] - .01), (cr[1] - cr[0], .085, .02), m["crate"], visual, bevel=.002)
+    for side in (0, 1):
+        x = cr[side]
+        box(f"Crate.side.{side}", (x + (.01 if side == 0 else -.01), (cr[2] + cr[3]) / 2, cr[4] / 2), (.02, cr[3] - cr[2], cr[4] - .02), m["crate"], visual)
+    for side in (2, 3):
+        y = cr[side]
+        for j in range(2):
+            box(f"Crate.slat.{side}.{j}", ((cr[0] + cr[1]) / 2, y + (.01 if side == 2 else -.01), .05 + j * .1),
+                (cr[1] - cr[0], .02, .07), m["crate"], visual)
+    flat_surface("CrateTop", cr[0], cr[1], cr[2], cr[3], cr[4], surfaces, kind="crate")
+    collider("Collide.Crate", cr[0], cr[1], cr[2], cr[3], 0, cr[4] - .07, collide)
+    # Planks up to the bench and back down.
+    pw = .11
+    ramp_y("PlankUp", PLANK_UP_X - pw, PLANK_UP_X + pw, .52, .22, 2.2, top, surfaces, kind="plank")
+    slab("PlankUp", [(PLANK_UP_X - pw, .45, .22), (PLANK_UP_X + pw, .45, .22), (PLANK_UP_X + pw, 2.28, top + .0), (PLANK_UP_X - pw, 2.28, top)], .02, m["ply"], visual)
+    ramp_y("PlankDown", PLANK_DOWN_X - pw, PLANK_DOWN_X + pw, 2.2, top, .55, 0, surfaces, kind="plank")
+    slab("PlankDown", [(PLANK_DOWN_X - pw, 2.28, top), (PLANK_DOWN_X + pw, 2.28, top), (PLANK_DOWN_X + pw, .55, .0), (PLANK_DOWN_X - pw, .55, .0)], .02, m["ply"], visual)
+
+    # ----------------------------------------------------- mower blade jump
+    bx0, bx1, by = -.1, .4, -2.35
+    bw = .05
+    ramp_x("MowerBlade", bx0, 0, bx1, .14, by - bw, by + bw, surfaces, kind="blade", no_recover=True)
+    slab("MowerBlade", [(bx0, by - bw * .7, .0), (bx1, by - bw, .14), (bx1, by + bw, .14), (bx0, by + bw * .7, .0)], .006, m["blade"], visual)
+    # The blade tip rests on two flat bricks tucked under it, lower than the blade.
+    for i in range(2):
+        box(f"Brick.{i}", (bx1 - .06, by, .025 + i * .051), (.11, .2, .05), m["brick"], visual, bevel=.003)
+    # Low colliders under ramp ends stop cars on the floor without snagging cars on the ramp.
+    collider("Collide.Bricks", bx1 - .115, bx1, by - .1, by + .1, 0, .03, collide)
+    # Blade details: sharpened, lifted wing at each end and the bolt hole.
+    for x0, x1 in ((bx0, bx0 + .07), (bx1 - .07, bx1)):
+        z0, z1 = (x0 - bx0) / (bx1 - bx0) * .14, (x1 - bx0) / (bx1 - bx0) * .14
+        slab(f"MowerBlade.edge.{x0}", [(x0, by + bw * .45, z0 + .0012), (x1, by + bw * .45, z1 + .0012),
+                                      (x1, by + bw * .95, z1 + .0012), (x0, by + bw * .95, z0 + .0012)], .001, m["chrome"], visual)
+    disc("MowerBlade.hole", ((bx0 + bx1) / 2, by, .0712), .012, m["black"], visual)
+    # Garden hose across the road: too high to drive over, easy to fly over.
+    hx = .55
+    tube("Hose.across", (hx, -2.62, .02), (hx, -2.02, .02), .02, m["hose"], visual)
+    tyre("Hose.coil", (.95, -1.82, .04), .2, .14, .08, m["hose"], visual)
+    collider("Collide.Hose", hx - .02, hx + .02, -2.6, -2.1, 0, .04, collide)
+    # The mower the blade came off, tipped on its side for a service.
+    box("Mower.deck", (.15, -1.55, .27), (.55, .14, .5), m["mower"], visual, bevel=.03)
+    cylinder("Mower.hub", (.15, -1.62, .27), .04, .02, m["steel"], visual, rot=(math.pi / 2, 0, 0))
+    box("Mower.engine", (.15, -1.4, .3), (.3, .2, .26), m["black"], visual, bevel=.02)
+    for x in (-.08, .38):
+        for z in (.08, .46):
+            tyre(f"Mower.wheel.{x}.{z}", (x, -1.5, z), .08, .03, .04, m["rubber"], visual, rot=(math.pi / 2, 0, 0), segments=24)
+    tube("Mower.handle.a", (-.05, -1.45, .47), (-.1, -.85, .62), .012, m["black"], visual)
+    tube("Mower.handle.b", (.35, -1.45, .47), (.4, -.85, .62), .012, m["black"], visual)
+    tube("Mower.handle.c", (-.1, -.85, .62), (.4, -.85, .62), .012, m["black"], visual)
+    box("GrassBox", (.75, -1.2, .12), (.35, .4, .24), m["mower"], visual, rot_z=.3, bevel=.02)
+
+    # --------------------------------------------------- tyre shortcut
+    ty = TYRE
+    tyre("ShortcutTyre", (ty["x"], ty["y"], ty["outer"]), ty["outer"], ty["inner"], ty["width"], m["rubber"], visual, rot=(math.pi / 2, 0, 0))
+    hole = ty["outer"] - ty["inner"] + .0   # height of the inside of the hole
+    gap = ty["gap"]   # half the width of the board and of the way through the hole
+    y0, y1 = ty["y"] - ty["width"] / 2, ty["y"] + ty["width"] / 2
+    ramp_y("TyreRamp", ty["x"] - gap, ty["x"] + gap, -2.18, 0, y0, hole, surfaces, kind="tyre", no_recover=True)
+    slab("TyreRamp", [(ty["x"] - gap, -2.2, 0), (ty["x"] + gap, -2.2, 0), (ty["x"] + gap, y0 + .01, hole),
+                      (ty["x"] - gap, y0 + .01, hole)], .015, m["ply"], visual)
+    flat_surface("TyreInside", ty["x"] - gap, ty["x"] + gap, y0, y1, hole, surfaces, kind="tyre", no_recover=True)
+    collider("Collide.Tyre.left", ty["x"] - ty["outer"], ty["x"] - gap, y0, y1, 0, 2 * ty["outer"], collide)
+    collider("Collide.Tyre.right", ty["x"] + gap, ty["x"] + ty["outer"], y0, y1, 0, 2 * ty["outer"], collide)
+    collider("Collide.Tyre.below", ty["x"] - gap, ty["x"] + gap, y0, y1, 0, hole - .03, collide)
+    collider("Collide.Tyre.above", ty["x"] - gap, ty["x"] + gap, y0, y1, ty["outer"] + ty["inner"] - .03, 2 * ty["outer"], collide)
+    for i in range(2):
+        tyre(f"TyreStack.{i}", (3.0, -1.75, ty["width"] / 2 + i * ty["width"]), ty["outer"], ty["inner"], ty["width"], m["rubber"], visual)
+    collider("Collide.TyreStack", 3.0 - ty["outer"], 3.0 + ty["outer"], -1.75 - ty["outer"], -1.75 + ty["outer"], 0, 2 * ty["width"], collide)
+
+    # ------------------------------------------- around the garage door
+    cylinder("MopBucket", (-3.9, -1.1, .14), .16, .28, m["blue"], visual)
+    cylinder("MopBucket.water", (-3.9, -1.1, .25), .145, .005, m["oil"], visual)
+    tube("Mop.handle", (-3.88, -1.05, .12), (-4.12, -.7, 1.35), .013, m["timber"], visual)
+    for k in range(14):
+        a = k / 14 * 2 * math.pi
+        tube(f"Mop.string.{k}", (-3.88, -1.05, .2), (-3.88 + .07 * math.cos(a), -1.05 + .07 * math.sin(a), .1), .008, m["string"], visual, segments=6)
+    # Car cleaning corner: low shelf with bottles, wash bucket, sponges and a pressure washer.
+    box("CleanShelf", (-3.98, .7, .3), (.36, 1.0, .03), m["timber"], visual)
+    for y in (.22, 1.18):
+        box(f"CleanShelf.end.{y}", (-3.98, y, .15), (.36, .03, .3), m["timber"], visual)
+    for i, (y, mat, h) in enumerate(((.35, m["blue"], .22), (.48, m["pink"], .2), (.62, m["blue"], .24), (.9, m["yellow"], .18))):
+        cylinder(f"Bottle.{i}", (-3.98, y, .315 + h / 2), .04, h, mat, visual)
+        box(f"Bottle.trigger.{i}", (-3.94, y, .33 + h), (.05, .03, .05), m["black"], visual)
+    cylinder("WaxTin", (-4.0, 1.05, .345), .06, .05, m["can_o"], visual)
+    cylinder("WashBucket", (-3.85, 1.55, .15), .15, .3, m["red"], visual)
+    box("WashBucket.sponge", (-3.85, 1.55, .32), (.12, .08, .05), m["sponge"], visual, rot_z=.3, bevel=.01)
+    box("Chamois", (-3.98, .7, .02), (.3, .25, .01), m["cloth"], visual, rot_z=-.2)
+    box("PressureWasher", (-3.92, -.35, .22), (.3, .34, .44), m["yellow"], visual, bevel=.03)
+    tyre("PressureWasher.hose", (-3.92, -.35, .47), .1, .07, .03, m["black"], visual)
+
+    # ------------------------------------------------- old bike, drum, chest
+    bz = 0
+    tyre("Bike.wheel.back", (2.35, 3.0, .34), .34, .31, .035, m["rubber"], visual, rot=(math.pi / 2, 0, 0))
+    tyre("Bike.wheel.front", (3.4, 3.0, .34), .34, .31, .035, m["rubber"], visual, rot=(math.pi / 2, 0, 0))
+    joints = {"bb": (2.85, 3.0, .32), "seat": (2.72, 3.0, .85), "head": (3.25, 3.0, .82), "rear": (2.35, 3.0, .34), "front": (3.4, 3.0, .34)}
+    for a, b2 in (("bb", "seat"), ("bb", "head"), ("seat", "head"), ("bb", "rear"), ("seat", "rear"), ("head", "front")):
+        tube(f"Bike.tube.{a}.{b2}", joints[a], joints[b2], .016, m["bike"], visual)
+    box("Bike.saddle", (2.7, 3.0, .9), (.2, .08, .04), m["black"], visual, bevel=.015)
+    tube("Bike.bars", (3.22, 2.8, .95), (3.22, 3.18, .95), .012, m["chrome"], visual)
+    tube("Bike.stem", (3.25, 3.0, .82), (3.22, 3.0, .95), .014, m["chrome"], visual)
+    cylinder("OilDrum", (3.7, -.2, .44), .29, .88, m["drum"], visual, segments=40)
+    for z in (.3, .6):
+        cylinder(f"OilDrum.rib.{z}", (3.7, -.2, z), .297, .02, m["drum"], visual, segments=40)
+    box("ToolChest", (3.75, 1.6, .45), (.6, .45, .9), m["red"], visual, bevel=.012, rot_z=math.pi / 2)
+    for i in range(5):
+        box(f"ToolChest.handle.{i}", (3.43, 1.6, .19 + i * .17), (.02, .4, .02), m["steel"], visual)
+    box("JerryCan", (-.5, .9, .17), (.16, .34, .34), m["jerry"], visual, rot_z=.5, bevel=.02)
+    box("JerryCan.cap", (-.52, .98, .37), (.04, .04, .05), m["yellow"], visual, rot_z=.5)
+    cylinder("CableReel", (.4, 1.4, .09), .17, .18, m["yellow"], visual, rot=(math.pi / 2, 0, .3))
+    box("Crate.a", (-.8, -.4, .17), (.55, .42, .34), m["card"], visual, rot_z=.18)
+    box("Crate.b", (-.75, -.35, .44), (.4, .34, .22), m["card"], visual, rot_z=-.1)
+    cylinder("Bucket", (2.6, .9, .14), .14, .28, m["black"], visual)
+    box("Broom.handle", (2.0, 3.12, .7), (.025, .025, 1.4), m["timber"], visual).rotation_euler[1] = .12
+    box("Broom.head", (1.92, 3.08, .04), (.3, .07, .07), m["black"], visual)
+    # Under the bench: dark, and a few things to make out in the gloom.
+    for i, (x, y, r) in enumerate(((-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07))):
+        disc(f"OilStain.{i}", (x, y, .0008), r, m["oil"], visual, wobble=.35, seed=10 + i)
+    box("UnderBench.box", (-3.4, 3.07, .12), (.5, .15, .24), m["card"], visual)
+    box("UnderBench.box.b", (-2.55, 3.08, .09), (.34, .13, .18), m["card"], visual, rot_z=.05)
+    box("UnderBench.case", (-2.15, 3.07, .06), (.4, .14, .12), m["red"], visual, bevel=.01)
+    cylinder("UnderBench.tin", (-2.4, 3.1, .08), .07, .16, m["can_w"], visual)
+    box("Spanner.handle", (-3.05, 2.52, .004), (.16, .018, .006), m["steel"], visual, rot_z=.6)
+
+    # --------------------------------------------------------- loose props
+    def loose_box(name, centre, size, mat, rot_z=0.0, bevel=.0):
+        o = box(name, (0, 0, size[2] / 2), size, mat, L, bevel=bevel)
+        o.data.transform(o.matrix_basis)
+        o.matrix_basis = o.matrix_basis.Identity(4)
+        o.location, o.rotation_euler[2] = centre, rot_z
+        return o
+
+    def loose_screw(name, centre, rot_z, nail=False):
+        bm = bmesh.new()
+        length, r = (.06, .0035) if nail else (.05, .005)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=r, depth=length * .85,
+                              matrix=Matrix.Translation((length * .03, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        head = r * (2.2 if nail else 1.9)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=head, radius2=head * (1 if nail else .7), depth=.004,
+                              matrix=Matrix.Translation((-length / 2, 0, head)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=.0004, depth=length * .15,
+                              matrix=Matrix.Translation((length * .5, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        o = new_object(name, bm, m["chrome"] if nail else m["steel"], L)
+        o.location, o.rotation_euler[2] = centre, rot_z
+        return o
+
+    dz = d["floor"]
+    for i, (x, y, a) in enumerate(((-.32, 2.67, .4), (-.58, 2.57, 2.1), (-.71, 2.66, -.7), (-.4, 2.55, 1.2), (.95, 2.58, .9), (.12, 2.53, -.3))):
+        loose_screw(f"Screw.{i}", (x, y, dz if x < -.2 else top), a)
+    for i, (x, y, a) in enumerate(((-.63, 2.67, .1), (-.79, 2.58, 2.6), (-.5, 2.69, -.4))):
+        loose_screw(f"Nail.{i}", (x, y, dz), a, nail=True)
+    sd = bmesh.new()
+    bmesh.ops.create_cone(sd, cap_ends=True, segments=14, radius1=.014, radius2=.012, depth=.1,
+                          matrix=Matrix.Translation((-.06, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    shaft = bmesh.new()
+    bmesh.ops.create_cone(shaft, cap_ends=True, segments=8, radius1=.004, radius2=.004, depth=.12,
+                          matrix=Matrix.Translation((.05, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    handle = new_object("Screwdriver", sd, m["yellow"], L)
+    tip = new_object("Screwdriver.shaft", shaft, m["chrome"], L)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in (handle, tip):
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = handle
+    bpy.ops.object.join()
+    handle.location, handle.rotation_euler[2] = (-.45, 2.61, dz), .25
+    loose_box("Sponge", (-1.15, 2.56, top), (.11, .07, .045), m["sponge"], rot_z=.35, bevel=.008)
+    loose_box("Sponge.floor", (-3.4, -.9, 0), (.11, .07, .045), m["sponge"], rot_z=-.5, bevel=.008)
+
+    # --------------------------------------------------------- the track
     centre = catmull_rom(CONTROL)
-    ribbon("Track.road", centre, -ROAD_HALF_WIDTH - .01, ROAD_HALF_WIDTH + .01, .0015, m["epoxy"], visual, .8)
-    ribbon("Track.tape.L", centre, ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, .0025, m["hazard"], visual, .12)
-    ribbon("Track.tape.R", centre, -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, .0025, m["hazard"], visual, .12)
-    rail("Track.rail.L", centre, ROAD_HALF_WIDTH, m["timber"], visual)
-    rail("Track.rail.R", centre, -ROAD_HALF_WIDTH, m["timber"], visual)
+    snap_route(centre)
+    fr = frames(centre)
+    # The road (with its rails) runs on under the mower blade and over the jump.
+    on_floor = [p.z < .004 or (-.3 < p.x < 1.0 and abs(p.y + 2.35) < .05) for p in centre]
+    for k, run in enumerate(runs(on_floor)):
+        strip(f"Track.road.{k}", centre, fr, run, -ROAD_HALF_WIDTH - .01, ROAD_HALF_WIDTH + .01, lambda p: .0015, m["epoxy"], visual, .8)
+        strip(f"Track.tape.L.{k}", centre, fr, run, ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
+        strip(f"Track.tape.R.{k}", centre, fr, run, -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
+        for side in (1, -1):
+            off = side * (ROAD_HALF_WIDTH + RAIL_W / 2)
+            pts = [Vector((centre[i % len(centre)].x + fr[i % len(centre)][1].x * off,
+                           centre[i % len(centre)].y + fr[i % len(centre)][1].y * off, 0)) for i in range(run[0], run[1])]
+            # Stop the rails short of ramps, and leave the gaps for the tyre shortcut.
+            keep = [not in_gap(p) for p in pts]
+            parts, current = [], []
+            for p, ok in zip(pts, keep):
+                if ok:
+                    current.append(p)
+                elif current:
+                    parts.append(current)
+                    current = []
+            parts.append(current)
+            for j, part in enumerate(parts):
+                if len(part) < 2:
+                    continue
+                rail_mesh(f"Track.rail.{k}.{side}.{j}", part, side, m["timber"], visual)
+                wall_curve(f"Rail.{k}.{side}.{j}", part, RAIL_W, RAIL_H, collide)
+    on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] for p in centre]
+    for k, run in enumerate(runs(on_bench)):
+        for side in (1, -1):
+            off = side * ROAD_HALF_WIDTH
+            strip(f"Track.masking.{k}.{side}", centre, fr, run, off - .012, off + .012, lambda p: top + .0018, m["masking"], visual, .2)
     start = centre[0]
     heading = math.atan2(centre[1].y - start.y, centre[1].x - start.x)
-    sl = box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
-             (.09, ROAD_HALF_WIDTH * 2 - .06, .002), m["chequer"], visual, rot_z=heading)
+    box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
+        (.09, ROAD_HALF_WIDTH * 2 - .06, .002), m["chequer"], visual, rot_z=heading)
     route_curve(centre, route_col)
 
-    def empty(name, location, heading_rad=0.0):
+    def empty(name, location, heading_rad=0.0, **props):
         e = bpy.data.objects.new(name, None)
         e.empty_display_type = "SINGLE_ARROW"
         e.empty_display_size = .3
         e.location = location
         e.rotation_euler = (0, math.pi / 2, heading_rad)
         e["heading"] = heading_rad
+        for k, v in props.items():
+            e[k] = v
         markers.objects.link(e)
         return e
-    empty("Start", (start.x, start.y, 0), heading)
-    for i, frac in enumerate((.25, .5, .75)):
-        p = centre[int(len(centre) * frac)]
-        empty(f"Gate.{i + 1}", (p.x, p.y, 0))
 
-    # Lights for the bake: low sun through the window, sky fill, a warm bench lamp,
-    # and a weak ceiling bounce panel.
+    def zone(name, x0, x1, y0, y1, z0, z1, **props):
+        o = collider(name, x0, x1, y0, y1, z0, z1, markers)
+        o.display_type = "WIRE"
+        for k, v in props.items():
+            o[k] = v
+        return o
+
+    empty("Start", (start.x, start.y, 0), heading)
+    gates = [("the mower blade jump", (1.4, -2.35), ROAD_HALF_WIDTH), ("the scooter", (SCOOTER_X, -.25), .09),
+             ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.62), .1),
+             ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
+    for i, (label, (x, y), half) in enumerate(gates):
+        empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)
+    zone("Shade.UnderBench", b["x0"], b["x1"], b["y0"], b["y1"], -.1, top - .06, level=.22)
+    zone("Overhead.BenchWest", b["x0"], b["split"], b["y0"] - .02, b["y1"], -.1, top - .1)
+    zone("NoRecover.Blade", -.2, .85, -2.6, -2.1, -.1, .3)
+    zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.7, .06, -.1, .3)
+    zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
+
+    # Lights for the bake: low sun through the back window, sky fill, strip lights, light under the door.
     def lamp(name, kind, location, rotation, energy, colour, size=None):
         data = bpy.data.lights.new(name, kind)
         data.energy = energy
         data.color = colour
         if size is not None:
             if kind == "AREA":
-                data.size = size
+                data.shape = "RECTANGLE"
+                data.size, data.size_y = size if isinstance(size, tuple) else (size, size)
             else:
                 data.angle = size
         obj = bpy.data.objects.new(name, data)
@@ -482,10 +1009,14 @@ def build():
         obj.rotation_euler = rotation
         lights.objects.link(obj)
         return obj
-    lamp("Sun", "SUN", (-4, .4, 3), (math.radians(56), 0, math.radians(-100)), 5.5, (1, .86, .68), math.radians(1.2))
-    lamp("WindowSky", "AREA", (-2.95, .2, 1.4), (0, math.radians(-90), 0), 40, (.72, .84, 1), 1.6)
-    lamp("BenchLamp", "AREA", (.4, 1.85, 1.85), (0, 0, 0), 45, (1, .72, .45), .5)
-    lamp("CeilingFill", "AREA", (.4, -.3, 2.38), (0, 0, 0), 14, (.95, .97, 1), 2.0)
+    sun_dir = Vector((-.22, -.78, -.58)).normalized()
+    sun = lamp("Sun", "SUN", (.3, 5, 3), (0, 0, 0), 5.0, (1, .86, .68), math.radians(1.2))
+    sun.rotation_euler = sun_dir.to_track_quat("-Z", "Y").to_euler()
+    lamp("WindowSky", "AREA", (.3, fy1 - .02, 1.45), (math.radians(-90), 0, 0), 55, (.72, .84, 1), (1.8, .9))
+    for x in (-1.6, 1.6):
+        lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 38, (.92, .96, 1), (1.3, .12))
+    lamp("DoorLeak", "AREA", (fx0 + .02, -.5, .02), (0, math.radians(-90), 0), 18, (1, .92, .8), (.03, 4.3))
+    lamp("BenchLamp", "AREA", (.3, 2.7, 1.25), (0, 0, 0), 22, (1, .72, .45), .4)
 
     world = bpy.data.worlds.new("Shed")
     world.use_nodes = True
@@ -495,14 +1026,12 @@ def build():
     scene.cycles.samples = 128
     scene.view_settings.view_transform = "AgX"
 
-    # Report route stats so layout edits can be sanity-checked.
-    length = sum((centre[(i + 1) % len(centre)] - c).length for i, c in enumerate(centre))
-    print(f"Route: {len(centre)} samples, {length:.2f} m")
-    # Give every prop the same world-space UVs the exporter uses, so the
-    # viewport in Blender matches the game.
+    length = sum((Vector((centre[(i + 1) % len(centre)].x, centre[(i + 1) % len(centre)].y, 0)) - Vector((c.x, c.y, 0))).length
+                 for i, c in enumerate(centre))
+    print(f"Route: {len(centre)} samples, {length:.2f} m, top {max(p.z for p in centre):.3f} m")
     sys.path.insert(0, HERE)
     from export_garage import box_project
-    for obj in visual.all_objects:
+    for obj in list(visual.all_objects) + list(loose.all_objects):
         box_project(obj)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()

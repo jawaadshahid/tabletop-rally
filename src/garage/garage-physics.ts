@@ -1,136 +1,495 @@
-// Solo driving for the Garage Shed. All gameplay data comes from
-// garage-track.json, which art/garage/export_garage.py writes from the Blender
-// file's Route, Collision and Markers collections.
+// Solo driving for the Garage Shed, with the handling and air physics of Desk
+// Drop. All gameplay data comes from garage-track.json, which
+// art/garage/export_garage.py writes from the Blender file's Route, Surfaces,
+// Collision, Loose and Markers collections.
+//
+// The course is three-dimensional: the car drives on whichever authored
+// surface is under it (floor, bench, planks, the scooter deck, the drawer),
+// can run underneath one surface while another passes overhead, launches off
+// slopes and falls off edges. Rails exist only where Blender placed them.
+import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { fixedStep, stepCar } from '../driving.ts'
-import type { CarState, Controls } from '../driving.ts'
-import { pose, project } from '../route.ts'
-import type { Point } from '../route.ts'
+import type { Controls } from '../driving.ts'
 
-export type GarageCollider = { name: string; x: number; y: number; halfX: number; halfY: number; heading: number }
+export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
+export type GarageZone = GarageBox & { level?: number }
+export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[] }
+export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
 export type GarageTrack = {
   id: string
   name: string
   unitsPerMetre: number
   halfWidth: number
   railWidth: number
-  points: [number, number][]
+  points: [number, number, number][]
   start: { x: number; y: number; heading: number }
-  gates: [number, number][]
-  colliders: GarageCollider[]
+  gates: { x: number; y: number; label: string; halfWidth: number }[]
+  surfaces: GarageSurfaceGroup[]
+  colliders: GarageBox[]
+  loose: GarageLooseSpec[]
+  shade: GarageZone[]
+  overhead: GarageZone[]
+  noRecover: GarageZone[]
+  toSun: [number, number, number]
   lightmap: { encoding: string; range: number }
 }
 
-export const carRadius = 12   // the rally car is 38 × 21 units
-const searchWindow = 14
-
-export function garageCourse(track: GarageTrack) {
-  const points: Point[] = track.points.map(([x, y]) => ({ x, y }))
-  const nearest = (x: number, y: number) => project(points, x, y).sample
-  const lineAhead = .25 * track.unitsPerMetre
-  const finishSample = nearest(track.start.x + Math.cos(track.start.heading) * lineAhead,
-    track.start.y + Math.sin(track.start.heading) * lineAhead)
-  const ahead = (sample: number) => (sample - finishSample + points.length) % points.length
-  const gateSamples = track.gates.map(([x, y]) => nearest(x, y)).sort((a, b) => ahead(a) - ahead(b))
-  return { points, gateSamples, finishSample, limit: track.halfWidth - carRadius }
+export type GarageCar = {
+  x: number; y: number; z: number; heading: number; vx: number; vy: number; vz: number
+  pitch: number; roll: number
+  phase: 'surface' | 'jump' | 'fall' | 'landed' | 'crashed'
+  airborneFor: number; pitchAtTakeoff: number; tumble: number; peak: number
+}
+export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean }
+type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number }
+export type LooseProp = Solid & {
+  name: string; heading: number; top: number; vx: number; vy: number; vz: number; spin: number; fallen: boolean
 }
 
-export type GarageCourse = ReturnType<typeof garageCourse>
+const gravity = 1250
+const stepUp = 6            // the car climbs any lip lower than this
+const clearance = 2         // ground clearance of the body, for colliders
+const bodyHeight = 12
+const crashDrop = 220       // a fall longer than this ends in a crash
+const offCourseDrop = 90    // landing this far below the course means you fell off it
+const cell = 96
 
-/** Keep the car between the rails; returns true when it scraped one. */
-function holdToRoad(course: GarageCourse, car: CarState, around: number) {
-  const n = course.points.length
-  const { sample } = project(course.points, car.x, car.y, Math.floor(around) - searchWindow + n, Math.floor(around) + searchWindow + n)
-  const centre = pose(course.points, sample)
-  const nx = -Math.sin(centre.heading), ny = Math.cos(centre.heading)
-  const lateral = (car.x - centre.x) * nx + (car.y - centre.y) * ny
-  if (Math.abs(lateral) > course.limit) {
-    const side = Math.sign(lateral)
-    car.x -= nx * (lateral - side * course.limit)
-    car.y -= ny * (lateral - side * course.limit)
-    const outward = (car.vx * nx + car.vy * ny) * side
-    if (outward > 0) {
-      car.vx -= nx * outward * side * 1.15
-      car.vy -= ny * outward * side * 1.15
+/** Uniform grid over the plan, for surfaces and colliders. */
+function grid<T>(items: T[], bounds: (item: T) => [number, number, number, number]) {
+  const cells = new Map<number, T[]>()
+  const key = (i: number, j: number) => i * 4096 + j
+  for (const item of items) {
+    const [x0, x1, y0, y1] = bounds(item)
+    for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
+      for (let j = Math.floor(y0 / cell); j <= Math.floor(y1 / cell); j++) {
+        const k = key(i, j)
+        const list = cells.get(k)
+        if (list) list.push(item)
+        else cells.set(k, [item])
+      }
     }
-    car.vx *= .985
-    car.vy *= .985
-    return { sample, scraped: true }
   }
-  return { sample, scraped: false }
+  const none: T[] = []
+  return (x: number, y: number) => cells.get(key(Math.floor(x / cell), Math.floor(y / cell))) ?? none
 }
 
-/** Push the car out of oriented box colliders (props placed on or beside the road). */
-function pushOutOfProps(colliders: GarageCollider[], car: CarState) {
-  for (const box of colliders) {
-    const c = Math.cos(box.heading), s = Math.sin(box.heading)
-    const dx = car.x - box.x, dy = car.y - box.y
-    const lx = dx * c + dy * s, ly = -dx * s + dy * c
-    const ox = box.halfX + carRadius - Math.abs(lx), oy = box.halfY + carRadius - Math.abs(ly)
-    if (ox <= 0 || oy <= 0) continue
-    const [nx, ny, depth] = ox < oy ? [Math.sign(lx) * c, Math.sign(lx) * s, ox] : [-Math.sign(ly) * s, Math.sign(ly) * c, oy]
+type Triangle = { ax: number; ay: number; bx: number; by: number; cx: number; cy: number; d: number
+  h0: number; gx: number; gy: number; group: GarageSurfaceGroup }
+
+export function garageWorld(track: GarageTrack) {
+  const triangles: Triangle[] = []
+  for (const group of track.surfaces) {
+    const t = group.tris
+    for (let i = 0; i + 8 < t.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.slice(i, i + 9)
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+      if (Math.abs(d) < 1e-9) continue
+      // Plane z = h0 + gx * x + gy * y.
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+      const gx = -nx / nz, gy = -ny / nz
+      triangles.push({ ax, ay, bx, by, cx, cy, d, h0: az - gx * ax - gy * ay, gx, gy, group })
+    }
+  }
+  const trianglesNear = grid(triangles, t => [Math.min(t.ax, t.bx, t.cx), Math.max(t.ax, t.bx, t.cx),
+    Math.min(t.ay, t.by, t.cy), Math.max(t.ay, t.by, t.cy)])
+  const solids: Solid[] = track.colliders.map(c => ({ x: c.x, y: c.y, z0: c.z0, z1: c.z1, halfX: c.halfX, halfY: c.halfY,
+    cos: Math.cos(c.heading), sin: Math.sin(c.heading) }))
+  const solidsNear = grid(solids, s => {
+    const r = Math.hypot(s.halfX, s.halfY) + carHalfLength
+    return [s.x - r, s.x + r, s.y - r, s.y + r]
+  })
+
+  /** Highest surface at (x, y) no higher than z + reach. */
+  function support(x: number, y: number, z: number, reach = stepUp): Support | undefined {
+    let best: Triangle | undefined, height = -Infinity
+    for (const t of trianglesNear(x, y)) {
+      const l1 = ((t.by - t.cy) * (x - t.cx) + (t.cx - t.bx) * (y - t.cy)) / t.d
+      const l2 = ((t.cy - t.ay) * (x - t.cx) + (t.ax - t.cx) * (y - t.cy)) / t.d
+      if (l1 < -1e-6 || l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue
+      const h = t.h0 + t.gx * x + t.gy * y
+      // Spills sit a hair above the bench; prefer them when heights tie.
+      if (h <= z + reach && (h > height + .01 || (h > height - .01 && t.group.grip < (best?.group.grip ?? 1)))) {
+        best = t
+        height = h
+      }
+    }
+    if (!best) return
+    return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover }
+  }
+
+  function inZone(zones: GarageZone[], x: number, y: number, z: number) {
+    return zones.find(zone => {
+      if (z < zone.z0 || z > zone.z1) return false
+      const c = Math.cos(zone.heading), s = Math.sin(zone.heading)
+      const dx = x - zone.x, dy = y - zone.y
+      return Math.abs(dx * c + dy * s) <= zone.halfX && Math.abs(-dx * s + dy * c) <= zone.halfY
+    })
+  }
+
+  return { support, solidsNear, solids, inZone, triangles }
+}
+export type GarageWorld = ReturnType<typeof garageWorld>
+
+// ------------------------------------------------------------ contacts
+function extent(item: Solid, x: number, y: number) {
+  return Math.abs(x * item.cos + y * item.sin) * item.halfX + Math.abs(y * item.cos - x * item.sin) * item.halfY
+}
+
+/** Separating-axis test of two boxes rotated about Z, with a height overlap check. */
+export function boxOverlap(a: Solid, b: Solid) {
+  if (a.z1 <= b.z0 || b.z1 <= a.z0) return
+  const dx = a.x - b.x, dy = a.y - b.y
+  if (Math.hypot(dx, dy) > Math.hypot(a.halfX, a.halfY) + Math.hypot(b.halfX, b.halfY)) return
+  let depth = Infinity, nx = 0, ny = 0
+  for (const [x, y] of [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]]) {
+    const along = dx * x + dy * y
+    const overlap = extent(a, x, y) + extent(b, x, y) - Math.abs(along)
+    if (overlap <= 0) return
+    if (overlap < depth) {
+      depth = overlap
+      const sign = Math.sign(along) || 1
+      nx = x * sign
+      ny = y * sign
+    }
+  }
+  const along = -dx * ny + dy * nx
+  const aSpan = extent(a, -ny, nx), bSpan = extent(b, -ny, nx)
+  const tangent = (Math.max(-bSpan, along - aSpan) + Math.min(bSpan, along + aSpan)) / 2
+  return { depth, nx, ny, x: b.x - tangent * ny, y: b.y + tangent * nx }
+}
+type Contact = NonNullable<ReturnType<typeof boxOverlap>>
+
+function carBody(car: GarageCar): Solid {
+  return { x: car.x, y: car.y, z0: car.z + clearance, z1: car.z + bodyHeight, halfX: carHalfLength, halfY: carHalfWidth,
+    cos: Math.cos(car.heading), sin: Math.sin(car.heading) }
+}
+
+function leverArm(item: LooseProp, { x, y, nx, ny }: Contact) {
+  return (x - item.x) * ny - (y - item.y) * nx
+}
+function contactSpeed(item: LooseProp, contact: Contact) {
+  return item.vx * contact.nx + item.vy * contact.ny + item.spin * leverArm(item, contact)
+}
+function pushProp(item: LooseProp, contact: Contact, speed: number) {
+  const arm = leverArm(item, contact)
+  const inertia = (item.halfX ** 2 + item.halfY ** 2) / 3
+  const impulse = speed / (1 + arm ** 2 / inertia)
+  item.vx += impulse * contact.nx
+  item.vy += impulse * contact.ny
+  item.spin = Math.max(-12, Math.min(12, item.spin + impulse * arm / inertia))
+}
+
+function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
+  const body = carBody(car)
+  const near = world.solidsNear(car.x, car.y)
+  for (const o of [...near, ...loose]) {
+    if ('fallen' in o && o.fallen) continue
+    body.x = car.x
+    body.y = car.y
+    const contact = boxOverlap(body, o)
+    if (!contact) continue
+    const { depth, nx, ny } = contact
+    const item = 'fallen' in o ? o as LooseProp : undefined
+    const speed = Math.min(0, car.vx * nx + car.vy * ny - (item ? contactSpeed(item, contact) : 0))
     car.x += nx * depth
     car.y += ny * depth
-    const into = car.vx * nx + car.vy * ny
-    if (into < 0) {
-      car.vx -= nx * into * 1.3
-      car.vy -= ny * into * 1.3
+    if (item && speed < 0) {
+      pushProp(item, contact, .7 * speed)
+      car.vx -= .62 * speed * nx
+      car.vy -= .62 * speed * ny
+    } else {
+      car.vx -= 1.15 * speed * nx
+      car.vy -= 1.15 * speed * ny
     }
   }
 }
 
-export function garageSession(track: GarageTrack) {
-  const course = garageCourse(track)
-  const n = course.points.length
-  const spawn = () => ({ x: track.start.x, y: track.start.y, heading: track.start.heading, vx: 0, vy: 0, z: 0 })
-  const state = {
-    car: spawn() as CarState & { z: number; phase: 'drive' },
-    sample: 0, laps: 0, nextGate: 0,
-    time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
-    missed: undefined as string | undefined, scraping: false,
-  }
-  state.car.phase = 'drive'
-  // Distance travelled forward from the finish line, in samples (wraps each lap).
-  const fromFinish = (sample: number) => (sample - course.finishSample + n) % n
+export function createLooseProps(track: GarageTrack): LooseProp[] {
+  return track.loose.map(p => ({ name: p.name, x: p.x, y: p.y, z0: p.z, z1: p.z + p.top, top: p.top, heading: p.heading,
+    cos: Math.cos(p.heading), sin: Math.sin(p.heading), halfX: p.halfX, halfY: p.halfY,
+    vx: 0, vy: 0, vz: 0, spin: 0, fallen: false }))
+}
 
-  function tick(controls: Controls) {
-    const car = state.car
-    const before = fromFinish(state.sample)
-    stepCar(car, controls)
-    pushOutOfProps(track.colliders, car)
-    const { sample, scraped } = holdToRoad(course, car, state.sample)
-    state.scraping = scraped
-    state.sample = sample
-    state.time += fixedStep
-    const after = fromFinish(sample)
-    const gate = course.gateSamples[state.nextGate]
-    if (gate !== undefined) {
-      const at = fromFinish(gate)
-      if (before < at && after >= at && after - before < n / 2) state.nextGate++
+export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
+  for (const item of loose) {
+    if (item.fallen || (!item.vx && !item.vy && !item.vz && !item.spin)) continue
+    item.x += item.vx * fixedStep
+    item.y += item.vy * fixedStep
+    item.heading += item.spin * fixedStep
+    item.cos = Math.cos(item.heading)
+    item.sin = Math.sin(item.heading)
+    const support = world.support(item.x, item.y, item.z0, 3)
+    const next = item.z0 + item.vz * fixedStep
+    if (support && item.z0 >= support.height - 3 && next <= support.height) {
+      item.z0 = support.height
+      item.vz = 0
+      const drag = support.grip < 1 ? .99 : .975
+      item.vx *= drag
+      item.vy *= drag
+      item.spin *= .963
+    } else {
+      item.z0 = next
+      item.vz -= gravity * fixedStep
     }
-    // Crossing the line forwards: big drop in distance-from-finish.
-    if (before - after > n / 2) {
-      if (state.nextGate === course.gateSamples.length) {
-        if (state.laps > 0 || state.time > 1) {
-          state.last = state.time
-          state.best = Math.min(state.best ?? Infinity, state.time)
-        }
-        state.laps++
-        state.missed = undefined
-      } else if (state.laps > 0) {
-        state.missed = 'checkpoint ' + (state.nextGate + 1)
+    item.z1 = item.z0 + item.top
+    if (item.z0 < -200) {
+      item.fallen = true
+      continue
+    }
+    for (const other of [...world.solidsNear(item.x, item.y), ...loose]) {
+      if (other === item || ('fallen' in other && other.fallen)) continue
+      const contact = boxOverlap(item, other)
+      if (!contact) continue
+      const struck = 'fallen' in other ? other as LooseProp : undefined
+      const { depth, nx, ny } = contact
+      const speed = Math.min(0, contactSpeed(item, contact) - (struck ? contactSpeed(struck, contact) : 0))
+      if (speed) {
+        pushProp(item, contact, -speed)
+        if (struck) pushProp(struck, contact, speed * .52)
       }
-      state.time = 0
-      state.nextGate = 0
-    } else if (after - before > n / 2) {
-      // Reversed back over the line: undo so laps can't be farmed.
-      state.nextGate = course.gateSamples.length + 1
+      item.x += (depth + .01) * nx
+      item.y += (depth + .01) * ny
     }
+    if (!item.vz && Math.hypot(item.vx, item.vy) < 2) item.vx = item.vy = 0
+    if (!item.vz && Math.abs(item.spin) < .025) item.spin = 0
   }
+}
+
+// ------------------------------------------------------------ the car
+export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
+  return { x, y, heading, vx: 0, vy: 0, z: world.support(x, y, z + stepUp)?.height ?? z, vz: 0, pitch: 0, roll: 0,
+    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z }
+}
+
+/** One fixed step of driving, falling or flying. */
+export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Controls, loose: LooseProp[] = []) {
+  if (car.phase === 'crashed') return
+  const onGround = car.phase === 'surface' || car.phase === 'landed'
+  const before = world.support(car.x, car.y, car.z)
+  if (onGround) {
+    const vx = car.vx, vy = car.vy
+    stepCar(car, controls)
+    if (before && before.grip < 1) {
+      // Slippery: only part of the grip the tyres would normally find, and a little drag.
+      car.x -= car.vx * fixedStep
+      car.y -= car.vy * fixedStep
+      const drag = Math.exp(-1.1 * fixedStep)
+      car.vx = (vx + (car.vx - vx) * before.grip) * drag
+      car.vy = (vy + (car.vy - vy) * before.grip) * drag
+      car.x += car.vx * fixedStep
+      car.y += car.vy * fixedStep
+    }
+  } else {
+    car.x += car.vx * fixedStep
+    car.y += car.vy * fixedStep
+  }
+  collideCar(world, car, loose)
+  const after = world.support(car.x, car.y, car.z)
+  if (onGround && after && after.height >= car.z - stepUp) {
+    car.z = after.height
+    car.peak = car.z
+    car.phase = 'surface'
+    const grade = after.gx * Math.cos(car.heading) + after.gy * Math.sin(car.heading)
+    car.pitch += .25 * (Math.atan(grade) - car.pitch)
+    car.roll *= .82
+    return
+  }
+  if (onGround) {
+    // Leaving a surface: a slope that rises along the direction of travel throws the car up.
+    const launch = before ? Math.max(0, before.gx * car.vx + before.gy * car.vy) : 0
+    car.phase = launch > 1 ? 'jump' : 'fall'
+    car.vz = launch
+    car.pitchAtTakeoff = car.pitch
+    car.airborneFor = 0
+    car.peak = car.z
+    car.tumble = Math.sign(Math.cos(car.heading) * car.vy - Math.sin(car.heading) * car.vx) || 1
+  }
+  car.airborneFor += fixedStep
+  const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
+  car.vz -= gravity * fixedStep
+  const below = world.support(car.x, car.y, car.z, .01)
+  if (car.vz < 0 && below && nextZ <= below.height) {
+    car.z = below.height
+    car.vz = 0
+    if (car.peak - car.z > crashDrop) {
+      car.phase = 'crashed'
+      car.vx = car.vy = 0
+      return
+    }
+    car.phase = 'landed'
+    car.pitch = -.14
+    car.roll *= .4
+    return
+  }
+  car.z = nextZ
+  car.peak = Math.max(car.peak, car.z)
+  if (car.phase === 'jump') {
+    car.pitch = Math.max(-.38, Math.atan2(car.vz, Math.hypot(car.vx, car.vy)) * .58)
+  } else {
+    car.pitch = Math.max(-1.12, car.pitchAtTakeoff - car.airborneFor * 2.5)
+    car.roll = car.tumble * Math.min(.95, car.airborneFor * 2.4)
+  }
+  if (car.z < -120) {
+    car.phase = 'crashed'
+    car.vx = car.vy = 0
+  }
+}
+
+// ------------------------------------------------------------ the course
+export function garageCourse(track: GarageTrack) {
+  const points = track.points.map(([x, y, z]) => ({ x, y, z }))
+  const n = points.length
+  /** Nearest point on the centreline, weighing height so the run under the bench
+   *  and the bench top above it stay apart. Searches a window around `around`. */
+  function locate(x: number, y: number, z: number, around?: number, window = 16) {
+    let best = Infinity, sample = 0, lateral = 0, dz = 0
+    const from = around === undefined ? 0 : Math.floor(around) - window + n
+    const to = around === undefined ? n - 1 : Math.floor(around) + window + n
+    for (let k = from; k <= to; k++) {
+      const a = points[k % n], b = points[(k + 1) % n]
+      const ex = b.x - a.x, ey = b.y - a.y
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)))
+      const px = a.x + ex * t, py = a.y + ey * t, pz = a.z + (b.z - a.z) * t
+      const h = Math.hypot(x - px, y - py), v = z - pz
+      const score = h + 2.5 * Math.abs(v)
+      if (score < best) {
+        best = score
+        sample = (k % n) + t
+        const len = Math.hypot(ex, ey)
+        lateral = ((x - px) * -ey + (y - py) * ex) / len
+        dz = v
+      }
+    }
+    return { sample: sample % n, lateral, dz, score: best }
+  }
+  function pose(sample: number) {
+    const i = ((Math.floor(sample) % n) + n) % n
+    const a = points[i], b = points[(i + 1) % n]
+    const t = sample - Math.floor(sample)
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t,
+      heading: Math.atan2(b.y - a.y, b.x - a.x) }
+  }
+  const lineAhead = .25 * track.unitsPerMetre
+  const finishSample = locate(track.start.x + Math.cos(track.start.heading) * lineAhead,
+    track.start.y + Math.sin(track.start.heading) * lineAhead, 0).sample
+  const ahead = (sample: number) => (sample - finishSample + n) % n
+  const gates = track.gates.map(g => {
+    // Markers sit on the floor in Blender; take the height of the course passing nearest in plan.
+    const near = points.reduce((best, p) => Math.hypot(p.x - g.x, p.y - g.y) < Math.hypot(best.x - g.x, best.y - g.y) ? p : best)
+    return { ...g, sample: locate(g.x, g.y, near.z).sample }
+  }).sort((a, b) => ahead(a.sample) - ahead(b.sample))
+  return { points, n, locate, pose, finishSample, ahead, gates, halfWidth: track.halfWidth }
+}
+export type GarageCourse = ReturnType<typeof garageCourse>
+
+const gateAllowance = 20
+
+export function garageSession(track: GarageTrack) {
+  const world = garageWorld(track)
+  const course = garageCourse(track)
+  const { n } = course
+  const props = createLooseProps(track)
+  const car = garageCar(world, track.start.x, track.start.y, track.start.heading)
+  const state = {
+    car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
+    time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
+    missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
+    shade: 1, overhead: false, surface: 'floor', lost: false,
+  }
+  let clock = 0, lapAt = 0, started = false
+  let checkpoint = state.sample, sampledAt = 0, downFor = 0
+  const fromFinish = (sample: number) => course.ahead(sample)
 
   function recover() {
-    const at = pose(course.points, state.sample)
-    Object.assign(state.car, { x: at.x, y: at.y, heading: at.heading, vx: 0, vy: 0 })
+    for (const back of [0, 3, 6, 10, 15, 22]) {
+      const p = course.pose(checkpoint - back)
+      const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
+      const body = carBody(candidate)
+      if (props.some(o => !o.fallen && boxOverlap(body, o))) continue
+      Object.assign(car, candidate)
+      state.sample = (checkpoint - back + n) % n
+      state.recoveries++
+      downFor = 0
+      return
+    }
   }
 
-  return { state, course, tick, recover }
+  function tick(controls: Controls) {
+    if (controls.gas || controls.brake) started = true
+    if (started) clock += fixedStep
+    stepLooseProps(world, props)
+    if (car.phase === 'crashed') {
+      downFor += fixedStep
+      if (downFor > .55) recover()
+      state.lost = false
+      return
+    }
+    const wasAirborne = car.phase === 'jump' || car.phase === 'fall'
+    stepGarageCar(world, car, controls, props)
+    // Landing well below the course (off the bench, off a plank) counts as a crash.
+    if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
+      car.phase = 'crashed'
+      car.vx = car.vy = 0
+    }
+    if (car.phase === 'crashed') return
+
+    const before = fromFinish(state.sample)
+    let spot = course.locate(car.x, car.y, car.z, state.sample)
+    if (spot.score > course.halfWidth * 2) {
+      // Somewhere unexpected, such as out of a shortcut: accept a jump forwards only.
+      const anywhere = course.locate(car.x, car.y, car.z)
+      const forward = (anywhere.sample - state.sample + n) % n
+      if (anywhere.score < spot.score && forward > 0 && forward < n / 4) spot = anywhere
+    }
+    state.sample = spot.sample
+    state.lost = spot.score > course.halfWidth * 2.2
+    const after = fromFinish(spot.sample)
+
+    const gate = course.gates[state.nextGate]
+    if (gate) {
+      const at = fromFinish(gate.sample)
+      if (before < at && after >= at && after - before < n / 4) {
+        if (Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40) state.nextGate++
+      }
+    }
+    if (before - after > n / 2) {
+      // Forwards over the finish line.
+      if (state.nextGate === course.gates.length) {
+        const lap = clock - lapAt
+        if (state.laps > 0 || lap > 1) {
+          state.last = lap
+          state.best = Math.min(state.best ?? Infinity, lap)
+        }
+        state.laps++
+      } else if (state.laps > 0) {
+        state.missed = course.gates[state.nextGate].label
+        state.missedUntil = clock + 4
+      }
+      lapAt = clock
+      state.nextGate = 0
+    } else if (after - before > n / 2) {
+      // Reversed back over the line: this lap can no longer count.
+      state.nextGate = course.gates.length + 1
+    }
+
+    const support = world.support(car.x, car.y, car.z)
+    state.surface = support?.kind ?? 'air'
+    if (car.phase === 'surface' && clock >= sampledAt + .15) {
+      sampledAt = clock
+      const safe = support && !support.noRecover && Math.abs(spot.dz) < 12 &&
+        Math.abs(spot.lateral) < course.halfWidth * .8 && !world.inZone(track.noRecover, car.x, car.y, car.z)
+      if (safe) checkpoint = spot.sample
+    }
+  }
+
+  function frame() {
+    state.time = clock - lapAt
+    if (clock > state.missedUntil) state.missed = undefined
+    state.shade = world.inZone(track.shade, car.x, car.y, car.z)?.level ?? 1
+    state.overhead = !!world.inZone(track.overhead, car.x, car.y, car.z)
+    return state
+  }
+
+  return { state, course, world, props, tick, recover, frame }
 }

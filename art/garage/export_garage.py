@@ -13,10 +13,15 @@ Writes into src/assets/garage/:
                           RGBM encoded so values above 1.0 survive in 8 bits
   garage-env.png          360° panorama rendered from the middle of the shed,
                           used for reflections and car lighting
-  garage-track.json       route, rails, colliders, start and gates in game units
-and art/garage/renders/reference.png, a Cycles still from the game camera.
+  garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
+                          one node each, lit in real time by the game
+  garage-track.json       3D route, drivable surfaces, colliders, loose props,
+                          start, gates and shade/overhead zones in game units
+and art/garage/renders/reference.png and overview.png, Cycles stills.
 
 --quick uses a smaller lightmap and fewer samples for fast layout checks.
+--data writes only garage-track.json and garage-loose.glb (seconds, no bake),
+for gameplay changes that leave the look alone.
 """
 import json
 import math
@@ -33,8 +38,10 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "src", "assets", "garage")
 UNITS_PER_METRE = 545      # same scale as Checkmate Chase (5.45 units per cm)
 RGBM_RANGE = 8.0
+OVERHEAD_SUFFIX = " (overhead)"
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
+DATA_ONLY = "--data" in ARGS
 LIGHTMAP_SIZE = 1024 if QUICK else 2048
 BAKE_SAMPLES = 48 if QUICK else 256
 
@@ -84,34 +91,117 @@ def game_xy(v):
     return [round(v.x * UNITS_PER_METRE, 2), round(-v.y * UNITS_PER_METRE, 2)]
 
 
+def game_z(z):
+    return round(z * UNITS_PER_METRE, 2)
+
+
+def box_extent(o):
+    """Centre, half sizes and heading of a box rotated about Z only, in game units."""
+    corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    centre = sum(corners, Vector()) / 8
+    yaw = o.matrix_world.to_euler().z
+    x, y = game_xy(centre)
+    return {"x": x, "y": y, "halfX": round(o.dimensions.x / 2 * UNITS_PER_METRE, 2),
+            "halfY": round(o.dimensions.y / 2 * UNITS_PER_METRE, 2), "heading": round(-yaw, 5),
+            "z0": game_z(min(c.z for c in corners)), "z1": game_z(max(c.z for c in corners))}
+
+
+def wall_segments(o):
+    """A rail curve becomes a chain of thin boxes, one per segment."""
+    mw = o.matrix_world
+    pts = [mw @ Vector(p.co[:3]) for p in o.data.splines[0].points]
+    width, height = float(o["wall_width"]), float(o["wall_height"])
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        mid, d = (a + b) / 2, b - a
+        x, y = game_xy(mid)
+        out.append({"x": x, "y": y, "halfX": round((d.length / 2 + .003) * UNITS_PER_METRE, 2),
+                    "halfY": round(width / 2 * UNITS_PER_METRE, 2), "heading": round(-math.atan2(d.y, d.x), 5),
+                    "z0": 0, "z1": game_z(height)})
+    return out
+
+
+def surface_groups():
+    """Every face in the Surfaces collection as triangles, grouped by behaviour."""
+    groups = {}
+    for o in bpy.data.collections["Surfaces"].objects:
+        if o.type != "MESH":
+            continue
+        key = (str(o.get("kind", "floor")), round(float(o.get("grip", 1.0)), 3), bool(o.get("no_recover", False)))
+        tris = groups.setdefault(key, [])
+        mw = o.matrix_world
+        for poly in o.data.polygons:
+            v = [mw @ o.data.vertices[i].co for i in poly.vertices]
+            for i in range(1, len(v) - 1):
+                for p in (v[0], v[i], v[i + 1]):
+                    tris.extend([*game_xy(p), game_z(p.z)])
+    return [{"kind": k, "grip": g, "noRecover": n, "tris": t} for (k, g, n), t in groups.items()]
+
+
+def loose_props():
+    out = []
+    for o in bpy.data.collections["Loose"].objects:
+        if o.type != "MESH":
+            continue
+        xs = [v.co.x for v in o.data.vertices]
+        ys = [v.co.y for v in o.data.vertices]
+        zs = [v.co.z for v in o.data.vertices]
+        x, y = game_xy(o.location)
+        out.append({"name": o.name, "x": x, "y": y, "z": game_z(o.location.z), "heading": round(-o.rotation_euler.z, 5),
+                    # The mesh is authored around its base centre; keep a symmetric box around that.
+                    "halfX": round(max(abs(min(xs)), abs(max(xs))) * UNITS_PER_METRE, 2),
+                    "halfY": round(max(abs(min(ys)), abs(max(ys))) * UNITS_PER_METRE, 2),
+                    "top": game_z(max(zs))})
+    return out
+
+
+def zones(prefix, **defaults):
+    out = []
+    for o in bpy.data.collections["Markers"].objects:
+        if o.type == "MESH" and o.name.startswith(prefix + "."):
+            z = box_extent(o)
+            z["name"] = o.name
+            for k, v in defaults.items():
+                z[k] = float(o.get(k, v))
+            out.append(z)
+    return out
+
+
 def track_json():
     route = bpy.data.objects["TrackCentre"]
     mw = route.matrix_world
     pts = [mw @ Vector(p.co[:3]) for p in route.data.splines[0].points]
     half = float(route.get("half_width", .2))
     start = bpy.data.objects["Start"]
-    gates = sorted((o for o in bpy.data.collections["Markers"].objects if o.name.startswith("Gate")), key=lambda o: o.name)
+    gates = sorted((o for o in bpy.data.collections["Markers"].objects if o.name.startswith("Gate")),
+                   key=lambda o: int(o.name.split(".")[1]))
     colliders = []
     for o in bpy.data.collections["Collision"].objects:
-        if o.type != "MESH":
-            continue
-        corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
-        centre = sum(corners, Vector()) / 8
-        sx = (o.matrix_world.to_3x3() @ Vector((1, 0, 0))).length * o.dimensions.x / max(o.scale.x, 1e-9)
-        sy = (o.matrix_world.to_3x3() @ Vector((0, 1, 0))).length * o.dimensions.y / max(o.scale.y, 1e-9)
-        yaw = o.matrix_world.to_euler().z
-        colliders.append({"name": o.name, "x": game_xy(centre)[0], "y": game_xy(centre)[1],
-                          "halfX": round(sx / 2 * UNITS_PER_METRE, 2), "halfY": round(sy / 2 * UNITS_PER_METRE, 2),
-                          "heading": round(-yaw, 5)})
+        if o.type == "MESH":
+            c = box_extent(o)
+            c["name"] = o.name
+            colliders.append(c)
+        elif o.type == "CURVE" and "wall_width" in o:
+            colliders.extend(dict(s, name=o.name) for s in wall_segments(o))
     heading = float(start.get("heading", start.rotation_euler.z))
+    sun = bpy.data.objects["Sun"]
+    travel = (sun.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
     return {
         "id": "garage", "name": "Garage Shed", "unitsPerMetre": UNITS_PER_METRE,
         "halfWidth": round(half * UNITS_PER_METRE, 2),
         "railWidth": round(.028 * UNITS_PER_METRE, 2),
-        "points": [game_xy(p) for p in pts],
+        "points": [[*game_xy(p), game_z(p.z)] for p in pts],
         "start": {"x": game_xy(start.location)[0], "y": game_xy(start.location)[1], "heading": round(-heading, 5)},
-        "gates": [game_xy(g.location) for g in gates],
+        "gates": [{"x": game_xy(g.location)[0], "y": game_xy(g.location)[1], "label": str(g.get("label", g.name)),
+                   "halfWidth": round(float(g.get("half_width", half)) * UNITS_PER_METRE, 2)} for g in gates],
+        "surfaces": surface_groups(),
         "colliders": colliders,
+        "loose": loose_props(),
+        "shade": zones("Shade", level=.3),
+        "overhead": zones("Overhead"),
+        "noRecover": zones("NoRecover"),
+        # Direction towards the sun in glTF axes (x, up, z = -Blender Y), for the cars' real-time light.
+        "toSun": [round(-travel.x, 4), round(-travel.z, 4), round(travel.y, 4)],
         "lightmap": {"encoding": "rgbm", "range": RGBM_RANGE},
     }
 
@@ -122,6 +212,8 @@ def joined_static():
     work = bpy.data.collections.new("_ExportWork")
     bpy.context.scene.collection.children.link(work)
     copies = []
+    overhead = set(bpy.data.collections["Overhead"].all_objects) if "Overhead" in bpy.data.collections else set()
+    faded = {}
     for o in list(visual.all_objects):
         if o.type != "MESH" or o.hide_render:
             continue
@@ -131,10 +223,19 @@ def joined_static():
         work.objects.link(c)
         c.data.transform(o.matrix_world)
         c.matrix_world = c.matrix_world.Identity(4)
-        # Undersides resting on the floor are never seen; drop them to save lightmap space.
+        if o in overhead:
+            # Separate materials so the game can fade these out while a car is underneath.
+            # The copy has its own mesh data, so swapping the mesh's materials leaves the original alone.
+            for i, mat in enumerate(c.data.materials):
+                if mat and not mat.name.endswith(OVERHEAD_SUFFIX):
+                    if mat.name not in faded:
+                        faded[mat.name] = mat.copy()
+                        faded[mat.name].name = mat.name + OVERHEAD_SUFFIX
+                    c.data.materials[i] = faded[mat.name]
+        # The game camera always looks down, so faces pointing at the floor are never seen.
         bm = bmesh.new()
         bm.from_mesh(c.data)
-        hidden = [f for f in bm.faces if f.normal.z < -.9 and f.calc_center_median().z < .0005]
+        hidden = [f for f in bm.faces if f.normal.z < -.9]
         bmesh.ops.delete(bm, geom=hidden, context="FACES")
         bm.to_mesh(c.data)
         bm.free()
@@ -279,8 +380,8 @@ def render_overview(path):
     cam_data = bpy.data.cameras.new("_OverviewCam")
     cam_data.lens = 18
     cam = bpy.data.objects.new("_OverviewCam", cam_data)
-    focus = Vector((-.1, .1, 0))
-    offset = Vector((2.6, -2.9, 3.4))
+    focus = Vector((-.2, .2, 0))
+    offset = Vector((3.6, -4.0, 4.6))
     cam.location = focus + offset
     cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(cam)
@@ -309,6 +410,26 @@ def export_glb(static, path):
                               export_cameras=False)
 
 
+def export_loose(path):
+    """Movable props: one node each, at the origin with no rotation. The game moves them."""
+    objs = [o for o in bpy.data.collections["Loose"].objects if o.type == "MESH"]
+    saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
+    for o in objs:
+        box_project(o)
+        o.location = (0, 0, 0)
+        o.rotation_euler = (0, 0, 0)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
+                              export_apply=True, export_texcoords=True, export_normals=True,
+                              export_materials="EXPORT", export_image_format="AUTO", export_lights=False,
+                              export_cameras=False)
+    for o, loc, rot in saved:
+        o.location, o.rotation_euler = loc, rot
+
+
 def main():
     if not bpy.data.filepath:   # running as the standalone bpy Python module
         bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "garage-shed.blend"))
@@ -317,18 +438,27 @@ def main():
     track = track_json()
     with open(os.path.join(OUT, "garage-track.json"), "w") as f:
         json.dump(track, f, separators=(",", ":"))
-    print(f"Track: {len(track['points'])} points, {len(track['colliders'])} colliders")
+    print(f"Track: {len(track['points'])} points, {len(track['colliders'])} colliders, "
+          f"{sum(len(g['tris']) // 9 for g in track['surfaces'])} surface triangles, {len(track['loose'])} loose props")
+    export_loose(os.path.join(OUT, "garage-loose.glb"))
+    if DATA_ONLY:
+        print("Exported gameplay data to", OUT)
+        return
 
     static, work = joined_static()
+    loose = bpy.data.collections["Loose"]
     try:
         render_env(os.path.join(OUT, "garage-env.png"))
         render_reference(os.path.join(HERE, "renders", "reference.png"), track)
         render_overview(os.path.join(HERE, "renders", "overview.png"))
+        # Loose props move in game, so they must not leave baked shadows behind.
+        loose.hide_render = True
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_rgbm(os.path.join(OUT, "garage-lightmap.png"), light)
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
+        loose.hide_render = False
         # Leave the .blend exactly as it was if this was run from the Blender UI.
         for o in list(bpy.data.collections["Visual"].all_objects):
             if o.get("_was_visible"):

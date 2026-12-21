@@ -1,7 +1,6 @@
 // Garage Shed solo preview page. Kept separate from the main game so the
 // existing tracks, rooms and server are untouched while the new pipeline grows.
 import { bindDrivingButtons } from '../driving-buttons.ts'
-import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import '../desk-drop-lab.css'
@@ -10,8 +9,9 @@ import { garageSession } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
+import { fixedStep } from '../driving.ts'
 
-const track = trackData as GarageTrack
+const track = trackData as unknown as GarageTrack
 const keyMap: Record<string, DigitalControl> = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -45,6 +45,8 @@ function controls(): Controls {
 async function boot() {
   const session = garageSession(track)
   const draw = await garageRenderer(canvas, track, [0xefa74a], quality)
+  // ?debug exposes the session for poking at in the browser console.
+  if (params.has('debug')) Object.assign(window, { garage: session })
   recover.addEventListener('click', session.recover)
   addEventListener('keydown', event => {
     if (event.code === 'KeyR' && !event.repeat) session.recover()
@@ -54,7 +56,8 @@ async function boot() {
   addEventListener('blur', () => keys.clear())
 
   const { car } = session.state
-  const view = { x: car.x, y: car.y, z: 0 }
+  // Follow the car the way Desk Drop's solo page does, including its height.
+  const view = { x: car.x, y: car.y, z: car.z }
   let carry = 0, last = performance.now(), first = true
   function render(now: number) {
     const delta = Math.max(0, Math.min(50, now - last))
@@ -63,17 +66,25 @@ async function boot() {
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
     carry += delta / 1000
     while (carry >= fixedStep) { session.tick(input); carry -= fixedStep }
-    const follow = 1 - Math.exp(-delta / 130)
-    const lead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
-    view.x += (car.x + Math.cos(car.heading) * lead - view.x) * (first ? 1 : follow)
-    view.y += (car.y + Math.sin(car.heading) * lead - view.y) * (first ? 1 : follow)
-    draw(view, [car])
+    const s = session.frame()
+    const follow = first ? 1 : 1 - Math.exp(-delta / 130)
+    if (car.phase !== 'fall' && car.phase !== 'crashed') {
+      const lead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
+      view.x += (car.x + Math.cos(car.heading) * lead - view.x) * follow
+      view.y += (car.y + Math.sin(car.heading) * lead - view.y) * follow
+      view.z += ((session.world.support(car.x, car.y, car.z)?.height ?? view.z) - view.z) * follow
+    }
+    const below = car.phase === 'crashed' ? undefined : session.world.support(car.x, car.y, car.z, .5)
+    draw(view, [{ ...car, ground: below && {
+      height: below.height, grade: below.gx * Math.cos(car.heading) + below.gy * Math.sin(car.heading) } }],
+    session.props, s, delta)
     if (first) { first = false; finishLoading() }
-    const s = session.state
     write(lap, 'Lap ' + (s.laps + 1))
     write(time, clock(s.time))
     if (s.best !== undefined) write(best, 'Best ' + clock(s.best))
-    write(status, s.missed ? 'Lap didn’t count. Missed ' + s.missed + '.'
+    write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+      : s.missed ? 'Lap didn’t count. Missed ' + s.missed + '.'
+      : s.lost ? 'Off the course. Press R to get back on.'
       : s.last !== undefined && s.time < 2.5 ? 'Lap complete · ' + clock(s.last) : '')
     requestAnimationFrame(render)
   }

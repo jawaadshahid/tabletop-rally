@@ -14,33 +14,61 @@ npm run dev
 ```
 
 Then open **http://localhost:5173/garage-shed.html**. Drive with the arrow keys
-or WASD; R puts the car back on the road.
+or WASD; R puts the car back on the course.
 
 - `?quality=high` turns on 4× MSAA, ambient occlusion (SSAO) and full-resolution rendering. It is the default on desktop.
 - `?quality=low` is the phone setting and the default on touch screens.
+
+## The course
+
+About 28 m of course, a lap of roughly 50 seconds. The camera and the car
+handling are Desk Drop's: the same camera angle and distance, the same steering
+and grip, the same jumps, falls and recovery.
+
+1. **Start straight** along the front of the shed.
+2. **Mower blade jump.** The blade is off the tipped-over mower and propped on two
+   bricks. Drive up it and fly over the garden hose; too slow and the hose stops you.
+3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
+   turn hard left off the straight onto the narrow board and line up with the hole.
+4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
+5. **Plank up to the workbench.** Fall off any raised section and the car recovers.
+6. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery.
+7. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
+   Rubber wedges get you in and out, and screws, nails and a screwdriver rattle
+   around inside. A sponge waits at the exit. Driving round the drawer misses the gate.
+8. **Plank down** to the floor.
+9. **Under the workbench.** A dark run beneath the bench top. The top fades out
+   while you are under it, and your car dims with the light.
+10. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
+
+Laps count only through all six gates: the blade jump, the scooter, the paint
+tins, the drawer, under the bench and the garage door.
 
 ## How it fits together
 
 ```
 garage-shed.blend ──export_garage.py──►  src/assets/garage/
-   Visual       ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
-   (Cycles bake) ─► garage-lightmap.png   sun, bounce light and AO, RGBM encoded
-   (panorama)    ─► garage-env.png        360° render of the shed for reflections
-   Route/Collision/Markers ─► garage-track.json   gameplay data in game units
-                ─► art/garage/renders/reference.png, overview.png   Cycles stills to compare against
+   Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
+   (Cycles bake) ─► garage-lightmap.png    sun, bounce light and AO, RGBM encoded
+   (panorama)    ─► garage-env.png         360° render of the shed for reflections
+   Loose         ─► garage-loose.glb       movable props, one node each, lit in real time
+   Route/Surfaces/Collision/Loose/Markers ─► garage-track.json   gameplay data in game units
+                 ─► art/garage/renders/reference.png, overview.png   Cycles stills to compare against
 ```
 
-In game (`src/garage/garage-render.ts`):
+In game (`src/garage/`):
 
-- **Static scene**: GLB materials with the baked lightmap on UV1. This is where the
-  soft shadows, bounce light and contact darkening come from, at almost no cost on phones.
-  Static meshes are masked out of real-time lights so nothing is lit twice.
-- **Cars**: one real-time light aimed like the Blender sun, plus image-based lighting
-  from `garage-env.png`, so the paint reflects the shed.
+- **Static scene** (`garage-render.ts`): GLB materials with the baked lightmap on UV1.
+  This is where the soft shadows, bounce light and contact darkening come from, at almost
+  no cost on phones. Static meshes are masked out of real-time lights so nothing is lit twice.
+  Materials ending in ` (overhead)` fade while the car is in an `Overhead.*` zone.
+- **Cars and loose props**: one real-time light aimed like the Blender sun, plus image-based
+  lighting from `garage-env.png`, both dimmed inside `Shade.*` zones.
+- **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), light bloom, vignette and a little vibrance. Add SSAO and MSAA on high quality.
-- **Gameplay** (`src/garage/garage-physics.ts`): the shared `stepCar` handling, timber rails
-  from the route width, box colliders, checkpoint gates and lap timing.
+- **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Desk Drop's jump, fall and
+  crash rules on top of the Blender surfaces, box colliders, pushable props, gates and lap timing.
 
 ## Scene contract
 
@@ -49,15 +77,25 @@ In game (`src/garage/garage-render.ts`):
 | Collection | What goes in it | Exported as |
 | --- | --- | --- |
 | `Visual` | Everything you see in game | GLB + baked lighting |
-| `BakeOnly` | Ceiling, the two near walls and the sky behind the window. They bounce or emit light in the bake but would block the camera | Nothing (lighting only) |
-| `Lights` | Blender lights for the bake | Baked into the lightmap |
-| `Route` | `TrackCentre`: closed poly curve along the middle of the road, custom property `half_width` (metres) | `points`, `halfWidth` |
-| `Collision` | Invisible boxes the cars bump into (rotate around Z only) | `colliders` |
-| `Markers` | `Start` empty (custom property `heading`, radians) and `Gate.1`, `Gate.2`… checkpoints in lap order | `start`, `gates` |
+| `Overhead` (inside `Visual`) | Things the car drives underneath | GLB, with ` (overhead)` materials the game can fade |
+| `BakeOnly` | Ceiling, the two near walls, the strip lights and the sky behind the window. They bounce or emit light in the bake but would block the camera | Nothing (lighting only) |
+| `Lights` | Blender lights for the bake. `Sun` also aims the cars' real-time light | Baked into the lightmap, `toSun` |
+| `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth` |
+| `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides) and `no_recover` (never put a recovering car here) | `surfaces` |
+| `Collision` | Invisible boxes (rotate around Z only), and curves with `wall_width`/`wall_height` for rails | `colliders` |
+| `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
+| `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
 
 Units are metres, Z up, floor at Z = 0. The car is a toy about 7 cm long, so the
 shed is at real scale. The game camera looks from the +X / −Y corner. Keep tall
-things on the −X and +Y sides or in `BakeOnly`.
+things on the −X and +Y sides or in `BakeOnly`, and avoid tall things on the −Y
+side of the course.
+
+The car stands on the highest surface no more than about 1 cm above it, so a
+surface can pass over another (the bench over the floor). It climbs lips under
+1 cm, takes off where a slope ends, and crashes after a drop of more than 40 cm,
+or on landing well below the course. Keep colliders under the top end of a ramp
+low, or cars on the ramp snag on them.
 
 UVs: props get world-space box-projected `UVMap` coordinates on export, so you
 can move and scale things freely. Set a `tile` custom property (metres) on a
@@ -70,25 +108,23 @@ property (the track ribbons) keep their own UVs.
 2. Change lights, materials, props or the route. Render with Cycles to judge the result.
 3. Export:
    ```sh
-   blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py              # full bake (~10 min)
+   blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py              # full bake
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --quick   # 1024 px, fewer samples
+   blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --data    # gameplay data only, no bake
    ```
    or run `export_garage.py` from Blender's Scripting tab.
 4. Refresh the browser. Vite reloads the new assets.
-5. Run `npm test`. `test/garage.test.mjs` drives two laps with an autopilot and checks the route doesn't fold back on itself.
+5. Run `npm test`. `test/garage.test.mjs` drives two laps with an autopilot and checks the
+   jump, the shortcut, the dark run and falling off the bench.
 
-Moving the route? Re-run the export and the rails, gates and lap timing update automatically.
-Keep the curve's bends wider than about 25 cm radius so the rails don't overlap.
-
-`build_garage_blend.py` generated the starting .blend and its tileable textures.
-Re-running it **overwrites** the .blend, so only do that to start over.
+`build_garage_blend.py` generates the .blend, its tileable textures and the whole
+course. Re-running it **overwrites** the .blend, so either edit the script and
+re-run it, or edit the .blend by hand from then on, not both.
 
 ## Ideas for the next pass
 
-- **Hero props**: model detailed versions (tool chest, tyres, workbench) to replace the blockout boxes. Bevel edges; small bevels catch light and read as "real" at this camera distance.
+- **Hero props**: model detailed versions of the mower, bike and scooter to replace the blockouts. Bevel edges; small bevels catch light and read as "real" at this camera distance.
 - **Real material maps**: add normal and roughness maps (e.g. from Poly Haven / ambientCG, CC0) to the concrete, timber and rubber.
-- **Split lightmaps**: give the floor and track their own 2048 lightmap so the sun edges and contact shadows get sharper.
+- **Split lightmaps**: give the floor and bench their own lightmap so the sun edges and contact shadows get sharper.
 - **Car shadows**: a shadow-only light or a projected blob in the sun patch, so cars cast long shadows when they cross it.
-- **Light shafts**: PlayCanvas `CameraFrame.volumetricFog`, or a baked dust-in-the-sunbeam sprite through the window.
-- **Gameplay hooks**: a plank ramp over the tyre stack, an oil-slick low-grip patch (a `Markers` area), a falling paint tin.
 - **Join the main game**: once the look is settled, register `garage` in `src/courses.ts`, add a server simulation in `server/rooms.ts` and a room renderer, following "Adding tracks" in the main README.

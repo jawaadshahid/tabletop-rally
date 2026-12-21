@@ -3,18 +3,24 @@
 // Static scene: one GLB exported from Blender. Its materials keep their tiling
 // detail textures on UV0, and a Cycles-baked lightmap on UV1 supplies all
 // static lighting (sun, bounce light and ambient occlusion). Static meshes are
-// masked out of real-time lights so nothing is lit twice.
+// masked out of real-time lights so nothing is lit twice. Things the car can
+// drive beneath (the west end of the workbench) have their own materials, so
+// they can fade while a car is underneath.
 //
-// Dynamic objects (cars): lit by one real-time light matching the baked sun,
-// plus image-based lighting from a panorama rendered in the same Blender scene,
-// so their reflections show the shed they are driving through.
+// Dynamic objects (cars and the loose props): lit by one real-time light
+// matching the baked sun, plus image-based lighting from a panorama rendered in
+// the same Blender scene. Both dim in the Blender-authored shade zones, so a car
+// under the bench is as hard to make out as the floor around it.
+//
+// The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
   FILTER_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
+import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.png?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
@@ -23,8 +29,14 @@ import { rallyCarEnamel, rallyCarMesh, uploadMesh } from '../rally-mesh.ts'
 import type { GarageTrack } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
-export type GarageCar = { x: number; y: number; z: number; heading: number }
+export type GarageCarPose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number
+  ground?: { height: number; grade: number } }
+export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
+export type GarageLighting = { shade: number; overhead: boolean }
 export type GarageQuality = 'high' | 'low'
+
+const overheadSuffix = ' (overhead)'
+const fadedOpacity = .16
 
 async function image(url: string) {
   const blob = await (await fetch(url)).blob()
@@ -32,15 +44,23 @@ async function image(url: string) {
   return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 }
 
+function loadContainer(app: Application, name: string, url: string) {
+  const asset = new Asset(name, 'container', { url })
+  app.assets.add(asset)
+  return new Promise<Asset>((resolve, reject) => {
+    asset.once('load', () => resolve(asset))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+}
+
 export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, tints: number[], quality: GarageQuality) {
   const metres = 1 / track.unitsPerMetre
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
   try {
-    const kit = new Asset('Garage Shed', 'container', { url: sceneUrl })
-    app.assets.add(kit)
-    const [, lightmapImage, envImage] = await Promise.all([
-      new Promise<void>((resolve, reject) => { kit.once('load', () => resolve()); kit.once('error', reject); app.assets.load(kit) }),
+    const [kit, looseKit, lightmapImage, envImage] = await Promise.all([
+      loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
       image(lightmapUrl), image(envUrl),
     ])
 
@@ -51,10 +71,13 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     })
     lightmap.setSource(lightmapImage)
 
-    if (!kit.resource) throw new Error('Garage Shed GLB did not load')
-    const shed = kit.resource.instantiateRenderEntity() as Entity
+    type Container = { instantiateRenderEntity(): Entity }
+    const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
+    if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
+    const shed = shedKit.instantiateRenderEntity()
     app.root.addChild(shed)
     const lightmapped = new Set<StandardMaterial>()
+    const overhead: StandardMaterial[] = []
     for (const render of shed.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
         instance.mask = MASK_AFFECT_LIGHTMAPPED
@@ -63,6 +86,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         lightmapped.add(material)
         material.lightMap = lightmap
         material.lightMapUv = 1
+        if (material.name.endsWith(overheadSuffix)) overhead.push(material)
         material.update()
       }
     }
@@ -80,10 +104,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     app.scene.skyboxIntensity = 1.5
     app.scene.ambientLight = new Color(0, 0, 0)
 
-    // Real-time key light for the cars, aimed like the baked sun in the .blend.
-    const sun = new Entity('Window sun (cars only)', app)
-    sun.addComponent('light', { type: 'directional', color: new Color(1, .86, .68), intensity: 1.6, castShadows: false, mask: MASK_AFFECT_DYNAMIC })
-    sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(-.82, .56, -.14).normalize()))
+    // Real-time key light for the cars and loose props, aimed like the baked sun.
+    const sunIntensity = 1.6
+    const sun = new Entity('Window sun (moving things only)', app)
+    sun.addComponent('light', { type: 'directional', color: new Color(1, .86, .68), intensity: sunIntensity, castShadows: false, mask: MASK_AFFECT_DYNAMIC })
+    sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(sun)
 
     const paint = rallyCarEnamel()
@@ -109,6 +134,20 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       return { car, shadow }
     })
 
+    // Loose props: one node each in the GLB, authored at the origin.
+    const looseRoot = propKit.instantiateRenderEntity()
+    app.root.addChild(looseRoot)
+    const looseNodes = new Map<string, Entity>()
+    const dynamicMaterials = new Set<StandardMaterial>([paint])
+    for (const spec of track.loose) {
+      const node = looseRoot.findByName(spec.name) as Entity | null
+      if (!node) continue
+      looseNodes.set(spec.name, node)
+      for (const render of node.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+      }
+    }
+
     const camera = new Entity('Garage camera', app)
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
     app.root.addChild(camera)
@@ -133,12 +172,23 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     }
     frame.update?.()
 
-    const focus = new Vec3(), yaw = new Quat()
-    // A little further back than the other tracks, so more of the shed is in shot.
-    const orbit = Math.PI / 4, distance = deskCameraDistance * 1.15 * metres
+    const focus = new Vec3(), eye = new Vec3()
+    const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+    const deg = 180 / Math.PI
+    function place(entity: Entity, x: number, y: number, z: number, heading: number, tilt = 0, lean = 0) {
+      entity.setPosition(x * metres, z * metres, y * metres)
+      yaw.setFromAxisAngle(Vec3.UP, -heading * deg)
+      pitch.setFromAxisAngle(Vec3.FORWARD, -tilt * deg)
+      roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
+      entity.setRotation(yaw.mul(pitch).mul(roll))
+    }
+    // Desk Drop's camera: 45° orbit, 70° pitch, same distance and lens.
+    const orbit = Math.PI / 4, distance = deskCameraDistance * metres
+    const offset = new Vec3(Math.cos(cameraPitch) * Math.cos(orbit), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(orbit)).mulScalar(distance)
     let width = 0, height = 0
+    let fade = 1, light = 1, lastFade = -1, lastLight = -1
     canvas.dataset.course = 'garage'
-    return (view: GarageView, poses: (GarageCar | undefined)[]) => {
+    return (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
       if (w !== width || h !== height) {
@@ -147,20 +197,52 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         width = w
         height = h
       }
+      const ease = 1 - Math.exp(-delta / 140)
+      fade += ((scene.overhead ? fadedOpacity : 1) - fade) * ease
+      light += (scene.shade - light) * ease
+      if (Math.abs(fade - lastFade) > .004) {
+        lastFade = fade
+        const solid = fade > .995
+        for (const material of overhead) {
+          material.opacity = solid ? 1 : fade
+          material.blendType = solid ? BLEND_NONE : BLEND_NORMAL
+          material.depthWrite = solid
+          material.update()
+        }
+      }
+      if (Math.abs(light - lastLight) > .004) {
+        lastLight = light
+        sun.light!.intensity = sunIntensity * light
+        for (const material of dynamicMaterials) {
+          material.ambient = new Color(light, light, light)
+          material.reflectivity = light
+          material.update()
+        }
+      }
       for (const [i, { car, shadow }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
         if (!pose) continue
-        yaw.setFromAxisAngle(Vec3.UP, -pose.heading * 180 / Math.PI)
-        car.setPosition(pose.x * metres, pose.z * metres, pose.y * metres)
-        car.setRotation(yaw)
-        shadow.setPosition(pose.x * metres + .006, .0035, pose.y * metres)
-        shadow.setRotation(yaw)
+        place(car, pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.roll)
+        shadow.enabled = !!pose.ground
+        if (pose.ground) {
+          // The contact shadow stays on the surface below and softens as the car rises.
+          const lift = Math.max(0, pose.z - pose.ground.height)
+          const stretch = 1 + Math.min(.45, lift / 180)
+          shadow.setLocalScale(stretch, 1, stretch)
+          place(shadow, pose.x + Math.min(22, lift * .18), pose.y + Math.min(15, lift * .12), pose.ground.height + 1.9,
+            pose.heading, Math.atan(pose.ground.grade))
+        }
+      }
+      for (const item of loose) {
+        const node = looseNodes.get(item.name)
+        if (!node) continue
+        node.enabled = !item.fallen
+        if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
       }
       camera.camera!.fov = trackFov(w, h, false)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
-      camera.setPosition(focus.x + Math.cos(cameraPitch) * Math.cos(orbit) * distance,
-        focus.y + Math.sin(cameraPitch) * distance, focus.z + Math.cos(cameraPitch) * Math.sin(orbit) * distance)
+      camera.setPosition(eye.add2(focus, offset))
       camera.lookAt(focus)
       app.render()
     }
