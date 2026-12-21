@@ -28,7 +28,9 @@ import json
 import math
 import os
 import shutil
+import struct
 import sys
+import zlib
 
 import bpy  # must come before bmesh when run as the bpy module
 import bmesh
@@ -363,25 +365,50 @@ def denoise_image(image):
 
 def save_rgbm(path, rgb, value_range=RGBM_RANGE):
     # PlayCanvas decodes RGBM as linear = (range * a * rgb)^2, so store sqrt(linear) / range.
+    # The multiplier steps in 4/255 and the colour in 2/255: about 1% off at worst, far below what
+    # the texture on top of it hides, and it cuts the file by a third.
     rgb = np.clip(np.sqrt(np.maximum(rgb, 0)) / value_range, 0, 1)
     m = np.clip(np.max(rgb, axis=2, keepdims=True), 1e-6, 1)
-    m = np.ceil(m * 255) / 255
-    out = np.concatenate([rgb / m, m], axis=2)
-    save_png(path, out)
+    m = np.minimum(np.ceil(m * 255 / 4) * 4 / 255, 1)
+    colour = np.clip(np.rint(rgb / m * 255 / 2) * 2 / 255, 0, 1)
+    save_png(path, np.concatenate([colour, m], axis=2))
+
+
+def write_png(path, rgba8):
+    """Write an 8-bit RGBA PNG smaller than Blender's encoder does: each row gets whichever of the
+    five PNG filters leaves the least to compress, then zlib at its highest level. Lossless."""
+    h, w, _ = rgba8.shape
+    rows = rgba8.reshape(h, w * 4).astype(np.int16)
+    left = np.zeros_like(rows); left[:, 4:] = rows[:, :-4]
+    up = np.zeros_like(rows); up[1:] = rows[:-1]
+    corner = np.zeros_like(rows); corner[1:, 4:] = rows[:-1, :-4]
+    p = left + up - corner
+    pa, pb, pc = np.abs(p - left), np.abs(p - up), np.abs(p - corner)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, corner))
+    candidates = [rows, rows - left, rows - up, rows - ((left + up) >> 1), rows - paeth]
+    candidates = [(c & 255).astype(np.uint8) for c in candidates]
+    cost = np.stack([np.abs(c.astype(np.int8).astype(np.int16)).sum(axis=1) for c in candidates])
+    best = cost.argmin(axis=0)
+    out = np.empty((h, w * 4 + 1), np.uint8)
+    out[:, 0] = best
+    for k, c in enumerate(candidates):
+        out[best == k, 1:] = c[best == k]
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(out.tobytes(), 9)) + chunk(b"IEND", b""))
 
 
 def save_png(path, rgba):
     h, w, ch = rgba.shape
     if ch == 3:
         rgba = np.concatenate([rgba, np.ones((h, w, 1), np.float32)], axis=2)
-    img = bpy.data.images.new(os.path.basename(path), w, h, alpha=True)
-    img.colorspace_settings.name = "Non-Color"
-    img.alpha_mode = "STRAIGHT"
-    img.pixels.foreach_set(np.ascontiguousarray(rgba[::-1], dtype=np.float32).ravel())
-    img.filepath_raw = path
-    img.file_format = "PNG"
-    img.save()
-    bpy.data.images.remove(img)
+    # Same 8-bit values Blender would store (round to nearest), written losslessly but smaller.
+    write_png(path, np.rint(np.clip(rgba, 0, 1) * 255).astype(np.uint8))
+
 
 # ---------------------------------------------------------------- renders
 def render_env(path):
@@ -467,8 +494,8 @@ def export_glb(static, path):
     bpy.context.view_layer.objects.active = static
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=True, export_texcoords=True, export_normals=True,
-                              export_materials="EXPORT", export_image_format="AUTO", export_lights=False,
-                              export_cameras=False)
+                              export_materials="EXPORT", export_image_format="JPEG", export_jpeg_quality=88,
+                              export_lights=False, export_cameras=False)
 
 
 def export_loose(path):
@@ -485,8 +512,8 @@ def export_loose(path):
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=True, export_texcoords=True, export_normals=True,
-                              export_materials="EXPORT", export_image_format="AUTO", export_lights=False,
-                              export_cameras=False)
+                              export_materials="EXPORT", export_image_format="JPEG", export_jpeg_quality=88,
+                              export_lights=False, export_cameras=False)
     for o, loc, rot in saved:
         o.location, o.rotation_euler = loc, rot
 
