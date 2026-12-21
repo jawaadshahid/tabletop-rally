@@ -7,7 +7,7 @@ import './desk-drop-lab.css'
 import { startupError } from './loading-screen.ts'
 
 const keyMap: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const canvas = document.querySelector('canvas')!
@@ -42,7 +42,7 @@ function clock(seconds: number) {
 }
 
 function controls(): Controls {
-  const input = { left: false, right: false, gas: false, brake: false }
+  const input: Controls = { left: false, right: false, gas: false, brake: false }
   for (const key of keys) input[keyMap[key]] = true
   driveButtons.apply(input)
   return input
@@ -67,6 +67,7 @@ async function boot() {
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
     const { car, laps, time: elapsed, best: fastest, missed, hint, last } = frame(input, delta)
+    driveButtons.meter(car.charge)
     write(lap, 'Lap ' + (laps + 1))
     write(time, clock(elapsed))
     if (fastest !== undefined) write(best, 'Best ' + clock(fastest))

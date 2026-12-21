@@ -79,10 +79,10 @@ export function attachDeskDropPlaytest(server: HttpServer) {
         }
         const [mask, steer, pedal] = Array.isArray(input) ? input : [input]
         const steering = steer ?? undefined
-        if (typeof mask !== 'number' || !Number.isInteger(mask) || mask < 0 || mask > 15 ||
+        if (typeof mask !== 'number' || !Number.isInteger(mask) || mask < 0 || mask > 31 ||
             (steering !== undefined && (typeof steering !== 'number' || !Number.isFinite(steering) || Math.abs(steering) > 1)) ||
             (pedal !== undefined && (typeof pedal !== 'number' || !Number.isFinite(pedal) || pedal <= 0 || pedal > 1))) return
-        player.controls = { gas: !!(mask & 1), brake: !!(mask & 2), left: !!(mask & 4), right: !!(mask & 8), steering, pedal }
+        player.controls = { boost: !!(mask & 16), gas: !!(mask & 1), brake: !!(mask & 2), left: !!(mask & 4), right: !!(mask & 8), steering, pedal }
         player.expires = performance.now() + 500
       })
       peer.on('close', () => {
@@ -125,7 +125,7 @@ export function attachDeskDropPlaytest(server: HttpServer) {
         world.step([a?.car, b?.car])
         if (!send) continue
         const carPose = (player: Driver | undefined): BoxCarPose | null => player
-          ? [player.car.x, player.car.y, player.car.z, player.car.heading, player.car.pitch, player.car.roll, player.car.phase]
+          ? [player.car.x, player.car.y, player.car.z, player.car.heading, player.car.pitch, player.car.roll, player.car.phase, player.car.charge ?? 1]
           : null
         const cars: PlaytestFrame['cars'] = [carPose(a), carPose(b)]
         const book = world.pose()

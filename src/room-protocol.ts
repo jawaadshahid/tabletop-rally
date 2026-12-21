@@ -103,7 +103,7 @@ export interface RoomSnapshot {
 }
 
 type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y: number,
-  heading: number, vx: number, vy: number, probe?: number | null, z?: number]
+  heading: number, vx: number, vy: number, probe?: number | null, z?: number, charge?: number]
 
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
@@ -126,6 +126,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
     const row: WirePlayer = [slot, name ?? null, laps, car.x, car.y, car.heading, car.vx, car.vy]
     if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,car.z)
     else if (appliedSteeringProbe !== undefined) row.push(appliedSteeringProbe)
+    if (car.charge !== undefined && car.charge < 1) row[10] = Math.round(car.charge * 100)
     return row
   })
   const { mode, setup, phase, countdown, order, interrupted, camera } = race
@@ -161,13 +162,13 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(deskProps && { deskProps }),
-    players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z]) =>
+    players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z, charge]) =>
       {
         const motion = deskCars?.find(row => row[0] === slot)
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
           ...(motion[5] && { missed: motion[5] }) }
         return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
-          laps, car: { x, y, heading, vx, vy, ...(z !== undefined && {z}) },
+          laps, car: { x, y, heading, vx, vy, ...(z != null && {z}), ...(charge !== undefined && { charge: charge / 100 }) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {

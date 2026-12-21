@@ -80,3 +80,43 @@ test('holding the brake reverses a stopped car with a bounded speed', () => {
   assert.ok(car.x < spawn.x - 20)
   assert.ok(car.vx < 0 && car.vx >= -95)
 })
+
+test('boost supplies throttle, drains under load and requires release to refill', () => {
+  const boosted = createCar(), normal = createCar()
+  run(boosted, { ...idle, boost: true }, 150)
+  run(normal, gas, 150)
+  assert.ok(speed(boosted) > speed(normal) + 80)
+  assert.ok(Math.abs(boosted.charge - (1 - 150 / 360)) < 1e-6)
+  run(boosted, { ...gas, right: true, boost: true }, 240)
+  assert.equal(boosted.charge, 0)
+  run(boosted, idle, 120)
+  assert.ok(Math.abs(boosted.charge - .04) < 1e-6)
+  run(boosted, idle, 3200)
+  assert.equal(boosted.charge, 1)
+})
+
+test('only fast powered corners earn extra charge and lifting restores grip', () => {
+  const slip = c => Math.abs(c.vy * Math.cos(c.heading) - c.vx * Math.sin(c.heading))
+  for (const sign of [-1, 1]) {
+    const car = { ...spawn, vx: 420, charge: .2 }
+    const gentle = { ...car }, slow = { ...car, vx: 45 }
+    run(gentle, { ...gas, steering: sign * .35 }, 60)
+    run(slow, { ...gas, steering: sign }, 60)
+    run(car, { ...gas, steering: sign }, 60)
+    assert.ok(car.charge > .29 && gentle.charge < .221 && slow.charge < .221)
+    const angle = Math.asin(slip(car) / speed(car)) * 180 / Math.PI
+    assert.ok(angle > 20 && angle < 35)
+    run(car, idle, 60)
+    assert.ok(slip(car) < 7)
+  }
+})
+
+test('recovering on either track preserves the remaining charge', async () => {
+  const { soloSession } = await import('../src/desk-drop-solo-physics.ts')
+  const { checkmateRace } = await import('../src/checkmate-race.ts')
+  for (const driver of [soloSession(), checkmateRace().join(0)]) {
+    driver.car.charge = .27
+    driver.recover()
+    assert.equal(driver.car.charge, .27)
+  }
+})

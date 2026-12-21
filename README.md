@@ -34,14 +34,13 @@ Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_ST
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Steer | ← / → or A / D | Left and right arrows |
-| Accelerate | ↑ or W | Slide up |
-| Brake / reverse | ↓ or S | Slide down |
-| Return to start | R | Reset car |
+| Steer | ← / → or A / D | Slide horizontally on the left |
+| Accelerate | ↑ or W | Gas |
+| Brake / reverse | ↓ or S | Brake |
+| Boost | B | Boost |
+| Recover | R | Recover car |
 
-You can steer and accelerate at the same time. Ease off or brake before tight bends. Rails contain the cars. At the far bend, the painted outer edge opens onto a timber recovery area with the same grip and speed as the road. Workshop Circuit uses the same layout in solo, Lap Race, and Elimination.
-
-On touchscreens, start a touch on or near either slider, then drag from where your thumb landed. Move horizontally on the left for steering. On the right, drag up to accelerate or down to brake and reverse. A short drag gives partial input and a longer drag reaches full input. Lift your thumb to return to neutral.
+Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge. Turn sharply under power at speed to drift and replenish charge faster. Straighten up or ease off to regain grip.
 
 ## Implementation
 

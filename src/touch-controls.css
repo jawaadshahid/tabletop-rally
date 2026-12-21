@@ -32,15 +32,41 @@ button.drive-slider {
   --cap-x: calc(var(--slider-offset, 0) * 65 * var(--drive-unit));
 }
 
-[data-drive-slider="throttle"] {
-  width: calc(194 * var(--drive-unit));
-  height: calc(281 * var(--drive-unit));
-  --rail-width: 80;
-  --rail-height: 260;
-  --rail-art: url('./assets/touch-sliders/throttle-rail.png');
-  --cap-art: url('./assets/touch-sliders/throttle-cap-neutral.png');
-  --held-art: url('./assets/touch-sliders/throttle-cap-active.png');
-  --cap-y: calc(var(--slider-offset, 0) * 65 * var(--drive-unit));
+.pedals {
+  width: min(190px, 49vw, 49dvh);
+  aspect-ratio: 190 / 175;
+  flex: none;
+  pointer-events: auto;
+  touch-action: none;
+}
+.pedals svg { display: block; width: 100%; pointer-events: none; }
+.pedals text { paint-order: stroke; stroke: #101c20; stroke-width: 2px; font: 900 10px Arial, sans-serif; letter-spacing: .7px; }
+.pedals .gas text { font-size: 12px; }
+.pedals .gas { color: #ffca6e; }
+.pedals .brake { color: #ff9381; }
+.pedals .boost { color: #72e7e1; }
+.pedals svg > g { opacity: .45; }
+.pedals[data-held="gas"] .gas,
+.pedals[data-held="brake"] .brake,
+.pedals[data-held="boost"] .boost { opacity: .65; }
+.pedals[data-held="gas"] .gas > path { fill: #654517; }
+.pedals[data-held="brake"] .brake > path { fill: #782f24; }
+.pedals[data-held="boost"] .boost > path { fill: #005957; }
+.pedals svg > path { opacity: .65; }
+.pedals .energy { stroke-dasharray: var(--charge, 100) 100; }
+.boost-meter { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .boost-meter {
+    display: block; position: fixed; right: 18px; bottom: 18px;
+    width: 100px; height: 18px; pointer-events: none;
+  }
+  .boost-meter::-webkit-meter-optimum-value { background: #41c9c1; }
+}
+main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
 }
 
 .drive-slider::before, .drive-slider-cap {
@@ -84,10 +110,19 @@ button.drive-slider {
 
 .drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }
 
+@media (pointer: coarse) and (orientation: landscape) {
+  main > footer:has(.controls), main > .touch-controls {
+    top: auto;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: none;
+    left: max(30px, env(safe-area-inset-left));
+    right: max(30px, env(safe-area-inset-right));
+  }
+}
 @media (pointer: coarse) and (orientation: portrait) {
   main > footer:has(.controls), main > .touch-controls {
     top: auto;
-    bottom: calc(env(safe-area-inset-bottom) + clamp(24px, 8dvh, 64px));
+    bottom: calc(env(safe-area-inset-bottom) + clamp(24px, 5.5dvh, 52px));
     transform: none;
   }
 }

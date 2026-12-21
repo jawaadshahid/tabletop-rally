@@ -209,6 +209,7 @@ function isInput(value: unknown): value is DriveInput {
     (input.steeringProbe === undefined || (Number.isSafeInteger(input.steeringProbe) && input.steeringProbe >= 0)) &&
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
+    (controls.boost === undefined || typeof controls.boost === 'boolean') &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
     (controls.pedal === undefined ||
@@ -432,7 +433,7 @@ export function attachRooms(server: HttpServer) {
       const { players, phase, order, interrupted } = room
       const idle = phase === 'finished' || (phase === 'practice' && !room.desk.moving &&
         [...players.values()].every(({ car, controls, inputExpires }) =>
-          Math.hypot(car.vx, car.vy, car.vz ?? 0) < 1 && (tick >= inputExpires || !controls.gas && !controls.brake)))
+          Math.hypot(car.vx, car.vy, car.vz ?? 0) < 1 && (tick >= inputExpires || !controls.gas && !controls.brake && !controls.boost)))
       // Keep motion and race clocks at 20 Hz. Idle rooms still send status changes on the next broadcast.
       if (idle && room.lastSnapshotIdle && !room.snapshotDirty &&
           tick - room.lastSnapshotTick < Math.round(0.5 / fixedStep)) continue

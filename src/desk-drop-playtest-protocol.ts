@@ -5,7 +5,7 @@ export const playtestRoomPattern = /^[a-f0-9]{16}$/
 export const playtestSnapshotMs = 1000 / 30
 
 export type PropPose = [number, number, number, number, number, number, number]
-export type BoxCarPose = [number, number, number, number, number, number, LabCar['phase']]
+export type BoxCarPose = [number, number, number, number, number, number, LabCar['phase'], number?]
 export type PlaytestFrame = {
   sequence: number
   reset: number

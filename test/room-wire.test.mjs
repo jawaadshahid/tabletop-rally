@@ -38,3 +38,11 @@ test('simultaneous warnings and round sit-outs survive compact snapshots', () =>
   } }
   assert.deepEqual(decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ ...snapshot, race })))).race, race)
 })
+
+test('each room driver gets the right boost level including an empty meter', () => {
+  const state = structuredClone(snapshot)
+  state.players[0].car.charge = 0
+  state.players[1].car.charge = .67
+  const decoded = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(state))))
+  assert.deepEqual(decoded.players, state.players)
+})
