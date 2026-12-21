@@ -27,12 +27,13 @@ import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inli
 import racerUrl from '../assets/garage/garage-car.glb?url&no-inline'
 import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
-import type { GarageTrack } from './garage-physics.ts'
+import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number
-  ground?: { height: number; grade: number } }
+  phase: GarageCar['phase']; slide?: number; ground?: { height: number; grade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { shade: number; overhead: boolean; blade?: { angle: number } }
 export type GarageQuality = 'high' | 'low'
@@ -67,7 +68,8 @@ function loadContainer(app: Application, name: string, url: string) {
   })
 }
 
-export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, tints: number[], quality: GarageQuality) {
+export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, tints: number[], quality: GarageQuality,
+  support: GarageWorld['support']) {
   const metres = 1 / track.unitsPerMetre
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
@@ -206,6 +208,17 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       return { car, shadow, shadowMaterial }
     })
 
+    // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
+    // marks look for the surface at that car's own height.
+    const trails = tints.map(() => {
+      let z = 0
+      const draw = driftEffects(app, (x, y) => support(x, y, z), metres)
+      return (pose: GarageCarPose | undefined) => {
+        z = pose?.z ?? z
+        draw([pose])
+      }
+    })
+
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
     app.root.addChild(looseRoot)
@@ -303,6 +316,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       for (const [i, { car, shadow, shadowMaterial }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
+        trails[i](pose)
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.roll)
         shadow.enabled = !!pose.ground

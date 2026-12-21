@@ -176,3 +176,31 @@ test('cutting back over the line does not count a lap', () => {
   drive(session, 4, () => ({ ...idle, gas: true }))
   assert.equal(session.state.laps, 0)
 })
+
+test('boosting over the mower jumps further and still lands safely', () => {
+  const world = garageWorld(track)
+  const car = garageCar(world, -1.6 * metres, 2.35 * metres, 0)
+  car.vx = 300
+  let landed
+  for (let step = 0; step < 480 && landed === undefined; step++) {
+    stepGarageCar(world, car, { ...idle, boost: true })
+    assert.notEqual(car.phase, 'crashed', 'crashed at x = ' + (car.x / metres).toFixed(2) + ' m')
+    if (car.phase === 'landed' && car.x > .4 * metres) landed = car.x / metres - .36
+  }
+  assert.ok(landed > .73, 'lands past where full throttle does, ' + landed?.toFixed(2) + ' m')
+  assert.ok(car.charge < 1, 'and uses boost')
+})
+
+test('recovering keeps the boost charge and ends a slide', () => {
+  const session = garageSession(track)
+  drive(session, 2, () => ({ ...idle, boost: true }))
+  const { car } = session.state
+  const { charge } = car
+  assert.ok(charge < .5, 'boost was used, ' + charge)
+  Object.assign(car, { slide: 1, rearSlip: 1 })
+  session.recover()
+  assert.equal(session.state.recoveries, 1)
+  assert.equal(car.charge, charge)
+  assert.equal(car.slide, 0)
+  assert.equal(car.rearSlip, 0)
+})

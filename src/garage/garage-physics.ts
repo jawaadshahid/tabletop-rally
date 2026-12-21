@@ -43,6 +43,7 @@ export type GarageCar = {
   phase: 'surface' | 'jump' | 'fall' | 'landed' | 'crashed'
   airborneFor: number; pitchAtTakeoff: number; tumble: number; peak: number
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
+  charge?: number; slide?: number; rearSlip?: number   // boost and drift, kept by the shared stepCar
 }
 export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean }
 type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number }
@@ -474,7 +475,8 @@ export function garageSession(track: GarageTrack) {
       const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
       const body = carBody(candidate)
       if (props.some(o => !o.fallen && boxOverlap(body, o))) continue
-      Object.assign(car, candidate)
+      // Boost charge carries over, as on the other tracks; any slide ends.
+      Object.assign(car, candidate, { slide: 0, rearSlip: 0 })
       state.sample = (checkpoint - back + n) % n
       state.recoveries++
       downFor = 0
@@ -483,7 +485,7 @@ export function garageSession(track: GarageTrack) {
   }
 
   function tick(controls: Controls) {
-    if (controls.gas || controls.brake) started = true
+    if (controls.gas || controls.brake || controls.boost) started = true
     if (started) clock += fixedStep
     stepLooseProps(world, props)
     if (car.phase === 'crashed') {

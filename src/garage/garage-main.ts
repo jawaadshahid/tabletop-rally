@@ -13,7 +13,7 @@ import { fixedStep } from '../driving.ts'
 
 const track = trackData as unknown as GarageTrack
 const keyMap: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const canvas = document.querySelector('canvas')!
@@ -36,7 +36,7 @@ function clock(seconds: number) {
   return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
 }
 function controls(): Controls {
-  const input = { left: false, right: false, gas: false, brake: false }
+  const input: Controls = { left: false, right: false, gas: false, brake: false }
   for (const key of keys) input[keyMap[key]] = true
   driveButtons.apply(input)
   return input
@@ -44,7 +44,7 @@ function controls(): Controls {
 
 async function boot() {
   const session = garageSession(track)
-  const draw = await garageRenderer(canvas, track, [0xefa74a], quality)
+  const draw = await garageRenderer(canvas, track, [0xefa74a], quality, session.world.support)
   // ?debug exposes the session for poking at in the browser console.
   if (params.has('debug')) Object.assign(window, { garage: session })
   recover.addEventListener('click', session.recover)
@@ -67,6 +67,7 @@ async function boot() {
     carry += delta / 1000
     while (carry >= fixedStep) { session.tick(input); carry -= fixedStep }
     const s = session.frame()
+    driveButtons.meter(car.charge)
     const follow = first ? 1 : 1 - Math.exp(-delta / 130)
     if (car.phase !== 'fall' && car.phase !== 'crashed') {
       const lead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
