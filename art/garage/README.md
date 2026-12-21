@@ -45,7 +45,9 @@ and grip, the same jumps, falls and recovery.
    the colour and print it along the bench until it wears off (`src/garage/paint-tracks.ts`).
 7. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
    Rubber wedges get you in and out, and screws, nails and a screwdriver rattle
-   around inside. A sponge waits at the exit. Driving round the drawer misses the gate.
+   around inside. A sponge waits at the exit. The drawer fills the bench from its front edge
+   to the chest, so there is no way round it (`DRAWER` and `CHEST` in `build_garage_blend.py`,
+   and the same sizes in `model_props.py`).
 8. **Plank down** to the floor.
 9. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
@@ -150,7 +152,7 @@ Blender. It leaves the grass and the oil drum's colour alone. It also gives hard
 ## Remodelling props
 
 **`art/garage/model_props.py`** models most props from real parts: the bike, buckets, paint tins, tool
-chests, cable reel, pressure washer, vice, tools on the pegboard and so on. Each has its own `model_...`
+chests, the drawer on the bench, cable reel, pressure washer, vice, tools on the pegboard and so on. Each has its own `model_...`
 function, in metres from the prop's anchor. After changing one, run it for that prop only:
 
 ```

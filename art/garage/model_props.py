@@ -450,13 +450,30 @@ def model_bench_chest():
     p = Prop("BenchToolChest")
     f = at(0, .011, 0)
     # The bottom slot stays black and open: its drawer is the one standing on the bench.
-    cabinet(p, f, .85, .36, .352, [(.129, .080), (.215, .080), (.301, .080)])
-    p.box("slot", BLACK, (0, -.1795, .046), (.812, .004, .066), 0, frame=f)
-    p.box("mat", BLACK, (0, 0, .353), (.80, .31, .005), .002, frame=f, seg=1)
+    cabinet(p, f, .85, .52, .352, [(.129, .080), (.215, .080), (.301, .080)])
+    p.box("slot", BLACK, (0, -.2595, .046), (.812, .004, .066), 0, frame=f)
+    p.box("mat", BLACK, (0, 0, .353), (.80, .47, .005), .002, frame=f, seg=1)
     for s in (1, -1):
         side_handle(p, f"handle.{s}", f @ at(s * .425, 0, .215, turn(z=0 if s > 0 else 180)), .14)
     spanner(p, "spanner", .20, f @ at(-.24, .05, .359, turn(z=62)))
     p.cloth("rag", CLOTH, (.15, .12), f @ at(.27, .04, .355, turn(z=-15)), 9, .012, 16)
+
+
+def model_drawer():
+    """The chest's bottom drawer, lying on the bench as part of the course. The driving faces and walls are
+    invisible ones from DRAWER in build_garage_blend.py, so change its size in both places."""
+    p = Prop("Drawer")
+    x0, x1, y0, y1, w = -.435, .315, -.199, .221, .008
+    xm, ym, long, deep = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    p.box("floor", GREY, (xm, ym, .003), (long, deep, .006), 0, seg=1)
+    p.box("back", GREY, (xm, y1 - w / 2, .025), (long, w, .050), .002)
+    for name, x in (("left", x0 + w / 2), ("right", x1 - w / 2)):
+        p.box(f"end.{name}", GREY, (x, ym, .025), (w, deep, .050), .002)
+    p.box("front", RED, (xm, y0 + w / 2, .035), (long, w, .070), .002)
+    p.box("pull", STEEL, (xm, y0 - .010, .060), (long - .06, .020, .014), .004)
+    p.box("tag", WHITE, (x0 + .13, y0 - .0005, .036), (.050, .0016, .018), .0005, seg=1)
+    for name, x, base in (("in", x1, 0), ("out", x0 + w, .006)):
+        p.plate(f"wedge.{name}", RUBBER, [(0, 0), (.12, 0), (0, .050 - base)], deep - .040, at(x, ym, base, turn(x=90)), .0015)
 
 
 def model_tool_chest():
@@ -809,7 +826,7 @@ def model_scooter():
 
 MODELS = {
     "Bucket": model_bucket, "WashBucket": model_wash_bucket, "MopBucket": model_mop_bucket, "PaintTins": model_paint_tins,
-    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
+    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
     "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,
     "PressureWasher": model_pressure_washer, "Bike": model_bike, "Broom": model_broom, "Pegboard": model_pegboard, "Vice": model_vice,
     "Hose": model_hose, "UnderBenchJunk": model_under_bench, "Scooter": model_scooter,

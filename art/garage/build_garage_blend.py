@@ -377,7 +377,10 @@ def disc(name, centre, radius, mat, col, segments=28, wobble=0.0, seed=0):
 # Shed floor, metres. The camera looks from the +X / -Y corner.
 FLOOR_X, FLOOR_Y = (-4.2, 4.2), (-3.2, 3.2)
 BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": .62}
-DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.49, "y1": 2.75, "wall": .008, "floor": .626, "lip": .67}
+# The drawer fills the bench from its front edge to the chest, so nobody can drive round it: the strips left on
+# either side (1.5 and 2.5 cm) are narrower than the 3.7 cm car. Its shape is model_drawer in model_props.py.
+DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.215, "y1": 2.635, "wall": .008, "floor": .626, "lip": .67, "wedge": .02}
+CHEST = {"x0": -1.0, "x1": -.15, "y0": 2.66, "y1": 3.18}
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
 SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
 # The lawn mower lies upside down on the start straight. Its blade spans the open deck
@@ -396,9 +399,9 @@ CONTROL = [
     (1.4, -.75, 0), (1.4, -.62, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
     (1.4, .52, .22), (1.4, 1.36, .42), (1.4, 2.2, .62),                         # crate, plank to bench
     (1.28, 2.5, .62), (1.0, 2.62, .62),
-    (.85, 2.71, .62), (.55, 2.51, .62), (.25, 2.73, .62), (.02, 2.62, .62),     # paint tin slalom
-    (-.25, 2.62, .626), (-.55, 2.62, .626), (-.85, 2.62, .626),                 # toolbox drawer
-    (-1.1, 2.62, .62), (-1.32, 2.58, .62), (-1.52, 2.42, .62), (-1.6, 2.2, .62), # turn onto the down plank
+    (.85, 2.71, .62), (.55, 2.51, .62), (.25, 2.73, .62), (.02, 2.6, .62),      # paint tin slalom
+    (-.25, 2.51, .626), (-.55, 2.49, .626), (-.85, 2.51, .626),                 # toolbox drawer
+    (-1.1, 2.54, .62), (-1.32, 2.53, .62), (-1.52, 2.4, .62), (-1.6, 2.2, .62), # turn onto the down plank
     (-1.6, 1.36, .31), (-1.6, .55, 0), (-1.6, .3, 0),
     (-1.73, -.02, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
     (-2.5, 1.2, 0), (-2.5, 2.3, 0), (-2.63, 2.62, 0), (-2.95, 2.75, 0),        # under the workbench
@@ -1086,7 +1089,7 @@ def build():
     box("Rag", (-2.6, 2.55, top + .004), (.22, .16, .008), m["cloth"], overhead, rot_z=.4)
 
     # Red tool chest on the bench, bottom drawer missing: it is lying on the bench as the track.
-    cx0, cx1, cy0, cy1 = -1.0, -.15, 2.82, 3.18
+    cx0, cx1, cy0, cy1 = CHEST["x0"], CHEST["x1"], CHEST["y0"], CHEST["y1"]
     box("BenchChest", ((cx0 + cx1) / 2, (cy0 + cy1) / 2, top + .18), (cx1 - cx0, cy1 - cy0, .36), m["red"], visual, bevel=.008)
     box("BenchChest.slot", ((cx0 + cx1) / 2, cy0 - .001, top + .045), (cx1 - cx0 - .04, .004, .06), m["black"], visual)
     for i in range(3):
@@ -1110,7 +1113,7 @@ def build():
         collider(f"Collide.Drawer.end.{x}", x, x + w, d["y0"], d["y1"], dz0, d["lip"] - .02, collide)
         flat_surface(f"Drawer.lip.{x}", x, x + w, d["y0"] + w, d["y1"] - w, d["lip"], surfaces, kind="drawer")
     flat_surface("Drawer.floor", d["x0"] + w, d["x1"] - w, d["y0"] + w, d["y1"] - w, d["floor"], surfaces, kind="drawer")
-    wy0, wy1 = 2.54, 2.70
+    wy0, wy1 = d["y0"] + d["wedge"], d["y1"] - d["wedge"]      # nearly the full width, so nobody meets the end wall
     for name, xa, za, xb, zb, base in (("in", d["x1"] + .12, top, d["x1"], d["lip"], top),
                                        ("out", d["x0"] + w + .12, d["floor"], d["x0"] + w, d["lip"], d["floor"])):
         ramp_x(f"Wedge.{name}", xa, za, xb, zb, wy0, wy1, surfaces, kind="wedge")
@@ -1297,9 +1300,9 @@ def build():
         return o
 
     dz = d["floor"]
-    for i, (x, y, a) in enumerate(((-.32, 2.67, .4), (-.58, 2.57, 2.1), (-.71, 2.66, -.7), (-.4, 2.55, 1.2), (.95, 2.58, .9), (.12, 2.53, -.3))):
+    for i, (x, y, a) in enumerate(((-.32, 2.53, .4), (-.58, 2.35, 2.1), (-.71, 2.5, -.7), (-.4, 2.31, 1.2), (.95, 2.58, .9), (.12, 2.53, -.3))):
         loose_screw(f"Screw.{i}", (x, y, dz if x < -.2 else top), a)
-    for i, (x, y, a) in enumerate(((-.63, 2.67, .1), (-.79, 2.58, 2.6), (-.5, 2.69, -.4))):
+    for i, (x, y, a) in enumerate(((-.63, 2.55, .1), (-.79, 2.38, 2.6), (-.5, 2.57, -.4))):
         loose_screw(f"Nail.{i}", (x, y, dz), a, nail=True)
     sd = bmesh.new()
     bmesh.ops.create_cone(sd, cap_ends=True, segments=14, radius1=.014, radius2=.012, depth=.1,
@@ -1314,8 +1317,8 @@ def build():
         o.select_set(True)
     bpy.context.view_layer.objects.active = handle
     bpy.ops.object.join()
-    handle.location, handle.rotation_euler[2] = (-.45, 2.61, dz), .25
-    loose_box("Sponge", (-1.15, 2.56, top), (.11, .07, .045), m["sponge"], rot_z=.35, bevel=.008)
+    handle.location, handle.rotation_euler[2] = (-.45, 2.44, dz), .25
+    loose_box("Sponge", (-1.15, 2.47, top), (.11, .07, .045), m["sponge"], rot_z=.35, bevel=.008)
     loose_box("Sponge.floor", (-3.4, -.9, 0), (.11, .07, .045), m["sponge"], rot_z=-.5, bevel=.008)
 
     # --------------------------------------------------------- the track
@@ -1331,7 +1334,9 @@ def build():
         strip(f"Track.tape.R.{k}", centre, fr, run, -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
         paint_dashes(f"Track.dashes.{k}", centre, fr, run, m["paint_white"], visual)
         paint_arrows(f"Track.arrows.{k}", centre, fr, run, m["paint_white"], visual)
-    on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] for p in centre]
+    # The tape stops at the drawer and its entry ramp.
+    on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] and not DRAWER["x0"] < p.x < DRAWER["x1"] + .14
+                for p in centre]
     for k, run in enumerate(runs(on_bench)):
         for side in (1, -1):
             off = side * ROAD_HALF_WIDTH
@@ -1376,7 +1381,7 @@ def build():
     # the mower cannot be driven round now the floor has no rails.
     gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("past the handlebars", (1.4, -2.35), ROAD_HALF_WIDTH),
              ("the scooter", (SCOOTER_X, -.25), .09),
-             ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.62), .1),
+             ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.49), .2),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
     for i, (label, (x, y), half) in enumerate(gates):
         empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)

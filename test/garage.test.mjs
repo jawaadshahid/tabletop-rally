@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
+import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -52,6 +52,21 @@ test('the run under the workbench sits below the bench top', () => {
   assert.equal(world.support(x, y, .62 * metres).kind, 'bench')
   assert.ok(world.inZone(track.shade, x, y, 0).level < .5, 'it is dark under the bench')
   assert.ok(world.inZone(track.overhead, x, y, 0), 'the bench top fades while you are under it')
+})
+
+test('there is no way round the toolbox drawer', () => {
+  const world = garageWorld(track)
+  const fits = (x, y) => {
+    if (world.support(x, y, .621 * metres)?.kind !== 'bench') return false
+    for (let turn = 0; turn < 36; turn++) {
+      const angle = turn * Math.PI / 36
+      const body = { x, y, z0: .62 * metres + 2, z1: .62 * metres + 12, halfX: 19, halfY: 10, cos: Math.cos(angle), sin: Math.sin(angle) }
+      if (!world.solidsNear(x, y).some(o => boxOverlap(body, o))) return true
+    }
+    return false
+  }
+  assert.ok(fits(0, -2.4 * metres), 'there is room on the bench before it')
+  for (let y = -3.2 * metres; y < -2.15 * metres; y += 1) assert.ok(!fits(-.575 * metres, y), 'a car fits past at y = ' + (-y / metres).toFixed(3))
 })
 
 test('driving off the front of the workbench is a crash', () => {
