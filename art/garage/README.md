@@ -26,8 +26,10 @@ handling are Desk Drop's: the same camera angle and distance, the same steering
 and grip, the same jumps, falls and recovery.
 
 1. **Start straight** along the front of the shed.
-2. **Mower blade jump.** The blade is off the tipped-over mower and propped on two
-   bricks. Drive up it and fly over the garden hose; too slow and the hose stops you.
+2. **The upturned lawn mower.** The mower lies upside down across the straight. Drive up
+   the plank, along its blade (a narrow bridge across the open deck) and off the
+   blade's bent tip, over the hose, onto the landing plank. Fall into the deck or come
+   up short and you crash.
 3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
    turn hard left off the straight onto the narrow board and line up with the hole.
 4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
@@ -41,13 +43,16 @@ and grip, the same jumps, falls and recovery.
    while you are under it, and your car dims with the light.
 10. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
 
-Laps count only through all six gates: the blade jump, the scooter, the paint
+Laps count only through all six gates: the lawn mower, the scooter, the paint
 tins, the drawer, under the bench and the garage door.
 
 ## Refining the props
 
+New to Blender? Start with **[BLENDER-BEGINNERS.md](BLENDER-BEGINNERS.md)**, a step-by-step
+walkthrough from opening the file to seeing your change in the game.
+
 Every prop lives in **`art/garage/props.blend`**, one collection each: `Prop.Mower`,
-`Prop.Bike`, `Prop.PaintTins` and so on (27 in all, also in Blender's Asset Browser).
+`Prop.Bike`, `Prop.PaintTins` and so on (26 in all, also in Blender's Asset Browser).
 `garage-shed.blend` links them in at their places in the shed, so:
 
 1. Open `art/garage/props.blend` in Blender. The props stand in a row along X.
@@ -62,7 +67,7 @@ Rules of thumb:
 - **Keep each prop where it is** in props.blend. Its collection's *Instance Offset*
   (Collection properties) marks the spot that lands on the prop's place in the shed.
   If you do move a whole prop, move the instance offset with it.
-- **Drive-on props** (`Drawer`, `Scooter`, `ScooterCrate`, `MowerBlade`, `ShortcutTyre`,
+- **Drive-on props** (`Drawer`, `Scooter`, `ScooterCrate`, `Mower`, `ShortcutTyre`,
   custom property `drive_on`) are part of the course. The car drives on invisible faces
   in garage-shed.blend, so keep their driving faces at the same height and size. Dress
   everything else around them freely.
@@ -74,6 +79,21 @@ Rules of thumb:
   less than file size: keep `garage-shed.glb` well under 10 MB.
 - To see props.blend changes in an open garage-shed.blend, right-click `props.blend` in the Outliner's *Blender File* view and choose *Reload*, or reopen the file. Then check
   them in place.
+
+**The lawn mower** is a full model of a petrol rotary mower, lying upside down: pressed
+steel deck with caked grass inside, the blade on its spindle across the rim, engine with
+shroud, fuel tank, air filter and muffler underneath, tread tyres with height levers, the
+handle folded down with its bail and cables, and the grass catcher off on the floor. It
+is made by `model_mower.py`:
+
+```sh
+blender -b art/garage/props.blend -P art/garage/model_mower.py
+```
+
+That replaces everything in `Prop.Mower`, so run it only to start the mower over.
+`Mower.root` is its place in the shed. The mower itself hangs off `Mower.body` (turned
+over), and the blade, catcher and clippings hang off `Mower.root`. The blade's top face
+is where the cars drive, so keep it where it is.
 
 Re-running `build_garage_blend.py` never overwrites a prop that is already in
 props.blend; it only adds props that are missing. Delete a prop's collection from
@@ -160,7 +180,7 @@ script, and prop changes in props.blend.
 
 ## Ideas for the next pass
 
-- **Hero props**: in props.blend, model detailed versions of the mower, bike and scooter to replace the blockouts. Bevel edges; small bevels catch light and read as "real" at this camera distance.
+- **Hero props**: in props.blend, model detailed versions of the bike and scooter to replace the blockouts, as `model_mower.py` does for the mower. Bevel edges; small bevels catch light and read as "real" at this camera distance.
 - **Real material maps**: add normal and roughness maps (e.g. from Poly Haven / ambientCG, CC0) to the concrete, timber and rubber.
 - **Split lightmaps**: give the floor and bench their own lightmap so the sun edges and contact shadows get sharper.
 - **Car shadows**: a shadow-only light or a projected blob in the sun patch, so cars cast long shadows when they cross it.

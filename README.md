@@ -6,7 +6,7 @@ Drive Desk Drop or Checkmate Chase solo, or race up to four drivers in Lap Race 
 
 ## Garage Shed (new engine preview)
 
-A long track modelled, lit and baked in Blender, on its own page so the main game is unchanged. It drives like Desk Drop and uses the same camera: jump off a mower blade, climb a scooter and a plank onto the workbench, slalom through paint tins and spills, drive through a toolbox drawer, then run in the dark under the bench. Run `npm run dev` and open `/garage-shed.html`. See [art/garage/README.md](art/garage/README.md) for the course and the Blender pipeline.
+A long track modelled, lit and baked in Blender, on its own page so the main game is unchanged. It drives like Desk Drop and uses the same camera: drive across the blade of an upturned lawn mower and jump off it, climb a scooter and a plank onto the workbench, slalom through paint tins and spills, drive through a toolbox drawer, then run in the dark under the bench. Run `npm run dev` and open `/garage-shed.html`. See [art/garage/README.md](art/garage/README.md) for the course and the Blender pipeline.
 
 ## Development
 

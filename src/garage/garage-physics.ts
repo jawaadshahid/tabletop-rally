@@ -286,6 +286,11 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   }
   collideCar(world, car, loose)
   const after = world.support(car.x, car.y, car.z)
+  if (onGround && after && after.height >= car.z - stepUp && after.kind === 'pit') {
+    car.phase = 'crashed'
+    car.vx = car.vy = 0
+    return
+  }
   if (onGround && after && after.height >= car.z - stepUp) {
     car.z = after.height
     car.peak = car.z
@@ -312,7 +317,8 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (car.vz < 0 && below && nextZ <= below.height) {
     car.z = below.height
     car.vz = 0
-    if (car.peak - car.z > crashDrop) {
+    // A long drop, or landing in a pit (inside the upturned mower, short of the landing plank), is a crash.
+    if (car.peak - car.z > crashDrop || below.kind === 'pit') {
       car.phase = 'crashed'
       car.vx = car.vy = 0
       return
