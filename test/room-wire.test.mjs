@@ -38,3 +38,20 @@ test('simultaneous warnings and round sit-outs survive compact snapshots', () =>
   } }
   assert.deepEqual(decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ ...snapshot, race })))).race, race)
 })
+
+test('each room driver gets the right boost level including an empty meter', () => {
+  const state = structuredClone(snapshot)
+  state.players[0].car.charge = 0
+  state.players[1].car.charge = .67
+  const decoded = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(state))))
+  assert.deepEqual(decoded.players, state.players)
+})
+
+test('drift strength travels with each driver independently of missed gates', () => {
+  const state = structuredClone(snapshot)
+  state.deskProps = []
+  state.players[0].desk = { pitch: 0, roll: 0, phase: 'surface', recovery: 0, slide: .75 }
+  state.players[1].desk = { pitch: 0, roll: 0, phase: 'surface', recovery: 1, missed: 'exit' }
+  const decoded = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(state))))
+  assert.deepEqual(decoded.players, state.players)
+})

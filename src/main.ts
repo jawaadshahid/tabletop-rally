@@ -401,7 +401,7 @@ function configureSharing(url: string) {
 
 const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
-  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
+  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['KeyB', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons()
@@ -578,12 +578,6 @@ window.addEventListener('keydown', (event) => {
 })
 window.addEventListener('keyup', (event) => keys.delete(event.code))
 
-for (const eventName of ['selectstart', 'contextmenu', 'dragstart']) {
-  document.addEventListener(eventName, event => {
-    if (event.target instanceof Element && event.target.closest('#game')) event.preventDefault()
-  })
-}
-
 function clearControls() {
   resetRequested = false
   keys.clear()
@@ -692,7 +686,7 @@ class RaceView {
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      this.solo.frame(controls, delta)
+      driveButtons.meter(this.solo.frame(controls, delta).car.charge)
       return
     }
     const racePhase = lastRoomUpdate.snapshot?.race.phase
@@ -701,6 +695,7 @@ class RaceView {
     if (room && snapshot) {
       const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot
+      driveButtons.meter(snapshot.players.find(p => p.slot === slot)?.car.charge)
       if (failed) {
         gameArea.classList.remove('loading-desk')
         roomStatus.textContent = failed

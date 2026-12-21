@@ -1,6 +1,7 @@
 import { AppBase, AppOptions, BLEND_NORMAL, CameraComponentSystem, Color, createGraphicsDevice,
   CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, LightComponentSystem, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
   Quat, RenderComponentSystem, StandardMaterial, Vec3 } from 'playcanvas'
+import { driftEffects } from './drift-effects.ts'
 import type { PropPose } from './desk-drop-playtest-protocol.ts'
 
 import { assets, lampShadowComponents, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
@@ -16,7 +17,7 @@ import type { DeskMaterial } from './desk-drop-materials.ts'
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
 type Pose = { x: number; y: number; z: number; heading: number; pitch?: number; roll?: number }
-export type LabDisplayCar = Pick<LabCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'>
+export type LabDisplayCar = Pick<LabCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'slide'>
 type CameraStyle = { orbit: number; zoom: number }
 class Mesh extends BaseMesh {
   prop(name: string, x: number, y: number, z: number, scale: number, heading = 0, body?: Colour) {
@@ -604,6 +605,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     return node
   }
   const surfaceAt = sceneType === 'circuit' ? soloSurface : labSurface
+  const trails = driftEffects(app, surfaceAt)
   let furnitureShadows: Mesh | undefined
   if (perspective) {
     const { mesh, textures, furniture, cloth, propShadows } = circuitMesh()
@@ -740,6 +742,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
         }
       }
     })
+    trails(drivers)
     app.render()
     if (markerCar) {
       const w = canvas.clientWidth, h = canvas.clientHeight

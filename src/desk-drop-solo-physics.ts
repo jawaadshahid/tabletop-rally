@@ -367,7 +367,7 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
     const clear = candidates.find(p => soloSurface(p.x, p.y)?.kind === 'desk' &&
       p.z === checkpoint.z && !occupied(p) && !colliders.some(o => propOverlap(p, o)))
     if (!clear && occupied(checkpoint)) return
-    car = { ...(clear ?? checkpoint) }
+    car = { ...(clear ?? checkpoint), charge: car.charge }
     recovery++
     downFor = 0
   }
@@ -383,7 +383,7 @@ export function deskDriver(initial: LabCar, props: LooseProp[], occupied: (candi
     get missed() { return time < missedUntil ? missed : undefined },
     recover,
     tick(controls: Controls, recoverFalls = true) {
-      if (time || controls.gas || controls.brake) time += fixedStep
+      if (time || controls.gas || controls.brake || controls.boost) time += fixedStep
       if (car.phase === 'crashed') {
         downFor += fixedStep
         if (recoverFalls && downFor > .55) recover()
