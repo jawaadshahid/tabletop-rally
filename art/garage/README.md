@@ -110,6 +110,10 @@ changes.
 - The build script keeps your hand edits: it only makes `racer.blend` if it is missing
   (`-- --force` rebuilds). After editing it, export with
   `blender -b art/garage/car/racer.blend -P art/garage/car/build_racer.py -- --export`.
+- Its ground shadow is baked from the model: `blender -b art/garage/car/racer.blend -P
+  art/garage/car/make_shadow.py` writes `src/assets/garage/garage-car-shadow.png`, the sun's
+  shadow for 36 headings. Re-run it after changing the car's shape. The car also casts
+  real-time shadows on itself.
 - Same 38 x 20 unit footprint as the other car, so driving and collisions match. The
   material named **Paint** takes each driver's colour in game; the others keep their look.
 
