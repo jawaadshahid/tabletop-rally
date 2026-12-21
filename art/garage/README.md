@@ -116,6 +116,36 @@ Re-running `build_garage_blend.py` never overwrites a prop that is already in
 props.blend; it only adds props that are missing. Delete a prop's collection from
 props.blend to get its blockout back on the next build.
 
+## Surfaces: how things look
+
+Every material is dressed from one table, `SURFACES` in **`art/garage/surfaces.py`**: which picture
+it uses, how large it repeats (`tile`, metres), its `tint`, its `shine` and how it lies (`uv`).
+The pictures are painted by **`art/garage/make_surface_textures.py`** into `textures/`:
+
+- `<name>.png`: colour, with grime, scratches and chips painted in
+- `<name>-orm.png`: green is roughness, blue is metal, so worn spots shine differently
+- `<name>-nrm.png`: surface relief. The game adds it; the baked lightmap ignores it
+
+| `uv` | How the picture lies |
+| --- | --- |
+| (none) | Box projection in world space |
+| `vary` | The same, but each part shows its own bit of the picture |
+| `grain` | Runs along each part's longest side. `boards` says how many boards the picture holds, so a single plank shows a single board |
+| `wheel` | Wrapped round a tyre: tread from the lower half of the picture, sidewall from the upper |
+
+To change a surface, edit its line in `SURFACES` or its painter, then:
+
+```
+blender -b --factory-startup -P art/garage/make_surface_textures.py -- bench ply   # only if you repaint; names optional
+blender -b art/garage/props.blend -P art/garage/surfaces.py -- --save              # dresses the props (close props.blend first)
+blender -b -P art/garage/build_garage_blend.py                                     # the shed
+blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py             # bake and export
+```
+
+`surfaces.py` rebuilds the nodes of the materials it lists, so change those in the table, not in
+Blender. It leaves the grass and the oil drum's colour alone. It also gives hard-edged props a small
+**Bevel** modifier the first time; adjust or remove those in Blender as you like.
+
 ## The Garage Shed car
 
 The Garage Shed has its own car, a widebody coupe modelled in Blender. The other tracks

@@ -43,6 +43,9 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from surfaces import dress  # noqa: E402  (what each material looks like)
+
 TEX_DIR = os.path.join(HERE, "textures")
 BLEND_PATH = os.path.join(HERE, "garage-shed.blend")
 PROPS_PATH = os.path.join(HERE, "props.blend")
@@ -182,62 +185,9 @@ def make_textures():
     tex = {}
     tex["concrete"] = save_png("concrete", concrete_texture())
     save_png("concrete-detail", concrete_detail_texture())   # used by the game, not in Blender
-    # The old 512px concrete drew these from the shared generator; draw them still, so every
-    # texture after this one comes out exactly as before.
-    rng.standard_normal((2, s, s)); rng.random((s, s)); rng.standard_normal((s, s))
     # Epoxy track paint: smooth with very fine flecks.
     tex["epoxy"] = save_png("epoxy", tint(.25 * periodic_noise(s, 120) + .1 * periodic_noise(s, 5), (.19, .27, .31), (.29, .38, .42)))
-    # Timber: long grain along U with growth rings.
-    g = periodic_noise(s, 30, aniso=(12, 1))
-    u = np.linspace(0, 1, s, endpoint=False)[None, :]
-    rings = np.sin((np.linspace(0, 1, s, endpoint=False)[:, None] * 18 + g * 1.6) * 2 * np.pi)
-    w = .55 * rings * .5 + .35 * g + .15 * periodic_noise(s, 100)
-    tex["timber"] = save_png("timber", tint(w + 0 * u, (.42, .27, .14), (.78, .58, .36)))
-    # Pegboard: hardboard brown with a hole grid (16 x 16 per tile).
-    peg = tint(.4 * periodic_noise(s, 60), (.45, .32, .2), (.6, .45, .3))
-    yy, xx = np.mgrid[0:s, 0:s]
-    holes = ((xx % 32 - 16) ** 2 + (yy % 32 - 16) ** 2) < 16
-    peg[holes] = (.08, .06, .05)
-    tex["pegboard"] = save_png("pegboard", peg)
-    # Hazard tape: diagonal yellow/black stripes along U.
-    stripes = ((xx + yy) % 128) < 64
-    tape = np.where(stripes[..., None], (.93, .72, .08), (.06, .06, .06)).astype(float)
-    tape *= (1 + .06 * periodic_noise(s, 80))[..., None]
-    tex["hazard"] = save_png("hazard", tape)
-    # Chequer for the start line.
-    cheq = ((xx // 64 + yy // 64) % 2)[..., None] * np.array([.85, .85, .82]) + .06
-    tex["chequer"] = save_png("chequer", cheq)
-    # Cardboard with faint corrugation.
-    card = tint(.3 * periodic_noise(s, 40) + .15 * np.sin(xx / s * 2 * np.pi * 40), (.48, .34, .2), (.66, .5, .32))
-    tex["cardboard"] = save_png("cardboard", card)
-    # Rubber.
-    tex["rubber"] = save_png("rubber", tint(periodic_noise(s, 140), (.035, .035, .04), (.09, .09, .1)))
-    # Scuffed painted metal (greyscale, tinted per material).
-    tex["paint"] = save_png("painted-metal", tint(.35 * periodic_noise(s, 25) + .2 * periodic_noise(s, 150), (.78, .78, .78), (1, 1, 1)))
-    # Plaster wall.
-    # Plaster wall.
-    tex["plaster"] = save_png("plaster", tint(.5 * periodic_noise(s, 10) + .3 * periodic_noise(s, 110), (.62, .6, .55), (.78, .76, .7)))
-    # Masking tape for the raised sections, the way Desk Drop marks its desks.
-    tex["masking"] = save_png("masking", tint(.3 * periodic_noise(s, 70, aniso=(6, 1)) + .1 * periodic_noise(s, 8), (.78, .70, .52), (.93, .86, .68)))
-    # Scooter grip tape: dark sandpaper grit.
-    grit = rng.random((s, s)) * 2 - 1
-    tex["grip"] = save_png("griptape", tint(.55 * grit + .25 * periodic_noise(s, 60), (.025, .025, .028), (.12, .12, .13)))
-    # Brick: one brick face per tile with mortar edges.
-    yy, xx = np.mgrid[0:s, 0:s]
-    mortar = (np.minimum(xx, s - 1 - xx) < 10) | (np.minimum(yy, s - 1 - yy) < 10)
-    b = .5 * periodic_noise(s, 30) + .2 * periodic_noise(s, 140)
-    brick = tint(b, (.38, .13, .08), (.62, .27, .16))
-    brick[mortar] = (.55, .52, .47)
-    tex["brick"] = save_png("brick", brick)
-    # Plywood: pale, straight grain.
-    g = periodic_noise(s, 20, aniso=(16, 1))
-    tex["ply"] = save_png("plywood", tint(.6 * g + .2 * periodic_noise(s, 90), (.62, .48, .30), (.86, .72, .52)))
-    # Sponge: open-cell yellow foam.
-    pores = (rng.random((s, s)) > .86) * -.6
-    tex["sponge"] = save_png("sponge", tint(.4 * periodic_noise(s, 70) + pores, (.55, .42, .05), (.98, .82, .25)))
-    # Corrugated garage door: horizontal ribs along V.
-    rib = .5 + .5 * np.sin(np.linspace(0, 2 * np.pi * 8, s, endpoint=False))[:, None] * np.ones((1, s))
-    tex["door"] = save_png("garage-door", tint(rib * 1.4 - .7 + .15 * periodic_noise(s, 50), (.55, .57, .58), (.88, .89, .88)))
+    # Every other surface is painted by make_surface_textures.py and wired up by surfaces.py.
     return tex
 
 # --------------------------------------------------------------- materials
@@ -313,6 +263,8 @@ def box(name, centre, size, mat, col, rot_z=0.0, bevel=0.0, keep=None):
         names = {(1, 0, 0): "+X", (-1, 0, 0): "-X", (0, 1, 0): "+Y", (0, -1, 0): "-Y", (0, 0, 1): "+Z", (0, 0, -1): "-Z"}
         drop = [f for f in bm.faces if names[tuple(round(c) for c in f.normal)] not in keep]
         bmesh.ops.delete(bm, geom=drop, context="FACES")
+    if not bevel and keep is None and min(size) >= .01:
+        bevel = min(.0025, .12 * min(size))      # nothing real has a razor edge
     if bevel:
         bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2, affect="EDGES", profile=.5)
     obj = new_object(name, bm, mat, col)
@@ -402,6 +354,7 @@ def slab(name, corners, thickness, mat, col):
         j = (i + 1) % 4
         bm.faces.new((top[i], bottom[i], bottom[j], top[j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=.0025, segments=2, affect="EDGES", profile=.5)
     return new_object(name, bm, mat, col)
 
 
@@ -742,7 +695,7 @@ def paint_dashes(name, centre, fr, run, mat, col, dash=.07, gap=.09, width=.012,
     return new_object(name, bm, mat, col)
 
 
-def paint_arrows(name, centre, fr, run, mat, col, every=.9, length=.075, spread=.05, thickness=.016, z=.002):
+def paint_arrows(name, centre, fr, run, mat, col, every=.9, length=.075, spread=.05, thickness=.016, z=.0026):
     """Painted chevrons pointing the way round, every `every` metres along the run."""
     bm = bmesh.new()
     n = len(centre)
@@ -754,12 +707,18 @@ def paint_arrows(name, centre, fr, run, mat, col, every=.9, length=.075, spread=
             continue
         last = dist
         c, (t, nrm) = pts[i][0], pts[i][1]
+        ahead = (Vector(centre[1][:2]) - Vector(centre[0][:2])).normalized()
+        if (Vector(c[:2]) - Vector(centre[0][:2]) - ahead * .25).length < .15:
+            continue        # the start line is painted here
         tip = Vector((c.x, c.y, z)) + t * length / 2
         for side in (1, -1):
             tail = Vector((c.x, c.y, z)) - t * length / 2 + nrm * side * spread
             inner = tail - t * thickness * 1.2
             mid = tip - t * thickness * 1.6
-            f = bm.faces.new((bm.verts.new(tip), bm.verts.new(tail), bm.verts.new(inner + nrm * -side * thickness * .2), bm.verts.new(mid)))
+            # The second arm lies a hair higher, so the two don't fight where they cross at the tip.
+            up = Vector((0, 0, .0003 if side < 0 else 0))
+            f = bm.faces.new([bm.verts.new(p + up) for p in (tip, tail, inner + nrm * -side * thickness * .2, mid)])
+            f.normal_update()      # a new face has no normal yet, and the game hides faces that point down
             if f.normal.z < 0:
                 f.normal_flip()
     return new_object(name, bm, mat, col)
@@ -848,6 +807,8 @@ def make_spinner(anchor):
         bmesh.ops.transform(piece, matrix=turn @ Matrix.Translation(-offset) @ o.matrix_basis, verts=piece.verts)
         for face in piece.faces:
             material = o.material_slots[face.material_index].material
+            # The shed's own material of that name, not the ".001" copy that came with the part.
+            material = bpy.data.materials.get(material.name.split(".0")[0]) or material
             if material not in slots:
                 slots.append(material)
             face.material_index = slots.index(material)
@@ -973,52 +934,54 @@ def build():
     m = {
         "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=4.2),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
-        "hazard": material("Hazard tape", tex["hazard"], roughness=.5),
-        "masking": material("Masking tape", tex["masking"], roughness=.7),
+        "hazard": material("Hazard tape", None, roughness=.5),
+        "masking": material("Masking tape", None, roughness=.7),
         "paint_white": material("Floor paint white", None, (.82, .82, .78), roughness=.45),
-        "chequer": material("Start chequer", tex["chequer"], roughness=.5),
-        "timber": material("Pine batten", tex["timber"], roughness=.62, tile=.6),
-        "bench": material("Workbench timber", tex["timber"], colour=(.85, .72, .58), roughness=.58, tile=.9),
-        "ply": material("Plywood plank", tex["ply"], roughness=.66, tile=.7),
-        "crate": material("Crate pine", tex["ply"], colour=(.9, .8, .66), roughness=.7, tile=.45),
-        "peg": material("Pegboard", tex["pegboard"], roughness=.8, tile=.5),
-        "plaster": material("Shed wall", tex["plaster"], roughness=.9, tile=1.6),
-        "door": material("Garage door", tex["door"], roughness=.45, metallic=.4, tile=.55),
-        "red": material("Tool chest red", tex["paint"], colour=(.62, .05, .04), roughness=.32, tile=.5),
-        "steel": material("Brushed steel", tex["paint"], colour=(.62, .63, .64), roughness=.3, metallic=1, tile=.4),
-        "blade": material("Mower blade steel", tex["paint"], colour=(.4, .41, .42), roughness=.38, metallic=1, tile=.25),
-        "drawer": material("Drawer steel grey", tex["paint"], colour=(.42, .45, .47), roughness=.4, metallic=.6, tile=.4),
-        "mower": material("Mower green", tex["paint"], colour=(.07, .3, .1), roughness=.4, tile=.5),
-        "drum": material("Oil drum blue", tex["paint"], colour=(.05, .17, .45), roughness=.38, tile=.6),
-        "rubber": material("Tyre rubber", tex["rubber"], roughness=.9, tile=.3),
-        "grip": material("Scooter grip tape", tex["grip"], roughness=.95, tile=.2),
-        "scooter": material("Scooter teal", tex["paint"], colour=(.03, .42, .45), roughness=.3, metallic=.3, tile=.4),
-        "brick": material("Brick", tex["brick"], roughness=.85, tile=.2),
-        "card": material("Cardboard", tex["cardboard"], roughness=.85, tile=.6),
-        "can_g": material("Paint tin green", tex["paint"], colour=(.1, .38, .18), roughness=.35, tile=.3),
-        "can_w": material("Paint tin white", tex["paint"], colour=(.85, .84, .8), roughness=.35, tile=.3),
-        "can_o": material("Paint tin orange", tex["paint"], colour=(.85, .35, .05), roughness=.35, tile=.3),
+        "chequer": material("Start chequer", None, roughness=.5),
+        "timber": material("Pine batten", None, roughness=.62, tile=.6),
+        "bench": material("Workbench timber", None, colour=(.85, .72, .58), roughness=.58, tile=.9),
+        "ply": material("Plywood plank", None, roughness=.66, tile=.7),
+        "crate": material("Crate pine", None, colour=(.9, .8, .66), roughness=.7, tile=.45),
+        "peg": material("Pegboard", None, roughness=.8, tile=.5),
+        "plaster": material("Shed wall", None, roughness=.9, tile=1.6),
+        "door": material("Garage door", None, roughness=.45, metallic=.4, tile=.55),
+        "red": material("Tool chest red", None, colour=(.62, .05, .04), roughness=.32, tile=.5),
+        "steel": material("Brushed steel", None, colour=(.62, .63, .64), roughness=.3, metallic=1, tile=.4),
+        "blade": material("Mower blade steel", None, colour=(.4, .41, .42), roughness=.38, metallic=1, tile=.25),
+        "drawer": material("Drawer steel grey", None, colour=(.42, .45, .47), roughness=.4, metallic=.6, tile=.4),
+        "mower": material("Mower green", None, colour=(.07, .3, .1), roughness=.4, tile=.5),
+        "drum": material("Oil drum blue", None, colour=(.05, .17, .45), roughness=.38, tile=.6),
+        "rubber": material("Tyre rubber", None, roughness=.9, tile=.3),
+        "grip": material("Scooter grip tape", None, roughness=.95, tile=.2),
+        "scooter": material("Scooter teal", None, colour=(.03, .42, .45), roughness=.3, metallic=.3, tile=.4),
+        "brick": material("Brick", None, roughness=.85, tile=.2),
+        "card": material("Cardboard", None, roughness=.85, tile=.6),
+        "can_g": material("Paint tin green", None, colour=(.1, .38, .18), roughness=.35, tile=.3),
+        "can_w": material("Paint tin white", None, colour=(.85, .84, .8), roughness=.35, tile=.3),
+        "can_o": material("Paint tin orange", None, colour=(.85, .35, .05), roughness=.35, tile=.3),
         "spill_g": material("Spilt paint green", None, (.1, .42, .2), roughness=.12),
         "spill_w": material("Spilt paint white", None, (.88, .87, .83), roughness=.12),
         "spill_o": material("Spilt paint orange", None, (.9, .38, .06), roughness=.12),
         "oil": material("Oil stain", None, (.05, .045, .04), roughness=.25),
-        "jerry": material("Jerry can red", tex["paint"], colour=(.55, .06, .04), roughness=.45, tile=.4),
+        "jerry": material("Jerry can red", None, colour=(.55, .06, .04), roughness=.45, tile=.4),
         "black": material("Black plastic", None, (.03, .03, .03), roughness=.55),
         "hose": material("Garden hose green", None, (.12, .5, .12), roughness=.4),
         "yellow": material("Tool handle yellow", None, (.85, .62, .05), roughness=.45),
         "blue": material("Bottle blue", None, (.1, .3, .75), roughness=.25),
         "pink": material("Bottle pink", None, (.85, .25, .45), roughness=.25),
         "wedge": material("Rubber wedge orange", None, (.85, .3, .05), roughness=.7),
-        "sponge": material("Sponge yellow", tex["sponge"], roughness=.95, tile=.08),
+        "sponge": material("Sponge yellow", None, roughness=.95, tile=.08),
         "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
         "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
-        "bike": material("Bike frame red", tex["paint"], colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
+        "bike": material("Bike frame red", None, colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
         "chrome": material("Chrome", None, (.8, .8, .82), roughness=.15, metallic=1),
         "glass": material("Window frame", None, (.85, .85, .82), roughness=.5),
         "sky": material("Daylight outside", None, (.7, .85, 1), emission=((.75, .86, 1), 3.0)),
         "leak": material("Daylight under the door", None, (1, .95, .85), emission=((1, .93, .8), 6.0)),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
     }
+    for mat in m.values():
+        dress(mat)
     L = loose   # movable props: exported separately, moved by the game physics
 
     # ------------------------------------------------------------- the room
@@ -1139,7 +1102,7 @@ def build():
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
-        disc(f"Spill.{i}", (x, y, top + .0012), r, mat, visual, wobble=.28, seed=seed)
+        disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
         corners = [(x + r * math.cos(a), y + r * math.sin(a), top + .0012) for a in [2 * math.pi * k / 8 for k in range(8)]]
         surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.32)
 
@@ -1344,6 +1307,15 @@ def build():
     heading = math.atan2(centre[1].y - start.y, centre[1].x - start.x)
     box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
         (.09, ROAD_HALF_WIDTH * 2 - .06, .002), m["chequer"], visual, rot_z=heading)
+    # Whole squares only: three rows of nine. The picture holds eight squares each way.
+    line = bpy.data.objects["Track.startLine"]
+    line["custom_uv"] = True
+    uv = (line.data.uv_layers.get("UVMap") or line.data.uv_layers.new(name="UVMap")).data
+    low = [min(v.co[k] for v in line.data.vertices) for k in (0, 1)]
+    size = [max(v.co[k] for v in line.data.vertices) - low[k] for k in (0, 1)]
+    for loop in line.data.loops:
+        co = line.data.vertices[loop.vertex_index].co
+        uv[loop.index].uv = ((co[0] - low[0]) / size[0] * 3 / 8, (co[1] - low[1]) / size[1] * 9 / 8)
     route_curve(centre, route_col)
     place_clutter(m, visual, collide)
 

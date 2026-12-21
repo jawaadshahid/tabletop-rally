@@ -36,6 +36,7 @@ import bpy  # must come before bmesh when run as the bpy module
 import bmesh
 import numpy as np
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -62,10 +63,39 @@ def material_tile(mat):
     return defaults.get(mat.name, .5)
 
 
+def scatter(centre, salt):
+    """A steady pseudo-random number in 0..1 from where a part is, so no two boards look the same."""
+    return zlib.crc32(("%.2f %.2f %.2f %s" % (*centre, salt)).encode()) % 9973 / 9973
+
+
+def parts_of(bm):
+    """The separate pieces of a mesh, each a list of faces."""
+    seen, out = set(), []
+    for start in bm.faces:
+        if start.index in seen:
+            continue
+        seen.add(start.index)
+        stack, part = [start], []
+        while stack:
+            f = stack.pop()
+            part.append(f)
+            for v in f.verts:
+                for g in v.link_faces:
+                    if g.index not in seen:
+                        seen.add(g.index)
+                        stack.append(g)
+        out.append(part)
+    return out
+
+
 def box_project(obj):
     """World-space box projection into the 'UVMap' layer, so texel density stays the
     same however objects are scaled or moved. Objects with a 'custom_uv' property
-    (the track ribbons) keep their authored UVs."""
+    (the track ribbons) keep their authored UVs. A material's 'uv' property (set in
+    surfaces.py) changes how it lies:
+        grain   U runs along each part's longest side, and every part gets its own bit of the picture
+        vary    plain box projection, but every part gets its own bit of the picture
+        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture"""
     if obj.type != "MESH" or obj.get("custom_uv"):
         return
     mesh = obj.data
@@ -73,20 +103,74 @@ def box_project(obj):
         mesh.uv_layers.new(name="UVMap")
     bm = bmesh.new()
     bm.from_mesh(mesh)
+    bm.faces.index_update()
     uv = bm.loops.layers.uv["UVMap"]
     mw = obj.matrix_world
     normal_mat = mw.to_3x3().inverted().transposed()
-    for face in bm.faces:
-        n = (normal_mat @ face.normal).normalized()
-        axis = max(range(3), key=lambda i: abs(n[i]))
-        mat = obj.material_slots[face.material_index].material if obj.material_slots else None
-        tile = material_tile(mat)
-        for loop in face.loops:
-            p = mw @ loop.vert.co
-            u, v = [(p.y, p.z), (p.x, p.z), (p.x, p.y)][axis]
-            loop[uv].uv = (u / tile, v / tile)
+    for part in parts_of(bm):
+        points = [mw @ v.co for v in {v for f in part for v in f.verts}]
+        centre = sum(points, Vector()) / len(points)
+        cloud = np.array([p - centre for p in points])
+        spread, axes = np.linalg.eigh(cloud.T @ cloud)     # thinnest direction first, longest last
+        thin, long = Vector(axes[:, 0]), Vector(axes[:, 2])
+        if spread[1] > .6 * spread[2]:                     # as wide as it is long: follow its longest edge instead
+            edges = [mw @ e.verts[1].co - mw @ e.verts[0].co for e in {e for f in part for e in f.edges}]
+            long = max(edges, key=lambda e: round(e.length, 4)).normalized()
+        for face in part:
+            mat = obj.material_slots[face.material_index].material if obj.material_slots else None
+            tile, mode = material_tile(mat), mat.get("uv", "") if mat else ""
+            n = (normal_mat @ face.normal).normalized()
+            if mode == "wheel":
+                wheel_uv(face, uv, mw, n, centre, thin, cloud)
+                continue
+            du = dv = 0.0
+            if mode:
+                du, dv = scatter(centre, "u"), scatter(centre, "v")
+            if mode == "grain":
+                ends = abs(n.dot(long)) > .75               # the sawn end of a board
+                along = (thin if ends else long)
+                along = (along - n * along.dot(n)).normalized()
+                across = n.cross(along)
+                boards = int(mat.get("boards", 1))
+                reach = max(abs(float(np.dot(c, across))) for c in cloud) * 2
+                if boards > 1 and reach < 1.15 * tile / boards:
+                    dv = (int(dv * boards) + .5) / boards    # a single board shows a single board
+                for loop in face.loops:
+                    p = mw @ loop.vert.co - centre
+                    loop[uv].uv = (p.dot(along) / tile + du, p.dot(across) / tile + dv)
+                continue
+            axis = max(range(3), key=lambda i: abs(n[i]))
+            for loop in face.loops:
+                p = mw @ loop.vert.co
+                u, v = [(p.y, p.z), (p.x, p.z), (p.x, p.y)][axis]
+                loop[uv].uv = (u / tile + du, v / tile + dv)
     bm.to_mesh(mesh)
     bm.free()
+
+
+def wheel_uv(face, uv, mw, n, centre, axle, cloud):
+    """One face of a tyre whose axle is `axle`: tread from the lower half of the picture, sidewall from the upper."""
+    side_x = axle.orthogonal().normalized()
+    side_y = axle.cross(side_x)
+    along = cloud @ np.array(axle)
+    radii = np.linalg.norm(cloud - along[:, None] * np.array(axle), axis=1)
+    width, outer, inner = along.max() - along.min(), radii.max(), radii.min()
+    repeats = max(1, round(2 * math.pi * outer / (2 * width)))
+    mid = mw @ face.calc_center_median() - centre
+    mid_angle = math.atan2(mid.dot(side_y), mid.dot(side_x))
+    out = mid - axle * mid.dot(axle)
+    tread = n.dot(out.normalized()) > .5
+    for loop in face.loops:
+        p = mw @ loop.vert.co - centre
+        a = math.atan2(p.dot(side_y), p.dot(side_x))
+        a += 2 * math.pi * round((mid_angle - a) / (2 * math.pi))      # keep a face from straddling the seam
+        if tread:
+            v = .01 + .48 * (p.dot(axle) - along.min()) / width
+        else:
+            r = (p - axle * p.dot(axle)).length
+            v = .51 + .48 * (r - inner) / max(outer - inner, 1e-6)
+        loop[uv].uv = (a / (2 * math.pi) * repeats, v)
+
 
 # ----------------------------------------------------------- track data
 def game_xy(v):
@@ -227,6 +311,16 @@ def track_json():
     }
 
 # ------------------------------------------------------------------ bake
+def own_images(mat):
+    """Point a copied library material at this file's images, so no picture is exported twice."""
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image:
+            space = node.image.colorspace_settings.name
+            node.image = bpy.data.images.load(bpy.path.abspath(node.image.filepath, library=node.image.library), check_existing=True)
+            node.image.colorspace_settings.name = space
+    return mat
+
+
 def joined_static():
     """Bake every Visual mesh into one object in world space: props linked from props.blend
     (collection instances) included, with their modifiers applied."""
@@ -257,7 +351,9 @@ def joined_static():
             if mat and mat.library:
                 # Linked materials can't be edited; the bake needs to add nodes to them.
                 if mat not in local:
-                    local[mat] = mat.copy()
+                    # The shed's own material of the same name if it has one, so each is exported once.
+                    twin = next((x for x in bpy.data.materials if x.name == mat.name and not x.library), None)
+                    local[mat] = twin or own_images(mat.copy())
                 mesh.materials[i] = mat = local[mat]
             if mat and base in overhead and not mat.name.endswith(OVERHEAD_SUFFIX):
                 # Separate materials so the game can fade these out while a car is underneath.
@@ -266,6 +362,9 @@ def joined_static():
                     faded[mat.name].name = mat.name + OVERHEAD_SUFFIX
                 mesh.materials[i] = faded[mat.name]
         box_project(c)
+        # Grass blades are too small for their own patch of lightmap; see borrow_light.
+        flag = mesh.attributes.new("borrows_light", "INT", "FACE")
+        flag.data.foreach_set("value", [int(source.name.startswith("Mower.grass."))] * len(mesh.polygons))
         # The game camera always looks down, so faces pointing at the floor are never seen.
         bm = bmesh.new()
         bm.from_mesh(mesh)
@@ -295,11 +394,54 @@ def joined_static():
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, area_weight=0, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    enlarge_paint(static.data)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.pack_islands(margin=.004, rotate=True)
     bpy.ops.object.mode_set(mode="OBJECT")
+    borrow_light(static.data)
     static.data.uv_layers.active = static.data.uv_layers["UVMap"]
     static.data.uv_layers["UVMap"].active_render = True
     return static, work
+
+
+def borrow_light(mesh):
+    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face."""
+    flags = mesh.attributes["borrows_light"].data
+    grass = {i for i, m in enumerate(mesh.materials) if m and ("rass clippings" in m.name or "Caked grass" in m.name)}
+    lenders = [p for p in mesh.polygons if not flags[p.index].value and p.material_index in grass and p.normal.z > .3]
+    uv = mesh.uv_layers["Lightmap"].data
+    if lenders:
+        tree = KDTree(len(lenders))
+        for i, p in enumerate(lenders):
+            tree.insert(p.center, i)
+        tree.balance()
+        for p in mesh.polygons:
+            if flags[p.index].value:
+                loops = lenders[tree.find(p.center)[1]].loop_indices
+                spot = sum((uv[k].uv for k in loops), Vector((0, 0))) / len(loops)
+                for k in p.loop_indices:
+                    uv[k].uv = spot
+    mesh.attributes.remove(mesh.attributes["borrows_light"])
+
+
+def enlarge_paint(mesh, times=3):
+    """The painted dashes are so thin they'd get one pixel of lightmap, and some would miss it and come out
+    black. Give each three times the room. Runs before the islands are packed."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    paint = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Floor paint")}
+    for part in parts_of(bm):
+        if part[0].material_index in paint:
+            loops = [l for f in part for l in f.loops]
+            middle = sum((l[uv].uv for l in loops), Vector((0, 0))) / len(loops)
+            for l in loops:
+                l[uv].uv = middle + (l[uv].uv - middle) * times
+    bm.to_mesh(mesh)
+    bm.free()
 
 
 def bake_lightmap(static):
@@ -309,9 +451,13 @@ def bake_lightmap(static):
     scene.cycles.samples = BAKE_SAMPLES
     scene.cycles.use_denoising = True
     image = bpy.data.images.new("GarageLightmap", LIGHTMAP_SIZE, LIGHTMAP_SIZE, float_buffer=True, alpha=False)
-    added = []
+    added, relief = [], []
     for slot in static.material_slots:
         nt = slot.material.node_tree
+        # The lightmap is far too coarse for the relief maps: it bakes smooth faces, the game adds the relief.
+        for link in [l for l in nt.links if l.to_socket.name == "Normal" and l.to_node.type == "BSDF_PRINCIPLED"]:
+            relief.append((nt, link.from_socket, link.to_socket))
+            nt.links.remove(link)
         node = nt.nodes.new("ShaderNodeTexImage")
         node.image = image
         uvn = nt.nodes.new("ShaderNodeUVMap")
@@ -332,6 +478,8 @@ def bake_lightmap(static):
     for nt, node, uvn in added:
         nt.nodes.remove(node)
         nt.nodes.remove(uvn)
+    for nt, a, b in relief:
+        nt.links.new(a, b)
     denoise_image(image)
     px = np.array(image.pixels[:], dtype=np.float32).reshape(LIGHTMAP_SIZE, LIGHTMAP_SIZE, 4)[::-1, :, :3]
     return px
@@ -511,7 +659,7 @@ def export_glb(static, path):
     bpy.context.view_layer.objects.active = static
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=True, export_texcoords=True, export_normals=True,
-                              export_materials="EXPORT", export_image_format="JPEG", export_jpeg_quality=88,
+                              export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
                               export_lights=False, export_cameras=False)
 
 
@@ -530,7 +678,7 @@ def export_loose(path):
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=True, export_texcoords=True, export_normals=True,
-                              export_materials="EXPORT", export_image_format="JPEG", export_jpeg_quality=88,
+                              export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
                               export_lights=False, export_cameras=False)
     for o, loc, rot in saved:
         o.location, o.rotation_euler = loc, rot
