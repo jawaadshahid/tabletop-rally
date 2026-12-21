@@ -1,14 +1,14 @@
-"""Build the widebody coupe racer as art/cars/racer.blend and export it for the game.
+"""Build the widebody coupe racer as art/garage/car/racer.blend and export it for the game.
 
 Build (makes racer.blend only if it is missing, so hand edits are safe; --force rebuilds):
-    /Applications/Blender.app/Contents/MacOS/Blender -b -P art/cars/build_racer.py
-    /Applications/Blender.app/Contents/MacOS/Blender -b -P art/cars/build_racer.py -- --force
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P art/garage/car/build_racer.py
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P art/garage/car/build_racer.py -- --force
 
-Export after editing racer.blend by hand (writes src/assets/cars/racer.glb):
-    /Applications/Blender.app/Contents/MacOS/Blender -b art/cars/racer.blend -P art/cars/build_racer.py -- --export
+Export after editing racer.blend by hand (writes src/assets/garage/garage-car.glb):
+    /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/racer.blend -P art/garage/car/build_racer.py -- --export
 
 Scale: the car is real-car size in Blender, 3.8 m long (1 Blender metre = 10 game units).
-The game's car is 38 x 20 units (art/rally-car.mjs, src/car-bounds.ts), so keep the body
+The Garage Shed's car is 38 x 20 units (same size as the other tracks' car: art/rally-car.mjs, src/car-bounds.ts), so keep the body
 inside X -1.9..1.9 m and Y -1.0..1.0 m. +X is the nose, Z is up, the car's centre is at
 the origin and the tyres touch Z = 0.
 
@@ -25,9 +25,9 @@ import bpy
 from mathutils import Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 BLEND = os.path.join(HERE, "racer.blend")
-GLB = os.path.join(REPO, "src", "assets", "cars", "racer.glb")
+GLB = os.path.join(REPO, "src", "assets", "garage", "garage-car.glb")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 TO_METRES = .1               # designed in game units, built in metres
 AXLES = (-11.6, 11.0)        # same wheelbase as the rally cars

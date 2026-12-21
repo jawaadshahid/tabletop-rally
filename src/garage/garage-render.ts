@@ -24,7 +24,7 @@ import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.png?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
-import racerUrl from '../assets/cars/racer.glb?url&no-inline'
+import racerUrl from '../assets/garage/garage-car.glb?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { cameraPitch } from '../isometric.ts'
 import { rallyCarMesh, uploadMesh } from '../rally-mesh.ts'
@@ -42,7 +42,7 @@ const overheadSuffix = ' (overhead)'
 // so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
 const floorMaterial = 'Concrete floor'
 const floorDetailRepeats = 16
-// The racer is modelled at real-car size in Blender (art/cars/build_racer.py): 1 m = 10 game units.
+// The racer is modelled at real-car size in Blender (art/garage/car/build_racer.py): 1 m = 10 game units.
 const racerUnitsPerMetre = 10
 // Its 'Paint' material takes each driver's colour; the rest keep their Blender look.
 const racerPaint = 'Paint'

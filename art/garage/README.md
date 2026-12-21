@@ -99,6 +99,20 @@ Re-running `build_garage_blend.py` never overwrites a prop that is already in
 props.blend; it only adds props that are missing. Delete a prop's collection from
 props.blend to get its blockout back on the next build.
 
+## The Garage Shed car
+
+The Garage Shed has its own car, a widebody coupe modelled in Blender. The other tracks
+(Desk Drop, Checkmate Chase) keep their original car, so nothing outside the Garage Shed
+changes.
+
+- `art/garage/car/racer.blend`, built by `art/garage/car/build_racer.py`, which exports
+  `src/assets/garage/garage-car.glb` (loaded only by `src/garage/garage-render.ts`).
+- The build script keeps your hand edits: it only makes `racer.blend` if it is missing
+  (`-- --force` rebuilds). After editing it, export with
+  `blender -b art/garage/car/racer.blend -P art/garage/car/build_racer.py -- --export`.
+- Same 38 x 20 unit footprint as the other car, so driving and collisions match. The
+  material named **Paint** takes each driver's colour in game; the others keep their look.
+
 ## How it fits together
 
 ```
