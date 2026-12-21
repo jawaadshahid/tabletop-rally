@@ -14,18 +14,20 @@
 //
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
-  FILTER_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
-  StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec3, createGraphicsDevice,
+  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
+  FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
+  StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
 import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.png?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
+import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
+import racerUrl from '../assets/cars/racer.glb?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { cameraPitch } from '../isometric.ts'
-import { rallyCarEnamel, rallyCarMesh, uploadMesh } from '../rally-mesh.ts'
+import { rallyCarMesh, uploadMesh } from '../rally-mesh.ts'
 import type { GarageTrack } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
@@ -36,6 +38,14 @@ export type GarageLighting = { shade: number; overhead: boolean }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
+// The concrete's own texture holds about 490 pixels a metre, soft right under a 7 cm car,
+// so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
+const floorMaterial = 'Concrete floor'
+const floorDetailRepeats = 16
+// The racer is modelled at real-car size in Blender (art/cars/build_racer.py): 1 m = 10 game units.
+const racerUnitsPerMetre = 10
+// Its 'Paint' material takes each driver's colour; the rest keep their Blender look.
+const racerPaint = 'Paint'
 const fadedOpacity = .16
 
 async function image(url: string) {
@@ -59,9 +69,10 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
   try {
-    const [kit, looseKit, lightmapImage, envImage] = await Promise.all([
+    const [kit, looseKit, racerKit, lightmapImage, envImage, floorDetailImage] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      image(lightmapUrl), image(envUrl),
+      loadContainer(app, 'Racer', racerUrl),
+      image(lightmapUrl), image(envUrl), image(floorDetailUrl),
     ])
 
     const lightmap = new Texture(device, {
@@ -71,9 +82,18 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     })
     lightmap.setSource(lightmapImage)
 
+    // Grit centred on mid-grey: overlay leaves 0.5 as it is, so it stays linear (no sRGB decode).
+    const floorDetail = new Texture(device, {
+      name: 'Garage floor grit', width: floorDetailImage.width, height: floorDetailImage.height, format: PIXELFORMAT_RGBA8,
+      mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, anisotropy: 8,
+      addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT,
+    })
+    floorDetail.setSource(floorDetailImage)
+
     type Container = { instantiateRenderEntity(): Entity }
     const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
-    if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
+    const carKit = racerKit.resource as Container | undefined
+    if (!shedKit || !propKit || !carKit) throw new Error('Garage Shed GLB did not load')
     const shed = shedKit.instantiateRenderEntity()
     app.root.addChild(shed)
     const lightmapped = new Set<StandardMaterial>()
@@ -86,6 +106,12 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         lightmapped.add(material)
         material.lightMap = lightmap
         material.lightMapUv = 1
+        if (material.name.startsWith(floorMaterial)) {
+          material.diffuseDetailMap = floorDetail
+          material.diffuseDetailMapUv = 0
+          material.diffuseDetailMapTiling = new Vec2(floorDetailRepeats, floorDetailRepeats)
+          material.diffuseDetailMode = 'overlay'
+        }
         if (material.name.endsWith(overheadSuffix)) overhead.push(material)
         material.update()
       }
@@ -111,7 +137,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(sun)
 
-    const paint = rallyCarEnamel()
+    const dynamicMaterials = new Set<StandardMaterial>()
     const shade = new StandardMaterial()
     shade.useLighting = false
     shade.useSkybox = false
@@ -126,7 +152,25 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     const cars = tints.map((tint, index) => {
       const shape = rallyCarMesh(tint, index)
       const car = new Entity('Driver ' + (index + 1), app)
-      car.addComponent('render', { meshInstances: [new MeshInstance(uploadMesh(device, shape.mesh, metres), paint)] })
+      const model = carKit.instantiateRenderEntity()
+      model.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
+      car.addChild(model)
+      const colour = new Color((tint >> 16 & 255) / 255, (tint >> 8 & 255) / 255, (tint & 255) / 255)
+      let paint: StandardMaterial | undefined
+      for (const render of model.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) {
+          const material = instance.material as StandardMaterial
+          if (material.name === racerPaint) {
+            if (!paint) {
+              paint = material.clone()
+              paint.diffuse = colour
+              paint.update()
+            }
+            instance.material = paint
+          }
+          dynamicMaterials.add(instance.material as StandardMaterial)
+        }
+      }
       const shadow = new Entity('Driver ' + (index + 1) + ' contact shadow', app)
       shadow.addComponent('render', { meshInstances: [new MeshInstance(uploadMesh(device, shape.shadow, metres), shade)], castShadows: false })
       app.root.addChild(shadow)
@@ -138,7 +182,6 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     const looseRoot = propKit.instantiateRenderEntity()
     app.root.addChild(looseRoot)
     const looseNodes = new Map<string, Entity>()
-    const dynamicMaterials = new Set<StandardMaterial>([paint])
     for (const spec of track.loose) {
       const node = looseRoot.findByName(spec.name) as Entity | null
       if (!node) continue

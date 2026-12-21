@@ -52,9 +52,9 @@ random.seed(7)
 rng = np.random.default_rng(7)
 
 # ---------------------------------------------------------------- textures
-def periodic_noise(size, scale, aniso=(1.0, 1.0)):
+def periodic_noise(size, scale, aniso=(1.0, 1.0), gen=None):
     """Tileable fractal-ish noise in [-1, 1] by filtering white noise in frequency space."""
-    white = rng.standard_normal((size, size))
+    white = (gen or rng).standard_normal((size, size))
     fy = np.fft.fftfreq(size)[:, None] * size / aniso[1]
     fx = np.fft.fftfreq(size)[None, :] * size / aniso[0]
     radius = np.sqrt(fx * fx + fy * fy) + 1e-6
@@ -84,18 +84,106 @@ def tint(field, dark, light):
     return np.array(dark) * (1 - t) + np.array(light) * t
 
 
+def smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def blur(field, radius):
+    """Tileable Gaussian blur (radius in pixels) through the FFT."""
+    s = field.shape[0]
+    f = np.fft.fftfreq(s)
+    g = np.exp(-2 * (np.pi * radius) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(field) * g))
+
+
+def concrete_texture(s=2048):
+    """Four 2.1 m slabs of garage floor (2 x 2), tileable, each with its own stains and cracks: trowelled concrete with mottling, aggregate,
+    hairline cracks, oil stains and a chipped saw-cut joint, dirt gathered along it.
+    It draws on its own random numbers, so the other textures stay as they were."""
+    gen = np.random.default_rng(23)
+    # Scales below are per slab (1024 px); the tile holds 2 x 2 of them.
+    noise = lambda scale, aniso=(1.0, 1.0): periodic_noise(s, scale * s / 1024, aniso, gen)
+    slab = s // 2
+    yy, xx = np.mgrid[0:s, 0:s]
+
+    # Tone: big cloudy patches from the pour, mid mottling, grit, and sweeping trowel marks.
+    tone = .5 + .10 * noise(3) + .06 * noise(14) + .06 * noise(80) + .05 * noise(300)
+    tone += .025 * noise(10, aniso=(5, 1)) * smoothstep(-.2, .6, noise(3))
+    tone -= .06 * np.clip(blur((gen.random((s, s)) > .992) * 1.0, .6) * 4, 0, 1)   # pores
+    tone += .05 * smoothstep(.35, .8, noise(5))                       # pale, worn patches
+
+    # Aggregate: small dark and light stones showing through the surface.
+    stones = blur((gen.random((s, s)) > .996) * 1.0, .8) * 3
+    tone -= .10 * np.clip(stones, 0, 1)
+    tone -= .07 * (gen.random((s, s)) > .985)
+    tone += .05 * (gen.random((s, s)) > .992)
+
+    # Hairline cracks: wandering lines with a darker soft edge. Each stops at its slab's
+    # joints, as real cracks do (that is what the saw cuts are for).
+    crack = np.zeros((s, s))
+    in_slab = lambda x, y: (int(x) % s // slab, int(y) % s // slab)
+    for _ in range(9):
+        x, y, a = gen.random() * s, gen.random() * s, gen.random() * 2 * np.pi
+        home = in_slab(x, y)
+        for _ in range(int(gen.uniform(250, 600))):
+            a += gen.normal(0, .07)
+            x, y = x + np.cos(a), y + np.sin(a)
+            if in_slab(x, y) != home:
+                break
+            crack[int(y) % s, int(x) % s] = 1
+            if gen.random() < .004:                                  # a short side branch
+                bx, by, ba = x, y, a + gen.choice([-1, 1]) * gen.uniform(.6, 1.2)
+                for _ in range(int(gen.uniform(30, 120))):
+                    ba += gen.normal(0, .09)
+                    bx, by = bx + np.cos(ba), by + np.sin(ba)
+                    if in_slab(bx, by) != home:
+                        break
+                    crack[int(by) % s, int(bx) % s] = 1
+    tone *= 1 - .3 * blur(crack, .5) * 2 - .12 * np.clip(blur(crack, 3) * 5, 0, 1)
+
+    # Saw-cut joints round every slab, its edges chipped, with dirt collected beside it.
+    sx, sy = xx % slab, yy % slab
+    edge = np.minimum(np.minimum(sx, slab - 1 - sx), np.minimum(sy, slab - 1 - sy)).astype(float)
+    chip = 2.2 + 1.6 * smoothstep(.2, .9, noise(60))
+    tone *= 1 - .55 * smoothstep(chip + 1, chip, edge)
+    tone *= 1 - .12 * smoothstep(18, 2, edge) * (.6 + .4 * noise(20))
+
+    rgb = tint(tone * 2 - 1, (.25, .24, .22), (.75, .72, .67))
+    rgb *= (1 + .025 * noise(6))[..., None] * np.array([1.0, 1.0, .985])   # faint warm/cool shifts
+
+    # Oil and tyre grime: a few soft dark blotches with darker rims, and small drips.
+    blot = noise(5) + .35 * noise(24)
+    oil = smoothstep(.62, .85, blot) * (.65 + .35 * noise(30))
+    rim = np.clip(smoothstep(.57, .66, blot) - smoothstep(.68, .78, blot), 0, 1)
+    drips = smoothstep(.72, .85, noise(45)) * smoothstep(.1, .5, noise(4))
+    stain = np.clip(.55 * oil + .1 * rim + .45 * drips, 0, .75)
+    rgb = rgb * (1 - stain[..., None]) + np.array([.11, .10, .09]) * stain[..., None]
+    return rgb
+
+
+def concrete_detail_texture(s=256):
+    """Close-up grit for the floor: a greyscale tile centred on mid-grey, which the game
+    repeats every ~26 cm on top of the concrete (an overlay detail map: 0.5 leaves the
+    floor as it is). Sand grains, fine pitting and a little tooth from the trowel."""
+    gen = np.random.default_rng(31)
+    noise = lambda scale: periodic_noise(s, scale, gen=gen)
+    g = .5 + .06 * noise(40) + .05 * noise(110)
+    g -= .16 * np.clip(blur((gen.random((s, s)) > .975) * 1.0, .7) * 3, 0, 1)     # dark grains
+    g += .12 * np.clip(blur((gen.random((s, s)) > .985) * 1.0, .6) * 3, 0, 1)     # pale grains
+    g -= .14 * np.clip(blur((gen.random((s, s)) > .996) * 1.0, 1.4) * 6, 0, 1)    # pits
+    g += .5 - g.mean()
+    return np.repeat(np.clip(g, 0, 1)[..., None], 3, axis=2)
+
+
 def make_textures():
     s = 512
     tex = {}
-    # Concrete: broad mottling, fine grit, dark speckles, faint stains.
-    broad, fine = periodic_noise(s, 6), periodic_noise(s, 90)
-    speck = (rng.random((s, s)) > .992) * -.5
-    stains = np.clip(periodic_noise(s, 3) * 2.2 - .9, 0, 1) * .22
-    c = .5 + .16 * broad + .07 * fine + speck * .4 - stains
-    yy, xx = np.mgrid[0:s, 0:s]
-    joint = (np.minimum(xx, s - 1 - xx) < 2) | (np.minimum(yy, s - 1 - yy) < 2)   # saw-cut joints at the tile edge
-    c = np.where(joint, c * .45, c)
-    tex["concrete"] = save_png("concrete", tint(c * 2 - 1, (.30, .29, .27), (.66, .64, .60)))
+    tex["concrete"] = save_png("concrete", concrete_texture())
+    save_png("concrete-detail", concrete_detail_texture())   # used by the game, not in Blender
+    # The old 512px concrete drew these from the shared generator; draw them still, so every
+    # texture after this one comes out exactly as before.
+    rng.standard_normal((2, s, s)); rng.random((s, s)); rng.standard_normal((s, s))
     # Epoxy track paint: smooth with very fine flecks.
     tex["epoxy"] = save_png("epoxy", tint(.25 * periodic_noise(s, 120) + .1 * periodic_noise(s, 5), (.19, .27, .31), (.29, .38, .42)))
     # Timber: long grain along U with growth rings.
@@ -338,11 +426,16 @@ BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": 
 DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.49, "y1": 2.75, "wall": .008, "floor": .626, "lip": .67}
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
 SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
+# The lawn mower lies upside down on the start straight. Its blade spans the open deck
+# like a narrow bridge: plank up, across the blade, off its bent tip, onto a landing plank.
+MOWER = {"x": .1, "y": -2.35, "blade_z": .401, "blade_half": .26, "blade_w": .035, "kick": .06, "kick_rise": .015,
+         "ramp_len": 1.15, "gap": .12, "land_z": .3, "land_len": .82}
 
 # Control points (x, y, height hint). The centreline passes through each one.
 CONTROL = [
-    (-2.6, -2.35, 0), (-1.6, -2.35, 0), (-.8, -2.35, 0), (-.1, -2.35, 0),       # start straight
-    (.4, -2.35, .14), (.95, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),         # mower blade jump
+    (-2.6, -2.35, 0), (-1.6, -2.35, 0), (-1.31, -2.35, 0),                      # start straight
+    (-.74, -2.35, .2), (-.16, -2.35, .401), (.1, -2.35, .401), (.36, -2.35, .416), # up the ramp, across the blade
+    (.48, -2.35, .3), (.89, -2.35, .15), (1.3, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),  # landing plank
     (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.37, -1.33, 0),      # tyre-stack hairpin
     (2.95, -1.15, 0), (2.3, -1.15, 0), (1.85, -1.15, 0), (1.53, -1.02, 0),
     (1.4, -.75, 0), (1.4, -.62, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
@@ -357,7 +450,8 @@ CONTROL = [
     (-3.27, 2.62, 0), (-3.4, 2.3, 0), (-3.4, 1.2, 0), (-3.4, 0, 0),             # past the garage door
     (-3.4, -1.5, 0), (-3.4, -1.9, 0), (-3.27, -2.22, 0), (-2.95, -2.35, 0),
 ]
-RAIL_GAPS = [((2.3, 2.6), (-2.25, -2.05)), ((2.3, 2.6), (-1.45, -1.25))]   # x range, y range: the tyre shortcut
+RAIL_GAPS = [((2.3, 2.6), (-2.25, -2.05)), ((2.3, 2.6), (-1.45, -1.25)),   # x range, y range: the tyre shortcut
+             ((-.24, .44), (-2.6, -2.1))]                                    # where the upturned mower lies
 
 
 def catmull_rom(points, step=.04):
@@ -568,9 +662,8 @@ PROPS = {
     "PaintTins": (["BenchTin", "TippedTin"], False),
     "Scooter": (["Scooter"], True),
     "ScooterCrate": (["Crate.top", "Crate.side", "Crate.slat"], True),
-    "MowerBlade": (["MowerBlade", "Brick"], True),
     "Hose": (["Hose"], False),
-    "Mower": (["Mower", "GrassBox"], False),
+    "Mower": (["Mower"], True),
     "ShortcutTyre": (["ShortcutTyre", "TyreRamp"], True),
     "TyreStack": (["TyreStack"], False),
     "MopBucket": (["MopBucket", "Mop"], False),
@@ -700,7 +793,7 @@ def build():
         c.hide_viewport = False
 
     m = {
-        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=1.2),
+        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=4.2),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", tex["hazard"], roughness=.5),
         "masking": material("Masking tape", tex["masking"], roughness=.7),
@@ -909,38 +1002,38 @@ def build():
     ramp_y("PlankDown", PLANK_DOWN_X - pw, PLANK_DOWN_X + pw, 2.2, top, .55, 0, surfaces, kind="plank")
     slab("PlankDown", [(PLANK_DOWN_X - pw, 2.28, top), (PLANK_DOWN_X + pw, 2.28, top), (PLANK_DOWN_X + pw, .55, .0), (PLANK_DOWN_X - pw, .55, .0)], .02, m["ply"], visual)
 
-    # ----------------------------------------------------- mower blade jump
-    bx0, bx1, by = -.1, .4, -2.35
-    bw = .05
-    ramp_x("MowerBlade", bx0, 0, bx1, .14, by - bw, by + bw, surfaces, kind="blade", no_recover=True)
-    slab("MowerBlade", [(bx0, by - bw * .7, .0), (bx1, by - bw, .14), (bx1, by + bw, .14), (bx0, by + bw * .7, .0)], .006, m["blade"], visual)
-    # The blade tip rests on two flat bricks tucked under it, lower than the blade.
-    for i in range(2):
-        box(f"Brick.{i}", (bx1 - .06, by, .025 + i * .051), (.11, .2, .05), m["brick"], visual, bevel=.003)
-    # Low colliders under ramp ends stop cars on the floor without snagging cars on the ramp.
-    collider("Collide.Bricks", bx1 - .115, bx1, by - .1, by + .1, 0, .03, collide)
-    # Blade details: sharpened, lifted wing at each end and the bolt hole.
-    for x0, x1 in ((bx0, bx0 + .07), (bx1 - .07, bx1)):
-        z0, z1 = (x0 - bx0) / (bx1 - bx0) * .14, (x1 - bx0) / (bx1 - bx0) * .14
-        slab(f"MowerBlade.edge.{x0}", [(x0, by + bw * .45, z0 + .0012), (x1, by + bw * .45, z1 + .0012),
-                                      (x1, by + bw * .95, z1 + .0012), (x0, by + bw * .95, z0 + .0012)], .001, m["chrome"], visual)
-    disc("MowerBlade.hole", ((bx0 + bx1) / 2, by, .0712), .012, m["black"], visual)
-    # Garden hose across the road: too high to drive over, easy to fly over.
-    hx = .55
+    # ------------------------------------------------ upturned mower jump
+    mw = MOWER
+    mx, my, bz, bh, bw = mw["x"], mw["y"], mw["blade_z"], mw["blade_half"], mw["blade_w"]
+    # Plank leant against the deck rim, up to the blade.
+    rx0, rx1, rw = mx - bh - mw["ramp_len"], mx - bh, .05
+    ramp_x("MowerRamp", rx0, 0, rx1, bz, my - rw, my + rw, surfaces, kind="plank", no_recover=True)
+    slab("MowerRamp", [(rx0 - .02, my - rw, 0), (rx1 + .01, my - rw, bz), (rx1 + .01, my + rw, bz), (rx0 - .02, my + rw, 0)],
+         .02, m["ply"], visual)
+    # The blade: flat across the deck, its far tip bent up, which throws you off the end.
+    kx = mx + bh - mw["kick"]
+    flat_surface("MowerBlade", mx - bh, kx, my - bw, my + bw, bz, surfaces, kind="blade", no_recover=True)
+    ramp_x("MowerBlade.tip", kx, bz, mx + bh, bz + mw["kick_rise"], my - bw, my + bw, surfaces, kind="blade", no_recover=True)
+    # Miss the blade and you drop into the deck; come up short and you land in the gap.
+    flat_surface("MowerDeck.inside", mx - .24, mx + .24, my - .27, my + .27, .206, surfaces, kind="pit", no_recover=True)
+    lx0 = mx + bh + mw["gap"]
+    lx1 = lx0 + mw["land_len"]
+    flat_surface("MowerGap", mx + bh, lx0, my - ROAD_HALF_WIDTH, my + ROAD_HALF_WIDTH, .002, surfaces, kind="pit", no_recover=True)
+    # Landing plank propped on a breeze block and a brick.
+    ramp_x("LandingPlank", lx0, mw["land_z"], lx1, 0, my - .11, my + .11, surfaces, kind="plank", no_recover=True)
+    slab("LandingPlank", [(lx0, my - .11, mw["land_z"]), (lx1 + .02, my - .11, 0), (lx1 + .02, my + .11, 0), (lx0, my + .11, mw["land_z"])],
+         .02, m["ply"], visual)
+    box("BreezeBlock", (lx0 + .055, my, .1075), (.1, .36, .215), m["concrete"], visual, bevel=.004)
+    box("BreezeBlock.brick", (lx0 + .055, my, .25), (.1, .2, .065), m["brick"], visual, bevel=.003)
+    collider("Collide.BreezeBlock", lx0, lx0 + .105, my - .18, my + .18, 0, .23, collide)
+    # The mower body: blockout here, the real model is Prop.Mower in props.blend (model_mower.py).
+    # Low, so a car on the ramp or the blade passes over it, and one in the deck is not pushed about.
+    box("Mower.body", (mx, my, .22), (.62, .62, .44), m["mower"], visual)
+    collider("Collide.Mower", mx - .31, mx + .31, my - .31, my + .31, 0, .2, collide)
+    # Garden hose lying across the gap you jump.
+    hx = mx + bh + mw["gap"] / 2
     tube("Hose.across", (hx, -2.62, .02), (hx, -2.02, .02), .02, m["hose"], visual)
     tyre("Hose.coil", (.95, -1.82, .04), .2, .14, .08, m["hose"], visual)
-    collider("Collide.Hose", hx - .02, hx + .02, -2.6, -2.1, 0, .04, collide)
-    # The mower the blade came off, tipped on its side for a service.
-    box("Mower.deck", (.15, -1.55, .27), (.55, .14, .5), m["mower"], visual, bevel=.03)
-    cylinder("Mower.hub", (.15, -1.62, .27), .04, .02, m["steel"], visual, rot=(math.pi / 2, 0, 0))
-    box("Mower.engine", (.15, -1.4, .3), (.3, .2, .26), m["black"], visual, bevel=.02)
-    for x in (-.08, .38):
-        for z in (.08, .46):
-            tyre(f"Mower.wheel.{x}.{z}", (x, -1.5, z), .08, .03, .04, m["rubber"], visual, rot=(math.pi / 2, 0, 0), segments=24)
-    tube("Mower.handle.a", (-.05, -1.45, .47), (-.1, -.85, .62), .012, m["black"], visual)
-    tube("Mower.handle.b", (.35, -1.45, .47), (.4, -.85, .62), .012, m["black"], visual)
-    tube("Mower.handle.c", (-.1, -.85, .62), (.4, -.85, .62), .012, m["black"], visual)
-    box("GrassBox", (.75, -1.2, .12), (.35, .4, .24), m["mower"], visual, rot_z=.3, bevel=.02)
 
     # --------------------------------------------------- tyre shortcut
     ty = TYRE
@@ -1063,7 +1156,7 @@ def build():
     snap_route(centre)
     fr = frames(centre)
     # The road (with its rails) runs on under the mower blade and over the jump.
-    on_floor = [p.z < .004 or (-.3 < p.x < 1.0 and abs(p.y + 2.35) < .05) for p in centre]
+    on_floor = [p.z < .004 or (-1.45 < p.x < 1.45 and abs(p.y + 2.35) < .05) for p in centre]
     for k, run in enumerate(runs(on_floor)):
         strip(f"Track.road.{k}", centre, fr, run, -ROAD_HALF_WIDTH - .01, ROAD_HALF_WIDTH + .01, lambda p: .0015, m["epoxy"], visual, .8)
         strip(f"Track.tape.L.{k}", centre, fr, run, ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
@@ -1118,14 +1211,14 @@ def build():
         return o
 
     empty("Start", (start.x, start.y, 0), heading)
-    gates = [("the mower blade jump", (1.4, -2.35), ROAD_HALF_WIDTH), ("the scooter", (SCOOTER_X, -.25), .09),
+    gates = [("the lawn mower", (1.4, -2.35), ROAD_HALF_WIDTH), ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.62), .1),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
     for i, (label, (x, y), half) in enumerate(gates):
         empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)
     zone("Shade.UnderBench", b["x0"], b["x1"], b["y0"], b["y1"], -.1, top - .06, level=.22)
     zone("Overhead.BenchWest", b["x0"], b["split"], b["y0"] - .02, b["y1"], -.1, top - .1)
-    zone("NoRecover.Blade", -.2, .85, -2.6, -2.1, -.1, .3)
+    zone("NoRecover.Mower", MOWER["x"] - 1.45, MOWER["x"] + 1.25, -2.6, -2.1, -.1, .5)
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.7, .06, -.1, .3)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
 

@@ -10,7 +10,8 @@ Writes into src/assets/garage/:
   garage-shed.glb         all Visual objects joined into one mesh, with its
                           materials, UVMap (tiling detail) and Lightmap UVs
   garage-lightmap.png     Cycles bake of diffuse light (direct + bounce + AO),
-                          RGBM encoded so values above 1.0 survive in 8 bits
+                          denoised, RGBM encoded so values above 1.0 survive in 8 bits
+  garage-floor-detail.png close-up grit the game repeats over the concrete floor
   garage-env.png          360° panorama rendered from the middle of the shed,
                           used for reflections and car lighting
   garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
@@ -26,6 +27,7 @@ for gameplay changes that leave the look alone.
 import json
 import math
 import os
+import shutil
 import sys
 
 import bpy  # must come before bmesh when run as the bpy module
@@ -53,7 +55,7 @@ def material_tile(mat):
         return 1.0
     if "tile" in mat:
         return float(mat["tile"])
-    defaults = {"Concrete floor": 1.2, "Shed wall": 1.6, "Pegboard": .5, "Workbench timber": .9,
+    defaults = {"Concrete floor": 4.2, "Shed wall": 1.6, "Pegboard": .5, "Workbench timber": .9,
                 "Pine batten": .6, "Cardboard": .6, "Tyre rubber": .3}
     return defaults.get(mat.name, .5)
 
@@ -311,8 +313,52 @@ def bake_lightmap(static):
     for nt, node, uvn in added:
         nt.nodes.remove(node)
         nt.nodes.remove(uvn)
+    denoise_image(image)
     px = np.array(image.pixels[:], dtype=np.float32).reshape(LIGHTMAP_SIZE, LIGHTMAP_SIZE, 4)[::-1, :, :3]
     return px
+
+
+def denoise_image(image):
+    """Run a float image through the compositor's Denoise node (OIDN), in place.
+    Cycles does not denoise bakes, and at bake sample counts the noise shows in game as
+    coloured blotches. The compositor only runs after a render, so this renders an empty
+    Workbench scene at the image's size and keeps the composite."""
+    w, h = image.size
+    scene = bpy.data.scenes.new("_denoise")
+    cam = bpy.data.objects.new("_denoise_cam", bpy.data.cameras.new("_denoise_cam"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.render.resolution_percentage = 100
+    scene.render.use_compositing = True
+    scene.display_settings.display_device = "sRGB"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
+    scene.render.image_settings.file_format = "OPEN_EXR"
+    scene.render.image_settings.color_depth = "32"
+    scene.use_nodes = True
+    nt = scene.node_tree
+    nt.nodes.clear()
+    src = nt.nodes.new("CompositorNodeImage")
+    src.image = image
+    den = nt.nodes.new("CompositorNodeDenoise")
+    den.use_hdr = True
+    out = nt.nodes.new("CompositorNodeComposite")
+    nt.links.new(src.outputs["Image"], den.inputs["Image"])
+    nt.links.new(den.outputs["Image"], out.inputs["Image"])
+    path = os.path.join(bpy.app.tempdir, "lightmap-denoised.exr")
+    scene.render.filepath = path
+    with bpy.context.temp_override(scene=scene):
+        bpy.ops.render.render(write_still=True, scene=scene.name)
+    result = bpy.data.images.load(path)
+    result.colorspace_settings.is_data = True
+    image.pixels.foreach_set(np.array(result.pixels[:], dtype=np.float32))
+    bpy.data.images.remove(result)
+    bpy.data.objects.remove(cam)
+    bpy.data.scenes.remove(scene)
+    os.remove(path)
 
 
 def save_rgbm(path, rgb, value_range=RGBM_RANGE):
@@ -471,6 +517,8 @@ def main():
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_rgbm(os.path.join(OUT, "garage-lightmap.png"), light)
+        # The floor's close-up grit, a detail map the game repeats over the concrete.
+        shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False
