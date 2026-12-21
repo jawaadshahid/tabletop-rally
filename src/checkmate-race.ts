@@ -2,7 +2,7 @@ import { bodyOverlap, carHalfLength, carHalfWidth, carOverlap } from './car-boun
 import { breakPanels, bridgeDrop, checkmateLayout, checkmateSurface, cm, fitsBounds, kitInstances, localPoint, mazeTrap, mazeTraps, movablePieces, rampHalfWidth, ramps, snapshotProps } from './checkmate-course.ts'
 import type { BridgePanel, CheckmateDrop } from './checkmate-course.ts'
 import { courses } from './courses.ts'
-import { fixedStep as dt, stepCar } from './driving.ts'
+import { clearDrift, fixedStep as dt, stepCar } from './driving.ts'
 import type { Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import type { DeskPropChange } from './room-protocol.ts'
@@ -323,7 +323,7 @@ export function checkmateRace(random = Math.random) {
     const before=support(car.x,car.y)
     const grounded=onSurface(car)
     if(grounded)stepCar(car,controls)
-    else { car.x+=car.vx*dt;car.y+=car.vy*dt }
+    else { car.brakeHeld=controls.brake;car.x+=car.vx*dt;car.y+=car.vy*dt }
     for(const fixture of fixtures)bump(car,fixture)
     for(const prop of props)if(!prop.fallen)bump(car,propBody(prop),prop)
     blockRampFaces(car,prev,before)
@@ -360,6 +360,7 @@ export function checkmateRace(random = Math.random) {
       }
     }
     if(!onSurface(car)){
+      if(grounded)clearDrift(car)
       car.vz-=gravity*dt
       const z=car.z+car.vz*dt
       if (fallingHere(car)||[...dropped].some(panel=>panel.contains(car.x,car.y))&&car.z<bridgeHeight) run.trapped=true

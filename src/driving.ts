@@ -20,6 +20,9 @@ export interface CarState {
   charge?: number
   slide?: number
   rearSlip?: number
+  brakeHeld?: boolean
+  driftDirection?: number
+  driftGrace?: number
 }
 
 export const fixedStep = 1 / 120
@@ -27,6 +30,29 @@ export const roadHalfWidth = 91
 const maxRoadSpeed = 435
 
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
+
+export function clearDrift(car: CarState) {
+  car.driftDirection = car.driftGrace = car.rearSlip = car.slide = 0
+}
+
+function brakeDrift(car: CarState, controls: Controls, forward: number, steering: number) {
+  const pressed = controls.brake && !car.brakeHeld
+  if (controls.brake || car.brakeHeld) car.brakeHeld = controls.brake
+  if (pressed && forward >= 265 && Math.abs(steering) > .48) {
+    car.driftDirection = Math.sign(steering)
+    // Allow the pedal thumb to travel from brake back to gas or boost.
+    car.driftGrace = .22
+  }
+  if (!car.driftDirection) return 0
+  const power = !controls.brake && (controls.gas || controls.boost)
+  const lock = steering * car.driftDirection
+  if (forward <= 175 || lock <= .32 || (!power && !car.driftGrace)) {
+    car.driftDirection = car.driftGrace = 0
+    return 0
+  }
+  car.driftGrace = power ? 0 : Math.max(0, (car.driftGrace ?? 0) - fixedStep)
+  return ramp((forward - 175) / 230) * ramp((lock - .32) / .58)
+}
 
 export function stepCar(car: CarState, controls: Controls) {
   const dt = fixedStep
@@ -40,9 +66,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const boosting = controls.boost && !controls.brake && charge > 0
   const gas = controls.gas || controls.boost
   const pedal = controls.pedal ?? 1
-  // Ease out the rear tyres under power at high speed and high steering lock.
-  const drift = gas && !controls.brake
-    ? ramp((forward - 265) / 120) * ramp((Math.abs(steering) - .48) / .42) * pedal : 0
+  const drift = brakeDrift(car, controls, forward, steering) * pedal
   // Reward actual slip opposite the turn, never a stationary wheel or a boost.
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
   if (slide || car.slide) car.slide = slide
@@ -70,7 +94,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const rearSlip = forward > 115 && slip > .001 ? slip : 0
   if (rearSlip || previous) car.rearSlip = rearSlip
   const frontGrip = 7.5 - 2.6 * drift
-  // Power reduces rear traction immediately. Residual slip fades after lifting.
+  // The brake tap reduces rear traction immediately. Residual slip fades after lifting.
   const rearGrip = 7.5 - 4.6 * drift - 2 * rearSlip
   sideways *= Math.exp(-.5 * (frontGrip + rearGrip) * dt)
 

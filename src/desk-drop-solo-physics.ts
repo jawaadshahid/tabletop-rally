@@ -294,6 +294,7 @@ export function stepSoloCar(car: LabCar, controls: Controls, loose: LooseProp[] 
     stepCar(car, controls)
     collideProps(car, loose)
   } else {
+    car.brakeHeld = controls.brake
     car.x += car.vx * fixedStep
     car.y += car.vy * fixedStep
   }

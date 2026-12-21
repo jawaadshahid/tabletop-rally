@@ -40,7 +40,9 @@ Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_ST
 | Boost | B | Boost |
 | Recover | R | Recover car |
 
-Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge. Turn sharply under power at speed to swing the rear out and replenish charge faster. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide. Steer into the slide yourself for a quicker correction.
+Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
+
+To drift, steer into a corner at speed, tap Brake and slide back to Gas or Boost. Keep turning to hold the slide. Drifting recharges the meter faster while boost is off. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide. Steer into the slide yourself for a quicker correction.
 
 ## Implementation
 

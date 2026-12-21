@@ -11,7 +11,7 @@ test('slip drives effects even with a full meter or active boost, and stops on l
   for (const boost of [false, true]) {
     const car = { ...pose, slide: 0, vx: 420, vy: 0 }
     const input = { gas: true, right: true, left: false, brake: false, boost }
-    stepCar(car, input)
+    stepCar(car, { ...input, brake: true, gas: false, boost: false })
     assert.equal(car.slide, 0)
     for (let i = 0; i < 30; i++) stepCar(car, input)
     assert.ok(car.slide > .5)
@@ -50,7 +50,8 @@ test('a powered turn after the Desk Drop jump draws both skid marks and smoke', 
   const trail = tyreTrail(soloSurface)
   let jumped = false, landed = false, drifting = false
   for (let i = 0; i < 220; i++) {
-    stepSoloCar(car, { gas: true, brake: false, left: landed, right: false })
+    const brake = landed && !car.driftDirection && !drifting
+    stepSoloCar(car, { gas: !brake, brake, left: landed, right: false })
     if (car.phase === 'jump') jumped = true
     if (car.phase === 'landed') landed = true
     if (landed && car.slide > .1) drifting = true
