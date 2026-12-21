@@ -116,6 +116,39 @@ test('only fast powered corners earn extra charge and lifting restores grip', ()
   }
 })
 
+test('powered oversteer rotates the rear out, then eases back without fighting countersteer', () => {
+  for (const sign of [-1, 1]) {
+    const car = { ...spawn, vx: 420 }
+    run(car, { ...gas, steering: sign }, 30)
+    const rotation = sign * car.heading
+    const slipAngle = rotation - sign * Math.atan2(car.vy, car.vx)
+    assert.ok(rotation > 1.1 && rotation < 1.3)
+    assert.ok(slipAngle > .65 && slipAngle < .78)
+    const manual = { ...car }
+    const initialSlip = car.rearSlip
+    run(car, gas, 12)
+    run(manual, { ...gas, steering: -sign }, 12)
+    assert.ok(car.rearSlip > 0 && car.rearSlip < initialSlip)
+    assert.ok(sign * car.heading < rotation && sign * car.heading > rotation - .12)
+    assert.ok(sign * manual.heading < sign * car.heading)
+    run(car, gas, 108)
+    assert.equal(car.rearSlip, 0)
+    const settled = car.heading
+    run(car, gas, 30)
+    assert.equal(car.heading, settled)
+  }
+})
+
+test('sustained boosted oversteer stays controllable at full lock', () => {
+  const car = { ...spawn, vx: 420 }
+  for (let i = 0; i < 300; i++) {
+    stepCar(car, { ...gas, steering: 1, boost: true })
+    const forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
+    assert.ok(forward > speed(car) * .62)
+    assert.ok(speed(car) < 600)
+  }
+})
+
 test('recovering on either track preserves the remaining charge', async () => {
   const { soloSession } = await import('../src/desk-drop-solo-physics.ts')
   const { checkmateRace } = await import('../src/checkmate-race.ts')

@@ -19,6 +19,7 @@ export interface CarState {
   vz?: number
   charge?: number
   slide?: number
+  rearSlip?: number
 }
 
 export const fixedStep = 1 / 120
@@ -62,10 +63,27 @@ export function stepCar(car: CarState, controls: Controls) {
   if (forward > limit) {
     forward = limit + (forward - limit) * Math.exp(-8 * dt)
   }
-  sideways *= Math.exp(-(7.5 - 4.1 * drift) * dt)
+  // The rear tyres break loose quickly and regain traction over a longer interval.
+  const previous = car.rearSlip ?? 0
+  const response = drift > previous ? 24 : 8
+  const slip = drift + (previous - drift) * Math.exp(-response * dt)
+  const rearSlip = forward > 115 && slip > .001 ? slip : 0
+  if (rearSlip || previous) car.rearSlip = rearSlip
+  const frontGrip = 7.5 - 2.6 * drift
+  // Power reduces rear traction immediately. Residual slip fades after lifting.
+  const rearGrip = 7.5 - 4.6 * drift - 2 * rearSlip
+  sideways *= Math.exp(-.5 * (frontGrip + rearGrip) * dt)
 
   const steeringRate = 3.15 * (1 + .25 * steering ** 4)
-  const turn = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
+  const steerRate = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115)
+  // Extra yaw comes from the grip imbalance. Steer gently towards the velocity
+  // at large slip angles, leaving the driver in charge when countersteering.
+  const oversteer = .35 * (frontGrip - rearGrip) * steering * slide
+  const angle = Math.atan2(sideways, forward)
+  const correction = ramp(Math.abs(angle) / .42 - Math.abs(steering)) * rearSlip * 1.25
+  const manualCorrection = Math.max(0, Math.sign(angle) * steerRate)
+  const assist = Math.sign(angle) * Math.max(0, correction - manualCorrection)
+  const turn = (steerRate + oversteer + assist) * dt
   car.heading += turn
   sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.
