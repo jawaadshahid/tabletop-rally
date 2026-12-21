@@ -8,7 +8,7 @@ function lerp(a: number, b: number, t: number) { return a + (b - a) * t }
 function interpolateCar(before: BoxCarPose | null, after: BoxCarPose, t: number): BoxCarPose {
   if (!before) return after
   return [lerp(before[0], after[0], t), lerp(before[1], after[1], t), lerp(before[2], after[2], t),
-    lerp(before[3], after[3], t), lerp(before[4], after[4], t), lerp(before[5], after[5], t), after[6]]
+    lerp(before[3], after[3], t), lerp(before[4], after[4], t), lerp(before[5], after[5], t), after[6], after[7], after[8]]
 }
 
 function interpolateBook(before: PropPose, after: PropPose, t: number): PropPose {
@@ -74,7 +74,7 @@ export function joinDeskDropPlaytest(link: URL, onDisconnect: (message: string) 
     close() { socket.close() },
     reset() { if (socket.readyState === WebSocket.OPEN) socket.send('"reset"') },
     send(controls: Controls) {
-      const bits = Number(controls.gas) | Number(controls.brake) << 1 | Number(controls.left) << 2 | Number(controls.right) << 3
+      const bits = Number(controls.gas) | Number(controls.brake) << 1 | Number(controls.left) << 2 | Number(controls.right) << 3 | Number(!!controls.boost) << 4
       if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 256) {
         socket.send(controls.pedal !== undefined ? JSON.stringify([bits, controls.steering ?? null, controls.pedal])
           : controls.steering === undefined ? String(bits) : JSON.stringify([bits, controls.steering]))

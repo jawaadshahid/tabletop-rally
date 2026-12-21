@@ -12,14 +12,14 @@ import './desk-drop-lab.css'
 
 type Trial = 'drive' | 'bend' | 'fall' | 'jump' | 'online'
 const messages: Record<Trial, string> = {
-  drive: 'Arrows or WASD to drive. R to reset.',
+  drive: 'Arrows or WASD to drive. B to boost. R to reset.',
   bend: 'Two Workshop-sized cars through a Workshop-width bend.',
   fall: 'Watch the car lose support, rotate and drop below the ruler.',
   jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
   online: 'Connecting to the Desk Drop playtest room.',
 }
 const controlKeys: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const trialButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-trial]')]
@@ -88,7 +88,7 @@ function start(next: Trial) {
     : [labCar(-523, 91)]
   const [car] = drivers
   view = { x: car.x + 85, y: drivers.length === 2 ? 91 : car.y, z: car.z }
-  announce(next === 'drive' && matchMedia('(pointer: coarse)').matches ? 'Use the on-screen arrows to drive.' : messages[next])
+  announce(next === 'drive' && matchMedia('(pointer: coarse)').matches ? 'Steer on the left. Slide between brake, gas and boost on the right.' : messages[next])
 }
 
 function bendCar(car: LabCar, distance: number, offset: number) {
@@ -193,9 +193,10 @@ async function boot() {
         holding = frame.holding
         targetMs = frame.bufferTargetMs
         const onlineCars = frame.cars.map(car => car && ({
-          x: car[0], y: car[1], z: car[2], heading: car[3], pitch: car[4], roll: car[5], phase: car[6],
+          x: car[0], y: car[1], z: car[2], heading: car[3], pitch: car[4], roll: car[5], phase: car[6], slide: car[8],
         }))
         const local = onlineCars[frame.slot]
+        driveButtons.meter(frame.cars[frame.slot]?.[7])
         if (local) {
           if (!onlineReady || onlineReset !== frame.reset) {
             onlineReady = true
@@ -222,6 +223,7 @@ async function boot() {
       carry -= fixedStep
     }
     const [car, second] = drivers
+    driveButtons.meter(car.charge)
     const belowDesk = car.phase === 'fall' || car.phase === 'crashed'
     const surface = labSurface(car.x, car.y)
     if (!belowDesk) {

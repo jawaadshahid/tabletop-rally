@@ -172,6 +172,7 @@ export function checkmateRace(random = Math.random) {
         run.mazeHistory.length=0
       }
       run.hole=undefined
+      car.charge=run.car.charge
       run.car=car
       run.recovery++
       run.downFor=0
@@ -181,7 +182,7 @@ export function checkmateRace(random = Math.random) {
     run.hole=undefined
     run.mazeHistory=[]
     run.safe=grid
-    run.car=startCar(grid,0)
+    run.car={...startCar(grid,0),charge:run.car.charge}
     run.recovery++
     run.downFor=0
     run.trapped=false
