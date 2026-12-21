@@ -31,7 +31,7 @@ test('Blender export has the data the game needs', () => {
   assert.ok(track.points.length > 600, 'a long course')
   assert.equal(track.points[0].length, 3, 'the centreline is three-dimensional')
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
-  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'the scooter', 'the paint tins',
+  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'the landing plank', 'the scooter', 'the paint tins',
     'the toolbox drawer', 'under the workbench', 'the garage door'])
   for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'tyre', 'pit']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')

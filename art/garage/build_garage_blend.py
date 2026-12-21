@@ -452,6 +452,83 @@ CONTROL = [
 ]
 RAIL_GAPS = [((2.3, 2.6), (-2.25, -2.05)), ((2.3, 2.6), (-1.45, -1.25)),   # x range, y range: the tyre shortcut
              ((-.24, .44), (-2.6, -2.1))]                                    # where the upturned mower lies
+# Floor clutter that steers the driver now that the floor has no rails. Each entry is
+# (kind, x, y, rotation in degrees, size...). Everything is low (under about 35 cm) so the
+# camera still sees the road behind it. tools/check-shortcuts.mjs (art/garage/check-shortcuts.mjs)
+# reports where a car could still cut a corner.
+CLUTTER = [
+    # Between the two legs of the tyre-stack hairpin, so nobody cuts across from the landing plank to the scooter.
+    ("ladder", 1.375, -2.0, 0, 1.78),           # a ladder lying along the north side of the landing plank
+    ("tyres", 2.95, -1.75, 0, .27, 2),          # two tyres stacked in the middle of the hairpin
+    # Along the east side of the lane up to the bench, and round the little dip at the foot of the down plank.
+    ("crates", -2.05, .27, 12, .4, 2),          # two crates in the middle of the dip
+    ("ladder", -2.1, 1.325, 90, 1.75),          # a second ladder along the lane, from the crates to the bench
+    ("cupboard", -1.65, 2.66, 0, 1.1, .9),      # a cupboard under the workbench, east of the lane
+    # The inside of the corner before the start straight.
+    ("boxes", -2.85, -1.7, 25, .5, .36),        # flattened cardboard boxes, a stack of them
+    ("timber", -3.06, -1.1, 90, 1.3),           # a bundle of timber leaning against the lane
+    ("ladder", -2.15, -2.0, 0, 1.4),            # a third ladder along the start straight
+]
+
+
+def solid(name, x, y, rot, size, mat, visual_col, collide_col, z=0.0, bevel=.0):
+    """A low object: one visible block and the same block as a collider (rot in degrees about Z)."""
+    r = math.radians(rot)
+    box(name, (x, y, z + size[2] / 2), size, mat, visual_col, rot_z=r, bevel=bevel)
+    collider("Collide." + name, x - size[0] / 2, x + size[0] / 2, y - size[1] / 2, y + size[1] / 2, z, z + size[2], collide_col, rot_z=r)
+
+
+def place_clutter(m, visual_col, collide_col):
+    for i, (kind, x, y, rot, *size) in enumerate(CLUTTER):
+        r = math.radians(rot)
+        c, s_ = math.cos(r), math.sin(r)
+
+        def at(dx, dy):
+            return (x + dx * c - dy * s_, y + dx * s_ + dy * c)
+
+        if kind == "ladder":
+            (length,) = size
+            width = .12
+            for side in (1, -1):
+                px, py = at(0, side * width / 2)
+                box(f"Ladder.{i}.rail.{side}", (px, py, .02), (length, .022, .04), m["steel"], visual_col, rot_z=r)
+            for k in range(int(length / .24)):
+                px, py = at(-length / 2 + .12 + k * .24, 0)
+                box(f"Ladder.{i}.rung.{k}", (px, py, .02), (.025, width, .02), m["steel"], visual_col, rot_z=r)
+            collider_rot(f"Collide.Ladder.{i}", x, y, length, width + .022, .04, r, collide_col)
+        elif kind == "timber":
+            (length,) = size
+            for k in range(3):
+                px, py = at(0, (k - 1) * .075)
+                box(f"Timber.{i}.{k}", (px, py, .0225 + (k % 2) * .045), (length, .07, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
+            collider_rot(f"Collide.Timber.{i}", x, y, length, .23, .09, r, collide_col)
+        elif kind == "tyres":
+            outer, count = size
+            for k in range(count):
+                tyre(f"Spare tyre.{i}.{k}", (x, y, .085 + k * .17), outer, outer * .52, .17, m["rubber"], visual_col, rot=(0, 0, k * .9))
+            # An octagon of boxes round a circle.
+            for k in range(4):
+                collider_rot(f"Collide.Tyres.{i}.{k}", x, y, outer * 1.84, outer * .76, .17 * count, math.pi / 4 * k, collide_col)
+        elif kind == "crates":
+            side, count = size
+            for k in range(count):
+                solid(f"Floor crate.{i}.{k}", x + k * .05 * c, y + k * .05 * s_, rot + k * 17, (side, side, .13), m["crate"], visual_col, collide_col, z=k * .13, bevel=.006)
+        elif kind == "boxes":
+            length, height = size
+            for k in range(3):
+                solid(f"Flat box.{i}.{k}", x + (k - 1) * .05 * c, y + (k - 1) * .05 * s_, rot + k * 6, (length, length * .7, height / 3), m["card"], visual_col, collide_col, z=k * height / 3, bevel=.004)
+        elif kind == "cupboard":
+            width, depth = size
+            # Under the bench, east of the lane: a cupboard with two steel doors and a plinth.
+            solid(f"Cupboard.{i}", x, y, rot, (width, depth, .5), m["bench"], visual_col, collide_col)
+            for k in (-1, 1):
+                px, py = at(k * width / 4, -depth / 2 - .004)
+                box(f"Cupboard.{i}.door.{k}", (px, py, .26), (width / 2 - .03, .012, .4), m["drawer"], visual_col, rot_z=r, bevel=.003)
+
+
+def collider_rot(name, x, y, length, width, height, rot, col):
+    collider(name, x - length / 2, x + length / 2, y - width / 2, y + width / 2, 0, height, col, rot_z=rot)
+
 
 
 def catmull_rom(points, step=.04):
@@ -631,6 +708,61 @@ def rail_mesh(name, pts, side, mat, col):
     return obj
 
 
+def paint_dashes(name, centre, fr, run, mat, col, dash=.07, gap=.09, width=.012, z=.002):
+    """Dashed centre line: short flat quads following the route."""
+    bm = bmesh.new()
+    n = len(centre)
+    pts = [(centre[k % n], fr[k % n][1]) for k in range(run[0], run[1])]
+    # Walk the polyline and cut it into dashes.
+    seg = [0.0]
+    for i in range(1, len(pts)):
+        seg.append(seg[-1] + (Vector((pts[i][0].x, pts[i][0].y, 0)) - Vector((pts[i - 1][0].x, pts[i - 1][0].y, 0))).length)
+
+    def at(d):
+        j = max(1, next((i for i in range(1, len(seg)) if seg[i] >= d), len(seg) - 1))
+        t = (d - seg[j - 1]) / max(seg[j] - seg[j - 1], 1e-9)
+        c = pts[j - 1][0].lerp(pts[j][0], t)
+        nrm = pts[j - 1][1].lerp(pts[j][1], t).normalized()
+        return Vector((c.x, c.y, z)), nrm
+
+    total = seg[-1]
+    d = .1 + gap / 2
+    while d + dash < total - .1:
+        rows = []
+        for q in (d, d + dash / 2, d + dash):
+            c, nrm = at(q)
+            rows.append((bm.verts.new(c + nrm * width / 2), bm.verts.new(c - nrm * width / 2)))
+        for (a, b), (c2, e) in zip(rows, rows[1:]):
+            f = bm.faces.new((a, b, e, c2))
+            if f.normal.z < 0:
+                f.normal_flip()
+        d += dash + gap
+    return new_object(name, bm, mat, col)
+
+
+def paint_arrows(name, centre, fr, run, mat, col, every=.9, length=.075, spread=.05, thickness=.016, z=.002):
+    """Painted chevrons pointing the way round, every `every` metres along the run."""
+    bm = bmesh.new()
+    n = len(centre)
+    pts = [(centre[k % n], fr[k % n]) for k in range(run[0], run[1])]
+    dist, last = 0.0, -every / 2
+    for i in range(1, len(pts)):
+        dist += (Vector((pts[i][0].x, pts[i][0].y, 0)) - Vector((pts[i - 1][0].x, pts[i - 1][0].y, 0))).length
+        if dist - last < every or dist < .35:
+            continue
+        last = dist
+        c, (t, nrm) = pts[i][0], pts[i][1]
+        tip = Vector((c.x, c.y, z)) + t * length / 2
+        for side in (1, -1):
+            tail = Vector((c.x, c.y, z)) - t * length / 2 + nrm * side * spread
+            inner = tail - t * thickness * 1.2
+            mid = tip - t * thickness * 1.6
+            f = bm.faces.new((bm.verts.new(tip), bm.verts.new(tail), bm.verts.new(inner + nrm * -side * thickness * .2), bm.verts.new(mid)))
+            if f.normal.z < 0:
+                f.normal_flip()
+    return new_object(name, bm, mat, col)
+
+
 def in_gap(p):
     return any(x0 <= p.x <= x1 and y0 <= p.y <= y1 for (x0, x1), (y0, y1) in RAIL_GAPS)
 
@@ -797,6 +929,7 @@ def build():
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", tex["hazard"], roughness=.5),
         "masking": material("Masking tape", tex["masking"], roughness=.7),
+        "paint_white": material("Floor paint white", None, (.82, .82, .78), roughness=.45),
         "chequer": material("Start chequer", tex["chequer"], roughness=.5),
         "timber": material("Pine batten", tex["timber"], roughness=.62, tile=.6),
         "bench": material("Workbench timber", tex["timber"], colour=(.85, .72, .58), roughness=.58, tile=.9),
@@ -1155,31 +1288,15 @@ def build():
     centre = catmull_rom(CONTROL)
     snap_route(centre)
     fr = frames(centre)
-    # The road (with its rails) runs on under the mower blade and over the jump.
+    # The road is marked, not walled: hazard tape on both edges, a dashed centre line and
+    # painted arrows, the way a garage floor is marked. It runs on under the mower blade and over
+    # the jump. What keeps a driver on it is the clutter placed around it (see CLUTTER).
     on_floor = [p.z < .004 or (-1.45 < p.x < 1.45 and abs(p.y + 2.35) < .05) for p in centre]
     for k, run in enumerate(runs(on_floor)):
-        strip(f"Track.road.{k}", centre, fr, run, -ROAD_HALF_WIDTH - .01, ROAD_HALF_WIDTH + .01, lambda p: .0015, m["epoxy"], visual, .8)
         strip(f"Track.tape.L.{k}", centre, fr, run, ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
         strip(f"Track.tape.R.{k}", centre, fr, run, -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
-        for side in (1, -1):
-            off = side * (ROAD_HALF_WIDTH + RAIL_W / 2)
-            pts = [Vector((centre[i % len(centre)].x + fr[i % len(centre)][1].x * off,
-                           centre[i % len(centre)].y + fr[i % len(centre)][1].y * off, 0)) for i in range(run[0], run[1])]
-            # Stop the rails short of ramps, and leave the gaps for the tyre shortcut.
-            keep = [not in_gap(p) for p in pts]
-            parts, current = [], []
-            for p, ok in zip(pts, keep):
-                if ok:
-                    current.append(p)
-                elif current:
-                    parts.append(current)
-                    current = []
-            parts.append(current)
-            for j, part in enumerate(parts):
-                if len(part) < 2:
-                    continue
-                rail_mesh(f"Track.rail.{k}.{side}.{j}", part, side, m["timber"], visual)
-                wall_curve(f"Rail.{k}.{side}.{j}", part, RAIL_W, RAIL_H, collide)
+        paint_dashes(f"Track.dashes.{k}", centre, fr, run, m["paint_white"], visual)
+        paint_arrows(f"Track.arrows.{k}", centre, fr, run, m["paint_white"], visual)
     on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] for p in centre]
     for k, run in enumerate(runs(on_bench)):
         for side in (1, -1):
@@ -1190,6 +1307,7 @@ def build():
     box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
         (.09, ROAD_HALF_WIDTH * 2 - .06, .002), m["chequer"], visual, rot_z=heading)
     route_curve(centre, route_col)
+    place_clutter(m, visual, collide)
 
     def empty(name, location, heading_rad=0.0, **props):
         e = bpy.data.objects.new(name, None)
@@ -1211,7 +1329,10 @@ def build():
         return o
 
     empty("Start", (start.x, start.y, 0), heading)
-    gates = [("the lawn mower", (1.4, -2.35), ROAD_HALF_WIDTH), ("the scooter", (SCOOTER_X, -.25), .09),
+    # The first gate is on the mower blade itself (the game checks the car's height at a gate), so
+    # the mower cannot be driven round now the floor has no rails.
+    gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("the landing plank", (1.4, -2.35), ROAD_HALF_WIDTH),
+             ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.62), .1),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
     for i, (label, (x, y), half) in enumerate(gates):

@@ -43,8 +43,16 @@ and grip, the same jumps, falls and recovery.
    while you are under it, and your car dims with the light.
 10. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
 
-Laps count only through all six gates: the lawn mower, the scooter, the paint
-tins, the drawer, under the bench and the garage door.
+Laps count only through all seven gates: the lawn mower (on the blade itself, so the
+mower cannot be driven round), the landing plank, the scooter, the paint tins, the drawer,
+under the bench and the garage door.
+
+**The floor has no rails.** The road is marked the way a garage floor is: hazard tape on both
+edges, a dashed centre line and painted arrows. What keeps a driver on it is the clutter around
+it: ladders, tyres, crates, a bundle of timber, a cupboard under the bench. They are listed in
+`CLUTTER` in `build_garage_blend.py`. After moving anything, run
+`node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
+open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
 ## Refining the props
 
