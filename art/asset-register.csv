@@ -4,3 +4,4 @@ rally-cars,art/rally-car.mjs,Original procedural model,art/rally-car.mjs,Project
 garage-shed,art/garage/garage-shed.blend,Original Blender scene,art/garage/build_garage_blend.py,Project original,AI-assisted original,Baked GLB lightmap env and track JSON in src/assets/garage,Loaded in PlayCanvas
 garage-car,art/garage/car/racer.blend,Original Blender model,art/garage/car/build_racer.py,Project original,AI-assisted original,Widebody coupe exported to src/assets/garage/garage-car.glb,Loaded in PlayCanvas
 garage-car-shadow,src/assets/garage/garage-car-shadow.png,Original Cycles bake,art/garage/car/make_shadow.py,Project original,AI-assisted original,36 headings of the car's sun shadow,Loaded in PlayCanvas
+garage-surfaces,art/garage/textures,Original procedural textures,art/garage/make_surface_textures.py,Project original,AI-assisted original,Colour roughness and relief pictures packed into garage-shed.glb and garage-loose.glb,Loaded in PlayCanvas
