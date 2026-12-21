@@ -146,6 +146,25 @@ blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py          
 Blender. It leaves the grass and the oil drum's colour alone. It also gives hard-edged props a small
 **Bevel** modifier the first time; adjust or remove those in Blender as you like.
 
+## Remodelling props
+
+**`art/garage/model_props.py`** models most props from real parts: the bike, buckets, paint tins, tool
+chests, cable reel, pressure washer, vice, tools on the pegboard and so on. Each has its own `model_...`
+function, in metres from the prop's anchor. After changing one, run it for that prop only:
+
+```
+blender -b art/garage/props.blend -P art/garage/model_props.py -- --save Bike Vice     # close props.blend first
+```
+
+It **replaces the parts** of the props you name (or of all of them if you name none), so don't run it on
+a prop you have since reshaped by hand. It never touches the mower, the oil drum, the garage door or the
+big tyres. Keep each prop near its present outline: the cars hit invisible boxes in garage-shed.blend.
+The ladders and slatted floor crates are made in `build_garage_blend.py` (`place_clutter`).
+
+Parts thinner than about 13 mm (spokes, wires, bristles) are smaller than a pixel of the lightmap, so the
+export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigger parts are widened there too
+(`widen_thin_islands`). If an edge looks black in game but not in Blender, start with `LEAST_ISLAND`.
+
 ## The Garage Shed car
 
 The Garage Shed has its own car, a widebody coupe modelled in Blender. The other tracks
@@ -170,7 +189,7 @@ changes.
 props.blend ──linked into──►
 garage-shed.blend ──export_garage.py──►  src/assets/garage/
    Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
-   (Cycles bake) ─► garage-lightmap.png    sun, bounce light and AO, RGBM encoded
+   (Cycles bake) ─► garage-lightmap.webp   sun, bounce light and AO, RGBM encoded
    (panorama)    ─► garage-env.png         360° render of the shed for reflections
    Loose         ─► garage-loose.glb       movable props, one node each, lit in real time
    Route/Surfaces/Collision/Loose/Markers ─► garage-track.json   gameplay data in game units

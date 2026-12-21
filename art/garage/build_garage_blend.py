@@ -433,6 +433,29 @@ def solid(name, x, y, rot, size, mat, visual_col, collide_col, z=0.0, bevel=.0):
     collider("Collide." + name, x - size[0] / 2, x + size[0] / 2, y - size[1] / 2, y + size[1] / 2, z, z + size[2], collide_col, rot_z=r)
 
 
+def floor_crate(name, x, y, rot, side, height, z, m, visual_col, collide_col):
+    """A slatted pine crate: boards on top with gaps you can see into, two slats round the sides, corner posts."""
+    r = math.radians(rot)
+    c, s = math.cos(r), math.sin(r)
+
+    def part(label, dx, dy, dz, size, bevel=.003):
+        box(f"{name}.{label}", (x + dx * c - dy * s, y + dx * s + dy * c, z + dz), size, m["crate"], visual_col, rot_z=r, bevel=bevel)
+
+    t, boards = .012, 5
+    wide = side / boards
+    for k in range(boards):
+        part(f"top.{k}", 0, (k - (boards - 1) / 2) * wide, height - t / 2, (side, wide - .010, t))
+    for a in (1, -1):
+        for b in (1, -1):
+            part(f"post.{a}.{b}", a * (side / 2 - .028), b * (side / 2 - .028), (height - t) / 2, (.030, .030, height - t))
+        for k, (dz, tall) in enumerate(((.028, .048), (.087, .052))):
+            part(f"side.{a}.{k}", 0, a * (side / 2 - t / 2), dz, (side, t, tall))
+            part(f"end.{a}.{k}", a * (side / 2 - t / 2), 0, dz, (t, side - 2 * t, tall))
+        part(f"batten.{a}", a * side * .27, 0, height - t - .008, (.040, side - .03, .014))
+    part("floor", 0, 0, .008, (side - .03, side - .03, .010), bevel=0)
+    collider("Collide." + name, x - side / 2, x + side / 2, y - side / 2, y + side / 2, z, z + height, collide_col, rot_z=r)
+
+
 def place_clutter(m, visual_col, collide_col):
     for i, (kind, x, y, rot, *size) in enumerate(CLUTTER):
         r = math.radians(rot)
@@ -446,10 +469,17 @@ def place_clutter(m, visual_col, collide_col):
             width = .12
             for side in (1, -1):
                 px, py = at(0, side * width / 2)
-                box(f"Ladder.{i}.rail.{side}", (px, py, .02), (length, .022, .04), m["steel"], visual_col, rot_z=r)
+                # A channel: a web with a flange along its top edge, and a rubber foot at each end.
+                box(f"Ladder.{i}.rail.{side}", (px, py, .02), (length, .014, .036), m["steel"], visual_col, rot_z=r)
+                box(f"Ladder.{i}.flange.{side}", (px, py, .038), (length, .022, .004), m["steel"], visual_col, rot_z=r)
+                for end in (1, -1):
+                    ex, ey = at(end * (length / 2 - .018), side * width / 2)
+                    box(f"Ladder.{i}.foot.{side}.{end}", (ex, ey, .0205), (.044, .027, .042), m["black"], visual_col, rot_z=r, bevel=.004)
             for k in range(int(length / .24)):
                 px, py = at(-length / 2 + .12 + k * .24, 0)
-                box(f"Ladder.{i}.rung.{k}", (px, py, .02), (.025, width, .02), m["steel"], visual_col, rot_z=r)
+                ax, ay = at(-length / 2 + .12 + k * .24, -width / 2 - .013)
+                bx, by = at(-length / 2 + .12 + k * .24, width / 2 + .013)
+                tube(f"Ladder.{i}.rung.{k}", (ax, ay, .02), (bx, by, .02), .011, m["steel"], visual_col, segments=14)
             collider_rot(f"Collide.Ladder.{i}", x, y, length, width + .022, .04, r, collide_col)
         elif kind == "timber":
             (length,) = size
@@ -467,7 +497,7 @@ def place_clutter(m, visual_col, collide_col):
         elif kind == "crates":
             side, count = size
             for k in range(count):
-                solid(f"Floor crate.{i}.{k}", x + k * .05 * c, y + k * .05 * s_, rot + k * 17, (side, side, .13), m["crate"], visual_col, collide_col, z=k * .13, bevel=.006)
+                floor_crate(f"Floor crate.{i}.{k}", x + k * .05 * c, y + k * .05 * s_, rot + k * 17, side, .13, k * .13, m, visual_col, collide_col)
         elif kind == "boxes":
             length, height = size
             for k in range(3):

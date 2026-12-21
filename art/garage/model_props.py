@@ -1,0 +1,834 @@
+"""Model the garage props in props.blend with real parts: hollow buckets, a bike with spokes and a chain...
+
+    blender -b art/garage/props.blend -P art/garage/model_props.py -- --save              # every prop below
+    blender -b art/garage/props.blend -P art/garage/model_props.py -- --save Bike Vice    # only these
+
+It REPLACES the parts of the props it models, so name the props you want if you have shaped others by hand.
+It never touches the mower, the oil drum, the garage door or the big tyres. Each prop keeps its place and
+(roughly) its outline, because the cars bump into invisible boxes that live in garage-shed.blend.
+Sizes are metres, measured from the prop's anchor.
+"""
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.dirname(bpy.data.filepath)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import surfaces  # noqa: E402
+
+STEEL, CHROME, BLACK, YELLOW = "Brushed steel", "Chrome", "Black plastic", "Tool handle yellow"
+RED, GREY, WHITE, GREEN, ORANGE = "Tool chest red", "Drawer steel grey", "Paint tin white", "Paint tin green", "Paint tin orange"
+PINE, CARD, BLUE, PINK, TYRE = "Pine batten", "Cardboard", "Bottle blue", "Bottle pink", "Tyre rubber"
+RUBBER, CLOTH, BIKE, JERRY, TEAL = "Rubber wedge orange", "Microfibre cloth blue", "Bike frame red", "Jerry can red", "Scooter teal"
+STRING, SPONGE, HOSE, DIRTY, SOAPY = "Mop strings", "Sponge yellow", "Garden hose green", "Oil stain", "Soapy water"
+
+
+# ------------------------------------------------------------ building blocks
+def material(name):
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        surfaces.dress(mat)
+    return mat
+
+
+def turn(x=0, y=0, z=0):
+    """A rotation in degrees, X then Y then Z."""
+    return (Matrix.Rotation(math.radians(z), 4, "Z") @ Matrix.Rotation(math.radians(y), 4, "Y")
+            @ Matrix.Rotation(math.radians(x), 4, "X"))
+
+
+def at(x, y, z, rot=None):
+    return Matrix.Translation((x, y, z)) @ (rot or Matrix())
+
+
+def along(a, b):
+    """The frame that stands at a with its Z axis pointing at b."""
+    a, b = Vector(a), Vector(b)
+    return Matrix.Translation(a) @ (b - a).to_track_quat("Z", "Y").to_matrix().to_4x4()
+
+
+def sides(r, most):
+    """Enough sides that a circle this big looks round from the game's camera (within .6 mm), and no more."""
+    return most if most <= 6 or r < .0012 else min(most, max(6, round(math.pi / math.acos(1 - .0006 / r))))
+
+
+class Prop:
+    def __init__(self, name, keep=()):
+        self.name = name
+        self.col = bpy.data.collections["Prop." + name]
+        self.offset = Matrix.Translation(self.col.instance_offset)
+        for o in list(self.col.objects):
+            # A kept name covers its numbered parts too, except the prop's own name: "Pegboard" is the board alone.
+            kept = any(o.name == k or (k != name and o.name.startswith(k + ".")) for k in keep)
+            if o.type == "MESH" and not kept:
+                bpy.data.objects.remove(o)
+
+    def add(self, name, bm, mat, frame=None, closed=True, crease=38):
+        if closed:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bmesh.ops.transform(bm, matrix=self.offset @ (frame or Matrix()), verts=bm.verts)
+        full = f"{self.name}.{name}"
+        mesh = bpy.data.meshes.new(full)
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.shade_smooth()
+        mesh.set_sharp_from_angle(angle=math.radians(crease))
+        mesh.materials.append(material(mat))
+        obj = bpy.data.objects.new(full, mesh)
+        self.col.objects.link(obj)
+        normals = obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+        normals.keep_sharp = True
+        return obj
+
+    def lathe(self, name, mat, profile, frame=None, seg=28, loop=False):
+        """Spin (radius, height) points round Z. End on radius 0, or pass loop for a ring."""
+        seg = sides(max(r for r, _ in profile), seg)
+        bm = bmesh.new()
+        rings = []
+        for r, z in profile:
+            if r < 1e-6:
+                rings.append([bm.verts.new((0, 0, z))])
+            else:
+                rings.append([bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z))
+                              for k in range(seg)])
+        for a, b in list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if loop else []):
+            for k in range(seg):
+                quad = [a[k % len(a)], a[(k + 1) % len(a)], b[(k + 1) % len(b)], b[k % len(b)]]
+                face = [v for i, v in enumerate(quad) if v not in quad[:i]]
+                if len(face) > 2:
+                    bm.faces.new(face)
+        return self.add(name, bm, mat, frame)
+
+    def disc(self, name, mat, r, z, frame=None, seg=28):
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)])
+        return self.add(name, bm, mat, frame, closed=False)
+
+    def tube(self, name, mat, points, r, seg=8, loop=False, frame=None):
+        """A round bar through the points. r is one radius, or one per point."""
+        pts = [Vector(p) for p in points]
+        radii = r if isinstance(r, (list, tuple)) else [r] * len(pts)
+        n, seg = len(pts), sides(max(radii), seg)
+        bm = bmesh.new()
+        rings, side = [], None
+        for i, p in enumerate(pts):
+            before = pts[i - 1] if i or loop else p
+            after = pts[(i + 1) % n] if i < n - 1 or loop else p
+            t = (after - before).normalized()
+            side = t.orthogonal().normalized() if side is None else (side - t * side.dot(t)).normalized()
+            up = t.cross(side)
+            rings.append([bm.verts.new(p + (side * math.cos(2 * math.pi * k / seg) + up * math.sin(2 * math.pi * k / seg)) * radii[i])
+                          for k in range(seg)])
+        for a, b in list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if loop else []):
+            # On a loop the last ring may be twisted against the first: join the nearest corners.
+            twist = min(range(seg), key=lambda s: (b[s].co - a[0].co).length) if loop and b is rings[0] else 0
+            for k in range(seg):
+                bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1 + twist) % seg], b[(k + twist) % seg]))
+        if not loop:
+            bm.faces.new(rings[0])
+            bm.faces.new(rings[-1])
+        return self.add(name, bm, mat, frame, crease=50)
+
+    def box(self, name, mat, centre, size, bevel=.003, rot=None, frame=None, seg=2):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Diagonal((*size, 1)))
+        if bevel:
+            seg = 1 if bevel <= .004 else seg
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bevel, min(size) * .45), segments=seg, affect="EDGES", profile=.5)
+        return self.add(name, bm, mat, (frame or Matrix()) @ at(*centre, rot), crease=50)
+
+    def plate(self, name, mat, outline, thick, frame=None, bevel=.0008):
+        """A flat shape cut from sheet: the outline in XY, thick along Z."""
+        bm = bmesh.new()
+        base = bm.faces.new([bm.verts.new((x, y, -thick / 2)) for x, y in outline])
+        top = bmesh.ops.extrude_face_region(bm, geom=[base])
+        bmesh.ops.translate(bm, verts=[v for v in top["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0, 0, thick))
+        if bevel:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+            bmesh.ops.bevel(bm, geom=rims, offset=bevel, segments=1, affect="EDGES")
+        return self.add(name, bm, mat, frame)
+
+    def loft(self, name, mat, sections, seg=14, frame=None):
+        """Rounded cross-sections along X: (x, y, z, half width, half height)."""
+        bm = bmesh.new()
+        rings = []
+        for x, y, z, w, h in sections:
+            ring = []
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                c, s = math.cos(a), math.sin(a)
+                ring.append(bm.verts.new((x, y + w * math.copysign(abs(c) ** .75, c), z + h * math.copysign(abs(s) ** .75, s))))
+            rings.append(ring)
+        for a, b in zip(rings, rings[1:]):
+            for k in range(seg):
+                bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+        return self.add(name, bm, mat, frame, crease=60)
+
+    def cloth(self, name, mat, size, frame, seed, height=.012, cells=22):
+        """A dropped cloth: soft folds, frayed outline, edges on the ground."""
+        rng = random.Random(seed)
+        waves = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(9, 26), rng.uniform(0, 6.3), rng.uniform(.4, 1)) for _ in range(7)]
+        bm = bmesh.new()
+        grid = []
+        for i in range(cells + 1):
+            row = []
+            for j in range(cells + 1):
+                u, v = i / cells - .5, j / cells - .5
+                h = sum(a * math.sin(f * (dx * u + dy * v) + p) for dx, dy, f, p, a in waves) / 3
+                edge = min(1, 5 * (.5 - max(abs(u), abs(v))))
+                pull = 1 + .05 * math.sin(7 * u + seed) + .05 * math.sin(6 * v + 2 * seed)
+                row.append(bm.verts.new((u * size[0] * pull, v * size[1] * pull, .0025 + height * max(0, .35 + h) * (.35 + .65 * edge))))
+            grid.append(row)
+        for i in range(cells):
+            for j in range(cells):
+                bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+        return self.add(name, bm, mat, frame, closed=False, crease=180)
+
+
+def arc(r, a0, a1, n, stretch=1.0):
+    """Points of an arc in the XZ plane, degrees from +X."""
+    return [(r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), 0, r * stretch * math.sin(math.radians(a0 + (a1 - a0) * k / n)))
+            for k in range(n + 1)]
+
+
+def curve(points, n=5):
+    """The same points joined by a smooth curve (Catmull-Rom), n steps between each pair."""
+    p = [Vector(q) for q in points]
+    p = [p[0] * 2 - p[1]] + p + [p[-1] * 2 - p[-2]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for k in range(n):
+            t = k / n
+            out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return out + [p[-2]]
+
+
+# ------------------------------------------------------------ things used by several props
+def bucket(p, name, mat, r, h, frame=None, swing=-78, facing=0, grip=BLACK, level=None, liquid=None):
+    """A hollow bucket: tapered wall, rolled rim, two ears and a wire handle that has flopped to one side."""
+    f = frame or Matrix()
+    foot = r * .76
+    p.lathe(name, mat, [(0, .012), (foot - .012, .012), (foot - .004, .018), (r - .009, h - .02), (r - .008, h - .003), (r - .004, h),
+                        (r + .003, h), (r + .006, h - .004), (r + .006, h - .015), (r + .002, h - .019), (r - .004, h - .021),
+                        (r - .012, h * .80), (r - .008, h * .80 - .003), (r - .009, h * .80 - .010), (r - .017, h * .80 - .012),
+                        (foot + .002, .012), (foot + .002, 0), (0, 0)], f, seg=40)
+    if level:
+        p.disc(name + ".liquid", liquid, foot + (r - .009 - foot) * level / h, level, f, seg=32)
+    f = f @ turn(z=facing)
+    for s in (1, -1):
+        p.box(f"{name}.ear.{s}", mat, (s * (r + .004), 0, h - .034), (.012, .034, .034), .005, frame=f)
+        p.tube(f"{name}.pin.{s}", STEEL, [(s * (r + .004), 0, h - .032), (s * (r + .015), 0, h - .032)], .005, 8, frame=f)
+    hang = f @ at(0, 0, h - .032, turn(x=swing))
+    bow = arc(r + .012, 0, 180, 20, 1.04)
+    p.tube(name + ".handle", STEEL, bow, .0028, 6, frame=hang)
+    p.tube(name + ".grip", grip, bow[8:13], [.007, .0095, .0095, .0095, .007], 10, frame=hang)
+
+
+def paint_tin(p, name, colour, r, h, frame, facing=0, lid=True, drips=True):
+    """A steel tin with a coloured label, rolled rims, a pressed lid and a wire handle."""
+    p.lathe(name, STEEL, [(0, .003), (r - .004, .003), (r - .003, 0), (r, .001), (r, .005), (r - .003, .008), (r - .003, h - .010), (r, h - .007),
+                          (r, h - .001), (r - .002, h), (r - .009, h), (r - .010, h - .003)] +
+            ([(0, h - .003)] if lid else [(r - .010, h - .006), (r - .005, h - .009), (r - .005, .006), (0, .006)]), frame, seg=36)
+    p.lathe(name + ".label", colour, [(r - .0035, h * .09), (r - .0018, h * .09), (r - .0018, h * .9), (r - .0035, h * .9)], frame, seg=36, loop=True)
+    if lid:
+        p.lathe(name + ".lid", STEEL, [(0, h - .0035), (r - .011, h - .0035), (r - .011, h + .002), (r - .013, h + .003), (r - .017, h + .003), (r - .019, h),
+                                       (r - .026, h - .0005), (r - .029, h + .0015), (0, h + .0015)], frame, seg=36)
+    rng = random.Random(round(r * 1e4 + h * 1e3 + facing))
+    if drips:
+        for k in range(4):
+            a = math.radians(facing + 180 + rng.uniform(-60, 60))
+            x, y, low = r * math.cos(a), r * math.sin(a), rng.uniform(.35, .8) * h
+            p.tube(f"{name}.drip.{k}", colour, [(x * .93, y * .93, h + .0005), (x, y, h - .001), (x * 1.005, y * 1.005, h - .012), (x * .985, y * .985, low + .012), (x * .985, y * .985, low)],
+                   [.002, .004, .003, .0024, .0042], 6, frame=frame)
+    f = frame @ turn(z=facing)
+    for s in (1, -1):
+        p.lathe(f"{name}.ear.{s}", STEEL, [(0, 0), (.009, 0), (.008, .003), (.004, .005), (0, .005)], f @ at(s * (r - .003), 0, h * .8, turn(y=90 * s)), seg=10)
+    p.tube(name + ".handle", STEEL, arc(r + .004, 0, 180, 18, 1.02), .0016, 6, frame=f @ at(0, 0, h * .8, turn(x=-102)))
+
+
+def closed_box(p, name, size, frame, seed=0):
+    """A shut cardboard box: four top flaps that don't quite lie flat."""
+    rng = random.Random(seed)
+    x, y, z = size
+    p.box(name, CARD, (0, 0, z / 2 - .003), (x, y, z - .006), .004, frame=frame)
+    for s in (1, -1):
+        lift = rng.uniform(.6, 2.6)
+        p.box(f"{name}.flap.{s}", CARD, (0, -s * (y / 4 - .001), .0005), (x - .002, y / 2 - .004, .004), .0012,
+              frame=frame @ at(0, s * y / 2, z - .003, turn(x=-s * lift)), seg=1)
+
+
+def open_box(p, name, size, frame):
+    """An open cardboard box with its flaps folded out."""
+    x, y, z = size
+    t = .005
+    p.box(name + ".floor", CARD, (0, 0, .004), (x, y, .008), .001, frame=frame, seg=1)
+    for s in (1, -1):
+        p.box(f"{name}.side.{s}", CARD, (0, s * (y - t) / 2, z / 2), (x, t, z), .0015, frame=frame, seg=1)
+        p.box(f"{name}.end.{s}", CARD, (s * (x - t) / 2, 0, z / 2), (t, y - 2 * t, z), .0015, frame=frame, seg=1)
+        p.box(f"{name}.flap.{s}", CARD, (0, s * y * .22, 0), (x - .006, y * .44, .004), .0012, frame=frame @ at(0, s * y / 2, z, turn(x=-s * (38 if s > 0 else 62))), seg=1)
+        p.box(f"{name}.tab.{s}", CARD, (s * y * .20, 0, 0), (y * .40, y - .006, .004), .0012, frame=frame @ at(s * x / 2, 0, z, turn(y=s * (50 if s > 0 else 24))), seg=1)
+
+
+def wheel(p, name, r, thick, frame, hub=STEEL, spokes=28, seg=48, inner=None):
+    """A wheel round Z: tyre, rim, hub and laced wire spokes."""
+    inner = inner or r - thick
+    mid, h = (r + inner) / 2, (r - inner) / 2
+    p.lathe(name + ".tyre", TYRE, [(mid + h * math.cos(a), thick / 2 * math.sin(a)) for a in [2 * math.pi * k / 12 for k in range(12)]], frame, seg, loop=True)
+    p.lathe(name + ".rim", STEEL, [(inner + .003, .011), (inner - .010, .010), (inner - .014, .004), (inner - .014, -.004), (inner - .010, -.010), (inner + .003, -.011)], frame, seg, loop=True)
+    p.lathe(name + ".hub", hub, [(0, -.050), (.006, -.050), (.006, -.032), (.021, -.031), (.021, -.027), (.010, -.024), (.010, .024), (.021, .027), (.021, .031), (.006, .032), (.006, .050), (0, .050)], frame, 14)
+    for k in range(spokes):
+        side = 1 if k % 2 else -1
+        a = 2 * math.pi * k / spokes
+        b = a + (.9 if k % 4 < 2 else -.9)
+        p.tube(f"{name}.spoke.{k:02d}", STEEL, [(.019 * math.cos(b), .019 * math.sin(b), side * .029), ((inner - .012) * math.cos(a), (inner - .012) * math.sin(a), side * .003)], .0011, 4, frame=frame)
+
+
+def spanner(p, name, length, frame, mat=STEEL):
+    """A combination spanner lying in XY: ring at one end, open jaw at the other."""
+    j, w = length * .105, length * .045
+    top = length / 2 - j
+    jaw = [(j * math.cos(math.radians(a)), top + j * math.sin(math.radians(a))) for a in range(-55, 66, 15)]
+    jaw += [(j * .42, top + j * .85), (j * .42, top - j * .05), (0, top - j * .3), (-j * .42, top - j * .05), (-j * .42, top + j * .85)]
+    jaw += [(j * math.cos(math.radians(a)), top + j * math.sin(math.radians(a))) for a in range(115, 236, 15)]
+    ring = -length / 2 + j * .85
+    p.plate(name, mat, jaw + [(-w * .8, 0), (-w, ring + j * .6), (w, ring + j * .6), (w * .8, 0)], length * .026, frame, bevel=.0008)
+    p.lathe(name + ".ring", mat, [(j * .85, .022 * length), (j * .5, .022 * length), (j * .5, -.022 * length), (j * .85, -.022 * length)], frame @ at(0, ring, 0), 18, loop=True)
+
+
+def screwdriver(p, name, length, frame, grip=YELLOW):
+    """Standing on its tip along Z, handle at the top."""
+    g = length * .42
+    p.lathe(name, grip, [(0, length), (.007, length), (.012, length - .006), (.0135, length - .02), (.0125, length - g * .55), (.0145, length - g * .8), (.010, length - g), (0, length - g)], frame, 12)
+    p.lathe(name + ".collar", BLACK, [(0, length - g * .52), (.0142, length - g * .54), (.0142, length - g * .62), (0, length - g * .64)], frame, 12)
+    p.tube(name + ".shaft", STEEL, [(0, 0, 0), (0, 0, .012), (0, 0, length - g + .004)], [.0022, .0034, .0034], 8, frame=frame)
+
+
+def pliers(p, name, length, frame, grip=YELLOW):
+    """Hanging in XZ, jaws up."""
+    k = length / .22
+    for s in (1, -1):
+        p.tube(f"{name}.grip.{s}", grip, [(s * .004 * k, 0, .02 * k), (s * .014 * k, 0, 0), (s * .024 * k, 0, -.05 * k), (s * .022 * k, 0, -.11 * k), (s * .027 * k, 0, -.135 * k)],
+               [.005 * k, .0065 * k, .008 * k, .0075 * k, .006 * k], 8, frame=frame)
+        p.loft(f"{name}.jaw.{s}", STEEL, [(0, 0, 0, .007 * k, .011 * k), (.03 * k, 0, 0, .006 * k, .008 * k), (.075 * k, 0, 0, .004 * k, .003 * k)],
+               10, frame @ at(s * .0055 * k, 0, .015 * k, turn(y=-90)))
+    p.lathe(name + ".pivot", STEEL, [(0, -.009 * k), (.008 * k, -.009 * k), (.008 * k, .009 * k), (0, .009 * k)], frame @ at(0, 0, .02 * k, turn(x=90)), 12)
+
+
+def brush(p, name, frame, handle=PINE):
+    """A paint brush standing on its handle."""
+    p.loft(name, handle, [(0, 0, 0, .004, .004), (.05, 0, 0, .0065, .005), (.10, 0, 0, .008, .005), (.13, 0, 0, .015, .006)], 10, frame @ turn(y=-90))
+    p.box(name + ".ferrule", STEEL, (0, 0, .142), (.013, .034, .026), .002, frame=frame, seg=1)
+    p.loft(name + ".bristles", BLACK, [(.152, 0, 0, .016, .005), (.185, 0, 0, .018, .005), (.198, 0, 0, .013, .002)], 10, frame @ turn(y=-90))
+
+
+def spray_bottle(p, name, mat, h, frame, label=WHITE):
+    """h is the height of the bottle without its trigger head, which points along +X."""
+    r = .036
+    p.lathe(name, mat, [(0, 0), (r - .004, 0), (r, .004), (r, h * .30), (r - .003, h * .36), (r - .003, h * .62), (r, h * .68), (r - .006, h * .80), (.017, h * .92), (.014, h * .95), (.014, h), (0, h)], frame, 24)
+    p.lathe(name + ".label", label, [(r - .004, h * .37), (r - .0018, h * .37), (r - .0018, h * .61), (r - .004, h * .61)], frame, 24, loop=True)
+    p.lathe(name + ".collar", BLACK, [(0, h * .94), (.018, h * .94), (.018, h + .012), (.012, h + .016), (0, h + .016)], frame, 16)
+    p.loft(name + ".head", BLACK, [(-.026, 0, h + .036, .009, .008), (-.012, 0, h + .034, .012, .017), (.012, 0, h + .036, .012, .014), (.036, 0, h + .040, .008, .008), (.046, 0, h + .040, .007, .007)], 12, frame)
+    p.tube(name + ".nozzle", RUBBER, [(.044, 0, h + .040), (.056, 0, h + .040)], .008, 8, frame=frame)
+    p.tube(name + ".trigger", RUBBER, [(.024, 0, h + .030), (.034, 0, h + .012), (.032, 0, h - .012), (.038, 0, h - .024)], [.005, .005, .0045, .003], 6, frame=frame)
+
+
+# ------------------------------------------------------------ the props
+def model_bucket():
+    p = Prop("Bucket")
+    bucket(p, "body", BLACK, .134, .28, swing=-82, facing=35, grip=RUBBER)
+
+
+def model_wash_bucket():
+    p = Prop("WashBucket")
+    bucket(p, "body", RED, .145, .30, swing=80, facing=-30, level=.225, liquid=SOAPY)
+    p.box("sponge", SPONGE, (.03, -.02, .232), (.12, .08, .045), .010, turn(4, -5, 17))
+    p.cloth("cloth", CLOTH, (.17, .10), at(-.137, -.03, .302, turn(0, -8, 80)), 5, .010, 12)
+
+
+def model_mop_bucket():
+    p = Prop("MopBucket", keep=("Mop.handle", "Mop.string"))
+    f = at(.039, -.129, 0)
+    bucket(p, "body", BLUE, .154, .28, f, swing=84, facing=60, level=.215, liquid=DIRTY)
+    # A wringer basket hung in one side of the rim.
+    w = f @ at(-.055, -.045, 0)
+    p.lathe("wringer", YELLOW, [(.040, .235), (.078, .289), (.086, .292), (.086, .296), (.074, .296), (.034, .238)], w, 24, loop=True)
+    for k in range(9):
+        a = 2 * math.pi * k / 9
+        p.box(f"wringer.rib.{k}", YELLOW, (.052 * math.cos(a), .052 * math.sin(a), .262), (.006, .010, .06), .002, turn(0, 32, math.degrees(a)), w, 1)
+    p.disc("wringer.floor", BLACK, .042, .236, w, 20)
+    # The mop head, soaked and heaped where the handle goes in.
+    rng = random.Random(4)
+    foot = Vector((.045, -.058, .20))
+    p.tube("clamp", BLACK, [(.044, -.057, .205), (.030, -.036, .275)], [.030, .017], 12)
+    for k in range(22):
+        a = 2 * math.pi * k / 22 + rng.uniform(-.1, .1)
+        reach = rng.uniform(.06, .095)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        p.tube(f"strand.{k:02d}", STRING, [foot + d * .012 + Vector((0, 0, .035)), foot + d * .038 + Vector((0, 0, .034 + rng.uniform(0, .008))),
+                                           foot + d * reach * .8 + Vector((0, 0, .020)), foot + d * reach + Vector((0, 0, .006))], [.006, .0075, .007, .005], 6)
+
+
+def model_paint_tins():
+    p = Prop("PaintTins")
+    for i, (x, y, r, h, colour, facing) in enumerate(((.830, -.267, .075, .17, WHITE, 40), (.530, -.007, .08, .18, GREEN, 115), (.230, -.267, .075, .17, ORANGE, 10),
+                                                      (1.530, .243, .07, .16, GREEN, 70), (-1.520, .263, .08, .18, WHITE, 150))):
+        paint_tin(p, f"tin.{i}", colour, r, h, at(x, y, 0), facing)
+    # The tipped one, mouth towards the spill, with paint still in it.
+    back, mouth = Vector((.400, .240, .075)), Vector((.340, .100, .075))
+    lying = along(back, mouth)
+    paint_tin(p, "tipped", GREEN, .075, .152, lying, facing=25, lid=False, drips=False)
+    axis = (mouth - back).normalized()
+    side = Vector((-axis.y, axis.x, 0))
+    bm = bmesh.new()
+    low, half = .018, math.sqrt(.070 ** 2 - (.075 - .018) ** 2)
+    ends = [(back + axis * .008, half), (mouth - axis * .008, half), (mouth + axis * .004, half * .75), (mouth + axis * .016, half * .5)]
+    heights = (low, low, .012, .003)
+    rows = [[bm.verts.new((c.x + side.x * s * w, c.y + side.y * s * w, z)) for s in (-1, -.4, .4, 1)] for (c, w), z in zip(ends, heights)]
+    for a, b in zip(rows, rows[1:]):
+        for k in range(3):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    for face in bm.faces:
+        face.normal_update()
+        if face.normal.z < 0:
+            face.normal_flip()
+    p.add("tipped.paint", bm, "Spilt paint green", closed=False, crease=180)
+    # Its lid, prised off and lying near.
+    p.lathe("tipped.lid", STEEL, [(0, 0), (.062, 0), (.064, .003), (.062, .006), (.058, .006), (.056, .003), (0, .003)], at(.235, .215, .0005, turn(1.5, 0, 0)), 32)
+
+
+def model_bench_clutter():
+    p = Prop("BenchClutter")
+    closed_box(p, "box", (.38, .30, .18), at(-.373, .149, 0, turn(z=6)), 3)
+    paint_tin(p, "pot", WHITE, .048, .115, at(.077, .229, 0), 20, lid=False)
+    for k, (dx, dy, lean, spin, handle) in enumerate(((.012, .010, 9, 20, PINE), (-.014, .008, 12, 150, YELLOW), (.004, -.016, 11, 265, RED))):
+        brush(p, f"brush.{k}", at(.077 + dx, .229 + dy, .008, turn(z=spin) @ turn(y=lean)), handle)
+    p.lathe("jar", ORANGE, [(0, 0), (.044, 0), (.048, .005), (.048, .085), (.040, .098), (.038, .104), (0, .104)], at(.307, .229, 0), 28)
+    p.lathe("jar.lid", BLACK, [(0, .101), (.043, .101), (.044, .104), (.044, .122), (.041, .125), (.036, .1235), (0, .1235)], at(.307, .229, 0), 28)
+    paint_tin(p, "tools", GREY, .048, .12, at(.527, .229, 0), 80, lid=False, drips=False)
+    for k, (dx, dy, lean, spin, colour) in enumerate(((.014, 0, 11, 0, YELLOW), (-.010, .014, 13, 130, RED), (-.006, -.016, 10, 250, BLUE))):
+        screwdriver(p, f"driver.{k}", .19 + .012 * k, at(.527 + dx * .3, .229 + dy * .3, .008, turn(z=spin) @ turn(y=lean)), colour)
+    p.cloth("rag", CLOTH, (.23, .17), at(.327, -.201, 0, turn(z=23)), 2, .016, 24)
+
+
+def cabinet(p, frame, w, d, h, fronts, z0=0.0, mat=RED):
+    """A steel tool cabinet, front towards -Y: separate drawers with full-width pulls, a railed top with a mat."""
+    p.box("case", mat, (0, 0, z0 + (h - z0) / 2), (w, d, h - z0), .006, frame=frame)
+    y = -d / 2
+    for i, (z, tall) in enumerate(fronts):
+        p.box(f"drawer.{i}.gap", BLACK, (0, y - .0005, z), (w - .034, .003, tall + .006), 0, frame=frame)
+        p.box(f"drawer.{i}", mat, (0, y - .006, z), (w - .042, .012, tall - .002), .003, frame=frame)
+        p.box(f"drawer.{i}.pull", STEEL, (0, y - .016, z + tall / 2 - .010), (w - .050, .012, .014), .004, frame=frame)
+        p.box(f"drawer.{i}.tag", WHITE, (-w * .34, y - .0125, z - .006), (.050, .0016, .018), .0005, frame=frame, seg=1)
+    for s in (1, -1):
+        p.box(f"rail.x{s}", mat, (0, s * (d / 2 - .007), h + .005), (w, .014, .014), .004, frame=frame)
+        p.box(f"rail.y{s}", mat, (s * (w / 2 - .007), 0, h + .005), (.014, d - .026, .014), .004, frame=frame)
+        for t in (1, -1):
+            p.box(f"corner.{s}.{t}", BLACK, (s * (w / 2 - .010), t * (d / 2 - .010), h + .004), (.028, .028, .022), .006, frame=frame)
+    p.lathe("lock", CHROME, [(0, .0), (.010, 0), (.010, .005), (.007, .007), (0, .007)], frame @ at(w * .40, y - .001, h - .014, turn(x=90)), 14)
+
+
+def side_handle(p, name, frame, length, out=.04, r=.007, mat=CHROME):
+    """A bar handle on a wall facing +X, running along Y."""
+    a = length / 2
+    p.tube(name, mat, [(-.004, -a, 0), (out - .012, -a, 0), (out - .003, -a + .004, 0), (out, -a + .014, 0), (out, a - .014, 0), (out - .003, a - .004, 0), (out - .012, a, 0), (-.004, a, 0)], r, 10, frame=frame)
+    for s in (1, -1):
+        p.lathe(f"{name}.foot.{s}", mat, [(0, 0), (.015, 0), (.014, .004), (0, .005)], frame @ at(0, s * a, 0, turn(y=90)), 12)
+
+
+def model_bench_chest():
+    p = Prop("BenchToolChest")
+    f = at(0, .011, 0)
+    # The bottom slot stays black and open: its drawer is the one standing on the bench.
+    cabinet(p, f, .85, .36, .352, [(.129, .080), (.215, .080), (.301, .080)])
+    p.box("slot", BLACK, (0, -.1795, .046), (.812, .004, .066), 0, frame=f)
+    p.box("mat", BLACK, (0, 0, .353), (.80, .31, .005), .002, frame=f, seg=1)
+    for s in (1, -1):
+        side_handle(p, f"handle.{s}", f @ at(s * .425, 0, .215, turn(z=0 if s > 0 else 180)), .14)
+    spanner(p, "spanner", .20, f @ at(-.24, .05, .359, turn(z=62)))
+    p.cloth("rag", CLOTH, (.15, .12), f @ at(.27, .04, .355, turn(z=-15)), 9, .012, 16)
+
+
+def model_tool_chest():
+    p = Prop("ToolChest")
+    f = at(.053, 0, 0, turn(z=-90))     # its front faces -X, towards the room
+    cabinet(p, f, .60, .45, .86, [(.200, .150), (.355, .140), (.500, .130), (.635, .120), (.755, .100)], z0=.10)
+    p.box("mat", BLACK, (0, 0, .861), (.55, .40, .005), .002, frame=f, seg=1)
+    side_handle(p, "handle", f @ at(.30, 0, .78), .34, .06, .010)
+    for x in (1, -1):
+        for y in (1, -1):
+            c = f @ at(x * .25, y * .18, 0)
+            p.lathe(f"castor.{x}.{y}", BLACK, [(0, -.014), (.034, -.014), (.038, -.010), (.038, .010), (.034, .014), (0, .014)], c @ at(0, 0, .038, turn(x=90, z=20 * x * y)), 18)
+            p.box(f"castor.{x}.{y}.fork", STEEL, (0, 0, .078), (.040, .044, .050), .005, frame=c)
+    p.box("tray", GREY, (-.12, .05, .872), (.22, .15, .016), .004, frame=f)
+    for k in range(3):
+        spanner(p, f"spanner.{k}", .17 - .025 * k, f @ at(-.17 + .045 * k, .05, .884, turn(z=4 * k - 4)))
+    p.lathe("oilcan", ORANGE, [(0, 0), (.036, 0), (.038, .003), (.038, .060), (.030, .070), (.010, .078), (.005, .12), (.003, .14), (0, .14)], f @ at(.17, .08, .863), 22)
+
+
+def model_jerry_can():
+    p = Prop("JerryCan")
+    f = at(0, 0, 0, turn(z=28.65))
+    p.box("body", JERRY, (0, 0, .150), (.156, .336, .300), .034, frame=f, seg=4)
+    p.box("seam", JERRY, (0, 0, .150), (.007, .346, .308), .003, frame=f)
+    for s in (1, -1):
+        for t in (1, -1):
+            p.box(f"press.{s}.{t}", JERRY, (s * .0775, 0, .150), (.009, .285, .024), .0044, turn(x=t * 40), f)
+        p.box(f"press.rim.{s}", JERRY, (s * .0775, 0, .150), (.008, .060, .060), .0039, turn(x=45), f)
+    # Three carrying bars side by side, so two people can share it.
+    for k in (-1, 0, 1):
+        x = k * .046
+        p.tube(f"handle.{k}", JERRY, [(x, -.100, .285), (x, -.095, .318), (x, -.080, .330), (x, .010, .330), (x, .025, .318), (x, .030, .285)], .0085, 10, frame=f)
+    p.box("handle.tie", JERRY, (0, -.035, .330), (.104, .018, .010), .004, frame=f)
+    p.lathe("neck", JERRY, [(0, 0), (.036, 0), (.034, .026), (0, .026)], f @ at(0, .105, .285, turn(x=-22)), 20)
+    p.lathe("cap", STEEL, [(0, 0), (.031, 0), (.033, .003), (.033, .017), (.029, .021), (.012, .022), (0, .022)], f @ at(0, .105, .285, turn(x=-22)) @ at(0, 0, .026), 20)
+    p.box("cap.lever", STEEL, (0, .006, .056), (.016, .076, .007), .003, frame=f @ at(0, .105, .285, turn(x=-22)))
+
+
+def model_cable_reel():
+    """Stands upright on its frame. The anchor of this prop is 8 cm under the floor."""
+    p = Prop("CableReel")
+    f = at(0, 0, .080, turn(z=17))
+    axis = f @ at(0, 0, .180, turn(x=90))       # Z of this frame is the reel's axle, towards -Y
+    for s in (1, -1):
+        p.lathe(f"flange.{s}", YELLOW, [(0, .0), (.060, 0), (.064, .004), (.125, .004), (.132, .008), (.150, .008), (.153, .004), (.153, -.004), (.150, -.007), (0, -.007)],
+                axis @ at(0, 0, .072 * s, turn(x=0 if s > 0 else 180)), 36)
+    wound = []
+    for k in range(13):
+        z = -.060 + .010 * k
+        wound += [(.112, z - .0045), (.1175, z), (.112, z + .0045)]
+    p.lathe("cable", RUBBER, [(0, -.066)] + [(.1, -.066)] + wound + [(.1, .066), (0, .066)], axis, 36)
+    p.lathe("sockets", BLACK, [(0, 0), (.056, 0), (.056, .012), (.052, .016), (0, .016)], axis @ at(0, 0, .074), 28)
+    for k in range(4):
+        a = math.pi / 4 + math.pi / 2 * k
+        p.lathe(f"socket.{k}", GREY, [(.017, 0), (.019, 0), (.019, .004), (.013, .004), (.013, .001), (.017, .001)][:6], axis @ at(.030 * math.cos(a), .030 * math.sin(a), .089), 14, loop=True)
+    p.tube("crank", BLACK, [(.115, .02, .078), (.115, .02, .108)], [.008, .011], 10, frame=axis)
+    for s in (1, -1):
+        y = s * .100
+        p.tube(f"frame.{s}", BLACK, [(-.130, y, .008), (-.120, y, .010), (-.030, y, .150), (0, y, .180), (.030, y, .150), (.120, y, .010), (.130, y, .008)], .009, 10, frame=f)
+        p.tube(f"stalk.{s}", BLACK, [(0, y, .175), (0, y, .345)], .009, 10, frame=f)
+        p.tube(f"foot.{s}", BLACK, [(s * .125, -.108, .009), (s * .125, .108, .009)], .009, 10, frame=f)
+    p.tube("carry", BLACK, [(0, -.100, .340), (0, -.096, .352), (0, -.080, .358), (0, .080, .358), (0, .096, .352), (0, .100, .340)], .009, 10, frame=f)
+    p.tube("carry.grip", RUBBER, [(0, -.055, .358), (0, .055, .358)], .0135, 12, frame=f)
+    p.tube("lead", RUBBER, curve([(-.112, -.02, .200), (-.118, -.02, .120), (-.135, -.03, .040), (-.165, -.05, .008), (-.215, -.085, .0055), (-.255, -.070, .0055), (-.270, -.025, .0055), (-.245, .015, .0055)]), .005, 8, frame=f)
+    p.box("plug", BLACK, (-.232, .036, .016), (.036, .046, .030), .007, turn(z=32), f)
+
+
+def model_cardboard_boxes():
+    p = Prop("CardboardBoxes")
+    closed_box(p, "lower", (.55, .42, .34), at(0, 0, 0, turn(z=10.3)), 1)
+    f = at(.05, .05, .342, turn(z=-5.7))
+    open_box(p, "upper", (.40, .34, .21), f)
+    p.cloth("upper.rag", CLOTH, (.30, .24), f @ at(.02, .01, .075, turn(z=30)), 11, .05, 18)
+    p.box("upper.packing", CARD, (0, 0, .05), (.38, .32, .06), .003, frame=f, seg=1)
+    p.lathe("upper.can", GREY, [(0, 0), (.032, 0), (.033, .002), (.033, .150), (.026, .162), (.012, .166), (.012, .186), (0, .186)], f @ at(-.12, -.09, .07, turn(4, 9, 0)), 20)
+
+
+def model_cleaning_shelf():
+    p = Prop("CleaningShelf", keep=("CleanShelf",))
+    z = .3155
+    spray_bottle(p, "bottle.0", BLUE, .200, at(0, -.350, z, turn(z=-12)))
+    spray_bottle(p, "bottle.1", PINK, .180, at(0, -.220, z, turn(z=14)))
+    spray_bottle(p, "bottle.2", BLUE, .215, at(0, -.080, z, turn(z=-4)), GREEN)
+    b = at(0, .200, z)
+    p.lathe("shampoo", YELLOW, [(0, 0), (.036, 0), (.040, .005), (.040, .110), (.036, .130), (.020, .146), (.015, .150), (.015, .158), (0, .158)], b, 24)
+    p.lathe("shampoo.label", WHITE, [(.039, .028), (.0412, .028), (.0412, .092), (.039, .092)], b, 24, loop=True)
+    p.lathe("shampoo.cap", BLACK, [(0, .150), (.018, .150), (.018, .172), (.015, .176), (.007, .177), (.004, .190), (0, .190)], b, 16)
+    t = at(-.020, .350, z)
+    p.lathe("wax", STEEL, [(0, 0), (.057, 0), (.059, .003), (.059, .026), (0, .026)], t, 32)
+    p.lathe("wax.lid", ORANGE, [(0, .024), (.0605, .024), (.062, .026), (.062, .044), (.059, .048), (.050, .0485), (.047, .046), (0, .046)], t, 32)
+    p.box("sponge", SPONGE, (.07, .345, z + .017), (.10, .065, .034), .008, turn(z=62))
+    p.cloth("chamois", CLOTH, (.31, .26), at(0, 0, .010, turn(z=-11)), 6, .014, 20)
+
+
+def model_pressure_washer():
+    p = Prop("PressureWasher")
+    p.box("base", BLACK, (.01, 0, .065), (.27, .29, .11), .020, seg=3)
+    p.box("shell", YELLOW, (.005, 0, .220), (.25, .27, .235), .045, seg=4)
+    p.box("top", BLACK, (-.005, 0, .345), (.20, .22, .040), .014, seg=3)
+    for k in range(6):
+        p.box(f"vent.{k}", BLACK, (.128, 0, .160 + .017 * k), (.010, .150, .008), .003, seg=1)
+    p.box("badge", WHITE, (.1295, 0, .278), (.004, .110, .024), .0015, seg=1)
+    p.lathe("knob", RUBBER, [(0, 0), (.022, 0), (.022, .012), (.018, .016), (0, .016)], at(.120, .085, .325, turn(y=48)), 18)
+    p.box("knob.mark", WHITE, (0, 0, .017), (.004, .030, .003), .001, frame=at(.120, .085, .325, turn(y=48)), seg=1)
+    for s in (1, -1):
+        w = at(-.095, s * .150, .078, turn(x=90))
+        p.lathe(f"wheel.{s}", BLACK, [(0, -.017), (.050, -.017), (.056, -.021), (.072, -.021), (.078, -.015), (.078, .015), (.072, .021), (.056, .021), (.050, .017), (0, .017)], w, 28)
+        p.lathe(f"wheel.{s}.hub", YELLOW, [(0, -.023), (.026, -.022), (.030, -.016), (.030, .016), (.026, .022), (0, .023)], w, 16)
+        p.tube(f"handle.{s}", STEEL, [(-.120, s * .085, .20), (-.130, s * .085, .53)], .0085, 10)
+        p.box(f"handle.clip.{s}", BLACK, (-.122, s * .085, .335), (.032, .032, .040), .006)
+    p.tube("handle.bar", BLACK, [(-.130, -.085, .520), (-.131, -.083, .545), (-.132, -.065, .556), (-.132, .065, .556), (-.131, .083, .545), (-.130, .085, .520)], .013, 12)
+    # Hose coiled on top, then away to the lance clipped to the side.
+    loops = []
+    for k in range(3 * 20 + 1):
+        a = 2 * math.pi * k / 20
+        loops.append((.010 + (.078 + .003 * math.sin(a * .7)) * math.cos(a), (.078 + .003 * math.cos(a * .9)) * math.sin(a), .374 + .0145 * k / 20))
+    loops += [(.075, .050, .425), (.050, .100, .420), (.020, .145, .380), (.015, .165, .300), (.020, .166, .230)]
+    p.tube("hose", BLACK, loops, .0072, 8)
+    p.tube("lance", BLACK, [(.050, .168, .060), (.030, .168, .300)], .0085, 10)
+    p.tube("lance.tip", STEEL, [(.050, .168, .062), (.054, .168, .018)], [.011, .009], 10)
+    p.loft("gun", BLACK, [(-.05, 0, 0, .012, .013), (0, 0, 0, .015, .018), (.045, 0, .002, .013, .014)], 12, at(.026, .168, .345, turn(y=-85)))
+    p.tube("gun.grip", BLACK, [(.026, .168, .385), (.050, .168, .420), (.085, .168, .435)], [.013, .015, .012], 10)
+    p.tube("gun.trigger", YELLOW, [(.034, .168, .365), (.062, .168, .392), (.082, .168, .405)], .0045, 6)
+
+
+def model_bike():
+    """Leans on nothing: it stands along the wall, chain side (-Y) to the room."""
+    p = Prop("Bike")
+    y = .010
+    bb, seat, rear, front = (-.030, y, .320), (-.160, y, .850), (-.525, y, .340), (.525, y, .340)
+    head_top, head_low, crown = (.355, y, .860), (.382, y, .755), (.389, y, .728)
+    for name, c in (("back", rear), ("front", front)):
+        wheel(p, "wheel." + name, .340, .035, at(*c, turn(x=90)), inner=.310)
+    tubes = (("seat", bb, seat, .0155), ("down", bb, (.380, y, .768), .0185), ("top", (-.152, y, .820), (.361, y, .835), .0150), ("head", head_top, head_low, .0195))
+    for name, a, b, r in tubes:
+        p.tube("frame." + name, BIKE, [a, b], r, 14)
+    p.tube("frame.shell", BIKE, [(bb[0], y - .036, bb[2]), (bb[0], y + .036, bb[2])], .021, 14)
+    for s in (1, -1):
+        p.tube(f"frame.chainstay.{s}", BIKE, [(-.045, y + s * .022, .320), (-.180, y + s * .036, .326), (-.525, y + s * .056, .340)], [.011, .010, .0075], 10)
+        p.tube(f"frame.seatstay.{s}", BIKE, [(-.153, y + s * .012, .818), (-.200, y + s * .030, .755), (-.525, y + s * .056, .345)], [.009, .0085, .0070], 10)
+        p.tube(f"fork.{s}", BIKE, [(crown[0], y + s * .020, crown[2] + .006), (.392, y + s * .040, .700), (.450, y + s * .050, .490), (.490, y + s * .054, .395), (.525, y + s * .056, .340)], [.012, .0125, .010, .008, .007], 10)
+        p.lathe(f"nut.back.{s}", STEEL, [(0, 0), (.010, 0), (.010, .008), (.005, .010), (.005, .016), (0, .016)], at(rear[0], y + s * .060, rear[2], turn(x=-90 * s)), 6)
+        p.lathe(f"nut.front.{s}", STEEL, [(0, 0), (.010, 0), (.010, .008), (.005, .010), (.005, .016), (0, .016)], at(front[0], y + s * .060, front[2], turn(x=-90 * s)), 6)
+        p.lathe(f"headset.{s}", CHROME, [(0, -.006), (.022, -.006), (.024, 0), (.022, .006), (0, .006)], along(head_low, head_top) @ at(0, 0, .1084 if s > 0 else 0), 16)
+    # Saddle on its post.
+    p.tube("post", CHROME, [(-.158, y, .840), (-.172, y, .900)], .0125, 12)
+    p.lathe("post.clamp", CHROME, [(0, -.008), (.0195, -.008), (.0195, .008), (0, .008)], along(seat, (-.172, y, .900)) @ at(0, 0, -.004), 14)
+    p.loft("saddle", BLACK, [(-.292, y, .921, .030, .010), (-.282, y, .924, .062, .016), (-.250, y, .922, .076, .020), (-.205, y, .917, .058, .019), (-.150, y, .915, .031, .017),
+                             (-.085, y, .917, .021, .015), (-.045, y, .915, .017, .013), (-.034, y, .911, .008, .007)], 18)
+    for s in (1, -1):
+        p.tube(f"saddle.rail.{s}", CHROME, [(-.250, y + s * .022, .908), (-.215, y + s * .022, .896), (-.135, y + s * .018, .896), (-.070, y + s * .010, .908)], .0035, 6)
+    # Bars, grips, levers, cables.
+    p.tube("stem", CHROME, [(.355, y, .855), (.342, y, .915), (.352, y, .934), (.392, y, .944)], [.0125, .0125, .0135, .0145], 12)
+    p.tube("bars", CHROME, [(.352, y - .195, .965), (.372, y - .110, .962), (.390, y - .055, .945), (.394, y, .944), (.390, y + .055, .945), (.372, y + .110, .962), (.352, y + .175, .965)], .011, 12)
+    for s in (1, -1):
+        end = -.200 if s < 0 else .180
+        p.tube(f"grip.{s}", BLACK, [(.351, y + end, .965), (.355, y + end - s * .012, .965), (.371, y + s * .110, .962)], [.0145, .0158, .0148], 12)
+        p.box(f"lever.{s}.mount", BLACK, (.378, y + s * .092, .956), (.026, .022, .024), .006)
+        p.tube(f"lever.{s}", CHROME, [(.390, y + s * .090, .950), (.408, y + s * .105, .943), (.402, y + s * .165, .944)], [.0055, .0050, .0040], 8)
+    p.tube("cable.front", BLACK, curve([(.392, y - .090, .952), (.440, y - .060, .940), (.462, y - .015, .890), (.440, y, .800), (.408, y, .735)]), .0025, 6)
+    p.tube("cable.back", BLACK, curve([(.392, y + .090, .952), (.440, y + .070, .950), (.450, y + .030, .905), (.390, y + .022, .862), (.200, y + .016, .846), (-.100, y + .014, .838), (-.190, y + .010, .800), (-.215, y, .735)]), .0025, 6)
+    for name, x, z, tilt in (("front", .412, .692, 14), ("back", -.222, .690, -30)):
+        for s in (1, -1):
+            p.box(f"brake.{name}.{s}", CHROME, (0, s * .024, 0), (.012, .010, .070), .004, turn(x=s * 10), at(x, y, z, turn(y=tilt)))
+            p.box(f"brake.{name}.{s}.pad", BLACK, (0, s * .0155, -.030), (.040, .009, .011), .003, None, at(x, y, z, turn(y=tilt)))
+    # Chainset, on the room side.
+    side = y - .048
+    ring = at(bb[0], side, bb[2], turn(x=90))
+    p.lathe("chainring", STEEL, [(.083, .0018), (.070, .0018), (.070, -.0018), (.083, -.0018)], ring, 40, loop=True)
+    for k in range(5):
+        a = math.radians(72 * k + 20)
+        p.box(f"spider.{k}", STEEL, (.040 * math.cos(a), .040 * math.sin(a), 0), (.066, .012, .004), .0015, turn(z=72 * k + 20), ring, 1)
+    p.lathe("axle", STEEL, [(0, -.110), (.013, -.110), (.013, .016), (0, .016)], ring, 12)
+    lean = math.radians(-28)
+    for s in (1, -1):       # s = 1 is the crank on the chain side
+        reach = Vector((math.cos(lean), 0, math.sin(lean))) * .165 * s
+        c = Vector((bb[0], y - s * .060, bb[2]))
+        p.tube(f"crank.{s}", STEEL, [c, c + reach * .5, c + reach], [.013, .0095, .0105], 10)
+        pedal = c + reach + Vector((0, -s * .050, 0))
+        p.box(f"pedal.{s}", BLACK, tuple(pedal), (.085, .078, .020), .005, turn(y=8 * s))
+        p.tube(f"pedal.{s}.axle", STEEL, [c + reach, pedal], .005, 8)
+    p.lathe("cog", STEEL, [(0, .006), (.024, .006), (.026, .003), (.037, .002), (.037, -.002), (.030, -.004), (0, -.004)], at(rear[0], side, rear[2], turn(x=90)), 24)
+    chain = []
+    for k in range(13):
+        a = math.radians(-92 + 184 * k / 12)
+        chain.append((bb[0] + .0845 * math.cos(a), side, bb[2] + .0845 * math.sin(a)))
+    for k in range(9):
+        a = math.radians(92 + 176 * k / 8)
+        chain.append((rear[0] + .0385 * math.cos(a), side, rear[2] + .0385 * math.sin(a)))
+    p.tube("chain", "Mower muffler", chain, .0042, 5, loop=True)
+
+
+def model_broom():
+    p = Prop("Broom")
+    lean = math.radians(6.9)
+    foot = Vector((-.008, .024, .062))
+    top = foot + Vector((math.sin(lean), .006, math.cos(lean))) * 1.33
+    p.tube("handle", PINE, [foot, foot.lerp(top, .5), top - (top - foot).normalized() * .012, top], [.0125, .0125, .0120, .006], 14)
+    p.lathe("socket", STEEL, [(0, 0), (.019, 0), (.019, .003), (.0155, .006), (.0145, .050), (0, .050)], along(foot, top) @ at(0, 0, -.004), 16)
+    p.box("head", PINE, (-.013, .020, .054), (.300, .058, .028), .007, seg=3)
+    rng = random.Random(8)
+    for i in range(20):
+        for j in range(4):
+            x, y = -.013 - .137 + .0144 * i, .020 - .020 + .0135 * j
+            splay = Vector(((x + .013) * .10 + rng.uniform(-.004, .004), (y - .020) * .55 + rng.uniform(-.004, .004), 0))
+            p.tube(f"tuft.{i:02d}.{j}", BLACK, [(x, y, .044), Vector((x, y, .001)) + splay], [.0045, .0068], 5)
+
+
+def model_pegboard():
+    p = Prop("Pegboard", keep=("Pegboard",))
+    y = -.010
+
+    def hook(name, x, z):
+        p.tube(name, STEEL, [(x, .006, z), (x, y - .010, z), (x, y - .016, z + .003), (x, y - .017, z + .012)], .0022, 6)
+
+    screwdriver(p, "driver.a", .25, at(-.90, y - .006, .495))
+    screwdriver(p, "driver.b", .21, at(-.845, y - .006, .530), RED)
+    screwdriver(p, "driver.c", .17, at(-.795, y - .006, .565), BLUE)
+    p.box("driver.rack", STEEL, (-.848, y + .004, .652), (.160, .026, .004), .0015, seg=1)
+    for k, length in enumerate((.28, .25, .22, .19)):
+        x = -.68 + .052 * k
+        spanner(p, f"spanner.{k}", length, at(x, y, .745 - length / 2, turn(x=90)))
+        hook(f"spanner.{k}.hook", x, .745 - length * .92 + length * .03)
+    pliers(p, "pliers.a", .22, at(-.40, y, .655))
+    hook("pliers.a.hook", -.40, .640)
+    # A hand saw, blade down.
+    saw = at(-.10, y, .60, turn(x=90))
+    p.plate("saw", STEEL, [(-.048, .100), (.052, .100), (.030, -.170), (-.030, -.170)], .0016, saw, bevel=.0003)
+    p.plate("saw.handle", PINE, [(-.055, .080), (.058, .080), (.064, .120), (.058, .165), (.044, .178), (.030, .172), (.030, .130), (-.022, .130), (-.026, .172), (-.044, .180), (-.060, .160), (-.062, .115)], .020, saw, bevel=.004)
+    p.box("saw.grip", PINE, (.004, .170, 0), (.075, .024, .021), .009, turn(z=-4), saw)
+    hook("saw.hook", .004, .756)
+    p.box("level", YELLOW, (.27, y, .705), (.30, .018, .045), .004)
+    p.box("level.vial", GREEN, (.27, y - .008, .712), (.045, .006, .018), .003)
+    for s in (1, -1):
+        hook(f"level.hook.{s}", .27 + s * .11, .680)
+    pliers(p, "pliers.b", .25, at(.52, y, .660), RED)
+    hook("pliers.b.hook", .52, .643)
+    spanner(p, "wrench", .30, at(.66, y, .600, turn(x=90)), CHROME)
+    # A roll of tape on a hook.
+    p.lathe("tape", BLACK, [(.048, .012), (.030, .012), (.030, -.012), (.048, -.012)], at(.82, y - .008, .690, turn(x=90)), 32, loop=True)
+    hook("tape.hook", .82, .722)
+    # Claw hammer.
+    p.loft("hammer.handle", PINE, [(0, 0, 0, .010, .013), (.06, 0, 0, .012, .016), (.16, 0, 0, .009, .011), (.27, 0, 0, .008, .011)], 12, at(1.05, y - .004, .545, turn(y=-90)))
+    head = at(1.05, y - .004, .800)
+    p.box("hammer.eye", STEEL, (0, 0, 0), (.032, .026, .032), .004, frame=head)
+    p.lathe("hammer.face", STEEL, [(0, 0), (.010, 0), (.010, .022), (.0145, .028), (.0145, .044), (.0125, .046), (0, .046)], head @ at(-.012, 0, 0, turn(y=-90)), 18)
+    for s in (1, -1):
+        p.tube(f"hammer.claw.{s}", STEEL, [(.010, s * .006, .002), (.035, s * .007, .004), (.056, s * .009, -.004), (.072, s * .011, -.020)], [.0095, .0080, .0055, .0025], 8, frame=head)
+    for s in (1, -1):
+        p.tube(f"hammer.peg.{s}", STEEL, [(1.05 + s * .022, .006, .778), (1.05 + s * .022, y - .022, .778)], .0025, 6)
+
+
+def model_vice():
+    p = Prop("Vice")
+    p.lathe("base", TEAL, [(0, 0), (.074, 0), (.076, .003), (.076, .014), (.072, .018), (.052, .022), (.048, .036), (0, .036)], at(0, .045, 0), 32)
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        p.lathe(f"bolt.{k}", STEEL, [(0, 0), (.009, 0), (.009, .007), (0, .008)], at(.063 * math.cos(a), .045 + .063 * math.sin(a), .017), 6)
+    p.box("body", TEAL, (0, .055, .066), (.086, .130, .064), .014, seg=3)
+    p.box("back jaw", TEAL, (0, .006, .100), (.140, .042, .052), .008)
+    p.box("anvil", STEEL, (0, .098, .099), (.062, .052, .012), .003)
+    p.box("slide", STEEL, (0, -.045, .064), (.046, .130, .036), .003)
+    p.box("front jaw", TEAL, (0, -.088, .090), (.140, .040, .072), .010, seg=3)
+    p.box("front jaw.neck", TEAL, (0, -.086, .058), (.082, .044, .052), .010, seg=3)
+    for name, y, s in (("back", -.0165, 1), ("front", -.0665, 1)):
+        p.box(name + " plate", STEEL, (0, y, .113), (.132, .007, .026), .0012, seg=1)
+    p.lathe("screw", STEEL, [(0, 0), (.014, 0), (.014, .012), (.018, .015), (.018, .030), (.014, .034), (0, .034)], at(0, -.106, .064, turn(x=90)), 18)
+    bar = at(0, -.127, .064, turn(y=28))
+    p.tube("bar", CHROME, [(-.075, 0, 0), (.055, 0, 0)], .0052, 10, frame=bar)
+    for x in (-.075, .055):
+        p.lathe(f"bar.end.{x}", CHROME, [(0, -.009), (.007, -.007), (.0095, 0), (.007, .007), (0, .009)], bar @ at(x, 0, 0, turn(y=90)), 12)
+
+
+def model_hose():
+    """The length across the road keeps its size and place: cars bump over it."""
+    p = Prop("Hose")
+    x = -.355
+    p.tube("across", HOSE, [(x, -.470, .020), (x, -.200, .020), (x, .070, .020)], .020, 16)
+    for s, end in ((-1, -.470), (1, .070)):
+        c = along((x, end, .020), (x, end + s, .020))
+        p.lathe(f"across.fitting.{s}", YELLOW, [(0, -.030), (.0215, -.030), (.024, -.026), (.024, .004), (.021, .008), (.018, .010), (.018, .024), (.014, .027), (0, .027)], c, 14)
+        p.lathe(f"across.collar.{s}", BLACK, [(0, -.016), (.0252, -.015), (.0252, -.004), (0, -.003)], c, 14)
+    coil, n = [], 32
+    for k in range(int(2.75 * n) + 1):
+        t = k / n
+        a = 2 * math.pi * t + .6
+        r = .180 - .036 * min(t, 1) + .020 * max(0, t - 1) + .004 * math.sin(3 * a)
+        z = .020 + .036 * min(1, max(0, (t - .85) * 3)) + .030 * min(1, max(0, (t - 1.9) * 3))
+        coil.append((r * math.cos(a), r * math.sin(a), z))
+    c = at(.175, .300, 0)
+    p.tube("coil", HOSE, coil, .0185, 12, frame=c)
+    a, b = Vector(coil[-2]), Vector(coil[-1])
+    tip = b + (b - a).normalized() * .1
+    f = c @ along(b, tip)
+    p.lathe("nozzle", YELLOW, [(0, -.012), (.022, -.012), (.024, -.006), (.024, .022), (.017, .030), (.014, .060), (.019, .070), (.019, .082), (.010, .084), (0, .078)], f, 16)
+    p.lathe("nozzle.ring", BLACK, [(0, .002), (.0255, .003), (.0255, .014), (0, .015)], f, 16)
+
+
+def model_under_bench():
+    p = Prop("UnderBenchJunk")
+    closed_box(p, "box", (.50, .15, .24), at(-.600, .251, 0), 7)
+    closed_box(p, "box.b", (.34, .13, .18), at(.250, .261, 0, turn(z=3)), 8)
+    c = at(.650, .251, 0)
+    p.box("case", RED, (0, 0, .036), (.40, .14, .072), .010, frame=c, seg=3)
+    p.box("case.lid", RED, (0, 0, .094), (.40, .14, .042), .012, frame=c, seg=3)
+    for s in (1, -1):
+        p.box(f"case.latch.{s}", STEEL, (s * .12, -.0725, .076), (.030, .008, .036), .002, frame=c)
+        p.box(f"case.lug.{s}", BLACK, (s * .055, 0, .118), (.016, .022, .016), .004, frame=c)
+    p.tube("case.handle", BLACK, [(-.055, 0, .120), (-.050, 0, .140), (-.036, 0, .147), (.036, 0, .147), (.050, 0, .140), (.055, 0, .120)], .007, 10, frame=c)
+    paint_tin(p, "tin", WHITE, .070, .16, at(.400, .281, 0), 200)
+    spanner(p, "spanner", .165, at(-.250, -.299, .0042, turn(z=-56)))
+
+
+def model_scooter():
+    """The deck and its grip tape are part of the course, so they stay exactly as they were."""
+    p = Prop("Scooter", keep=("Scooter.deck", "Scooter.grip"))
+    for o in list(p.col.objects):       # "Scooter.grip" is the tape; "Scooter.grip.1..." were the handlebar grips
+        if o.name.startswith("Scooter.grip."):
+            bpy.data.objects.remove(o)
+
+    def small_wheel(name, c):
+        f = at(*c, turn(y=90))
+        p.lathe(name + ".tyre", BLACK, [(.030, .012), (.040, .013), (.045, .008), (.045, -.008), (.040, -.013), (.030, -.012)], f, 28, loop=True)
+        p.lathe(name + ".core", ORANGE, [(0, .009), (.010, .012), (.012, .007), (.030, .007), (.031, 0), (.030, -.007), (.012, -.007), (.010, -.012), (0, -.009)], f, 24)
+        p.tube(name + ".axle", STEEL, [(-.022, 0, 0), (.022, 0, 0)], .005, 8, frame=at(*c))
+
+    small_wheel("wheel.rear", (-.250, -.319, .050))
+    small_wheel("wheel.front", (-.250, .120, .174))
+    # The foot of the deck: a rubber ramp up to the grip tape, as the course needs, with a ridged face.
+    p.box("lip", BLACK, (-.250, -.419, .048), (.140, .100, .092), .010, seg=2)
+    # The steering column stands beside the deck.
+    foot, top = Vector((.100, .250, .045)), Vector((.100, .451, .754))
+    d = (top - foot).normalized()
+    small_wheel("wheel.steer", tuple(foot))
+    for s in (1, -1):
+        p.tube(f"fork.{s}", STEEL, [foot + Vector((s * .020, 0, 0)), foot + d * .055 + Vector((s * .020, 0, 0)), foot + d * .072 + Vector((s * .008, 0, 0))], [.006, .0065, .008], 8)
+    p.tube("column", TEAL, [foot + d * .066, foot + d * .460], .0180, 14)
+    p.tube("column.inner", CHROME, [foot + d * .455, top - d * .004], .0135, 12)
+    p.lathe("headset", BLACK, [(0, 0), (.024, 0), (.025, .004), (.025, .030), (.022, .034), (0, .034)], along(foot + d * .110, top), 16)
+    p.lathe("clamp", BLACK, [(0, 0), (.022, 0), (.022, .034), (0, .034)], along(foot + d * .436, top), 14)
+    p.tube("clamp.lever", CHROME, [foot + d * .453 + Vector((.020, 0, 0)), foot + d * .453 + Vector((.034, -.006, 0)), foot + d * .430 + Vector((.038, -.012, 0))], [.006, .005, .004], 8)
+    x, y, z = top
+    p.tube("bar", CHROME, [(x - .195, y - .012, z + .004), (x - .070, y, z), (x + .070, y, z), (x + .195, y - .012, z + .004)], .0125, 12)
+    p.lathe("bar.tee", CHROME, [(0, 0), (.0175, 0), (.0175, .036), (0, .036)], along(top - d * .024, top), 14)
+    for s in (1, -1):
+        end = Vector((x + s * .205, y - .013, z + .004))
+        inner = Vector((x + s * .105, y - .003, z + .001))
+        p.tube(f"handle.{s}", BLACK, [end, end.lerp(inner, .06), end.lerp(inner, .12), end.lerp(inner, .94), inner], [.0205, .0215, .0172, .0168, .0205], 12)
+
+
+MODELS = {
+    "Bucket": model_bucket, "WashBucket": model_wash_bucket, "MopBucket": model_mop_bucket, "PaintTins": model_paint_tins,
+    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
+    "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,
+    "PressureWasher": model_pressure_washer, "Bike": model_bike, "Broom": model_broom, "Pegboard": model_pegboard, "Vice": model_vice,
+    "Hose": model_hose, "UnderBenchJunk": model_under_bench, "Scooter": model_scooter,
+}
+
+
+def model(names=()):
+    unknown = [n for n in names if n not in MODELS]
+    if unknown:
+        raise SystemExit(f"No such prop: {unknown}. Choose from {sorted(MODELS)}")
+    for name in names or MODELS:
+        MODELS[name]()
+        parts = [o for o in bpy.data.collections["Prop." + name].objects if o.type == "MESH"]
+        print(f"Modelled {name}: {len(parts)} parts, {sum(len(o.data.vertices) for o in parts)} vertices")
+    surfaces.dress_props()
+
+
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    model([a for a in args if not a.startswith("--")])
+    if "--save" in args:
+        bpy.ops.wm.save_mainfile(compress=True)

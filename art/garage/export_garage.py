@@ -9,7 +9,7 @@ file and press Run Script.
 Writes into src/assets/garage/:
   garage-shed.glb         all Visual objects joined into one mesh, with its
                           materials, UVMap (tiling detail) and Lightmap UVs
-  garage-lightmap.png     Cycles bake of diffuse light (direct + bounce + AO),
+  garage-lightmap.webp    Cycles bake of diffuse light (direct + bounce + AO),
                           denoised, RGBM encoded so values above 1.0 survive in 8 bits
   garage-floor-detail.png close-up grit the game repeats over the concrete floor
   garage-env.png          360° panorama rendered from the middle of the shed,
@@ -49,6 +49,8 @@ QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
 LIGHTMAP_SIZE = 1024 if QUICK else 2048
 BAKE_SAMPLES = 48 if QUICK else 256
+LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
+PACK_MARGIN = .001                       # gap between patches, as a share of the lightmap: two pixels
 
 # ------------------------------------------------------------------- UVs
 def material_tile(mat):
@@ -113,26 +115,30 @@ def box_project(obj):
         cloud = np.array([p - centre for p in points])
         spread, axes = np.linalg.eigh(cloud.T @ cloud)     # thinnest direction first, longest last
         thin, long = Vector(axes[:, 0]), Vector(axes[:, 2])
+        axle = thin
         if spread[1] > .6 * spread[2]:                     # as wide as it is long: follow its longest edge instead
             edges = [mw @ e.verts[1].co - mw @ e.verts[0].co for e in {e for f in part for e in f.edges}]
             long = max(edges, key=lambda e: round(e.length, 4)).normalized()
+        thin = (thin - long * thin.dot(long)).normalized()
+        wide = long.cross(thin)
         for face in part:
             mat = obj.material_slots[face.material_index].material if obj.material_slots else None
             tile, mode = material_tile(mat), mat.get("uv", "") if mat else ""
             n = (normal_mat @ face.normal).normalized()
             if mode == "wheel":
-                wheel_uv(face, uv, mw, n, centre, thin, cloud)
+                wheel_uv(face, uv, mw, n, centre, axle, cloud)
                 continue
             du = dv = 0.0
             if mode:
                 du, dv = scatter(centre, "u"), scatter(centre, "v")
             if mode == "grain":
-                ends = abs(n.dot(long)) > .75               # the sawn end of a board
-                along = (thin if ends else long)
-                along = (along - n * along.dot(n)).normalized()
-                across = n.cross(along)
+                # Lay it on whichever of the part's own sides the face looks out of, so that neighbouring
+                # faces of a round bar share their corners (half the file size, and no seams).
+                side = max((long, wide, thin), key=lambda a: abs(n.dot(a)))
+                along = thin if side is long else long
+                across = thin if side is wide else wide
                 boards = int(mat.get("boards", 1))
-                reach = max(abs(float(np.dot(c, across))) for c in cloud) * 2
+                reach = float(np.abs(cloud @ np.array(across)).max()) * 2
                 if boards > 1 and reach < 1.15 * tile / boards:
                     dv = (int(dv * boards) + .5) / boards    # a single board shows a single board
                 for loop in face.loops:
@@ -396,9 +402,11 @@ def joined_static():
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, area_weight=0, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT")
     enlarge_paint(static.data)
+    wrap_thin_parts(static.data)
+    widen_thin_islands(static.data)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(margin=.004, rotate=True)
+    bpy.ops.uv.pack_islands(margin=PACK_MARGIN, rotate=True)
     bpy.ops.object.mode_set(mode="OBJECT")
     borrow_light(static.data)
     static.data.uv_layers.active = static.data.uv_layers["UVMap"]
@@ -442,6 +450,124 @@ def enlarge_paint(mesh, times=3):
                 l[uv].uv = middle + (l[uv].uv - middle) * times
     bm.to_mesh(mesh)
     bm.free()
+
+
+def lightmap_scale(mesh):
+    """How much lightmap UV a metre of surface gets, from the big four-sided faces."""
+    layer = mesh.uv_layers["Lightmap"].data
+    scales = []
+    for p in mesh.polygons:
+        if p.area > .02 and p.loop_total == 4:
+            a, b = p.loop_indices[0], p.loop_indices[1]
+            va, vb = mesh.vertices[mesh.loops[a].vertex_index].co, mesh.vertices[mesh.loops[b].vertex_index].co
+            if (vb - va).length > .05:
+                scales.append((layer[b].uv - layer[a].uv).length / (vb - va).length)
+    return float(np.median(scales))
+
+
+def uv_islands(bm, uv):
+    """The separate patches of a UV layer, each a list of faces."""
+    seen, out = set(), []
+    for start in bm.faces:
+        if start.index in seen:
+            continue
+        seen.add(start.index)
+        stack, island = [start], []
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for l in f.loops:
+                for m in l.edge.link_loops:
+                    if m.face.index in seen:
+                        continue
+                    ends = (m.link_loop_next, m) if m.vert == l.link_loop_next.vert else (m, m.link_loop_next)
+                    if (ends[0][uv].uv - l[uv].uv).length < 1e-5 and (ends[1][uv].uv - l.link_loop_next[uv].uv).length < 1e-5:
+                        seen.add(m.face.index)
+                        stack.append(m.face)
+        out.append(island)
+    return out
+
+
+def widen_thin_islands(mesh, least=LEAST_ISLAND):
+    """Rims, lips and bevels of bigger parts can end up as patches narrower than a pixel of lightmap, which the
+    bake misses and leaves black. Make every patch at least `least` metres wide. Runs before the packing."""
+    flags = mesh.attributes["borrows_light"].data
+    narrow = least * lightmap_scale(mesh)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    done = 0
+    for island in uv_islands(bm, uv):
+        if flags[island[0].index].value:
+            continue
+        loops = [l for f in island for l in f.loops]
+        points = np.array([l[uv].uv for l in loops], dtype=np.float64)
+        centre = points.mean(axis=0)
+        cloud = points - centre
+        _, axes = np.linalg.eigh(cloud.T @ cloud)
+        along = cloud @ axes
+        reach = np.maximum(np.ptp(along, axis=0), 1e-7)
+        grow = np.maximum(narrow / reach, 1)
+        if grow.max() == 1:
+            # A ring is wide across but thin in itself: twice its area over the length of its outline.
+            area = outline = 0
+            inside = {f.index for f in island}
+            for f in island:
+                q = [l[uv].uv for l in f.loops]
+                area += abs(sum(q[i - 1].cross(q[i]) for i in range(len(q)))) / 2
+                for l in f.loops:
+                    if not any(g.index in inside for g in l.edge.link_faces if g != f):
+                        outline += (l.link_loop_next[uv].uv - l[uv].uv).length
+            width = 2 * area / max(outline, 1e-9)
+            if width >= narrow:
+                continue
+            grow = np.full(2, min(narrow / max(width, 1e-9), 4))
+        done += 1
+        for l, q in zip(loops, (along * grow) @ axes.T + centre):
+            l[uv].uv = q
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Thin patches of lightmap widened: {done}")
+
+
+def wrap_thin_parts(mesh, thin=.013, strip=.05):
+    """Spokes, wires and bristles are thinner than one pixel of lightmap and would bake black or blotchy.
+    Give each a strip of its own: length along it, the way round it across. `strip` is how wide the strip is, as
+    if it were that many metres of real surface. Runs before the islands are packed."""
+    flags = mesh.attributes["borrows_light"].data
+    skip = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Floor paint")}
+    layer = mesh.uv_layers["Lightmap"].data
+    per_metre = lightmap_scale(mesh)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    done = 0
+    for part in parts_of(bm):
+        if part[0].material_index in skip or flags[part[0].index].value or len(part) > 400:
+            continue
+        points = np.array([v.co for v in {v for f in part for v in f.verts}])
+        centre = points.mean(axis=0)
+        cloud = points - centre
+        _, axes = np.linalg.eigh(cloud.T @ cloud)
+        reach = np.ptp(cloud @ axes, axis=0)
+        if reach[1] > thin:
+            continue
+        done += 1
+        low = (cloud @ axes[:, 2]).min()
+        for f in part:
+            mid = (np.array(f.calc_center_median()) - centre) @ axes
+            home = math.atan2(mid[1], mid[0])
+            for l in f.loops:
+                q = (np.array(l.vert.co) - centre) @ axes
+                a = math.atan2(q[1], q[0])
+                a += 2 * math.pi * round((home - a) / (2 * math.pi))
+                stretch = max(1.0, strip / max(reach[2], 1e-6))
+                l[uv].uv = ((q[2] - low) * stretch * per_metre, (a / (2 * math.pi) + .5) * strip * per_metre)
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Thin parts given their own strip of lightmap: {done}")
 
 
 def bake_lightmap(static):
@@ -536,43 +662,20 @@ def save_rgbm(path, rgb, value_range=RGBM_RANGE):
     m = np.clip(np.max(rgb, axis=2, keepdims=True), 1e-6, 1)
     m = np.minimum(np.ceil(m * 255 / 4) * 4 / 255, 1)
     colour = np.clip(np.rint(rgb / m * 255 / 2) * 2 / 255, 0, 1)
-    save_png(path, np.concatenate([colour, m], axis=2))
+    save_webp(path, np.concatenate([colour, m], axis=2))
 
 
-def write_png(path, rgba8):
-    """Write an 8-bit RGBA PNG smaller than Blender's encoder does: each row gets whichever of the
-    five PNG filters leaves the least to compress, then zlib at its highest level. Lossless."""
-    h, w, _ = rgba8.shape
-    rows = rgba8.reshape(h, w * 4).astype(np.int16)
-    left = np.zeros_like(rows); left[:, 4:] = rows[:, :-4]
-    up = np.zeros_like(rows); up[1:] = rows[:-1]
-    corner = np.zeros_like(rows); corner[1:, 4:] = rows[:-1, :-4]
-    p = left + up - corner
-    pa, pb, pc = np.abs(p - left), np.abs(p - up), np.abs(p - corner)
-    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, corner))
-    candidates = [rows, rows - left, rows - up, rows - ((left + up) >> 1), rows - paeth]
-    candidates = [(c & 255).astype(np.uint8) for c in candidates]
-    cost = np.stack([np.abs(c.astype(np.int8).astype(np.int16)).sum(axis=1) for c in candidates])
-    best = cost.argmin(axis=0)
-    out = np.empty((h, w * 4 + 1), np.uint8)
-    out[:, 0] = best
-    for k, c in enumerate(candidates):
-        out[best == k, 1:] = c[best == k]
-
-    def chunk(kind, data):
-        body = kind + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
-                chunk(b"IDAT", zlib.compress(out.tobytes(), 9)) + chunk(b"IEND", b""))
-
-
-def save_png(path, rgba):
-    h, w, ch = rgba.shape
-    if ch == 3:
-        rgba = np.concatenate([rgba, np.ones((h, w, 1), np.float32)], axis=2)
-    # Same 8-bit values Blender would store (round to nearest), written losslessly but smaller.
-    write_png(path, np.rint(np.clip(rgba, 0, 1) * 255).astype(np.uint8))
+def save_webp(path, rgba):
+    """Write 8-bit RGBA as lossless WebP (quality 100), a third smaller than the best PNG of a lightmap."""
+    h, w, _ = rgba.shape
+    image = bpy.data.images.new("_webp", w, h, alpha=True)
+    image.colorspace_settings.is_data = True
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(np.rint(np.clip(rgba, 0, 1) * 255).astype(np.float32)[::-1].ravel() / 255)
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=100)
+    bpy.data.images.remove(image)
 
 
 # ---------------------------------------------------------------- renders
@@ -661,6 +764,55 @@ def export_glb(static, path):
                               export_apply=True, export_texcoords=True, export_normals=True,
                               export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
                               export_lights=False, export_cameras=False)
+    slim_glb(path)
+
+
+def slim_glb(path):
+    """Store surface directions as bytes and lightmap positions as 16-bit numbers instead of full floats
+    (KHR_mesh_quantization): nearly a third off the geometry, with no visible difference."""
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + length])
+    blob = data[20 + length + 8:]
+    views = [bytes(blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]) for v in doc["bufferViews"]]
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            for name in ("NORMAL", "TEXCOORD_1"):
+                accessor = doc["accessors"][prim["attributes"][name]] if name in prim["attributes"] else None
+                if accessor is None or accessor["componentType"] != 5126:
+                    continue
+                assert not accessor.get("byteOffset") and "byteStride" not in doc["bufferViews"][accessor["bufferView"]]
+                wide = 3 if name == "NORMAL" else 2
+                values = np.frombuffer(views[accessor["bufferView"]], dtype="<f4").reshape(-1, wide)
+                if name == "NORMAL":
+                    packed = np.zeros((len(values), 4), dtype=np.int8)      # the fourth byte is padding
+                    packed[:, :3] = np.round(np.clip(values, -1, 1) * 127)
+                    accessor["componentType"] = 5120
+                else:
+                    if values.min() < 0 or values.max() > 1:
+                        continue
+                    packed = np.round(values * 65535).astype("<u2")
+                    accessor["componentType"] = 5123
+                accessor["normalized"] = True
+                accessor.pop("min", None)
+                accessor.pop("max", None)
+                views[accessor["bufferView"]] = packed.tobytes()
+                doc["bufferViews"][accessor["bufferView"]]["byteStride"] = 4
+    out = bytearray()
+    for view, raw in zip(doc["bufferViews"], views):
+        out += b"\0" * (-len(out) % 4)
+        view["byteOffset"], view["byteLength"] = len(out), len(raw)
+        out += raw
+    out += b"\0" * (-len(out) % 4)
+    doc["buffers"][0]["byteLength"] = len(out)
+    for key in ("extensionsUsed", "extensionsRequired"):
+        doc[key] = sorted(set(doc.get(key, [])) | {"KHR_mesh_quantization"})
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(out)))
+        f.write(struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(out), b"BIN\0") + bytes(out))
 
 
 def export_loose(path):
@@ -711,7 +863,7 @@ def main():
             bpy.data.collections["Spinner"].hide_render = True
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
-        save_rgbm(os.path.join(OUT, "garage-lightmap.png"), light)
+        save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
         # The floor's close-up grit, a detail map the game repeats over the concrete.
         shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))

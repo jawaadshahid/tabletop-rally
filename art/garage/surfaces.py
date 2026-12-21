@@ -84,6 +84,7 @@ SURFACES = {
     "Spilt paint green": look("wet-paint", .25, tint=(.09, .40, .18)),
     "Spilt paint white": look("wet-paint", .25, tint=(.92, .91, .87)),
     "Spilt paint orange": look("wet-paint", .25, tint=(.90, .34, .05)),
+    "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
     "Oil stain": look("wet-paint", .4, tint=(.035, .03, .026)),
 }
 
