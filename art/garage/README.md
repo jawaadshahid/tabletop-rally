@@ -26,10 +26,12 @@ handling are Desk Drop's: the same camera angle and distance, the same steering
 and grip, the same jumps, falls and recovery.
 
 1. **Start straight** along the front of the shed.
-2. **The upturned lawn mower.** The mower lies upside down across the straight. Drive up
-   the plank, along its blade (a narrow bridge across the open deck) and off the
-   blade's bent tip, over the hose, onto the landing plank. Fall into the deck or come
-   up short and you crash.
+2. **The upturned lawn mower.** The mower lies upside down along the straight, turned so its
+   handle lies on the far side of the blade. Drive up the wide plank, along the blade (a narrow
+   bridge across the open deck) and off the blade's bent tip. At full throttle the jump clears
+   the folded handle (it lands about 0.9 m past the tip); a slower, more controlled jump lands on
+   the handle. Fall into the deck and you crash. Only a jump off the blade may drop this far
+   (`bladeDrop` in `garage-physics.ts`).
 3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
    turn hard left off the straight onto the narrow board and line up with the hole.
 4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
@@ -44,7 +46,7 @@ and grip, the same jumps, falls and recovery.
 10. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
 
 Laps count only through all seven gates: the lawn mower (on the blade itself, so the
-mower cannot be driven round), the landing plank, the scooter, the paint tins, the drawer,
+mower cannot be driven round), past the handlebars, the scooter, the paint tins, the drawer,
 under the bench and the garage door.
 
 **The floor has no rails.** The road is marked the way a garage floor is: hazard tape on both

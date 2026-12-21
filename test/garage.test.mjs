@@ -31,7 +31,7 @@ test('Blender export has the data the game needs', () => {
   assert.ok(track.points.length > 600, 'a long course')
   assert.equal(track.points[0].length, 3, 'the centreline is three-dimensional')
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
-  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'the landing plank', 'the scooter', 'the paint tins',
+  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the scooter', 'the paint tins',
     'the toolbox drawer', 'under the workbench', 'the garage door'])
   for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'tyre', 'pit']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')
@@ -60,7 +60,7 @@ test('driving off the front of the workbench is a crash', () => {
   assert.equal(car.phase, 'crashed')
 })
 
-test('the upturned mower: up the ramp, across the blade, off its tip onto the landing plank', () => {
+test('the upturned mower: up the ramp, across the blade, off its tip and over the handle', () => {
   const world = garageWorld(track)
   const car = garageCar(world, -1.6 * metres, 2.35 * metres, 0)
   car.vx = 300
@@ -73,15 +73,30 @@ test('the upturned mower: up the ramp, across the blade, off its tip onto the la
   }
   assert.ok(top > .39 * metres, 'climbed onto the blade, top ' + (top / metres).toFixed(3) + ' m')
   assert.ok(flew, 'took off from the bent tip of the blade')
-  assert.ok(car.x > 1.5 * metres && car.z < 2, 'drove off the landing plank')
+  assert.ok(car.x > 1.5 * metres && car.z < 2, 'drove on along the floor past the handle')
 })
 
-test('too slow off the blade lands in the gap, and off the side of it is in the deck: both crash', () => {
+// Where a car that leaves the blade tip at a given speed (units/s) first lands, in metres past the tip.
+function jumpFromTip(world, speed) {
+  const car = garageCar(world, .3 * metres, 2.35 * metres, 0, .401 * metres)
+  car.vx = speed
+  let step = 0
+  while (step++ < 600 && car.phase !== 'landed' && car.phase !== 'crashed') stepGarageCar(world, car, idle)
+  return { phase: car.phase, past: car.x / metres - .36 }
+}
+
+test('off the blade tip: a fast jump clears the folded handle, a slower one lands on it', () => {
   const world = garageWorld(track)
-  const slow = garageCar(world, .33 * metres, 2.35 * metres, 0, .41 * metres)
-  slow.vx = 110
-  for (let step = 0; step < 240 && slow.phase !== 'crashed'; step++) stepGarageCar(world, slow, idle)
-  assert.equal(slow.phase, 'crashed')
+  const fast = jumpFromTip(world, 435)
+  assert.equal(fast.phase, 'landed', 'full speed lands safely')
+  assert.ok(fast.past > .66, 'full speed clears the handle (grip ends .65 m past the tip), landed ' + fast.past.toFixed(2) + ' m')
+  const slow = jumpFromTip(world, 300)
+  assert.equal(slow.phase, 'landed', 'a controlled jump lands safely')
+  assert.ok(slow.past > .25 && slow.past < .6, 'a controlled jump lands on the handle, landed ' + slow.past.toFixed(2) + ' m')
+})
+
+test('off the side of the blade is in the deck: a crash', () => {
+  const world = garageWorld(track)
   const side = garageCar(world, .1 * metres, 2.35 * metres, -Math.PI / 2, .401 * metres)
   side.vy = 150
   for (let step = 0; step < 240 && side.phase !== 'crashed'; step++) stepGarageCar(world, side, idle)

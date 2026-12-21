@@ -427,15 +427,16 @@ DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.49, "y1": 2.75, "wall": .008, "floor": 
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
 SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
 # The lawn mower lies upside down on the start straight. Its blade spans the open deck
-# like a narrow bridge: plank up, across the blade, off its bent tip, onto a landing plank.
-MOWER = {"x": .1, "y": -2.35, "blade_z": .401, "blade_half": .26, "blade_w": .035, "kick": .06, "kick_rise": .015,
-         "ramp_len": 1.15, "gap": .12, "land_z": .3, "land_len": .82}
+# like a narrow bridge: a wide plank up, across the blade, off its bent tip. The mower is turned so its
+# handle lies on the far side of the blade: a fast jump clears the folded handle, a slower one lands on it.
+MOWER = {"x": .1, "y": -2.35, "blade_z": .401, "blade_half": .26, "blade_w": .035, "kick": .06, "kick_rise": .06,
+         "ramp_len": 1.15, "ramp_half": .14, "turn": -90}
 
 # Control points (x, y, height hint). The centreline passes through each one.
 CONTROL = [
     (-2.6, -2.35, 0), (-1.6, -2.35, 0), (-1.31, -2.35, 0),                      # start straight
-    (-.74, -2.35, .2), (-.16, -2.35, .401), (.1, -2.35, .401), (.36, -2.35, .416), # up the ramp, across the blade
-    (.48, -2.35, .3), (.89, -2.35, .15), (1.3, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),  # landing plank
+    (-.74, -2.35, .2), (-.16, -2.35, .401), (.1, -2.35, .401), (.36, -2.35, .461), # up the ramp, across the blade
+    (.7, -2.35, 0), (1.1, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),         # off the tip, over the handle
     (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.37, -1.33, 0),      # tyre-stack hairpin
     (2.95, -1.15, 0), (2.3, -1.15, 0), (1.85, -1.15, 0), (1.53, -1.02, 0),
     (1.4, -.75, 0), (1.4, -.62, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
@@ -871,6 +872,7 @@ def make_props(visual):
         empty.instance_type = "COLLECTION"
         empty.instance_collection = col
         empty.location = anchor
+        empty.rotation_euler.z = math.radians(MOWER["turn"]) if name == "Mower" else 0
         empty.empty_display_size = .1
         parent.objects.link(empty)
 
@@ -1139,7 +1141,7 @@ def build():
     mw = MOWER
     mx, my, bz, bh, bw = mw["x"], mw["y"], mw["blade_z"], mw["blade_half"], mw["blade_w"]
     # Plank leant against the deck rim, up to the blade.
-    rx0, rx1, rw = mx - bh - mw["ramp_len"], mx - bh, .05
+    rx0, rx1, rw = mx - bh - mw["ramp_len"], mx - bh, mw["ramp_half"]
     ramp_x("MowerRamp", rx0, 0, rx1, bz, my - rw, my + rw, surfaces, kind="plank", no_recover=True)
     slab("MowerRamp", [(rx0 - .02, my - rw, 0), (rx1 + .01, my - rw, bz), (rx1 + .01, my + rw, bz), (rx0 - .02, my + rw, 0)],
          .02, m["ply"], visual)
@@ -1147,24 +1149,14 @@ def build():
     kx = mx + bh - mw["kick"]
     flat_surface("MowerBlade", mx - bh, kx, my - bw, my + bw, bz, surfaces, kind="blade", no_recover=True)
     ramp_x("MowerBlade.tip", kx, bz, mx + bh, bz + mw["kick_rise"], my - bw, my + bw, surfaces, kind="blade", no_recover=True)
-    # Miss the blade and you drop into the deck; come up short and you land in the gap.
-    flat_surface("MowerDeck.inside", mx - .24, mx + .24, my - .27, my + .27, .206, surfaces, kind="pit", no_recover=True)
-    lx0 = mx + bh + mw["gap"]
-    lx1 = lx0 + mw["land_len"]
-    flat_surface("MowerGap", mx + bh, lx0, my - ROAD_HALF_WIDTH, my + ROAD_HALF_WIDTH, .002, surfaces, kind="pit", no_recover=True)
-    # Landing plank propped on a breeze block and a brick.
-    ramp_x("LandingPlank", lx0, mw["land_z"], lx1, 0, my - .11, my + .11, surfaces, kind="plank", no_recover=True)
-    slab("LandingPlank", [(lx0, my - .11, mw["land_z"]), (lx1 + .02, my - .11, 0), (lx1 + .02, my + .11, 0), (lx0, my + .11, mw["land_z"])],
-         .02, m["ply"], visual)
-    box("BreezeBlock", (lx0 + .055, my, .1075), (.1, .36, .215), m["concrete"], visual, bevel=.004)
-    box("BreezeBlock.brick", (lx0 + .055, my, .25), (.1, .2, .065), m["brick"], visual, bevel=.003)
-    collider("Collide.BreezeBlock", lx0, lx0 + .105, my - .18, my + .18, 0, .23, collide)
+    # Miss the blade and you drop into the deck. The mower is turned, so the deck is longer along the road.
+    flat_surface("MowerDeck.inside", mx - .27, mx + .27, my - .24, my + .24, .206, surfaces, kind="pit", no_recover=True)
     # The mower body: blockout here, the real model is Prop.Mower in props.blend (model_mower.py).
     # Low, so a car on the ramp or the blade passes over it, and one in the deck is not pushed about.
     box("Mower.body", (mx, my, .22), (.62, .62, .44), m["mower"], visual)
     collider("Collide.Mower", mx - .31, mx + .31, my - .31, my + .31, 0, .2, collide)
-    # Garden hose lying across the gap you jump.
-    hx = mx + bh + mw["gap"] / 2
+    # Garden hose lying across the road past the folded handle, where a fast jump lands.
+    hx = mx + bh + .8
     tube("Hose.across", (hx, -2.62, .02), (hx, -2.02, .02), .02, m["hose"], visual)
     tyre("Hose.coil", (.95, -1.82, .04), .2, .14, .08, m["hose"], visual)
 
@@ -1331,7 +1323,7 @@ def build():
     empty("Start", (start.x, start.y, 0), heading)
     # The first gate is on the mower blade itself (the game checks the car's height at a gate), so
     # the mower cannot be driven round now the floor has no rails.
-    gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("the landing plank", (1.4, -2.35), ROAD_HALF_WIDTH),
+    gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("past the handlebars", (1.4, -2.35), ROAD_HALF_WIDTH),
              ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.62), .1),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]

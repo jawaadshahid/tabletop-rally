@@ -39,6 +39,7 @@ export type GarageCar = {
   pitch: number; roll: number
   phase: 'surface' | 'jump' | 'fall' | 'landed' | 'crashed'
   airborneFor: number; pitchAtTakeoff: number; tumble: number; peak: number
+  launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
 }
 export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean }
 type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number }
@@ -51,6 +52,7 @@ const stepUp = 6            // the car climbs any lip lower than this
 const clearance = 2         // ground clearance of the body, for colliders
 const bodyHeight = 12
 const crashDrop = 220       // a fall longer than this ends in a crash
+const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
 const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
 
@@ -259,7 +261,7 @@ export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
 // ------------------------------------------------------------ the car
 export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
   return { x, y, heading, vx: 0, vy: 0, z: world.support(x, y, z + stepUp)?.height ?? z, vz: 0, pitch: 0, roll: 0,
-    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z }
+    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z, launchKind: 'floor' }
 }
 
 /** One fixed step of driving, falling or flying. */
@@ -308,6 +310,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.pitchAtTakeoff = car.pitch
     car.airborneFor = 0
     car.peak = car.z
+    car.launchKind = before?.kind ?? 'floor'
     car.tumble = Math.sign(Math.cos(car.heading) * car.vy - Math.sin(car.heading) * car.vx) || 1
   }
   car.airborneFor += fixedStep
@@ -317,8 +320,9 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (car.vz < 0 && below && nextZ <= below.height) {
     car.z = below.height
     car.vz = 0
-    // A long drop, or landing in a pit (inside the upturned mower, short of the landing plank), is a crash.
-    if (car.peak - car.z > crashDrop || below.kind === 'pit') {
+    // A long drop, or landing in a pit (inside the upturned mower), is a crash. The jump off the mower blade
+    // is the one big drop that is meant to be survived.
+    if (car.peak - car.z > (car.launchKind === 'blade' ? bladeDrop : crashDrop) || below.kind === 'pit') {
       car.phase = 'crashed'
       car.vx = car.vy = 0
       return
