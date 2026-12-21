@@ -34,7 +34,7 @@ export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number
   ground?: { height: number; grade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
-export type GarageLighting = { shade: number; overhead: boolean }
+export type GarageLighting = { shade: number; overhead: boolean; blade?: { angle: number } }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
@@ -219,6 +219,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
     }
 
+    // The mower blade, split off the baked shed so it can spin (the game turns it while it is set off).
+    const bladeNode = track.spinner ? looseRoot.findByName(track.spinner.name) as Entity | null : null
+    if (bladeNode) {
+      for (const render of bladeNode.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+      }
+    }
+
     const camera = new Entity('Garage camera', app)
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
     app.root.addChild(camera)
@@ -318,6 +326,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         node.enabled = !item.fallen
         if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
       }
+      if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       camera.camera!.fov = trackFov(w, h, false)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
       camera.setPosition(eye.add2(focus, offset))

@@ -159,6 +159,22 @@ def loose_props():
     return out
 
 
+def spinner_data():
+    """The mower blade the game spins, and the handle zone that sets it off (None without either)."""
+    spin = bpy.data.collections["Spinner"].objects if "Spinner" in bpy.data.collections else []
+    meshes = [o for o in spin if o.type == "MESH"]
+    trigger = zones("Trigger")
+    if not meshes or not trigger:
+        return None
+    o = meshes[0]
+    xs, ys = [v.co.x for v in o.data.vertices], [v.co.y for v in o.data.vertices]
+    x, y = game_xy(o.location)
+    return {"name": o.name, "x": x, "y": y, "z": game_z(o.location.z),
+            "halfLength": round(max(abs(min(xs)), abs(max(xs))) * UNITS_PER_METRE, 2),
+            "halfWidth": round(max(abs(min(ys)), abs(max(ys))) * UNITS_PER_METRE, 2),
+            "trigger": trigger[0]}
+
+
 def zones(prefix, **defaults):
     out = []
     for o in bpy.data.collections["Markers"].objects:
@@ -201,6 +217,7 @@ def track_json():
         "surfaces": surface_groups(),
         "colliders": colliders,
         "loose": loose_props(),
+        "spinner": spinner_data(),
         "shade": zones("Shade", level=.3),
         "overhead": zones("Overhead"),
         "noRecover": zones("NoRecover"),
@@ -500,7 +517,8 @@ def export_glb(static, path):
 
 def export_loose(path):
     """Movable props: one node each, at the origin with no rotation. The game moves them."""
-    objs = [o for o in bpy.data.collections["Loose"].objects if o.type == "MESH"]
+    objs = [o for c in ("Loose", "Spinner") if c in bpy.data.collections
+            for o in bpy.data.collections[c].objects if o.type == "MESH"]
     saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
     for o in objs:
         box_project(o)
@@ -541,6 +559,8 @@ def main():
         render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
         loose.hide_render = True
+        if "Spinner" in bpy.data.collections:
+            bpy.data.collections["Spinner"].hide_render = True
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_rgbm(os.path.join(OUT, "garage-lightmap.png"), light)
@@ -549,6 +569,8 @@ def main():
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False
+        if "Spinner" in bpy.data.collections:
+            bpy.data.collections["Spinner"].hide_render = False
         # Leave the .blend exactly as it was if this was run from the Blender UI.
         for o in list(bpy.data.collections["Visual"].all_objects):
             if o.get("_was_visible"):

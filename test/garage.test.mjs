@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { garageSession, garageWorld, garageCar, stepGarageCar } from '../src/garage/garage-physics.ts'
+import { garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
 const metres = track.unitsPerMetre
@@ -93,6 +93,45 @@ test('off the blade tip: a fast jump clears the folded handle, a slower one land
   const slow = jumpFromTip(world, 300)
   assert.equal(slow.phase, 'landed', 'a controlled jump lands safely')
   assert.ok(slow.past > .25 && slow.past < .6, 'a controlled jump lands on the handle, landed ' + slow.past.toFixed(2) + ' m')
+})
+
+test('landing on the folded handle sets the blade spinning; clearing the handle does not', () => {
+  const spinFrom = speed => {
+    const world = garageWorld(track)
+    const car = garageCar(world, .3 * metres, 2.35 * metres, 0, .401 * metres)
+    car.vx = speed
+    let fastest = 0
+    for (let step = 0; step < 600 && car.phase !== 'landed' && car.phase !== 'crashed'; step++) {
+      stepGarageCar(world, car, idle)
+      stepBlade(world, [car])
+      fastest = Math.max(fastest, world.blade.speed)
+    }
+    for (let step = 0; step < 30; step++) { stepBlade(world, [car]); fastest = Math.max(fastest, world.blade.speed) }
+    return { fastest, spun: world.blade.spun }
+  }
+  assert.equal(spinFrom(435).spun, 0, 'a full-throttle jump clears the handle and the blade stays still')
+  const slow = spinFrom(300)
+  assert.equal(slow.spun, 1, 'a slower jump lands on the handle and starts the blade')
+  assert.ok(slow.fastest > 20, 'the blade spins up fast, ' + slow.fastest.toFixed(1) + ' rad/s')
+})
+
+test('a car on the blade is thrown off when it spins, then the blade runs down and rests', () => {
+  const world = garageWorld(track)
+  const handle = world.spinner.trigger
+  const trigger = garageCar(world, handle.x, handle.y, 0)
+  const rider = garageCar(world, track.spinner.x - 30, track.spinner.y, 0, .401 * metres)
+  assert.equal(world.support(rider.x, rider.y, rider.z)?.kind, 'blade', 'the rider starts on the blade')
+  let thrown = false
+  for (let step = 0; step < 240; step++) {
+    stepBlade(world, [trigger, rider])
+    stepGarageCar(world, rider, idle)
+    if (rider.phase === 'fall' || rider.phase === 'crashed') thrown = true
+  }
+  assert.ok(thrown, 'the rider was thrown off')
+  assert.equal(rider.phase, 'crashed', 'and it crashed')
+  for (let step = 0; step < 120 * 5; step++) stepBlade(world, [])
+  assert.equal(world.blade.speed, 0, 'the blade runs down')
+  assert.equal(world.blade.spun, 1, 'the handle was pulled once')
 })
 
 test('off the side of the blade is in the deck: a crash', () => {

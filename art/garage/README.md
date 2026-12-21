@@ -32,6 +32,11 @@ and grip, the same jumps, falls and recovery.
    the folded handle (it lands about 0.9 m past the tip); a slower, more controlled jump lands on
    the handle. Fall into the deck and you crash. Only a jump off the blade may drop this far
    (`bladeDrop` in `garage-physics.ts`).
+   **The handle is a trigger.** Land on it and the blade spins up for about 2.4 seconds
+   (`stepBlade` in `garage-physics.ts`); any car on the blade while it spins is thrown off
+   sideways and crashes. Solo, you cannot be on the blade at the same moment, so there it
+   only shows; it matters once cars share the course. The zone is `Trigger.MowerHandle` in
+   the Markers collection, and exports as `spinner.trigger` in `garage-track.json`.
 3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
    turn hard left off the straight onto the narrow board and line up with the hole.
 4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
@@ -101,7 +106,9 @@ blender -b art/garage/props.blend -P art/garage/model_mower.py
 ```
 
 That replaces everything in `Prop.Mower`, so run it only to start the mower over.
-`Mower.root` is its place in the shed. The mower itself hangs off `Mower.body` (turned
+The blade and its fittings are their own collection, `Prop.MowerBlade`, so the game can spin them
+(the build appends them into a `Spinner` collection as one mesh, `Mower.blade.spin`, which is exported in
+`garage-loose.glb`, not baked into the shed). `Mower.root` is its place in the shed. The mower itself hangs off `Mower.body` (turned
 over), and the blade, catcher and clippings hang off `Mower.root`. The blade's top face
 is where the cars drive, so keep it where it is.
 

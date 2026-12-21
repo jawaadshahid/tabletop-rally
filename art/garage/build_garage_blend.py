@@ -28,8 +28,9 @@ Collections (the "scene contract" export_garage.py reads):
              custom properties kind, grip and no_recover
   Collision  invisible boxes, and rail/wall curves, the cars bump into
   Loose      props the cars can push around (screws, nails, screwdriver, sponge)
-  Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.* and
-             NoRecover.* zones
+  Spinner    the mower blade, one mesh the game spins (made from Prop.MowerBlade)
+  Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.*,
+             NoRecover.* and Trigger.* zones
 """
 import math
 import os
@@ -797,6 +798,7 @@ PROPS = {
     "ScooterCrate": (["Crate.top", "Crate.side", "Crate.slat"], True),
     "Hose": (["Hose"], False),
     "Mower": (["Mower"], True),
+    "MowerBlade": (["MowerBlade"], False),   # the blade, split off so the game can spin it (make_spinner)
     "ShortcutTyre": (["ShortcutTyre", "TyreRamp"], True),
     "TyreStack": (["TyreStack"], False),
     "MopBucket": (["MopBucket", "Mop"], False),
@@ -825,6 +827,45 @@ def library_props():
         return set()
     with bpy.data.libraries.load(PROPS_PATH) as (src, _):
         return set(src.collections)
+
+
+def make_spinner(anchor):
+    """The mower blade as one movable mesh (collection Spinner), spun by the game. Its parts are appended
+    from Prop.MowerBlade in props.blend, turned the way the mower is, and authored around the spindle axis."""
+    linked = bpy.data.collections.get(("Prop.MowerBlade", PROPS_PATH)) or next(
+        c for c in bpy.data.collections if c.name == "Prop.MowerBlade" and c.library)
+    offset = Vector(linked.instance_offset)
+    wanted = [o.name for o in linked.all_objects if o.type == "MESH"]
+    with bpy.data.libraries.load(PROPS_PATH, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects if n in wanted]
+    parts = [o for o in dst.objects if o is not None]
+    turn = Matrix.Rotation(math.radians(MOWER["turn"]), 4, "Z")
+    bm = bmesh.new()
+    slots = []
+    for o in parts:
+        piece = bmesh.new()
+        piece.from_mesh(o.data)
+        bmesh.ops.transform(piece, matrix=turn @ Matrix.Translation(-offset) @ o.matrix_basis, verts=piece.verts)
+        for face in piece.faces:
+            material = o.material_slots[face.material_index].material
+            if material not in slots:
+                slots.append(material)
+            face.material_index = slots.index(material)
+        tmp = bpy.data.meshes.new("_blade_piece")
+        piece.to_mesh(tmp)
+        piece.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    mesh = bpy.data.meshes.new("Mower.blade.spin")
+    bm.to_mesh(mesh)
+    bm.free()
+    for material in slots:
+        mesh.materials.append(material)
+    blade = bpy.data.objects.new("Mower.blade.spin", mesh)
+    blade.location = anchor
+    bpy.data.collections["Spinner"].objects.link(blade)
+    for o in parts:
+        bpy.data.objects.remove(o)
 
 
 def make_props(visual):
@@ -868,6 +909,9 @@ def make_props(visual):
     for name, anchor, parent in placed:
         col = bpy.data.collections.get(("Prop." + name, PROPS_PATH)) or next(
             c for c in bpy.data.collections if c.name == "Prop." + name and c.library)
+        if name == "MowerBlade":
+            make_spinner(anchor)
+            continue
         empty = bpy.data.objects.new(name, None)
         empty.instance_type = "COLLECTION"
         empty.instance_collection = col
@@ -918,8 +962,8 @@ def build():
     scene.unit_settings.system = "METRIC"
     tex = make_textures()
 
-    visual, bake_only, lights, route_col, collide, markers, surfaces, loose = (collection(n) for n in
-        ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose"))
+    visual, bake_only, lights, route_col, collide, markers, surfaces, loose, spinner = (collection(n) for n in
+        ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose", "Spinner"))
     overhead = bpy.data.collections.new("Overhead")
     visual.children.link(overhead)
     for c in (collide, markers, route_col, surfaces):
@@ -1154,6 +1198,8 @@ def build():
     # The mower body: blockout here, the real model is Prop.Mower in props.blend (model_mower.py).
     # Low, so a car on the ramp or the blade passes over it, and one in the deck is not pushed about.
     box("Mower.body", (mx, my, .22), (.62, .62, .44), m["mower"], visual)
+    # A marker for the blade prop: its anchor (the spindle axis, at blade height) comes from this box.
+    box("MowerBlade", (mx, my, bz + .003), (.5, .07, .006), m["mower"], visual)
     collider("Collide.Mower", mx - .31, mx + .31, my - .31, my + .31, 0, .2, collide)
     # Garden hose lying across the road past the folded handle, where a fast jump lands.
     hx = mx + bh + .8
@@ -1331,6 +1377,9 @@ def build():
         empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)
     zone("Shade.UnderBench", b["x0"], b["x1"], b["y0"], b["y1"], -.1, top - .06, level=.22)
     zone("Overhead.BenchWest", b["x0"], b["split"], b["y0"] - .02, b["y1"], -.1, top - .1)
+    # The folded handle past the blade: land on it (a slower jump) and the blade spins up (see GarageSpinner).
+    zone("Trigger.MowerHandle", MOWER["x"] + MOWER["blade_half"] + .3, MOWER["x"] + MOWER["blade_half"] + .66,
+         MOWER["y"] - .22, MOWER["y"] + .22, -.1, .12)
     zone("NoRecover.Mower", MOWER["x"] - 1.45, MOWER["x"] + 1.25, -2.6, -2.1, -.1, .5)
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.7, .06, -.1, .3)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)

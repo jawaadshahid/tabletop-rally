@@ -15,6 +15,8 @@ export type GarageBox = { name?: string; x: number; y: number; halfX: number; ha
 export type GarageZone = GarageBox & { level?: number }
 export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[] }
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
+/** The mower blade the game spins, and the zone on the folded handle that sets it off. */
+export type GarageSpinner = { name: string; x: number; y: number; z: number; halfLength: number; halfWidth: number; trigger: GarageZone }
 export type GarageTrack = {
   id: string
   name: string
@@ -27,6 +29,7 @@ export type GarageTrack = {
   surfaces: GarageSurfaceGroup[]
   colliders: GarageBox[]
   loose: GarageLooseSpec[]
+  spinner?: GarageSpinner | null
   shade: GarageZone[]
   overhead: GarageZone[]
   noRecover: GarageZone[]
@@ -129,9 +132,63 @@ export function garageWorld(track: GarageTrack) {
     })
   }
 
-  return { support, solidsNear, solids, inZone, triangles }
+  // The blade's spin: angle and speed in rad/s, seconds left on the current spin, and a rest before the next.
+  const blade: GarageBlade = { angle: 0, speed: 0, timer: 0, rest: 0, spun: 0 }
+  return { support, solidsNear, solids, inZone, triangles, blade, spinner: track.spinner ?? undefined }
 }
 export type GarageWorld = ReturnType<typeof garageWorld>
+
+export type GarageBlade = { angle: number; speed: number; timer: number; rest: number; spun: number }
+const spinSeconds = 2.4       // how long the blade is driven once set off
+const spinTop = 36            // rad/s
+const spinUp = 90             // rad/s per second
+const spinFriction = 2.2      // 1/s, running down
+const spinRest = 1.2          // seconds before it can be set off again
+const spinDanger = 8          // rad/s: faster than this and a car on the blade is thrown off
+const flingSide = 150, flingUp = 170
+
+/**
+ * The upturned mower's blade. A car on the ground on the folded handle (the trigger zone, where a slower
+ * jump off the blade lands) pulls the starter: the blade spins up for a couple of seconds. Any car on the
+ * blade while it spins is thrown off sideways and crashes. Call once per fixed step with every car.
+ */
+export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
+  const spec = world.spinner, blade = world.blade
+  if (!spec) return
+  blade.rest = Math.max(0, blade.rest - fixedStep)
+  if (blade.timer <= 0 && blade.rest <= 0) {
+    for (const car of cars) {
+      if ((car.phase === 'surface' || car.phase === 'landed') && world.inZone([spec.trigger], car.x, car.y, car.z)) {
+        blade.timer = spinSeconds
+        blade.spun++
+        break
+      }
+    }
+  }
+  if (blade.timer > 0) {
+    blade.timer -= fixedStep
+    blade.speed = Math.min(spinTop, blade.speed + spinUp * fixedStep)
+    if (blade.timer <= 0) blade.rest = spinRest
+  } else {
+    blade.speed *= Math.exp(-spinFriction * fixedStep)
+    if (blade.speed < .05) blade.speed = 0
+  }
+  blade.angle = (blade.angle + blade.speed * fixedStep) % (2 * Math.PI)
+  if (blade.speed < spinDanger) return
+  for (const car of cars) {
+    if (car.phase !== 'surface' && car.phase !== 'landed') continue
+    if (world.support(car.x, car.y, car.z)?.kind !== 'blade') continue
+    // The blade turns anticlockwise (towards +y at the +x end), so that is the way it flings.
+    const side = car.x >= spec.x ? 1 : -1
+    car.vy += side * (flingSide + 4 * blade.speed)
+    car.vx *= .6
+    car.vz = flingUp
+    car.phase = 'fall'
+    car.airborneFor = 0
+    car.peak = car.z
+    car.launchKind = 'floor'
+  }
+}
 
 // ------------------------------------------------------------ contacts
 function extent(item: Solid, x: number, y: number) {
@@ -405,7 +462,7 @@ export function garageSession(track: GarageTrack) {
     car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
     missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
-    shade: 1, overhead: false, surface: 'floor', lost: false,
+    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade,
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0, downFor = 0
@@ -437,6 +494,7 @@ export function garageSession(track: GarageTrack) {
     }
     const wasAirborne = car.phase === 'jump' || car.phase === 'fall'
     stepGarageCar(world, car, controls, props)
+    stepBlade(world, [car])
     // Landing well below the course (off the bench, off a plank) counts as a crash.
     if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
       car.phase = 'crashed'
