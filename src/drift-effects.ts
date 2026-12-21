@@ -100,12 +100,12 @@ export function driftEffects(app: AppBase, surface: Surface, scale = 1) {
           vertex(a, -x, -y, 0, 2, opacity)
           vertex(b, -x, -y, 0, 2, opacity)
           if (!end.smoke || age >= puffLife) continue
-          const t = age / puffLife, radius = 10 + 18 * t, rise = 3 + 16 * t
-          const alpha = .46 * end.strength * (1 - t) ** 1.5
+          const t = age / puffLife, radius = 14 + 20 * t, rise = 3 + 16 * t
+          const alpha = .76 * end.strength * (1 - t) ** 1.25
           for (let k = 0; k < 8; k++) {
-            vertex(b, 0, 0, rise, 230, alpha)
-            vertex(b, radius * rim[k][0], radius * rim[k][1], rise, 230, 0)
-            vertex(b, radius * rim[k+1][0], radius * rim[k+1][1], rise, 230, 0)
+            vertex(b, 0, 0, rise, 248, alpha)
+            vertex(b, radius * rim[k][0], radius * rim[k][1], rise, 248, 0)
+            vertex(b, radius * rim[k+1][0], radius * rim[k+1][1], rise, 248, 0)
           }
         }
       }

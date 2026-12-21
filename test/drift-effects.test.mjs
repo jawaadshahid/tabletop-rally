@@ -29,6 +29,21 @@ test('marks follow rear tyres and skip unsupported wheels', () => {
   assert.equal(trail(undefined, 2000).length, 0)
 })
 
+test('skid spacing narrows across the direction of travel in either drift direction', () => {
+  const direction = .72
+  for (const degrees of [0, 30, -30, 45, -45, 60, -60]) {
+    const trail = tyreTrail(flat)
+    const slip = degrees * Math.PI / 180
+    const car = { ...pose, heading: direction + slip }
+    trail(car, 0)
+    const [{ start, end }] = trail({ ...car, x: 20 * Math.cos(direction), y: 20 * Math.sin(direction) }, 30)
+    // Perpendicular distance from the right tyre to the line drawn by the left.
+    const dx = end.left.x - start.left.x, dy = end.left.y - start.left.y
+    const gap = Math.abs(dx * (end.right.y - start.left.y) - dy * (end.right.x - start.left.x)) / Math.hypot(dx, dy)
+    assert.ok(Math.abs(gap - 16.4 * Math.cos(slip)) < 1e-6)
+  }
+})
+
 test('no skid lines across jumps, falls, recoveries, pauses or stationary frames', () => {
   for (const phase of ['jump', 'fall', 'landed', 'crashed']) {
     const trail = tyreTrail(flat)
