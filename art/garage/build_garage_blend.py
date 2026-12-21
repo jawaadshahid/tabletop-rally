@@ -4,10 +4,14 @@ Run once to create art/garage/garage-shed.blend:
 
     blender -b -P art/garage/build_garage_blend.py
 
-After that, the .blend file is the source of truth. Open it in Blender, move
-props, change lights and materials, then run export_garage.py to bake and
-export. Re-running this script overwrites the .blend, so only do that to
-start over.
+This script owns the layout: the room, the course, the driving surfaces, the
+colliders, the lights and the markers. Re-running it overwrites garage-shed.blend.
+
+The props live in art/garage/props.blend, one collection each ("Prop.Mower",
+"Prop.Bike"...). garage-shed.blend links them in at their places, so you can
+reshape, re-texture and add modifiers to any prop in props.blend and re-export,
+without this script touching your work. The first run writes blockout versions
+of the props into props.blend; later runs only add props that are missing from it.
 
 Units: metres, Z up. The shed floor is the XY plane at Z = 0.
 The game camera looks from +X / -Y, so walls only stand on the -X and +Y sides.
@@ -40,6 +44,8 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX_DIR = os.path.join(HERE, "textures")
 BLEND_PATH = os.path.join(HERE, "garage-shed.blend")
+PROPS_PATH = os.path.join(HERE, "props.blend")
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ROAD_HALF_WIDTH = 0.17      # metres from centreline to rail face (93 game units, as Desk Drop)
 RAIL_W, RAIL_H = 0.028, 0.022
 random.seed(7)
@@ -548,6 +554,136 @@ def route_curve(points, col):
     col.objects.link(obj)
     return obj
 
+# ------------------------------------------------------------------ props
+# Each prop: the blockout objects (by name, or name prefix followed by ".") that make it up.
+# "drive_on" props are part of the course: the car drives on invisible faces in the
+# Surfaces collection, so keep their driving faces where they are when you reshape them.
+PROPS = {
+    "GarageDoor": (["GarageDoor"], False),
+    "Pegboard": (["Pegboard", "PegTool", "Hammer"], False),
+    "Vice": (["Vice"], False),
+    "BenchClutter": (["BenchBox", "BenchJar", "Rag"], False),
+    "BenchToolChest": (["BenchChest"], False),
+    "Drawer": (["Drawer", "Wedge"], True),
+    "PaintTins": (["BenchTin", "TippedTin"], False),
+    "Scooter": (["Scooter"], True),
+    "ScooterCrate": (["Crate.top", "Crate.side", "Crate.slat"], True),
+    "MowerBlade": (["MowerBlade", "Brick"], True),
+    "Hose": (["Hose"], False),
+    "Mower": (["Mower", "GrassBox"], False),
+    "ShortcutTyre": (["ShortcutTyre", "TyreRamp"], True),
+    "TyreStack": (["TyreStack"], False),
+    "MopBucket": (["MopBucket", "Mop"], False),
+    "CleaningShelf": (["CleanShelf", "Bottle", "WaxTin", "Chamois"], False),
+    "WashBucket": (["WashBucket"], False),
+    "PressureWasher": (["PressureWasher"], False),
+    "Bike": (["Bike"], False),
+    "OilDrum": (["OilDrum"], False),
+    "ToolChest": (["ToolChest"], False),
+    "JerryCan": (["JerryCan"], False),
+    "CableReel": (["CableReel"], False),
+    "CardboardBoxes": (["Crate.a", "Crate.b"], False),
+    "Bucket": (["Bucket"], False),
+    "Broom": (["Broom"], False),
+    "UnderBenchJunk": (["UnderBench", "Spanner"], False),
+}
+
+
+def prop_parts(visual, prefixes):
+    return [o for o in visual.all_objects if o.type == "MESH" and
+            any(o.name == p or o.name.startswith(p + ".") for p in prefixes)]
+
+
+def library_props():
+    if not os.path.exists(PROPS_PATH):
+        return set()
+    with bpy.data.libraries.load(PROPS_PATH) as (src, _):
+        return set(src.collections)
+
+
+def make_props(visual):
+    """Swap the blockout props for collections linked from props.blend.
+    Blockouts are only written to props.blend for props it does not have yet."""
+    have = library_props()
+    placed, seed = [], []
+    for name, (prefixes, drive_on) in PROPS.items():
+        parts = prop_parts(visual, prefixes)
+        if not parts:
+            raise RuntimeError(f"No blockout objects for prop {name}")
+        corners = [o.matrix_world @ Vector(c) for o in parts for c in o.bound_box]
+        anchor = Vector(((min(c.x for c in corners) + max(c.x for c in corners)) / 2,
+                         (min(c.y for c in corners) + max(c.y for c in corners)) / 2, min(c.z for c in corners)))
+        parent = parts[0].users_collection[0]   # Visual, or Overhead for things you drive under
+        col = bpy.data.collections.new("Prop." + name)
+        col["drive_on"] = drive_on
+        for o in parts:
+            link(o, col)
+            o.location -= anchor
+        placed.append((name, anchor, parent))
+        if col.name not in have:
+            seed.append(col)
+    if seed:
+        tmp = os.path.join(HERE, "_props_seed.blend")
+        bpy.data.libraries.write(tmp, set(seed), path_remap="RELATIVE_ALL", fake_user=True)
+        import subprocess
+        subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "-P", os.path.abspath(__file__),
+                        "--", "--merge-props", tmp], check=True)
+        os.remove(tmp)
+        print(f"Added {len(seed)} blockout props to {PROPS_PATH}")
+    # Drop the blockouts and link the library versions in their place.
+    for name, _, _ in placed:
+        col = bpy.data.collections["Prop." + name]
+        for o in list(col.objects):
+            bpy.data.objects.remove(o)
+        bpy.data.collections.remove(col)
+    names = ["Prop." + name for name, _, _ in placed]
+    with bpy.data.libraries.load(PROPS_PATH, link=True, relative=True) as (src, dst):
+        dst.collections = [n for n in names if n in src.collections]
+    for name, anchor, parent in placed:
+        col = bpy.data.collections.get(("Prop." + name, PROPS_PATH)) or next(
+            c for c in bpy.data.collections if c.name == "Prop." + name and c.library)
+        empty = bpy.data.objects.new(name, None)
+        empty.instance_type = "COLLECTION"
+        empty.instance_collection = col
+        empty.location = anchor
+        empty.empty_display_size = .1
+        parent.objects.link(empty)
+
+
+def merge_props(tmp):
+    """Run in a second Blender: append new blockout props into props.blend, set out in a row."""
+    if os.path.exists(PROPS_PATH):
+        bpy.ops.wm.open_mainfile(filepath=PROPS_PATH)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.scene.unit_settings.system = "METRIC"
+        bpy.context.scene.render.engine = "CYCLES"
+        bpy.context.scene.view_settings.view_transform = "AgX"
+        bpy.ops.wm.save_as_mainfile(filepath=PROPS_PATH)
+    # Existing props keep their place; new ones go in a row after them along +X.
+    x = .0
+    for c in bpy.data.collections:
+        for o in c.all_objects:
+            if o.type == "MESH":
+                x = max(x, max((o.matrix_world @ Vector(v)).x for v in o.bound_box) + .4)
+    with bpy.data.libraries.load(tmp, link=False) as (src, dst):
+        dst.collections = list(src.collections)
+    for col in dst.collections:
+        objs = list(col.all_objects)
+        x0 = min((o.matrix_world @ Vector(v)).x for o in objs for v in o.bound_box)
+        x1 = max((o.matrix_world @ Vector(v)).x for o in objs for v in o.bound_box)
+        shift = Vector((x - x0, 0, 0))
+        for o in objs:
+            o.location += shift
+        col.instance_offset = shift   # where the prop's anchor sits in this file
+        col.use_fake_user = True
+        bpy.context.scene.collection.children.link(col)
+        col.asset_mark()
+        x += x1 - x0 + .4
+    bpy.ops.file.make_paths_relative()
+    bpy.ops.wm.save_as_mainfile(filepath=PROPS_PATH)
+
+
 # ------------------------------------------------------------------ scene
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1033,6 +1169,9 @@ def build():
     from export_garage import box_project
     for obj in list(visual.all_objects) + list(loose.all_objects):
         box_project(obj)
+    # Save first so props.blend's texture paths can be made relative to a real file.
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+    make_props(visual)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
@@ -1040,4 +1179,7 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    if "--merge-props" in ARGS:
+        merge_props(ARGS[ARGS.index("--merge-props") + 1])
+    else:
+        build()

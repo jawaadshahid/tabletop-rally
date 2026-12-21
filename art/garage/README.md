@@ -44,9 +44,45 @@ and grip, the same jumps, falls and recovery.
 Laps count only through all six gates: the blade jump, the scooter, the paint
 tins, the drawer, under the bench and the garage door.
 
+## Refining the props
+
+Every prop lives in **`art/garage/props.blend`**, one collection each: `Prop.Mower`,
+`Prop.Bike`, `Prop.PaintTins` and so on (27 in all, also in Blender's Asset Browser).
+`garage-shed.blend` links them in at their places in the shed, so:
+
+1. Open `art/garage/props.blend` in Blender. The props stand in a row along X.
+2. Reshape them, add detail, add modifiers (Bevel, Subdivision, Solidify… they are
+   applied on export), change or add materials, delete parts or add new objects to a
+   prop's collection.
+3. Save, then export (below). There is no need to touch `garage-shed.blend` or re-run
+   the build script: the exporter reads the props through the link.
+
+Rules of thumb:
+
+- **Keep each prop where it is** in props.blend. Its collection's *Instance Offset*
+  (Collection properties) marks the spot that lands on the prop's place in the shed.
+  If you do move a whole prop, move the instance offset with it.
+- **Drive-on props** (`Drawer`, `Scooter`, `ScooterCrate`, `MowerBlade`, `ShortcutTyre`,
+  custom property `drive_on`) are part of the course. The car drives on invisible faces
+  in garage-shed.blend, so keep their driving faces at the same height and size. Dress
+  everything else around them freely.
+- **Textures** are box-projected in world space on export with the material's `tile`
+  size, so new objects get textures straight away. To use your own UV unwrap, give the
+  object a `custom_uv` custom property.
+- Faces pointing straight down are dropped on export (the camera never sees them), and
+  everything is joined and baked into one lightmap, so the exact polygon count matters
+  less than file size: keep `garage-shed.glb` well under 10 MB.
+- To see props.blend changes in an open garage-shed.blend, right-click `props.blend` in the Outliner's *Blender File* view and choose *Reload*, or reopen the file. Then check
+  them in place.
+
+Re-running `build_garage_blend.py` never overwrites a prop that is already in
+props.blend; it only adds props that are missing. Delete a prop's collection from
+props.blend to get its blockout back on the next build.
+
 ## How it fits together
 
 ```
+props.blend ──linked into──►
 garage-shed.blend ──export_garage.py──►  src/assets/garage/
    Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
    (Cycles bake) ─► garage-lightmap.png    sun, bounce light and AO, RGBM encoded
@@ -76,7 +112,7 @@ In game (`src/garage/`):
 
 | Collection | What goes in it | Exported as |
 | --- | --- | --- |
-| `Visual` | Everything you see in game | GLB + baked lighting |
+| `Visual` | Everything you see in game, including the props linked from props.blend (collection instances) | GLB + baked lighting |
 | `Overhead` (inside `Visual`) | Things the car drives underneath | GLB, with ` (overhead)` materials the game can fade |
 | `BakeOnly` | Ceiling, the two near walls, the strip lights and the sky behind the window. They bounce or emit light in the bake but would block the camera | Nothing (lighting only) |
 | `Lights` | Blender lights for the bake. `Sun` also aims the cars' real-time light | Baked into the lightmap, `toSun` |
@@ -117,13 +153,14 @@ property (the track ribbons) keep their own UVs.
 5. Run `npm test`. `test/garage.test.mjs` drives two laps with an autopilot and checks the
    jump, the shortcut, the dark run and falling off the bench.
 
-`build_garage_blend.py` generates the .blend, its tileable textures and the whole
-course. Re-running it **overwrites** the .blend, so either edit the script and
-re-run it, or edit the .blend by hand from then on, not both.
+`build_garage_blend.py` generates garage-shed.blend, its tileable textures and the
+whole course: room, route, driving surfaces, colliders, lights and markers. Re-running
+it **overwrites** garage-shed.blend (but not props.blend), so make layout changes in the
+script, and prop changes in props.blend.
 
 ## Ideas for the next pass
 
-- **Hero props**: model detailed versions of the mower, bike and scooter to replace the blockouts. Bevel edges; small bevels catch light and read as "real" at this camera distance.
+- **Hero props**: in props.blend, model detailed versions of the mower, bike and scooter to replace the blockouts. Bevel edges; small bevels catch light and read as "real" at this camera distance.
 - **Real material maps**: add normal and roughness maps (e.g. from Poly Haven / ambientCG, CC0) to the concrete, timber and rubber.
 - **Split lightmaps**: give the floor and bench their own lightmap so the sun edges and contact shadows get sharper.
 - **Car shadows**: a shadow-only light or a projected blob in the sun patch, so cars cast long shadows when they cross it.

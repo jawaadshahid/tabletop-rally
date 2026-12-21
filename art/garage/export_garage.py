@@ -207,41 +207,56 @@ def track_json():
 
 # ------------------------------------------------------------------ bake
 def joined_static():
-    """Duplicate every Visual mesh, apply transforms and join into one object."""
+    """Bake every Visual mesh into one object in world space: props linked from props.blend
+    (collection instances) included, with their modifiers applied."""
     visual = bpy.data.collections["Visual"]
     work = bpy.data.collections.new("_ExportWork")
     bpy.context.scene.collection.children.link(work)
     copies = []
     overhead = set(bpy.data.collections["Overhead"].all_objects) if "Overhead" in bpy.data.collections else set()
-    faded = {}
-    for o in list(visual.all_objects):
-        if o.type != "MESH" or o.hide_render:
+    members = set(visual.all_objects)
+    faded, local = {}, {}
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    found = []
+    for inst in depsgraph.object_instances:
+        base = (inst.parent if inst.is_instance else inst.object).original
+        source = inst.object.original
+        if base not in members or inst.object.type != "MESH" or base.hide_render or source.hide_render:
             continue
-        box_project(o)
-        c = o.copy()
-        c.data = o.data.copy()
+        found.append((source, base, inst.matrix_world.copy()))
+    for source, base, matrix in found:
+        mesh = bpy.data.meshes.new_from_object(source.evaluated_get(depsgraph), preserve_all_data_layers=True,
+                                               depsgraph=depsgraph)
+        mesh.transform(matrix)
+        c = bpy.data.objects.new(source.name, mesh)
+        if source.get("custom_uv"):
+            c["custom_uv"] = True
         work.objects.link(c)
-        c.data.transform(o.matrix_world)
-        c.matrix_world = c.matrix_world.Identity(4)
-        if o in overhead:
-            # Separate materials so the game can fade these out while a car is underneath.
-            # The copy has its own mesh data, so swapping the mesh's materials leaves the original alone.
-            for i, mat in enumerate(c.data.materials):
-                if mat and not mat.name.endswith(OVERHEAD_SUFFIX):
-                    if mat.name not in faded:
-                        faded[mat.name] = mat.copy()
-                        faded[mat.name].name = mat.name + OVERHEAD_SUFFIX
-                    c.data.materials[i] = faded[mat.name]
+        for i, mat in enumerate(mesh.materials):
+            if mat and mat.library:
+                # Linked materials can't be edited; the bake needs to add nodes to them.
+                if mat not in local:
+                    local[mat] = mat.copy()
+                mesh.materials[i] = mat = local[mat]
+            if mat and base in overhead and not mat.name.endswith(OVERHEAD_SUFFIX):
+                # Separate materials so the game can fade these out while a car is underneath.
+                if mat.name not in faded:
+                    faded[mat.name] = mat.copy()
+                    faded[mat.name].name = mat.name + OVERHEAD_SUFFIX
+                mesh.materials[i] = faded[mat.name]
+        box_project(c)
         # The game camera always looks down, so faces pointing at the floor are never seen.
         bm = bmesh.new()
-        bm.from_mesh(c.data)
+        bm.from_mesh(mesh)
         hidden = [f for f in bm.faces if f.normal.z < -.9]
         bmesh.ops.delete(bm, geom=hidden, context="FACES")
-        bm.to_mesh(c.data)
+        bm.to_mesh(mesh)
         bm.free()
         copies.append(c)
-        o.hide_render = True
-        o["_was_visible"] = True
+    for o in members:
+        if not o.hide_render:
+            o.hide_render = True
+            o["_was_visible"] = True
     for c in copies:
         if "UVMap" not in c.data.uv_layers:
             c.data.uv_layers.new(name="UVMap")
