@@ -49,10 +49,10 @@ button.drive-slider {
 .pedals[data-held="gas"] .gas,
 .pedals[data-held="brake"] .brake,
 .pedals[data-held="boost"] .boost { opacity: .65; }
-.pedals[data-held="gas"] .gas > path { fill: #654517; }
-.pedals[data-held="brake"] .brake > path { fill: #782f24; }
-.pedals[data-held="boost"] .boost > path { fill: #005957; }
-.pedals svg > path { opacity: .65; }
+.pedals[data-held="gas"] .gas > circle { fill: #654517; }
+.pedals[data-held="brake"] .brake > circle { fill: #782f24; }
+.pedals[data-held="boost"] .boost > circle { fill: #005957; }
+.pedals svg > .charge-arc { opacity: .65; }
 .pedals .energy { stroke-dasharray: var(--charge, 100) 100; }
 .boost-meter { display: none; }
 @media (hover: hover) and (pointer: fine) {

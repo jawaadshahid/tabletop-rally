@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bindDrivingButtons } from '../src/driving-buttons.ts'
+import { pedalAt } from '../src/drive-pedals.ts'
+
+test('a leftward slide from gas reaches either pedal without dropping input', () => {
+  for (const scale of [.8, 1]) {
+    const bounds = { left: 123, top: 65, width: 190 * scale, height: 175 * scale }
+    const at = (x, y, previous) => pedalAt(bounds, 123 + x * scale, 65 + y * scale, previous)
+    assert.equal(at(95, 125), undefined, 'a fresh tap in the gap stays neutral')
+    for (const [x, y, target] of [[55, 130, 'brake'], [95, 45, 'boost']]) {
+      let held = at(139, 123)
+      const changes = [held]
+      for (let i = 1; i <= 100; i++) {
+        const t = 1 - Math.abs(50 - i) / 50
+        const next = at(139 + (x - 139) * t, 123 + (y - 123) * t, held)
+        if (next !== held) changes.push(next)
+        held = next
+      }
+      assert.deepEqual(changes, ['gas', target, 'gas'])
+    }
+  }
+})
 
 test('presses and drags across full touch zones track each thumb independently', t => {
   class Slider extends EventTarget {
@@ -45,7 +65,7 @@ test('presses and drags across full touch zones track each thumb independently',
   }
 
   assert.ok(pointer(steer, 'pointerdown', 1, 152, 136).defaultPrevented)
-  const press = (id = 2) => pointer(pedal, 'pointerdown', id, 786, 166)
+  const press = (id = 2) => pointer(pedal, 'pointerdown', id, 842, 223)
   press()
   assert.deepEqual(sample(), { ...idle, gas: true })
   pointer(window, 'pointermove', 1, 184.5, 140)
@@ -54,14 +74,14 @@ test('presses and drags across full touch zones track each thumb independently',
   assert.deepEqual(sample(true, { ...idle, left: true, brake: true }), { ...idle, left: true, brake: true })
 
   pointer(window, 'pointermove', 1, 219, 140)
-  pointer(window, 'pointermove', 2, 844, 140)
+  pointer(window, 'pointermove', 2, 798, 145)
   assert.deepEqual(sample(), { ...idle, right: true, gas: true, boost: true, steering: 1 })
-  pointer(window, 'pointermove', 2, 760, 226)
+  pointer(window, 'pointermove', 2, 758, 230)
   assert.deepEqual(sample(), { ...idle, right: true, brake: true, steering: 1 })
   pointer(window, 'pointermove', 2, 500, 90)
   assert.deepEqual(sample(), { ...idle, right: true, steering: 1 })
-  pointer(window, 'pointermove', 2, 760, 226)
-  pointer(window, 'pointercancel', 2, 760, 226)
+  pointer(window, 'pointermove', 2, 758, 230)
+  pointer(window, 'pointercancel', 2, 758, 230)
   assert.deepEqual(sample(), { ...idle, right: true, steering: 1 })
   assert.equal(pedal.dataset.held, undefined)
 
@@ -75,22 +95,22 @@ test('presses and drags across full touch zones track each thumb independently',
   // Two quick taps followed by a hold. A second pointer cannot steal the pedal.
   for (let i = 0; i < 2; i++) {
     press()
-    pointer(window, 'pointerup', 2, 786, 166)
+    pointer(window, 'pointerup', 2, 842, 223)
     assert.deepEqual(sample(), idle)
   }
   press()
-  pointer(pedal, 'pointerdown', 5, 760, 226)
-  pointer(window, 'pointerup', 5, 760, 226)
+  pointer(pedal, 'pointerdown', 5, 758, 230)
+  pointer(window, 'pointerup', 5, 758, 230)
   assert.deepEqual(sample(), { ...idle, gas: true })
-  pointer(pedal, 'lostpointercapture', 2, 786, 166)
+  pointer(pedal, 'lostpointercapture', 2, 842, 223)
   assert.deepEqual(sample(), idle)
 
   press()
-  window.dispatchEvent(Object.assign(new Event('pointermove'), { pointerId: 2, buttons: 0, clientX: 786, clientY: 166 }))
+  window.dispatchEvent(Object.assign(new Event('pointermove'), { pointerId: 2, buttons: 0, clientX: 842, clientY: 223 }))
   assert.deepEqual(sample(), idle)
   // Lifting steering first must not release a held boost.
   pointer(steer, 'pointerdown', 1, 210, 160)
-  pointer(pedal, 'pointerdown', 2, 844, 140)
+  pointer(pedal, 'pointerdown', 2, 798, 145)
   sample()
   pointer(window, 'pointerup', 1, 210, 160)
   assert.deepEqual(sample(), { ...idle, gas: true, boost: true })

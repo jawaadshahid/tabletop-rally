@@ -60,17 +60,17 @@ export function stepCar(car: CarState, controls: Controls) {
   if (forward > limit) {
     forward = limit + (forward - limit) * Math.exp(-8 * dt)
   }
-  sideways *= Math.exp(-(7.5 - 2.1 * drift) * dt)
+  sideways *= Math.exp(-(7.5 - 4.1 * drift) * dt)
 
   const steeringRate = 3.15 * (1 + .25 * steering ** 4)
   const turn = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115) * dt
   car.heading += turn
-  sideways -= forward * turn * 0.8
+  sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.
   if (drift > 0) {
     const speed = Math.hypot(forward, sideways)
     const excess = Math.max(0, speed - limit - 15)
-    const scale = 1 - excess / speed * (1 - Math.exp(-8 * dt))
+    const scale = 1 - excess / speed * (1 - Math.exp(-(8 + 16 * drift) * dt))
     forward *= scale
     sideways *= scale
   }

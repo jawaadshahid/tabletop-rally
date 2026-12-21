@@ -1,5 +1,5 @@
 import type { Controls } from './driving.ts'
-import { pedalAt, renderPedals } from './radial-pedals.ts'
+import { pedalAt, renderPedals } from './drive-pedals.ts'
 
 type Drag = { slider: HTMLElement; origin: number; travel: number; amount: number; pedal?: ReturnType<typeof pedalAt> }
 

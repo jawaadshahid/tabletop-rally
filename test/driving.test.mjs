@@ -102,10 +102,15 @@ test('only fast powered corners earn extra charge and lifting restores grip', ()
     const gentle = { ...car }, slow = { ...car, vx: 45 }
     run(gentle, { ...gas, steering: sign * .35 }, 60)
     run(slow, { ...gas, steering: sign }, 60)
-    run(car, { ...gas, steering: sign }, 60)
+    let lateralTravel = 0
+    for (let i = 0; i < 60; i++) {
+      stepCar(car, { ...gas, steering: sign })
+      lateralTravel += slip(car) * fixedStep
+    }
     assert.ok(car.charge > .29 && gentle.charge < .221 && slow.charge < .221)
     const angle = Math.asin(slip(car) / speed(car)) * 180 / Math.PI
-    assert.ok(angle > 20 && angle < 35)
+    assert.ok(angle > 35 && angle < 44)
+    assert.ok(lateralTravel > 105 && speed(car) < 480)
     run(car, idle, 60)
     assert.ok(slip(car) < 7)
   }
