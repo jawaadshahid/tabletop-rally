@@ -8,7 +8,7 @@ function lerp(a: number, b: number, t: number) { return a + (b - a) * t }
 function interpolateCar(before: BoxCarPose | null, after: BoxCarPose, t: number): BoxCarPose {
   if (!before) return after
   return [lerp(before[0], after[0], t), lerp(before[1], after[1], t), lerp(before[2], after[2], t),
-    lerp(before[3], after[3], t), lerp(before[4], after[4], t), lerp(before[5], after[5], t), after[6], after[7]]
+    lerp(before[3], after[3], t), lerp(before[4], after[4], t), lerp(before[5], after[5], t), after[6], after[7], after[8]]
 }
 
 function interpolateBook(before: PropPose, after: PropPose, t: number): PropPose {

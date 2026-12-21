@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { stepCar } from '../src/driving.ts'
+import { tyreTrail } from '../src/drift-effects.ts'
+
+const pose = { x: 0, y: 0, z: 0, heading: 0, phase: 'surface', slide: .8 }
+const flat = () => ({ height: 0 })
+
+test('slip drives effects even with a full meter or active boost, and stops on lift', () => {
+  for (const boost of [false, true]) {
+    const car = { ...pose, slide: 0, vx: 420, vy: 0 }
+    const input = { gas: true, right: true, left: false, brake: false, boost }
+    stepCar(car, input)
+    assert.equal(car.slide, 0)
+    for (let i = 0; i < 30; i++) stepCar(car, input)
+    assert.ok(car.slide > .5)
+    stepCar(car, { ...input, gas: false, boost: false })
+    assert.equal(car.slide, 0)
+  }
+})
+
+test('marks follow rear tyres and skip unsupported wheels', () => {
+  const trail = tyreTrail((x, y) => y > 0 ? flat() : undefined)
+  trail(pose, 0)
+  const [segment] = trail({ ...pose, x: 10 }, 30)
+  assert.equal(segment.start.left, undefined)
+  assert.deepEqual(segment.start.right, { x: -11.6, y: 8.2, z: .58 })
+  assert.ok(segment.end.smoke)
+  assert.equal(trail(undefined, 2000).length, 0)
+})
+
+test('no skid lines across jumps, falls, recoveries, pauses or stationary frames', () => {
+  for (const phase of ['jump', 'fall', 'landed', 'crashed']) {
+    const trail = tyreTrail(flat)
+    trail(pose, 0)
+    trail({ ...pose, phase, x: 10 }, 30)
+    assert.equal(trail({ ...pose, x: 20 }, 60).length, 0)
+    assert.equal(trail({ ...pose, x: 20 }, 90).length, 0)
+    assert.equal(trail({ ...pose, x: 220 }, 120).length, 0)
+    assert.equal(trail({ ...pose, x: 230 }, 500).length, 0)
+  }
+})
+
+test('a long drift stays within the shared vertex budget at high refresh rates', () => {
+  const trail = tyreTrail(flat)
+  for (let time = 0; time < 5000; time += 5) {
+    const samples = trail({ ...pose, x: time / 3 }, time)
+    assert.ok(samples.length <= 88)
+    assert.ok(samples.filter(s => s.end.smoke && time - s.end.time < 430).length <= 14)
+  }
+})

@@ -84,14 +84,14 @@ export interface PlayerState {
   desk?: DeskCarMotion
 }
 
-export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase'> & { recovery: number; missed?: string }
+export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase' | 'slide'> & { recovery: number; missed?: string }
 export type RoundVictory = {
   car: CarState
   camera: Pick<SharedCamera, 'x' | 'y' | 'z'>
   desk?: Pick<DeskCarMotion, 'pitch' | 'roll' | 'phase'>
 }
 export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number, heading?: number]
-type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string]
+type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string | null, slide?: number]
 
 export interface RoomSnapshot {
   time: number
@@ -146,7 +146,8 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
   const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
     if (!desk) return []
     const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
-    if (desk.missed) row.push(desk.missed)
+    if (desk.missed || desk.slide) row.push(desk.missed ?? null)
+    if (desk.slide) row.push(Math.round(desk.slide * 100))
     return [row]
   })
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
@@ -166,7 +167,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
       {
         const motion = deskCars?.find(row => row[0] === slot)
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
-          ...(motion[5] && { missed: motion[5] }) }
+          ...(motion[5] && { missed: motion[5] }), ...(motion[6] && { slide: motion[6] / 100 }) }
         return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
           laps, car: { x, y, heading, vx, vy, ...(z != null && {z}), ...(charge !== undefined && { charge: charge / 100 }) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }

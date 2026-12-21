@@ -18,6 +18,7 @@ export interface CarState {
   z?: number
   vz?: number
   charge?: number
+  slide?: number
 }
 
 export const fixedStep = 1 / 120
@@ -43,6 +44,7 @@ export function stepCar(car: CarState, controls: Controls) {
     ? ramp((forward - 265) / 120) * ramp((Math.abs(steering) - .48) / .42) * pedal : 0
   // Reward actual slip opposite the turn, never a stationary wheel or a boost.
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
+  if (slide || car.slide) car.slide = slide
   if (boosting) car.charge = Math.max(0, charge - dt / 3)
   else if (!controls.boost && charge < 1) car.charge = Math.min(1, charge + dt * (.04 + .24 * slide))
 

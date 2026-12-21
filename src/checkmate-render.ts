@@ -1,3 +1,4 @@
+import { driftEffects } from './drift-effects.ts'
 import { deskTexture, type DeskMaterial } from './desk-drop-materials.ts'
 import { Application, Asset, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
@@ -59,6 +60,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
       app.root.addChild(car)
       return car
     })
+    const trails = driftEffects(app, checkmateSurface, metres)
     const markedTiles=props.map((node,index)=>snapshotProps[index].role==='bridge-deck'?
       (node as Entity).findComponents('render').flatMap(component=>component.meshInstances??[]).map(instance=>{
         const original=instance.material as StandardMaterial
@@ -128,6 +130,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
       camera.setPosition(focus.x+Math.cos(cameraPitch)*Math.cos(orbit)*distance,
         focus.y+Math.sin(cameraPitch)*distance,focus.z+Math.cos(cameraPitch)*Math.sin(orbit)*distance)
       camera.lookAt(focus)
+      trails(poses)
       app.render()
       if(identify&&identify.phase!=='crashed'&&identify.phase!=='fall'){
         camera.camera!.worldToScreen(focus.set(identify.x*metres,identify.z*metres+.045,identify.y*metres),screen,w,h)

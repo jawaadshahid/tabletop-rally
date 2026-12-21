@@ -193,7 +193,7 @@ async function boot() {
         holding = frame.holding
         targetMs = frame.bufferTargetMs
         const onlineCars = frame.cars.map(car => car && ({
-          x: car[0], y: car[1], z: car[2], heading: car[3], pitch: car[4], roll: car[5], phase: car[6],
+          x: car[0], y: car[1], z: car[2], heading: car[3], pitch: car[4], roll: car[5], phase: car[6], slide: car[8],
         }))
         const local = onlineCars[frame.slot]
         driveButtons.meter(frame.cars[frame.slot]?.[7])

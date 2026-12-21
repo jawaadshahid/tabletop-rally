@@ -125,7 +125,7 @@ export function attachDeskDropPlaytest(server: HttpServer) {
         world.step([a?.car, b?.car])
         if (!send) continue
         const carPose = (player: Driver | undefined): BoxCarPose | null => player
-          ? [player.car.x, player.car.y, player.car.z, player.car.heading, player.car.pitch, player.car.roll, player.car.phase, player.car.charge ?? 1]
+          ? [player.car.x, player.car.y, player.car.z, player.car.heading, player.car.pitch, player.car.roll, player.car.phase, player.car.charge ?? 1, player.car.slide ?? 0]
           : null
         const cars: PlaytestFrame['cars'] = [carPose(a), carPose(b)]
         const book = world.pose()
