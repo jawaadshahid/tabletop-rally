@@ -44,7 +44,7 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from surfaces import dress  # noqa: E402  (what each material looks like)
+from surfaces import SURFACES as SURFACE_LOOKS, dress  # noqa: E402  (what each material looks like)
 
 TEX_DIR = os.path.join(HERE, "textures")
 BLEND_PATH = os.path.join(HERE, "garage-shed.blend")
@@ -545,12 +545,15 @@ def catmull_rom(points, step=.04):
 SURFACES = []   # (kind, [triangles]) kept here as well so the route can snap to them
 
 
-def surface(name, corners, col, kind="floor", grip=1.0, no_recover=False):
-    """A drivable face (quad or triangle, any heights) in the Surfaces collection."""
+def surface(name, corners, col, kind="floor", grip=1.0, no_recover=False, paint=None):
+    """A drivable face (quad or triangle, any heights) in the Surfaces collection. `paint` is wet paint's
+    linear colour, which tyres pick up."""
     bm = bmesh.new()
     bm.faces.new([bm.verts.new(c) for c in corners])
     obj = new_object("Surface." + name, bm, None, col)
     obj["kind"], obj["grip"], obj["no_recover"] = kind, grip, no_recover
+    if paint:
+        obj["paint"] = paint
     tris = [(corners[0], corners[i], corners[i + 1]) for i in range(1, len(corners) - 1)]
     SURFACES.append((kind, tris))
     return obj
@@ -1132,9 +1135,9 @@ def build():
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
-        disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
-        corners = [(x + r * math.cos(a), y + r * math.sin(a), top + .0012) for a in [2 * math.pi * k / 8 for k in range(8)]]
-        surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.32)
+        puddle = disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
+        corners = [(x + v.co.x, y + v.co.y, top + .0012) for v in puddle.data.vertices]
+        surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.32, paint=SURFACE_LOOKS[mat.name]["tint"])
 
     # ----------------------------------------- the climb: scooter, crate, plank
     sx = SCOOTER_X

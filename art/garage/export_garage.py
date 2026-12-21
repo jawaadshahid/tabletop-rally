@@ -37,6 +37,7 @@ import bmesh
 import numpy as np
 from mathutils import Vector
 from mathutils.kdtree import KDTree
+from mathutils.interpolate import poly_3d_calc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -49,6 +50,7 @@ QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
 LIGHTMAP_SIZE = 1024 if QUICK else 2048
 BAKE_SAMPLES = 48 if QUICK else 256
+LIGHT_EVERY = 4                          # route points between samples of the baked light
 LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
 PACK_MARGIN = .001                       # gap between patches, as a share of the lightmap: two pixels
 
@@ -221,7 +223,8 @@ def surface_groups():
     for o in bpy.data.collections["Surfaces"].objects:
         if o.type != "MESH":
             continue
-        key = (str(o.get("kind", "floor")), round(float(o.get("grip", 1.0)), 3), bool(o.get("no_recover", False)))
+        key = (str(o.get("kind", "floor")), round(float(o.get("grip", 1.0)), 3), bool(o.get("no_recover", False)),
+               tuple(round(float(c), 3) for c in o.get("paint", ())))
         tris = groups.setdefault(key, [])
         mw = o.matrix_world
         for poly in o.data.polygons:
@@ -229,7 +232,8 @@ def surface_groups():
             for i in range(1, len(v) - 1):
                 for p in (v[0], v[i], v[i + 1]):
                     tris.extend([*game_xy(p), game_z(p.z)])
-    return [{"kind": k, "grip": g, "noRecover": n, "tris": t} for (k, g, n), t in groups.items()]
+    return [{"kind": k, "grip": g, "noRecover": n, **({"paint": p} if p else {}), "tris": t}
+            for (k, g, n, p), t in groups.items()]
 
 
 def loose_props():
@@ -665,6 +669,51 @@ def save_rgbm(path, rgb, value_range=RGBM_RANGE):
     save_webp(path, np.concatenate([colour, m], axis=2))
 
 
+def course_light(static, points, every=LIGHT_EVERY):
+    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
+    paint that tyres print with it, since that can't be in the bake."""
+    image = bpy.data.images.load(os.path.join(OUT, "garage-lightmap.webp"), check_existing=False)
+    image.colorspace_settings.is_data = True
+    image.alpha_mode = "CHANNEL_PACKED"
+    w, h = image.size
+    px = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(px)
+    bpy.data.images.remove(image)
+    px = px.reshape(h, w, 4)
+    light = (RGBM_RANGE * px[:, :, 3:] * px[:, :, :3]) ** 2
+    mesh = static.data
+    uv = mesh.uv_layers["Lightmap"].data
+    out = []
+    for x, y, z in points[::every]:
+        found = []
+        for dx in (-.03, 0, .03):
+            for dy in (-.03, 0, .03):
+                at = Vector((x / UNITS_PER_METRE + dx, -y / UNITS_PER_METRE + dy, z / UNITS_PER_METRE + .03))
+                hit, spot, _, face = static.ray_cast(at, Vector((0, 0, -1)), distance=.08)
+                if not hit:
+                    continue
+                poly = mesh.polygons[face]
+                weights = poly_3d_calc([mesh.vertices[v].co for v in poly.vertices], spot)
+                u = sum((uv[l].uv * k for l, k in zip(poly.loop_indices, weights)), Vector((0, 0)))
+                found.append(light[min(h - 1, int(u.y * h)), min(w - 1, int(u.x * w))])
+        out.append([round(float(c), 3) for c in np.median(found, axis=0)] if found else (out[-1] if out else [0, 0, 0]))
+    return out
+
+
+def write_track(track, light=None):
+    path = os.path.join(OUT, "garage-track.json")
+    if light is None and os.path.exists(path):
+        # No bake this time: the light is still right as long as the course has not changed.
+        with open(path) as f:
+            old = json.load(f)
+        if old["points"] == track["points"]:
+            light = old.get("light")
+    if light:
+        track["light"], track["lightEvery"] = light, LIGHT_EVERY
+    with open(path, "w") as f:
+        json.dump(track, f, separators=(",", ":"))
+
+
 def save_webp(path, rgba):
     """Write 8-bit RGBA as lossless WebP (quality 100), a third smaller than the best PNG of a lightmap."""
     h, w, _ = rgba.shape
@@ -842,8 +891,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(os.path.join(HERE, "renders"), exist_ok=True)
     track = track_json()
-    with open(os.path.join(OUT, "garage-track.json"), "w") as f:
-        json.dump(track, f, separators=(",", ":"))
+    write_track(track)
     print(f"Track: {len(track['points'])} points, {len(track['colliders'])} colliders, "
           f"{sum(len(g['tris']) // 9 for g in track['surfaces'])} surface triangles, {len(track['loose'])} loose props")
     export_loose(os.path.join(OUT, "garage-loose.glb"))
@@ -864,6 +912,7 @@ def main():
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
+        write_track(track, course_light(static, track["points"]))
         # The floor's close-up grit, a detail map the game repeats over the concrete.
         shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))

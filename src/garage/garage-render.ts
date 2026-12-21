@@ -29,13 +29,14 @@ import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
+import { paintTracks } from './paint-tracks.ts'
 import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number
   phase: GarageCar['phase']; slide?: number; ground?: { height: number; grade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
-export type GarageLighting = { shade: number; overhead: boolean; blade?: { angle: number } }
+export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number } }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
@@ -218,6 +219,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         draw([pose])
       }
     })
+    const paint = paintTracks(app, track, support, metres, tints.length)
 
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
@@ -334,6 +336,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             pose.heading, Math.atan(pose.ground.grade))
         }
       }
+      // Paint on the bench fades with it while a car is underneath.
+      paint(poses, scene.sample, fade)
       for (const item of loose) {
         const node = looseNodes.get(item.name)
         if (!node) continue

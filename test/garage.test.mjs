@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
+import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
 const metres = track.unitsPerMetre
@@ -41,6 +42,7 @@ test('Blender export has the data the game needs', () => {
   }
   assert.ok(track.shade.length && track.overhead.length)
   assert.equal(track.lightmap.encoding, 'rgbm')
+  assert.equal(track.light.length, Math.ceil(track.points.length / track.lightEvery), 'baked light all along the course')
 })
 
 test('the run under the workbench sits below the bench top', () => {
@@ -203,4 +205,40 @@ test('recovering keeps the boost charge and ends a slide', () => {
   assert.equal(car.charge, charge)
   assert.equal(car.slide, 0)
   assert.equal(car.rearSlip, 0)
+})
+
+test('tyres pick up spilt paint, print its colour and run dry', () => {
+  const world = garageWorld(track)
+  const spills = track.surfaces.filter(s => s.kind === 'spill')
+  assert.equal(new Set(spills.map(s => s.paint.join())).size, 3, 'green, white and orange')
+  const [x, y] = [.1 * metres, -2.62 * metres]
+  const orange = world.support(x, y, .63 * metres).paint
+  assert.ok(orange[0] > .7 && orange[2] < .2, 'the last puddle is orange')
+
+  const roll = paintedTyres((px, py) => ({ height: 0, gx: 0, gy: 0, kind: 'floor', grip: 1, noRecover: false,
+    paint: px > 0 && px < 60 ? orange : undefined }))
+  const prints = []
+  for (let px = -100; px < 3000; px += 4) {
+    const made = roll({ x: px, y: 0, z: 0, heading: 0, phase: 'surface' })
+    if (px < -15) assert.equal(made.length, 0, 'clean tyres print nothing')
+    prints.push(...made)
+  }
+  assert.ok(prints.length > 100)
+  assert.ok(prints.every(p => p.paint === orange))
+  const reach = Math.max(...prints.map(p => p.to[0].x))
+  assert.ok(reach > 800 && reach < 2500, 'wears off after a while, ' + reach.toFixed(0))
+  assert.ok(prints.at(-1).after < .1)
+})
+
+test('tyres leave no paint in the air, and a recovered car has clean ones', () => {
+  const wet = { height: 0, gx: 0, gy: 0, kind: 'spill', grip: .3, noRecover: false, paint: [1, 0, 0] }
+  const roll = paintedTyres(px => px < 60 ? wet : { ...wet, paint: undefined })
+  const at = (x, phase = 'surface') => roll({ x, y: 0, z: phase === 'jump' ? 30 : 0, heading: 0, phase })
+  for (let x = 0; x < 150; x += 5) at(x)
+  for (let x = 150; x < 300; x += 5) assert.equal(at(x, 'jump').length, 0)
+  let after = 0
+  for (let x = 300; x < 400; x += 5) after += at(x).length
+  assert.ok(after > 0, 'still painted after landing')
+  at(400, 'crashed')
+  for (let x = 500; x < 600; x += 5) assert.equal(at(x).length, 0)
 })

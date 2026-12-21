@@ -13,7 +13,9 @@ import type { Controls } from '../driving.ts'
 
 export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
 export type GarageZone = GarageBox & { level?: number }
-export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[] }
+export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
+  /** Wet paint: the linear colour tyres pick up here. */
+  paint?: [number, number, number] }
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
 /** The mower blade the game spins, and the zone on the folded handle that sets it off. */
 export type GarageSpinner = { name: string; x: number; y: number; z: number; halfLength: number; halfWidth: number; trigger: GarageZone }
@@ -35,6 +37,9 @@ export type GarageTrack = {
   noRecover: GarageZone[]
   toSun: [number, number, number]
   lightmap: { encoding: string; range: number }
+  /** Baked light on the course, linear RGB, one every `lightEvery` points. */
+  light: [number, number, number][]
+  lightEvery: number
 }
 
 export type GarageCar = {
@@ -45,7 +50,8 @@ export type GarageCar = {
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   charge?: number; slide?: number; rearSlip?: number   // boost and drift, kept by the shared stepCar
 }
-export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean }
+export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
+  paint?: [number, number, number] }
 type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number }
 export type LooseProp = Solid & {
   name: string; heading: number; top: number; vx: number; vy: number; vz: number; spin: number; fallen: boolean
@@ -121,7 +127,8 @@ export function garageWorld(track: GarageTrack) {
       }
     }
     if (!best) return
-    return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover }
+    return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover,
+      paint: best.group.paint }
   }
 
   function inZone(zones: GarageZone[], x: number, y: number, z: number) {

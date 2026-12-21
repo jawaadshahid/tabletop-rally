@@ -41,7 +41,8 @@ and grip, the same jumps, falls and recovery.
    turn hard left off the straight onto the narrow board and line up with the hole.
 4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
 5. **Plank up to the workbench.** Fall off any raised section and the car recovers.
-6. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery.
+6. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery, and tyres pick up
+   the colour and print it along the bench until it wears off (`src/garage/paint-tracks.ts`).
 7. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
    Rubber wedges get you in and out, and screws, nails and a screwdriver rattle
    around inside. A sponge waits at the exit. Driving round the drawer misses the gate.
@@ -220,8 +221,8 @@ In game (`src/garage/`):
 | `Overhead` (inside `Visual`) | Things the car drives underneath | GLB, with ` (overhead)` materials the game can fade |
 | `BakeOnly` | Ceiling, the two near walls, the strip lights and the sky behind the window. They bounce or emit light in the bake but would block the camera | Nothing (lighting only) |
 | `Lights` | Blender lights for the bake. `Sun` also aims the cars' real-time light | Baked into the lightmap, `toSun` |
-| `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth` |
-| `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides) and `no_recover` (never put a recovering car here) | `surfaces` |
+| `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth`, and `light` (the baked light along it, for the paint prints) |
+| `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides), `no_recover` (never put a recovering car here) and optionally `paint` (wet paint's linear colour, printed by tyres) | `surfaces` |
 | `Collision` | Invisible boxes (rotate around Z only), and curves with `wall_width`/`wall_height` for rails | `colliders` |
 | `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
 | `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
