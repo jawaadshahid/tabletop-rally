@@ -18,7 +18,8 @@ export function tyreTrail(surface: Surface) {
   let nextPuff = 0
   return (car: Pose | undefined, now: number) => {
     while (segments.length && now - segments[0].end.time >= lifetime) segments.shift()
-    if (!car || car.phase !== 'surface' || (car.slide ?? 0) < .1) {
+    // Desk Drop keeps the landed phase while driving on the next desk.
+    if (!car || (car.phase !== 'surface' && car.phase !== 'landed') || (car.slide ?? 0) < .1) {
       last = undefined
       return segments
     }
