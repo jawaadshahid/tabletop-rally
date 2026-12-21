@@ -15,7 +15,7 @@
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
   ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
-  FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
+  FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
@@ -25,9 +25,9 @@ import lightmapUrl from '../assets/garage/garage-lightmap.png?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
 import racerUrl from '../assets/garage/garage-car.glb?url&no-inline'
+import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { cameraPitch } from '../isometric.ts'
-import { rallyCarMesh, uploadMesh } from '../rally-mesh.ts'
 import type { GarageTrack } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
@@ -46,6 +46,9 @@ const floorDetailRepeats = 16
 const racerUnitsPerMetre = 10
 // Its 'Paint' material takes each driver's colour; the rest keep their Blender look.
 const racerPaint = 'Paint'
+// The car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
+// 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
+const shadowSteps = 36, shadowGrid = 6, shadowMetres = 8
 const fadedOpacity = .16
 
 async function image(url: string) {
@@ -69,10 +72,10 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
   try {
-    const [kit, looseKit, racerKit, lightmapImage, envImage, floorDetailImage] = await Promise.all([
+    const [kit, looseKit, racerKit, lightmapImage, envImage, floorDetailImage, carShadowImage] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
       loadContainer(app, 'Racer', racerUrl),
-      image(lightmapUrl), image(envUrl), image(floorDetailUrl),
+      image(lightmapUrl), image(envUrl), image(floorDetailUrl), image(carShadowUrl),
     ])
 
     const lightmap = new Texture(device, {
@@ -101,6 +104,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     for (const render of shed.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
         instance.mask = MASK_AFFECT_LIGHTMAPPED
+        instance.castShadow = false
         const material = instance.material as StandardMaterial
         if (lightmapped.has(material)) continue
         lightmapped.add(material)
@@ -127,30 +131,49 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     app.scene.envAtlas = EnvLighting.generateAtlas(lighting)
     lighting.destroy()
     env.destroy()
-    app.scene.skyboxIntensity = 1.5
+    app.scene.skyboxIntensity = 1.1
     app.scene.ambientLight = new Color(0, 0, 0)
 
     // Real-time key light for the cars and loose props, aimed like the baked sun.
-    const sunIntensity = 1.6
+    const sunIntensity = 2.1
     const sun = new Entity('Window sun (moving things only)', app)
-    sun.addComponent('light', { type: 'directional', color: new Color(1, .86, .68), intensity: sunIntensity, castShadows: false, mask: MASK_AFFECT_DYNAMIC })
+    sun.addComponent('light', { type: 'directional', color: new Color(1, .86, .68), intensity: sunIntensity, castShadows: true, mask: MASK_AFFECT_DYNAMIC,
+      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.8, shadowBias: .4, normalOffsetBias: .03, shadowIntensity: .85 })
     sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(sun)
 
     const dynamicMaterials = new Set<StandardMaterial>()
-    const shade = new StandardMaterial()
-    shade.useLighting = false
-    shade.useSkybox = false
-    shade.diffuse = new Color(0, 0, 0)
-    shade.emissive = new Color(.02, .018, .016)
-    shade.opacity = .62
-    shade.opacityVertexColor = true
-    shade.opacityVertexColorChannel = 'a'
-    shade.blendType = BLEND_NORMAL
-    shade.depthWrite = false
-    shade.update()
+    // The car's shadow: one quad in the car's frame, textured from the baked grid below.
+    const shadowTexture = new Texture(device, {
+      name: 'Garage car shadow', width: carShadowImage.width, height: carShadowImage.height, format: PIXELFORMAT_RGBA8,
+      mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
+      addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+    })
+    shadowTexture.setSource(carShadowImage)
+    const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre * metres
+    const shadowQuad = new Mesh(device)
+    shadowQuad.setPositions([-shadowHalf, 0, -shadowHalf, shadowHalf, 0, -shadowHalf, shadowHalf, 0, shadowHalf, -shadowHalf, 0, shadowHalf])
+    shadowQuad.setNormals([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+    shadowQuad.setUvs(0, [0, 0, 1, 0, 1, 1, 0, 1])
+    shadowQuad.setIndices([0, 2, 1, 0, 3, 2])
+    shadowQuad.update()
+    const shadowMaterials: StandardMaterial[] = []
+    const newShadowMaterial = () => {
+      const m = new StandardMaterial()
+      m.useLighting = false
+      m.useSkybox = false
+      m.diffuse = new Color(0, 0, 0)
+      m.emissive = new Color(0, 0, 0)
+      m.opacityMap = shadowTexture
+      m.opacityMapChannel = 'a'
+      m.opacityMapTiling = new Vec2(1 / shadowGrid, 1 / shadowGrid)
+      m.blendType = BLEND_NORMAL
+      m.depthWrite = false
+      m.update()
+      shadowMaterials.push(m)
+      return m
+    }
     const cars = tints.map((tint, index) => {
-      const shape = rallyCarMesh(tint, index)
       const car = new Entity('Driver ' + (index + 1), app)
       const model = carKit.instantiateRenderEntity()
       model.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
@@ -164,18 +187,23 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             if (!paint) {
               paint = material.clone()
               paint.diffuse = colour
+              // A clear lacquer over the colour: sharp reflections of the window and strips.
+              paint.clearCoat = 1
+              paint.clearCoatGloss = .96
               paint.update()
             }
             instance.material = paint
           }
           dynamicMaterials.add(instance.material as StandardMaterial)
+          instance.castShadow = true
         }
       }
-      const shadow = new Entity('Driver ' + (index + 1) + ' contact shadow', app)
-      shadow.addComponent('render', { meshInstances: [new MeshInstance(uploadMesh(device, shape.shadow, metres), shade)], castShadows: false })
+      const shadow = new Entity('Driver ' + (index + 1) + ' shadow', app)
+      const shadowMaterial = newShadowMaterial()
+      shadow.addComponent('render', { meshInstances: [new MeshInstance(shadowQuad, shadowMaterial)], castShadows: false })
       app.root.addChild(shadow)
       app.root.addChild(car)
-      return { car, shadow }
+      return { car, shadow, shadowMaterial }
     })
 
     // Loose props: one node each in the GLB, authored at the origin.
@@ -262,18 +290,25 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           material.update()
         }
       }
-      for (const [i, { car, shadow }] of cars.entries()) {
+      // A point this high above the floor throws its shadow this far across it, away from the sun.
+      const sx = -track.toSun[0] / track.toSun[1], sy = -track.toSun[2] / track.toSun[1]
+      for (const [i, { car, shadow, shadowMaterial }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.roll)
         shadow.enabled = !!pose.ground
         if (pose.ground) {
-          // The contact shadow stays on the surface below and softens as the car rises.
+          // Which baked cell: the shadow only depends on the car's heading, in 10 degree steps.
+          const step = Math.round(((pose.heading % 360) + 360) % 360 / (360 / shadowSteps)) % shadowSteps
+          const column = step % shadowGrid, row = Math.floor(step / shadowGrid)
+          shadowMaterial.opacityMapOffset.set(column / shadowGrid, (shadowGrid - 1 - row) / shadowGrid)
+          // In the air the shadow stays on the floor, slides away from the sun, and thins out.
           const lift = Math.max(0, pose.z - pose.ground.height)
-          const stretch = 1 + Math.min(.45, lift / 180)
-          shadow.setLocalScale(stretch, 1, stretch)
-          place(shadow, pose.x + Math.min(22, lift * .18), pose.y + Math.min(15, lift * .12), pose.ground.height + 1.9,
+          const air = Math.min(1, lift / 45)
+          shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light)
+          shadowMaterial.update()
+          place(shadow, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height + 1.9,
             pose.heading, Math.atan(pose.ground.grade))
         }
       }
