@@ -32,6 +32,10 @@ const quality: GarageQuality = params.get('quality') === 'low' || params.get('qu
   : matchMedia('(pointer: coarse)').matches ? 'low' : 'high'
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons()
+// Here the brake pedal, which also reverses, is an R under one arrow. Its size and place stay the shared ones.
+const brake = document.querySelector('.pedals .brake')!
+brake.querySelector('g')!.innerHTML = '<path stroke-width="4" d="M-9 -7L0 2L9 -7"/>'
+brake.querySelector('text')!.textContent = 'R'
 
 const write = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text }
 function clock(seconds: number) {

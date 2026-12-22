@@ -147,6 +147,7 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
 .pedals svg > g > circle { fill: #20252a99; stroke: #ffffff4d; stroke-width: 1.2; }
 .pedals text { stroke: none; font: 700 9.5px system-ui, sans-serif; letter-spacing: .05em; }
 .pedals .gas text { font-size: 11px; }
+.pedals .brake text { font-size: 15px; font-weight: 800; }
 .pedals .charge-arc path { stroke: #ffffff2e; stroke-width: 4; stroke-linecap: round; }
 .pedals .charge-arc .energy { stroke: var(--amber); }
 .pedals[data-held="gas"] .gas > circle, .pedals[data-held="brake"] .brake > circle, .pedals[data-held="boost"] .boost > circle { fill: var(--amber); stroke: var(--amber); }
