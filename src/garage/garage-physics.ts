@@ -69,6 +69,7 @@ const cell = 96
 // Tyre centres in the car's frame, matching art/garage/car/build_racer.py.
 export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
 const wheelReach = 14       // a wheel this far above or below the middle of the car is off the ground or against a wall
+const gutterSlide = 520     // units/s² per unit of slope: a gutter's curved sides let a car slide back to the bottom, and on down
 const holeDrag = .55        // 1/s of speed lost for each wheel in a pothole
 const holePull = .7         // rad/s towards the side whose wheel is in it
 const holeHop = .28, holeHopTop = 105   // the kick on the way out: a share of the speed, up to this many units/s
@@ -417,6 +418,10 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.peak = car.z
     car.phase = 'surface'
     const [left, right] = seatCar(world, car, after, .4)
+    if (after.kind === 'gutter') {
+      car.vx -= gutterSlide * after.gx * fixedStep
+      car.vy -= gutterSlide * after.gy * fixedStep
+    }
     if (left || right) {
       const drag = Math.exp(-holeDrag * (left + right) * fixedStep)
       car.vx *= drag
@@ -451,7 +456,9 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   car.lift *= .85
   const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
   car.vz -= gravity * fixedStep
-  const below = world.support(car.x, car.y, car.z, .01)
+  // Flying sideways into the rising side of a gutter is a landing too; the ground is then a little above the car.
+  const side = world.support(car.x, car.y, car.z, bodyHeight)
+  const below = side?.kind === 'gutter' ? side : world.support(car.x, car.y, car.z, .01)
   if (car.vz < 0 && below && nextZ <= below.height) {
     car.z = below.height
     car.vz = 0

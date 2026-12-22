@@ -344,6 +344,53 @@ def tyre(name, centre, outer, inner, width, mat, col, rot=(0, 0, 0), segments=48
     return obj
 
 
+def gutter(name, a, b, cut, m, visual, surfaces, collide):
+    """A half-round rain gutter from a to b that cars drive down. Its first end is cut along x or y (`cut` names the
+    direction that stays constant), so it meets the edge it hangs from. Low walls keep the cars in; between them the
+    curved sides are drivable, and the game lets a car slide back down them (kind "gutter")."""
+    a, b = Vector(a), Vector(b)
+    length = (b - a).xy.length
+    d = Vector(((b.x - a.x) / length, (b.y - a.y) / length))
+    n = Vector((-d.y, d.x))
+    half, deep = GUTTER["half"], GUTTER["deep"]
+    height = lambda o: deep * (1 - math.sqrt(max(0, 1 - (o / half) ** 2)))
+    skew = lambda o: -o * (n.y / d.y if cut == "y" else n.x / d.x)
+
+    def at(s, o, h=0.0):
+        s1 = s + max(0, 1 - s / .3) * skew(o)
+        p = a.xy + d * s1 + n * o
+        return Vector((p.x, p.y, a.z + (b.z - a.z) * s / length + h))
+
+    count = round(length / .06)
+    along = [length * k / count for k in range(count + 1)]
+    lanes = [half * k for k in (-.90, -.72, -.5, -.25, 0, .25, .5, .72, .90)]
+    surface_mesh(f"Gutter.{name}", [[at(s0, o0, height(o0)), at(s1, o0, height(o0)), at(s1, o1, height(o1)), at(s0, o1, height(o1))]
+                                    for s0, s1 in zip(along, along[1:]) for o0, o1 in zip(lanes, lanes[1:])], surfaces, kind="gutter")
+    # What is seen: a rolled sheet with a bead along both rims.
+    bm = bmesh.new()
+    turns = [math.pi * k / 20 for k in range(21)]
+    inner = [(-half * math.cos(t), deep * (1 - math.sin(t))) for t in turns]
+    outer = [(-(half + .003) * math.cos(t), deep - (deep + .003) * math.sin(t)) for t in turns]
+    rows = [[bm.verts.new(at(s, max(-half, min(half, o)), h) + Vector((n.x, n.y, 0)) * (o - max(-half, min(half, o)))) for o, h in inner + outer[::-1]] for s in along]
+    for r0, r1 in zip(rows, rows[1:]):
+        for k in range(len(r0)):
+            bm.faces.new((r0[k], r1[k], r1[(k + 1) % len(r0)], r0[(k + 1) % len(r0)])).smooth = True
+    for r in (rows[0], rows[-1]):
+        for k in range(20):
+            bm.faces.new((r[k], r[k + 1], r[-k - 2], r[-k - 1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    new_object(f"Gutter.{name}", bm, m["steel"], visual)
+    for side in (1, -1):
+        for k, (s0, s1) in enumerate(zip(along, along[1:])):
+            tube(f"Gutter.{name}.bead.{side}.{k}", at(s0, side * (half + .002), deep + .002), at(s1, side * (half + .002), deep + .002), .006, m["steel"], visual, segments=8)
+            p0, p1 = at(s0, side * (half + .010)), at(s1, side * (half + .010))
+            mid, run = (p0 + p1) / 2, (p1 - p0).xy
+            low = min(p0.z, p1.z)
+            box(f"Collide.Gutter.{name}.{side}.{k}", (mid.x, mid.y, ((0 if low < .1 else low - .01) + low + deep + .01) / 2),
+                (run.length + .008, .030, low + deep + .01 - (0 if low < .1 else low - .01)), None, collide, rot_z=math.atan2(run.y, run.x))
+    return at
+
+
 def slab(name, corners, thickness, mat, col):
     """A board whose top face is the four given corners (any heights)."""
     bm = bmesh.new()
@@ -383,7 +430,12 @@ BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": 
 DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.215, "y1": 2.635, "wall": .008, "floor": .626, "lip": .67, "wedge": .02}
 CHEST = {"x0": -1.0, "x1": -.15, "y0": 2.66, "y1": 3.18}
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
-SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
+SCOOTER_X, PLANK_UP_X = 1.4, 1.4
+# The way down: two lengths of old rain gutter with a drip tray between them to turn on. `half` is half a gutter's width,
+# `deep` its depth; each runs from a to b (x, y, height of its bottom), its mouth cut along the edge it starts at.
+GUTTER = {"half": .115, "deep": .070}
+GUTTERS = [("upper", (-1.67, 2.195, .612), (-.48, 1.355, .312), "y"), ("lower", (-.603, .72, .262), (-1.45, .12, .004), "x")]
+TRAY = {"x0": -.60, "x1": -.06, "y0": .583, "y1": 1.40, "z": .27, "rim": .045}
 # The empty hole for the steering column in the scooter's deck: rim, floor and depth of the dip a wheel makes in it.
 POTHOLE = {"y": -.04, "r": .030, "floor": .016, "depth": .014}
 # The lawn mower lies upside down on the start straight. Its blade spans the open deck
@@ -410,10 +462,11 @@ CONTROL = [
     (-.25, 2.51, .626), (-.55, 2.49, .626), (-.85, 2.51, .626),                 # toolbox drawer
     (-1.06, 2.51, .62), (-1.21, 2.65, .62), (-1.42, 2.85, .62), (-1.75, 2.97, .62), # out of the drawer, to the back wall
     (-2.2, 2.98, .62), (-3.2, 2.98, .62), (-3.47, 2.89, .62), (-3.56, 2.685, .62),  # past the pegboard, round the far end
-    (-3.47, 2.48, .62), (-3.2, 2.39, .62), (-2.4, 2.39, .62), (-1.98, 2.40, .62),   # back along the front edge
-    (-1.71, 2.35, .62), (-1.6, 2.2, .62),                                           # turn onto the down plank
-    (-1.6, 1.36, .31), (-1.6, .55, 0), (-1.6, .3, 0),
-    (-1.73, -.02, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
+    (-3.47, 2.48, .62), (-3.2, 2.39, .62), (-2.4, 2.39, .62), (-2.05, 2.385, .62),  # back along the front edge
+    (-1.85, 2.31, .62), (-1.67, 2.195, .60), (-1.27, 1.91, .52), (-.88, 1.637, .40),    # down the first gutter
+    (-.50, 1.37, .28), (-.33, 1.20, .27), (-.27, 1.03, .27), (-.36, .87, .27),          # round on the drip tray
+    (-.605, .72, .25), (-1.02, .425, .13), (-1.45, .12, 0),                             # down the second one
+    (-1.72, -.055, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
     (-2.5, 1.2, 0), (-2.5, 2.3, 0), (-2.63, 2.62, 0), (-2.95, 2.75, 0),        # under the workbench
     (-3.27, 2.62, 0), (-3.4, 2.3, 0), (-3.4, 1.2, 0), (-3.4, 0, 0),             # past the garage door
     (-3.4, -1.5, 0), (-3.4, -1.9, 0), (-3.27, -2.22, 0), (-2.95, -2.35, 0),
@@ -438,7 +491,7 @@ CLUTTER = [
     ("tyres", 3.258, 1.35, 0, .27, 1), ("cone", 2.897, 1.35, -3), ("cone", 4.09, 1.6, 0),
     ("crates", 2.505, 2.245, 0, .37, 1), ("cone", 2.807, 2.245, 2),
     ("cone", 1.62, -.79, 4),                  # the inside of the bend before the scooter
-    # Along the east side of the lane up to the bench, and round the little dip at the foot of the down plank.
+    # Along the east side of the lane up to the bench, and round the little dip at the foot of the gutter run.
     ("crates", -2.05, .27, 12, .4, 2),          # two crates in the middle of the dip
     ("ladder", -2.1, 1.325, 90, 1.75),          # a second ladder along the lane, from the crates to the bench
     ("cupboard", -1.65, 2.66, 0, 1.1, .9),      # a cupboard under the workbench, east of the lane
@@ -460,7 +513,7 @@ FLOOR_TAPE = [
     ("drum", "R", (3.11, .20), (2.80, .96)),            # the slalom's second bend
     ("bicycle", "R", (3.10, 1.98), (1.97, .30)),        # the end of the slalom and the lane back
     ("scooter", "L", (1.97, -.50), (1.41, -.93)),       # back from it, onto the scooter
-    ("plank", "L", (-1.60, .22), (-2.49, .15)),         # the foot of the plank down
+    ("gutter", "L", (-1.52, .07), (-2.49, .15)),        # out of the lower gutter
     ("bench", "R", (-2.52, 2.42), (-3.38, 2.42)),       # the dark turn under the workbench
     ("last", "R", (-3.40, -1.75), (-1.66, -2.35)),      # the corner before the start, and on to the mower ramp
 ]
@@ -470,7 +523,7 @@ FLOOR_ARROWS = [
     (2.80, .02), (2.76, .99),           # across between the rows
     (3.05, 1.92), (2.60, 2.71),         # the last row and the turn by the bicycle
     (1.93, -.80),                       # round to the scooter
-    (-1.73, -.02), (-2.50, 2.05),       # off the plank; in under the workbench
+    (-1.80, -.09), (-2.50, 2.05),       # out of the gutter; in under the workbench
     (-3.40, 2.10), (-3.36, -2.05),      # out from under it; the last corner
 ]
 
@@ -1408,9 +1461,32 @@ def build():
     pw = .11
     ramp_y("PlankUp", PLANK_UP_X - pw, PLANK_UP_X + pw, .45, .22, 2.2, top, surfaces, kind="plank")
     slab("PlankUp", [(PLANK_UP_X - pw, .45, .22), (PLANK_UP_X + pw, .45, .22), (PLANK_UP_X + pw, 2.2, top), (PLANK_UP_X - pw, 2.2, top)], .02, m["ply"], visual)
-    ramp_y("PlankDown", PLANK_DOWN_X - pw, PLANK_DOWN_X + pw, 2.2, top, .55, 0, surfaces, kind="plank")
-    under_ramp("PlankDown", (PLANK_DOWN_X, .55, 0), (PLANK_DOWN_X, 2.2, top), pw, collide)
-    slab("PlankDown", [(PLANK_DOWN_X - pw, 2.2, top), (PLANK_DOWN_X + pw, 2.2, top), (PLANK_DOWN_X + pw, .55, .0), (PLANK_DOWN_X - pw, .55, .0)], .02, m["ply"], visual)
+    # The way down: gutter, drip tray, gutter.
+    ways = {name: gutter(name, start, end, cut, m, visual, surfaces, collide) for name, start, end, cut in GUTTERS}
+    t = TRAY
+    flat_surface("Tray", t["x0"], t["x1"], t["y0"], t["y1"], t["z"], surfaces, kind="tray")
+    middle = ((t["x0"] + t["x1"]) / 2, (t["y0"] + t["y1"]) / 2)
+    wide, deep = t["x1"] - t["x0"], t["y1"] - t["y0"]
+    box("Tray.floor", (*middle, t["z"] - .003), (wide, deep, .006), m["drawer"], visual, bevel=.002)
+    mouth = .72 + .137                                  # the rim is open from here to the near corner, for the lower gutter
+    for k, (x0, x1, y0, y1) in enumerate(((t["x0"] - .008, t["x1"] + .008, t["y1"], t["y1"] + .008), (t["x0"] - .008, t["x1"] + .008, t["y0"] - .008, t["y0"]),
+                                          (t["x1"], t["x1"] + .008, t["y0"], t["y1"]), (t["x0"] - .008, t["x0"], mouth, t["y1"]))):
+        top_z = t["z"] + t["rim"]
+        box(f"Tray.rim.{k}", ((x0 + x1) / 2, (y0 + y1) / 2, (t["z"] - .006 + top_z) / 2), (x1 - x0, y1 - y0, t["rim"] + .006), m["drawer"], visual, bevel=.002)
+        collider(f"Collide.Tray.{k}", x0, x1, y0, y1, t["z"] - .006, top_z, collide)
+    # Where the tray's corner meets the lower gutter's wall.
+    collider("Collide.Tray.corner", t["x0"] - .030, t["x0"] + .004, t["y0"] - .026, t["y0"], t["z"] - .03, t["z"] + .08, collide)
+    for k in range(2):
+        floor_crate(f"Tray crate.{k}", middle[0] + .01 * k, middle[1] - .01 * k, 3 - 7 * k, .50, .132, .132 * k, m, visual, collide)
+    # A post with a notched top holds the upper gutter; a paint tin the lower one.
+    p = ways["upper"](.72, 0)
+    box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["bench"], visual, rot_z=-.6, bevel=.003)
+    box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["bench"], visual, rot_z=-.6, bevel=.004)
+    collider("Collide.Gutter.post", p.x - .1, p.x + .1, p.y - .1, p.y + .1, 0, .045, collide, rot_z=-.6)
+    collider("Collide.Gutter.post.up", p.x - .0225, p.x + .0225, p.y - .035, p.y + .035, .045, p.z - .02, collide, rot_z=-.6)
+    p = ways["lower"](.50, 0)
+    cylinder("Gutter.tin", (p.x, p.y, (p.z - .012) / 2), .055, p.z - .012, m["can_g"], visual)
+    collider("Collide.Gutter.tin", p.x - .05, p.x + .05, p.y - .05, p.y + .05, 0, p.z - .012, collide)
 
     # ------------------------------------------------ upturned mower jump
     mw = MOWER

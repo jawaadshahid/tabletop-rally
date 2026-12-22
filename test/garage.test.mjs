@@ -157,6 +157,29 @@ test('the slalom has to be driven: no way through its rows or across to the lane
   }
 })
 
+test('a gutter carries a car down whichever way it is thrown about in it', () => {
+  const world = garageWorld(track)
+  // Into the mouth of each gutter at an angle, hands off the wheel: the curved sides bring the car back.
+  for (const [x, y, angle, top, out] of [[-1.60, 2.146, -35, .59, c => c.x > -.62 * metres], [-.68, .665, 215, .24, c => c.x < -1.42 * metres]]) {
+    for (let turn = -40; turn <= 40; turn += 5) {
+      for (const speed of [150, 300, 450]) {
+        const car = garageCar(world, x * metres, -y * metres, -(angle + turn) * Math.PI / 180, top * metres)
+        car.vx = Math.cos(car.heading) * speed
+        car.vy = Math.sin(car.heading) * speed
+        // Held at a steep angle a car scrapes along the wall at a crawl, so allow it eight seconds.
+        let i = 0
+        for (; i < 960 && !out(car); i++) {
+          stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+          const along = (car.x / metres - x) * Math.cos(angle * Math.PI / 180) + (-car.y / metres - y) * Math.sin(angle * Math.PI / 180)
+          const side = -(car.x / metres - x) * Math.sin(angle * Math.PI / 180) + (-car.y / metres - y) * Math.cos(angle * Math.PI / 180)
+          if (along > .1) assert.ok(Math.abs(side) < .13 && car.phase !== 'crashed', `left the gutter ${along.toFixed(2)} m down, thrown in at ${turn} degrees`)
+        }
+        assert.ok(i < 960, `stuck in the gutter, thrown in at ${turn} degrees at ${speed}`)
+      }
+    }
+  }
+})
+
 test('the way off the workbench is round its far end', () => {
   const world = garageWorld(track)
   const top = .62 * metres
@@ -188,7 +211,7 @@ test('walls, scenery and the sides of ramps are solid', () => {
     ['the cardboard boxes', -.8, .2, 90, c => -c.y > -.2 * metres],
     ['the jerry can', -2.5, -.25, 180, c => c.x > -2.98 * metres],
     ['the side of the scooter ramp', 1.1, -.68, 0, c => c.x < 1.33 * metres],
-    ['the side of the plank off the bench', -1.35, .62, 180, c => c.x > -1.5 * metres],
+    ['the side of the lower gutter', -1.25, -.1, -90, c => -c.y < .3 * metres],
   ]) {
     const car = garageCar(world, x * metres, -y * metres, heading * Math.PI / 180)
     for (let i = 0; i < 240; i++) {

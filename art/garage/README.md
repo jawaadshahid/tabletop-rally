@@ -55,7 +55,7 @@ and grip, the same jumps, falls and recovery.
    and the same sizes in `model_props.py`).
 9. **Round the far end of the bench.** Along the back wall, round the end and back along the front edge. A row of
    tools (`BenchDivider` and `BenchClutter`) closes the direct way to the plank; a test checks that no car fits through it.
-10. **Plank down** to the floor.
+10. **Gutter run** down to the floor: a length of old rain gutter, a drip tray to turn round on, and a second gutter. A car thrown up the curved sides slides back to the middle (surface kind `gutter`).
 11. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
 12. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
