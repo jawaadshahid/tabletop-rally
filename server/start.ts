@@ -15,6 +15,8 @@ const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
