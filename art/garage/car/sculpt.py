@@ -195,19 +195,27 @@ class Builder:
             normals.append(self.car.slope(x, y, reach) if follows else v.normal.copy())
         me.normals_split_custom_set_from_vertices(normals)
 
+    def stations(self):
+        """The places along the car where its body and floor have a row of points."""
+        places = {round(-19 + 38 * i / 90, 3) for i in range(91)}
+        places |= {a + d for a in kit.AXLES for d in (-4.09, -3.6, -2.6, 2.6, 3.6, 4.09)}
+        places |= set(self.car.cuts)
+        return sorted(x for x in places if self.car.outline[0][0] <= x <= self.car.outline[-1][0])
+
+    def sill(self, x):
+        """Height of the body's lower edge: the sills, rising into an arch over each wheel."""
+        from_axle = min(abs(x - a) for a in kit.AXLES)
+        arch = TYRE_R + math.sqrt(max(0, 16.8 - from_axle ** 2)) if from_axle < 4.1 else 0
+        return min(max(2.3 + max(0, (x - 17) * .3), arch), smooth(self.car.waist, x) - .15)
+
     def body(self):
-        car, axles = self.car, kit.AXLES
-        stations = {round(-19 + 38 * i / 90, 3) for i in range(91)}
-        stations |= {a + d for a in axles for d in (-4.09, -3.6, -2.6, 2.6, 3.6, 4.09)}
-        stations |= set(car.cuts)
+        car = self.car
         bm = bmesh.new()
         rows = []
-        for x in sorted(s for s in stations if car.outline[0][0] <= s <= car.outline[-1][0]):
+        for x in self.stations():
             width, low = smooth(car.outline, x), smooth(car.waist, x)
             foot = min(smooth(car.cabin_width, x), .72 * width)
-            from_axle = min(abs(x - a) for a in axles)
-            arch = TYRE_R + math.sqrt(max(0, 16.8 - from_axle ** 2)) if from_axle < 4.1 else 0
-            bottom = min(max(2.3 + max(0, (x - 17) * .3), arch), low - .15)
+            bottom = self.sill(x)
             top = []
             for k in range(COLUMNS + 1):
                 t = -1 + 2 * k / COLUMNS
@@ -343,6 +351,45 @@ class Builder:
                 centre = ((spec[0] + spec[1]) / 2, 0, (spec[4] + spec[5]) / 2)
                 bmesh.ops.rotate(bm, verts=verts, cent=centre, matrix=Matrix.Rotation(math.radians(spec[6]), 3, "Y"))
         self.finish(name, bm, material, bevel)
+
+    def underside(self):
+        """Close the car from below, for when it ends up on its roof: a floor between the sills with a well around each
+        wheel, and the running gear on it. Nothing hangs lower than the splitter."""
+        car, level = self.car, 2.3
+        bm = bmesh.new()
+        rows = []
+        for x in self.stations():
+            edge, bottom = smooth(car.outline, x) * .985, self.sill(x)
+            floor = min(level + max(0, (x - 17) * .3), bottom)
+            inner = min(edge * .98, min(smooth(car.outline, a) for a in kit.AXLES) - .32 - 2 * TYRE_HW - .35)
+            rows.append([bm.verts.new((x, y, z)) for y, z in (
+                (-edge, bottom), (-inner, bottom), (-inner, floor), (inner, floor), (inner, bottom), (edge, bottom))])
+        for a, b in zip(rows, rows[1:]):
+            for j in range(5):
+                if (a[j].co - a[j + 1].co).length + (b[j].co - b[j + 1].co).length > 1e-6:
+                    bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        self.finish("Floor pan", bm, "mesh")
+        # Everything from here on stands out below the floor.
+        bm = bmesh.new()
+        for side in (-1, 1):
+            for x0, x1, y, z, r in ((-13, 6, 1.0, 2.2, .42), (-18.2, -16, 2.6, 2.25, .5)):
+                pipe = kit.cylinder_y(bm, 0, x0, x1, 0, r, 10)
+                bmesh.ops.rotate(bm, verts=pipe, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "Z"))
+                bmesh.ops.translate(bm, verts=pipe, vec=(0, side * y, z))
+        self.finish("Exhaust pipes", bm, "silver")
+        gear = [(-16.2, -13, -3.6, 3.6, 1.85, 2.6), (6, 10, -1.9, 1.9, 1.9, 2.6)]      # silencer and engine sump
+        self.boxes("Silencer and sump", "silver", gear, .25)
+        arms, panels = [], []
+        for axle in kit.AXLES:
+            for side in (-1, 1):
+                for along in (-1.5, 1.1):
+                    arms.append((axle + along, axle + along + .45, *sorted((side * 2.6, side * 6.9)), 2.0, 2.4))
+        for side in (-1, 1):
+            for y in (3.0, 4.5, 6.0):
+                panels.append((-6.8, 5.8, *sorted((side * y, side * (y + .3))), 2.08, 2.4))
+        self.boxes("Suspension arms", "gap", arms, 0)
+        self.boxes("Floor ribs", "gap", panels, 0)
 
     def wheels(self):
         for axle in kit.AXLES:

@@ -32,6 +32,7 @@ def build_car(col):
         "orange": ("Stripe", 0xf27a08, .3, 0, 1), "white": ("Roundel", 0xf2f2ee, .3, 0, 1), "ink": ("Ink", 0x0b0c0e, .3, 0, 1)}))
     b.body()
     b.wheels()
+    b.underside()
     b.band("Stripe edge", "ink", lambda x: -2.15, lambda x: 2.15, -18.9, 18.7, lift=.05)
     b.band("Stripe", "orange", lambda x: -1.8, lambda x: 1.8, -18.9, 18.8, lift=.08)
     b.patch("Windscreen", [rounded([(1.2, -5.4), (1.7, 0), (1.2, 5.4), (4.2, 6.6), (6.2, 6.2), (7.8, 3.6), (8.4, 0), (7.8, -3.6),

@@ -224,6 +224,8 @@ Checkmate Chase) keep their original car, so nothing outside the Garage Shed cha
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing
   (`-- --force` rebuilds). After editing one, export with
   `blender -b art/garage/car/coupe.blend -P art/garage/car/build_coupe.py -- --export`.
+- Every car has a floor, wheel wells and running gear underneath (`underside` in `car/sculpt.py`), because a crashed car can
+  end up on its roof.
 - Each car's ground shadow is baked from its model: `blender -b art/garage/car/coupe.blend -P
   art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
   car's shape. The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
