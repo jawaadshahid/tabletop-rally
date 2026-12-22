@@ -37,7 +37,7 @@ Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_ST
 | Steer | ← / → or A / D | Slide horizontally on the left |
 | Accelerate | ↑ or W | Gas |
 | Brake / reverse | ↓ or S | Brake |
-| Boost | B | Boost |
+| Boost | Left Shift | Boost |
 | Recover | R | Recover car |
 
 Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.

@@ -401,7 +401,7 @@ function configureSharing(url: string) {
 
 const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
-  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['KeyB', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
+  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons()

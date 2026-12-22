@@ -12,14 +12,14 @@ import './desk-drop-lab.css'
 
 type Trial = 'drive' | 'bend' | 'fall' | 'jump' | 'online'
 const messages: Record<Trial, string> = {
-  drive: 'Arrows or WASD to drive. B to boost. R to reset.',
+  drive: 'Arrows or WASD to drive. Left Shift to boost. R to reset.',
   bend: 'Two Workshop-sized cars through a Workshop-width bend.',
   fall: 'Watch the car lose support, rotate and drop below the ruler.',
   jump: 'Watch for the lift off the book ramp and the landing on the lower desk.',
   online: 'Connecting to the Desk Drop playtest room.',
 }
 const controlKeys: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', ShiftLeft: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const trialButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-trial]')]
