@@ -69,7 +69,7 @@ const crashDrop = 220       // a fall longer than this ends in a crash
 const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
 const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
-// Tyre centres in the car's frame, matching art/garage/car/build_racer.py.
+// Tyre centres in the car's frame, matching art/garage/car/build_coupe.py.
 export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
 const wheelReach = 14       // a wheel this far above or below the middle of the car is off the ground or against a wall
 const gutterSlide = 520     // units/s² per unit of slope: a gutter's curved sides let a car slide back to the bottom, and on down

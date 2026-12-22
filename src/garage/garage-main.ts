@@ -44,7 +44,7 @@ function controls(): Controls {
 
 async function boot() {
   const session = garageSession(track)
-  const draw = await garageRenderer(canvas, track, [0xefa74a], quality, session.world.support)
+  const draw = await garageRenderer(canvas, track, [0xced2d8], quality, session.world.support)
   // ?debug exposes the session for poking at in the browser console.
   if (params.has('debug')) Object.assign(window, { garage: session })
   recover.addEventListener('click', session.recover)

@@ -1,6 +1,6 @@
 """Bake the car's ground shadow for the Garage Shed: src/assets/garage/garage-car-shadow.png.
 
-    /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/racer.blend -P art/garage/car/make_shadow.py
+    /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/coupe.blend -P art/garage/car/make_shadow.py
 
 The sun in the shed never moves, so the car's shadow depends only on which way the car points.
 This renders the car from straight above, lit by the shed's sun plus sky light, once for each
@@ -14,7 +14,6 @@ Only the alpha channel matters; the colour is black.
 """
 import math
 import os
-import sys
 
 import bpy
 import numpy as np
@@ -22,8 +21,6 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-sys.path.insert(0, os.path.join(REPO, "art", "garage"))
-import export_garage  # noqa: E402  (its PNG writer)
 
 OUT = os.path.join(REPO, "src", "assets", "garage", "garage-car-shadow.png")
 CELL, GRID, STEPS, EXTENT = 192, 6, 36, 8.0
@@ -32,11 +29,11 @@ SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 4.0, 1.0, math.radians(4)
 SAMPLES = 96
 
 scene = bpy.context.scene
-# Only the car: drop the preview stage that racer.blend keeps for its own renders.
+# Only the car: drop the preview stage that coupe.blend keeps for its own renders.
 for obj in list(bpy.data.objects):
-    if "Racer" not in {c.name for c in obj.users_collection}:
+    if "Coupe" not in {c.name for c in obj.users_collection}:
         bpy.data.objects.remove(obj, do_unlink=True)
-car = [o for o in bpy.data.collections["Racer"].all_objects]
+car = [o for o in bpy.data.collections["Coupe"].all_objects]
 for obj in car:
     obj.hide_render = False
 
@@ -152,5 +149,11 @@ for step in range(STEPS):
     atlas[row * CELL:(row + 1) * CELL, col * CELL:(col + 1) * CELL, 3] = np.rint(alpha[::-1] * 255).astype(np.uint8)
     print(f"heading {step * 360 // STEPS:3d}: peak shadow {alpha.max():.2f}")
 
-export_garage.write_png(OUT, atlas)
+picture = bpy.data.images.new("ShadowAtlas", GRID * CELL, GRID * CELL, alpha=True)
+picture.colorspace_settings.is_data = True
+picture.alpha_mode = "CHANNEL_PACKED"
+picture.pixels.foreach_set((atlas[::-1] / 255).astype(np.float32).ravel())
+picture.file_format = "PNG"
+picture.filepath_raw = OUT
+picture.save()
 print("Wrote", OUT, os.path.getsize(OUT), "bytes")
