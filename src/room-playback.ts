@@ -54,6 +54,7 @@ export class RoomPlayback {
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
       cars,
       desk: from.deskProps && { cars: deskCars, props: from.deskProps, nextProps: to?.deskProps, progress, round: from.round },
+      ...(from.garage && { garage: from.garage, nextGarage: to?.garage }),
       camera: camera && nextCamera ? {
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),

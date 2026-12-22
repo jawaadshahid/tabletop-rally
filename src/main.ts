@@ -8,6 +8,7 @@ import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
+import type { RaceSetup } from './room-protocol.ts'
 import './style.css'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
 import { deskSharedView } from './desk-drop-camera.ts'
@@ -15,6 +16,8 @@ import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
+// Garage Shed rooms open on that track's own page, and the server keeps them apart from these.
+const trackOf = ({ track }: RaceSetup) => isCourseId(track) ? track : defaultCourse
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
@@ -132,7 +135,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   modeCards.hidden = stage !== 0 || !host
   trackCards.hidden = stage !== 1 || !host
   setupStep.textContent = ['1 of 3 · Race mode','2 of 3 · Track','3 of 3 · Starting grid'][stage]
-  const selectedTrack = courses[setup.track ?? defaultCourse]
+  const selectedTrack = courses[trackOf(setup)]
   gridArt.hidden = finished || stage !== 2
   if (selectedTrack.id !== gridTrack) {
     gridTrack = selectedTrack.id
@@ -145,7 +148,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   nextStage.disabled = expectedSetupRevision !== undefined || !!reconnecting
   nextStage.textContent = stage === 0 ? 'Choose track' : 'Review starting grid'
   for (const card of [...modeChoices,...trackChoices]) {
-    const selected = card.dataset.mode === setup.mode || card.dataset.track === (setup.track ?? defaultCourse)
+    const selected = card.dataset.mode === setup.mode || card.dataset.track === trackOf(setup)
     card.setAttribute('aria-pressed', String(selected))
     card.disabled = !!reconnecting || expectedSetupRevision !== undefined
   }
@@ -461,7 +464,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
         if ((mode === 'laps' || mode === 'elimination') && mode !== setup.mode) {
           expectedSetupRevision=setup.revision
           room?.updateRaceSetup(setup.revision,{ action:'mode',mode })
-        } else if (isCourseId(track) && track !== (setup.track ?? defaultCourse)) {
+        } else if (isCourseId(track) && track !== trackOf(setup)) {
           expectedSetupRevision=setup.revision
           room?.updateRaceSetup(setup.revision,{ action:'track',track })
         }
@@ -691,7 +694,7 @@ class RaceView {
     }
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
-    this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
+    this.showTrack(snapshot ? trackOf(snapshot.race.setup) : undefined)
     if (room && snapshot) {
       const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot

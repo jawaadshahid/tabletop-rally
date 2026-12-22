@@ -13,7 +13,9 @@ const effectsLevel = .5, musicLevel = .2
 const ease = .06                      // seconds for a level or a pitch to follow the car
 
 /** How loud something is from the car: full beside it, fading across the garage. */
-const nearness = (car: GarageCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
+/** As much of a car as can be heard, so a car in a room will do as well as the one being simulated. */
+type HeardCar = Pick<GarageCar, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'heading' | 'phase' | 'slide' | 'rearSlip'>
+const nearness = (car: HeardCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
 
 export function garageSound(first: Engine, world: GarageWorld) {
   let engine = first, gear = 0, revs = first.idle
@@ -169,7 +171,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
     chop.connect(chopDepth).connect(chopped.gain.gain)
     chop.start()
 
-    function surroundings(car: GarageCar, running: boolean) {
+    function surroundings(car: HeardCar, running: boolean) {
       for (const { name, speed } of world.hits) {
         const material = materialOf(name)
         strike(material, hitLevel(material, speed))
@@ -228,7 +230,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
     }
     effectsBus.gain.value = musicBus.gain.value = 0
     levels()
-    function follow(car: GarageCar, gas: boolean, brake: boolean, paused: boolean) {
+    function follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean) {
       const share = (revs - engine.idle) / (engine.top - engine.idle)
       const running = !paused && car.phase !== 'crashed'
       if (motor) to(motor.playbackRate, revs / loopRevs)
@@ -266,7 +268,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
 
   return {
     /** Call once per drawn frame. */
-    follow(car: GarageCar, gas: boolean, brake: boolean, paused: boolean, seconds: number) {
+    follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean, seconds: number) {
       const speed = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
       const flying = car.phase === 'jump' || car.phase === 'fall'
       if (!flying) gear = gearFor(speed, gear)

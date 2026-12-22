@@ -3,6 +3,10 @@ import type { CourseId } from './courses.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 
+/** The Garage Shed is a preview: its rooms open from its own page and are not among the game's courses. */
+export type RoomTrack = CourseId | 'garage'
+export const isRoomTrack = (value: unknown): value is RoomTrack => value === 'garage' || isCourseId(value)
+
 export const roomPath = '/rally-room'
 export const roomCodePattern = /^[a-f0-9]{16}$/
 
@@ -17,7 +21,7 @@ export function parseDriverName(value: unknown) {
 export type RaceMode = 'laps' | 'elimination'
 export interface RaceSetup {
   mode: RaceMode
-  track?: CourseId
+  track?: RoomTrack
   revision: number
   returnedBy?: number
   ready: number[]
@@ -91,6 +95,14 @@ export type RoundVictory = {
   desk?: Pick<DeskCarMotion, 'pitch' | 'roll' | 'phase'>
 }
 export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number, heading?: number]
+/** What only the Garage Shed has: the mower blade, the pressure washer, how each car sits or fades, and what cars ran into. */
+export interface GarageState {
+  blade: [angle: number, speed: number]
+  /** The washer's clock is null until it is first set off. */
+  water: [clock: number | null, fired: number, pressed: boolean]
+  cars: [slot: number, lift: number, fade: number][]
+  hits?: [slot: number, name: string, speed: number][]
+}
 type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string | null, slide?: number]
 
 export interface RoomSnapshot {
@@ -100,6 +112,7 @@ export interface RoomSnapshot {
   players: PlayerState[]
   race: RaceState
   deskProps?: DeskPropChange[]
+  garage?: GarageState
 }
 
 type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y: number,
@@ -109,7 +122,8 @@ type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLef
 
 export interface WireSnapshot {
   roundVictory?: RoundVictory
-  track?: CourseId
+  track?: RoomTrack
+  garage?: GarageState
   lobbyReturn?: number
   reconnecting?: number[]
   outOfRound?: number[]
@@ -121,7 +135,7 @@ export interface WireSnapshot {
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
 }
 
-export function encodeSnapshot({ time, round, idle, players, race, deskProps }: RoomSnapshot): WireSnapshot {
+export function encodeSnapshot({ time, round, idle, players, race, deskProps, garage }: RoomSnapshot): WireSnapshot {
   const drivers: WirePlayer[] = players.map(({ slot, name, laps, car, appliedSteeringProbe }) => {
     const row: WirePlayer = [slot, name ?? null, laps, car.x, car.y, car.heading, car.vx, car.vy]
     if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,car.z)
@@ -153,16 +167,17 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps }: 
   return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
     ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(deskProps && { deskProps, deskCars }),
+    ...(garage && { garage }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, deskProps, deskCars, deskCameraHeight, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, deskProps, deskCars, deskCameraHeight, roundVictory, garage }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
-    time, round, idle, ...(deskProps && { deskProps }),
+    time, round, idle, ...(deskProps && { deskProps }), ...(garage && { garage }),
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z, charge]) =>
       {
         const motion = deskCars?.find(row => row[0] === slot)
@@ -173,7 +188,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {
-      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
+      mode, setup: { mode: setupMode, revision, ready, ...(isRoomTrack(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(roundVictory && { roundVictory }),

@@ -1,19 +1,20 @@
 import { compareTrackProgress } from './laps.ts'
 import type { GridSite } from './laps.ts'
-import { courses, defaultCourse, isCourseId } from '../src/courses.ts'
+import { courses, defaultCourse } from '../src/courses.ts'
 import type { Course } from '../src/courses.ts'
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
-import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, isDriverOut, isRoomTrack, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
+import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoomTrack, RoundVictory } from '../src/room-protocol.ts'
 import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { checkmateRace } from '../src/checkmate-race.ts'
 import { deskRace } from './desk-drop-race.ts'
+import { garageRace } from './garage-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
 import { roomIceServers } from './voice-ice.ts'
@@ -28,7 +29,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { desk: deskRace, games: checkmateRace } satisfies Record<Course['id'], typeof deskRace | typeof checkmateRace>
+const simulations = { desk: deskRace, games: checkmateRace, garage: garageRace } satisfies Record<RoomTrack, typeof deskRace | typeof checkmateRace | typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
@@ -49,6 +50,11 @@ interface Room {
   order: number[]
   interrupted: boolean
   desk: ReturnType<typeof simulations[keyof typeof simulations]>
+}
+
+/** The course of a room on one of the game's own tracks. The garage keeps its own, and never plays elimination, the mode that needs one. */
+function courseOf({ setup: { track } }: Room): Course {
+  return courses[track === undefined || track === 'garage' ? defaultCourse : track]
 }
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
@@ -114,7 +120,7 @@ function releasePlayerInput(player: Player) {
 }
 
 function beginRound(room: Room, tick: number, site?: GridSite) {
-  const course = courses[room.setup.track ?? defaultCourse]
+  const course = courseOf(room)
   room.phase = 'countdown'
   room.round++
   room.startTick = tick + Math.round(3 / fixedStep)
@@ -133,7 +139,7 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
 
 export function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
-  const course = courses[room.setup.track ?? defaultCourse]
+  const course = courseOf(room)
   const racing = room.phase === 'racing'
   const active = room.phase === 'practice' || racing
   const drivers = active ? [...room.players.values()].filter((player) => (!racing || (room.elimination ? !isDriverOut(room, player.slot) : player.laps < raceLaps))) : []
@@ -245,8 +251,14 @@ export function attachRooms(server: HttpServer) {
       peer.on('close', () => awaitingPong.delete(peer))
       // The host's solo choice only seeds a new room. Guests and reconnects cannot change it.
       const requested = url.searchParams.get('track')
-      const track = isCourseId(requested) ? requested : defaultCourse
-      const room: Room = rooms.get(code) ?? {
+      const track = isRoomTrack(requested) ? requested : defaultCourse
+      const existing = rooms.get(code)
+      // The garage has a page of its own, so neither page can show the other's rooms.
+      if (existing && (existing.setup.track === 'garage') !== (track === 'garage')) {
+        peer.close(4004, 'Room is on another track')
+        return
+      }
+      const room: Room = existing ?? {
         desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
@@ -450,8 +462,10 @@ export function attachRooms(server: HttpServer) {
           const index = order.indexOf(slot)
           return index < 0 ? players.size : index
         }
-        const course = courses[room.setup.track ?? defaultCourse]
-        field.sort((a, b) => finishRank(a.slot) - finishRank(b.slot) || compareTrackProgress(a, b, course))
+        const course = courseOf(room)
+        const { desk } = room
+        field.sort((a, b) => finishRank(a.slot) - finishRank(b.slot) || ('garageState' in desk
+          ? desk.driver(b.slot).distance - desk.driver(a.slot).distance : compareTrackProgress(a, b, course)))
       }
       const snapshot: RoomSnapshot = {
         idle,
@@ -464,6 +478,7 @@ export function attachRooms(server: HttpServer) {
           return { slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
         }),
         deskProps: room.desk.propChanges(),
+        ...('garageState' in room.desk && { garage: room.desk.garageState() }),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner, outOfRound: room.outOfRound,
           roundVictory: phase === 'countdown' && room.roundWinner !== undefined ? room.roundVictory : undefined },

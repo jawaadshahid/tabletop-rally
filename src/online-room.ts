@@ -1,7 +1,6 @@
-import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
-import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
+import type { DriveInput, RaceSetupCommand, RoomTrack, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 import type { RoomVoice } from './room-voice.ts'
@@ -50,7 +49,7 @@ export class OnlineRoom {
   private nextInputAt = 0
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
-    private readonly voice?: RoomVoice, initialTrack?: CourseId) {
+    private readonly voice?: RoomVoice, initialTrack?: RoomTrack) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -139,7 +138,7 @@ export class OnlineRoom {
     this.metrics?.pause()
     this.playback.clear()
     this.retryUntil ??= performance.now() + reconnectGraceMs
-    if (this.resumeKey && this.slot !== undefined && ![1008, 4001, 4002, 4003].includes(code) &&
+    if (this.resumeKey && this.slot !== undefined && ![1008, 4001, 4002, 4003, 4004].includes(code) &&
         performance.now() + this.retryDelay < this.retryUntil) {
       this.report({ ...this.lastUpdate, reconnecting: true, message: 'Reconnecting…' })
       this.retryTimer = setTimeout(() => this.connect(), this.retryDelay)
@@ -148,7 +147,8 @@ export class OnlineRoom {
     }
     const message = code === 4001 ? 'Room is full' : code === 4002
       ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
-        ? 'You joined this room in another tab.' : 'Disconnected. Reload to rejoin.'
+        ? 'You joined this room in another tab.' : code === 4004
+          ? 'This room is on another track. Ask for its full link.' : 'Disconnected. Reload to rejoin.'
     this.report({ message })
   }
 

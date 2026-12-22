@@ -171,9 +171,9 @@ export function garageWorld(track: GarageTrack) {
 export type GarageWorld = ReturnType<typeof garageWorld>
 
 /** Something a car ran into, by the name it has in Blender, and how fast. Kept for the sound, which empties the list. */
-export type GarageHit = { name: string; speed: number }
-function noteHit(world: GarageWorld, name: string | undefined, speed: number) {
-  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed })
+export type GarageHit = { name: string; speed: number; car?: GarageCar }
+function noteHit(world: GarageWorld, name: string | undefined, speed: number, car?: GarageCar) {
+  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed, car })
 }
 
 export type GarageBlade = { angle: number; speed: number; timer: number; rest: number; spun: number }
@@ -216,7 +216,7 @@ export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
   for (const car of cars) {
     if (car.phase !== 'surface' && car.phase !== 'landed') continue
     if (world.support(car.x, car.y, car.z)?.kind !== 'blade') continue
-    noteHit(world, 'MowerBlade', 300)
+    noteHit(world, 'MowerBlade', 300, car)
     // The blade turns anticlockwise (towards +y at the +x end), so that is the way it flings.
     const side = car.x >= spec.x ? 1 : -1
     car.vy += side * (flingSide + 4 * blade.speed)
@@ -492,7 +492,7 @@ function crash(world: GarageWorld, car: GarageCar, impact: number, stuck = false
   }
 }
 
-/** One step of a crash. True once the car has faded away. The solo session calls it in place of stepGarageCar. */
+/** One step of a crash. True once the car has faded away. A driver's `move` calls it in place of stepGarageCar. */
 export function stepWreck(world: GarageWorld, car: GarageCar, loose: LooseProp[] = []) {
   const wreck = car.wreck
   if (!wreck) return true
@@ -701,12 +701,26 @@ export type GarageCourse = ReturnType<typeof garageCourse>
 
 const gateAllowance = 20
 
-export function garageSession(track: GarageTrack) {
-  const world = garageWorld(track)
-  const course = garageCourse(track)
+/** What all the drivers in a garage share. */
+export function garageField(track: GarageTrack) {
+  return { track, world: garageWorld(track), course: garageCourse(track), props: createLooseProps(track) }
+}
+export type GarageField = ReturnType<typeof garageField>
+
+/** The machinery that acts on whoever is near it. Call once per fixed step, after the cars have moved. */
+export function stepMachines(world: GarageWorld, cars: GarageCar[]) {
+  stepBlade(world, cars)
+  stepWasher(world, cars)
+}
+
+/**
+ * One driver: their car, and how far round the course they are. Each fixed step, `move` the car, then step what the
+ * drivers share, then `settle` what came of it. `occupied` says whether another car stands where this one would be put back.
+ */
+export function garageDriver({ track, world, course, props }: GarageField, start: { x: number; y: number; heading: number } = track.start,
+  occupied: (candidate: GarageCar) => boolean = () => false) {
   const { n } = course
-  const props = createLooseProps(track)
-  const car = garageCar(world, track.start.x, track.start.y, track.start.heading)
+  const car = garageCar(world, start.x, start.y, start.heading)
   const state = {
     car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
@@ -715,6 +729,7 @@ export function garageSession(track: GarageTrack) {
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0
+  let driving = true, wasAirborne = false
   const fromFinish = (sample: number) => course.ahead(sample)
 
   function recover() {
@@ -722,7 +737,7 @@ export function garageSession(track: GarageTrack) {
       const p = course.pose(checkpoint - back)
       const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
       const body = carBody(candidate)
-      if (props.some(o => !o.fallen && boxOverlap(body, o))) continue
+      if (occupied(candidate) || props.some(o => !o.fallen && boxOverlap(body, o))) continue
       // Boost charge carries over, as on the other tracks; any slide ends.
       clearDrift(car)
       Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
@@ -732,21 +747,21 @@ export function garageSession(track: GarageTrack) {
     }
   }
 
-  function tick(controls: Controls) {
+  function move(controls: Controls) {
     if (controls.gas || controls.brake || controls.boost) started = true
     if (started) clock += fixedStep
-    stepLooseProps(world, props)
-    if (car.phase === 'crashed') {
-      const gone = stepWreck(world, car, props)
-      stepWasher(world, [])
-      if (gone) recover()
+    driving = car.phase !== 'crashed'
+    wasAirborne = car.phase === 'jump' || car.phase === 'fall'
+    if (driving) stepGarageCar(world, car, controls, props)
+    else if (stepWreck(world, car, props)) recover()
+  }
+
+  /** Returns how far through this step the car finished a lap, 0 to 1, if it did. */
+  function settle(): number | undefined {
+    if (!driving) {
       state.lost = false
       return
     }
-    const wasAirborne = car.phase === 'jump' || car.phase === 'fall'
-    stepGarageCar(world, car, controls, props)
-    stepBlade(world, [car])
-    stepWasher(world, [car])
     // Landing well below the course (off the bench, off a plank) counts as a crash.
     if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
       crash(world, car, 500)
@@ -755,6 +770,7 @@ export function garageSession(track: GarageTrack) {
     if (car.wreck) return
 
     const before = fromFinish(state.sample)
+    let finished: number | undefined
     let spot = course.locate(car.x, car.y, car.z, state.sample)
     if (spot.score > course.halfWidth * 2) {
       // Somewhere unexpected, such as out of a shortcut: accept a jump forwards only.
@@ -782,6 +798,7 @@ export function garageSession(track: GarageTrack) {
           state.best = Math.min(state.best ?? Infinity, lap)
         }
         state.laps++
+        finished = (n - before) / (n - before + after)
       } else if (state.laps > 0) {
         state.missed = course.gates[state.nextGate].label
         state.missedUntil = clock + 4
@@ -801,6 +818,7 @@ export function garageSession(track: GarageTrack) {
         Math.abs(spot.lateral) < course.halfWidth * .8 && !world.inZone(track.noRecover, car.x, car.y, car.z)
       if (safe) checkpoint = spot.sample
     }
+    return finished
   }
 
   function frame() {
@@ -811,5 +829,19 @@ export function garageSession(track: GarageTrack) {
     return state
   }
 
+  return { state, move, settle, recover, frame }
+}
+
+/** One driver alone in the garage. */
+export function garageSession(track: GarageTrack) {
+  const field = garageField(track)
+  const { world, course, props } = field
+  const { state, move, settle, recover, frame } = garageDriver(field)
+  function tick(controls: Controls) {
+    stepLooseProps(world, props)
+    move(controls)
+    stepMachines(world, [state.car])
+    settle()
+  }
   return { state, course, world, props, tick, recover, frame }
 }
