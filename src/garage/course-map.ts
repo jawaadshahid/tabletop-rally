@@ -15,13 +15,13 @@ export function courseMap(points: readonly (readonly number[])[]) {
     node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`)
   }
   /** `others` are the friends' cars, each a dot in its own colour. */
-  return (car: { x: number; y: number }, others: { x: number; y: number; colour: string }[] = []) => {
+  return (car: { x: number; y: number }, others: { x: number; y: number; colour: string; big?: boolean }[] = []) => {
     move(dot, car)
     while (group.childElementCount > others.length) group.lastElementChild!.remove()
     others.forEach((other, i) => {
       const node = group.children[i] ?? group.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'circle'))
       if (node.getAttribute('fill') !== other.colour) node.setAttribute('fill', other.colour)
-      node.setAttribute('r', '6')
+      node.setAttribute('r', other.big ? '9' : '6')
       move(node, other)
     })
   }

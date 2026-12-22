@@ -42,10 +42,25 @@ function revCounter(engine: Engine) {
 }
 type RevCounter = ReturnType<typeof revCounter>
 
+/** A guess at the pedals of a car somebody else drives, from how its speed changes. */
+function pedals() {
+  let before = 0, push = 0
+  return {
+    get push() { return push },
+    read(car: HeardCar, seconds: number) {
+      const speed = Math.hypot(car.vx, car.vy)
+      if (seconds > 0) push += ((speed - before) / seconds - push) * (1 - Math.exp(-seconds * 8))
+      before = speed
+      return { gas: push > -40 && speed > 15, brake: push < -260 }
+    },
+  }
+}
+
 export function garageSound(first: Engine, world: GarageWorld) {
   let motor = revCounter(first)
   // Friends' engines. Nobody tells us when they press the gas: a car that is not slowing down is taken to be on it.
-  const others = new Map<number, { motor: RevCounter; speed: number; push: number }>()
+  const others = new Map<number, { motor: RevCounter; press: ReturnType<typeof pedals>; pressed: { gas: boolean; brake: boolean } }>()
+  let watched = pedals()
   let parts: ReturnType<typeof start> | undefined
 
   function choice(kind: 'effects' | 'music', button: HTMLButtonElement, change: () => void) {
@@ -306,8 +321,8 @@ export function garageSound(first: Engine, world: GarageWorld) {
           level.connect(pan).connect(effectsBus)
           theirs.set(slot, part = { play: voice(level), level, pan })
         }
-        const { motor, push } = others.get(slot)!
-        part.play(motor, other, push > -40 && Math.hypot(other.vx, other.vy) > 15, push < -260, paused)
+        const { motor, pressed } = others.get(slot)!
+        part.play(motor, other, pressed.gas, pressed.brake, paused)
         to(part.level.gain, .75 * nearness(car, other.x, other.y), .08)
         to(part.pan.pan, side(car, other.x, other.y), .08)
       }
@@ -339,24 +354,24 @@ export function garageSound(first: Engine, world: GarageWorld) {
   })
 
   return {
-    /** Call once per drawn frame. `cars` are the friends', and `heard` what they have just run into. */
-    follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean, seconds: number, cars: OtherCar[] = [], heard: Knock[] = []) {
+    /** Call once per drawn frame. `pressed` is what this car's driver does, if that is known; a friend's being watched is guessed.
+     *  `cars` are the others, and `heard` what they have just run into. */
+    follow(car: HeardCar, pressed: { gas: boolean; brake: boolean } | undefined, paused: boolean, seconds: number, cars: OtherCar[] = [], heard: Knock[] = []) {
+      const { gas, brake } = pressed ?? watched.read(car, seconds)
       motor.turn(car, gas, paused, seconds)
       for (const { slot, car, engine } of cars) {
         let other = others.get(slot)
-        if (other?.motor.engine !== engine) others.set(slot, other = { motor: revCounter(engine), speed: 0, push: 0 })
-        const speed = Math.hypot(car.vx, car.vy)
-        if (seconds > 0) other.push += ((speed - other.speed) / seconds - other.push) * (1 - Math.exp(-seconds * 8))
-        other.speed = speed
-        other.motor.turn(car, other.push > -40 && speed > 15, paused, seconds)
+        if (other?.motor.engine !== engine) others.set(slot, other = { motor: revCounter(engine), press: pedals(), pressed: { gas: false, brake: false } })
+        other.pressed = other.press.read(car, seconds)
+        other.motor.turn(car, other.pressed.gas, paused, seconds)
       }
       parts?.follow(car, gas, brake, paused, cars, heard)
       world.hits.length = 0
     },
-    setEngine(next: Engine) { motor = revCounter(next) },
+    setEngine(next: Engine) { motor = revCounter(next); watched = pedals() },
     beep: (go: boolean) => parts?.beep(go),
     /** For ?debug: what is going on inside. */
-    get state() { return { running: parts?.ctx.state, revs: motor.revs, gear: motor.gear, others: [...others].map(([slot, { motor, push }]) => ({ slot, revs: motor.revs, push })), song: songs[song].name } },
+    get state() { return { running: parts?.ctx.state, revs: motor.revs, gear: motor.gear, others: [...others].map(([slot, { motor, press }]) => ({ slot, revs: motor.revs, push: press.push })), song: songs[song].name } },
     /** Is the playlist open? */
     get menuOpen() { return playlist.open },
   }

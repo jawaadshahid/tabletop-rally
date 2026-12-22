@@ -188,6 +188,18 @@ main:has(.game-menu [aria-expanded="true"]) #race-panel:not(.results) { z-index:
 }
 #countdown.go { color: var(--amber); }
 
+/* Watching the others after finishing: nothing to drive, so the bar takes the controls' place. */
+#watching {
+  position: absolute; z-index: 2; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); translate: -50%;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
+}
+#watching[hidden], #watching [hidden] { display: none; }
+#watching p { min-width: 0; padding: 9px 20px 11px; text-align: center; border: 1px solid var(--line); border-bottom: 3px solid var(--watched); border-radius: 14px; background: var(--glass); }
+#watching small { display: block; font: 650 11px/1.3 system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; color: var(--amber); }
+#watching bdi { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 3px; font: var(--display); font-size: 20px; line-height: 1.3; }
+#watching span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.spectating :is(.boost-label, .boost-meter, .touch-controls, .solo-keyboard-help) { display: none; }
+
 /* Touch: glass circles with white signs that turn amber under a thumb. */
 .touch-controls { display: none; }
 @media (pointer: coarse) {

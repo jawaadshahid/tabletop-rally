@@ -25,8 +25,9 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
   const spots: ({ sample: number; recovery: number } | undefined)[] = []
   let round = -1
 
-  /** The garage as it was a moment ago, or nothing until the server has answered. */
-  function frame(delta: number) {
+  /** The garage as it was a moment ago, or nothing until the server has answered. Light and sound are as they are for the car in
+   *  view: one's own, or `eyes`, the driver being watched. */
+  function frame(delta: number, eyes?: number) {
     const { slot } = latest
     const now = online.frame(delta)
     if (!now?.desk || !now.garage || slot === undefined) return
@@ -57,19 +58,20 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
     world.water.clock = clock === null ? Infinity : later != null && later > clock ? lerp(clock, later, t) : clock
     world.water.fired = garage.water[1]
     world.water.pressed = garage.water[2]
+    const seat = eyes !== undefined && cars[eyes] ? eyes : slot
     // What the others run into, where they are. Two cars that touch both report it: that is one sound.
     const knocks: { name: string; speed: number; x: number; y: number }[] = []
     if (heard !== garage) {
       heard = garage
-      const hits = garage.hits ?? [], bumped = hits.some(([driver, name]) => driver === slot && name === 'Car')
+      const hits = garage.hits ?? [], bumped = hits.some(([driver, name]) => driver === seat && name === 'Car')
       for (const [driver, name, speed] of hits) {
         const car = cars[driver]
-        if (driver === slot) world.hits.push({ name, speed })
+        if (driver === seat) world.hits.push({ name, speed })
         else if (car && !(bumped && name === 'Car')) knocks.push({ name, speed, x: car.x, y: car.y })
       }
     }
-    const local = cars[slot], player = latest.snapshot?.players.find(each => each.slot === slot)
-    if (!local || !player) return
+    const local = cars[slot], inView = cars[seat], player = latest.snapshot?.players.find(each => each.slot === slot)
+    if (!local || !inView || !player) return
     if (round !== desk.round) spots.length = 0
     round = desk.round
     const found = cars.map((car, i) => {
@@ -79,10 +81,10 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
       spots[i] = { sample: spot.sample, recovery }
       return spot
     })
-    const spot = found[slot]!, { sample } = spot
-    const scene: GarageLighting = { sample, samples: found.map(each => each?.sample ?? 0), shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
-      overhead: !!world.inZone(track.overhead, local.x, local.y, local.z), blade: world.blade, water: world.water }
-    return { slot, local, cars, knocks, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
+    const spot = found[slot]!, { sample } = found[seat]!
+    const scene: GarageLighting = { sample, samples: found.map(each => each?.sample ?? 0), shade: world.inZone(track.shade, inView.x, inView.y, inView.z)?.level ?? 1,
+      overhead: !!world.inZone(track.overhead, inView.x, inView.y, inView.z), blade: world.blade, water: world.water }
+    return { slot, local, seat, inView, cars, knocks, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
       lost: (local.phase === 'surface' || local.phase === 'landed') && spot.score > course.halfWidth * 2.2,
       clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
