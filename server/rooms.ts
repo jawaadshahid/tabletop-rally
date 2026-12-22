@@ -6,7 +6,7 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, isDriverOut, isRoomTrack, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, isDriverOut, isRoomTrack, maxDrivers, parseCarPick, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoomTrack, RoundVictory } from '../src/room-protocol.ts'
 import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
@@ -384,6 +384,14 @@ export function attachRooms(server: HttpServer) {
           }
           return
         }
+        if (inputs && typeof inputs === 'object' && 'pick' in inputs) {
+          const pick = parseCarPick(inputs.pick)
+          if (pick && pick !== player.pick) {
+            player.pick = pick
+            room.snapshotDirty = true
+          }
+          return
+        }
         if (inputs && typeof inputs === 'object' && 'action' in inputs) {
           room.snapshotDirty = true
           handleRoomAction(room, tick, slot, inputs)
@@ -472,11 +480,11 @@ export function attachRooms(server: HttpServer) {
         idle,
         time: tick * stepMs,
         round: room.round,
-        players: field.map(({ slot, name, car, laps, appliedSteeringProbe, disconnectTimer }) => {
+        players: field.map(({ slot, name, pick, car, laps, appliedSteeringProbe, disconnectTimer }) => {
           const driver = room.desk.driver(slot)
           const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase,
             recovery: driver.recovery, missed: driver.missed, slide: driver.car.slide }
-          return { slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
+          return { slot, name, pick, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
         }),
         deskProps: room.desk.propChanges(),
         ...('garageState' in room.desk && { garage: room.desk.garageState() }),

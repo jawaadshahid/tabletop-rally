@@ -42,6 +42,7 @@ export class OnlineRoom {
   private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
     ? new PlaytestMetrics() : undefined
   private slot: number | undefined
+  private pick?: string
   private round = 0
   private canDrive = false
   private canReset = false
@@ -71,6 +72,7 @@ export class OnlineRoom {
       if ('slot' in wire) {
         this.slot = wire.slot
         if (this.name) this.setName(this.name)
+        if (this.pick) this.pickCar(this.pick)
         return
       }
       const message = 's' in wire ? decodeSnapshot(wire) : wire
@@ -173,6 +175,14 @@ export class OnlineRoom {
     this.name = name
     if (this.slot !== undefined && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify({ name }))
+    }
+  }
+
+  /** The garage's choice of car. It is sent again after a reconnection. */
+  pickCar(pick: string) {
+    this.pick = pick
+    if (this.slot !== undefined && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ pick }))
     }
   }
 

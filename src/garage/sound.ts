@@ -5,6 +5,7 @@ import type { Engine } from './engine-sound.ts'
 import { jukebox, songs } from './music.ts'
 import { jetOn, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
+import { groundPoint } from '../isometric.ts'
 import { songMenu } from './song-menu.ts'
 import { hitLevel, impact, materialOf, materials } from './impacts.ts'
 import type { MaterialName } from './impacts.ts'
@@ -12,13 +13,39 @@ import type { MaterialName } from './impacts.ts'
 const effectsLevel = .5, musicLevel = .2
 const ease = .06                      // seconds for a level or a pitch to follow the car
 
-/** How loud something is from the car: full beside it, fading across the garage. */
 /** As much of a car as can be heard, so a car in a room will do as well as the one being simulated. */
 type HeardCar = Pick<GarageCar, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'heading' | 'phase' | 'slide' | 'rearSlip'>
+/** A friend's car, by the place they joined in, and something it ran into. */
+export type OtherCar = { slot: number; car: HeardCar; engine: Engine }
+export type Knock = { name: string; speed: number; x: number; y: number }
+/** How loud something is from the car: full beside it, fading across the garage. */
 const nearness = (car: HeardCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
 
+/** Where a sound comes from, -1 on the left of the screen to 1 on the right. Never all in one ear. */
+const side = (car: HeardCar, x: number, y: number) => Math.max(-.7, Math.min(.7, groundPoint(x - car.x, y - car.y).x / 500))
+
+/** One engine's revs, following its car. */
+function revCounter(engine: Engine) {
+  let gear = 0, revs = engine.idle
+  return {
+    engine,
+    get gear() { return gear },
+    get revs() { return revs },
+    turn(car: HeardCar, gas: boolean, paused: boolean, seconds: number) {
+      const speed = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
+      const flying = car.phase === 'jump' || car.phase === 'fall'
+      if (!flying) gear = gearFor(speed, gear)
+      const target = paused || car.phase === 'crashed' ? engine.idle : revsFor(engine, speed, gear, gas, flying || (car.rearSlip ?? 0) > .5)
+      revs += (target - revs) * (1 - Math.exp(-seconds * (target > revs ? 11 : 7)))
+    },
+  }
+}
+type RevCounter = ReturnType<typeof revCounter>
+
 export function garageSound(first: Engine, world: GarageWorld) {
-  let engine = first, gear = 0, revs = first.idle
+  let motor = revCounter(first)
+  // Friends' engines. Nobody tells us when they press the gas: a car that is not slowing down is taken to be on it.
+  const others = new Map<number, { motor: RevCounter; speed: number; push: number }>()
   let parts: ReturnType<typeof start> | undefined
 
   function choice(kind: 'effects' | 'music', button: HTMLButtonElement, change: () => void) {
@@ -63,55 +90,73 @@ export function garageSound(first: Engine, world: GarageWorld) {
     effectsBus.connect(out)
     musicBus.connect(out)
 
-    const tone = ctx.createBiquadFilter(), loud = ctx.createGain()
-    tone.type = 'lowpass'
-    loud.gain.value = 0
-    // The exhaust: driven a little hard for grit, then booming at the pitches of this car's pipes.
-    const grit = ctx.createWaveShaper(), boom = [ctx.createBiquadFilter(), ctx.createBiquadFilter()]
-    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(4 * (i / 128 - 1)) / 1.9)
-    for (const [i, pipe] of boom.entries()) {
-      pipe.type = 'peaking'
-      pipe.Q.value = 1.3
-      pipe.gain.value = i ? 5 : 8
-    }
-    grit.connect(boom[0]).connect(boom[1]).connect(tone).connect(loud).connect(effectsBus)
-    const whine = ctx.createOscillator(), whineLoud = ctx.createGain()
-    whineLoud.gain.value = 0
-    whine.connect(whineLoud).connect(effectsBus)
-    whine.start()
-    let motor: AudioBufferSourceNode | undefined
-    function fit() {
-      const loop = engineLoop(engine, ctx.sampleRate)
-      const buffer = ctx.createBuffer(1, loop.length, ctx.sampleRate)
-      buffer.copyToChannel(loop, 0)
-      motor?.stop()
-      motor = ctx.createBufferSource()
-      motor.buffer = buffer
-      motor.loop = true
-      motor.connect(grit)
-      boom.forEach((pipe, i) => { pipe.frequency.value = engine.pipes[i] })
-      motor.start()
-    }
-    fit()
-
-    // Rubber on concrete: noise squeezed into two narrow, wavering pitches.
-    const hiss = ctx.createBufferSource(), skid = ctx.createGain()
+    // Rubber on concrete is this noise squeezed into two narrow, wavering pitches.
+    const hiss = ctx.createBufferSource()
     hiss.buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const noise = hiss.buffer.getChannelData(0)
     for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
     hiss.loop = true
-    skid.gain.value = 0
-    skid.connect(effectsBus)
-    const pitches = [[980, 16, 1], [1530, 20, .6]].map(([hz, narrow, share]) => {
-      const band = ctx.createBiquadFilter(), mix = ctx.createGain()
-      band.type = 'bandpass'
-      band.frequency.value = hz
-      band.Q.value = narrow
-      mix.gain.value = share
-      hiss.connect(band).connect(mix).connect(skid)
-      return { band, hz }
-    })
     hiss.start()
+    const curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(4 * (i / 128 - 1)) / 1.9)
+
+    /** One car's engine and tyres, into `into`. */
+    function voice(into: AudioNode) {
+      const tone = ctx.createBiquadFilter(), loud = ctx.createGain()
+      tone.type = 'lowpass'
+      loud.gain.value = 0
+      // The exhaust: driven a little hard for grit, then booming at the pitches of this car's pipes.
+      const grit = ctx.createWaveShaper(), boom = [ctx.createBiquadFilter(), ctx.createBiquadFilter()]
+      grit.curve = curve
+      for (const [i, pipe] of boom.entries()) {
+        pipe.type = 'peaking'
+        pipe.Q.value = 1.3
+        pipe.gain.value = i ? 5 : 8
+      }
+      grit.connect(boom[0]).connect(boom[1]).connect(tone).connect(loud).connect(into)
+      const whine = ctx.createOscillator(), whineLoud = ctx.createGain()
+      whineLoud.gain.value = 0
+      whine.connect(whineLoud).connect(into)
+      whine.start()
+      const skid = ctx.createGain()
+      skid.gain.value = 0
+      skid.connect(into)
+      const pitches = [[980, 16, 1], [1530, 20, .6]].map(([hz, narrow, share]) => {
+        const band = ctx.createBiquadFilter(), mix = ctx.createGain()
+        band.type = 'bandpass'
+        band.frequency.value = hz
+        band.Q.value = narrow
+        mix.gain.value = share
+        hiss.connect(band).connect(mix).connect(skid)
+        return { band, hz }
+      })
+      let source: AudioBufferSourceNode | undefined, fitted: Engine | undefined
+      return ({ engine, revs }: RevCounter, car: HeardCar, gas: boolean, brake: boolean, paused: boolean) => {
+        if (fitted !== engine) {
+          fitted = engine
+          source?.stop()
+          source = ctx.createBufferSource()
+          source.buffer = sample(engineLoop(engine, ctx.sampleRate))
+          source.loop = true
+          source.connect(grit)
+          boom.forEach((pipe, i) => { pipe.frequency.value = engine.pipes[i] })
+          source.start()
+        }
+        const share = (revs - engine.idle) / (engine.top - engine.idle)
+        const running = !paused && car.phase !== 'crashed'
+        to(source!.playbackRate, revs / loopRevs)
+        to(tone.frequency, 260 + 1.6 * engine.bright * (.25 + .75 * share) * (gas ? 1 : .5))
+        to(loud.gain, running ? (gas ? .3 : .17) + .1 * share : paused ? .06 : .1)
+        to(whine.frequency, 900 + 1500 * share, .2)
+        to(whineLoud.gain, running && gas ? .0025 * (engine.whistle ?? 0) * share : 0, .2)
+        // Rubber only squeals on something dry.
+        const slip = running ? squeal(car, brake) * (world.support(car.x, car.y, car.z)?.kind === 'oil' ? .1 : 1) : 0
+        to(skid.gain, .5 * slip, slip ? .03 : .09)
+        const waver = 1 + .05 * Math.sin(ctx.currentTime * 23) + .12 * slip
+        for (const { band, hz } of pitches) to(band.frequency, hz * waver)
+      }
+    }
+    const mine = voice(effectsBus)
+    const theirs = new Map<number, { play: ReturnType<typeof voice>; level: GainNode; pan: StereoPannerNode }>()
 
     // Things the car runs into, a sound for each material.
     const sample = (wave: Float32Array<ArrayBuffer>) => {
@@ -119,18 +164,38 @@ export function garageSound(first: Engine, world: GarageWorld) {
       buffer.copyToChannel(wave, 0)
       return buffer
     }
-    const knocks = new Map((Object.keys(materials) as MaterialName[]).map(name => [name, { buffer: sample(impact(name, ctx.sampleRate)), last: -1 }]))
-    function strike(name: MaterialName, level: number) {
-      const knock = knocks.get(name)!
+    const knocks = new Map((Object.keys(materials) as MaterialName[]).map(name => [name, { buffer: sample(impact(name, ctx.sampleRate)), last: [-1, -1] }]))
+    function strike(name: MaterialName, level: number, pan?: number) {
+      const knock = knocks.get(name)!, whose = pan === undefined ? 0 : 1   // a friend's must not hush one's own
       // One hit is felt over several steps, and by several parts of the same thing: sound it once.
-      if (!level || ctx.currentTime - knock.last < (name === 'ping' ? .05 : .11)) return
-      knock.last = ctx.currentTime
+      if (level < .01 || ctx.currentTime - knock.last[whose] < (name === 'ping' ? .05 : .11)) return
+      knock.last[whose] = ctx.currentTime
       const source = ctx.createBufferSource(), gain = ctx.createGain()
       source.buffer = knock.buffer
       source.playbackRate.value = .92 + .16 * Math.random()
       gain.gain.value = level * .8
-      source.connect(gain).connect(effectsBus)
+      source.connect(gain)
+      if (pan === undefined) gain.connect(effectsBus)
+      else {
+        const panner = ctx.createStereoPanner()
+        panner.pan.value = pan
+        gain.connect(panner).connect(effectsBus)
+      }
       source.start()
+    }
+
+    /** The countdown: three short notes, and a longer one an octave up for go. */
+    function beep(go: boolean) {
+      const note = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime, lasts = go ? .55 : .16
+      note.type = 'triangle'
+      note.frequency.value = go ? 880 : 440
+      gain.gain.setValueAtTime(0, now)
+      gain.gain.linearRampToValueAtTime(.4, now + .008)
+      gain.gain.setValueAtTime(.4, now + lasts * .6)
+      gain.gain.linearRampToValueAtTime(0, now + lasts)
+      note.connect(gain).connect(effectsBus)
+      note.start(now)
+      note.stop(now + lasts)
     }
 
     // Something that hisses or hums on for as long as it lasts: filtered noise with a level to turn up and down.
@@ -230,22 +295,29 @@ export function garageSound(first: Engine, world: GarageWorld) {
     }
     effectsBus.gain.value = musicBus.gain.value = 0
     levels()
-    function follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean) {
-      const share = (revs - engine.idle) / (engine.top - engine.idle)
-      const running = !paused && car.phase !== 'crashed'
-      if (motor) to(motor.playbackRate, revs / loopRevs)
-      to(tone.frequency, 260 + 1.6 * engine.bright * (.25 + .75 * share) * (gas ? 1 : .5))
-      to(loud.gain, running ? (gas ? .3 : .17) + .1 * share : paused ? .06 : .1)
-      to(whine.frequency, 900 + 1500 * share, .2)
-      to(whineLoud.gain, running && gas ? .0025 * (engine.whistle ?? 0) * share : 0, .2)
-      // Rubber only squeals on something dry.
-      const slip = running ? squeal(car, brake) * (world.support(car.x, car.y, car.z)?.kind === 'oil' ? .1 : 1) : 0
-      to(skid.gain, .5 * slip, slip ? .03 : .09)
-      const waver = 1 + .05 * Math.sin(ctx.currentTime * 23) + .12 * slip
-      for (const { band, hz } of pitches) to(band.frequency, hz * waver)
-      surroundings(car, running)
+    function follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean, cars: OtherCar[], heard: Knock[]) {
+      mine(motor, car, gas, brake, paused)
+      surroundings(car, !paused && car.phase !== 'crashed')
+      for (const { slot, car: other } of cars) {
+        let part = theirs.get(slot)
+        if (!part) {
+          const level = ctx.createGain(), pan = ctx.createStereoPanner()
+          level.gain.value = 0
+          level.connect(pan).connect(effectsBus)
+          theirs.set(slot, part = { play: voice(level), level, pan })
+        }
+        const { motor, push } = others.get(slot)!
+        part.play(motor, other, push > -40 && Math.hypot(other.vx, other.vy) > 15, push < -260, paused)
+        to(part.level.gain, .75 * nearness(car, other.x, other.y), .08)
+        to(part.pan.pan, side(car, other.x, other.y), .08)
+      }
+      for (const [slot, { level }] of theirs) if (!cars.some(each => each.slot === slot)) to(level.gain, 0)
+      for (const { name, speed, x, y } of heard) {
+        const material = materialOf(name)
+        strike(material, .75 * hitLevel(material, speed) * nearness(car, x, y), side(car, x, y))
+      }
     }
-    return { ctx, fit, follow, levels, choose }
+    return { ctx, follow, levels, choose, beep }
   }
 
   // iPhones count sound from a web page as a ringtone, muted by silent mode, unless the page says it is playing music.
@@ -267,23 +339,24 @@ export function garageSound(first: Engine, world: GarageWorld) {
   })
 
   return {
-    /** Call once per drawn frame. */
-    follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean, seconds: number) {
-      const speed = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
-      const flying = car.phase === 'jump' || car.phase === 'fall'
-      if (!flying) gear = gearFor(speed, gear)
-      const target = paused || car.phase === 'crashed' ? engine.idle : revsFor(engine, speed, gear, gas, flying || (car.rearSlip ?? 0) > .5)
-      revs += (target - revs) * (1 - Math.exp(-seconds * (target > revs ? 11 : 7)))
-      parts?.follow(car, gas, brake, paused)
+    /** Call once per drawn frame. `cars` are the friends', and `heard` what they have just run into. */
+    follow(car: HeardCar, gas: boolean, brake: boolean, paused: boolean, seconds: number, cars: OtherCar[] = [], heard: Knock[] = []) {
+      motor.turn(car, gas, paused, seconds)
+      for (const { slot, car, engine } of cars) {
+        let other = others.get(slot)
+        if (other?.motor.engine !== engine) others.set(slot, other = { motor: revCounter(engine), speed: 0, push: 0 })
+        const speed = Math.hypot(car.vx, car.vy)
+        if (seconds > 0) other.push += ((speed - other.speed) / seconds - other.push) * (1 - Math.exp(-seconds * 8))
+        other.speed = speed
+        other.motor.turn(car, other.push > -40 && speed > 15, paused, seconds)
+      }
+      parts?.follow(car, gas, brake, paused, cars, heard)
       world.hits.length = 0
     },
-    setEngine(next: Engine) {
-      engine = next
-      revs = next.idle
-      parts?.fit()
-    },
+    setEngine(next: Engine) { motor = revCounter(next) },
+    beep: (go: boolean) => parts?.beep(go),
     /** For ?debug: what is going on inside. */
-    get state() { return { running: parts?.ctx.state, revs, gear, song: songs[song].name } },
+    get state() { return { running: parts?.ctx.state, revs: motor.revs, gear: motor.gear, others: [...others].map(([slot, { motor, push }]) => ({ slot, revs: motor.revs, push })), song: songs[song].name } },
     /** Is the playlist open? */
     get menuOpen() { return playlist.open },
   }

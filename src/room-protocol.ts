@@ -18,6 +18,11 @@ export function parseDriverName(value: unknown) {
   if (name && name.length <= driverNameLimit) return name
 }
 
+/** A driver's pick of car in the garage. The pages know the cars; the server only passes the pick on. */
+export function parseCarPick(value: unknown) {
+  if (typeof value === 'string' && /^[a-z]{1,16}$/.test(value)) return value
+}
+
 export type RaceMode = 'laps' | 'elimination'
 export interface RaceSetup {
   mode: RaceMode
@@ -81,6 +86,7 @@ export const idleControls: Controls = { left: false, right: false, gas: false, b
 export interface PlayerState {
   slot: number
   name?: string
+  pick?: string
   reconnecting?: boolean
   car: CarState
   laps: number
@@ -127,6 +133,7 @@ export interface WireSnapshot {
   roundVictory?: RoundVictory
   track?: RoomTrack
   garage?: GarageState
+  picks?: [slot: number, car: string][]
   lobbyReturn?: number
   reconnecting?: number[]
   outOfRound?: number[]
@@ -160,6 +167,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
+  const picks = players.flatMap(({ slot, pick }): [number, string][] => pick ? [[slot, pick]] : [])
   const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
     if (!desk) return []
     const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
@@ -171,13 +179,14 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(deskProps && { deskProps, deskCars }),
     ...(garage && { garage }),
+    ...(picks.length && { picks }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, deskProps, deskCars, deskCameraHeight, roundVictory, garage }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, deskProps, deskCars, deskCameraHeight, roundVictory, garage, picks }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(deskProps && { deskProps }), ...(garage && { garage }),
@@ -186,7 +195,8 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
         const motion = deskCars?.find(row => row[0] === slot)
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
           ...(motion[5] && { missed: motion[5] }), ...(motion[6] && { slide: motion[6] / 100 }) }
-        return { slot, name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
+        const pick = picks?.find(row => row[0] === slot)?.[1]
+        return { slot, name: name ?? undefined, ...(pick && { pick }), ...(reconnecting?.includes(slot) && { reconnecting: true }),
           laps, car: { x, y, heading, vx, vy, ...(z != null && {z}), ...(charge !== undefined && { charge: charge / 100 }) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),

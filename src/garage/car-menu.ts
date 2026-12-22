@@ -5,11 +5,11 @@ import { popup } from './popup.ts'
 
 const stored = 'tabletop-rally:garage-car'
 
-/** The car picked last time, or the first in the list. */
-export function savedCar(): GarageCarModel {
+/** The car picked last time, if the driver ever picked one. */
+export function savedCar(): GarageCarModel | undefined {
   let id: string | null = null
-  try { id = localStorage.getItem(stored) } catch { /* storage is blocked: start with the first car */ }
-  return garageCars.find(car => car.id === id) ?? garageCars[0]
+  try { id = localStorage.getItem(stored) } catch { /* storage is blocked: as for a new driver */ }
+  return garageCars.find(car => car.id === id)
 }
 
 /** `pick` swaps the car on the track, and fails if the new one could not be loaded. */

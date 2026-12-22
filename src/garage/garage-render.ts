@@ -41,7 +41,7 @@ export type GarageCarPose = { x: number; y: number; z: number; lift?: number; he
   /** A wrecked car fading away: how much of it is left, 1 to 0. */
   wreck?: { fade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
-export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
+export type GarageLighting = { sample: number; samples?: number[]; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
@@ -212,38 +212,33 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       return m
     }
     // One car's body, painted, and its materials for the light to follow.
-    const strong = new WeakSet<StandardMaterial>()    // a car's stripes and trim are shared each time it is picked
+    // Two drivers may pick the same car, so nothing is shared: one of them fading must not take the other's trim along.
     const newBody = ({ model, kit }: CarLook) => {
       const body = kit.instantiateRenderEntity()
       body.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
-      const materials = new Set<StandardMaterial>()
-      let paint: StandardMaterial | undefined
+      const own = new Map<StandardMaterial, StandardMaterial>()
       for (const render of body.findComponents('render') as RenderComponent[]) {
         for (const instance of render.meshInstances ?? []) {
-          const material = instance.material as StandardMaterial
-          if (material.name === racerPaint) {
-            if (!paint) {
-              paint = material.clone()
-              paint.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          const modelled = instance.material as StandardMaterial
+          let material = own.get(modelled)
+          if (!material) {
+            material = modelled.clone()
+            if (material.name === racerPaint) {
+              material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
               // A clear lacquer over the colour: sharp reflections of the window and strips, or a soft sheen on satin.
-              paint.clearCoat = model.satin ? .25 : 1
-              paint.clearCoatGloss = model.satin ? .65 : .96
-              paint.update()
+              material.clearCoat = model.satin ? .25 : 1
+              material.clearCoatGloss = model.satin ? .65 : .96
             }
-            instance.material = paint
+            trueColour(material)
+            material.envAtlas = carEnv
+            material.update()
+            own.set(modelled, material)
           }
-          const used = instance.material as StandardMaterial
-          if (!strong.has(used)) {
-            strong.add(used)
-            trueColour(used)
-            used.update()
-          }
-          used.envAtlas = carEnv
-          materials.add(used)
+          instance.material = material
           instance.castShadow = true
         }
       }
-      return { body, materials, paint }
+      return { body, materials: [...own.values()] }
     }
     const cars = carLooks.map((look, index) => {
       const car = new Entity('Driver ' + (index + 1), app)
@@ -282,17 +277,18 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         sheet.update()
         if (!shadow.render!.meshInstances?.length) shadow.render!.meshInstances = [new MeshInstance(sheet, shadowMaterial)]
       }
+      let shownFade = 1
       const wear = (next: CarLook) => {
         const old = worn
         worn = newBody(next)
         car.addChild(worn.body)
         old.body.destroy()
-        old.paint?.destroy()
+        for (const material of old.materials) material.destroy()
+        shownFade = 1
         shadowMaterial.opacityMap = next.shadow
         shadowMaterial.update()
       }
       // Fading leaves out more and more of the car's pixels: see-through paint would lose its true colours.
-      let shownFade = 1
       const dissolve = (left: number) => {
         if (left === shownFade) return
         shownFade = left
@@ -371,7 +367,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     allowTrueColours(app.graphicsDevice, frame)
     frame.update?.()
 
-    const focus = new Vec3(), eye = new Vec3()
+    const focus = new Vec3(), eye = new Vec3(), spotted = new Vec3()
     const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
     const deg = 180 / Math.PI
     function place(entity: Entity, x: number, y: number, z: number, heading: number, tilt = 0, lean = 0) {
@@ -393,6 +389,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       if (w !== width || h !== height) {
         const ratio = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5)
         device.resizeCanvas(Math.ceil(w * ratio), Math.ceil(h * ratio))
+        device.updateClientRect()   // for onPage
         width = w
         height = h
       }
@@ -463,7 +460,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         }
       }
       // Paint on the bench fades with it while a car is underneath.
-      paint(poses, scene.sample, fade)
+      paint(poses, scene.samples ?? [scene.sample], fade)
       for (const item of loose) {
         const node = looseNodes.get(item.name)
         if (!node) continue
@@ -480,11 +477,17 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       app.render()
     }
     /** Give a driver another car, on the spot. */
+    const wanted: GarageCarModel[] = []
     async function setCar(driver: number, model: GarageCarModel) {
-      cars[driver].wear(await carLook(model))
+      wanted[driver] = model
+      const look = await carLook(model)
+      if (wanted[driver] !== model) return   // they have changed their mind since
+      cars[driver].wear(look)
       shown.fill(0)   // its materials have not had the light of this spot yet
     }
-    return { draw, setCar }
+    /** Where a place in the garage is on the page, as of the last frame drawn. */
+    const onPage = (x: number, y: number, z: number) => camera.camera!.worldToScreen(focus.set(x * metres, z * metres, y * metres), spotted)
+    return { draw, setCar, onPage }
   } catch (error) {
     app.destroy()
     throw error

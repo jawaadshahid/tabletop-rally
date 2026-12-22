@@ -56,7 +56,7 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
     const { setup, order, interrupted } = snapshot.race
     const times = new Map(snapshot.garage?.times)
     const drivers = [...snapshot.players].sort((a, b) => results ? order.indexOf(a.slot) - order.indexOf(b.slot) : a.slot - b.slot)
-    const key = JSON.stringify([results, setup, interrupted, reconnecting, [...times], drivers.map(({ slot, name, reconnecting }) => [slot, name, reconnecting])])
+    const key = JSON.stringify([results, setup, interrupted, reconnecting, [...times], drivers.map(({ slot, name, reconnecting }) => [slot, name, reconnecting, carOf(slot).id])])
     if (key === shown) return
     shown = key
 

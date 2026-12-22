@@ -16,6 +16,8 @@ export const materials = {
   plastic: { rings: [[262, .9, 30], [690, .5, 38], [1180, .2, 46]], knock: .4, dull: .3, level: .85 },
   soft: { rings: [[62, .6, 34]], knock: .8, dull: .03, level: .7 },
   wall: { rings: [[58, 1, 26], [131, .5, 36]], knock: .9, dull: .15, level: 1 },
+  // Another car: a hollow thud of thin panels, with a little rattle.
+  bodywork: { rings: [[165, .9, 30], [480, .6, 34], [1350, .25, 40]], knock: .8, dull: .3, level: .95 },
   // Four tyres and their springs taking the weight. The thump is felt on big speakers; the knock and rattle above it carry on small ones.
   landing: { rings: [[68, .8, 20], [136, .7, 24], [330, .75, 30], [610, .5, 36], [1180, .22, 44]], knock: .8, dull: .3, level: 1 },
   // The same over a lip or a hose, without the weight.
@@ -29,7 +31,7 @@ export type MaterialName = keyof typeof materials
 
 // The first match wins, so parts come before the things they are part of.
 const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
-  [/^Crash$/, 'crash'], [/^Landing$/, 'landing'], [/^Bump$/, 'bump'], [/^(Screw|Nail)\./, 'ping'], [/^Screwdriver/, 'plastic'],
+  [/^Car$/, 'bodywork'], [/^Crash$/, 'crash'], [/^Landing$/, 'landing'], [/^Bump$/, 'bump'], [/^(Screw|Nail)\./, 'ping'], [/^Screwdriver/, 'plastic'],
   [/^Torch.*block/, 'wood'], [/^Torch/, 'plastic'],
   [/sponge|chamois|cloth|\.rag|strand|\.bag\.|catcher|brush|^Broom\.head|saddle/i, 'soft'],
   [/tyre|^Cone|grip|^Hose|\.hose|\.cable|\.lead|\.foot/i, 'rubber'],

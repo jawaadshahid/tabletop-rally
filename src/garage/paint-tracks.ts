@@ -93,10 +93,10 @@ export function paintTracks(app: AppBase, track: GarageTrack, support: GarageWor
   app.root.addChild(node)
   let next = 0, used = 0, shown = 1
 
-  return (poses: (Pose | undefined)[], sample: number, fade: number) => {
+  return (poses: (Pose | undefined)[], samples: number[], fade: number) => {
     let changed = false
-    const light = track.light[Math.floor(sample / track.lightEvery) % track.light.length]
     for (const [i, printed] of cars.entries()) {
+      const light = track.light[Math.floor((samples[i] ?? 0) / track.lightEvery) % track.light.length]
       for (const { from, to, paint, before, after } of printed(poses[i])) {
         // Tread and dust break the print up more as the paint runs out.
         const patch = 1 - Math.random() * (.25 + .5 * (1 - after))

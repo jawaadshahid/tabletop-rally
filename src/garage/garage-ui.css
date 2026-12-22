@@ -69,7 +69,16 @@ header {
 }
 .course-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .course-map path { fill: none; stroke: #ffffffd9; stroke-width: 5; stroke-linejoin: round; }
-.course-map circle { fill: var(--amber); stroke: #14181c; stroke-width: 3; }
+.course-map circle { stroke: #14181c; stroke-width: 3; }
+.course-map .you { fill: var(--amber); }
+/* A friend's name over their car, with a spot of the car's colour as on the map. */
+.name-tag {
+  position: absolute; z-index: 1; top: 0; left: 0; display: flex; align-items: center; gap: 5px; max-width: 150px; padding: 2px 8px 2px 6px; pointer-events: none;
+  border-radius: 99px; background: #14181cb3; font: 650 12px/1.4 system-ui, sans-serif; will-change: transform;
+}
+.name-tag[hidden] { display: none; }
+.name-tag::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--colour); }
+.name-tag bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The boost left, bottom right. On a touch screen the boost pedal shows it instead. */
 .boost-label, .boost-meter { position: absolute; z-index: 2; right: max(var(--edge), env(safe-area-inset-right)); width: 140px; pointer-events: none; }
 .boost-label { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 14px); font: var(--display); font-size: 14px; text-transform: uppercase; text-shadow: 0 1px 6px #000a; }
@@ -171,6 +180,8 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
   #race-panel.results ol { gap: 0; margin: 4px 0; }
   #race-panel.results button { margin-top: 6px; padding: 8px; }
 }
+/* An open menu goes over the lobby card. */
+main:has(.game-menu [aria-expanded="true"]) #race-panel:not(.results) { z-index: 2 !important; }
 #countdown {
   position: absolute; z-index: 3; top: 30%; left: 50%; translate: -50% -50%; pointer-events: none;
   font: var(--display); font-size: clamp(90px, 24vmin, 190px); font-stretch: 118%; text-shadow: 0 4px 24px #000c;

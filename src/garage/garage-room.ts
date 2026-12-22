@@ -12,15 +12,18 @@ const turn = (from: number, to: number, t: number) => from + Math.atan2(Math.sin
 
 export type RoomCar = GarageCarPose & { vx: number; vy: number; rearSlip?: number }
 
-export function garageRoom(track: GarageTrack, code: string, name: string, report: (update: RoomUpdate) => void) {
+export function garageRoom(track: GarageTrack, code: string, name: string, pick: string | undefined, report: (update: RoomUpdate) => void) {
   const world = garageWorld(track), course = garageCourse(track)
   let latest: RoomUpdate = {}
   const online = new OnlineRoom(code, name, update => {
     latest = update
     report(update)
   }, undefined, 'garage')
+  if (pick) online.pickCar(pick)
   let heard: GarageState | undefined
-  let sample = 0, recovery = -1, round = -1
+  // Where each car is on the course, to look for it near there in the next frame.
+  const spots: ({ sample: number; recovery: number } | undefined)[] = []
+  let round = -1
 
   /** The garage as it was a moment ago, or nothing until the server has answered. */
   function frame(delta: number) {
@@ -53,20 +56,32 @@ export function garageRoom(track: GarageTrack, code: string, name: string, repor
     world.water.clock = clock === null ? Infinity : later != null && later > clock ? lerp(clock, later, t) : clock
     world.water.fired = garage.water[1]
     world.water.pressed = garage.water[2]
+    // What the others run into, where they are. Two cars that touch both report it: that is one sound.
+    const knocks: { name: string; speed: number; x: number; y: number }[] = []
     if (heard !== garage) {
       heard = garage
-      for (const [driver, name, speed] of garage.hits ?? []) if (driver === slot) world.hits.push({ name, speed })
+      const hits = garage.hits ?? [], bumped = hits.some(([driver, name]) => driver === slot && name === 'Car')
+      for (const [driver, name, speed] of hits) {
+        const car = cars[driver]
+        if (driver === slot) world.hits.push({ name, speed })
+        else if (car && !(bumped && name === 'Car')) knocks.push({ name, speed, x: car.x, y: car.y })
+      }
     }
     const local = cars[slot], player = latest.snapshot?.players.find(each => each.slot === slot)
     if (!local || !player) return
-    const back = desk.cars[slot]?.recovery ?? 0
-    const spot = course.locate(local.x, local.y, local.z, back === recovery && desk.round === round ? sample : undefined)
-    sample = spot.sample
-    recovery = back
+    if (round !== desk.round) spots.length = 0
     round = desk.round
-    const scene: GarageLighting = { sample, shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
+    const found = cars.map((car, i) => {
+      if (!car) return
+      const recovery = desk.cars[i]?.recovery ?? 0, before = spots[i]
+      const spot = course.locate(car.x, car.y, car.z, before?.recovery === recovery ? before.sample : undefined)
+      spots[i] = { sample: spot.sample, recovery }
+      return spot
+    })
+    const spot = found[slot]!, { sample } = spot
+    const scene: GarageLighting = { sample, samples: found.map(each => each?.sample ?? 0), shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
       overhead: !!world.inZone(track.overhead, local.x, local.y, local.z), blade: world.blade, water: world.water }
-    return { slot, local, cars, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
+    return { slot, local, cars, knocks, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
       lost: (local.phase === 'surface' || local.phase === 'landed') && spot.score > course.halfWidth * 2.2,
       clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
@@ -74,6 +89,7 @@ export function garageRoom(track: GarageTrack, code: string, name: string, repor
     world, frame,
     drive: (controls: Controls, recover = false) => online.sendControls(controls, recover),
     leave: () => online.leave(),
+    pick: (car: string) => online.pickCar(car),
     rename: (next: string) => online.setName(next),
     /** Ready up, start, and so on. The server ignores it if the lobby has changed since we last heard. */
     race(command: RaceSetupCommand) {

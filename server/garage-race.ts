@@ -26,11 +26,12 @@ export function garageRace() {
   const times = new Map<number, number>()
   // The hardest knock of each kind since the last snapshot.
   const hits = new Map<string, [slot: number, name: string, speed: number]>()
+  function note(slot: number, name: string, speed: number) {
+    const key = slot + name, before = hits.get(key)
+    if (before ? before[2] < speed : hits.size < mostHits) hits.set(key, [slot, name, Math.round(speed)])
+  }
   function heard(slot: number) {
-    for (const { name, speed } of world.hits) {
-      const key = slot + name, before = hits.get(key)
-      if (before ? before[2] < speed : hits.size < mostHits) hits.set(key, [slot, name, Math.round(speed)])
-    }
+    for (const { name, speed } of world.hits) note(slot, name, speed)
     world.hits.length = 0
   }
   function newDriver(slot: number, site: typeof startingSite, index: number) {
@@ -70,9 +71,15 @@ export function garageRace() {
         heard(slot)
       }
       const cars = runs.map(run => run.car)
-      const standing = cars.filter(present)
-      for (let a = 0; a < standing.length; a++) {
-        for (let b = a + 1; b < standing.length; b++) resolveCarContact(standing[a], standing[b])
+      const standing = inputs.map(({ slot }, i) => ({ slot, car: cars[i] })).filter(({ car }) => present(car))
+      for (const [i, a] of standing.entries()) {
+        for (const b of standing.slice(i + 1)) {
+          const { vx, vy } = a.car
+          resolveCarContact(a.car, b.car)
+          // Both feel the same knock. Cars leaning on each other hardly change speed.
+          const knock = Math.hypot(a.car.vx - vx, a.car.vy - vy)
+          if (knock > 25) for (const { slot } of [a, b]) note(slot, 'Car', knock)
+        }
       }
       stepMachines(world, cars)
       const thrown = world.hits.find(hit => hit.car)?.car

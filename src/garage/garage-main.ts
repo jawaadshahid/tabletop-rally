@@ -7,12 +7,14 @@ import './garage-ui.css'
 import trackData from '../assets/garage/garage-track.json' with { type: 'json' }
 import { carMenu, savedCar } from './car-menu.ts'
 import { garageCars } from './cars.ts'
+import type { GarageCarModel } from './cars.ts'
 import { garageSession } from './garage-physics.ts'
 import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
 import { courseMap } from './course-map.ts'
 import { garageRoom } from './garage-room.ts'
+import { nameTags } from './name-tags.ts'
 import { lapClock, places, racePanel, savedName } from './race-panel.ts'
 import { roomMenu } from './room-menu.ts'
 import { garageSound } from './sound.ts'
@@ -101,7 +103,7 @@ const standing = <Car extends { x: number; y: number; z: number }>(support: Gara
 async function driveAlone() {
   const session = garageSession(track)
   const { car } = session.state, { support } = session.world
-  const chosen = savedCar()
+  const chosen = savedCar() ?? garageCars[0]
   const { draw, setCar } = await garageRenderer(canvas, track, [chosen], quality, support)
   const sound = garageSound(chosen.engine, session.world)
   const menu = carMenu(chosen, async model => {
@@ -138,16 +140,18 @@ async function driveAlone() {
 }
 
 async function driveTogether(code: string) {
-  // Until drivers can pick, everyone's car goes by the place they joined in, in colours easy to tell apart.
-  const field = ['coupe', 'hyper', 'classic', 'speedster'].map(id => garageCars.find(car => car.id === id)!)
-  const carOf = (slot: number) => field[slot]
-  document.querySelector<HTMLElement>('#car-toggle')!.hidden = true
+  // A driver who has never picked a car gets one by the place they joined in, in colours easy to tell apart.
+  const known = (id: string | undefined) => garageCars.find(car => car.id === id)
+  const field = ['coupe', 'hyper', 'classic', 'speedster'].map(id => known(id)!)
+  let picked = savedCar(), mine: number | undefined
+  const carOf = (slot: number) => (slot === mine ? picked : known(race?.players.find(player => player.slot === slot)?.pick)) ?? field[slot]
   let trouble = '', race: RoomSnapshot | undefined, startedAt = -Infinity
   let lobby: ReturnType<typeof racePanel> | undefined
   const countdown = document.querySelector<HTMLElement>('#countdown')!
   const page = document.querySelector('main')!
-  const room = garageRoom(track, code, savedName(), update => {
+  const room = garageRoom(track, code, savedName(), picked?.id, update => {
     const { message, snapshot, reconnecting } = update
+    mine = update.slot ?? mine
     // The lobby card says who is being waited for. Losing the connection is another matter.
     trouble = !snapshot || reconnecting ? message ?? '' : ''
     if (snapshot) {
@@ -160,10 +164,13 @@ async function driveTogether(code: string) {
   const friends = roomMenu(code, room.leave)
   lobby = racePanel(carOf, { send: room.race, rename: room.rename, invite: friends.open })
   const { world } = room, { support } = world
-  const { draw, setCar } = await garageRenderer(canvas, track, Array.from({ length: maxDrivers }, () => carOf(0)), quality, support)
-  const sound = garageSound(carOf(0).engine, world)
-  const dressed = new Set([0])
-  let mine: number | undefined, back = false
+  const standIn = picked ?? field[0]
+  const { draw, setCar, onPage } = await garageRenderer(canvas, track, Array.from({ length: maxDrivers }, () => standIn), quality, support)
+  const sound = garageSound(standIn.engine, world)
+  // The car each driver is shown in, or is being fetched.
+  const worn: (string | undefined)[] = Array.from({ length: maxDrivers }, () => standIn.id)
+  const labels = nameTags(), colourOf = (car: GarageCarModel) => '#' + car.tint.toString(16).padStart(6, '0')
+  let menu: ReturnType<typeof carMenu> | undefined, seated: number | undefined, called = '', back = false
   listen(() => { back = true })
   if (params.has('debug')) Object.assign(window, { garageRoom: room, garageSound: sound, garageTrack: track })
   const showPlace = courseMap(track.points)
@@ -175,9 +182,16 @@ async function driveTogether(code: string) {
     back = false
     const now = room.frame(delta)
     if (params.has('debug')) Object.assign(window, { garageFrame: now })
+    // Playback runs a moment behind: a friend who has left goes at once, before their name and car are forgotten.
+    const cars = Array.from({ length: maxDrivers }, (_, slot) => race?.players.some(player => player.slot === slot) ? now?.cars[slot] : undefined)
     const phase = race?.race.phase, place = mine === undefined ? -1 : race?.race.order.indexOf(mine) ?? -1
     const go = phase === 'racing' && performance.now() - startedAt < 900
-    write(countdown, phase === 'countdown' ? String(race!.race.countdown) : go ? 'Go!' : '')
+    const call = phase === 'countdown' ? String(race!.race.countdown) : go ? 'Go!' : ''
+    if (call !== called) {
+      called = call
+      write(countdown, call)
+      if (call) sound.beep(go)
+    }
     countdown.classList.toggle('go', go)
     write(status, trouble || (phase === 'finished' ? ''
       : phase === 'racing' && place >= 0 ? 'You finished ' + places[place] + '. Waiting for the others.'
@@ -188,29 +202,51 @@ async function driveTogether(code: string) {
       if (trouble && !trouble.startsWith('Joining')) finishLoading()
       return
     }
-    if (mine !== now.slot) {
-      mine = now.slot
-      sound.setEngine(carOf(mine).engine)
+    const me = now.slot
+    if (seated !== me) {
+      seated = me
+      sound.setEngine(carOf(me).engine)
     }
+    menu ??= carMenu(carOf(me), async model => {
+      const seat = mine ?? me
+      await setCar(seat, model)
+      picked = model
+      worn[seat] = model.id
+      sound.setEngine(model.engine)
+      room.pick(model.id)
+    })
     if (round !== now.round) {   // on the grid: look there at once
       round = now.round
       follow = chase(support)
     }
-    now.cars.forEach((car, slot) => {
-      if (!car || dressed.has(slot)) return
-      dressed.add(slot)
-      setCar(slot, carOf(slot)).catch(error => { console.error(error); dressed.delete(slot) })
+    cars.forEach((car, slot) => {
+      const model = carOf(slot)
+      if (!car || worn[slot] === model.id) return
+      worn[slot] = model.id
+      setCar(slot, model).catch(error => {
+        console.error(error)
+        setTimeout(() => { if (worn[slot] === model.id) worn[slot] = undefined }, 4000)   // then try again
+      })
     })
+    const rivals = cars.flatMap((car, slot) => car && slot !== me ? [{ slot, car, model: carOf(slot) }] : [])
     const parked = phase === 'finished' || place >= 0
-    sound.follow(now.local, !parked && (input.gas || !!input.boost), !parked && input.brake, false, delta / 1000)
+    sound.follow(now.local, !parked && (input.gas || !!input.boost), !parked && input.brake, false, delta / 1000,
+      rivals.map(({ slot, car, model }) => ({ slot, car, engine: model.engine })), now.knocks)
     driveButtons.meter(now.charge)
     page.classList.toggle('moving', Math.hypot(now.local.vx, now.local.vy) > 30)
-    showPlace(now.local)
-    draw(follow(now.local, delta), now.cars.map(car => car && standing(support, car)), now.props, now.scene, delta)
+    showPlace(now.local, rivals.map(({ car, model }) => ({ x: car.x, y: car.y, colour: colourOf(model) })))
+    draw(follow(now.local, delta), cars.map(car => car && standing(support, car)), now.props, now.scene, delta)
+    labels(cars.map((car, slot) => {
+      if (!car || slot === me) return
+      // Just clear of the roof: up the screen is towards the back of the garage.
+      const beside = Math.hypot(car.x - now.local.x, car.y - now.local.y) < 75   // there the label can lie over one's own car
+      const { x, y } = onPage(car.x - 19, car.y - 19, car.z + (car.lift ?? 0))
+      return { x, y, name: race?.players.find(player => player.slot === slot)?.name ?? 'Driver ' + (slot + 1), colour: colourOf(carOf(slot)), fade: (car.wreck?.fade ?? 1) * (beside ? .55 : 1) }
+    }))
     finishLoading()
     const racing = phase === 'racing' || phase === 'countdown'
     // The server lists the drivers in race order.
-    write(time, racing ? places[race!.players.findIndex(player => player.slot === mine)] ?? '' : now.cars.filter(Boolean).length + '/' + maxDrivers)
+    write(time, racing ? places[race!.players.findIndex(player => player.slot === mine)] ?? '' : cars.filter(Boolean).length + '/' + maxDrivers)
     write(lap, racing ? 'Lap ' + Math.min(now.laps + 1, raceLaps) + '/' + raceLaps : 'Drivers here')
     write(best, phase === 'racing' ? lapClock(race!.garage?.times.find(([slot]) => slot === mine)?.[1] ?? now.clock) : '')
   })

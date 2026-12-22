@@ -9,7 +9,8 @@ import { carOverlap } from '../src/car-bounds.ts'
 import { courses } from '../src/courses.ts'
 import { garageCar, garageCourse, garageSession, garageWorld, jetOn } from '../src/garage/garage-physics.ts'
 import { soloTrack } from '../src/launch.ts'
-import { decodeSnapshot, encodeSnapshot, isRoomTrack } from '../src/room-protocol.ts'
+import { hitLevel, materialOf } from '../src/garage/impacts.ts'
+import { decodeSnapshot, encodeSnapshot, isRoomTrack, parseCarPick } from '../src/room-protocol.ts'
 import trackData from '../src/assets/garage/garage-track.json' with { type: 'json' }
 
 const track = trackData, metres = track.unitsPerMetre
@@ -57,6 +58,10 @@ test('cars bump each other, but not across floors', () => {
   put(race, 1, x + 60, y, 0)
   for (let step = 0; step < 30; step++) race.step(all(idle, 0, 1))
   assert.ok(race.driver(1).car.vx > 80, 'the parked car is shunted forward')
+  const knocks = race.garageState().hits.filter(([, name]) => name === 'Car')
+  assert.deepEqual(knocks.map(([slot]) => slot).sort(), [0, 1], 'both drivers hear it')
+  assert.equal(materialOf('Car'), 'bodywork')
+  assert.ok(hitLevel('bodywork', knocks[0][2]) > .2)
   assert.ok(race.driver(0).car.vx < 200, 'the other loses speed')
   assert.equal(carOverlap(race.driver(0).car, race.driver(1).car), undefined)
 
@@ -174,6 +179,39 @@ test('two connections drive in one garage, and a main-game link cannot open it',
   await until(() => latest.guest.players[0].car.x > from + 40)
   assert.ok(latest.guest.garage.blade, 'the guest sees the host drive, and the traps')
   assert.ok(!jetOn(garageWorld(track).water))
+})
+
+test('everyone sees the car each driver picked, also after a reconnection', { timeout: 6000 }, async t => {
+  assert.equal(parseCarPick('hyper'), 'hyper')
+  for (const bad of ['', 'Hyper', '../x', 'a'.repeat(17), 7, null]) assert.equal(parseCarPick(bad), undefined)
+  const server = createServer(), closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let latest
+  const connect = async key => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcded&track=garage`, key.repeat(32))
+    socket.on('message', data => { const wire = JSON.parse(data); if ('s' in wire) latest = decodeSnapshot(wire) })
+    await once(socket, 'open')
+    return socket
+  }
+  const until = async check => { while (!check()) await new Promise(resolve => setTimeout(resolve, 20)) }
+  const host = await connect('a')
+  await until(() => latest?.players.length === 1)
+  const guest = await connect('b')
+  await until(() => latest.players.length === 2)
+  assert.ok(latest.players.every(player => !('pick' in player)), 'nobody has picked yet')
+  host.send(JSON.stringify({ pick: 'fin' }))
+  guest.send(JSON.stringify({ pick: 'fin' }))
+  await until(() => latest.players.every(player => player.pick === 'fin'))
+  guest.send(JSON.stringify({ pick: '<b>' }))
+  guest.send(JSON.stringify({ pick: 'wedge' }))
+  await until(() => latest.players.find(player => player.slot === 1).pick === 'wedge')
+  guest.terminate()
+  await until(() => latest.players.find(player => player.slot === 1).reconnecting)
+  await connect('b')
+  await until(() => !latest.players.find(player => player.slot === 1).reconnecting)
+  assert.equal(latest.players.find(player => player.slot === 1).pick, 'wedge')
 })
 
 test('two drivers race three laps, and the results have the order and the times', () => {
