@@ -32,7 +32,24 @@ Use the Network URL even when creating the room from the development computer. T
 
 Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
 
-Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_STUN_URLS` with comma-separated STUN URLs and `RALLY_TURN_URLS` with comma-separated TURN URLs. Set `RALLY_TURN_SECRET` to the matching coturn REST shared secret on the game server, which issues short-lived credentials to joined drivers. Without relay configuration, peers need a usable direct route. Test across Wi-Fi and mobile data before relying on voice for remote sessions.
+Voice requires HTTPS on phones. When no coturn server is configured, joining voice uses [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) for public address discovery. The discovery service sees the user's IP address and does not carry audio. Set `RALLY_STUN_URLS` to a comma-separated list to override this default or an empty string to disable STUN. Configuring coturn disables the default STUN service.
+
+#### Cloudflare TURN on Render
+
+For Wi-Fi and cellular networks that block direct audio, create a [Cloudflare TURN key](https://developers.cloudflare.com/realtime/turn/generate-credentials/) under **Realtime → TURN Server**. On the Render game service, open **Environment** and set both server variables.
+
+| Variable | Value |
+| --- | --- |
+| `CLOUDFLARE_TURN_KEY_ID` | TURN key ID |
+| `CLOUDFLARE_TURN_API_TOKEN` | Secret for that TURN key |
+
+Save and deploy. Keep both values out of source control, browser configuration and logs. The server requests one-hour credentials on joining voice and refreshes them five minutes before expiry while joined. Browsers can still use direct connections. If either setting is absent Cloudflare TURN stays disabled. If the API fails, voice uses available routes and retries credential retrieval after a minute.
+
+Test with two drivers on separate networks. Check the selected candidate pair in browser WebRTC diagnostics for a `relay` candidate when direct paths are blocked. Monitor [Cloudflare usage](https://developers.cloudflare.com/realtime/pricing/) as anyone who can join a room and opt into voice can obtain temporary credentials.
+
+#### Optional coturn configuration
+
+For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN URLs. Set `RALLY_TURN_SECRET` to the matching coturn REST shared secret on the game server, which issues short-lived credentials to joined drivers. Without relay configuration, peers need a usable direct route. Test across Wi-Fi and mobile data before relying on voice for remote sessions.
 
 ## Controls
 

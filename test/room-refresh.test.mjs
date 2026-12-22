@@ -20,6 +20,13 @@ function nextMessage(socket, matches) {
 }
 
 test('voice signalling stays between opted-in drivers and drops the old connection on refresh', { timeout: 4500 }, async t => {
+  const env = process.env
+  process.env = { ...env, CLOUDFLARE_TURN_KEY_ID: 'test-id', CLOUDFLARE_TURN_API_TOKEN: 'secret-key' }
+  t.after(() => { process.env = env })
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ iceServers: [
+    { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'driver-' + calls++, credential: 'short-lived' },
+  ] }))
   const server = createServer()
   const closeRooms = attachRooms(server)
   t.after(() => { closeRooms(); server.close() })
@@ -38,12 +45,20 @@ test('voice signalling stays between opted-in drivers and drops the old connecti
   })
   const hostJoined = nextMessage(host, msg => msg.voice === 'roster')
   send(host, { voice: 'join' })
-  assert.deepEqual((await hostJoined).slots, [0])
+  const first = await hostJoined
+  assert.deepEqual(first.slots, [0])
+  assert.equal(first.iceServers.at(-1).username, 'driver-0')
+  assert.ok(!JSON.stringify(first).includes('secret-key'))
+  const updated = nextMessage(host, msg => msg.voice === 'roster')
   const signal = { type: 'offer', sdp: 'v=0' }
   send(host, { voice: 'signal', to: 1, signal })
   const guestJoined = nextMessage(guest, msg => msg.voice === 'roster')
   send(guest, { voice: 'join' })
-  assert.deepEqual((await guestJoined).slots, [0, 1])
+  const second = await guestJoined
+  assert.deepEqual(second.slots, [0, 1])
+  assert.equal(second.iceServers.at(-1).username, 'driver-1')
+  assert.deepEqual((await updated).iceServers, first.iceServers)
+  assert.equal(calls, 2)
   assert.equal(silent.length, 1)
   const forwarded = nextMessage(guest, msg => msg.voice === 'signal')
   send(host, { voice: 'signal', to: 1, from: 2, signal })
