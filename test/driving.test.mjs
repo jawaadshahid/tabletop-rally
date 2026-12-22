@@ -95,7 +95,7 @@ test('boost supplies throttle, drains under load and requires release to refill'
   assert.equal(boosted.charge, 1)
 })
 
-test('only a fresh brake press at speed in a turn starts a drift', () => {
+test('a slower full-lock entry needs a recent brake tap even if speed builds later', () => {
   const brake = { ...idle, brake: true }
   for (const boost of [false, true]) {
     const car = { ...spawn, vx: 420, charge: 1 }
@@ -104,16 +104,21 @@ test('only a fresh brake press at speed in a turn starts a drift', () => {
     assert.equal(car.rearSlip ?? 0, 0)
   }
   const car = { ...spawn, vx: 420 }
-  run(car, brake, 2)
+  run(car, brake, 14)
   run(car, { ...brake, right: true }, 6)
   run(car, { ...gas, right: true }, 12)
   assert.equal(car.slide ?? 0, 0)
+})
+
+test('a brake tap allows time to move back to gas and countersteering ends the drift', () => {
+  const car = { ...spawn, vx: 420 }
+  const brake = { ...idle, brake: true }
   run(car, { ...brake, right: true }, 6)
   assert.ok(car.slide > .1)
   run(car, { ...idle, right: true }, 6)
   run(car, { ...gas, right: true }, 60)
   assert.ok(car.slide > .5)
-  run(car, { ...gas, left: true }, 60)
+  run(car, { ...gas, steering: -.8 }, 60)
   assert.equal(car.slide, 0)
 })
 
@@ -130,7 +135,60 @@ test('holding the brake slows and reverses, and a late throttle cannot revive a 
   assert.equal(car.slide, 0)
 })
 
-test('only fast brake-initiated corners earn extra charge and lifting restores grip', () => {
+test('automatic entry needs full lock at or above normal top speed', () => {
+  for (const sign of [-1, 1]) {
+    for (const vx of [434, 435, 520]) {
+      for (const lock of [.95, 1]) {
+        const car = { ...spawn, vx }
+        run(car, { ...gas, steering: sign * lock, boost: vx > 435 }, 18)
+        assert.equal((car.slide ?? 0) > .1, vx >= 435 && lock === 1)
+        run(car, { ...gas, steering: sign * .9 }, 1)
+        assert.equal(car.slide ?? 0, 0)
+      }
+    }
+  }
+})
+
+test('straight wheel lock leaves skid marks without earning drift charge or changing heading', () => {
+  const car = { ...spawn, vx: 445, charge: .2 }
+  run(car, { ...idle, brake: true }, 12)
+  assert.ok(car.slide > .5 && car.vx < 445)
+  assert.equal(car.heading, 0)
+  assert.ok(Math.abs(car.charge - .204) < 1e-6)
+  run(car, { ...idle, brake: true }, 24)
+  assert.equal(car.slide, 0)
+  assert.ok(car.vx < 300)
+})
+
+test('brake and gas can overlap with either order of brake and steering', () => {
+  for (const brakeFirst of [false, true]) {
+    const car = { ...spawn, vx: 400 }
+    run(car, { ...gas, brake: brakeFirst, right: !brakeFirst }, 6)
+    run(car, { ...gas, brake: true, right: true }, 10)
+    assert.ok(car.slide > .1)
+    run(car, { ...gas, right: true }, 45)
+    assert.ok(car.slide > .5)
+  }
+})
+
+test('a short brake tap tightens the travelled line and retains entry speed', () => {
+  function corner(vx, tap) {
+    const car = { ...spawn, vx }
+    for (let i = 0; i < 100; i++) {
+      const brake = tap && i < 12
+      stepCar(car, { ...idle, brake, gas: !brake, right: true })
+      if (tap && i === 11) assert.ok(speed(car) > vx * .9 && speed(car) <= vx)
+      if (car.vx <= 0) return { steps: i + 1, reach: car.x }
+    }
+    assert.fail('travel direction never reached 90 degrees')
+  }
+  for (const vx of [320, 400, 445]) {
+    const normal = corner(vx, false), drift = corner(vx, true)
+    assert.ok(drift.steps < normal.steps && drift.reach < normal.reach * .92)
+  }
+})
+
+test('fast brake-initiated corners earn extra charge and lifting restores grip', () => {
   const slip = c => Math.abs(c.vy * Math.cos(c.heading) - c.vx * Math.sin(c.heading))
   for (const sign of [-1, 1]) {
     const car = { ...spawn, vx: 420, charge: .2 }
@@ -161,7 +219,7 @@ test('powered oversteer rotates the rear out, then eases back without fighting c
     run(car, { ...gas, steering: sign }, 29)
     const rotation = sign * car.heading
     const slipAngle = rotation - sign * Math.atan2(car.vy, car.vx)
-    assert.ok(rotation > 1.1 && rotation < 1.3)
+    assert.ok(rotation > 1.45 && rotation < 1.65)
     assert.ok(slipAngle > .65 && slipAngle < .78)
     const manual = { ...car }
     const initialSlip = car.rearSlip

@@ -23,6 +23,9 @@ export interface CarState {
   brakeHeld?: boolean
   driftDirection?: number
   driftGrace?: number
+  skidTime?: number
+  fullLock?: number
+  autoDrift?: boolean
 }
 
 export const fixedStep = 1 / 120
@@ -32,25 +35,30 @@ const maxRoadSpeed = 435
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
 
 export function clearDrift(car: CarState) {
-  car.driftDirection = car.driftGrace = car.rearSlip = car.slide = 0
+  car.driftDirection = car.driftGrace = car.rearSlip = car.slide = car.skidTime = 0
+  car.autoDrift = false
 }
 
-function brakeDrift(car: CarState, controls: Controls, forward: number, steering: number) {
+function brakeDrift(car: CarState, controls: Controls, forward: number, steering: number, atSpeed: boolean) {
   const pressed = controls.brake && !car.brakeHeld
   if (controls.brake || car.brakeHeld) car.brakeHeld = controls.brake
-  if (pressed && forward >= 265 && Math.abs(steering) > .48) {
+  if (pressed && atSpeed) car.skidTime = .24
+  if (car.skidTime) car.skidTime = controls.brake ? Math.max(0, car.skidTime - fixedStep) : 0
+  // Accept either order of the brake and steering inputs within 100 ms.
+  // The remaining grace period lets the pedal thumb travel back to gas.
+  if (pressed && forward >= 265) car.driftGrace = .22
+  if (car.driftGrace) car.driftGrace = Math.max(0, car.driftGrace - fixedStep)
+  if (!car.driftDirection && ((car.driftGrace ?? 0) >= .12 || car.skidTime) && Math.abs(steering) > .48) {
     car.driftDirection = Math.sign(steering)
-    // Allow the pedal thumb to travel from brake back to gas or boost.
-    car.driftGrace = .22
   }
   if (!car.driftDirection) return 0
-  const power = !controls.brake && (controls.gas || controls.boost)
+  const power = controls.gas || controls.boost
   const lock = steering * car.driftDirection
   if (forward <= 175 || lock <= .32 || (!power && !car.driftGrace)) {
     car.driftDirection = car.driftGrace = 0
     return 0
   }
-  car.driftGrace = power ? 0 : Math.max(0, (car.driftGrace ?? 0) - fixedStep)
+  if (power && !controls.brake) car.driftGrace = 0
   return ramp((forward - 175) / 230) * ramp((lock - .32) / .58)
 }
 
@@ -66,23 +74,38 @@ export function stepCar(car: CarState, controls: Controls) {
   const boosting = controls.boost && !controls.brake && charge > 0
   const gas = controls.gas || controls.boost
   const pedal = controls.pedal ?? 1
-  const drift = brakeDrift(car, controls, forward, steering) * pedal
-  // Reward actual slip opposite the turn, never a stationary wheel or a boost.
+  const entrySpeed = Math.hypot(car.vx, car.vy)
+  const atSpeed = forward > 0 && entrySpeed >= maxRoadSpeed
+  const manual = brakeDrift(car, controls, forward, steering, atSpeed)
+  // Enter at full lock, never halfway through a slower turn as the car accelerates.
+  const lock = Math.abs(steering) === 1 ? steering : 0
+  if (lock !== (car.fullLock ?? 0)) {
+    car.fullLock = lock
+    car.autoDrift = !!lock && atSpeed && gas && !controls.brake
+  }
+  if (car.autoDrift && (!atSpeed || !gas || controls.brake)) car.autoDrift = false
+  const drift = (manual || (car.autoDrift ? ramp((forward - 175) / 230) : 0)) * pedal
+  // A straight wheel lock leaves rubber, but only lateral slip earns charge.
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
-  if (slide || car.slide) car.slide = slide
+  const skid = ramp((car.skidTime ?? 0) / .1) * pedal
+  if (slide || skid || car.slide) car.slide = Math.max(slide, skid)
   if (boosting) car.charge = Math.max(0, charge - dt / 3)
   else if (!controls.boost && charge < 1) car.charge = Math.min(1, charge + dt * (.04 + .24 * slide))
 
+  // Soften the initial bite on a skid, then restore normal stopping power.
+  const biteTime = Math.max(manual ? car.driftGrace ?? 0 : 0, car.skidTime ?? 0)
+  const softBrake = controls.brake ? ramp((biteTime - .04) / .08) : 0
   if (controls.brake) {
     if (forward > 0 || gas) {
-      forward = Math.max(0, forward - 780 * pedal * dt)
+      forward = Math.max(0, forward - (780 - 510 * softBrake) * pedal * dt)
     } else {
       forward = Math.max(-95, forward - 230 * pedal * dt)
     }
   } else if (gas) {
     forward += (boosting ? 625 : 410) * pedal * dt
   }
-  forward *= Math.exp(-(gas ? 1.3 - .62 * pedal : 1.3) * dt)
+  const drag = gas ? 1.3 - .62 * pedal : 1.3
+  forward *= Math.exp(-(drag + (.32 - drag) * softBrake) * dt)
   const limit = boosting ? 540 : maxRoadSpeed
   if (forward > limit) {
     forward = limit + (forward - limit) * Math.exp(-8 * dt)
@@ -108,13 +131,16 @@ export function stepCar(car: CarState, controls: Controls) {
   const manualCorrection = Math.max(0, Math.sign(angle) * steerRate)
   const assist = Math.sign(angle) * Math.max(0, correction - manualCorrection)
   const turn = (steerRate + oversteer + assist) * dt
-  car.heading += turn
+  // Rotate the travel direction as well as the body so the slide tightens the line.
+  const cornering = steering * slide * (manual ? 1.95 : 1.15)
+  car.heading += turn + cornering * dt
   sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.
   if (drift > 0) {
     const speed = Math.hypot(forward, sideways)
     const excess = Math.max(0, speed - limit - 15)
-    const scale = 1 - excess / speed * (1 - Math.exp(-(8 + 16 * drift) * dt))
+    const capped = speed - excess * (1 - Math.exp(-(8 + 16 * drift) * dt))
+    const scale = (controls.brake ? Math.min(capped, entrySpeed) : capped) / speed
     forward *= scale
     sideways *= scale
   }

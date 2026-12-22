@@ -114,6 +114,9 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
   }
   .keyboard-help strong { color: #fff3de; }
   .keyboard-help-faded .keyboard-help { opacity: 0; visibility: hidden; }
+  @media (max-width: 1250px) {
+    .keyboard-help { margin-bottom: 76px; }
+  }
   .room-active .keyboard-reset { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .keyboard-help { transition: none; } }

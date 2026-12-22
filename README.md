@@ -42,7 +42,9 @@ Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_ST
 
 Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
 
-To drift, steer into a corner at speed, tap Brake and slide back to Gas or Boost. Keep turning to hold the slide. Drifting recharges the meter faster while boost is off. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide. Steer into the slide yourself for a quicker correction.
+For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.
+
+At normal top speed or faster, turning to full steering lock under power also starts a drift. Braking at that speed briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 
 ## Implementation
 
