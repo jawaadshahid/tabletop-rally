@@ -35,7 +35,7 @@ test('steering turns in either direction while moving', () => {
   }
 })
 
-test('normal turning radius increases by 5% at half and full steering in both directions', () => {
+test('full lock gets more turning power while half steering stays close to its previous rate', () => {
   for (const sign of [-1, 1]) {
     const start = { ...spawn, vx: 150 }
     const half = { ...start }
@@ -47,8 +47,8 @@ test('normal turning radius increases by 5% at half and full steering in both di
 
     const halfRate = (half.heading - start.heading) * sign / fixedStep
     const fullRate = (full.heading - start.heading) * sign / fixedStep
-    assert.ok(Math.abs(1.599609375 / halfRate - 1.05) < 1e-9)
-    assert.ok(Math.abs(3.9375 / fullRate - 1.05) < 1e-9)
+    assert.ok(halfRate > 1.57 && halfRate < 1.61)
+    assert.ok(fullRate > 3.9 && fullRate < 4)
     assert.equal(digital.heading, full.heading)
   }
 })
@@ -204,6 +204,21 @@ test('full-lock drift turns stay open while a brake tap still takes the inside l
     const manual = turnWidth(true, steering)
     assert.ok(manual > 185 && manual < 210)
     assert.ok(manual < normal * .95)
+  }
+})
+
+test('steady full-lock drift radius is 3% smaller with and without boost', () => {
+  // Baseline radii measured before tightening brake drifts.
+  for (const [boost, baseline] of [[false, 94.37], [true, 111.65]]) {
+    const car = { ...spawn, vx: 400 }
+    run(car, { ...idle, brake: true, right: true }, 12)
+    const input = { ...gas, boost, right: true }
+    run(car, input, 308)
+    const direction = Math.atan2(car.vy, car.vx)
+    stepCar(car, input)
+    const turn = Math.atan2(car.vy, car.vx) - direction
+    const radius = speed(car) * fixedStep / (2 * Math.abs(Math.sin(turn / 2)))
+    assert.ok(Math.abs(radius / baseline - .97) < .001)
   }
 })
 

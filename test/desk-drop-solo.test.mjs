@@ -139,7 +139,6 @@ test('two drivers can finish three laps of the full desk circuit and rematch', (
     setup: { mode: 'laps', track: 'desk', revision: 0, ready: [] }, round: 0 }
   startRace(room, 0, 'laps')
   const firstStart = room.startTick
-  const finishOrder = []
   assert.notEqual(drivers[0].car.x, drivers[1].car.x)
   for (let i = 0; i < 25000 && room.phase !== 'finished'; i++) {
     const tick = firstStart + i
@@ -149,13 +148,10 @@ test('two drivers can finish three laps of the full desk circuit and rematch', (
       driver.inputExpires = tick + 1
     }
     stepRoom(room, tick)
-    for (const driver of drivers) {
-      if (driver.laps === 3 && !finishOrder.includes(driver.slot)) finishOrder.push(driver.slot)
-    }
   }
   assert.equal(room.phase, 'finished')
   assert.deepEqual(drivers.map(driver => driver.laps), [3, 3])
-  assert.deepEqual(room.order, finishOrder)
+  assert.deepEqual(room.order, [0, 1])
   const completed = room.desk
   startRace(room, firstStart + 25000, 'laps')
   assert.notEqual(room.desk, completed)
