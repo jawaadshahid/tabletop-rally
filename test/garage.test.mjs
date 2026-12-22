@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { drapeShadow, shadowCells } from '../src/garage/car-shadow.ts'
+import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
 import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
@@ -456,6 +456,16 @@ test('tyres leave no paint in the air, and a recovered car has clean ones', () =
   assert.ok(after > 0, 'still painted after landing')
   at(400, 'crashed')
   for (let x = 500; x < 600; x += 5) assert.equal(at(x).length, 0)
+})
+
+test('the baked shadow turns with the car', () => {
+  assert.equal(shadowStep(0), 0)
+  assert.equal(shadowStep(Math.PI / 2), 9)
+  assert.equal(shadowStep(Math.PI), 18)
+  assert.equal(shadowStep(-Math.PI / 2), 27)
+  assert.equal(shadowStep(-.01), 0)
+  assert.equal(shadowStep(2 * Math.PI - .01), 0)
+  assert.equal(shadowStep(4 * Math.PI + Math.PI / 18), 1)
 })
 
 test('every car on offer fits the footprint the game drives and collides with', async () => {

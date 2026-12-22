@@ -8,6 +8,13 @@ const climb = 24                      // ground this far above the car's own sti
 const edge = 40                       // past a drop deeper than this there is no shadow
 const bodyLong = 24, bodyWide = 15    // the part of the sheet that lies under the car, in units
 
+const headings = 36                   // baked shadows, one for each 10 degrees the car can point
+
+/** Which baked shadow suits a car pointing this way, in radians: 0 points along +x, and they go round with the heading. */
+export function shadowStep(heading: number) {
+  return (Math.round(heading / (2 * Math.PI) * headings) % headings + headings) % headings
+}
+
 type Pose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number; lift?: number }
 
 /** How strong the shadow is on ground this far below the ground under the car: soft and faint down a step. */

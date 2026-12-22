@@ -28,7 +28,7 @@ import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inli
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
-import { drapeShadow, shadowCells, shadowStrength } from './car-shadow.ts'
+import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
@@ -52,7 +52,7 @@ const racerUnitsPerMetre = 10
 const racerPaint = 'Paint'
 // Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
-const shadowSteps = 36, shadowGrid = 6, shadowMetres = 8
+const shadowGrid = 6, shadowMetres = 8
 // The cars' own panorama is brighter than the shed's; these shares of it light their paint and reflect in it.
 const carAmbient = .5, carReflect = .45
 const fadedOpacity = .16
@@ -427,7 +427,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         shadow.enabled = !!pose.ground
         if (pose.ground) {
           // Which baked cell: the shadow only depends on the car's heading, in 10 degree steps.
-          const step = Math.round(((pose.heading % 360) + 360) % 360 / (360 / shadowSteps)) % shadowSteps
+          const step = shadowStep(pose.heading)
           const column = step % shadowGrid, row = Math.floor(step / shadowGrid)
           shadowMaterial.opacityMapOffset.set(column / shadowGrid, (shadowGrid - 1 - row) / shadowGrid)
           // In the air the shadow stays on the floor, slides away from the sun, and thins out.
