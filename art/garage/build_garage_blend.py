@@ -869,6 +869,8 @@ PROPS = {
     "Bucket": (["Bucket"], False),
     "Broom": (["Broom"], False),
     "UnderBenchJunk": (["UnderBench", "Spanner"], False),
+    "RampBags": (["RampBags"], False),
+    "RampCrate": (["RampCrate"], False),
 }
 
 
@@ -986,6 +988,8 @@ SCENERY = [("MopBucket", ("MopBucket",), 0), ("CleaningShelf", ("CleanShelf", "C
            ("UnderBenchJunk", ("UnderBenchJunk",), 0), ("Hose", ("Hose.coil", "Hose.nozzle"), 0),
            ("Scooter", ("Scooter.wheel.steer", "Scooter.fork", "Scooter.column"), 0),
            ("Mower", ("Mower.handle.lower", "Mower.handle.knob", "Mower.catcher"), 0),
+           ("RampBags", ("RampBags.bag.0", "RampBags.pot.0", "RampBags.pot.2", "RampBags.pot.3", "RampBags.can.body"), 0),
+           ("RampCrate", ("RampCrate.box.side", "RampCrate.box.end", "RampCrate.can.body"), 0),
            ("BenchClutter", ("BenchClutter",), BENCH["top"])]
 
 
@@ -1354,6 +1358,10 @@ def build():
     under_ramp("MowerRamp", (rx0 - .02, my, 0), (rx1 + .01, my, bz), rw, collide)
     slab("MowerRamp", [(rx0 - .02, my - rw, 0), (rx1 + .01, my - rw, bz), (rx1 + .01, my + rw, bz), (rx0 - .02, my + rw, 0)],
          .02, m["ply"], visual)
+    # Gardening things on both sides of the ramp's foot, so the ramp is the only way on: bags and pots from the front
+    # wall to the ramp, and a crate from the ladder to the ramp. model_props.py holds their real shapes and places.
+    box("RampBags", (-1.2, -2.85, .1), (.5, .7, .2), m["can_g"], visual)
+    box("RampCrate", (-1.2, -2.05, .1), (.5, .3, .2), m["crate"], visual)
     # The blade: flat across the deck, its far tip bent up, which throws you off the end.
     kx = mx + bh - mw["kick"]
     flat_surface("MowerBlade", mx - bh, kx, my - bw, my + bw, bz, surfaces, kind="blade", no_recover=True)

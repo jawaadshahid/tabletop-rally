@@ -93,6 +93,29 @@ test('the shadow follows the ground and never cuts through a tilted car', () => 
   }
 })
 
+test('the mower ramp cannot be driven round on either side', () => {
+  const world = garageWorld(track)
+  let climbed = 0
+  for (const y of [-3.1, -2.95, -2.8, -2.65, -2.5, -2.35, -2.2, -2.1]) {
+    for (const angle of [-50, -25, 0, 25, 50]) {
+      for (const steering of [-.25, 0, .25]) {
+        const car = garageCar(world, -2 * metres, -y * metres, angle * Math.PI / 180)
+        car.vx = Math.cos(car.heading) * 300
+        car.vy = Math.sin(car.heading) * 300
+        let onRamp = false
+        for (let i = 0; i < 360 && !onRamp && car.phase !== 'crashed'; i++) {
+          stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false, steering })
+          onRamp = car.x > -1.25 * metres && Math.abs(car.y - 2.35 * metres) < .15 * metres && car.z > 12
+          assert.ok(onRamp || (car.x < -.9 * metres && car.y > 1.85 * metres),
+            `from y ${y} at ${angle} degrees a car got past the ramp at ${(car.x / metres).toFixed(2)}, ${(-car.y / metres).toFixed(2)}`)
+        }
+        if (onRamp) climbed++
+      }
+    }
+  }
+  assert.ok(climbed > 10)
+})
+
 test('walls, scenery and the sides of ramps are solid', () => {
   const world = garageWorld(track)
   // From, heading in degrees (game axes: y runs away from the bench), and the line the car must not cross.

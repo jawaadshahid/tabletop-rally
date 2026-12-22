@@ -48,6 +48,8 @@ SURFACES = {
     "Bike frame red": enamel("maroon", .4),
     "Mower green": enamel("green", .5),
     "Scooter teal": enamel("teal", .4),
+    "Terracotta": look("plaster", .35, tint=(.60, .235, .115), uv="vary"),
+    "Compost bag green": look("plastic", .35, tint=(.045, .20, .075), shine=.62, uv="vary"),
     "Drawer steel grey": enamel("grey", .4),
     "Paint tin green": enamel("tin-green", .3),
     "Paint tin white": enamel("white", .3),

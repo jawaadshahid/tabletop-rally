@@ -173,6 +173,10 @@ a prop you have since reshaped by hand. It never touches the mower, the oil drum
 big tyres. Keep each prop near its present outline: the cars hit invisible boxes in garage-shed.blend.
 The ladders and slatted floor crates are made in `build_garage_blend.py` (`place_clutter`).
 
+`RampBags` and `RampCrate` block both sides of the mower ramp: the bags and pots reach from the front wall to the
+ramp, the crate from the ladder to the ramp. Keep the gaps under 3.5 cm (the car is 3.7 cm wide) if you reshape them;
+a test in `test/garage.test.mjs` drives cars at both sides.
+
 Parts thinner than about 13 mm (spokes, wires, bristles) are smaller than a pixel of the lightmap, so the
 export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigger parts are widened there too
 (`widen_thin_islands`). If an edge looks black in game but not in Blender, start with `LEAST_ISLAND`.

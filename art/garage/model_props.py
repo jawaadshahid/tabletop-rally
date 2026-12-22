@@ -27,6 +27,7 @@ RED, GREY, WHITE, GREEN, ORANGE = "Tool chest red", "Drawer steel grey", "Paint 
 PINE_CRATE = "Crate pine"
 PINE, CARD, BLUE, PINK, TYRE = "Pine batten", "Cardboard", "Bottle blue", "Bottle pink", "Tyre rubber"
 RUBBER, CLOTH, BIKE, JERRY, TEAL = "Rubber wedge orange", "Microfibre cloth blue", "Bike frame red", "Jerry can red", "Scooter teal"
+COMPOST, CLAY = "Compost bag green", "Terracotta"
 STRING, SPONGE, HOSE, DIRTY, SOAPY = "Mop strings", "Sponge yellow", "Garden hose green", "Oil stain", "Soapy water"
 
 
@@ -344,7 +345,108 @@ def spray_bottle(p, name, mat, h, frame, label=WHITE):
     p.tube(name + ".trigger", RUBBER, [(.024, 0, h + .030), (.034, 0, h + .012), (.032, 0, h - .012), (.038, 0, h - .024)], [.005, .005, .0045, .003], 6, frame=frame)
 
 
+def sack(p, name, size, frame, colours, seed=0):
+    """A full plastic bag lying flat: pillow-shaped, a little lumpy, with a sealed seam at each end and a printed panel.
+    colours: the bag, the panel, the stripe beside it."""
+    rng = random.Random(seed)
+    lumps = [(rng.uniform(14, 34), rng.uniform(14, 34), rng.uniform(0, 6.3)) for _ in range(4)]
+    length, width, height = size
+    along_x = [-.5, -.485, -.47, -.45, -.42, -.38, -.33, -.27, -.2, -.13, -.06, 0, .06, .13, .2, .27, .33, .38, .42, .45, .47, .485, .5]
+    around = 30
+
+    def ring(u):
+        full = max(0, 1 - (abs(u) / .47) ** 5) ** .5 if abs(u) < .47 else 0
+        w, h = width / 2 * (.93 + .07 * full), max(.0025, height / 2 * full)
+        out = []
+        for k in range(around):
+            a = 2 * math.pi * k / around
+            c, s = math.cos(a), math.sin(a)
+            x, y = u * length, w * math.copysign(abs(c) ** .7, c)
+            z = height * .30 * (1 - full) + h * (1 + math.copysign(abs(s) ** .8, s))
+            if s > 0:
+                z += full * s * .0035 * sum(math.sin(fx * x + fy * y + q) for fx, fy, q in lumps)
+            out.append((x, y, z))
+        return out
+
+    bag, panel, stripe = colours
+    for part, mat, first, last in (("", bag, 0, 6), (".stripe", stripe, 6, 7), (".panel", panel, 7, 15), (".end", bag, 15, 22)):
+        bm = bmesh.new()
+        rings = [[bm.verts.new(q) for q in ring(u)] for u in along_x[first:last + 1]]
+        for a, b in zip(rings, rings[1:]):
+            for k in range(around):
+                bm.faces.new((a[k], b[k], b[(k + 1) % around], a[(k + 1) % around]))
+        if first == 0:
+            bm.faces.new(rings[0])
+        if last == 22:
+            bm.faces.new(rings[-1])
+        bm.normal_update()
+        if sum(f.normal.z * f.calc_area() for f in bm.faces if f.calc_center_median().z > height * .5) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        p.add(name + part, bm, mat, frame, closed=False, crease=70)
+
+
+def flower_pot(p, name, r, h, frame):
+    """A clay pot standing on its base; turn it over with the frame. r is the radius at the rim."""
+    foot, t = r * .68, r * .10
+    band = h * .24
+    p.lathe(name, CLAY, [(r * .12, 0), (foot - .003, 0), (foot, .003), (r * .90, h - band), (r - .002, h - band), (r, h - band + .003), (r, h - .003), (r - .003, h),
+                         (r - t, h), (r - t - .002, h - .004), (foot - t, .012), (r * .12, .012)], frame, 32, loop=True)
+
+
 # ------------------------------------------------------------ the props
+def model_ramp_bags():
+    """The right-hand side of the mower ramp. Together these reach from the front wall to the ramp's edge with no gap
+    a car fits through, on a slant that turns a car towards the ramp. The anchor is at (-1.2, -2.85) in the shed."""
+    p = Prop("RampBags")
+    sack(p, "bag.0", (.44, .30, .115), at(-.04, -.08, 0, turn(z=60)), (COMPOST, WHITE, YELLOW), 3)
+    sack(p, "bag.1", (.43, .29, .105), at(.0, -.095, .108, turn(z=78)), (WHITE, GREEN, ORANGE), 8)
+    over = turn(x=180)
+    flower_pot(p, "pot.0", .096, .165, at(.04, .262, .165, over))
+    flower_pot(p, "pot.1", .096, .165, at(.043, .260, .203, over @ turn(z=20)))
+    flower_pot(p, "pot.2", .070, .120, at(.205, .225, .120, over))
+    flower_pot(p, "pot.3", .070, .120, at(.262, .098, .070, turn(x=97, z=75)))
+    # A galvanised watering can behind the bags.
+    f = at(.36, -.10, 0, turn(z=-35))
+    p.lathe("can.body", STEEL, [(0, .004), (.074, .004), (.076, 0), (.079, .002), (.078, .012), (.078, .070), (.081, .073), (.078, .076), (.076, .165), (.079, .168),
+                                (.079, .173), (.074, .173), (.073, .168), (.072, .150), (0, .150)], f, 32)
+    p.tube("can.spout", STEEL, curve([(.070, 0, .035), (.120, 0, .075), (.170, 0, .150), (.205, 0, .190)]), [.016] * 6 + [.013] * 5 + [.010] * 5, 12, frame=f)
+    p.lathe("can.rose", STEEL, [(0, 0), (.010, 0), (.030, .026), (.030, .032), (.026, .034), (0, .036)], f @ at(.200, 0, .185, turn(y=42)), 20)
+    p.tube("can.handle", STEEL, curve([(-.074, 0, .055), (-.125, 0, .085), (-.130, 0, .150), (-.080, 0, .215), (0, 0, .235), (.066, 0, .170)]), .0065, 10, frame=f)
+
+
+def model_ramp_crate():
+    """The left-hand side of the mower ramp: a crate of pots from the end of the ladder to the ramp's edge, and the
+    mower's petrol can. The anchor is at (-1.2, -2.05) in the shed."""
+    p = Prop("RampCrate")
+    f = at(-.045, .005, 0, turn(z=-20))
+    x, y, t = .34, .22, .010
+    for k in range(4):
+        p.box(f"box.floor.{k}", PINE_CRATE, (0, (k - 1.5) * .0495, .010), (x - .024, .044, .008), .0015, frame=f)
+    for s in (1, -1):
+        for k, z in enumerate((.030, .078, .126)):
+            p.box(f"box.side.{s}.{k}", PINE_CRATE, (0, s * (y - t) / 2, z), (x, t, .042), .002, frame=f)
+            p.box(f"box.end.{s}.{k}", PINE_CRATE, (s * (x - t) / 2, 0, z), (t, y - 2 * t - .001, .042), .002, frame=f)
+        for e in (1, -1):
+            p.box(f"box.post.{s}.{e}", PINE_CRATE, (e * (x / 2 - t - .0105), s * (y / 2 - t - .0105), .083), (.020, .020, .136), .002, frame=f)
+    flower_pot(p, "pot.0", .062, .110, f @ at(-.085, .018, .0145))
+    flower_pot(p, "pot.1", .062, .110, f @ at(-.083, .018, .050, turn(x=3, z=30)))
+    flower_pot(p, "pot.2", .050, .090, f @ at(.040, -.035, .0145))
+    flower_pot(p, "pot.3", .050, .090, f @ at(.100, .045, .1045, turn(x=180)))
+    # A hand trowel dropped in the crate, handle over the edge.
+    g = f @ at(.030, .060, .125, turn(y=-14, z=62))
+    p.loft("trowel.handle", RUBBER, [(0, 0, 0, .007, .007), (.012, 0, 0, .011, .011), (.055, 0, 0, .0095, .0095), (.095, 0, 0, .011, .011), (.105, 0, 0, .007, .007)], 12, g)
+    p.tube("trowel.neck", STEEL, [(.004, 0, 0), (-.030, 0, .004), (-.050, 0, -.004)], .0036, 8, frame=g)
+    p.loft("trowel.blade", STEEL, [(-.045, 0, -.004, .012, .002), (-.060, 0, -.006, .024, .0025), (-.100, 0, -.006, .022, .0025), (-.130, 0, -.004, .010, .002), (-.140, 0, -.003, .002, .0012)], 14, g)
+    # The petrol can for the mower.
+    c = at(.245, -.010, 0, turn(z=12))
+    p.box("can.body", JERRY, (0, 0, .085), (.175, .115, .170), .022, frame=c, seg=4)
+    for s in (1, -1):
+        p.box(f"can.panel.{s}", JERRY, (0, s * .0570, .080), (.110, .006, .090), .0028, frame=c)
+    p.tube("can.handle", JERRY, [(-.062, 0, .160), (-.060, 0, .192), (-.046, 0, .204), (.016, 0, .204), (.028, 0, .192), (.030, 0, .160)], .0095, 10, frame=c)
+    p.lathe("can.cap", BLACK, [(0, 0), (.021, 0), (.021, .018), (.018, .021), (0, .021)], c @ at(.062, 0, .166), 20)
+    p.tube("can.spout", YELLOW, [(.062, 0, .182), (.072, 0, .204), (.108, 0, .236)], [.010, .009, .006], 10, frame=c)
+
+
 def model_bucket():
     p = Prop("Bucket")
     bucket(p, "body", BLACK, .134, .28, swing=-82, facing=35, grip=RUBBER)
@@ -895,6 +997,7 @@ MODELS = {
     "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,
     "PressureWasher": model_pressure_washer, "Bike": model_bike, "Broom": model_broom, "Pegboard": model_pegboard, "Vice": model_vice,
     "Hose": model_hose, "UnderBenchJunk": model_under_bench, "Scooter": model_scooter,
+    "RampBags": model_ramp_bags, "RampCrate": model_ramp_crate,
 }
 
 
