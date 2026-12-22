@@ -50,14 +50,16 @@ and grip, the same jumps, falls and recovery.
    around inside. A sponge waits at the exit. The drawer fills the bench from its front edge
    to the chest, so there is no way round it (`DRAWER` and `CHEST` in `build_garage_blend.py`,
    and the same sizes in `model_props.py`).
-8. **Plank down** to the floor.
-9. **Under the workbench.** A dark run beneath the bench top. The top fades out
+8. **Round the far end of the bench.** Along the back wall, round the end and back along the front edge. A row of
+   tools (`BenchDivider` and `BenchClutter`) closes the direct way to the plank; a test checks that no car fits through it.
+9. **Plank down** to the floor.
+10. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
-10. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
+11. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
 
-Laps count only through all seven gates: the lawn mower (on the blade itself, so the
+Laps count only through all eight gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the scooter, the paint tins, the drawer,
-under the bench and the garage door.
+the far end of the bench, under the bench and the garage door.
 
 **The floor has no rails.** The road is marked the way a garage floor is: hazard tape on both
 edges, a dashed centre line and painted arrows. What keeps a driver on it is the clutter around

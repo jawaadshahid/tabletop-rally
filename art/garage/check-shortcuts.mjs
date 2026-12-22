@@ -56,8 +56,9 @@ const edge = 14
 for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   if (i * cell < edge || j * cell < edge || (W - i) * cell < edge || (H - j) * cell < edge) blocked[j * W + i] = 1
 }
-// The route itself is always drivable.
+// The route itself is always drivable, where it is on or near the floor (it also crosses over it, up on the bench).
 for (const p of points) {
+  if (p[2] > 14) continue
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const i = Math.floor((p[0] - x0) / cell) + di, j = Math.floor((p[1] - y0) / cell) + dj
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(di, dj) < 1.5) blocked[j * W + i] = 0

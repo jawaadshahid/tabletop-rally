@@ -34,7 +34,7 @@ test('Blender export has the data the game needs', () => {
   assert.equal(track.points[0].length, 3, 'the centreline is three-dimensional')
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
   assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the scooter', 'the paint tins',
-    'the toolbox drawer', 'under the workbench', 'the garage door'])
+    'the toolbox drawer', 'the far end of the workbench', 'under the workbench', 'the garage door'])
   for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'tyre', 'pit']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')
   }
@@ -127,6 +127,28 @@ test('the lanes to and from the workbench cannot be swapped without going under 
         for (let i = 0; i < 300 && car.phase !== 'crashed' && -car.y < 2.3 * metres && -car.y > -1.9 * metres; i++) {
           stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
           assert.ok(car.x > -3.2 * metres, `from y ${y.toFixed(1)} at ${angle} degrees a car crossed at ${(-car.y / metres).toFixed(2)}`)
+        }
+      }
+    }
+  }
+})
+
+test('the way off the workbench is round its far end', () => {
+  const world = garageWorld(track)
+  const top = .62 * metres
+  // Along both sides of the row of tools: from the drawer, and from the lane by the back wall.
+  const starts = [2.3, 2.4, 2.5, 2.6, 2.7].map(y => [-1.15, y])
+  for (let x = -1.5; x > -3.2; x -= .03) starts.push([x, 2.95])
+  for (const [x, y] of starts) {
+    for (const angle of [150, 180, 210, 240, 270]) {
+      for (const speed of [100, 350]) {
+        const car = garageCar(world, x * metres, -y * metres, -angle * Math.PI / 180, top)
+        car.vx = Math.cos(car.heading) * speed
+        car.vy = Math.sin(car.heading) * speed
+        for (let i = 0; i < 300 && car.phase !== 'crashed' && car.z > top - 10 && car.x > -3.3 * metres; i++) {
+          stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+          assert.ok(car.x > -1.5 * metres || -car.y > 2.56 * metres || car.z < top - 10,
+            `from ${x.toFixed(1)}, ${y.toFixed(1)} at ${angle} degrees a car got through at ${(car.x / metres).toFixed(2)}`)
         }
       }
     }

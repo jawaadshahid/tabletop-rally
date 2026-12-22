@@ -482,10 +482,14 @@ def model_mop_bucket():
                                            foot + d * reach * .8 + Vector((0, 0, .020)), foot + d * reach + Vector((0, 0, .006))], [.006, .0075, .007, .005], 6)
 
 
+PAINT_TINS_SHIFT = (-.8775, .015, 0)     # the coordinates below are from an older anchor, when a fifth tin stood further west
+
+
 def model_paint_tins():
     p = Prop("PaintTins")
+    p.offset = p.offset @ at(*PAINT_TINS_SHIFT)
     for i, (x, y, r, h, colour, facing) in enumerate(((.830, -.267, .075, .17, WHITE, 40), (.530, -.007, .08, .18, GREEN, 115), (.230, -.267, .075, .17, ORANGE, 10),
-                                                      (1.530, .243, .07, .16, GREEN, 70), (-1.520, .263, .08, .18, WHITE, 150))):
+                                                      (1.530, .243, .07, .16, GREEN, 70))):
         paint_tin(p, f"tin.{i}", colour, r, h, at(x, y, 0), facing)
     # The tipped one, mouth towards the spill, with paint still in it.
     back, mouth = Vector((.400, .240, .075)), Vector((.340, .100, .075))
@@ -511,17 +515,65 @@ def model_paint_tins():
 
 
 def model_bench_clutter():
+    """The far half of the row down the middle of the bench: a box, three pots and a spirit level, close enough
+    together that no car fits between them. The anchor is at (-2.72, 2.70) on the bench."""
     p = Prop("BenchClutter")
-    closed_box(p, "box", (.38, .30, .18), at(-.373, .149, 0, turn(z=6)), 3)
-    paint_tin(p, "pot", WHITE, .048, .115, at(.077, .229, 0), 20, lid=False)
+    closed_box(p, "box", (.34, .18, .15), at(-.455, -.012, 0, turn(z=3)), 3)
+    p.cloth("rag", CLOTH, (.17, .15), at(-.50, -.012, .1535, turn(z=24)), 2, .012, 20)
+    x = -.220
+    paint_tin(p, "pot", WHITE, .048, .115, at(x, .012, 0), 20, lid=False)
     for k, (dx, dy, lean, spin, handle) in enumerate(((.012, .010, 9, 20, PINE), (-.014, .008, 12, 150, YELLOW), (.004, -.016, 11, 265, RED))):
-        brush(p, f"brush.{k}", at(.077 + dx, .229 + dy, .008, turn(z=spin) @ turn(y=lean)), handle)
-    p.lathe("jar", ORANGE, [(0, 0), (.044, 0), (.048, .005), (.048, .085), (.040, .098), (.038, .104), (0, .104)], at(.307, .229, 0), 28)
-    p.lathe("jar.lid", BLACK, [(0, .101), (.043, .101), (.044, .104), (.044, .122), (.041, .125), (.036, .1235), (0, .1235)], at(.307, .229, 0), 28)
-    paint_tin(p, "tools", GREY, .048, .12, at(.527, .229, 0), 80, lid=False, drips=False)
+        brush(p, f"brush.{k}", at(x + dx, .012 + dy, .008, turn(z=spin) @ turn(y=lean)), handle)
+    x = -.097
+    p.lathe("jar", ORANGE, [(0, 0), (.044, 0), (.048, .005), (.048, .085), (.040, .098), (.038, .104), (0, .104)], at(x, -.018, 0), 28)
+    p.lathe("jar.lid", BLACK, [(0, .101), (.043, .101), (.044, .104), (.044, .122), (.041, .125), (.036, .1235), (0, .1235)], at(x, -.018, 0), 28)
+    x = .026
+    paint_tin(p, "tools", GREY, .048, .12, at(x, .008, 0), 80, lid=False, drips=False)
     for k, (dx, dy, lean, spin, colour) in enumerate(((.014, 0, 11, 0, YELLOW), (-.010, .014, 13, 130, RED), (-.006, -.016, 10, 250, BLUE))):
-        screwdriver(p, f"driver.{k}", .19 + .012 * k, at(.527 + dx * .3, .229 + dy * .3, .008, turn(z=spin) @ turn(y=lean)), colour)
-    p.cloth("rag", CLOTH, (.23, .17), at(.327, -.201, 0, turn(z=23)), 2, .016, 24)
+        screwdriver(p, f"driver.{k}", .19 + .012 * k, at(x + dx * .3, .008 + dy * .3, .008, turn(z=spin) @ turn(y=lean)), colour)
+    # A spirit level standing on its edge.
+    f = at(.383, -.004, 0, turn(z=-2))
+    p.box("level", YELLOW, (0, 0, .029), (.570, .022, .058), .003, frame=f)
+    for s in (1, -1):
+        p.box(f"level.cap.{s}", BLACK, (s * .2875, 0, .029), (.007, .026, .062), .002, frame=f)
+        p.box(f"level.face.{s}", STEEL, (0, s * .0113, .046), (.30, .0012, .010), 0, frame=f)
+    for k, x in enumerate((-.185, 0, .185)):
+        p.box(f"level.window.{k}", BLACK, (x, 0, .053), (.056, .0245, .014), .002, frame=f, seg=1)
+        p.tube(f"level.vial.{k}", GREEN, [(x - .021, 0, .0585), (x + .021, 0, .0585)], .0055, 10, frame=f)
+
+
+def model_bench_divider():
+    """The near half of that row, from the front edge of the bench between the drawer and the plank: a clamped batten,
+    a paint tin, a hand plane, a mug and a roll of tape. The anchor is at (-1.73, 2.46) on the bench."""
+    p = Prop("BenchDivider")
+    b = at(.300, -.092, 0, turn(z=1.5))
+    p.box("batten", PINE, (0, 0, .0225), (.045, .325, .045), .003, frame=b)
+    # The clamp: a bent bar over the batten and down round the edge of the bench top, which is 5 cm thick.
+    c = at(.300, -.215, 0)
+    p.box("clamp.top", BLUE, (0, -.010, .056), (.022, .105, .018), .004, frame=c)
+    p.box("clamp.back", BLUE, (0, -.0625, -.016), (.0205, .0175, .160), .004, frame=c)
+    p.box("clamp.jaw", BLUE, (0, -.030, -.089), (.022, .070, .018), .004, frame=c)
+    p.lathe("clamp.pad", STEEL, [(0, 0), (.015, 0), (.015, .005), (0, .005)], c @ at(0, .024, .0452), 16)
+    p.tube("clamp.screw", STEEL, [(0, -.018, -.150), (0, -.018, -.053)], .006, 10, frame=c)
+    p.tube("clamp.bar", STEEL, [(-.034, -.018, -.146), (.034, -.018, -.146)], .0035, 8, frame=c)
+    paint_tin(p, "tin", WHITE, .08, .18, at(.280, .175, 0), 150)
+    # A hand plane.
+    f = at(.062, .200, 0, turn(z=-3))
+    p.box("plane.sole", STEEL, (0, 0, .0085), (.255, .064, .017), .002, frame=f)
+    for s in (1, -1):
+        p.plate(f"plane.cheek.{s}", STEEL, [(-.095, .016), (.085, .016), (.045, .030), (.020, .050), (-.030, .050), (-.060, .030)], .004, f @ at(0, s * .030, 0, turn(x=90)))
+    p.box("plane.iron", CHROME, (0, 0, 0), (.110, .050, .005), .001, turn(y=44), f @ at(-.012, 0, .054), seg=1)
+    p.box("plane.cap", BLACK, (0, 0, 0), (.070, .044, .010), .003, turn(y=44), f @ at(-.001, 0, .058))
+    p.loft("plane.tote", RUBBER, [(.012, 0, .002, .010, .016), (.040, 0, -.006, .010, .013), (.075, 0, .004, .010, .014), (.098, 0, .012, .009, .017), (.106, 0, .014, .005, .010)], 12, f @ at(-.080, 0, 0, turn(y=-78)))
+    p.lathe("plane.knob", RUBBER, [(0, .015), (.013, .015), (.010, .026), (.015, .042), (.017, .052), (.012, .062), (0, .064)], f @ at(.092, 0, 0), 20)
+    # A mug and a roll of duct tape.
+    g = at(-.142, .212, 0, turn(z=62))
+    p.lathe("mug", WHITE, [(0, .003), (.034, .003), (.036, 0), (.040, .002), (.042, .010), (.042, .092), (.0405, .095), (.038, .093), (.038, .072), (0, .072)], g, 32)
+    p.disc("mug.tea", "Oil stain", .038, .0735, g, 28)
+    p.tube("mug.handle", WHITE, curve([(.040, 0, .078), (.062, 0, .076), (.071, 0, .050), (.060, 0, .025), (.040, 0, .020)]), .0055, 10, frame=g)
+    t = at(-.249, .224, 0)
+    p.lathe("tape", GREY, [(.036, 0), (.054, 0), (.055, .001), (.055, .049), (.054, .050), (.036, .050)], t, 36, loop=True)
+    p.lathe("tape.core", CARD, [(.033, .0008), (.0358, .0008), (.0358, .0492), (.033, .0492)], t, 32, loop=True)
 
 
 def cabinet(p, frame, w, d, h, fronts, z0=0.0, mat=RED):
@@ -993,7 +1045,7 @@ def model_scooter():
 
 MODELS = {
     "Bucket": model_bucket, "WashBucket": model_wash_bucket, "MopBucket": model_mop_bucket, "PaintTins": model_paint_tins,
-    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ScooterCrate": model_scooter_crate, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
+    "BenchClutter": model_bench_clutter, "BenchDivider": model_bench_divider, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ScooterCrate": model_scooter_crate, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
     "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,
     "PressureWasher": model_pressure_washer, "Bike": model_bike, "Broom": model_broom, "Pegboard": model_pegboard, "Vice": model_vice,
     "Hose": model_hose, "UnderBenchJunk": model_under_bench, "Scooter": model_scooter,

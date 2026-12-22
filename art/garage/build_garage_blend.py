@@ -404,7 +404,10 @@ CONTROL = [
     (1.28, 2.5, .62), (1.0, 2.62, .62),
     (.85, 2.71, .62), (.55, 2.51, .62), (.25, 2.73, .62), (.02, 2.6, .62),      # paint tin slalom
     (-.25, 2.51, .626), (-.55, 2.49, .626), (-.85, 2.51, .626),                 # toolbox drawer
-    (-1.1, 2.54, .62), (-1.32, 2.53, .62), (-1.52, 2.4, .62), (-1.6, 2.2, .62), # turn onto the down plank
+    (-1.06, 2.51, .62), (-1.21, 2.65, .62), (-1.42, 2.85, .62), (-1.75, 2.97, .62), # out of the drawer, to the back wall
+    (-2.2, 2.98, .62), (-3.2, 2.98, .62), (-3.47, 2.89, .62), (-3.56, 2.685, .62),  # past the pegboard, round the far end
+    (-3.47, 2.48, .62), (-3.2, 2.39, .62), (-2.4, 2.39, .62), (-1.98, 2.40, .62),   # back along the front edge
+    (-1.71, 2.35, .62), (-1.6, 2.2, .62),                                           # turn onto the down plank
     (-1.6, 1.36, .31), (-1.6, .55, 0), (-1.6, .3, 0),
     (-1.73, -.02, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
     (-2.5, 1.2, 0), (-2.5, 2.3, 0), (-2.63, 2.62, 0), (-2.95, 2.75, 0),        # under the workbench
@@ -850,7 +853,8 @@ PROPS = {
     "GarageDoor": (["GarageDoor"], False),
     "Pegboard": (["Pegboard", "PegTool", "Hammer"], False),
     "Vice": (["Vice"], False),
-    "BenchClutter": (["BenchBox", "BenchJar", "Rag"], False),
+    "BenchClutter": (["BenchBox"], False),
+    "BenchDivider": (["BenchDivider"], False),
     "BenchToolChest": (["BenchChest"], False),
     "Drawer": (["Drawer", "Wedge"], True),
     "PaintTins": (["BenchTin", "TippedTin"], False),
@@ -995,7 +999,7 @@ SCENERY = [("MopBucket", ("MopBucket",), 0), ("CleaningShelf", ("CleanShelf", "C
            ("Mower", ("Mower.handle.lower", "Mower.handle.knob", "Mower.catcher"), 0),
            ("RampBags", ("RampBags.bag.0", "RampBags.pot.0", "RampBags.pot.2", "RampBags.pot.3", "RampBags.can.body"), 0),
            ("RampCrate", ("RampCrate.box.side", "RampCrate.box.end", "RampCrate.can.body"), 0),
-           ("BenchClutter", ("BenchClutter",), BENCH["top"])]
+           ("BenchClutter", ("BenchClutter",), BENCH["top"]), ("BenchDivider", ("BenchDivider",), BENCH["top"])]
 
 
 def solid_scenery(col, low=.002, high=.10, least=.012):
@@ -1237,10 +1241,10 @@ def build():
     box("Vice.jaw", (1.7, 2.86, top + .1), (.14, .05, .08), m["steel"], visual, bevel=.006)
     collider("Collide.Vice", 1.62, 1.78, 2.83, 3.1, top, top + .14, collide)
     # Clutter on the west end of the top (over the dark run).
-    box("BenchBox", (-3.3, 2.9, top + .09), (.38, .3, .18), m["card"], overhead, rot_z=.1)
-    for i, x in enumerate((-2.85, -2.62, -2.4)):
-        cylinder(f"BenchJar.{i}", (x, 2.98, top + .065), .05, .13, m["can_w"] if i != 1 else m["can_o"], overhead)
-    box("Rag", (-2.6, 2.55, top + .004), (.22, .16, .008), m["cloth"], overhead, rot_z=.4)
+    # Together with BenchDivider it makes one row down the middle, so the way to the plank is round the far end.
+    # Their real shapes are in model_props.py. Whatever stands over the dark run has to fade with the top.
+    box("BenchBox", (-2.72, 2.70, top + .09), (1.30, .19, .18), m["card"], overhead)
+    box("BenchDivider", (-1.73, 2.46, top + .09), (.64, .51, .18), m["ply"], visual)
 
     # Red tool chest on the bench, bottom drawer missing: it is lying on the bench as the track.
     cx0, cx1, cy0, cy1 = CHEST["x0"], CHEST["x1"], CHEST["y0"], CHEST["y1"]
@@ -1281,7 +1285,7 @@ def build():
 
     # Paint tin slalom with spills you have to drive through.
     tins = [((.85, 2.49), .075, .17, m["can_w"]), ((.55, 2.75), .08, .18, m["can_g"]),
-            ((.25, 2.49), .075, .17, m["can_o"]), ((1.55, 3.0), .07, .16, m["can_g"]), ((-1.5, 3.02), .08, .18, m["can_w"])]
+            ((.25, 2.49), .075, .17, m["can_o"]), ((1.55, 3.0), .07, .16, m["can_g"])]
     for i, ((x, y), r, h, mat) in enumerate(tins):
         cylinder(f"BenchTin.{i}", (x, y, top + h / 2), r, h, mat, visual)
         cylinder(f"BenchTin.lid.{i}", (x, y, top + h + .004), r * .96, .008, m["steel"], visual)
@@ -1503,7 +1507,7 @@ def build():
     bpy.context.view_layer.objects.active = handle
     bpy.ops.object.join()
     handle.location, handle.rotation_euler[2] = (-.45, 2.44, dz), .25
-    loose_box("Sponge", (-1.15, 2.47, top), (.11, .07, .045), m["sponge"], rot_z=.35, bevel=.008)
+    loose_box("Sponge", (-1.27, 2.38, top), (.11, .07, .045), m["sponge"], rot_z=.35, bevel=.008)
     loose_box("Sponge.floor", (-3.4, -.9, 0), (.11, .07, .045), m["sponge"], rot_z=-.5, bevel=.008)
 
     # --------------------------------------------------------- the track
@@ -1522,10 +1526,12 @@ def build():
     # The tape stops at the drawer and its entry ramp.
     on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] and not DRAWER["x0"] < p.x < DRAWER["x1"] + .14
                 for p in centre]
-    for k, run in enumerate(runs(on_bench)):
-        for side in (1, -1):
-            off = side * ROAD_HALF_WIDTH
-            strip(f"Track.masking.{k}.{side}", centre, fr, unfolded(centre, fr, run, off), off - .012, off + .012, lambda p: top + .0018, m["masking"], visual, .2)
+    # Its west part lies over the dark run, so it fades with the bench top there.
+    for part, west in ((visual, False), (overhead, True)):
+        for k, run in enumerate(runs([on and (p.x < BENCH["split"]) == west for on, p in zip(on_bench, centre)])):
+            for side in (1, -1):
+                off = side * ROAD_HALF_WIDTH
+                strip(f"Track.masking.{'west.' if west else ''}{k}.{side}", centre, fr, unfolded(centre, fr, run, off), off - .012, off + .012, lambda p: top + .0018, m["masking"], part, .2)
     start = centre[0]
     heading = math.atan2(centre[1].y - start.y, centre[1].x - start.x)
     box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
@@ -1567,6 +1573,7 @@ def build():
     gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("past the handlebars", (1.4, -2.35), ROAD_HALF_WIDTH),
              ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.49), .2),
+             ("the far end of the workbench", (-3.56, 2.685), ROAD_HALF_WIDTH),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
     for i, (label, (x, y), half) in enumerate(gates):
         empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)
