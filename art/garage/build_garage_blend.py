@@ -397,8 +397,12 @@ CONTROL = [
     (-2.6, -2.35, 0), (-1.6, -2.35, 0), (-1.31, -2.35, 0),                      # start straight
     (-.74, -2.35, .2), (-.16, -2.35, .401), (.1, -2.35, .401), (.36, -2.35, .461), # up the ramp, across the blade
     (.7, -2.35, 0), (1.1, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),         # off the tip, over the handle
-    (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.37, -1.33, 0),      # tyre-stack hairpin
-    (2.95, -1.15, 0), (2.3, -1.15, 0), (1.85, -1.15, 0), (1.53, -1.02, 0),
+    (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.47, -1.36, 0),      # tyre-stack hairpin
+    (3.13, -1.02, 0), (2.76, -.76, 0), (2.60, -.35, 0), (2.80, .02, 0), (3.11, .20, 0), # the slalom: left of the first cones,
+    (3.21, .50, 0), (3.08, .80, 0), (2.76, .99, 0), (2.61, 1.35, 0), (2.77, 1.70, 0),   # right, left,
+    (3.05, 1.92, 0), (3.18, 2.27, 0), (2.98, 2.60, 0), (2.60, 2.71, 0),                 # right again, round by the bicycle
+    (2.27, 2.61, 0), (2.12, 2.28, 0), (2.00, 1.85, 0), (1.97, 1.0, 0), (1.97, 0, 0),    # and back down the west side
+    (1.97, -.62, 0), (1.90, -.97, 0), (1.69, -1.13, 0), (1.47, -1.04, 0),
     (1.4, -.88, 0), (1.4, -.74, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
     (1.4, .52, .22), (1.4, 1.36, .42), (1.4, 2.2, .62),                         # crate, plank to bench
     (1.28, 2.5, .62), (1.0, 2.62, .62),
@@ -424,6 +428,16 @@ CLUTTER = [
     # Between the two legs of the tyre-stack hairpin, so nobody cuts across from the landing plank to the scooter.
     ("ladder", 1.375, -2.0, 0, 1.78),           # a ladder lying along the north side of the landing plank
     ("tyres", 2.95, -1.75, 0, .27, 2),          # two tyres stacked in the middle of the hairpin
+    # The slalom on the east side. A line of things down its west side keeps it apart from the lane back to the scooter:
+    ("cone", 2.12, -1.80, 0), ("boxes", 2.20, -1.47, 90, .40, .2, 0), ("timber", 2.27, -.54, 90, 1.42),
+    ("ladder", 2.23, 1.135, 90, 1.90),
+    # and four rows stick out into it from alternate sides, so a car has to weave. The drum and the tool chest are in
+    # two of them; the lone cones close the gaps behind those.
+    ("cone", 3.06, -.35, 8), ("cone", 3.28, -.35, -5), ("cone", 4.10, -.2, 0),
+    ("boxes", 2.515, .5, 0, .40, .2, 0), ("cone", 2.835, .5, 4),
+    ("tyres", 3.258, 1.35, 0, .27, 1), ("cone", 2.897, 1.35, -3), ("cone", 4.09, 1.6, 0),
+    ("crates", 2.505, 2.245, 0, .37, 1), ("cone", 2.807, 2.245, 2),
+    ("cone", 1.62, -.79, 4),                  # the inside of the bend before the scooter
     # Along the east side of the lane up to the bench, and round the little dip at the foot of the down plank.
     ("crates", -2.05, .27, 12, .4, 2),          # two crates in the middle of the dip
     ("ladder", -2.1, 1.325, 90, 1.75),          # a second ladder along the lane, from the crates to the bench
@@ -516,6 +530,20 @@ def place_clutter(m, visual_col, collide_col):
             slide = slide[0] if slide else .05      # how far each box is pushed along from the one below
             for k in range(3):
                 solid(f"Flat box.{i}.{k}", x + (k - 1) * slide * c, y + (k - 1) * slide * s_, rot + k * 6, (length, length * .7, height / 3), m["card"], visual_col, collide_col, z=k * height / 3, bevel=.004)
+        elif kind == "cone":
+            # A small traffic cone with a white sleeve on a square rubber foot.
+            box(f"Cone.{i}.foot", (x, y, .009), (.20, .20, .018), m["black"], visual_col, rot_z=r, bevel=.005)
+            at_height = lambda z: .072 - (.072 - .019) * (z - .018) / .322
+            for part, mat, rings in (("low", "can_o", ((.014, .012), (.022, .010), (.025, 0), (.165, 0))), ("sleeve", "can_w", ((.165, 0), (.165, .0015), (.245, .0015), (.245, 0))),
+                                     ("top", "can_o", ((.245, 0), (.334, 0), (.340, -.004), (.340, -.010), (.300, -.012)))):
+                bm = bmesh.new()
+                loops = [[bm.verts.new((x + (at_height(z) + extra) * math.cos(a), y + (at_height(z) + extra) * math.sin(a), z))
+                          for a in (2 * math.pi * k / 28 for k in range(28))] for z, extra in rings]
+                for low, high in zip(loops, loops[1:]):
+                    for k in range(28):
+                        bm.faces.new((low[k], low[(k + 1) % 28], high[(k + 1) % 28], high[k])).smooth = True
+                new_object(f"Cone.{i}.{part}", bm, m[mat], visual_col)
+            collider_rot(f"Collide.Cone.{i}", x, y, .20, .20, .30, r, collide_col)
         elif kind == "cupboard":
             width, depth = size
             # Under the bench, east of the lane: a cupboard with two steel doors and a plinth.
@@ -1571,6 +1599,7 @@ def build():
     # The first gate is on the mower blade itself (the game checks the car's height at a gate), so
     # the mower cannot be driven round now the floor has no rails.
     gates = [("the lawn mower", (MOWER["x"], -2.35), .09), ("past the handlebars", (1.4, -2.35), ROAD_HALF_WIDTH),
+             ("the slalom", (3.21, .50), ROAD_HALF_WIDTH), ("the bicycle", (2.60, 2.71), ROAD_HALF_WIDTH),
              ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.49), .2),
              ("the far end of the workbench", (-3.56, 2.685), ROAD_HALF_WIDTH),

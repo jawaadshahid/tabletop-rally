@@ -39,26 +39,29 @@ and grip, the same jumps, falls and recovery.
    the Markers collection, and exports as `spinner.trigger` in `garage-track.json`.
 3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
    turn hard left off the straight onto the narrow board and line up with the hole.
-4. **Up the scooter.** A rubber ramp leads onto the deck, which leans on a crate. It is narrow, with no rails.
+4. **The slalom.** Four rows of cones, boxes, a tyre and a crate stick out from alternate sides on the open floor by
+   the oil drum and the tool chest, then the road turns by the bicycle and runs back to the scooter. The tyre shortcut
+   joins it at the first bend. A test drives cars at every row and at the line between the slalom and the lane back.
+5. **Up the scooter.** A rubber ramp leads onto the deck, which leans on a crate. It is narrow, with no rails.
    Near the top is the empty hole for the steering column: a wheel drops into it, which slows the car, pulls
    it to that side and kicks it into a small hop on the way out. There is room to steer past on either side.
-5. **Plank up to the workbench.** Fall off any raised section and the car recovers.
-6. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery, and tyres pick up
+6. **Plank up to the workbench.** Fall off any raised section and the car recovers.
+7. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery, and tyres pick up
    the colour and print it along the bench until it wears off (`src/garage/paint-tracks.ts`).
-7. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
+8. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
    Rubber wedges get you in and out, and screws, nails and a screwdriver rattle
    around inside. A sponge waits at the exit. The drawer fills the bench from its front edge
    to the chest, so there is no way round it (`DRAWER` and `CHEST` in `build_garage_blend.py`,
    and the same sizes in `model_props.py`).
-8. **Round the far end of the bench.** Along the back wall, round the end and back along the front edge. A row of
+9. **Round the far end of the bench.** Along the back wall, round the end and back along the front edge. A row of
    tools (`BenchDivider` and `BenchClutter`) closes the direct way to the plank; a test checks that no car fits through it.
-9. **Plank down** to the floor.
-10. **Under the workbench.** A dark run beneath the bench top. The top fades out
+10. **Plank down** to the floor.
+11. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
-11. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
+12. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
 
-Laps count only through all eight gates: the lawn mower (on the blade itself, so the
-mower cannot be driven round), past the handlebars, the scooter, the paint tins, the drawer,
+Laps count only through all ten gates: the lawn mower (on the blade itself, so the
+mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
 the far end of the bench, under the bench and the garage door.
 
 **The floor has no rails.** The road is marked the way a garage floor is: hazard tape on both

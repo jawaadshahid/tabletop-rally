@@ -33,7 +33,7 @@ test('Blender export has the data the game needs', () => {
   assert.ok(track.points.length > 600, 'a long course')
   assert.equal(track.points[0].length, 3, 'the centreline is three-dimensional')
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
-  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the scooter', 'the paint tins',
+  assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the slalom', 'the bicycle', 'the scooter', 'the paint tins',
     'the toolbox drawer', 'the far end of the workbench', 'under the workbench', 'the garage door'])
   for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'tyre', 'pit']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')
@@ -129,6 +129,30 @@ test('the lanes to and from the workbench cannot be swapped without going under 
           assert.ok(car.x > -3.2 * metres, `from y ${y.toFixed(1)} at ${angle} degrees a car crossed at ${(-car.y / metres).toFixed(2)}`)
         }
       }
+    }
+  }
+})
+
+test('the slalom has to be driven: no way through its rows or across to the lane back', () => {
+  const world = garageWorld(track)
+  // Each row, the side of it that is closed (x range), and where cars start from: just south and just north of it.
+  for (const [y, from, to] of [[-.35, 3.0, 3.4], [.5, 2.36, 2.9], [1.35, 2.83, 3.52], [2.245, 2.32, 2.85]]) {
+    for (let x = from; x <= to; x += .02) {
+      for (const [side, heading] of [[-1, -Math.PI / 2], [1, Math.PI / 2]]) {
+        const car = garageCar(world, x * metres, -(y + side * .38) * metres, heading)
+        for (let i = 0; i < 200; i++) {
+          stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+          assert.ok((-car.y / metres - y) * side > 0, `drove through the row at y ${y}, x ${x.toFixed(2)}`)
+        }
+      }
+    }
+  }
+  for (let y = -1.6; y < 2.05; y += .03) {
+    const car = garageCar(world, 2.52 * metres, -y * metres, Math.PI)
+    if (y > .3 && y < .7) continue                    // that row starts here
+    for (let i = 0; i < 200; i++) {
+      stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+      assert.ok(car.x > 2.15 * metres, `crossed to the lane back at y ${y.toFixed(2)}`)
     }
   }
 })

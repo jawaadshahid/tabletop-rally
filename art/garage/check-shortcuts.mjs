@@ -28,10 +28,10 @@ const shift = gateAt.at(-1)
 const order = i => (i - shift + n) % n
 const gateOrder = gateAt.map(order).sort((a, b) => a - b)
 const segmentOf = i => gateOrder.filter(g => g <= order(i)).length
-// The tyre shortcut is meant to be there: through the hole in the upright tyre.
+// The tyre shortcut is meant to be there: through the hole in the upright tyre, to the first bend of the slalom.
 const intended = (a, b) => [a, b].every(i => {
   const x = points[i][0] / metre, y = -points[i][1] / metre
-  return x > 1.2 && x < 3.7 && y > -2.6 && y < -.4
+  return x > 1.2 && x < 3.7 && y > -2.6 && y < .5
 })
 
 // Free space on the floor.
