@@ -1,4 +1,5 @@
-"""Bake the car's ground shadow for the Garage Shed: src/assets/garage/garage-car-shadow.png.
+"""Bake a car's ground shadow for the Garage Shed: src/assets/garage/garage-car-shadow.png for the coupe,
+garage-car-hyper-shadow.png for the hypercar. Open the car's own .blend with it:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/coupe.blend -P art/garage/car/make_shadow.py
 
@@ -22,18 +23,21 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
-OUT = os.path.join(REPO, "src", "assets", "garage", "garage-car-shadow.png")
+# Each car's collection, and the name its files have in the game.
+NAMES = {"Coupe": "garage-car", "Hyper": "garage-car-hyper"}
+CAR = next(name for name in NAMES if name in bpy.data.collections)
+OUT = os.path.join(REPO, "src", "assets", "garage", NAMES[CAR] + "-shadow.png")
 CELL, GRID, STEPS, EXTENT = 192, 6, 36, 8.0
 SUN = Vector((0.2208, 0.7827, 0.582))   # toward the sun, Blender axes (garage-track.json toSun, y/z swapped)
 SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 4.0, 1.0, math.radians(4)
 SAMPLES = 96
 
 scene = bpy.context.scene
-# Only the car: drop the preview stage that coupe.blend keeps for its own renders.
+# Only the car: drop the preview stage that the file keeps for its own renders.
 for obj in list(bpy.data.objects):
-    if "Coupe" not in {c.name for c in obj.users_collection}:
+    if CAR not in {c.name for c in obj.users_collection}:
         bpy.data.objects.remove(obj, do_unlink=True)
-car = [o for o in bpy.data.collections["Coupe"].all_objects]
+car = [o for o in bpy.data.collections[CAR].all_objects]
 for obj in car:
     obj.hide_render = False
 

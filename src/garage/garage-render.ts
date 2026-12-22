@@ -25,14 +25,13 @@ import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
-import racerUrl from '../assets/garage/garage-car.glb?url&no-inline'
-import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStrength } from './car-shadow.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { washerSpray } from './washer-spray.ts'
+import type { GarageCarModel } from './cars.ts'
 import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
@@ -47,11 +46,11 @@ const overheadSuffix = ' (overhead)'
 // so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
 const floorMaterial = 'Concrete floor'
 const floorDetailRepeats = 16
-// The car is modelled at real-car size in Blender (art/garage/car/build_coupe.py): 1 m = 10 game units.
+// Cars are modelled at real-car size in Blender (art/garage/car/sculpt.py): 1 m = 10 game units.
 const racerUnitsPerMetre = 10
-// Its 'Paint' material takes each driver's colour; the rest keep their Blender look.
+// A car's 'Paint' material takes its colour from cars.ts; the rest keep their Blender look.
 const racerPaint = 'Paint'
-// The car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
+// Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
 const shadowSteps = 36, shadowGrid = 6, shadowMetres = 8
 // The cars' own panorama is brighter than the shed's; these shares of it light their paint and reflect in it.
@@ -74,16 +73,38 @@ function loadContainer(app: Application, name: string, url: string) {
   })
 }
 
-export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, tints: number[], quality: GarageQuality,
+type Container = { instantiateRenderEntity(): Entity }
+type CarLook = { model: GarageCarModel; kit: Container; shadow: Texture }
+
+export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
   support: GarageWorld['support']) {
   const metres = 1 / track.unitsPerMetre
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
+  // A car's model and baked shadow, fetched the first time it is wanted and kept for the next.
+  const looks = new Map<string, Promise<CarLook>>()
+  function carLook(model: GarageCarModel) {
+    const known = looks.get(model.id)
+    if (known) return known
+    const look = Promise.all([loadContainer(app, model.name, model.model), image(model.shadow)]).then(([asset, picture]) => {
+      const shadow = new Texture(device, {
+        name: model.name + ' shadow', width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8,
+        mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
+        addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+      })
+      shadow.setSource(picture)
+      return { model, kit: asset.resource as unknown as Container, shadow }
+    })
+    looks.set(model.id, look)
+    // A failed download must not stick: the next pick tries again.
+    look.catch(() => looks.delete(model.id))
+    return look
+  }
   try {
-    const [kit, looseKit, racerKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carShadowImage] = await Promise.all([
+    const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carLooks] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      loadContainer(app, 'Racer', racerUrl),
-      image(lightmapUrl), image(envUrl), image(carEnvUrl), image(floorDetailUrl), image(carShadowUrl),
+      image(lightmapUrl), image(envUrl), image(carEnvUrl), image(floorDetailUrl),
+      Promise.all(models.map(carLook)),
     ])
 
     const lightmap = new Texture(device, {
@@ -101,10 +122,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     })
     floorDetail.setSource(floorDetailImage)
 
-    type Container = { instantiateRenderEntity(): Entity }
     const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
-    const carKit = racerKit.resource as Container | undefined
-    if (!shedKit || !propKit || !carKit) throw new Error('Garage Shed GLB did not load')
+    if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
     const shed = shedKit.instantiateRenderEntity()
     app.root.addChild(shed)
     const lightmapped = new Set<StandardMaterial>()
@@ -163,29 +182,22 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     app.root.addChild(sun)
 
     const dynamicMaterials = new Set<StandardMaterial>()
-    const carMaterials = new Set<StandardMaterial>()
     // The light baked on the course, against its middling brightness: cars brighten and warm as they drive through it.
     const brightness = ([r, g, b]: readonly number[]) => .3 * r + .6 * g + .1 * b
     const middling = track.light.map(brightness).sort((a, b) => a - b)[track.light.length >> 1]
     const spot = [1, 1, 1], shown = [0, 0, 0]
-    // The car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from the baked grid below.
-    const shadowTexture = new Texture(device, {
-      name: 'Garage car shadow', width: carShadowImage.width, height: carShadowImage.height, format: PIXELFORMAT_RGBA8,
-      mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
-      addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
-    })
-    shadowTexture.setSource(carShadowImage)
+    // A car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from its baked grid.
     const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre
     const shadowRow = shadowCells + 1, shadowUvs: number[] = []
     for (let row = 0; row < shadowRow; row++) for (let column = 0; column < shadowRow; column++) shadowUvs.push(column / shadowCells, row / shadowCells)
     const shadowMaterials: StandardMaterial[] = []
-    const newShadowMaterial = () => {
+    const newShadowMaterial = (texture: Texture) => {
       const m = new StandardMaterial()
       m.useLighting = false
       m.useSkybox = false
       m.diffuse = new Color(0, 0, 0)
       m.emissive = new Color(0, 0, 0)
-      m.opacityMap = shadowTexture
+      m.opacityMap = texture
       m.opacityMapChannel = 'a'
       m.opacityVertexColor = true
       m.opacityVertexColorChannel = 'a'
@@ -196,20 +208,19 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       shadowMaterials.push(m)
       return m
     }
-    const cars = tints.map((tint, index) => {
-      const car = new Entity('Driver ' + (index + 1), app)
-      const model = carKit.instantiateRenderEntity()
-      model.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
-      car.addChild(model)
-      const colour = new Color((tint >> 16 & 255) / 255, (tint >> 8 & 255) / 255, (tint & 255) / 255)
+    // One car's body, painted, and its materials for the light to follow.
+    const newBody = ({ model, kit }: CarLook) => {
+      const body = kit.instantiateRenderEntity()
+      body.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
+      const materials = new Set<StandardMaterial>()
       let paint: StandardMaterial | undefined
-      for (const render of model.findComponents('render') as RenderComponent[]) {
+      for (const render of body.findComponents('render') as RenderComponent[]) {
         for (const instance of render.meshInstances ?? []) {
           const material = instance.material as StandardMaterial
           if (material.name === racerPaint) {
             if (!paint) {
               paint = material.clone()
-              paint.diffuse = colour
+              paint.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
               // A clear lacquer over the colour: sharp reflections of the window and strips.
               paint.clearCoat = 1
               paint.clearCoatGloss = .96
@@ -217,13 +228,20 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             }
             instance.material = paint
           }
-          carMaterials.add(instance.material as StandardMaterial)
-          ;(instance.material as StandardMaterial).envAtlas = carEnv
+          const used = instance.material as StandardMaterial
+          used.envAtlas = carEnv
+          materials.add(used)
           instance.castShadow = true
         }
       }
+      return { body, materials, paint }
+    }
+    const cars = carLooks.map((look, index) => {
+      const car = new Entity('Driver ' + (index + 1), app)
+      let worn = newBody(look)
+      car.addChild(worn.body)
       const shadow = new Entity('Driver ' + (index + 1) + ' shadow', app)
-      const shadowMaterial = newShadowMaterial()
+      const shadowMaterial = newShadowMaterial(look.shadow)
       const sheet = new Mesh(device)
       sheet.clear(true, false, shadowRow * shadowRow, shadowCells * shadowCells * 6)
       const corners = new Float32Array(shadowRow * shadowRow * 3)
@@ -255,12 +273,21 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         sheet.update()
         if (!shadow.render!.meshInstances?.length) shadow.render!.meshInstances = [new MeshInstance(sheet, shadowMaterial)]
       }
-      return { car, shadow, shadowMaterial, lay }
+      const wear = (next: CarLook) => {
+        const old = worn
+        worn = newBody(next)
+        car.addChild(worn.body)
+        old.body.destroy()
+        old.paint?.destroy()
+        shadowMaterial.opacityMap = next.shadow
+        shadowMaterial.update()
+      }
+      return { car, shadow, shadowMaterial, lay, wear, materials: () => worn.materials }
     })
 
     // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
     // marks look for the surface at that car's own height.
-    const trails = tints.map(() => {
+    const trails = models.map(() => {
       let z = 0
       const draw = driftEffects(app, (x, y) => support(x, y, z), metres)
       return (pose: GarageCarPose | undefined) => {
@@ -268,7 +295,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         draw([pose])
       }
     })
-    const paint = paintTracks(app, track, support, metres, tints.length)
+    const paint = paintTracks(app, track, support, metres, models.length)
 
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
@@ -338,7 +365,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     let width = 0, height = 0
     let fade = 1, light = 1, lastFade = -1, lastLight = -1
     canvas.dataset.course = 'garage'
-    return (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number) => {
+    const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
       if (w !== width || h !== height) {
@@ -383,7 +410,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
       if (spot.some((value, k) => Math.abs(value - shown[k]) > .006)) {
         for (let k = 0; k < 3; k++) shown[k] = spot[k]
-        for (const material of carMaterials) {
+        for (const material of cars.flatMap(each => [...each.materials()])) {
           material.ambient = new Color(spot[0] * carAmbient, spot[1] * carAmbient, spot[2] * carAmbient)
           material.reflectivity = brightness(spot) * carReflect
           material.update()
@@ -428,6 +455,12 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       camera.lookAt(focus)
       app.render()
     }
+    /** Give a driver another car, on the spot. */
+    async function setCar(driver: number, model: GarageCarModel) {
+      cars[driver].wear(await carLook(model))
+      shown.fill(0)   // its materials have not had the light of this spot yet
+    }
+    return { draw, setCar }
   } catch (error) {
     app.destroy()
     throw error

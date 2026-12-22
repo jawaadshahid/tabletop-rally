@@ -195,31 +195,36 @@ Parts thinner than about 13 mm (spokes, wires, bristles) are smaller than a pixe
 export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigger parts are widened there too
 (`widen_thin_islands`). If an edge looks black in game but not in Blender, start with `LEAST_ISLAND`.
 
-## The Garage Shed car
+## The Garage Shed cars
 
-The Garage Shed has its own car, a widebody coupe modelled in Blender. The other tracks
-(Desk Drop, Checkmate Chase) keep their original car, so nothing outside the Garage Shed
-changes.
+The Garage Shed has its own cars, modelled in Blender. Drivers pick one with the car button beside
+"Back to the game", and the choice is remembered in their browser. The other tracks (Desk Drop,
+Checkmate Chase) keep their original car, so nothing outside the Garage Shed changes.
 
-- `art/garage/car/coupe.blend`, built by `art/garage/car/build_coupe.py`, which exports
-  `src/assets/garage/garage-car.glb` (loaded only by `src/garage/garage-render.ts`).
-- The build script keeps your hand edits: it only makes `coupe.blend` if it is missing
-  (`-- --force` rebuilds). After editing it, export with
+| Car | Blender file | Script | Files in `src/assets/garage/` |
+| --- | --- | --- | --- |
+| White coupe (the default) | `car/coupe.blend` | `car/build_coupe.py` | `garage-car.glb`, `-picture.webp`, `-shadow.png` |
+| Blue hypercar | `car/hyper.blend` | `car/build_hyper.py` | `garage-car-hyper.glb`, `-picture.webp`, `-shadow.png` |
+
+- `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
+  build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
+  kit the scripts share, and its top comment lists the commands.
+- The build scripts keep your hand edits: they only make a `.blend` if it is missing
+  (`-- --force` rebuilds). After editing one, export with
   `blender -b art/garage/car/coupe.blend -P art/garage/car/build_coupe.py -- --export`.
-- Its ground shadow is baked from the model: `blender -b art/garage/car/coupe.blend -P
-  art/garage/car/make_shadow.py` writes `src/assets/garage/garage-car-shadow.png`, the sun's
-  shadow for 36 headings. Re-run it after changing the car's shape. The car also casts
-  real-time shadows on itself.
-- Same 38 x 20 unit footprint as the other car, so driving and collisions match. The
-  material named **Paint** takes each driver's colour in game; the others keep their look.
+- Each car's ground shadow is baked from its model: `blender -b art/garage/car/coupe.blend -P
+  art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
+  car's shape. The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
+- Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
+  collisions match. The material named **Paint** takes its colour from `cars.ts`; the others keep their look.
 - Cars have their own reflections, `garage-car-env.webp`: the shed at full brightness, plus two tube
   lights only the cars see, which draw the thin bright lines over glass and paint. To change them,
   edit the tubes in `render_env` and run `blender -b art/garage/garage-shed.blend -P
   art/garage/export_garage.py -- --car-env` (half a minute). `carAmbient` and `carReflect` in
   `garage-render.ts` set how strongly it lights the paint and shows in it.
 - Cars also brighten, dim and warm with the light baked on the course where they are driving.
-- The earlier car is still here as `racer.blend` and `build_racer.py`. The new one uses that script's
-  mesh helpers. Running it exports the old car over the new one.
+- The earlier car is still here as `racer.blend` and `build_racer.py`. The new ones use that script's
+  mesh helpers. Running it exports the old car over the coupe.
 
 ## How it fits together
 

@@ -457,3 +457,22 @@ test('tyres leave no paint in the air, and a recovered car has clean ones', () =
   at(400, 'crashed')
   for (let x = 500; x < 600; x += 5) assert.equal(at(x).length, 0)
 })
+
+test('every car on offer fits the footprint the game drives and collides with', async () => {
+  const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
+  const models = [...list.matchAll(/garage\/([\w-]+\.glb)/g)].map(match => match[1])
+  assert.ok(models.length >= 2)
+  for (const model of models) {
+    const file = await readFile(new URL('../src/assets/garage/' + model, import.meta.url))
+    const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString())
+    assert.ok(gltf.materials.some(material => material.name === 'Paint'), model + ' can be painted')
+    assert.ok(gltf.nodes.every(node => !node.translation && !node.rotation && !node.scale), model + ' is exported in place')
+    const boxes = gltf.meshes.flatMap(mesh => mesh.primitives.map(part => gltf.accessors[part.attributes.POSITION]))
+    // 1 m = 10 units: a 38 x 20 unit car, tyres on the floor.
+    const least = [0, 1, 2].map(k => Math.min(...boxes.map(box => box.min[k])) * 10)
+    const most = [0, 1, 2].map(k => Math.max(...boxes.map(box => box.max[k])) * 10)
+    assert.ok(least[0] >= -19.1 && most[0] <= 19.1, model + ' is no longer than 38 units')
+    assert.ok(least[2] >= -10.1 && most[2] <= 10.1, model + ' is no wider than 20 units')
+    assert.ok(Math.abs(least[1]) < .1, model + ' stands on its tyres')
+  }
+})

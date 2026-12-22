@@ -5,6 +5,7 @@ import type { Controls, DigitalControl } from '../driving.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import '../desk-drop-lab.css'
 import trackData from '../assets/garage/garage-track.json' with { type: 'json' }
+import { carMenu, savedCar } from './car-menu.ts'
 import { garageSession } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
@@ -44,7 +45,9 @@ function controls(): Controls {
 
 async function boot() {
   const session = garageSession(track)
-  const draw = await garageRenderer(canvas, track, [0xced2d8], quality, session.world.support)
+  const chosen = savedCar()
+  const { draw, setCar } = await garageRenderer(canvas, track, [chosen], quality, session.world.support)
+  const menu = carMenu(chosen, model => setCar(0, model))
   // ?debug exposes the session for poking at in the browser console.
   if (params.has('debug')) Object.assign(window, { garage: session })
   recover.addEventListener('click', session.recover)
@@ -62,9 +65,11 @@ async function boot() {
   function render(now: number) {
     const delta = Math.max(0, Math.min(50, now - last))
     last = now
+    // The race waits while the car menu is open.
+    const paused = menu.open
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
-    carry += delta / 1000
+    if (!paused) carry += delta / 1000
     while (carry >= fixedStep) { session.tick(input); carry -= fixedStep }
     const s = session.frame()
     driveButtons.meter(car.charge)
@@ -77,7 +82,7 @@ async function boot() {
     }
     const below = car.phase === 'crashed' ? undefined : session.world.support(car.x, car.y, car.z, .5)
     draw(view, [{ ...car, ground: below && { height: below.height } }],
-    session.props, s, delta)
+      session.props, s, paused ? 0 : delta)
     if (first) { first = false; finishLoading() }
     write(lap, 'Lap ' + (s.laps + 1))
     write(time, clock(s.time))
