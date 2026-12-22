@@ -46,7 +46,8 @@ and grip, the same jumps, falls and recovery.
    Near the top is the empty hole for the steering column: a wheel drops into it, which slows the car, pulls
    it to that side and kicks it into a small hop on the way out. There is room to steer past on either side.
 6. **Plank up to the workbench.** Fall off any raised section and the car recovers.
-7. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery, and tyres pick up
+7. **Paint tin slalom** on the bench, through the spilt paint. Paint only slows a car a little (the oil slicks
+   in the floor slalom are the slippery ones), and tyres pick up
    the colour and print it along the bench until it wears off (`src/garage/paint-tracks.ts`).
 8. **Toolbox drawer.** The bottom drawer of the red chest lies on the bench.
    Rubber wedges get you in and out, and screws, nails and a screwdriver rattle

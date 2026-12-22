@@ -35,7 +35,7 @@ test('Blender export has the data the game needs', () => {
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
   assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the slalom', 'the bicycle', 'the scooter', 'the paint tins',
     'the toolbox drawer', 'the far end of the workbench', 'under the workbench', 'the garage door'])
-  for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'tyre', 'pit']) {
+  for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'oil', 'tyre', 'pit']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')
   }
   for (const prop of ['Screw', 'Nail', 'Screwdriver', 'Sponge']) {
@@ -616,5 +616,59 @@ test('a bigger drop lands louder', async () => {
     world.hits.length = 0
     return hitLevel(materialOf(hit.name), hit.speed)
   })
-  assert.ok(loud[0] > 0 && loud[0] < .25 && loud[0] < loud[1] && loud[1] < loud[2] && loud[2] > .6, loud.join(' '))
+  assert.ok(loud[0] > .4 && loud[0] < .75 && loud[0] < loud[1] && loud[1] < loud[2] && loud[2] > .6, loud.join(' '))
+})
+
+test('paint only slows a car a little; an oil slick takes its grip and speed', () => {
+  const world = garageWorld(track)
+  // Half a second over each at 300, on the gas and steering hard: speed kept, and how far the car managed to turn its path.
+  const over = kind => {
+    const real = world.support
+    const car = garageCar(world, track.start.x, track.start.y, track.start.heading)
+    const { grip } = kind ? track.surfaces.find(s => s.kind === kind) : { grip: 1 }
+    world.support = (...at) => { const s = real(...at); return s && kind ? { ...s, kind, grip } : s }
+    car.vx = Math.cos(car.heading) * 300
+    car.vy = Math.sin(car.heading) * 300
+    const from = Math.atan2(car.vy, car.vx)
+    for (let i = 0; i < 30; i++) stepGarageCar(world, car, { ...idle, gas: true, steering: .6 })
+    world.support = real
+    return { speed: Math.hypot(car.vx, car.vy), turned: Math.abs(Math.atan2(car.vy, car.vx) - from) }
+  }
+  const dry = over(), paint = over('spill'), oil = over('oil')
+  assert.ok(paint.speed < dry.speed && paint.speed > .85 * dry.speed, `paint ${paint.speed} of ${dry.speed}`)
+  assert.ok(oil.speed < paint.speed - 10, `oil ${oil.speed}, paint ${paint.speed}`)
+  assert.ok(paint.turned > .7 * dry.turned && oil.turned < .35 * dry.turned, `${dry.turned} ${paint.turned} ${oil.turned}`)
+})
+
+test('the oil slicks lie in the slalom, with room to steer round them', () => {
+  const session = garageSession(track)
+  const slicks = track.surfaces.filter(s => s.kind === 'oil').flatMap(s => s.tris)
+  assert.ok(slicks.length)
+  for (let sample = 200; sample < 275; sample++) {
+    const p = session.course.pose(sample), cos = Math.cos(p.heading), sin = Math.sin(p.heading)
+    let clear = 0
+    for (let side = -80; side <= 80; side++) {
+      const x = p.x - sin * side, y = p.y + cos * side
+      const blocked = session.world.solids.some(o => boxOverlap({ x, y, z0: 2, z1: 12, halfX: .5, halfY: .5, cos: 1, sin: 0 }, o))
+      clear = blocked || session.world.support(x, y, 0).kind === 'oil' ? 0 : clear + 1
+      if (clear > 30) break
+    }
+    assert.ok(clear > 30, 'no way past at sample ' + sample)
+  }
+})
+
+test('bumps knock and flat ground is silent', () => {
+  const session = garageSession(track)
+  const bumps = []
+  let quiet = 0
+  for (let i = 0; i < 120 * 70 && session.state.laps < 1; i++) {
+    session.tick(autopilot(session))
+    const hard = session.world.hits.filter(h => h.name === 'Bump' && h.speed > 30)
+    if (hard.length) bumps.push(i / 120)
+    else quiet++
+    session.world.hits.length = 0
+  }
+  const apart = bumps.filter((t, i) => !i || t - bumps[i - 1] > .3)
+  assert.ok(apart.length >= 5 && apart.length < 60, apart.length + ' bumps in a lap')
+  assert.ok(quiet > 20 * bumps.length, 'a knock now and then, not a rattle')
 })

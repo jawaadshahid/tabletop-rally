@@ -214,7 +214,8 @@ export function garageSound(first: Engine, world: GarageWorld) {
       to(loud.gain, running ? (gas ? .3 : .17) + .1 * share : paused ? .06 : .1)
       to(whine.frequency, 900 + 1500 * share, .2)
       to(whineLoud.gain, running && gas ? .0025 * (engine.whistle ?? 0) * share : 0, .2)
-      const slip = running ? squeal(car, brake) : 0
+      // Rubber only squeals on something dry.
+      const slip = running ? squeal(car, brake) * (world.support(car.x, car.y, car.z)?.kind === 'oil' ? .1 : 1) : 0
       to(skid.gain, .5 * slip, slip ? .03 : .09)
       const waver = 1 + .05 * Math.sin(ctx.currentTime * 23) + .12 * slip
       for (const { band, hz } of pitches) to(band.frequency, hz * waver)

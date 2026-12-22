@@ -1471,7 +1471,7 @@ def build():
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         new_object(f"Wedge.{name}", bm, m["wedge"], visual)
 
-    # Paint tin slalom with spills you have to drive through.
+    # Paint tin slalom with spills you have to drive through. Paint is sticky: it only slows a car a little.
     tins = [((.85, 2.49), .075, .17, m["can_w"]), ((.55, 2.75), .08, .18, m["can_g"]),
             ((.25, 2.49), .075, .17, m["can_o"]), ((1.55, 3.0), .07, .16, m["can_g"])]
     for i, ((x, y), r, h, mat) in enumerate(tins):
@@ -1485,7 +1485,7 @@ def build():
     for i, ((x, y), r, mat, seed) in enumerate(spills):
         puddle = disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
         corners = [(x + v.co.x, y + v.co.y, top + .0012) for v in puddle.data.vertices]
-        surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.32, paint=SURFACE_LOOKS[mat.name]["tint"])
+        surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.85, paint=SURFACE_LOOKS[mat.name]["tint"])
 
     # ----------------------------------------- the climb: scooter, crate, plank
     sx = SCOOTER_X
@@ -1679,6 +1679,11 @@ def build():
     # Under the bench: dark, and a few things to make out in the gloom.
     for i, (x, y, r) in enumerate(((-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07))):
         disc(f"OilStain.{i}", (x, y, .0008), r, m["oil"], visual, wobble=.35, seed=10 + i)
+    # Oil slicks between the rows of the floor slalom, each to one side of the line so a driver can steer round it.
+    for i, (x, y, r) in enumerate(((3.03, .19, .095), (2.57, 1.165, .085))):
+        slick = disc(f"OilSlick.{i}", (x, y, .0012), r, m["oil"], visual, segments=40, wobble=.3, seed=31 + i)
+        surface(f"OilSlick.{i}", [(x + v.co.x, y + v.co.y, .0012) for v in slick.data.vertices], surfaces, kind="oil", grip=.12,
+                paint=SURFACE_LOOKS[m["oil"].name]["tint"])
     box("UnderBench.box", (-3.4, 3.07, .12), (.5, .15, .24), m["card"], visual)
     box("UnderBench.box.b", (-2.55, 3.08, .09), (.34, .13, .18), m["card"], visual, rot_z=.05)
     box("UnderBench.case", (-2.15, 3.07, .06), (.4, .14, .12), m["red"], visual, bevel=.01)

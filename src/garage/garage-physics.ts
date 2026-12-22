@@ -16,7 +16,7 @@ export type GarageBox = { name?: string; x: number; y: number; halfX: number; ha
 export type GarageCollider = GarageBox & { outline?: [number, number][] }
 export type GarageZone = GarageBox & { level?: number }
 export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
-  /** Wet paint: the linear colour tyres pick up here. */
+  /** Wet paint or oil: the linear colour tyres pick up here. */
   paint?: [number, number, number] }
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
 /** The mower blade the game spins, and the zone on the folded handle that sets it off. */
@@ -83,6 +83,8 @@ const cell = 96
 export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
 const wheelReach = 14       // a wheel this far above or below the middle of the car is off the ground or against a wall
 const gutterSlide = 520     // units/s² per unit of slope: a gutter's curved sides let a car slide back to the bottom, and on down
+const paintDrag = .5        // 1/s of speed lost in spilt paint
+const slipDrag = 1.1        // ...and on oil or a soaked floor, where the tyres hardly push either
 const holeDrag = .55        // 1/s of speed lost for each wheel in a pothole
 const holePull = .7         // rad/s towards the side whose wheel is in it
 const holeHop = .28, holeHopTop = 105   // the kick on the way out: a share of the speed, up to this many units/s
@@ -519,6 +521,14 @@ export function stepWreck(world: GarageWorld, car: GarageCar, loose: LooseProp[]
   return wreck.fade <= 0
 }
 
+/** How hard the wheels are knocked by a lip, or by the ground turning up under them, as the speed of a fall that would feel the same. */
+function jolt(car: GarageCar, before: Support, after: Support) {
+  const climb = after.gx * car.vx + after.gy * car.vy, was = before.gx * car.vx + before.gy * car.vy
+  const lip = Math.abs(after.height - before.height - Math.max(climb, was) * fixedStep)
+  const rolled = Math.hypot(car.vx, car.vy)
+  return Math.max(climb - was, lip > 1.2 && rolled > 40 ? Math.sqrt(2 * gravity * lip) : 0)
+}
+
 export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Controls, loose: LooseProp[] = []) {
   if (car.phase === 'crashed') return
   const onGround = car.phase === 'surface' || car.phase === 'landed'
@@ -533,7 +543,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
       car.y -= car.vy * fixedStep
-      const drag = Math.exp(-1.1 * fixedStep)
+      const drag = Math.exp(-(before.kind === 'spill' && !wet ? paintDrag : slipDrag) * fixedStep)
       car.vx = (vx + (car.vx - vx) * grip) * drag
       car.vy = (vy + (car.vy - vy) * grip) * drag
       car.x += car.vx * fixedStep
@@ -565,6 +575,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     return
   }
   if (onGround && after && after.height >= car.z - stepUp) {
+    if (before && after.kind !== 'gutter') noteHit(world, 'Bump', jolt(car, before, after))
     car.z = after.height
     car.peak = car.z
     car.phase = 'surface'

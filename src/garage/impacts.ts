@@ -16,8 +16,10 @@ export const materials = {
   plastic: { rings: [[262, .9, 30], [690, .5, 38], [1180, .2, 46]], knock: .4, dull: .3, level: .85 },
   soft: { rings: [[62, .6, 34]], knock: .8, dull: .03, level: .7 },
   wall: { rings: [[58, 1, 26], [131, .5, 36]], knock: .9, dull: .15, level: 1 },
-  // Four tyres and their springs taking the weight.
-  landing: { rings: [[56, 1, 24], [103, .7, 26], [240, .2, 34]], knock: .5, dull: .06, level: 1 },
+  // Four tyres and their springs taking the weight. The thump is felt on big speakers; the knock and rattle above it carry on small ones.
+  landing: { rings: [[68, .8, 20], [136, .7, 24], [330, .75, 30], [610, .5, 36], [1180, .22, 44]], knock: .8, dull: .3, level: 1 },
+  // The same over a lip or a hose, without the weight.
+  bump: { rings: [[118, .7, 38], [295, .8, 46], [540, .5, 54]], knock: .7, dull: .25, level: 1 },
   // The whole car coming down.
   crash: { rings: [[71, 1, 13], [236, .6, 13], [905, .3, 12], [2140, .2, 14]], knock: 1, dull: .3, level: 1 },
   // A dropped screw: hardly any weight, all ring.
@@ -27,7 +29,7 @@ export type MaterialName = keyof typeof materials
 
 // The first match wins, so parts come before the things they are part of.
 const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
-  [/^Crash$/, 'crash'], [/^Landing$/, 'landing'], [/^(Screw|Nail)\./, 'ping'], [/^Screwdriver/, 'plastic'],
+  [/^Crash$/, 'crash'], [/^Landing$/, 'landing'], [/^Bump$/, 'bump'], [/^(Screw|Nail)\./, 'ping'], [/^Screwdriver/, 'plastic'],
   [/sponge|chamois|cloth|\.rag|strand|\.bag\.|catcher|brush|^Broom\.head|saddle/i, 'soft'],
   [/tyre|^Cone|grip|^Hose|\.hose|\.cable|\.lead|\.foot/i, 'rubber'],
   [/^OilDrum/, 'drum'],
@@ -59,7 +61,8 @@ export function impact(material: MaterialName, rate: number) {
 /** How loud a hit at a speed is, 0 to 1. A car leaning on something makes no noise. */
 export function hitLevel(material: MaterialName, speed: number) {
   // A hop over a lip lands at about 60, off the mower's blade at 500 or more.
-  if (material === 'landing') return speed < 40 ? 0 : Math.min(1, .1 + .9 * ((speed - 40) / 560) ** 1.1)
+  if (material === 'landing') return speed < 25 ? 0 : Math.min(1.25, .5 + .75 * ((speed - 25) / 475) ** .8)
+  if (material === 'bump') return speed < 30 ? 0 : Math.min(.75, .4 + .35 * (speed - 30) / 170)
   const least = material === 'ping' ? 6 : 28
   return speed < least ? 0 : Math.min(1, .12 + ((speed - least) / 300) ** .8)
 }
