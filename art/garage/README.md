@@ -79,7 +79,8 @@ out of line. The bench keeps its masking tape along both edges. After moving any
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
 **Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights and two torches stand outside the
-tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. They are listed in `FLOOR_LAMPS` in
+tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. A third torch shines along the dark
+turn under the workbench. They are listed in `FLOOR_LAMPS` in
 `build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
 are solid. Changing one needs a full bake.
 
