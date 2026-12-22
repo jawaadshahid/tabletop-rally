@@ -8,7 +8,7 @@ export function bindDrivingButtons() {
   const held = new Map<number, Drag>()
   let steeringTap = 0
   let panel: HTMLElement | undefined
-  let meter: HTMLMeterElement | undefined
+  let meter: HTMLElement | undefined
   let lastCharge = -1
 
   function reset(slider: HTMLElement) {
@@ -43,9 +43,14 @@ export function bindDrivingButtons() {
     if (slider.dataset.driveSlider === 'pedals') {
       panel = slider
       renderPedals(panel)
-      meter = document.createElement('meter')
+      meter = document.createElement('div')
       meter.className = 'boost-meter'
+      meter.textContent = 'Boost'
+      meter.setAttribute('role', 'meter')
       meter.setAttribute('aria-label', 'Boost remaining')
+      meter.setAttribute('aria-valuemin', '0')
+      meter.setAttribute('aria-valuemax', '100')
+      meter.setAttribute('aria-valuenow', '100')
       slider.parentElement!.after(meter)
     }
     slider.addEventListener('pointerdown', event => {
@@ -121,7 +126,8 @@ export function bindDrivingButtons() {
       if (percent === lastCharge) return
       lastCharge = percent
       panel?.style.setProperty('--charge', String(percent))
-      if (meter) meter.value = charge
+      meter?.setAttribute('aria-valuenow', String(percent))
+      meter?.style.setProperty('--remaining', percent + '%')
     },
     apply(controls: Controls, enabled = true) {
       if (enabled) {
