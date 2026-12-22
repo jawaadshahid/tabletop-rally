@@ -24,8 +24,20 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
         y: mix(row?.[2] ?? y, next?.[2]), z0: mix(row?.[3] ?? z, next?.[3]),
         heading: angle + Math.atan2(Math.sin(turn), Math.cos(turn)) * desk.progress }
     })
-    const poses = cars.map((car, i) => car && { ...car, ground: world.support(car.x, car.y, car.z, .5),
-      lift: state.lift[i], wreck: { fade: state.fade[i] ?? 1 } })
+    const poses = cars.map((car, i) => {
+      if (!car) return
+      const flip = state.flips?.[i]
+      const next = desk.nextGarage
+      const nextFlip = next?.flips?.[i]
+      // Angles accumulate beyond one turn. Never interpolate across a recovery.
+      const continuous = !!flip === !!nextFlip
+      const lift = mix(state.lift[i] ?? 0, continuous ? next?.lift[i] : undefined)
+      const wreck = flip && {
+        towards: flip[0], angle: mix(flip[1], nextFlip?.[1]),
+        fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined),
+      }
+      return { ...car, ground: world.support(car.x, car.y, car.z, .5), lift, wreck }
+    })
     const { x, y, z } = view
     return draw(view, poses, props, {
       sample: garageRoomCourse.locate(x, y, z).sample,

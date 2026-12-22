@@ -1,3 +1,4 @@
+import { carOverlap } from '../src/car-bounds.ts'
 import { track } from '../src/garage/garage-course.ts'
 import { garageScene, garageSession, stepBlade, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
 import type { Controls } from '../src/driving.ts'
@@ -11,7 +12,9 @@ export function garageRace() {
   const scene = garageScene(track)
   const { world, props, course } = scene
   function join(slot: number, site: GridSite & { z?: number } = start, index = slot) {
-    const session = garageSession(track, scene, { ...restartCar(site, index), z: site.z })
+    const session = garageSession(track, scene, { ...restartCar(site, index), z: site.z }, candidate =>
+      [...drivers].some(([other, driver]) => other !== slot && driver.car.phase !== 'crashed' &&
+        Math.abs(driver.car.z - candidate.z) <= 15 && !!carOverlap(candidate, driver.car)))
     const { state } = session
     state.nextGate = site.nextGate
     const driver = {
@@ -66,12 +69,15 @@ export function garageRace() {
         props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
     garageState() {
+      const flips: Record<number, [number, number]> = {}
       const fade: number[] = [], lift: number[] = []
       for (const [slot, { car }] of drivers) {
+        if (car.wreck) flips[slot] = [car.wreck.towards, car.wreck.angle]
         fade[slot] = car.wreck?.fade ?? 1
         lift[slot] = car.lift
       }
-      return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, fade, lift }
+      return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, fade, lift,
+        ...(Object.keys(flips).length && { flips }) }
     },
     propChanges() {
       return props.flatMap((p, i): DeskPropChange[] => {

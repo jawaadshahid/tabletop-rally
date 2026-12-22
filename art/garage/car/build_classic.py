@@ -27,6 +27,7 @@ def build_car(col):
         "orange": ("Orange trim", 0xe8480c, .3, 0, 1), "cream": ("Cream edge", 0xf0ead8, .3, 0, 1), "rubber": ("Rubber", 0x141516, .6, 0, 0)}))
     b.body()
     b.wheels()
+    b.underside()
     # Black rubber seals show round every window, as on the real thing.
     front = [(2.7, -4.9), (3.0, 0), (2.7, 4.9), (4.4, 5.9), (6.0, 5.8), (6.7, 3.6), (7.0, 0), (6.7, -3.6), (6.0, -5.8), (4.4, -5.9)]
     rear = [(-5.4, -4.4), (-5.3, 0), (-5.4, 4.4), (-6.2, 5.0), (-10.2, 4.6), (-10.9, 4.0), (-11.0, 0), (-10.9, -4.0), (-10.2, -4.6),

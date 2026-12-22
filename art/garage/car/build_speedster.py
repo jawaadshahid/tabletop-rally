@@ -41,6 +41,7 @@ def build_car(col):
         "accent": ("Seat stripe", 0xf2f2ee, .4, 0, .4)}))
     b.body()
     b.wheels()
+    b.underside()
     b.patch("Windscreen", [rounded([(2.3, -5.6), (2.4, 0), (2.3, 5.6), (4.4, 5.9), (6.2, 4.5), (7.3, 0), (6.2, -4.5), (4.4, -5.9)])],
             "glass", mirror=False, lift=.08, reach=2.0)
     b.pads("Seats", "seat", [p for y in (-3.2, 3.2) for p in (

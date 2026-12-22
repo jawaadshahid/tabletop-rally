@@ -30,6 +30,7 @@ def build_car(col):
         "satin": ("Satin black", 0x1d1e21, .5, .2, 0), "scarlet": ("Red edge", 0xe8161a, .3, 0, 1)}))
     b.body()
     b.wheels()
+    b.underside()
     b.patch("Windscreen", [[(3.6, -5.2), (3.9, 0), (3.6, 5.2), (8.6, 6.1), (10.6, 4.0), (11.4, 0), (10.6, -4.0), (8.6, -6.1)]],
             "glass", lift=.1, mirror=False, reach=2.0)
     b.patch("Side glass", [[(7.0, 6.45), (3.2, 5.95), (-2.6, 5.5), (-4.4, 5.6), (-1.5, 6.3), (3, 6.75)]], "glass", lift=.09)

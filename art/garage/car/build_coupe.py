@@ -29,6 +29,7 @@ def build_car(col):
     b = Builder(Coupe(), col, materials(paint=(.62, .65, .69)))
     b.body()
     b.wheels()
+    b.underside()
     b.patch("Windscreen", [rounded([(-1.3, -5.0), (-1.0, 0), (-1.3, 5.0), (1.2, 5.8), (3.6, 6.3), (5.6, 4.4), (6.7, 0),
                                     (5.6, -4.4), (3.6, -6.3), (1.2, -5.8)])], "glass", mirror=False, reach=2.4)
     b.patch("Side glass", [[(2.6, 6.75), (0, 6.25), (-4, 5.95), (-8, 5.85), (-11.5, 5.7), (-9.5, 6.2), (-7, 6.55),
