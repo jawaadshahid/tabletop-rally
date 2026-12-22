@@ -15,7 +15,7 @@ Keep experiments out of random launch, the track picker and multiplayer until in
 
 ## Work on a branch
 
-1. Start a focused branch from current `main`, or continue the agreed preview branch. Check for local work before switching.
+1. Start a focused branch from current `main`, or continue the branch for an active change. For Garage Shed, follow the [post-integration workflow](#moving-garage-shed-refinements-to-main). Check for local work before switching.
 2. Follow [Development](README.md#development) to run the game. Use Node.js 22.18 or newer and run `npm ci` in a fresh checkout.
 3. Make a small change and drive it in the browser. Compare it with the original at the same camera angle and zoom.
 4. Review the changed files before opening a pull request. Leave unrelated changes out. If an assistant helped, check what it actually changed and tested.
@@ -33,53 +33,45 @@ For example, an agreed task could be “After a completed lap, reverse over the 
 
 ## Moving Garage Shed refinements to main
 
-The designer can ask Claude to “Read CLAUDE.md and CONTRIBUTING.md from the latest origin/main, then prepare the agreed Garage Shed refinements from #54 for review. Preserve my local work and leave #54 open.”
+**Start each new batch from the latest main.** [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) completed the agreed integration from [#54](https://github.com/jawaadshahid/tabletop-rally/pull/54) through `bb3b17a`. Keep #54 open for reference. Leave its conflicts unresolved and its branch unchanged.
 
-[PR #54](https://github.com/jawaadshahid/tabletop-rally/pull/54) can continue as a design workspace. [PR #58](https://github.com/jawaadshahid/tabletop-rally/pull/58) copied selected features into the game. Leave #54 open and let its conflicts stand. Use a new PR against current `main` for each agreed set of refinements.
+The designer can tell Claude the following.
 
-### Start in the designer's existing checkout
+> Fetch the latest main and read CLAUDE.md and CONTRIBUTING.md from it. Start a fresh branch from origin/main for this refinement, preserve my local work and leave #54 untouched.
 
-Older branches may have outdated instructions. Read the current guides without merging anything. These commands assume `origin` points to `jawaadshahid/tabletop-rally`.
+### Starting from the old checkout
+
+Check the repository and local work first. Fetching main lets you read its guides without changing the files in the preview checkout.
 
 ```sh
 git status --short --branch --untracked-files=all
 git remote get-url origin
-git fetch origin main garage-shed-blender-pipeline
+git fetch origin main
 git show origin/main:CLAUDE.md
 git show origin/main:CONTRIBUTING.md
 ```
 
-Verify that `garage-shed-blender-pipeline` is still the source branch on [#54](https://github.com/jawaadshahid/tabletop-rally/pull/54) and compare the local tip with the latest pushed tip. Include local commits and unsaved Blender work in the handoff inventory. Ask the artist to save any unsaved edits to a separate copy before exporting. If a fetch fails, report which revisions you could verify.
-
-### Identify what is new
-
-Run these on the verified preview branch. The starting revision is the #54 snapshot used for #58. The left and right arrows in the first log identify local-only and remote-only commits respectively. Check that it is an ancestor of the preview tip before relying on the comparison. If it is missing or the history has changed, establish the correct baseline with the maintainer.
+Verify that `origin` points to `jawaadshahid/tabletop-rally` and the fetch succeeded. If the preview is still open in Blender, save any unsaved work separately. Leave the original checkout intact. Choose an unused branch name and directory that describe the change. For example:
 
 ```sh
-git merge-base --is-ancestor 86c6856ce5c96ff6c9d614158039757257c06ab1 HEAD
-git log --left-right --oneline HEAD...origin/garage-shed-blender-pipeline
-git log --oneline 86c6856ce5c96ff6c9d614158039757257c06ab1..HEAD
-git diff --name-status 86c6856ce5c96ff6c9d614158039757257c06ab1 HEAD
-git diff --cached --name-status
-git diff --name-status
-git ls-files --others --exclude-standard
+git worktree add -b art/garage-prop-detail ../rally-garage-prop-detail origin/main
+cd ../rally-garage-prop-detail
+git status --short --branch
+npm ci
 ```
 
-Compare each candidate with current main and any later merged refinement PRs. List what is new, already integrated or intentionally excluded. If the published preview is ahead of the checkout, inspect those commits too. For subsequent transfers, record the last reviewed preview revision and any deferred items in the new PR. Never assume every change through that revision shipped.
+Work in the new directory, including when opening linked Blender files and exporting assets. In an already clean main checkout, a new branch from `origin/main` also works.
 
-### Transfer agreed changes
+### If work has already started on #54
 
-1. Leave the original checkout and its local files intact. Create a separate working directory from current main. For example, use the following with an unused branch name and directory.
+Only for unpublished refinements, inspect the old checkout’s local commits and files. The last reviewed preview commit was `bb3b17a4b923a91bd4bb1aec9fd7ad97b7aa2d4b`. Compare newer edits with current main. Bring across only the agreed changes, keeping both copies of any binary scene edited on both sides. The old PR diff includes experiments outside the agreed scope. Avoid copying whole directories or merging the preview.
 
-   ```sh
-   git worktree add -b art/garage-refinements ../rally-garage-refinements origin/main
-   ```
+### Review the refinement
 
-2. Work in the new directory. Bring over only the agreed edits. Port individual changes to main's current code. Avoid copying whole folders, merging the preview or accepting one side of every conflict. If both sides edited a Blender file, preserve both copies and agree with the artist how to combine them.
-3. Follow the [Garage Shed export guide](art/garage/README.md). Keep editable scenes, linked props, textures, exported models and gameplay data in sync. A moved barrier needs a matching collision check. A purely visual material change should leave the route alone.
-4. Treat shared files under `src/garage/` carefully. The selector, cars, map and HUD serve all three tracks. Changes to shared systems need maintainer agreement. Leave experimental audio and standalone preview code behind.
-5. Run the [checks](#check-the-change) in the new directory. Open `/?track=garage`, drive the changed section, recover and complete a lap. Create a room, join from another client and verify the same layout and hazards in Lap Race and Elimination. Record any gaps.
-6. Review the proposed diff against `origin/main`. Include the preview revisions, any local-only edits, export steps, before and after views and device results in the new PR. Link #54 for context without closing it. Continue review on the new PR. For later changes to the integrated game, start directly from current main.
+1. Follow the [Garage Shed export guide](art/garage/README.md). Keep source scenes, linked props, textures, exports and gameplay data in sync. Check visible barriers against collision shapes.
+2. Agree shared changes with the maintainer. The selector, cars, map and HUD under `src/garage/` serve all three tracks.
+3. Run the [checks](#check-the-change). Open `/?track=garage`, drive the changed section, recover and complete a lap. Check layout or hazard changes with a second driver in Lap Race and Elimination. Record test gaps.
+4. Review the diff against current main. With publishing authorised, open a focused PR targeting `main`. Include before and after views, export steps and device results. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
 
 ## Hand off editable artwork
 
