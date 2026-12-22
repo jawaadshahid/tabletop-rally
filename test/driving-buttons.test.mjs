@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bindDrivingButtons } from '../src/driving-buttons.ts'
 import { pedalAt } from '../src/drive-pedals.ts'
+import { stepCar } from '../src/driving.ts'
 
 test('a leftward slide from gas reaches either pedal without dropping input', () => {
   for (const scale of [.8, 1]) {
@@ -74,6 +75,16 @@ test('presses and drags across full touch zones track each thumb independently',
   assert.deepEqual(sample(true, { ...idle, left: true, brake: true }), { ...idle, left: true, brake: true })
 
   pointer(window, 'pointermove', 1, 219, 140)
+  // Keep the steering thumb planted during a 100 ms brake tap and return to gas.
+  const car = { x: 0, y: 0, heading: 0, vx: 420, vy: 0 }
+  for (let i = 0; i < 12; i++) stepCar(car, sample())
+  assert.equal(car.slide ?? 0, 0)
+  pointer(window, 'pointermove', 2, 758, 230)
+  for (let i = 0; i < 12; i++) stepCar(car, sample())
+  assert.ok(car.slide > .1)
+  pointer(window, 'pointermove', 2, 842, 223)
+  for (let i = 0; i < 60; i++) stepCar(car, sample())
+  assert.ok(car.slide > .5)
   pointer(window, 'pointermove', 2, 798, 145)
   assert.deepEqual(sample(), { ...idle, right: true, gas: true, boost: true, steering: 1 })
   pointer(window, 'pointermove', 2, 758, 230)

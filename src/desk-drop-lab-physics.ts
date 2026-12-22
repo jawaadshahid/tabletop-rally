@@ -1,4 +1,4 @@
-import { fixedStep, roadHalfWidth, stepCar } from './driving.ts'
+import { clearDrift, fixedStep, roadHalfWidth, stepCar } from './driving.ts'
 import type { CarState, Controls } from './driving.ts'
 
 
@@ -47,6 +47,7 @@ export function stepLabCar(car: LabCar, controls: Controls) {
   const onGround = car.phase === 'surface' || car.phase === 'landed'
   if (onGround) stepCar(car, controls)
   else {
+    car.brakeHeld = controls.brake
     car.x += car.vx * fixedStep
     car.y += car.vy * fixedStep
   }
@@ -63,6 +64,7 @@ export function stepLabCar(car: LabCar, controls: Controls) {
 
 export function advanceAir(car: LabCar, leavingSurface: boolean, landingHeight: number | undefined, launch: number) {
   if (leavingSurface) {
+    clearDrift(car)
     car.phase = launch > 0 ? 'jump' : 'fall'
     car.vz = launch
     car.pitchAtTakeoff = car.pitch

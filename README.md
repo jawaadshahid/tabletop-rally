@@ -41,10 +41,14 @@ Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_ST
 | Steer | ← / → or A / D | Slide horizontally on the left |
 | Accelerate | ↑ or W | Gas |
 | Brake / reverse | ↓ or S | Brake |
-| Boost | B | Boost |
+| Boost | Left Shift | Boost |
 | Recover | R | Recover car |
 
-Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge. Turn sharply under power at speed to swing the rear out and replenish charge faster. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide. Steer into the slide yourself for a quicker correction.
+Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
+
+For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.
+
+Drifting requires a brake tap even at full steering lock under boost. Braking at normal top speed or faster briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 
 ## Implementation
 

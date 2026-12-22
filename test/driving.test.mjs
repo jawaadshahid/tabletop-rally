@@ -95,11 +95,152 @@ test('boost supplies throttle, drains under load and requires release to refill'
   assert.equal(boosted.charge, 1)
 })
 
-test('only fast powered corners earn extra charge and lifting restores grip', () => {
+test('a slower full-lock entry needs a recent brake tap even if speed builds later', () => {
+  const brake = { ...idle, brake: true }
+  for (const boost of [false, true]) {
+    const car = { ...spawn, vx: 420, charge: 1 }
+    run(car, { ...gas, boost, right: true }, 90)
+    assert.equal(car.slide ?? 0, 0)
+    assert.equal(car.rearSlip ?? 0, 0)
+  }
+  const car = { ...spawn, vx: 420 }
+  run(car, brake, 14)
+  run(car, { ...brake, right: true }, 6)
+  run(car, { ...gas, right: true }, 12)
+  assert.equal(car.slide ?? 0, 0)
+})
+
+test('a brake tap allows time to move back to gas and countersteering ends the drift', () => {
+  const car = { ...spawn, vx: 420 }
+  const brake = { ...idle, brake: true }
+  run(car, { ...brake, right: true }, 6)
+  assert.ok(car.slide > .1)
+  run(car, { ...idle, right: true }, 6)
+  run(car, { ...gas, right: true }, 60)
+  assert.ok(car.slide > .5)
+  run(car, { ...gas, steering: -.8 }, 60)
+  assert.equal(car.slide, 0)
+})
+
+test('a mobile brake tap and a short gap before gas preserve momentum without adding speed', () => {
+  const car = { ...spawn, vx: 350 }
+  run(car, { ...idle, brake: true, right: true }, 20)
+  const afterBrake = speed(car)
+  run(car, { ...idle, right: true }, 8)
+  assert.ok(speed(car) <= afterBrake && afterBrake < 350)
+  assert.ok(speed(car) > 350 * .92 && car.slide > .1)
+  run(car, { ...gas, right: true }, 32)
+  assert.ok(car.slide > .5)
+})
+
+test('holding the brake slows and reverses, and a late throttle cannot revive a drift', () => {
+  const car = { ...spawn, vx: 420 }
+  const brake = { ...idle, brake: true, left: true }
+  run(car, brake, 10)
+  assert.ok(car.slide > 0)
+  run(car, { ...idle, left: true }, 36)
+  run(car, { ...gas, left: true }, 90)
+  assert.equal(car.slide, 0)
+  run(car, brake, 180)
+  assert.ok(car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading) < 0)
+  assert.equal(car.slide, 0)
+})
+
+test('full lock without braking never initiates a drift, even under boost', () => {
+  for (const sign of [-1, 1]) {
+    for (const vx of [434, 435, 520]) {
+      for (const lock of [.95, 1]) {
+        const car = { ...spawn, vx }
+        for (let i = 0; i < 120; i++) {
+          stepCar(car, { ...gas, steering: sign * lock, boost: vx > 435 })
+          assert.equal(car.slide ?? 0, 0)
+          assert.equal(car.rearSlip ?? 0, 0)
+        }
+      }
+    }
+  }
+})
+
+test('straight wheel lock leaves skid marks without earning drift charge or changing heading', () => {
+  const car = { ...spawn, vx: 445, charge: .2 }
+  run(car, { ...idle, brake: true }, 12)
+  assert.ok(car.slide > .5 && car.vx < 445)
+  assert.equal(car.heading, 0)
+  assert.ok(Math.abs(car.charge - .204) < 1e-6)
+  run(car, { ...idle, brake: true }, 24)
+  assert.equal(car.slide, 0)
+  assert.ok(car.vx < 300)
+})
+
+test('brake and gas can overlap with either order of brake and steering', () => {
+  for (const brakeFirst of [false, true]) {
+    const car = { ...spawn, vx: 400 }
+    run(car, { ...gas, brake: brakeFirst, right: !brakeFirst }, 6)
+    run(car, { ...gas, brake: true, right: true }, 10)
+    assert.ok(car.slide > .1)
+    run(car, { ...gas, right: true }, 45)
+    assert.ok(car.slide > .5)
+  }
+})
+
+test('a short brake tap tightens the travelled line and retains entry speed', () => {
+  function corner(vx, tap) {
+    const car = { ...spawn, vx }
+    for (let i = 0; i < 100; i++) {
+      const brake = tap && i < 12
+      stepCar(car, { ...idle, brake, gas: !brake, right: true })
+      if (tap && i === 11) assert.ok(speed(car) > vx * .9 && speed(car) <= vx)
+      if (car.vx <= 0) return { steps: i + 1, reach: car.x }
+    }
+    assert.fail('travel direction never reached 90 degrees')
+  }
+  for (const vx of [320, 400, 445]) {
+    const normal = corner(vx, false), drift = corner(vx, true)
+    assert.ok(drift.steps < normal.steps && drift.reach < normal.reach * .92)
+  }
+})
+
+test('full-lock drift turns stay open while a brake tap still takes the inside line', () => {
+  function turnWidth(tap, steering) {
+    const car = { ...spawn, vx: 445 }
+    for (let i = 0; i < 150; i++) {
+      const brake = tap && i < 12
+      stepCar(car, { ...idle, gas: !brake, brake, steering })
+      if (car.vx < 0 && steering * car.vy <= 0) return Math.abs(car.y - spawn.y)
+    }
+    assert.fail('travel direction never reached 180 degrees')
+  }
+  for (const steering of [-1, 1]) {
+    const normal = turnWidth(false, steering)
+    const manual = turnWidth(true, steering)
+    assert.ok(manual > 185 && manual < 210)
+    assert.ok(manual < normal * .95)
+  }
+})
+
+test('steady full-lock drift radius is 3% smaller with and without boost', () => {
+  // Baseline radii measured before tightening brake drifts.
+  for (const [boost, baseline] of [[false, 94.37], [true, 111.65]]) {
+    const car = { ...spawn, vx: 400 }
+    run(car, { ...idle, brake: true, right: true }, 12)
+    const input = { ...gas, boost, right: true }
+    run(car, input, 308)
+    const direction = Math.atan2(car.vy, car.vx)
+    stepCar(car, input)
+    const turn = Math.atan2(car.vy, car.vx) - direction
+    const radius = speed(car) * fixedStep / (2 * Math.abs(Math.sin(turn / 2)))
+    assert.ok(Math.abs(radius / baseline - .97) < .001)
+  }
+})
+
+test('fast brake-initiated corners earn extra charge and lifting restores grip', () => {
   const slip = c => Math.abs(c.vy * Math.cos(c.heading) - c.vx * Math.sin(c.heading))
   for (const sign of [-1, 1]) {
     const car = { ...spawn, vx: 420, charge: .2 }
     const gentle = { ...car }, slow = { ...car, vx: 45 }
+    run(gentle, { ...idle, brake: true, steering: sign * .35 }, 1)
+    run(slow, { ...idle, brake: true, steering: sign }, 1)
+    run(car, { ...idle, brake: true, steering: sign }, 1)
     run(gentle, { ...gas, steering: sign * .35 }, 60)
     run(slow, { ...gas, steering: sign }, 60)
     let lateralTravel = 0
@@ -119,10 +260,11 @@ test('only fast powered corners earn extra charge and lifting restores grip', ()
 test('powered oversteer rotates the rear out, then eases back without fighting countersteer', () => {
   for (const sign of [-1, 1]) {
     const car = { ...spawn, vx: 420 }
-    run(car, { ...gas, steering: sign }, 30)
+    run(car, { ...idle, brake: true, steering: sign }, 1)
+    run(car, { ...gas, steering: sign }, 29)
     const rotation = sign * car.heading
     const slipAngle = rotation - sign * Math.atan2(car.vy, car.vx)
-    assert.ok(rotation > 1.1 && rotation < 1.3)
+    assert.ok(rotation > 1.3 && rotation < 1.45)
     assert.ok(slipAngle > .65 && slipAngle < .78)
     const manual = { ...car }
     const initialSlip = car.rearSlip
@@ -141,6 +283,7 @@ test('powered oversteer rotates the rear out, then eases back without fighting c
 
 test('sustained boosted oversteer stays controllable at full lock', () => {
   const car = { ...spawn, vx: 420 }
+  stepCar(car, { ...idle, steering: 1, brake: true })
   for (let i = 0; i < 300; i++) {
     stepCar(car, { ...gas, steering: 1, boost: true })
     const forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
