@@ -10,6 +10,7 @@ header { z-index: 2; }
 #car-toggle:hover, #car-toggle[aria-expanded="true"] { color: #241c14; background: #efbd73; border-color: #efbd73; }
 #car-menu {
   position: absolute; top: calc(100% + 8px); right: 0; width: min(344px, calc(100vw - 24px)); padding: 12px;
+  max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain;
   border: 1px solid #aca18865; border-radius: 9px; background: #172222f7; text-align: left; font-size: 15px;
 }
 #car-menu[hidden] { display: none; }

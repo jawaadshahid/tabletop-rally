@@ -486,3 +486,13 @@ test('every car on offer fits the footprint the game drives and collides with', 
     assert.ok(Math.abs(least[1]) < .1, model + ' stands on its tyres')
   }
 })
+
+test('the lines the cars’ true colours replace are still in the engine', async () => {
+  const { engineLines } = await import('../src/garage/car-colour.ts')
+  const chunks = new URL('../node_modules/playcanvas/build/playcanvas/src/scene/shader-lib/glsl/chunks/', import.meta.url)
+  const files = { composePS: 'render-pass/frag/compose/compose.js' }
+  for (const { chunk, from } of engineLines) {
+    const text = await readFile(new URL(files[chunk], chunks), 'utf8')
+    assert.equal(text.split(from).length, 2, chunk + ' still has: ' + from)
+  }
+})

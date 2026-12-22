@@ -1,5 +1,5 @@
 """Bake a car's ground shadow for the Garage Shed: src/assets/garage/garage-car-shadow.png for the coupe,
-garage-car-hyper-shadow.png for the hypercar. Open the car's own .blend with it:
+garage-car-<name>-shadow.png for the others. Open the car's own .blend with it:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/coupe.blend -P art/garage/car/make_shadow.py
 
@@ -24,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 # Each car's collection, and the name its files have in the game.
-NAMES = {"Coupe": "garage-car", "Hyper": "garage-car-hyper"}
+NAMES = {"Coupe": "garage-car", **{name: "garage-car-" + name.lower() for name in (
+    "Hyper", "Endurance", "Wedge", "Stealth", "Classic", "Speedster", "Fin")}}
 CAR = next(name for name in NAMES if name in bpy.data.collections)
 OUT = os.path.join(REPO, "src", "assets", "garage", NAMES[CAR] + "-shadow.png")
 CELL, GRID, STEPS, EXTENT = 192, 6, 36, 8.0

@@ -203,8 +203,14 @@ Checkmate Chase) keep their original car, so nothing outside the Garage Shed cha
 
 | Car | Blender file | Script | Files in `src/assets/garage/` |
 | --- | --- | --- | --- |
-| White coupe (the default) | `car/coupe.blend` | `car/build_coupe.py` | `garage-car.glb`, `-picture.webp`, `-shadow.png` |
-| Blue hypercar | `car/hyper.blend` | `car/build_hyper.py` | `garage-car-hyper.glb`, `-picture.webp`, `-shadow.png` |
+| Whiteout: white coupe (the default) | `car/coupe.blend` | `car/build_coupe.py` | `garage-car.glb`, `-picture.webp`, `-shadow.png` |
+| Voltage: blue hypercar | `car/hyper.blend` | `car/build_hyper.py` | `garage-car-hyper.glb`, `-picture.webp`, `-shadow.png` |
+| Thunder Seven: endurance classic, pale blue and orange | `car/endurance.blend` | `car/build_endurance.py` | `garage-car-endurance.glb`, `-picture.webp`, `-shadow.png` |
+| Razorback: striped wedge | `car/wedge.blend` | `car/build_wedge.py` | `garage-car-wedge.glb`, `-picture.webp`, `-shadow.png` |
+| Shadowstrike: satin supercar | `car/stealth.blend` | `car/build_stealth.py` | `garage-car-stealth.glb`, `-picture.webp`, `-shadow.png` |
+| Redline: red classic | `car/classic.blend` | `car/build_classic.py` | `garage-car-classic.glb`, `-picture.webp`, `-shadow.png` |
+| Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
+| Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
   build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
@@ -216,7 +222,10 @@ Checkmate Chase) keep their original car, so nothing outside the Garage Shed cha
   art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
   car's shape. The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
-  collisions match. The material named **Paint** takes its colour from `cars.ts`; the others keep their look.
+  collisions match. The material named **Paint** takes its colour from `cars.ts`
+  (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.
+  In game, `src/garage/car-colour.ts` keeps the cars' colours true, because the shed's tone mapping
+  would turn red to salmon and orange to peach.
 - Cars have their own reflections, `garage-car-env.webp`: the shed at full brightness, plus two tube
   lights only the cars see, which draw the thin bright lines over glass and paint. To change them,
   edit the tubes in `render_env` and run `blender -b art/garage/garage-shed.blend -P

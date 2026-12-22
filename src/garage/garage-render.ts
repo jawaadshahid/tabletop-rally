@@ -29,6 +29,7 @@ import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
+import { allowTrueColours, trueColour } from './car-colour.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
@@ -209,6 +210,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       return m
     }
     // One car's body, painted, and its materials for the light to follow.
+    const strong = new WeakSet<StandardMaterial>()    // a car's stripes and trim are shared each time it is picked
     const newBody = ({ model, kit }: CarLook) => {
       const body = kit.instantiateRenderEntity()
       body.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
@@ -221,14 +223,19 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             if (!paint) {
               paint = material.clone()
               paint.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
-              // A clear lacquer over the colour: sharp reflections of the window and strips.
-              paint.clearCoat = 1
-              paint.clearCoatGloss = .96
+              // A clear lacquer over the colour: sharp reflections of the window and strips, or a soft sheen on satin.
+              paint.clearCoat = model.satin ? .25 : 1
+              paint.clearCoatGloss = model.satin ? .65 : .96
               paint.update()
             }
             instance.material = paint
           }
           const used = instance.material as StandardMaterial
+          if (!strong.has(used)) {
+            strong.add(used)
+            trueColour(used)
+            used.update()
+          }
           used.envAtlas = carEnv
           materials.add(used)
           instance.castShadow = true
@@ -347,6 +354,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       frame.ssao.intensity = .35
       frame.ssao.blurEnabled = true
     }
+    allowTrueColours(app.graphicsDevice, frame)
     frame.update?.()
 
     const focus = new Vec3(), eye = new Vec3()

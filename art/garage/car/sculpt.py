@@ -1,6 +1,6 @@
-"""The modelling kit the Garage Shed's cars share. build_coupe.py and build_hyper.py each describe one car with it.
+"""The modelling kit the Garage Shed's cars share. Each build_<name>.py describes one car with it.
 
-Each car's script (coupe here; the same for hyper):
+Each car's script (coupe here; the same for the others):
     blender -b -P art/garage/car/build_coupe.py                build coupe.blend if it is missing, and export it
     blender -b -P art/garage/car/build_coupe.py -- --force     rebuild coupe.blend, losing any hand edits
     blender -b art/garage/car/coupe.blend -P art/garage/car/build_coupe.py -- --export     export hand edits
@@ -71,19 +71,40 @@ class Shape:
     bumps = ()                              # swellings: x, y (both sides), height, length, width
     cabin_width = cabin_top = ()            # half width at the cabin's foot, height of its roof line
     square, cabin_square = 3.0, 3.0         # how boxy the body and the cabin are across
+    cuts = ()                               # extra places along the car where the body needs a clean edge
+    folds = ()                              # sharp ridges, or grooves if the height is negative: x0, y0, x1, y1 (both sides), height, width
+
+    def inside(self, x, y):
+        """Is this point in an open cockpit? Those faces are trim, not paint."""
+        return False
 
     def z(self, x, y):
-        width = smooth(self.outline, x)
-        deck = smooth(self.deck, x)
-        for cx, cy, height, length, across in self.bumps:
-            deck += height * bell(x - cx, length) * bell(abs(y) - cy, across)
-        low = smooth(self.waist, x)
-        square = self.square + 4.5 * max(bell(x - axle, 3.6) for axle in kit.AXLES)
-        body = low + (deck - low) * (1 - min(1, abs(y) / width) ** square) ** (1 / square)
+        """Height of the body here."""
+        return self.skin(x, y)
+
+    def skin(self, x, y):
+        """The outer surface: what windows, stripes and reflections follow, even across an open cockpit."""
+        body, deck = self.hull(x, y)
         foot, top = smooth(self.cabin_width, x), smooth(self.cabin_top, x)
         if self.cabin_width[0][0] < x < self.cabin_width[-1][0] and abs(y) < foot and top > deck:
             body += (top - deck) * (1 - (abs(y) / foot) ** self.cabin_square) ** .92
         return body
+
+    def hull(self, x, y):
+        """Height of the body without its cabin, and of the deck there."""
+        width = smooth(self.outline, x)
+        deck = smooth(self.deck, x)
+        for cx, cy, height, length, across in self.bumps:
+            deck += height * bell(x - cx, length) * bell(abs(y) - cy, across)
+        for x0, y0, x1, y1, height, across in self.folds:
+            t = (x - x0) / (x1 - x0)
+            if 0 < t < 1:
+                off = abs(abs(y) - (y0 + (y1 - y0) * t)) / across
+                deck += height * max(0, 1 - off) * min(1, 5 * t, 5 * (1 - t))
+        low = smooth(self.waist, x)
+        square = self.square + 4.5 * max(bell(x - axle, 3.6) for axle in kit.AXLES)
+        body = low + (deck - low) * (1 - min(1, abs(y) / width) ** square) ** (1 / square)
+        return body, deck
 
     def slope(self, x, y, reach):
         """Which way the surface faces at a point, averaged over `reach` units, so reflections run in clean lines."""
@@ -93,8 +114,8 @@ class Shape:
                 dx, dy = i * reach / 2, j * reach / 2
                 weight = math.exp(-(i * i + j * j) / 2)
                 h = max(.08, reach / 4)
-                gx += weight * (self.z(x + dx + h, y + dy) - self.z(x + dx - h, y + dy)) / (2 * h)
-                gy += weight * (self.z(x + dx, y + dy + h) - self.z(x + dx, y + dy - h)) / (2 * h)
+                gx += weight * (self.skin(x + dx + h, y + dy) - self.skin(x + dx - h, y + dy)) / (2 * h)
+                gy += weight * (self.skin(x + dx, y + dy + h) - self.skin(x + dx, y + dy - h)) / (2 * h)
                 total += weight
         return Vector((-gx / total, -gy / total, 1)).normalized()
 
@@ -117,8 +138,15 @@ def weave():
     return image
 
 
-def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83)):
-    """Every car's materials. Only the paint and the wheels differ."""
+def colour(tint):
+    """A screen colour, 0xrrggbb as in src/garage/cars.ts, as Blender's linear numbers."""
+    return tuple((c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
+                 for c in ((tint >> shift & 255) / 255 for shift in (16, 8, 0)))
+
+
+def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83), coat=1, coat_rough=.02, extra=None):
+    """Every car's materials: the paint and wheels differ, and `extra` adds a car's own as name: (label, 0xrrggbb,
+    roughness, metal, lacquer)."""
     def make(name, colour, rough, metal=0, coat=0, coat_rough=.03, emission=None, image=None):
         mat = kit.material(name, colour, roughness=rough, metallic=metal, coat=coat, emission=emission)
         tree = mat.node_tree
@@ -130,7 +158,7 @@ def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83)):
             tree.links.new(texture.outputs[0], bsdf.inputs["Base Color"])
         return mat
     return {
-        "paint": make("Paint", paint, paint_rough, paint_metal, 1, .02),
+        "paint": make("Paint", paint, paint_rough, paint_metal, coat, coat_rough),
         "carbon": make("Carbon", (.03, .03, .033), .42, 0, 1, .05, image=weave()),
         "gap": make("Gap", (.012, .012, .014), .7),
         "glass": make("Glass", (.006, .009, .012), .03, 0, 1, 0),
@@ -140,6 +168,8 @@ def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83)):
         "tail": make("Tail lamp", (.40, .003, .003), .1, 0, 1, 0, emission=(.10, .001, .001)),
         "silver": make("Metal", (.75, .76, .78), .18, 1),
         "mesh": make("Mesh", (.03, .031, .034), .55, .3),
+        **{key: make(label, colour(tint), rough, metal, lacquer)
+           for key, (label, tint, rough, metal, lacquer) in (extra or {}).items()},
     }
 
 
@@ -169,6 +199,7 @@ class Builder:
         car, axles = self.car, kit.AXLES
         stations = {round(-19 + 38 * i / 90, 3) for i in range(91)}
         stations |= {a + d for a in axles for d in (-4.09, -3.6, -2.6, 2.6, 3.6, 4.09)}
+        stations |= set(car.cuts)
         bm = bmesh.new()
         rows = []
         for x in sorted(s for s in stations if car.outline[0][0] <= s <= car.outline[-1][0]):
@@ -198,8 +229,85 @@ class Builder:
 
         def material(c, *_):
             sill = c.z < smooth(car.waist, c.x) - .9 and c.z < 3.4 and abs(c.y) > smooth(car.outline, c.x) * .9
-            return "carbon" if sill else "paint"
-        self.shade(kit.finish("Body", bm, self.col, {k: self.mats[k] for k in ("paint", "carbon")}, material, 0), .3, False)
+            return "trim" if car.inside(c.x, c.y) else "carbon" if sill else "paint"
+        used = ("paint", "carbon", "trim") if "trim" in self.mats else ("paint", "carbon")
+        self.shade(kit.finish("Body", bm, self.col, {k: self.mats[k] for k in used}, material, 0), .3, False)
+
+    def band(self, name, material, low, high, start, end, lift=.06, step=.8):
+        """A painted stripe from x = start to end, between y = low(x) and high(x), stopping short of the body's edge."""
+        pieces = []
+        count = max(1, round((end - start) / step))
+        xs = [start + (end - start) * i / count for i in range(count + 1)]
+
+        def ends(x):
+            edge = smooth(self.car.outline, x) * .955
+            return max(-edge, min(edge, low(x))), max(-edge, min(edge, high(x)))
+        for a, b in zip(xs, xs[1:]):
+            (a0, a1), (b0, b1) = ends(a), ends(b)
+            corners = [p for p in ((a, a0), (b, b0), (b, b1), (a, a1))]
+            if a1 - a0 < .02:
+                corners.pop(3)
+            if b1 - b0 < .02:
+                corners.pop(1)
+            if len(corners) > 2:
+                pieces.append(corners)
+        self.patch(name, pieces, material, lift=lift, mirror=False, reach=.3)
+
+    def sheet(self, name, material, outlines, z, thick):
+        """Flat outlines as a level plate, for wings that are not straight."""
+        bm = bmesh.new()
+        for outline in outlines:
+            area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, [*outline[1:], outline[0]]))
+            ring = outline if area > 0 else outline[::-1]
+            top, under = ([bm.verts.new((p[0], p[1], h)) for p in ring] for h in (z + thick, z))
+            bm.faces.new(top)
+            bm.faces.new(under[::-1])
+            for i in range(len(ring)):
+                j = (i + 1) % len(ring)
+                bm.faces.new((under[i], under[j], top[j], top[i]))
+        self.finish(name, bm, material)
+
+    def fin(self, name, material, profile, thick):
+        """An upright blade along the middle of the car: its outline as (x, z) points."""
+        bm = bmesh.new()
+        left, right = ([bm.verts.new((x, y, z)) for x, z in profile] for y in (thick / 2, -thick / 2))
+        bm.faces.new(left)
+        bm.faces.new(right[::-1])
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
+            bm.faces.new((left[i], right[i], right[j], left[j]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        self.finish(name, bm, material, .05)
+
+    def ring(self, name, material, centre, radius, thick, tilt):
+        """A steering wheel."""
+        bm = bmesh.new()
+        turns, sides = 24, 8
+        rows = [[bm.verts.new(((radius + thick * math.cos(v)) * math.cos(u), (radius + thick * math.cos(v)) * math.sin(u),
+                               thick * math.sin(v))) for v in (2 * math.pi * k / sides for k in range(sides))]
+                for u in (2 * math.pi * i / turns for i in range(turns))]
+        for i in range(turns):
+            for k in range(sides):
+                a, b = rows[i], rows[(i + 1) % turns]
+                bm.faces.new((a[k], b[k], b[(k + 1) % sides], a[(k + 1) % sides]))
+        kit.box(bm, -.2, .2, -radius, radius, -.1, .1)
+        verts = bm.verts[:]
+        bmesh.ops.rotate(bm, verts=verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(tilt), 3, "Y"))
+        bmesh.ops.translate(bm, verts=verts, vec=centre)
+        self.finish(name, bm, material)
+
+    def pads(self, name, material, specs):
+        """Soft padded shapes for a cockpit: (x, y, z, half length, half width, half height, tilt in degrees)."""
+        bm = bmesh.new()
+        for x, y, z, a, b, c, tilt in specs:
+            verts = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1)["verts"]
+            for v in verts:     # swell the ball towards a box
+                v.co = Vector([math.copysign(abs(k) ** .55, k) for k in v.co])
+            bmesh.ops.scale(bm, vec=(a, b, c), verts=verts)
+            bmesh.ops.rotate(bm, verts=verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(tilt), 3, "Y"))
+            bmesh.ops.translate(bm, verts=verts, vec=(x, y, z))
+        ob = self.finish(name, bm, material)
+        ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
 
     def patch(self, name, outlines, material, lift=.07, cell=.7, mirror=True, reach=.5):
         """Lay flat outlines on the body: cut into small cells, then dropped onto its surface."""
@@ -219,7 +327,7 @@ class Builder:
         for v in bm.verts:
             # On a steep flank a straight-up lift barely clears the paint, so it grows with the slope.
             steep = max(.3, self.car.slope(v.co.x, v.co.y, .3).z)
-            v.co.z = self.car.z(v.co.x, v.co.y) + lift / steep
+            v.co.z = self.car.skin(v.co.x, v.co.y) + lift / steep
         for f in bm.faces:
             f.normal_update()
             if f.normal.z < 0:
@@ -255,14 +363,14 @@ class Builder:
                 kit.cylinder_y(bm, axle, side * face, side * (face + .2), TYRE_R, .7, 14)
                 self.finish("Rim." + tag, bm, "rim")
 
-    def mirrors(self, x, inner, outer, z):
+    def mirrors(self, x, inner, outer, z, material="paint"):
         bm = bmesh.new()
         for side in (1, -1):
             verts = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=1)["verts"]
             bmesh.ops.scale(bm, vec=(.75, 1.05, .5), verts=verts)
             bmesh.ops.rotate(bm, verts=verts, cent=(0, 0, 0), matrix=Matrix.Rotation(side * .35, 3, "Z"))
             bmesh.ops.translate(bm, verts=verts, vec=(x, side * outer, z))
-        ob = self.finish("Mirrors", bm, "paint")
+        ob = self.finish("Mirrors", bm, material)
         ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
         self.boxes("Mirror stalks", "carbon", [(x - .25, x + .2, *sorted((s * inner, s * outer)), z - .35, z - .05)
                                                for s in (1, -1)], .04)
