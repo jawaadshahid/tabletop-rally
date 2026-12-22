@@ -72,10 +72,11 @@ header {
 /* The boost left, bottom right. On a touch screen the boost pedal shows it instead. */
 .boost-label, .boost-meter { position: absolute; z-index: 2; right: max(var(--edge), env(safe-area-inset-right)); width: 140px; pointer-events: none; }
 .boost-label { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 14px); font: var(--display); font-size: 14px; text-transform: uppercase; text-shadow: 0 1px 6px #000a; }
-.boost-meter { bottom: max(var(--edge), env(safe-area-inset-bottom)); height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: #20252acc; }
-.boost-meter::-webkit-meter-inner-element, .boost-meter::-webkit-meter-bar { display: block; height: 8px; border: 0; border-radius: 4px; background: #ffffff38; }
-.boost-meter::-webkit-meter-optimum-value { border-radius: 4px; background: var(--amber); }
-.boost-meter::-moz-meter-bar { border-radius: 4px; background: var(--amber); }
+.boost-meter {
+  display: block; position: absolute; bottom: max(var(--edge), env(safe-area-inset-bottom)); height: 8px; padding: 0; border: 0; border-radius: 4px; overflow: hidden;
+  font-size: 0; background: linear-gradient(90deg, var(--amber) var(--remaining, 100%), #ffffff38 var(--remaining, 100%)) #20252acc;
+}
+.boost-meter::before, .boost-meter::after { content: none; }
 @media (pointer: coarse) { .boost-label, .boost-meter { opacity: 0; } }
 
 /* What has just happened, and how to drive. */

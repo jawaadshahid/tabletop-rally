@@ -8,7 +8,7 @@
 // can run underneath one surface while another passes overhead, launches off
 // slopes and falls off edges. Rails exist only where Blender placed them.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
-import { fixedStep, stepCar } from '../driving.ts'
+import { clearDrift, fixedStep, stepCar } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 
 export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
@@ -55,7 +55,7 @@ export type GarageCar = {
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
   wreck?: GarageWreck      // while it is crashed: how the crash is playing out
-  charge?: number; slide?: number; rearSlip?: number   // boost and drift, kept by the shared stepCar
+  charge?: number; slide?: number; rearSlip?: number; brakeHeld?: boolean   // boost and drift, kept by the shared stepCar
 }
 /** `fade` is how much of the car is still to be seen, 1 to 0. */
 export type GarageWreck = { clock: number; fade: number; fromPitch: number; fromRoll: number; toRoll: number }
@@ -550,6 +550,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
       car.y += car.vy * fixedStep
     }
   } else {
+    car.brakeHeld = controls.brake
     car.x += car.vx * fixedStep
     car.y += car.vy * fixedStep
   }
@@ -605,6 +606,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   }
   if (onGround) {
     // Leaving a surface: a slope that rises along the direction of travel throws the car up.
+    clearDrift(car)
     const launch = before ? Math.max(0, before.gx * car.vx + before.gy * car.vy) : 0
     car.phase = launch > 1 ? 'jump' : 'fall'
     car.vz = launch
@@ -722,7 +724,8 @@ export function garageSession(track: GarageTrack) {
       const body = carBody(candidate)
       if (props.some(o => !o.fallen && boxOverlap(body, o))) continue
       // Boost charge carries over, as on the other tracks; any slide ends.
-      Object.assign(car, candidate, { slide: 0, rearSlip: 0, wreck: undefined })
+      clearDrift(car)
+      Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
       state.sample = (checkpoint - back + n) % n
       state.recoveries++
       return

@@ -16,7 +16,7 @@ import { fixedStep } from '../driving.ts'
 
 const track = trackData as unknown as GarageTrack
 const keyMap: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', ShiftLeft: 'boost', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const canvas = document.querySelector('canvas')!
