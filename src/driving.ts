@@ -29,6 +29,7 @@ export interface CarState {
 export const fixedStep = 1 / 120
 export const roadHalfWidth = 91
 const maxRoadSpeed = 435
+const driftHandoff = .26
 
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
 
@@ -43,9 +44,9 @@ function brakeDrift(car: CarState, controls: Controls, forward: number, steering
   if (car.skidTime) car.skidTime = controls.brake ? Math.max(0, car.skidTime - fixedStep) : 0
   // Accept either order of the brake and steering inputs within 100 ms.
   // The remaining grace period lets the pedal thumb travel back to gas.
-  if (pressed && forward >= 265) car.driftGrace = .22
+  if (pressed && forward >= 265) car.driftGrace = driftHandoff
   if (car.driftGrace) car.driftGrace = Math.max(0, car.driftGrace - fixedStep)
-  if (!car.driftDirection && ((car.driftGrace ?? 0) >= .12 || car.skidTime) && Math.abs(steering) > .48) {
+  if (!car.driftDirection && ((car.driftGrace ?? 0) >= driftHandoff - .1 || car.skidTime) && Math.abs(steering) > .48) {
     car.driftDirection = Math.sign(steering)
   }
   if (!car.driftDirection) return 0
@@ -84,16 +85,20 @@ export function stepCar(car: CarState, controls: Controls) {
   // Soften the initial bite on a skid, then restore normal stopping power.
   const biteTime = Math.max(drift ? car.driftGrace ?? 0 : 0, car.skidTime ?? 0)
   const softBrake = controls.brake ? ramp((biteTime - .04) / .08) : 0
+  const initialBrake = drift ? 215 : 270
+  const brakeForce = 780 * (1 - softBrake) + initialBrake * softBrake
   if (controls.brake) {
     if (forward > 0 || gas) {
-      forward = Math.max(0, forward - (780 - 510 * softBrake) * pedal * dt)
+      forward = Math.max(0, forward - brakeForce * pedal * dt)
     } else {
       forward = Math.max(-95, forward - 230 * pedal * dt)
     }
   } else if (gas) {
     forward += (boosting ? 625 : 410) * pedal * dt
   }
-  const drag = gas ? 1.3 - .62 * pedal : 1.3
+  // Coast gently while the pedal thumb crosses back to gas.
+  const handoff = drift > 0 && !controls.brake && !gas && !!car.driftGrace
+  const drag = gas || handoff ? 1.3 - .62 * pedal : 1.3
   forward *= Math.exp(-(drag + (.32 - drag) * softBrake) * dt)
   const limit = boosting ? 540 : maxRoadSpeed
   if (forward > limit) {
@@ -131,7 +136,7 @@ export function stepCar(car: CarState, controls: Controls) {
     const speed = Math.hypot(forward, sideways)
     const excess = Math.max(0, speed - limit - 15)
     const capped = speed - excess * (1 - Math.exp(-(8 + 16 * drift) * dt))
-    const scale = (controls.brake ? Math.min(capped, entrySpeed) : capped) / speed
+    const scale = (controls.brake || handoff ? Math.min(capped, entrySpeed) : capped) / speed
     forward *= scale
     sideways *= scale
   }

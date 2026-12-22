@@ -122,6 +122,17 @@ test('a brake tap allows time to move back to gas and countersteering ends the d
   assert.equal(car.slide, 0)
 })
 
+test('a mobile brake tap and a short gap before gas preserve momentum without adding speed', () => {
+  const car = { ...spawn, vx: 350 }
+  run(car, { ...idle, brake: true, right: true }, 20)
+  const afterBrake = speed(car)
+  run(car, { ...idle, right: true }, 8)
+  assert.ok(speed(car) <= afterBrake && afterBrake < 350)
+  assert.ok(speed(car) > 350 * .92 && car.slide > .1)
+  run(car, { ...gas, right: true }, 32)
+  assert.ok(car.slide > .5)
+})
+
 test('holding the brake slows and reverses, and a late throttle cannot revive a drift', () => {
   const car = { ...spawn, vx: 420 }
   const brake = { ...idle, brake: true, left: true }
