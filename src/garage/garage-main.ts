@@ -76,8 +76,7 @@ async function boot() {
       view.z += ((session.world.support(car.x, car.y, car.z)?.height ?? view.z) - view.z) * follow
     }
     const below = car.phase === 'crashed' ? undefined : session.world.support(car.x, car.y, car.z, .5)
-    draw(view, [{ ...car, ground: below && {
-      height: below.height, grade: below.gx * Math.cos(car.heading) + below.gy * Math.sin(car.heading) } }],
+    draw(view, [{ ...car, ground: below && { height: below.height } }],
     session.props, s, delta)
     if (first) { first = false; finishLoading() }
     write(lap, 'Lap ' + (s.laps + 1))

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { drapeShadow, shadowCells } from '../src/garage/car-shadow.ts'
 import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
@@ -67,6 +68,29 @@ test('there is no way round the toolbox drawer', () => {
   }
   assert.ok(fits(0, -2.4 * metres), 'there is room on the bench before it')
   for (let y = -3.2 * metres; y < -2.15 * metres; y += 1) assert.ok(!fits(-.575 * metres, y), 'a car fits past at y = ' + (-y / metres).toFixed(3))
+})
+
+test('the shadow follows the ground and never cuts through a tilted car', () => {
+  const world = garageWorld(track)
+  const sheet = new Float32Array((shadowCells + 1) ** 2 * 3)
+  // Meeting the scooter ramp, on it, over its top edge, in the hole, onto the plank, and beside the bench edge.
+  for (const [x, y, z, heading] of [[1.4, -.77, 0, -90], [1.45, -.75, 0, -60], [1.4, -.6, .05, -90], [1.4, -.52, .08, -90],
+    [1.418, -.05, .19, -90], [1.4, .43, .21, -90], [-.06, 2.45, .61, 180], [.3, 2.24, .61, 180]]) {
+    const car = garageCar(world, x * metres, -y * metres, heading * Math.PI / 180, z * metres)
+    for (let i = 0; i < 30; i++) stepGarageCar(world, car, { left: false, right: false, gas: false, brake: false })
+    drapeShadow(world.support, car, { x: car.x, y: car.y, height: car.z }, 40, sheet)
+    const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+    let covered = 0
+    for (let k = 0; k < sheet.length; k += 3) {
+      const dx = sheet[k] - car.x, dy = sheet[k + 1] - car.y
+      const u = dx * cos + dy * sin, v = dy * cos - dx * sin
+      if (Math.abs(u) > 19 || Math.abs(v) > 10 || Number.isNaN(sheet[k + 2])) continue
+      covered++
+      const floor = car.z + car.lift + Math.tan(car.pitch) * u - Math.tan(car.roll) * v
+      assert.ok(sheet[k + 2] <= floor + 2, `at ${x}, ${y} the shadow is ${(sheet[k + 2] - floor).toFixed(1)} over the car's floor`)
+    }
+    assert.ok(covered > 10)
+  }
 })
 
 test('walls, scenery and the sides of ramps are solid', () => {

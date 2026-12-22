@@ -29,12 +29,13 @@ import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
+import { drapeShadow, shadowCells, shadowStrength } from './car-shadow.ts'
 import { paintTracks } from './paint-tracks.ts'
 import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
-  phase: GarageCar['phase']; slide?: number; ground?: { height: number; grade: number } }
+  phase: GarageCar['phase']; slide?: number; ground?: { height: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number } }
 export type GarageQuality = 'high' | 'low'
@@ -146,20 +147,16 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     app.root.addChild(sun)
 
     const dynamicMaterials = new Set<StandardMaterial>()
-    // The car's shadow: one quad in the car's frame, textured from the baked grid below.
+    // The car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from the baked grid below.
     const shadowTexture = new Texture(device, {
       name: 'Garage car shadow', width: carShadowImage.width, height: carShadowImage.height, format: PIXELFORMAT_RGBA8,
       mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
     })
     shadowTexture.setSource(carShadowImage)
-    const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre * metres
-    const shadowQuad = new Mesh(device)
-    shadowQuad.setPositions([-shadowHalf, 0, -shadowHalf, shadowHalf, 0, -shadowHalf, shadowHalf, 0, shadowHalf, -shadowHalf, 0, shadowHalf])
-    shadowQuad.setNormals([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])
-    shadowQuad.setUvs(0, [0, 0, 1, 0, 1, 1, 0, 1])
-    shadowQuad.setIndices([0, 2, 1, 0, 3, 2])
-    shadowQuad.update()
+    const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre
+    const shadowRow = shadowCells + 1, shadowUvs: number[] = []
+    for (let row = 0; row < shadowRow; row++) for (let column = 0; column < shadowRow; column++) shadowUvs.push(column / shadowCells, row / shadowCells)
     const shadowMaterials: StandardMaterial[] = []
     const newShadowMaterial = () => {
       const m = new StandardMaterial()
@@ -169,6 +166,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       m.emissive = new Color(0, 0, 0)
       m.opacityMap = shadowTexture
       m.opacityMapChannel = 'a'
+      m.opacityVertexColor = true
+      m.opacityVertexColorChannel = 'a'
       m.opacityMapTiling = new Vec2(1 / shadowGrid, 1 / shadowGrid)
       m.blendType = BLEND_NORMAL
       m.depthWrite = false
@@ -203,10 +202,38 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
       const shadow = new Entity('Driver ' + (index + 1) + ' shadow', app)
       const shadowMaterial = newShadowMaterial()
-      shadow.addComponent('render', { meshInstances: [new MeshInstance(shadowQuad, shadowMaterial)], castShadows: false })
+      const sheet = new Mesh(device)
+      sheet.clear(true, false, shadowRow * shadowRow, shadowCells * shadowCells * 6)
+      const corners = new Float32Array(shadowRow * shadowRow * 3)
+      shadow.addComponent('render', { castShadows: false })
       app.root.addChild(shadow)
       app.root.addChild(car)
-      return { car, shadow, shadowMaterial }
+      const lay = (pose: GarageCarPose, x: number, y: number, height: number) => {
+        drapeShadow(support, pose, { x, y, height }, shadowHalf, corners)
+        const indices: number[] = []
+        for (let row = 0; row < shadowCells; row++) {
+          for (let column = 0; column < shadowCells; column++) {
+            const a = row * shadowRow + column, b = a + 1, c = a + shadowRow, d = c + 1
+            if ([a, b, c, d].every(k => !Number.isNaN(corners[k * 3 + 2]))) indices.push(a, d, b, a, c, d)
+          }
+        }
+        shadow.enabled = indices.length > 0
+        if (!shadow.enabled) return
+        const positions = new Float32Array(corners.length), strength = new Uint8Array(corners.length / 3 * 4)
+        for (let k = 0; k < corners.length; k += 3) {
+          positions[k] = corners[k] * metres
+          positions[k + 1] = (Number.isNaN(corners[k + 2]) ? height : corners[k + 2]) * metres
+          positions[k + 2] = corners[k + 1] * metres
+          strength[k / 3 * 4 + 3] = Math.round(255 * shadowStrength(height - (corners[k + 2] || height)))
+        }
+        sheet.setPositions(positions)
+        sheet.setColors32(strength)
+        sheet.setUvs(0, shadowUvs)
+        sheet.setIndices(indices)
+        sheet.update()
+        if (!shadow.render!.meshInstances?.length) shadow.render!.meshInstances = [new MeshInstance(sheet, shadowMaterial)]
+      }
+      return { car, shadow, shadowMaterial, lay }
     })
 
     // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
@@ -315,7 +342,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
       // A point this high above the floor throws its shadow this far across it, away from the sun.
       const sx = -track.toSun[0] / track.toSun[1], sy = -track.toSun[2] / track.toSun[1]
-      for (const [i, { car, shadow, shadowMaterial }] of cars.entries()) {
+      for (const [i, { car, shadow, shadowMaterial, lay }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
         trails[i](pose)
@@ -332,8 +359,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           const air = Math.min(1, lift / 45)
           shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light)
           shadowMaterial.update()
-          place(shadow, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height + 1.9,
-            pose.heading, Math.atan(pose.ground.grade))
+          lay(pose, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height)
         }
       }
       // Paint on the bench fades with it while a car is underneath.
