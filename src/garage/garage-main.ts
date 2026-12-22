@@ -3,13 +3,14 @@
 import { bindDrivingButtons } from '../driving-buttons.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
-import '../desk-drop-lab.css'
+import './garage-ui.css'
 import trackData from '../assets/garage/garage-track.json' with { type: 'json' }
 import { carMenu, savedCar } from './car-menu.ts'
 import { garageSession } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
+import { courseMap, speedDial } from './hud.ts'
 import { garageSound } from './sound.ts'
 import { fixedStep } from '../driving.ts'
 
@@ -64,6 +65,7 @@ async function boot() {
   addEventListener('blur', () => keys.clear())
 
   const { car } = session.state
+  const showSpeed = speedDial(), showPlace = courseMap(track.points)
   // Follow the car the way Desk Drop's solo page does, including its height.
   const view = { x: car.x, y: car.y, z: car.z }
   let carry = 0, last = performance.now(), first = true
@@ -79,6 +81,8 @@ async function boot() {
     const s = session.frame()
     sound.follow(car, input.gas || !!input.boost, input.brake, paused, delta / 1000)
     driveButtons.meter(car.charge)
+    showSpeed(car)
+    showPlace(car)
     const follow = first ? 1 : 1 - Math.exp(-delta / 130)
     if (car.phase !== 'fall') {
       const lead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
@@ -93,7 +97,7 @@ async function boot() {
     write(lap, 'Lap ' + (s.laps + 1))
     write(time, clock(s.time))
     if (s.best !== undefined) write(best, 'Best ' + clock(s.best))
-    write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+    write(status, car.phase === 'crashed' ? 'Crashed! Back in a moment…'
       : s.missed ? 'Lap didn’t count. Missed ' + s.missed + '.'
       : s.lost ? 'Off the course. Press R to get back on.'
       : s.last !== undefined && s.time < 2.5 ? 'Lap complete · ' + clock(s.last) : '')

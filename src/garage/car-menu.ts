@@ -1,5 +1,4 @@
 // The car button beside "Back to the game", and the menu it opens. The choice is remembered in this browser.
-import './car-menu.css'
 import { garageCars } from './cars.ts'
 import type { GarageCarModel } from './cars.ts'
 import { popup } from './popup.ts'

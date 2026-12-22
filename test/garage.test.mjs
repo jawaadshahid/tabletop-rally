@@ -703,3 +703,11 @@ test('the playlist plays every song in turn, or the one picked, and no bar is em
   box.choose(3)
   assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 7, 8, 0, 3], 'round to the first again, then the one picked')
 })
+
+test('the speed dial has room for a car on full boost', async () => {
+  const { dialTop, kmh } = await import('../src/garage/hud.ts')
+  const car = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, charge: 1 }
+  const { stepCar } = await import('../src/driving.ts')
+  for (let i = 0; i < 360; i++) stepCar(car, { ...idle, boost: true, gas: true })
+  assert.ok(Math.hypot(car.vx, car.vy) * kmh < dialTop)
+})
