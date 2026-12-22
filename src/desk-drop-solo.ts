@@ -7,7 +7,7 @@ import './desk-drop-lab.css'
 import { startupError } from './loading-screen.ts'
 
 const keyMap: Record<string, DigitalControl> = {
-  ArrowUp: 'gas', KeyW: 'gas', KeyB: 'boost', ArrowDown: 'brake', KeyS: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', ShiftLeft: 'boost', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 }
 const canvas = document.querySelector('canvas')!

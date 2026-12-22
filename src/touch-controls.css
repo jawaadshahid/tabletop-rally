@@ -55,12 +55,23 @@ button.drive-slider {
 .pedals svg > .charge-arc { opacity: .65; }
 .pedals .energy { stroke-dasharray: var(--charge, 100) 100; }
 .boost-meter { display: none; }
-@media (hover: hover) and (pointer: fine) {
+@media (pointer: fine) {
   .boost-meter {
-    display: block; position: fixed; right: 18px; bottom: 18px;
-    width: 100px; height: 18px; pointer-events: none;
+    display: block; position: fixed; right: 18px; bottom: 18px; z-index: 2;
+    box-sizing: border-box; width: 176px; padding: 10px 12px 12px; pointer-events: none;
+    background: #172222ed; border: 1px solid #aca18880; border-radius: 9px;
+    color: #fff4dd; font: 800 13px/1.2 system-ui, sans-serif;
+    text-transform: uppercase; letter-spacing: .1em;
   }
-  .boost-meter::-webkit-meter-optimum-value { background: #41c9c1; }
+  .boost-meter::before {
+    content: attr(aria-valuenow) '%'; float: right; color: #72e7e1;
+    letter-spacing: normal; font-variant-numeric: tabular-nums;
+  }
+  .boost-meter::after {
+    content: ''; display: block; height: 10px; margin-top: 7px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg, transparent 0 13px, #172222 13px 15px),
+      linear-gradient(90deg, #62e1d9 var(--remaining, 100%), #425353 var(--remaining, 100%));
+  }
 }
 main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
   -webkit-touch-callout: none;
