@@ -425,6 +425,10 @@ CLUTTER = [
     ("crates", -2.05, .27, 12, .4, 2),          # two crates in the middle of the dip
     ("ladder", -2.1, 1.325, 90, 1.75),          # a second ladder along the lane, from the crates to the bench
     ("cupboard", -1.65, 2.66, 0, 1.1, .9),      # a cupboard under the workbench, east of the lane
+    # Between the lane up to the bench and the lane back from it, so the way across is under the workbench. The jerry
+    # can, cable reel and bucket stand in the same line (see "around the garage door").
+    ("boxes", -2.95, .21, 90, .5, .27, 0),       # more flattened boxes
+    ("timber", -2.95, 1.705, 90, 1.43),          # a second bundle of timber, its far end under the bench
     # The inside of the corner before the start straight.
     ("boxes", -2.85, -1.7, 25, .5, .36),        # flattened cardboard boxes, a stack of them
     ("timber", -3.06, -1.1, 90, 1.3),           # a bundle of timber leaning against the lane
@@ -505,9 +509,10 @@ def place_clutter(m, visual_col, collide_col):
             for k in range(count):
                 floor_crate(f"Floor crate.{i}.{k}", x + k * .05 * c, y + k * .05 * s_, rot + k * 17, side, .13, k * .13, m, visual_col, collide_col)
         elif kind == "boxes":
-            length, height = size
+            length, height, *slide = size
+            slide = slide[0] if slide else .05      # how far each box is pushed along from the one below
             for k in range(3):
-                solid(f"Flat box.{i}.{k}", x + (k - 1) * .05 * c, y + (k - 1) * .05 * s_, rot + k * 6, (length, length * .7, height / 3), m["card"], visual_col, collide_col, z=k * height / 3, bevel=.004)
+                solid(f"Flat box.{i}.{k}", x + (k - 1) * slide * c, y + (k - 1) * slide * s_, rot + k * 6, (length, length * .7, height / 3), m["card"], visual_col, collide_col, z=k * height / 3, bevel=.004)
         elif kind == "cupboard":
             width, depth = size
             # Under the bench, east of the lane: a cupboard with two steel doors and a plinth.
@@ -1440,12 +1445,12 @@ def build():
     box("ToolChest", (3.75, 1.6, .45), (.6, .45, .9), m["red"], visual, bevel=.012, rot_z=math.pi / 2)
     for i in range(5):
         box(f"ToolChest.handle.{i}", (3.43, 1.6, .19 + i * .17), (.02, .4, .02), m["steel"], visual)
-    box("JerryCan", (-.5, .9, .17), (.16, .34, .34), m["jerry"], visual, rot_z=.5, bevel=.02)
-    box("JerryCan.cap", (-.52, .98, .37), (.04, .04, .05), m["yellow"], visual, rot_z=.5)
-    cylinder("CableReel", (.4, 1.4, .09), .17, .18, m["yellow"], visual, rot=(math.pi / 2, 0, .3))
+    box("JerryCan", (-2.98, -.25, .17), (.16, .34, .34), m["jerry"], visual, rot_z=.5, bevel=.02)
+    box("JerryCan.cap", (-3.0, -.17, .37), (.04, .04, .05), m["yellow"], visual, rot_z=.5)
+    cylinder("CableReel", (-2.90, .625, .09), .17, .18, m["yellow"], visual, rot=(math.pi / 2, 0, .3))
     box("Crate.a", (-.8, -.4, .17), (.55, .42, .34), m["card"], visual, rot_z=.18)
     box("Crate.b", (-.75, -.35, .44), (.4, .34, .22), m["card"], visual, rot_z=-.1)
-    cylinder("Bucket", (2.6, .9, .14), .14, .28, m["black"], visual)
+    cylinder("Bucket", (-2.95, .87, .14), .14, .28, m["black"], visual)
     box("Broom.handle", (2.0, 3.12, .7), (.025, .025, 1.4), m["timber"], visual).rotation_euler[1] = .12
     box("Broom.head", (1.92, 3.08, .04), (.3, .07, .07), m["black"], visual)
     # Under the bench: dark, and a few things to make out in the gloom.

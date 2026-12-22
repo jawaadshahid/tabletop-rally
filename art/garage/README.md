@@ -177,6 +177,9 @@ The ladders and slatted floor crates are made in `build_garage_blend.py` (`place
 ramp, the crate from the ladder to the ramp. Keep the gaps under 3.5 cm (the car is 3.7 cm wide) if you reshape them;
 a test in `test/garage.test.mjs` drives cars at both sides.
 
+The lanes to and from the workbench are kept apart by one row: timber, `JerryCan`, flattened boxes, `CableReel`,
+`Bucket` and more timber that ends under the bench. Another test checks that no car fits between them.
+
 Parts thinner than about 13 mm (spokes, wires, bristles) are smaller than a pixel of the lightmap, so the
 export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigger parts are widened there too
 (`widen_thin_islands`). If an edge looks black in game but not in Blender, start with `LEAST_ISLAND`.

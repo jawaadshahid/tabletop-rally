@@ -116,6 +116,23 @@ test('the mower ramp cannot be driven round on either side', () => {
   assert.ok(climbed > 10)
 })
 
+test('the lanes to and from the workbench cannot be swapped without going under it', () => {
+  const world = garageWorld(track)
+  for (let y = -.8; y < 2.1; y += .1) {
+    for (const angle of [140, 180, 220]) {
+      for (const speed of [100, 400]) {
+        const car = garageCar(world, -2.6 * metres, -y * metres, -angle * Math.PI / 180)
+        car.vx = Math.cos(car.heading) * speed
+        car.vy = Math.sin(car.heading) * speed
+        for (let i = 0; i < 300 && car.phase !== 'crashed' && -car.y < 2.3 * metres && -car.y > -1.9 * metres; i++) {
+          stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+          assert.ok(car.x > -3.2 * metres, `from y ${y.toFixed(1)} at ${angle} degrees a car crossed at ${(-car.y / metres).toFixed(2)}`)
+        }
+      }
+    }
+  }
+})
+
 test('walls, scenery and the sides of ramps are solid', () => {
   const world = garageWorld(track)
   // From, heading in degrees (game axes: y runs away from the bench), and the line the car must not cross.
@@ -123,7 +140,7 @@ test('walls, scenery and the sides of ramps are solid', () => {
     ['the garage door', -3.9, .3, 180, c => c.x > -4.2 * metres],
     ['the back wall', 2.15, 2.9, -90, c => -c.y < 3.2 * metres],
     ['the cardboard boxes', -.8, .2, 90, c => -c.y > -.2 * metres],
-    ['the jerry can', -.9, .9, 0, c => c.x < -.5 * metres],
+    ['the jerry can', -2.5, -.25, 180, c => c.x > -2.98 * metres],
     ['the side of the scooter ramp', 1.1, -.68, 0, c => c.x < 1.33 * metres],
     ['the side of the plank off the bench', -1.35, .62, 180, c => c.x > -1.5 * metres],
   ]) {
