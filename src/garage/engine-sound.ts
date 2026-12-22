@@ -5,13 +5,13 @@ import { maxRoadSpeed } from '../driving.ts'
 /** An engine's character. */
 export type Engine = {
   cylinders: number
-  /** Revs per minute at a standstill and flat out. */
+  /** Revs per minute at a standstill and flat out: a real engine's idle, but a lower top, to keep the note a growl. */
   idle: number
   top: number
   /** 0 fires evenly, like a V12. Towards 1 the beats bunch up into a V8's burble. */
   lope: number
-  /** The pitches its exhaust rings at, in Hz at 3000 rpm, lowest first. */
-  pipes: [number, number, number]
+  /** The pitches its exhaust booms at, in Hz, lowest first. They stay put as the revs climb, as a real pipe's do. */
+  pipes: [number, number]
   /** Breath and grit against tone, 0 to 1. */
   rasp: number
   /** How far the sound opens up under power, in Hz. */
@@ -31,18 +31,22 @@ export function engineLoop(engine: Engine, rate: number) {
   let seed = engine.cylinders * 7919 + engine.top
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const beat = cycle / engine.cylinders
-  const length = Math.min(loop.length, Math.round(rate * .03))
+  const length = Math.min(loop.length, Math.round(rate * .045))
   for (let c = 0; c < loopCycles; c++) {
+    // No two turns of a real engine are quite alike.
+    const mood = .86 + .28 * random()
     for (let k = 0; k < engine.cylinders; k++) {
       const late = engine.lope * beat * .38 * Math.sin(k * 2.4 + 1)
       const start = Math.round(c * cycle + k * beat + late + loop.length)
-      const strength = (1 - engine.lope * .45 * (k % 2)) * (.92 + .16 * random())
+      // One bank of cylinders is louder than the other, which puts a rumble an octave under the beat.
+      const strength = mood * (1 - (.3 + engine.lope * .35) * (k % 2)) * (.85 + .3 * random())
       let hiss = 0
       for (let i = 0; i < length; i++) {
         const t = i / rate
-        hiss += (random() * 2 - 1 - hiss) * .35
-        const tone = engine.pipes.reduce((sum, hz, p) => sum + Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * (110 + 90 * p)) / (p + 1), 0)
-        loop[(start + i) % loop.length] += strength * (tone * (1 - engine.rasp) + hiss * engine.rasp * 1.6 * Math.exp(-t * 260))
+        hiss += (random() * 2 - 1 - hiss) * .12
+        // A thump of gas, falling in pitch as it leaves the pipe.
+        const thump = Math.sin(2 * Math.PI * (62 * t + 1.1 * (1 - Math.exp(-t * 160)))) * Math.exp(-t * 95)
+        loop[(start + i) % loop.length] += strength * (thump * (1 - engine.rasp) + hiss * engine.rasp * 5 * Math.exp(-t * 170))
       }
     }
   }

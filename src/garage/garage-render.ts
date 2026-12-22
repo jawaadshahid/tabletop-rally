@@ -14,7 +14,7 @@
 //
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
   FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -37,7 +37,9 @@ import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-
 
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
-  phase: GarageCar['phase']; slide?: number; ground?: { height: number } }
+  phase: GarageCar['phase']; slide?: number; ground?: { height: number }
+  /** A wrecked car fading away: how much of it is left, 1 to 0. */
+  wreck?: { fade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
 export type GarageQuality = 'high' | 'low'
@@ -289,7 +291,19 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         shadowMaterial.opacityMap = next.shadow
         shadowMaterial.update()
       }
-      return { car, shadow, shadowMaterial, lay, wear, materials: () => worn.materials }
+      // Fading leaves out more and more of the car's pixels: see-through paint would lose its true colours.
+      let shownFade = 1
+      const dissolve = (left: number) => {
+        if (left === shownFade) return
+        shownFade = left
+        for (const material of worn.materials) {
+          material.opacityDither = left < 1 ? DITHER_BAYER8 : DITHER_NONE
+          material.opacity = left
+          material.update()
+        }
+        for (const render of worn.body.findComponents('render') as RenderComponent[]) render.castShadows = left > .5
+      }
+      return { car, shadow, shadowMaterial, lay, wear, dissolve, materials: () => worn.materials }
     })
 
     // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
@@ -426,12 +440,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
       // A point this high above the floor throws its shadow this far across it, away from the sun.
       const sx = -track.toSun[0] / track.toSun[1], sy = -track.toSun[2] / track.toSun[1]
-      for (const [i, { car, shadow, shadowMaterial, lay }] of cars.entries()) {
+      for (const [i, { car, shadow, shadowMaterial, lay, dissolve }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
         trails[i](pose)
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+        const left = pose.wreck?.fade ?? 1
+        dissolve(left)
         shadow.enabled = !!pose.ground
         if (pose.ground) {
           // Which baked cell: the shadow only depends on the car's heading, in 10 degree steps.
@@ -441,7 +457,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           // In the air the shadow stays on the floor, slides away from the sun, and thins out.
           const lift = Math.max(0, pose.z - pose.ground.height)
           const air = Math.min(1, lift / 45)
-          shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light)
+          shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light) * left
           shadowMaterial.update()
           lay(pose, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height)
         }

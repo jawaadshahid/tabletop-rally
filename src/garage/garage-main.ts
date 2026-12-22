@@ -48,7 +48,7 @@ async function boot() {
   const session = garageSession(track)
   const chosen = savedCar()
   const { draw, setCar } = await garageRenderer(canvas, track, [chosen], quality, session.world.support)
-  const sound = garageSound(chosen.engine)
+  const sound = garageSound(chosen.engine, session.world)
   const menu = carMenu(chosen, async model => {
     await setCar(0, model)
     sound.setEngine(model.engine)
@@ -80,13 +80,13 @@ async function boot() {
     sound.follow(car, input.gas || !!input.boost, input.brake, paused, delta / 1000)
     driveButtons.meter(car.charge)
     const follow = first ? 1 : 1 - Math.exp(-delta / 130)
-    if (car.phase !== 'fall' && car.phase !== 'crashed') {
+    if (car.phase !== 'fall') {
       const lead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
       view.x += (car.x + Math.cos(car.heading) * lead - view.x) * follow
       view.y += (car.y + Math.sin(car.heading) * lead - view.y) * follow
       view.z += ((session.world.support(car.x, car.y, car.z)?.height ?? view.z) - view.z) * follow
     }
-    const below = car.phase === 'crashed' ? undefined : session.world.support(car.x, car.y, car.z, .5)
+    const below = session.world.support(car.x, car.y, car.z, .5)
     draw(view, [{ ...car, ground: below && { height: below.height } }],
       session.props, s, paused ? 0 : delta)
     if (first) { first = false; finishLoading() }

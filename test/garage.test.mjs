@@ -552,3 +552,69 @@ test('tyres squeal in a slide and under hard braking, not when rolling or in the
   assert.ok(squeal({ ...car, vy: 140 }, false) > .5)
   assert.equal(squeal({ ...car, vy: 140, phase: 'jump' }, true), 0)
 })
+
+test('everything a car can hit sounds like what it is made of', async () => {
+  const { hitLevel, impact, materialOf, materials } = await import('../src/garage/impacts.ts')
+  for (const [name, material] of [
+    ['Collide.Tyre.left.0', 'rubber'], ['Collide.TyreStack.1', 'rubber'], ['Collide.Spare tyre.11.0', 'rubber'], ['Collide.Cone.2.foot', 'rubber'],
+    ['Collide.PaintTins.tin.0', 'tin'], ['Collide.PaintTins.tipped', 'tin'], ['Collide.Gutter.tin', 'tin'], ['Collide.OilDrum', 'drum'],
+    ['Collide.Ladder.0', 'steel'], ['Collide.ToolChest.case', 'steel'], ['Collide.Vice.base', 'steel'], ['MowerBlade', 'steel'],
+    ['Collide.Timber.4', 'wood'], ['Collide.Floor crate.14.0', 'wood'], ['Collide.Flat box.3.0', 'card'],
+    ['Collide.Bucket.body', 'plastic'], ['Collide.Wall.left', 'wall'], ['Screw.0', 'ping'], ['Nail.2', 'ping'], ['Sponge.floor', 'soft'],
+  ]) assert.equal(materialOf(name), material, name)
+  for (const name of Object.keys(materials)) {
+    const wave = impact(name, 44100)
+    assert.ok(wave.every(v => Math.abs(v) <= 1), name)
+    assert.ok(hitLevel(name, 300) > hitLevel(name, 60))
+    assert.equal(hitLevel(name, 4), 0)
+  }
+})
+
+test('the game reports what the car runs into, and how hard', () => {
+  const world = garageWorld(track)
+  const car = garageCar(world, 1.55 * metres, -2.7 * metres, -Math.PI / 2, .62 * metres)
+  for (let i = 0; i < 240 && !world.hits.length; i++) stepGarageCar(world, car, { ...idle, gas: true })
+  assert.ok(world.hits[0]?.name.startsWith('Collide.PaintTins.tin.3'), world.hits[0]?.name)
+  assert.ok(world.hits[0].speed > 40)
+})
+
+test('a car that falls too far bounces, rolls onto its roof and fades before it is put back', () => {
+  const session = garageSession(track)
+  const { car } = session.state
+  Object.assign(car, garageCar(session.world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
+  let bounced = 0, faded = 1, onRoof = false, seconds = 0
+  for (let i = 0; i < 120 * 6 && !session.state.recoveries; i++) {
+    session.tick({ ...idle, gas: true })
+    if (car.phase !== 'crashed' || !car.wreck) continue
+    seconds += 1 / 120
+    bounced = Math.max(bounced, car.z)
+    faded = car.wreck.fade
+    if (faded === 1) onRoof = Math.cos(car.roll) < -.99
+    // Never sunk into the floor, whichever way up.
+    for (const side of [-10, 10]) for (const up of [0, 11]) {
+      assert.ok(car.z + car.lift + (up * Math.cos(car.roll) + side * Math.sin(car.roll)) * Math.cos(car.pitch) > -.01)
+    }
+  }
+  assert.equal(session.state.recoveries, 1)
+  assert.ok(bounced > 8 && bounced < 60, 'bounced ' + bounced)
+  assert.ok(onRoof, 'came to rest upside down')
+  assert.ok(faded < .05, 'faded away')
+  assert.ok(seconds > 1.5 && seconds < 2.2)
+  assert.equal(car.phase, 'surface')
+  assert.equal(car.wreck, undefined)
+  assert.equal(car.roll, 0)
+})
+
+test('a bigger drop lands louder', async () => {
+  const { hitLevel, materialOf } = await import('../src/garage/impacts.ts')
+  const world = garageWorld(track)
+  const loud = [4, 20, 90].map(height => {
+    const car = garageCar(world, track.start.x, track.start.y, track.start.heading)
+    Object.assign(car, { z: height, peak: height, phase: 'fall' })
+    for (let i = 0; i < 240 && car.phase !== 'landed'; i++) stepGarageCar(world, car, idle)
+    const hit = world.hits.find(h => h.name === 'Landing')
+    world.hits.length = 0
+    return hitLevel(materialOf(hit.name), hit.speed)
+  })
+  assert.ok(loud[0] > 0 && loud[0] < .25 && loud[0] < loud[1] && loud[1] < loud[2] && loud[2] > .6, loud.join(' '))
+})
