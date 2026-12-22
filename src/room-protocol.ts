@@ -102,6 +102,9 @@ export interface GarageState {
   water: [clock: number | null, fired: number, pressed: boolean]
   cars: [slot: number, lift: number, fade: number][]
   hits?: [slot: number, name: string, speed: number][]
+  /** Seconds since the race began, and those each driver took to finish it. */
+  clock: number
+  times: [slot: number, seconds: number][]
 }
 type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string | null, slide?: number]
 

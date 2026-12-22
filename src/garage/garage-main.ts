@@ -13,9 +13,11 @@ import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
 import { courseMap } from './course-map.ts'
 import { garageRoom } from './garage-room.ts'
+import { lapClock, places, racePanel, savedName } from './race-panel.ts'
 import { roomMenu } from './room-menu.ts'
 import { garageSound } from './sound.ts'
-import { maxDrivers, roomCodePattern } from '../room-protocol.ts'
+import { maxDrivers, raceLaps, roomCodePattern } from '../room-protocol.ts'
+import type { RoomSnapshot } from '../room-protocol.ts'
 import { fixedStep } from '../driving.ts'
 
 const track = trackData as unknown as GarageTrack
@@ -42,10 +44,6 @@ brake.querySelector('g')!.innerHTML = '<path stroke-width="4" d="M-9 -7L0 2L9 -7
 brake.querySelector('text')!.textContent = 'R'
 
 const write = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text }
-function clock(seconds: number) {
-  const tenths = Math.floor(seconds * 10)
-  return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
-}
 function controls(): Controls {
   const input: Controls = { left: false, right: false, gas: false, brake: false }
   for (const key of keys) input[keyMap[key]] = true
@@ -130,34 +128,46 @@ async function driveAlone() {
     draw(follow(car, delta), [standing(support, car)], session.props, s, paused ? 0 : delta)
     finishLoading()
     write(lap, 'Lap ' + (s.laps + 1))
-    write(time, clock(s.time))
-    if (s.best !== undefined) write(best, 'Best ' + clock(s.best))
+    write(time, lapClock(s.time))
+    if (s.best !== undefined) write(best, 'Best ' + lapClock(s.best))
     write(status, car.phase === 'crashed' ? 'Crashed! Back in a moment…'
       : s.missed ? 'Lap didn’t count. Missed ' + s.missed + '.'
       : s.lost ? 'Off the course. Press R to get back on.'
-      : s.last !== undefined && s.time < 2.5 ? 'Lap complete · ' + clock(s.last) : '')
+      : s.last !== undefined && s.time < 2.5 ? 'Lap complete · ' + lapClock(s.last) : '')
   })
 }
 
 async function driveTogether(code: string) {
-  // Until drivers can pick, everyone's car goes by the place they joined in, so all four differ.
-  const carOf = (slot: number) => garageCars[slot % garageCars.length]
+  // Until drivers can pick, everyone's car goes by the place they joined in, in colours easy to tell apart.
+  const field = ['coupe', 'hyper', 'classic', 'speedster'].map(id => garageCars.find(car => car.id === id)!)
+  const carOf = (slot: number) => field[slot]
   document.querySelector<HTMLElement>('#car-toggle')!.hidden = true
-  let trouble = ''
-  const room = garageRoom(track, code, ({ message, snapshot, reconnecting }) => {
-    // With no race to wait for yet, being alone is not worth a message. Losing the connection is.
+  let trouble = '', race: RoomSnapshot | undefined, startedAt = -Infinity
+  let lobby: ReturnType<typeof racePanel> | undefined
+  const countdown = document.querySelector<HTMLElement>('#countdown')!
+  const page = document.querySelector('main')!
+  const room = garageRoom(track, code, savedName(), update => {
+    const { message, snapshot, reconnecting } = update
+    // The lobby card says who is being waited for. Losing the connection is another matter.
     trouble = !snapshot || reconnecting ? message ?? '' : ''
-    if (snapshot) friends.drivers(snapshot.players.length)
+    if (snapshot) {
+      if (race?.race.phase === 'countdown' && snapshot.race.phase === 'racing') startedAt = performance.now()
+      race = snapshot
+      friends.drivers(snapshot.players.length)
+    }
+    lobby?.(update)
   })
   const friends = roomMenu(code, room.leave)
+  lobby = racePanel(carOf, { send: room.race, rename: room.rename, invite: friends.open })
   const { world } = room, { support } = world
   const { draw, setCar } = await garageRenderer(canvas, track, Array.from({ length: maxDrivers }, () => carOf(0)), quality, support)
   const sound = garageSound(carOf(0).engine, world)
   const dressed = new Set([0])
   let mine: number | undefined, back = false
   listen(() => { back = true })
-  if (params.has('debug')) Object.assign(window, { garageRoom: room, garageSound: sound })
-  const showPlace = courseMap(track.points), follow = chase(support)
+  if (params.has('debug')) Object.assign(window, { garageRoom: room, garageSound: sound, garageTrack: track })
+  const showPlace = courseMap(track.points)
+  let follow = chase(support), round: number | undefined
   everyFrame(delta => {
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
@@ -165,7 +175,13 @@ async function driveTogether(code: string) {
     back = false
     const now = room.frame(delta)
     if (params.has('debug')) Object.assign(window, { garageFrame: now })
-    write(status, trouble || (now?.local.phase === 'crashed' ? 'Crashed! Back in a moment…'
+    const phase = race?.race.phase, place = mine === undefined ? -1 : race?.race.order.indexOf(mine) ?? -1
+    const go = phase === 'racing' && performance.now() - startedAt < 900
+    write(countdown, phase === 'countdown' ? String(race!.race.countdown) : go ? 'Go!' : '')
+    countdown.classList.toggle('go', go)
+    write(status, trouble || (phase === 'finished' ? ''
+      : phase === 'racing' && place >= 0 ? 'You finished ' + places[place] + '. Waiting for the others.'
+      : now?.local.phase === 'crashed' ? 'Crashed! Back in a moment…'
       : now?.missed ? 'Lap didn’t count. Missed ' + now.missed + '.' : ''))
     if (!now) {
       if (trouble && !trouble.startsWith('Joining')) finishLoading()
@@ -175,18 +191,27 @@ async function driveTogether(code: string) {
       mine = now.slot
       sound.setEngine(carOf(mine).engine)
     }
+    if (round !== now.round) {   // on the grid: look there at once
+      round = now.round
+      follow = chase(support)
+    }
     now.cars.forEach((car, slot) => {
       if (!car || dressed.has(slot)) return
       dressed.add(slot)
       setCar(slot, carOf(slot)).catch(error => { console.error(error); dressed.delete(slot) })
     })
-    sound.follow(now.local, input.gas || !!input.boost, input.brake, false, delta / 1000)
+    const parked = phase === 'finished' || place >= 0
+    sound.follow(now.local, !parked && (input.gas || !!input.boost), !parked && input.brake, false, delta / 1000)
     driveButtons.meter(now.charge)
+    page.classList.toggle('moving', Math.hypot(now.local.vx, now.local.vy) > 30)
     showPlace(now.local)
     draw(follow(now.local, delta), now.cars.map(car => car && standing(support, car)), now.props, now.scene, delta)
     finishLoading()
-    write(lap, 'Drivers here')
-    write(time, now.cars.filter(Boolean).length + '/' + maxDrivers)
+    const racing = phase === 'racing' || phase === 'countdown'
+    // The server lists the drivers in race order.
+    write(time, racing ? places[race!.players.findIndex(player => player.slot === mine)] ?? '' : now.cars.filter(Boolean).length + '/' + maxDrivers)
+    write(lap, racing ? 'Lap ' + Math.min(now.laps + 1, raceLaps) + '/' + raceLaps : 'Drivers here')
+    write(best, phase === 'racing' ? lapClock(race!.garage?.times.find(([slot]) => slot === mine)?.[1] ?? now.clock) : '')
   })
 }
 

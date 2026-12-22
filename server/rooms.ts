@@ -391,7 +391,8 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs === 'start' || inputs === 'start-elimination') return
         if (inputs === 'reset') {
-          if (room.phase === 'practice') {
+          // The garage has corners to get wedged in, so there the button works in a race too. It only ever puts a car further back.
+          if (room.phase === 'practice' || (room.phase === 'racing' && room.setup.track === 'garage' && player.laps < raceLaps)) {
             const driver = room.desk.driver(slot)
             driver.recover()
             player.car = driver.car

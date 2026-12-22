@@ -61,6 +61,15 @@
         </nav>
       </header>
       <section class="course-map" aria-hidden="true"></section>
+      <section id="race-panel" aria-label="Race" hidden>
+        <h2></h2>
+        <ol></ol>
+        <label>Your name <input type="text" id="race-name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Type a name"></label>
+        <p role="status"></p>
+        <button type="button" id="race-main"></button>
+        <button type="button" id="race-lobby" hidden>Back to the lobby</button>
+      </section>
+      <p id="countdown" role="status"></p>
       <p class="boost-label" aria-hidden="true">Boost</p>
       <p class="solo-keyboard-help"><span><kbd>←</kbd> <kbd>→</kbd> Steer</span> <span><kbd>↑</kbd> Go</span> <span><kbd>↓</kbd> Brake</span> <span><kbd>Left Shift</kbd> Boost</span> <span><kbd>R</kbd> Back on track</span></p>
       <p id="status" role="status"></p>

@@ -86,8 +86,8 @@ export class OnlineRoom {
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
       const elimination = mode === 'elimination'
-      this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
+      this.canReset = phase === 'practice' || (phase === 'racing' && !!message.garage && local.laps < raceLaps)
+      this.canDrive = phase === 'practice' || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
       if (phase === 'practice' && !ready) {

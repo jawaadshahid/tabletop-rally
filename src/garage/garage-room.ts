@@ -2,7 +2,7 @@
 import type { Controls } from '../driving.ts'
 import { OnlineRoom } from '../online-room.ts'
 import type { RoomUpdate } from '../online-room.ts'
-import type { GarageState } from '../room-protocol.ts'
+import type { GarageState, RaceSetupCommand } from '../room-protocol.ts'
 import { garageCourse, garageWorld } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import type { GarageCarPose, GarageLighting, GarageLoosePose } from './garage-render.ts'
@@ -12,15 +12,15 @@ const turn = (from: number, to: number, t: number) => from + Math.atan2(Math.sin
 
 export type RoomCar = GarageCarPose & { vx: number; vy: number; rearSlip?: number }
 
-export function garageRoom(track: GarageTrack, code: string, report: (update: RoomUpdate) => void) {
+export function garageRoom(track: GarageTrack, code: string, name: string, report: (update: RoomUpdate) => void) {
   const world = garageWorld(track), course = garageCourse(track)
   let latest: RoomUpdate = {}
-  const online = new OnlineRoom(code, '', update => {
+  const online = new OnlineRoom(code, name, update => {
     latest = update
     report(update)
   }, undefined, 'garage')
   let heard: GarageState | undefined
-  let sample = 0, recovery = -1
+  let sample = 0, recovery = -1, round = -1
 
   /** The garage as it was a moment ago, or nothing until the server has answered. */
   function frame(delta: number) {
@@ -60,15 +60,23 @@ export function garageRoom(track: GarageTrack, code: string, report: (update: Ro
     const local = cars[slot], player = latest.snapshot?.players.find(each => each.slot === slot)
     if (!local || !player) return
     const back = desk.cars[slot]?.recovery ?? 0
-    sample = course.locate(local.x, local.y, local.z, back === recovery ? sample : undefined).sample
+    sample = course.locate(local.x, local.y, local.z, back === recovery && desk.round === round ? sample : undefined).sample
     recovery = back
+    round = desk.round
     const scene: GarageLighting = { sample, shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
       overhead: !!world.inZone(track.overhead, local.x, local.y, local.z), blade: world.blade, water: world.water }
-    return { slot, local, cars, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed }
+    return { slot, local, cars, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
+      clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
   return {
     world, frame,
     drive: (controls: Controls, recover = false) => online.sendControls(controls, recover),
     leave: () => online.leave(),
+    rename: (next: string) => online.setName(next),
+    /** Ready up, start, and so on. The server ignores it if the lobby has changed since we last heard. */
+    race(command: RaceSetupCommand) {
+      const setup = latest.snapshot?.race.setup
+      if (setup) online.updateRaceSetup(setup.revision, command)
+    },
   }
 }

@@ -175,3 +175,72 @@ test('two connections drive in one garage, and a main-game link cannot open it',
   assert.ok(latest.guest.garage.blade, 'the guest sees the host drive, and the traps')
   assert.ok(!jetOn(garageWorld(track).water))
 })
+
+test('two drivers race three laps, and the results have the order and the times', () => {
+  const race = garageRace()
+  const players = new Map([0, 1].map(slot => [slot, { slot, car: race.join(slot).car, controls: idle, inputExpires: Infinity, laps: 0, nextGate: 0 }]))
+  const room = { desk: race, players, setup: { mode: 'laps', track: 'garage', revision: 0, ready: [] }, phase: 'practice', round: 0, order: [], mode: 'laps' }
+  handleRoomAction(room, 0, 0, { action: 'start', revision: 0 })
+  assert.equal(room.phase, 'practice', 'the host cannot start before the guest is ready')
+  handleRoomAction(room, 0, 1, { action: 'ready', ready: true, revision: 0 })
+  handleRoomAction(room, 0, 0, { action: 'start', revision: 0 })
+  assert.equal(room.phase, 'countdown')
+  const samples = [undefined, undefined]
+  let tick = 0, waited
+  for (; room.phase !== 'finished' && tick < 120 * 600; tick++) {
+    for (const player of players.values()) {
+      const { car } = room.desk.driver(player.slot)
+      samples[player.slot] = course.locate(car.x, car.y, car.z, car.phase === 'crashed' ? undefined : samples[player.slot]).sample
+      const blade = car.y > 1.1 * metres && car.x < .5 * metres && car.x > -1.5 * metres
+      player.controls = steer(car, samples[player.slot], blade ? 440 : player.slot ? 260 : 300)
+      player.inputExpires = Infinity
+    }
+    stepRoom(room, tick)
+    if (room.order.length === 1) waited ??= room.phase
+  }
+  assert.equal(room.phase, 'finished')
+  assert.equal(waited, 'racing', 'the race goes on until everyone is home')
+  const { times } = room.desk.garageState(), taken = new Map(times)
+  assert.deepEqual([...room.order].sort(), [0, 1])
+  assert.ok(taken.get(room.order[0]) < taken.get(room.order[1]))
+  assert.ok(taken.get(room.order[0]) > 90, 'three laps take a while')
+  // Everyone asks for another race and it starts at once, from the grid.
+  for (const slot of [0, 1]) handleRoomAction(room, tick, slot, { action: 'rematch', revision: room.setup.revision })
+  assert.equal(room.phase, 'countdown')
+  assert.deepEqual(room.desk.garageState().times, [])
+  assert.equal(room.players.get(0).laps, 0)
+})
+
+test('a wedged driver can be put back on the track during a race', { timeout: 9000 }, async t => {
+  const server = createServer(), closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let latest
+  const sockets = await Promise.all(['a', 'b'].map(async key => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdee&track=garage`, key.repeat(32))
+    socket.on('message', data => {
+      const wire = JSON.parse(data)
+      if ('s' in wire) latest = decodeSnapshot(wire)
+      else if (wire.slot !== undefined) socket.slot = wire.slot
+    })
+    await once(socket, 'open')
+    return socket
+  }))
+  const until = async check => { while (!check()) await new Promise(resolve => setTimeout(resolve, 20)) }
+  await until(() => latest?.players.length === 2 && sockets.every(socket => socket.slot !== undefined))
+  const [host, guest] = sockets.sort((a, b) => a.slot - b.slot)
+  const send = (socket, message) => socket.send(JSON.stringify(message))
+  send(guest, { action: 'ready', ready: true, revision: latest.race.setup.revision })
+  await until(() => latest.race.setup.ready.includes(1))
+  send(host, { action: 'start', revision: latest.race.setup.revision })
+  await until(() => latest.race.phase === 'countdown')
+  send(host, 'reset')
+  await until(() => latest.race.phase === 'racing')
+  const recovery = slot => latest.players.find(player => player.slot === slot).desk.recovery
+  assert.equal(recovery(0), 0, 'not during the countdown')
+  send(host, 'reset')
+  await until(() => recovery(0) === 1)
+  assert.equal(latest.race.phase, 'racing')
+  assert.ok(latest.garage.clock < 2, 'the race clock starts with the race')
+})

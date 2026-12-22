@@ -1,9 +1,11 @@
 // The Garage Shed for a room: one garage, up to four cars in it. Same shape as deskRace and checkmateRace.
 import trackData from '../src/assets/garage/garage-track.json' with { type: 'json' }
 import { carOverlap } from '../src/car-bounds.ts'
+import { fixedStep } from '../src/driving.ts'
 import type { Controls } from '../src/driving.ts'
 import { garageDriver, garageField, jetOn, stepLooseProps, stepMachines, washerWarn } from '../src/garage/garage-physics.ts'
 import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
+import { raceLaps } from '../src/room-protocol.ts'
 import type { DeskPropChange, GarageState } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar } from './laps.ts'
@@ -19,6 +21,9 @@ export function garageRace() {
   const { world, course, props } = field
   type Run = ReturnType<typeof newDriver>
   const drivers = new Map<number, Run>()
+  // A race begins with a new garage, which nothing steps during the countdown: these steps time the race.
+  let steps = 0
+  const times = new Map<number, number>()
   // The hardest knock of each kind since the last snapshot.
   const hits = new Map<string, [slot: number, name: string, speed: number]>()
   function heard(slot: number) {
@@ -57,6 +62,7 @@ export function garageRace() {
     driver: (slot: number) => drivers.get(slot)!,
     step(inputs: Array<{ slot: number; controls: Controls }>, _recoverFalls = true) {
       const runs = inputs.map(({ slot }) => drivers.get(slot)!)
+      steps++
       stepLooseProps(world, props)
       world.hits.length = 0
       for (const [i, { slot, controls }] of inputs.entries()) {
@@ -75,7 +81,9 @@ export function garageRace() {
       for (const [i, { slot }] of inputs.entries()) {
         const fraction = runs[i].settle()
         heard(slot)
-        if (fraction !== undefined) finishers.push({ slot, fraction })
+        if (fraction === undefined) continue
+        finishers.push({ slot, fraction })
+        if (runs[i].laps === raceLaps) times.set(slot, (steps - 1 + fraction) * fixedStep)
       }
       return finishers
     },
@@ -101,6 +109,8 @@ export function garageRace() {
         blade: [round(blade.angle), round(blade.speed)],
         water: [Number.isFinite(water.clock) ? round(water.clock) : null, water.fired, water.pressed],
         cars: [...drivers].map(([slot, { car }]) => [slot, round(car.lift), round(car.wreck?.fade ?? 1)]),
+        clock: round(steps * fixedStep),
+        times: [...times].map(([slot, seconds]) => [slot, round(seconds)]),
         ...(heardNow.length && { hits: heardNow }),
       }
     },

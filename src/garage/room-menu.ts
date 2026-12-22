@@ -11,7 +11,7 @@ export function roomMenu(code: string | null, leave: () => void) {
   const link = menu.querySelector<HTMLInputElement>('#room-link')!
   const main = menu.querySelector<HTMLButtonElement>('#room-main')!
   const away = menu.querySelector<HTMLButtonElement>('#room-leave')!
-  popup(toggle, menu, () => main.focus({ preventScroll: true }))
+  const open = popup(toggle, menu, () => main.focus({ preventScroll: true }))
 
   if (code === null) {
     about.textContent = `Open a garage that up to ${maxDrivers} drivers can share, then send them the link.`
@@ -21,7 +21,7 @@ export function roomMenu(code: string | null, leave: () => void) {
       url.searchParams.set('room', Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join(''))
       location.assign(url)
     })
-    return { drivers() {} }
+    return { drivers() {}, open: () => open(true) }
   }
 
   const invite = pageUrl()
@@ -51,6 +51,7 @@ export function roomMenu(code: string | null, leave: () => void) {
     location.assign(pageUrl())
   })
   return {
+    open: () => open(true),
     drivers(count: number) {
       about.textContent = (count === 1 ? 'You are the only one here.' : count + ' drivers are here.') +
         (count < maxDrivers ? ' Send this link to a friend.' : ' The garage is full.') +
