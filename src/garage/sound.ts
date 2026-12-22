@@ -2,9 +2,10 @@
 // allow no sound until the driver has pressed something, so it all starts on the first key or touch.
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
-import { jukebox } from './music.ts'
+import { jukebox, songs } from './music.ts'
 import { jetOn, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
+import { songMenu } from './song-menu.ts'
 import { hitLevel, impact, materialOf, materials } from './impacts.ts'
 import type { MaterialName } from './impacts.ts'
 
@@ -18,34 +19,47 @@ export function garageSound(first: Engine, world: GarageWorld) {
   let engine = first, gear = 0, revs = first.idle
   let parts: ReturnType<typeof start> | undefined
 
-  function choice(kind: 'effects' | 'music', change: () => void) {
-    const button = document.querySelector<HTMLButtonElement>(`#${kind}-toggle`)!
+  function choice(kind: 'effects' | 'music', button: HTMLButtonElement, change: () => void) {
     const stored = 'tabletop-rally:garage-' + kind
     let on = true
     try { on = localStorage.getItem(stored) !== 'off' } catch { /* storage is blocked: on, as for a new driver */ }
     const show = () => button.setAttribute('aria-pressed', String(on))
     show()
-    button.addEventListener('click', () => {
-      on = !on
+    const turn = (next: boolean) => {
+      on = next
       show()
-      try { localStorage.setItem(stored, on ? 'on' : 'off') } catch { /* not remembered, still switched */ }
-      // Hand the keyboard back to driving.
-      button.blur()
       change()
+      try { localStorage.setItem(stored, on ? 'on' : 'off') } catch { /* not remembered, still switched */ }
+    }
+    button.addEventListener('click', () => {
+      turn(!on)
+      // Hand the keyboard back to driving.
+      if (kind === 'effects') button.blur()
     })
-    return () => on
+    return { get on() { return on }, turn }
   }
-  const effectsOn = choice('effects', () => parts?.levels())
-  const musicOn = choice('music', () => parts?.levels())
+  const effects = choice('effects', document.querySelector('#effects-toggle')!, () => parts?.levels())
+  // A different song first on each visit.
+  let song = Math.floor(Math.random() * songs.length)
+  const playlist = songMenu(songs, pick => {
+    song = pick
+    parts?.choose(pick)
+    music.turn(true)
+  })
+  const music = choice('music', playlist.power, () => {
+    parts?.levels()
+    playlist.show(song, music.on)
+  })
+  playlist.show(song, music.on)
 
   function start() {
     const ctx = new AudioContext()
     // Holds the peaks down when the music, a boost and a slide all come at once.
     const out = ctx.createDynamicsCompressor()
     out.connect(ctx.destination)
-    const effects = ctx.createGain(), music = ctx.createGain()
-    effects.connect(out)
-    music.connect(out)
+    const effectsBus = ctx.createGain(), musicBus = ctx.createGain()
+    effectsBus.connect(out)
+    musicBus.connect(out)
 
     const tone = ctx.createBiquadFilter(), loud = ctx.createGain()
     tone.type = 'lowpass'
@@ -58,10 +72,10 @@ export function garageSound(first: Engine, world: GarageWorld) {
       pipe.Q.value = 1.3
       pipe.gain.value = i ? 5 : 8
     }
-    grit.connect(boom[0]).connect(boom[1]).connect(tone).connect(loud).connect(effects)
+    grit.connect(boom[0]).connect(boom[1]).connect(tone).connect(loud).connect(effectsBus)
     const whine = ctx.createOscillator(), whineLoud = ctx.createGain()
     whineLoud.gain.value = 0
-    whine.connect(whineLoud).connect(effects)
+    whine.connect(whineLoud).connect(effectsBus)
     whine.start()
     let motor: AudioBufferSourceNode | undefined
     function fit() {
@@ -85,7 +99,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
     for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
     hiss.loop = true
     skid.gain.value = 0
-    skid.connect(effects)
+    skid.connect(effectsBus)
     const pitches = [[980, 16, 1], [1530, 20, .6]].map(([hz, narrow, share]) => {
       const band = ctx.createBiquadFilter(), mix = ctx.createGain()
       band.type = 'bandpass'
@@ -113,7 +127,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
       source.buffer = knock.buffer
       source.playbackRate.value = .92 + .16 * Math.random()
       gain.gain.value = level * .8
-      source.connect(gain).connect(effects)
+      source.connect(gain).connect(effectsBus)
       source.start()
     }
 
@@ -124,7 +138,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
       filter.frequency.value = hz
       filter.Q.value = q
       gain.gain.value = 0
-      source.connect(filter).connect(gain).connect(effects)
+      source.connect(filter).connect(gain).connect(effectsBus)
       return { filter, gain }
     }
     // Tyres in wet paint: a run of small sucking pops over a low slosh.
@@ -190,27 +204,29 @@ export function garageSound(first: Engine, world: GarageWorld) {
     }
 
     // The music is lined up a little ahead of time, a sixteenth note at a go.
-    const songs = jukebox(ctx, music)
-    let next = 0, heard = false
+    const box = jukebox(ctx, musicBus, song, now => {
+      song = now
+      playlist.show(song, music.on)
+    })
+    let next = 0
     function lineUp() {
-      if (!musicOn()) {
-        // Turning the music off and on again brings in the other song.
-        if (heard) songs.skip()
-        heard = false
-      }
-      if (ctx.state !== 'running' || !musicOn()) { next = 0; return }
-      heard = true
+      if (ctx.state !== 'running' || !music.on) { next = 0; return }
       if (next < ctx.currentTime) next = ctx.currentTime + .05
-      while (next < ctx.currentTime + .35) next += songs.play(next)
+      while (next < ctx.currentTime + .35) next += box.play(next)
+    }
+    function choose(pick: number) {
+      box.choose(pick)
+      next = 0
+      lineUp()
     }
     setInterval(lineUp, 90)
 
     const to = (param: AudioParam, value: number, time = ease) => param.setTargetAtTime(value, ctx.currentTime, time)
     function levels() {
-      to(effects.gain, effectsOn() ? effectsLevel : 0)
-      to(music.gain, musicOn() ? musicLevel : 0)
+      to(effectsBus.gain, effects.on ? effectsLevel : 0)
+      to(musicBus.gain, music.on ? musicLevel : 0)
     }
-    effects.gain.value = music.gain.value = 0
+    effectsBus.gain.value = musicBus.gain.value = 0
     levels()
     function follow(car: GarageCar, gas: boolean, brake: boolean, paused: boolean) {
       const share = (revs - engine.idle) / (engine.top - engine.idle)
@@ -227,7 +243,7 @@ export function garageSound(first: Engine, world: GarageWorld) {
       for (const { band, hz } of pitches) to(band.frequency, hz * waver)
       surroundings(car, running)
     }
-    return { ctx, fit, follow, levels }
+    return { ctx, fit, follow, levels, choose }
   }
 
   function wake() {
@@ -259,6 +275,8 @@ export function garageSound(first: Engine, world: GarageWorld) {
       parts?.fit()
     },
     /** For ?debug: what is going on inside. */
-    get state() { return { running: parts?.ctx.state, revs, gear } },
+    get state() { return { running: parts?.ctx.state, revs, gear, song: songs[song].name } },
+    /** Is the playlist open? */
+    get menuOpen() { return playlist.open },
   }
 }

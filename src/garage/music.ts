@@ -17,16 +17,20 @@ const kicks = [0, 4, 8, 12], extraKicks = [7, 14]
 type Part = { bar: number; kick?: boolean; busy?: boolean; clap?: boolean; hats?: boolean; bass?: Riff; lead?: Riff; stabs?: boolean; pad?: boolean }
 export type Song = {
   name: string
+  about: string
   beats: number                       // a minute
   bars: number
   swing: number                       // how late every other sixteenth falls, as a share of one
   drive: number                       // how hard the whole mix is pushed
   growl: number                       // how loud the bass is
+  grit: number                        // how hard the bass itself is driven: 1 is round, 4 growls
+  short?: boolean                     // bass notes stop at their written length instead of running into the next
   level: number                       // how loud it all comes out, so the songs match
   claps: readonly number[]            // on which sixteenths of a bar
   shuffles: readonly number[]
   hats: readonly [number, number, number]   // how loud between the beats, on odd sixteenths, and on the beat
-  lead: 'cowbell' | 'pluck'
+  lead: 'cowbell' | 'pluck' | 'chime'
+  loud: number                        // how loud the lead is
   chord: readonly number[]
   /** What plays in each stretch, by the bar it starts on. */
   parts: readonly Part[]
@@ -34,7 +38,7 @@ export type Song = {
 
 /** Hard drift funk in F minor: a cowbell riff over a bass that slides about without a break. */
 const redline: Song = {
-  name: 'Redline', beats: 130, bars: 40, swing: .08, drive: 1.5, growl: .29, level: .9, claps: [4, 12], shuffles: [3, 6, 10, 11],
+  name: 'Redline', about: 'Cowbells over a sliding bass', beats: 130, bars: 40, swing: .08, drive: 1.5, growl: .29, grit: 4, loud: 1.7, level: .9, claps: [4, 12], shuffles: [3, 6, 10, 11],
   hats: [.5, .2, .3], lead: 'cowbell', chord: [41, 48, 53, 56],
   parts: [
     { bar: 0, lead: bellsOne, pad: true, hats: true },
@@ -57,7 +61,7 @@ const pluckTwo: Riff = [[1, 79, 1], [2, 79, 1], [5, 77, 1], [7, 74, 1], [10, 75,
 
 /** Darker and steadier, in G minor: a pounding kick, the bass bouncing in the gaps, and short stabs. It hardly lets up. */
 const nightShift: Song = {
-  name: 'Night Shift', beats: 125, bars: 40, swing: .04, drive: .95, growl: .34, level: 1.2, claps: [4, 12], shuffles: [2, 7, 9, 15],
+  name: 'Night Shift', about: 'Dark, steady and bouncing', beats: 125, bars: 40, swing: .04, drive: .95, growl: .34, grit: 4, loud: .8, level: 1.2, claps: [4, 12], shuffles: [2, 7, 9, 15],
   hats: [1, .35, .2], lead: 'pluck', chord: [43, 50, 55, 58],
   parts: [
     { bar: 0, kick: true, bass: bounceOne },
@@ -70,7 +74,66 @@ const nightShift: Song = {
   ],
 }
 
-export const songs: readonly Song[] = [redline, nightShift]
+const hopOne: Riff = [[2, 38, 1.5], [6, 38, 1.5], [10, 38, 1], [11, 41, 1], [14, 36, 1.5], [18, 34, 1.5], [22, 34, 1.5], [26, 36, 1], [27, 36, 1], [30, 33, 1.5]]
+const hopTwo: Riff = [[2, 31, 1.5], [5, 31, 1], [6, 31, 1.5], [10, 34, 1.5], [14, 33, 1.5], [18, 38, 1.5], [21, 38, 1], [22, 38, 1.5], [26, 41, 1.5, 36], [30, 33, 1.5]]
+const velvetOne: Riff = [[0, 74, 1], [3, 77, 1], [6, 76, 1], [12, 72, 1], [14, 74, 1], [16, 70, 1], [19, 74, 1], [22, 72, 1], [28, 69, 1], [30, 72, 1]]
+const velvetTwo: Riff = [[0, 81, 1], [2, 79, 1], [4, 77, 1], [7, 74, 1], [12, 76, 1], [16, 77, 1], [18, 76, 1], [20, 74, 1], [23, 70, 1], [28, 73, 1]]
+
+/** Slicker, in D minor: short bass notes hop between the kicks, with space around them, and it all drops away once. */
+const velvetRope: Song = {
+  name: 'Velvet Rope', about: 'Slick, bouncy house', beats: 126, bars: 40, swing: .03, drive: .62, growl: .5, grit: 1.3, short: true, loud: .55, level: 1.6,
+  claps: [4, 12], shuffles: [2, 10], hats: [1.5, .25, .1], lead: 'pluck', chord: [38, 57, 62, 65],
+  parts: [
+    { bar: 0, kick: true, hats: true, lead: velvetOne },
+    { bar: 4, kick: true, hats: true, clap: true, lead: velvetOne, stabs: true },
+    { bar: 8, kick: true, hats: true, clap: true, bass: hopOne, lead: velvetOne },
+    { bar: 16, lead: velvetTwo, pad: true, hats: true },
+    { bar: 20, kick: true, hats: true, clap: true, bass: hopTwo, stabs: true },
+    { bar: 24, kick: true, hats: true, clap: true, bass: hopTwo, stabs: true, lead: velvetTwo },
+    { bar: 32, kick: true, hats: true, clap: true, bass: hopOne, stabs: true, lead: velvetOne },
+  ],
+}
+
+const strutOne: Riff = [[0, 28, 6], [7, 28, 2], [10, 31, 3], [14, 26, 2, 28], [16, 28, 5], [22, 24, 4], [26, 26, 3], [30, 35, 2, 28]]
+const strutTwo: Riff = [[0, 24, 6], [6, 24, 2], [10, 26, 4], [16, 28, 6], [23, 40, 2, 28], [26, 28, 3], [30, 27, 2]]
+const chimeOne: Riff = [[0, 76, 1], [4, 79, 1], [6, 78, 1], [10, 76, 1], [14, 71, 1], [20, 72, 1], [22, 74, 1], [26, 71, 1]]
+const chimeTwo: Riff = [[2, 83, 1], [3, 83, 1], [6, 79, 1], [8, 78, 1], [12, 76, 1], [18, 84, 1], [19, 83, 1], [22, 79, 1], [24, 75, 1], [28, 76, 1]]
+
+/** Slow and heavy, in E minor: nearly all bass, long notes that swoop, and a cold little chime. */
+const kingpin: Song = {
+  name: 'Kingpin', about: 'Slow, heavy swagger', beats: 98, bars: 32, swing: .12, drive: .62, growl: .64, grit: 1.1, loud: .55, level: 1.55,
+  claps: [4, 12], shuffles: [7, 15], hats: [1, .3, .15], lead: 'chime', chord: [40, 59, 64, 67],
+  parts: [
+    { bar: 0, kick: true, bass: strutOne, lead: chimeOne },
+    { bar: 4, kick: true, bass: strutOne, lead: chimeOne, clap: true, hats: true },
+    { bar: 12, kick: true, bass: strutTwo, clap: true, hats: true, stabs: true },
+    { bar: 16, kick: true, busy: true, bass: strutTwo, clap: true, hats: true, lead: chimeTwo },
+    { bar: 22, lead: chimeOne, pad: true, bass: strutTwo },
+    { bar: 24, kick: true, busy: true, bass: strutOne, clap: true, hats: true, stabs: true, lead: chimeTwo },
+  ],
+}
+
+const burnOne: Riff = [[0, 36, 2], [3, 36, 3], [7, 36, 1], [8, 39, 2, 36], [12, 34, 4], [16, 32, 2], [19, 32, 3], [24, 34, 2], [27, 35, 5, 36]]
+const burnTwo: Riff = [[0, 24, 4], [4, 36, 2, 24], [6, 24, 4], [10, 31, 2], [12, 30, 4, 29], [16, 32, 4], [20, 44, 2, 32], [22, 32, 4], [26, 34, 2], [28, 35, 4, 36]]
+const clankOne: Riff = [[0, 72, 1], [1, 72, 1], [4, 75, 1], [6, 72, 1], [9, 74, 1], [10, 72, 1], [13, 67, 1], [16, 68, 1], [17, 68, 1], [20, 72, 1], [22, 70, 1], [25, 71, 1], [26, 72, 1], [29, 79, 1]]
+const clankTwo: Riff = [[0, 84, 1], [2, 82, 1], [5, 79, 1], [8, 78, 1], [10, 79, 1], [13, 75, 1], [16, 80, 1], [18, 79, 1], [21, 75, 1], [24, 74, 1], [27, 71, 1], [30, 72, 1]]
+
+/** The fiercest, in C minor: it starts at full tilt, and the bass leaps an octave and dives. */
+const burnout: Song = {
+  name: 'Burnout', about: 'Fierce, flat out from the start', beats: 130, bars: 40, swing: .1, drive: 1.7, growl: .27, grit: 5, loud: 1.7, level: .85,
+  claps: [4, 12], shuffles: [2, 5, 11, 14], hats: [.6, .3, .2], lead: 'cowbell', chord: [36, 48, 51, 55],
+  parts: [
+    { bar: 0, kick: true, clap: true, bass: burnOne, lead: clankOne },
+    { bar: 8, kick: true, busy: true, clap: true, hats: true, bass: burnTwo, lead: clankOne },
+    { bar: 16, lead: clankTwo, pad: true, clap: true },
+    { bar: 20, kick: true, busy: true, clap: true, hats: true, bass: burnTwo, lead: clankTwo },
+    { bar: 28, kick: true, hats: true, bass: burnOne, stabs: true },
+    { bar: 32, kick: true, busy: true, clap: true, hats: true, bass: burnTwo, lead: clankOne },
+  ],
+}
+
+/** The playlist, in order. */
+export const songs: readonly Song[] = [redline, nightShift, velvetRope, kingpin, burnout]
 export const stepSeconds = (song: Song) => 60 / song.beats / 4
 export const partAt = (song: Song, bar: number) => song.parts.filter(part => part.bar <= bar % song.bars).at(-1)!
 
@@ -101,7 +164,7 @@ export function tune(ctx: BaseAudioContext, out: AudioNode, song: Song) {
   pumped.connect(mix)
   // The bass is driven hard, for the growl.
   const grit = ctx.createWaveShaper(), growl = ctx.createGain()
-  grit.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(4 * (i / 256 - 1)))
+  grit.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(song.grit * (i / 256 - 1)))
   growl.gain.value = song.growl
   grit.connect(growl).connect(pumped)
   // The cowbell echoes away across the garage.
@@ -168,17 +231,19 @@ export function tune(ctx: BaseAudioContext, out: AudioNode, song: Song) {
     // A dry, quiet knock between the claps gives the beat its shuffle.
     if (part.clap && song.shuffles.includes(beat)) hit(clap, at, .7, ['bandpass', 1000])
     if (part.hats) hit(hat, at, song.hats[beat % 4 === 2 ? 0 : beat % 2 ? 1 : 2], ['highpass', 8000])
-    for (const [i, [on, midi, , slide]] of (part.bass ?? []).entries()) {
-      // Each note is held until the next, so the bottom never drops out.
-      const length = (part.bass![i + 1]?.[0] ?? 2 * barSteps) - on
+    for (const [i, [on, midi, written, slide]] of (part.bass ?? []).entries()) {
+      // Each note is held until the next, so the bottom never drops out, unless the song wants gaps.
+      const length = song.short ? written : (part.bass![i + 1]?.[0] ?? 2 * barSteps) - on
       if (on === pair) voice([['sine', 1, 1], ['sawtooth', 1, .1]], midi, at, length * sixteenth, .8, ['lowpass', 420], false, [grit], slide)
     }
     for (const [on, midi] of part.lead ?? []) {
       if (on !== pair) continue
       // Two square waves a little under a fifth apart: the cowbell of an old drum machine.
-      if (song.lead === 'cowbell') voice([['square', 1, .5], ['square', 1.48, .4]], midi, at, .3, 1.7, ['bandpass', note(midi) * 3], true, [pumped, echo])
+      if (song.lead === 'cowbell') voice([['square', 1, .5], ['square', 1.48, .4]], midi, at, .3, song.loud, ['bandpass', note(midi) * 3], true, [pumped, echo])
+      // A small cold bell that rings on.
+      else if (song.lead === 'chime') voice([['sine', 1, .6], ['sine', 2.76, .3], ['sine', 5.4, .12]], midi, at, .7, song.loud, ['lowpass', 6000], true, [pumped, echo])
       // Rounder and darker: a hollow pluck.
-      else voice([['square', 1, .5], ['triangle', 2.003, .5]], midi, at, .24, .8, ['lowpass', 1500], true, [pumped, echo])
+      else voice([['square', 1, .5], ['triangle', 2.003, .5]], midi, at, .24, song.loud, ['lowpass', 1500], true, [pumped, echo])
     }
     if (part.stabs && (beat === 6 || beat === 11)) for (const midi of song.chord.slice(1)) {
       voice([['sawtooth', 1, .5], ['sawtooth', 1.008, .5]], midi + 12, at, .16, .3, ['bandpass', 850], true, [pumped, echo])
@@ -189,20 +254,39 @@ export function tune(ctx: BaseAudioContext, out: AudioNode, song: Song) {
   }
 }
 
-/** Plays the songs one after another for ever, starting with a different one each visit. */
-export function jukebox(ctx: BaseAudioContext, out: AudioNode, first = Math.floor(Math.random() * songs.length)) {
-  const players = songs.map(song => tune(ctx, out, song))
+/** Plays the songs one after another for ever. `changed` is told whenever it moves to another. */
+export function jukebox(ctx: BaseAudioContext, out: AudioNode, first: number, changed: (song: number) => void = () => {}) {
+  // Each song is set up the first time it is played, on its own level so that it can be cut off.
+  const players: { play: ReturnType<typeof tune>; level: GainNode }[] = []
   let current = first, step = 0
-  const skip = () => { current = (current + 1) % songs.length; step = 0 }
+  function player(song: number) {
+    if (!players[song]) {
+      const level = ctx.createGain()
+      level.connect(out)
+      players[song] = { play: tune(ctx, level, songs[song]), level }
+    }
+    return players[song]
+  }
+  function moveTo(song: number) {
+    current = song
+    step = 0
+    changed(song)
+  }
   return {
-    get song() { return songs[current] },
-    /** Move on to the next song. */
-    skip,
+    get current() { return current },
+    /** Cut to another song, from its start. */
+    choose(song: number) {
+      if (song === current) return
+      players[current]?.level.gain.setTargetAtTime(0, ctx.currentTime, .03)
+      player(song).level.gain.setTargetAtTime(1, ctx.currentTime, .005)
+      moveTo(song)
+    },
     /** Line up the next sixteenth at a time, and say how long it lasts. */
     play(at: number) {
-      const song = songs[current]
-      players[current](step++, at)
-      if (step === song.bars * barSteps) skip()
+      const song = songs[current], { play, level } = player(current)
+      if (!step) level.gain.setTargetAtTime(1, ctx.currentTime, .005)
+      play(step++, at)
+      if (step === song.bars * barSteps) moveTo((current + 1) % songs.length)
       return stepSeconds(song)
     },
   }

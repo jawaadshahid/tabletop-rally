@@ -70,8 +70,8 @@ async function boot() {
   function render(now: number) {
     const delta = Math.max(0, Math.min(50, now - last))
     last = now
-    // The race waits while the car menu is open.
-    const paused = menu.open
+    // The race waits while the car menu or the playlist is open.
+    const paused = menu.open || sound.menuOpen
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
     if (!paused) carry += delta / 1000

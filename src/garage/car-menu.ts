@@ -2,6 +2,7 @@
 import './car-menu.css'
 import { garageCars } from './cars.ts'
 import type { GarageCarModel } from './cars.ts'
+import { popup } from './popup.ts'
 
 const stored = 'tabletop-rally:garage-car'
 
@@ -33,15 +34,10 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
     return card
   })
   const mark = () => cards.forEach((card, i) => card.setAttribute('aria-pressed', String(garageCars[i] === current)))
-  function open(show: boolean) {
-    if (menu.hidden === !show) return
-    menu.hidden = !show
-    toggle.setAttribute('aria-expanded', String(show))
+  const open = popup(toggle, menu, () => {
     note.textContent = ''
-    if (show) cards[garageCars.indexOf(current)].focus({ preventScroll: true })
-    // Hand the keyboard back to driving: a focused button would answer Enter and Space.
-    else (document.activeElement as HTMLElement | null)?.blur()
-  }
+    cards[garageCars.indexOf(current)].focus({ preventScroll: true })
+  })
   async function choose(car: GarageCarModel, card: HTMLButtonElement) {
     if (car === current) return open(false)
     for (const each of cards) each.disabled = true
@@ -63,10 +59,5 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
   }
   mark()
   toggle.disabled = false
-  toggle.addEventListener('click', () => open(menu.hidden))
-  addEventListener('pointerdown', event => {
-    if (!menu.contains(event.target as Node) && !toggle.contains(event.target as Node)) open(false)
-  })
-  addEventListener('keydown', event => { if (event.code === 'Escape') open(false) })
   return { get open() { return !menu.hidden } }
 }
