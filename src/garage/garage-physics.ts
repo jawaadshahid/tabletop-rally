@@ -780,7 +780,8 @@ export function garageDriver({ track, world, course, props }: GarageField, start
       if (anywhere.score < spot.score && forward > 0 && forward < n / 4) spot = anywhere
     }
     state.sample = spot.sample
-    state.lost = spot.score > course.halfWidth * 2.2
+    // A long jump may carry the car wide of the course, but it is only lost once it is down.
+    state.lost = car.phase !== 'jump' && car.phase !== 'fall' && spot.score > course.halfWidth * 2.2
     const after = fromFinish(spot.sample)
 
     const gate = course.gates[state.nextGate]

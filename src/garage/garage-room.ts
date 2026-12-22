@@ -67,7 +67,7 @@ export function garageRoom(track: GarageTrack, code: string, name: string, repor
     const scene: GarageLighting = { sample, shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
       overhead: !!world.inZone(track.overhead, local.x, local.y, local.z), blade: world.blade, water: world.water }
     return { slot, local, cars, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
-      lost: local.phase !== 'crashed' && spot.score > course.halfWidth * 2.2,
+      lost: (local.phase === 'surface' || local.phase === 'landed') && spot.score > course.halfWidth * 2.2,
       clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
   return {
