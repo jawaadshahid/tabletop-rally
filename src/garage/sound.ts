@@ -246,12 +246,18 @@ export function garageSound(first: Engine, world: GarageWorld) {
     return { ctx, fit, follow, levels, choose }
   }
 
+  // iPhones count sound from a web page as a ringtone, muted by silent mode, unless the page says it is playing music.
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: string } }
+  if (audioSession) audioSession.type = 'playback'
+
   function wake() {
     if (document.hidden) return
     parts ??= start()
     if (parts.ctx.state !== 'running') void parts.ctx.resume().catch(() => { /* not a press the browser accepts: wait for the next */ })
   }
-  for (const press of ['keydown', 'pointerdown', 'pointerup'] as const) addEventListener(press, wake)
+  // Which part of a touch may start sound differs: on some phones only the finger lifting counts. Listen for them all, ahead of
+  // the driving buttons.
+  for (const press of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click'] as const) addEventListener(press, wake, { capture: true, passive: true })
   document.addEventListener('visibilitychange', () => {
     if (!parts) return
     if (document.hidden) void parts.ctx.suspend()
