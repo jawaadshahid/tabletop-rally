@@ -3,7 +3,7 @@ import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumbl
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
-import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
+import { boxOverlap, carBody, garageDriver, garageField, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher, wheels } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -428,6 +428,63 @@ test('boosting over the mower jumps further and still lands safely', () => {
   }
   assert.ok(landed > .73, 'lands past where full throttle does, ' + landed?.toFixed(2) + ' m')
   assert.ok(car.charge < 1, 'and uses boost')
+})
+
+// How far the worst tyre is from what is under it, with the car drawn as it stands.
+function worstTyre(world, car) {
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  return Math.max(...wheels.map(([along, across]) => {
+    const under = world.support(car.x + along * cos - across * sin, car.y + along * sin + across * cos, car.z, 14)
+    return under ? Math.abs(car.z + car.lift + along * Math.sin(car.pitch) - across * Math.sin(car.roll) - under.height) : Infinity
+  }))
+}
+
+test('a car is put back on all four tyres, wherever it was, and can drive off', () => {
+  for (const crowded of [false, true]) {
+    const field = garageField(track), { course, world } = field
+    let planks = 0
+    for (let sample = 0; sample < course.n; sample += 3) {
+      const p = course.pose(sample)
+      // `crowded`: another car stands where this one would go, so the next place back has to do.
+      const driver = garageDriver(field, p, other => crowded && Math.hypot(other.x - p.x, other.y - p.y) < 44)
+      const { state, move, recover } = driver, { car } = state
+      recover()
+      const where = `at ${Math.round(state.sample)}${crowded ? ', crowded' : ''}`
+      assert.equal(state.recoveries, 1, `put back ${where}`)
+      assert.ok(worstTyre(world, car) < 1.5, `tyres on the ground ${where}`)
+      assert.ok(Math.abs(car.roll) < .1, `not on its side ${where}`)
+      if (world.support(car.x, car.y, car.z).kind === 'plank') planks++
+      const { x, y } = car
+      for (let step = 0; step < 90; step++) move({ ...idle, gas: true })
+      assert.ok(Math.hypot(car.x - x, car.y - y) > 8 && car.phase !== 'crashed', `drives off ${where}`)
+    }
+    assert.ok(planks > 10, 'on the planks too')
+  }
+})
+
+test('a car wedged between two things can reverse out again', () => {
+  const field = { ...garageField(track), props: [] }, { world } = field
+  // Beside the bucket and the cable reel, the flat box and the reel, the flat box and the jerry can.
+  for (const [x, y] of [[-1638, -402], [-1508, -279], [-1693, 46]]) {
+    let wedged = 0
+    for (let heading = 0; heading < 2 * Math.PI; heading += .13) for (const steering of [-.4, 0, .4]) {
+      const driver = garageDriver(field, { x: x - Math.cos(heading) * 90, y: y - Math.sin(heading) * 90, z: 0, heading })
+      const { state: { car }, move } = driver, body = carBody(car)
+      if (world.solidsNear(car.x, car.y).some(thing => boxOverlap(body, thing))) continue
+      for (let step = 0; step < 150; step++) move({ ...idle, gas: true, steering })
+      if (Math.hypot(car.x - x, car.y - y) > 40) continue
+      wedged++
+      const start = { ...car }
+      let out = 0
+      for (const [gas, turn] of [[false, 0], [false, 1], [false, -1], [true, 0], [true, 1], [true, -1]]) {
+        Object.assign(car, start)
+        for (let step = 0; step < 360; step++) move({ ...idle, gas, brake: !gas, steering: turn })
+        out = Math.max(out, Math.hypot(car.x - start.x, car.y - start.y))
+      }
+      assert.ok(out > 45, `held at ${x}, ${y} from heading ${heading.toFixed(2)}`)
+    }
+    assert.ok(wedged > 10, 'cars do get in there')
+  }
 })
 
 test('recovering keeps the boost charge and ends a slide', () => {

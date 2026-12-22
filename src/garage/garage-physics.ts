@@ -354,12 +354,14 @@ function pushProp(item: LooseProp, contact: Contact, speed: number) {
 function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
   const body = carBody(car)
   const near = world.solidsNear(car.x, car.y)
+  let touching = false
   for (const o of [...near, ...loose]) {
     if ('fallen' in o && o.fallen) continue
     body.x = car.x
     body.y = car.y
     const contact = boxOverlap(body, o)
     if (!contact) continue
+    touching = true
     const { depth, nx, ny } = contact
     const item = 'fallen' in o ? o as LooseProp : undefined
     const speed = Math.min(0, car.vx * nx + car.vy * ny - (item ? contactSpeed(item, contact) : 0))
@@ -375,6 +377,8 @@ function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
       car.vy -= 1.15 * speed * ny
     }
   }
+  // Wedged between two things a car never quite stops, and the brake only turns into reverse once it has.
+  if (touching && Math.hypot(car.vx, car.vy) < .5) car.vx = car.vy = 0
 }
 
 export function createLooseProps(track: GarageTrack): LooseProp[] {
@@ -430,8 +434,30 @@ export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
 
 // ------------------------------------------------------------ the car
 export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
-  return { x, y, heading, vx: 0, vy: 0, z: world.support(x, y, z + stepUp)?.height ?? z, vz: 0, pitch: 0, roll: 0,
+  const ground = world.support(x, y, z + stepUp)
+  const car: GarageCar = { x, y, heading, vx: 0, vy: 0, z: ground?.height ?? z, vz: 0, pitch: 0, roll: 0,
     phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, turn: 0, lean: 0, peak: z, launchKind: 'floor', lift: 0 }
+  if (ground) seatCar(world, car, ground, 1)
+  return car
+}
+
+/** Do all four tyres rest on something, with the car no more than slightly on its side? */
+function sitsFlat(world: GarageWorld, car: GarageCar) {
+  if (Math.abs(car.roll) > .07) return false
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  return wheels.every(([along, across]) => {
+    const under = world.support(car.x + along * cos - across * sin, car.y + along * sin + across * cos, car.z, wheelReach)
+    const tyre = car.z + car.lift + along * Math.sin(car.pitch) - across * Math.sin(car.roll)
+    return !!under && Math.abs(under.height - tyre) < 1.5
+  })
+}
+
+/** Can this car pull away forwards, or is its nose against something, such as the end of a wedge? */
+function pullsAway(world: GarageWorld, car: GarageCar) {
+  const trial = { ...car }, heard = world.hits.length
+  for (let i = 0; i < 60; i++) stepGarageCar(world, trial, { left: false, right: false, gas: true, brake: false }, [])
+  world.hits.length = heard
+  return trial.phase !== 'crashed' && (trial.x - car.x) * Math.cos(car.heading) + (trial.y - car.y) * Math.sin(car.heading) > 4
 }
 
 /**
@@ -730,11 +756,15 @@ export function garageDriver({ track, world, course, props }: GarageField, start
   const fromFinish = (sample: number) => course.ahead(sample)
 
   function recover() {
-    for (const back of [0, 3, 6, 10, 15, 22]) {
+    // The nearest place, going back, where the car sits on its four tyres and can drive off.
+    for (let back = 0; back < n / 4; back += back < 6 ? 1 : 3) {
       const p = course.pose(checkpoint - back)
       const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
-      const body = carBody(candidate)
+      const body = carBody(candidate), ground = world.support(candidate.x, candidate.y, candidate.z)
+      if (!ground || ground.noRecover || ground.kind === 'pothole' || Math.abs(candidate.z - p.z) > 12) continue
+      if (world.inZone(track.noRecover, candidate.x, candidate.y, candidate.z)) continue
       if (occupied(candidate) || props.some(o => !o.fallen && boxOverlap(body, o))) continue
+      if (!sitsFlat(world, candidate) || !pullsAway(world, candidate)) continue
       // Boost charge carries over, as on the other tracks; any slide ends.
       clearDrift(car)
       Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
