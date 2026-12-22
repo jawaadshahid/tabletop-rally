@@ -1,3 +1,4 @@
+import { garageRace } from './garage-race.ts'
 import { compareTrackProgress } from './laps.ts'
 import type { GridSite } from './laps.ts'
 import { courses, defaultCourse, isCourseId } from '../src/courses.ts'
@@ -28,7 +29,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { desk: deskRace, games: checkmateRace } satisfies Record<Course['id'], typeof deskRace | typeof checkmateRace>
+const simulations = { garage: garageRace, desk: deskRace, games: checkmateRace } satisfies Record<Course['id'], typeof deskRace | typeof checkmateRace | typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
@@ -180,7 +181,7 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
-    const progress = course.id==='games' ? course.locate(winner.car.x,winner.car.y).sample : room.elimination.deskProgress?.[winner.slot]?.distance
+    const progress = course.id !== 'desk' ? course.locate(winner.car.x, winner.car.y, winner.car.z).sample : room.elimination.deskProgress?.[winner.slot]?.distance
     const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)
@@ -364,6 +365,14 @@ export function attachRooms(server: HttpServer) {
           }
           return
         }
+        if (inputs && typeof inputs === 'object' && 'model' in inputs) {
+          const index = inputs.model
+          if (room.phase === 'practice' && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < 8) {
+            player.model = index
+            room.snapshotDirty = true
+          }
+          return
+        }
         if (inputs && typeof inputs === 'object' && 'name' in inputs) {
           const name = parseDriverName(inputs.name)
           if (name && name !== player.name) {
@@ -457,13 +466,14 @@ export function attachRooms(server: HttpServer) {
         idle,
         time: tick * stepMs,
         round: room.round,
-        players: field.map(({ slot, name, car, laps, appliedSteeringProbe, disconnectTimer }) => {
+        players: field.map(({ slot, model, name, car, laps, appliedSteeringProbe, disconnectTimer }) => {
           const driver = room.desk.driver(slot)
           const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase,
             recovery: driver.recovery, missed: driver.missed, slide: driver.car.slide }
-          return { slot, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
+          return { slot, model, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
         }),
         deskProps: room.desk.propChanges(),
+        ...('garageState' in room.desk && { garage: room.desk.garageState() }),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner, outOfRound: room.outOfRound,
           roundVictory: phase === 'countdown' && room.roundWinner !== undefined ? room.roundVictory : undefined },

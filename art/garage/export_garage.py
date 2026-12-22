@@ -1,0 +1,1010 @@
+"""Bake lighting and export the Garage Shed track for the game.
+
+    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py
+    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --quick
+
+or open garage-shed.blend in Blender, switch to the Scripting tab, open this
+file and press Run Script.
+
+Writes into src/assets/garage/:
+  garage-shed.glb         all Visual objects joined into one mesh, with its
+                          materials, UVMap (tiling detail) and Lightmap UVs
+  garage-lightmap.webp    Cycles bake of diffuse light (direct + bounce + AO),
+                          denoised, RGBM encoded so values above 1.0 survive in 8 bits
+  garage-floor-detail.png close-up grit the game repeats over the concrete floor
+  garage-env.png          360° panorama rendered from the middle of the shed,
+                          used for reflections and car lighting
+  garage-car-env.webp     the same view as the cars reflect it: full brightness (RGBM)
+                          and two tube lights that nothing else in the shed sees
+  garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
+                          one node each, lit in real time by the game
+  garage-track.json       3D route, drivable surfaces, colliders, loose props,
+                          start, gates and shade/overhead zones in game units
+and art/garage/renders/reference.png and overview.png, Cycles stills.
+
+--quick uses a smaller lightmap and fewer samples for fast layout checks.
+--data writes only garage-track.json and garage-loose.glb (seconds, no bake),
+for gameplay changes that leave the look alone.
+--car-env writes only garage-car-env.webp (half a minute).
+"""
+import json
+import math
+import os
+import shutil
+import struct
+import sys
+import tempfile
+import zlib
+
+import bpy  # must come before bmesh when run as the bpy module
+import bmesh
+import numpy as np
+from mathutils import Vector
+from mathutils.kdtree import KDTree
+from mathutils.interpolate import poly_3d_calc
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+OUT = os.path.join(REPO, "src", "assets", "garage")
+UNITS_PER_METRE = 545      # same scale as Checkmate Chase (5.45 units per cm)
+RGBM_RANGE = 8.0
+OVERHEAD_SUFFIX = " (overhead)"
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+QUICK = "--quick" in ARGS
+DATA_ONLY = "--data" in ARGS
+CAR_ENV_ONLY = "--car-env" in ARGS
+LIGHTMAP_SIZE = 1024 if QUICK else 2048
+BAKE_SAMPLES = 48 if QUICK else 256
+LIGHT_EVERY = 4                          # route points between samples of the baked light
+LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
+PACK_MARGIN = .001                       # gap between patches, as a share of the lightmap: two pixels
+
+# ------------------------------------------------------------------- UVs
+def material_tile(mat):
+    """Tile size in metres for box-projected UVs. Set a custom property 'tile' on
+    a material in Blender to override."""
+    if mat is None:
+        return 1.0
+    if "tile" in mat:
+        return float(mat["tile"])
+    defaults = {"Concrete floor": 4.2, "Shed wall": 1.6, "Pegboard": .5, "Workbench timber": .9,
+                "Pine batten": .6, "Cardboard": .6, "Tyre rubber": .3}
+    return defaults.get(mat.name, .5)
+
+
+def scatter(centre, salt):
+    """A steady pseudo-random number in 0..1 from where a part is, so no two boards look the same."""
+    return zlib.crc32(("%.2f %.2f %.2f %s" % (*centre, salt)).encode()) % 9973 / 9973
+
+
+def parts_of(bm):
+    """The separate pieces of a mesh, each a list of faces."""
+    seen, out = set(), []
+    for start in bm.faces:
+        if start.index in seen:
+            continue
+        seen.add(start.index)
+        stack, part = [start], []
+        while stack:
+            f = stack.pop()
+            part.append(f)
+            for v in f.verts:
+                for g in v.link_faces:
+                    if g.index not in seen:
+                        seen.add(g.index)
+                        stack.append(g)
+        out.append(part)
+    return out
+
+
+def box_project(obj):
+    """World-space box projection into the 'UVMap' layer, so texel density stays the
+    same however objects are scaled or moved. Objects with a 'custom_uv' property
+    (the track ribbons) keep their authored UVs. A material's 'uv' property (set in
+    surfaces.py) changes how it lies:
+        grain   U runs along each part's longest side, and every part gets its own bit of the picture
+        vary    plain box projection, but every part gets its own bit of the picture
+        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture"""
+    if obj.type != "MESH" or obj.get("custom_uv"):
+        return
+    mesh = obj.data
+    if "UVMap" not in mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["UVMap"]
+    mw = obj.matrix_world
+    normal_mat = mw.to_3x3().inverted().transposed()
+    for part in parts_of(bm):
+        points = [mw @ v.co for v in {v for f in part for v in f.verts}]
+        centre = sum(points, Vector()) / len(points)
+        cloud = np.array([p - centre for p in points])
+        spread, axes = np.linalg.eigh(cloud.T @ cloud)     # thinnest direction first, longest last
+        thin, long = Vector(axes[:, 0]), Vector(axes[:, 2])
+        axle = thin
+        if spread[1] > .6 * spread[2]:                     # as wide as it is long: follow its longest edge instead
+            edges = [mw @ e.verts[1].co - mw @ e.verts[0].co for e in {e for f in part for e in f.edges}]
+            long = max(edges, key=lambda e: round(e.length, 4)).normalized()
+        thin = (thin - long * thin.dot(long)).normalized()
+        wide = long.cross(thin)
+        for face in part:
+            mat = obj.material_slots[face.material_index].material if obj.material_slots else None
+            tile, mode = material_tile(mat), mat.get("uv", "") if mat else ""
+            n = (normal_mat @ face.normal).normalized()
+            if mode == "wheel":
+                wheel_uv(face, uv, mw, n, centre, axle, cloud)
+                continue
+            du = dv = 0.0
+            if mode:
+                du, dv = scatter(centre, "u"), scatter(centre, "v")
+            if mode == "grain":
+                # Lay it on whichever of the part's own sides the face looks out of, so that neighbouring
+                # faces of a round bar share their corners (half the file size, and no seams).
+                side = max((long, wide, thin), key=lambda a: abs(n.dot(a)))
+                along = thin if side is long else long
+                across = thin if side is wide else wide
+                boards = int(mat.get("boards", 1))
+                reach = float(np.abs(cloud @ np.array(across)).max()) * 2
+                if boards > 1 and reach < 1.15 * tile / boards:
+                    dv = (int(dv * boards) + .5) / boards    # a single board shows a single board
+                for loop in face.loops:
+                    p = mw @ loop.vert.co - centre
+                    loop[uv].uv = (p.dot(along) / tile + du, p.dot(across) / tile + dv)
+                continue
+            axis = max(range(3), key=lambda i: abs(n[i]))
+            for loop in face.loops:
+                p = mw @ loop.vert.co
+                u, v = [(p.y, p.z), (p.x, p.z), (p.x, p.y)][axis]
+                loop[uv].uv = (u / tile + du, v / tile + dv)
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def wheel_uv(face, uv, mw, n, centre, axle, cloud):
+    """One face of a tyre whose axle is `axle`: tread from the lower half of the picture, sidewall from the upper."""
+    side_x = axle.orthogonal().normalized()
+    side_y = axle.cross(side_x)
+    along = cloud @ np.array(axle)
+    radii = np.linalg.norm(cloud - along[:, None] * np.array(axle), axis=1)
+    width, outer, inner = along.max() - along.min(), radii.max(), radii.min()
+    repeats = max(1, round(2 * math.pi * outer / (2 * width)))
+    mid = mw @ face.calc_center_median() - centre
+    mid_angle = math.atan2(mid.dot(side_y), mid.dot(side_x))
+    out = mid - axle * mid.dot(axle)
+    tread = n.dot(out.normalized()) > .5
+    for loop in face.loops:
+        p = mw @ loop.vert.co - centre
+        a = math.atan2(p.dot(side_y), p.dot(side_x))
+        a += 2 * math.pi * round((mid_angle - a) / (2 * math.pi))      # keep a face from straddling the seam
+        if tread:
+            v = .01 + .48 * (p.dot(axle) - along.min()) / width
+        else:
+            r = (p - axle * p.dot(axle)).length
+            v = .51 + .48 * (r - inner) / max(outer - inner, 1e-6)
+        loop[uv].uv = (a / (2 * math.pi) * repeats, v)
+
+
+# ----------------------------------------------------------- track data
+def game_xy(v):
+    """Blender metres (X right, Y back) -> game units (x, y) as the PlayCanvas
+    renderers use them: glTF X = game x, glTF Z = game y = -Blender Y."""
+    return [round(v.x * UNITS_PER_METRE, 2), round(-v.y * UNITS_PER_METRE, 2)]
+
+
+def game_z(z):
+    return round(z * UNITS_PER_METRE, 2)
+
+
+def box_extent(o):
+    """Centre, half sizes and heading of a box rotated about Z only, in game units."""
+    corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    centre = sum(corners, Vector()) / 8
+    yaw = o.matrix_world.to_euler().z
+    x, y = game_xy(centre)
+    return {"x": x, "y": y, "halfX": round(o.dimensions.x / 2 * UNITS_PER_METRE, 2),
+            "halfY": round(o.dimensions.y / 2 * UNITS_PER_METRE, 2), "heading": round(-yaw, 5),
+            "z0": game_z(min(c.z for c in corners)), "z1": game_z(max(c.z for c in corners))}
+
+
+def outline_extent(o):
+    """An upright solid with a convex outline: its corners round the middle of the box that holds it, in game units."""
+    ring = [o.matrix_world @ v.co for v in o.data.vertices]
+    corners = [game_xy(v) for v in ring[:o["outline"]]]
+    (x0, x1), (y0, y1) = ((min(c[k] for c in corners), max(c[k] for c in corners)) for k in (0, 1))
+    x, y = round((x0 + x1) / 2, 2), round((y0 + y1) / 2, 2)
+    return {"x": x, "y": y, "halfX": round((x1 - x0) / 2, 2), "halfY": round((y1 - y0) / 2, 2), "heading": 0,
+            "z0": game_z(min(v.z for v in ring)), "z1": game_z(max(v.z for v in ring)),
+            "outline": [[round(cx - x, 2), round(cy - y, 2)] for cx, cy in corners]}
+
+
+def wall_segments(o):
+    """A rail curve becomes a chain of thin boxes, one per segment."""
+    mw = o.matrix_world
+    pts = [mw @ Vector(p.co[:3]) for p in o.data.splines[0].points]
+    width, height = float(o["wall_width"]), float(o["wall_height"])
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        mid, d = (a + b) / 2, b - a
+        x, y = game_xy(mid)
+        out.append({"x": x, "y": y, "halfX": round((d.length / 2 + .003) * UNITS_PER_METRE, 2),
+                    "halfY": round(width / 2 * UNITS_PER_METRE, 2), "heading": round(-math.atan2(d.y, d.x), 5),
+                    "z0": 0, "z1": game_z(height)})
+    return out
+
+
+def surface_groups():
+    """Every face in the Surfaces collection as triangles, grouped by behaviour."""
+    groups = {}
+    for o in bpy.data.collections["Surfaces"].objects:
+        if o.type != "MESH":
+            continue
+        key = (str(o.get("kind", "floor")), round(float(o.get("grip", 1.0)), 3), bool(o.get("no_recover", False)),
+               tuple(round(float(c), 3) for c in o.get("paint", ())))
+        tris = groups.setdefault(key, [])
+        mw = o.matrix_world
+        for poly in o.data.polygons:
+            v = [mw @ o.data.vertices[i].co for i in poly.vertices]
+            for i in range(1, len(v) - 1):
+                for p in (v[0], v[i], v[i + 1]):
+                    tris.extend([*game_xy(p), game_z(p.z)])
+    return [{"kind": k, "grip": g, "noRecover": n, **({"paint": p} if p else {}), "tris": t}
+            for (k, g, n, p), t in groups.items()]
+
+
+def loose_props():
+    out = []
+    for o in bpy.data.collections["Loose"].objects:
+        if o.type != "MESH":
+            continue
+        xs = [v.co.x for v in o.data.vertices]
+        ys = [v.co.y for v in o.data.vertices]
+        zs = [v.co.z for v in o.data.vertices]
+        x, y = game_xy(o.location)
+        out.append({"name": o.name, "x": x, "y": y, "z": game_z(o.location.z), "heading": round(-o.rotation_euler.z, 5),
+                    # The mesh is authored around its base centre; keep a symmetric box around that.
+                    "halfX": round(max(abs(min(xs)), abs(max(xs))) * UNITS_PER_METRE, 2),
+                    "halfY": round(max(abs(min(ys)), abs(max(ys))) * UNITS_PER_METRE, 2),
+                    "top": game_z(max(zs))})
+    return out
+
+
+def spinner_data():
+    """The mower blade the game spins, and the handle zone that sets it off (None without either)."""
+    spin = bpy.data.collections["Spinner"].objects if "Spinner" in bpy.data.collections else []
+    meshes = [o for o in spin if o.type == "MESH"]
+    trigger = zones("Trigger")
+    if not meshes or not trigger:
+        return None
+    o = meshes[0]
+    xs, ys = [v.co.x for v in o.data.vertices], [v.co.y for v in o.data.vertices]
+    x, y = game_xy(o.location)
+    return {"name": o.name, "x": x, "y": y, "z": game_z(o.location.z),
+            "halfLength": round(max(abs(min(xs)), abs(max(xs))) * UNITS_PER_METRE, 2),
+            "halfWidth": round(max(abs(min(ys)), abs(max(ys))) * UNITS_PER_METRE, 2),
+            "trigger": trigger[0]}
+
+
+def washer_data():
+    """The pressure washer's pedal and the box its water crosses (None without them)."""
+    pedal = [o for o in bpy.data.collections["Pedal"].objects if o.type == "MESH"] if "Pedal" in bpy.data.collections else []
+    boxes = {z["name"]: z for z in zones("WasherZone")}
+    if not pedal or len(boxes) < 2:
+        return None
+    x, y = game_xy(pedal[0].location)
+    return {"name": pedal[0].name, "x": x, "y": y, "trigger": boxes["WasherZone.pedal"], "jet": boxes["WasherZone.jet"]}
+
+
+def zones(prefix, **defaults):
+    out = []
+    for o in bpy.data.collections["Markers"].objects:
+        if o.type == "MESH" and o.name.startswith(prefix + "."):
+            z = box_extent(o)
+            z["name"] = o.name
+            for k, v in defaults.items():
+                z[k] = float(o.get(k, v))
+            out.append(z)
+    return out
+
+
+def track_json():
+    route = bpy.data.objects["TrackCentre"]
+    mw = route.matrix_world
+    pts = [mw @ Vector(p.co[:3]) for p in route.data.splines[0].points]
+    half = float(route.get("half_width", .2))
+    start = bpy.data.objects["Start"]
+    gates = sorted((o for o in bpy.data.collections["Markers"].objects if o.name.startswith("Gate")),
+                   key=lambda o: int(o.name.split(".")[1]))
+    colliders = []
+    for o in bpy.data.collections["Collision"].objects:
+        if o.type == "MESH":
+            c = outline_extent(o) if "outline" in o else box_extent(o)
+            c["name"] = o.name
+            colliders.append(c)
+        elif o.type == "CURVE" and "wall_width" in o:
+            colliders.extend(dict(s, name=o.name) for s in wall_segments(o))
+    heading = float(start.get("heading", start.rotation_euler.z))
+    sun = bpy.data.objects["Sun"]
+    travel = (sun.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
+    return {
+        "id": "garage", "name": "Garage Shed", "unitsPerMetre": UNITS_PER_METRE,
+        "halfWidth": round(half * UNITS_PER_METRE, 2),
+        "railWidth": round(.028 * UNITS_PER_METRE, 2),
+        "points": [[*game_xy(p), game_z(p.z)] for p in pts],
+        "start": {"x": game_xy(start.location)[0], "y": game_xy(start.location)[1], "heading": round(-heading, 5)},
+        "gates": [{"x": game_xy(g.location)[0], "y": game_xy(g.location)[1], "label": str(g.get("label", g.name)),
+                   "halfWidth": round(float(g.get("half_width", half)) * UNITS_PER_METRE, 2)} for g in gates],
+        "surfaces": surface_groups(),
+        "colliders": colliders,
+        "loose": loose_props(),
+        "spinner": spinner_data(),
+        "washer": washer_data(),
+        "shade": zones("Shade", level=.3),
+        "overhead": zones("Overhead"),
+        "noRecover": zones("NoRecover"),
+        # Direction towards the sun in glTF axes (x, up, z = -Blender Y), for the cars' real-time light.
+        "toSun": [round(-travel.x, 4), round(-travel.z, 4), round(travel.y, 4)],
+        "lightmap": {"encoding": "rgbm", "range": RGBM_RANGE},
+    }
+
+# ------------------------------------------------------------------ bake
+def own_images(mat):
+    """Point a copied library material at this file's images, so no picture is exported twice."""
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image:
+            space = node.image.colorspace_settings.name
+            node.image = bpy.data.images.load(bpy.path.abspath(node.image.filepath, library=node.image.library), check_existing=True)
+            node.image.colorspace_settings.name = space
+    return mat
+
+
+def joined_static():
+    """Bake every Visual mesh into one object in world space: props linked from props.blend
+    (collection instances) included, with their modifiers applied."""
+    visual = bpy.data.collections["Visual"]
+    work = bpy.data.collections.new("_ExportWork")
+    bpy.context.scene.collection.children.link(work)
+    copies = []
+    overhead = set(bpy.data.collections["Overhead"].all_objects) if "Overhead" in bpy.data.collections else set()
+    members = set(visual.all_objects)
+    faded, local = {}, {}
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    found = []
+    for inst in depsgraph.object_instances:
+        base = (inst.parent if inst.is_instance else inst.object).original
+        source = inst.object.original
+        if base not in members or inst.object.type != "MESH" or base.hide_render or source.hide_render:
+            continue
+        found.append((source, base, inst.matrix_world.copy()))
+    for source, base, matrix in found:
+        mesh = bpy.data.meshes.new_from_object(source.evaluated_get(depsgraph), preserve_all_data_layers=True,
+                                               depsgraph=depsgraph)
+        mesh.transform(matrix)
+        c = bpy.data.objects.new(source.name, mesh)
+        if source.get("custom_uv"):
+            c["custom_uv"] = True
+        work.objects.link(c)
+        for i, mat in enumerate(mesh.materials):
+            if mat and mat.library:
+                # Linked materials can't be edited; the bake needs to add nodes to them.
+                if mat not in local:
+                    # The shed's own material of the same name if it has one, so each is exported once.
+                    twin = next((x for x in bpy.data.materials if x.name == mat.name and not x.library), None)
+                    local[mat] = twin or own_images(mat.copy())
+                mesh.materials[i] = mat = local[mat]
+            if mat and base in overhead and not mat.name.endswith(OVERHEAD_SUFFIX):
+                # Separate materials so the game can fade these out while a car is underneath.
+                if mat.name not in faded:
+                    faded[mat.name] = mat.copy()
+                    faded[mat.name].name = mat.name + OVERHEAD_SUFFIX
+                mesh.materials[i] = faded[mat.name]
+        box_project(c)
+        # Grass blades are too small for their own patch of lightmap; see borrow_light.
+        flag = mesh.attributes.new("borrows_light", "INT", "FACE")
+        flag.data.foreach_set("value", [int(source.name.startswith("Mower.grass."))] * len(mesh.polygons))
+        # The game camera always looks down, so faces pointing at the floor are never seen.
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        hidden = [f for f in bm.faces if f.normal.z < -.9]
+        bmesh.ops.delete(bm, geom=hidden, context="FACES")
+        bm.to_mesh(mesh)
+        bm.free()
+        copies.append(c)
+    for o in members:
+        if not o.hide_render:
+            o.hide_render = True
+            o["_was_visible"] = True
+    for c in copies:
+        if "UVMap" not in c.data.uv_layers:
+            c.data.uv_layers.new(name="UVMap")
+        while len(c.data.uv_layers) > 1 and c.data.uv_layers[-1].name != "UVMap":
+            c.data.uv_layers.remove(c.data.uv_layers[-1])
+    bpy.ops.object.select_all(action="DESELECT")
+    for c in copies:
+        c.select_set(True)
+    bpy.context.view_layer.objects.active = copies[0]
+    bpy.ops.object.join()
+    static = bpy.context.view_layer.objects.active
+    static.name = static.data.name = "GarageStatic"
+    lm = static.data.uv_layers.new(name="Lightmap")
+    static.data.uv_layers.active = lm
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, area_weight=0, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    enlarge_paint(static.data)
+    wrap_thin_parts(static.data)
+    widen_thin_islands(static.data)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(margin=PACK_MARGIN, rotate=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    borrow_light(static.data)
+    static.data.uv_layers.active = static.data.uv_layers["UVMap"]
+    static.data.uv_layers["UVMap"].active_render = True
+    return static, work
+
+
+def borrow_light(mesh):
+    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face."""
+    flags = mesh.attributes["borrows_light"].data
+    grass = {i for i, m in enumerate(mesh.materials) if m and ("rass clippings" in m.name or "Caked grass" in m.name)}
+    lenders = [p for p in mesh.polygons if not flags[p.index].value and p.material_index in grass and p.normal.z > .3]
+    uv = mesh.uv_layers["Lightmap"].data
+    if lenders:
+        tree = KDTree(len(lenders))
+        for i, p in enumerate(lenders):
+            tree.insert(p.center, i)
+        tree.balance()
+        for p in mesh.polygons:
+            if flags[p.index].value:
+                loops = lenders[tree.find(p.center)[1]].loop_indices
+                spot = sum((uv[k].uv for k in loops), Vector((0, 0))) / len(loops)
+                for k in p.loop_indices:
+                    uv[k].uv = spot
+    mesh.attributes.remove(mesh.attributes["borrows_light"])
+
+
+def enlarge_paint(mesh, times=3):
+    """The painted dashes are so thin they'd get one pixel of lightmap, and some would miss it and come out
+    black. Give each three times the room. Runs before the islands are packed."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    paint = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Floor paint")}
+    for part in parts_of(bm):
+        if part[0].material_index in paint:
+            loops = [l for f in part for l in f.loops]
+            middle = sum((l[uv].uv for l in loops), Vector((0, 0))) / len(loops)
+            for l in loops:
+                l[uv].uv = middle + (l[uv].uv - middle) * times
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def lightmap_scale(mesh):
+    """How much lightmap UV a metre of surface gets, from the big four-sided faces."""
+    layer = mesh.uv_layers["Lightmap"].data
+    scales = []
+    for p in mesh.polygons:
+        if p.area > .02 and p.loop_total == 4:
+            a, b = p.loop_indices[0], p.loop_indices[1]
+            va, vb = mesh.vertices[mesh.loops[a].vertex_index].co, mesh.vertices[mesh.loops[b].vertex_index].co
+            if (vb - va).length > .05:
+                scales.append((layer[b].uv - layer[a].uv).length / (vb - va).length)
+    return float(np.median(scales))
+
+
+def uv_islands(bm, uv):
+    """The separate patches of a UV layer, each a list of faces."""
+    seen, out = set(), []
+    for start in bm.faces:
+        if start.index in seen:
+            continue
+        seen.add(start.index)
+        stack, island = [start], []
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for l in f.loops:
+                for m in l.edge.link_loops:
+                    if m.face.index in seen:
+                        continue
+                    ends = (m.link_loop_next, m) if m.vert == l.link_loop_next.vert else (m, m.link_loop_next)
+                    if (ends[0][uv].uv - l[uv].uv).length < 1e-5 and (ends[1][uv].uv - l.link_loop_next[uv].uv).length < 1e-5:
+                        seen.add(m.face.index)
+                        stack.append(m.face)
+        out.append(island)
+    return out
+
+
+def widen_thin_islands(mesh, least=LEAST_ISLAND):
+    """Rims, lips and bevels of bigger parts can end up as patches narrower than a pixel of lightmap, which the
+    bake misses and leaves black. Make every patch at least `least` metres wide. Runs before the packing."""
+    flags = mesh.attributes["borrows_light"].data
+    narrow = least * lightmap_scale(mesh)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    done = 0
+    for island in uv_islands(bm, uv):
+        if flags[island[0].index].value:
+            continue
+        loops = [l for f in island for l in f.loops]
+        points = np.array([l[uv].uv for l in loops], dtype=np.float64)
+        centre = points.mean(axis=0)
+        cloud = points - centre
+        _, axes = np.linalg.eigh(cloud.T @ cloud)
+        along = cloud @ axes
+        reach = np.maximum(np.ptp(along, axis=0), 1e-7)
+        grow = np.maximum(narrow / reach, 1)
+        if grow.max() == 1:
+            # A ring is wide across but thin in itself: twice its area over the length of its outline.
+            area = outline = 0
+            inside = {f.index for f in island}
+            for f in island:
+                q = [l[uv].uv for l in f.loops]
+                area += abs(sum(q[i - 1].cross(q[i]) for i in range(len(q)))) / 2
+                for l in f.loops:
+                    if not any(g.index in inside for g in l.edge.link_faces if g != f):
+                        outline += (l.link_loop_next[uv].uv - l[uv].uv).length
+            width = 2 * area / max(outline, 1e-9)
+            if width >= narrow:
+                continue
+            grow = np.full(2, min(narrow / max(width, 1e-9), 4))
+        done += 1
+        for l, q in zip(loops, (along * grow) @ axes.T + centre):
+            l[uv].uv = q
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Thin patches of lightmap widened: {done}")
+
+
+def wrap_thin_parts(mesh, thin=.013, strip=.05):
+    """Spokes, wires and bristles are thinner than one pixel of lightmap and would bake black or blotchy.
+    Give each a strip of its own: length along it, the way round it across. `strip` is how wide the strip is, as
+    if it were that many metres of real surface. Runs before the islands are packed."""
+    flags = mesh.attributes["borrows_light"].data
+    skip = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Floor paint")}
+    layer = mesh.uv_layers["Lightmap"].data
+    per_metre = lightmap_scale(mesh)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    done = 0
+    for part in parts_of(bm):
+        if part[0].material_index in skip or flags[part[0].index].value or len(part) > 400:
+            continue
+        points = np.array([v.co for v in {v for f in part for v in f.verts}])
+        centre = points.mean(axis=0)
+        cloud = points - centre
+        _, axes = np.linalg.eigh(cloud.T @ cloud)
+        reach = np.ptp(cloud @ axes, axis=0)
+        if reach[1] > thin:
+            continue
+        done += 1
+        low = (cloud @ axes[:, 2]).min()
+        for f in part:
+            mid = (np.array(f.calc_center_median()) - centre) @ axes
+            home = math.atan2(mid[1], mid[0])
+            for l in f.loops:
+                q = (np.array(l.vert.co) - centre) @ axes
+                a = math.atan2(q[1], q[0])
+                a += 2 * math.pi * round((home - a) / (2 * math.pi))
+                stretch = max(1.0, strip / max(reach[2], 1e-6))
+                l[uv].uv = ((q[2] - low) * stretch * per_metre, (a / (2 * math.pi) + .5) * strip * per_metre)
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Thin parts given their own strip of lightmap: {done}")
+
+
+def bake_lightmap(static):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = BAKE_SAMPLES
+    scene.cycles.use_denoising = True
+    image = bpy.data.images.new("GarageLightmap", LIGHTMAP_SIZE, LIGHTMAP_SIZE, float_buffer=True, alpha=False)
+    added, relief = [], []
+    for slot in static.material_slots:
+        nt = slot.material.node_tree
+        # The lightmap is far too coarse for the relief maps: it bakes smooth faces, the game adds the relief.
+        for link in [l for l in nt.links if l.to_socket.name == "Normal" and l.to_node.type == "BSDF_PRINCIPLED"]:
+            relief.append((nt, link.from_socket, link.to_socket))
+            nt.links.remove(link)
+        node = nt.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        uvn = nt.nodes.new("ShaderNodeUVMap")
+        uvn.uv_map = "Lightmap"
+        nt.links.new(uvn.outputs["UV"], node.inputs["Vector"])
+        nt.nodes.active = node
+        added.append((nt, node, uvn))
+    bake = scene.render.bake
+    bake.use_pass_direct = bake.use_pass_indirect = True
+    bake.use_pass_color = False
+    bake.margin = 6
+    bake.target = "IMAGE_TEXTURES"
+    bpy.ops.object.select_all(action="DESELECT")
+    static.select_set(True)
+    bpy.context.view_layer.objects.active = static
+    print(f"Baking {LIGHTMAP_SIZE}px lightmap at {BAKE_SAMPLES} samples…", flush=True)
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer="Lightmap")
+    for nt, node, uvn in added:
+        nt.nodes.remove(node)
+        nt.nodes.remove(uvn)
+    for nt, a, b in relief:
+        nt.links.new(a, b)
+    denoise_image(image)
+    px = np.array(image.pixels[:], dtype=np.float32).reshape(LIGHTMAP_SIZE, LIGHTMAP_SIZE, 4)[::-1, :, :3]
+    return px
+
+
+def denoise_image(image):
+    """Run a float image through the compositor's Denoise node (OIDN), in place.
+    Cycles does not denoise bakes, and at bake sample counts the noise shows in game as
+    coloured blotches. The compositor only runs after a render, so this renders an empty
+    Workbench scene at the image's size and keeps the composite."""
+    w, h = image.size
+    scene = bpy.data.scenes.new("_denoise")
+    cam = bpy.data.objects.new("_denoise_cam", bpy.data.cameras.new("_denoise_cam"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.render.resolution_percentage = 100
+    scene.render.use_compositing = True
+    scene.display_settings.display_device = "sRGB"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
+    scene.render.image_settings.file_format = "OPEN_EXR"
+    scene.render.image_settings.color_depth = "32"
+    scene.use_nodes = True
+    nt = scene.node_tree
+    nt.nodes.clear()
+    src = nt.nodes.new("CompositorNodeImage")
+    src.image = image
+    den = nt.nodes.new("CompositorNodeDenoise")
+    den.use_hdr = True
+    out = nt.nodes.new("CompositorNodeComposite")
+    nt.links.new(src.outputs["Image"], den.inputs["Image"])
+    nt.links.new(den.outputs["Image"], out.inputs["Image"])
+    path = os.path.join(bpy.app.tempdir, "lightmap-denoised.exr")
+    scene.render.filepath = path
+    with bpy.context.temp_override(scene=scene):
+        bpy.ops.render.render(write_still=True, scene=scene.name)
+    result = bpy.data.images.load(path)
+    result.colorspace_settings.is_data = True
+    image.pixels.foreach_set(np.array(result.pixels[:], dtype=np.float32))
+    bpy.data.images.remove(result)
+    bpy.data.objects.remove(cam)
+    bpy.data.scenes.remove(scene)
+    os.remove(path)
+
+
+def save_rgbm(path, rgb, value_range=RGBM_RANGE):
+    # PlayCanvas decodes RGBM as linear = (range * a * rgb)^2, so store sqrt(linear) / range.
+    # The multiplier steps in 4/255 and the colour in 2/255: about 1% off at worst, far below what
+    # the texture on top of it hides, and it cuts the file by a third.
+    rgb = np.clip(np.sqrt(np.maximum(rgb, 0)) / value_range, 0, 1)
+    m = np.clip(np.max(rgb, axis=2, keepdims=True), 1e-6, 1)
+    m = np.minimum(np.ceil(m * 255 / 4) * 4 / 255, 1)
+    colour = np.clip(np.rint(rgb / m * 255 / 2) * 2 / 255, 0, 1)
+    save_webp(path, np.concatenate([colour, m], axis=2))
+
+
+def course_light(static, points, every=LIGHT_EVERY):
+    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
+    paint that tyres print with it, since that can't be in the bake."""
+    image = bpy.data.images.load(os.path.join(OUT, "garage-lightmap.webp"), check_existing=False)
+    image.colorspace_settings.is_data = True
+    image.alpha_mode = "CHANNEL_PACKED"
+    w, h = image.size
+    px = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(px)
+    bpy.data.images.remove(image)
+    px = px.reshape(h, w, 4)
+    light = (RGBM_RANGE * px[:, :, 3:] * px[:, :, :3]) ** 2
+    mesh = static.data
+    uv = mesh.uv_layers["Lightmap"].data
+    out = []
+    for x, y, z in points[::every]:
+        found = []
+        for dx in (-.03, 0, .03):
+            for dy in (-.03, 0, .03):
+                at = Vector((x / UNITS_PER_METRE + dx, -y / UNITS_PER_METRE + dy, z / UNITS_PER_METRE + .03))
+                hit, spot, _, face = static.ray_cast(at, Vector((0, 0, -1)), distance=.08)
+                if not hit:
+                    continue
+                poly = mesh.polygons[face]
+                weights = poly_3d_calc([mesh.vertices[v].co for v in poly.vertices], spot)
+                u = sum((uv[l].uv * k for l, k in zip(poly.loop_indices, weights)), Vector((0, 0)))
+                found.append(light[min(h - 1, int(u.y * h)), min(w - 1, int(u.x * w))])
+        out.append([round(float(c), 3) for c in np.median(found, axis=0)] if found else (out[-1] if out else [0, 0, 0]))
+    return out
+
+
+def write_track(track, light=None):
+    path = os.path.join(OUT, "garage-track.json")
+    if light is None and os.path.exists(path):
+        # No bake this time: the light is still right as long as the course has not changed.
+        with open(path) as f:
+            old = json.load(f)
+        if old["points"] == track["points"]:
+            light = old.get("light")
+    if light:
+        track["light"], track["lightEvery"] = light, LIGHT_EVERY
+    with open(path, "w") as f:
+        json.dump(track, f, separators=(",", ":"))
+
+
+def save_webp(path, rgba):
+    """Write 8-bit RGBA as lossless WebP (quality 100), a third smaller than the best PNG of a lightmap."""
+    h, w, _ = rgba.shape
+    image = bpy.data.images.new("_webp", w, h, alpha=True)
+    image.colorspace_settings.is_data = True
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(np.rint(np.clip(rgba, 0, 1) * 255).astype(np.float32)[::-1].ravel() / 255)
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=100)
+    bpy.data.images.remove(image)
+
+
+# ---------------------------------------------------------------- renders
+def render_env(path, cars=False):
+    """The shed all round, for reflections. With `cars`, the picture only the cars reflect: full brightness, with tubes."""
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new("_EnvCam")
+    cam_data.type = "PANO"
+    cam_data.panorama_type = "EQUIRECTANGULAR"
+    cam = bpy.data.objects.new("_EnvCam", cam_data)
+    cam.location = (.2, -.3, .35)
+    cam.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.resolution_x, scene.render.resolution_y = 1024, 512
+    scene.cycles.samples = 24 if QUICK else 64
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.exposure = 0
+    settings = scene.render.image_settings
+    if not cars:
+        settings.file_format = "PNG"
+        scene.render.filepath = path
+        print("Rendering environment panorama…", flush=True)
+        bpy.ops.render.render(write_still=True)
+        bpy.data.objects.remove(cam)
+        return
+
+    # Tubes only reflections see. The game's camera looks down 20 degrees off vertical, so level paint mirrors the
+    # ceiling 20 degrees the other way; these run either side of that spot, and slide over the car as it turns.
+    glow = bpy.data.materials.new("_Tube")
+    glow.use_nodes = True
+    glow.node_tree.nodes.clear()
+    emit, out = glow.node_tree.nodes.new("ShaderNodeEmission"), glow.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    emit.inputs["Color"].default_value, emit.inputs["Strength"].default_value = (.95, .97, 1, 1), 45
+    glow.node_tree.links.new(emit.outputs[0], out.inputs["Surface"])
+    tubes = []
+    for y in (-.75, 1.35):
+        mesh = bpy.data.meshes.new("_Tube")
+        x0, x1, z = -2.6, 2.0, 2.30
+        mesh.from_pydata([(x0, y - .045, z), (x1, y - .045, z), (x1, y + .045, z), (x0, y + .045, z)], [], [(0, 1, 2, 3)])
+        mesh.materials.append(glow)
+        tube = bpy.data.objects.new("_Tube", mesh)
+        tube.visible_diffuse = tube.visible_glossy = tube.visible_shadow = False
+        scene.collection.objects.link(tube)
+        tubes.append(tube)
+    # Kept at full brightness (RGBM, like the lightmap): lamps many times brighter than white are what make
+    # paint, glass and metal glint, and an ordinary picture cuts them all off at white.
+    raw = os.path.join(tempfile.gettempdir(), "garage-env.exr")
+    settings.file_format, settings.color_depth = "OPEN_EXR", "16"
+    scene.render.filepath = raw
+    print("Rendering the cars' panorama…", flush=True)
+    bpy.ops.render.render(write_still=True)
+    image = bpy.data.images.load(raw, check_existing=False)
+    w, h = image.size
+    pixels = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(pixels)
+    bpy.data.images.remove(image)
+    os.remove(raw)
+    settings.file_format, settings.color_depth = "PNG", "8"
+    save_rgbm(path, pixels.reshape(h, w, 4)[::-1, :, :3])
+    for o in (cam, *tubes):
+        bpy.data.objects.remove(o)
+
+
+def render_reference(path, track):
+    """Cycles still from roughly where the game camera sits behind the start line."""
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new("_RefCam")
+    cam_data.lens_unit = "FOV"
+    cam = bpy.data.objects.new("_RefCam", cam_data)
+    s = track["start"]
+    # Matches the game camera: 70° pitch, 1200 units away, 45° orbit, ~24° vertical FOV.
+    cam_data.angle = math.radians(24 * 16 / 9)
+    focus = Vector((s["x"] / UNITS_PER_METRE + .35, -s["y"] / UNITS_PER_METRE, 0))
+    pitch, distance = math.radians(70), 1200 / UNITS_PER_METRE
+    hidden = [o for o in bpy.data.collections["BakeOnly"].objects if o.get("hide_from_camera") and o.visible_camera]
+    for o in hidden:
+        o.visible_camera = False
+    offset = Vector((math.cos(pitch) * math.cos(-math.pi / 4), math.cos(pitch) * math.sin(-math.pi / 4), math.sin(pitch))) * distance
+    cam.location = focus + offset
+    cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    scene.cycles.samples = 32 if QUICK else 96
+    scene.view_settings.view_transform = "AgX"
+    scene.render.filepath = path
+    print("Rendering reference still…", flush=True)
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+    for o in hidden:
+        o.visible_camera = True
+
+
+def render_overview(path):
+    """Wide Cycles still of the whole shed, for reviewing layout and lighting."""
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new("_OverviewCam")
+    cam_data.lens = 18
+    cam = bpy.data.objects.new("_OverviewCam", cam_data)
+    focus = Vector((-.2, .2, 0))
+    offset = Vector((3.6, -4.0, 4.6))
+    cam.location = focus + offset
+    cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    hidden = [o for o in bpy.data.collections["BakeOnly"].objects if o.get("hide_from_camera") and o.visible_camera]
+    for o in hidden:
+        o.visible_camera = False
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    scene.cycles.samples = 32 if QUICK else 96
+    scene.view_settings.view_transform = "AgX"
+    scene.render.filepath = path
+    print("Rendering overview still…", flush=True)
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+    for o in hidden:
+        o.visible_camera = True
+
+
+def export_glb(static, path):
+    bpy.ops.object.select_all(action="DESELECT")
+    static.select_set(True)
+    bpy.context.view_layer.objects.active = static
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
+                              export_apply=True, export_texcoords=True, export_normals=True,
+                              export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
+                              export_lights=False, export_cameras=False)
+    slim_glb(path)
+
+
+def slim_glb(path):
+    """Store surface directions as bytes and lightmap positions as 16-bit numbers instead of full floats
+    (KHR_mesh_quantization): nearly a third off the geometry, with no visible difference."""
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + length])
+    blob = data[20 + length + 8:]
+    views = [bytes(blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]) for v in doc["bufferViews"]]
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            for name in ("NORMAL", "TEXCOORD_1"):
+                accessor = doc["accessors"][prim["attributes"][name]] if name in prim["attributes"] else None
+                if accessor is None or accessor["componentType"] != 5126:
+                    continue
+                assert not accessor.get("byteOffset") and "byteStride" not in doc["bufferViews"][accessor["bufferView"]]
+                wide = 3 if name == "NORMAL" else 2
+                values = np.frombuffer(views[accessor["bufferView"]], dtype="<f4").reshape(-1, wide)
+                if name == "NORMAL":
+                    packed = np.zeros((len(values), 4), dtype=np.int8)      # the fourth byte is padding
+                    packed[:, :3] = np.round(np.clip(values, -1, 1) * 127)
+                    accessor["componentType"] = 5120
+                else:
+                    if values.min() < 0 or values.max() > 1:
+                        continue
+                    packed = np.round(values * 65535).astype("<u2")
+                    accessor["componentType"] = 5123
+                accessor["normalized"] = True
+                accessor.pop("min", None)
+                accessor.pop("max", None)
+                views[accessor["bufferView"]] = packed.tobytes()
+                doc["bufferViews"][accessor["bufferView"]]["byteStride"] = 4
+    out = bytearray()
+    for view, raw in zip(doc["bufferViews"], views):
+        out += b"\0" * (-len(out) % 4)
+        view["byteOffset"], view["byteLength"] = len(out), len(raw)
+        out += raw
+    out += b"\0" * (-len(out) % 4)
+    doc["buffers"][0]["byteLength"] = len(out)
+    for key in ("extensionsUsed", "extensionsRequired"):
+        doc[key] = sorted(set(doc.get(key, [])) | {"KHR_mesh_quantization"})
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(out)))
+        f.write(struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(out), b"BIN\0") + bytes(out))
+
+
+def export_loose(path):
+    """Movable props: one node each, at the origin with no rotation. The game moves them."""
+    objs = [o for c in ("Loose", "Spinner", "Pedal") if c in bpy.data.collections
+            for o in bpy.data.collections[c].objects if o.type == "MESH"]
+    saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
+    for o in objs:
+        box_project(o)
+        o.location = (0, 0, 0)
+        o.rotation_euler = (0, 0, 0)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
+                              export_apply=True, export_texcoords=True, export_normals=True,
+                              export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
+                              export_lights=False, export_cameras=False)
+    for o, loc, rot in saved:
+        o.location, o.rotation_euler = loc, rot
+
+
+def main():
+    if not bpy.data.filepath:   # running as the standalone bpy Python module
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "garage-shed.blend"))
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(os.path.join(HERE, "renders"), exist_ok=True)
+    if CAR_ENV_ONLY:
+        bpy.context.scene.render.engine = "CYCLES"
+        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+        print("Exported the cars' reflections to", OUT)
+        return
+    track = track_json()
+    write_track(track)
+    print(f"Track: {len(track['points'])} points, {len(track['colliders'])} colliders, "
+          f"{sum(len(g['tris']) // 9 for g in track['surfaces'])} surface triangles, {len(track['loose'])} loose props")
+    export_loose(os.path.join(OUT, "garage-loose.glb"))
+    if DATA_ONLY:
+        print("Exported gameplay data to", OUT)
+        return
+
+    static, work = joined_static()
+    loose = bpy.data.collections["Loose"]
+    try:
+        render_env(os.path.join(OUT, "garage-env.png"))
+        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+        render_reference(os.path.join(HERE, "renders", "reference.png"), track)
+        render_overview(os.path.join(HERE, "renders", "overview.png"))
+        # Loose props move in game, so they must not leave baked shadows behind.
+        loose.hide_render = True
+        for name in ("Spinner", "Pedal"):
+            if name in bpy.data.collections:
+                bpy.data.collections[name].hide_render = True
+        light = bake_lightmap(static)
+        print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
+        save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
+        write_track(track, course_light(static, track["points"]))
+        # The floor's close-up grit, a detail map the game repeats over the concrete.
+        shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
+        export_glb(static, os.path.join(OUT, "garage-shed.glb"))
+    finally:
+        loose.hide_render = False
+        for name in ("Spinner", "Pedal"):
+            if name in bpy.data.collections:
+                bpy.data.collections[name].hide_render = False
+        # Leave the .blend exactly as it was if this was run from the Blender UI.
+        for o in list(bpy.data.collections["Visual"].all_objects):
+            if o.get("_was_visible"):
+                o.hide_render = False
+                del o["_was_visible"]
+        for o in list(work.objects):
+            bpy.data.objects.remove(o)
+        bpy.data.collections.remove(work)
+    print("Exported to", OUT)
+
+
+if __name__ == "__main__":
+    main()

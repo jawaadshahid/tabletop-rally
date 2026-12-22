@@ -1,6 +1,5 @@
 import { Color, CULLFACE_NONE, Mesh as PCMesh, StandardMaterial } from 'playcanvas'
 import type { GraphicsDevice } from 'playcanvas'
-import { rallyCar } from '../art/rally-car.mjs'
 import type { DeskMaterial } from './desk-drop-materials.ts'
 type Point = readonly [number, number, number]
 type Colour = readonly number[]
@@ -91,7 +90,7 @@ export function shapedShadow(points: Point[], mesh = new Mesh(), blur = 2.4, alp
   return mesh
 }
 
-export function rallyCarEnamel() {
+export function propEnamel() {
   const enamel = new StandardMaterial()
   enamel.diffuseVertexColor = true
   enamel.diffuse = Color.WHITE
@@ -101,59 +100,6 @@ export function rallyCarEnamel() {
   enamel.update()
   return enamel
 }
-
-export function rallyCarMesh(tint: number, slot: number) {
-  const warm = (tint >> 16) > (tint & 255)
-  const shape = slot < 2 ? (warm ? 'coupe-amber' : 'coupe-blue') : (slot === 2 ? 'coupe-amber' : 'coupe-blue')
-  const mesh = new Mesh(undefined, false, true)
-  const footprint: Point[] = []
-  const normals = new Map<string, number[]>()
-  const faces = rallyCar(shape, tint).map(([polygon, colour, panel]) => {
-    const points = polygon.map(([x, y, z]): Point => [x, z, -y])
-    const axis = panel === 'deck' ? 1 : 2
-    const outward = axis === 1 ? 1 : Math.sign(points[0][2])
-    if (panel) {
-      // Average adjacent panel normals while keeping the wheel lip and body seams crisp.
-      const face = [0, 0, 0]
-      for (let i = 1; i + 1 < points.length; i++) {
-        const n = carFaceNormal(points[0], points[i], points[i + 1])
-        n.forEach((value, j) => { face[j] += value })
-      }
-      const magnitude = Math.hypot(...face) || 1
-      const sign = Math.sign(face[axis] * outward) || 1
-      for (const p of points) {
-        const key = panel + ':' + p.join(',')
-        const sum = normals.get(key) ?? [0, 0, 0]
-        face.forEach((value, j) => { sum[j] += value * sign / magnitude })
-        normals.set(key, sum)
-      }
-    }
-    return { points, colour: paint(colour), panel, axis, outward }
-  })
-  for (const { points, colour, panel, axis, outward } of faces) {
-    for (const [x, , z] of points) footprint.push([x, 0, z])
-    for (let i = 1; i < points.length - 1; i++) {
-      const [a, b, c] = [points[0], points[i], points[i + 1]]
-      const normal = carFaceNormal(a, b, c)
-      const centre = a.map((n, j) => (n + b[j] + c[j]) / 3 - (j === 1 ? 5.5 : 0))
-      // Sprite baking is two-sided. Point the normals out from the shell for real-time lighting.
-      const direction = panel ? normal[axis] * outward : normal.reduce((dot, n, j) => dot + n * centre[j], 0)
-      const triangle = direction < 0 ? [a, c, b] as const : [a, b, c] as const
-      const smooth = panel ? triangle.map(p => {
-        const n = normals.get(panel + ':' + p.join(','))!
-        return n.map(value => value / (Math.hypot(...n) || 1))
-      }) : undefined
-      mesh.triangle(...triangle, colour, undefined, smooth)
-    }
-  }
-  return { mesh, shadow: shapedShadow(footprint) }
-}
-
-function carFaceNormal(a: Point, b: Point, c: Point) {
-  const u = b.map((n, j) => n - a[j]), v = c.map((n, j) => n - a[j])
-  return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-}
-
 
 export function uploadMesh(device: GraphicsDevice, data: Mesh, scale = 1) {
   const mesh = new PCMesh(device)

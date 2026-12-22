@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { soloTrack, newRoomUrl } from '../src/launch.ts'
 
-test('launch can select either circuit and respects an explicit choice', () => {
+test('launch can select any circuit and respects an explicit choice', () => {
   assert.equal(soloTrack(null, () => 0), 'desk')
-  assert.equal(soloTrack(null, () => .99), 'games')
+  assert.equal(soloTrack(null, () => .5), 'games')
+  assert.equal(soloTrack(null, () => .99), 'garage')
   assert.equal(soloTrack('desk', () => .99), 'desk')
   assert.equal(soloTrack('games', () => 0), 'games')
 })

@@ -18,6 +18,12 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
       ctx.fillStyle=accent; ctx.fillRect(-r,-r*.8,r*2,r*1.14)
       ctx.fillStyle='#352e4050'; ctx.fillRect(-r*.77,-r*.62,r*.16,r*.8)
       break
+    case 'wheel':
+      disk(ctx,0,0,r,'#191b21')
+      disk(ctx,0,0,r*.68,accent)
+      disk(ctx,0,0,r*.46,'#393c42')
+      disk(ctx,0,0,r*.18,'#eeedda')
+      break
     case 'piece':
       ctx.fillStyle='#eadfca';ctx.fillRect(-r,-r,r*2,r*2)
       ctx.fillStyle='#3d314d';ctx.fillRect(-r,-r,r,r);ctx.fillRect(0,0,r,r)

@@ -1,3 +1,6 @@
+import { carMenu, savedCar } from './garage/car-menu.ts'
+import { garageCars } from './garage/cars.ts'
+import { courseMap } from './garage/course-map.ts'
 import { newRoomUrl, soloTrack } from './launch.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
@@ -9,6 +12,7 @@ import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
+import './garage/garage-ui.css'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
 import { deskSharedView } from './desk-drop-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
@@ -21,6 +25,7 @@ const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
 const driverPrompt = document.querySelector<HTMLDialogElement>('#driver-prompt')!
+const carToggle = document.querySelector<HTMLButtonElement>('#car-toggle')!
 const editDriverName = document.querySelector<HTMLButtonElement>('#edit-driver-name')!
 const createRoom = document.querySelector<HTMLButtonElement>('#create-room')!
 const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
@@ -193,6 +198,9 @@ function renderRoom(update: RoomUpdate) {
   const phase = snapshot?.race.phase
   editDriverName.hidden = phase !== 'practice' || slot === undefined
   editDriverName.disabled = !!update.reconnecting
+  carToggle.hidden = editDriverName.hidden
+  if (carToggle.hidden && !document.querySelector<HTMLElement>('#car-menu')!.hidden) carToggle.click()
+  carToggle.disabled = editDriverName.disabled
   if (room && driverPrompt.open && editDriverName.hidden) driverPrompt.close()
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
@@ -424,6 +432,9 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     leaveRoom.href = pageUrl.href
     gameShell.classList.add('room-active')
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
+    editDriverName.before(carToggle)
+    gameShell.append(document.querySelector('#car-menu')!)
+    carMenu(savedCar(), async model => { room?.setModel(garageCars.indexOf(model)) })
     hud.append(leaveRoom)
     leaveRoom.addEventListener('click', event => {
       if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) room?.leave()
@@ -539,6 +550,10 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
 }
 
 if (!roomCode) {
+  gameShell.classList.add('solo-active')
+  document.querySelector<HTMLElement>('.game-menu')!.hidden = false
+  document.querySelector('#game-title h1')!.textContent = courses[soloCourse].name
+  document.querySelector('#solo-recover')!.addEventListener('click', () => { resetRequested = true })
   soloPicker.hidden = false
   soloPicker.addEventListener('click', () => {
     clearControls()
@@ -553,7 +568,7 @@ if (!roomCode) {
     card.addEventListener('click', () => {
       const track = card.dataset.track
       if (!isCourseId(track)) return
-      navigateTo(new URL('desk-drop-solo.html?track=' + track, pageUrl))
+      navigateTo(new URL('./?track=' + track, pageUrl))
     })
   }
   soloTrackCards.append(...soloChoices)
@@ -592,11 +607,22 @@ document.addEventListener('visibilitychange', () => {
 })
 
 const renderers = {
+  garage: async () => (await import('./garage/garage-room-render.ts')).garageRoomRenderer,
   desk: async () => (await import('./desk-drop-room-render.ts')).deskRoomRenderer,
   games: async () => (await import('./checkmate-render.ts')).checkmateRoomRenderer,
 }
 
+function clock(seconds: number) {
+  const tenths = Math.floor(seconds * 10)
+  return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
+}
+
 class RaceView {
+  private showPlace?: ReturnType<typeof courseMap>
+  private lap = document.querySelector('#lap-number')!
+  private time = document.querySelector('#lap-time')!
+  private best = document.querySelector('#best-lap')!
+  private status = document.querySelector('#status')!
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
@@ -610,11 +636,12 @@ class RaceView {
       const canvas = document.createElement('canvas')
       canvas.className = 'desk-room-canvas'
       gameArea.append(canvas)
+      this.showPlace = courseMap(courses[soloCourse].points)
       void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
         .then(drive => { this.solo = drive })
         .catch(error => {
           console.error(error)
-          roomStatus.textContent = startupError(canvas, courses[soloCourse].name)
+          this.status.textContent = startupError(canvas, courses[soloCourse].name)
           finishLoading()
         })
     } else finishLoading()
@@ -627,6 +654,7 @@ class RaceView {
     if(this.marker)this.marker.hidden=true
     this.draw=undefined
     if(track){
+      this.showPlace = courseMap(courses[track].points)
       let view=this.spatialViews.get(track)
       if(!view){
         const canvas=document.createElement('canvas')
@@ -686,7 +714,16 @@ class RaceView {
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      driveButtons.meter(this.solo.frame(controls, delta).car.charge)
+      const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta)
+      this.showPlace?.(car)
+      driveButtons.meter(car.charge)
+      const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
+      write(this.lap, 'Lap ' + (laps + 1))
+      write(this.time, clock(time))
+      write(this.best, best === undefined ? '' : 'Best ' + clock(best))
+      write(this.status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+        : missed ? 'Lap didn’t count. Missed ' + missed + '.'
+        : hint ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : ''))
       return
     }
     const racePhase = lastRoomUpdate.snapshot?.race.phase
@@ -709,6 +746,7 @@ class RaceView {
         this.fitCanvas()
       }
       if (frame && slot !== undefined && this.draw) {
+        if (frame.cars[slot]) this.showPlace?.(frame.cars[slot])
         const marker = this.draw(frame, slot, delta, identify)
         if (this.marker && this.canvas) {
           this.marker.hidden = !marker

@@ -54,7 +54,7 @@ test('voice signalling stays between opted-in drivers and drops the old connecti
   assert.deepEqual((await hostRefreshed).slots, [1])
 })
 
-test('four room clients start Desk Drop and receive the same 3D state after reconnect', { timeout: 8500 }, async t => {
+for (const track of ['desk', 'garage']) test(track + ' four room clients race and reconnect with shared 3D state', { timeout: 8500 }, async t => {
   const server = createServer()
   const closeRooms = attachRooms(server)
   t.after(() => { closeRooms(); server.close() })
@@ -71,27 +71,34 @@ test('four room clients start Desk Drop and receive the same 3D state after reco
   const [host, guest] = peers
   const lobby = await nextMessage(host, msg => msg.players?.length === 4)
   const send = (peer, command) => peer.send(JSON.stringify(command))
-  const selected = nextMessage(host, msg => msg.deskProps !== undefined)
-  send(host, { action: 'track', track: 'desk', revision: lobby.race.setup.revision })
+  const selected = nextMessage(host, msg => msg.deskProps !== undefined && (msg.race.setup.track ?? 'desk') === track)
+  send(host, { action: 'track', track, revision: lobby.race.setup.revision })
   const { race: { setup: { revision } } } = await selected
+  send(guest, { model: 5 })
   const everyoneReady = nextMessage(host, msg => msg.race?.setup.ready.length === 3)
   for (const peer of peers.slice(1)) send(peer, { action: 'ready', ready: true, revision })
   await everyoneReady
   const racing = nextMessage(host, msg => msg.race?.phase === 'racing')
   send(host, { action: 'start', revision })
   const opening = await racing
-  assert.ok(opening.players.every(player => player.car.z > 0 && player.desk.phase === 'surface'))
+  assert.equal(opening.players.find(p => p.slot === 1).model, 5)
+  assert.ok(opening.players.every(player => (track === 'garage' ? player.car.z === 0 : player.car.z > 0) && player.desk.phase === 'surface'))
   assert.deepEqual(opening.deskProps, [])
-  const moving = msg => msg.players?.find(player => player.slot === 0)?.car.vy < -10
+  const moving = msg => msg.players?.some(({ slot, car }) => slot === 0 && Math.hypot(car.vx, car.vy) > 10)
   const driving = [host, guest].map(peer => nextMessage(peer, moving))
   send(host, { round: opening.round, controls: { gas: true, brake: false, left: false, right: false } })
   const [a, b] = await Promise.all(driving)
   assert.equal(a.time, b.time)
   assert.deepEqual(a.players, b.players)
+  if (track === 'garage') {
+    assert.ok(a.garage)
+    assert.deepEqual(a.garage, b.garage)
+  }
   const resumed = new WebSocket(url, keys[1])
   assert.equal((await nextMessage(resumed, msg => 'slot' in msg)).slot, 1)
   const rejoined = await nextMessage(resumed, msg => msg.race?.phase === 'racing')
   assert.equal(rejoined.round, opening.round)
+  assert.equal(rejoined.players.find(p => p.slot === 1).model, 5)
   assert.deepEqual(rejoined.deskProps, [])
 })
 

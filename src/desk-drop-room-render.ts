@@ -1,3 +1,4 @@
+import { roomModels } from './driver-models.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import { looseDeskProps, soloSurface } from './desk-drop-solo-physics.ts'
 import { roomCamera } from './room-camera.ts'
@@ -5,7 +6,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
   const draw = await labRenderer(canvas, 'circuit', colours)
-  return roomCamera((view, cars, desk, shared, marker, effect) => {
+  return roomModels(roomCamera((view, cars, desk, shared, marker, effect) => {
     const changes = new Map(desk.props.map(row => [row[0], row]))
     const upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
     const props = looseDeskProps.map(({ x, y, height, heading }, id) => {
@@ -23,5 +24,5 @@ export async function deskRoomRenderer(canvas: HTMLCanvasElement, colours: numbe
       }
     })
     return draw(view, cars, undefined, props, shared, effect, marker)
-  }, { surface: soloSurface, followJump: true, useVictoryOrigin: true, victoryLift: 8 })
+  }, { surface: soloSurface, followJump: true, useVictoryOrigin: true, victoryLift: 8 }), draw.setCar, colours)
 }

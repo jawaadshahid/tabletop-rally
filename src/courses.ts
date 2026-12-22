@@ -1,3 +1,4 @@
+import { garageRoomCourse } from './garage/garage-course.ts'
 import { checkmateGates, checkmatePoints, checkmateStart, checkmateSurface, checkmateWidth } from './checkmate-course.ts'
 import { circuit } from './desk-drop-solo-physics.ts'
 import { defineCourse, pose } from './route.ts'
@@ -16,6 +17,7 @@ export const courses: Record<CourseId, Course> = {
       return checkmateSurface(x, y)?.height ?? 0
     },
   }),
+  garage: garageRoomCourse,
 }
 
 export const defaultCourse: CourseId = 'desk'

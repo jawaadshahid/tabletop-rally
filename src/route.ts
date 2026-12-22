@@ -22,14 +22,14 @@ export function project(points: Point[], x: number, y: number, from = 0, to = po
 }
 
 
-export type CourseId = 'desk' | 'games'
+export type CourseId = 'desk' | 'games' | 'garage'
 type Route = {
   id: CourseId
   name: string
   setting: string
   backdrop: string
   accent: string
-  kind: 'book' | 'piece'
+  kind: 'book' | 'piece' | 'wheel'
   points: Point[]
   gateSamples: number[]
   start: ReturnType<typeof pose>
@@ -45,7 +45,7 @@ export function defineCourse(route: Route) {
   }, 0)
   return {
     ...route, length, finishSample: 0, finish: pose(points, 0),
-    locate: (x: number, y: number) => project(points, x, y),
+    locate: (x: number, y: number, _z?: number) => project(points, x, y),
     pose: (sample: number, lateral = 0) => pose(points, sample, lateral),
   }
 }

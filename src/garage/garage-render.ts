@@ -1,0 +1,506 @@
+// Renderer for tracks authored in Blender (see art/garage/README.md).
+//
+// Static scene: one GLB exported from Blender. Its materials keep their tiling
+// detail textures on UV0, and a Cycles-baked lightmap on UV1 supplies all
+// static lighting (sun, bounce light and ambient occlusion). Static meshes are
+// masked out of real-time lights so nothing is lit twice. Things the car can
+// drive beneath (the west end of the workbench) have their own materials, so
+// they can fade while a car is underneath.
+//
+// Dynamic objects (cars and the loose props): lit by one real-time light
+// matching the baked sun, plus image-based lighting from a panorama rendered in
+// the same Blender scene. Both dim in the Blender-authored shade zones, so a car
+// under the bench is as hard to make out as the floor around it.
+//
+// The camera is Desk Drop's: same pitch, orbit, distance and field of view.
+import {
+  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
+  FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
+  StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
+} from 'playcanvas'
+import type { RenderComponent } from 'playcanvas'
+import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
+import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
+import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
+import envUrl from '../assets/garage/garage-env.png?url&no-inline'
+import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
+import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { driftEffects } from '../drift-effects.ts'
+import { cameraPitch } from '../isometric.ts'
+import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
+import { allowTrueColours, trueColour } from './car-colour.ts'
+import { paintTracks } from './paint-tracks.ts'
+import { washerSpray } from './washer-spray.ts'
+import type { GarageCarModel } from './cars.ts'
+import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
+
+export type GarageView = { x: number; y: number; z: number }
+export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
+  phase: GarageCar['phase']; slide?: number; ground?: { height: number }
+  /** A wrecked car fading away: how much of it is left, 1 to 0. */
+  wreck?: { fade: number } }
+export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
+export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
+export type GarageQuality = 'high' | 'low'
+
+const overheadSuffix = ' (overhead)'
+// The concrete's own texture holds about 490 pixels a metre, soft right under a 7 cm car,
+// so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
+const floorMaterial = 'Concrete floor'
+const floorDetailRepeats = 16
+// Cars are modelled at real-car size in Blender (art/garage/car/sculpt.py): 1 m = 10 game units.
+const racerUnitsPerMetre = 10
+// A car's 'Paint' material takes its colour from cars.ts; the rest keep their Blender look.
+const racerPaint = 'Paint'
+// Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
+// 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
+const shadowGrid = 6, shadowMetres = 8
+// The cars' own panorama is brighter than the shed's; these shares of it light their paint and reflect in it.
+const carAmbient = .5, carReflect = .45
+const fadedOpacity = .16
+
+async function image(url: string) {
+  const blob = await (await fetch(url)).blob()
+  // RGBM data must reach the GPU untouched: no premultiplied alpha, no colour management.
+  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+}
+
+function loadContainer(app: Application, name: string, url: string) {
+  const asset = new Asset(name, 'container', { url })
+  app.assets.add(asset)
+  return new Promise<Asset>((resolve, reject) => {
+    asset.once('load', () => resolve(asset))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+}
+
+type Container = { instantiateRenderEntity(): Entity }
+type CarLook = { model: GarageCarModel; kit: Container; shadow: Texture }
+
+export function garageQuality(): GarageQuality {
+  const value = new URLSearchParams(location.search).get('quality')
+  return value === 'low' || value === 'high' ? value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high'
+}
+
+export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
+  support: GarageWorld['support']) {
+  const metres = 1 / track.unitsPerMetre
+  const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
+  const app = new Application(canvas, { graphicsDevice: device })
+  // A car's model and baked shadow, fetched the first time it is wanted and kept for the next.
+  const looks = new Map<string, Promise<Omit<CarLook, 'model'>>>()
+  function carLook(model: GarageCarModel) {
+    const known = looks.get(model.model)
+    if (known) return known.then(look => ({ ...look, model }))
+    const look = Promise.all([loadContainer(app, model.name, model.model), image(model.shadow)]).then(([asset, picture]) => {
+      const shadow = new Texture(device, {
+        name: model.name + ' shadow', width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8,
+        mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
+        addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+      })
+      shadow.setSource(picture)
+      return { kit: asset.resource as unknown as Container, shadow }
+    })
+    looks.set(model.model, look)
+    // A failed download must not stick: the next pick tries again.
+    look.catch(() => looks.delete(model.model))
+    return look.then(resources => ({ ...resources, model }))
+  }
+  try {
+    const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carLooks] = await Promise.all([
+      loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
+      image(lightmapUrl), image(envUrl), image(carEnvUrl), image(floorDetailUrl),
+      Promise.all(models.map(carLook)),
+    ])
+
+    const lightmap = new Texture(device, {
+      name: 'Garage lightmap', width: lightmapImage.width, height: lightmapImage.height, format: PIXELFORMAT_RGBA8,
+      type: TEXTURETYPE_RGBM, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
+      addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+    })
+    lightmap.setSource(lightmapImage)
+
+    // Grit centred on mid-grey: overlay leaves 0.5 as it is, so it stays linear (no sRGB decode).
+    const floorDetail = new Texture(device, {
+      name: 'Garage floor grit', width: floorDetailImage.width, height: floorDetailImage.height, format: PIXELFORMAT_RGBA8,
+      mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, anisotropy: 8,
+      addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT,
+    })
+    floorDetail.setSource(floorDetailImage)
+
+    const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
+    if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
+    const shed = shedKit.instantiateRenderEntity()
+    app.root.addChild(shed)
+    const lightmapped = new Set<StandardMaterial>()
+    const overhead: StandardMaterial[] = []
+    for (const render of shed.findComponents('render') as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) {
+        instance.mask = MASK_AFFECT_LIGHTMAPPED
+        instance.castShadow = false
+        const material = instance.material as StandardMaterial
+        // While they fade, the bench top is drawn after everything under it, and the things standing on it last.
+        if (material.name.endsWith(overheadSuffix)) {
+          const order = material.name.startsWith('Workbench') ? .02 : .01
+          instance.calculateSortDistance = () => order
+        }
+        if (lightmapped.has(material)) continue
+        lightmapped.add(material)
+        material.lightMap = lightmap
+        material.lightMapUv = 1
+        if (material.name.startsWith(floorMaterial)) {
+          material.diffuseDetailMap = floorDetail
+          material.diffuseDetailMapUv = 0
+          material.diffuseDetailMapTiling = new Vec2(floorDetailRepeats, floorDetailRepeats)
+          material.diffuseDetailMode = 'overlay'
+        }
+        if (material.name.endsWith(overheadSuffix)) overhead.push(material)
+        material.update()
+      }
+    }
+
+    // Reflections and car ambient light from the panorama rendered in Blender.
+    const panorama = (name: string, picture: ImageBitmap, hdr: boolean, size: number) => {
+      const env = new Texture(device, {
+        name, width: picture.width, height: picture.height, format: hdr ? PIXELFORMAT_RGBA8 : PIXELFORMAT_SRGBA8,
+        ...(hdr ? { type: TEXTURETYPE_RGBM } : {}),
+        projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+      })
+      env.setSource(picture)
+      const lighting = EnvLighting.generateLightingSource(env, { size })
+      const atlas = EnvLighting.generateAtlas(lighting, { size: size * 4 })
+      lighting.destroy()
+      env.destroy()
+      return atlas
+    }
+    app.scene.envAtlas = panorama('Garage panorama', envImage, false, 128)
+    // The cars reflect their own picture: full brightness, twice as sharp, with tube lights only they can see.
+    const carEnv = panorama('Garage panorama for cars', carEnvImage, true, 256)
+    app.scene.skyboxIntensity = 1.1
+    app.scene.ambientLight = new Color(0, 0, 0)
+
+    // Real-time key light for the cars and loose props, aimed like the baked sun.
+    const sunIntensity = 1.7
+    const sun = new Entity('Window sun (moving things only)', app)
+    sun.addComponent('light', { type: 'directional', color: new Color(1, .93, .84), intensity: sunIntensity, castShadows: true, mask: MASK_AFFECT_DYNAMIC,
+      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.8, shadowBias: .4, normalOffsetBias: .03, shadowIntensity: .85 })
+    sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
+    app.root.addChild(sun)
+
+    const dynamicMaterials = new Set<StandardMaterial>()
+    // The light baked on the course, against its middling brightness: cars brighten and warm as they drive through it.
+    const brightness = ([r, g, b]: readonly number[]) => .3 * r + .6 * g + .1 * b
+    const middling = track.light.map(brightness).sort((a, b) => a - b)[track.light.length >> 1]
+    const spot = [1, 1, 1], shown = [0, 0, 0]
+    // A car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from its baked grid.
+    const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre
+    const shadowRow = shadowCells + 1, shadowUvs: number[] = []
+    for (let row = 0; row < shadowRow; row++) for (let column = 0; column < shadowRow; column++) shadowUvs.push(column / shadowCells, row / shadowCells)
+    const shadowMaterials: StandardMaterial[] = []
+    const newShadowMaterial = (texture: Texture) => {
+      const m = new StandardMaterial()
+      m.useLighting = false
+      m.useSkybox = false
+      m.diffuse = new Color(0, 0, 0)
+      m.emissive = new Color(0, 0, 0)
+      m.opacityMap = texture
+      m.opacityMapChannel = 'a'
+      m.opacityVertexColor = true
+      m.opacityVertexColorChannel = 'a'
+      m.opacityMapTiling = new Vec2(1 / shadowGrid, 1 / shadowGrid)
+      m.blendType = BLEND_NORMAL
+      m.depthWrite = false
+      m.update()
+      shadowMaterials.push(m)
+      return m
+    }
+    // One car's body, painted, and its materials for the light to follow.
+    const strong = new WeakSet<StandardMaterial>()    // a car's stripes and trim are shared each time it is picked
+    const newBody = ({ model, kit }: CarLook) => {
+      const body = kit.instantiateRenderEntity()
+      body.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
+      const materials = new Set<StandardMaterial>()
+      let paint: StandardMaterial | undefined
+      for (const render of body.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) {
+          const material = instance.material as StandardMaterial
+          if (material.name === racerPaint) {
+            if (!paint) {
+              paint = material.clone()
+              paint.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+              // A clear lacquer over the colour: sharp reflections of the window and strips, or a soft sheen on satin.
+              paint.clearCoat = model.satin ? .25 : 1
+              paint.clearCoatGloss = model.satin ? .65 : .96
+              paint.update()
+            }
+            instance.material = paint
+          }
+          if (models.length > 1 && instance.material === material) instance.material = material.clone()
+          const used = instance.material as StandardMaterial
+          if (!strong.has(used)) {
+            strong.add(used)
+            trueColour(used)
+            used.update()
+          }
+          used.envAtlas = carEnv
+          materials.add(used)
+          instance.castShadow = true
+        }
+      }
+      return { body, materials, paint }
+    }
+    const cars = carLooks.map((look, index) => {
+      const car = new Entity('Driver ' + (index + 1), app)
+      let worn = newBody(look)
+      car.addChild(worn.body)
+      const shadow = new Entity('Driver ' + (index + 1) + ' shadow', app)
+      const shadowMaterial = newShadowMaterial(look.shadow)
+      const sheet = new Mesh(device)
+      sheet.clear(true, false, shadowRow * shadowRow, shadowCells * shadowCells * 6)
+      const corners = new Float32Array(shadowRow * shadowRow * 3)
+      shadow.addComponent('render', { castShadows: false })
+      app.root.addChild(shadow)
+      app.root.addChild(car)
+      const lay = (pose: GarageCarPose, x: number, y: number, height: number) => {
+        drapeShadow(support, pose, { x, y, height }, shadowHalf, corners)
+        const indices: number[] = []
+        for (let row = 0; row < shadowCells; row++) {
+          for (let column = 0; column < shadowCells; column++) {
+            const a = row * shadowRow + column, b = a + 1, c = a + shadowRow, d = c + 1
+            if ([a, b, c, d].every(k => !Number.isNaN(corners[k * 3 + 2]))) indices.push(a, d, b, a, c, d)
+          }
+        }
+        shadow.enabled = indices.length > 0
+        if (!shadow.enabled) return
+        const positions = new Float32Array(corners.length), strength = new Uint8Array(corners.length / 3 * 4)
+        for (let k = 0; k < corners.length; k += 3) {
+          positions[k] = corners[k] * metres
+          positions[k + 1] = (Number.isNaN(corners[k + 2]) ? height : corners[k + 2]) * metres
+          positions[k + 2] = corners[k + 1] * metres
+          strength[k / 3 * 4 + 3] = Math.round(255 * shadowStrength(height - (corners[k + 2] || height)))
+        }
+        sheet.setPositions(positions)
+        sheet.setColors32(strength)
+        sheet.setUvs(0, shadowUvs)
+        sheet.setIndices(indices)
+        sheet.update()
+        if (!shadow.render!.meshInstances?.length) shadow.render!.meshInstances = [new MeshInstance(sheet, shadowMaterial)]
+      }
+      const wear = (next: CarLook) => {
+        const old = worn
+        worn = newBody(next)
+        car.addChild(worn.body)
+        old.body.destroy()
+        if (models.length > 1) old.materials.forEach(material => material.destroy())
+        else old.paint?.destroy()
+        shadowMaterial.opacityMap = next.shadow
+        shadowMaterial.update()
+      }
+      // Fading leaves out more and more of the car's pixels: see-through paint would lose its true colours.
+      let shownFade = 1
+      const dissolve = (left: number) => {
+        if (left === shownFade) return
+        shownFade = left
+        for (const material of worn.materials) {
+          material.opacityDither = left < 1 ? DITHER_BAYER8 : DITHER_NONE
+          material.opacity = left
+          material.update()
+        }
+        for (const render of worn.body.findComponents('render') as RenderComponent[]) render.castShadows = left > .5
+      }
+      return { car, shadow, shadowMaterial, lay, wear, dissolve, materials: () => worn.materials }
+    })
+
+    // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
+    // marks look for the surface at that car's own height.
+    const trails = models.map(() => {
+      let z = 0
+      const draw = driftEffects(app, (x, y) => support(x, y, z), metres)
+      return (pose: GarageCarPose | undefined) => {
+        z = pose?.z ?? z
+        draw([pose])
+      }
+    })
+    const paint = paintTracks(app, track, support, metres, models.length)
+
+    // Loose props: one node each in the GLB, authored at the origin.
+    const looseRoot = propKit.instantiateRenderEntity()
+    app.root.addChild(looseRoot)
+    const looseNodes = new Map<string, Entity>()
+    for (const spec of track.loose) {
+      const node = looseRoot.findByName(spec.name) as Entity | null
+      if (!node) continue
+      looseNodes.set(spec.name, node)
+      for (const render of node.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+      }
+    }
+
+    // The mower blade, split off the baked shed so it can spin (the game turns it while it is set off).
+    const bladeNode = track.spinner ? looseRoot.findByName(track.spinner.name) as Entity | null : null
+    if (bladeNode) {
+      for (const render of bladeNode.findComponents('render') as RenderComponent[]) {
+        for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+      }
+    }
+
+    // The pressure washer's pedal and its water.
+    const pedalNode = track.washer ? looseRoot.findByName(track.washer.name) as Entity | null : null
+    for (const render of (pedalNode?.findComponents('render') ?? []) as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+    }
+    const spray = track.washer ? washerSpray(app, track.washer, metres) : undefined
+
+    const camera = new Entity('Garage camera', app)
+    camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
+    app.root.addChild(camera)
+
+    // Post-processing. "low" keeps phones fast; ?quality=high or a desktop gets the rest.
+    const frame = new CameraFrame(app, camera.camera!)
+    frame.rendering.toneMapping = TONEMAP_AGX
+    frame.rendering.samples = quality === 'high' ? 4 : 1
+    frame.rendering.sharpness = quality === 'high' ? .2 : 0
+    frame.bloom.intensity = .012
+    frame.bloom.blurLevel = 14
+    frame.vignette.intensity = .32
+    frame.vignette.inner = .45
+    frame.vignette.outer = 1.25
+    frame.colorEnhance.vibrance = .12
+    frame.colorEnhance.midtones = .04
+    if (quality === 'high') {
+      frame.ssao.type = 'combine'
+      frame.ssao.radius = .08
+      frame.ssao.intensity = .35
+      frame.ssao.blurEnabled = true
+    }
+    allowTrueColours(app.graphicsDevice, frame)
+    frame.update?.()
+
+    const focus = new Vec3(), eye = new Vec3()
+    const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+    const deg = 180 / Math.PI
+    function place(entity: Entity, x: number, y: number, z: number, heading: number, tilt = 0, lean = 0) {
+      entity.setPosition(x * metres, z * metres, y * metres)
+      yaw.setFromAxisAngle(Vec3.UP, -heading * deg)
+      pitch.setFromAxisAngle(Vec3.FORWARD, -tilt * deg)
+      roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
+      entity.setRotation(yaw.mul(pitch).mul(roll))
+    }
+    // Desk Drop's camera: 45° orbit, 70° pitch, same distance and lens.
+    const orbit = Math.PI / 4, distance = deskCameraDistance * metres
+    const offset = new Vec3(Math.cos(cameraPitch) * Math.cos(orbit), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(orbit)).mulScalar(distance)
+    let width = 0, height = 0
+    let fade = 1, light = 1, lastFade = -1, lastLight = -1
+    canvas.dataset.course = 'garage'
+    const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
+      shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
+      const w = canvas.clientWidth, h = canvas.clientHeight
+      if (!w || !h) return
+      if (w !== width || h !== height) {
+        const ratio = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5)
+        device.resizeCanvas(Math.ceil(w * ratio), Math.ceil(h * ratio))
+        width = w
+        height = h
+      }
+      const ease = 1 - Math.exp(-delta / 140)
+      fade += ((scene.overhead ? fadedOpacity : 1) - fade) * ease
+      light += (scene.shade - light) * ease
+      if (Math.abs(fade - lastFade) > .004) {
+        lastFade = fade
+        const solid = fade > .995
+        for (const material of overhead) {
+          material.opacity = solid ? 1 : fade
+          const blend = solid ? BLEND_NONE : BLEND_NORMAL
+          if (material.blendType !== blend) {
+            material.blendType = blend
+            // The engine keeps the solid shader, which has no opacity in it, unless told to build another.
+            material.clearVariants()
+          }
+          // Still writing depth, or the board under the bench's front edge shows through its top.
+          material.depthWrite = true
+          material.update()
+        }
+      }
+      if (Math.abs(light - lastLight) > .004) {
+        lastLight = light
+        sun.light!.intensity = sunIntensity * light
+        for (const material of dynamicMaterials) {
+          material.ambient = new Color(light, light, light)
+          material.reflectivity = light
+          material.update()
+        }
+      }
+      // Half way (a square root) towards the baked light, within limits: a car in a dark corner must still be seen.
+      const lit = track.light[Math.floor(scene.sample / track.lightEvery) % track.light.length]
+      for (let k = 0; k < 3; k++) {
+        const target = light * Math.max(.75, Math.min(1.5, Math.sqrt(lit[k] / middling)))
+        spot[k] += (target - spot[k]) * ease
+      }
+      if (spot.some((value, k) => Math.abs(value - shown[k]) > .006)) {
+        for (let k = 0; k < 3; k++) shown[k] = spot[k]
+        for (const material of cars.flatMap(each => [...each.materials()])) {
+          material.ambient = new Color(spot[0] * carAmbient, spot[1] * carAmbient, spot[2] * carAmbient)
+          material.reflectivity = brightness(spot) * carReflect
+          material.update()
+        }
+      }
+      // A point this high above the floor throws its shadow this far across it, away from the sun.
+      const sx = -track.toSun[0] / track.toSun[1], sy = -track.toSun[2] / track.toSun[1]
+      for (const [i, { car, shadow, shadowMaterial, lay, dissolve }] of cars.entries()) {
+        const pose = poses[i]
+        car.enabled = shadow.enabled = !!pose
+        trails[i](pose)
+        if (!pose) continue
+        place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+        const left = pose.wreck?.fade ?? 1
+        dissolve(left)
+        shadow.enabled = !!pose.ground
+        if (pose.ground) {
+          // Which baked cell: the shadow only depends on the car's heading, in 10 degree steps.
+          const step = shadowStep(pose.heading)
+          const column = step % shadowGrid, row = Math.floor(step / shadowGrid)
+          shadowMaterial.opacityMapOffset.set(column / shadowGrid, (shadowGrid - 1 - row) / shadowGrid)
+          // In the air the shadow stays on the floor, slides away from the sun, and thins out.
+          const lift = Math.max(0, pose.z - pose.ground.height)
+          const air = Math.min(1, lift / 45)
+          shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light) * left
+          shadowMaterial.update()
+          lay(pose, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height)
+        }
+      }
+      // Paint on the bench fades with it while a car is underneath.
+      paint(poses, scene.sample, fade)
+      for (const item of loose) {
+        const node = looseNodes.get(item.name)
+        if (!node) continue
+        node.enabled = !item.fallen
+        if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
+      }
+      if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
+      if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
+      if (scene.water) spray?.(scene.water, .8)
+      camera.camera!.fov = trackFov(w, h, shared, effect?.zoom)
+      focus.set(view.x * metres, view.z * metres, view.y * metres)
+      const angle = orbit + (effect?.orbit ?? 0)
+      offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
+      camera.setPosition(eye.add2(focus, offset))
+      camera.lookAt(focus)
+      app.render()
+      if (identify) {
+        const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+        if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+      }
+    }
+    /** Give a driver another car, on the spot. */
+    async function setCar(driver: number, model: GarageCarModel) {
+      cars[driver].wear(await carLook(model))
+      shown.fill(0)   // its materials have not had the light of this spot yet
+    }
+    return { draw, setCar }
+  } catch (error) {
+    app.destroy()
+    throw error
+  }
+}

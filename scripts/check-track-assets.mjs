@@ -5,8 +5,9 @@ import { readdir, readFile } from 'node:fs/promises'
 
 // Exercise the same asset allowlist as the hosted game, outside Vite.
 const assets = new URL('../dist/assets/', import.meta.url)
-const models = (await readdir(assets)).filter(file => file.endsWith('.glb'))
-assert.ok(models.some(file => file.startsWith('checkmate-rebuild-')))
+// Every built file, so that a new kind of asset the server does not know about fails here and not once hosted.
+const files = (await readdir(assets, { withFileTypes: true })).filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => entry.name)
+assert.ok(files.some(file => file.startsWith('checkmate-rebuild-')))
 const port = 5197
 const server = spawn(process.execPath, ['server/start.ts'], {
   env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
@@ -16,12 +17,12 @@ try {
     once(server.stdout, 'data'),
     once(server, 'exit').then(() => { throw Error('Server exited during startup') }),
   ])
-  for (const model of models) {
-    const response = await fetch('http://127.0.0.1:' + port + '/assets/' + model)
-    assert.equal(response.status, 200, model)
-    assert.equal(response.headers.get('content-type'), 'model/gltf-binary')
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL(model, assets)))
-    console.log('Verified', model)
+  for (const file of files) {
+    const response = await fetch('http://127.0.0.1:' + port + '/assets/' + encodeURIComponent(file))
+    assert.equal(response.status, 200, file)
+    if (file.endsWith('.glb')) assert.equal(response.headers.get('content-type'), 'model/gltf-binary')
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL(file, assets)))
+    console.log('Verified', file)
   }
 } finally {
   server.kill()
