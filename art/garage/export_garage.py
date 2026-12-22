@@ -269,6 +269,16 @@ def spinner_data():
             "trigger": trigger[0]}
 
 
+def washer_data():
+    """The pressure washer's pedal and the box its water crosses (None without them)."""
+    pedal = [o for o in bpy.data.collections["Pedal"].objects if o.type == "MESH"] if "Pedal" in bpy.data.collections else []
+    boxes = {z["name"]: z for z in zones("WasherZone")}
+    if not pedal or len(boxes) < 2:
+        return None
+    x, y = game_xy(pedal[0].location)
+    return {"name": pedal[0].name, "x": x, "y": y, "trigger": boxes["WasherZone.pedal"], "jet": boxes["WasherZone.jet"]}
+
+
 def zones(prefix, **defaults):
     out = []
     for o in bpy.data.collections["Markers"].objects:
@@ -312,6 +322,7 @@ def track_json():
         "colliders": colliders,
         "loose": loose_props(),
         "spinner": spinner_data(),
+        "washer": washer_data(),
         "shade": zones("Shade", level=.3),
         "overhead": zones("Overhead"),
         "noRecover": zones("NoRecover"),
@@ -866,7 +877,7 @@ def slim_glb(path):
 
 def export_loose(path):
     """Movable props: one node each, at the origin with no rotation. The game moves them."""
-    objs = [o for c in ("Loose", "Spinner") if c in bpy.data.collections
+    objs = [o for c in ("Loose", "Spinner", "Pedal") if c in bpy.data.collections
             for o in bpy.data.collections[c].objects if o.type == "MESH"]
     saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
     for o in objs:
@@ -907,8 +918,9 @@ def main():
         render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
         loose.hide_render = True
-        if "Spinner" in bpy.data.collections:
-            bpy.data.collections["Spinner"].hide_render = True
+        for name in ("Spinner", "Pedal"):
+            if name in bpy.data.collections:
+                bpy.data.collections[name].hide_render = True
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
@@ -918,8 +930,9 @@ def main():
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False
-        if "Spinner" in bpy.data.collections:
-            bpy.data.collections["Spinner"].hide_render = False
+        for name in ("Spinner", "Pedal"):
+            if name in bpy.data.collections:
+                bpy.data.collections[name].hide_render = False
         # Leave the .blend exactly as it was if this was run from the Blender UI.
         for o in list(bpy.data.collections["Visual"].all_objects):
             if o.get("_was_visible"):

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells } from '../src/garage/car-shadow.ts'
-import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade } from '../src/garage/garage-physics.ts'
+import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -178,6 +178,29 @@ test('a gutter carries a car down whichever way it is thrown about in it', () =>
       }
     }
   }
+})
+
+test('the washer pedal soaks the car behind, not the one that hit it', () => {
+  const pass = (line, follow) => {
+    const world = garageWorld(track)
+    const start = x => Object.assign(garageCar(world, x * metres, -.6 * metres, Math.PI / 2), { vy: 360 })
+    const lead = start(line), chaser = start(-3.4)
+    const cars = follow === undefined ? [lead] : [lead, chaser]
+    let pushed = 0, slewed = 0
+    for (let i = 0; i < 600; i++) {
+      stepGarageCar(world, lead, { left: false, right: false, gas: Math.hypot(lead.vx, lead.vy) < 360, brake: false })
+      if (i > (follow ?? 1e9) * 120) stepGarageCar(world, chaser, { left: false, right: false, gas: Math.hypot(chaser.vx, chaser.vy) < 360, brake: false })
+      stepWasher(world, cars)
+      slewed = Math.max(slewed, lead.y < 1.2 * metres ? Math.abs(lead.heading - Math.PI / 2) : 0)
+      pushed = Math.max(pushed, chaser.x / metres + 3.4)
+    }
+    return { fired: world.water.fired, pushed, slewed }
+  }
+  assert.equal(pass(-3.4).fired, 0, 'the plain line misses the pedal')
+  const hit = pass(-3.62, 1)
+  assert.equal(hit.fired, 1)
+  assert.ok(hit.slewed < .02, 'the car that hits the pedal is clear of the water')
+  assert.ok(hit.pushed > .08, 'the car a second behind is shoved across the lane: ' + hit.pushed.toFixed(3))
 })
 
 test('the way off the workbench is round its far end', () => {

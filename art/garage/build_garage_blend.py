@@ -29,6 +29,7 @@ Collections (the "scene contract" export_garage.py reads):
   Collision  invisible boxes, and rail/wall curves, the cars bump into
   Loose      props the cars can push around (screws, nails, screwdriver, sponge)
   Spinner    the mower blade, one mesh the game spins (made from Prop.MowerBlade)
+  Pedal      the pressure washer's foot pedal, one mesh the game presses
   Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.*,
              NoRecover.* and Trigger.* zones
 """
@@ -391,6 +392,22 @@ def gutter(name, a, b, cut, m, visual, surfaces, collide):
     return at
 
 
+def foot_pedal(at, hx, hy, m, col):
+    """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): ribs across, yellow edges."""
+    bm = bmesh.new()
+    parts = [((0, 0, .003), (2 * hx, 2 * hy, .006), 0)]
+    parts += [((0, -hy + .030 + k * (2 * hy - .060) / 5, .007), (2 * hx - .012, .006, .003), 0) for k in range(6)]
+    parts += [((0, s * (hy - .009), .0066), (2 * hx - .004, .014, .003), 1) for s in (1, -1)]
+    for centre, size, slot in parts:
+        made = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(centre) @ Matrix.Diagonal((*size, 1)))
+        for f in {f for v in made["verts"] for f in v.link_faces}:
+            f.material_index = slot
+    o = new_object("Washer.pedal", bm, m["rubber"], col)
+    o.data.materials.append(m["yellow"])
+    o.location = at
+    return o
+
+
 def slab(name, corners, thickness, mat, col):
     """A board whose top face is the four given corners (any heights)."""
     bm = bmesh.new()
@@ -473,6 +490,8 @@ CONTROL = [
 ]
 RAIL_GAPS = [((2.3, 2.6), (-2.25, -2.05)), ((2.3, 2.6), (-1.45, -1.25)),   # x range, y range: the tyre shortcut
              ((-.24, .44), (-2.6, -2.1))]                                    # where the upturned mower lies
+# The pressure washer's trap by the garage door: where its nozzle is and how far it reaches, and the pedal past it.
+WASHER = {"nozzle": (-3.71, -.22), "reach": .60, "pedal": (-3.62, -.53), "pedal_half": (.080, .065)}
 # Floor clutter that steers the driver now that the floor has no rails. Each entry is
 # (kind, x, y, rotation in degrees, size...). Everything is low (under about 35 cm) so the
 # camera still sees the road behind it. tools/check-shortcuts.mjs (art/garage/check-shortcuts.mjs)
@@ -1224,6 +1243,7 @@ def build():
 
     visual, bake_only, lights, route_col, collide, markers, surfaces, loose, spinner = (collection(n) for n in
         ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose", "Spinner"))
+    pedal_col = collection("Pedal")
     overhead = bpy.data.collections.new("Overhead")
     visual.children.link(overhead)
     for c in (collide, markers, route_col, surfaces):
@@ -1562,6 +1582,20 @@ def build():
     box("Chamois", (-3.98, .7, .02), (.3, .25, .01), m["cloth"], visual, rot_z=-.2)
     box("PressureWasher", (-3.92, -.35, .22), (.3, .34, .44), m["yellow"], visual, bevel=.03)
     tyre("PressureWasher.hose", (-3.92, -.35, .47), .1, .07, .03, m["black"], visual)
+    # The trap: a foot pedal just past the washer sets off a nozzle that blasts water across the lane behind you.
+    w = WASHER
+    jx, jy = w["nozzle"]
+    tube("WasherTrap.pipe", (jx - .085, jy, .045), (jx - .03, jy, .045), .009, m["steel"], visual)
+    tube("WasherTrap.nozzle", (jx - .035, jy, .045), (jx, jy, .043), .014, m["yellow"], visual)
+    box("WasherTrap.stand", (jx - .035, jy, .017), (.022, .040, .034), m["black"], visual, bevel=.002)
+    collider("Collide.WasherTrap.nozzle", jx - .08, jx - .004, jy - .022, jy + .022, 0, .07, collide)
+    px, py = w["pedal"]
+    hx, hy = w["pedal_half"]
+    hose = [(-3.79, -.44, .04), (-3.765, -.445, .012), (-3.745, -.47, .007), (px - hx, py, .007)]
+    for k, (a, b2) in enumerate(zip(hose, hose[1:])):
+        tube(f"WasherTrap.hose.{k}", a, b2, .006, m["black"], visual, segments=10)
+    foot_pedal((px, py, 0), hx, hy, m, pedal_col)
+    flat_surface("WasherPedal", px - hx, px + hx, py - hy, py + hy, .006, surfaces)
 
     # ------------------------------------------------- old bike, drum, chest
     bz = 0
@@ -1709,6 +1743,10 @@ def build():
     # The folded handle past the blade: land on it (a slower jump) and the blade spins up (see GarageSpinner).
     zone("Trigger.MowerHandle", MOWER["x"] + MOWER["blade_half"] + .3, MOWER["x"] + MOWER["blade_half"] + .66,
          MOWER["y"] - .22, MOWER["y"] + .22, -.1, .12)
+    # The washer trap (see GarageWasher): a wheel on the pedal, and where the water goes.
+    (px, py), (hx, hy), (jx, jy) = WASHER["pedal"], WASHER["pedal_half"], WASHER["nozzle"]
+    zone("WasherZone.pedal", px - hx - .015, px + hx + .015, py - hy - .02, py + hy + .02, -.02, .05)
+    zone("WasherZone.jet", jx, jx + WASHER["reach"], jy - .065, jy + .065, -.02, .12)
     zone("NoRecover.Mower", MOWER["x"] - 1.45, MOWER["x"] + 1.25, -2.6, -2.1, -.1, .5)
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.82, .06, -.1, .3)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)

@@ -19,6 +19,8 @@ export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolea
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
 /** The mower blade the game spins, and the zone on the folded handle that sets it off. */
 export type GarageSpinner = { name: string; x: number; y: number; z: number; halfLength: number; halfWidth: number; trigger: GarageZone }
+/** The pressure washer by the garage door: its foot pedal, and the box its jet of water crosses (along +x). */
+export type GarageWasher = { name: string; x: number; y: number; trigger: GarageZone; jet: GarageZone }
 export type GarageTrack = {
   id: string
   name: string
@@ -32,6 +34,7 @@ export type GarageTrack = {
   colliders: GarageBox[]
   loose: GarageLooseSpec[]
   spinner?: GarageSpinner | null
+  washer?: GarageWasher | null
   shade: GarageZone[]
   overhead: GarageZone[]
   noRecover: GarageZone[]
@@ -150,7 +153,8 @@ export function garageWorld(track: GarageTrack) {
 
   // The blade's spin: angle and speed in rad/s, seconds left on the current spin, and a rest before the next.
   const blade: GarageBlade = { angle: 0, speed: 0, timer: 0, rest: 0, spun: 0 }
-  return { support, solidsNear, solids, inZone, triangles, blade, spinner: track.spinner ?? undefined }
+  return { support, solidsNear, solids, inZone, triangles, blade, spinner: track.spinner ?? undefined,
+    washer: track.washer ?? undefined, water: { clock: Infinity, fired: 0, pressed: false } as GarageWater }
 }
 export type GarageWorld = ReturnType<typeof garageWorld>
 
@@ -203,6 +207,52 @@ export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
     car.airborneFor = 0
     car.peak = car.z
     car.launchKind = 'floor'
+  }
+}
+
+/** Seconds since the washer was last set off (Infinity: never), how often it has been, and whether a wheel is on the pedal. */
+export type GarageWater = { clock: number; fired: number; pressed: boolean }
+export const washerWarn = .3         // the nozzle spits before the jet comes: time to brake or swerve
+export const washerJet = 1.6         // seconds the jet blows
+export const washerWet = 5           // seconds the floor takes to dry after it
+const washerRest = 10                // seconds from one firing until the pedal works again
+const jetPush = 4200, jetSpin = 8    // units/s² across the lane, and rad/s² of slew at the nose
+const wetGrip = .3                   // grip on the soaked floor, coming back as it dries
+
+/** Is the jet blowing? */
+export const jetOn = (water: GarageWater) => water.clock >= washerWarn && water.clock < washerWarn + washerJet
+/** How wet the floor in front of the nozzle is, 0 to 1. */
+export function wetness(water: GarageWater) {
+  const t = water.clock - washerWarn
+  return t < 0 || t > washerJet + washerWet ? 0 : Math.min(1, t / .25, (washerJet + washerWet - t) / washerWet)
+}
+function wetFloor(world: GarageWorld, x: number, y: number, z: number) {
+  const jet = world.washer?.jet, wet = wetness(world.water)
+  if (!jet || !wet || z < jet.z0 || z > jet.z1) return 0
+  return Math.abs(x - jet.x) < jet.halfX && Math.abs(y - jet.y) < jet.halfY * 1.8 ? wet : 0
+}
+
+/**
+ * The pressure washer. A wheel on its pedal fires a jet across the lane just behind that car: any car in it is
+ * shoved sideways and slewed round, and the floor stays slippery until it dries. Call once per fixed step with every car.
+ */
+export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
+  const spec = world.washer, water = world.water
+  if (!spec) return
+  water.clock += fixedStep
+  const grounded = cars.filter(car => car.phase === 'surface' || car.phase === 'landed')
+  water.pressed = grounded.some(car => world.inZone([spec.trigger], car.x, car.y, car.z))
+  if (water.pressed && water.clock > washerRest) {
+    water.clock = 0
+    water.fired++
+  }
+  if (!jetOn(water)) return
+  for (const car of grounded) {
+    if (!world.inZone([spec.jet], car.x, car.y, car.z)) continue
+    // Strongest at the nozzle, half as strong at full reach.
+    const force = 1 - .5 * (car.x - spec.jet.x + spec.jet.halfX) / (2 * spec.jet.halfX)
+    car.vx += jetPush * force * fixedStep
+    car.heading += Math.sign(Math.sin(car.heading)) * -jetSpin * force * fixedStep * .5
   }
 }
 
@@ -377,13 +427,15 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (onGround) {
     const vx = car.vx, vy = car.vy
     stepCar(car, controls)
-    if (before && before.grip < 1) {
+    const wet = wetFloor(world, fromX, fromY, car.z)
+    const grip = Math.min(before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
+    if (before && grip < 1) {
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
       car.y -= car.vy * fixedStep
       const drag = Math.exp(-1.1 * fixedStep)
-      car.vx = (vx + (car.vx - vx) * before.grip) * drag
-      car.vy = (vy + (car.vy - vy) * before.grip) * drag
+      car.vx = (vx + (car.vx - vx) * grip) * drag
+      car.vy = (vy + (car.vy - vy) * grip) * drag
       car.x += car.vx * fixedStep
       car.y += car.vy * fixedStep
     }
@@ -547,7 +599,7 @@ export function garageSession(track: GarageTrack) {
     car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
     missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
-    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade,
+    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water,
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0, downFor = 0
@@ -574,6 +626,7 @@ export function garageSession(track: GarageTrack) {
     stepLooseProps(world, props)
     if (car.phase === 'crashed') {
       downFor += fixedStep
+      stepWasher(world, [])
       if (downFor > .55) recover()
       state.lost = false
       return
@@ -581,6 +634,7 @@ export function garageSession(track: GarageTrack) {
     const wasAirborne = car.phase === 'jump' || car.phase === 'fall'
     stepGarageCar(world, car, controls, props)
     stepBlade(world, [car])
+    stepWasher(world, [car])
     // Landing well below the course (off the bench, off a plank) counts as a crash.
     if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
       car.phase = 'crashed'

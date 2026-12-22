@@ -31,13 +31,14 @@ import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStrength } from './car-shadow.ts'
 import { paintTracks } from './paint-tracks.ts'
-import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
+import { washerSpray } from './washer-spray.ts'
+import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
   phase: GarageCar['phase']; slide?: number; ground?: { height: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
-export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number } }
+export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
@@ -274,6 +275,13 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
     }
 
+    // The pressure washer's pedal and its water.
+    const pedalNode = track.washer ? looseRoot.findByName(track.washer.name) as Entity | null : null
+    for (const render of (pedalNode?.findComponents('render') ?? []) as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
+    }
+    const spray = track.washer ? washerSpray(app, track.washer, metres) : undefined
+
     const camera = new Entity('Garage camera', app)
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
     app.root.addChild(camera)
@@ -382,6 +390,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
       }
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
+      if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
+      if (scene.water) spray?.(scene.water, .8)
       camera.camera!.fov = trackFov(w, h, false)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
       camera.setPosition(eye.add2(focus, offset))

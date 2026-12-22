@@ -59,6 +59,11 @@ and grip, the same jumps, falls and recovery.
 11. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
 12. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
+    A foot pedal beside the pressure washer sets off a jet of water across the lane behind you: it shoves
+    any car in it sideways and leaves the floor slippery for a few seconds. The pedal is in the `Pedal`
+    collection, its zones are `WasherZone.pedal` and `WasherZone.jet` in Markers, and all three export as
+    `washer` in `garage-track.json`. `WASHER` in the build script places them; `stepWasher` in
+    `src/garage/garage-physics.ts` holds the timing and the force.
 
 Laps count only through all ten gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
