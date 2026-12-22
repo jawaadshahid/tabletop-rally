@@ -35,7 +35,7 @@ test('steering turns in either direction while moving', () => {
   }
 })
 
-test('full lock gets more turning power while half steering stays close to its previous rate', () => {
+test('normal turning radius increases by 5% at half and full steering in both directions', () => {
   for (const sign of [-1, 1]) {
     const start = { ...spawn, vx: 150 }
     const half = { ...start }
@@ -47,8 +47,8 @@ test('full lock gets more turning power while half steering stays close to its p
 
     const halfRate = (half.heading - start.heading) * sign / fixedStep
     const fullRate = (full.heading - start.heading) * sign / fixedStep
-    assert.ok(halfRate > 1.57 && halfRate < 1.61)
-    assert.ok(fullRate > 3.9 && fullRate < 4)
+    assert.ok(Math.abs(1.599609375 / halfRate - 1.05) < 1e-9)
+    assert.ok(Math.abs(3.9375 / fullRate - 1.05) < 1e-9)
     assert.equal(digital.heading, full.heading)
   }
 })

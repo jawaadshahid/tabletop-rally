@@ -122,7 +122,9 @@ export function stepCar(car: CarState, controls: Controls) {
   const turn = (steerRate + oversteer + assist) * dt
   // Rotate the travel direction as well as the body so the slide tightens the line.
   const cornering = steering * slide * 1.1
-  car.heading += turn + cornering * dt
+  // Scale yaw after computing tyre slip so speed stays the same on the wider arc.
+  const radiusScale = forward > 0 && !rearSlip && !drift ? 1.05 : 1
+  car.heading += turn / radiusScale + cornering * dt
   sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.
   if (drift > 0) {
