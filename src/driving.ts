@@ -24,8 +24,6 @@ export interface CarState {
   driftDirection?: number
   driftGrace?: number
   skidTime?: number
-  fullLock?: number
-  autoDrift?: boolean
 }
 
 export const fixedStep = 1 / 120
@@ -36,7 +34,6 @@ const ramp = (value: number) => Math.min(1, Math.max(0, value))
 
 export function clearDrift(car: CarState) {
   car.driftDirection = car.driftGrace = car.rearSlip = car.slide = car.skidTime = 0
-  car.autoDrift = false
 }
 
 function brakeDrift(car: CarState, controls: Controls, forward: number, steering: number, atSpeed: boolean) {
@@ -76,15 +73,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const pedal = controls.pedal ?? 1
   const entrySpeed = Math.hypot(car.vx, car.vy)
   const atSpeed = forward > 0 && entrySpeed >= maxRoadSpeed
-  const manual = brakeDrift(car, controls, forward, steering, atSpeed)
-  // Enter at full lock, never halfway through a slower turn as the car accelerates.
-  const lock = Math.abs(steering) === 1 ? steering : 0
-  if (lock !== (car.fullLock ?? 0)) {
-    car.fullLock = lock
-    car.autoDrift = !!lock && atSpeed && gas && !controls.brake
-  }
-  if (car.autoDrift && (!atSpeed || !gas || controls.brake)) car.autoDrift = false
-  const drift = (manual || (car.autoDrift ? ramp((forward - 175) / 230) : 0)) * pedal
+  const drift = brakeDrift(car, controls, forward, steering, atSpeed) * pedal
   // A straight wheel lock leaves rubber, but only lateral slip earns charge.
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
   const skid = ramp((car.skidTime ?? 0) / .1) * pedal
@@ -93,7 +82,7 @@ export function stepCar(car: CarState, controls: Controls) {
   else if (!controls.boost && charge < 1) car.charge = Math.min(1, charge + dt * (.04 + .24 * slide))
 
   // Soften the initial bite on a skid, then restore normal stopping power.
-  const biteTime = Math.max(manual ? car.driftGrace ?? 0 : 0, car.skidTime ?? 0)
+  const biteTime = Math.max(drift ? car.driftGrace ?? 0 : 0, car.skidTime ?? 0)
   const softBrake = controls.brake ? ramp((biteTime - .04) / .08) : 0
   if (controls.brake) {
     if (forward > 0 || gas) {
@@ -132,7 +121,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const assist = Math.sign(angle) * Math.max(0, correction - manualCorrection)
   const turn = (steerRate + oversteer + assist) * dt
   // Rotate the travel direction as well as the body so the slide tightens the line.
-  const cornering = steering * slide * (manual ? 1.95 : 1.15)
+  const cornering = steering * slide * 1.1
   car.heading += turn + cornering * dt
   sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.

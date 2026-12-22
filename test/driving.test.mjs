@@ -135,15 +135,16 @@ test('holding the brake slows and reverses, and a late throttle cannot revive a 
   assert.equal(car.slide, 0)
 })
 
-test('automatic entry needs full lock at or above normal top speed', () => {
+test('full lock without braking never initiates a drift, even under boost', () => {
   for (const sign of [-1, 1]) {
     for (const vx of [434, 435, 520]) {
       for (const lock of [.95, 1]) {
         const car = { ...spawn, vx }
-        run(car, { ...gas, steering: sign * lock, boost: vx > 435 }, 18)
-        assert.equal((car.slide ?? 0) > .1, vx >= 435 && lock === 1)
-        run(car, { ...gas, steering: sign * .9 }, 1)
-        assert.equal(car.slide ?? 0, 0)
+        for (let i = 0; i < 120; i++) {
+          stepCar(car, { ...gas, steering: sign * lock, boost: vx > 435 })
+          assert.equal(car.slide ?? 0, 0)
+          assert.equal(car.rearSlip ?? 0, 0)
+        }
       }
     }
   }
@@ -188,6 +189,24 @@ test('a short brake tap tightens the travelled line and retains entry speed', ()
   }
 })
 
+test('full-lock drift turns stay open while a brake tap still takes the inside line', () => {
+  function turnWidth(tap, steering) {
+    const car = { ...spawn, vx: 445 }
+    for (let i = 0; i < 150; i++) {
+      const brake = tap && i < 12
+      stepCar(car, { ...idle, gas: !brake, brake, steering })
+      if (car.vx < 0 && steering * car.vy <= 0) return Math.abs(car.y - spawn.y)
+    }
+    assert.fail('travel direction never reached 180 degrees')
+  }
+  for (const steering of [-1, 1]) {
+    const normal = turnWidth(false, steering)
+    const manual = turnWidth(true, steering)
+    assert.ok(manual > 185 && manual < 210)
+    assert.ok(manual < normal * .95)
+  }
+})
+
 test('fast brake-initiated corners earn extra charge and lifting restores grip', () => {
   const slip = c => Math.abs(c.vy * Math.cos(c.heading) - c.vx * Math.sin(c.heading))
   for (const sign of [-1, 1]) {
@@ -219,7 +238,7 @@ test('powered oversteer rotates the rear out, then eases back without fighting c
     run(car, { ...gas, steering: sign }, 29)
     const rotation = sign * car.heading
     const slipAngle = rotation - sign * Math.atan2(car.vy, car.vx)
-    assert.ok(rotation > 1.45 && rotation < 1.65)
+    assert.ok(rotation > 1.3 && rotation < 1.45)
     assert.ok(slipAngle > .65 && slipAngle < .78)
     const manual = { ...car }
     const initialSlip = car.rearSlip

@@ -44,7 +44,7 @@ Slide between pedals without lifting your thumb. Boost includes acceleration. A 
 
 For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.
 
-At normal top speed or faster, turning to full steering lock under power also starts a drift. Braking at that speed briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
+Drifting requires a brake tap even at full steering lock under boost. Braking at normal top speed or faster briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 
 ## Implementation
 
