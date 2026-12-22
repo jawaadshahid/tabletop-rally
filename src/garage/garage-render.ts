@@ -110,6 +110,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         instance.mask = MASK_AFFECT_LIGHTMAPPED
         instance.castShadow = false
         const material = instance.material as StandardMaterial
+        // While they fade, the bench top is drawn after everything under it, and the things standing on it last.
+        if (material.name.endsWith(overheadSuffix)) {
+          const order = material.name.startsWith('Workbench') ? .02 : .01
+          instance.calculateSortDistance = () => order
+        }
         if (lightmapped.has(material)) continue
         lightmapped.add(material)
         material.lightMap = lightmap
@@ -326,8 +331,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         const solid = fade > .995
         for (const material of overhead) {
           material.opacity = solid ? 1 : fade
-          material.blendType = solid ? BLEND_NONE : BLEND_NORMAL
-          material.depthWrite = solid
+          const blend = solid ? BLEND_NONE : BLEND_NORMAL
+          if (material.blendType !== blend) {
+            material.blendType = blend
+            // The engine keeps the solid shader, which has no opacity in it, unless told to build another.
+            material.clearVariants()
+          }
+          // Still writing depth, or the board under the bench's front edge shows through its top.
+          material.depthWrite = true
           material.update()
         }
       }
