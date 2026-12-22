@@ -18,7 +18,7 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
   const online = new OnlineRoom(code, name, update => {
     latest = update
     report(update)
-  }, undefined, 'garage')
+  }, undefined, 'garage', true)
   if (pick) online.pickCar(pick)
   let heard: GarageState | undefined
   // Where each car is on the course, to look for it near there in the next frame.

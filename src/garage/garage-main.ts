@@ -174,7 +174,7 @@ async function driveTogether(code: string) {
   listen(() => { back = true })
   if (params.has('debug')) Object.assign(window, { garageRoom: room, garageSound: sound, garageTrack: track })
   const showPlace = courseMap(track.points)
-  let follow = chase(support), round: number | undefined
+  let follow = chase(support), round: number | undefined, last: Parameters<typeof sound.follow>[0] | undefined
   everyFrame(delta => {
     const input = controls()
     if (input.gas || input.brake) keyboardHelp.classList.add('faded')
@@ -186,7 +186,7 @@ async function driveTogether(code: string) {
     const cars = Array.from({ length: maxDrivers }, (_, slot) => race?.players.some(player => player.slot === slot) ? now?.cars[slot] : undefined)
     const phase = race?.race.phase, place = mine === undefined ? -1 : race?.race.order.indexOf(mine) ?? -1
     const go = phase === 'racing' && performance.now() - startedAt < 900
-    const call = phase === 'countdown' ? String(race!.race.countdown) : go ? 'Go!' : ''
+    const call = trouble ? '' : phase === 'countdown' ? String(race!.race.countdown) : go ? 'Go!' : ''
     if (call !== called) {
       called = call
       write(countdown, call)
@@ -200,8 +200,11 @@ async function driveTogether(code: string) {
       : now?.lost ? 'Off the course. Press R to get back on.' : ''))
     if (!now) {
       if (trouble && !trouble.startsWith('Joining')) finishLoading()
+      // The connection is lost: the picture stands still, so the engine must not drone on.
+      if (last) sound.follow(last, false, false, true, delta / 1000)
       return
     }
+    last = now.local
     const me = now.slot
     if (seated !== me) {
       seated = me

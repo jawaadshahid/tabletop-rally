@@ -207,6 +207,30 @@ function recordFinishers(room: Room, finishers: Array<{ slot: number; fraction: 
   if (room.order.length >= 2 && room.order.length === room.players.size) room.phase = 'finished'
 }
 
+/** A driver has gone for good. */
+export function removeDriver(room: Room, slot: number) {
+  room.players.delete(slot)
+  room.desk.leave(slot)
+  room.snapshotDirty = true
+  resetReadiness(room.setup)
+  if (!room.players.size || room.phase === 'practice') return
+  if (room.setup.track === 'garage' && room.players.size > 1) {
+    // In the garage a race, or its results, goes on without them while two or more remain.
+    room.order = room.order.filter(finisher => finisher !== slot)
+    if (room.phase === 'racing') recordFinishers(room, [])
+    return
+  }
+  room.interrupted = room.phase !== 'finished'
+  room.phase = 'practice'
+  room.round++
+  room.elimination = undefined
+  room.lives = undefined
+  room.roundWinner = undefined
+  room.outOfRound = undefined
+  room.order = []
+  resetGrid(room)
+}
+
 function isInput(value: unknown): value is DriveInput {
   if (!value || typeof value !== 'object') return false
   const input = value as Partial<DriveInput>
@@ -314,22 +338,8 @@ export function attachRooms(server: HttpServer) {
         replacedSocket?.close(4003, 'Driver connected elsewhere')
       }
       function removePlayer() {
-        players.delete(player.slot)
-        room.desk.leave(player.slot)
-        room.snapshotDirty = true
-        resetReadiness(room.setup)
+        removeDriver(room, player.slot)
         if (!players.size) rooms.delete(code)
-        else if (room.phase !== 'practice') {
-          room.interrupted = room.phase !== 'finished'
-          room.phase = 'practice'
-          room.round++
-          room.elimination = undefined
-          room.lives = undefined
-          room.roundWinner = undefined
-          room.outOfRound = undefined
-          room.order = []
-          resetGrid(room)
-        }
       }
       peer.on('close', (status, reason) => {
         if (closed || player.socket !== peer) return

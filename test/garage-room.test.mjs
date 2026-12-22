@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
 import { garageRace } from '../server/garage-race.ts'
-import { attachRooms, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
+import { attachRooms, handleRoomAction, removeDriver, startRace, stepRoom } from '../server/rooms.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import { courses } from '../src/courses.ts'
 import { garageCar, garageCourse, garageSession, garageWorld, jetOn } from '../src/garage/garage-physics.ts'
@@ -247,6 +247,61 @@ test('two drivers race three laps, and the results have the order and the times'
   assert.equal(room.phase, 'countdown')
   assert.deepEqual(room.desk.garageState().times, [])
   assert.equal(room.players.get(0).laps, 0)
+})
+
+test('a race ends once the only driver still out on the track has left', () => {
+  const race = garageRace()
+  const players = new Map([0, 1, 2].map(slot => [slot, { slot, car: race.join(slot).car, controls: idle, inputExpires: 0, laps: 0, nextGate: 0 }]))
+  const room = { desk: race, players, setup: { mode: 'laps', track: 'garage', revision: 0, ready: [] }, phase: 'racing', round: 1, order: [2, 0], mode: 'laps', interrupted: false }
+  for (const slot of [2, 0]) players.get(slot).laps = 3
+  removeDriver(room, 1)
+  assert.equal(room.phase, 'finished')
+  assert.deepEqual(room.order, [2, 0])
+  // The results stay up for two, and go with the last rival.
+  room.players.set(1, { ...players.get(0), slot: 1, car: race.join(1).car })
+  room.order.push(1)
+  removeDriver(room, 2)
+  assert.equal(room.phase, 'finished')
+  assert.deepEqual(room.order, [0, 1])
+  removeDriver(room, 1)
+  assert.equal(room.phase, 'practice')
+  assert.equal(room.interrupted, false)
+})
+
+test('a race goes on after one of three drivers leaves', { timeout: 9000 }, async t => {
+  const server = createServer(), closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let latest
+  const sockets = []
+  for (const key of 'abc') {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef&track=garage`, key.repeat(32))
+    sockets.push(socket)
+    socket.on('message', data => {
+      const wire = JSON.parse(data)
+      if ('s' in wire) latest = decodeSnapshot(wire)
+    })
+    await once(socket, 'message')
+  }
+  const until = async check => { while (!check()) await new Promise(resolve => setTimeout(resolve, 20)) }
+  const send = (socket, message) => socket.send(JSON.stringify(message))
+  await until(() => latest?.players.length === 3)
+  const { revision } = latest.race.setup
+  for (const guest of sockets.slice(1)) send(guest, { action: 'ready', ready: true, revision })
+  await until(() => latest.race.setup.ready.length === 2)
+  send(sockets[0], { action: 'start', revision: latest.race.setup.revision })
+  await until(() => latest.race.phase === 'racing')
+  const { round } = latest
+  sockets[1].close(1000, 'Left room')
+  await until(() => latest.players.length === 2)
+  assert.equal(latest.race.phase, 'racing')
+  assert.equal(latest.round, round, 'nobody is put back on the grid')
+  assert.equal(latest.race.interrupted, false)
+  sockets[2].close(1000, 'Left room')
+  await until(() => latest.players.length === 1)
+  assert.equal(latest.race.phase, 'practice')
+  assert.equal(latest.race.interrupted, true, 'nobody left to race')
 })
 
 test('a wedged driver can be put back on the track during a race', { timeout: 9000 }, async t => {

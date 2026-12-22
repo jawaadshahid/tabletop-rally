@@ -6,6 +6,9 @@ import { RoomPlayback } from './room-playback.ts'
 import type { RoomVoice } from './room-voice.ts'
 import type { VoiceMessage, VoiceRequest } from './voice-protocol.ts'
 
+/** How long a connection may be silent before a patient page gives up on it. */
+const silentSeconds = 6
+
 export interface RoomUpdate {
   message?: string
   snapshot?: RoomSnapshot
@@ -37,6 +40,9 @@ export class OnlineRoom {
   private retryTimer?: ReturnType<typeof setTimeout>
   private retryUntil?: number
   private retryDelay = 250
+  private listening = new AbortController()
+  private quiet = 0
+  private watch?: ReturnType<typeof setInterval>
   private leaving = false
   private readonly playback = new RoomPlayback()
   private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
@@ -49,8 +55,17 @@ export class OnlineRoom {
   private lastInput = ''
   private nextInputAt = 0
 
-  constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
-    private readonly voice?: RoomVoice, initialTrack?: RoomTrack) {
+  private name: string
+  private readonly report: (update: RoomUpdate) => void
+  private readonly voice?: RoomVoice
+  private readonly patient: boolean
+
+  /** A patient page notices a connection that has gone silent, and tries to get back in for as long as it is open. */
+  constructor(code: string, name: string, report: (update: RoomUpdate) => void, voice?: RoomVoice, initialTrack?: RoomTrack, patient = false) {
+    this.name = name
+    this.report = report
+    this.voice = voice
+    this.patient = patient
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -58,12 +73,26 @@ export class OnlineRoom {
     if (initialTrack) this.url.searchParams.set('track', initialTrack)
     this.resumeKey = roomResumeKey(code)
     this.connect()
+    // A phone that loses its Wi-Fi is not told: the connection stays open and nothing arrives. Even a
+    // resting room reports twice a second. Counted in ticks, so a page waking from sleep hears what is waiting first.
+    if (patient) this.watch = setInterval(() => {
+      // An attempt to get back in that gets no answer was probably made while the Wi-Fi was still away: start another soon.
+      const retrying = this.slot !== undefined && this.socket.readyState === WebSocket.CONNECTING
+      if (++this.quiet < (retrying ? silentSeconds / 2 : silentSeconds)) return
+      this.listening.abort()
+      this.socket.close()
+      this.onDisconnect(1006)
+    }, 1000)
   }
 
   private connect() {
+    this.quiet = 0
+    this.listening = new AbortController()
+    const { signal } = this.listening
     const socket = new WebSocket(this.url, this.resumeKey)
     this.socket = socket
     socket.addEventListener('message', (event) => {
+      this.quiet = 0
       const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
       if ('voice' in wire) {
         if (this.slot !== undefined) this.voice?.receive(wire, this.slot)
@@ -127,19 +156,27 @@ export class OnlineRoom {
         canReset: this.canReset, rematch: phase === 'finished',
       }
       this.report(this.lastUpdate)
-    })
-    socket.addEventListener('close', (event) => this.onDisconnect(event))
+    }, { signal })
+    socket.addEventListener('close', (event) => this.onDisconnect(event.code), { signal })
   }
 
-  private onDisconnect({ code }: CloseEvent) {
+  private onDisconnect(code: number) {
     if (this.leaving) return
+    this.quiet = 0
     this.voice?.disconnect(false, 'Race connection lost. Rejoin voice when you reconnect.')
     this.canDrive = false
     this.canReset = false
     this.lastInput = ''
     this.metrics?.pause()
     this.playback.clear()
-    this.retryUntil ??= performance.now() + reconnectGraceMs
+    if (this.patient && this.resumeKey && code === 4002) {
+      // Too late for this race, or away too long: the seat is gone, but there may be one in the next.
+      this.slot = undefined
+      this.report({ message: 'Race in progress. You’ll join when they’re back in the lobby.' })
+      this.retryTimer = setTimeout(() => this.connect(), 3000)
+      return
+    }
+    this.retryUntil ??= this.patient ? Infinity : performance.now() + reconnectGraceMs
     if (this.resumeKey && this.slot !== undefined && ![1008, 4001, 4002, 4003, 4004].includes(code) &&
         performance.now() + this.retryDelay < this.retryUntil) {
       this.report({ ...this.lastUpdate, reconnecting: true, message: 'Reconnecting…' })
@@ -147,6 +184,7 @@ export class OnlineRoom {
       this.retryDelay = Math.min(this.retryDelay * 2, 2000)
       return
     }
+    clearInterval(this.watch)
     const message = code === 4001 ? 'Room is full' : code === 4002
       ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
         ? 'You joined this room in another tab.' : code === 4004
@@ -162,6 +200,7 @@ export class OnlineRoom {
     this.leaving = true
     this.voice?.disconnect(true)
     clearTimeout(this.retryTimer)
+    clearInterval(this.watch)
     if (this.socket.readyState < WebSocket.CLOSING) this.socket.close(1000, 'Left room')
   }
 
