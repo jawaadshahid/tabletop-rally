@@ -207,6 +207,17 @@ def box_extent(o):
             "z0": game_z(min(c.z for c in corners)), "z1": game_z(max(c.z for c in corners))}
 
 
+def outline_extent(o):
+    """An upright solid with a convex outline: its corners round the middle of the box that holds it, in game units."""
+    ring = [o.matrix_world @ v.co for v in o.data.vertices]
+    corners = [game_xy(v) for v in ring[:o["outline"]]]
+    (x0, x1), (y0, y1) = ((min(c[k] for c in corners), max(c[k] for c in corners)) for k in (0, 1))
+    x, y = round((x0 + x1) / 2, 2), round((y0 + y1) / 2, 2)
+    return {"x": x, "y": y, "halfX": round((x1 - x0) / 2, 2), "halfY": round((y1 - y0) / 2, 2), "heading": 0,
+            "z0": game_z(min(v.z for v in ring)), "z1": game_z(max(v.z for v in ring)),
+            "outline": [[round(cx - x, 2), round(cy - y, 2)] for cx, cy in corners]}
+
+
 def wall_segments(o):
     """A rail curve becomes a chain of thin boxes, one per segment."""
     mw = o.matrix_world
@@ -307,7 +318,7 @@ def track_json():
     colliders = []
     for o in bpy.data.collections["Collision"].objects:
         if o.type == "MESH":
-            c = box_extent(o)
+            c = outline_extent(o) if "outline" in o else box_extent(o)
             c["name"] = o.name
             colliders.append(c)
         elif o.type == "CURVE" and "wall_width" in o:

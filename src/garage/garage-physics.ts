@@ -12,6 +12,8 @@ import { fixedStep, stepCar } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 
 export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
+/** A solid: a box, or anything convex and upright when it has an outline (its corners, measured from x, y). */
+export type GarageCollider = GarageBox & { outline?: [number, number][] }
 export type GarageZone = GarageBox & { level?: number }
 export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
   /** Wet paint: the linear colour tyres pick up here. */
@@ -31,7 +33,7 @@ export type GarageTrack = {
   start: { x: number; y: number; heading: number }
   gates: { x: number; y: number; label: string; halfWidth: number }[]
   surfaces: GarageSurfaceGroup[]
-  colliders: GarageBox[]
+  colliders: GarageCollider[]
   loose: GarageLooseSpec[]
   spinner?: GarageSpinner | null
   washer?: GarageWasher | null
@@ -56,7 +58,9 @@ export type GarageCar = {
 }
 export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
   paint?: [number, number, number] }
-type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number }
+type Solid = { x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number
+  outline?: [number, number][]
+  axes?: [number, number][] }   // of an outline: the directions its sides face
 export type LooseProp = Solid & {
   name: string; heading: number; top: number; vx: number; vy: number; vz: number; spin: number; fallen: boolean
 }
@@ -117,7 +121,7 @@ export function garageWorld(track: GarageTrack) {
   const trianglesNear = grid(triangles, t => [Math.min(t.ax, t.bx, t.cx), Math.max(t.ax, t.bx, t.cx),
     Math.min(t.ay, t.by, t.cy), Math.max(t.ay, t.by, t.cy)])
   const solids: Solid[] = track.colliders.map(c => ({ x: c.x, y: c.y, z0: c.z0, z1: c.z1, halfX: c.halfX, halfY: c.halfY,
-    cos: Math.cos(c.heading), sin: Math.sin(c.heading) }))
+    cos: Math.cos(c.heading), sin: Math.sin(c.heading), outline: c.outline, axes: c.outline && sideAxes(c.outline) }))
   const solidsNear = grid(solids, s => {
     const r = Math.hypot(s.halfX, s.halfY) + carHalfLength
     return [s.x - r, s.x + r, s.y - r, s.y + r]
@@ -257,30 +261,55 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
 }
 
 // ------------------------------------------------------------ contacts
-function extent(item: Solid, x: number, y: number) {
-  return Math.abs(x * item.cos + y * item.sin) * item.halfX + Math.abs(y * item.cos - x * item.sin) * item.halfY
+/** The direction each side of an outline faces, as unit vectors. */
+function sideAxes(outline: [number, number][]) {
+  return outline.map(([x, y], i): [number, number] => {
+    const [nextX, nextY] = outline[(i + 1) % outline.length]
+    const length = Math.hypot(nextX - x, nextY - y)
+    return [(nextY - y) / length, (x - nextX) / length]
+  })
 }
+/** How far a solid reaches from its middle along a direction, back and forward. */
+function span(item: Solid, x: number, y: number): [number, number] {
+  if (!item.outline) {
+    const reach = Math.abs(x * item.cos + y * item.sin) * item.halfX + Math.abs(y * item.cos - x * item.sin) * item.halfY
+    return [-reach, reach]
+  }
+  let low = Infinity, high = -Infinity
+  for (const [px, py] of item.outline) {
+    const along = px * x + py * y
+    low = Math.min(low, along)
+    high = Math.max(high, along)
+  }
+  return [low, high]
+}
+const axesOf = (item: Solid): [number, number][] => item.axes ?? [[item.cos, item.sin], [-item.sin, item.cos]]
 
-/** Separating-axis test of two boxes rotated about Z, with a height overlap check. */
+/** Separating-axis test of two upright solids, boxes turned about Z or convex outlines, with a height overlap check. */
 export function boxOverlap(a: Solid, b: Solid) {
   if (a.z1 <= b.z0 || b.z1 <= a.z0) return
   const dx = a.x - b.x, dy = a.y - b.y
   if (Math.hypot(dx, dy) > Math.hypot(a.halfX, a.halfY) + Math.hypot(b.halfX, b.halfY)) return
   let depth = Infinity, nx = 0, ny = 0
-  for (const [x, y] of [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]]) {
-    const along = dx * x + dy * y
-    const overlap = extent(a, x, y) + extent(b, x, y) - Math.abs(along)
-    if (overlap <= 0) return
-    if (overlap < depth) {
-      depth = overlap
-      const sign = Math.sign(along) || 1
-      nx = x * sign
-      ny = y * sign
+  for (const axes of [axesOf(a), axesOf(b)]) {
+    for (const [x, y] of axes) {
+      const along = dx * x + dy * y
+      const [aLow, aHigh] = span(a, x, y), [bLow, bHigh] = span(b, x, y)
+      // How far a would have to move forward along this direction to come clear of b, or back.
+      const forward = bHigh - aLow - along, back = aHigh + along - bLow
+      const overlap = Math.min(forward, back)
+      if (overlap <= 0) return
+      if (overlap < depth) {
+        depth = overlap
+        const sign = forward <= back ? 1 : -1
+        nx = x * sign
+        ny = y * sign
+      }
     }
   }
   const along = -dx * ny + dy * nx
-  const aSpan = extent(a, -ny, nx), bSpan = extent(b, -ny, nx)
-  const tangent = (Math.max(-bSpan, along - aSpan) + Math.min(bSpan, along + aSpan)) / 2
+  const [aLow, aHigh] = span(a, -ny, nx), [bLow, bHigh] = span(b, -ny, nx)
+  const tangent = (Math.max(bLow, along + aLow) + Math.min(bHigh, along + aHigh)) / 2
   return { depth, nx, ny, x: b.x - tangent * ny, y: b.y + tangent * nx }
 }
 type Contact = NonNullable<ReturnType<typeof boxOverlap>>

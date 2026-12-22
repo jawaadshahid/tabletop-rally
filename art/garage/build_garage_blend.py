@@ -516,7 +516,7 @@ CLUTTER = [
     ("cupboard", -1.65, 2.66, 0, 1.1, .9),      # a cupboard under the workbench, east of the lane
     # Between the lane up to the bench and the lane back from it, so the way across is under the workbench. The jerry
     # can, cable reel and bucket stand in the same line (see "around the garage door").
-    ("boxes", -2.95, .21, 90, .5, .27, 0),       # more flattened boxes
+    ("boxes", -2.95, .21, 90, .53, .27, 0),      # more flattened boxes, too close to the jerry can to squeeze by
     ("timber", -2.95, 1.705, 90, 1.43),          # a second bundle of timber, its far end under the bench
     # The inside of the corner before the start straight.
     ("boxes", -2.85, -1.7, 25, .5, .36),        # flattened cardboard boxes, a stack of them
@@ -612,9 +612,6 @@ def place_clutter(m, visual_col, collide_col):
             outer, count = size
             for k in range(count):
                 tyre(f"Spare tyre.{i}.{k}", (x, y, .085 + k * .17), outer, outer * .52, .17, m["rubber"], visual_col, rot=(0, 0, k * .9))
-            # An octagon of boxes round a circle.
-            for k in range(4):
-                collider_rot(f"Collide.Tyres.{i}.{k}", x, y, outer * 1.84, outer * .76, .17 * count, math.pi / 4 * k, collide_col)
         elif kind == "crates":
             side, count = size
             for k in range(count):
@@ -637,7 +634,6 @@ def place_clutter(m, visual_col, collide_col):
                     for k in range(28):
                         bm.faces.new((low[k], low[(k + 1) % 28], high[(k + 1) % 28], high[k])).smooth = True
                 new_object(f"Cone.{i}.{part}", bm, m[mat], visual_col)
-            collider_rot(f"Collide.Cone.{i}", x, y, .20, .20, .30, r, collide_col)
         elif kind == "cupboard":
             width, depth = size
             # Under the bench, east of the lane: a cupboard with two steel doors and a plinth.
@@ -1116,88 +1112,154 @@ def make_props(visual):
         parent.objects.link(empty)
 
 
-# Scenery the cars bump into: prop, the parts of it that are solid (by name), and the height it stands at.
-SCENERY = [("MopBucket", ("MopBucket",), 0), ("CleaningShelf", ("CleanShelf", "CleaningShelf"), 0), ("WashBucket", ("WashBucket",), 0),
-           ("PressureWasher", ("PressureWasher",), 0), ("Bike", ("Bike",), 0), ("OilDrum", ("OilDrum",), 0),
-           ("ToolChest", ("ToolChest",), 0), ("JerryCan", ("JerryCan",), 0), ("CableReel", ("CableReel",), 0),
-           ("CardboardBoxes", ("CardboardBoxes",), 0), ("Bucket", ("Bucket",), 0), ("Broom", ("Broom",), 0),
-           ("UnderBenchJunk", ("UnderBenchJunk",), 0), ("Hose", ("Hose.coil", "Hose.nozzle"), 0),
-           ("Scooter", ("Scooter.wheel.steer", "Scooter.fork", "Scooter.column"), 0),
-           ("Mower", ("Mower.handle.lower", "Mower.handle.knob", "Mower.catcher"), 0),
-           ("RampBags", ("RampBags.bag.0", "RampBags.pot.0", "RampBags.pot.2", "RampBags.pot.3", "RampBags.can.body"), 0),
-           ("RampCrate", ("RampCrate.box.side", "RampCrate.box.end", "RampCrate.can.body"), 0),
-           ("BenchClutter", ("BenchClutter",), BENCH["top"]), ("BenchDivider", ("BenchDivider",), BENCH["top"])]
+# Scenery the cars bump into: prop (or, for things built here, None), the parts of it that are solid (by the start of
+# their name), the height it stands at, and what differs from solid_scenery's usual settings.
+SCENERY = [("MopBucket", ("MopBucket",), 0, {}), ("CleaningShelf", ("CleanShelf", "CleaningShelf"), 0, {}),
+           ("WashBucket", ("WashBucket",), 0, {}), ("PressureWasher", ("PressureWasher",), 0, {}), ("Bike", ("Bike",), 0, {}),
+           ("OilDrum", ("OilDrum",), 0, {}),
+           # The car would be out of sight under the chest or the mower's deck, so those are solid down to the ground.
+           ("ToolChest", ("ToolChest",), 0, {"reach": .11}),
+           ("Mower", ("Mower.deck", "Mower.wheel", "Mower.chute"), 0, {"reach": .4, "high": .2, "whole": True}),
+           ("Mower", ("Mower.handle.lower", "Mower.handle.knob", "Mower.catcher"), 0, {}),
+           ("JerryCan", ("JerryCan",), 0, {}), ("CableReel", ("CableReel",), 0, {}), ("CardboardBoxes", ("CardboardBoxes",), 0, {}),
+           ("Bucket", ("Bucket",), 0, {}), ("Broom", ("Broom",), 0, {}), ("UnderBenchJunk", ("UnderBenchJunk",), 0, {}),
+           ("Hose", ("Hose.coil", "Hose.nozzle"), 0, {}),
+           ("Scooter", ("Scooter.wheel.steer", "Scooter.fork", "Scooter.column"), 0, {}),
+           # Soft bags bulge out just above the height of a car, so they are measured a little higher.
+           ("RampBags", ("RampBags.bag.0", "RampBags.pot.0", "RampBags.pot.2", "RampBags.pot.3", "RampBags.can.body"), 0, {"body": .06}),
+           ("RampCrate", ("RampCrate.box.side", "RampCrate.box.end", "RampCrate.can.body"), 0, {}),
+           ("GarageDoor", ("GarageDoor.track",), 0, {}), ("TyreStack", ("TyreStack",), 0, {"high": .35}),
+           (None, ("Spare tyre", "Cone"), 0, {"high": .35}),
+           ("BenchClutter", ("BenchClutter",), BENCH["top"], {}), ("BenchDivider", ("BenchDivider",), BENCH["top"], {}),
+           ("PaintTins", ("PaintTins",), BENCH["top"], {"high": .2, "least": .006}), ("Vice", ("Vice",), BENCH["top"], {"high": .15, "reach": .03})]
 
 
-def solid_scenery(col, low=.002, high=.10, least=.012):
-    """Colliders for the scenery, measured from the props themselves: the outline of each part between `low` and
-    `high` above the ground, as a box, or as four crossed boxes where it is round."""
+def tidy_hull(points, slack=.002):
+    """The convex outline round some points, without the corners that change it by less than `slack` metres."""
+    flat = [Vector(p) for p in {(round(x, 3), round(y, 3)) for x, y in points}]
+    hull = [flat[i] for i in convex_hull_2d(flat)] if len(flat) > 2 else []
+    while len(hull) > 4:
+        def bulge(i):
+            a, p, b = hull[i - 1], hull[i], hull[(i + 1) % len(hull)]
+            t = b - a
+            return abs(t.x * (p.y - a.y) - t.y * (p.x - a.x)) / max(t.length, 1e-9)
+        i = min(range(len(hull)), key=bulge)
+        if bulge(i) > slack:
+            break
+        hull.pop(i)
+    return hull
+
+
+def hull_area(hull):
+    return abs(sum(a.x * b.y - b.x * a.y for a, b in zip(hull, hull[1:] + hull[:1]))) / 2
+
+
+def in_hull(p, hull, slack):
+    """Is p inside the outline, or within `slack` of it?"""
+    turn = 1 if sum(a.x * b.y - b.x * a.y for a, b in zip(hull, hull[1:] + hull[:1])) > 0 else -1
+    return all(turn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) >= -slack * (b - a).length
+               for a, b in zip(hull, hull[1:] + hull[:1]))
+
+
+def hull_collider(name, hull, z0, z1, col):
+    """Invisible solid with a convex outline, upright from z0 to z1. The exporter reads the outline off its lower ring."""
+    bm = bmesh.new()
+    low, high = ([bm.verts.new((p.x, p.y, z)) for p in hull] for z in (z0, z1))
+    n = len(hull)
+    bm.faces.new(low[::-1])
+    bm.faces.new(high)
+    for k in range(n):
+        bm.faces.new((low[k], low[(k + 1) % n], high[(k + 1) % n], high[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = new_object(name, bm, None, col)
+    o["outline"] = n
+    return o
+
+
+def mesh_slice(edges, z0, z1):
+    """Plan position and height of everything the edges touch between two heights."""
+    out = []
+    for a, b in edges:
+        out += [(p.x, p.y, p.z) for p in (a, b) if z0 <= p.z <= z1]
+        for z in (z0, z1):
+            if (a.z - z) * (b.z - z) < 0:
+                p = a.lerp(b, (z - a.z) / (b.z - a.z))
+                out.append((p.x, p.y, z))
+    return out
+
+
+def solid_scenery(col, low=.002, body=.026):
+    """Colliders for the scenery, measured from the models themselves: the outline of each part at the height of a car's
+    body (`body` above the ground), and the outline of what is above that where it differs, as on a tyre or a cone.
+    Settings: `high`, how far up it is solid (all the way, unless given); `reach`, parts that start lower than this are solid down to the ground;
+    `least`, the lowest thing worth bumping into; `body`, a height of its own to measure up to;
+    `whole`, use the outline of all of the part, not just up to `high`."""
     bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    wanted = {name: (parts, base) for name, parts, base in SCENERY}
-    outlines = {}
+    parts = {}
     for inst in depsgraph.object_instances:
-        if not inst.is_instance or inst.object.type != "MESH" or inst.parent.original.name not in wanted:
+        if inst.object.type != "MESH":
             continue
-        name = inst.object.original.name
-        parts, base = wanted[inst.parent.original.name]
-        if not name.startswith(parts):
+        name, prop = inst.object.original.name, inst.parent.original.name if inst.is_instance else None
+        found = next((s for s in SCENERY if s[0] == prop and name.startswith(s[1])), None)
+        upright = prop == name == "ShortcutTyre"
+        if not found and not upright:
             continue
         mesh, mw = inst.object.to_mesh(), inst.matrix_world.copy()
-        z0, z1 = base + low, base + high
-        entry = outlines.setdefault(name.split(".tuft")[0], [set(), base, base])
-        for e in mesh.edges:
-            a, b = (mw @ mesh.vertices[i].co for i in e.vertices)
-            for p in (a, b):
-                if z0 <= p.z <= z1:
-                    entry[0].add((round(p.x, 4), round(p.y, 4)))
-                    entry[2] = max(entry[2], p.z)
-            for z in (z0, z1):
-                if (a.z - z) * (b.z - z) < 0:
-                    p = a.lerp(b, (z - a.z) / (b.z - a.z))
-                    entry[0].add((round(p.x, 4), round(p.y, 4)))
-                    entry[2] = max(entry[2], z)
+        at = [mw @ v.co for v in mesh.vertices]
+        edges = [(at[i], at[j]) for i, j in (e.vertices for e in mesh.edges)]
         inst.object.to_mesh_clear()
-    boxes = []
-    for name, (points, base, top) in outlines.items():
-        if len(points) < 3 or top - base < least:
-            continue
-        flat = [Vector(p) for p in points]
-        hull = [flat[i] for i in convex_hull_2d(flat)]
-        if len(hull) < 3:
-            continue
-        area = abs(sum(a.x * b.y - b.x * a.y for a, b in zip(hull, hull[1:] + hull[:1]))) / 2
-        best = None
-        for a, b in zip(hull, hull[1:] + hull[:1]):
-            if (b - a).length < 1e-5:
-                continue
-            t = (b - a).normalized()
-            n = Vector((-t.y, t.x))
-            u, v = [p.dot(t) for p in hull], [p.dot(n) for p in hull]
-            size = (max(u) - min(u), max(v) - min(v))
-            if best is None or size[0] * size[1] < best[0]:
-                best = (size[0] * size[1], t * (max(u) + min(u)) / 2 + n * (max(v) + min(v)) / 2, size, math.atan2(t.y, t.x))
-        _, c, (sx, sy), turn = best
-        if sx * sy > .02 and area / (sx * sy) < .84 and .85 < sx / sy < 1.18:      # round
-            r = (sx + sy) / 4
-            shapes = [(2 * r, .828 * r, math.pi / 4 * k) for k in range(4)]
+        if upright:
+            solid_upright_tyre(edges, col)
         else:
-            shapes = [(max(sx, .004), max(sy, .004), turn)]
-        boxes.append((name, c, shapes, base, top, hull, sx * sy))
-    # A part standing inside a bigger one needs no box of its own.
-    boxes.sort(key=lambda b: -b[6])
-    kept = []
-    for b in boxes:
-        def inside(p, other):
-            return any(abs((p - other[1]).dot(Vector((math.cos(a), math.sin(a))))) <= w / 2 + .004 and
-                       abs((p - other[1]).dot(Vector((-math.sin(a), math.cos(a))))) <= d / 2 + .004 for w, d, a in other[2])
-        if any(o[4] >= b[4] - .03 and all(inside(p, o) for p in b[5]) for o in kept):
+            parts.setdefault(name.split(".tuft")[0], (found[2], found[3], []))[2].extend(edges)
+    solids = []
+    for name, (base, how, edges) in parts.items():
+        high, reach, least = how.get("high"), how.get("reach", .055), how.get("least", .012)
+        split = how.get("body", body)
+        levels = [low, split, high] if high else [low, split, .10, 1.0]
+        bands = []
+        for z0, z1 in zip(levels, levels[1:]):
+            points = mesh_slice(edges, base + z0, base + (9 if how.get("whole") and z1 == high else z1))
+            hull = tidy_hull({(round(x, 4), round(y, 4)) for x, y, _ in points})
+            if len(hull) < 3 or hull_area(hull) < 1e-5 or max((a - b).length for a in hull for b in hull) < .014:
+                continue                                    # nothing here, or only a speck such as a drip of paint
+            band = [hull, min(z for *_, z in points), min(base + z1, max(z for *_, z in points))]
+            last = bands[-1] if bands else None
+            if last and all(in_hull(p, b, .002) for a, b in ((hull, last[0]), (last[0], hull)) for p in a):
+                last[0], last[2] = max(last[0], hull, key=hull_area), band[2]
+            else:
+                bands.append(band)
+        if not bands or bands[-1][2] - base < least:
             continue
-        kept.append(b)
-        for k, (w, d, a) in enumerate(b[2]):
-            c = b[1]
-            collider(f"Collide.{b[0]}" + (f".{k}" if k else ""), c.x - w / 2, c.x + w / 2, c.y - d / 2, c.y + d / 2, b[3], b[4], col, rot_z=a)
-    print(f"Solid scenery: {len(kept)} parts")
+        # What hangs just above the ground is solid all the way down to it.
+        if bands[0][1] < base + reach:
+            bands[0][1] = base
+        solids += [(name + ("", ".above", ".top")[k], *b) for k, b in enumerate(bands) if b[1] < b[2]]
+    # A part standing inside a bigger one needs no solid of its own.
+    solids.sort(key=lambda s: -hull_area(s[1]))
+    kept = []
+    for name, hull, z0, z1 in solids:
+        if any(a0 <= z0 + .002 and a1 >= z1 - .03 and all(in_hull(p, other, .004) for p in hull) for _, other, a0, a1 in kept):
+            continue
+        kept.append((name, hull, z0, z1))
+        hull_collider(f"Collide.{name}", hull, z0, z1, col)
+    print(f"Solid scenery: {len(kept)} solids")
+
+
+def solid_upright_tyre(edges, col, step=.026):
+    """The standing tyre of the shortcut in layers, so that it curves in towards the floor as the rubber does. The way
+    through the hole and what is above and below it have boxes of their own."""
+    x, gap, top = TYRE["x"], TYRE["gap"], 2 * TYRE["outer"]
+    count = round(top / step)
+    for k in range(count):
+        z0, z1 = top * k / count, top * (k + 1) / count
+        points = mesh_slice(edges, z0, z1)
+        for name, side in (("left", -1), ("right", 1)):
+            hull = tidy_hull({(round(px, 4), round(py, 4)) for px, py, _ in points if side * (px - x) >= gap} |
+                             {(round(x + side * gap, 4), round(py, 4)) for px, py, _ in points if abs(px - x) < gap})
+            if len(hull) > 2 and hull_area(hull) > 1e-5:
+                hull_collider(f"Collide.Tyre.{name}.{k}", hull, z0, z1, col)
 
 
 def merge_props(tmp):
@@ -1366,7 +1428,6 @@ def build():
     box("Hammer.handle", (-1.35, fy1 - .04, 1.36), (.025, .025, .26), m["timber"], visual)
     box("Vice.body", (1.7, 3.0, top + .07), (.16, .2, .12), m["steel"], visual, bevel=.01)
     box("Vice.jaw", (1.7, 2.86, top + .1), (.14, .05, .08), m["steel"], visual, bevel=.006)
-    collider("Collide.Vice", 1.62, 1.78, 2.83, 3.1, top, top + .14, collide)
     # Clutter on the west end of the top (over the dark run).
     # Together with BenchDivider it makes one row down the middle, so the way to the plank is round the far end.
     # Their real shapes are in model_props.py. Whatever stands over the dark run has to fade with the top.
@@ -1417,10 +1478,8 @@ def build():
         cylinder(f"BenchTin.{i}", (x, y, top + h / 2), r, h, mat, visual)
         cylinder(f"BenchTin.lid.{i}", (x, y, top + h + .004), r * .96, .008, m["steel"], visual)
         tube(f"BenchTin.bail.{i}", (x - r, y, top + h * .8), (x + r, y, top + h * .8), .003, m["steel"], visual)
-        collider(f"Collide.BenchTin.{i}", x - r * .9, x + r * .9, y - r * .9, y + r * .9, top, top + h, collide, rot_z=0)
     # A tipped tin pouring green across the line.
     tube("TippedTin", (.42, 3.0, top + .075), (.36, 2.86, top + .075), .075, m["can_g"], visual, segments=28)
-    collider("Collide.TippedTin", .3, .48, 2.84, 3.06, top, top + .15, collide)
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
@@ -1532,7 +1591,6 @@ def build():
     box("Mower.body", (mx, my, .22), (.62, .62, .44), m["mower"], visual)
     # A marker for the blade prop: its anchor (the spindle axis, at blade height) comes from this box.
     box("MowerBlade", (mx, my, bz + .003), (.5, .07, .006), m["mower"], visual)
-    collider("Collide.Mower", mx - .31, mx + .31, my - .31, my + .31, 0, .2, collide)
     # Garden hose lying across the road past the folded handle, where a fast jump lands.
     hx = mx + bh + .8
     tube("Hose.across", (hx, -2.62, .013), (hx, -2.02, .013), .013, m["hose"], visual)
@@ -1554,13 +1612,10 @@ def build():
     slab("TyreRamp", [(ty["x"] - gap, -2.2, 0), (ty["x"] + gap, -2.2, 0), (ty["x"] + gap, y0 + .01, hole),
                       (ty["x"] - gap, y0 + .01, hole)], .015, m["ply"], visual)
     flat_surface("TyreInside", ty["x"] - gap, ty["x"] + gap, y0, y1, hole, surfaces, kind="tyre", no_recover=True)
-    collider("Collide.Tyre.left", ty["x"] - ty["outer"], ty["x"] - gap, y0, y1, 0, 2 * ty["outer"], collide)
-    collider("Collide.Tyre.right", ty["x"] + gap, ty["x"] + ty["outer"], y0, y1, 0, 2 * ty["outer"], collide)
     collider("Collide.Tyre.below", ty["x"] - gap, ty["x"] + gap, y0, y1, 0, hole - .03, collide)
     collider("Collide.Tyre.above", ty["x"] - gap, ty["x"] + gap, y0, y1, ty["outer"] + ty["inner"] - .03, 2 * ty["outer"], collide)
     for i in range(2):
         tyre(f"TyreStack.{i}", (3.0, -1.75, ty["width"] / 2 + i * ty["width"]), ty["outer"], ty["inner"], ty["width"], m["rubber"], visual)
-    collider("Collide.TyreStack", 3.0 - ty["outer"], 3.0 + ty["outer"], -1.75 - ty["outer"], -1.75 + ty["outer"], 0, 2 * ty["width"], collide)
 
     # ------------------------------------------- around the garage door
     cylinder("MopBucket", (-3.9, -1.1, .14), .16, .28, m["blue"], visual)

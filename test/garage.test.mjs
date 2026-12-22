@@ -244,6 +244,27 @@ test('walls, scenery and the sides of ramps are solid', () => {
   }
 })
 
+test('tyres and paint tins are hit where their rubber and tin are, from every side', () => {
+  const world = garageWorld(track)
+  const bench = .62 * metres
+  for (const [what, x, y, z, radius] of [
+    ['the tyres in the hairpin', 2.95, -1.75, 0, .27], ['the tyre in the slalom', 3.258, 1.35, 0, .27],
+    ['a paint tin', .85, 2.49, bench, .075], ['a paint tin', .55, 2.75, bench, .08],
+    ['a paint tin', .25, 2.49, bench, .075], ['a paint tin', 1.55, 3, bench, .07],
+  ]) {
+    const near = world.solids.filter(o => Math.hypot(o.x - x * metres, o.y + y * metres) < .06 * metres)
+    for (let k = 0; k < 16; k++) {
+      const cos = Math.cos(k * Math.PI / 8), sin = Math.sin(k * Math.PI / 8)
+      const touching = d => near.some(o => boxOverlap({ x: x * metres + cos * d, y: -y * metres + sin * d,
+        z0: z + 2, z1: z + 12, halfX: 19, halfY: 10, cos, sin }, o))
+      let reach = 300
+      while (reach > 0 && !touching(reach)) reach -= .5
+      const gap = reach - 19 - radius * metres
+      assert.ok(Math.abs(gap) < 4, `${what} at ${x}, ${y} is hit ${gap.toFixed(1)} units from its side at ${k * 22.5} degrees`)
+    }
+  }
+})
+
 test('the scooter hole dips the car, slows it and throws it off line', () => {
   const world = garageWorld(track)
   const cross = offset => {

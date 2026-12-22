@@ -261,7 +261,7 @@ In game (`src/garage/`):
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), light bloom, vignette and a little vibrance. Add SSAO and MSAA on high quality.
 - **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Desk Drop's jump, fall and
-  crash rules on top of the Blender surfaces, box colliders, pushable props, gates and lap timing.
+  crash rules on top of the Blender surfaces, box and outline colliders, pushable props, gates and lap timing.
 
 ## Scene contract
 
@@ -275,7 +275,7 @@ In game (`src/garage/`):
 | `Lights` | Blender lights for the bake. `Sun` also aims the cars' real-time light | Baked into the lightmap, `toSun` |
 | `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth`, and `light` (the baked light along it, for the paint prints) |
 | `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides), `no_recover` (never put a recovering car here) and optionally `paint` (wet paint's linear colour, printed by tyres) | `surfaces` |
-| `Collision` | Invisible boxes (rotate around Z only). `solid_scenery` in the build script measures the ones round the scenery from the props themselves, and curves with `wall_width`/`wall_height` for rails | `colliders` |
+| `Collision` | Invisible boxes (rotate around Z only) and upright solids with a convex `outline`. `solid_scenery` in the build script cuts the outlines from the models themselves, one at the height of a car's body and more above it where the shape changes, so tyres, tins and cones are hit where they look solid. Name a new prop's solid parts in `SCENERY` there, and curves with `wall_width`/`wall_height` for rails | `colliders` |
 | `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
 | `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
 
