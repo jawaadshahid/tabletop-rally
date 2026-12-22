@@ -33,8 +33,9 @@ header { z-index: 2; }
 .car-note:empty { display: none; }
 @media (hover: hover) { .solo-links .car-list button:not([aria-pressed="true"]):hover { background: #40554f; } }
 .song-list { display: grid; gap: 6px; margin-bottom: 10px; }
-.solo-links .song-list button { display: grid; gap: 3px; justify-items: start; padding: 9px 12px; text-align: left; color: inherit; background: #31423e; }
+.solo-links .song-list button { display: grid; gap: 2px; justify-items: start; padding: 7px 12px; text-align: left; color: inherit; background: #31423e; }
 .song-list span { font-size: .87rem; font-weight: 400; opacity: .85; }
 .solo-links .song-list button[aria-pressed="true"] { color: #241c14; background: #efbd73; }
-.solo-links #music-power { width: 100%; padding: 10px; color: inherit; background: none; border: 1px solid #aca18865; }
+/* The switch stays in view while a long list scrolls. */
+.solo-links #music-power { position: sticky; bottom: 0; width: 100%; padding: 10px; color: inherit; background: #172222; box-shadow: 0 13px #172222, 0 -7px #172222; border: 1px solid #aca18865; }
 @media (hover: hover) { .solo-links .song-list button:not([aria-pressed="true"]):hover, .solo-links #music-power:hover { background: #40554f; } }

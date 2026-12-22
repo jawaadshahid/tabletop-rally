@@ -675,8 +675,8 @@ test('bumps knock and flat ground is silent', () => {
 
 test('the playlist plays every song in turn, or the one picked, and no bar is empty', async () => {
   const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
-  assert.equal(songs.length, 5)
-  assert.equal(new Set(songs.map(song => song.name)).size, 5)
+  assert.equal(songs.length, 9)
+  assert.equal(new Set(songs.map(song => song.name)).size, 9)
   for (const song of songs) {
     for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass, song.name + ' bar ' + bar)
     // A riff is two bars long, in order.
@@ -701,5 +701,5 @@ test('the playlist plays every song in turn, or the one picked, and no bar is em
     assert.ok(Math.abs(seconds - song.bars * barSteps * stepSeconds(song)) < 1e-6)
   }
   box.choose(3)
-  assert.deepEqual(heard, [1, 2, 3, 4, 0, 3], 'round to the first again, then the one picked')
+  assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 7, 8, 0, 3], 'round to the first again, then the one picked')
 })
