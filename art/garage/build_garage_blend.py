@@ -453,6 +453,27 @@ CLUTTER = [
 ]
 
 
+# Hazard tape on the floor, only on the outside of the bends that open floor lies beyond: name, edge of the road
+# (L or R, as you drive), and roughly from where to where.
+FLOOR_TAPE = [
+    ("hairpin", "R", (2.75, -2.35), (3.40, -1.27)),     # round the stacked tyres
+    ("bicycle", "R", (3.10, 1.98), (2.17, 2.45)),       # the end of the slalom
+    ("scooter", "L", (1.97, -.50), (1.41, -.93)),       # back from it, onto the scooter
+    ("plank", "L", (-1.60, .22), (-2.49, .15)),         # the foot of the plank down
+    ("bench", "R", (-2.52, 2.42), (-3.38, 2.42)),       # the dark turn under the workbench
+    ("last", "R", (-3.40, -1.75), (-2.85, -2.35)),      # the corner before the start
+]
+# Taped arrows, where the way on is not plain to see.
+FLOOR_ARROWS = [
+    (2.72, -2.36), (3.44, -1.33),       # the hairpin, and out of it into the slalom
+    (2.80, .02), (2.76, .99),           # across between the rows
+    (3.05, 1.92), (2.60, 2.71),         # the last row and the turn by the bicycle
+    (1.93, -.80),                       # round to the scooter
+    (-1.73, -.02), (-2.50, 2.05),       # off the plank; in under the workbench
+    (-3.40, 2.10), (-3.36, -2.05),      # out from under it; the last corner
+]
+
+
 def solid(name, x, y, rot, size, mat, visual_col, collide_col, z=0.0, bevel=.0):
     """A low object: one visible block and the same block as a collider (rot in degrees about Z)."""
     r = math.radians(rot)
@@ -795,65 +816,70 @@ def rail_mesh(name, pts, side, mat, col):
     return obj
 
 
-def paint_dashes(name, centre, fr, run, mat, col, dash=.07, gap=.09, width=.012, z=.002):
-    """Dashed centre line: short flat quads following the route."""
-    bm = bmesh.new()
+def tape_piece(bm, uv_layer, a, b, width, z, tile, rnd):
+    """One straight piece of tape from a to b (plan view), its ends torn a little askew."""
+    along = (b - a).normalized()
+    across = Vector((-along.y, along.x))
+    ends = [(p + across * s * width / 2 + along * rnd.uniform(-.004, .004), s) for p, s in ((a, 1), (a, -1), (b, -1), (b, 1))]
+    f = bm.faces.new([bm.verts.new((p.x, p.y, z)) for p, _ in ends])
+    f.normal_update()
+    u0 = rnd.random()               # each piece starts somewhere else in the pattern
+    for loop, (p, s) in zip(f.loops, ends):
+        loop[uv_layer].uv = (u0 + (p - a).dot(along) / tile, (1 - s) / 2)
+    if f.normal.z < 0:
+        f.normal_flip()
+
+
+def hand_tape(name, centre, fr, side, start, end, mat, col, width=.03, tile=.12, z=.0022):
+    """Hazard tape along one edge of the floor road, from the point nearest `start` to the one nearest `end`. It is laid
+    the way a person does it: straight pieces of uneven length, none quite in line, with overlaps and a few gaps."""
+    rnd = random.Random(name)
     n = len(centre)
-    pts = [(centre[k % n], fr[k % n][1]) for k in range(run[0], run[1])]
-    # Walk the polyline and cut it into dashes.
-    seg = [0.0]
-    for i in range(1, len(pts)):
-        seg.append(seg[-1] + (Vector((pts[i][0].x, pts[i][0].y, 0)) - Vector((pts[i - 1][0].x, pts[i - 1][0].y, 0))).length)
-
-    def at(d):
-        j = max(1, next((i for i in range(1, len(seg)) if seg[i] >= d), len(seg) - 1))
-        t = (d - seg[j - 1]) / max(seg[j] - seg[j - 1], 1e-9)
-        c = pts[j - 1][0].lerp(pts[j][0], t)
-        nrm = pts[j - 1][1].lerp(pts[j][1], t).normalized()
-        return Vector((c.x, c.y, z)), nrm
-
-    total = seg[-1]
-    d = .1 + gap / 2
-    while d + dash < total - .1:
-        rows = []
-        for q in (d, d + dash / 2, d + dash):
-            c, nrm = at(q)
-            rows.append((bm.verts.new(c + nrm * width / 2), bm.verts.new(c - nrm * width / 2)))
-        for (a, b), (c2, e) in zip(rows, rows[1:]):
-            f = bm.faces.new((a, b, e, c2))
-            if f.normal.z < 0:
-                f.normal_flip()
-        d += dash + gap
-    return new_object(name, bm, mat, col)
-
-
-def paint_arrows(name, centre, fr, run, mat, col, every=.9, length=.075, spread=.05, thickness=.016, z=.0026):
-    """Painted chevrons pointing the way round, every `every` metres along the run."""
+    floor = [i for i in range(n) if centre[i].z < .004]
+    i0, i1 = (min(floor, key=lambda i: math.hypot(centre[i].x - q[0], centre[i].y - q[1])) for q in (start, end))
+    off = (1 if side == "L" else -1) * (ROAD_HALF_WIDTH - .02)
+    edge = [Vector((centre[k % n] + fr[k % n][1] * off)[:2]) for k in range(i0, i0 + (i1 - i0) % n + 1)]
     bm = bmesh.new()
-    n = len(centre)
-    pts = [(centre[k % n], fr[k % n]) for k in range(run[0], run[1])]
-    dist, last = 0.0, -every / 2
-    for i in range(1, len(pts)):
-        dist += (Vector((pts[i][0].x, pts[i][0].y, 0)) - Vector((pts[i - 1][0].x, pts[i - 1][0].y, 0))).length
-        if dist - last < every or dist < .35:
-            continue
-        last = dist
-        c, (t, nrm) = pts[i][0], pts[i][1]
-        ahead = (Vector(centre[1][:2]) - Vector(centre[0][:2])).normalized()
-        if (Vector(c[:2]) - Vector(centre[0][:2]) - ahead * .25).length < .15:
-            continue        # the start line is painted here
-        tip = Vector((c.x, c.y, z)) + t * length / 2
-        for side in (1, -1):
-            tail = Vector((c.x, c.y, z)) - t * length / 2 + nrm * side * spread
-            inner = tail - t * thickness * 1.2
-            mid = tip - t * thickness * 1.6
-            # The second arm lies a hair higher, so the two don't fight where they cross at the tip.
-            up = Vector((0, 0, .0003 if side < 0 else 0))
-            f = bm.faces.new([bm.verts.new(p + up) for p in (tip, tail, inner + nrm * -side * thickness * .2, mid)])
-            f.normal_update()      # a new face has no normal yet, and the game hides faces that point down
-            if f.normal.z < 0:
-                f.normal_flip()
-    return new_object(name, bm, mat, col)
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    k = piece = 0
+    while k < len(edge) - 1:
+        want = rnd.uniform(.15, .36)
+        j = k + 1
+        while j < len(edge) - 1 and (edge[j] - edge[k]).length < want:
+            chord = (edge[j + 1] - edge[k]).normalized()
+            if max(abs((p - edge[k]).x * chord.y - (p - edge[k]).y * chord.x) for p in edge[k:j + 2]) > .016:
+                break
+            j += 1
+        a, b = edge[k], edge[j]
+        along = (b - a).normalized()
+        across = Vector((-along.y, along.x))
+        a = a + across * rnd.uniform(-.007, .007) - along * rnd.uniform(.004, .014)
+        b = b + across * rnd.uniform(-.007, .007) + along * (rnd.uniform(-.035, -.02) if rnd.random() < .2 else rnd.uniform(.004, .014))
+        # Neighbours overlap, so they lie at different heights.
+        tape_piece(bm, uv_layer, a, b, width, z + .0004 * (piece % 2), tile, rnd)
+        k, piece = j, piece + 1
+    obj = new_object(name, bm, mat, col)
+    obj["custom_uv"] = True
+    return obj
+
+
+def tape_arrow(name, centre, fr, near, mat, col, size=.15, width=.022, z=.0022):
+    """An arrow of three pieces of tape in the middle of the floor road, pointing the way round."""
+    rnd = random.Random(name)
+    i = min((i for i in range(len(centre)) if centre[i].z < .004), key=lambda i: math.hypot(centre[i].x - near[0], centre[i].y - near[1]))
+    lean = rnd.uniform(-.09, .09)
+    turned = lambda v, a: Vector((v.x * math.cos(a) - v.y * math.sin(a), v.x * math.sin(a) + v.y * math.cos(a)))
+    ahead = turned(fr[i][0], lean)
+    tip = Vector(centre[i][:2]) + ahead * size / 2
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    tape_piece(bm, uv_layer, tip - ahead * size, tip - ahead * .006, width, z, .2, rnd)
+    for k, s in enumerate((1, -1)):
+        arm = turned(-ahead, s * (.72 + rnd.uniform(-.08, .08)))
+        tape_piece(bm, uv_layer, tip + ahead * .006 - arm * .008, tip + arm * size * rnd.uniform(.52, .62), width, z + .0004 * (k + 1), .2, rnd)
+    obj = new_object(name, bm, mat, col)
+    obj["custom_uv"] = True
+    return obj
 
 
 def in_gap(p):
@@ -1155,7 +1181,6 @@ def build():
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", None, roughness=.5),
         "masking": material("Masking tape", None, roughness=.7),
-        "paint_white": material("Floor paint white", None, (.82, .82, .78), roughness=.45),
         "chequer": material("Start chequer", None, roughness=.5),
         "timber": material("Pine batten", None, roughness=.62, tile=.6),
         "bench": material("Workbench timber", None, colour=(.85, .72, .58), roughness=.58, tile=.9),
@@ -1542,15 +1567,11 @@ def build():
     centre = catmull_rom(CONTROL)
     snap_route(centre)
     fr = frames(centre)
-    # The road is marked, not walled: hazard tape on both edges, a dashed centre line and
-    # painted arrows, the way a garage floor is marked. It runs on under the mower blade and over
-    # the jump. What keeps a driver on it is the clutter placed around it (see CLUTTER).
-    on_floor = [p.z < .004 or (-1.45 < p.x < 1.45 and abs(p.y + 2.35) < .05) for p in centre]
-    for k, run in enumerate(runs(on_floor)):
-        strip(f"Track.tape.L.{k}", centre, fr, unfolded(centre, fr, run, ROAD_HALF_WIDTH - .005), ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
-        strip(f"Track.tape.R.{k}", centre, fr, unfolded(centre, fr, run, -ROAD_HALF_WIDTH + .005), -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
-        paint_dashes(f"Track.dashes.{k}", centre, fr, run, m["paint_white"], visual)
-        paint_arrows(f"Track.arrows.{k}", centre, fr, run, m["paint_white"], visual)
+    # On the floor the clutter shows the way (see CLUTTER). Only where it leaves open floor is the road marked too.
+    for name, side, start, end in FLOOR_TAPE:
+        hand_tape(f"Track.tape.{name}", centre, fr, side, start, end, m["hazard"], visual)
+    for k, near in enumerate(FLOOR_ARROWS):
+        tape_arrow(f"Track.arrow.{k}", centre, fr, near, m["masking"], visual)
     # The tape stops at the drawer and its entry ramp.
     on_bench = [abs(p.z - top) < .004 and b["y0"] + .02 < p.y < b["y1"] and not DRAWER["x0"] < p.x < DRAWER["x1"] + .14
                 for p in centre]

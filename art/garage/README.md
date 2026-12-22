@@ -64,10 +64,11 @@ Laps count only through all ten gates: the lawn mower (on the blade itself, so t
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
 the far end of the bench, under the bench and the garage door.
 
-**The floor has no rails.** The road is marked the way a garage floor is: hazard tape on both
-edges, a dashed centre line and painted arrows. What keeps a driver on it is the clutter around
-it: ladders, tyres, crates, a bundle of timber, a cupboard under the bench. They are listed in
-`CLUTTER` in `build_garage_blend.py`. After moving anything, run
+**The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
+crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
+Hazard tape marks only the outside of bends that open floor lies beyond (`FLOOR_TAPE`), and taped arrows stand only
+where the way on is not plain to see (`FLOOR_ARROWS`). Both are laid as a person would: short straight pieces, a little
+out of line. The bench keeps its masking tape along both edges. After moving anything, run
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
