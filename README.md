@@ -32,7 +32,9 @@ Use the Network URL even when creating the room from the development computer. T
 
 Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
 
-Voice requires HTTPS on phones. For cross-network playtests, configure `RALLY_STUN_URLS` with comma-separated STUN URLs and `RALLY_TURN_URLS` with comma-separated TURN URLs. Set `RALLY_TURN_SECRET` to the matching coturn REST shared secret on the game server, which issues short-lived credentials to joined drivers. Without relay configuration, peers need a usable direct route. Test across Wi-Fi and mobile data before relying on voice for remote sessions.
+Voice requires HTTPS on phones. When no relay is configured, joining voice uses [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) for public address discovery. The discovery service sees the user's IP address and does not carry audio. Set `RALLY_STUN_URLS` to a comma-separated list to override this default or an empty string to disable STUN. A configured TURN relay also disables the default STUN service.
+
+For restrictive networks, configure `RALLY_TURN_URLS` with comma-separated TURN URLs. Set `RALLY_TURN_SECRET` to the matching coturn REST shared secret on the game server, which issues short-lived credentials to joined drivers. Without relay configuration, peers need a usable direct route. Test across Wi-Fi and mobile data before relying on voice for remote sessions.
 
 ## Controls
 
