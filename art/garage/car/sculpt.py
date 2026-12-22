@@ -379,7 +379,7 @@ class Builder:
                 bmesh.ops.translate(bm, verts=pipe, vec=(0, side * y, z))
         self.finish("Exhaust pipes", bm, "silver")
         gear = [(-16.2, -13, -3.6, 3.6, 1.85, 2.6), (6, 10, -1.9, 1.9, 1.9, 2.6)]      # silencer and engine sump
-        self.boxes("Silencer and sump", "silver", gear, .25)
+        self.boxes("Silencer and sump", "mesh", gear, .25)   # dull: flat bright metal mirrors a lamp as a white hole
         arms, panels = [], []
         for axle in kit.AXLES:
             for side in (-1, 1):
