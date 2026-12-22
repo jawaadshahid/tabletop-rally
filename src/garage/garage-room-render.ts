@@ -1,0 +1,41 @@
+import { roomModels } from '../driver-models.ts'
+import { roomCamera } from '../room-camera.ts'
+import { track, garageRoomCourse } from './garage-course.ts'
+import { garageWorld } from './garage-physics.ts'
+import { garageCars } from './cars.ts'
+import { garageQuality, garageRenderer } from './garage-render.ts'
+
+export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
+  const world = garageWorld(track)
+  const models = colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint }))
+  const { draw, setCar } = await garageRenderer(canvas, track, models, garageQuality(), world.support)
+  let elapsed = 0
+  const camera = roomCamera((view, cars, desk, shared, marker, effect) => {
+    const state = desk.garage
+    if (!state) return
+    const changes = new Map(desk.props.map(row => [row[0], row]))
+    const upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
+    const mix = (a: number, b = a) => a + (b - a) * desk.progress
+    const props = track.loose.map(({ name, x, y, z, heading }, i) => {
+      const row = changes.get(i), next = upcoming.get(i)
+      const angle = row?.[4] ?? heading
+      const turn = (next?.[4] ?? angle) - angle
+      return { name, fallen: row?.length === 1, x: mix(row?.[1] ?? x, next?.[1]),
+        y: mix(row?.[2] ?? y, next?.[2]), z0: mix(row?.[3] ?? z, next?.[3]),
+        heading: angle + Math.atan2(Math.sin(turn), Math.cos(turn)) * desk.progress }
+    })
+    const poses = cars.map((car, i) => car && { ...car, ground: world.support(car.x, car.y, car.z, .5),
+      lift: state.lift[i], wreck: { fade: state.fade[i] ?? 1 } })
+    const { x, y, z } = view
+    return draw(view, poses, props, {
+      sample: garageRoomCourse.locate(x, y, z).sample,
+      shade: world.inZone(track.shade, x, y, z)?.level ?? 1,
+      overhead: cars.some(car => car && world.inZone(track.overhead, car.x, car.y, car.z)),
+      blade: { angle: state.blade }, water: state.water,
+    }, elapsed, shared, marker, effect)
+  }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, victoryLift: 8, useVictoryOrigin: true })
+  return roomModels((...args: Parameters<typeof camera>) => {
+    elapsed = args[2]
+    return camera(...args)
+  }, setCar, colours)
+}

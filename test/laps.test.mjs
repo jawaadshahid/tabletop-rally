@@ -7,7 +7,10 @@ for(const course of Object.values(courses)){
   test(course.name + ' counts repeated laps with ordered gates',()=>{
     const state={laps:0,nextGate:0}
     for(let lap=1;lap<=3;lap++){
-      for(let i=0;i<course.points.length;i++) advanceLap(state,course.pose(i),course.pose(i+1),course)
+      for(let i=0;i<course.points.length;i++) {
+        const sample = (Math.ceil(course.finishSample) + i) % course.points.length
+        advanceLap(state,course.pose(sample),course.pose(sample+1),course)
+      }
       assert.deepEqual(state,{laps:lap,nextGate:0})
     }
   })

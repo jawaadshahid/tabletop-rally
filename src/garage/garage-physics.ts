@@ -1,0 +1,828 @@
+// Driving for the Garage Shed, with the handling and air physics of Desk
+// Drop. All gameplay data comes from garage-track.json, which
+// art/garage/export_garage.py writes from the Blender file's Route, Surfaces,
+// Collision, Loose and Markers collections.
+//
+// The course is three-dimensional: the car drives on whichever authored
+// surface is under it (floor, bench, planks, the scooter deck, the drawer),
+// can run underneath one surface while another passes overhead, launches off
+// slopes and falls off edges. Rails exist only where Blender placed them.
+import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
+import { clearDrift, fixedStep, stepCar } from '../driving.ts'
+import type { Controls } from '../driving.ts'
+
+export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
+/** A solid: a box, or anything convex and upright when it has an outline (its corners, measured from x, y). */
+export type GarageCollider = GarageBox & { outline?: [number, number][] }
+export type GarageZone = GarageBox & { level?: number }
+export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
+  /** Wet paint or oil: the linear colour tyres pick up here. */
+  paint?: [number, number, number] }
+export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
+/** The mower blade the game spins, and the zone on the folded handle that sets it off. */
+export type GarageSpinner = { name: string; x: number; y: number; z: number; halfLength: number; halfWidth: number; trigger: GarageZone }
+/** The pressure washer by the garage door: its foot pedal, and the box its jet of water crosses (along +x). */
+export type GarageWasher = { name: string; x: number; y: number; trigger: GarageZone; jet: GarageZone }
+export type GarageTrack = {
+  id: string
+  name: string
+  unitsPerMetre: number
+  halfWidth: number
+  railWidth: number
+  points: [number, number, number][]
+  start: { x: number; y: number; heading: number }
+  gates: { x: number; y: number; label: string; halfWidth: number }[]
+  surfaces: GarageSurfaceGroup[]
+  colliders: GarageCollider[]
+  loose: GarageLooseSpec[]
+  spinner?: GarageSpinner | null
+  washer?: GarageWasher | null
+  shade: GarageZone[]
+  overhead: GarageZone[]
+  noRecover: GarageZone[]
+  toSun: [number, number, number]
+  lightmap: { encoding: string; range: number }
+  /** Baked light on the course, linear RGB, one every `lightEvery` points. */
+  light: [number, number, number][]
+  lightEvery: number
+}
+
+export type GarageCar = {
+  x: number; y: number; z: number; heading: number; vx: number; vy: number; vz: number
+  pitch: number; roll: number
+  phase: 'surface' | 'jump' | 'fall' | 'landed' | 'crashed'
+  airborneFor: number; pitchAtTakeoff: number; tumble: number; peak: number
+  launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
+  lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
+  wreck?: GarageWreck      // while it is crashed: how the crash is playing out
+  charge?: number; slide?: number; rearSlip?: number   // boost and drift, kept by the shared stepCar
+}
+/** `fade` is how much of the car is still to be seen, 1 to 0. */
+export type GarageWreck = { clock: number; fade: number; fromPitch: number; fromRoll: number; toRoll: number }
+export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
+  paint?: [number, number, number] }
+type Solid = { name?: string; x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number
+  outline?: [number, number][]
+  axes?: [number, number][] }   // of an outline: the directions its sides face
+export type LooseProp = Solid & {
+  name: string; heading: number; top: number; vx: number; vy: number; vz: number; spin: number; fallen: boolean
+}
+
+const gravity = 1250
+const stepUp = 6            // the car climbs any lip lower than this
+const clearance = 2         // ground clearance of the body, for colliders
+const bodyHeight = 12
+const crashDrop = 220       // a fall longer than this ends in a crash
+const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
+const wreckRoll = 1.15       // seconds a crashed car tumbles for
+const wreckRest = .3        // ...then lies there
+const wreckFade = .45       // ...then fades away, and is put back on the course
+const offCourseDrop = 90    // landing this far below the course means you fell off it
+const cell = 96
+// Tyre centres in the car's frame, matching art/garage/car/build_coupe.py.
+export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
+const wheelReach = 14       // a wheel this far above or below the middle of the car is off the ground or against a wall
+const gutterSlide = 520     // units/s² per unit of slope: a gutter's curved sides let a car slide back to the bottom, and on down
+const paintDrag = .5        // 1/s of speed lost in spilt paint
+const slipDrag = 1.1        // ...and on oil or a soaked floor, where the tyres hardly push either
+const holeDrag = .55        // 1/s of speed lost for each wheel in a pothole
+const holePull = .7         // rad/s towards the side whose wheel is in it
+const holeHop = .28, holeHopTop = 105   // the kick on the way out: a share of the speed, up to this many units/s
+
+/** Uniform grid over the plan, for surfaces and colliders. */
+function grid<T>(items: T[], bounds: (item: T) => [number, number, number, number]) {
+  const cells = new Map<number, T[]>()
+  const key = (i: number, j: number) => i * 4096 + j
+  for (const item of items) {
+    const [x0, x1, y0, y1] = bounds(item)
+    for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
+      for (let j = Math.floor(y0 / cell); j <= Math.floor(y1 / cell); j++) {
+        const k = key(i, j)
+        const list = cells.get(k)
+        if (list) list.push(item)
+        else cells.set(k, [item])
+      }
+    }
+  }
+  const none: T[] = []
+  return (x: number, y: number) => cells.get(key(Math.floor(x / cell), Math.floor(y / cell))) ?? none
+}
+
+type Triangle = { ax: number; ay: number; bx: number; by: number; cx: number; cy: number; d: number
+  h0: number; gx: number; gy: number; group: GarageSurfaceGroup }
+
+export function garageWorld(track: GarageTrack) {
+  const triangles: Triangle[] = []
+  for (const group of track.surfaces) {
+    const t = group.tris
+    for (let i = 0; i + 8 < t.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.slice(i, i + 9)
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+      if (Math.abs(d) < 1e-9) continue
+      // Plane z = h0 + gx * x + gy * y.
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+      const gx = -nx / nz, gy = -ny / nz
+      triangles.push({ ax, ay, bx, by, cx, cy, d, h0: az - gx * ax - gy * ay, gx, gy, group })
+    }
+  }
+  const trianglesNear = grid(triangles, t => [Math.min(t.ax, t.bx, t.cx), Math.max(t.ax, t.bx, t.cx),
+    Math.min(t.ay, t.by, t.cy), Math.max(t.ay, t.by, t.cy)])
+  const solids: Solid[] = track.colliders.map(c => ({ name: c.name, x: c.x, y: c.y, z0: c.z0, z1: c.z1, halfX: c.halfX, halfY: c.halfY,
+    cos: Math.cos(c.heading), sin: Math.sin(c.heading), outline: c.outline, axes: c.outline && sideAxes(c.outline) }))
+  const solidsNear = grid(solids, s => {
+    const r = Math.hypot(s.halfX, s.halfY) + carHalfLength
+    return [s.x - r, s.x + r, s.y - r, s.y + r]
+  })
+
+  /** Highest surface at (x, y) no higher than z + reach. */
+  function support(x: number, y: number, z: number, reach = stepUp): Support | undefined {
+    let best: Triangle | undefined, height = -Infinity
+    for (const t of trianglesNear(x, y)) {
+      const l1 = ((t.by - t.cy) * (x - t.cx) + (t.cx - t.bx) * (y - t.cy)) / t.d
+      const l2 = ((t.cy - t.ay) * (x - t.cx) + (t.ax - t.cx) * (y - t.cy)) / t.d
+      if (l1 < -1e-6 || l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue
+      const h = t.h0 + t.gx * x + t.gy * y
+      // Spills sit a hair above the bench; prefer them when heights tie.
+      if (h <= z + reach && (h > height + .01 || (h > height - .01 && t.group.grip < (best?.group.grip ?? 1)))) {
+        best = t
+        height = h
+      }
+    }
+    if (!best) return
+    return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover,
+      paint: best.group.paint }
+  }
+
+  function inZone(zones: GarageZone[], x: number, y: number, z: number) {
+    return zones.find(zone => {
+      if (z < zone.z0 || z > zone.z1) return false
+      const c = Math.cos(zone.heading), s = Math.sin(zone.heading)
+      const dx = x - zone.x, dy = y - zone.y
+      return Math.abs(dx * c + dy * s) <= zone.halfX && Math.abs(-dx * s + dy * c) <= zone.halfY
+    })
+  }
+
+  // The blade's spin: angle and speed in rad/s, seconds left on the current spin, and a rest before the next.
+  const blade: GarageBlade = { angle: 0, speed: 0, timer: 0, rest: 0, spun: 0 }
+  return { support, solidsNear, solids, inZone, triangles, blade, spinner: track.spinner ?? undefined,
+    washer: track.washer ?? undefined, hits: [] as GarageHit[], water: { clock: Infinity, fired: 0, pressed: false } as GarageWater }
+}
+export type GarageWorld = ReturnType<typeof garageWorld>
+
+/** Something a car ran into, by the name it has in Blender, and how fast. Kept for the sound, which empties the list. */
+export type GarageHit = { name: string; speed: number }
+function noteHit(world: GarageWorld, name: string | undefined, speed: number) {
+  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed })
+}
+
+export type GarageBlade = { angle: number; speed: number; timer: number; rest: number; spun: number }
+const spinSeconds = 2.4       // how long the blade is driven once set off
+const spinTop = 36            // rad/s
+const spinUp = 90             // rad/s per second
+const spinFriction = 2.2      // 1/s, running down
+const spinRest = 1.2          // seconds before it can be set off again
+const spinDanger = 8          // rad/s: faster than this and a car on the blade is thrown off
+const flingSide = 150, flingUp = 170
+
+/**
+ * The upturned mower's blade. A car on the ground on the folded handle (the trigger zone, where a slower
+ * jump off the blade lands) pulls the starter: the blade spins up for a couple of seconds. Any car on the
+ * blade while it spins is thrown off sideways and crashes. Call once per fixed step with every car.
+ */
+export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
+  const spec = world.spinner, blade = world.blade
+  if (!spec) return
+  blade.rest = Math.max(0, blade.rest - fixedStep)
+  if (blade.timer <= 0 && blade.rest <= 0) {
+    for (const car of cars) {
+      if ((car.phase === 'surface' || car.phase === 'landed') && world.inZone([spec.trigger], car.x, car.y, car.z)) {
+        blade.timer = spinSeconds
+        blade.spun++
+        break
+      }
+    }
+  }
+  if (blade.timer > 0) {
+    blade.timer -= fixedStep
+    blade.speed = Math.min(spinTop, blade.speed + spinUp * fixedStep)
+    if (blade.timer <= 0) blade.rest = spinRest
+  } else {
+    blade.speed *= Math.exp(-spinFriction * fixedStep)
+    if (blade.speed < .05) blade.speed = 0
+  }
+  blade.angle = (blade.angle + blade.speed * fixedStep) % (2 * Math.PI)
+  if (blade.speed < spinDanger) return
+  for (const car of cars) {
+    if (car.phase !== 'surface' && car.phase !== 'landed') continue
+    if (world.support(car.x, car.y, car.z)?.kind !== 'blade') continue
+    noteHit(world, 'MowerBlade', 300)
+    // The blade turns anticlockwise (towards +y at the +x end), so that is the way it flings.
+    const side = car.x >= spec.x ? 1 : -1
+    car.vy += side * (flingSide + 4 * blade.speed)
+    car.vx *= .6
+    car.vz = flingUp
+    clearDrift(car)
+    car.phase = 'fall'
+    car.airborneFor = 0
+    car.peak = car.z
+    car.launchKind = 'floor'
+  }
+}
+
+/** Seconds since the washer was last set off (Infinity: never), how often it has been, and whether a wheel is on the pedal. */
+export type GarageWater = { clock: number; fired: number; pressed: boolean }
+export const washerWarn = .3         // the nozzle spits before the jet comes: time to brake or swerve
+export const washerJet = 1.6         // seconds the jet blows
+export const washerWet = 5           // seconds the floor takes to dry after it
+const washerRest = 10                // seconds from one firing until the pedal works again
+const jetPush = 4200, jetSpin = 8    // units/s² across the lane, and rad/s² of slew at the nose
+const wetGrip = .3                   // grip on the soaked floor, coming back as it dries
+
+/** Is the jet blowing? */
+export const jetOn = (water: GarageWater) => water.clock >= washerWarn && water.clock < washerWarn + washerJet
+/** How wet the floor in front of the nozzle is, 0 to 1. */
+export function wetness(water: GarageWater) {
+  const t = water.clock - washerWarn
+  return t < 0 || t > washerJet + washerWet ? 0 : Math.min(1, t / .25, (washerJet + washerWet - t) / washerWet)
+}
+function wetFloor(world: GarageWorld, x: number, y: number, z: number) {
+  const jet = world.washer?.jet, wet = wetness(world.water)
+  if (!jet || !wet || z < jet.z0 || z > jet.z1) return 0
+  return Math.abs(x - jet.x) < jet.halfX && Math.abs(y - jet.y) < jet.halfY * 1.8 ? wet : 0
+}
+
+/**
+ * The pressure washer. A wheel on its pedal fires a jet across the lane just behind that car: any car in it is
+ * shoved sideways and slewed round, and the floor stays slippery until it dries. Call once per fixed step with every car.
+ */
+export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
+  const spec = world.washer, water = world.water
+  if (!spec) return
+  water.clock += fixedStep
+  const grounded = cars.filter(car => car.phase === 'surface' || car.phase === 'landed')
+  water.pressed = grounded.some(car => world.inZone([spec.trigger], car.x, car.y, car.z))
+  if (water.pressed && water.clock > washerRest) {
+    water.clock = 0
+    water.fired++
+  }
+  if (!jetOn(water)) return
+  for (const car of grounded) {
+    if (!world.inZone([spec.jet], car.x, car.y, car.z)) continue
+    // Strongest at the nozzle, half as strong at full reach.
+    const force = 1 - .5 * (car.x - spec.jet.x + spec.jet.halfX) / (2 * spec.jet.halfX)
+    car.vx += jetPush * force * fixedStep
+    car.heading += Math.sign(Math.sin(car.heading)) * -jetSpin * force * fixedStep * .5
+  }
+}
+
+// ------------------------------------------------------------ contacts
+/** The direction each side of an outline faces, as unit vectors. */
+function sideAxes(outline: [number, number][]) {
+  return outline.map(([x, y], i): [number, number] => {
+    const [nextX, nextY] = outline[(i + 1) % outline.length]
+    const length = Math.hypot(nextX - x, nextY - y)
+    return [(nextY - y) / length, (x - nextX) / length]
+  })
+}
+/** How far a solid reaches from its middle along a direction, back and forward. */
+function span(item: Solid, x: number, y: number): [number, number] {
+  if (!item.outline) {
+    const reach = Math.abs(x * item.cos + y * item.sin) * item.halfX + Math.abs(y * item.cos - x * item.sin) * item.halfY
+    return [-reach, reach]
+  }
+  let low = Infinity, high = -Infinity
+  for (const [px, py] of item.outline) {
+    const along = px * x + py * y
+    low = Math.min(low, along)
+    high = Math.max(high, along)
+  }
+  return [low, high]
+}
+const axesOf = (item: Solid): [number, number][] => item.axes ?? [[item.cos, item.sin], [-item.sin, item.cos]]
+
+/** Separating-axis test of two upright solids, boxes turned about Z or convex outlines, with a height overlap check. */
+export function boxOverlap(a: Solid, b: Solid) {
+  if (a.z1 <= b.z0 || b.z1 <= a.z0) return
+  const dx = a.x - b.x, dy = a.y - b.y
+  if (Math.hypot(dx, dy) > Math.hypot(a.halfX, a.halfY) + Math.hypot(b.halfX, b.halfY)) return
+  let depth = Infinity, nx = 0, ny = 0
+  for (const axes of [axesOf(a), axesOf(b)]) {
+    for (const [x, y] of axes) {
+      const along = dx * x + dy * y
+      const [aLow, aHigh] = span(a, x, y), [bLow, bHigh] = span(b, x, y)
+      // How far a would have to move forward along this direction to come clear of b, or back.
+      const forward = bHigh - aLow - along, back = aHigh + along - bLow
+      const overlap = Math.min(forward, back)
+      if (overlap <= 0) return
+      if (overlap < depth) {
+        depth = overlap
+        const sign = forward <= back ? 1 : -1
+        nx = x * sign
+        ny = y * sign
+      }
+    }
+  }
+  const along = -dx * ny + dy * nx
+  const [aLow, aHigh] = span(a, -ny, nx), [bLow, bHigh] = span(b, -ny, nx)
+  const tangent = (Math.max(bLow, along + aLow) + Math.min(bHigh, along + aHigh)) / 2
+  return { depth, nx, ny, x: b.x - tangent * ny, y: b.y + tangent * nx }
+}
+type Contact = NonNullable<ReturnType<typeof boxOverlap>>
+
+export function carBody(car: GarageCar): Solid {
+  return { x: car.x, y: car.y, z0: car.z + clearance, z1: car.z + bodyHeight, halfX: carHalfLength, halfY: carHalfWidth,
+    cos: Math.cos(car.heading), sin: Math.sin(car.heading) }
+}
+
+function leverArm(item: LooseProp, { x, y, nx, ny }: Contact) {
+  return (x - item.x) * ny - (y - item.y) * nx
+}
+function contactSpeed(item: LooseProp, contact: Contact) {
+  return item.vx * contact.nx + item.vy * contact.ny + item.spin * leverArm(item, contact)
+}
+function pushProp(item: LooseProp, contact: Contact, speed: number) {
+  const arm = leverArm(item, contact)
+  const inertia = (item.halfX ** 2 + item.halfY ** 2) / 3
+  const impulse = speed / (1 + arm ** 2 / inertia)
+  item.vx += impulse * contact.nx
+  item.vy += impulse * contact.ny
+  item.spin = Math.max(-12, Math.min(12, item.spin + impulse * arm / inertia))
+}
+
+function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
+  const body = carBody(car)
+  const near = world.solidsNear(car.x, car.y)
+  for (const o of [...near, ...loose]) {
+    if ('fallen' in o && o.fallen) continue
+    body.x = car.x
+    body.y = car.y
+    const contact = boxOverlap(body, o)
+    if (!contact) continue
+    const { depth, nx, ny } = contact
+    const item = 'fallen' in o ? o as LooseProp : undefined
+    const speed = Math.min(0, car.vx * nx + car.vy * ny - (item ? contactSpeed(item, contact) : 0))
+    car.x += nx * depth
+    car.y += ny * depth
+    noteHit(world, o.name, -speed)
+    if (item && speed < 0) {
+      pushProp(item, contact, .7 * speed)
+      car.vx -= .62 * speed * nx
+      car.vy -= .62 * speed * ny
+    } else {
+      car.vx -= 1.15 * speed * nx
+      car.vy -= 1.15 * speed * ny
+    }
+  }
+}
+
+export function createLooseProps(track: GarageTrack): LooseProp[] {
+  return track.loose.map(p => ({ name: p.name, x: p.x, y: p.y, z0: p.z, z1: p.z + p.top, top: p.top, heading: p.heading,
+    cos: Math.cos(p.heading), sin: Math.sin(p.heading), halfX: p.halfX, halfY: p.halfY,
+    vx: 0, vy: 0, vz: 0, spin: 0, fallen: false }))
+}
+
+export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
+  for (const item of loose) {
+    if (item.fallen || (!item.vx && !item.vy && !item.vz && !item.spin)) continue
+    item.x += item.vx * fixedStep
+    item.y += item.vy * fixedStep
+    item.heading += item.spin * fixedStep
+    item.cos = Math.cos(item.heading)
+    item.sin = Math.sin(item.heading)
+    const support = world.support(item.x, item.y, item.z0, 3)
+    const next = item.z0 + item.vz * fixedStep
+    if (support && item.z0 >= support.height - 3 && next <= support.height) {
+      item.z0 = support.height
+      item.vz = 0
+      const drag = support.grip < 1 ? .99 : .975
+      item.vx *= drag
+      item.vy *= drag
+      item.spin *= .963
+    } else {
+      item.z0 = next
+      item.vz -= gravity * fixedStep
+    }
+    item.z1 = item.z0 + item.top
+    if (item.z0 < -200) {
+      item.fallen = true
+      continue
+    }
+    for (const other of [...world.solidsNear(item.x, item.y), ...loose]) {
+      if (other === item || ('fallen' in other && other.fallen)) continue
+      const contact = boxOverlap(item, other)
+      if (!contact) continue
+      const struck = 'fallen' in other ? other as LooseProp : undefined
+      const { depth, nx, ny } = contact
+      const speed = Math.min(0, contactSpeed(item, contact) - (struck ? contactSpeed(struck, contact) : 0))
+      if (speed) {
+        pushProp(item, contact, -speed)
+        if (struck) pushProp(struck, contact, speed * .52)
+      }
+      item.x += (depth + .01) * nx
+      item.y += (depth + .01) * ny
+    }
+    if (!item.vz && Math.hypot(item.vx, item.vy) < 2) item.vx = item.vy = 0
+    if (!item.vz && Math.abs(item.spin) < .025) item.spin = 0
+  }
+}
+
+// ------------------------------------------------------------ the car
+export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
+  return { x, y, heading, vx: 0, vy: 0, z: world.support(x, y, z + stepUp)?.height ?? z, vz: 0, pitch: 0, roll: 0,
+    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z, launchKind: 'floor', lift: 0 }
+}
+
+/**
+ * Sit the car on its four wheels: nose up as the front ones meet a ramp, one corner down as a wheel finds a hole.
+ * The driving itself still follows the ground under the middle of the car. Returns the wheels in a pothole on each side.
+ */
+function seatCar(world: GarageWorld, car: GarageCar, ground: Support, settle: number) {
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  const holes: [number, number] = [0, 0]
+  const heights = wheels.map(([along, across]) => {
+    const dx = along * cos - across * sin, dy = along * sin + across * cos
+    const under = world.support(car.x + dx, car.y + dy, car.z, wheelReach)
+    if (under?.kind === 'pothole') holes[across > 0 ? 1 : 0]++
+    if (under && Math.abs(under.height - car.z) < wheelReach) return under.height - car.z
+    // Nothing for this wheel to stand on: carry on the slope the car is on.
+    return ground.kind === 'pothole' ? 0 : ground.gx * dx + ground.gy * dy
+  })
+  const rear = (heights[0] + heights[1]) / 2, front = (heights[2] + heights[3]) / 2
+  const left = (heights[0] + heights[2]) / 2, right = (heights[1] + heights[3]) / 2
+  car.pitch += settle * (Math.atan((front - rear) / 22.6) - car.pitch)
+  // A positive roll drops the right-hand side.
+  car.roll += settle * (Math.atan((left - right) / 16.4) - car.roll)
+  // Over a crest the body rests on its belly instead of sinking into it.
+  car.lift += settle * (Math.max(-1.5, (front + rear) / 2) - car.lift)
+  return holes
+}
+
+/** Is there a surface here too high to climb and too low to drive under, such as the low end of a ramp seen from the side? */
+function noHeadroom(world: GarageWorld, x: number, y: number, z: number) {
+  const over = world.support(x, y, z, bodyHeight + clearance)
+  return !!over && over.height > z + stepUp
+}
+
+/** One fixed step of driving, falling or flying. */
+/** Whichever corner is lowest rests on the ground, so a wrecked car rolls over it rather than sinking in. */
+function restOnCorner(car: GarageCar) {
+  let lowest = Infinity
+  for (const side of [-carHalfWidth, carHalfWidth]) {
+    for (const up of [0, bodyHeight - 1]) {
+      const height = up * Math.cos(car.roll) + side * Math.sin(car.roll)
+      lowest = Math.min(lowest, height * Math.cos(car.pitch) - carHalfLength * Math.abs(Math.sin(car.pitch)))
+    }
+  }
+  car.lift = -lowest
+}
+
+/** The car is wrecked: it hits the ground at a speed, bounces and rolls over. `stuck` keeps it where it is. */
+function crash(world: GarageWorld, car: GarageCar, impact: number, stuck = false) {
+  noteHit(world, 'Crash', impact)
+  clearDrift(car)
+  car.phase = 'crashed'
+  // Over the way it was already leaning, one and a half times, to end on its roof.
+  const over = Math.sign(car.roll) || car.tumble
+  car.wreck = { clock: 0, fade: 1, fromPitch: car.pitch, fromRoll: car.roll, toRoll: over * (stuck ? 1 : 3) * Math.PI }
+  car.vz = Math.min(230, .27 * impact)
+  restOnCorner(car)
+  if (stuck) car.vx = car.vy = 0
+  else {
+    car.vx = .45 * car.vx - Math.sin(car.heading) * over * 85
+    car.vy = .45 * car.vy + Math.cos(car.heading) * over * 85
+  }
+}
+
+/** One step of a crash. True once the car has faded away. The solo session calls it in place of stepGarageCar. */
+export function stepWreck(world: GarageWorld, car: GarageCar, loose: LooseProp[] = []) {
+  const wreck = car.wreck
+  if (!wreck) return true
+  wreck.clock += fixedStep
+  wreck.fade = Math.max(0, Math.min(1, 1 - (wreck.clock - wreckRoll - wreckRest) / wreckFade))
+  const slow = Math.exp(-2.4 * fixedStep)
+  car.vx *= slow
+  car.vy *= slow
+  car.x += car.vx * fixedStep
+  car.y += car.vy * fixedStep
+  collideCar(world, car, loose)
+  const ground = world.support(car.x, car.y, car.z)
+  car.vz -= gravity * fixedStep
+  car.z += car.vz * fixedStep
+  if (ground && car.z <= ground.height) {
+    car.z = ground.height
+    const fell = -car.vz
+    if (fell > 70) noteHit(world, 'Crash', fell)
+    car.vz = fell > 70 ? .34 * fell : 0
+  }
+  // Fast at first, easing to a stop.
+  const left = Math.max(0, 1 - wreck.clock / wreckRoll) ** 2
+  car.roll = wreck.toRoll + (wreck.fromRoll - wreck.toRoll) * left
+  car.pitch = wreck.fromPitch * left
+  restOnCorner(car)
+  return wreck.fade <= 0
+}
+
+/** How hard the wheels are knocked by a lip, or by the ground turning up under them, as the speed of a fall that would feel the same. */
+function jolt(car: GarageCar, before: Support, after: Support) {
+  const climb = after.gx * car.vx + after.gy * car.vy, was = before.gx * car.vx + before.gy * car.vy
+  const lip = Math.abs(after.height - before.height - Math.max(climb, was) * fixedStep)
+  const rolled = Math.hypot(car.vx, car.vy)
+  return Math.max(climb - was, lip > 1.2 && rolled > 40 ? Math.sqrt(2 * gravity * lip) : 0)
+}
+
+export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Controls, loose: LooseProp[] = []) {
+  if (car.phase === 'crashed') return
+  const onGround = car.phase === 'surface' || car.phase === 'landed'
+  const before = world.support(car.x, car.y, car.z)
+  const fromX = car.x, fromY = car.y
+  if (onGround) {
+    const vx = car.vx, vy = car.vy
+    stepCar(car, controls)
+    const wet = wetFloor(world, fromX, fromY, car.z)
+    const grip = Math.min(before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
+    if (before && grip < 1) {
+      // Slippery: only part of the grip the tyres would normally find, and a little drag.
+      car.x -= car.vx * fixedStep
+      car.y -= car.vy * fixedStep
+      const drag = Math.exp(-(before.kind === 'spill' && !wet ? paintDrag : slipDrag) * fixedStep)
+      car.vx = (vx + (car.vx - vx) * grip) * drag
+      car.vy = (vy + (car.vy - vy) * grip) * drag
+      car.x += car.vx * fixedStep
+      car.y += car.vy * fixedStep
+    }
+  } else {
+    car.x += car.vx * fixedStep
+    car.y += car.vy * fixedStep
+  }
+  collideCar(world, car, loose)
+  if (onGround && noHeadroom(world, car.x, car.y, car.z) && !noHeadroom(world, fromX, fromY, car.z)) {
+    // The side of a ramp stops the car like a wall; it may still slide along it.
+    if (!noHeadroom(world, car.x, fromY, car.z)) {
+      car.y = fromY
+      car.vy *= -.15
+    } else if (!noHeadroom(world, fromX, car.y, car.z)) {
+      car.x = fromX
+      car.vx *= -.15
+    } else {
+      car.x = fromX
+      car.y = fromY
+      car.vx *= -.15
+      car.vy *= -.15
+    }
+  }
+  const after = world.support(car.x, car.y, car.z)
+  if (onGround && after && after.height >= car.z - stepUp && after.kind === 'pit') {
+    crash(world, car, 200, true)
+    return
+  }
+  if (onGround && after && after.height >= car.z - stepUp) {
+    if (before && after.kind !== 'gutter') noteHit(world, 'Bump', jolt(car, before, after))
+    car.z = after.height
+    car.peak = car.z
+    car.phase = 'surface'
+    const [left, right] = seatCar(world, car, after, .4)
+    if (after.kind === 'gutter') {
+      car.vx -= gutterSlide * after.gx * fixedStep
+      car.vy -= gutterSlide * after.gy * fixedStep
+    }
+    if (left || right) {
+      const drag = Math.exp(-holeDrag * (left + right) * fixedStep)
+      car.vx *= drag
+      car.vy *= drag
+      if (Math.hypot(car.vx, car.vy) > 60) car.heading += holePull * (right - left) * fixedStep
+    }
+    if (before?.kind === 'pothole' && after.kind !== 'pothole') {
+      // Out over the rim: at speed the car hops, and cannot steer until it is down again.
+      const speed = Math.hypot(car.vx, car.vy)
+      if (speed > 160) {
+        clearDrift(car)
+        car.phase = 'jump'
+        car.vz = after.gx * car.vx + after.gy * car.vy + Math.min(holeHopTop, holeHop * speed)
+        car.pitchAtTakeoff = car.pitch
+        car.airborneFor = 0
+        car.launchKind = after.kind
+      }
+    }
+    return
+  }
+  if (onGround) {
+    // Leaving a surface: a slope that rises along the direction of travel throws the car up.
+    const launch = before ? Math.max(0, before.gx * car.vx + before.gy * car.vy) : 0
+    clearDrift(car)
+    car.phase = launch > 1 ? 'jump' : 'fall'
+    car.vz = launch
+    car.pitchAtTakeoff = car.pitch
+    car.airborneFor = 0
+    car.peak = car.z
+    car.launchKind = before?.kind ?? 'floor'
+    car.tumble = Math.sign(Math.cos(car.heading) * car.vy - Math.sin(car.heading) * car.vx) || 1
+  }
+  car.airborneFor += fixedStep
+  car.lift *= .85
+  const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
+  car.vz -= gravity * fixedStep
+  // Flying sideways into the rising side of a gutter is a landing too; the ground is then a little above the car.
+  const side = world.support(car.x, car.y, car.z, bodyHeight)
+  const below = side?.kind === 'gutter' ? side : world.support(car.x, car.y, car.z, .01)
+  if (car.vz < 0 && below && nextZ <= below.height) {
+    const impact = -car.vz
+    car.z = below.height
+    car.vz = 0
+    // A long drop, or landing in a pit (inside the upturned mower), is a crash. The jump off the mower blade
+    // is the one big drop that is meant to be survived.
+    if (car.peak - car.z > (car.launchKind === 'blade' ? bladeDrop : crashDrop) || below.kind === 'pit') {
+      crash(world, car, impact, below.kind === 'pit')
+      return
+    }
+    noteHit(world, 'Landing', impact)
+    car.phase = 'landed'
+    car.pitch = -.14
+    car.roll *= .4
+    return
+  }
+  car.z = nextZ
+  car.peak = Math.max(car.peak, car.z)
+  if (car.phase === 'jump') {
+    car.pitch = Math.max(-.38, Math.atan2(car.vz, Math.hypot(car.vx, car.vy)) * .58)
+  } else {
+    car.pitch = Math.max(-1.12, car.pitchAtTakeoff - car.airborneFor * 2.5)
+    car.roll = car.tumble * Math.min(.95, car.airborneFor * 2.4)
+  }
+  if (car.z < -120) {
+    crash(world, car, 0, true)
+  }
+}
+
+// ------------------------------------------------------------ the course
+export function garageCourse(track: GarageTrack) {
+  const points = track.points.map(([x, y, z]) => ({ x, y, z }))
+  const n = points.length
+  /** Nearest point on the centreline, weighing height so the run under the bench
+   *  and the bench top above it stay apart. Searches a window around `around`. */
+  function locate(x: number, y: number, z: number, around?: number, window = 16) {
+    let best = Infinity, sample = 0, lateral = 0, dz = 0
+    const from = around === undefined ? 0 : Math.floor(around) - window + n
+    const to = around === undefined ? n - 1 : Math.floor(around) + window + n
+    for (let k = from; k <= to; k++) {
+      const a = points[k % n], b = points[(k + 1) % n]
+      const ex = b.x - a.x, ey = b.y - a.y
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)))
+      const px = a.x + ex * t, py = a.y + ey * t, pz = a.z + (b.z - a.z) * t
+      const h = Math.hypot(x - px, y - py), v = z - pz
+      const score = h + 2.5 * Math.abs(v)
+      if (score < best) {
+        best = score
+        sample = (k % n) + t
+        const len = Math.hypot(ex, ey)
+        lateral = ((x - px) * -ey + (y - py) * ex) / len
+        dz = v
+      }
+    }
+    return { sample: sample % n, lateral, dz, score: best }
+  }
+  function pose(sample: number) {
+    const i = ((Math.floor(sample) % n) + n) % n
+    const a = points[i], b = points[(i + 1) % n]
+    const t = sample - Math.floor(sample)
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t,
+      heading: Math.atan2(b.y - a.y, b.x - a.x) }
+  }
+  const lineAhead = .25 * track.unitsPerMetre
+  const finishSample = locate(track.start.x + Math.cos(track.start.heading) * lineAhead,
+    track.start.y + Math.sin(track.start.heading) * lineAhead, 0).sample
+  const ahead = (sample: number) => (sample - finishSample + n) % n
+  const gates = track.gates.map(g => {
+    // Markers sit on the floor in Blender; take the height of the course passing nearest in plan.
+    const near = points.reduce((best, p) => Math.hypot(p.x - g.x, p.y - g.y) < Math.hypot(best.x - g.x, best.y - g.y) ? p : best)
+    return { ...g, sample: locate(g.x, g.y, near.z).sample }
+  }).sort((a, b) => ahead(a.sample) - ahead(b.sample))
+  return { points, n, locate, pose, finishSample, ahead, gates, halfWidth: track.halfWidth }
+}
+export type GarageCourse = ReturnType<typeof garageCourse>
+
+const gateAllowance = 20
+
+export function garageScene(track: GarageTrack) {
+  const world = garageWorld(track)
+  const course = garageCourse(track)
+  return { world, course, props: createLooseProps(track) }
+}
+
+export function garageSession(track: GarageTrack, shared?: ReturnType<typeof garageScene>,
+  spawn: GarageTrack['start'] & { z?: number } = track.start) {
+  const { world, course, props } = shared ?? garageScene(track)
+  const { n } = course
+  const car = garageCar(world, spawn.x, spawn.y, spawn.heading, spawn.z)
+  const state = {
+    car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
+    time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
+    missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
+    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water,
+  }
+  let clock = 0, lapAt = 0, started = false
+  let checkpoint = state.sample, sampledAt = 0
+  const fromFinish = (sample: number) => course.ahead(sample)
+
+  function recover() {
+    for (const back of [0, 3, 6, 10, 15, 22]) {
+      const p = course.pose(checkpoint - back)
+      const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
+      const body = carBody(candidate)
+      if (props.some(o => !o.fallen && boxOverlap(body, o))) continue
+      // Boost charge carries over, as on the other tracks; any slide ends.
+      clearDrift(car)
+      Object.assign(car, candidate, { wreck: undefined })
+      state.sample = (checkpoint - back + n) % n
+      state.recoveries++
+      return
+    }
+  }
+
+  function tick(controls: Controls, recoverFalls = true) {
+    if (controls.gas || controls.brake || controls.boost) started = true
+    if (started) clock += fixedStep
+    if (!shared) stepLooseProps(world, props)
+    if (car.phase === 'crashed') {
+      if (!recoverFalls) return
+      const gone = stepWreck(world, car, props)
+      if (!shared) stepWasher(world, [])
+      if (gone) recover()
+      state.lost = false
+      return
+    }
+    const wasAirborne = car.phase === 'jump' || car.phase === 'fall'
+    stepGarageCar(world, car, controls, props)
+    if (!shared) {
+      stepBlade(world, [car])
+      stepWasher(world, [car])
+    }
+    // Landing well below the course (off the bench, off a plank) counts as a crash.
+    if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
+      crash(world, car, 500)
+      return
+    }
+    if (car.wreck) return
+
+    const before = fromFinish(state.sample)
+    let spot = course.locate(car.x, car.y, car.z, state.sample)
+    if (spot.score > course.halfWidth * 2) {
+      // Somewhere unexpected, such as out of a shortcut: accept a jump forwards only.
+      const anywhere = course.locate(car.x, car.y, car.z)
+      const forward = (anywhere.sample - state.sample + n) % n
+      if (anywhere.score < spot.score && forward > 0 && forward < n / 4) spot = anywhere
+    }
+    state.sample = spot.sample
+    state.lost = spot.score > course.halfWidth * 2.2
+    const after = fromFinish(spot.sample)
+
+    const gate = course.gates[state.nextGate]
+    if (gate) {
+      const at = fromFinish(gate.sample)
+      if (before < at && after >= at && after - before < n / 4) {
+        if (Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40) state.nextGate++
+      }
+    }
+    let fraction: number | undefined
+    if (before - after > n / 2) {
+      // Forwards over the finish line.
+      if (state.nextGate === course.gates.length) {
+        const lap = clock - lapAt
+        if (state.laps > 0 || lap > 1) {
+          state.last = lap
+          state.best = Math.min(state.best ?? Infinity, lap)
+        }
+        fraction = (n - before) / (n - before + after)
+        state.laps++
+      } else if (state.laps > 0) {
+        state.missed = course.gates[state.nextGate]?.label ?? 'forward crossing'
+        state.missedUntil = clock + 4
+      }
+      lapAt = clock
+      state.nextGate = 0
+    } else if (after - before > n / 2) {
+      // Reversed back over the line: this lap can no longer count.
+      state.nextGate = course.gates.length + 1
+    }
+
+    const support = world.support(car.x, car.y, car.z)
+    state.surface = support?.kind ?? 'air'
+    if (car.phase === 'surface' && clock >= sampledAt + .15) {
+      sampledAt = clock
+      const safe = support && !support.noRecover && Math.abs(spot.dz) < 12 &&
+        Math.abs(spot.lateral) < course.halfWidth * .8 && !world.inZone(track.noRecover, car.x, car.y, car.z)
+      if (safe) checkpoint = spot.sample
+    }
+    return fraction
+  }
+
+  function frame() {
+    state.time = clock - lapAt
+    if (clock > state.missedUntil) state.missed = undefined
+    state.shade = world.inZone(track.shade, car.x, car.y, car.z)?.level ?? 1
+    state.overhead = !!world.inZone(track.overhead, car.x, car.y, car.z)
+    return state
+  }
+
+  return { state, course, world, props, tick, recover, frame }
+}

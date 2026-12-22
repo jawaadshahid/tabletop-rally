@@ -1,3 +1,5 @@
+import { savedCar } from './garage/car-menu.ts'
+import { garageCars } from './garage/cars.ts'
 import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
@@ -72,6 +74,7 @@ export class OnlineRoom {
       if ('slot' in wire) {
         this.slot = wire.slot
         if (this.name) this.setName(this.name)
+        this.setModel(garageCars.indexOf(savedCar()))
         return
       }
       const message = 's' in wire ? decodeSnapshot(wire) : wire
@@ -167,6 +170,10 @@ export class OnlineRoom {
     if (this.slot === undefined || this.socket.readyState !== WebSocket.OPEN) return false
     this.socket.send(JSON.stringify(request))
     return true
+  }
+
+  setModel(model: number) {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ model }))
   }
 
   setName(name: string) {

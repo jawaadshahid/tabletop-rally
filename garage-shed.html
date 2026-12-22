@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tabletop Rally</title>
+<script>
+  const game = new URL('./', location.href)
+  game.search = location.search
+  game.searchParams.set('track', 'garage')
+  location.replace(game)
+</script>
+<a href="./">Open Tabletop Rally</a>

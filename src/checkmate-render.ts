@@ -1,10 +1,10 @@
 import { driftEffects } from './drift-effects.ts'
 import { deskTexture, type DeskMaterial } from './desk-drop-materials.ts'
-import { Application, Asset, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
+import { Application, Asset, Color, Entity, Quat, StandardMaterial, Vec3, createGraphicsDevice, DEVICETYPE_WEBGL2 } from 'playcanvas'
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
 import { deskCameraDistance, trackFov } from './desk-drop-camera.ts'
-import { rallyCarMesh, rallyCarEnamel, uploadMesh } from './rally-mesh.ts'
+import { driverModels, roomModels } from './driver-models.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { cameraPitch } from './isometric.ts'
 import { roomCamera } from './room-camera.ts'
@@ -50,16 +50,8 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
         mat.update()
       }
     }
-    const reference=circuit.findByName('scale-reference') as Entity
     const props=snapshotProps.map(item=>circuit.findByName(item.id)!)
-    const paint=rallyCarEnamel()
-    const cars=tints.map((tint,index)=>{
-      const mesh=uploadMesh(device,rallyCarMesh(tint,index).mesh,metres)
-      const car=new Entity('Driver '+(index+1),app)
-      car.addComponent('render',{meshInstances:[new MeshInstance(mesh,paint)]})
-      app.root.addChild(car)
-      return car
-    })
+    const { cars, setCar } = await driverModels(app, tints, metres)
     const trails = driftEffects(app, checkmateSurface, metres)
     const markedTiles=props.map((node,index)=>snapshotProps[index].role==='bridge-deck'?
       (node as Entity).findComponents('render').flatMap(component=>component.meshInstances??[]).map(instance=>{
@@ -69,7 +61,6 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
         marked.update()
         return {instance,original,marked}
       }):[])
-    reference.enabled=false
     const camera=new Entity('Checkmate camera',app)
     camera.addComponent('camera',{nearClip:.02,farClip:15,clearColor:new Color(.11,.091,.08)})
     app.root.addChild(camera)
@@ -87,7 +78,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     const yaw=new Quat(),pitch=new Quat(),roll=new Quat()
     let width=0,height=0
     canvas.dataset.course='games'
-    return (view:View,poses:(LabDisplayCar|undefined)[],changes:DeskPropChange[],upcoming?:DeskPropChange[],t=0,
+    const draw = (view:View,poses:(LabDisplayCar|undefined)[],changes:DeskPropChange[],upcoming?:DeskPropChange[],t=0,
       shared=false,identify?:LabDisplayCar,effect?:{orbit:number;zoom:number})=>{
       const w=canvas.clientWidth,h=canvas.clientHeight
       if(!w||!h)return
@@ -137,6 +128,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
         if(screen.z>0&&screen.x>12&&screen.x<w-12&&screen.y>16&&screen.y<h)return {x:screen.x,y:screen.y}
       }
     }
+    return Object.assign(draw, { setCar })
   } catch(error) {
     app.destroy()
     throw error
@@ -145,7 +137,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
 
 export async function checkmateRoomRenderer(canvas:HTMLCanvasElement,tints:number[]) {
   const draw=await checkmateRenderer(canvas,tints)
-  return roomCamera((view, cars, world, shared, marker, effect) =>
+  return roomModels(roomCamera((view, cars, world, shared, marker, effect) =>
     draw(view, cars, world.props, world.nextProps, world.progress, shared, marker, effect),
-    { surface: checkmateSurface, followJump: false, useVictoryOrigin: false, victoryLift: 0 })
+    { surface: checkmateSurface, followJump: false, useVictoryOrigin: false, victoryLift: 0 }), draw.setCar, tints)
 }

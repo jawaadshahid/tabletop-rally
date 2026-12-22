@@ -180,18 +180,6 @@ function ramp(name,w,length,start,end,material) {
   }
   return register(p)
 }
-function car() {
-  const p=part('Toy-car-scale-reference')
-  box(p,0,.79,0,3.45,1.05,7.1,'red',.3)
-  box(p,0,1.54,-.13,2.67,.86,3.42,'graphite',.32)
-  box(p,.13,2.01,-.22,1.9,.08,2.3,'red',.035)
-  for(const side of [-1,1])for(const z of [-2.18,2.13]) tube(p,[side*1.48,.65,z],[side*1.84,.65,z],.57,.57,'graphite',12)
-  for(const side of [-1,1]){
-    box(p,side*1.05,.92,-3.49,.65,.29,.16,'paper')
-    box(p,side*1.07,.85,3.5,.68,.21,.12,'brass')
-  }
-  return register(p)
-}
 function room() {
   const p=part('Room-shell')
   box(p,0,-1.4,0,300,2,252,'floor')
@@ -222,7 +210,6 @@ mat('Landing-cutting-mat',20,30,'sage')
 ruler('Loose-steel-ruler',16,2.6)
 ramp('Launch-book-ramp',16,20,0,3,'navy')
 ramp('Landing-taper',20,27,1.1,0,'felt')
-car()
 const bridge=(type,name,a,b,width)=> {
   const [x,y,z]=a,[X,Y,Z]=b
   const p=part(type), length=Math.hypot(X-x,Z-z), w=width/2
@@ -277,7 +264,6 @@ for(const [x,y,z,a,redX,redZ,eraserX,eraserZ] of [
   place('Red-pencil','Red pencil',redX,y,redZ,a+.18)
   place('Eraser','Eraser',eraserX,y,eraserZ,-a)
 }
-place('Toy-car-scale-reference','7 cm toy car · scale reference',-99,78,-41,0,0,{role:'scale only'})
 place('Loose-steel-ruler','B · drafting straightedge',33,69,-33,.62)
 const tape=part('Start-tape')
 for(let i=0;i<4;i++) box(tape,-3+i*2,.035,0,1.1,.05,.56,'tape')

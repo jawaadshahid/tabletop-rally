@@ -41,7 +41,7 @@ Choose additional checks that match the change.
 
 - **Layout** — Drive a full lap, try a wide approach and a missed turn, and check recovery and lap credit. Look for hidden barriers, shortcuts and places a car can get trapped.
 - **Rendering** — Check the car in light and shade, foreground obstructions and portrait framing. Record any change in download size and the devices you tried.
-- **Shared controls or gameplay** — Check Desk Drop and Checkmate Chase. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
+- **Shared controls or gameplay** — Check Desk Drop, Checkmate Chase and Garage Shed. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
 
 For documentation alone, check links, paths and commands against the repository. Report any checks you could not run. A desktop viewport can show framing, but only a device test establishes how that phone performs.
 
@@ -54,3 +54,7 @@ For documentation alone, check links, paths and commands against the repository.
 - Did you change shared code, add dependencies or increase the size of a download?
 
 The maintainer decides when to merge, integrate a preview or adopt a new tool across the project. A successful experiment can stay independent while those decisions are made.
+
+## Artwork and assets
+
+@salmanbshahid-prog contributes the car models and track artwork. Use the shared Blender car collection in `art/garage/car/` and `src/garage/cars.ts` across all tracks. Keep the existing vehicle footprint and add new cars at the end of the list so room model numbers stay stable. Coordinate changes to shared driving and networking with the maintainer.

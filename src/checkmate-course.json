@@ -11,9 +11,6 @@
     "width": 3.45
   },
   "models": {
-    "scale-car": {
-      "collider": null
-    },
     "chessboard": {
       "collider": {
         "type": "surface",
@@ -6089,17 +6086,6 @@
         1,
         1
       ]
-    },
-    {
-      "asset": "scale-car",
-      "id": "scale-reference",
-      "positionCm": [
-        -140.1854753654341,
-        0,
-        108.48721708406649
-      ],
-      "role": "reference",
-      "yaw": 167
     }
   ],
   "route": {

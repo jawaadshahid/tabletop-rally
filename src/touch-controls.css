@@ -57,20 +57,12 @@ button.drive-slider {
 .boost-meter { display: none; }
 @media (pointer: fine) {
   .boost-meter {
-    display: block; position: fixed; right: 18px; bottom: 18px; z-index: 2;
-    box-sizing: border-box; width: 176px; padding: 10px 12px 12px; pointer-events: none;
-    background: #172222ed; border: 1px solid #aca18880; border-radius: 9px;
-    color: #fff4dd; font: 800 13px/1.2 system-ui, sans-serif;
-    text-transform: uppercase; letter-spacing: .1em;
-  }
-  .boost-meter::before {
-    content: attr(aria-valuenow) '%'; float: right; color: #72e7e1;
-    letter-spacing: normal; font-variant-numeric: tabular-nums;
+    display: block; position: fixed; right: 18px; bottom: 18px; z-index: 2; width: 140px; pointer-events: none;
+    color: #fff; font: italic 800 14px/1 Archivo, system-ui, sans-serif; text-transform: uppercase; text-shadow: 0 1px 6px #000a;
   }
   .boost-meter::after {
-    content: ''; display: block; height: 10px; margin-top: 7px; border-radius: 2px;
-    background: repeating-linear-gradient(90deg, transparent 0 13px, #172222 13px 15px),
-      linear-gradient(90deg, #62e1d9 var(--remaining, 100%), #425353 var(--remaining, 100%));
+    content: ''; display: block; height: 8px; margin-top: 6px; border-radius: 4px;
+    background: linear-gradient(90deg, #ffa914 var(--remaining, 100%), #20252acc var(--remaining, 100%));
   }
 }
 main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {

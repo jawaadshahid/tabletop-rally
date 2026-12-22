@@ -1,11 +1,12 @@
-import { AppBase, AppOptions, BLEND_NORMAL, CameraComponentSystem, Color, createGraphicsDevice,
-  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, LightComponentSystem, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
-  Quat, RenderComponentSystem, StandardMaterial, Vec3 } from 'playcanvas'
+import { driverModels } from './driver-models.ts'
+import { Application, BLEND_NORMAL, Color, createGraphicsDevice,
+  CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, MeshInstance, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE,
+  Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import { driftEffects } from './drift-effects.ts'
 import type { PropPose } from './desk-drop-playtest-protocol.ts'
 
 import { assets, lampShadowComponents, scene as deskArt, transform } from '../art/desk-drop-geometry.mjs'
-import { Mesh as BaseMesh, paint, rallyCarMesh, rallyCarEnamel, shapedShadow, uploadMesh } from './rally-mesh.ts'
+import { Mesh as BaseMesh, paint, propEnamel, shapedShadow, uploadMesh } from './rally-mesh.ts'
 import { cameraPitch } from './isometric.ts'
 import { deskCameraDistance, trackFov, trackHalfHeight } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
@@ -20,12 +21,11 @@ type Pose = { x: number; y: number; z: number; heading: number; pitch?: number; 
 export type LabDisplayCar = Pick<LabCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'slide'>
 type CameraStyle = { orbit: number; zoom: number }
 class Mesh extends BaseMesh {
-  prop(name: string, x: number, y: number, z: number, scale: number, heading = 0, body?: Colour) {
+  prop(name: string, x: number, y: number, z: number, scale: number, heading = 0) {
     const sin = Math.sin(heading), cos = Math.cos(heading)
     const point = ([a, b, c]: number[]): Point => [x + (a * cos - c * sin) * scale, z + b * scale, y + (a * sin + c * cos) * scale]
     for (const { p, color } of assets.get(name)!.faces) {
-      const colour = body && color[0] > .6 && color[1] < .4 ? body : color
-      this.triangle(point(p[0]), point(p[1]), point(p[2]), colour)
+      this.triangle(point(p[0]), point(p[1]), point(p[2]), color)
     }
   }
 }
@@ -257,7 +257,7 @@ function circuitMesh() {
   }
   for (const prop of deskArt) {
     const { asset, extras } = prop
-    if (isLooseDeskAsset(asset) || extras.role === 'scale only' || extras.role === 'visual route markings' || extras.role === 'drivable bridge' ||
+    if (isLooseDeskAsset(asset) || extras.role === 'visual route markings' || extras.role === 'drivable bridge' ||
         asset === 'Start-tape' || asset === 'Launch-book-ramp' || asset === 'Landing-taper') continue
     const scenery = extras.role === 'drive surface' || extras.role === 'context'
     const point = (vertex: number[]): Point => {
@@ -559,11 +559,7 @@ function drawCourseProp(mesh: Mesh, prop: typeof courseProps[number]) {
 export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 'circuit' = 'lab',
   colours = [0xefa74a, 0x65c7ff]) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
-  const app = new AppBase(canvas)
-  const options = new AppOptions()
-  options.graphicsDevice = device
-  options.componentSystems = [CameraComponentSystem, RenderComponentSystem, LightComponentSystem]
-  app.init(options)
+  const app = new Application(canvas, { graphicsDevice: device })
   const camera = new Entity('Desk Drop camera', app)
   const perspective = sceneType === 'circuit'
   if (perspective) {
@@ -595,7 +591,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   satin.gloss = .42
   satin.cull = CULLFACE_NONE
   satin.update()
-  const enamel = rallyCarEnamel()
+  const enamel = propEnamel()
 
   function model(name: string, data: BaseMesh, style = material) {
     const mesh = uploadMesh(device, data)
@@ -629,23 +625,16 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
     mesh.prop(asset, 0, 0, 0, propScale)
     return model(asset, mesh, asset === 'Loose-steel-ruler' ? enamel : satin)
   }) : []
-  const rally = perspective ? colours.map(rallyCarMesh) : undefined
-  const cars = colours.map((tint, i) => {
-    if (rally) return model('Driver ' + (i + 1), rally[i].mesh, enamel)
-    const mesh = new Mesh()
-    mesh.prop('Toy-car-scale-reference', 0, 0, 0, 5.35, Math.PI / 2, paint(tint))
-    return model('Driver ' + (i + 1), mesh)
-  })
+  const { cars, setCar } = await driverModels(app, colours, 1)
   const bookShape = new Mesh()
   bookShape.block(-24, 24, -16, 16, -5, 5, paint(0xae5751))
   bookShape.block(-22, 22, -14, 14, -3, 3, paint(0xefdfb8))
   bookShape.block(-10, 10, -5, 5, 5, 5.15, paint(0xeed8ae))
   const book = model('Movable book', bookShape)
-  const shadow = new Mesh()
-  for (let i = 0; i < 24; i++) {
-    const rim = (n: number): Point => [21 * Math.cos(n * Math.PI / 12), 0, 12 * Math.sin(n * Math.PI / 12)]
-    shadow.triangle([0, 0, 0], rim(i), rim(i + 1), paint(0x14191a))
-  }
+  const shadow = shapedShadow([
+    [-19, 0, -7], [-16, 0, -10], [16, 0, -10], [19, 0, -7],
+    [19, 0, 7], [16, 0, 10], [-16, 0, 10], [-19, 0, 7],
+  ])
   const shade = material.clone()
   shade.opacity = .44
   shade.depthWrite = false
@@ -657,7 +646,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   contactShade.opacityVertexColorChannel = 'a'
   contactShade.update()
   if (furnitureShadows) model('Static prop contact and cast shadows', furnitureShadows, contactShade)
-  const shadows = cars.map((_, i) => model('Shadow ' + i, rally?.[i].shadow ?? shadow, rally ? contactShade : shade))
+  const shadows = cars.map((_, i) => model('Shadow ' + i, shadow, contactShade))
   const looseShadows = perspective ? looseDeskProps.map(prop => model(prop.asset + ' shadow', propShadow(prop), contactShade)) : []
   if (perspective) {
     for (const soft of [true, false]) {
@@ -694,7 +683,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
-  return (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
+  const draw = (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
     loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false,
     cameraStyle?: CameraStyle, markerCar?: LabDisplayCar) => {
     if (shared !== sharedView) {
@@ -752,4 +741,5 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
       }
     }
   }
+  return Object.assign(draw, { setCar })
 }

@@ -1,3 +1,4 @@
+import { savedCar, carMenu } from './garage/car-menu.ts'
 import { fixedStep } from './driving.ts'
 import { soloSession, soloSurface } from './desk-drop-solo-physics.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
@@ -9,11 +10,33 @@ import type { Controls } from './driving.ts'
 type View = { x: number; y: number; z: number }
 
 const adapters = {
+  async garage(canvas: HTMLCanvasElement) {
+    const { garageSession } = await import('./garage/garage-physics.ts')
+    const { track } = await import('./garage/garage-course.ts')
+    const { garageRenderer, garageQuality } = await import('./garage/garage-render.ts')
+    const session = garageSession(track)
+    const { car } = session.state
+    const chosen = savedCar()
+    const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
+    return {
+      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      ground: (x: number, y: number) => session.world.support(x, y, car.z), initialLead: 0,
+      tick: session.tick,
+      render(view: View, delta: number) {
+        const ground = session.world.support(car.x, car.y, car.z, .5)
+        draw(view, [{ ...car, ground }], session.props, session.frame(), delta)
+      },
+      timing() {
+        const { time, best, last, lost } = session.state
+        return { time, best, last, hint: lost ? 'Off the course. Use Recover to get back on.' : undefined }
+      },
+    }
+  },
   async desk(canvas: HTMLCanvasElement) {
     const driver = soloSession()
-    const draw = await labRenderer(canvas, 'circuit')
+    const draw = await labRenderer(canvas, 'circuit', [savedCar().tint])
     return {
-      driver, ground: soloSurface, initialLead: 55, tick: driver.tick,
+      setCar: draw.setCar, driver, ground: soloSurface, initialLead: 55, tick: driver.tick,
       render: (view: View) => draw(view, [driver.car], undefined, driver.props),
       timing: () => ({ time: driver.time, best: driver.best, last: driver.last, hint: undefined }),
     }
@@ -24,10 +47,10 @@ const adapters = {
     const { checkmateSurface } = await import('./checkmate-course.ts')
     const match = checkmateRace()
     const driver = match.join(0)
-    const draw = await checkmateRenderer(canvas, [0xefa74a])
+    const draw = await checkmateRenderer(canvas, [savedCar().tint])
     let elapsed = 0, lapAt = 0, best: number | undefined
     return {
-      driver, ground: checkmateSurface, initialLead: 0,
+      setCar: draw.setCar!, driver, ground: checkmateSurface, initialLead: 0,
       tick(controls: Controls) {
         elapsed += fixedStep
         const finish = match.step([{ slot: 0, controls }])[0]
@@ -44,7 +67,11 @@ const adapters = {
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
-  const { driver, ground, tick, render, timing, initialLead } = await adapters[track](canvas)
+  const { driver, ground, tick, render, timing, initialLead, setCar } = await adapters[track](canvas)
+  const chosen = savedCar()
+  if (track !== 'garage' && chosen.id !== 'coupe') await setCar(0, chosen)
+  const menu = carMenu(chosen, model => setCar(0, model))
+  document.querySelector<HTMLButtonElement>('#car-toggle')!.hidden = false
   const license = document.createElement('link')
   license.rel = 'license'
   license.href = playCanvasLicense
@@ -55,6 +82,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let followedCar = driver.car
   const view = { x: followedCar.x, y: followedCar.y - initialLead, z: followedCar.z }
   function frame(input: Controls, delta: number) {
+    if (menu.open) delta = 0
     carry += Math.min(50, delta) / 1000
     while (carry >= fixedStep) {
       tick(input)
@@ -69,7 +97,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       view.z += ((ground(car.x, car.y)?.height ?? view.z) - view.z) * follow
     }
     followedCar = car
-    render(view)
+    render(view, delta)
     if (firstFrame) {
       firstFrame = false
       finishLoading()

@@ -28,7 +28,7 @@ export function tyreTrail(surface: Surface) {
     if (last && (now - last.time > 125 || distance > 60 || Math.abs(car.z - last.z) > 12)) last = undefined
     if (last && distance < 2) return segments
 
-    // Match the rear axle and tyre centres in art/rally-car.mjs.
+    // Match the rear axle and tyre centres of the shared car footprint.
     const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
     function tyre(pose: Pose, offset: number) {
       const x = pose.x - 11.6 * cos - offset * sin

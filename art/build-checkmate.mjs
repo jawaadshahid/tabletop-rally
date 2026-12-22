@@ -81,11 +81,6 @@ function chessPiece(kind) {
 }
 const slab=(size,center=[0,0,0])=>({type:'box',sizeCm:size,centerCm:center})
 const walk=(width,length,start,end)=>({type:'surface',widthCm:width,lengthCm:length,startHeightCm:start,endHeightCm:end})
-model('scale-car',null,()=>{
-  box(tire,0,.25,0,3.45,.63,6.25);box(gold,0,.46,0,3.18,.79,7)
-  box(tire,0,1.25,.05,2.25,.48,2.35);box(gold,0,1.69,.16,1.82,.14,1.29)
-  for(const x of [-1.25,1.25])box(paper,x,1.04,3.3,.41,.14,.3)
-})
 const chessScale=1.125
 const chessX=x=>49+(x-76)*chessScale
 const chessZ=z=>69+(z-69)*chessScale
@@ -690,7 +685,6 @@ for(const [from,to] of markerRanges){
       Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<size[2]*(item.scale?.[2]??1)/2+2.5
   }))
 }
-place('scale-car','scale-reference',startX,0,startZ+5,{role:'reference',yaw:firstBoard.yaw+180})
 
 // The lap gate is perpendicular to the next centreline segment. Align it with
 // the ramp before the turn, keeping the painted guide strokes unchanged.

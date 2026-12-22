@@ -10,7 +10,7 @@ type Draw = (view: View, cars: (Driver | undefined)[], world: World, shared: boo
   marker?: Driver, effect?: ReturnType<typeof victoryCamera>) => { x: number; y: number } | undefined | void
 
 export function roomCamera(draw: Draw, options: {
-  surface: (x: number, y: number) => { height: number } | undefined
+  surface: (x: number, y: number, z: number) => { height: number } | undefined
   followJump: boolean
   victoryLift: number
   useVictoryOrigin: boolean
@@ -38,7 +38,7 @@ export function roomCamera(draw: Draw, options: {
         const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)
         view.x = lerp(view.x, local.x + Math.cos(local.heading) * lead, blend)
         view.y = lerp(view.y, local.y + Math.sin(local.heading) * lead, blend)
-        view.z = lerp(view.z, options.surface(local.x, local.y)?.height ?? (reset || !options.followJump ? local.z : view.z), blend)
+        view.z = lerp(view.z, options.surface(local.x, local.y, local.z)?.height ?? (reset || !options.followJump ? local.z : view.z), blend)
       }
     }
     round = desk.round

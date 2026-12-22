@@ -12,12 +12,12 @@ function makeRoom(track,mode='laps') {
   startRace(room,0,mode)
   return {room,drivers}
 }
-test('only the two PlayCanvas tracks can be selected',()=>{
-  assert.deepEqual(Object.keys(courses), ['desk','games'])
+test('only the three PlayCanvas tracks can be selected',()=>{
+  assert.deepEqual(Object.keys(courses), ['desk','games','garage'])
   const {room}=makeRoom('desk')
   room.phase='practice'
   const revision = room.setup.revision
-  for(const track of ['workshop','garden','garage','pockets','dinner','beach','__proto__']){
+  for(const track of ['workshop','garden','pockets','dinner','beach','__proto__']){
     handleRoomAction(room,0,0,{ action:'track', track, revision })
     assert.equal(room.setup.track,'desk')
     assert.equal(room.setup.revision,revision)
@@ -52,4 +52,20 @@ for (const track of Object.keys(courses)) test(track+' survives a room wire roun
     setup:{mode:'laps',track,revision:2,ready:[]},order:[],countdown:0,interrupted:false}}
   const decoded=decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(snapshot))))
   assert.equal(decoded.race.setup.track ?? 'desk',track)
+})
+
+test('Garage Shed elimination loses a life on a crash and restarts the field together', () => {
+  const { room, drivers } = makeRoom('garage', 'elimination')
+  const lives = room.lives[1]
+  const round = room.round
+  drivers[1].car.phase = 'crashed'
+  stepRoom(room, room.startTick)
+  assert.equal(room.lives[1], lives - 1)
+  assert.equal(room.round, round + 1)
+  assert.equal(room.phase, 'countdown')
+  assert.equal(room.roundWinner, 0)
+  assert.ok(drivers.every(p => p.car.phase === 'surface'))
+  assert.ok(Math.hypot(drivers[0].car.x - drivers[1].car.x, drivers[0].car.y - drivers[1].car.y) >= 30)
+  stepRoom(room, room.startTick)
+  assert.equal(room.phase, 'racing')
 })

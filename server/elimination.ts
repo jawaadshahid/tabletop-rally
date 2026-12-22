@@ -24,7 +24,7 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse]) {
   if (drivers.length < 2) return
   const desk = course === circuit
-  const positions = new Map(drivers.map(driver => [driver.slot,course.locate(driver.car.x,driver.car.y)]))
+  const positions = new Map(drivers.map(driver => [driver.slot,course.locate(driver.car.x,driver.car.y,driver.car.z)]))
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
     return !!location && location.distance > course.widthAt(location.sample) + 76
@@ -49,7 +49,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     camera.x += (target.x - camera.x) * follow
     camera.y += (target.y - camera.y) * follow
     const height = camera.z ?? leader.car.z ?? 0
-    const support = desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
+    const support = course.id === 'garage' ? { height: leader.car.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
     camera.z = height + ((support?.height ?? height) - height) * follow
   }
   camera.outsideTicks[leader.slot] = 0
