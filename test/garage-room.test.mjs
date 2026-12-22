@@ -244,3 +244,40 @@ test('a wedged driver can be put back on the track during a race', { timeout: 90
   assert.equal(latest.race.phase, 'racing')
   assert.ok(latest.garage.clock < 2, 'the race clock starts with the race')
 })
+
+// Carry a car along the centreline by hand, forwards or back, and let the course judge it.
+function carried() {
+  const race = garageRace(), { car } = race.join(0), driver = race.driver(0)
+  const to = (from, end, by, wide = 0) => {
+    for (let ahead = from; by > 0 ? ahead <= end : ahead >= end; ahead += by) {
+      const { x: onX, y: onY, z, heading } = course.pose((course.finishSample + ahead + course.n) % course.n)
+      const x = onX - Math.sin(heading) * wide, y = onY + Math.cos(heading) * wide
+      Object.assign(car, garageCar(world, x, y, heading, z), { wreck: undefined })
+      if (Math.abs(car.z - z) > 5) Object.assign(car, { z, phase: 'jump' })   // held up where the course jumps
+      race.step(all(idle, 0))
+    }
+  }
+  return { driver, to, n: course.n }
+}
+
+test('reversing over the finish line and crossing it again is harmless', () => {
+  const { driver, to, n } = carried()
+  to(-4, n + 4, 1)
+  assert.equal(driver.laps, 1)
+  to(4, -4, -1)
+  to(-4, 4, 1)
+  assert.equal(driver.laps, 1, 'no second lap for it')
+  assert.equal(driver.missed, undefined)
+})
+
+test('a checkpoint missed on the first lap is pointed out, but not to a car leaving the grid', () => {
+  const { driver, to, n } = carried()
+  to(-4, 4, 1)
+  assert.equal(driver.missed, undefined)
+  const skipped = course.ahead(course.gates[2].sample)
+  to(5, skipped - 2, 1)
+  to(skipped - 1, skipped + 1, 1, 150)
+  to(skipped + 2, n + 4, 1)
+  assert.equal(driver.laps, 0)
+  assert.equal(driver.missed, course.gates[2].label)
+})

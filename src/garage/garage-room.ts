@@ -60,12 +60,14 @@ export function garageRoom(track: GarageTrack, code: string, name: string, repor
     const local = cars[slot], player = latest.snapshot?.players.find(each => each.slot === slot)
     if (!local || !player) return
     const back = desk.cars[slot]?.recovery ?? 0
-    sample = course.locate(local.x, local.y, local.z, back === recovery && desk.round === round ? sample : undefined).sample
+    const spot = course.locate(local.x, local.y, local.z, back === recovery && desk.round === round ? sample : undefined)
+    sample = spot.sample
     recovery = back
     round = desk.round
     const scene: GarageLighting = { sample, shade: world.inZone(track.shade, local.x, local.y, local.z)?.level ?? 1,
       overhead: !!world.inZone(track.overhead, local.x, local.y, local.z), blade: world.blade, water: world.water }
     return { slot, local, cars, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
+      lost: local.phase !== 'crashed' && spot.score > course.halfWidth * 2.2,
       clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
   return {

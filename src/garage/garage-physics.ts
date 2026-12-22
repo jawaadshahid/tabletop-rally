@@ -730,6 +730,7 @@ export function garageDriver({ track, world, course, props }: GarageField, start
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0
   let driving = true, wasAirborne = false
+  let farRound = false   // been to the far half of the course since the line, so crossing it again ends a lap of some kind
   const fromFinish = (sample: number) => course.ahead(sample)
 
   function recover() {
@@ -789,6 +790,7 @@ export function garageDriver({ track, world, course, props }: GarageField, start
         if (Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40) state.nextGate++
       }
     }
+    if (after > n / 4 && after < n * .75) farRound = true
     if (before - after > n / 2) {
       // Forwards over the finish line.
       if (state.nextGate === course.gates.length) {
@@ -799,10 +801,11 @@ export function garageDriver({ track, world, course, props }: GarageField, start
         }
         state.laps++
         finished = (n - before) / (n - before + after)
-      } else if (state.laps > 0) {
+      } else if (farRound && course.gates[state.nextGate]) {   // no such gate after reversing over the line
         state.missed = course.gates[state.nextGate].label
         state.missedUntil = clock + 4
       }
+      farRound = false
       lapAt = clock
       state.nextGate = 0
     } else if (after - before > n / 2) {

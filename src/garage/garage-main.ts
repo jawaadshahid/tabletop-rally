@@ -182,7 +182,8 @@ async function driveTogether(code: string) {
     write(status, trouble || (phase === 'finished' ? ''
       : phase === 'racing' && place >= 0 ? 'You finished ' + places[place] + '. Waiting for the others.'
       : now?.local.phase === 'crashed' ? 'Crashed! Back in a moment…'
-      : now?.missed ? 'Lap didn’t count. Missed ' + now.missed + '.' : ''))
+      : now?.missed ? 'Lap didn’t count. Missed ' + now.missed + '.'
+      : now?.lost ? 'Off the course. Press R to get back on.' : ''))
     if (!now) {
       if (trouble && !trouble.startsWith('Joining')) finishLoading()
       return
