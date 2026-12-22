@@ -2,7 +2,7 @@
 // allow no sound until the driver has pressed something, so it all starts on the first key or touch.
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
-import { stepSeconds, tune } from './music.ts'
+import { jukebox } from './music.ts'
 import { jetOn, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import { hitLevel, impact, materialOf, materials } from './impacts.ts'
@@ -190,12 +190,18 @@ export function garageSound(first: Engine, world: GarageWorld) {
     }
 
     // The music is lined up a little ahead of time, a sixteenth note at a go.
-    const play = tune(ctx, music)
-    let step = 0, next = 0
+    const songs = jukebox(ctx, music)
+    let next = 0, heard = false
     function lineUp() {
+      if (!musicOn()) {
+        // Turning the music off and on again brings in the other song.
+        if (heard) songs.skip()
+        heard = false
+      }
       if (ctx.state !== 'running' || !musicOn()) { next = 0; return }
+      heard = true
       if (next < ctx.currentTime) next = ctx.currentTime + .05
-      while (next < ctx.currentTime + .35) { play(step++, next); next += stepSeconds }
+      while (next < ctx.currentTime + .35) next += songs.play(next)
     }
     setInterval(lineUp, 90)
 

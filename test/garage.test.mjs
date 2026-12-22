@@ -672,3 +672,23 @@ test('bumps knock and flat ground is silent', () => {
   assert.ok(apart.length >= 5 && apart.length < 60, apart.length + ' bumps in a lap')
   assert.ok(quiet > 20 * bumps.length, 'a knock now and then, not a rattle')
 })
+
+test('the music plays both songs in turn, and no bar of either is empty', async () => {
+  const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
+  assert.equal(songs.length, 2)
+  for (const song of songs) for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass)
+  // A stand-in for the browser's synthesiser: every node takes any setting and any connection.
+  const node = () => new Proxy({}, { get: (o, key) => o[key] ??= key === 'connect' ? to => to
+    : key === 'getChannelData' ? () => new Float32Array(8) : Object.assign(() => node(), { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }) })
+  const ctx = new Proxy({ sampleRate: 100 }, { get: (o, key) => o[key] ?? node })
+  const box = jukebox(ctx, node(), 0)
+  let seconds = 0
+  for (let i = 0; i < songs[0].bars * barSteps; i++) {
+    assert.equal(box.song, songs[0])
+    seconds += box.play(seconds)
+  }
+  assert.ok(Math.abs(seconds - songs[0].bars * barSteps * stepSeconds(songs[0])) < 1e-6)
+  assert.equal(box.song, songs[1])
+  box.skip()
+  assert.equal(box.song, songs[0])
+})
