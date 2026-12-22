@@ -14,8 +14,9 @@ npm run dev
 Then open **http://localhost:5173/?track=garage**. Drive with the arrow keys
 or WASD. Left Shift boosts and R puts the car back on the course.
 
-- `?quality=high` turns on 4× MSAA, ambient occlusion (SSAO) and full-resolution rendering. It is the default on desktop.
-- `?quality=low` is the phone setting and the default on touch screens.
+- `?quality=high` turns on 4× MSAA, sharpening, ambient occlusion (SSAO) and up to 2 pixels per CSS pixel. It is the default on desktop.
+- `?quality=phone` is the same without SSAO. It is the default on touch screens. If the picture stays below about 42 frames a second it tries `low`, and keeps it until the page is reloaded only if that is faster (Low Power Mode holds any picture to 30).
+- `?quality=low` draws 1.5 pixels per CSS pixel with no MSAA or sharpening.
 
 ## The course
 
@@ -261,7 +262,7 @@ In game (`src/garage/`):
   lighting from `garage-env.png` (cars: `garage-car-env.webp`), both dimmed inside `Shade.*` zones.
 - **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
-  Blender renders), light bloom, vignette and a little vibrance. Add SSAO and MSAA on high quality.
+  Blender renders), light bloom, vignette and a little vibrance. Add MSAA except on low quality, and SSAO on high.
 - **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Desk Drop's jump, fall and
   crash rules on top of the Blender surfaces, box and outline colliders, pushable props, gates and lap timing.
 
