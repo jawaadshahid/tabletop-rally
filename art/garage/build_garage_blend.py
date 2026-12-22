@@ -392,6 +392,50 @@ def gutter(name, a, b, cut, m, visual, surfaces, collide):
     return at
 
 
+def torch(name, x, y, aim, m, col):
+    """A torch left on a scrap of wood, its nose tipped down so that the beam lies along the floor. `aim` is where on the
+    floor the beam is centred. Returns the middle of the lens and the way it points."""
+    lens = Vector((x, y, .100))
+    d = (Vector((*aim, 0)) - lens).normalized()
+    d = Vector((d.x, d.y, -math.sin(math.radians(7)))).normalized()
+    side = Vector((-d.y, d.x, 0)).normalized()
+    up = d.cross(side)
+    rot = math.atan2(d.y, d.x)
+    at = lambda back: lens - d * back
+    foot = at(.085)
+    box(f"{name}.block", (foot.x, foot.y, .0375), (.075, .13, .075), m["timber"], col, rot_z=rot + .12)
+    tube(f"{name}.grip", at(.205), at(.055), .0165, m["black"], col, segments=24)
+    for k, back in enumerate((.075, .19)):
+        tube(f"{name}.ring.{k}", at(back + .007), at(back), .0182, m["yellow"], col, segments=24)
+    tube(f"{name}.neck", at(.056), at(.036), .0225, m["yellow"], col, segments=24)
+    tube(f"{name}.head", at(.037), at(-.001), .029, m["yellow"], col, segments=28)
+    tube(f"{name}.lens", at(.002), at(-.0025), .0245, m["lamp"], col, segments=28)
+    button = at(.11) + up * .0165
+    tube(f"{name}.switch", button - d * .009, button + d * .009, .0045, m["red"], col, segments=12)
+    return lens + d * .006, d
+
+
+def work_light(name, x, y, aim, m, col, height=.42):
+    """A battery work light on a low folding stand. Returns the middle of the lit panel and the way it points."""
+    head = Vector((x, y, height))
+    d = (Vector((*aim, 0)) - head).normalized()
+    ahead = Vector((d.x, d.y, 0)).normalized()
+    side = Vector((-ahead.y, ahead.x, 0))
+    for k in (1, -1):
+        hinge = head + side * .118 * k
+        foot, back = hinge + ahead * .10, hinge - ahead * .10
+        foot.z = back.z = .011
+        tube(f"{name}.leg.{k}", foot, hinge, .008, m["yellow"], col, segments=12)
+        tube(f"{name}.strut.{k}", back, hinge.lerp(foot, .35), .007, m["yellow"], col, segments=12)
+        tube(f"{name}.foot.{k}", foot, back, .010, m["black"], col, segments=12)
+        tube(f"{name}.knob.{k}", hinge - side * .012 * k, hinge + side * .014 * k, .017, m["black"], col, segments=18)
+    turn = d.to_track_quat("X", "Z").to_euler()
+    for part, forward, size, mat in (("case", -.018, (.036, .20, .15), "black"), ("frame", .001, (.010, .212, .162), "yellow"),
+                                     ("panel", .0055, (.004, .176, .126), "lamp")):
+        box(f"{name}.{part}", head + d * forward, size, m[mat], col).rotation_euler = turn
+    return head + d * .012, d
+
+
 def foot_pedal(at, hx, hy, m, col):
     """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): ribs across, yellow edges."""
     bm = bmesh.new()
@@ -522,6 +566,16 @@ CLUTTER = [
     ("boxes", -2.85, -1.7, 25, .5, .36),        # flattened cardboard boxes, a stack of them
     ("timber", -3.06, -1.1, 90, 1.3),           # a bundle of timber leaning against the lane
     ("ladder", -2.15, -2.0, 0, 1.4),            # a third ladder along the start straight
+]
+
+
+# Lamps left on the floor where the room's own lights don't reach, outside the tape: name, kind, x, y, and the point on the
+# floor each is aimed at, then its power and the width of its beam in degrees.
+FLOOR_LAMPS = [
+    ("WorkLight.start", "work", -3.66, -2.84, (-2.45, -2.30), 110, 90) ,      # the last corner and the start line
+    ("Torch.ramp", "torch", -2.32, -2.70, (-1.20, -2.33), 55, 36),           # on to the mower ramp
+    ("Torch.landing", "torch", 1.50, -2.70, (2.60, -2.33), 55, 36),          # past the mower, into the hairpin
+    ("WorkLight.hairpin", "work", 3.86, -2.72, (3.10, -1.75), 110, 90) ,      # round the stacked tyres
 ]
 
 
@@ -1130,6 +1184,7 @@ SCENERY = [("MopBucket", ("MopBucket",), 0, {}), ("CleaningShelf", ("CleanShelf"
            ("RampCrate", ("RampCrate.box.side", "RampCrate.box.end", "RampCrate.can.body"), 0, {}),
            ("GarageDoor", ("GarageDoor.track",), 0, {}), ("TyreStack", ("TyreStack",), 0, {"high": .35}),
            (None, ("Spare tyre", "Cone"), 0, {"high": .35}),
+           (None, ("WorkLight", "Torch"), 0, {}),
            ("BenchClutter", ("BenchClutter",), BENCH["top"], {}), ("BenchDivider", ("BenchDivider",), BENCH["top"], {}),
            ("PaintTins", ("PaintTins",), BENCH["top"], {"high": .2, "least": .006}), ("Vice", ("Vice",), BENCH["top"], {"high": .15, "reach": .03})]
 
@@ -1358,6 +1413,7 @@ def build():
         "glass": material("Window frame", None, (.85, .85, .82), roughness=.5),
         "sky": material("Daylight outside", None, (.7, .85, 1), emission=((.75, .86, 1), 3.0)),
         "leak": material("Daylight under the door", None, (1, .95, .85), emission=((1, .93, .8), 6.0)),
+        "lamp": material("Lit lamp", None, (1, 1, 1), emission=((1, .90, .72), 6.0)),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
     }
     for mat in m.values():
@@ -1835,6 +1891,12 @@ def build():
         lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 38, (.92, .96, 1), (1.3, .12))
     lamp("DoorLeak", "AREA", (fx0 + .02, -.5, .02), (0, math.radians(-90), 0), 18, (1, .92, .8), (.03, 4.3))
     lamp("BenchLamp", "AREA", (.3, 2.7, 1.25), (0, 0, 0), 22, (1, .72, .45), .4)
+
+    for name, kind, x, y, aim, power, beam in FLOOR_LAMPS:
+        at, way = (work_light if kind == "work" else torch)(name, x, y, aim, m, visual)
+        spot = lamp(f"{name}.beam", "SPOT", at, way.to_track_quat("-Z", "Y").to_euler(), power, (1, .88, .70))
+        spot.data.spot_size, spot.data.spot_blend = math.radians(beam), .7
+        spot.data.shadow_soft_size = .05 if kind == "work" else .02
 
     world = bpy.data.worlds.new("Shed")
     world.use_nodes = True

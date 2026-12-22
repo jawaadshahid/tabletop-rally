@@ -30,6 +30,7 @@ export type MaterialName = keyof typeof materials
 // The first match wins, so parts come before the things they are part of.
 const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
   [/^Crash$/, 'crash'], [/^Landing$/, 'landing'], [/^Bump$/, 'bump'], [/^(Screw|Nail)\./, 'ping'], [/^Screwdriver/, 'plastic'],
+  [/^Torch.*block/, 'wood'], [/^Torch/, 'plastic'],
   [/sponge|chamois|cloth|\.rag|strand|\.bag\.|catcher|brush|^Broom\.head|saddle/i, 'soft'],
   [/tyre|^Cone|grip|^Hose|\.hose|\.cable|\.lead|\.foot/i, 'rubber'],
   [/^OilDrum/, 'drum'],

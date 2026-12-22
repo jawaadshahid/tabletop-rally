@@ -78,6 +78,11 @@ out of line. The bench keeps its masking tape along both edges. After moving any
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
+**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights and two torches stand outside the
+tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. They are listed in `FLOOR_LAMPS` in
+`build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
+are solid. Changing one needs a full bake.
+
 After changing a prop or the layout, look for flickering faces and for places where the car drives
 through what you see (about half a minute, changes nothing):
 

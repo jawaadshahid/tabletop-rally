@@ -560,7 +560,7 @@ test('everything a car can hit sounds like what it is made of', async () => {
     ['Collide.PaintTins.tin.0', 'tin'], ['Collide.PaintTins.tipped', 'tin'], ['Collide.Gutter.tin', 'tin'], ['Collide.OilDrum', 'drum'],
     ['Collide.Ladder.0', 'steel'], ['Collide.ToolChest.case', 'steel'], ['Collide.Vice.base', 'steel'], ['MowerBlade', 'steel'],
     ['Collide.Timber.4', 'wood'], ['Collide.Floor crate.14.0', 'wood'], ['Collide.Flat box.3.0', 'card'],
-    ['Collide.Bucket.body', 'plastic'], ['Collide.Wall.left', 'wall'], ['Screw.0', 'ping'], ['Nail.2', 'ping'], ['Sponge.floor', 'soft'],
+    ['Collide.Bucket.body', 'plastic'], ['Collide.Torch.ramp.grip.above', 'plastic'], ['Collide.Torch.ramp.block', 'wood'], ['Collide.Wall.left', 'wall'], ['Screw.0', 'ping'], ['Nail.2', 'ping'], ['Sponge.floor', 'soft'],
   ]) assert.equal(materialOf(name), material, name)
   for (const name of Object.keys(materials)) {
     const wave = impact(name, 44100)
