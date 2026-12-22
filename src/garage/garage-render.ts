@@ -40,8 +40,8 @@ import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-
 export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
   phase: GarageCar['phase']; slide?: number; ground?: { height: number }
-  /** A wrecked car fading away: how much of it is left, 1 to 0. */
-  wreck?: { fade: number } }
+  /** A wrecked car: how much of it is left as it fades, 1 to 0, and how far it has gone over in which direction (tumble.ts). */
+  wreck?: { fade: number; towards: number; angle: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; samples?: number[]; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
 export type GarageQuality = 'high' | 'low'
@@ -369,7 +369,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     frame.update?.()
 
     const focus = new Vec3(), eye = new Vec3(), spotted = new Vec3()
-    const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+    const yaw = new Quat(), pitch = new Quat(), roll = new Quat(), over = new Quat(), axis = new Vec3()
     const deg = 180 / Math.PI
     function place(entity: Entity, x: number, y: number, z: number, heading: number, tilt = 0, lean = 0) {
       entity.setPosition(x * metres, z * metres, y * metres)
@@ -377,6 +377,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       pitch.setFromAxisAngle(Vec3.FORWARD, -tilt * deg)
       roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
       entity.setRotation(yaw.mul(pitch).mul(roll))
+    }
+    /** Tip a placed car over, its roof going first towards a heading. */
+    function topple(entity: Entity, towards: number, angle: number) {
+      over.setFromAxisAngle(axis.set(Math.sin(towards), 0, -Math.cos(towards)), angle * deg)
+      entity.setRotation(over.mul(entity.getRotation()))
     }
     // Desk Drop's camera: 45° orbit, 70° pitch, same distance and lens.
     const orbit = Math.PI / 4, distance = deskCameraDistance * metres
@@ -444,6 +449,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         trails[i](pose)
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+        if (pose.wreck) topple(car, pose.wreck.towards, pose.wreck.angle)
         const left = pose.wreck?.fade ?? 1
         dissolve(left)
         shadow.enabled = !!pose.ground

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumble.ts'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
@@ -578,31 +579,72 @@ test('the game reports what the car runs into, and how hard', () => {
   assert.ok(world.hits[0].speed > 40)
 })
 
-test('a car that falls too far bounces, rolls onto its roof and fades before it is put back', () => {
+test('a car that falls too far bounces, goes over and fades before it is put back', () => {
   const session = garageSession(track)
   const { car } = session.state
   Object.assign(car, garageCar(session.world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
-  let bounced = 0, faded = 1, onRoof = false, seconds = 0
+  let bounced = 0, faded = 1, seconds = 0, wreck, flat
   for (let i = 0; i < 120 * 6 && !session.state.recoveries; i++) {
     session.tick({ ...idle, gas: true })
     if (car.phase !== 'crashed' || !car.wreck) continue
     seconds += 1 / 120
+    wreck = car.wreck
     bounced = Math.max(bounced, car.z)
-    faded = car.wreck.fade
-    if (faded === 1) onRoof = Math.cos(car.roll) < -.99
-    // Never sunk into the floor, whichever way up.
-    for (const side of [-10, 10]) for (const up of [0, 11]) {
-      assert.ok(car.z + car.lift + (up * Math.cos(car.roll) + side * Math.sin(car.roll)) * Math.cos(car.pitch) > -.01)
-    }
+    faded = wreck.fade
+    if (faded === 1) flat = Math.abs(Math.sin(wreck.angle)) + Math.abs(car.pitch) + Math.abs(car.roll)
   }
   assert.equal(session.state.recoveries, 1)
   assert.ok(bounced > 8 && bounced < 60, 'bounced ' + bounced)
-  assert.ok(onRoof, 'came to rest upside down')
+  assert.equal(wreck.kind, 'nose', 'driven straight off, it goes end over end')
+  assert.ok(flat < .02, 'came to rest flat, on its roof or its wheels')
   assert.ok(faded < .05, 'faded away')
-  assert.ok(seconds > 1.5 && seconds < 2.2)
+  assert.ok(seconds > 1.5 && seconds < 2.9, seconds)
   assert.equal(car.phase, 'surface')
   assert.equal(car.wreck, undefined)
   assert.equal(car.roll, 0)
+})
+
+test('how a car goes over follows its speed, its turn and how hard it came down', () => {
+  const at = (speed, turn, impact, more) => planTumble({ x: 3, y: 4, heading: .7, vx: speed * Math.cos(.7), vy: speed * Math.sin(.7), turn, ...more }, impact)
+  const way = tumble => Math.atan2(Math.sin(tumble.towards - .7), Math.cos(tumble.towards - .7))
+  assert.equal(at(260, 0, 900).kind, 'nose')
+  assert.ok(Math.abs(way(at(260, 0, 900))) < .2, 'straight on')
+  assert.ok(Math.abs(way(at(-260, 0, 900))) > 2.9, 'and tail first in reverse')
+  assert.equal(at(220, .8, 700).kind, 'shoulder')
+  assert.equal(at(380, .8, 900).kind, 'corkscrew')
+  assert.equal(at(100, 2.2, 900).kind, 'barrel')
+  assert.equal(at(110, 0, 480).kind, 'tip')
+  assert.equal(at(110, 0, 480).halves, 0, 'a small fall leaves it on its wheels')
+  for (const turn of [-2.2, -.8, .8, 2.2]) for (const speed of [80, 200, 380]) {
+    assert.equal(Math.sign(way(at(speed, turn, 900))), Math.sign(turn), 'over towards the turn')
+    assert.ok(Math.sign(at(speed, turn, 900).spin) !== -Math.sign(turn), 'and spinning the same way')
+  }
+  const slidOff = planTumble({ x: 3, y: 4, heading: 0, vx: 30, vy: -200, turn: 0 }, 900)
+  assert.equal(slidOff.kind, 'barrel')
+  assert.ok(Math.sin(slidOff.towards) < -.99, 'over the side it slid off')
+  const counts = [60, 160, 260, 360, 460].map(speed => at(speed, 0, 900).halves)
+  assert.deepEqual(counts, [...counts].sort((a, b) => a - b), 'faster is more')
+  assert.ok(counts.at(-1) - counts[0] >= 2, counts.join())
+  assert.ok(at(260, 0, 1100).halves > at(260, 0, 500).halves, 'and so is harder')
+  const ends = new Set(Array.from({ length: 40 }, (_, x) => at(260, 0, 900, { x }).halves % 2))
+  assert.equal(ends.size, 2, 'sometimes on its roof, sometimes on its wheels')
+})
+
+test('no tumble sinks the car into the ground, and each ends flat', () => {
+  const kinds = new Set()
+  for (const impact of [300, 600, 1000]) for (const speed of [0, 200, 450]) for (const turn of [-2, -.7, 0, .7, 2]) {
+    const start = { x: speed, y: turn, heading: 1, vx: speed * Math.cos(1), vy: speed * Math.sin(1), turn }
+    const plan = planTumble(start, impact)
+    kinds.add(plan.kind)
+    for (let clock = 0; clock <= plan.seconds + .01; clock += 1 / 120) {
+      const { angle, spun, left } = tumbleAt(plan, clock), pose = { heading: 1 + spun, pitch: -1 * left, roll: .5 * left }
+      const lift = restingLift(pose, plan.towards, angle)
+      const heights = [-19, 19].flatMap(along => [-10, 10].flatMap(across => [0, 11].map(up => lift + heightOf(pose, plan.towards, angle, along, across, up))))
+      assert.ok(Math.min(...heights) > -.01 && Math.min(...heights) < .01, 'rests on its lowest corner')
+      if (clock >= plan.seconds) assert.ok(Math.abs(Math.sin(angle)) < .001 && lift < 11.1)
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['barrel', 'corkscrew', 'nose', 'shoulder', 'tip'])
 })
 
 test('a bigger drop lands louder', async () => {

@@ -115,7 +115,8 @@ export function garageRace() {
       return {
         blade: [round(blade.angle), round(blade.speed)],
         water: [Number.isFinite(water.clock) ? round(water.clock) : null, water.fired, water.pressed],
-        cars: [...drivers].map(([slot, { car }]) => [slot, round(car.lift), round(car.wreck?.fade ?? 1)]),
+        cars: [...drivers].map(([slot, { car: { lift, wreck } }]) => wreck
+          ? [slot, round(lift), round(wreck.fade), round(wreck.towards), round(wreck.angle)] : [slot, round(lift), 1]),
         clock: round(steps * fixedStep),
         times: [...times].map(([slot, seconds]) => [slot, round(seconds)]),
         ...(heardNow.length && { hits: heardNow }),

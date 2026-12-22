@@ -36,9 +36,10 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
       if (!car || car.z === undefined || !motion) return
       const row = garage.cars.find(([driver]) => driver === i), next = nextGarage?.cars.find(([driver]) => driver === i) ?? row
       const fade = row && next ? next[2] > row[2] ? row[2] : lerp(row[2], next[2], t) : 1
+      const angle = row?.[4] ?? 0, over = next?.[4] === undefined ? angle : lerp(angle, next[4], t)
       const { recovery: _, missed: __, ...pose } = motion
       return { ...car, z: car.z, ...pose, rearSlip: motion.slide, lift: row && next ? lerp(row[1], next[1], t) : 0,
-        ...(motion.phase === 'crashed' && { wreck: { fade } }) }
+        ...(motion.phase === 'crashed' && { wreck: { fade, towards: row?.[3] ?? 0, angle: over } }) }
     })
     const changes = new Map(desk.props.map(row => [row[0], row])), upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
     const props = track.loose.map(({ name, x, y, z, heading }, id): GarageLoosePose => {

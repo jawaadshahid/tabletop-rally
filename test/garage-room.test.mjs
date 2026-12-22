@@ -113,7 +113,11 @@ test('the server reports a crash, its fade and its sound once', () => {
     race.step(all(idle, 0))
     if (step % 6) continue
     const state = race.garageState()
-    if (car.phase === 'crashed') { crashed = true; faded = Math.min(faded, state.cars[0][2]) }
+    if (car.phase === 'crashed') {
+      crashed = true
+      faded = Math.min(faded, state.cars[0][2])
+      assert.ok(Math.abs(state.cars[0][4] - car.wreck.angle) < .001, 'how far over it is')
+    } else assert.equal(state.cars[0].length, 3)
     heard += state.hits?.length ?? 0
   }
   assert.ok(crashed)

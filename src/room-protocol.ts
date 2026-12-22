@@ -106,7 +106,7 @@ export interface GarageState {
   blade: [angle: number, speed: number]
   /** The washer's clock is null until it is first set off. */
   water: [clock: number | null, fired: number, pressed: boolean]
-  cars: [slot: number, lift: number, fade: number][]
+  cars: [slot: number, lift: number, fade: number, towards?: number, angle?: number][]
   hits?: [slot: number, name: string, speed: number][]
   /** Seconds since the race began, and those each driver took to finish it. */
   clock: number
