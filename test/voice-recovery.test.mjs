@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { roomIceServers } from '../server/voice-ice.ts'
+import { roomIceServers, voiceSession } from '../server/voice-ice.ts'
 import { RoomVoice } from '../src/room-voice.ts'
 
 test('voice discovery defaults respect explicit overrides and private relays', t => {
@@ -118,4 +118,80 @@ test('a stalled connection stops after two retries and explains missing relay', 
   assert.equal(timers.size, 0)
   voice.receive({ ...roster, slots: [0] }, 0)
   assert.equal(status.textContent, 'Joined voice.')
+})
+
+function cloudflare(t, request) {
+  const env = process.env
+  process.env = { CLOUDFLARE_TURN_KEY_ID: 'key', CLOUDFLARE_TURN_API_TOKEN: 'secret' }
+  t.after(() => { process.env = env })
+  t.mock.method(globalThis, 'fetch', request)
+}
+
+const route = 'turns:turn.cloudflare.com:443?transport=tcp'
+const reply = () => Response.json({ iceServers: [
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: [route, 'turn:turn.cloudflare.com:53', 'bad'], username: 'driver', credential: 'temporary' },
+] })
+
+test('TURN credentials refresh while joined and stay cached across quick rejoins', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 })
+  cloudflare(t, async () => reply())
+  const results = []
+  const join = voiceSession('test', 0, servers => results.push(servers))
+  assert.equal(fetch.mock.callCount(), 0)
+  join(true)
+  await flush()
+  const [url, options] = fetch.mock.calls[0].arguments
+  assert.equal(url, 'https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/generate-ice-servers')
+  assert.equal(options.method, 'POST')
+  assert.equal(options.headers.Authorization, 'Bearer secret')
+  assert.equal(JSON.parse(options.body).ttl, 3600)
+  assert.deepEqual(results[0].at(-1), { urls: [route], username: 'driver', credential: 'temporary' })
+  join(false)
+  join(true)
+  assert.equal(fetch.mock.callCount(), 1)
+  t.mock.timers.tick(55 * 60000)
+  await flush()
+  assert.equal(fetch.mock.callCount(), 2)
+  join(false)
+  t.mock.timers.tick(60 * 60000)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('leaving during a credential request prevents late voice admission', async t => {
+  const request = Promise.withResolvers()
+  cloudflare(t, () => request.promise)
+  const results = []
+  const join = voiceSession('test', 0, servers => results.push(servers))
+  join(true)
+  join(false)
+  request.resolve(reply())
+  await flush()
+  assert.deepEqual(results, [undefined])
+})
+
+test('failed TURN requests fall back to STUN and retry without blocking gameplay', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 })
+  t.mock.method(console, 'warn', () => {})
+  let fail = true
+  cloudflare(t, async () => fail ? new Response(null, { status: 401 }) : reply())
+  const results = []
+  const join = voiceSession('test', 0, servers => results.push(servers))
+  join(true)
+  await flush()
+  assert.deepEqual(results[0], [{ urls: ['stun:stun.cloudflare.com:3478'] }])
+  fail = false
+  t.mock.timers.tick(60000)
+  await flush()
+  assert.equal(results[1].at(-1).username, 'driver')
+  join(false)
+})
+
+test('an incomplete Cloudflare configuration makes no credential requests', t => {
+  cloudflare(t, async () => reply())
+  delete process.env.CLOUDFLARE_TURN_API_TOKEN
+  const join = voiceSession('test', 0, () => {})
+  join(true)
+  assert.equal(fetch.mock.callCount(), 0)
+  join(false)
 })

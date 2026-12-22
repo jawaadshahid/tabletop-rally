@@ -13,6 +13,10 @@ type VoicePeer = {
   tasks: Promise<void>
 }
 
+function hasRelay(servers: RTCIceServer[]) {
+  return servers.some(server => [server.urls].flat().some(url => /^turns?:/.test(url)))
+}
+
 export class RoomVoice {
   private stream?: MediaStream
   private joining = false
@@ -111,7 +115,21 @@ export class RoomVoice {
         }
       }
       for (const slot of others) {
-        if (this.peers.has(slot)) continue
+        const existing = this.peers.get(slot)
+        if (existing) {
+          // Refresh credentials for future ICE restarts without interrupting live audio.
+          try {
+            existing.connection.setConfiguration({ iceServers: message.iceServers })
+            const relay = hasRelay(message.iceServers)
+            if (relay && !existing.relay && existing.exhausted) {
+              existing.exhausted = false
+              existing.retries = 0
+              this.watch(existing, 1000)
+            }
+            existing.relay = relay
+          } catch { /* Keep the current working configuration. */ }
+          continue
+        }
         try {
           const peer = this.createPeer(slot, message.iceServers, local < slot)
           if (peer.initiator) this.offer(peer)
@@ -133,7 +151,7 @@ export class RoomVoice {
     audio.autoplay = true
     audio.setAttribute('playsinline', '')
     audio.hidden = true
-    const relay = iceServers.some(server => [server.urls].flat().some(url => /^turns?:/.test(url)))
+    const relay = hasRelay(iceServers)
     const peer: VoicePeer = { connection, audio, slot, initiator, relay, retries: 0, pending: [], tasks: Promise.resolve() }
     this.peers.set(slot, peer)
     document.body.append(audio)
