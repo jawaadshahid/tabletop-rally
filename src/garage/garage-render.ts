@@ -23,6 +23,7 @@ import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
 import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
+import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
 import racerUrl from '../assets/garage/garage-car.glb?url&no-inline'
 import carShadowUrl from '../assets/garage/garage-car-shadow.png?url&no-inline'
@@ -46,13 +47,15 @@ const overheadSuffix = ' (overhead)'
 // so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
 const floorMaterial = 'Concrete floor'
 const floorDetailRepeats = 16
-// The racer is modelled at real-car size in Blender (art/garage/car/build_racer.py): 1 m = 10 game units.
+// The car is modelled at real-car size in Blender (art/garage/car/build_coupe.py): 1 m = 10 game units.
 const racerUnitsPerMetre = 10
 // Its 'Paint' material takes each driver's colour; the rest keep their Blender look.
 const racerPaint = 'Paint'
 // The car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
 const shadowSteps = 36, shadowGrid = 6, shadowMetres = 8
+// The cars' own panorama is brighter than the shed's; these shares of it light their paint and reflect in it.
+const carAmbient = .5, carReflect = .45
 const fadedOpacity = .16
 
 async function image(url: string) {
@@ -77,10 +80,10 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
   try {
-    const [kit, looseKit, racerKit, lightmapImage, envImage, floorDetailImage, carShadowImage] = await Promise.all([
+    const [kit, looseKit, racerKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carShadowImage] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
       loadContainer(app, 'Racer', racerUrl),
-      image(lightmapUrl), image(envUrl), image(floorDetailUrl), image(carShadowUrl),
+      image(lightmapUrl), image(envUrl), image(carEnvUrl), image(floorDetailUrl), image(carShadowUrl),
     ])
 
     const lightmap = new Texture(device, {
@@ -132,27 +135,39 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     }
 
     // Reflections and car ambient light from the panorama rendered in Blender.
-    const env = new Texture(device, {
-      name: 'Garage panorama', width: envImage.width, height: envImage.height, format: PIXELFORMAT_SRGBA8,
-      projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
-    })
-    env.setSource(envImage)
-    const lighting = EnvLighting.generateLightingSource(env)
-    app.scene.envAtlas = EnvLighting.generateAtlas(lighting)
-    lighting.destroy()
-    env.destroy()
+    const panorama = (name: string, picture: ImageBitmap, hdr: boolean, size: number) => {
+      const env = new Texture(device, {
+        name, width: picture.width, height: picture.height, format: hdr ? PIXELFORMAT_RGBA8 : PIXELFORMAT_SRGBA8,
+        ...(hdr ? { type: TEXTURETYPE_RGBM } : {}),
+        projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+      })
+      env.setSource(picture)
+      const lighting = EnvLighting.generateLightingSource(env, { size })
+      const atlas = EnvLighting.generateAtlas(lighting, { size: size * 4 })
+      lighting.destroy()
+      env.destroy()
+      return atlas
+    }
+    app.scene.envAtlas = panorama('Garage panorama', envImage, false, 128)
+    // The cars reflect their own picture: full brightness, twice as sharp, with tube lights only they can see.
+    const carEnv = panorama('Garage panorama for cars', carEnvImage, true, 256)
     app.scene.skyboxIntensity = 1.1
     app.scene.ambientLight = new Color(0, 0, 0)
 
     // Real-time key light for the cars and loose props, aimed like the baked sun.
-    const sunIntensity = 2.1
+    const sunIntensity = 1.7
     const sun = new Entity('Window sun (moving things only)', app)
-    sun.addComponent('light', { type: 'directional', color: new Color(1, .86, .68), intensity: sunIntensity, castShadows: true, mask: MASK_AFFECT_DYNAMIC,
+    sun.addComponent('light', { type: 'directional', color: new Color(1, .93, .84), intensity: sunIntensity, castShadows: true, mask: MASK_AFFECT_DYNAMIC,
       shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.8, shadowBias: .4, normalOffsetBias: .03, shadowIntensity: .85 })
     sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(sun)
 
     const dynamicMaterials = new Set<StandardMaterial>()
+    const carMaterials = new Set<StandardMaterial>()
+    // The light baked on the course, against its middling brightness: cars brighten and warm as they drive through it.
+    const brightness = ([r, g, b]: readonly number[]) => .3 * r + .6 * g + .1 * b
+    const middling = track.light.map(brightness).sort((a, b) => a - b)[track.light.length >> 1]
+    const spot = [1, 1, 1], shown = [0, 0, 0]
     // The car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from the baked grid below.
     const shadowTexture = new Texture(device, {
       name: 'Garage car shadow', width: carShadowImage.width, height: carShadowImage.height, format: PIXELFORMAT_RGBA8,
@@ -202,7 +217,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             }
             instance.material = paint
           }
-          dynamicMaterials.add(instance.material as StandardMaterial)
+          carMaterials.add(instance.material as StandardMaterial)
+          ;(instance.material as StandardMaterial).envAtlas = carEnv
           instance.castShadow = true
         }
       }
@@ -356,6 +372,20 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         for (const material of dynamicMaterials) {
           material.ambient = new Color(light, light, light)
           material.reflectivity = light
+          material.update()
+        }
+      }
+      // Half way (a square root) towards the baked light, within limits: a car in a dark corner must still be seen.
+      const lit = track.light[Math.floor(scene.sample / track.lightEvery) % track.light.length]
+      for (let k = 0; k < 3; k++) {
+        const target = light * Math.max(.75, Math.min(1.5, Math.sqrt(lit[k] / middling)))
+        spot[k] += (target - spot[k]) * ease
+      }
+      if (spot.some((value, k) => Math.abs(value - shown[k]) > .006)) {
+        for (let k = 0; k < 3; k++) shown[k] = spot[k]
+        for (const material of carMaterials) {
+          material.ambient = new Color(spot[0] * carAmbient, spot[1] * carAmbient, spot[2] * carAmbient)
+          material.reflectivity = brightness(spot) * carReflect
           material.update()
         }
       }

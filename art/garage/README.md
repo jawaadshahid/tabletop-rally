@@ -201,17 +201,25 @@ The Garage Shed has its own car, a widebody coupe modelled in Blender. The other
 (Desk Drop, Checkmate Chase) keep their original car, so nothing outside the Garage Shed
 changes.
 
-- `art/garage/car/racer.blend`, built by `art/garage/car/build_racer.py`, which exports
+- `art/garage/car/coupe.blend`, built by `art/garage/car/build_coupe.py`, which exports
   `src/assets/garage/garage-car.glb` (loaded only by `src/garage/garage-render.ts`).
-- The build script keeps your hand edits: it only makes `racer.blend` if it is missing
+- The build script keeps your hand edits: it only makes `coupe.blend` if it is missing
   (`-- --force` rebuilds). After editing it, export with
-  `blender -b art/garage/car/racer.blend -P art/garage/car/build_racer.py -- --export`.
-- Its ground shadow is baked from the model: `blender -b art/garage/car/racer.blend -P
+  `blender -b art/garage/car/coupe.blend -P art/garage/car/build_coupe.py -- --export`.
+- Its ground shadow is baked from the model: `blender -b art/garage/car/coupe.blend -P
   art/garage/car/make_shadow.py` writes `src/assets/garage/garage-car-shadow.png`, the sun's
   shadow for 36 headings. Re-run it after changing the car's shape. The car also casts
   real-time shadows on itself.
 - Same 38 x 20 unit footprint as the other car, so driving and collisions match. The
   material named **Paint** takes each driver's colour in game; the others keep their look.
+- Cars have their own reflections, `garage-car-env.webp`: the shed at full brightness, plus two tube
+  lights only the cars see, which draw the thin bright lines over glass and paint. To change them,
+  edit the tubes in `render_env` and run `blender -b art/garage/garage-shed.blend -P
+  art/garage/export_garage.py -- --car-env` (half a minute). `carAmbient` and `carReflect` in
+  `garage-render.ts` set how strongly it lights the paint and shows in it.
+- Cars also brighten, dim and warm with the light baked on the course where they are driving.
+- The earlier car is still here as `racer.blend` and `build_racer.py`. The new one uses that script's
+  mesh helpers. Running it exports the old car over the new one.
 
 ## How it fits together
 
@@ -221,6 +229,7 @@ garage-shed.blend ──export_garage.py──►  src/assets/garage/
    Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
    (Cycles bake) ─► garage-lightmap.webp   sun, bounce light and AO, RGBM encoded
    (panorama)    ─► garage-env.png         360° render of the shed for reflections
+                 ─► garage-car-env.webp    the same for the cars: brighter, sharper, with tube lights
    Loose         ─► garage-loose.glb       movable props, one node each, lit in real time
    Route/Surfaces/Collision/Loose/Markers ─► garage-track.json   gameplay data in game units
                  ─► art/garage/renders/reference.png, overview.png   Cycles stills to compare against
@@ -233,7 +242,7 @@ In game (`src/garage/`):
   no cost on phones. Static meshes are masked out of real-time lights so nothing is lit twice.
   Materials ending in ` (overhead)` fade while the car is in an `Overhead.*` zone.
 - **Cars and loose props**: one real-time light aimed like the Blender sun, plus image-based
-  lighting from `garage-env.png`, both dimmed inside `Shade.*` zones.
+  lighting from `garage-env.png` (cars: `garage-car-env.webp`), both dimmed inside `Shade.*` zones.
 - **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), light bloom, vignette and a little vibrance. Add SSAO and MSAA on high quality.

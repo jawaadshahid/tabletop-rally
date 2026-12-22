@@ -14,6 +14,8 @@ Writes into src/assets/garage/:
   garage-floor-detail.png close-up grit the game repeats over the concrete floor
   garage-env.png          360° panorama rendered from the middle of the shed,
                           used for reflections and car lighting
+  garage-car-env.webp     the same view as the cars reflect it: full brightness (RGBM)
+                          and two tube lights that nothing else in the shed sees
   garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
                           one node each, lit in real time by the game
   garage-track.json       3D route, drivable surfaces, colliders, loose props,
@@ -23,6 +25,7 @@ and art/garage/renders/reference.png and overview.png, Cycles stills.
 --quick uses a smaller lightmap and fewer samples for fast layout checks.
 --data writes only garage-track.json and garage-loose.glb (seconds, no bake),
 for gameplay changes that leave the look alone.
+--car-env writes only garage-car-env.webp (half a minute).
 """
 import json
 import math
@@ -30,6 +33,7 @@ import os
 import shutil
 import struct
 import sys
+import tempfile
 import zlib
 
 import bpy  # must come before bmesh when run as the bpy module
@@ -48,6 +52,7 @@ OVERHEAD_SUFFIX = " (overhead)"
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
+CAR_ENV_ONLY = "--car-env" in ARGS
 LIGHTMAP_SIZE = 1024 if QUICK else 2048
 BAKE_SAMPLES = 48 if QUICK else 256
 LIGHT_EVERY = 4                          # route points between samples of the baked light
@@ -739,7 +744,8 @@ def save_webp(path, rgba):
 
 
 # ---------------------------------------------------------------- renders
-def render_env(path):
+def render_env(path, cars=False):
+    """The shed all round, for reflections. With `cars`, the picture only the cars reflect: full brightness, with tubes."""
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("_EnvCam")
     cam_data.type = "PANO"
@@ -753,11 +759,50 @@ def render_env(path):
     scene.cycles.samples = 24 if QUICK else 64
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.filepath = path
-    print("Rendering environment panorama…", flush=True)
+    settings = scene.render.image_settings
+    if not cars:
+        settings.file_format = "PNG"
+        scene.render.filepath = path
+        print("Rendering environment panorama…", flush=True)
+        bpy.ops.render.render(write_still=True)
+        bpy.data.objects.remove(cam)
+        return
+
+    # Tubes only reflections see. The game's camera looks down 20 degrees off vertical, so level paint mirrors the
+    # ceiling 20 degrees the other way; these run either side of that spot, and slide over the car as it turns.
+    glow = bpy.data.materials.new("_Tube")
+    glow.use_nodes = True
+    glow.node_tree.nodes.clear()
+    emit, out = glow.node_tree.nodes.new("ShaderNodeEmission"), glow.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    emit.inputs["Color"].default_value, emit.inputs["Strength"].default_value = (.95, .97, 1, 1), 45
+    glow.node_tree.links.new(emit.outputs[0], out.inputs["Surface"])
+    tubes = []
+    for y in (-.75, 1.35):
+        mesh = bpy.data.meshes.new("_Tube")
+        x0, x1, z = -2.6, 2.0, 2.30
+        mesh.from_pydata([(x0, y - .045, z), (x1, y - .045, z), (x1, y + .045, z), (x0, y + .045, z)], [], [(0, 1, 2, 3)])
+        mesh.materials.append(glow)
+        tube = bpy.data.objects.new("_Tube", mesh)
+        tube.visible_diffuse = tube.visible_glossy = tube.visible_shadow = False
+        scene.collection.objects.link(tube)
+        tubes.append(tube)
+    # Kept at full brightness (RGBM, like the lightmap): lamps many times brighter than white are what make
+    # paint, glass and metal glint, and an ordinary picture cuts them all off at white.
+    raw = os.path.join(tempfile.gettempdir(), "garage-env.exr")
+    settings.file_format, settings.color_depth = "OPEN_EXR", "16"
+    scene.render.filepath = raw
+    print("Rendering the cars' panorama…", flush=True)
     bpy.ops.render.render(write_still=True)
-    bpy.data.objects.remove(cam)
+    image = bpy.data.images.load(raw, check_existing=False)
+    w, h = image.size
+    pixels = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(pixels)
+    bpy.data.images.remove(image)
+    os.remove(raw)
+    settings.file_format, settings.color_depth = "PNG", "8"
+    save_rgbm(path, pixels.reshape(h, w, 4)[::-1, :, :3])
+    for o in (cam, *tubes):
+        bpy.data.objects.remove(o)
 
 
 def render_reference(path, track):
@@ -901,6 +946,11 @@ def main():
         bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "garage-shed.blend"))
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(os.path.join(HERE, "renders"), exist_ok=True)
+    if CAR_ENV_ONLY:
+        bpy.context.scene.render.engine = "CYCLES"
+        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+        print("Exported the cars' reflections to", OUT)
+        return
     track = track_json()
     write_track(track)
     print(f"Track: {len(track['points'])} points, {len(track['colliders'])} colliders, "
@@ -914,6 +964,7 @@ def main():
     loose = bpy.data.collections["Loose"]
     try:
         render_env(os.path.join(OUT, "garage-env.png"))
+        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
         render_reference(os.path.join(HERE, "renders", "reference.png"), track)
         render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
