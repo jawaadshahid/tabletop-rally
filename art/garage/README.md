@@ -212,7 +212,7 @@ Checkmate Chase) keep their original car, so nothing outside the Garage Shed cha
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
 
-- `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
+- `src/garage/cars.ts` lists the cars in the menu, with their names, colours and engine notes. To add one, copy a
   build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
   kit the scripts share, and its top comment lists the commands.
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing

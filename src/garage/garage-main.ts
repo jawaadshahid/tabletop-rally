@@ -10,6 +10,7 @@ import { garageSession } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
+import { garageSound } from './sound.ts'
 import { fixedStep } from '../driving.ts'
 
 const track = trackData as unknown as GarageTrack
@@ -47,9 +48,13 @@ async function boot() {
   const session = garageSession(track)
   const chosen = savedCar()
   const { draw, setCar } = await garageRenderer(canvas, track, [chosen], quality, session.world.support)
-  const menu = carMenu(chosen, model => setCar(0, model))
+  const sound = garageSound(chosen.engine)
+  const menu = carMenu(chosen, async model => {
+    await setCar(0, model)
+    sound.setEngine(model.engine)
+  })
   // ?debug exposes the session for poking at in the browser console.
-  if (params.has('debug')) Object.assign(window, { garage: session })
+  if (params.has('debug')) Object.assign(window, { garage: session, garageSound: sound })
   recover.addEventListener('click', session.recover)
   addEventListener('keydown', event => {
     if (event.code === 'KeyR' && !event.repeat) session.recover()
@@ -72,6 +77,7 @@ async function boot() {
     if (!paused) carry += delta / 1000
     while (carry >= fixedStep) { session.tick(input); carry -= fixedStep }
     const s = session.frame()
+    sound.follow(car, input.gas || !!input.boost, input.brake, paused, delta / 1000)
     driveButtons.meter(car.charge)
     const follow = first ? 1 : 1 - Math.exp(-delta / 130)
     if (car.phase !== 'fall' && car.phase !== 'crashed') {

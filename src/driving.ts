@@ -24,7 +24,7 @@ export interface CarState {
 
 export const fixedStep = 1 / 120
 export const roadHalfWidth = 91
-const maxRoadSpeed = 435
+export const maxRoadSpeed = 435
 
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
 

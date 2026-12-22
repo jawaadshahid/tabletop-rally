@@ -1,13 +1,21 @@
-/* The Garage Shed's car button and menu, over the solo pages' own styles (desk-drop-lab.css). */
+/* The Garage Shed's car button and menu, and its sound buttons, over the solo pages' own styles (desk-drop-lab.css). */
 header { z-index: 2; }
 .solo-links { position: relative; flex-flow: row nowrap; align-items: stretch; }
-.solo-links a { display: grid; place-items: center; }
-#car-toggle {
+.solo-links a { display: flex; align-items: center; justify-content: center; }
+/* On a phone the four buttons share one row. */
+@media (max-width: 480px) { .solo-links a span { display: none; } }
+#car-toggle, .solo-links .sound-toggle {
   display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
   color: inherit; background: #172222ee; border-radius: 9px;
 }
-#car-toggle svg { width: 28px; height: 28px; }
+#car-toggle svg, .sound-toggle svg { width: 28px; height: 28px; }
 #car-toggle:hover, #car-toggle[aria-expanded="true"] { color: #241c14; background: #efbd73; border-color: #efbd73; }
+/* Switched off: struck through and dimmed. */
+.sound-toggle { position: relative; }
+.sound-toggle[aria-pressed="false"] svg { opacity: .45; }
+.sound-toggle[aria-pressed="false"]::after {
+  content: ''; position: absolute; width: 30px; height: 2.5px; border-radius: 2px; background: currentColor; rotate: 45deg;
+}
 #car-menu {
   position: absolute; top: calc(100% + 8px); right: 0; width: min(344px, calc(100vw - 24px)); padding: 12px;
   max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain;

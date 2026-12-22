@@ -496,3 +496,38 @@ test('the lines the cars’ true colours replace are still in the engine', async
     assert.equal(text.split(from).length, 2, chunk + ' still has: ' + from)
   }
 })
+
+test('every car has an engine note of its own, that rises through the gears', async () => {
+  const { engineLoop, gearFor, revsFor } = await import('../src/garage/engine-sound.ts')
+  const source = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
+  const engines = [...source.matchAll(/engine: (\{.*?\}), model/g)].map(([, text]) => new Function('return ' + text)())
+  assert.equal(engines.length, [...source.matchAll(/\{ id: '/g)].length)
+  assert.equal(new Set(engines.map(e => JSON.stringify([e.cylinders, e.pipes]))).size, engines.length)
+  for (const engine of engines) {
+    const loop = engineLoop(engine, 44100)
+    const power = Math.sqrt(loop.reduce((sum, v) => sum + v * v, 0) / loop.length)
+    assert.ok(Math.abs(power - .2) < .01, 'all as loud as each other')
+    // No click where the loop comes round.
+    let step = 0
+    for (let i = 1; i < loop.length; i++) step = Math.max(step, Math.abs(loop[i] - loop[i - 1]))
+    assert.ok(Math.abs(loop[0] - loop.at(-1)) <= step)
+    let gear = 0, changes = 0
+    for (let speed = 0; speed < 540; speed += 5) {
+      const next = gearFor(speed, gear)
+      if (next !== gear) changes++
+      gear = next
+      const revs = revsFor(engine, speed, gear, true, false)
+      assert.ok(revs >= engine.idle && revs <= engine.top)
+    }
+    assert.equal(changes, 3)
+  }
+})
+
+test('tyres squeal in a slide and under hard braking, not when rolling or in the air', async () => {
+  const { squeal } = await import('../src/garage/engine-sound.ts')
+  const car = { vx: 350, vy: 0, heading: 0, phase: 'surface' }
+  assert.equal(squeal(car, false), 0)
+  assert.ok(squeal(car, true) > .3)
+  assert.ok(squeal({ ...car, vy: 140 }, false) > .5)
+  assert.equal(squeal({ ...car, vy: 140, phase: 'jump' }, true), 0)
+})
