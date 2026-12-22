@@ -30,6 +30,8 @@ import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
+import { joinParts } from './joined-parts.ts'
+import type { JoinedPart } from './joined-parts.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
@@ -77,7 +79,7 @@ function loadContainer(app: Application, name: string, url: string) {
 }
 
 type Container = { instantiateRenderEntity(): Entity }
-type CarLook = { model: GarageCarModel; kit: Container; shadow: Texture }
+type CarLook = { model: GarageCarModel; parts: JoinedPart[]; shadow: Texture }
 
 export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
   support: GarageWorld['support']) {
@@ -96,7 +98,12 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
       })
       shadow.setSource(picture)
-      return { model, kit: asset.resource as unknown as Container, shadow }
+      const whole = (asset.resource as unknown as Container).instantiateRenderEntity()
+      const parts = joinParts(device, whole)
+      // Every driver in this car draws these same meshes, so they must outlive each of them.
+      for (const { mesh } of parts) mesh.incRefCount()
+      whole.destroy()
+      return { model, parts, shadow }
     })
     looks.set(model.id, look)
     // A failed download must not stick: the next pick tries again.
@@ -213,32 +220,26 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     }
     // One car's body, painted, and its materials for the light to follow.
     // Two drivers may pick the same car, so nothing is shared: one of them fading must not take the other's trim along.
-    const newBody = ({ model, kit }: CarLook) => {
-      const body = kit.instantiateRenderEntity()
+    const newBody = ({ model, parts }: CarLook) => {
+      const body = new Entity(model.name, app)
       body.setLocalScale(racerUnitsPerMetre * metres, racerUnitsPerMetre * metres, racerUnitsPerMetre * metres)
-      const own = new Map<StandardMaterial, StandardMaterial>()
-      for (const render of body.findComponents('render') as RenderComponent[]) {
-        for (const instance of render.meshInstances ?? []) {
-          const modelled = instance.material as StandardMaterial
-          let material = own.get(modelled)
-          if (!material) {
-            material = modelled.clone()
-            if (material.name === racerPaint) {
-              material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
-              // A clear lacquer over the colour: sharp reflections of the window and strips, or a soft sheen on satin.
-              material.clearCoat = model.satin ? .25 : 1
-              material.clearCoatGloss = model.satin ? .65 : .96
-            }
-            trueColour(material)
-            material.envAtlas = carEnv
-            material.update()
-            own.set(modelled, material)
-          }
-          instance.material = material
-          instance.castShadow = true
+      const materials: StandardMaterial[] = []
+      const meshInstances = parts.map(({ mesh, material: modelled }) => {
+        const material = (modelled as StandardMaterial).clone()
+        if (material.name === racerPaint) {
+          material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          // A clear lacquer over the colour: sharp reflections of the window and strips, or a soft sheen on satin.
+          material.clearCoat = model.satin ? .25 : 1
+          material.clearCoatGloss = model.satin ? .65 : .96
         }
-      }
-      return { body, materials: [...own.values()] }
+        trueColour(material)
+        material.envAtlas = carEnv
+        material.update()
+        materials.push(material)
+        return new MeshInstance(mesh, material)
+      })
+      body.addComponent('render', { meshInstances, castShadows: true })
+      return { body, materials }
     }
     const cars = carLooks.map((look, index) => {
       const car = new Entity('Driver ' + (index + 1), app)

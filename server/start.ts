@@ -1,6 +1,8 @@
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import { roomPath } from '../src/room-protocol.ts'
 import { attachRooms } from './rooms.ts'
 import { attachDeskDropPlaytest } from './desk-drop-playtest.ts'
@@ -11,7 +13,7 @@ const index = await readFile(new URL('index.html', dist))
 const playtest = await readFile(new URL('desk-drop-lab.html', dist))
 const soloDesk = await readFile(new URL('desk-drop-solo.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
-const assets = new Map<string, { content: Buffer; type: string }>()
+const assets = new Map<string, { content: Buffer; type: string; packed?: Buffer }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.png': 'image/png',
@@ -37,11 +39,15 @@ const server = createServer((request, response) => {
   }
   const asset = path && assets.get(path)
   if (asset) {
+    const packed = /\bgzip\b/.test(String(request.headers['accept-encoding'])) ? asset.packed : undefined
+    const content = packed ?? asset.content
     response.writeHead(200, {
       'Content-Type': asset.type,
-      'Content-Length': asset.content.length,
+      'Content-Length': content.length,
+      ...(packed && { 'Content-Encoding': 'gzip' }),
+      ...(asset.packed && { Vary: 'Accept-Encoding' }),
       'Cache-Control': 'public, max-age=31536000, immutable',
-    }).end(isHead ? undefined : asset.content)
+    }).end(isHead ? undefined : content)
   } else if (path === '/' || path === '/index.html' || path === '/desk-drop-lab.html' || path === '/desk-drop-solo.html' || path === '/garage-shed.html') {
     const page = path === '/desk-drop-lab.html' ? playtest : path === '/desk-drop-solo.html' ? soloDesk
       : path === '/garage-shed.html' ? garage : index
@@ -68,6 +74,17 @@ const port = Number(process.env.PORT ?? 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT')
 
 server.listen(port, '0.0.0.0', () => console.log(`Tabletop Rally listening on port ${port}`))
+
+// Pack the code and models once, in the background; until a file is packed it is sent as it is.
+// Pictures and fonts are packed already.
+async function pack() {
+  for (const asset of assets.values()) {
+    if (!/javascript|css|gltf/.test(asset.type)) continue
+    const packed = await promisify(gzip)(asset.content, { level: 9 })
+    if (packed.length < asset.content.length * .95) asset.packed = packed
+  }
+}
+void pack()
 
 function shutdown() {
   closeRooms()
