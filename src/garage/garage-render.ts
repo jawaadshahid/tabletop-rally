@@ -39,7 +39,7 @@ export type GarageView = { x: number; y: number; z: number }
 export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
   phase: GarageCar['phase']; slide?: number; ground?: { height: number }
   /** A wrecked car fading away: how much of it is left, 1 to 0. */
-  wreck?: { fade: number } }
+  wreck?: { fade: number; towards: number; angle: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
 export type GarageQuality = 'high' | 'low'
@@ -380,6 +380,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
 
     const focus = new Vec3(), eye = new Vec3()
     const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+    const over = new Quat(), axis = new Vec3()
     const deg = 180 / Math.PI
     function place(entity: Entity, x: number, y: number, z: number, heading: number, tilt = 0, lean = 0) {
       entity.setPosition(x * metres, z * metres, y * metres)
@@ -454,6 +455,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         trails[i](pose)
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+        if (pose.wreck) {
+          const { towards, angle } = pose.wreck
+          over.setFromAxisAngle(axis.set(Math.sin(towards), 0, -Math.cos(towards)), angle * deg)
+          car.setRotation(over.mul(car.getRotation()))
+        }
         const left = pose.wreck?.fade ?? 1
         dissolve(left)
         shadow.enabled = !!pose.ground

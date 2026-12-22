@@ -53,7 +53,7 @@ export class RoomPlayback {
       bufferTargetMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
       cars,
-      desk: from.deskProps && { models: from.players.map(p => [p.slot, p.model ?? 0] as const), garage: from.garage, cars: deskCars, props: from.deskProps, nextProps: to?.deskProps, progress, round: from.round },
+      desk: from.deskProps && { models: from.players.map(p => [p.slot, p.model ?? 0] as const), garage: from.garage, nextGarage: to?.garage, cars: deskCars, props: from.deskProps, nextProps: to?.deskProps, progress, round: from.round },
       camera: camera && nextCamera ? {
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),

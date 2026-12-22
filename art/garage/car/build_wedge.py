@@ -28,6 +28,7 @@ def build_car(col):
         "scarlet": ("Red stripe", 0xe01b22, .3, 0, 1), "ink": ("Louvre", 0x101113, .32, 0, 1)}))
     b.body()
     b.wheels()
+    b.underside()
 
     # Three stripes side by side, running corner to corner across the whole car.
     def slant(offset):

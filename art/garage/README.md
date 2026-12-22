@@ -77,7 +77,7 @@ out of line. The bench keeps its masking tape along both edges. After moving any
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
 **Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights and two torches stand outside the
-tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. They are listed in `FLOOR_LAMPS` in
+tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. A third torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
 `build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
 are solid. Changing one needs a full bake.
 
@@ -201,9 +201,7 @@ export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigg
 
 ## The Garage Shed cars
 
-The Garage Shed has its own cars, modelled in Blender. Drivers pick one with the car button beside
-"Back to the game", and the choice is remembered in their browser. The other tracks (Desk Drop,
-Checkmate Chase) keep their original car, so nothing outside the Garage Shed changes.
+All three tracks share these eight Blender cars. The browser remembers the driver’s selection. Each model includes a floor, wheel wells and running gear for crash flips. See the underside method in `car/sculpt.py`.
 
 | Car | Blender file | Script | Files in `src/assets/garage/` |
 | --- | --- | --- | --- |
@@ -216,7 +214,7 @@ Checkmate Chase) keep their original car, so nothing outside the Garage Shed cha
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
 
-- `src/garage/cars.ts` lists the cars in the menu, with their names, colours and engine notes. To add one, copy a
+- `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
   build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
   kit the scripts share, and its top comment lists the commands.
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing

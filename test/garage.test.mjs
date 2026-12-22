@@ -1,9 +1,11 @@
+import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumble.ts'
+import { encodeSnapshot, decodeSnapshot } from '../src/room-protocol.ts'
 import { garageRace } from '../server/garage-race.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
-import { boxOverlap, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
+import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -430,6 +432,64 @@ test('boosting over the mower jumps further and still lands safely', () => {
   assert.ok(car.charge < 1, 'and uses boost')
 })
 
+// How far the worst tyre is from what is under it, with the car drawn as it stands.
+function worstTyre(world, car) {
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  return Math.max(...wheels.map(([along, across]) => {
+    const under = world.support(car.x + along * cos - across * sin, car.y + along * sin + across * cos, car.z, 14)
+    return under ? Math.abs(car.z + car.lift + along * Math.sin(car.pitch) - across * Math.sin(car.roll) - under.height) : Infinity
+  }))
+}
+
+test('a car is put back on all four tyres, wherever it was, and can drive off', () => {
+  for (const crowded of [false, true]) {
+    const field = garageScene(track), { course, world } = field
+    let planks = 0
+    for (let sample = 0; sample < course.n; sample += 3) {
+      const p = course.pose(sample)
+      // `crowded`: another car stands where this one would go, so the next place back has to do.
+      const driver = garageSession(track, field, p, other => crowded && Math.hypot(other.x - p.x, other.y - p.y) < 44)
+      const { state, tick: move, recover } = driver, { car } = state
+      recover()
+      const where = `at ${Math.round(state.sample)}${crowded ? ', crowded' : ''}`
+      assert.equal(state.recoveries, 1, `put back ${where}`)
+      assert.ok(worstTyre(world, car) < 1.5, `tyres on the ground ${where}`)
+      assert.ok(Math.abs(car.roll) < .1, `not on its side ${where}`)
+      if (world.support(car.x, car.y, car.z).kind === 'plank') planks++
+      const { x, y } = car
+      for (let step = 0; step < 90; step++) move({ ...idle, gas: true })
+      assert.ok(Math.hypot(car.x - x, car.y - y) > 8 && car.phase !== 'crashed', `drives off ${where}`)
+    }
+    assert.ok(planks > 10, 'on the planks too')
+  }
+})
+
+test('a car wedged between two things can reverse out again', () => {
+  const world = garageWorld(track)
+  // Beside the bucket and the cable reel, the flat box and the reel, the flat box and the jerry can.
+  for (const [x, y] of [[-1638, -402], [-1508, -279], [-1693, 46]]) {
+    let wedged = 0
+    for (let heading = 0; heading < 2 * Math.PI; heading += .13) for (const steering of [-.4, 0, .4]) {
+      const car = garageCar(world, x - Math.cos(heading) * 90, y - Math.sin(heading) * 90, heading)
+      const body = carBody(car)
+      const move = controls => stepGarageCar(world, car, controls)
+      if (world.solidsNear(car.x, car.y).some(thing => boxOverlap(body, thing))) continue
+      for (let step = 0; step < 150; step++) move({ ...idle, gas: true, steering })
+      if (Math.hypot(car.x - x, car.y - y) > 40) continue
+      wedged++
+      const start = { ...car }
+      let out = 0
+      for (const [gas, turn] of [[false, 0], [false, 1], [false, -1], [true, 0], [true, 1], [true, -1]]) {
+        Object.assign(car, start)
+        for (let step = 0; step < 360; step++) move({ ...idle, gas, brake: !gas, steering: turn })
+        out = Math.max(out, Math.hypot(car.x - start.x, car.y - start.y))
+      }
+      assert.ok(out > 45, `held at ${x}, ${y} from heading ${heading.toFixed(2)}`)
+    }
+    assert.ok(wedged > 10, 'cars do get in there')
+  }
+})
+
 test('recovering keeps the boost charge and ends a slide', () => {
   const session = garageSession(track)
   drive(session, 2, () => ({ ...idle, boost: true }))
@@ -527,31 +587,72 @@ test('the game reports what the car runs into, and how hard', () => {
   assert.ok(world.hits[0].speed > 40)
 })
 
-test('a car that falls too far bounces, rolls onto its roof and fades before it is put back', () => {
+test('a car that falls too far bounces, goes over and fades before it is put back', () => {
   const session = garageSession(track)
   const { car } = session.state
   Object.assign(car, garageCar(session.world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
-  let bounced = 0, faded = 1, onRoof = false, seconds = 0
+  let bounced = 0, faded = 1, seconds = 0, wreck, flat
   for (let i = 0; i < 120 * 6 && !session.state.recoveries; i++) {
     session.tick({ ...idle, gas: true })
     if (car.phase !== 'crashed' || !car.wreck) continue
     seconds += 1 / 120
+    wreck = car.wreck
     bounced = Math.max(bounced, car.z)
-    faded = car.wreck.fade
-    if (faded === 1) onRoof = Math.cos(car.roll) < -.99
-    // Never sunk into the floor, whichever way up.
-    for (const side of [-10, 10]) for (const up of [0, 11]) {
-      assert.ok(car.z + car.lift + (up * Math.cos(car.roll) + side * Math.sin(car.roll)) * Math.cos(car.pitch) > -.01)
-    }
+    faded = wreck.fade
+    if (faded === 1) flat = Math.abs(Math.sin(wreck.angle)) + Math.abs(car.pitch) + Math.abs(car.roll)
   }
   assert.equal(session.state.recoveries, 1)
   assert.ok(bounced > 8 && bounced < 60, 'bounced ' + bounced)
-  assert.ok(onRoof, 'came to rest upside down')
+  assert.equal(wreck.kind, 'nose', 'driven straight off, it goes end over end')
+  assert.ok(flat < .02, 'came to rest flat, on its roof or its wheels')
   assert.ok(faded < .05, 'faded away')
-  assert.ok(seconds > 1.5 && seconds < 2.2)
+  assert.ok(seconds > 1.5 && seconds < 2.9, seconds)
   assert.equal(car.phase, 'surface')
   assert.equal(car.wreck, undefined)
   assert.equal(car.roll, 0)
+})
+
+test('how a car goes over follows its speed, its turn and how hard it came down', () => {
+  const at = (speed, turn, impact, more) => planTumble({ x: 3, y: 4, heading: .7, vx: speed * Math.cos(.7), vy: speed * Math.sin(.7), turn, ...more }, impact)
+  const way = tumble => Math.atan2(Math.sin(tumble.towards - .7), Math.cos(tumble.towards - .7))
+  assert.equal(at(260, 0, 900).kind, 'nose')
+  assert.ok(Math.abs(way(at(260, 0, 900))) < .2, 'straight on')
+  assert.ok(Math.abs(way(at(-260, 0, 900))) > 2.9, 'and tail first in reverse')
+  assert.equal(at(220, .8, 700).kind, 'shoulder')
+  assert.equal(at(380, .8, 900).kind, 'corkscrew')
+  assert.equal(at(100, 2.2, 900).kind, 'barrel')
+  assert.equal(at(110, 0, 480).kind, 'tip')
+  assert.equal(at(110, 0, 480).halves, 0, 'a small fall leaves it on its wheels')
+  for (const turn of [-2.2, -.8, .8, 2.2]) for (const speed of [80, 200, 380]) {
+    assert.equal(Math.sign(way(at(speed, turn, 900))), Math.sign(turn), 'over towards the turn')
+    assert.ok(Math.sign(at(speed, turn, 900).spin) !== -Math.sign(turn), 'and spinning the same way')
+  }
+  const slidOff = planTumble({ x: 3, y: 4, heading: 0, vx: 30, vy: -200, turn: 0 }, 900)
+  assert.equal(slidOff.kind, 'barrel')
+  assert.ok(Math.sin(slidOff.towards) < -.99, 'over the side it slid off')
+  const counts = [60, 160, 260, 360, 460].map(speed => at(speed, 0, 900).halves)
+  assert.deepEqual(counts, [...counts].sort((a, b) => a - b), 'faster is more')
+  assert.ok(counts.at(-1) - counts[0] >= 2, counts.join())
+  assert.ok(at(260, 0, 1100).halves > at(260, 0, 500).halves, 'and so is harder')
+  const ends = new Set(Array.from({ length: 40 }, (_, x) => at(260, 0, 900, { x }).halves % 2))
+  assert.equal(ends.size, 2, 'sometimes on its roof, sometimes on its wheels')
+})
+
+test('no tumble sinks the car into the ground, and each ends flat', () => {
+  const kinds = new Set()
+  for (const impact of [300, 600, 1000]) for (const speed of [0, 200, 450]) for (const turn of [-2, -.7, 0, .7, 2]) {
+    const start = { x: speed, y: turn, heading: 1, vx: speed * Math.cos(1), vy: speed * Math.sin(1), turn }
+    const plan = planTumble(start, impact)
+    kinds.add(plan.kind)
+    for (let clock = 0; clock <= plan.seconds + .01; clock += 1 / 120) {
+      const { angle, spun, left } = tumbleAt(plan, clock), pose = { heading: 1 + spun, pitch: -1 * left, roll: .5 * left }
+      const lift = restingLift(pose, plan.towards, angle)
+      const heights = [-19, 19].flatMap(along => [-10, 10].flatMap(across => [0, 11].map(up => lift + heightOf(pose, plan.towards, angle, along, across, up))))
+      assert.ok(Math.min(...heights) > -.01 && Math.min(...heights) < .01, 'rests on its lowest corner')
+      if (clock >= plan.seconds) assert.ok(Math.abs(Math.sin(angle)) < .001 && lift < 11.1)
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['barrel', 'corkscrew', 'nose', 'shoulder', 'tip'])
 })
 
 test('paint only slows a car a little; an oil slick takes its grip and speed', () => {
@@ -625,4 +726,97 @@ test('room driver completes the Garage Shed course with the shared simulation', 
     }
   }
   assert.fail('Room car did not finish at sample ' + sample)
+})
+
+// Carry a car along the centreline by hand, forwards or back, and let the course judge it.
+function carried() {
+  const { world, course } = garageScene(track)
+  const race = garageRace(), { car } = race.join(0), driver = race.driver(0)
+  const to = (from, end, by, wide = 0) => {
+    for (let ahead = from; by > 0 ? ahead <= end : ahead >= end; ahead += by) {
+      const { x: onX, y: onY, z, heading } = course.pose((course.finishSample + ahead + course.n) % course.n)
+      const x = onX - Math.sin(heading) * wide, y = onY + Math.cos(heading) * wide
+      Object.assign(car, garageCar(world, x, y, heading, z), { wreck: undefined })
+      if (Math.abs(car.z - z) > 5) Object.assign(car, { z, phase: 'jump' })   // held up where the course jumps
+      race.step([{ slot: 0, controls: idle }])
+    }
+  }
+  return { driver, to, course, n: course.n }
+}
+
+test('reversing over the finish line and crossing it again is harmless', () => {
+  const { driver, to, n } = carried()
+  to(-4, n + 4, 1)
+  assert.equal(driver.laps, 1)
+  to(4, -4, -1)
+  to(-4, 4, 1)
+  assert.equal(driver.laps, 1, 'no second lap for it')
+  assert.equal(driver.missed, undefined)
+  to(5, n + 4, 1)
+  assert.equal(driver.laps, 2, 'the next clean lap counts')
+})
+
+test('a checkpoint missed on the first lap is pointed out, but not to a car leaving the grid', () => {
+  const { driver, to, course, n } = carried()
+  to(-4, 4, 1)
+  assert.equal(driver.missed, undefined)
+  const skipped = course.ahead(course.gates[2].sample)
+  to(5, skipped - 2, 1)
+  to(skipped - 1, skipped + 1, 1, 150)
+  to(skipped + 2, n + 4, 1)
+  assert.equal(driver.laps, 0)
+  assert.equal(driver.missed, course.gates[2].label)
+})
+
+test('a room transmits the flipping car through fade-out and clears the flip on recovery', () => {
+  const race = garageRace()
+  const driver = race.join(0)
+  const other = race.join(1)
+  const { world } = garageScene(track)
+  Object.assign(driver.car, garageCar(world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
+  const inputs = [0, 1].map(slot => ({ slot, controls: idle }))
+  let turned = false, fading = false
+  for (let i = 0; i < 720 && !driver.recovery; i++) {
+    race.step(inputs)
+    if (!driver.car.wreck) continue
+    const snapshot = { time: i, round: 1, players: [], garage: race.garageState(), deskProps: [],
+      race: { mode: 'laps', phase: 'racing', setup: { mode: 'laps', track: 'garage', revision: 0, ready: [] },
+        order: [], countdown: 0, interrupted: false } }
+    const { garage } = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(snapshot))))
+    const { towards, angle, fade } = driver.car.wreck
+    assert.deepEqual(garage.flips[0], [towards, angle])
+    assert.equal(garage.flips[1], undefined)
+    assert.equal(garage.fade[0], fade)
+    assert.equal(garage.lift[0], driver.car.lift)
+    turned ||= Math.cos(angle) < -.95
+    fading ||= fade < .1
+  }
+  assert.ok(turned && fading)
+  assert.equal(driver.recovery, 1)
+  assert.equal(other.recovery, 0)
+  assert.equal(race.garageState().flips, undefined)
+  assert.equal(race.garageState().fade[0], 1)
+})
+
+test('automatic recovery returns a fallen driver to a supported plank checkpoint', () => {
+  const scene = garageScene(track)
+  const { course, world } = scene
+  let returnedToPlank = 0
+  for (let sample = 0; sample < course.n; sample++) {
+    const p = course.pose(sample)
+    if (world.support(p.x, p.y, p.z, 3)?.kind !== 'plank') continue
+    const { state, tick } = garageSession(track, scene, p)
+    const { car } = state
+    // Keep the plank checkpoint and drive the car off the workbench.
+    Object.assign(car, garageCar(world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
+    for (let i = 0; i < 720 && !state.recoveries; i++) tick({ ...idle, gas: true })
+    assert.equal(state.recoveries, 1)
+    assert.ok(worstTyre(world, car) < 1.5)
+    assert.ok(Math.abs(car.roll) < .1)
+    if (world.support(car.x, car.y, car.z)?.kind === 'plank') returnedToPlank++
+    const { x, y } = car
+    for (let i = 0; i < 90; i++) tick({ ...idle, gas: true })
+    assert.ok(Math.hypot(car.x - x, car.y - y) > 8 && car.phase !== 'crashed')
+  }
+  assert.ok(returnedToPlank > 10)
 })
