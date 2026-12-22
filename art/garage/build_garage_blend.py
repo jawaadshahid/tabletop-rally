@@ -453,15 +453,16 @@ CLUTTER = [
 ]
 
 
-# Hazard tape on the floor, only on the outside of the bends that open floor lies beyond: name, edge of the road
+# Hazard tape on the floor, only where open floor lies beside the road and nothing else shows its edge: name, edge of the road
 # (L or R, as you drive), and roughly from where to where.
 FLOOR_TAPE = [
-    ("hairpin", "R", (2.75, -2.35), (3.40, -1.27)),     # round the stacked tyres
-    ("bicycle", "R", (3.10, 1.98), (2.17, 2.45)),       # the end of the slalom
+    ("hairpin", "R", (1.15, -2.35), (2.61, -.42)),      # from the mower landing, round the stacked tyres, to the first cones
+    ("drum", "R", (3.11, .20), (2.80, .96)),            # the slalom's second bend
+    ("bicycle", "R", (3.10, 1.98), (1.97, .30)),        # the end of the slalom and the lane back
     ("scooter", "L", (1.97, -.50), (1.41, -.93)),       # back from it, onto the scooter
     ("plank", "L", (-1.60, .22), (-2.49, .15)),         # the foot of the plank down
     ("bench", "R", (-2.52, 2.42), (-3.38, 2.42)),       # the dark turn under the workbench
-    ("last", "R", (-3.40, -1.75), (-2.85, -2.35)),      # the corner before the start
+    ("last", "R", (-3.40, -1.75), (-1.66, -2.35)),      # the corner before the start, and on to the mower ramp
 ]
 # Taped arrows, where the way on is not plain to see.
 FLOOR_ARROWS = [

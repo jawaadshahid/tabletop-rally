@@ -66,7 +66,7 @@ the far end of the bench, under the bench and the garage door.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
-Hazard tape marks only the outside of bends that open floor lies beyond (`FLOOR_TAPE`), and taped arrows stand only
+Hazard tape marks the edge of the road only where open floor lies beside it (`FLOOR_TAPE`), and taped arrows stand only
 where the way on is not plain to see (`FLOOR_ARROWS`). Both are laid as a person would: short straight pieces, a little
 out of line. The bench keeps its masking tape along both edges. After moving anything, run
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
