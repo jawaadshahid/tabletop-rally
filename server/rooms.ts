@@ -52,7 +52,7 @@ interface Room {
   desk: ReturnType<typeof simulations[keyof typeof simulations]>
 }
 
-/** The course of a room on one of the game's own tracks. The garage keeps its own, and never plays elimination, the mode that needs one. */
+/** The course of a room on one of the game's own tracks. The garage keeps its own. */
 function courseOf({ setup: { track } }: Room): Course {
   return courses[track === undefined || track === 'garage' ? defaultCourse : track]
 }
@@ -132,8 +132,9 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
     resetPlayer(player, room.desk.join(player.slot, site, room.lives ? index : player.slot).car, site?.nextGate)
   }
   const leader = entrants[0]?.car
+  const start = site ?? ('garageState' in room.desk ? room.desk.start : course.start)
   room.elimination = room.mode === 'elimination' && leader ? {
-    x: site?.x ?? course.start.x, y: site?.y ?? course.start.y, z: leader.z, outsideTicks: [],
+    x: start.x, y: start.y, z: leader.z, outsideTicks: [],
   } : undefined
 }
 
@@ -163,9 +164,10 @@ export function stepRoom(room: Room, tick: number) {
 
 function finishEliminationStep(room: Room, tick: number, drivers: Player[], course: Course) {
   if (!room.elimination || !room.lives) return
-  const result = stepElimination(room.elimination, drivers, course)
+  const result = 'garageState' in room.desk ? room.desk.stepElimination(room.elimination, drivers.map(({ slot }) => slot))
+    : stepElimination(room.elimination, drivers, course)
   if (!result) return
-  const { winner, losers } = result
+  const { losers } = result, winner = room.players.get(typeof result.winner === 'number' ? result.winner : result.winner.slot)!
   room.outOfRound ??= []
   for (const slot of losers) {
     room.outOfRound.push(slot)
@@ -174,8 +176,12 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
     driver.car.vx = driver.car.vy = 0
     releasePlayerInput(driver)
   }
-  if (drivers.length - losers.length > 1) return
+  if (drivers.length - losers.length <= 1) endRound(room, tick, winner, course)
+}
 
+/** One driver is left: on to the next round, or they have won. */
+function endRound(room: Room, tick: number, winner: Player, course: Course) {
+  if (!room.elimination) return
   room.roundWinner = winner.slot
   const remaining = room.players.size - room.order.length
   if (remaining > 1) {
@@ -186,7 +192,7 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
-    const progress = course.id==='games' ? course.locate(winner.car.x,winner.car.y).sample : room.elimination.deskProgress?.[winner.slot]?.distance
+    const progress = 'garageState' in room.desk ? room.desk.driver(winner.slot).progress : course.id==='games' ? course.locate(winner.car.x,winner.car.y).sample : room.elimination.deskProgress?.[winner.slot]?.distance
     const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)
@@ -208,7 +214,7 @@ function recordFinishers(room: Room, finishers: Array<{ slot: number; fraction: 
 }
 
 /** A driver has gone for good. */
-export function removeDriver(room: Room, slot: number) {
+export function removeDriver(room: Room, slot: number, tick = room.startTick) {
   room.players.delete(slot)
   room.desk.leave(slot)
   room.snapshotDirty = true
@@ -217,7 +223,11 @@ export function removeDriver(room: Room, slot: number) {
   if (room.setup.track === 'garage' && room.players.size > 1) {
     // In the garage a race, or its results, goes on without them while two or more remain.
     room.order = room.order.filter(finisher => finisher !== slot)
-    if (room.phase === 'racing') recordFinishers(room, [])
+    if (room.elimination && room.lives && room.phase !== 'finished') {
+      room.lives[slot] = 0
+      const left = [...room.players.values()].filter(player => !isDriverOut(room, player.slot))
+      if (left.length === 1) endRound(room, tick, left[0], courseOf(room))
+    } else if (room.phase === 'racing') recordFinishers(room, [])
     return
   }
   room.interrupted = room.phase !== 'finished'
@@ -338,7 +348,7 @@ export function attachRooms(server: HttpServer) {
         replacedSocket?.close(4003, 'Driver connected elsewhere')
       }
       function removePlayer() {
-        removeDriver(room, player.slot)
+        removeDriver(room, player.slot, tick)
         if (!players.size) rooms.delete(code)
       }
       peer.on('close', (status, reason) => {
@@ -410,8 +420,10 @@ export function attachRooms(server: HttpServer) {
         if (inputs === 'start' || inputs === 'start-elimination') return
         if (inputs === 'reset') {
           // The garage has corners to get wedged in, so there the button works in a race too. It only ever puts a car further back.
-          if (room.phase === 'practice' || (room.phase === 'racing' && room.setup.track === 'garage' && player.laps < raceLaps)) {
-            const driver = room.desk.driver(slot)
+          const driver = room.desk.driver(slot)
+          // In elimination it is no way out of a fall, which costs a life.
+          if (room.phase === 'practice' || (room.phase === 'racing' && room.setup.track === 'garage' && (room.elimination
+            ? !isDriverOut(room, slot) && (driver.car.phase === 'surface' || driver.car.phase === 'landed') : player.laps < raceLaps))) {
             driver.recover()
             player.car = driver.car
             room.snapshotDirty = true

@@ -20,8 +20,8 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
     return slots.length >= 2 && slots.every(driver => setup.ready.includes(driver))
   }
 
-  // The garage's rooms stay in the garage, and race laps.
-  if (setup.track === 'garage' && (command.action === 'mode' || command.action === 'track')) return false
+  // The garage's rooms stay in the garage.
+  if (setup.track === 'garage' && command.action === 'track') return false
 
   switch (command.action) {
     case 'mode':

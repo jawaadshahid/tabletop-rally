@@ -58,7 +58,8 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
     world.water.clock = clock === null ? Infinity : later != null && later > clock ? lerp(clock, later, t) : clock
     world.water.fired = garage.water[1]
     world.water.pressed = garage.water[2]
-    const seat = eyes !== undefined && cars[eyes] ? eyes : slot
+    // In elimination a driver who is out has no car until the next round: then it is whoever is left.
+    const seat = eyes !== undefined && cars[eyes] ? eyes : cars[slot] ? slot : cars.findIndex(Boolean)
     // What the others run into, where they are. Two cars that touch both report it: that is one sound.
     const knocks: { name: string; speed: number; x: number; y: number }[] = []
     if (heard !== garage) {
@@ -70,7 +71,7 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
         else if (car && !(bumped && name === 'Car')) knocks.push({ name, speed, x: car.x, y: car.y })
       }
     }
-    const local = cars[slot], inView = cars[seat], player = latest.snapshot?.players.find(each => each.slot === slot)
+    const inView = cars[seat], local = cars[slot] ?? inView, player = latest.snapshot?.players.find(each => each.slot === slot)
     if (!local || !inView || !player) return
     if (round !== desk.round) spots.length = 0
     round = desk.round
@@ -81,11 +82,13 @@ export function garageRoom(track: GarageTrack, code: string, name: string, pick:
       spots[i] = { sample: spot.sample, recovery }
       return spot
     })
-    const spot = found[slot]!, { sample } = found[seat]!
+    const spot = found[slot], { sample } = found[seat]!
     const scene: GarageLighting = { sample, samples: found.map(each => each?.sample ?? 0), shade: world.inZone(track.shade, inView.x, inView.y, inView.z)?.level ?? 1,
-      overhead: !!world.inZone(track.overhead, inView.x, inView.y, inView.z), blade: world.blade, water: world.water }
-    return { slot, local, seat, inView, cars, knocks, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
-      lost: (local.phase === 'surface' || local.phase === 'landed') && spot.score > course.halfWidth * 2.2,
+      // In a shared view, any car beneath the bench has to be seen.
+      overhead: (now.camera ? cars.filter(car => car && Math.hypot(car.x - inView.x, car.y - inView.y) < 800) : [inView])
+        .some(car => world.inZone(track.overhead, car!.x, car!.y, car!.z)), blade: world.blade, water: world.water }
+    return { slot, local, seat, inView, camera: now.camera, cars, knocks, props, scene, charge: player.car.charge ?? 1, missed: desk.cars[slot]?.missed, laps: player.laps, round,
+      lost: (local.phase === 'surface' || local.phase === 'landed') && !!spot && spot.score > course.halfWidth * 2.2,
       clock: nextGarage && nextGarage.clock > garage.clock ? lerp(garage.clock, nextGarage.clock, t) : garage.clock }
   }
   return {

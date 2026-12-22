@@ -78,6 +78,8 @@ header {
 }
 .name-tag[hidden] { display: none; }
 .name-tag::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--colour); }
+.name-tag span { flex: none; font-size: 8px; letter-spacing: 1px; color: var(--amber); }
+.name-tag span:empty { display: none; }
 .name-tag bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The boost left, bottom right. On a touch screen the boost pedal shows it instead. */
 .boost-label, .boost-meter { position: absolute; z-index: 2; right: max(var(--edge), env(safe-area-inset-right)); width: 140px; pointer-events: none; }
@@ -141,6 +143,9 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
 }
 #race-panel[hidden], #race-panel [hidden], .in-lobby .course-map { display: none; }
 #race-panel h2 { font: var(--display); font-size: 18px; font-stretch: 115%; text-transform: uppercase; }
+.race-modes { display: grid; grid-template-columns: 2fr 3fr; gap: 4px; }
+#race-panel .race-modes button { margin: 0; padding: 9px 4px; font-size: 14px; }
+#race-panel .race-modes button[aria-pressed="true"] { color: var(--ink); background: var(--amber); }
 #race-panel ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 9px 0; padding: 0; list-style: none; }
 #race-panel li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 14px; }
 #race-panel li img { width: 38px; height: auto; pointer-events: none; }
@@ -172,6 +177,7 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
     display: grid; grid-template: auto auto 1fr / 1fr 142px; column-gap: 14px; align-items: start; z-index: 4;
     top: max(var(--edge), env(safe-area-inset-top)); width: min(384px, calc(100vw - 256px - env(safe-area-inset-left) - env(safe-area-inset-right))); padding: 10px 12px;
   }
+  #race-panel:not(.results) .race-modes { grid-area: 1 / 1 / 2 / 2; }
   #race-panel:not(.results) ol { grid-area: 2 / 1 / 4 / 2; gap: 0; margin: 5px 0 0; }
   #race-panel:not(.results) label { grid-area: 1 / 2 / 2 / 3; font-size: 0; }
   #race-panel:not(.results) p { grid-area: 3 / 2 / 4 / 3; margin-top: 6px; font-size: 12px; }
@@ -182,6 +188,12 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
 }
 /* An open menu goes over the lobby card. */
 main:has(.game-menu [aria-expanded="true"]) #race-panel:not(.results) { z-index: 2 !important; }
+/* Elimination: what every driver can see, whatever their screen. Outside it is a second from losing a life. */
+#shared-frame { position: absolute; z-index: 1; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; border: 2px solid #ffa91499; border-radius: 6px; box-shadow: 0 0 0 100vmax #0b0d0f8c; }
+#shared-frame[hidden] { display: none; }
+/* Upright phones: news goes below the picture, not over the cars. */
+@media (pointer: coarse) and (orientation: portrait) { .sharing #status { bottom: 30dvh; } }
+#shared-frame.warning { border-color: #ff4b36; }
 #countdown {
   position: absolute; z-index: 3; top: 30%; left: 50%; translate: -50% -50%; pointer-events: none;
   font: var(--display); font-size: clamp(90px, 24vmin, 190px); font-stretch: 118%; text-shadow: 0 4px 24px #000c;

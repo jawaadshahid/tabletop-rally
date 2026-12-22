@@ -1,10 +1,11 @@
 // A shared garage's lobby card and its race results. The lobby is small enough to drive around behind.
 import type { RoomUpdate } from '../online-room.ts'
-import { driverNameLimit, parseDriverName, raceLaps } from '../room-protocol.ts'
-import type { PlayerState, RaceSetupCommand } from '../room-protocol.ts'
+import { driverNameLimit, parseDriverName, raceLaps, startingLives } from '../room-protocol.ts'
+import type { PlayerState, RaceMode, RaceSetupCommand } from '../room-protocol.ts'
 import type { GarageCarModel } from './cars.ts'
 
 const nameKey = 'tabletop-rally:garage-name'
+const eliminationRule = 'Everyone shares one view. Crash or get left behind and you lose one of ' + startingLives + ' lives.'
 export const places = ['1st', '2nd', '3rd', '4th']
 
 /** The name typed last time, if any. */
@@ -23,7 +24,7 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
   const main = panel.querySelector<HTMLButtonElement>('#race-main')!
   const lobby = panel.querySelector<HTMLButtonElement>('#race-lobby')!
   const name = panel.querySelector<HTMLInputElement>('#race-name')!
-  const page = document.querySelector('main')!
+  const page = document.querySelector('main')!, upright = matchMedia('(pointer: coarse) and (orientation: portrait)')
   name.maxLength = driverNameLimit
   name.value = savedName()
   function rename() {
@@ -36,6 +37,9 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
   name.addEventListener('change', rename)
   name.addEventListener('keydown', event => { if (event.key === 'Enter') name.blur() })
 
+  const modes = panel.querySelector<HTMLElement>('.race-modes')!, kinds = modes.querySelectorAll<HTMLButtonElement>('button')
+  for (const kind of kinds) kind.addEventListener('click', () => { kind.blur(); act.send({ action: 'mode', mode: kind.dataset.mode as RaceMode }) })
+
   let press = () => {}
   main.addEventListener('click', () => {
     main.blur()   // or Space and Enter would press it again while driving
@@ -44,6 +48,7 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
   lobby.addEventListener('click', () => { lobby.blur(); act.send({ action: 'lobby' }) })
 
   let shown = ''
+  upright.addEventListener('change', () => { shown = '' })
   return ({ snapshot, slot, reconnecting }: RoomUpdate) => {
     const phase = snapshot?.race.phase, results = phase === 'finished'
     const open = !!snapshot && slot !== undefined && (phase === 'practice' || results)
@@ -53,7 +58,7 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
       if (!open) name.blur()
     }
     if (!open || !snapshot || slot === undefined) { shown = ''; return }
-    const { setup, order, interrupted } = snapshot.race
+    const { setup, order, interrupted } = snapshot.race, elimination = setup.mode === 'elimination'
     const times = new Map(snapshot.garage?.times)
     const drivers = [...snapshot.players].sort((a, b) => results ? order.indexOf(a.slot) - order.indexOf(b.slot) : a.slot - b.slot)
     const key = JSON.stringify([results, setup, interrupted, reconnecting, [...times], drivers.map(({ slot, name, reconnecting }) => [slot, name, reconnecting, carOf(slot).id])])
@@ -65,7 +70,14 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
     panel.classList.toggle('results', results)
     lobby.hidden = !results
     lobby.disabled = !!reconnecting
-    title.textContent = results ? order[0] === slot ? 'You win!' : called(drivers[0]) + ' wins!' : raceLaps + '-lap race'
+    title.textContent = results ? order[0] === slot ? 'You win!' : called(drivers[0]) + ' wins!' : elimination ? 'Elimination' : raceLaps + '-lap race'
+    // The host's two buttons take the title's place in the lobby.
+    modes.hidden = results || slot !== 0
+    title.hidden = !modes.hidden
+    for (const kind of kinds) {
+      kind.setAttribute('aria-pressed', String(kind.dataset.mode === setup.mode))
+      kind.disabled = !!reconnecting
+    }
     list.replaceChildren(...drivers.map((player, i) => {
       const row = document.createElement('li'), car = document.createElement('img'), who = document.createElement('bdi'), detail = document.createElement('span')
       car.src = carOf(player.slot).picture
@@ -73,7 +85,7 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
       who.textContent = called(player)
       if (player.slot === slot) row.className = 'you'
       const time = times.get(player.slot)
-      detail.textContent = player.reconnecting ? 'Reconnecting…' : results ? time === undefined ? '' : lapClock(time, 2)
+      detail.textContent = player.reconnecting ? 'Reconnecting…' : results ? time === undefined || elimination ? '' : lapClock(time, 2)
         : player.slot === 0 ? 'Host' : ready(player) ? 'Ready' : 'Not ready'
       detail.classList.toggle('ready', !results && ready(player))
       if (results) {
@@ -118,6 +130,6 @@ export function racePanel(carOf: (slot: number) => GarageCarModel, act: { send(c
     main.textContent = label
     main.disabled = !enabled
     main.classList.toggle('quiet', mine && !results)
-    note.textContent = text
+    note.textContent = !results && elimination && !away ? eliminationRule + (upright.matches ? ' Turn your phone sideways for a bigger picture. ' : ' ') + text : text
   }
 }

@@ -8,7 +8,7 @@ export interface LapProgress {
   nextGate: number
   laps: number
 }
-export type GridSite = Point & { heading: number; nextGate: number }
+export type GridSite = Point & { heading: number; nextGate: number; z?: number }
 
 export function restartCar(site: GridSite, index: number) {
   const lane = index % 2 ? 16 : -16

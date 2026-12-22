@@ -25,7 +25,7 @@ import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { deskCameraDistance, deskSharedView, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
@@ -80,6 +80,9 @@ function loadContainer(app: Application, name: string, url: string) {
 
 type Container = { instantiateRenderEntity(): Entity }
 type CarLook = { model: GarageCarModel; parts: JoinedPart[]; shadow: Texture }
+
+/** Elimination's shared view fits the page whole, so that every driver sees the same: half the height that takes. */
+export const sharedHalfHeight = (width: number, height: number) => Math.max(deskSharedView.height, deskSharedView.width * height / width) / 2
 
 export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
   support: GarageWorld['support']) {
@@ -389,7 +392,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     let width = 0, height = 0
     let fade = 1, light = 1, lastFade = -1, lastLight = -1
     canvas.dataset.course = 'garage'
-    const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number) => {
+    const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number, shared = false) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
       if (w !== width || h !== height) {
@@ -477,7 +480,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
       if (scene.water) spray?.(scene.water, .8)
-      camera.camera!.fov = trackFov(w, h, false)
+      camera.camera!.fov = shared ? 2 * Math.atan(sharedHalfHeight(w, h) / deskCameraDistance) * 180 / Math.PI : trackFov(w, h, false)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
       camera.setPosition(eye.add2(focus, offset))
       camera.lookAt(focus)

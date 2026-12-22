@@ -136,7 +136,7 @@ test('garage rooms stay in the garage, and the main game does not list it', () =
   handleRoomAction(room, 0, 0, { action: 'track', track: 'desk', revision: 0 })
   assert.equal(room.setup.track, 'garage')
   handleRoomAction(room, 0, 0, { action: 'mode', mode: 'elimination', revision: 0 })
-  assert.equal(room.setup.mode, 'laps')
+  assert.equal(room.setup.mode, 'elimination')
   // The other tracks' lobby cannot move into it either.
   const desk = { ...room, setup: { mode: 'laps', track: 'desk', revision: 0, ready: [] } }
   handleRoomAction(desk, 0, 0, { action: 'track', track: 'garage', revision: 0 })

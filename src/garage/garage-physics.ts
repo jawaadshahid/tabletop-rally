@@ -79,7 +79,7 @@ const crashDrop = 220       // a fall longer than this ends in a crash
 const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
 const wreckRest = .3        // a crashed car tumbles, lies there for this many seconds
 const wreckFade = .45       // ...then fades away, and is put back on the course
-const offCourseDrop = 90    // landing this far below the course means you fell off it
+export const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
 // Tyre centres in the car's frame, matching art/garage/car/build_coupe.py.
 export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
@@ -331,7 +331,7 @@ export function boxOverlap(a: Solid, b: Solid) {
 }
 type Contact = NonNullable<ReturnType<typeof boxOverlap>>
 
-function carBody(car: GarageCar): Solid {
+export function carBody(car: GarageCar): Solid {
   return { x: car.x, y: car.y, z0: car.z + clearance, z1: car.z + bodyHeight, halfX: carHalfLength, halfY: carHalfWidth,
     cos: Math.cos(car.heading), sin: Math.sin(car.heading) }
 }
@@ -713,12 +713,12 @@ export function stepMachines(world: GarageWorld, cars: GarageCar[]) {
  * One driver: their car, and how far round the course they are. Each fixed step, `move` the car, then step what the
  * drivers share, then `settle` what came of it. `occupied` says whether another car stands where this one would be put back.
  */
-export function garageDriver({ track, world, course, props }: GarageField, start: { x: number; y: number; heading: number } = track.start,
+export function garageDriver({ track, world, course, props }: GarageField, start: { x: number; y: number; heading: number; z?: number; nextGate?: number } = track.start,
   occupied: (candidate: GarageCar) => boolean = () => false) {
   const { n } = course
-  const car = garageCar(world, start.x, start.y, start.heading)
+  const car = garageCar(world, start.x, start.y, start.heading, start.z)
   const state = {
-    car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
+    car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: start.nextGate ?? 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
     missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
     shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water,
@@ -744,13 +744,14 @@ export function garageDriver({ track, world, course, props }: GarageField, start
     }
   }
 
-  function move(controls: Controls) {
+  /** `putBack` says whether a crashed car returns to the course once it has faded. */
+  function move(controls: Controls, putBack = true) {
     if (controls.gas || controls.brake || controls.boost) started = true
     if (started) clock += fixedStep
     driving = car.phase !== 'crashed'
     wasAirborne = car.phase === 'jump' || car.phase === 'fall'
     if (driving) stepGarageCar(world, car, controls, props)
-    else if (stepWreck(world, car, props)) recover()
+    else if (stepWreck(world, car, props) && putBack) recover()
   }
 
   /** Returns how far through this step the car finished a lap, 0 to 1, if it did. */

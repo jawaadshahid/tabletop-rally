@@ -58,3 +58,44 @@ test('a friend’s car goes over smoothly, all the way and in the right directio
   assert.ok(Math.abs(shown - most) < .05, `shown ${shown}, was ${most}`)
   assert.ok(biggest < .6, 'no jumps: ' + biggest)
 })
+
+test('a driver who has lost a life still sees the round, and has a car again in the next', { timeout: 15_000 }, async t => {
+  let line
+  class Line extends EventTarget {
+    static OPEN = 1
+    static CLOSING = 2
+    readyState = 1
+    bufferedAmount = 0
+    constructor() { super(); line = this }
+    send() {}
+    close() { this.readyState = 3 }
+    hear(message) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) })) }
+  }
+  const before = globalThis.WebSocket
+  globalThis.WebSocket = Line
+  globalThis.location = new URL('http://localhost/garage-shed.html')
+  const room = garageRoom(trackData, '0123456789abcdee', 'Sam', undefined, () => {})
+  t.after(() => { room.leave(); globalThis.WebSocket = before })
+  line.hear({ slot: 0 })
+  const race = garageRace()
+  for (const slot of [0, 1, 2]) race.join(slot)
+  let time = 0
+  const show = async (round, outOfRound) => {
+    let now
+    for (let i = 0; i < 12; i++) {
+      line.hear(encodeSnapshot({ time: time += 50, round, garage: race.garageState(), deskProps: [],
+        players: [0, 1, 2].map(slot => { const { car } = race.driver(slot); return { slot, laps: 0, car, desk: { pitch: 0, roll: 0, phase: 'surface', recovery: 0, slide: 0 } } }),
+        race: { mode: 'elimination', setup: { mode: 'elimination', track: 'garage', revision: 0, ready: [] }, phase: 'racing', countdown: 0, order: [], interrupted: false,
+          lives: [2, 3, 3], outOfRound, camera: { x: 0, y: 0, z: 0, outsideTicks: [] } } }))
+      await new Promise(resolve => setTimeout(resolve, 50))
+      now = room.frame(50, 2)
+    }
+    return now
+  }
+  const watching = await show(1, [0])
+  assert.ok(watching, 'the picture goes on')
+  assert.equal(watching.seat, 2)
+  assert.equal(watching.cars[0], undefined, 'their own car is gone')
+  assert.equal(watching.camera.z, 0)
+  assert.ok((await show(2, [])).cars[0], 'and back in the next round')
+})

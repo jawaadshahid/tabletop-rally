@@ -14,9 +14,10 @@ export function courseMap(points: readonly (readonly number[])[]) {
     const [x, y] = place(groundPoint(car.x, car.y))
     node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`)
   }
-  /** `others` are the friends' cars, each a dot in its own colour. */
-  return (car: { x: number; y: number }, others: { x: number; y: number; colour: string; big?: boolean }[] = []) => {
-    move(dot, car)
+  /** `car` is one's own, if one has a car at the moment. `others` are the friends' cars, each a dot in its own colour. */
+  return (car: { x: number; y: number } | undefined, others: { x: number; y: number; colour: string; big?: boolean }[] = []) => {
+    dot.style.display = car ? '' : 'none'
+    if (car) move(dot, car)
     while (group.childElementCount > others.length) group.lastElementChild!.remove()
     others.forEach((other, i) => {
       const node = group.children[i] ?? group.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'circle'))

@@ -61,8 +61,13 @@
         </nav>
       </header>
       <section class="course-map" aria-hidden="true"></section>
+      <p id="shared-frame" aria-hidden="true" hidden></p>
       <section id="race-panel" aria-label="Race" hidden>
         <h2></h2>
+        <section class="race-modes" role="group" aria-label="Kind of race" hidden>
+          <button type="button" data-mode="laps">3 laps</button>
+          <button type="button" data-mode="elimination">Elimination</button>
+        </section>
         <ol></ol>
         <label>Your name <input type="text" id="race-name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Type a name"></label>
         <p role="status"></p>
