@@ -654,7 +654,7 @@ class RaceView {
     if(this.marker)this.marker.hidden=true
     this.draw=undefined
     if(track){
-      this.showPlace = courseMap(courses[track].points)
+      this.showPlace = courseMap(courses[track].points, carColours)
       let view=this.spatialViews.get(track)
       if(!view){
         const canvas=document.createElement('canvas')
@@ -700,7 +700,7 @@ class RaceView {
     const h = this.shared ? zoom * deskSharedView.height : height
     const frame = { left: `${(width - w) / 2}px`, top: `${(height - h) / 2}px`,
       width: `${w}px`, height: `${h}px` }
-    Object.assign(this.canvas.style, frame)
+    // Only the elimination boundary is inset. The canvas always fills the viewport.
     Object.assign(eliminationFrame.style, frame)
     eliminationFrame.hidden = !this.shared
   }
@@ -715,7 +715,7 @@ class RaceView {
       if (resetRequested) this.solo.reset()
       resetRequested = false
       const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta)
-      this.showPlace?.(car)
+      this.showPlace?.([car], 0)
       driveButtons.meter(car.charge)
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
       write(this.lap, 'Lap ' + (laps + 1))
@@ -746,7 +746,7 @@ class RaceView {
         this.fitCanvas()
       }
       if (frame && slot !== undefined && this.draw) {
-        if (frame.cars[slot]) this.showPlace?.(frame.cars[slot])
+        this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
         const marker = this.draw(frame, slot, delta, identify)
         if (this.marker && this.canvas) {
           this.marker.hidden = !marker

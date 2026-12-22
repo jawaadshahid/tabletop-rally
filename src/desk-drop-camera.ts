@@ -5,7 +5,9 @@ export const deskSharedView = { width: 760, height: 427.5 }
 
 // Keep a constant horizontal span in landscape and cap the vertical span on phones.
 export function trackHalfHeight(width: number, height: number, shared: boolean) {
-  return shared ? deskSharedView.height / 2 : Math.min(455 * height / width, 650 / 1.5)
+  // Show the entire server-defined elimination area, extending scenery on the spare axis.
+  if (shared) return Math.max(deskSharedView.height, deskSharedView.width * height / Math.max(1, width)) / 2
+  return Math.min(455 * height / width, 650 / 1.5)
 }
 
 export function trackFov(width: number, height: number, shared: boolean, zoom = 1) {
