@@ -69,6 +69,50 @@ test('there is no way round the toolbox drawer', () => {
   for (let y = -3.2 * metres; y < -2.15 * metres; y += 1) assert.ok(!fits(-.575 * metres, y), 'a car fits past at y = ' + (-y / metres).toFixed(3))
 })
 
+test('walls, scenery and the sides of ramps are solid', () => {
+  const world = garageWorld(track)
+  // From, heading in degrees (game axes: y runs away from the bench), and the line the car must not cross.
+  for (const [what, x, y, heading, stays] of [
+    ['the garage door', -3.9, .3, 180, c => c.x > -4.2 * metres],
+    ['the back wall', 2.15, 2.9, -90, c => -c.y < 3.2 * metres],
+    ['the cardboard boxes', -.8, .2, 90, c => -c.y > -.2 * metres],
+    ['the jerry can', -.9, .9, 0, c => c.x < -.5 * metres],
+    ['the side of the scooter ramp', 1.1, -.68, 0, c => c.x < 1.33 * metres],
+    ['the side of the plank off the bench', -1.35, .62, 180, c => c.x > -1.5 * metres],
+  ]) {
+    const car = garageCar(world, x * metres, -y * metres, heading * Math.PI / 180)
+    for (let i = 0; i < 240; i++) {
+      stepGarageCar(world, car, { left: false, right: false, gas: true, brake: false })
+      assert.ok(stays(car), `drove through ${what} at ${(car.x / metres).toFixed(2)}, ${(-car.y / metres).toFixed(2)}`)
+    }
+  }
+})
+
+test('the scooter hole dips the car, slows it and throws it off line', () => {
+  const world = garageWorld(track)
+  const cross = offset => {
+    const car = garageCar(world, 1.4 * metres + offset, .13 * metres, -Math.PI / 2, .185 * metres)
+    car.vy = -300
+    let dip = 0, tilt = 0, hop = 0       // tilt: the lean furthest from level, right side down is positive
+    for (let i = 0; i < 40; i++) {
+      stepGarageCar(world, car, { left: false, right: false, gas: false, brake: false })
+      const flat = (.09 + (-car.y / metres + .52) * .13 / .54) * metres
+      if (-car.y < .02 * metres) dip = Math.max(dip, flat - car.z)
+      if (car.phase === 'surface' && Math.abs(car.roll) > Math.abs(tilt)) tilt = car.roll
+      hop = Math.max(hop, car.phase === 'jump' ? 1 : 0)
+    }
+    return { dip, tilt, hop, turned: car.heading + Math.PI / 2, speed: Math.hypot(car.vx, car.vy), phase: car.phase }
+  }
+  const middle = cross(0), side = cross(12), clear = cross(30)
+  assert.ok(middle.dip > 5 && middle.dip < 9, `dip ${middle.dip}`)
+  assert.equal(middle.hop, 1)
+  // Passing to the right of the hole, the left wheels drop in: the car leans and turns left.
+  assert.ok(side.tilt < -.15 && side.turned < -.04, `tilt ${side.tilt}, turned ${side.turned}`)
+  assert.ok(clear.dip < 1 && Math.abs(clear.turned) < .001 && !clear.hop, 'there is a clean line past it')
+  assert.ok(middle.speed < clear.speed - 8, `${middle.speed} against ${clear.speed}`)
+  for (const run of [middle, side, clear]) assert.notEqual(run.phase, 'crashed')
+})
+
 test('driving off the front of the workbench is a crash', () => {
   const world = garageWorld(track)
   const car = garageCar(world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres)

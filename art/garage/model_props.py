@@ -24,6 +24,7 @@ import surfaces  # noqa: E402
 
 STEEL, CHROME, BLACK, YELLOW = "Brushed steel", "Chrome", "Black plastic", "Tool handle yellow"
 RED, GREY, WHITE, GREEN, ORANGE = "Tool chest red", "Drawer steel grey", "Paint tin white", "Paint tin green", "Paint tin orange"
+PINE_CRATE = "Crate pine"
 PINE, CARD, BLUE, PINK, TYRE = "Pine batten", "Cardboard", "Bottle blue", "Bottle pink", "Tyre rubber"
 RUBBER, CLOTH, BIKE, JERRY, TEAL = "Rubber wedge orange", "Microfibre cloth blue", "Bike frame red", "Jerry can red", "Scooter teal"
 STRING, SPONGE, HOSE, DIRTY, SOAPY = "Mop strings", "Sponge yellow", "Garden hose green", "Oil stain", "Soapy water"
@@ -272,7 +273,7 @@ def open_box(p, name, size, frame):
     """An open cardboard box with its flaps folded out."""
     x, y, z = size
     t = .005
-    p.box(name + ".floor", CARD, (0, 0, .004), (x, y, .008), .001, frame=frame, seg=1)
+    p.box(name + ".floor", CARD, (0, 0, .004), (x - .003, y - .003, .008), .001, frame=frame, seg=1)
     for s in (1, -1):
         p.box(f"{name}.side.{s}", CARD, (0, s * (y - t) / 2, z / 2), (x, t, z), .0015, frame=frame, seg=1)
         p.box(f"{name}.end.{s}", CARD, (s * (x - t) / 2, 0, z / 2), (t, y - 2 * t, z), .0015, frame=frame, seg=1)
@@ -459,16 +460,29 @@ def model_bench_chest():
     p.cloth("rag", CLOTH, (.15, .12), f @ at(.27, .04, .355, turn(z=-15)), 9, .012, 16)
 
 
+def model_scooter_crate():
+    """The crate the scooter leans on. The boards overlap by a couple of millimetres where they meet, like a real
+    crate; if two of them end in exactly the same plane they flicker in the game."""
+    p = Prop("ScooterCrate")
+    for i in range(5):
+        p.box(f"top.{i}", PINE_CRATE, (0, -.200 + i * .1, .210), (.500, .085, .020), .004, seg=2)
+    for s in (1, -1):
+        p.box(f"side.{s}", PINE_CRATE, (s * .238, 0, .0995), (.020, .496, .199), .002, seg=1)
+        for j in range(2):
+            p.box(f"slat.{s}.{j}", PINE_CRATE, (0, s * .240, .050 + j * .1), (.500, .020, .070), .003, seg=1)
+
+
 def model_drawer():
     """The chest's bottom drawer, lying on the bench as part of the course. The driving faces and walls are
     invisible ones from DRAWER in build_garage_blend.py, so change its size in both places."""
     p = Prop("Drawer")
     x0, x1, y0, y1, w = -.435, .315, -.199, .221, .008
     xm, ym, long, deep = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
-    p.box("floor", GREY, (xm, ym, .003), (long, deep, .006), 0, seg=1)
+    # The front and back run the full length and the ends and floor fit between them, so no two faces share a plane.
+    p.box("floor", GREY, (xm, ym, .003), (long - w, deep - w, .006), 0, seg=1)
     p.box("back", GREY, (xm, y1 - w / 2, .025), (long, w, .050), .002)
     for name, x in (("left", x0 + w / 2), ("right", x1 - w / 2)):
-        p.box(f"end.{name}", GREY, (x, ym, .025), (w, deep, .050), .002)
+        p.box(f"end.{name}", GREY, (x, ym, .0245), (w, deep - 2 * w + .001, .049), .002)
     p.box("front", RED, (xm, y0 + w / 2, .035), (long, w, .070), .002)
     p.box("pull", STEEL, (xm, y0 - .010, .060), (long - .06, .020, .014), .004)
     p.box("tag", WHITE, (x0 + .13, y0 - .0005, .036), (.050, .0016, .018), .0005, seg=1)
@@ -500,7 +514,7 @@ def model_jerry_can():
     p.box("seam", JERRY, (0, 0, .150), (.007, .346, .308), .003, frame=f)
     for s in (1, -1):
         for t in (1, -1):
-            p.box(f"press.{s}.{t}", JERRY, (s * .0775, 0, .150), (.009, .285, .024), .0044, turn(x=t * 40), f)
+            p.box(f"press.{s}.{t}", JERRY, (s * .0775, 0, .150), (.009 if t > 0 else .0070, .285, .024), .0034, turn(x=t * 40), f)
         p.box(f"press.rim.{s}", JERRY, (s * .0775, 0, .150), (.008, .060, .060), .0039, turn(x=45), f)
     # Three carrying bars side by side, so two people can share it.
     for k in (-1, 0, 1):
@@ -553,6 +567,10 @@ def model_cardboard_boxes():
 
 def model_cleaning_shelf():
     p = Prop("CleaningShelf", keep=("CleanShelf",))
+    for o in p.col.objects:      # the ends stand just inside the shelf's edges
+        if o.name.startswith("CleanShelf.end"):
+            for v in o.data.vertices:
+                v.co.x = math.copysign(min(abs(v.co.x), .178), v.co.x)
     z = .3155
     spray_bottle(p, "bottle.0", BLUE, .200, at(0, -.350, z, turn(z=-12)))
     spray_bottle(p, "bottle.1", PINK, .180, at(0, -.220, z, turn(z=14)))
@@ -737,7 +755,7 @@ def model_vice():
     p.box("anvil", STEEL, (0, .098, .099), (.062, .052, .012), .003)
     p.box("slide", STEEL, (0, -.045, .064), (.046, .130, .036), .003)
     p.box("front jaw", TEAL, (0, -.088, .090), (.140, .040, .072), .010, seg=3)
-    p.box("front jaw.neck", TEAL, (0, -.086, .058), (.082, .044, .052), .010, seg=3)
+    p.box("front jaw.neck", TEAL, (0, -.0855, .058), (.082, .041, .052), .010, seg=3)
     for name, y, s in (("back", -.0165, 1), ("front", -.0665, 1)):
         p.box(name + " plate", STEEL, (0, y, .113), (.132, .007, .026), .0012, seg=1)
     p.lathe("screw", STEEL, [(0, 0), (.014, 0), (.014, .012), (.018, .015), (.018, .030), (.014, .034), (0, .034)], at(0, -.106, .064, turn(x=90)), 18)
@@ -750,10 +768,10 @@ def model_vice():
 def model_hose():
     """The length across the road keeps its size and place: cars bump over it."""
     p = Prop("Hose")
-    x = -.355
-    p.tube("across", HOSE, [(x, -.470, .020), (x, -.200, .020), (x, .070, .020)], .020, 16)
-    for s, end in ((-1, -.470), (1, .070)):
-        c = along((x, end, .020), (x, end + s, .020))
+    x, r = .1985, .013
+    p.tube("across", HOSE, [(x, -.470, r), (x, -.200, r), (x, .050, r)], r, 16)
+    for s, end in ((-1, -.470), (1, .050)):
+        c = along((x, end, r), (x, end + s, r)) @ Matrix.Scale(.65, 4)
         p.lathe(f"across.fitting.{s}", YELLOW, [(0, -.030), (.0215, -.030), (.024, -.026), (.024, .004), (.021, .008), (.018, .010), (.018, .024), (.014, .027), (0, .027)], c, 14)
         p.lathe(f"across.collar.{s}", BLACK, [(0, -.016), (.0252, -.015), (.0252, -.004), (0, -.003)], c, 14)
     coil, n = [], 32
@@ -763,7 +781,7 @@ def model_hose():
         r = .180 - .036 * min(t, 1) + .020 * max(0, t - 1) + .004 * math.sin(3 * a)
         z = .020 + .036 * min(1, max(0, (t - .85) * 3)) + .030 * min(1, max(0, (t - 1.9) * 3))
         coil.append((r * math.cos(a), r * math.sin(a), z))
-    c = at(.175, .300, 0)
+    c = at(.1785, .300, 0)
     p.tube("coil", HOSE, coil, .0185, 12, frame=c)
     a, b = Vector(coil[-2]), Vector(coil[-1])
     tip = b + (b - a).normalized() * .1
@@ -788,11 +806,58 @@ def model_under_bench():
 
 
 def model_scooter():
-    """The deck and its grip tape are part of the course, so they stay exactly as they were."""
-    p = Prop("Scooter", keep=("Scooter.deck", "Scooter.grip"))
-    for o in list(p.col.objects):       # "Scooter.grip" is the tape; "Scooter.grip.1..." were the handlebar grips
-        if o.name.startswith("Scooter.grip."):
-            bpy.data.objects.remove(o)
+    """The ramp, deck and hole are part of the course: the driving faces are the invisible ones in
+    build_garage_blend.py (ScooterFender, ScooterDeck, POTHOLE), so change both together."""
+    p = Prop("Scooter")
+    # Shed coordinates, less the anchor (the middle of the blockout's outline).
+    ax, ay, az = 1.65, -.2105, -.0041
+    left, right = 1.32 - ax, 1.48 - ax
+    xm = (left + right) / 2
+
+    def deck(y):
+        return .09 - az + (y + .52) * .13 / .54
+
+    def sheet(name, mat, y0, y1, lift, thick, inset=0.0, hole=None, bevel=.003):
+        """A sloping plate following the deck, with a round hole if asked."""
+        bm = bmesh.new()
+        a, b = left + inset, right - inset
+        if hole:
+            hy, r = hole
+            seg = 28
+            corner = [math.atan2(y - hy, x - xm) % (2 * math.pi) for x in (a, b) for y in (y0, y1)]
+            angles = sorted({round(t, 6) for t in corner + [2 * math.pi * k / seg for k in range(seg)]})
+            rim, edge = [], []
+            for t in angles:
+                c, s = math.cos(t), math.sin(t)
+                d = min((b - xm) / abs(c) if abs(c) > 1e-6 else 9, (y1 - hy) / s if s > 1e-6 else (y0 - hy) / s if s < -1e-6 else 9)
+                edge.append((xm + c * d, hy + s * d))
+                rim.append((xm + c * r, hy + s * r))
+            loops = [[[bm.verts.new((x, y - ay, deck(y) + lift - down)) for x, y in ring] for ring in (edge, rim)] for down in (0, thick)]
+            n = len(angles)
+            for k in range(n):
+                j = (k + 1) % n
+                (te, tr), (be, br) = loops
+                for f in ((te[k], te[j], tr[j], tr[k]), (be[j], be[k], br[k], br[j]), (te[j], te[k], be[k], be[j]), (tr[k], tr[j], br[j], br[k])):
+                    bm.faces.new(f)
+        else:
+            top = [bm.verts.new((x, y - ay, deck(y) + lift)) for x, y in ((a, y0), (b, y0), (b, y1), (a, y1))]
+            low = [bm.verts.new(v.co - Vector((0, 0, thick))) for v in top]
+            bm.faces.new(top)
+            bm.faces.new(low[::-1])
+            for k in range(4):
+                bm.faces.new((top[k], low[k], low[(k + 1) % 4], top[(k + 1) % 4]))
+        return p.add(name, bm, mat)
+
+    hole_y, hole_r = -.04, .030
+    # The deck is one welded piece; the joint ahead of the grip tape hides where the plate with the hole starts.
+    sheet("deck", TEAL, -.52, -.09, 0, .025)
+    sheet("head", TEAL, -.09, .02, 0, .025, hole=(hole_y, hole_r))
+    sheet("tape", "Scooter grip tape", -.49, -.10, .0012, .003, inset=.012)
+    slope = math.degrees(math.atan(.13 / .54))
+    f = at(xm, hole_y - ay, deck(hole_y), turn(x=slope))
+    # The empty head tube: a steel collar round a dark socket.
+    p.lathe("collar", STEEL, [(hole_r - .0005, .0002), (hole_r + .0005, .0012), (hole_r + .006, .0012), (hole_r + .008, -.001), (hole_r + .008, -.004), (hole_r - .0005, -.004)], f, 32, loop=True)
+    p.lathe("socket", BLACK, [(hole_r + .001, -.001), (hole_r - .002, -.006), (hole_r - .003, -.030), (.012, -.034), (0, -.034)], f, 32).data.flip_normals()
 
     def small_wheel(name, c):
         f = at(*c, turn(y=90))
@@ -800,12 +865,12 @@ def model_scooter():
         p.lathe(name + ".core", ORANGE, [(0, .009), (.010, .012), (.012, .007), (.030, .007), (.031, 0), (.030, -.007), (.012, -.007), (.010, -.012), (0, -.009)], f, 24)
         p.tube(name + ".axle", STEEL, [(-.022, 0, 0), (.022, 0, 0)], .005, 8, frame=at(*c))
 
-    small_wheel("wheel.rear", (-.250, -.319, .050))
-    small_wheel("wheel.front", (-.250, .120, .174))
-    # The foot of the deck: a rubber ramp up to the grip tape, as the course needs, with a ridged face.
-    p.box("lip", BLACK, (-.250, -.419, .048), (.140, .100, .092), .010, seg=2)
+    small_wheel("wheel.rear", (xm, -.47 - ay, .046 - az))
+    # The foot of the deck: a rubber ramp, tapering to nothing at the floor.
+    lip = -.74
+    p.plate("lip", BLACK, [(lip - ay, 0), (-.52 - ay, 0), (-.52 - ay, .090)], right - left, at(xm, 0, -az) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))), .0008)
     # The steering column stands beside the deck.
-    foot, top = Vector((.100, .250, .045)), Vector((.100, .451, .754))
+    foot, top = Vector((1.75 - ax, .0995 - ay, .045)), Vector((1.75 - ax, .3005 - ay, .754))
     d = (top - foot).normalized()
     small_wheel("wheel.steer", tuple(foot))
     for s in (1, -1):
@@ -826,7 +891,7 @@ def model_scooter():
 
 MODELS = {
     "Bucket": model_bucket, "WashBucket": model_wash_bucket, "MopBucket": model_mop_bucket, "PaintTins": model_paint_tins,
-    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
+    "BenchClutter": model_bench_clutter, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ScooterCrate": model_scooter_crate, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
     "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,
     "PressureWasher": model_pressure_washer, "Bike": model_bike, "Broom": model_broom, "Pegboard": model_pegboard, "Vice": model_vice,
     "Hose": model_hose, "UnderBenchJunk": model_under_bench, "Scooter": model_scooter,

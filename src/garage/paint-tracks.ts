@@ -2,6 +2,7 @@
 // surface until it wears off. The tracks stay for about three laps.
 import { BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
+import { wheels as tyres } from './garage-physics.ts'
 import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 
 type Paint = [number, number, number]
@@ -10,8 +11,6 @@ type Pose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'phase'>
 /** One printed piece: its two ends across the tyre, the colour, and how much paint was left at each end. */
 export type Print = { from: [Point, Point]; to: [Point, Point]; paint: Paint; before: number; after: number }
 
-// Tyre centres in the car's frame, matching art/garage/car/build_racer.py.
-const tyres = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
 const treadHalf = 1.7
 const step = 9            // units between prints
 const wear = 520          // units over which the paint on a tyre falls to a third

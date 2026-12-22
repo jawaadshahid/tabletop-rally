@@ -41,6 +41,7 @@ import bpy  # must come before bmesh when run as the bpy module
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.geometry import convex_hull_2d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -383,6 +384,8 @@ DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.215, "y1": 2.635, "wall": .008, "floor"
 CHEST = {"x0": -1.0, "x1": -.15, "y0": 2.66, "y1": 3.18}
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
 SCOOTER_X, PLANK_UP_X, PLANK_DOWN_X = 1.4, 1.4, -1.6
+# The empty hole for the steering column in the scooter's deck: rim, floor and depth of the dip a wheel makes in it.
+POTHOLE = {"y": -.04, "r": .030, "floor": .016, "depth": .014}
 # The lawn mower lies upside down on the start straight. Its blade spans the open deck
 # like a narrow bridge: a wide plank up, across the blade, off its bent tip. The mower is turned so its
 # handle lies on the far side of the blade: a fast jump clears the folded handle, a slower one lands on it.
@@ -396,7 +399,7 @@ CONTROL = [
     (.7, -2.35, 0), (1.1, -2.35, 0), (1.6, -2.35, 0), (2.3, -2.35, 0),         # off the tip, over the handle
     (2.95, -2.35, 0), (3.37, -2.17, 0), (3.55, -1.75, 0), (3.37, -1.33, 0),      # tyre-stack hairpin
     (2.95, -1.15, 0), (2.3, -1.15, 0), (1.85, -1.15, 0), (1.53, -1.02, 0),
-    (1.4, -.75, 0), (1.4, -.62, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
+    (1.4, -.88, 0), (1.4, -.74, 0), (1.4, -.52, .09), (1.4, .02, .22),           # up the scooter
     (1.4, .52, .22), (1.4, 1.36, .42), (1.4, 2.2, .62),                         # crate, plank to bench
     (1.28, 2.5, .62), (1.0, 2.62, .62),
     (.85, 2.71, .62), (.55, 2.51, .62), (.25, 2.73, .62), (.02, 2.6, .62),      # paint tin slalom
@@ -575,6 +578,47 @@ def ramp_x(name, x0, z0, x1, z1, y0, y1, col, **kw):
     return surface(name, [(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)], col, **kw)
 
 
+def surface_mesh(name, faces, col, kind="floor", grip=1.0, no_recover=False):
+    """One drivable surface made of several faces, each a list of (x, y, z) corners."""
+    bm = bmesh.new()
+    for corners in faces:
+        bm.faces.new([bm.verts.new(c) for c in corners])
+        SURFACES.append((kind, [(corners[0], corners[i], corners[i + 1]) for i in range(1, len(corners) - 1)]))
+    obj = new_object("Surface." + name, bm, None, col)
+    obj["kind"], obj["grip"], obj["no_recover"] = kind, grip, no_recover
+    return obj
+
+
+def hump(name, a, b, top, col, base=.07, flat=.012, **kw):
+    """The bump a car feels driving over something thin lying on the floor (a hose, a handle), from a to b."""
+    a, b = Vector((*a, 0)), Vector((*b, 0))
+    along = (b - a).normalized()
+    across = Vector((-along.y, along.x, 0))
+    profile = [(-base, 0), (-flat, top * .88), (0, top), (flat, top * .88), (base, 0)]
+    rows = [[p + across * o + Vector((0, 0, z * k)) for o, z in profile]
+            for p, k in ((a - along * base, 0), (a, 1), (b, 1), (b + along * base, 0))]
+    surface_mesh(name, [(r[i], r[i + 1], s[i + 1], s[i]) for r, s in zip(rows, rows[1:]) for i in range(4)], col, **kw)
+
+
+def under_ramp(name, low, high, half, col, clear=.06):
+    """Solid boxes inside a ramp, so nothing drives into its side. low and high are the (x, y, z) middles of its two
+    ends; the boxes stop where there is room (clear) to drive underneath. They stay below the nose of a car on the ramp."""
+    (x0, y0, z0), (x1, y1, z1) = low, high
+    length = math.hypot(x1 - x0, y1 - y0)
+    slope, step = (z1 - z0) / length, .04
+    for i in range(int(length / step + .5)):
+        s0, s1 = i * step, min(length, (i + 1) * step)
+        top = z0 + slope * (s0 - .04) - .005
+        if slope * s0 > clear:
+            break
+        if top < z0 + .005:
+            continue
+        a, b = (x0 + (x1 - x0) * s0 / length, y0 + (y1 - y0) * s0 / length), (x0 + (x1 - x0) * s1 / length, y0 + (y1 - y0) * s1 / length)
+        wide, deep = (0, half) if abs(x1 - x0) > abs(y1 - y0) else (half, 0)
+        collider(f"Collide.{name}.under.{i}", min(a[0], b[0]) - wide, max(a[0], b[0]) + wide,
+                 min(a[1], b[1]) - deep, max(a[1], b[1]) + deep, z0, top, col)
+
+
 def heights_at(x, y):
     out = []
     for _, tris in SURFACES:
@@ -645,6 +689,22 @@ def runs(mask):
     if start is not None:
         out.append((start, first + n + 1))
     return out
+
+
+def unfolded(centre, fr, run, off):
+    """The run, cut short where tape this far from the middle would fold back over itself on the inside of a bend."""
+    n = len(centre)
+
+    def forward(i):
+        a, b = (centre[j % n] + fr[j % n][1] * off for j in (i, i + 1))
+        return (b - a).dot(centre[(i + 1) % n] - centre[i % n]) > 0
+
+    s0, s1 = run
+    while s1 - s0 > 3 and not all(forward(i) for i in range(max(s0, s1 - 8), s1 - 1)):
+        s1 -= 1
+    while s1 - s0 > 3 and not all(forward(i) for i in range(s0, min(s1 - 1, s0 + 8))):
+        s0 += 1
+    return s0, s1
 
 
 def strip(name, centre, fr, run, left, right, z_of, mat, col, u_tile):
@@ -918,6 +978,88 @@ def make_props(visual):
         parent.objects.link(empty)
 
 
+# Scenery the cars bump into: prop, the parts of it that are solid (by name), and the height it stands at.
+SCENERY = [("MopBucket", ("MopBucket",), 0), ("CleaningShelf", ("CleanShelf", "CleaningShelf"), 0), ("WashBucket", ("WashBucket",), 0),
+           ("PressureWasher", ("PressureWasher",), 0), ("Bike", ("Bike",), 0), ("OilDrum", ("OilDrum",), 0),
+           ("ToolChest", ("ToolChest",), 0), ("JerryCan", ("JerryCan",), 0), ("CableReel", ("CableReel",), 0),
+           ("CardboardBoxes", ("CardboardBoxes",), 0), ("Bucket", ("Bucket",), 0), ("Broom", ("Broom",), 0),
+           ("UnderBenchJunk", ("UnderBenchJunk",), 0), ("Hose", ("Hose.coil", "Hose.nozzle"), 0),
+           ("Scooter", ("Scooter.wheel.steer", "Scooter.fork", "Scooter.column"), 0),
+           ("Mower", ("Mower.handle.lower", "Mower.handle.knob", "Mower.catcher"), 0),
+           ("BenchClutter", ("BenchClutter",), BENCH["top"])]
+
+
+def solid_scenery(col, low=.002, high=.10, least=.012):
+    """Colliders for the scenery, measured from the props themselves: the outline of each part between `low` and
+    `high` above the ground, as a box, or as four crossed boxes where it is round."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    wanted = {name: (parts, base) for name, parts, base in SCENERY}
+    outlines = {}
+    for inst in depsgraph.object_instances:
+        if not inst.is_instance or inst.object.type != "MESH" or inst.parent.original.name not in wanted:
+            continue
+        name = inst.object.original.name
+        parts, base = wanted[inst.parent.original.name]
+        if not name.startswith(parts):
+            continue
+        mesh, mw = inst.object.to_mesh(), inst.matrix_world.copy()
+        z0, z1 = base + low, base + high
+        entry = outlines.setdefault(name.split(".tuft")[0], [set(), base, base])
+        for e in mesh.edges:
+            a, b = (mw @ mesh.vertices[i].co for i in e.vertices)
+            for p in (a, b):
+                if z0 <= p.z <= z1:
+                    entry[0].add((round(p.x, 4), round(p.y, 4)))
+                    entry[2] = max(entry[2], p.z)
+            for z in (z0, z1):
+                if (a.z - z) * (b.z - z) < 0:
+                    p = a.lerp(b, (z - a.z) / (b.z - a.z))
+                    entry[0].add((round(p.x, 4), round(p.y, 4)))
+                    entry[2] = max(entry[2], z)
+        inst.object.to_mesh_clear()
+    boxes = []
+    for name, (points, base, top) in outlines.items():
+        if len(points) < 3 or top - base < least:
+            continue
+        flat = [Vector(p) for p in points]
+        hull = [flat[i] for i in convex_hull_2d(flat)]
+        if len(hull) < 3:
+            continue
+        area = abs(sum(a.x * b.y - b.x * a.y for a, b in zip(hull, hull[1:] + hull[:1]))) / 2
+        best = None
+        for a, b in zip(hull, hull[1:] + hull[:1]):
+            if (b - a).length < 1e-5:
+                continue
+            t = (b - a).normalized()
+            n = Vector((-t.y, t.x))
+            u, v = [p.dot(t) for p in hull], [p.dot(n) for p in hull]
+            size = (max(u) - min(u), max(v) - min(v))
+            if best is None or size[0] * size[1] < best[0]:
+                best = (size[0] * size[1], t * (max(u) + min(u)) / 2 + n * (max(v) + min(v)) / 2, size, math.atan2(t.y, t.x))
+        _, c, (sx, sy), turn = best
+        if sx * sy > .02 and area / (sx * sy) < .84 and .85 < sx / sy < 1.18:      # round
+            r = (sx + sy) / 4
+            shapes = [(2 * r, .828 * r, math.pi / 4 * k) for k in range(4)]
+        else:
+            shapes = [(max(sx, .004), max(sy, .004), turn)]
+        boxes.append((name, c, shapes, base, top, hull, sx * sy))
+    # A part standing inside a bigger one needs no box of its own.
+    boxes.sort(key=lambda b: -b[6])
+    kept = []
+    for b in boxes:
+        def inside(p, other):
+            return any(abs((p - other[1]).dot(Vector((math.cos(a), math.sin(a))))) <= w / 2 + .004 and
+                       abs((p - other[1]).dot(Vector((-math.sin(a), math.cos(a))))) <= d / 2 + .004 for w, d, a in other[2])
+        if any(o[4] >= b[4] - .03 and all(inside(p, o) for p in b[5]) for o in kept):
+            continue
+        kept.append(b)
+        for k, (w, d, a) in enumerate(b[2]):
+            c = b[1]
+            collider(f"Collide.{b[0]}" + (f".{k}" if k else ""), c.x - w / 2, c.x + w / 2, c.y - d / 2, c.y + d / 2, b[3], b[4], col, rot_z=a)
+    print(f"Solid scenery: {len(kept)} parts")
+
+
 def merge_props(tmp):
     """Run in a second Blender: append new blockout props into props.blend, set out in a row."""
     if os.path.exists(PROPS_PATH):
@@ -1025,6 +1167,9 @@ def build():
     fy0, fy1 = FLOOR_Y
     box("Floor", (0, 0, -.025), (fx1 - fx0, fy1 - fy0, .05), m["concrete"], visual, keep={"+Z"})
     flat_surface("Floor", fx0, fx1, fy0, fy1, 0, surfaces)
+    for name, x0, x1, y0, y1 in (("left", fx0 - .1, fx0 + .024, fy0, fy1), ("right", fx1, fx1 + .1, fy0, fy1),
+                                 ("front", fx0, fx1, fy0 - .1, fy0), ("back", fx0, fx1, fy1, fy1 + .1)):
+        collider(f"Collide.Wall.{name}", x0, x1, y0, y1, 0, 2.5, collide)
     # Back wall (+Y) with a window above the bench, x -.6..1.2, z 1.0..1.9.
     wy = fy1 + .05
     box("BackWall.low", (0, wy, .5), (fx1 - fx0, .1, 1.0), m["plaster"], visual, keep={"-Y", "+Z"})
@@ -1032,7 +1177,7 @@ def build():
     box("BackWall.left", ((fx0 - .6) / 2, wy, 1.45), (-.6 - fx0, .1, .9), m["plaster"], visual, keep={"-Y", "+X"})
     box("BackWall.right", ((1.2 + fx1) / 2, wy, 1.45), (fx1 - 1.2, .1, .9), m["plaster"], visual, keep={"-Y", "-X"})
     for x in (-.6, .3, 1.2):
-        box(f"WindowMullion.{x}", (x, fy1 + .02, 1.45), (.05, .06, .9), m["glass"], visual)
+        box(f"WindowMullion.{x}", (x, fy1 + .027, 1.45), (.05, .06, .9), m["glass"], visual)
     box("WindowSill", (.3, fy1 - .03, .99), (1.9, .12, .04), m["glass"], visual)
     box("WindowHead", (.3, fy1 + .02, 1.9), (1.85, .06, .05), m["glass"], visual)
     sky = box("OutsideSky", (.3, fy1 + .6, 1.45), (2.6, .02, 1.4), m["sky"], bake_only)
@@ -1117,6 +1262,7 @@ def build():
     for name, xa, za, xb, zb, base in (("in", d["x1"] + .12, top, d["x1"], d["lip"], top),
                                        ("out", d["x0"] + w + .12, d["floor"], d["x0"] + w, d["lip"], d["floor"])):
         ramp_x(f"Wedge.{name}", xa, za, xb, zb, wy0, wy1, surfaces, kind="wedge")
+        under_ramp(f"Wedge.{name}", (xa, (wy0 + wy1) / 2, za), (xb, (wy0 + wy1) / 2, zb), (wy1 - wy0) / 2, collide)
         bm = bmesh.new()
         v = [bm.verts.new(p) for p in ((xa, wy0, base), (xb, wy0, base), (xb, wy0, zb), (xa, wy1, base), (xb, wy1, base), (xb, wy1, zb))]
         for f in ((0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (0, 2, 5, 3)):
@@ -1145,13 +1291,31 @@ def build():
     # ----------------------------------------- the climb: scooter, crate, plank
     sx = SCOOTER_X
     sw = .08   # half the deck width
-    ramp_y("ScooterFender", sx - sw, sx + sw, -.62, 0, -.52, .09, surfaces, kind="scooter", no_recover=True)
-    ramp_y("ScooterDeck", sx - sw, sx + sw, -.52, .09, .02, .22, surfaces, kind="scooter", no_recover=True)
+    lip = -.74      # where the rubber ramp up to the deck starts; its shape is model_scooter in model_props.py
+    ramp_y("ScooterFender", sx - sw, sx + sw, lip, 0, -.52, .09, surfaces, kind="scooter", no_recover=True)
+    under_ramp("ScooterFender", (sx, lip, 0), (sx, -.52, .09), sw, collide, clear=1)
+    # The deck, with the empty hole for the steering column near its top end. The car's wheels dip into it.
+    head = -.09     # the deck is one flat face up to here, then a plate round the hole
+    hole = POTHOLE
+
+    def deck(x, y, down=0.0):
+        return (x, y, .09 + (y + .52) * .13 / .54 - down)
+
+    ramp_y("ScooterDeck", sx - sw, sx + sw, -.52, .09, head, deck(0, head)[2], surfaces, kind="scooter", no_recover=True)
+    corners = [math.atan2(y - hole["y"], x) % (2 * math.pi) for x in (-sw, sw) for y in (head, .02)]
+    angles = sorted({round(a, 6) for a in corners + [2 * math.pi * k / 16 for k in range(16)]})
+    ring = []
+    for a in angles:
+        c, s_ = math.cos(a), math.sin(a)
+        edge = min(sw / abs(c) if abs(c) > 1e-6 else 9, (.02 - hole["y"]) / s_ if s_ > 1e-6 else (head - hole["y"]) / s_ if s_ < -1e-6 else 9)
+        ring.append([deck(sx + c * r, hole["y"] + s_ * r, down) for r, down in ((edge, 0), (hole["r"], 0), (hole["floor"], hole["depth"]))])
+    pairs = list(zip(ring, ring[1:] + ring[:1]))
+    surface_mesh("ScooterHead", [(p[0], q[0], q[1], p[1]) for p, q in pairs], surfaces, kind="scooter", no_recover=True)
+    surface_mesh("ScooterHole", [(p[1], q[1], q[2], p[2]) for p, q in pairs] + [[p[2] for p in ring]], surfaces, kind="pothole", no_recover=True)
     slab("Scooter.deck", [(sx - sw, -.52, .09), (sx + sw, -.52, .09), (sx + sw, .02, .22), (sx - sw, .02, .22)], .025, m["scooter"], visual)
-    slab("Scooter.grip", [(sx - sw + .012, -.5, .0915), (sx + sw - .012, -.5, .0915), (sx + sw - .012, .0, .2215), (sx - sw + .012, .0, .2215)], .001, m["grip"], visual)
-    slab("Scooter.fender", [(sx - sw + .01, -.62, .004), (sx + sw - .01, -.62, .004), (sx + sw - .01, -.52, .09), (sx - sw + .01, -.52, .09)], .006, m["black"], visual)
+    slab("Scooter.grip", [(sx - sw + .012, -.5, .0958), (sx + sw - .012, -.5, .0958), (sx + sw - .012, -.1, .1921), (sx - sw + .012, -.1, .1921)], .001, m["grip"], visual)
+    slab("Scooter.fender", [(sx - sw, lip, .004), (sx + sw, lip, .004), (sx + sw, -.52, .09), (sx - sw, -.52, .09)], .006, m["black"], visual)
     tyre("Scooter.wheel.rear", (sx, -.47, .046), .045, .018, .03, m["rubber"], visual, rot=(0, math.pi / 2, 0), segments=24)
-    tyre("Scooter.wheel.front", (sx, -.03, .17), .045, .018, .03, m["rubber"], visual, rot=(0, math.pi / 2, 0), segments=24)
     collider("Collide.ScooterUnder", sx - sw, sx + sw, -.52, .02, 0, .03, collide)
     # The stem is off for repair, leaning on the crate.
     tube("Scooter.stem", (1.75, .1, .0), (1.75, .3, .75), .016, m["chrome"], visual)
@@ -1165,7 +1329,7 @@ def build():
         box(f"Crate.top.{i}", ((cr[0] + cr[1]) / 2, y + .04, cr[4] - .01), (cr[1] - cr[0], .085, .02), m["crate"], visual, bevel=.002)
     for side in (0, 1):
         x = cr[side]
-        box(f"Crate.side.{side}", (x + (.01 if side == 0 else -.01), (cr[2] + cr[3]) / 2, cr[4] / 2), (.02, cr[3] - cr[2], cr[4] - .02), m["crate"], visual)
+        box(f"Crate.side.{side}", (x + (.012 if side == 0 else -.012), (cr[2] + cr[3]) / 2, cr[4] / 2 - .011), (.02, cr[3] - cr[2] - .004, cr[4] - .022), m["crate"], visual)
     for side in (2, 3):
         y = cr[side]
         for j in range(2):
@@ -1175,17 +1339,19 @@ def build():
     collider("Collide.Crate", cr[0], cr[1], cr[2], cr[3], 0, cr[4] - .07, collide)
     # Planks up to the bench and back down.
     pw = .11
-    ramp_y("PlankUp", PLANK_UP_X - pw, PLANK_UP_X + pw, .52, .22, 2.2, top, surfaces, kind="plank")
-    slab("PlankUp", [(PLANK_UP_X - pw, .45, .22), (PLANK_UP_X + pw, .45, .22), (PLANK_UP_X + pw, 2.28, top + .0), (PLANK_UP_X - pw, 2.28, top)], .02, m["ply"], visual)
+    ramp_y("PlankUp", PLANK_UP_X - pw, PLANK_UP_X + pw, .45, .22, 2.2, top, surfaces, kind="plank")
+    slab("PlankUp", [(PLANK_UP_X - pw, .45, .22), (PLANK_UP_X + pw, .45, .22), (PLANK_UP_X + pw, 2.2, top), (PLANK_UP_X - pw, 2.2, top)], .02, m["ply"], visual)
     ramp_y("PlankDown", PLANK_DOWN_X - pw, PLANK_DOWN_X + pw, 2.2, top, .55, 0, surfaces, kind="plank")
-    slab("PlankDown", [(PLANK_DOWN_X - pw, 2.28, top), (PLANK_DOWN_X + pw, 2.28, top), (PLANK_DOWN_X + pw, .55, .0), (PLANK_DOWN_X - pw, .55, .0)], .02, m["ply"], visual)
+    under_ramp("PlankDown", (PLANK_DOWN_X, .55, 0), (PLANK_DOWN_X, 2.2, top), pw, collide)
+    slab("PlankDown", [(PLANK_DOWN_X - pw, 2.2, top), (PLANK_DOWN_X + pw, 2.2, top), (PLANK_DOWN_X + pw, .55, .0), (PLANK_DOWN_X - pw, .55, .0)], .02, m["ply"], visual)
 
     # ------------------------------------------------ upturned mower jump
     mw = MOWER
     mx, my, bz, bh, bw = mw["x"], mw["y"], mw["blade_z"], mw["blade_half"], mw["blade_w"]
     # Plank leant against the deck rim, up to the blade.
     rx0, rx1, rw = mx - bh - mw["ramp_len"], mx - bh, mw["ramp_half"]
-    ramp_x("MowerRamp", rx0, 0, rx1, bz, my - rw, my + rw, surfaces, kind="plank", no_recover=True)
+    ramp_x("MowerRamp", rx0 - .02, 0, rx1 + .01, bz, my - rw, my + rw, surfaces, kind="plank", no_recover=True)
+    under_ramp("MowerRamp", (rx0 - .02, my, 0), (rx1 + .01, my, bz), rw, collide)
     slab("MowerRamp", [(rx0 - .02, my - rw, 0), (rx1 + .01, my - rw, bz), (rx1 + .01, my + rw, bz), (rx0 - .02, my + rw, 0)],
          .02, m["ply"], visual)
     # The blade: flat across the deck, its far tip bent up, which throws you off the end.
@@ -1202,7 +1368,12 @@ def build():
     collider("Collide.Mower", mx - .31, mx + .31, my - .31, my + .31, 0, .2, collide)
     # Garden hose lying across the road past the folded handle, where a fast jump lands.
     hx = mx + bh + .8
-    tube("Hose.across", (hx, -2.62, .02), (hx, -2.02, .02), .02, m["hose"], visual)
+    tube("Hose.across", (hx, -2.62, .013), (hx, -2.02, .013), .013, m["hose"], visual)
+    hump("Hose", (hx, -2.62), (hx, -2.02), .026, surfaces)
+    # The folded handle: two rails along the road and the grip across it.
+    for side in (1, -1):
+        hump(f"Handle.rail.{side}", (mx + .52, my + side * .2137), (mx + .9, my + side * .2137), .0216, surfaces)
+    hump("Handle.grip", (mx + .895, my - .2137), (mx + .895, my + .2137), .0264, surfaces)
     tyre("Hose.coil", (.95, -1.82, .04), .2, .14, .08, m["hose"], visual)
 
     # --------------------------------------------------- tyre shortcut
@@ -1211,7 +1382,8 @@ def build():
     hole = ty["outer"] - ty["inner"] + .0   # height of the inside of the hole
     gap = ty["gap"]   # half the width of the board and of the way through the hole
     y0, y1 = ty["y"] - ty["width"] / 2, ty["y"] + ty["width"] / 2
-    ramp_y("TyreRamp", ty["x"] - gap, ty["x"] + gap, -2.18, 0, y0, hole, surfaces, kind="tyre", no_recover=True)
+    ramp_y("TyreRamp", ty["x"] - gap, ty["x"] + gap, -2.2, 0, y0 + .01, hole, surfaces, kind="tyre", no_recover=True)
+    under_ramp("TyreRamp", (ty["x"], -2.2, 0), (ty["x"], y0 + .01, hole), gap, collide, clear=1)
     slab("TyreRamp", [(ty["x"] - gap, -2.2, 0), (ty["x"] + gap, -2.2, 0), (ty["x"] + gap, y0 + .01, hole),
                       (ty["x"] - gap, y0 + .01, hole)], .015, m["ply"], visual)
     flat_surface("TyreInside", ty["x"] - gap, ty["x"] + gap, y0, y1, hole, surfaces, kind="tyre", no_recover=True)
@@ -1330,8 +1502,8 @@ def build():
     # the jump. What keeps a driver on it is the clutter placed around it (see CLUTTER).
     on_floor = [p.z < .004 or (-1.45 < p.x < 1.45 and abs(p.y + 2.35) < .05) for p in centre]
     for k, run in enumerate(runs(on_floor)):
-        strip(f"Track.tape.L.{k}", centre, fr, run, ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
-        strip(f"Track.tape.R.{k}", centre, fr, run, -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
+        strip(f"Track.tape.L.{k}", centre, fr, unfolded(centre, fr, run, ROAD_HALF_WIDTH - .005), ROAD_HALF_WIDTH - .035, ROAD_HALF_WIDTH - .005, lambda p: .0025, m["hazard"], visual, .12)
+        strip(f"Track.tape.R.{k}", centre, fr, unfolded(centre, fr, run, -ROAD_HALF_WIDTH + .005), -ROAD_HALF_WIDTH + .005, -ROAD_HALF_WIDTH + .035, lambda p: .0025, m["hazard"], visual, .12)
         paint_dashes(f"Track.dashes.{k}", centre, fr, run, m["paint_white"], visual)
         paint_arrows(f"Track.arrows.{k}", centre, fr, run, m["paint_white"], visual)
     # The tape stops at the drawer and its entry ramp.
@@ -1340,7 +1512,7 @@ def build():
     for k, run in enumerate(runs(on_bench)):
         for side in (1, -1):
             off = side * ROAD_HALF_WIDTH
-            strip(f"Track.masking.{k}.{side}", centre, fr, run, off - .012, off + .012, lambda p: top + .0018, m["masking"], visual, .2)
+            strip(f"Track.masking.{k}.{side}", centre, fr, unfolded(centre, fr, run, off), off - .012, off + .012, lambda p: top + .0018, m["masking"], visual, .2)
     start = centre[0]
     heading = math.atan2(centre[1].y - start.y, centre[1].x - start.x)
     box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
@@ -1391,7 +1563,7 @@ def build():
     zone("Trigger.MowerHandle", MOWER["x"] + MOWER["blade_half"] + .3, MOWER["x"] + MOWER["blade_half"] + .66,
          MOWER["y"] - .22, MOWER["y"] + .22, -.1, .12)
     zone("NoRecover.Mower", MOWER["x"] - 1.45, MOWER["x"] + 1.25, -2.6, -2.1, -.1, .5)
-    zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.7, .06, -.1, .3)
+    zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.82, .06, -.1, .3)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
 
     # Lights for the bake: low sun through the back window, sky fill, strip lights, light under the door.
@@ -1437,6 +1609,7 @@ def build():
     # Save first so props.blend's texture paths can be made relative to a real file.
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     make_props(visual)
+    solid_scenery(collide)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)

@@ -48,6 +48,7 @@ export type GarageCar = {
   phase: 'surface' | 'jump' | 'fall' | 'landed' | 'crashed'
   airborneFor: number; pitchAtTakeoff: number; tumble: number; peak: number
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
+  lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
   charge?: number; slide?: number; rearSlip?: number   // boost and drift, kept by the shared stepCar
 }
 export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
@@ -65,6 +66,12 @@ const crashDrop = 220       // a fall longer than this ends in a crash
 const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
 const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
+// Tyre centres in the car's frame, matching art/garage/car/build_racer.py.
+export const wheels: readonly [number, number][] = [[-11.6, -8.2], [-11.6, 8.2], [11, -8.2], [11, 8.2]]
+const wheelReach = 14       // a wheel this far above or below the middle of the car is off the ground or against a wall
+const holeDrag = .55        // 1/s of speed lost for each wheel in a pothole
+const holePull = .7         // rad/s towards the side whose wheel is in it
+const holeHop = .28, holeHopTop = 105   // the kick on the way out: a share of the speed, up to this many units/s
 
 /** Uniform grid over the plan, for surfaces and colliders. */
 function grid<T>(items: T[], bounds: (item: T) => [number, number, number, number]) {
@@ -326,7 +333,38 @@ export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
 // ------------------------------------------------------------ the car
 export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
   return { x, y, heading, vx: 0, vy: 0, z: world.support(x, y, z + stepUp)?.height ?? z, vz: 0, pitch: 0, roll: 0,
-    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z, launchKind: 'floor' }
+    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, tumble: 1, peak: z, launchKind: 'floor', lift: 0 }
+}
+
+/**
+ * Sit the car on its four wheels: nose up as the front ones meet a ramp, one corner down as a wheel finds a hole.
+ * The driving itself still follows the ground under the middle of the car. Returns the wheels in a pothole on each side.
+ */
+function seatCar(world: GarageWorld, car: GarageCar, ground: Support, settle: number) {
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+  const holes: [number, number] = [0, 0]
+  const heights = wheels.map(([along, across]) => {
+    const dx = along * cos - across * sin, dy = along * sin + across * cos
+    const under = world.support(car.x + dx, car.y + dy, car.z, wheelReach)
+    if (under?.kind === 'pothole') holes[across > 0 ? 1 : 0]++
+    if (under && Math.abs(under.height - car.z) < wheelReach) return under.height - car.z
+    // Nothing for this wheel to stand on: carry on the slope the car is on.
+    return ground.kind === 'pothole' ? 0 : ground.gx * dx + ground.gy * dy
+  })
+  const rear = (heights[0] + heights[1]) / 2, front = (heights[2] + heights[3]) / 2
+  const left = (heights[0] + heights[2]) / 2, right = (heights[1] + heights[3]) / 2
+  car.pitch += settle * (Math.atan((front - rear) / 22.6) - car.pitch)
+  // A positive roll drops the right-hand side.
+  car.roll += settle * (Math.atan((left - right) / 16.4) - car.roll)
+  // Over a crest the body rests on its belly instead of sinking into it.
+  car.lift += settle * (Math.max(-1.5, (front + rear) / 2) - car.lift)
+  return holes
+}
+
+/** Is there a surface here too high to climb and too low to drive under, such as the low end of a ramp seen from the side? */
+function noHeadroom(world: GarageWorld, x: number, y: number, z: number) {
+  const over = world.support(x, y, z, bodyHeight + clearance)
+  return !!over && over.height > z + stepUp
 }
 
 /** One fixed step of driving, falling or flying. */
@@ -334,6 +372,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (car.phase === 'crashed') return
   const onGround = car.phase === 'surface' || car.phase === 'landed'
   const before = world.support(car.x, car.y, car.z)
+  const fromX = car.x, fromY = car.y
   if (onGround) {
     const vx = car.vx, vy = car.vy
     stepCar(car, controls)
@@ -352,6 +391,21 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.y += car.vy * fixedStep
   }
   collideCar(world, car, loose)
+  if (onGround && noHeadroom(world, car.x, car.y, car.z) && !noHeadroom(world, fromX, fromY, car.z)) {
+    // The side of a ramp stops the car like a wall; it may still slide along it.
+    if (!noHeadroom(world, car.x, fromY, car.z)) {
+      car.y = fromY
+      car.vy *= -.15
+    } else if (!noHeadroom(world, fromX, car.y, car.z)) {
+      car.x = fromX
+      car.vx *= -.15
+    } else {
+      car.x = fromX
+      car.y = fromY
+      car.vx *= -.15
+      car.vy *= -.15
+    }
+  }
   const after = world.support(car.x, car.y, car.z)
   if (onGround && after && after.height >= car.z - stepUp && after.kind === 'pit') {
     car.phase = 'crashed'
@@ -362,9 +416,24 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.z = after.height
     car.peak = car.z
     car.phase = 'surface'
-    const grade = after.gx * Math.cos(car.heading) + after.gy * Math.sin(car.heading)
-    car.pitch += .25 * (Math.atan(grade) - car.pitch)
-    car.roll *= .82
+    const [left, right] = seatCar(world, car, after, .4)
+    if (left || right) {
+      const drag = Math.exp(-holeDrag * (left + right) * fixedStep)
+      car.vx *= drag
+      car.vy *= drag
+      if (Math.hypot(car.vx, car.vy) > 60) car.heading += holePull * (right - left) * fixedStep
+    }
+    if (before?.kind === 'pothole' && after.kind !== 'pothole') {
+      // Out over the rim: at speed the car hops, and cannot steer until it is down again.
+      const speed = Math.hypot(car.vx, car.vy)
+      if (speed > 160) {
+        car.phase = 'jump'
+        car.vz = after.gx * car.vx + after.gy * car.vy + Math.min(holeHopTop, holeHop * speed)
+        car.pitchAtTakeoff = car.pitch
+        car.airborneFor = 0
+        car.launchKind = after.kind
+      }
+    }
     return
   }
   if (onGround) {
@@ -379,6 +448,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.tumble = Math.sign(Math.cos(car.heading) * car.vy - Math.sin(car.heading) * car.vx) || 1
   }
   car.airborneFor += fixedStep
+  car.lift *= .85
   const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
   car.vz -= gravity * fixedStep
   const below = world.support(car.x, car.y, car.z, .01)

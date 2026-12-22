@@ -33,7 +33,7 @@ import { paintTracks } from './paint-tracks.ts'
 import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
-export type GarageCarPose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number
+export type GarageCarPose = { x: number; y: number; z: number; lift?: number; heading: number; pitch: number; roll: number
   phase: GarageCar['phase']; slide?: number; ground?: { height: number; grade: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number } }
@@ -320,7 +320,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         car.enabled = shadow.enabled = !!pose
         trails[i](pose)
         if (!pose) continue
-        place(car, pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.roll)
+        place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
         shadow.enabled = !!pose.ground
         if (pose.ground) {
           // Which baked cell: the shadow only depends on the car's heading, in 10 degree steps.

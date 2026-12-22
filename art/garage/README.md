@@ -39,7 +39,9 @@ and grip, the same jumps, falls and recovery.
    the Markers collection, and exports as `spinner.trigger` in `garage-track.json`.
 3. **Tyre-stack hairpin.** The shortcut runs straight through the upright tyre:
    turn hard left off the straight onto the narrow board and line up with the hole.
-4. **Up the scooter.** Its deck leans on a crate. It is narrow, with no rails.
+4. **Up the scooter.** A rubber ramp leads onto the deck, which leans on a crate. It is narrow, with no rails.
+   Near the top is the empty hole for the steering column: a wheel drops into it, which slows the car, pulls
+   it to that side and kicks it into a small hop on the way out. There is room to steer past on either side.
 5. **Plank up to the workbench.** Fall off any raised section and the car recovers.
 6. **Paint tin slalom** on the bench, through the spilt paint. Spills are slippery, and tyres pick up
    the colour and print it along the bench until it wears off (`src/garage/paint-tracks.ts`).
@@ -63,6 +65,13 @@ it: ladders, tyres, crates, a bundle of timber, a cupboard under the bench. They
 `CLUTTER` in `build_garage_blend.py`. After moving anything, run
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
+
+After changing a prop or the layout, look for flickering faces and for places where the car drives
+through what you see (about half a minute, changes nothing):
+
+```
+blender -b art/garage/garage-shed.blend -P art/garage/check_geometry.py
+```
 
 ## Refining the props
 
@@ -225,7 +234,7 @@ In game (`src/garage/`):
 | `Lights` | Blender lights for the bake. `Sun` also aims the cars' real-time light | Baked into the lightmap, `toSun` |
 | `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth`, and `light` (the baked light along it, for the paint prints) |
 | `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides), `no_recover` (never put a recovering car here) and optionally `paint` (wet paint's linear colour, printed by tyres) | `surfaces` |
-| `Collision` | Invisible boxes (rotate around Z only), and curves with `wall_width`/`wall_height` for rails | `colliders` |
+| `Collision` | Invisible boxes (rotate around Z only). `solid_scenery` in the build script measures the ones round the scenery from the props themselves, and curves with `wall_width`/`wall_height` for rails | `colliders` |
 | `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
 | `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
 
