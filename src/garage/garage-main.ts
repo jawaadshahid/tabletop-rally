@@ -10,7 +10,7 @@ import { garageSession } from './garage-physics.ts'
 import type { GarageTrack } from './garage-physics.ts'
 import { garageRenderer } from './garage-render.ts'
 import type { GarageQuality } from './garage-render.ts'
-import { courseMap, speedDial } from './hud.ts'
+import { courseMap } from './course-map.ts'
 import { garageSound } from './sound.ts'
 import { fixedStep } from '../driving.ts'
 
@@ -65,7 +65,7 @@ async function boot() {
   addEventListener('blur', () => keys.clear())
 
   const { car } = session.state
-  const showSpeed = speedDial(), showPlace = courseMap(track.points)
+  const showPlace = courseMap(track.points)
   // Follow the car the way Desk Drop's solo page does, including its height.
   const view = { x: car.x, y: car.y, z: car.z }
   let carry = 0, last = performance.now(), first = true
@@ -81,7 +81,6 @@ async function boot() {
     const s = session.frame()
     sound.follow(car, input.gas || !!input.boost, input.brake, paused, delta / 1000)
     driveButtons.meter(car.charge)
-    showSpeed(car)
     showPlace(car)
     const follow = first ? 1 : 1 - Math.exp(-delta / 130)
     if (car.phase !== 'fall') {

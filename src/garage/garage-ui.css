@@ -1,4 +1,4 @@
-/* Everything drawn over the Garage Shed: lap time, map, speed dial, buttons, menus and touch controls.
+/* Everything drawn over the Garage Shed: lap time, map, boost, buttons, menus and touch controls.
    The page has its own look, so it takes only the touch controls' sizes and behaviour from the main game. */
 @import '../touch-controls.css';
 @font-face {
@@ -60,8 +60,8 @@ header {
   content: ''; position: absolute; width: 26px; height: 2.5px; border-radius: 2px; background: currentColor; rotate: 45deg;
 }
 
-/* The map and the speed dial. */
-.course-map, .dial { position: absolute; z-index: 2; pointer-events: none; }
+/* The map. */
+.course-map { position: absolute; z-index: 2; pointer-events: none; }
 .course-map {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 92px); left: max(var(--edge), env(safe-area-inset-left));
   width: 104px; height: 104px; padding: 13px; border-radius: 50%; background: #20252a99; border: 1px solid var(--line);
@@ -69,28 +69,19 @@ header {
 .course-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .course-map path { fill: none; stroke: #ffffffd9; stroke-width: 5; stroke-linejoin: round; }
 .course-map circle { fill: var(--amber); stroke: #14181c; stroke-width: 3; }
-.dial {
-  right: max(var(--edge), env(safe-area-inset-right)); bottom: max(var(--edge), env(safe-area-inset-bottom)); width: 176px; height: 158px;
-}
-.dial svg { display: block; width: 100%; overflow: visible; }
-.dial .face { fill: #14181c99; }
-.dial .rim, .dial .needle, .dial .tank, .dial .boost { fill: none; stroke-width: 3; }
-.dial .rim, .dial .tank { stroke: #ffffff38; }
-.dial .needle { stroke: var(--amber); stroke-width: 4; }
-.dial .tank, .dial .boost { stroke-width: 5; stroke-linecap: round; }
-.dial .boost { stroke: #fff; }
-.dial .boost.low { stroke: #ff6a4d; }
-.dial .ticks { stroke: #ffffffb3; stroke-width: 1.5; }
-.dial text { fill: #fff; font: 600 9.5px system-ui, sans-serif; text-anchor: middle; }
-.dial .speed { font: var(--display); font-size: 35px; font-stretch: 112%; font-variant-numeric: tabular-nums; }
-.dial .unit { fill: #ffffffb8; letter-spacing: .05em; }
-/* The dial shows the boost; this keeps it for screen readers. */
-.boost-meter { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* The boost left, bottom right. On a touch screen the boost pedal shows it instead. */
+.boost-label, .boost-meter { position: absolute; z-index: 2; right: max(var(--edge), env(safe-area-inset-right)); width: 140px; pointer-events: none; }
+.boost-label { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 14px); font: var(--display); font-size: 14px; text-transform: uppercase; text-shadow: 0 1px 6px #000a; }
+.boost-meter { bottom: max(var(--edge), env(safe-area-inset-bottom)); height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: #20252acc; }
+.boost-meter::-webkit-meter-inner-element, .boost-meter::-webkit-meter-bar { display: block; height: 8px; border: 0; border-radius: 4px; background: #ffffff38; }
+.boost-meter::-webkit-meter-optimum-value { border-radius: 4px; background: var(--amber); }
+.boost-meter::-moz-meter-bar { border-radius: 4px; background: var(--amber); }
+@media (pointer: coarse) { .boost-label, .boost-meter { opacity: 0; } }
 
 /* What has just happened, and how to drive. */
 #status, .solo-keyboard-help {
   position: absolute; z-index: 2; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 420px); padding: 11px 20px; text-align: center; pointer-events: none;
+  width: max-content; max-width: calc(100% - 360px); padding: 11px 20px; text-align: center; pointer-events: none;
   background: var(--glass); border: 1px solid var(--line); border-radius: 14px;
 }
 #status { background: var(--amber); border: 0; color: var(--ink); font: var(--display); font-size: 16px; line-height: 1.25; font-weight: 700; }
@@ -135,14 +126,10 @@ kbd { display: inline-block; min-width: 23px; padding: 2px 6px; border-radius: 6
     position: absolute; z-index: 2; display: flex; justify-content: space-between; pointer-events: none;
     left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
   }
-  /* Thumbs have the bottom corners, so the dial goes under the buttons. */
-  .dial { top: calc(max(var(--edge), env(safe-area-inset-top)) + 56px); bottom: auto; width: 124px; height: 112px; }
-  /* The boost pedal shows what is left. */
-  .dial :is(.tank, .boost, .boost-label) { display: none; }
   .course-map { width: 92px; height: 92px; padding: 11px; }
   #status { bottom: 38dvh; max-width: calc(100% - 24px); }
 }
-@media (pointer: coarse) and (max-height: 420px) { .dial { width: 106px; height: 96px; } .course-map { width: 80px; height: 80px; } }
+@media (pointer: coarse) and (max-height: 420px) { .course-map { width: 80px; height: 80px; } }
 @media (pointer: coarse) and (orientation: landscape) { #status { bottom: max(18px, env(safe-area-inset-bottom)); max-width: 40%; } }
 .drive-slider::before {
   height: calc(92 * var(--drive-unit)); border-radius: 99px; opacity: 1; border: 1px solid var(--line);
