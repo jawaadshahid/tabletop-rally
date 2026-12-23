@@ -498,10 +498,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           const step = shadowStep(pose.heading)
           const column = step % shadowGrid, row = Math.floor(step / shadowGrid)
           shadowMaterial.opacityMapOffset.set(column / shadowGrid, (shadowGrid - 1 - row) / shadowGrid)
-          // In the air the shadow stays on the floor, slides away from the sun, and thins out.
+          // In the air the shadow stays on the floor, slides away from the sun, and thins out: over a big drop it would
+          // land so far off that it looks like a stain on the floor, so it goes altogether.
           const lift = Math.max(0, pose.z - pose.ground.height)
           const air = Math.min(1, lift / 45)
-          shadowMaterial.opacity = (1 - .65 * air) * (.4 + .6 * light) * left
+          shadowMaterial.opacity = (1 - .65 * air - .35 * Math.max(0, Math.min(1, (lift - 45) / 75))) * (.4 + .6 * light) * left
           shadowMaterial.update()
           lay(pose, pose.x + sx * lift, pose.y + sy * lift, pose.ground.height)
         }

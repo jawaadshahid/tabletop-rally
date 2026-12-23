@@ -26,9 +26,12 @@ and art/garage/renders/reference.png and overview.png, Cycles stills.
 --quick uses a smaller lightmap and fewer samples for fast layout checks.
 --data writes only garage-track.json and garage-loose.glb (seconds, no bake),
 for gameplay changes that leave the look alone.
+--keep-light keeps the last bake too, for when only textures have changed. It stops
+if any shape, or its place in the lightmap, is not what it was.
 --no-stills keeps the last panorama and stills, and bakes only the light.
 --car-env writes only garage-car-env.webp (half a minute).
 """
+import hashlib
 import json
 import math
 import os
@@ -56,7 +59,8 @@ ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
 CAR_ENV_ONLY = "--car-env" in ARGS
-NO_STILLS = "--no-stills" in ARGS         # keep the last panoramas and stills
+KEEP_LIGHT = "--keep-light" in ARGS       # new pictures, same shapes: no bake
+NO_STILLS = "--no-stills" in ARGS or KEEP_LIGHT         # keep the last panoramas and stills
 LIGHTMAP_SIZE = 2048 if QUICK else 4096
 BAKE_SAMPLES = 24 if QUICK else 192
 LIGHT_QUALITY = 88
@@ -510,7 +514,8 @@ def joined_static():
         box_project(c)
         # Grass blades are too small for their own patch of lightmap; see borrow_light.
         flag = mesh.attributes.new("borrows_light", "INT", "FACE")
-        flag.data.foreach_set("value", [int(source.name.startswith("Mower.grass."))] * len(mesh.polygons))
+        kind = 2 if source.name.startswith("Mower.grass.clippings") else 1 if source.name.startswith("Mower.grass.") else 0
+        flag.data.foreach_set("value", [kind] * len(mesh.polygons))
         # The game camera always looks down, so faces pointing at the floor are never seen.
         bm = bmesh.new()
         bm.from_mesh(mesh)
@@ -552,8 +557,10 @@ def joined_static():
 
 
 def borrow_light(mesh):
-    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face."""
+    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face, or for a
+    loose pile on the floor, of the nearest bit of bare floor."""
     flags = mesh.attributes["borrows_light"].data
+    lie_on_floor(mesh, [p for p in mesh.polygons if flags[p.index].value == 2])
     grass = {i for i, m in enumerate(mesh.materials) if m and ("rass clippings" in m.name or "Caked grass" in m.name)}
     lenders = [p for p in mesh.polygons if not flags[p.index].value and p.material_index in grass and p.normal.z > .3]
     uv = mesh.uv_layers["Lightmap"].data
@@ -563,12 +570,51 @@ def borrow_light(mesh):
             tree.insert(p.center, i)
         tree.balance()
         for p in mesh.polygons:
-            if flags[p.index].value:
+            if flags[p.index].value == 1:
                 loops = lenders[tree.find(p.center)[1]].loop_indices
                 spot = sum((uv[k].uv for k in loops), Vector((0, 0))) / len(loops)
                 for k in p.loop_indices:
                     uv[k].uv = spot
     mesh.attributes.remove(mesh.attributes["borrows_light"])
+
+
+def lie_on_floor(mesh, blades):
+    if not blades:
+        return
+    uv = mesh.uv_layers["Lightmap"].data
+    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Concrete floor")}
+    slabs = [p for p in mesh.polygons if p.material_index in floor and p.normal.z > .9]
+    grass = KDTree(len(blades))
+    for i, p in enumerate(blades):
+        grass.insert(p.center.xy.to_3d(), i)
+    grass.balance()
+    corners = {p.index: [mesh.vertices[v].co.xy.to_3d() for v in p.vertices] for p in slabs}
+    boxes = [(p, min(c.x for c in corners[p.index]), max(c.x for c in corners[p.index]), min(c.y for c in corners[p.index]),
+              max(c.y for c in corners[p.index])) for p in slabs]
+
+    def light_at(spot):
+        for p, x0, x1, y0, y1 in boxes:
+            if x0 <= spot.x <= x1 and y0 <= spot.y <= y1:
+                share = poly_3d_calc(corners[p.index], spot)
+                if min(share) > -.001:
+                    return sum((uv[l].uv * k for l, k in zip(p.loop_indices, share)), Vector((0, 0)))
+        return None
+
+    for p in blades:
+        middle = p.center.xy.to_3d()
+        at = None
+        for reach in (0, .02, .035, .05, .07, .10):
+            for k in range(1 if reach == 0 else 8):
+                spot = middle + Vector((math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 0)) * reach
+                if grass.find(spot)[2] > .010:
+                    at = light_at(spot)
+                    if at:
+                        break
+            if at:
+                break
+        at = at or light_at(middle) or Vector((0, 0))
+        for l in p.loop_indices:
+            uv[l].uv = at
 
 
 def enlarge_paint(mesh, times=3):
@@ -977,6 +1023,14 @@ def course_light(static, points, every=LIGHT_EVERY):
     return out
 
 
+def lightmap_layout(mesh):
+    """A fingerprint of where every face sits in the shed and in the lightmap."""
+    at, uv = np.empty(len(mesh.vertices) * 3, np.float32), np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.vertices.foreach_get("co", at)
+    mesh.uv_layers["Lightmap"].data.foreach_get("uv", uv)
+    return hashlib.sha256(np.rint(at * 1e4).astype(np.int32).tobytes() + np.rint(uv * 1e5).astype(np.int32).tobytes()).hexdigest()[:12]
+
+
 def write_track(track, light=None):
     path = os.path.join(OUT, "garage-track.json")
     if light is None and os.path.exists(path):
@@ -985,6 +1039,7 @@ def write_track(track, light=None):
             old = json.load(f)
         if old["points"] == track["points"]:
             light = old.get("light")
+        track["lightmap"].setdefault("layout", old["lightmap"].get("layout"))
     if light:
         track["light"], track["lightEvery"] = light, LIGHT_EVERY
     with open(path, "w") as f:
@@ -1225,6 +1280,13 @@ def main():
         for name in ("Spinner", "Pedal", "Gym"):
             if name in bpy.data.collections:
                 bpy.data.collections[name].hide_render = True
+        layout = lightmap_layout(static.data)
+        if KEEP_LIGHT:
+            if layout != track["lightmap"].get("layout"):
+                raise SystemExit("A shape has changed since the last bake, so the old light no longer fits. Export without --keep-light.")
+            export_glb(static, os.path.join(OUT, "garage-shed.glb"))
+            return
+        track["lightmap"]["layout"] = layout
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_light(os.path.join(OUT, "garage-lightmap.webp"), light)

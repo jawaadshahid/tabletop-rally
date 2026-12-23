@@ -259,7 +259,7 @@ def lumber():
 def ply():
     """Ply plank that cars drive up: broad figure, black tyre scuffs along it, screw heads."""
     b = Brush("ply 2", 1024)
-    rgb, h, _, soft = wood(b, 1, (.53, .39, .25), (.70, .56, .39), (.80, .67, .50), rings=30, knots=1.0, sway=.8, checks=16)
+    rgb, h, _, soft = wood(b, 1, (.53, .39, .25), (.70, .56, .39), (.80, .67, .50), rings=24, knots=1.0, sway=.20, checks=16)
     grime = step(-.5, 1, b.noise(9, (3, 1)) + .4 * b.noise(200, (10, 1), .4))
     rgb = lay(rgb, (.43, .375, .30), grime * .36)
     tyre = np.zeros_like(h)

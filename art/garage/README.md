@@ -354,6 +354,7 @@ property (the track ribbons) keep their own UVs.
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py              # full bake
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --quick   # smaller lightmap, fewer samples
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --no-stills   # full bake, keeps the last panorama and stills
+   blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --keep-light  # only textures changed: no bake
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --data    # gameplay data only, no bake
    ```
    or run `export_garage.py` from Blender's Scripting tab.
