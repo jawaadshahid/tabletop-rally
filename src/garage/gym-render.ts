@@ -3,6 +3,7 @@ import { Color, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase, RenderComponent } from 'playcanvas'
 import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt } from './gym.ts'
 import type { GarageGym } from './gym.ts'
+import { castShade, castShadow } from './contact-shadow.ts'
 import { plain, softDot } from './washer-spray.ts'
 
 const motes = 420, dustLife = .75     // seconds a mote takes from the edge of the reach to the nozzle
@@ -24,24 +25,36 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
   const signal = cleaner ? materialsOf(cleaner).filter(material => material.name === 'Robot vacuum light') : []
   const steady = new Color(.04, .55, 1), turning = new Color(1, .42, 0)
 
-  // The robot's shadow. Nothing real-time falls on the baked floor, so it is a disc that fades out past the rim.
-  const shade = new Mesh(app.graphicsDevice), rim = 40, rings = [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]]
-  shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
-    const w = 2 * Math.PI * i / rim, out = r * robot.radius * scale
-    return [out * Math.cos(w), 0, out * Math.sin(w)]
-  }).flat()))
-  shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
-  shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
-    const a = k * rim + i, b = k * rim + (i + 1) % rim
-    return [a, b, a + rim, b, b + rim, a + rim]
-  }).flat()))
-  shade.update()
-  const shadeNode = new Entity('Robot shadow', app)
-  shadeNode.addComponent('render', { meshInstances: [new MeshInstance(shade, plain('Robot shadow'))], castShadows: false })
-  shadeNode.enabled = !!cleaner
-  // It falls away from the window, as the cars' shadows do.
-  const fall = robot.height * scale * .5 / toSun[1]
-  app.root.addChild(shadeNode)
+  // Nothing real-time falls on the baked floor, so a round thing's shadow is a disc that fades out past its rim.
+  // `rings`: how far out (in radii) and how dark there.
+  const roundShadow = (name: string, radius: number, rings: number[][]) => {
+    const shade = new Mesh(app.graphicsDevice), rim = 40
+    shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
+      const w = 2 * Math.PI * i / rim, out = r * radius * scale
+      return [out * Math.cos(w), 0, out * Math.sin(w)]
+    }).flat()))
+    shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
+    shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
+      const a = k * rim + i, b = k * rim + (i + 1) % rim
+      return [a, b, a + rim, b, b + rim, a + rim]
+    }).flat()))
+    shade.update()
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(shade, plain(name))], castShadows: false })
+    app.root.addChild(node)
+    return node
+  }
+  const shadeNode = roundShadow('Robot shadow', robot.radius, [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]])
+  // Both throw a shadow away from the window, as the cars do. The kettlebell swings just clear of the floor: there is a soft
+  // dark patch under it, and its shadow is a ball's, drawn out along the floor.
+  const fall = [-toSun[0] / toSun[1], -toSun[2] / toSun[1]] as const
+  const robotCast = castShadow(app, 'Robot cast', { halfX: robot.radius, halfY: robot.radius, round: robot.radius }, robot.height, fall, scale)
+  const bellUnder = roundShadow('Kettlebell contact', kettlebell.radius, [[0, 150], [.35, 135], [.7, 80], [1.05, 30], [1.6, 0]])
+  const bellShade = roundShadow('Kettlebell shadow', kettlebell.radius, [[0, castShade], [.92, castShade], [1, castShade / 2], [1.08, 0]])
+  bellShade.setLocalScale(1 / toSun[1], 1, 1)
+  bellShade.setEulerAngles(0, -Math.atan2(fall[1], fall[0]) * 180 / Math.PI, 0)
+  bellShade.enabled = bellUnder.enabled = !!bell
+  shadeNode.enabled = robotCast.node.enabled = !!cleaner
 
   const cloud = new Mesh(app.graphicsDevice)
   cloud.clear(true, false, motes * 6)
@@ -69,7 +82,10 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       material.metalnessMapOffset.x = material.aoMapOffset.x = run
       material.update()
     }
-    const { lean } = kettlebellAt(kettlebell, clock)
+    const { lean, x: bellX, y: bellY, height } = kettlebellAt(kettlebell, clock)
+    const middle = height + kettlebell.radius
+    bellShade.setPosition((bellX + fall[0] * middle) * scale, .0028, (bellY + fall[1] * middle) * scale)
+    bellUnder.setPosition(bellX * scale, .0026, bellY * scale)
     bell?.setLocalEulerAngles(0, 0, lean * 180 / Math.PI)
 
     // The lamp blinks fast before the pull, then stays on.
@@ -78,7 +94,7 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     if (glow !== lit) {
       lit = glow
       for (const material of lampMaterials) {
-        material.emissiveIntensity = glow
+        material.emissiveIntensity = Math.max(.001, glow)      // never 0: see warm-up.ts
         material.update()
       }
     }
@@ -89,13 +105,14 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     cleaner?.setEulerAngles(0, -heading * 180 / Math.PI, 0)
     brush?.setPosition((x + ahead * cos - right * sin) * scale, 0, (y + ahead * sin + right * cos) * scale)
     brush?.setEulerAngles(0, clock * 900 % 360, 0)
-    shadeNode.setPosition(x * scale - toSun[0] * fall, .0025, y * scale - toSun[2] * fall)
+    shadeNode.setPosition(x * scale, .0025, y * scale)
+    robotCast.lay(x, y, 1.2, heading)
     const shine = !turns ? 2 : Math.floor(clock * 6) % 2
     if (shine !== blink) {
       blink = shine
       for (const material of signal) {
         material.emissive = turns ? turning : steady
-        material.emissiveIntensity = shine ? .75 : 0
+        material.emissiveIntensity = shine ? .75 : .001
         material.update()
       }
     }
@@ -111,13 +128,13 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       // The nozzle faces the hairpin (-y is the way into the vacuum), so dust comes from a wide fan in front of it.
       const angle = Math.PI * (.08 + .84 * hash(n, 2)), out = vacuum.reach * (.45 + .5 * hash(n, 3)) * (1 - age ** 1.6)
       const x = (mx + Math.cos(angle) * out) * scale, y = (my + Math.sin(angle) * out) * scale
-      const haze = i % 6 === 0       // among the specks, a few soft wisps
-      const long = haze ? .03 + .03 * age : (.0025 + .016 * age) * (.6 + .6 * hash(n, 4)), wide = haze ? .018 : .0011 + .0012 * hash(n, 5)
+      const haze = i % 4 === 0       // among the specks, soft wisps
+      const long = haze ? .034 + .03 * age : (.0016 + .0062 * age) * (.5 + .7 * hash(n, 4)), wide = haze ? .024 : .0010 + .0010 * hash(n, 5)
       const cos = Math.cos(angle), sin = Math.sin(angle), level = .005 + .012 * hash(n, 6)
-      const alpha = (haze ? 26 : 135) * strength * Math.min(1, age * 5, (1 - age) * 6)
+      const alpha = (haze ? 24 : 120) * strength * Math.min(1, age * 5, (1 - age) * 6)
       for (const [k, [u, v]] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].entries()) {
         positions.set([x + u * long * cos - v * wide * sin, level, y + u * long * sin + v * wide * cos], (i * 6 + k) * 3)
-        colours.set([176, 162, 138, alpha], (i * 6 + k) * 4)
+        colours.set([124, 113, 95, alpha], (i * 6 + k) * 4)
       }
     }
     cloud.setPositions(positions)
