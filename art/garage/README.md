@@ -145,7 +145,7 @@ Rules of thumb:
   object a `custom_uv` custom property.
 - Faces pointing straight down are dropped on export (the camera never sees them), and
   everything is joined and baked into one lightmap, so the exact polygon count matters
-  less than file size: keep `garage-shed.glb` under 15 MB.
+  less than file size: keep `garage-shed.glb` under 15 MB. The exporter leaves out faces that the camera can never see (`seen_from`).
 - To see props.blend changes in an open garage-shed.blend, right-click `props.blend` in the Outliner's *Blender File* view and choose *Reload*, or reopen the file. Then check
   them in place.
 
@@ -179,7 +179,8 @@ The pictures are painted by **`art/garage/make_surface_textures.py`** into `text
 
 - `<name>.png`: colour, with grime, scratches and chips painted in
 - `<name>-orm.png`: green is roughness, blue is metal, so worn spots shine differently
-- `<name>-nrm.png`: surface relief. The game adds it; the baked lightmap ignores it
+- `<name>-nrm.png`: surface relief. The game adds it; the baked lightmap ignores it. Smooth metal and liquids have none: packed small,
+  a nearly flat relief or a faint change of shine comes out in blocks, and a mirror shows every one
 
 | `uv` | How the picture lies |
 | --- | --- |
@@ -308,6 +309,7 @@ props.blend ──linked into──►
 garage-shed.blend ──export_garage.py──►  src/assets/garage/
    Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
    (Cycles bake) ─► garage-lightmap.webp   sun, bounce light and AO, on a log scale
+   (same bake)   ─► garage-ground.webp     how bright the ground is under a car, on the floor and on the bench
    (panorama)    ─► garage-car-env.webp    360° render of the shed for reflections, with tube lights
    (make_floor)  ─► garage-floor-wear.webp, garage-floor-cracks.webp
    Loose         ─► garage-loose.glb       movable props, one node each, lit in real time
@@ -323,7 +325,9 @@ In game (`src/garage/`):
   works out where the window and tubes show in glossy things. Static meshes are masked out of real-time lights so nothing is lit twice.
   Materials ending in ` (overhead)` fade while the car is in an `Overhead.*` zone.
 - **Cars and loose props**: one real-time light aimed like the Blender sun, plus image-based
-  lighting from `garage-car-env.webp`, both dimmed inside `Shade.*` zones. Their shadows cannot be in the bake,
+  lighting from `garage-car-env.webp`, both dimmed inside `Shade.*` zones. The real-time light also follows
+  the ground: `ground-light.ts` looks up how much of the baked sun reaches the spot, so a car goes dark as it drives into the shade of a
+  tyre, its own shadow fades there, and its tyre tracks take the colour of the light they lie in. Their shadows cannot be in the bake,
   so `contact-shadow.ts` gives each one a dark line where it stands and its outline swept along the floor away from the sun.
 - **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
@@ -390,4 +394,4 @@ script, and prop changes in props.blend.
 ## Ideas for the next pass
 
 - **Split lightmaps**: give the floor and bench their own lightmap so the sun edges and contact shadows get sharper.
-- **Shadows across cars**: the room's own shadows do not fall on the cars; they only dim as a whole with the floor they are on.
+- **Shadows across cars**: a car dims as a whole with the ground under its middle; a shadow's edge does not run across it.
