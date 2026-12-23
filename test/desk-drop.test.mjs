@@ -327,8 +327,11 @@ test('skipping the sorting loop cannot eliminate the other three drivers', () =>
     result = stepElimination(camera, field, circuit)
     assert.equal(camera.deskProgress[0].bypassed, true)
     assert.ok(field.slice(1).every(driver => !camera.deskProgress[driver.slot].bypassed))
+    assert.notEqual(camera.leaderSlot, 0, 'a bypassed driver cannot lead')
+    assert.equal(result, undefined, 'the shortcut driver has not been outside the square long enough')
   }
-  assert.deepEqual(result?.losers, [0])
+  assert.equal(insideDeskView(camera, field[0].car), true)
+  assert.equal(camera.outsideTicks[0], 0)
   assert.ok(camera.deskProgress[1].distance > deskRouteDistance(29.65))
 })
 test('a Desk Drop driver outside the track limit but inside the shared view keeps their life', () => {

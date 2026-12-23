@@ -1,7 +1,7 @@
 import { cameraPitch, groundPoint, groundScale } from './isometric.ts'
 
 export const deskCameraDistance = 1200
-export const deskSharedView = { width: 760, height: 427.5 }
+export const deskSharedView = { width: 760, height: 760 }
 
 // Keep a constant horizontal span in landscape and cap the vertical span on phones.
 export function trackHalfHeight(width: number, height: number, shared: boolean) {
