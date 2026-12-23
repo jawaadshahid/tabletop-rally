@@ -31,7 +31,8 @@ Collections (the "scene contract" export_garage.py reads):
   Spinner    the mower blade, one mesh the game spins (made from Prop.MowerBlade)
   Pedal      the pressure washer's foot pedal, one mesh the game presses
   Gym        the moving parts of the home gym: treadmill belt, kettlebell, the
-             shop vacuum's warning lamp. Custom properties say how they move
+             shop vacuum's warning lamp, the robot vacuum. Custom properties say
+             how they move
   Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.*,
              NoRecover.* and Trigger.* zones
 """
@@ -507,6 +508,12 @@ TREADMILL = {"start": (-.872, .5292, .179), "end": (-1.8513, -.1645, .006), "hal
 KETTLEBELL = {"x": .27, "y": .72, "ceiling": 2.45, "low": .012, "ball": .085, "base": .066, "reach": .27}
 # The shop vacuum: where it stands, the mouth of its floor nozzle, and how far from the mouth it pulls.
 VACUUM = {"x": .55, "y": 2.0, "mouth": (.55, 1.86), "reach": .50}
+# The robot vacuum on the wide stretch after the jump. It drives round `path` for ever and turns on the spot at each corner, once
+# round every 25.6 s (gymCycle in src/garage/gym.ts). Keep the path at least `radius` plus 8.5 cm, the length of a car from corner to
+# corner, from anything solid: then it always pushes a car aside and never into something. The tests check that.
+ROBOT = {"radius": .150, "height": .078,
+         "path": [(.10, -1.50), (-.45, -1.72), (-.95, -1.48), (-1.35, -1.64), (-1.80, -1.45), (-2.24, -1.28), (-2.05, -1.55),
+                  (-1.45, -1.58), (-.70, -1.46), (-.15, -1.75)]}
 # The jump over the weight plates: the foot and the top edge of its ramp, half its width, and how far the plates reach past it.
 JUMP = {"foot": (.782, .889, 0), "top": (.822, .551, .085), "half": .15, "plates": .29}
 # The empty hole for the steering column in the scooter's deck: rim, floor and depth of the dip a wheel makes in it.
@@ -968,6 +975,71 @@ def shop_vacuum(m, visual, gym, collide):
     lamp.data.transform(lamp.matrix_basis)
     lamp.location = (x, y - .045, .258)
     lamp["part"], lamp["mouth"], lamp["reach"] = "vacuum", (nx, ny - .012), VACUUM["reach"]
+
+
+def robot_vacuum(m, gym):
+    """A robot vacuum cleaner, facing +x from its own origin on the floor so the game can drive it about."""
+    big, tall = ROBOT["radius"], ROBOT["height"]
+    bm = bmesh.new()
+
+    def turned(profile, slot, x=0.0, y=0.0, sides=48):
+        """A round part from its outline (radius, height), bottom to top; each step of the outline is its own ring of faces."""
+        rings = [[bm.verts.new((x + r * math.cos(w), y + r * math.sin(w), z)) for w in (2 * math.pi * k / sides for k in range(sides))] if r
+                 else [bm.verts.new((x, y, z))] for r, z in profile]
+        for r0, r1 in zip(rings, rings[1:]):
+            for k in range(sides):
+                j = (k + 1) % sides
+                f = bm.faces.new((r0[k], r0[j], r1[0]) if len(r1) == 1 else (r0[k], r0[j], r1[j], r1[k]))
+                f.smooth, f.material_index = True, slot
+
+    def arc(r0, r1, z, start, end, slot, steps=24):
+        """A flat strip on top, from one bearing to another."""
+        ends = [[bm.verts.new((r * math.cos(w), r * math.sin(w), z)) for r in (r0, r1)] for w in (start + (end - start) * k / steps for k in range(steps + 1))]
+        for (a, b), (c, d) in zip(ends, ends[1:]):
+            bm.faces.new((a, b, d, c)).material_index = slot
+
+    SHELL, BLACK, TRIM, LIGHT = range(4)
+    # The skirt, set in under the bumper; the bumper with its rubber strip; a pale shell with a rounded edge; a dark lid let into it.
+    turned([(big - .012, .008), (big - .012, .018)], BLACK)
+    turned([(big - .012, .018), (big - .003, .018), (big, .021), (big, .030)], SHELL)
+    turned([(big, .030), (big + .0015, .031), (big + .0015, .041), (big, .042)], BLACK)
+    turned([(big, .042), (big, .052), (big - .002, .057), (big - .006, .0605), (big - .012, .062), (big - .030, .062), (big - .031, .0605)], SHELL)
+    turned([(big - .031, .0605), (0, .0605)], BLACK)
+    # The laser turret towards the back, the two buttons in front of it, and the light that shows which way is forward.
+    turned([(.034, .0605), (.034, .066)], BLACK, x=-.045, sides=40)
+    turned([(.034, .066), (.030, .0665), (.030, .0715), (.034, .072)], TRIM, x=-.045, sides=40)
+    turned([(.034, .072), (.034, tall - .002), (.031, tall), (0, tall)], SHELL, x=-.045, sides=40)
+    for side in (1, -1):
+        turned([(.0085, .0605), (.0085, .0625), (.0075, .063), (0, .063)], TRIM, x=.045, y=side * .014, sides=24)
+    arc(big - .046, big - .037, .0612, -.62, .62, LIGHT)
+    # The front bumper is a separate piece: a dark seam down each side of it.
+    for side in (1, -1):
+        w = side * math.radians(82)
+        c, s = math.cos(w), math.sin(w)
+        at = lambda r, t, z: bm.verts.new((r * c - t * s, r * s + t * c, z))
+        bm.faces.new([at(big + .0008, -.0016, .019), at(big + .0008, .0016, .019), at(big + .0008, .0016, .052), at(big + .0008, -.0016, .052)]).material_index = BLACK
+    for f in bm.faces:
+        f.normal_update()
+    o = new_object("Robot.body", bm, m["robot"], gym)
+    for name in ("black", "robot_trim", "robot_light"):
+        o.data.materials.append(m[name])
+    first = ROBOT["path"][0]
+    o.location = (*first, 0)
+    o["part"], o["radius"], o["height"] = "robot", big, tall
+    o["path"] = [v for corner in ROBOT["path"] for v in corner]
+    # The side brush: three tufts that sweep out past the bumper, front right.
+    ahead, right = .098, .088
+    o["brush"], o["ahead"], o["right"] = "Robot.brush", ahead, right
+    bm = bmesh.new()
+    for k in range(3):
+        for spread in (-.16, -.08, 0, .08, .16):
+            w = 2 * math.pi * k / 3 + spread
+            c, s = math.cos(w), math.sin(w)
+            a, b, half = .006, .056, .0011
+            v = [bm.verts.new((r * c - t * s, r * s + t * c, z)) for r, t, z in ((a, -half, .012), (a, half, .012), (b, half, .003), (b, -half, .003))]
+            bm.faces.new(v if (v[1].co - v[0].co).cross(v[2].co - v[1].co).z > 0 else v[::-1])
+    brush = new_object("Robot.brush", bm, m["string"], gym)
+    brush.location = (first[0] + ahead, first[1] - right, 0)
 
 
 def solid_disc(name, x, y, radius, z0, z1, col, sides=16):
@@ -1739,6 +1811,9 @@ def build():
         "lamp": material("Lit lamp", None, (1, 1, 1), emission=((1, .90, .72), 6.0)),
         "belt": material("Treadmill belt", None, (.06, .06, .065), roughness=.8),
         "iron": material("Kettlebell iron", None, (.05, .05, .055), roughness=.55),
+        "robot": material("Robot vacuum shell", None, (.44, .44, .425), roughness=.38),
+        "robot_trim": material("Robot vacuum trim", None, (.30, .31, .33), roughness=.4),
+        "robot_light": material("Robot vacuum light", None, (.03, .05, .06), roughness=.3),
         "amber": material("Vacuum lamp", None, (.9, .42, .05), roughness=.3),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
     }
@@ -1949,6 +2024,7 @@ def build():
     treadmill(m, visual, gym, surfaces, collide)
     kettlebell(m, gym)
     shop_vacuum(m, visual, gym, collide)
+    robot_vacuum(m, gym)
     weight_jump(m, visual, surfaces, collide)
 
     # ------------------------------------------------ upturned mower jump
@@ -2197,6 +2273,7 @@ def build():
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.82, .06, -.1, .3)
     zone("NoRecover.Treadmill", -1.95, -.60, -.28, .74, -.1, .30)
     zone("NoRecover.Jump", .60, 1.06, .20, .95, -.1, .2)
+    zone("NoRecover.Robot", -2.50, .30, -1.95, -1.02, -.1, .2)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
 
     # Lights for the bake: low sun through the back window, sky fill, strip lights, light under the door.

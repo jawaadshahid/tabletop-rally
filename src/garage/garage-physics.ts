@@ -294,7 +294,7 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
   }
 }
 
-/** The home gym's kettlebell and vacuum (gym.ts). Call once per fixed step with every car; the treadmill is part of the driving. */
+/** The home gym's kettlebell, shop vacuum and robot vacuum (gym.ts). Call once per fixed step with every car; the treadmill is part of the driving. */
 export function stepGym(world: GarageWorld, cars: GarageCar[]) {
   if (!world.gym) return
   world.gymClock = onward(world.gymClock, fixedStep)

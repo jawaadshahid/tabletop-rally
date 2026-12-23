@@ -64,9 +64,13 @@ and grip, the same jumps, falls and recovery.
     - **Shop vacuum**, at the hairpin. Its lamp flashes and dust creeps towards the nozzle for a second, then it pulls cars wide for
       about two and a half, then rests for three. `VACUUM`.
     - **Weight jump.** Fast enough and a car clears the plates behind the ramp; too slow and it lands among them and loses speed. `JUMP`.
+    - **Robot vacuum**, on the wide stretch after the jump. It crosses the lane on a fixed round of 25.6 seconds, turning on the
+      spot at each corner, and pushes aside any car in its way. The strip of light on its front is blue while it drives and blinks
+      amber while it turns. `ROBOT` holds the round: keep it a car's length clear of anything solid, so it cannot pin a car (a test
+      checks this), and keep `NoRecover.Robot` round it.
 
-    In a room the kettlebell and the vacuum follow one clock that the server sends, so every driver sees the same swing. It waits
-    while all the cars are parked. The moving parts are in the `Gym` collection and export as `gym` in `garage-track.json`.
+    In a room the kettlebell and both vacuums follow one clock that the server sends, so every driver sees them in the same place.
+    It waits while all the cars are parked. The moving parts are in the `Gym` collection and export as `gym` in `garage-track.json`.
 12. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
 13. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
@@ -294,7 +298,7 @@ In game (`src/garage/`):
 | `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth`, and `light` (the baked light along it, for the paint prints) |
 | `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides), `no_recover` (never put a recovering car here) and optionally `paint` (wet paint's linear colour, printed by tyres) | `surfaces` |
 | `Collision` | Invisible boxes (rotate around Z only) and upright solids with a convex `outline`. `solid_scenery` in the build script cuts the outlines from the models themselves, one at the height of a car's body and more above it where the shape changes, so tyres, tins and cones are hit where they look solid. Name a new prop's solid parts in `SCENERY` there, and curves with `wall_width`/`wall_height` for rails | `colliders` |
-| `Gym` | The belt, kettlebell and vacuum lamp: the parts the game moves | `garage-loose.glb`, `gym` |
+| `Gym` | The belt, kettlebell, vacuum lamp and robot vacuum: the parts the game moves | `garage-loose.glb`, `gym` |
 | `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
 | `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
 

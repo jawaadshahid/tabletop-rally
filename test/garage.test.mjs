@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
-import { beltSpeed, gymCycle, kettlebellAt, vacuumAt } from '../src/garage/gym.ts'
+import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -875,7 +875,7 @@ test('the kettlebell knocks a car sideways, but leaves room to pass', () => {
   for (let k = 0; k < 16; k++) {
     const world = garageWorld(track), y = kettlebell.y
     const car = Object.assign(garageCar(world, .16 * metres, y + 170, -Math.PI / 2), { vy: -300 })
-    world.gymClock = gymCycle * k / 16
+    world.gymClock = vacuumCycle * k / 16
     let wide = 0
     for (let i = 0; i < 150; i++) {
       stepGarageCar(world, car, { ...idle, gas: Math.hypot(car.vx, car.vy) < 300 })
@@ -953,6 +953,67 @@ test('the weight jump: fast clears the plates, slow bumps over them and carries 
   assert.ok(jump(435).slowest > 350, 'flat out loses nothing')
   assert.ok(jump(250).slowest < 250, 'a slow car loses speed among the plates')
   assert.ok(jump(100).seconds < 3, 'but only a moment')
+})
+
+test('the robot vacuum goes round for ever, and always leaves a car room beside it', () => {
+  const { robot } = track.gym, world = garageWorld(track)
+  const step = gymCycle / 512
+  for (let k = 0, last = robotAt(robot, gymCycle - step); k < 512; k++) {
+    const at = robotAt(robot, k * step)
+    assert.ok(Math.hypot(at.x - last.x, at.y - last.y) < 200 * step, 'it never jumps, not even when the clock starts again')
+    assert.ok(world.withinTrack(at.x, at.y))
+    last = at
+    // Nothing solid within a car's length, corner to corner, of its rim: so it cannot pin a car against anything.
+    for (let w = 0; w < 6.28; w += .1) for (const out of [robot.radius + 15, robot.radius + 30, robot.radius + 45]) {
+      const x = at.x + Math.cos(w) * out, y = at.y + Math.sin(w) * out
+      const solid = world.solidsNear(x, y).find(s => s.z0 < 20 && boxOverlap({ ...carBody(garageCar(world, x, y, 0, 0)), halfX: .5, halfY: .5 }, s))
+      assert.ok(!solid, `${solid?.name} is too close to its round at ${(x / metres).toFixed(2)}, ${(-y / metres).toFixed(2)}`)
+    }
+  }
+})
+
+test('the robot vacuum pushes a parked car aside, and a car that hits it can drive on', () => {
+  const { robot } = track.gym
+  for (let clock = 0; clock < gymCycle; clock += 1.6) for (const across of [-50, 0, 50]) {
+    const world = garageWorld(track), ahead = robotAt(robot, (clock + 1.2) % gymCycle)
+    const car = garageCar(world, ahead.x - Math.sin(ahead.heading) * across, ahead.y + Math.cos(ahead.heading) * across, clock)
+    world.gymClock = clock
+    let bumped = false
+    for (let i = 0; i < 120 * 4; i++) {
+      stepGarageCar(world, car, idle)
+      stepGym(world, [car])
+      bumped ||= world.hits.some(h => h.name === 'Robot')
+      const now = robotAt(robot, world.gymClock)
+      if (i > 60) assert.ok(Math.hypot(now.x - car.x, now.y - car.y) > robot.radius, 'a car is inside it')
+      assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap(carBody(car), s)?.depth > 1), 'pushed into something')
+    }
+    assert.ok(bumped, 'missed the car at ' + clock)
+    assert.equal(car.phase, 'surface')
+  }
+  // An autopilot that never looks out for it.
+  let slowed = 0
+  for (let k = 0; k < 16; k++) {
+    const session = garageSession(track), p = session.course.pose(985), { car } = session.state
+    Object.assign(car, garageCar(session.world, p.x, p.y, p.heading), { vx: 300 * Math.cos(p.heading), vy: 300 * Math.sin(p.heading) })
+    session.state.sample = 985
+    session.world.gymClock = gymCycle * k / 16
+    let i = 0
+    for (; i < 120 * 12 && session.state.sample < 1090; i++) session.tick(autopilot(session))
+    assert.ok(i < 120 * 12, 'held up for good at ' + k)
+    assert.equal(session.state.recoveries, 0)
+    if (session.world.hits.some(h => h.name === 'Robot')) slowed++
+  }
+  assert.ok(slowed > 3 && slowed < 13, `${slowed} of 16 arrivals run into it`)
+})
+
+test('nobody is put back on the course, or restarted, where the robot vacuum goes', () => {
+  const { robot } = track.gym, world = garageWorld(track)
+  for (let clock = 0; clock < gymCycle; clock += .4) {
+    const at = robotAt(robot, clock)
+    for (let w = 0; w < 6.28; w += .5) {
+      assert.ok(world.inZone(track.noRecover, at.x + Math.cos(w) * robot.radius, at.y + Math.sin(w) * robot.radius, 0))
+    }
+  }
 })
 
 test('within the track is everything between the tape and the solid objects', () => {

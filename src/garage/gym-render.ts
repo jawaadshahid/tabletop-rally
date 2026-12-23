@@ -1,7 +1,7 @@
-// What moves in the home gym: the treadmill's belt, the kettlebell on its rope, and the vacuum's lamp and dust.
+// What moves in the home gym: the treadmill's belt, the kettlebell on its rope, the vacuum's lamp and dust, and the robot vacuum.
 import { Color, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase, RenderComponent } from 'playcanvas'
-import { beltSpeed, gymCycle, kettlebellAt, vacuumAt } from './gym.ts'
+import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt } from './gym.ts'
 import type { GarageGym } from './gym.ts'
 import { plain, softDot } from './washer-spray.ts'
 
@@ -11,15 +11,37 @@ const materialsOf = (node: Entity) => (node.findComponents('render') as RenderCo
   .flatMap(render => (render.meshInstances ?? []).map(instance => instance.material as StandardMaterial))
 
 /** Finds the gym's parts among the loose props. `materials` are the ones the light has to follow. */
-export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: number) {
-  const { treadmill, kettlebell, vacuum } = gym
+export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: number, toSun: readonly number[]) {
+  const { treadmill, kettlebell, vacuum, robot } = gym
   const find = (name: string) => props.findByName(name) as Entity | null
   const belt = find(treadmill.name), bell = find(kettlebell.name), lamp = find(vacuum.name)
+  const cleaner = find(robot.name), brush = find(robot.brush.name)
   belt?.setPosition(treadmill.x * scale, treadmill.z * scale, treadmill.y * scale)
   bell?.setPosition(kettlebell.x * scale, kettlebell.z * scale, kettlebell.y * scale)
   lamp?.setPosition(vacuum.x * scale, vacuum.z * scale, vacuum.y * scale)
   const beltMaterials = belt ? materialsOf(belt) : [], lampMaterials = lamp ? materialsOf(lamp) : []
   for (const material of lampMaterials) material.emissive = new Color(1, .3, .01)
+  const signal = cleaner ? materialsOf(cleaner).filter(material => material.name === 'Robot vacuum light') : []
+  const steady = new Color(.04, .55, 1), turning = new Color(1, .42, 0)
+
+  // The robot's shadow. Nothing real-time falls on the baked floor, so it is a disc that fades out past the rim.
+  const shade = new Mesh(app.graphicsDevice), rim = 40, rings = [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]]
+  shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
+    const w = 2 * Math.PI * i / rim, out = r * robot.radius * scale
+    return [out * Math.cos(w), 0, out * Math.sin(w)]
+  }).flat()))
+  shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
+  shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
+    const a = k * rim + i, b = k * rim + (i + 1) % rim
+    return [a, b, a + rim, b, b + rim, a + rim]
+  }).flat()))
+  shade.update()
+  const shadeNode = new Entity('Robot shadow', app)
+  shadeNode.addComponent('render', { meshInstances: [new MeshInstance(shade, plain('Robot shadow'))], castShadows: false })
+  shadeNode.enabled = !!cleaner
+  // It falls away from the window, as the cars' shadows do.
+  const fall = robot.height * scale * .5 / toSun[1]
+  app.root.addChild(shadeNode)
 
   const cloud = new Mesh(app.graphicsDevice)
   cloud.clear(true, false, motes * 6)
@@ -38,7 +60,7 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
   dustNode.enabled = false
   app.root.addChild(dustNode)
 
-  let run = 0, lit = -1
+  let run = 0, lit = -1, blink = -1
   /** `delta` is in milliseconds; the belt stands still while the game does. */
   function draw(clock: number, delta: number) {
     run = (run + beltSpeed * delta / 1000 / treadmill.tile) % 1
@@ -60,6 +82,24 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
         material.update()
       }
     }
+    // The robot. Its light is steady while it drives, and blinks amber while it turns: watch which way it settles.
+    const { x, y, heading, turning: turns } = robotAt(robot, clock)
+    const cos = Math.cos(heading), sin = Math.sin(heading), { ahead, right } = robot.brush
+    cleaner?.setPosition(x * scale, 0, y * scale)
+    cleaner?.setEulerAngles(0, -heading * 180 / Math.PI, 0)
+    brush?.setPosition((x + ahead * cos - right * sin) * scale, 0, (y + ahead * sin + right * cos) * scale)
+    brush?.setEulerAngles(0, clock * 900 % 360, 0)
+    shadeNode.setPosition(x * scale - toSun[0] * fall, .0025, y * scale - toSun[2] * fall)
+    const shine = !turns ? 2 : Math.floor(clock * 6) % 2
+    if (shine !== blink) {
+      blink = shine
+      for (const material of signal) {
+        material.emissive = turns ? turning : steady
+        material.emissiveIntensity = shine ? .75 : 0
+        material.update()
+      }
+    }
+
     // A little dust creeps along the floor as a warning; then it streams in.
     const strength = Math.max(pull, warning ? .3 : 0)
     dustNode.enabled = strength > 0
@@ -84,5 +124,5 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     cloud.setColors32(colours)
     cloud.update()
   }
-  return { draw, materials: [belt, bell, lamp].flatMap(node => node ? materialsOf(node) : []) }
+  return { draw, materials: [belt, bell, lamp, cleaner, brush].flatMap(node => node ? materialsOf(node) : []) }
 }

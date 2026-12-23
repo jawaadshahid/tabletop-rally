@@ -312,6 +312,14 @@ def gym_data():
         elif part == "vacuum":
             mx, my = game_xy(Vector((*o["mouth"], 0)))
             spec.update(mouth=[mx, my], reach=units(o["reach"]))
+        elif part == "robot":
+            # It drives round path for ever, so it has no place of its own. Its brush spins at a spot ahead of its middle, on its right.
+            corners = list(o["path"])
+            spec = {"name": o.name, "radius": units(o["radius"]), "height": units(o["height"]),
+                    "path": [list(game_xy(Vector((*corners[i:i + 2], 0)))) for i in range(0, len(corners), 2)],
+                    "brush": {"name": o["brush"], "ahead": units(o["ahead"]), "right": units(o["right"])}}
+        else:
+            continue
         out[part] = spec
     return out or None
 

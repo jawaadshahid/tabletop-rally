@@ -361,7 +361,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     }
     const spray = track.washer ? washerSpray(app, track.washer, metres) : undefined
 
-    const gym = track.gym ? gymScene(app, track.gym, looseRoot, metres) : undefined
+    const gym = track.gym ? gymScene(app, track.gym, looseRoot, metres, track.toSun) : undefined
     gym?.materials.forEach(material => dynamicMaterials.add(material))
 
     const camera = new Entity('Garage camera', app)
