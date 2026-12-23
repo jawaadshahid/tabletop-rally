@@ -30,6 +30,8 @@ Collections (the "scene contract" export_garage.py reads):
   Loose      props the cars can push around (screws, nails, screwdriver, sponge)
   Spinner    the mower blade, one mesh the game spins (made from Prop.MowerBlade)
   Pedal      the pressure washer's foot pedal, one mesh the game presses
+  Gym        the moving parts of the home gym: treadmill belt, kettlebell, the
+             shop vacuum's warning lamp. Custom properties say how they move
   Markers    Start, Gate.* checkpoints in lap order, Shade.*, Overhead.*,
              NoRecover.* and Trigger.* zones
 """
@@ -492,11 +494,21 @@ DRAWER = {"x0": -.95, "x1": -.2, "y0": 2.215, "y1": 2.635, "wall": .008, "floor"
 CHEST = {"x0": -1.0, "x1": -.15, "y0": 2.66, "y1": 3.18}
 TYRE = {"x": 2.45, "y": -1.75, "outer": .22, "inner": .12, "width": .15, "gap": .065}
 SCOOTER_X, PLANK_UP_X = 1.4, 1.4
-# The way down: two lengths of old rain gutter with a drip tray between them to turn on. `half` is half a gutter's width,
+# The way down: a length of old rain gutter a drip tray to turn on and a short second length onto the treadmill. `half` is half a gutter's width,
 # `deep` its depth; each runs from a to b (x, y, height of its bottom), its mouth cut along the edge it starts at.
 GUTTER = {"half": .115, "deep": .070}
-GUTTERS = [("upper", (-1.67, 2.195, .612), (-.48, 1.355, .312), "y"), ("lower", (-.603, .72, .262), (-1.45, .12, .004), "x")]
+GUTTERS = [("upper", (-1.67, 2.195, .612), (-.48, 1.355, .312), "y"), ("lower", (-.603, .72, .262), (-.872, .5292, .180), "x")]
 TRAY = {"x0": -.60, "x1": -.06, "y0": .583, "y1": 1.40, "z": .27, "rim": .045}
+# The home gym in the middle of the floor. The treadmill lies in line with the lower gutter: `start` and `end` are the middles
+# of its two ends (x, y, height of the belt), `half` half the belt's width. Its belt runs back towards the gutter.
+TREADMILL = {"start": (-.872, .5292, .179), "end": (-1.8513, -.1645, .006), "half": .17, "rail": .04}
+# The kettlebell hangs from the ceiling at x, y and swings `reach` to either side along x. Its flat base is `base` across the
+# middle and hangs `low` off the floor at the bottom of the swing.
+KETTLEBELL = {"x": .27, "y": .72, "ceiling": 2.45, "low": .012, "ball": .085, "base": .066, "reach": .27}
+# The shop vacuum: where it stands, the mouth of its floor nozzle, and how far from the mouth it pulls.
+VACUUM = {"x": .55, "y": 2.0, "mouth": (.55, 1.86), "reach": .50}
+# The jump over the weight plates: the foot and the top edge of its ramp, half its width, and how far the plates reach past it.
+JUMP = {"foot": (.782, .889, 0), "top": (.822, .551, .085), "half": .15, "plates": .29}
 # The empty hole for the steering column in the scooter's deck: rim, floor and depth of the dip a wheel makes in it.
 POTHOLE = {"y": -.04, "r": .030, "floor": .016, "depth": .014}
 # The lawn mower lies upside down on the start straight. Its blade spans the open deck
@@ -526,8 +538,15 @@ CONTROL = [
     (-3.47, 2.48, .62), (-3.2, 2.39, .62), (-2.4, 2.39, .62), (-2.05, 2.385, .62),  # back along the front edge
     (-1.85, 2.31, .62), (-1.67, 2.195, .60), (-1.27, 1.91, .52), (-.88, 1.637, .40),    # down the first gutter
     (-.50, 1.37, .28), (-.33, 1.20, .27), (-.27, 1.03, .27), (-.36, .87, .27),          # round on the drip tray
-    (-.605, .72, .25), (-1.02, .425, .13), (-1.45, .12, 0),                             # down the second one
-    (-1.72, -.055, 0), (-2.05, -.15, 0), (-2.37, -.02, 0), (-2.5, .3, 0),
+    (-.605, .72, .25), (-.872, .53, .175), (-1.36, .183, .09), (-1.851, -.165, 0),      # down the second one and up the treadmill
+    (-1.98, -.36, 0), (-1.92, -.61, 0), (-1.68, -.80, 0), (-1.38, -.90, 0),             # between the dumbbells
+    (-1.02, -.84, 0), (-.80, -.90, 0), (-.60, -.96, 0), (-.38, -.86, 0), (-.13, -.54, 0),
+    (-.08, -.2, 0), (.1, .12, 0), (.19, .5, 0), (.15, .9, 0), (.2, 1.3, 0),             # under the kettlebell
+    (.32, 1.56, 0), (.52, 1.66, 0), (.73, 1.55, 0), (.81, 1.28, 0),                     # the hairpin by the shop vacuum
+    (.782, .889, 0), (.8, .737, .04), (.822, .551, .085), (.85, .30, 0),                # the jump
+    (.76, .05, 0), (.60, -.25, 0), (.61, -.55, 0), (.62, -.87, 0), (.44, -1.16, 0),
+    (.12, -1.33, 0), (-.3, -1.35, 0), (-.75, -1.39, 0), (-1.25, -1.43, 0),               # back along the barbell
+    (-1.68, -1.37, 0), (-2.06, -1.19, 0), (-2.43, -.9, 0), (-2.49, -.35, 0), (-2.5, .3, 0),
     (-2.5, 1.2, 0), (-2.5, 2.3, 0), (-2.63, 2.62, 0), (-2.95, 2.75, 0),        # under the workbench
     (-3.27, 2.62, 0), (-3.4, 2.3, 0), (-3.4, 1.2, 0), (-3.4, 0, 0),             # past the garage door
     (-3.4, -1.5, 0), (-3.4, -1.9, 0), (-3.27, -2.22, 0), (-2.95, -2.35, 0),
@@ -554,8 +573,8 @@ CLUTTER = [
     ("tyres", 3.258, 1.35, 0, .27, 1), ("cone", 2.897, 1.35, -3), ("cone", 4.09, 1.6, 0),
     ("crates", 2.505, 2.245, 0, .37, 1), ("cone", 2.807, 2.245, 2),
     ("cone", 1.62, -.79, 4),                  # the inside of the bend before the scooter
-    # Along the east side of the lane up to the bench, and round the little dip at the foot of the gutter run.
-    ("crates", -2.05, .27, 12, .4, 2),          # two crates in the middle of the dip
+    # Along the east side of the lane up to the bench, and beside the end of the treadmill.
+    ("crates", -2.09, .26, 0, .36, 2),          # two crates beside the end of the treadmill
     ("ladder", -2.1, 1.325, 90, 1.75),          # a second ladder along the lane, from the crates to the bench
     ("cupboard", -1.65, 2.66, 0, 1.1, .9),      # a cupboard under the workbench, east of the lane
     # Between the lane up to the bench and the lane back from it, so the way across is under the workbench. The jerry
@@ -566,6 +585,16 @@ CLUTTER = [
     ("boxes", -2.85, -1.7, 25, .5, .36),        # flattened cardboard boxes, a stack of them
     ("timber", -3.06, -1.1, 90, 1.3),           # a bundle of timber leaning against the lane
     ("ladder", -2.15, -2.0, 0, 1.4),            # a third ladder along the start straight
+    # The home gym. Three dumbbells to weave between, then what keeps its lanes apart.
+    ("dumbbell", -1.50, -.70, -62), ("dumbbell", -1.02, -1.04, -80), ("dumbbell", -.60, -.77, -100),
+    ("plank", -2.24, -.38, 90, .94),            # a length of timber between the treadmill's end and the lane to the bench
+    ("bar", -.72, -1.18, 5, 1.5),               # a barbell's bar between the weave and the way back
+    ("roller", .49, 1.06, 90, .40), ("roller", .36, .06, 70, .7),     # foam rollers between the kettlebell lane and the jump
+    ("roller", -1.191, -.126, -55, .27),        # and one from the treadmill to the cardboard boxes
+    ("roller", .11, -.88, 67, .40),             # and one on the inside of the turn after the jump
+    ("plate", .505, .775, 0, .075, "red"), ("plate", .505, .62, 40, .075, "yellow"), ("plate", .505, .465, 80, .075, "scooter"),
+    ("cone", .5, 1.33, 6), ("cone", .235, -.385, 5), ("cone", .25, -.6, -4),
+    ("step", .632, .72, 90, .34, .045, .045), ("step", 1.06, .72, 90, .34, .16, .07),   # both sides of the jump
 ]
 
 
@@ -580,16 +609,46 @@ FLOOR_LAMPS = [
 ]
 
 
-# Hazard tape on the floor, only where open floor lies beside the road and nothing else shows its edge: name, edge of the road
-# (L or R, as you drive), and roughly from where to where.
+# Hazard tape on the floor. Each strip runs from one object to the next, so that tape and objects together close the track in:
+# whatever lies between them is within the track (the exporter works that area out, see track_area in export_garage.py).
+# Name, then the corners of the strip. Where the objects show the way by themselves there is no tape.
 FLOOR_TAPE = [
-    ("hairpin", "R", (1.15, -2.35), (2.61, -.42)),      # from the mower landing, round the stacked tyres, to the first cones
-    ("drum", "R", (3.11, .20), (2.80, .96)),            # the slalom's second bend
-    ("bicycle", "R", (3.10, 1.98), (1.97, .30)),        # the end of the slalom and the lane back
-    ("scooter", "L", (1.97, -.50), (1.41, -.93)),       # back from it, onto the scooter
-    ("gutter", "L", (-1.52, .07), (-2.49, .15)),        # out of the lower gutter
-    ("bench", "R", (-2.52, 2.42), (-3.38, 2.42)),       # the dark turn under the workbench
-    ("last", "R", (-3.40, -1.75), (-1.66, -2.35)),      # the corner before the start, and on to the mower ramp
+    ("door.north", [(-4.00, -1.24), (-4.00, -1.56)]),
+    ("shelf", [(-4.02, -1.61), (-4.03, -1.93), (-3.75, -2.71)]),
+    ("start", [(-3.56, -2.98), (-3.42, -2.98), (-3.16, -3.05), (-2.91, -3.03), (-2.71, -2.98), (-2.43, -3.06),
+        (-2.21, -3.06), (-1.90, -3.00), (-1.56, -2.97), (-1.52, -2.98), (-1.46, -3.05)]),
+    ("straight", [(-1.50, -3.05), (-0.26, -3.05), (-0.05, -2.99), (0.13, -2.99), (0.71, -3.05), (1.62, -3.06), (2.08, -2.98)]),
+    ("landing", [(2.08, -2.99), (2.83, -2.99), (3.05, -2.96), (3.36, -2.87), (3.50, -2.87), (3.67, -2.80)]),
+    ("drum", [(4.01, -2.59), (4.14, -2.23), (4.16, -2.04), (4.14, -1.45), (4.11, -1.12), (4.08, -1.00)]),
+    ("chest", [(4.07, -0.98), (3.93, -0.83), (3.71, -0.53)]),
+    ("slalom", [(3.36, 1.06), (3.44, 1.02), (3.56, 0.90), (3.60, 0.83), (3.65, 0.64), (3.68, 0.47), (3.68, 0.29),
+        (3.59, 0.04)]),
+    ("bicycle", [(3.32, 1.64), (3.46, 1.91), (3.56, 2.24), (3.53, 2.60), (3.48, 2.77)]),
+    ("bench.end", [(1.88, 2.99), (1.67, 2.72), (1.55, 2.49), (1.50, 2.37), (1.46, 2.03)]),
+    ("bench.under", [(1.45, 2.03), (1.44, 1.02), (1.40, 0.68), (1.44, 0.56), (1.47, 0.53), (1.51, 0.51), (1.60, 0.51)]),
+    ("scooter.crate", [(1.64, -0.01), (1.64, -0.44), (1.70, -0.56), (1.72, -0.64)]),
+    ("bicycle.wall", [(3.49, 2.77), (3.38, 2.90), (3.33, 3.01)]),
+    ("plank.foot", [(1.90, 2.98), (2.00, 2.98)]),
+    ("dark", [(-3.65, 3.06), (-3.84, 3.04), (-3.91, 2.98), (-4.01, 2.85), (-4.04, 2.77), (-4.06, 2.56)]),
+    ("dark.door", [(-4.05, 2.55), (-4.09, 2.29), (-4.11, 1.61)]),
+    ("dark.inner", [(-3.75, 2.96), (-3.92, 2.67), (-3.96, 2.54), (-4.07, 1.98), (-4.07, 1.69)]),
+    ("bucket", [(-4.09, 1.68), (-4.09, 1.36), (-4.03, 1.25), (-4.02, 1.21)]),
+    ("jerry", [(-3.99, 0.17), (-3.99, -0.13)]),
+    ("washer", [(-3.98, -0.56), (-3.98, -0.94)]),
+    ("scooter", [(1.31, -0.74), (1.24, -0.78), (1.19, -0.84), (1.08, -1.08), (1.09, -1.29), (1.17, -1.38)]),
+    ("scooter.bend", [(1.16, -1.38), (1.21, -1.45), (1.32, -1.52), (1.52, -1.53)]),
+    ("scooter.back", [(1.47, -1.53), (1.64, -1.55), (1.93, -1.40)]),
+    ("scooter.cone", [(1.90, -1.42), (1.97, -1.38), (2.06, -1.29)]),
+    ("kettlebell.tray", [(-0.45, -0.20), (-0.20, 0.25), (-0.08, 0.57)]),
+    ("vacuum.left", [(-0.05, 1.41), (-0.02, 1.65), (0.16, 1.90), (0.40, 2.02)]),
+    ("vacuum.right", [(0.70, 2.02), (0.90, 1.88), (1.08, 1.60), (1.15, 0.56)]),
+    ("jump", [(1.08, -1.32), (0.98, -1.42), (0.86, -1.50)]),
+    ("hose.gap", [(0.47, -1.90), (0.30, -1.88)]),
+    ("mower.gap", [(-0.83, -1.87), (-0.17, -1.87)]),
+    ("weave.gap", [(-1.72, -0.37), (-1.40, -0.30), (-1.06, -0.28)]),
+    ("roller.end", [(0.23, -0.28), (0.22, -0.42), (0.24, -0.52)]),
+    ("barbell", [(-1.46, -1.23), (-1.90, -1.10), (-2.24, -0.85)]),
+    ("crates.gap", [(-2.10, 0.02), (-2.24, 0.00)]),
 ]
 # Taped arrows, where the way on is not plain to see.
 FLOOR_ARROWS = [
@@ -597,7 +656,9 @@ FLOOR_ARROWS = [
     (2.80, .02), (2.76, .99),           # across between the rows
     (3.05, 1.92), (2.60, 2.71),         # the last row and the turn by the bicycle
     (1.93, -.80),                       # round to the scooter
-    (-1.80, -.09), (-2.50, 2.05),       # out of the gutter; in under the workbench
+    (-1.98, -.36), (-.13, -.54),        # off the treadmill; out of the dumbbells
+    (.32, 1.56), (.65, -.87), (-2.20, -1.16),   # the hairpin by the vacuum; round past the jump; up to the bench
+    (-2.50, 2.05),                      # in under the workbench
     (-3.40, 2.10), (-3.36, -2.05),      # out from under it; the last corner
 ]
 
@@ -689,6 +750,46 @@ def place_clutter(m, visual_col, collide_col):
                     for k in range(28):
                         bm.faces.new((low[k], low[(k + 1) % 28], high[(k + 1) % 28], high[k])).smooth = True
                 new_object(f"Cone.{i}.{part}", bm, m[mat], visual_col)
+        elif kind == "dumbbell":
+            # Two hexagonal rubber heads on a steel handle.
+            for side in (1, -1):
+                px, py = at(side * .068, 0)
+                head = cylinder(f"Dumbbell.{i}.head.{side}", (px, py, .039), .045, .064, m["black"], visual_col, segments=6)
+                head.rotation_euler = (Matrix.Rotation(r, 3, "Z") @ Matrix.Rotation(math.pi / 2, 3, "Y")).to_euler()
+                for f in head.data.polygons:
+                    f.use_smooth = False
+                ex, ey = at(side * .101, 0)
+                tube(f"Dumbbell.{i}.cap.{side}", at(side * .098, 0) + (.039,), (ex, ey, .039), .024, m["can_w"], visual_col, segments=20)
+            tube(f"Dumbbell.{i}.handle", at(-.04, 0) + (.039,), at(.04, 0) + (.039,), .013, m["steel"], visual_col, segments=14)
+            collider_rot(f"Collide.Dumbbell.{i}", x, y, .204, .086, .078, r, collide_col)
+        elif kind == "plank":
+            (length,) = size
+            box(f"Plank.{i}", (x, y, .0225), (length, .08, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
+            box(f"Plank.{i}.top", (x, y, .0675), (length * .94, .07, .045), m["timber"], visual_col, rot_z=r + .012, bevel=.004)
+            collider_rot(f"Collide.Plank.{i}", x, y, length, .08, .09, r, collide_col)
+        elif kind == "bar":
+            # The bar of a barbell: a long steel shaft, with a thicker sleeve and a collar at each end.
+            (length,) = size
+            tube(f"Bar.{i}.shaft", at(-length / 2 + .2, 0) + (.025,), at(length / 2 - .2, 0) + (.025,), .014, m["steel"], visual_col, segments=18)
+            for side in (1, -1):
+                tube(f"Bar.{i}.sleeve.{side}", at(side * (length / 2 - .2), 0) + (.025,), at(side * length / 2, 0) + (.025,), .025, m["chrome"], visual_col, segments=20)
+                tube(f"Bar.{i}.collar.{side}", at(side * (length / 2 - .215), 0) + (.031,), at(side * (length / 2 - .195), 0) + (.031,), .031, m["black"], visual_col, segments=20)
+            collider_rot(f"Collide.Bar.{i}", x, y, length, .05, .05, r, collide_col)
+        elif kind == "roller":
+            (length,) = size
+            tube(f"Roller.{i}", at(-length / 2, 0) + (.065,), at(length / 2, 0) + (.065,), .065, m["cloth"], visual_col, segments=32)
+            for side in (1, -1):
+                tube(f"Roller.{i}.end.{side}", at(side * (length / 2 - .01), 0) + (.065,), at(side * (length / 2 + .002), 0) + (.065,), .036, m["black"], visual_col, segments=24)
+            collider_rot(f"Collide.Roller.{i}", x, y, length, .13, .13, r, collide_col)
+        elif kind == "plate":
+            radius, colour = size
+            weight_plate(f"Plate.{i}", (x, y, .012), radius, .024, m[colour], m, visual_col)
+            # Square to the row and just touching the next one: a car must not wedge its nose between two of them.
+            collider_rot(f"Collide.Plate.{i}", x, y, 1.7 * radius, 2.1 * radius, .024, 0, collide_col)
+        elif kind == "step":
+            length, width, height = size
+            solid(f"Step.{i}", x, y, rot, (length, width, height), m["black"], visual_col, collide_col, bevel=.006)
+            box(f"Step.{i}.top", (x, y, height + .001), (length - .03, max(.02, width - .03), .004), m["grip"], visual_col, rot_z=r)
         elif kind == "cupboard":
             width, depth = size
             # Under the bench, east of the lane: a cupboard with two steel doors and a plinth.
@@ -696,6 +797,227 @@ def place_clutter(m, visual_col, collide_col):
             for k in (-1, 1):
                 px, py = at(k * width / 4, -depth / 2 - .004)
                 box(f"Cupboard.{i}.door.{k}", (px, py, .26), (width / 2 - .03, .012, .4), m["drawer"], visual_col, rot_z=r, bevel=.003)
+
+
+def weight_plate(name, centre, radius, thick, mat, m, col, tilt=(0, 0, 0)):
+    """A bumper plate lying down: a rubber disc with a raised rim and a steel hub."""
+    bm = bmesh.new()
+    h = thick / 2
+    outline = [(.16, -h), (.98, -h), (1, -.6 * h), (1, .6 * h), (.98, h), (.82, h), (.78, .45 * h), (.36, .45 * h), (.32, h), (.16, h)]
+    rings = [[bm.verts.new((radius * k * math.cos(a), radius * k * math.sin(a), z)) for k, z in outline]
+             for a in (2 * math.pi * i / 40 for i in range(40))]
+    for r0, r1 in zip(rings, rings[1:] + rings[:1]):
+        for j in range(len(outline) - 1):
+            bm.faces.new((r0[j], r1[j], r1[j + 1], r0[j + 1])).smooth = j in (2, 5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    plate = new_object(name, bm, mat, col)
+    hub = cylinder(name + ".hub", centre, radius * .16, thick * .8, m["steel"], col, segments=20, rot=tilt)
+    plate.location, plate.rotation_euler = centre, tilt
+    return plate, hub
+
+
+def solid_under(name, low, high, half, col, wall=0.0, inset=0.0, step=.04):
+    """Solid boxes that follow a slope whichever way it runs, from the floor to `wall` above it (or below, if negative)."""
+    low, high = Vector(low), Vector(high)
+    run = (high - low).xy
+    count = max(1, round(run.length / step))
+    turn = math.atan2(run.y, run.x)
+    side = Vector((-run.y, run.x)) / run.length * inset
+    for k in range(count):
+        a, b = low.lerp(high, k / count), low.lerp(high, (k + 1) / count)
+        top = min(a.z, b.z) + wall
+        if top > .004:
+            mid = (a + b) / 2
+            collider_rot(f"Collide.{name}.{k}", mid.x + side.x, mid.y + side.y, run.length / count + .002, 2 * half, top, turn, col)
+
+
+def treadmill(m, visual, gym, surfaces, collide):
+    """A walking pad on the floor with its back end up on a crate. The belt runs back towards the gutter, so a car has to be
+    quick to get off the other end. The belt itself is one movable mesh: the game slides its picture along."""
+    a, b, half, rail = Vector(TREADMILL["start"]), Vector(TREADMILL["end"]), TREADMILL["half"], TREADMILL["rail"]
+    run = (b - a).xy
+    d, n = run / run.length, Vector((-run.y, run.x)) / run.length
+    turn = math.atan2(d.y, d.x)
+    at = lambda s, o, h=0.0: Vector(((a + (b - a) * s / run.length).x + n.x * o, (a + (b - a) * s / run.length).y + n.y * o,
+                                     (a + (b - a) * s / run.length).z + h))
+    length = run.length
+    # It reaches a little way in under the gutter's end, so there is no crack between the two to fall through.
+    surface("Treadmill", [at(-.03, half), at(-.03, -half), at(length, -half), at(length, half)], surfaces, kind="treadmill", no_recover=True)
+    slab("Treadmill.deck", [at(0, half, -.004), at(0, -half, -.004), at(length, -half, -.004), at(length, half, -.004)], .030, m["black"], visual)
+    for side in (1, -1):
+        o0, o1 = side * half, side * (half + rail)
+        ring = [at(0, o0, .012), at(0, o1, .012), at(length, o1, .012), at(length, o0, .012)]
+        slab(f"Treadmill.rail.{side}", ring if side < 0 else ring[::-1], .055, m["drawer"], visual)
+        grip = [at(.05, side * (half + .008), .0135), at(.05, side * (half + rail - .008), .0135),
+                at(length - .05, side * (half + rail - .008), .0135), at(length - .05, side * (half + .008), .0135)]
+        slab(f"Treadmill.grip.{side}", grip if side < 0 else grip[::-1], .006, m["grip"], visual)
+        solid_under(f"Treadmill.rail.{side}", at(0, 0), at(length, 0), rail / 2, collide, wall=.035, inset=side * (half + rail / 2))
+        # Stops beside the gutter's mouth, so the belt cannot carry a car off its back end.
+        mouth = GUTTER["half"] + .012
+        mid = at(-.012, side * (mouth + half + rail) / 2)
+        box(f"Treadmill.stop.{side}", (mid.x, mid.y, a.z + .012), (.024, half + rail - mouth, .080), m["yellow"], visual, rot_z=turn, bevel=.004)
+        # The solid part covers the gutter's steep rim too: a car turned round on the belt cannot get in under it.
+        mouth = GUTTER["half"] - .014
+        wide, mid = half + rail - mouth, at(-.012, side * (mouth + half + rail) / 2)
+        collider(f"Collide.Treadmill.stop.{side}", mid.x - .012, mid.x + .012, mid.y - wide / 2, mid.y + wide / 2, .02, a.z + .052, collide, rot_z=turn)
+    tube("Treadmill.roller", at(length + .004, half + rail * .5, -.002), at(length + .004, -half - rail * .5, -.002), .008, m["steel"], visual)
+    mid = at(.20, 0)
+    floor_crate("Treadmill crate", mid.x, mid.y, math.degrees(turn), .34, .102, 0, m, visual, collide)
+    mid = at(.56, 0)
+    solid("Treadmill block", mid.x, mid.y, math.degrees(turn), (.26, .36, .058), m["card"], visual, collide, bevel=.004)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    tile, count = .30, 12
+    rows = [[bm.verts.new(at(length * k / count, o * (half - .004), .0012) - a) for o in (1, -1)] for k in range(count + 1)]
+    for k, (r0, r1) in enumerate(zip(rows, rows[1:])):
+        f = bm.faces.new((r0[0], r0[1], r1[1], r1[0]))
+        for loop, (u, v) in zip(f.loops, ((k, 0), (k, 1), (k + 1, 1), (k + 1, 0))):
+            loop[uv_layer].uv = (u * length / count / tile, v)
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    belt = new_object("Treadmill.belt", bm, m["belt"], gym)
+    belt["custom_uv"] = True
+    belt.location = a
+    belt["part"], belt["heading"], belt["length"], belt["half"], belt["tile"] = "treadmill", turn, length, half, tile
+
+
+def kettlebell(m, gym):
+    """A cast-iron kettlebell on a rope from the ceiling, modelled hanging from its own origin so the game can swing it."""
+    k = KETTLEBELL
+    ball, base = k["ball"], .057
+    drop = k["ceiling"] - k["low"]                       # from the hook down to the flat base
+    floor = -drop
+    centre = floor + math.sqrt(ball ** 2 - base ** 2)
+    bm = bmesh.new()
+    profile = [(0, floor), (base * .97, floor), (base, floor + .002)]
+    low = math.asin((floor + .002 - centre) / ball)
+    profile += [(ball * math.cos(t), centre + ball * math.sin(t)) for t in (low + (math.pi / 2 - low) * j / 14 for j in range(1, 14))]
+    profile.append((0, centre + ball))
+    rings = [[bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for t in (2 * math.pi * i / 36 for i in range(36))] if r else [bm.verts.new((0, 0, z))]
+             for r, z in profile]
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(36):
+            j = (i + 1) % 36
+            f = bm.faces.new([r0[0], r1[j], r1[i]] if len(r0) == 1 else [r0[i], r0[j], r1[0]] if len(r1) == 1 else [r0[i], r0[j], r1[j], r1[i]])
+            f.smooth = True
+    # The handle: a thick bow across the top.
+    top = centre + ball * .72
+    bow = [Vector((-.040, 0, top)), Vector((-.046, 0, top + .035)), Vector((-.030, 0, top + .062)), Vector((0, 0, top + .068)),
+           Vector((.030, 0, top + .062)), Vector((.046, 0, top + .035)), Vector((.040, 0, top))]
+
+    def sweep(path, radius, slot, sides=12):
+        loops = []
+        for i, q in enumerate(path):
+            t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+            across = Vector((0, 1, 0))
+            out = t.cross(across).normalized()
+            loops.append([bm.verts.new(q + (across * math.cos(w) + out * math.sin(w)) * radius) for w in (2 * math.pi * j / sides for j in range(sides))])
+        for l0, l1 in zip(loops, loops[1:]):
+            for j in range(sides):
+                f = bm.faces.new((l0[j], l0[(j + 1) % sides], l1[(j + 1) % sides], l1[j]))
+                f.smooth, f.material_index = True, slot
+    sweep(bow, .011, 0)
+    sweep([Vector((0, 0, top + .052)), Vector((0, 0, -1.2)), Vector((0, 0, 0))], .0055, 1, 8)
+    for j in range(5):                                    # the rope's turns round the handle
+        sweep([Vector((-.009 + .0045 * j, y_, top + .068 + z_)) for y_, z_ in ((-.016, 0), (0, .016), (.016, 0), (0, -.016), (-.016, 0))][:5], .003, 1, 6)
+    # A painted band, so it is easy to see against the floor.
+    band = [(ball * math.cos(t) + .0008, centre + ball * math.sin(t)) for t in (.28, .42, .56)]
+    loops = [[bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for t in (2 * math.pi * i / 36 for i in range(36))] for r, z in band]
+    for l0, l1 in zip(loops, loops[1:]):
+        for i in range(36):
+            f = bm.faces.new((l0[i], l0[(i + 1) % 36], l1[(i + 1) % 36], l1[i]))
+            f.smooth, f.material_index = True, 2
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = new_object("Kettlebell.bell", bm, m["iron"], gym)
+    o.data.materials.append(m["string"])
+    o.data.materials.append(m["can_o"])
+    o.location = (k["x"], k["y"], k["ceiling"])
+    o["part"], o["drop"], o["radius"], o["reach"] = "kettlebell", drop, k["base"], k["reach"]
+
+
+def shop_vacuum(m, visual, gym, collide):
+    """A wet and dry vacuum by the hairpin: a red drum on castors, a black motor head, and a hose down to a floor nozzle."""
+    x, y, (nx, ny) = VACUUM["x"], VACUUM["y"], VACUUM["mouth"]
+    cylinder("Vacuum.base", (x, y, .034), .112, .024, m["black"], visual, segments=40)
+    cylinder("Vacuum.drum", (x, y, .118), .100, .145, m["red"], visual, segments=48)
+    for k, z in enumerate((.075, .160)):
+        cylinder(f"Vacuum.band.{k}", (x, y, z), .1025, .010, m["steel"], visual, segments=48)
+    cylinder("Vacuum.head", (x, y, .206), .108, .034, m["black"], visual, segments=48)
+    cylinder("Vacuum.motor", (x, y, .240), .072, .036, m["black"], visual, segments=40)
+    for k in range(4):
+        w = math.pi / 4 + k * math.pi / 2
+        cylinder(f"Vacuum.castor.{k}", (x + .098 * math.cos(w), y + .098 * math.sin(w), .012), .012, .012, m["rubber"], visual, segments=16, rot=(math.pi / 2, 0, w))
+    tube("Vacuum.handle", (x - .045, y, .275), (x + .045, y, .275), .007, m["steel"], visual)
+    for s in (1, -1):
+        tube(f"Vacuum.handle.{s}", (x + s * .045, y, .25), (x + s * .045, y, .278), .007, m["steel"], visual)
+    # The hose leaves the drum's side, loops out and comes down to the nozzle.
+    path = [(x + .095, y - .01, .15), (x + .150, y - .02, .155), (x + .180, y - .06, .13), (x + .165, y - .11, .09), (x + .10, y - .135, .062), (x + .02, y - .118, .040), (nx, ny + .035, .026)]
+    pts = []
+    for i in range(len(path) - 1):
+        p0, p1, p2, p3 = (Vector(path[max(0, min(len(path) - 1, j))]) for j in (i - 1, i, i + 1, i + 2))
+        pts += [.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3) for t in (j / 8 for j in range(8))]
+    pts.append(Vector(path[-1]))
+    for i, (p, q) in enumerate(zip(pts, pts[1:])):
+        tube(f"Vacuum.hose.{i}", p, q + (q - p) * .08, .0150 if i % 2 else .0135, m["black"], visual, segments=14)
+    box("Vacuum.nozzle", (nx, ny + .012, .013), (.20, .036, .026), m["black"], visual, bevel=.005)
+    box("Vacuum.nozzle.lip", (nx, ny - .009, .007), (.19, .008, .010), m["yellow"], visual)
+    solid_disc("Collide.Vacuum", x, y, .112, 0, .24, collide)
+    collider("Collide.Vacuum.nozzle", nx - .10, nx + .10, ny - .006, ny + .10, 0, .05, collide)
+    lamp = cylinder("Vacuum.lamp", (0, 0, .011), .020, .022, m["amber"], gym, segments=24)
+    lamp.data.transform(lamp.matrix_basis)
+    lamp.location = (x, y - .045, .258)
+    lamp["part"], lamp["mouth"], lamp["reach"] = "vacuum", (nx, ny - .012), VACUUM["reach"]
+
+
+def solid_disc(name, x, y, radius, z0, z1, col, sides=16):
+    """An upright solid with a round outline (exported as its corners, see outline_extent)."""
+    bm = bmesh.new()
+    low, high = ([bm.verts.new((radius * math.cos(w), radius * math.sin(w), z)) for w in (2 * math.pi * k / sides for k in range(sides))] for z in (z0, z1))
+    bm.faces.new(low[::-1])
+    bm.faces.new(high)
+    for k in range(sides):
+        bm.faces.new((low[k], low[(k + 1) % sides], high[(k + 1) % sides], high[k]))
+    o = new_object(name, bm, None, col)
+    o.location = (x, y, 0)
+    o["outline"] = sides
+    return o
+
+
+def weight_jump(m, visual, surfaces, collide):
+    """A rubber ramp, and weight plates strewn behind it: fast enough and a car clears them, too slow and it lands among them."""
+    foot, top, half, reach = Vector(JUMP["foot"]), Vector(JUMP["top"]), JUMP["half"], JUMP["plates"]
+    run = (top - foot).xy
+    d, n = run / run.length, Vector((-run.y, run.x)) / run.length
+    at = lambda s, o, h: Vector((foot.x + d.x * s + n.x * o, foot.y + d.y * s + n.y * o, h))
+    length = run.length
+    surface("JumpRamp", [at(0, half, 0), at(0, -half, 0), at(length, -half, top.z), at(length, half, top.z)], surfaces, kind="ramp")
+    # A wedge with yellow edges, closed on every side.
+    bm = bmesh.new()
+    lift = .0015
+    v = [bm.verts.new(p) for p in (at(0, half, lift), at(0, -half, lift), at(length, -half, top.z), at(length, half, top.z),
+                                   at(length, half, 0), at(length, -half, 0), at(0, half, 0), at(0, -half, 0))]
+    for f in ((0, 1, 2, 3), (3, 2, 5, 4), (1, 7, 5, 2), (0, 3, 4, 6), (0, 6, 7, 1)):
+        bm.faces.new([v[k] for k in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    new_object("Jump.wedge", bm, m["wedge"], visual)
+    for k in range(4):                                   # ribs across it, for grip
+        s = length * (k + 1) / 5
+        z = top.z * s / length
+        slab(f"Jump.rib.{k}", [at(s - .008, half - .02, z - .008 * top.z / length + .002), at(s - .008, -half + .02, z - .008 * top.z / length + .002),
+                               at(s + .008, -half + .02, z + .008 * top.z / length + .002), at(s + .008, half - .02, z + .008 * top.z / length + .002)], .006, m["black"], visual)
+    solid_under("Jump", foot, top, half, collide, wall=-.012, step=.03)
+    # The plates: a rough bed to drive over, and what is seen of it.
+    heights = (.013, .021, .013, .022, .012, .020, .013, .021, .012)
+    edges = [length + reach * k / (len(heights) - 1) for k in range(len(heights))]
+    surface_mesh("JumpPlates", [[at(s0, half, h0), at(s0, -half, h0), at(s1, -half, h1), at(s1, half, h1)]
+                                for (s0, h0), (s1, h1) in zip(zip(edges, heights), zip(edges[1:], heights[1:]))], surfaces, kind="plates", grip=.75, no_recover=True)
+    layers = ((.058, -.085, .058, "red", .0065), (.060, .055, .058, "yellow", .0068), (.142, -.018, .056, "scooter", .0062), (.140, .102, .046, "can_w", .0066),
+              (.150, -.112, .038, "drawer", .0069), (.226, -.082, .058, "yellow", .0064), (.228, .062, .060, "red", .0067), (.098, .012, .040, "can_g", .0172),
+              (.072, .118, .032, "drawer", .0176), (.186, .040, .042, "can_w", .0174), (.190, -.088, .036, "can_o", .0170))
+    for k, (s, o, radius, colour, z) in enumerate(layers):
+        p = at(length + s, o, z)
+        weight_plate(f"Jump.plate.{k}", (p.x, p.y, z), radius, .012, m[colour], m, visual, tilt=(.03 * (k % 3 - 1), .025 * ((k * 2) % 3 - 1), k))
 
 
 def collider_rot(name, x, y, length, width, height, rot, col):
@@ -954,20 +1276,20 @@ def tape_piece(bm, uv_layer, a, b, width, z, tile, rnd):
         f.normal_flip()
 
 
-def hand_tape(name, centre, fr, side, start, end, mat, col, width=.03, tile=.12, z=.0022):
-    """Hazard tape along one edge of the floor road, from the point nearest `start` to the one nearest `end`. It is laid
-    the way a person does it: straight pieces of uneven length, none quite in line, with overlaps and a few gaps."""
+def hand_tape(name, corners, mat, col, width=.03, tile=.12, z=.0022):
+    """Hazard tape on the floor along a line of corners. It is laid the way a person does it: straight pieces of uneven length,
+    none quite in line, with overlaps."""
     rnd = random.Random(name)
-    n = len(centre)
-    floor = [i for i in range(n) if centre[i].z < .004]
-    i0, i1 = (min(floor, key=lambda i: math.hypot(centre[i].x - q[0], centre[i].y - q[1])) for q in (start, end))
-    off = (1 if side == "L" else -1) * (ROAD_HALF_WIDTH - .02)
-    edge = [Vector((centre[k % n] + fr[k % n][1] * off)[:2]) for k in range(i0, i0 + (i1 - i0) % n + 1)]
+    corners = [Vector(c) for c in corners]
+    edge = [corners[0]]
+    for a, b in zip(corners, corners[1:]):
+        count = max(1, round((b - a).length / .02))
+        edge += [a.lerp(b, k / count) for k in range(1, count + 1)]
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     k = piece = 0
     while k < len(edge) - 1:
-        want = rnd.uniform(.15, .36)
+        want = rnd.uniform(.18, .40)
         j = k + 1
         while j < len(edge) - 1 and (edge[j] - edge[k]).length < want:
             chord = (edge[j + 1] - edge[k]).normalized()
@@ -977,8 +1299,8 @@ def hand_tape(name, centre, fr, side, start, end, mat, col, width=.03, tile=.12,
         a, b = edge[k], edge[j]
         along = (b - a).normalized()
         across = Vector((-along.y, along.x))
-        a = a + across * rnd.uniform(-.007, .007) - along * rnd.uniform(.004, .014)
-        b = b + across * rnd.uniform(-.007, .007) + along * (rnd.uniform(-.035, -.02) if rnd.random() < .2 else rnd.uniform(.004, .014))
+        a = a + across * rnd.uniform(-.005, .005) - along * rnd.uniform(.004, .014)
+        b = b + across * rnd.uniform(-.005, .005) + along * rnd.uniform(.004, .014)
         # Neighbours overlap, so they lie at different heights.
         tape_piece(bm, uv_layer, a, b, width, z + .0004 * (piece % 2), tile, rnd)
         k, piece = j, piece + 1
@@ -1361,7 +1683,7 @@ def build():
 
     visual, bake_only, lights, route_col, collide, markers, surfaces, loose, spinner = (collection(n) for n in
         ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose", "Spinner"))
-    pedal_col = collection("Pedal")
+    pedal_col, gym = collection("Pedal"), collection("Gym")
     overhead = bpy.data.collections.new("Overhead")
     visual.children.link(overhead)
     for c in (collide, markers, route_col, surfaces):
@@ -1415,6 +1737,9 @@ def build():
         "sky": material("Daylight outside", None, (.7, .85, 1), emission=((.75, .86, 1), 3.0)),
         "leak": material("Daylight under the door", None, (1, .95, .85), emission=((1, .93, .8), 6.0)),
         "lamp": material("Lit lamp", None, (1, 1, 1), emission=((1, .90, .72), 6.0)),
+        "belt": material("Treadmill belt", None, (.06, .06, .065), roughness=.8),
+        "iron": material("Kettlebell iron", None, (.05, .05, .055), roughness=.55),
+        "amber": material("Vacuum lamp", None, (.9, .42, .05), roughness=.3),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
     }
     for mat in m.values():
@@ -1614,15 +1939,17 @@ def build():
     collider("Collide.Tray.corner", t["x0"] - .030, t["x0"] + .004, t["y0"] - .026, t["y0"], t["z"] - .03, t["z"] + .08, collide)
     for k in range(2):
         floor_crate(f"Tray crate.{k}", middle[0] + .01 * k, middle[1] - .01 * k, 3 - 7 * k, .50, .132, .132 * k, m, visual, collide)
-    # A post with a notched top holds the upper gutter; a paint tin the lower one.
+    # A post with a notched top holds the upper gutter; the treadmill the lower one.
     p = ways["upper"](.72, 0)
     box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["bench"], visual, rot_z=-.6, bevel=.003)
     box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["bench"], visual, rot_z=-.6, bevel=.004)
     collider("Collide.Gutter.post", p.x - .1, p.x + .1, p.y - .1, p.y + .1, 0, .045, collide, rot_z=-.6)
     collider("Collide.Gutter.post.up", p.x - .0225, p.x + .0225, p.y - .035, p.y + .035, .045, p.z - .02, collide, rot_z=-.6)
-    p = ways["lower"](.50, 0)
-    cylinder("Gutter.tin", (p.x, p.y, (p.z - .012) / 2), .055, p.z - .012, m["can_g"], visual)
-    collider("Collide.Gutter.tin", p.x - .05, p.x + .05, p.y - .05, p.y + .05, 0, p.z - .012, collide)
+    # The home gym: the treadmill it lands on, and the hazards round the loop after it.
+    treadmill(m, visual, gym, surfaces, collide)
+    kettlebell(m, gym)
+    shop_vacuum(m, visual, gym, collide)
+    weight_jump(m, visual, surfaces, collide)
 
     # ------------------------------------------------ upturned mower jump
     mw = MOWER
@@ -1795,9 +2122,10 @@ def build():
     centre = catmull_rom(CONTROL)
     snap_route(centre)
     fr = frames(centre)
-    # On the floor the clutter shows the way (see CLUTTER). Only where it leaves open floor is the road marked too.
-    for name, side, start, end in FLOOR_TAPE:
-        hand_tape(f"Track.tape.{name}", centre, fr, side, start, end, m["hazard"], visual)
+    # On the floor the clutter shows the way (see CLUTTER), with tape across the gaps in it.
+    for k, (name, corners) in enumerate(FLOOR_TAPE):
+        # Where two lines meet, one lies on the other.
+        hand_tape(f"Track.tape.{name}", corners, m["hazard"], visual, z=.0022 + .0008 * (k % 3))
     for k, near in enumerate(FLOOR_ARROWS):
         tape_arrow(f"Track.arrow.{k}", centre, fr, near, m["masking"], visual)
     # The tape stops at the drawer and its entry ramp.
@@ -1852,6 +2180,7 @@ def build():
              ("the scooter", (SCOOTER_X, -.25), .09),
              ("the paint tins", (.4, 2.62), ROAD_HALF_WIDTH + .1), ("the toolbox drawer", (-.55, 2.49), .2),
              ("the far end of the workbench", (-3.56, 2.685), ROAD_HALF_WIDTH),
+             ("the shop vacuum", (.52, 1.66), .21), ("the jump", (.8, .737), ROAD_HALF_WIDTH),
              ("under the workbench", (-2.95, 2.75), ROAD_HALF_WIDTH), ("the garage door", (-3.4, -.6), ROAD_HALF_WIDTH)]
     for i, (label, (x, y), half) in enumerate(gates):
         empty(f"Gate.{i + 1}", (x, y, 0), label=label, half_width=half)
@@ -1866,6 +2195,8 @@ def build():
     zone("WasherZone.jet", jx, jx + WASHER["reach"], jy - .065, jy + .065, -.02, .12)
     zone("NoRecover.Mower", MOWER["x"] - 1.45, MOWER["x"] + 1.25, -2.6, -2.1, -.1, .5)
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.82, .06, -.1, .3)
+    zone("NoRecover.Treadmill", -1.95, -.60, -.28, .74, -.1, .30)
+    zone("NoRecover.Jump", .60, 1.06, .20, .95, -.1, .2)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
 
     # Lights for the bake: low sun through the back window, sky fill, strip lights, light under the door.

@@ -19,7 +19,7 @@ or WASD. Left Shift boosts and R puts the car back on the course.
 
 ## The course
 
-About 28 m of course, a lap of roughly 50 seconds. The camera and the car
+About 53 m of course, a lap of roughly 75 to 95 seconds. The camera and the car
 handling are Desk Drop's: the same camera angle and distance, the same steering
 and grip, the same jumps, falls and recovery.
 
@@ -55,26 +55,42 @@ and grip, the same jumps, falls and recovery.
 9. **Round the far end of the bench.** Along the back wall, round the end and back along the front edge. A row of
    tools (`BenchDivider` and `BenchClutter`) closes the direct way to the plank; a test checks that no car fits through it.
 10. **Gutter run** down to the floor: a length of old rain gutter, a drip tray to turn round on, and a second gutter. A car thrown up the curved sides slides back to the middle (surface kind `gutter`).
-11. **Under the workbench.** A dark run beneath the bench top. The top fades out
+    It ends on the treadmill.
+11. **The home gym**, in the middle of the floor. `src/garage/gym.ts` holds the timing and the force of everything that moves.
+    - **Treadmill.** The belt runs against the cars at 300 units/s; a car flat out does 435. Flat out takes about four and a half
+      seconds, boost about two and a half, and a slow car is carried back to the gutter. `TREADMILL` places it.
+    - **Dumbbells.** Three, on alternate sides of the lane.
+    - **Kettlebell**, on a rope from the ceiling, swinging across the lane every 3.2 seconds. It knocks a car sideways. `KETTLEBELL`.
+    - **Shop vacuum**, at the hairpin. Its lamp flashes and dust creeps towards the nozzle for a second, then it pulls cars wide for
+      about two and a half, then rests for three. `VACUUM`.
+    - **Weight jump.** Fast enough and a car clears the plates behind the ramp; too slow and it lands among them and loses speed. `JUMP`.
+
+    In a room the kettlebell and the vacuum follow one clock that the server sends, so every driver sees the same swing. It waits
+    while all the cars are parked. The moving parts are in the `Gym` collection and export as `gym` in `garage-track.json`.
+12. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
-12. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
+13. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
     A foot pedal beside the pressure washer sets off a jet of water across the lane behind you: it shoves
     any car in it sideways and leaves the floor slippery for a few seconds. The pedal is in the `Pedal`
     collection, its zones are `WasherZone.pedal` and `WasherZone.jet` in Markers, and all three export as
     `washer` in `garage-track.json`. `WASHER` in the build script places them; `stepWasher` in
     `src/garage/garage-physics.ts` holds the timing and the force.
 
-Laps count only through all ten gates: the lawn mower (on the blade itself, so the
+Laps count only through all twelve gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
-the far end of the bench, under the bench and the garage door.
+the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
-Hazard tape marks the edge of the road only where open floor lies beside it (`FLOOR_TAPE`), and taped arrows stand only
+Hazard tape marks the edge of the track only where no object does (`FLOOR_TAPE`), and taped arrows stand only
 where the way on is not plain to see (`FLOOR_ARROWS`). Both are laid as a person would: short straight pieces, a little
 out of line. The bench keeps its masking tape along both edges. After moving anything, run
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
+
+**Within the track** is all the floor between the tape and the solid objects. The exporter finds it by filling the floor
+outwards from the road until it meets either (`track_area`) and saves it as `area` in `garage-track.json`. Solo play shows
+its "off the course" hint only past that edge. If you move tape or clutter and leave a gap, the area leaks through it: a test fails.
 
 **Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights and two torches stand outside the
 tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. A third torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
@@ -278,6 +294,7 @@ In game (`src/garage/`):
 | `Route` | `TrackCentre`: closed 3D poly curve along the middle of the course, custom property `half_width` (metres) | `points`, `halfWidth`, and `light` (the baked light along it, for the paint prints) |
 | `Surfaces` | Faces the cars drive on, any slope. Custom properties `kind`, `grip` (1 is normal, below 1 slides), `no_recover` (never put a recovering car here) and optionally `paint` (wet paint's linear colour, printed by tyres) | `surfaces` |
 | `Collision` | Invisible boxes (rotate around Z only) and upright solids with a convex `outline`. `solid_scenery` in the build script cuts the outlines from the models themselves, one at the height of a car's body and more above it where the shape changes, so tyres, tins and cones are hit where they look solid. Name a new prop's solid parts in `SCENERY` there, and curves with `wall_width`/`wall_height` for rails | `colliders` |
+| `Gym` | The belt, kettlebell and vacuum lamp: the parts the game moves | `garage-loose.glb`, `gym` |
 | `Loose` | Movable props, each modelled around its base centre | `garage-loose.glb`, `loose` |
 | `Markers` | `Start` empty (custom property `heading`, radians), `Gate.1`… empties in lap order (`label`, `half_width`), and `Shade.*` (`level`), `Overhead.*` and `NoRecover.*` boxes | `start`, `gates`, `shade`, `overhead`, `noRecover` |
 

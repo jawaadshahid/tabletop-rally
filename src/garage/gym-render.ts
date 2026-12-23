@@ -1,0 +1,88 @@
+// What moves in the home gym: the treadmill's belt, the kettlebell on its rope, and the vacuum's lamp and dust.
+import { Color, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
+import type { AppBase, RenderComponent } from 'playcanvas'
+import { beltSpeed, gymCycle, kettlebellAt, vacuumAt } from './gym.ts'
+import type { GarageGym } from './gym.ts'
+import { plain, softDot } from './washer-spray.ts'
+
+const motes = 420, dustLife = .75     // seconds a mote takes from the edge of the reach to the nozzle
+const hash = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
+const materialsOf = (node: Entity) => (node.findComponents('render') as RenderComponent[])
+  .flatMap(render => (render.meshInstances ?? []).map(instance => instance.material as StandardMaterial))
+
+/** Finds the gym's parts among the loose props. `materials` are the ones the light has to follow. */
+export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: number) {
+  const { treadmill, kettlebell, vacuum } = gym
+  const find = (name: string) => props.findByName(name) as Entity | null
+  const belt = find(treadmill.name), bell = find(kettlebell.name), lamp = find(vacuum.name)
+  belt?.setPosition(treadmill.x * scale, treadmill.z * scale, treadmill.y * scale)
+  bell?.setPosition(kettlebell.x * scale, kettlebell.z * scale, kettlebell.y * scale)
+  lamp?.setPosition(vacuum.x * scale, vacuum.z * scale, vacuum.y * scale)
+  const beltMaterials = belt ? materialsOf(belt) : [], lampMaterials = lamp ? materialsOf(lamp) : []
+  for (const material of lampMaterials) material.emissive = new Color(1, .3, .01)
+
+  const cloud = new Mesh(app.graphicsDevice)
+  cloud.clear(true, false, motes * 6)
+  const positions = new Float32Array(motes * 18), colours = new Uint8Array(motes * 24)
+  cloud.setPositions(positions)
+  cloud.setColors32(colours)
+  cloud.setUvs(0, Array.from({ length: motes }, () => [0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]).flat())
+  cloud.update()
+  const dust = plain('Vacuum dust')
+  dust.opacityMap = softDot(app)
+  dust.opacityMapChannel = 'a'
+  dust.update()
+  const dustNode = new Entity('Vacuum dust', app)
+  dustNode.addComponent('render', { meshInstances: [new MeshInstance(cloud, dust)], castShadows: false })
+  dustNode.render!.meshInstances[0].cull = false
+  dustNode.enabled = false
+  app.root.addChild(dustNode)
+
+  let run = 0, lit = -1
+  /** `delta` is in milliseconds; the belt stands still while the game does. */
+  function draw(clock: number, delta: number) {
+    run = (run + beltSpeed * delta / 1000 / treadmill.tile) % 1
+    for (const material of beltMaterials) {
+      material.diffuseMapOffset.x = material.normalMapOffset.x = material.glossMapOffset.x = run
+      material.metalnessMapOffset.x = material.aoMapOffset.x = run
+      material.update()
+    }
+    const { lean } = kettlebellAt(kettlebell, clock)
+    bell?.setLocalEulerAngles(0, 0, lean * 180 / Math.PI)
+
+    // The lamp blinks fast before the pull, then stays on.
+    const { warning, pull } = vacuumAt(clock)
+    const glow = pull || warning && Math.floor(clock * 8) % 2 === 0 ? 1.3 : 0
+    if (glow !== lit) {
+      lit = glow
+      for (const material of lampMaterials) {
+        material.emissiveIntensity = glow
+        material.update()
+      }
+    }
+    // A little dust creeps along the floor as a warning; then it streams in.
+    const strength = Math.max(pull, warning ? .3 : 0)
+    dustNode.enabled = strength > 0
+    if (!strength) return
+    const [mx, my] = vacuum.mouth
+    for (let i = 0; i < motes; i++) {
+      const cycle = clock / dustLife * (pull ? 1 : .45) + hash(i, 1), age = cycle - Math.floor(cycle)
+      const n = i + 7 * Math.floor(cycle) % Math.ceil(gymCycle / dustLife)
+      // The nozzle faces the hairpin (-y is the way into the vacuum), so dust comes from a wide fan in front of it.
+      const angle = Math.PI * (.08 + .84 * hash(n, 2)), out = vacuum.reach * (.45 + .5 * hash(n, 3)) * (1 - age ** 1.6)
+      const x = (mx + Math.cos(angle) * out) * scale, y = (my + Math.sin(angle) * out) * scale
+      const haze = i % 6 === 0       // among the specks, a few soft wisps
+      const long = haze ? .03 + .03 * age : (.0025 + .016 * age) * (.6 + .6 * hash(n, 4)), wide = haze ? .018 : .0011 + .0012 * hash(n, 5)
+      const cos = Math.cos(angle), sin = Math.sin(angle), level = .005 + .012 * hash(n, 6)
+      const alpha = (haze ? 26 : 135) * strength * Math.min(1, age * 5, (1 - age) * 6)
+      for (const [k, [u, v]] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].entries()) {
+        positions.set([x + u * long * cos - v * wide * sin, level, y + u * long * sin + v * wide * cos], (i * 6 + k) * 3)
+        colours.set([176, 162, 138, alpha], (i * 6 + k) * 4)
+      }
+    }
+    cloud.setPositions(positions)
+    cloud.setColors32(colours)
+    cloud.update()
+  }
+  return { draw, materials: [belt, bell, lamp].flatMap(node => node ? materialsOf(node) : []) }
+}

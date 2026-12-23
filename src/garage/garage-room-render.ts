@@ -3,6 +3,7 @@ import { roomCamera } from '../room-camera.ts'
 import { track, garageRoomCourse } from './garage-course.ts'
 import { garageWorld } from './garage-physics.ts'
 import { garageCars } from './cars.ts'
+import { gymCycle } from './gym.ts'
 import { garageQuality, garageRenderer } from './garage-render.ts'
 
 export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
@@ -44,6 +45,7 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       shade: world.inZone(track.shade, x, y, z)?.level ?? 1,
       overhead: cars.some(car => car && world.inZone(track.overhead, car.x, car.y, car.z)),
       blade: { angle: state.blade }, water: state.water,
+      gym: state.gym + (desk.nextGarage ? ((desk.nextGarage.gym - state.gym + gymCycle) % gymCycle) * desk.progress : 0),
     }, elapsed, shared, marker, effect)
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {

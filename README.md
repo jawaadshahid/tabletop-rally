@@ -6,7 +6,7 @@ Drive Desk Drop, Checkmate Chase or Garage Shed solo, or race up to four drivers
 
 ## Garage Shed
 
-Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars from the car button on every track. Solo play pauses during selection. In rooms, choose in the lobby before the race. Each car uses its driver’s room colour. The mower blade, pressure washer, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
+Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars from the car button on every track. Solo play pauses during selection. In rooms, choose in the lobby before the race. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
 
 ## Development
 

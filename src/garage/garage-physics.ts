@@ -12,6 +12,8 @@ import { clearDrift, fixedStep, stepCar } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { bodyHeight, leanOf, planTumble, restingLift, tumbleAt } from './tumble.ts'
 import type { Tumble } from './tumble.ts'
+import { beltAt, onward, stepHazards } from './gym.ts'
+import type { GarageGym } from './gym.ts'
 
 export type GarageBox = { name?: string; x: number; y: number; halfX: number; halfY: number; heading: number; z0: number; z1: number }
 /** A solid: a box, or anything convex and upright when it has an outline (its corners, measured from x, y). */
@@ -25,6 +27,8 @@ export type GarageLooseSpec = { name: string; x: number; y: number; z: number; h
 export type GarageSpinner = { name: string; x: number; y: number; z: number; halfLength: number; halfWidth: number; trigger: GarageZone }
 /** The pressure washer by the garage door: its foot pedal, and the box its jet of water crosses (along +x). */
 export type GarageWasher = { name: string; x: number; y: number; trigger: GarageZone; jet: GarageZone }
+/** The floor within the track, between the tape and the solid objects: rows of run lengths, outside first, from x, y. */
+export type GarageArea = { x: number; y: number; cell: number; rows: number[][] }
 export type GarageTrack = {
   id: string
   name: string
@@ -39,6 +43,8 @@ export type GarageTrack = {
   loose: GarageLooseSpec[]
   spinner?: GarageSpinner | null
   washer?: GarageWasher | null
+  gym?: GarageGym | null
+  area?: GarageArea | null
   shade: GarageZone[]
   overhead: GarageZone[]
   noRecover: GarageZone[]
@@ -87,6 +93,8 @@ const wheelReach = 14       // a wheel this far above or below the middle of the
 const gutterSlide = 520     // units/s² per unit of slope: a gutter's curved sides let a car slide back to the bottom, and on down
 const paintDrag = .5        // 1/s of speed lost in spilt paint
 const slipDrag = 1.1        // ...and on oil or a soaked floor, where the tyres hardly push either
+const plateDrag = 3.2, plateCrawl = 80   // ...and bumping over loose weight plates, down to this speed: backing off them is no slower than usual
+const plateLanding = .5     // share of its speed a car keeps when it comes down among them
 const holeDrag = .55        // 1/s of speed lost for each wheel in a pothole
 const holePull = .7         // rad/s towards the side whose wheel is in it
 const holeHop = .28, holeHopTop = 105   // the kick on the way out: a share of the speed, up to this many units/s
@@ -165,9 +173,17 @@ export function garageWorld(track: GarageTrack) {
     })
   }
 
+  const area = track.area && track.area.rows.map(runs => runs.flatMap((run, i) => Array<boolean>(run).fill(i % 2 === 1)))
+  /** Is this spot on the floor between the tape and the solid objects? */
+  function withinTrack(x: number, y: number) {
+    if (!track.area || !area) return true
+    return !!area[Math.floor((y - track.area.y) / track.area.cell)]?.[Math.floor((x - track.area.x) / track.area.cell)]
+  }
+
   // The blade's spin: angle and speed in rad/s, seconds left on the current spin, and a rest before the next.
   const blade: GarageBlade = { angle: 0, speed: 0, timer: 0, rest: 0, spun: 0 }
-  return { support, solidsNear, solids, inZone, triangles, blade, spinner: track.spinner ?? undefined,
+  return { support, solidsNear, solids, inZone, withinTrack, triangles, blade, spinner: track.spinner ?? undefined,
+    gym: track.gym ?? undefined, gymClock: 0,
     washer: track.washer ?? undefined, hits: [] as GarageHit[], water: { clock: Infinity, fired: 0, pressed: false } as GarageWater }
 }
 export type GarageWorld = ReturnType<typeof garageWorld>
@@ -276,6 +292,13 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
     car.vx += jetPush * force * fixedStep
     car.heading += Math.sign(Math.sin(car.heading)) * -jetSpin * force * fixedStep * .5
   }
+}
+
+/** The home gym's kettlebell and vacuum (gym.ts). Call once per fixed step with every car; the treadmill is part of the driving. */
+export function stepGym(world: GarageWorld, cars: GarageCar[]) {
+  if (!world.gym) return
+  world.gymClock = onward(world.gymClock, fixedStep)
+  stepHazards(world.gym, world.gymClock, cars, fixedStep, (name, speed) => noteHit(world, name, speed))
 }
 
 // ------------------------------------------------------------ contacts
@@ -547,6 +570,17 @@ function jolt(car: GarageCar, before: Support, after: Support) {
   return Math.max(climb - was, lip > 1.2 && rolled > 40 ? Math.sqrt(2 * gravity * lip) : 0)
 }
 
+/** A treadmill's belt carries the car back, wheels and all, unless something is in the way or it would drop off the end. */
+function rideBelt(world: GarageWorld, car: GarageCar) {
+  if (!world.gym) return
+  const [vx, vy] = beltAt(world.gym.treadmill, car.x, car.y)
+  const x = car.x + vx * fixedStep, y = car.y + vy * fixedStep
+  const under = world.support(x, y, car.z, bodyHeight + clearance)
+  if (!under || Math.abs(under.height - car.z) > stepUp) return
+  car.x = x
+  car.y = y
+}
+
 /** One fixed step of driving, falling or flying. */
 export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Controls, loose: LooseProp[] = []) {
   if (car.phase === 'crashed') return
@@ -563,12 +597,14 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
       car.y -= car.vy * fixedStep
-      const drag = Math.exp(-(before.kind === 'spill' && !wet ? paintDrag : slipDrag) * fixedStep)
+      const plates = Math.hypot(vx, vy) > plateCrawl ? plateDrag : 0
+      const drag = Math.exp(-(wet ? slipDrag : before.kind === 'spill' ? paintDrag : before.kind === 'plates' ? plates : slipDrag) * fixedStep)
       car.vx = (vx + (car.vx - vx) * grip) * drag
       car.vy = (vy + (car.vy - vy) * grip) * drag
       car.x += car.vx * fixedStep
       car.y += car.vy * fixedStep
     }
+    if (before?.kind === 'treadmill') rideBelt(world, car)
   } else {
     car.brakeHeld = controls.brake
     car.x += car.vx * fixedStep
@@ -655,6 +691,10 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
       return
     }
     noteHit(world, 'Landing', impact)
+    if (below.kind === 'plates') {
+      car.vx *= plateLanding
+      car.vy *= plateLanding
+    }
     car.phase = 'landed'
     car.pitch = -.14
     car.roll *= .4
@@ -740,7 +780,7 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
     missed: undefined as string | undefined, missedUntil: 0, recoveries: 0,
-    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water,
+    shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water, gym: world.gymClock,
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0
@@ -773,7 +813,10 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     if (car.phase === 'crashed') {
       if (!recoverFalls) return
       const gone = stepWreck(world, car, props)
-      if (!shared) stepWasher(world, [])
+      if (!shared) {
+        stepWasher(world, [])
+        stepGym(world, [])
+      }
       if (gone) recover()
       state.lost = false
       return
@@ -783,6 +826,7 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     if (!shared) {
       stepBlade(world, [car])
       stepWasher(world, [car])
+      stepGym(world, [car])
     }
     // Landing well below the course (off the bench, off a plank) counts as a crash.
     if (wasAirborne && car.phase === 'landed' && course.pose(state.sample).z - car.z > offCourseDrop) {
@@ -800,7 +844,9 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
       if (anywhere.score < spot.score && forward > 0 && forward < n / 4) spot = anywhere
     }
     state.sample = spot.sample
-    state.lost = spot.score > course.halfWidth * 2.2
+    // On the floor the tape and the objects are the limits; up on the bench and the planks, the road itself is.
+    const airborne = car.phase === 'jump' || car.phase === 'fall', onFloor = car.z < 14 && course.pose(spot.sample).z < 14
+    state.lost = !airborne && (onFloor ? spot.score > course.halfWidth && !world.withinTrack(car.x, car.y) : spot.score > course.halfWidth * 2.2)
     const after = fromFinish(spot.sample)
 
     const gate = course.gates[state.nextGate]
@@ -847,6 +893,7 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
 
   function frame() {
     state.time = clock - lapAt
+    state.gym = world.gymClock
     if (clock > state.missedUntil) state.missed = undefined
     state.shade = world.inZone(track.shade, car.x, car.y, car.z)?.level ?? 1
     state.overhead = !!world.inZone(track.overhead, car.x, car.y, car.z)

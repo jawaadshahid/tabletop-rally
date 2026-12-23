@@ -31,6 +31,7 @@ import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
 import { paintTracks } from './paint-tracks.ts'
+import { gymScene } from './gym-render.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
 import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
@@ -41,7 +42,9 @@ export type GarageCarPose = { x: number; y: number; z: number; lift?: number; he
   /** A wrecked car fading away: how much of it is left, 1 to 0. */
   wreck?: { fade: number; towards: number; angle: number } }
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
-export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater }
+export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater
+  /** The home gym's clock, in seconds (gym.ts). */
+  gym?: number }
 export type GarageQuality = 'high' | 'low'
 
 const overheadSuffix = ' (overhead)'
@@ -313,17 +316,22 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       return { car, shadow, shadowMaterial, lay, wear, dissolve, materials: () => worn.materials }
     })
 
+    // Nothing stays on the treadmill: its belt carries marks away.
+    const still: typeof support = (...at) => {
+      const ground = support(...at)
+      return ground?.kind === 'treadmill' ? undefined : ground
+    }
     // Tyre marks and drift smoke. Surfaces stack up here (the bench above the floor), so each car's
     // marks look for the surface at that car's own height.
     const trails = models.map(() => {
       let z = 0
-      const draw = driftEffects(app, (x, y) => support(x, y, z), metres)
+      const draw = driftEffects(app, (x, y) => still(x, y, z), metres)
       return (pose: GarageCarPose | undefined) => {
         z = pose?.z ?? z
         draw([pose])
       }
     })
-    const paint = paintTracks(app, track, support, metres, models.length)
+    const paint = paintTracks(app, track, still, metres, models.length)
 
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
@@ -352,6 +360,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
     }
     const spray = track.washer ? washerSpray(app, track.washer, metres) : undefined
+
+    const gym = track.gym ? gymScene(app, track.gym, looseRoot, metres) : undefined
+    gym?.materials.forEach(material => dynamicMaterials.add(material))
 
     const camera = new Entity('Garage camera', app)
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
@@ -487,6 +498,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
       if (scene.water) spray?.(scene.water, .8)
+      gym?.draw(scene.gym ?? 0, delta)
       camera.camera!.fov = trackFov(w, h, shared, effect?.zoom)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
       const angle = orbit + (effect?.orbit ?? 0)

@@ -1,6 +1,7 @@
 import { carOverlap } from '../src/car-bounds.ts'
 import { track } from '../src/garage/garage-course.ts'
-import { garageScene, garageSession, stepBlade, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
+import { garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
+import type { GarageCar } from '../src/garage/garage-physics.ts'
 import type { Controls } from '../src/driving.ts'
 import type { DeskPropChange } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
@@ -27,6 +28,9 @@ export function garageRace() {
     drivers.set(slot, driver)
     return driver
   }
+  const rolling = (car: GarageCar) => Math.hypot(car.vx, car.vy) > 1 || car.phase !== 'surface'
+  /** Being carried along by the treadmill, with its wheels still. */
+  const carried = (car: GarageCar) => world.support(car.x, car.y, car.z)?.kind === 'treadmill'
   const drivers = new Map<number, ReturnType<typeof join>>()
   return {
     join,
@@ -62,11 +66,13 @@ export function garageRace() {
       }
       stepBlade(world, cars)
       stepWasher(world, cars)
+      // The gym waits while every car is parked, so an empty or idle room still goes quiet.
+      if (cars.some(rolling)) stepGym(world, cars)
       return finishers
     },
     get moving() {
       return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 ||
-        props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
+        [...drivers.values()].some(({ car }) => carried(car)) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
     garageState() {
       const flips: Record<number, [number, number]> = {}
@@ -76,7 +82,7 @@ export function garageRace() {
         fade[slot] = car.wreck?.fade ?? 1
         lift[slot] = car.lift
       }
-      return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, fade, lift,
+      return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
         ...(Object.keys(flips).length && { flips }) }
     },
     propChanges() {
