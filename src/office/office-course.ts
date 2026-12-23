@@ -1,0 +1,33 @@
+// The home office preview: the Garage Shed's driving on this track's data, plus its own hazards.
+import data from '../assets/office/office-track.json' with { type: 'json' }
+import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import type { GarageTrack } from '../garage/garage-physics.ts'
+import type { Controls } from '../driving.ts'
+import { officeHazards } from './hazards.ts'
+import type { OfficeHazards } from './hazards.ts'
+
+type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
+/** One plain coloured thing to draw. `g` is what it fades with when it hides the car; `roof` marks the shapes that hide it. */
+export type OfficeShape = { c: string; g?: string; roof?: boolean; wet?: boolean } & (
+  | { k: 'box' } & Box
+  | { k: 'can' } & Box
+  | { k: 'board'; p: [number, number, number][]; t: number }
+  | { k: 'sheet'; p: [number, number, number][] })
+export const office = data as unknown as { track: GarageTrack; hazards: OfficeHazards; shapes: OfficeShape[]; parents: Record<string, string | undefined> }
+
+export function officeSession() {
+  const session = garageSession(office.track), hazards = officeHazards(office.hazards)
+  const { car } = session.state
+  function tick(controls: Controls) {
+    const before = { vx: car.vx, vy: car.vy }
+    session.tick(controls)
+    hazards.step([{ car, before }])
+  }
+  /** Puts the car on the road this far round the lap, 0 to 1. */
+  function startAt(part: number) {
+    const { course, state } = session, sample = (course.finishSample + part * course.n) % course.n, p = course.pose(sample)
+    Object.assign(car, garageCar(session.world, p.x, p.y, p.heading, p.z))
+    state.sample = sample
+  }
+  return { ...session, tick, hazards, startAt }
+}

@@ -84,7 +84,7 @@ export function robotAt({ path }: GarageRobot, clock: number) {
 
 type Round = { x: number; y: number; vx: number; vy: number; radius: number }
 /** Knocks a car off something round that is moving, and turns it a little. Says how hard, how deep it was in and which way is out. */
-function knockOff(car: GymCar, { x, y, vx, vy, radius }: Round) {
+export function knockOff(car: GymCar, { x, y, vx, vy, radius }: Round) {
   const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
   // The spot on the car nearest the middle of it.
   const dx = x - car.x, dy = y - car.y

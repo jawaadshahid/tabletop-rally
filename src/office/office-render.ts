@@ -1,0 +1,461 @@
+// Draws the home office preview with plain coloured shapes: no textures and no baked light, so the layout can change
+// freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+import {
+  Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
+  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+} from 'playcanvas'
+import type { RenderComponent } from 'playcanvas'
+import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { driftEffects } from '../drift-effects.ts'
+import { cameraPitch } from '../isometric.ts'
+import type { GarageCarModel } from '../garage/cars.ts'
+import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { paintTracks } from '../garage/paint-tracks.ts'
+import { robotAt } from '../garage/gym.ts'
+import { beatAt, chairAt, cradleAt, fanAt, shredderAt } from './hazards.ts'
+import { office } from './office-course.ts'
+import type { officeSession, OfficeShape } from './office-course.ts'
+
+type View = { x: number; y: number; z: number }
+type Point = readonly [number, number, number]
+type Session = ReturnType<typeof officeSession>
+type Box = Extract<OfficeShape, { k: 'box' | 'can' }>
+const { track, hazards: spec, shapes, parents } = office
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
+
+const colourOf = (hex: string) => new Color().fromString(hex)
+
+/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
+class Sketch {
+  positions: number[] = []
+  normals: number[] = []
+  face(...p: Point[]) {
+    const [a, b, c] = p
+    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
+    for (let i = 1; i + 1 < p.length; i++) {
+      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
+      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
+        this.positions.push(x * metres, z * metres, y * metres)
+        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
+      }
+    }
+  }
+  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
+  prism(outline: [number, number][], z0: number, z1: number) {
+    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
+    outline.forEach(([x, y], i) => {
+      const [nx, ny] = outline[(i + 1) % outline.length]
+      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
+    })
+  }
+  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c'>) {
+    const cos = Math.cos(heading), sin = Math.sin(heading)
+    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
+  }
+  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
+    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
+  }
+  ball(r: number) {
+    const at = (i: number, j: number): Point => {
+      const up = Math.PI * i / 12, round = Math.PI * j / 12
+      return [r * Math.sin(up) * Math.cos(round), r * Math.sin(up) * Math.sin(round), r * Math.cos(up)]
+    }
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 24; j++) {
+      if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
+      else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
+    }
+  }
+}
+
+export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+  const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
+  const app = new Application(canvas, { graphicsDevice: device })
+  const { support } = session.world
+
+  // Light: a window's sun with shadows, and a soft fill.
+  app.scene.ambientLight = new Color(.85, .88, .98)
+  const sun = new Entity('Sun', app)
+  sun.addComponent('light', { type: 'directional', color: new Color(1, .94, .84), intensity: 1.35, castShadows: true, shadowType: SHADOW_PCF3_32F,
+    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
+  sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
+  app.root.addChild(sun)
+
+  const camera = new Entity('Camera', app)
+  camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
+  app.root.addChild(camera)
+
+  // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
+  const groups = new Map<string, { sketch: Sketch; g: string; c: string; wet: boolean }>()
+  const sketchFor = (c: string, g = '', wet = false) => {
+    const key = [c, g, wet].join('|')
+    if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c, wet })
+    return groups.get(key)!.sketch
+  }
+  for (const shape of shapes) {
+    const sketch = sketchFor(shape.c, shape.g, shape.wet)
+    if (shape.k === 'box') sketch.box(shape)
+    else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
+    else if (shape.k === 'sheet') sketch.face(...shape.p.map(([x, y, z]): Point => [x, y, z + .35]))
+    else {
+      const top = shape.p, under = top.map(([x, y, z]): Point => [x, y, z - shape.t])
+      sketch.face(...top)
+      top.forEach((p, i) => { const k = (i + 1) % 4; sketch.face(under[i], under[k], top[k], p) })
+    }
+  }
+  roadMarks((g, c) => sketchFor(c, g))
+
+  const materialFor = (c: string, wet = false) => {
+    const material = new StandardMaterial()
+    material.diffuse = colourOf(c)
+    material.useSkybox = false
+    material.gloss = wet ? .9 : .3
+    material.specular = new Color(wet ? .5 : .04, wet ? .5 : .04, wet ? .5 : .04)
+    material.update()
+    return material
+  }
+  const seeThrough = (solid: StandardMaterial) => {
+    const glass = solid.clone()
+    glass.opacity = faded
+    glass.blendType = BLEND_NORMAL
+    glass.update()
+    return glass
+  }
+  const meshOf = (sketch: Sketch) => {
+    const mesh = new Mesh(device)
+    mesh.setPositions(sketch.positions)
+    mesh.setNormals(sketch.normals)
+    mesh.update()
+    return mesh
+  }
+  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
+  const fading = new Map<string, Part[]>()
+  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
+    const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
+    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+    parent.addChild(node)
+    if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
+    return node
+  }
+  for (const { sketch, g, c, wet } of groups.values()) {
+    const node = add(c + ' ' + g, sketch, materialFor(c, wet), undefined, g)
+    if (wet) node.render!.castShadows = false
+  }
+
+  // ---------------------------------------------------------------- what hides the car fades
+  const roofs = shapes.filter((s): s is Box & OfficeShape => !!s.roof && s.k === 'box')
+  const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
+  function hides(b: Box, car: View) {
+    const cos = Math.cos(b.heading), sin = Math.sin(b.heading), dx = car.x - b.x, dy = car.y - b.y
+    const from = [dx * cos + dy * sin, dy * cos - dx * sin, car.z + 14 - (b.z0 + b.z1) / 2]
+    const way = [toCamera[0] * cos + toCamera[1] * sin, toCamera[1] * cos - toCamera[0] * sin, toCamera[2]]
+    const size = [b.halfX + 16, b.halfY + 16, (b.z1 - b.z0) / 2]
+    let near = 0, far = Infinity
+    for (let i = 0; i < 3; i++) {
+      const a = (-size[i] - from[i]) / way[i], c = (size[i] - from[i]) / way[i]
+      near = Math.max(near, Math.min(a, c))
+      far = Math.min(far, Math.max(a, c))
+    }
+    return near < far
+  }
+  let hidden = new Set<string>()
+  const isHidden = (g?: string): boolean => !!g && (hidden.has(g) || isHidden(parents[g]))
+  function fadeWhatHides(car: View) {
+    const next = new Set(roofs.filter(r => r.g && hides(r, car)).map(r => r.g!))
+    if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
+    hidden = next
+    for (const [g, parts] of fading) {
+      const gone = isHidden(g)
+      for (const { instance, solid, glass } of parts) {
+        instance.material = gone ? glass : solid
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- moving things
+  const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+  function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
+    entity.setPosition(x * metres, z * metres, y * metres)
+    yaw.setFromAxisAngle(Vec3.UP, -heading * deg)
+    pitch.setFromAxisAngle(Vec3.FORWARD, -tilt * deg)
+    roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
+    entity.setRotation(yaw.mul(pitch).mul(roll))
+  }
+  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+    const node = new Entity(name, app)
+    app.root.addChild(node)
+    for (const [c, make] of parts) {
+      const sketch = new Sketch()
+      make(sketch)
+      add(name, sketch, materialFor(c), node, g)
+    }
+    return node
+  }
+  const plain = { x: 0, y: 0, heading: 0 }
+  const { cradle, mop, chair, sub, paper, fan, mouse, shredder } = spec
+  const frame = thing('Cradle frame', 'work', ['#8b949c', s => {
+    for (const side of [-1, 1]) for (const end of [-1, 1]) s.box({ ...plain, x: side * 122, y: end * 26, z0: 0, z1: cradle.tall, halfX: 3, halfY: 3 })
+    for (const end of [-1, 1]) s.box({ ...plain, y: end * 26, z0: cradle.tall - 3, z1: cradle.tall + 3, halfX: 125, halfY: 3 })
+  }])
+  place(frame, cradle.x, cradle.y, cradle.z)
+  const ball = thing('Steel ball', 'work', ['#d3dae0', s => s.ball(cradle.radius)], ['#5b646c', s => s.can(0, 0, cradle.radius, cradle.radius + 7, 5, 10)])
+  const strings = thing('Strings', 'work', ['#e8e8e8', s => { for (const end of [-1, 1]) s.box({ ...plain, y: end * 13, z0: 0, z1: 1, halfX: .8, halfY: 13 }) }])
+  const robot = thing('Robot mop', undefined,
+    ['#f2f3f5', s => s.can(0, 0, 6, mop.height, mop.radius, 36)], ['#2f7fd8', s => s.can(0, 0, mop.height, mop.height + 3, 22)],
+    ['#59b6e8', s => s.box({ ...plain, x: -mop.radius * .75, z0: 0, z1: 7, halfX: 16, halfY: 50 })])
+  const seat = thing('Chair seat', 'chair',
+    ['#39424f', s => { s.can(0, 0, 235, 262, 128, 32); s.box({ ...plain, x: -120, z0: 262, z1: 470, halfX: 11, halfY: 95 }) }])
+  const base = thing('Chair base', undefined, ['#1d2026', s => {
+    s.can(0, 0, 30, 235, 15, 16)
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2 * Math.PI / 5
+      s.box({ x: chair.arm / 2 * Math.cos(a), y: chair.arm / 2 * Math.sin(a), heading: a, z0: 34, z1: 50, halfX: chair.arm / 2, halfY: 11 })
+    }
+  }], ['#ff7a2f', s => {
+    for (let i = 0; i < 5; i++) s.can(chair.arm * Math.cos(i * 2 * Math.PI / 5), chair.arm * Math.sin(i * 2 * Math.PI / 5), 0, 40, chair.wheel, 16)
+  }])
+  fading.set('chair', fading.get('chair')!)
+  const cone = thing('Speaker cone', undefined, ['#ffb52e', s => s.can(0, 0, 0, 4, 50, 28)])
+  const stripes = thing('Paper lines', 'printerpaper', ['#8fa2b5', s => {
+    for (let i = 0; i < 9; i++) s.box({ ...plain, y: i * paper.length / 8, z0: 0, z1: .5, halfX: paper.half * .72, halfY: 2.4 })
+  }])
+  const sheet = thing('Paper', 'printerpaper', ['#fbfbf8', s => s.box({ ...plain, x: paper.x, y: paper.y - paper.length / 2, z0: paper.z - 1, z1: paper.z + .3, halfX: paper.half, halfY: paper.length / 2 })])
+  sheet.setPosition(0, 0, 0)
+  const mouseNode = thing('Gaming mouse', 'game', ['#22e0a1', s => { s.box({ ...plain, z0: 0, z1: 2, halfX: mouse.halfX, halfY: mouse.halfY }) }],
+    ['#12151b', s => { s.box({ ...plain, z0: 2, z1: 3.5, halfX: mouse.halfX - 6, halfY: mouse.halfY - 6 }); s.box({ ...plain, y: -20, z0: 3.5, z1: 5, halfX: 3, halfY: 13 }) }])
+  const bladesAt = [-.32, 0, .32].map(along => ({ x: fan.x, y: 0, along }))
+  const fans = bladesAt.map(({ along }, i) => {
+    const node = thing('Fan ' + i, 'pc', ['#7d4dff', s => {
+      for (let k = 0; k < 3; k++) s.box({ ...plain, heading: k * Math.PI / 3, z0: 0, z1: 1.5, halfX: 34, halfY: 6 })
+    }])
+    return { node, z: spec.fan.z + 120 + along * 220 }
+  })
+  const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
+
+  const glow = (hex: string, opacity: number) => {
+    const material = new StandardMaterial()
+    material.useLighting = material.useSkybox = false
+    material.diffuse = Color.BLACK
+    material.emissive = colourOf(hex)
+    material.opacity = opacity
+    material.blendType = BLEND_NORMAL
+    material.depthWrite = false
+    material.cull = CULLFACE_NONE
+    material.update()
+    return material
+  }
+  const effect = (name: string, material: StandardMaterial, make: (s: Sketch) => void) => {
+    const sketch = new Sketch()
+    make(sketch)
+    const node = add(name, sketch, material)
+    node.render!.castShadows = false
+    return node
+  }
+  const gustMaterial = glow('#d9f1ff', .5)
+  const gusts = Array.from({ length: 9 }, (_, i) => ({ node: effect('Gust', gustMaterial, s => s.box({ ...plain, z0: 0, z1: 1, halfX: 3, halfY: 42 })), across: (i % 3 - 1) * .55 + (i * .37 % 1 - .5) * .3, phase: i / 9 }))
+  const ringMaterial = glow('#ffb52e', .5)
+  const ring = effect('Beat', ringMaterial, s => {
+    for (let i = 0; i < 40; i++) {
+      const [a, b] = [i, i + 1].map(k => k * Math.PI / 20)
+      s.face([.9 * Math.cos(a), .9 * Math.sin(a), 0], [Math.cos(a), Math.sin(a), 0], [Math.cos(b), Math.sin(b), 0], [.9 * Math.cos(b), .9 * Math.sin(b), 0])
+    }
+  })
+  const wetMaterials = Array.from({ length: 8 }, (_, i) => glow('#4f9fd0', .36 * (i + 1) / 8))
+  const wetSpots = session.hazards.trail(0).map(() => effect('Wet floor', wetMaterials[0], s => s.can(0, 0, 0, .1, mop.radius * .8, 18)))
+  const lamp = glow('#ff3b2e', .9)
+  const lampNode = effect('Shredder lamp', lamp, s => s.can(0, 0, 0, 5, 14, 14))
+  const suctionMaterial = glow('#ff8a70', .35)
+  const suction = [0, 1, 2].map(i => ({ phase: i / 3, node: effect('Suction', suctionMaterial, s => {
+    for (let k = 0; k < 32; k++) {
+      const [a, b] = [k, k + 1].map(n => n * Math.PI / 16)
+      s.face([.94 * Math.cos(a), .94 * Math.sin(a), 0], [Math.cos(a), Math.sin(a), 0], [Math.cos(b), Math.sin(b), 0], [.94 * Math.cos(b), .94 * Math.sin(b), 0])
+    }
+  }) }))
+  const shredderBox = shapes.find((s): s is Box & OfficeShape => s.g === 'shredder' && !!s.roof)!
+
+  const loose = new Map(track.loose.map(item => {
+    const { c } = item as typeof item & { c: string }
+    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
+  }))
+
+  // ---------------------------------------------------------------- the car
+  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(picture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
+  lighting.destroy()
+  panorama.destroy()
+  const car = new Entity('Car', app)
+  app.root.addChild(car)
+  let body: Entity | undefined
+  async function setCar(model: GarageCarModel) {
+    const asset = new Asset(model.name, 'container', { url: model.model })
+    app.assets.add(asset)
+    await new Promise((resolve, reject) => {
+      asset.once('load', resolve)
+      asset.once('error', reject)
+      app.assets.load(asset)
+    })
+    const next = (asset.resource as unknown as { instantiateRenderEntity(): Entity }).instantiateRenderEntity()
+    next.setLocalScale(carScale, carScale, carScale)
+    for (const render of next.findComponents('render') as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) {
+        const material = (instance.material as StandardMaterial).clone()
+        if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+        material.envAtlas = reflections
+        material.reflectivity = .5
+        material.update()
+        instance.material = material
+        instance.castShadows = true
+      }
+    }
+    body?.destroy()
+    car.addChild(body = next)
+  }
+  await setCar(chosen)
+
+  let markHeight = 0
+  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
+  const paint = paintTracks(app, () => [1, 1, 1], support, metres, 1)
+
+  app.autoRender = false
+  const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
+  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  let width = 0, height = 0
+  canvas.dataset.course = 'office'
+
+  function draw(view: View, pose: GarageCar, props: LooseProp[]) {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    if (!w || !h) return
+    if (w !== width || h !== height) {
+      const ratio = Math.min(devicePixelRatio || 1, 2)
+      device.resizeCanvas(Math.ceil(w * ratio), Math.ceil(h * ratio))
+      width = w
+      height = h
+    }
+    const { clock } = session.hazards, { time } = clock
+    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+    if (pose.wreck) {
+      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+      car.setRotation(over.mul(car.getRotation()))
+    }
+    car.enabled = (pose.wreck?.fade ?? 1) > .3
+    markHeight = pose.z
+    marks([pose])
+    paint([pose], 1)
+    fadeWhatHides(pose)
+    for (const item of props) {
+      const node = loose.get(item.name)
+      if (!node) continue
+      // Whatever lies on a desk that has faded goes with it.
+      node.enabled = !item.fallen && !(item.z0 > pose.z + 150 && (hidden.has('work') || hidden.has('game')))
+      if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
+    }
+
+    const at = cradleAt(cradle, time)
+    place(ball, at.x, at.y, at.z)
+    const topZ = cradle.z + cradle.tall, long = Math.hypot(at.x - cradle.x, topZ - at.z - cradle.radius)
+    place(strings, at.x, at.y, at.z + cradle.radius)
+    strings.setLocalScale(1, long, 1)
+    strings.setLocalEulerAngles(0, 0, Math.atan2(at.x - cradle.x, topZ - at.z - cradle.radius) * deg)
+
+    const m = robotAt(mop, time)
+    place(robot, m.x, m.y, 0, m.heading)
+    session.hazards.trail(time).forEach(({ x, y, wet }, i) => {
+      place(wetSpots[i], x, y, .6 + i * .008)
+      const material = wetMaterials[Math.max(0, Math.min(7, Math.floor(wet * 2 * 8)))]
+      const instance = wetSpots[i].render!.meshInstances[0]
+      if (instance.material !== material) instance.material = material
+    })
+
+    const c = chairAt(chair, time)
+    place(base, c.x, c.y, 0, c.angle)
+    place(seat, c.x, c.y, 0, c.angle * .5)
+    const near = Math.hypot(pose.x - c.x, pose.y - c.y) < 230 && pose.z < 200
+    for (const { instance, solid, glass } of fading.get('chair')!) instance.material = near ? glass : solid
+
+    const beat = beatAt(time), kick = Math.exp(-beat * 9)
+    cone.setPosition(sub.x * metres, 74 * metres, (sub.y - 41 + kick * 8) * metres)
+    cone.setLocalEulerAngles(90, 0, 0)
+    cone.setLocalScale(1 + .15 * kick, 1, 1 + .15 * kick)
+    const spread = beat / .45
+    ring.enabled = spread < 1
+    if (ring.enabled) {
+      place(ring, sub.x, sub.y, 1.2)
+      const size = 40 + sub.reach * spread
+      ring.setLocalScale(size, 1, size)
+      ringMaterial.opacity = .6 * (1 - spread)
+      ringMaterial.update()
+    }
+
+    const line = (time * 300) % (paper.length / 8)
+    place(stripes, paper.x, paper.y - paper.length + Math.max(0, line - 2), paper.z)
+    stripes.setLocalScale(1, 1, .98)
+
+    const { blow, warning } = fanAt(clock)
+    fans.forEach(({ node, z }, i) => {
+      node.setPosition(fan.x * metres, (z - 40) * metres, (pc.y + pc.halfY + 3) * metres)
+      node.setLocalEulerAngles(90, 0, 0)
+      node.rotateLocal(0, (performance.now() / 1000 * (blow ? 1500 : warning ? 700 : 160) + i * 40) % 360, 0)
+    })
+    gustMaterial.opacity = Math.min(.9, .7 * blow + (warning ? .15 : 0))
+    gustMaterial.update()
+    for (const { node, across, phase } of gusts) {
+      node.enabled = blow > .02 || warning
+      const run = (performance.now() / 1000 * (blow > 1 ? 2.4 : 1.5) + phase) % 1
+      place(node, fan.x + across * fan.halfX, fan.y - fan.halfY + run * 2 * fan.halfY, fan.z + 9 + 14 * Math.abs(across))
+      if (isHidden('game')) node.enabled = false
+    }
+    place(mouseNode, mouse.x, mouse.y, mouse.z - (clock.pressed ? 1.5 : 0))
+
+    const shred = shredderAt(time)
+    place(lampNode, shredderBox.x, shredderBox.y, shredderBox.z1 + 2)
+    lampNode.enabled = shred.pull > 0 || (shred.warning && time * 6 % 1 < .5)
+    for (const { node, phase } of suction) {
+      node.enabled = shred.pull > .05
+      const run = 1 - (time * 1.6 + phase) % 1
+      place(node, shredder.mouth[0], shredder.mouth[1], 1.4)
+      node.setLocalScale(20 + run * (shredder.reach - 60), 1, 20 + run * (shredder.reach - 60))
+    }
+
+    camera.camera!.fov = trackFov(w, h, false)
+    focus.set(view.x * metres, view.z * metres, view.y * metres)
+    camera.setPosition(eye.add2(focus, offset))
+    camera.lookAt(focus)
+    app.render()
+  }
+  return { draw, setCar }
+}
+
+/** Thin lines along both edges of the road and an arrow every so often, on whatever the road runs over. */
+function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
+  const { points, halfWidth } = track, n = points.length
+  // The start line, where laps are counted: a quarter of a metre past the grid.
+  const { start } = track, line = start.x + .25 * track.unitsPerMetre, square = halfWidth / 6
+  for (let row = 0; row < 3; row++) for (let k = -6; k < 6; k++) {
+    const x = line + row * square, y = start.y + k * square, z = (start.z ?? 0) + .8
+    sketch('work', (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
+  }
+  const place = (i: number, side: number): Point => {
+    const [x, y, z] = points[(i + n) % n], [ax, ay] = points[(i - 1 + n) % n], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay)
+    return [x - (by - ay) / length * side, y + (bx - ax) / length * side, z + .7]
+  }
+  const level = (z: number) => z > 395 || Math.abs(z - .6 * 545) < 2 ? 'work' : z > 370 ? 'game' : undefined
+  for (let i = 0; i < n; i++) {
+    const z = points[i][2], flat = [-1, 1].every(d => Math.abs(points[(i + d + n) % n][2] - z) < .5)
+    if (!flat) continue
+    const g = level(z), c = z < 5 ? '#f3efe2' : z > 395 ? '#fff3d6' : '#e9edf5'
+    // Flat puddles, keys and sheets lie a little higher than the desk; the marks stop there.
+    if (g === 'game' && Math.abs(z - .7 * 545) > 1) continue
+    for (const side of [-1, 1]) {
+      const a = side * (halfWidth - 5), b = side * halfWidth, [inner, outer] = side > 0 ? [a, b] : [b, a]
+      sketch(g, c).face(place(i, inner), place(i + 1, inner), place(i + 1, outer), place(i, outer))
+    }
+    if (i % 26 === 13) {
+      const [tip, back] = [i + 1.6, i - 1].map(k => Math.round(k)), middle = place(i, 0)
+      sketch(g, '#ffb52e').face(place(back, -26), place(tip, 0), middle)
+      sketch(g, '#ffb52e').face(place(back, 26), middle, place(tip, 0))
+    }
+  }
+}

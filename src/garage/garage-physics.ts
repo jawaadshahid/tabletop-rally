@@ -36,8 +36,9 @@ export type GarageTrack = {
   halfWidth: number
   railWidth: number
   points: [number, number, number][]
-  start: { x: number; y: number; heading: number }
-  gates: { x: number; y: number; label: string; halfWidth: number }[]
+  /** z only where the start or a gate is not on the floor, or has road above or below it. */
+  start: { x: number; y: number; heading: number; z?: number }
+  gates: { x: number; y: number; z?: number; label: string; halfWidth: number }[]
   surfaces: GarageSurfaceGroup[]
   colliders: GarageCollider[]
   loose: GarageLooseSpec[]
@@ -757,12 +758,12 @@ export function garageCourse(track: GarageTrack) {
   }
   const lineAhead = .25 * track.unitsPerMetre
   const finishSample = locate(track.start.x + Math.cos(track.start.heading) * lineAhead,
-    track.start.y + Math.sin(track.start.heading) * lineAhead, 0).sample
+    track.start.y + Math.sin(track.start.heading) * lineAhead, track.start.z ?? 0).sample
   const ahead = (sample: number) => (sample - finishSample + n) % n
   const gates = track.gates.map(g => {
     // Markers sit on the floor in Blender; take the height of the course passing nearest in plan.
     const near = points.reduce((best, p) => Math.hypot(p.x - g.x, p.y - g.y) < Math.hypot(best.x - g.x, best.y - g.y) ? p : best)
-    return { ...g, sample: locate(g.x, g.y, near.z).sample }
+    return { ...g, sample: locate(g.x, g.y, g.z ?? near.z).sample }
   }).sort((a, b) => ahead(a.sample) - ahead(b.sample))
   return { points, n, locate, pose, finishSample, ahead, gates, halfWidth: track.halfWidth }
 }
@@ -777,7 +778,7 @@ export function garageScene(track: GarageTrack) {
 }
 
 export function garageSession(track: GarageTrack, shared?: ReturnType<typeof garageScene>,
-  spawn: GarageTrack['start'] & { z?: number } = track.start,
+  spawn: GarageTrack['start'] = track.start,
   occupied: (candidate: GarageCar) => boolean = () => false) {
   const { world, course, props } = shared ?? garageScene(track)
   const { n } = course
