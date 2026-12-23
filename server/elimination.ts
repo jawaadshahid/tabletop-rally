@@ -1,6 +1,7 @@
 import { checkmateSurface } from '../src/checkmate-course.ts'
 import { courses, defaultCourse } from '../src/courses.ts'
 import { fixedStep } from '../src/driving.ts'
+import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import type { PlayerState, Recovery, SharedCamera } from '../src/room-protocol.ts'
 import { compareTrackProgress } from './laps.ts'
@@ -13,12 +14,16 @@ import type { DeskLeadProgress } from './desk-drop-progress.ts'
 
 export interface EliminationState extends SharedCamera {
   outsideTicks: number[]
+  leaderSlot?: number
+  leaderFarTicks?: number
   deskProgress?: DeskLeadProgress[]
 }
 
 type Driver = PlayerState & LapProgress
 
 const graceTicks = Math.round(eliminationGrace / fixedStep)
+const leaderGraceTicks = Math.round(.5 / fixedStep)
+const leaderTrackAllowance = 3 * 2 * carHalfLength
 const follow = 1 - Math.exp(-fixedStep / 0.15)
 
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse]) {
@@ -27,8 +32,14 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const positions = new Map(drivers.map(driver => [driver.slot,course.locate(driver.car.x,driver.car.y,driver.car.z)]))
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
-    return !!location && location.distance > course.widthAt(location.sample) + 76 && !course.allows?.(driver.car)
+    return !!location && location.distance > course.widthAt(location.sample) + leaderTrackAllowance && !course.allows?.(driver.car)
   }
+  // Only an incumbent leader gets time to recover from straying. A driver already
+  // outside the tolerance cannot become leader simply by cutting ahead.
+  const incumbent = drivers.find(driver => driver.slot === camera.leaderSlot)
+  const leaderFarTicks = incumbent && far(incumbent) ? (camera.leaderFarTicks ?? 0) + 1 : 0
+  const withinLeaderTolerance = (driver: Driver) => !far(driver) ||
+    (driver === incumbent && leaderFarTicks < leaderGraceTicks)
   const hasFallen = (driver:Driver) => (driver.car as LabCar).phase === 'crashed'
   const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
   const bypassed = (driver: Driver) => ranking?.[driver.slot].bypassed === true
@@ -37,12 +48,14 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const remaining = ranked.filter(driver=>!hasFallen(driver))
   const eligible = remaining.length ? remaining : ranked
   const allBypassed = desk && eligible.every(bypassed)
-  const leader = eligible.find(driver => !far(driver) && !bypassed(driver) &&
+  const leader = eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
     (driver.car as LabCar).phase !== 'fall') ??
     eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
       (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) ??
     (allBypassed ? eligible[0] : undefined) ??
     eligible.reduce((best,driver)=>(positions.get(driver.slot)?.distance ?? 0) < (positions.get(best.slot)?.distance ?? 0) ? driver : best)
+  camera.leaderSlot = leader.slot
+  camera.leaderFarTicks = leader === incumbent ? leaderFarTicks : far(leader) ? leaderGraceTicks : 0
   const followers = ranked.filter(driver=>driver !== leader)
   const target = leader.car
   if (!allBypassed) {
@@ -60,8 +73,8 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   for (const driver of followers.reverse()) {
     const { slot,car } = driver
     if (hasFallen(driver)) { losers.push(slot); continue }
-    const outside = !allBypassed && ((desk && far(driver)) || bypassed(driver) ||
-      !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 }))
+    // Track distance and guarded checkpoints restrict camera leadership, not life loss.
+    const outside = !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 })
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0
     camera.outsideTicks[slot] = ticks
     if (ticks >= graceTicks) losers.push(slot)

@@ -1,4 +1,4 @@
-<!-- Open as a draft while the contribution is in progress. A green CI run or a clean merge is not a review request. Follow CONTRIBUTING.md#pull-request-readiness. -->
+<!-- Open as a draft while the contribution is in progress. Independent review is optional; a green CI run alone is not enough to confirm merge readiness. Follow CONTRIBUTING.md#pull-request-readiness. -->
 
 ## Driver-visible changes
 
@@ -23,13 +23,14 @@
 - Results / devices:
 - Untested cases or pending maintainer acceptance checks:
 
-## Ready for independent review
+## Ready to merge
 
 <!-- Complete only once the author has finalised the contribution. Keep draft until ready; discuss specific design questions earlier if needed. -->
-- [ ] Agreed scope is implemented; no more author changes are planned before review.
-- [ ] Self-reviewed the complete diff against current main; conflicts and shared-system impact checked.
+- [ ] Agreed scope is implemented; no more author changes are planned.
+- [ ] Self-reviewed the complete diff against current main; branch is up to date, conflicts resolved and shared-system impact checked.
 - [ ] Applicable author checks completed and latest applicable CI is passing; limitations and pending acceptance checks are explicitly documented.
 - [ ] Reproduction steps, visual evidence (if applicable) and test results are current.
-- [ ] Any implementation decisions necessary for this batch are resolved.
+- [ ] Any implementation decisions necessary for this batch and existing blocking feedback are resolved or explicitly agreed for deferral.
+- [ ] No explicit hold or outstanding requested review; required pre-merge checks are complete.
 
-<!-- When all applicable items are satisfied, mark Ready for review (or explicitly confirm readiness on an existing non-draft PR) and send the maintainer the PR link, head commit and remaining acceptance checks. The maintainer requests independent review and decides whether to merge. Repeat this handoff after review fixes. -->
+<!-- Once ready, mark Ready for review (non-draft). Authorised contributors may merge without independent review under CONTRIBUTING.md; respect requested reviews/holds and GitHub protections. Notify the maintainer of the merged PR, commit and pending production checks. -->

@@ -89,7 +89,7 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #elimination-frame {
   position: absolute;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px #ffe4b66b;
+  box-shadow: inset 0 0 0 2px #ffe4b699, 0 0 0 100vmax #11182038;
 }
 
 .keyboard-help { display: none; }
