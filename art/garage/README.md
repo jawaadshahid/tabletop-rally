@@ -87,6 +87,8 @@ and grip, the same jumps, falls and recovery.
 Laps count only through all twelve gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
+On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
+the car with the least road left to the next one is ahead, in Lap Race positions and for the Elimination camera.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.

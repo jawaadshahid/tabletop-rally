@@ -859,7 +859,12 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     if (gate) {
       const at = fromFinish(gate.sample)
       if (before < at && after >= at && after - before < n / 4) {
-        if (Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40) state.nextGate++
+        const onRoad = Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40
+        // The taped floor is wider than the road, and counts too: not from a lane beside this one, nor by cutting across to
+        // the road beyond the gate, which moves a car on by many samples at once.
+        const onFloor = () => after - before < 4 && floorLevel(course, car.z, spot.sample) && world.withinTrack(car.x, car.y) &&
+          course.locate(car.x, car.y, car.z).score >= spot.score
+        if (onRoad || onFloor()) state.nextGate++
       }
     }
     if (after > n / 4 && after < n * .75) farRound = true

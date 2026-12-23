@@ -2,6 +2,7 @@ import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumbl
 import { encodeSnapshot, decodeSnapshot } from '../src/room-protocol.ts'
 import { garageRace } from '../server/garage-race.ts'
 import { stepElimination } from '../server/elimination.ts'
+import { startRace, stepRoom } from '../server/rooms.ts'
 import { courses } from '../src/courses.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -774,7 +775,7 @@ test('a checkpoint missed on the first lap is pointed out, but not to a car leav
   assert.equal(driver.missed, undefined)
   const skipped = course.ahead(course.gates[2].sample)
   to(5, skipped - 2, 1)
-  to(skipped - 1, skipped + 1, 1, 150)
+  to(skipped - 1, skipped + 1, 1, -150)   // past the tape
   to(skipped + 2, n + 4, 1)
   assert.equal(driver.laps, 0)
   assert.equal(driver.missed, course.gates[2].label)
@@ -1105,6 +1106,88 @@ test('an Elimination leader wide of the road but inside the tape keeps the camer
   const bench = { x: -2044, y: -1199, z: 338 }
   assert.ok(world.withinTrack(bench.x, bench.y) && beyond(bench))
   assert.equal(cameraFollows(bench), 'behind', 'wide on the workbench')
+})
+
+test('a checkpoint counts right across the taped floor, and not past it or from another lane', () => {
+  const { world, course } = garageScene(track)
+  const floor = course.gates.filter(gate => course.pose(gate.sample).z < 14)
+  assert.ok(floor.length >= 5)
+  let wider = 0
+  for (const gate of floor) {
+    const { heading } = course.pose(gate.sample)
+    for (let wide = -260; wide <= 260; wide += 10) {
+      const session = garageSession(track, { world, course, props: [] }), { car } = session.state
+      const p = course.pose(gate.sample + .4)
+      const spot = garageCar(world, p.x - Math.sin(heading) * wide, p.y + Math.cos(heading) * wide, heading)
+      if (spot.z > 2) continue
+      session.state.sample = gate.sample - .4
+      session.state.nextGate = course.gates.indexOf(gate)
+      Object.assign(car, spot)
+      session.tick(idle)
+      // Inside something solid it was pushed aside, so go by where it is now.
+      if (Math.hypot(car.x - spot.x, car.y - spot.y) > 1) continue
+      const inside = world.withinTrack(car.x, car.y)
+      // The nearest road, wherever on the course: another lane passes close to some checkpoints.
+      const here = Math.abs(course.locate(car.x, car.y, car.z).sample - gate.sample) < 3
+      if (session.state.sample < gate.sample) continue
+      const counted = session.state.nextGate > course.gates.indexOf(gate)
+      if (Math.abs(wide) <= gate.halfWidth) assert.ok(counted, `${gate.label}, ${wide} off the middle`)
+      else if (Math.abs(wide) > gate.halfWidth + 25) {
+        assert.equal(counted, inside && here, `${gate.label}, ${wide} off the middle, inside the tape ${inside}, nearest road ${here}`)
+        if (counted) wider++
+      }
+    }
+  }
+  assert.ok(wider > 20, 'spots wide of the road that count: ' + wider)
+})
+
+test('cutting across the floor to the road past a checkpoint does not collect it', () => {
+  // Each of these drives reached the road beyond after a fraction of the way round to it.
+  for (const [label, back, wide, turned, steering] of [['the slalom', 110, 0, 300, -.25], ['the bicycle', 120, -240, 180, 0], ['under the workbench', 110, -240, 120, 0]]) {
+    const session = garageSession(track), { course, world, state } = session
+    const gate = course.gates.findIndex(g => g.label === label)
+    const from = course.gates[gate].sample - back, { x, y, heading } = course.pose(from)
+    const angle = turned * Math.PI / 180
+    Object.assign(state, { sample: from, nextGate: gate })
+    Object.assign(state.car, garageCar(world, x - Math.sin(heading) * wide, y + Math.cos(heading) * wide, angle),
+      { vx: 300 * Math.cos(angle), vy: 300 * Math.sin(angle) })
+    let past = false
+    for (let i = 0; i < 960 && state.car.phase !== 'crashed'; i++) {
+      session.tick({ ...idle, gas: true, steering })
+      past ||= state.sample > course.gates[gate].sample
+    }
+    assert.ok(past, label + ': it cut across')
+    assert.equal(state.nextGate, gate, label)
+  }
+})
+
+test('the car further round the road leads, all the way round and wherever it is on the taped floor', () => {
+  const { world, course } = garageScene(track), { n } = course
+  const room = { players: new Map([0, 1].map(slot => [slot, { slot }])), round: 0, phase: 'practice',
+    setup: { mode: 'elimination', track: 'garage', revision: 0, ready: [] } }
+  startRace(room, 0, 'elimination')
+  let tick = room.startTick, spots = 0
+  const put = (slot, ahead, wide) => {
+    const { x, y, z, heading } = course.pose((course.finishSample + ahead + n) % n)
+    const spot = { x: x - Math.sin(heading) * wide, y: y + Math.cos(heading) * wide }
+    const open = !wide || z < 2 && world.withinTrack(spot.x, spot.y) && Math.abs(course.locate(spot.x, spot.y, 0).sample - (course.finishSample + ahead) % n) < 4
+    if (wide && open) spots++
+    const { car } = room.desk.driver(slot)
+    Object.assign(car, garageCar(world, open ? spot.x : x, open ? spot.y : y, heading, z), { wreck: undefined })
+    if (Math.abs(car.z - z) > 5) Object.assign(car, { z, phase: 'jump' })
+    return car
+  }
+  for (let ahead = -9; ahead < n - 3; ahead++) {
+    // The front car is about 11 cm up the road, now and then out to one side.
+    const front = put(0, ahead + 5, [0, 0, 130, 0, 0, -130, 0, 0, 180, 0, 0, -180][Math.floor(ahead / 4 + 12) % 12]), back = put(1, ahead, 0)
+    const camera = Object.assign(room.elimination, { x: (front.x + back.x) / 2, y: (front.y + back.y) / 2, z: front.z, outsideTicks: [] })
+    const { x, y } = camera
+    stepRoom(room, tick++)
+    assert.equal(room.phase, 'racing')
+    assert.ok((camera.x - x) * (front.x - back.x) + (camera.y - y) * (front.y - back.y) > 0, `the camera follows the car behind, ${ahead} past the line`)
+  }
+  assert.equal(room.players.get(0).laps, 1, 'the front car started its next lap in the lead')
+  assert.ok(spots > 40, 'spots wide of the road: ' + spots)
 })
 
 test('stopping does not stop the hazards in a race, and a car beside one is hit in a room as it is solo', () => {

@@ -7,6 +7,8 @@ export const gateAllowance = 4 * carHalfWidth
 export interface LapProgress {
   nextGate: number
   laps: number
+  /** Where the car is along the course, from a track that follows each car round it. */
+  sample?: number
 }
 export type GridSite = Point & { heading: number; nextGate: number }
 
@@ -78,6 +80,8 @@ export function compareTrackProgress(a: LapProgress & { car: Point }, b: LapProg
   const progress = b.laps - a.laps || b.nextGate - a.nextGate
   if (progress) return progress
   const gate = (courseGates(course))[a.nextGate]
+  // By the road left to the checkpoint: where the road first bends away from it, the car behind is nearer in a straight line.
+  if (a.sample !== undefined && b.sample !== undefined) return forward(gate.sample, a.sample, course) - forward(gate.sample, b.sample, course)
   const distance = (car: Point) => (gate.x - car.x) ** 2 + (gate.y - car.y) ** 2
   return distance(a.car) - distance(b.car)
 }

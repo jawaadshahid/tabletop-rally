@@ -23,6 +23,7 @@ export function garageRace() {
       car: state.car, tick: session.tick, recover: session.recover,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
+      get sample() { return state.sample },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
     }

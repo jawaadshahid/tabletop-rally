@@ -97,6 +97,7 @@ function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
   player.car = car
   player.laps = 0
   player.nextGate = nextGate
+  player.sample = undefined
   releasePlayerInput(player)
 }
 
@@ -150,6 +151,7 @@ export function stepRoom(room: Room, tick: number) {
     if (racing) {
       player.laps = driver.laps
       player.nextGate = driver.gate
+      player.sample = 'sample' in driver ? driver.sample : undefined
     }
   }
   if (racing && room.elimination) finishEliminationStep(room, tick, drivers, course)
