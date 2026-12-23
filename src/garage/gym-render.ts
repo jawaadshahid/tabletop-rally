@@ -24,24 +24,32 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
   const signal = cleaner ? materialsOf(cleaner).filter(material => material.name === 'Robot vacuum light') : []
   const steady = new Color(.04, .55, 1), turning = new Color(1, .42, 0)
 
-  // The robot's shadow. Nothing real-time falls on the baked floor, so it is a disc that fades out past the rim.
-  const shade = new Mesh(app.graphicsDevice), rim = 40, rings = [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]]
-  shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
-    const w = 2 * Math.PI * i / rim, out = r * robot.radius * scale
-    return [out * Math.cos(w), 0, out * Math.sin(w)]
-  }).flat()))
-  shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
-  shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
-    const a = k * rim + i, b = k * rim + (i + 1) % rim
-    return [a, b, a + rim, b, b + rim, a + rim]
-  }).flat()))
-  shade.update()
-  const shadeNode = new Entity('Robot shadow', app)
-  shadeNode.addComponent('render', { meshInstances: [new MeshInstance(shade, plain('Robot shadow'))], castShadows: false })
+  // Nothing real-time falls on the baked floor, so a round thing's shadow is a disc that fades out past its rim.
+  // `rings`: how far out (in radii) and how dark there.
+  const roundShadow = (name: string, radius: number, rings: number[][]) => {
+    const shade = new Mesh(app.graphicsDevice), rim = 40
+    shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
+      const w = 2 * Math.PI * i / rim, out = r * radius * scale
+      return [out * Math.cos(w), 0, out * Math.sin(w)]
+    }).flat()))
+    shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
+    shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
+      const a = k * rim + i, b = k * rim + (i + 1) % rim
+      return [a, b, a + rim, b, b + rim, a + rim]
+    }).flat()))
+    shade.update()
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(shade, plain(name))], castShadows: false })
+    app.root.addChild(node)
+    return node
+  }
+  const shadeNode = roundShadow('Robot shadow', robot.radius, [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]])
+  // The kettlebell swings just clear of the floor: darkest under the middle, soft at the edge.
+  const bellShade = roundShadow('Kettlebell shadow', kettlebell.radius, [[0, 190], [.35, 176], [.65, 128], [.95, 70], [1.25, 28], [1.7, 0]])
+  bellShade.enabled = !!bell
   shadeNode.enabled = !!cleaner
   // It falls away from the window, as the cars' shadows do.
   const fall = robot.height * scale * .5 / toSun[1]
-  app.root.addChild(shadeNode)
 
   const cloud = new Mesh(app.graphicsDevice)
   cloud.clear(true, false, motes * 6)
@@ -69,7 +77,9 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       material.metalnessMapOffset.x = material.aoMapOffset.x = run
       material.update()
     }
-    const { lean } = kettlebellAt(kettlebell, clock)
+    const { lean, x: bellX, y: bellY, height } = kettlebellAt(kettlebell, clock)
+    const slide = (height + kettlebell.radius * .5) * scale / toSun[1]
+    bellShade.setPosition(bellX * scale - toSun[0] * slide, .0028, bellY * scale - toSun[2] * slide)
     bell?.setLocalEulerAngles(0, 0, lean * 180 / Math.PI)
 
     // The lamp blinks fast before the pull, then stays on.

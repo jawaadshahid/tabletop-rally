@@ -29,11 +29,15 @@ const helpers = `
 
     // Rubber and soil sit on the high spots, dust in the low ones, and oil soaks into everything.
     float rubber = smoothstep(.22, .74, wear.b + broken * .62 * smoothstep(.02, .30, wear.b));
-    dAlbedo = mix(dAlbedo, dAlbedo * vec3(.42, .365, .295) + vec3(.006, .004, .002), rubber * .80);
+    vec3 soil = dAlbedo * vec3(.47, .395, .31) * (1.0 + 1.1 * fine + .7 * grain);
+    // Trodden earth is thin in places and lies in crumbs, each with a dark side.
+    float crumb = texture2D(floorGrain, at / .052 + .37).r - .5, lit = texture2D(floorGrain, at / .052 + .37 + vec2(.004, .010)).r - .5;
+    soil *= 1.0 + 1.5 * (crumb - lit) + .5 * crumb;
+    dAlbedo = mix(dAlbedo, soil, rubber * (.62 + .5 * broken));
     floorDust = smoothstep(.16, .95, wear.g + (broken - .05) * .55);
     dAlbedo = mix(dAlbedo, vec3(.42, .405, .365) * (1.0 + .35 * fine), floorDust * .52);
     floorOil = smoothstep(.14, .86, wear.r - broken * .52 * smoothstep(.02, .30, wear.r));
-    dAlbedo *= mix(vec3(1.0), vec3(.135, .118, .098), floorOil);
+    dAlbedo *= mix(vec3(1.0), vec3(.150, .126, .098) * (1.0 + .7 * fine), floorOil);
 
     // Saw-cut joints: 5 mm wide, chipped along the edge, packed with dirt, and dusty to either side.
     vec2 cell = abs(fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};

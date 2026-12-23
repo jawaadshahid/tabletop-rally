@@ -567,13 +567,22 @@ def litter(route, visual, m, bench_top):
         + scatter(8, anywhere, lambda: ("masking", scrap(r.uniform(.006, .012))), .012, .15),
     }
     for kind, bm in piles.items():
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if kind in ("grit", "steel", "yellow", "blue", "black", "red"):
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        else:
+            # Sheets: face up, and shavings get a back as well.
+            bm.normal_update()
+            bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0 and kind != "shaving"])
+            if kind == "shaving":
+                back = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])["geom"]
+                bmesh.ops.reverse_faces(bm, faces=[f for f in back if isinstance(f, bmesh.types.BMFace)])
         box_project(new_object(f"Litter.{kind}", bm, m[kind], visual))
     print("Litter:", found, flush=True)
 
 # ------------------------------------------------------------------ route
 # Shed floor, metres. The camera looks from the +X / -Y corner.
 FLOOR_X, FLOOR_Y = (-4.2, 4.2), (-3.2, 3.2)
+NEAR_WALL = .15             # thickness of the walls that are cut away on the camera's side
 BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": .62}
 # The drawer fills the bench from its front edge to the chest, so nobody can drive round it: the strips left on
 # either side (1.5 and 2.5 cm) are narrower than the 3.7 cm car. Its shape is model_drawer in model_props.py.
@@ -1023,7 +1032,7 @@ def kettlebell(m, gym):
             f.smooth, f.material_index = True, 2
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = new_object("Kettlebell.bell", bm, m["iron"], gym)
-    o.data.materials.append(m["string"])
+    o.data.materials.append(m["rope"])
     o.data.materials.append(m["can_o"])
     o.location = (k["x"], k["y"], k["ceiling"])
     o["part"], o["drop"], o["radius"], o["reach"] = "kettlebell", drop, k["base"], k["reach"]
@@ -1893,8 +1902,10 @@ def build():
         "leaf_dark": material("Dry leaf dark", None, (.2, .12, .06), roughness=.8),
         "leaf_green": material("Dry leaf green", None, (.25, .25, .1), roughness=.8),
         "shaving": material("Wood shaving", None, (.7, .5, .3), roughness=.8),
+        "block": material("Concrete block", None, (.45, .43, .4), roughness=.9),
         "grit": material("Grit", None, (.4, .38, .35), roughness=.9),
         "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
+        "rope": material("Rope", None, (.7, .6, .45), roughness=.95),
         "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
         "bike": material("Bike frame red", None, colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
         "chrome": material("Chrome", None, (.8, .8, .82), roughness=.15, metallic=1),
@@ -1946,9 +1957,22 @@ def build():
     for y in (-2.72, 1.72):
         box(f"GarageDoor.track.{y}", (fx0 + .03, y, 1.1), (.05, .05, 2.2), m["steel"], visual)
     box("GarageDoor.gap", (fx0 + .002, -.5, .007), (.004, 4.3, .012), m["leak"], visual)
-    for wall in (box("Ceiling", (0, 0, 2.55), (fx1 - fx0, fy1 - fy0, .1), m["plaster"], bake_only, keep={"-Z"}),
-                 box("FrontWall", (0, fy0 - .05, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
-                 box("RightWall", (fx1 + .05, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
+    # The two walls next to the camera are cut away to their first course of blocks, laid outside the floor.
+    blocks = random.Random(12)
+    for side, long in (("front", fx1 - fx0), ("right", fy1 - fy0)):
+        count = round(long / .45) + 1
+        for i in range(count):
+            along_wall, tall = -long / 2 + (i + .5) * long / (count - 1) - (.22 if side == "front" else 0), .016 + blocks.uniform(-.003, .003)
+            middle = NEAR_WALL / 2 + .001 + blocks.uniform(0, .003)
+            where = (along_wall, fy0 - middle, tall / 2 - .02) if side == "front" else (fx1 + middle, along_wall, tall / 2 - .02)
+            size = (.438, NEAR_WALL - .004, tall + .04)
+            box(f"NearWall.{side}.{i}", where, size if side == "front" else (size[1], size[0], size[2]), m["block"], visual,
+                rot_z=blocks.uniform(-.004, .004), bevel=.003)
+        bed = (0, fy0 - NEAR_WALL / 2, -.012) if side == "front" else (fx1 + NEAR_WALL / 2, 0, -.012)
+        box(f"NearWall.{side}.mortar", bed, (long + .3, NEAR_WALL, .03) if side == "front" else (NEAR_WALL, long + .3, .03), m["grit"], visual)
+    for wall in (box("Ceiling", (0, 0, 2.55), (fx1 - fx0 + .4, fy1 - fy0 + .4, .1), m["plaster"], bake_only, keep={"-Z"}),
+                 box("FrontWall", (0, fy0 - .05 - NEAR_WALL, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
+                 box("RightWall", (fx1 + .05 + NEAR_WALL, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
         wall["hide_from_camera"] = True
     for x in (-1.6, 1.6):
         box(f"Strip light.{x}", (x, .2, 2.47), (1.2, .05, .03), m["tube"], bake_only)["hide_from_camera"] = True

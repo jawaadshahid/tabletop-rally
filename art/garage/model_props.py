@@ -474,12 +474,16 @@ def model_mop_bucket():
     rng = random.Random(4)
     foot = Vector((.045, -.058, .20))
     p.tube("clamp", BLACK, [(.044, -.057, .205), (.030, -.036, .275)], [.030, .017], 12)
-    for k in range(22):
-        a = 2 * math.pi * k / 22 + rng.uniform(-.1, .1)
-        reach = rng.uniform(.06, .095)
-        d = Vector((math.cos(a), math.sin(a), 0))
-        p.tube(f"strand.{k:02d}", STRING, [foot + d * .012 + Vector((0, 0, .035)), foot + d * .038 + Vector((0, 0, .034 + rng.uniform(0, .008))),
-                                           foot + d * reach * .8 + Vector((0, 0, .020)), foot + d * reach + Vector((0, 0, .006))], [.006, .0075, .007, .005], 6)
+    # Cotton cords: they spring out of the clamp, then flop over each other and trail in the water.
+    for k in range(84):
+        a = 2 * math.pi * (k * .382) + rng.uniform(-.15, .15)
+        reach, lift, sway = rng.uniform(.050, .100), rng.uniform(.030, .056), rng.uniform(-.5, .5)
+        path = [foot + Vector((.012 * math.cos(a), .012 * math.sin(a), .034))]
+        for t in (.22, .42, .62, .82, 1):
+            b = a + sway * t * t + rng.uniform(-.10, .10)
+            path.append(foot + Vector((reach * t * math.cos(b), reach * t * math.sin(b), lift + .012 * math.sin(math.pi * min(1, t * 1.5)) - (lift - .012) * t ** 2.2 + rng.uniform(0, .004))))
+        r = rng.uniform(.0026, .0036)
+        p.tube(f"strand.{k:02d}", STRING, curve(path, 3), r, 6)
 
 
 PAINT_TINS_SHIFT = (-.8775, .015, 0)     # the coordinates below are from an older anchor, when a fifth tin stood further west

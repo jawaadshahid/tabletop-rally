@@ -34,6 +34,7 @@ SURFACES = {
     "Concrete floor": look("concrete", 2.1),
     "Shed wall": look("plaster", 1.6),
     "Garage door": look("garage-door", .55),
+    "Concrete block": look("concrete", .9, tint=(.74, .72, .68), uv="vary"),
     "Window frame": enamel("white", .6),
     # wood and board
     "Workbench timber": look("bench", .9, uv="grain", boards=6),
@@ -80,7 +81,8 @@ SURFACES = {
     "Microfibre cloth blue": look("fabric", .16, tint=(.17, .38, .76)),
     "Foam roller blue": look("foam", .22, tint=(.10, .27, .62), uv="vary"),
     "Grass catcher fabric": look("fabric", .16, tint=(.10, .13, .115)),
-    "Mop strings": look("fabric", .08, tint=(.9, .87, .76)),
+    "Mop strings": look("rubber", .05, tint=(.66, .63, .55), uv="vary"),
+    "Rope": look("fabric", .035, tint=(.80, .70, .52)),
     "Sponge yellow": look("sponge", .1, uv="vary"),
     # small things swept into corners
     "Dry leaf": look("cardboard", .13, tint=(.62, .36, .16), uv="vary"),

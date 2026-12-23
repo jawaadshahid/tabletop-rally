@@ -7,7 +7,7 @@ import type { CameraFrame, GraphicsDevice, StandardMaterial } from 'playcanvas'
 
 const film = .1                         // how much of the shed's own curve a car keeps, so it still sits in the scene
 // AgX alone leaves the shed looking hazy, so its result is pushed away from middle grey: its "punchy" look, but milder.
-const contrast = 1.17, richness = 1.08
+const contrast = 1.22, richness = 1.10
 const exposure = .68                    // this curve is brighter than the shed's: full light would flatten white paint
 
 /** The engine's lines this replaces. test/garage.test.mjs checks they are still there. */

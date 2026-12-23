@@ -15,7 +15,7 @@
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
-  FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
+  FILTER_LINEAR, LAYERID_SKYBOX, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
@@ -366,7 +366,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     gym?.materials.forEach(material => dynamicMaterials.add(material))
 
     const camera = new Entity('Garage camera', app)
-    camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
+    camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.006, .006, .006) })
+    // The panorama is for reflections: without this it shows as pale sky past the edge of the floor.
+    camera.camera!.layers = camera.camera!.layers.filter(layer => layer !== LAYERID_SKYBOX)
     app.root.addChild(camera)
 
     // Post-processing. Contact shadows (SSAO) are for desktops: they cost a phone more than they show.
@@ -374,7 +376,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     frame.rendering.toneMapping = TONEMAP_AGX
     frame.bloom.intensity = .012
     frame.bloom.blurLevel = 14
-    frame.vignette.intensity = .32
+    frame.vignette.intensity = .24
     frame.vignette.inner = .45
     frame.vignette.outer = 1.25
     frame.colorEnhance.vibrance = .12
