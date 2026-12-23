@@ -90,7 +90,9 @@ mower cannot be driven round), past the handlebars, the slalom, the bicycle, the
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
 On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
-car furthest along the height-aware route, independent of lap gates and tape. Physical obstacles control shortcuts;
+car furthest along the route, independent of lap gates and tape. Grounded cars use height-aware projection;
+during a jump, progress follows horizontal movement near the previous route sample, so the height of the
+flight does not give or remove the lead. Genuine overtakes still count. Physical obstacles control shortcuts;
 only crashes and the existing moving Elimination boundary cause life loss.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,

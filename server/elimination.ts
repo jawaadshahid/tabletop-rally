@@ -1,5 +1,6 @@
 import { checkmateSurface } from '../src/checkmate-course.ts'
 import { courses, defaultCourse } from '../src/courses.ts'
+import { project } from '../src/route.ts'
 import { fixedStep } from '../src/driving.ts'
 import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
@@ -34,9 +35,19 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const garage = course.id === 'garage'
   const positions = new Map(drivers.map(driver => {
     const car = driver.car as LabCar
-    // Low jumps in the gym are still on the floor route, not the raised scooter.
-    const z = garage && car.phase === 'jump' && (car.z ?? 0) < 60 ? 0 : car.z
-    return [driver.slot, course.locate(car.x, car.y, z)] as const
+    if (garage && car.phase === 'jump') {
+      // While airborne, height is not a measure of progress: the mower's blade
+      // throws a car high above the descending route. Follow its horizontal
+      // movement near its last route sample to stay on the same route branch.
+      // A round normally starts grounded; seed from the height-aware route if
+      // an airborne car has no previous sample (e.g. a newly initialised camera).
+      const reference = camera.garageProgress?.[driver.slot] ??
+        course.locate(car.x, car.y, (car.z ?? 0) < 60 ? 0 : car.z).sample
+      const n = course.points.length
+      const centre = ((Math.floor(reference) % n) + n) % n + n
+      return [driver.slot, project(course.points, car.x, car.y, centre - 16, centre + 16)] as const
+    }
+    return [driver.slot, course.locate(car.x, car.y, car.z)] as const
   }))
   const far = (driver:Driver) => {
     if (garage) return false
@@ -112,7 +123,8 @@ function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (d
   return progress
 }
 
-// Project each car onto the height-aware Garage route and unwrap only the seam
+// Project each car onto the Garage route (height-aware on the ground,
+// locally in plan during jumps) and unwrap only the seam
 // of the closed loop. There are no gates, distance cutoffs or shortcut penalties
 // in this ranking. A fresh shared camera at each regrid supplies the common origin.
 function updateGarageProgress(camera: EliminationState, drivers: Driver[],
