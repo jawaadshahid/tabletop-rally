@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
-import { chairAt, cradleAt, fanAt, officeCycle, shredderAt } from '../src/office/hazards.ts'
+import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -122,4 +122,43 @@ test('every hazard is back where it started when the clock is', () => {
   assert.ok(Math.hypot(from.wheels[0].x - to.wheels[0].x, from.wheels[0].y - to.wheels[0].y) < 1e-6)
   assert.deepEqual(fanAt({ time: 0, turbo: 0, pressed: false }), fanAt({ time: officeCycle, turbo: 0, pressed: false }))
   assert.deepEqual(shredderAt(0), shredderAt(officeCycle))
+  assert.deepEqual(tapeAt(office.hazards.tape, 0), tapeAt(office.hazards.tape, officeCycle))
+})
+
+test('parcel tape slows a car right down but never holds it, and is gone once it has been wound in', () => {
+  const { tape } = office.hazards, half = officeCycle / 2
+  // It rolls without jumping, all the way along and back.
+  for (let t = 0; t < officeCycle; t += .05) {
+    const a = tapeAt(tape, t), b = tapeAt(tape, t + .05)
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 16, 'jumps at ' + t)
+  }
+  assert.equal(tapeAt(tape, half - .5).laid, tape.path.length - 1)
+  // The same car, flat out along the second straight, with the tape down and with it wound in.
+  const [x, y] = tape.path[20], [nx, ny] = tape.path[21], heading = Math.atan2(ny - y, nx - x)
+  const speedAfter = time => {
+    const session = officeSession(), { car } = session.state
+    session.hazards.clock.time = time
+    Object.assign(car, { x, y, z: 0, heading, phase: 'surface', vx: 400 * Math.cos(heading), vy: 400 * Math.sin(heading), vz: 0 })
+    for (let i = 0; i < 50; i++) session.tick({ ...idle, gas: true })
+    return Math.hypot(car.vx, car.vy)
+  }
+  const stuck = speedAfter(half - .6), free = speedAfter(officeCycle - .8)
+  assert.ok(stuck < .7 * free, `${stuck} on the tape, ${free} without`)
+  assert.ok(stuck > 100)
+})
+
+test('the pad past the folder sweeps the car behind off it, and not the one that set it off', () => {
+  const lead = officeSession(), rival = officeSession(), { ruler } = office.hazards, hazards = officeHazards(office.hazards)
+  const put = ({ state: { car } }, x, y, vx) => Object.assign(car, { x, y, z: ruler.z + 2, heading: 0, phase: 'surface', vx, vy: 0, vz: 0 })
+  put(lead, ruler.pad.x - 20, ruler.pad.y, 150)
+  put(rival, ruler.x - 190, ruler.y + .17 * 708.5, 150)
+  let swept = false
+  for (let i = 0; i < 120 * 2; i++) {
+    for (const session of [lead, rival]) session.tick({ ...idle, brake: i > 40 && session === lead })
+    hazards.step([lead.state.car, rival.state.car])
+    swept ||= rival.state.car.phase === 'crashed'
+    assert.notEqual(lead.state.car.phase, 'crashed')
+    if (swept) break
+  }
+  assert.ok(swept, 'the rival stayed on')
 })

@@ -12,8 +12,7 @@ import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
-import { robotAt } from '../garage/gym.ts'
-import { beatAt, chairAt, cradleAt, fanAt, shredderAt } from './hazards.ts'
+import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { office } from './office-course.ts'
 import type { officeSession, OfficeShape } from './office-course.ts'
 
@@ -56,6 +55,13 @@ class Sketch {
   }
   can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
     this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
+  }
+  /** A wheel standing on its edge, its axle along y. */
+  wheel(r: number, y0: number, y1: number, sides = 28) {
+    const at = (i: number, y: number): Point => [r * Math.sin(i * 2 * Math.PI / sides), y, r * Math.cos(i * 2 * Math.PI / sides)], ring = Array.from({ length: sides }, (_, i) => i)
+    this.face(...ring.map(i => at(i, y1)))
+    this.face(...ring.map(i => at(-i, y0)))
+    for (const i of ring) this.face(at(i, y0), at(i + 1, y0), at(i + 1, y1), at(i, y1))
   }
   ball(r: number) {
     const at = (i: number, j: number): Point => {
@@ -193,7 +199,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return node
   }
   const plain = { x: 0, y: 0, heading: 0 }
-  const { cradle, mop, chair, sub, paper, fan, mouse, shredder } = spec
+  const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
   const frame = thing('Cradle frame', 'work', ['#8b949c', s => {
     for (const side of [-1, 1]) for (const end of [-1, 1]) s.box({ ...plain, x: side * 122, y: end * 26, z0: 0, z1: cradle.tall, halfX: 3, halfY: 3 })
     for (const end of [-1, 1]) s.box({ ...plain, y: end * 26, z0: cradle.tall - 3, z1: cradle.tall + 3, halfX: 125, halfY: 3 })
@@ -201,9 +207,22 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   place(frame, cradle.x, cradle.y, cradle.z)
   const ball = thing('Steel ball', 'work', ['#d3dae0', s => s.ball(cradle.radius)], ['#5b646c', s => s.can(0, 0, cradle.radius, cradle.radius + 7, 5, 10)])
   const strings = thing('Strings', 'work', ['#e8e8e8', s => { for (const end of [-1, 1]) s.box({ ...plain, y: end * 13, z0: 0, z1: 1, halfX: .8, halfY: 13 }) }])
-  const robot = thing('Robot mop', undefined,
-    ['#f2f3f5', s => s.can(0, 0, 6, mop.height, mop.radius, 36)], ['#2f7fd8', s => s.can(0, 0, mop.height, mop.height + 3, 22)],
-    ['#59b6e8', s => s.box({ ...plain, x: -mop.radius * .75, z0: 0, z1: 7, halfX: 16, halfY: 50 })])
+  // Parcel tape: the roll with its cardboard middle, and marks that show it turning.
+  const tapeRoll = thing('Parcel tape', undefined,
+    ['#b06f2c', s => s.wheel(tape.radius, -tape.half, tape.half)], ['#ead2a4', s => s.wheel(tape.radius * .62, -tape.half - 1, tape.half + 1)],
+    ['#3b2818', s => s.wheel(tape.radius * .48, -tape.half - 2, tape.half + 2)],
+    ['#d8402f', s => {
+      const r = tape.radius + 1
+      for (let i = 0; i < 5; i++) {
+        const [a, b] = [i, i + .28].map(k => k * 2 * Math.PI / 5)
+        s.face([r * Math.sin(a), -10, r * Math.cos(a)], [r * Math.sin(b), -10, r * Math.cos(b)], [r * Math.sin(b), 10, r * Math.cos(b)], [r * Math.sin(a), 10, r * Math.cos(a)])
+      }
+    }])
+  const sprung = thing('Sprung ruler', 'work', ['#ffd23f', s => s.box({ ...plain, x: ruler.long / 2, z0: 5, z1: 21, halfX: ruler.long / 2, halfY: 8 })],
+    ['#3a2d10', s => { for (let i = 1; i < 12; i++) s.box({ ...plain, x: i * ruler.long / 12, y: 4, z0: 21, z1: 21.6, halfX: 1.2, halfY: i % 3 ? 2.5 : 4 }) }])
+  const pad = thing('Ruler pad', 'work', ['#ffd23f', s => s.box({ ...plain, z0: 0, z1: 2, halfX: ruler.pad.halfX, halfY: ruler.pad.halfY })])
+  const padTop = thing('Ruler pad top', 'work', ['#d8402f', s => s.can(0, 0, 2, 6, ruler.pad.halfY - 6, 24)])
+  place(pad, ruler.pad.x, ruler.pad.y, ruler.pad.z)
   const seat = thing('Chair seat', 'chair',
     ['#39424f', s => { s.can(0, 0, 235, 262, 128, 32); s.box({ ...plain, x: -120, z0: 262, z1: 470, halfX: 11, halfY: 95 }) }])
   // Its legs pass over the car, so they fade with the seat; the wheels and the column are what a driver has to miss.
@@ -262,8 +281,18 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       s.face([.9 * Math.cos(a), .9 * Math.sin(a), 0], [Math.cos(a), Math.sin(a), 0], [Math.cos(b), Math.sin(b), 0], [.9 * Math.cos(b), .9 * Math.sin(b), 0])
     }
   })
-  const wetMaterials = Array.from({ length: 8 }, (_, i) => glow('#4f9fd0', .36 * (i + 1) / 8))
-  const wetSpots = session.hazards.trail(0).map(() => effect('Wet floor', wetMaterials[0], s => s.can(0, 0, 0, .1, mop.radius * .8, 18)))
+  // The tape on the floor is one mesh from end to end, of which only as much is drawn as has been laid.
+  const strips = [{ c: '#c98a3f', half: tape.half, z: 1.1, shown: () => true }, { c: '#d8402f', half: 9, z: 1.5, shown: (i: number) => i % 5 < 2 }].map(({ c, half, z, shown }) => {
+    const { path } = tape, sketch = new Sketch(), pieces = path.slice(1).map((_, i) => i).filter(shown)
+    const edge = (i: number, side: number): Point => {
+      const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], long = Math.hypot(b[0] - a[0], b[1] - a[1])
+      return [path[i][0] - (b[1] - a[1]) / long * side, path[i][1] + (b[0] - a[0]) / long * side, z]
+    }
+    for (const i of pieces) sketch.face(edge(i, -half), edge(i + 1, -half), edge(i + 1, half), edge(i, half))
+    const node = add('Laid tape', sketch, materialFor(c, true))
+    node.render!.castShadows = false
+    return { node, mesh: node.render!.meshInstances[0].mesh!, pieces }
+  })
   const lamp = glow('#ff3b2e', .9)
   const lampNode = effect('Shredder lamp', lamp, s => s.can(0, 0, 0, 5, 14, 14))
   const suctionMaterial = glow('#ff8a70', .35)
@@ -361,14 +390,19 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     strings.setLocalScale(1, long, 1)
     strings.setLocalEulerAngles(0, 0, Math.atan2(at.x - cradle.x, topZ - at.z - cradle.radius) * deg)
 
-    const m = robotAt(mop, time)
-    place(robot, m.x, m.y, 0, m.heading)
-    session.hazards.trail(time).forEach(({ x, y, wet }, i) => {
-      place(wetSpots[i], x, y, .6 + i * .008)
-      const material = wetMaterials[Math.max(0, Math.min(7, Math.floor(wet * 2 * 8)))]
-      const instance = wetSpots[i].render!.meshInstances[0]
-      if (instance.material !== material) instance.material = material
-    })
+    const t = tapeAt(tape, time)
+    place(tapeRoll, t.x, t.y, t.r, t.heading, -t.rolled / t.r)
+    tapeRoll.setLocalScale(t.r / tape.radius, t.r / tape.radius, 1)
+    for (const { node, mesh, pieces } of strips) {
+      const count = pieces.filter(i => i < t.laid).length
+      node.enabled = count > 0
+      mesh.primitive[0].count = count * 6
+    }
+
+    const sweep = rulerAt(ruler, clock.swung)
+    place(sprung, ruler.x, ruler.y, ruler.z, sweep.angle)
+    // Down while the ruler is out or the spring winds up: it can be set off when the red button is up.
+    place(padTop, ruler.pad.x, ruler.pad.y, ruler.pad.z - (sweep.ready ? 0 : 3.6))
 
     const c = chairAt(chair, time)
     for (const part of [legs, base]) place(part, c.x, c.y, 0, c.angle)

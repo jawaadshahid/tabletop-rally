@@ -35,7 +35,7 @@ const route = [
   [4.12, .42, gaming, 'TT', wide], [4.35, .42, gaming, 'HD'], [4.35, .86, gaming, 'HH'], [4.72, .86, gaming, 'DH'],
   // Off the edge on to the storage box, across it, and down the poster.
   [4.72, 1.5, gaming, 'DD'], [4.72, 1.6, box1, 'DH'], [4.72, 2.1, box1, 'TH'], [4.37, 2.1, box1, 'TD'], [4.37, 2.42, box1, 'DD', .15], [4.37, 3.27, 0, 'TH', wide],
-  // In and out along the front of the room, sharing the road with the mop.
+  // In and out along the front of the room, sharing the road with the parcel tape.
   [4.37, 3.64, 0, 'TH'], [3.76, 3.64, 0, 'HH'], [3.76, 3.16, 0, 'HT'], [3.3, 3.16, 0, 'HH'], [3.3, 3.64, 0, 'TH'], [2.56, 3.64, 0, 'HH'], [2.56, 3.16, 0, 'HT'],
   [2.1, 3.16, 0, 'HH'], [2.1, 3.64, 0, 'TH'], [1.38, 3.64, 0, 'TH'],
   // Under the office chair, turning round its column.
@@ -126,6 +126,7 @@ box('Work mouse', .965, .56, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
 box('Sticky notes', .84, .185, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
+box('Ruler spring', 1.605, .61, desk, .044, .044, .05, '#c8483c', onWork)
 box('Desk organiser', 1.94, .67, desk, .11, .42, .1, '#5e7f8f', onWork)
 box('Stapler', 1.61, .2, desk, .05, .14, .05, red, { ...onWork, heading: .7 })
 can('Coffee mug', 2.33, .3, desk, .045, .1, red, onWork)
@@ -233,6 +234,21 @@ knick('Toy brick', 2.3, 3.12, 0, .045, .022, .015, green, .7)
 
 // ---------------------------------------------------------------- hazards (src/office/hazards.ts)
 const at = (x, y) => [r2(X(x)), r2(Y(y))]
+/** A line through these corners, each cut round from `back` before it (plan units), as spots about `every` game units apart. */
+function rounded(corners, back, every) {
+  const line = corners.flatMap(([x, y], i) => {
+    if (!i || i === corners.length - 1) return [[x, y]]
+    const near = ([a, b]) => { const l = Math.hypot(a - x, b - y); return [x + (a - x) / l * back, y + (b - y) / l * back] }
+    const from = near(corners[i - 1]), to = near(corners[i + 1])
+    return Array.from({ length: 9 }, (_, k) => { const t = k / 8, u = 1 - t; return [0, 1].map(d => u * u * from[d] + 2 * u * t * [x, y][d] + t * t * to[d]) })
+  }).map(([x, y]) => [X(x), Y(y)])
+  const legs = line.slice(1).map((b, i) => Math.hypot(b[0] - line[i][0], b[1] - line[i][1])), long = legs.reduce((a, b) => a + b), count = Math.round(long / every)
+  return Array.from({ length: count + 1 }, (_, k) => {
+    let left = long * k / count, i = 0
+    while (i < legs.length - 1 && left > legs[i]) left -= legs[i++]
+    return [0, 1].map(d => r2(line[i][d] + (line[i + 1][d] - line[i][d]) * left / legs[i]))
+  })
+}
 const hazards = {
   // A steel ball swinging across the road on a frame, just after the bridge.
   cradle: { x: r2(X(.42)), y: r2(Y(.58)), z: r2(Z(desk)), radius: 32, reach: 88, tall: 128 },
@@ -240,9 +256,10 @@ const hazards = {
   fan: { x: r2(X(3.915)), y: r2(Y(.44)), halfX: r2(.21 * plan), halfY: r2(.29 * plan), z: r2(Z(gaming)) },
   // Drive over the gaming mouse and the fans go flat out.
   mouse: { x: r2(X(4.72)), y: r2(Y(1.18)), halfX: 34, halfY: 50, z: r2(Z(gaming)) },
-  // Robot mop: goes to and fro along the bends at the front of the room, and leaves the road wet.
-  mop: { name: 'Mop', radius: 52, height: 44, brush: { name: '', ahead: 0, right: 0 },
-    path: [[3.76, 3.4], [3.76, 3.16], [3.3, 3.16], [3.3, 3.64], [2.56, 3.64], [2.56, 3.16], [2.3, 3.16], [2.56, 3.16], [2.56, 3.64], [3.3, 3.64], [3.3, 3.16], [3.76, 3.16]].map(p => at(...p)) },
+  // A roll of parcel tape: rolls along the bends at the front of the room, laying tape sticky side up, and winds it in again.
+  tape: { radius: 50, empty: 38, half: 30, path: rounded([[3.76, 3.5], [3.76, 3.16], [3.3, 3.16], [3.3, 3.64], [2.56, 3.64], [2.56, 3.16], [2.2, 3.16]], .11, 16) },
+  // A sprung ruler beside the folder. The pad just past the folder, out by the edge of the desk, sets it off: it sweeps whoever is behind over the side.
+  ruler: { x: r2(X(1.605)), y: r2(Y(.61)), z: r2(Z(desk)), long: r2(.36 * plan), from: 3.14, to: 1.84, pad: { x: r2(X(1.7)), y: r2(Y(.86)), halfX: 28, halfY: 26, z: r2(Z(desk)) } },
   // Office chair, standing over a corner and turning slowly: drive between its wheels and round its column.
   chair: { x: r2(X(2.47)), y: r2(Y(2.55)), arm: r2(.30 * metre), wheel: 24, column: 15 },
   // Subwoofer: every beat bounces whatever is near it.
@@ -382,7 +399,7 @@ const track = {
   id: 'office', name: 'Home Office', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
   points, start: { x: r2(X(.62)), y: r2(Y(.35)), z: r2(Z(desk)), heading: 0 },
   gates: [gate('the folder', 1.42, .78, desk), gate('the coffee', 2.14, .6, desk, 120), gate('the drawer', 2.14, 1.3, tray, 150), gate('the game cases', 3.35, .86, gaming, 120), gate('the keyboard', 3.95, .42, gaming),
-    gate('the side desk', 4.72, 1.2, gaming, 120), gate('the storage box', 4.37, 2.3, box1, 120), gate('the front bends', 3.55, 3.16, 0), gate('the mop', 2.9, 3.64, 0), gate('the toy crate', 2.1, 3.4, 0),
+    gate('the side desk', 4.72, 1.2, gaming, 120), gate('the storage box', 4.37, 2.3, box1, 120), gate('the front bends', 3.55, 3.16, 0), gate('the parcel tape', 2.9, 3.64, 0), gate('the toy crate', 2.1, 3.4, 0),
     gate('the chair', 2.6, 2.3, 0), gate('the shredder', 3.6, 1.68, 0), gate('the subwoofer', 3.4, .7, 0), gate('under the work desk', 2.0, .46, 0), gate('the suitcase', 1.02, 1.15, 0),
     gate('the cabinet', .82, 2.25, cabinet, 120), gate('the bridge', .57, 1.35, .59)],
   surfaces, colliders, loose, shade: [], overhead: [],

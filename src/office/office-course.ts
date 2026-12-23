@@ -21,9 +21,8 @@ export function officeSession() {
   const session = garageSession(office.track), hazards = officeHazards(office.hazards)
   const { car } = session.state
   function tick(controls: Controls) {
-    const before = { vx: car.vx, vy: car.vy }
     session.tick(controls)
-    hazards.step([{ car, before }])
+    hazards.step([car])
   }
   /** Puts the car on the road this far round the lap, 0 to 1. */
   function startAt(part: number) {
