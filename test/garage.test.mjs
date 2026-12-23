@@ -11,6 +11,7 @@ import { drapeShadow, shadowCells, shadowTurn } from '../src/garage/car-shadow.t
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
 import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
+import { brightness, groundLight, groundMap, sunReaching } from '../src/garage/ground-light.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
 const metres = track.unitsPerMetre
@@ -568,6 +569,23 @@ test('the baked shadow turns with the car', () => {
   assert.ok(Math.abs(mix - .5) < 1e-9)
 })
 
+test('a car knows how bright the ground under it is', () => {
+  // Four columns by two rows of floor, and as many again for the bench. One corner of the floor is lit, and all of the bench.
+  const width = 4, height = 4, pixels = new Uint8Array(width * height * 4)
+  pixels.set([128, 128, 128, 255], 0)
+  for (let i = width * 2; i < width * 4; i++) pixels.set([200, 200, 200, 255], i * 4)
+  const light = groundLight(pixels, width, height, metres)
+  const at = (x, y, z = 0) => brightness(light(x * metres, y * metres, z * metres))
+  const [left, back] = [-groundMap.width / 2, -groundMap.depth / 2]
+  assert.ok(at(left, back) > .3, 'the lit corner is the one by the back wall and the door')
+  assert.ok(at(-left, back) < .01 && at(left, -back) < .01, 'the others are dark')
+  assert.ok(at(-left, -back, .62) > at(left, back), 'on the bench it reads the upper map')
+  assert.ok(at(left * .5, back) < at(left, back) && at(left * .5, back) > 0, 'it runs smoothly from one to the next')
+  // The sun: full where the floor is as bright as usual, next to nothing in deep shade.
+  assert.equal(sunReaching(1, 1), 1)
+  assert.ok(sunReaching(.3, 1) < .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
+})
+
 test('every car on offer fits the footprint the game drives and collides with', async () => {
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const models = [...list.matchAll(/garage\/([\w-]+\.glb)/g)].map(match => match[1])
@@ -591,11 +609,13 @@ test('the lines our shaders replace are still in the engine', async () => {
   const { engineLines } = await import('../src/garage/car-colour.ts')
   const { lightLevels, lightTop, roomLines } = await import('../src/garage/room-light.ts')
   const { floorLines } = await import('../src/garage/floor-look.ts')
+  const { sunLines } = await import('../src/garage/ground-light.ts')
   const chunks = new URL('../node_modules/playcanvas/build/playcanvas/src/scene/shader-lib/glsl/chunks/', import.meta.url)
   const files = { composePS: 'render-pass/frag/compose/compose.js', lightmapPS: 'standard/frag/lightmap.js', reflectionEnvPS: 'lit/frag/reflectionEnv.js',
-    diffusePS: 'standard/frag/diffuse.js', normalMapPS: 'standard/frag/normalMap.js', glossPS: 'standard/frag/gloss.js' }
+    diffusePS: 'standard/frag/diffuse.js', normalMapPS: 'standard/frag/normalMap.js', glossPS: 'standard/frag/gloss.js',
+    lightDiffuseLambertPS: 'lit/frag/lightDiffuseLambert.js', lightSpecularGGXPS: 'lit/frag/lightSpecularGGX.js' }
   assert.deepEqual([lightLevels, lightTop], [track.lightmap.levels, track.lightmap.top], 'the shader reads the light the way it was written')
-  for (const { chunk, from } of [...engineLines, ...roomLines, ...floorLines]) {
+  for (const { chunk, from } of [...engineLines, ...roomLines, ...floorLines, ...sunLines]) {
     const text = await readFile(new URL(files[chunk], chunks), 'utf8')
     assert.equal(text.split(from).length, 2, chunk + ' still has: ' + from)
   }

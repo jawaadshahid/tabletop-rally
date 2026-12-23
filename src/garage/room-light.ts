@@ -35,6 +35,8 @@ export const roomLines = [
       // The bench under the window gets ten times the light of the floor. Ease off above ordinary brightness, as an eye does.
       float glare = max(dLightmap.r, max(dLightmap.g, dLightmap.b));
       if (glare > .8) dLightmap *= (.8 + (glare - .8) / (1.0 + (glare - .8) * .55)) / glare;
+      // Even the darkest corner keeps a little light, or the inside of a tyre is a black hole on the screen.
+      dLightmap += vec3(.020, .019, .018) * exp(-glare / .05);
       lightArriving = dot(dLightmap, vec3(.3, .6, .1));
       #ifdef LIT_NEEDS_NORMAL
         vec3 fromLight = vec3(${toKey.map(v => v.toFixed(2)).join(', ')});
@@ -47,7 +49,9 @@ export const roomLines = [
   {
     chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
     to: `
-      vec3 mirrored = calcReflection(reflDir, min(gloss, .72)) * mix(mix(.16, .85, smoothstep(.35, .80, gloss)), .28, smoothstep(.87, .93, gloss));
+      // A liquid takes only the room's general colour from the panorama, well blurred: its lamps come from lampsMirrored,
+      // and the panorama's own show up in a mirror as blocks.
+      vec3 mirrored = calcReflection(reflDir, mix(min(gloss, .72), .25, smoothstep(.85, .92, gloss))) * mix(mix(.16, .85, smoothstep(.35, .80, gloss)), .12, smoothstep(.87, .93, gloss));
       mirrored += lampsMirrored(reflDir, gloss) * smoothstep(.70, .88, gloss);
       dReflection += vec4(mirrored * clamp(.10 + lightArriving * 1.6, 0.0, 1.0), material_reflectivity);`,
   },

@@ -24,6 +24,7 @@ import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
+import groundUrl from '../assets/garage/garage-ground.webp?url&no-inline'
 import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -33,6 +34,7 @@ import { allowTrueColours, trueColour } from './car-colour.ts'
 import { changeShader, litByTheRoom } from './room-light.ts'
 import { castShadow, contactShadow, looseOutline } from './contact-shadow.ts'
 import { floorLook } from './floor-look.ts'
+import { brightness, groundLight, sunLines, sunReaching } from './ground-light.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymScene } from './gym-render.ts'
@@ -67,19 +69,38 @@ const racerPaint = 'Paint'
 // Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 256 px cells, one per 10 degrees of heading, each 10 m square in the car's own frame.
 const shadowGrid = 6, shadowMetres = 10
-// `shadowNext` is how far the next heading's cell lies from this one's, and how much of it to mix in.
+// `shadowNext` is how far the next heading's cell lies from this one's, and how much of it to mix in. `shadowSun` is how
+// much sun there is to take away: without any, only the dark under the car is left, close round its body.
 const shadowLines = [
-  { chunk: 'opacityPS', from: 'void getOpacity() {', to: 'uniform vec3 shadowNext;\nvoid getOpacity() {' },
+  { chunk: 'opacityPS', from: 'void getOpacity() {', to: `
+      uniform vec3 shadowNext;
+      uniform float shadowSun;
+      float shadowHere(vec2 cell) {
+        vec2 from = (fract(cell * ${shadowGrid.toFixed(1)}) - .5) * ${shadowMetres.toFixed(1)};
+        return mix(.80 * exp(-length(max(abs(from) - vec2(2.0, .85), 0.0)) / .22), 1.0, shadowSun);
+      }
+      void getOpacity() {` },
   {
     chunk: 'opacityPS',
     from: 'dAlpha *= texture2DBias({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV}, {STD_TEXTURE_BIAS}).{STD_OPACITY_TEXTURE_CHANNEL};',
     to: `dAlpha *= mix(texture2DBias({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV}, {STD_TEXTURE_BIAS}).{STD_OPACITY_TEXTURE_CHANNEL},
-        texture2DBias({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV} + shadowNext.xy, {STD_TEXTURE_BIAS}).{STD_OPACITY_TEXTURE_CHANNEL}, shadowNext.z);`,
+        texture2DBias({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV} + shadowNext.xy, {STD_TEXTURE_BIAS}).{STD_OPACITY_TEXTURE_CHANNEL}, shadowNext.z) * shadowHere({STD_OPACITY_TEXTURE_UV});`,
   },
 ] as const
 // The panorama is bright; these shares of it light the cars' paint and reflect in it, and light the loose props.
 const carAmbient = .5, carReflect = .45, looseAmbient = .6
 const fadedOpacity = .16
+
+/** A small picture's pixels, RGBA. */
+function pixelsOf(picture: ImageBitmap) {
+  const canvas = document.createElement('canvas')
+  canvas.width = picture.width
+  canvas.height = picture.height
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('No 2D canvas')
+  context.drawImage(picture, 0, 0)
+  return context.getImageData(0, 0, picture.width, picture.height).data
+}
 
 async function image(url: string, scale = 1) {
   const blob = await (await fetch(url)).blob()
@@ -135,9 +156,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     return look.then(resources => ({ ...resources, model }))
   }
   try {
-    const [kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, carLooks] = await Promise.all([
+    const [kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, groundImage, carLooks] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(floorWearUrl), image(floorCracksUrl),
+      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(floorWearUrl), image(floorCracksUrl), image(groundUrl),
       Promise.all(models.map(carLook)),
     ])
 
@@ -202,10 +223,18 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     app.root.addChild(sun)
 
     const dynamicMaterials = new Set<StandardMaterial>()
-    // The light baked on the course, against its middling brightness: cars brighten and warm as they drive through it.
-    const brightness = ([r, g, b]: readonly number[]) => .3 * r + .6 * g + .1 * b
-    const middling = track.light.map(brightness).sort((a, b) => a - b)[track.light.length >> 1]
-    const spot = [1, 1, 1], shown = [0, 0, 0]
+    // The light baked on the ground: cars darken in shade and brighten and warm in the sun as they drive through it. It is
+    // held against the usual brightness of the course in the sun, which is what the key light above stands for.
+    const ground = groundLight(pixelsOf(groundImage), groundImage.width, groundImage.height, track.unitsPerMetre)
+    const usual = track.points.filter((_, i) => i % 5 === 0).map(([x, y, z]) => brightness(ground(x, y, z))).sort((a, b) => a - b)
+    const sunny = usual[Math.floor(usual.length * .7)]
+    /** Lets the key light fall on a material as strongly as `sunHere` says for each thing made of it. */
+    const takesSun = (material: StandardMaterial) => {
+      changeShader(device, material, sunLines)
+      material.setParameter('sunHere', 1)
+      material.update()
+    }
+    const instancesOf = (node: Entity) => (node.findComponents('render') as RenderComponent[]).flatMap(render => render.meshInstances ?? [])
     // A car's shadow: a sheet laid over the ground each frame (car-shadow.ts), textured from its baked grid.
     const shadowHalf = shadowMetres / 2 * racerUnitsPerMetre
     const shadowRow = shadowCells + 1, shadowUvs: number[] = []
@@ -226,6 +255,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       m.depthWrite = false
       changeShader(device, m, shadowLines)
       m.setParameter('shadowNext', [0, 0, 0])
+      m.setParameter('shadowSun', 1)
       m.update()
       shadowMaterials.push(m)
       return m
@@ -256,14 +286,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           if (!strong.has(used)) {
             strong.add(used)
             trueColour(used)
-            used.update()
+            takesSun(used)
           }
           used.envAtlas = reflections
           materials.add(used)
           instance.castShadow = true
         }
       }
-      return { body, materials, paint }
+      return { body, materials, paint, instances: instancesOf(body) }
     }
     const cars = carLooks.map((look, index) => {
       const car = new Entity('Driver ' + (index + 1), app)
@@ -324,7 +354,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         }
         for (const render of worn.body.findComponents('render') as RenderComponent[]) render.castShadows = left > .5
       }
-      return { car, shadow, shadowMaterial, lay, wear, dissolve, materials: () => worn.materials }
+      // The light where the car is now, and the light its materials were last given.
+      const lit = { spot: [1, 1, 1], shown: [0, 0, 0], sun: 1, fresh: true }
+      return { car, shadow, shadowMaterial, lay, wear, dissolve, lit, materials: () => worn.materials, instances: () => worn.instances }
     })
 
     // Nothing stays on the treadmill: its belt carries marks away.
@@ -342,19 +374,20 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         draw([pose])
       }
     })
-    const paint = paintTracks(app, track, still, metres, models.length)
+    const paint = paintTracks(app, ground, still, metres, models.length)
 
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
     app.root.addChild(looseRoot)
-    const looseNodes = new Map<string, { node: Entity; shade: Entity; cast: ReturnType<typeof castShadow> }>()
+    const looseNodes = new Map<string, { node: Entity; shade: Entity; cast: ReturnType<typeof castShadow>; instances: MeshInstance[]; sun: number }>()
     // How far across the floor the shadow of a point one unit up falls, away from the sun.
     const fall = [-track.toSun[0] / track.toSun[1], -track.toSun[2] / track.toSun[1]] as const
     for (const spec of track.loose) {
       const node = looseRoot.findByName(spec.name) as Entity | null
       if (!node) continue
       const outline = looseOutline(spec), low = outline.round === outline.halfY ? .6 : 1     // a round bar is widest half way up
-      looseNodes.set(spec.name, { node, shade: contactShadow(app, spec.name, outline, metres), cast: castShadow(app, spec.name, outline, spec.top * low, fall, metres) })
+      looseNodes.set(spec.name, { node, shade: contactShadow(app, spec.name, outline, metres), cast: castShadow(app, spec.name, outline, spec.top * low, fall, metres),
+        instances: instancesOf(node), sun: 1 })
       for (const render of node.findComponents('render') as RenderComponent[]) {
         for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
       }
@@ -377,6 +410,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
 
     const gym = track.gym ? gymScene(app, track.gym, looseRoot, metres, track.toSun) : undefined
     gym?.materials.forEach(material => dynamicMaterials.add(material))
+    dynamicMaterials.forEach(takesSun)
 
     const camera = new Entity('Garage camera', app)
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.006, .006, .006) })
@@ -476,28 +510,30 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           material.update()
         }
       }
-      // Most of the way towards the baked light, within limits: a car in a dark corner must still be seen.
-      const lit = track.light[Math.floor(scene.sample / track.lightEvery) % track.light.length]
-      for (let k = 0; k < 3; k++) {
-        const target = light * Math.max(.55, Math.min(1.5, (lit[k] / middling) ** .7))
-        spot[k] += (target - spot[k]) * ease
-      }
-      if (spot.some((value, k) => Math.abs(value - shown[k]) > .006)) {
-        for (let k = 0; k < 3; k++) shown[k] = spot[k]
-        for (const material of cars.flatMap(each => [...each.materials()])) {
-          material.ambient = new Color(spot[0] * carAmbient, spot[1] * carAmbient, spot[2] * carAmbient)
-          material.reflectivity = brightness(spot) * carReflect
-          material.update()
-        }
-      }
-      // Where the floor is already in shade there is little left for a car's own shadow to take away.
-      const shade = .6 + .4 * Math.max(0, Math.min(1, (brightness(spot) / Math.max(light, .01) - .6) / .3))
-      for (const [i, { car, shadow, shadowMaterial, lay, dissolve }] of cars.entries()) {
+      const quick = 1 - Math.exp(-delta / 60)
+      for (const [i, { car, shadow, shadowMaterial, lay, dissolve, lit, materials, instances }] of cars.entries()) {
         const pose = poses[i]
         car.enabled = shadow.enabled = !!pose
         trails[i](pose)
         if (!pose) continue
         place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+        // The light under the car, from nose to tail. In the air it leaves the ground's shade behind.
+        const here = [0, 0, 0], along = [Math.cos(pose.heading) * 13, Math.sin(pose.heading) * 13], onto = pose.ground?.height ?? pose.z
+        for (const part of [-1, 0, 1]) ground(pose.x + along[0] * part, pose.y + along[1] * part, onto).forEach((value, k) => { here[k] += value / 3 })
+        // Most of the way towards the baked light, within limits: a car in a dark corner must still be seen.
+        const follow = lit.fresh ? 1 : quick
+        for (let k = 0; k < 3; k++) lit.spot[k] += (light * Math.max(.50, Math.min(1.5, (here[k] / sunny) ** .75)) - lit.spot[k]) * follow
+        lit.sun += (sunReaching(brightness(here as [number, number, number]), sunny) - lit.sun) * follow
+        lit.fresh = false
+        for (const instance of instances()) instance.setParameter('sunHere', lit.sun)
+        if (lit.spot.some((value, k) => Math.abs(value - lit.shown[k]) > .006)) {
+          for (let k = 0; k < 3; k++) lit.shown[k] = lit.spot[k]
+          for (const material of materials()) {
+            material.ambient = new Color(lit.spot[0] * carAmbient, lit.spot[1] * carAmbient, lit.spot[2] * carAmbient)
+            material.reflectivity = brightness(lit.spot as [number, number, number]) * carReflect
+            material.update()
+          }
+        }
         if (pose.wreck) {
           const { towards, angle } = pose.wreck
           over.setFromAxisAngle(axis.set(Math.sin(towards), 0, -Math.cos(towards)), angle * deg)
@@ -517,21 +553,28 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           // land so far off that it looks like a stain on the floor, so it goes altogether.
           const lift = Math.max(0, pose.z - pose.ground.height)
           const air = Math.min(1, lift / 45)
-          shadowMaterial.opacity = (1 - .65 * air - .35 * Math.max(0, Math.min(1, (lift - 45) / 75))) * (.4 + .6 * light) * shade * left
+          shadowMaterial.opacity = (1 - .65 * air - .35 * Math.max(0, Math.min(1, (lift - 45) / 75))) * (.4 + .6 * light) * left
+          shadowMaterial.setParameter('shadowSun', Math.min(1, lit.sun))
           shadowMaterial.update()
           lay(pose, pose.x + fall[0] * lift, pose.y + fall[1] * lift, pose.ground.height)
         }
       }
       // Paint on the bench fades with it while a car is underneath.
-      paint(poses, scene.sample, fade)
+      paint(poses, fade)
       for (const item of loose) {
-        const { node, shade, cast } = looseNodes.get(item.name) ?? {}
-        if (!node || !shade || !cast) continue
+        const known = looseNodes.get(item.name)
+        if (!known) continue
+        const { node, shade, cast } = known
         node.enabled = shade.enabled = cast.node.enabled = !item.fallen
         if (!node.enabled) continue
         place(node, item.x, item.y, item.z0, item.heading)
         place(shade, item.x, item.y, item.z0 + .25, item.heading)
         cast.lay(item.x, item.y, item.z0 + .2, item.heading, support)
+        const sunThere = sunReaching(brightness(ground(item.x, item.y, item.z0)), sunny)
+        if (Math.abs(sunThere - known.sun) > .01) {
+          known.sun = sunThere
+          for (const instance of known.instances) instance.setParameter('sunHere', sunThere)
+        }
       }
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
@@ -552,7 +595,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     /** Give a driver another car, on the spot. */
     async function setCar(driver: number, model: GarageCarModel) {
       cars[driver].wear(await carLook(model))
-      shown.fill(0)   // its materials have not had the light of this spot yet
+      cars[driver].lit.shown.fill(0)   // its materials have not had the light of this spot yet
     }
     return { draw, setCar }
   } catch (error) {

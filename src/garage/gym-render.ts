@@ -128,13 +128,13 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       // The nozzle faces the hairpin (-y is the way into the vacuum), so dust comes from a wide fan in front of it.
       const angle = Math.PI * (.08 + .84 * hash(n, 2)), out = vacuum.reach * (.45 + .5 * hash(n, 3)) * (1 - age ** 1.6)
       const x = (mx + Math.cos(angle) * out) * scale, y = (my + Math.sin(angle) * out) * scale
-      const haze = i % 6 === 0       // among the specks, a few soft wisps
-      const long = haze ? .03 + .03 * age : (.0025 + .016 * age) * (.6 + .6 * hash(n, 4)), wide = haze ? .018 : .0011 + .0012 * hash(n, 5)
+      const haze = i % 4 === 0       // among the specks, soft wisps
+      const long = haze ? .034 + .03 * age : (.0016 + .0062 * age) * (.5 + .7 * hash(n, 4)), wide = haze ? .024 : .0010 + .0010 * hash(n, 5)
       const cos = Math.cos(angle), sin = Math.sin(angle), level = .005 + .012 * hash(n, 6)
-      const alpha = (haze ? 26 : 135) * strength * Math.min(1, age * 5, (1 - age) * 6)
+      const alpha = (haze ? 24 : 120) * strength * Math.min(1, age * 5, (1 - age) * 6)
       for (const [k, [u, v]] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].entries()) {
         positions.set([x + u * long * cos - v * wide * sin, level, y + u * long * sin + v * wide * cos], (i * 6 + k) * 3)
-        colours.set([176, 162, 138, alpha], (i * 6 + k) * 4)
+        colours.set([124, 113, 95, alpha], (i * 6 + k) * 4)
       }
     }
     cloud.setPositions(positions)

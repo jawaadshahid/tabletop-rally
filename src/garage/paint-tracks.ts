@@ -3,7 +3,8 @@
 import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import { wheels as tyres } from './garage-physics.ts'
-import type { GarageCar, GarageTrack, GarageWorld } from './garage-physics.ts'
+import type { GarageCar, GarageWorld } from './garage-physics.ts'
+import type { GroundLight } from './ground-light.ts'
 
 type Paint = [number, number, number]
 type Point = { x: number; y: number; z: number }
@@ -23,7 +24,7 @@ const strength = (amount: number) => Math.min(1, 1.25 * Math.sqrt(Math.max(0, (a
 
 /** The paint on one car's tyres. Call every frame; returns what they printed since the last call. */
 export function paintedTyres(support: GarageWorld['support']) {
-  const state = tyres.map(() => ({ amount: 0, rolled: 0, paint: undefined as Paint | undefined,
+  const state = tyres.map(() => ({ amount: 0, rolled: 0, wet: false, paint: undefined as Paint | undefined,
     last: undefined as { x: number; y: number; edge?: [Point, Point] } | undefined }))
   return (car: Pose | undefined) => {
     const prints: Print[] = []
@@ -56,7 +57,9 @@ export function paintedTyres(support: GarageWorld['support']) {
         tyre.paint = ground.paint
         tyre.amount = 1
       }
-      const before = tyre.amount
+      // The first print starts under the edge of the puddle, so it comes in from nothing.
+      const before = tyre.wet ? dry : tyre.amount
+      tyre.wet = !!ground.paint
       if (!ground.paint) tyre.amount *= Math.exp(-moved / wear)
       if (!tyre.paint || tyre.amount < dry) {
         tyre.last = { x, y }
@@ -111,10 +114,10 @@ function treadPattern(app: AppBase) {
 
 const capacity = 3000     // prints kept, about three laps' worth; then the oldest go first
 
-export function paintTracks(app: AppBase, track: GarageTrack, support: GarageWorld['support'], scale: number, count: number) {
+export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWorld['support'], scale: number, count: number) {
   const cars = Array.from({ length: count }, () => paintedTyres(support))
-  // The prints are unlit; their colour is the paint's times the light baked where the car is.
-  const brightest = Math.max(...track.light.flat())
+  // The prints are unlit; their colour is the paint's times the light baked where they lie.
+  const brightest = 3
   const material = new StandardMaterial()
   material.useLighting = material.useSkybox = material.depthWrite = false
   material.diffuse = Color.BLACK
@@ -136,10 +139,8 @@ export function paintTracks(app: AppBase, track: GarageTrack, support: GarageWor
   app.root.addChild(node)
   let next = 0, used = 0, shown = 1
 
-  return (poses: (Pose | undefined)[], sample: number, fade: number) => {
+  return (poses: (Pose | undefined)[], fade: number) => {
     let changed = false
-    const at = sample / track.lightEvery, before = track.light[Math.floor(at) % track.light.length]
-    const light = track.light[(Math.floor(at) + 1) % track.light.length].map((c, j) => before[j] + (c - before[j]) * (at % 1))
     for (const [i, printed] of cars.entries()) {
       for (const { from, to, paint, before, after, rolled } of printed(poses[i])) {
         // The pattern is counted from a whole length of it, so that its numbers stay small however far the car has gone.
@@ -147,7 +148,7 @@ export function paintTracks(app: AppBase, track: GarageTrack, support: GarageWor
         const corners: [Point, number, number, number][] = [[from[0], before, 0, start], [from[1], before, 1, start], [to[0], after, 0, end],
           [to[0], after, 0, end], [from[1], before, 1, start], [to[1], after, 1, end]]
         for (const [k, [p, amount, u, v1]] of corners.entries()) {
-          const v = next * 6 + k
+          const v = next * 6 + k, light = ground(p.x, p.y, p.z)
           positions.set([p.x * scale, p.z * scale, p.y * scale], v * 3)
           colours.set([...paint.map((c, j) => thin * c * light[j] / brightest), .96 * strength(amount)], v * 4)
           uvs.set([u, v1], v * 2)
