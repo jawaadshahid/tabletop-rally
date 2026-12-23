@@ -44,8 +44,11 @@ const helpers = `
     vec2 off = (fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
     vec2 cell = abs(off);
     float pixel = max(fwidth(at.x), fwidth(at.y));
-    float chips = texture2D(floorGrain, at / .19 + .23).r - .5, filling = texture2D(floorGrain, at / 1.3 + .61).r - .5;
-    float reach = .0023 + .0030 * smoothstep(.17, .25, chips);
+    // The noise is turned against the joints, or its repeats would show as evenly spaced chips.
+    vec2 aslant = vec2(.83 * at.x + .56 * at.y, .83 * at.y - .56 * at.x);
+    float filling = texture2D(floorGrain, aslant / 1.3 + .61).r - .5;
+    float chips = .75 * texture2D(floorGrain, aslant / .43 + .23, 2.5).r + .45 * texture2D(floorGrain, aslant / .13, 2.5).r - .60;
+    float reach = .0023 + .0032 * smoothstep(.13, .26, chips + .4 * filling);
     vec2 cut = 1.0 - smoothstep(vec2(reach - pixel * .6), vec2(reach + pixel * .6), cell);
     float groove = max(cut.x, cut.y);
     float across = cut.y > cut.x ? off.y : -off.x * .6;
