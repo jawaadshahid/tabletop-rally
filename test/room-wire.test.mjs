@@ -55,3 +55,21 @@ test('drift strength travels with each driver independently of missed gates', ()
   const decoded = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(state))))
   assert.deepEqual(decoded.players, state.players)
 })
+
+test('the negotiated boundary survives wire encoding and playback interpolation', () => {
+  const boundary = { width: 570, height: 570 }
+  const state = structuredClone(snapshot)
+  state.race.camera.boundary = boundary
+  state.race.camera.z = 10
+  const decoded = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(state))))
+  assert.deepEqual(decoded.race.camera.boundary, boundary)
+  const playback = new RoomPlayback()
+  playback.push(decoded, 50)
+  playback.push({ ...decoded, time: 100 }, 100)
+  assert.deepEqual(playback.frame(16, 0).camera.boundary, boundary)
+  // Next round snaps to its new boundary rather than interpolating game rules.
+  playback.push({ ...decoded, time: 150, round: 2, race: {
+    ...decoded.race, camera: { ...decoded.race.camera, boundary: { width: 760, height: 427.5 } },
+  } }, 150)
+  assert.deepEqual(playback.frame(16, 0).camera.boundary, { width: 760, height: 427.5 })
+})

@@ -9,6 +9,7 @@ import { assets, lampShadowComponents, scene as deskArt, transform } from '../ar
 import { Mesh as BaseMesh, paint, propEnamel, shapedShadow, uploadMesh } from './rally-mesh.ts'
 import { cameraPitch } from './isometric.ts'
 import { deskCameraDistance, trackFov, trackHalfHeight } from './desk-drop-camera.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 import { labSurface, laneWidth, surfaces, waypoints } from './desk-drop-lab-physics.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 import { bridges, circuit, courseProps, decks, floorScale, heightScale, isLooseDeskAsset, looseDeskProps, propScale, ramp, soloSurface, soloTapeEdge } from './desk-drop-solo-physics.ts'
@@ -671,7 +672,7 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   const centre = new Vec3(), eye = new Vec3()
   const marker = new Vec3(), markerScreen = new Vec3()
   let width = 0, height = 0
-  let shared = false
+  let shared: SharedView | false = false
   function resize() {
     // setResolution accepts physical pixels. resizeCanvas applies a second pixel ratio.
     const density = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)
@@ -684,9 +685,9 @@ export async function labRenderer(canvas: HTMLCanvasElement, sceneType: 'lab' | 
   new ResizeObserver(resize).observe(canvas)
   resize()
   const draw = (view: { x: number; y: number; z: number }, drivers: (LabDisplayCar | undefined)[], prop?: PropPose,
-    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView = false,
+    loose?: readonly { x: number; y: number; height: number; heading: number; fallen: boolean }[], sharedView: SharedView | false = false,
     cameraStyle?: CameraStyle, markerCar?: LabDisplayCar) => {
-    if (shared !== sharedView) {
+    if (sharedView === false ? shared !== false : !shared || shared.width !== sharedView.width || shared.height !== sharedView.height) {
       shared = sharedView
       resize()
     }

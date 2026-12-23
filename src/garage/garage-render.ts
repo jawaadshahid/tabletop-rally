@@ -26,6 +26,7 @@ import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import type { SharedView } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
@@ -425,7 +426,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     let fade = 1, light = 1, lastFade = -1, lastLight = -1
     canvas.dataset.course = 'garage'
     const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
-      shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
+      shared: SharedView | false = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
       const change = watch?.(performance.now(), returned)

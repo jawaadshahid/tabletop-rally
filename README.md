@@ -32,6 +32,10 @@ npm run preview
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
+### Elimination boundary
+
+Before each round, the server selects one common boundary shape from the active drivers’ gameplay viewport sizes. The original 760 × 427.5 area stays constant; the shape can range from 1:3 portrait to 3:1 landscape, balancing the widest and tallest screen ratios. The full boundary remains visible on every screen. Turning or resizing a device during a round changes its displayed fit but not the elimination limits; the latest reported sizes take effect in the next round. Drivers who are out of the match do not influence the next boundary. Rooms with a missing viewport report retain the original 16:9 boundary for compatibility.
+
 ### Room voice chat
 
 Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
