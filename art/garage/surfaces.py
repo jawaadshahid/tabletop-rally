@@ -38,6 +38,7 @@ SURFACES = {
     # wood and board
     "Workbench timber": look("bench", .9, uv="grain", boards=6),
     "Pine batten": look("timber", .6, uv="grain", boards=4),
+    "Sawn lumber": look("lumber", .42, uv="grain", boards=4),
     "Plywood plank": look("ply", .7, uv="grain"),
     "Crate pine": look("crate", .45, uv="grain", boards=5),
     "Pegboard": look("pegboard", .5),
@@ -77,6 +78,7 @@ SURFACES = {
     "Treadmill belt": look("belt"),
     # cloth and foam
     "Microfibre cloth blue": look("fabric", .16, tint=(.17, .38, .76)),
+    "Foam roller blue": look("foam", .22, tint=(.10, .27, .62), uv="vary"),
     "Grass catcher fabric": look("fabric", .16, tint=(.10, .13, .115)),
     "Mop strings": look("fabric", .08, tint=(.9, .87, .76)),
     "Sponge yellow": look("sponge", .1, uv="vary"),

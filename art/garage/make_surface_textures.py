@@ -117,10 +117,10 @@ def half(a):
 FINE = {"griptape", "alloy", "rubber", "fabric", "plastic", "sponge", "enamel", "wet-paint", "masking", "rust-paint"}
 
 
-def save(name, rgb=None, rough=None, metal=None, height=None, relief=1.0):
+def save(name, rgb=None, rough=None, metal=None, height=None, relief=1.0, size=None):
     """relief: how many pixels tall a height of 1 stands. Roughness and relief are kept at 512, or 256 for the
     fine-grained surfaces in FINE, whose noisy relief would otherwise be half the download."""
-    size = 256 if name in FINE else 512
+    size = size or (256 if name in FINE else 512)
     if rgb is not None:
         write(name, rgb)
     if rough is not None:
@@ -138,116 +138,163 @@ def save(name, rgb=None, rough=None, metal=None, height=None, relief=1.0):
 
 
 # --------------------------------------------------------------------- wood
-def wood(b, boards, dark, mid, light, rings=9, knots=2, sway=.55):
-    """Sawn boards with the grain along U. Returns colour, height (0..1) and the gap mask."""
+def wood(b, boards, dark, mid, light, rings=9, knots=2, sway=.55, checks=0):
+    """Sawn boards with the grain along U. Returns colour, height (0..1), the gap mask and the soft wood (1) between the
+    hard dark rings (0), which is where dirt settles and what wears away first."""
     s = b.s
-    rgb, height, gap = np.zeros((s, s, 3)), np.zeros((s, s)), np.zeros((s, s))
-    sway_field, fibre = b.noise(5, (5, 1), .6), b.noise(260, (28, 1), .25)
-    fine, pores = b.noise(400, (55, 1), .1), b.noise(300, (16, 1), .1)
+    rgb, height, gap, soft = np.zeros((s, s, 3)), np.zeros((s, s)), np.zeros((s, s)), np.zeros((s, s))
+    drift, wobble, fibre = b.noise(3, (2, .3), .6), b.noise(26, (9, 1), .8), b.noise(300, (34, 1), .2)
+    fine, pores = b.noise(480, (60, 1), .1), b.noise(420, (18, 1), .1)
+    split = b.scratches(checks, (.04, .30), (-.012, .012), width=.8, bend=.03) if checks else np.zeros((s, s))
     for k in range(boards):
         lo, hi = round(k * s / boards), round((k + 1) * s / boards)
         roll = b.rng.integers(0, s)
         v = np.linspace(0, 1, hi - lo, endpoint=False)[:, None]
         field = lambda a: np.roll(a, roll, 1)[lo:hi]
-        # Growth rings, wide in the middle of the board and tight at its edges (a flat-sawn face).
-        centre = b.rng.uniform(.3, .7)
-        q = rings * np.abs(v - centre) ** .8 * np.sign(v - centre) + sway * 2 * field(sway_field)
         u = b.x[lo:hi]
+        # A flat-sawn board cuts across the cones of a tree's rings: long pointed arches up the middle, lines at the sides.
+        centre = b.rng.uniform(.25, .75) + .05 * field(drift)
+        deep = sway * (.9 + .8 * np.sin(2 * np.pi * (u + b.rng.random())) + .35 * np.sin(4 * np.pi * (u + b.rng.random())))
+        q = rings * np.sqrt((v - centre) ** 2 + (.12 + .30 * np.abs(deep)) ** 2) + .30 * field(wobble)
         knot_dark = np.zeros_like(u)
         for _ in range(b.rng.poisson(knots)):
-            ku, kv, kr = b.rng.random(), b.rng.uniform(.2, .8), b.rng.uniform(.006, .017)
+            ku, kv, kr = b.rng.random(), b.rng.uniform(.2, .8), b.rng.uniform(.005, .014)
             du = np.abs(u - ku); du = np.minimum(du, 1 - du)
             d = np.hypot(du / 1.7, (v - kv) / boards) / kr
-            q = q + 2.6 * np.exp(-(d / 2.4) ** 2)          # the grain flows round it
-            knot_dark = np.maximum(knot_dark, np.exp(-(d / .95) ** 4) + .45 * np.exp(-((d - 1.1) / .28) ** 2))
+            q = q + 1.9 * np.exp(-(d / 2.4) ** 2)          # the grain flows round it
+            knot_dark = np.maximum(knot_dark, .85 * np.exp(-(d / .95) ** 4) + .45 * np.exp(-((d - 1.1) / .22) ** 2))
         saw = q % 1.0
-        late = step(.45, .93, saw) * (1 - step(.95, 1, saw))   # soft early wood, then a sharp dark line
-        t = .60 - .31 * late + .20 * field(fibre) + .10 * field(fine) + b.rng.uniform(-.09, .09)
+        # No two years alike: each ring has its own darkness.
+        year = np.random.default_rng(int(b.rng.integers(1 << 30))).uniform(.25, 1, 256)[np.floor(q).astype(int) % 256]
+        late = step(.30, .93, saw) * (1 - step(.94, 1, saw)) * year
+        t = .62 - .34 * late + .22 * field(fibre) + .14 * field(fine) + b.rng.uniform(-.10, .10)
         c = ramp(np.clip(t, 0, 1), dark, mid, light) * b.rng.uniform(.9, 1.06)
-        c = c * (1 - .28 * step(.55, 1, field(pores)))[..., None]
+        c = c * (1 - .26 * step(.45, 1, field(pores)))[..., None]
         c = lay(c, np.array(dark) * .5, .85 * knot_dark)
         rgb[lo:hi] = c
-        height[lo:hi] = .55 - .16 * late + .16 * field(fibre) - .1 * step(.55, 1, field(pores)) - .1 * knot_dark
+        soft[lo:hi] = 1 - np.clip(late + knot_dark, 0, 1)
+        height[lo:hi] = .50 + .16 * late + .20 * field(fibre) - .14 * step(.45, 1, field(pores)) + .1 * knot_dark
         if boards > 1:
             edge = np.minimum(np.arange(hi - lo), np.arange(hi - lo)[::-1])[:, None] * np.ones((1, s))
-            gap[lo:hi] = 1 - step(0, 2.6 * s / 1024, edge)
-    height = height * (1 - gap)
-    rgb = lay(rgb, np.array(dark) * .22, .9 * gap)
-    return rgb, height, gap
+            edge = edge + 1.4 * s / 1024 * field(wobble)
+            gap[lo:hi] = 1 - step(0, 2.4 * s / 1024, edge)
+    rgb = lay(rgb, np.array(dark) * .28, split * .85)
+    height = (height - .5 * split) * (1 - gap)
+    rgb = lay(rgb, np.array(dark) * .16, .95 * gap)
+    return rgb, height, gap, soft
+
+
+def beside(b, gap, px):
+    """Fades out over about px either side of a gap or an edge: dirt and wear collect there."""
+    return np.clip(b.blur(gap, px) * 3.2, 0, 1)
 
 
 def bench():
-    """Old workbench top: glued boards, dark with handling, rings, oil and paint drips, dents."""
-    b = Brush("bench", 1024)
-    rgb, h, gap = wood(b, 6, (.24, .13, .065), (.47, .30, .165), (.63, .44, .27), rings=7, knots=.35)
-    dirt = step(-.1, .9, b.noise(9)) * .5 + step(.1, 1, b.noise(40)) * .25
-    rgb = lay(rgb, (.16, .10, .06), dirt * .55)
-    wear = step(.25, 1.0, b.noise(5) + .25 * b.noise(120, (8, 1)))
-    rgb = lay(rgb, (.70, .53, .36), wear * .28)
-    oil = step(.62, .80, b.noise(7) + .12 * b.noise(60))
-    rgb = lay(rgb, (.07, .045, .03), oil * .62)
-    cuts = b.scratches(110, (.03, .22), width=.7)
-    pale = b.scratches(70, (.02, .12), width=.7)
-    rgb = lay(lay(rgb, (.11, .07, .04), cuts * .75), (.78, .63, .46), pale * .5)
-    rings = np.zeros_like(h)
-    for x, y, r in ((.24, .3, .052), (.71, .66, .044)):          # tins that stood here
-        d = np.hypot(b.x - x, b.y - y)
-        rings = np.maximum(rings, np.exp(-((d - r) / .0028) ** 2) * step(-.7, .4, b.noise(8)))
-    rgb = lay(rgb, (.12, .075, .05), rings * .6)
-    for colour, n in (((.80, .78, .73), 26), ((.16, .36, .24), 9), ((.70, .33, .10), 7)):
-        rgb = lay(rgb, colour, b.dots(n, (.0008, .0032)) * .85)
-    h = h - .45 * cuts - .25 * pale - .35 * b.dots(26, (.0015, .004))
-    save("bench", rgb, .62 + .16 * dirt - .30 * oil - .10 * wear + .2 * gap + .07 * b.noise(80), None, h, 5)
+    """Old workbench top: thick boards gone grey and dry, dirt in the open grain, saw cuts, burns, paint and pencil."""
+    b = Brush("bench 2", 2048)
+    rgb, h, gap, soft = wood(b, 6, (.33, .225, .145), (.525, .405, .285), (.665, .555, .42), rings=21, knots=.3, checks=60)
+    # Light and dry air turn the surface grey, in long streaks; hands and sleeves keep the front boards brown.
+    grey = step(-.7, .8, b.noise(9, (5, 1)) + .4 * b.noise(150, (22, 1), .4))
+    rgb = lay(rgb, (.535, .495, .43), grey * .50)
+    # Dirt lies in the soft wood and the pores, never as a cloud on top.
+    dirt = step(-.5, 1, b.noise(8, (3, 1))) * (.35 + .65 * soft) * (.6 + .4 * b.noise(300, (14, 1), .3))
+    rgb = lay(rgb, (.17, .125, .09), np.clip(dirt, 0, 1) * .36)
+    rgb = lay(rgb, (.12, .085, .06), beside(b, gap, 9) * (.55 + .3 * b.noise(40, (6, 1))))
+    worn = step(.20, 1.0, b.noise(6, (3, 1)) + .4 * b.noise(200, (18, 1), .3)) * (1 - soft * .5)
+    rgb = lay(rgb, (.735, .63, .49), worn * .34)
+    # Oil runs along the fibres: ragged streaks, not discs.
+    oil = np.zeros_like(h)
+    for x, y, long, wide in ((.20, .245, .085, .030), (.31, .27, .035, .014), (.77, .72, .06, .026), (.55, .925, .045, .017)):
+        dx, dy = (b.x - x + .5) % 1 - .5, (b.y - y + .5) % 1 - .5
+        oil = np.maximum(oil, step(.32, .85, np.exp(-(dx / long) ** 2 - (dy / wide) ** 2) + .34 * b.noise(260, (30, 1), .4) + .2 * b.noise(20)))
+    rgb = rgb * (1 - .62 * oil)[..., None]
+    cuts = b.scratches(70, (.03, .16), width=.9, bend=.02)              # saw and knife, dead straight
+    fine = b.scratches(520, (.008, .07), width=.6, bend=.2)
+    rgb = lay(lay(rgb, (.13, .095, .065), cuts * .75), (.80, .71, .57), fine * .42)
+    dings = b.dots(60, (.0010, .0030))
+    rgb = lay(rgb, (.20, .145, .10), dings * .55)
+    drill = b.dots(9, (.0022, .0032))
+    for x, y, r in ((.44, .30, .048), (.46, .33, .048), (.88, .58, .041)):          # tins that stood here
+        d = np.hypot((b.x - x + .5) % 1 - .5, (b.y - y + .5) % 1 - .5)
+        ring = np.exp(-((d - r) / .0014) ** 2) * step(-.4, .6, b.noise(14)) * (.5 + .5 * soft)
+        rgb = lay(rgb, (.13, .09, .065), ring * .6)
+    for colour, n in (((.80, .78, .73), 44), ((.22, .40, .30), 12), ((.66, .34, .15), 10)):
+        spots = b.dots(n, (.0004, .0021))
+        rgb = lay(rgb, colour, spots * .85)
+        h = h + .12 * spots
+    rgb = lay(rgb, (.045, .032, .025), drill)
+    h = h - .5 * cuts - .12 * fine - .4 * dings - .7 * drill
+    save("bench", rgb, .74 + .10 * soft - .34 * oil - .08 * worn + .12 * gap + .05 * b.noise(80), None, h, 9, size=1024)
 
 
 def timber():
     """Planed pine: battens, broom handle, shelf."""
-    b = Brush("timber", 1024)
-    rgb, h, gap = wood(b, 4, (.50, .33, .17), (.70, .52, .32), (.83, .67, .46), rings=6, knots=.6)
-    grime = step(.0, 1, b.noise(7) + .3 * b.noise(60, (5, 1)))
-    rgb = lay(rgb, (.33, .24, .15), grime * .38)
-    marks = b.scratches(60, (.03, .2))
-    rgb = lay(rgb, (.30, .20, .12), marks * .5)
-    save("timber", rgb, .66 + .12 * grime + .06 * b.noise(90), None, h - .3 * marks, 4)
+    b = Brush("timber 2", 1024)
+    rgb, h, gap, soft = wood(b, 4, (.55, .38, .215), (.745, .585, .40), (.86, .73, .545), rings=17, knots=.5, checks=14)
+    handled = step(-.6, 1, b.noise(10, (4, 1)) + .3 * b.noise(160, (20, 1), .4))
+    rgb = lay(rgb, (.50, .42, .32), handled * .34)
+    marks = b.scratches(160, (.01, .10), width=.6)
+    dings = b.dots(26, (.0012, .0036))
+    rgb = lay(lay(rgb, (.33, .245, .165), marks * .42), (.36, .26, .17), dings * .5)
+    save("timber", rgb, .64 + .12 * handled + .06 * b.noise(90), None, h - .25 * marks - .4 * dings, 4)
+
+
+def lumber():
+    """Framing timber left on a garage floor: one rough board a tile, weathered, dented and grubby at the arrises."""
+    b = Brush("lumber", 1024)
+    rgb, h, gap, soft = wood(b, 4, (.45, .325, .205), (.665, .53, .375), (.785, .675, .52), rings=15, knots=1.0, checks=34)
+    grey = step(-.8, .8, b.noise(7, (4, 1)) + .4 * b.noise(150, (20, 1), .4))
+    rgb = lay(rgb, (.55, .52, .465), grey * .48)
+    # The band saw's teeth: faint ripples straight across the board.
+    ripple = np.clip(.5 + .5 * np.sin(2 * np.pi * (74 * b.x + .5 * b.noise(5))), 0, 1) * step(-.3, .9, b.noise(9, (2, 1)))
+    rgb = rgb * (1 - .055 * ripple)[..., None]
+    dirt = np.maximum(beside(b, gap, 7) * .7, step(.1, 1.1, b.noise(16, (5, 1)) + .5 * b.noise(220, (12, 1), .3)) * .5)
+    rgb = lay(rgb, (.21, .165, .12), dirt * (.45 + .4 * soft))
+    marks = b.scratches(190, (.008, .10), width=.7)
+    dings = b.dots(38, (.0014, .0050))
+    rgb = lay(lay(rgb, (.24, .18, .125), marks * .45), (.27, .20, .135), dings * .45)
+    save("lumber", rgb, .82 + .06 * grey + .04 * b.noise(90), None, h - .12 * ripple - .25 * marks - .45 * dings, 6)
 
 
 def ply():
-    """Ply plank that cars drive up: broad figure, black tyre scuffs along it, grey dirt, screw heads."""
-    b = Brush("ply", 1024)
-    rgb, h, _ = wood(b, 1, (.50, .345, .20), (.69, .52, .335), (.80, .64, .45), rings=11, knots=1.2, sway=1.5)
-    grime = step(-.1, 1, b.noise(6) + .35 * b.noise(50))
-    rgb = lay(rgb, (.30, .25, .19), grime * .42)
+    """Ply plank that cars drive up: broad figure, black tyre scuffs along it, screw heads."""
+    b = Brush("ply 2", 1024)
+    rgb, h, _, soft = wood(b, 1, (.53, .39, .25), (.70, .56, .39), (.80, .67, .50), rings=30, knots=1.0, sway=.8, checks=16)
+    grime = step(-.5, 1, b.noise(9, (3, 1)) + .4 * b.noise(200, (10, 1), .4))
+    rgb = lay(rgb, (.43, .375, .30), grime * .36)
     tyre = np.zeros_like(h)
-    for _ in range(9):
-        y0, w = b.rng.random(), b.rng.uniform(.006, .012)
+    for _ in range(11):
+        y0, w = b.rng.random(), b.rng.uniform(.004, .009)
         path = y0 + b.rng.uniform(-.05, .05) * np.sin(2 * np.pi * (b.x + b.rng.random()))
         d = np.abs(b.y - path % 1); d = np.minimum(d, 1 - d)
-        tyre = np.maximum(tyre, np.exp(-(d / w) ** 4) * step(-.35, .7, b.noise(10, (3, 1))) * b.rng.uniform(.4, 1))
-    tyre *= .65 + .35 * b.noise(200)
-    rgb = lay(rgb, (.12, .105, .09), tyre * .55)
-    marks = b.scratches(90, (.02, .25), (-.5, .5))
-    rgb = lay(rgb, (.30, .20, .12), marks * .5)
+        tyre = np.maximum(tyre, np.exp(-(d / w) ** 4) * step(-.25, .8, b.noise(10, (3, 1))) * b.rng.uniform(.3, 1))
+    tyre *= np.clip(.55 + .45 * b.noise(260, (3, 1), .3), 0, 1)
+    rgb = lay(rgb, (.15, .135, .12), tyre * .55)
+    marks = b.scratches(260, (.01, .16), (-.5, .5), width=.6)
+    rgb = lay(rgb, (.36, .26, .175), marks * .42)
     screws = b.dots(5, (.0042, .0046))
-    rgb = lay(lay(rgb, (.18, .12, .08), np.clip(b.blur(screws, 5) * 1.6, 0, 1) * .6), (.42, .41, .39), screws)
-    save("ply", rgb, .70 + .1 * grime - .18 * tyre + .05 * b.noise(90) - .3 * screws, screws,
+    rgb = lay(lay(rgb, (.22, .16, .11), np.clip(b.blur(screws, 3) * 1.8, 0, 1) * .6), (.42, .41, .39), screws)
+    save("ply", rgb, .72 + .08 * grime - .16 * tyre + .05 * b.noise(90) - .3 * screws, screws,
          h - .3 * marks - .5 * screws, 4)
 
 
 def crate():
-    """Rough-sawn pallet pine, greyed, with saw marks, nail heads and rust runs."""
-    b = Brush("crate", 1024)
-    rgb, h, gap = wood(b, 5, (.36, .25, .15), (.58, .44, .29), (.72, .58, .41), rings=5, knots=.8)
-    grey = step(-.4, .9, b.noise(8) + .5 * b.noise(120, (20, 1)))
-    rgb = lay(rgb, (.47, .43, .37), grey * .45)
-    saw = .5 + .5 * np.sin(2 * np.pi * (31 * b.x + 1.6 * b.noise(4) + .5 * b.noise(40)))
-    saw = saw * step(.1, 1.1, b.noise(6) + .5 * b.noise(60))
-    rgb = rgb * (1 - .08 * saw)[..., None]
-    grime = step(.1, 1, b.noise(10) + .3 * b.noise(70))
-    rgb = lay(rgb, (.20, .15, .10), grime * .5)
+    """Rough-sawn pallet pine, silvered outdoors, with saw marks, nail heads and rust runs."""
+    b = Brush("crate 2", 1024)
+    rgb, h, gap, soft = wood(b, 5, (.40, .30, .20), (.60, .485, .355), (.725, .62, .485), rings=14, knots=.7, checks=46)
+    grey = step(-.8, .7, b.noise(9, (4, 1)) + .5 * b.noise(150, (20, 1), .4))
+    rgb = lay(rgb, (.50, .48, .435), grey * .62)
+    saw = .5 + .5 * np.sin(2 * np.pi * (47 * b.x + 1.2 * b.noise(4) + .4 * b.noise(40)))
+    saw = saw * step(-.2, 1.0, b.noise(7, (2, 1)) + .4 * b.noise(60))
+    rgb = rgb * (1 - .11 * saw)[..., None]
+    dirt = np.maximum(beside(b, gap, 8) * .8, step(.1, 1.1, b.noise(18, (5, 1)) + .5 * b.noise(240, (12, 1), .3)) * .55)
+    rgb = lay(rgb, (.185, .15, .115), dirt * (.4 + .45 * soft))
+    chewed = b.scratches(120, (.01, .08), width=.9)
+    rgb = lay(rgb, (.70, .60, .46), chewed * .4)
     nails = b.dots(12, (.0035, .0045))
-    stain = np.clip(b.blur(nails, 7) * 5, 0, 1)
-    rgb = lay(lay(rgb, (.30, .15, .07), stain * .6), (.33, .24, .18), nails)
-    save("crate", rgb, .82 + .1 * grey + .05 * b.noise(90) - .2 * nails, .6 * nails, h - .12 * saw - .3 * nails, 6)
+    run = np.clip(b.blur(np.maximum(nails, np.roll(nails, 6, 1)), 4) * 3, 0, 1)
+    rgb = lay(lay(rgb, (.33, .18, .10), run * .55), (.33, .25, .20), nails)
+    save("crate", rgb, .84 + .08 * grey + .04 * b.noise(90) - .2 * nails, .5 * nails, h - .14 * saw - .3 * nails - .2 * chewed, 7)
 
 
 def pegboard():
@@ -259,8 +306,9 @@ def pegboard():
     d = np.hypot((xx % p) - p / 2, (yy % p) - p / 2)
     hole, rim = 1 - step(6.5, 8.5, d), np.exp(-((d - 10.5) / 2.2) ** 2)
     c = lay(c, (.66, .52, .37), rim * .4 * step(-.5, .6, b.noise(12)))
-    c = lay(c, (.2, .14, .09), step(.2, 1, b.noise(8)) * .4)
-    c = lay(c, (.25, .17, .1), b.scratches(50, (.03, .2)) * .5)
+    c = c * (1 + .10 * b.noise(400, rough=.1) + .05 * b.noise(60, (3, 1)))[..., None]
+    c = lay(c, (.64, .52, .39), b.scratches(240, (.01, .10), width=.6) * .4)      # tools dragged off their hooks
+    c = lay(c, (.21, .145, .095), b.scratches(60, (.02, .14), width=.8) * .45)
     c = lay(c, (.025, .02, .015), hole)
     save("pegboard", c, .68 + .12 * b.noise(9) + .3 * hole, None, .6 - .6 * hole + .06 * b.noise(150), 7)
 
@@ -273,7 +321,9 @@ def plaster():
     c = ramp(.5 + .22 * b.noise(4) + .12 * trowel, (.60, .575, .52), (.70, .68, .625), (.79, .775, .72))
     streak = step(.1, 1.1, b.noise(30, (1, 14), .7))
     c = lay(c, (.40, .36, .30), streak * .22)
-    c = lay(c, (.46, .40, .31), step(.35, 1.1, b.noise(5)) * .35)
+    c = c * (1 + .035 * b.noise(260, rough=.2))[..., None]
+    c = lay(c, (.56, .52, .45), step(.45, 1.2, b.noise(6) + .3 * b.noise(90)) * .22)
+    c = lay(c, (.36, .34, .31), b.scratches(90, (.01, .09), width=.7) * .4)
     f = b.noise(14) + .22 * b.noise(120)
     flake = step(.86, .90, f)
     rim = step(.80, .86, f) * (1 - flake)
@@ -305,30 +355,29 @@ def door():
 # ------------------------------------------------------------ painted metal
 def enamel_masks():
     """Shared wear for all the enamelled metal, so one roughness and one relief picture serve every colour."""
-    b = Brush("enamel", 512)
-    f = b.noise(11, rough=.8) + .32 * b.noise(90, rough=.5)
-    chip = step(1.00, 1.04, f)
-    rim = step(.90, 1.0, f) * (1 - chip)
-    fine = step(.93, .97, b.noise(70, rough=.3)) * step(.0, .8, b.noise(6))
+    b = Brush("enamel 2", 1024)
+    f = b.noise(16, rough=.9) + .42 * b.noise(150, rough=.5)
+    chip = step(1.06, 1.09, f)
+    rim = step(.98, 1.06, f) * (1 - chip)
+    fine = step(.95, .98, b.noise(170, rough=.3)) * step(-.1, .8, b.noise(9))
     chip = np.maximum(chip, fine)
-    scr = b.scratches(70, (.04, .45))
-    deep = b.scratches(9, (.08, .4), width=.9)
-    dust = step(-.3, 1.0, b.noise(5) + .3 * b.noise(50))
-    drip = step(.25, 1.1, b.noise(40, (1, 10), .6))
+    scr = b.scratches(420, (.008, .22), width=.6, bend=.3)
+    deep = b.scratches(14, (.03, .22), width=1.1)
+    dust = np.clip(.38 + .30 * b.noise(8) + .30 * b.noise(120, rough=.6), 0, 1)
+    drip = step(.35, 1.1, b.noise(90, (1, 14), .6))
     return b, chip, rim, scr, deep, dust, drip
 
 
 def enamel(name, base):
     b, chip, rim, scr, deep, dust, drip = enamel_masks()
     base = np.array(base)
-    fade = b.noise(4)
-    c = base * (1 + .10 * fade + .035 * b.noise(200, rough=.3))[..., None]
-    c = lay(c, base * .55 + np.array((.36, .33, .29)) * .45, dust * .30)       # dust and faded paint
-    c = lay(c, base * .45, drip * .16)                                        # grime runs
-    c = lay(c, base * .5 + .42, scr * .42)                                    # paint scuffed pale
-    c = lay(c, (.30, .16, .09), np.clip(b.blur(chip, 5) * 1.8, 0, 1) * .45)    # rust bleeding from the chips
-    c = lay(c, base * .45, rim * .55)
-    steel = ramp(.5 + .5 * b.noise(60), (.20, .12, .085), (.33, .25, .20), (.47, .45, .43))
+    c = base * (1 + .05 * b.noise(5) + .03 * b.noise(400, rough=.2))[..., None]
+    c = lay(c, base * .60 + np.array((.40, .37, .33)) * .40, dust * .26)       # dust and faded paint
+    c = lay(c, base * .5, drip * .10)                                         # grime runs
+    c = lay(c, base * .45 + .45, scr * .40)                                   # paint scuffed pale
+    c = lay(c, (.30, .16, .09), np.clip(b.blur(chip, 3) * 1.6, 0, 1) * .5)     # rust bleeding from the chips
+    c = lay(c, base * .45, rim * .5)
+    steel = ramp(.5 + .5 * b.noise(110), (.20, .12, .085), (.33, .25, .20), (.47, .45, .43))
     m = np.clip(np.maximum(chip, deep * .8), 0, 1)[..., None]
     write(name, c * (1 - m) + steel * m)
 
@@ -336,8 +385,8 @@ def enamel(name, base):
 def enamel_maps():
     b, chip, rim, scr, deep, dust, drip = enamel_masks()
     peel = b.noise(130, rough=.2)
-    save("enamel", None, .30 + .22 * dust + .12 * drip + .18 * scr + .34 * chip, .35 * chip,
-         .6 - .5 * chip - .3 * deep - .08 * scr + .035 * peel, 4)
+    save("enamel", None, .26 + .22 * dust + .08 * drip + .20 * scr + .36 * chip, .35 * chip,
+         .6 - .5 * chip - .3 * deep - .08 * scr + .035 * peel, 5)
 
 
 ENAMELS = {"red": (.70, .115, .09), "maroon": (.60, .13, .12), "green": (.13, .43, .19), "teal": (.10, .53, .555),
@@ -351,16 +400,16 @@ METAL = .5
 
 def steel():
     """Handled, brushed steel: brush lines along U, smears, fine scratches, a little rust creeping in."""
-    b = Brush("steel", 512)
+    b = Brush("steel 2", 1024)
     brush = b.noise(256, (40, 1), .1)
-    smear = step(-.4, .9, b.noise(7) + .3 * b.noise(40))
-    scr = b.scratches(90, (.04, .5))
-    c = ramp(.5 + .24 * brush + .24 * b.noise(6), (.44, .45, .46), (.60, .61, .615), (.76, .77, .775))
+    smear = np.clip(.40 + .34 * b.noise(14, (5, 1)) + .26 * b.noise(120, (6, 1), .5), 0, 1)
+    scr = b.scratches(220, (.01, .35), width=.6)
+    c = ramp(.5 + .24 * brush + .10 * b.noise(6), (.44, .45, .46), (.60, .61, .615), (.76, .77, .775))
     c = lay(c, (.34, .33, .31), smear * .40)
     c = lay(c, (.90, .90, .90), scr * .6)
     r = b.noise(20) + .4 * b.noise(120)
-    rust = step(.95, 1.12, r)
-    c = lay(lay(c, (.45, .33, .24), step(.72, 1.0, r) * .5), (.33, .17, .09), rust * .85)
+    rust = step(1.05, 1.18, r)
+    c = lay(lay(c, (.45, .33, .24), step(.88, 1.1, r) * .5), (.33, .17, .09), rust * .85)
     save("steel", c, .27 + .22 * smear + .09 * brush + .12 * scr + .45 * rust, METAL * (1 - rust), .5 + .1 * brush - .15 * scr - .1 * rust, 1.1)
 
 
@@ -425,16 +474,16 @@ def rubber():
     b = Brush("rubber", 512)
     g = .80 + .07 * b.noise(180, rough=.3) + .08 * b.noise(6)
     c = np.stack([g, g, g], -1)
-    c = lay(c, (.62, .59, .54), step(0, 1, b.noise(8) + .3 * b.noise(80)) * .5)
-    c = lay(c, (.42, .40, .38), b.scratches(50, (.02, .15)) * .5)
+    c = lay(c, (.62, .59, .54), np.clip(.35 + .3 * b.noise(9) + .35 * b.noise(120, rough=.6), 0, 1) * .42)
+    c = lay(c, (.36, .34, .32), b.scratches(70, (.01, .09), width=1.0) * .55)
     save("rubber", c, .82 + .1 * b.noise(20), None, .5 + .3 * b.noise(180, rough=.2), 3)
 
 
 def plastic_masks(name):
     b = Brush("plastic", 512)
     grain = b.noise(220, rough=.15)
-    scr = b.scratches(130, (.02, .22))
-    dust = step(-.2, 1, b.noise(7) + .35 * b.noise(60))
+    scr = b.scratches(260, (.01, .16), width=.6)
+    dust = np.clip(.34 + .26 * b.noise(9) + .34 * b.noise(110, rough=.6), 0, 1)
     return b, grain, scr, dust
 
 
@@ -445,7 +494,7 @@ def plastic():
     c = np.stack([g, g, g], -1)
     c = lay(c, (.55, .51, .45), dust * .42)
     c = lay(c, (.99, .99, .98), scr * .55)
-    c = lay(c, (.30, .27, .24), step(.75, 1.05, b.noise(26) + .2 * b.noise(100)) * .45)
+    c = lay(c, (.30, .27, .24), b.scratches(26, (.01, .07), width=1.4) * .45)
     save("plastic", c, .40 + .22 * dust + .14 * scr + .05 * grain, None, .5 + .13 * grain - .18 * scr, 3)
 
 
@@ -468,22 +517,46 @@ def fabric():
     thread = thread * (1 + .18 * b.noise(48))
     g = .50 + .42 * thread + .07 * b.noise(5)
     c = np.stack([g, g, g], -1)
-    c = lay(c, (.42, .37, .30), step(.0, 1, b.noise(6) + .3 * b.noise(40)) * .45)
-    c = lay(c, (.24, .20, .16), step(.7, 1, b.noise(9)) * .5)
+    c = lay(c, (.42, .37, .30), np.clip(.3 + .3 * b.noise(7) + .2 * b.noise(60), 0, 1) * .30)
     save("fabric", c, .95 + 0 * g, None, thread, 5)
+
+
+def foam():
+    """Expanded foam, as in a gym roller: beads pressed together, flattened where it has been leant on, scuffed pale."""
+    b = Brush("foam", 512)
+    side = 34                                # beads in staggered rows, each nudged out of line
+    row, col = np.divmod(np.arange(side * side), side)
+    n = side * side
+    px = (col + .5 * (row % 2) + b.rng.uniform(-.27, .27, n)) / side % 1
+    py = (row + b.rng.uniform(-.27, .27, n)) / side % 1
+    first, second, own = np.full((b.s, b.s), 9.), np.full((b.s, b.s), 9.), np.zeros((b.s, b.s))
+    shade = b.rng.uniform(-1, 1, n)
+    for i in range(n):                       # which bead is nearest, and how near the next one is
+        dx, dy = np.abs(b.x - px[i]), np.abs(b.y - py[i])
+        d = np.hypot(np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy))
+        near = d < first
+        second = np.where(near, first, np.minimum(second, d))
+        own = np.where(near, shade[i], own)
+        first = np.where(near, d, first)
+    seam = 1 - step(.0004, .0085, second - first)
+    g = .78 + .055 * own + .03 * b.noise(200, rough=.2) - .17 * seam
+    c = np.stack([g, g, g], -1)
+    c = lay(c, (.74, .73, .70), b.scratches(200, (.01, .12), width=.9) * .30)
+    c = lay(c, (.50, .47, .43), np.clip(.2 + .3 * b.noise(8) + .3 * b.noise(90), 0, 1) * .28)
+    save("foam", c, .62 + .16 * seam + .05 * own, None, np.clip((second - first) / .02, 0, 1) ** .5, 3.2, size=512)
 
 
 def cardboard():
     """Kraft board: flutes showing through, fibres, creases, scuffs, water stain, a strip of parcel tape."""
-    b = Brush("cardboard", 1024)
+    b = Brush("cardboard 2", 1024)
     flute = .5 + .5 * np.sin(2 * np.pi * 90 * b.y)
-    c = ramp(.5 + .16 * b.noise(300, (5, 1), .2) + .2 * b.noise(6) + .06 * (flute - .5), (.49, .355, .215), (.60, .45, .285), (.69, .54, .36))
-    c = lay(c, (.36, .25, .15), step(.0, 1, b.noise(9) + .3 * b.noise(80)) * .32)
-    n = b.noise(4)
-    c = lay(c, (.40, .285, .17), step(.42, .46, n) * .28 + np.exp(-((n - .44) / .022) ** 2) * .38)   # dried water stain
-    c = lay(c, (.80, .68, .52), step(.70, .95, b.noise(24) + .35 * b.noise(150)) * .45)              # fibres rubbed up
-    crease = b.scratches(12, (.15, .6), width=1.2)
-    c = lay(lay(c, (.34, .24, .15), crease * .6), (.30, .21, .13), b.scratches(50, (.02, .12)) * .45)
+    c = ramp(.5 + .16 * b.noise(300, (5, 1), .2) + .2 * b.noise(6) + .06 * (flute - .5), (.52, .41, .285), (.63, .51, .37), (.72, .60, .455))
+    c = c * (1 + .045 * b.noise(420, (3, 1), .1))[..., None]
+    n = b.noise(3) + .10 * b.noise(60)
+    c = lay(c, (.43, .315, .20), step(.62, .64, n) * .10 + np.exp(-((n - .63) / .012) ** 2) * .30)   # dried water stain
+    c = lay(c, (.80, .69, .54), step(.72, 1.0, b.noise(60, (2, 1)) + .4 * b.noise(260)) * .20)       # fibres rubbed up
+    crease = b.scratches(14, (.05, .5), width=1.1)
+    c = lay(lay(c, (.34, .24, .15), crease * .6), (.30, .21, .13), b.scratches(220, (.005, .08), width=.6) * .40)
     y = b.y - .5
     tape = step(-.0535, -.0515, y) * (1 - step(.0515, .0535, y))
     wrinkle = b.noise(60, (1, 5), .5)
@@ -515,7 +588,7 @@ def griptape():
 
 
 # --------------------------------------------------------- floor markings
-CONCRETE = (.37, .355, .335)
+CONCRETE = (.52, .51, .47)
 
 
 def hazard():
@@ -525,11 +598,11 @@ def hazard():
     k = step(.0, .012, stripe) * (1 - step(.5, .512, stripe))
     c = lay(np.ones((b.s, b.s, 3)) * (.83, .62, .09), (.085, .083, .08), k)
     c = c * (1 + .07 * b.noise(120, rough=.4) + .08 * b.noise(5))[..., None]
-    c = lay(c, (.36, .33, .28), step(-.1, 1, b.noise(8) + .3 * b.noise(70)) * .42)
-    c = lay(c, (.60, .56, .48), b.scratches(70, (.03, .25), (-.4, .4)) * .5)
+    c = lay(c, (.40, .37, .32), np.clip(.35 + .3 * b.noise(10) + .4 * b.noise(120, rough=.6), 0, 1) * .36)
+    c = lay(c, (.64, .60, .53), b.scratches(200, (.02, .16), (-.4, .4), width=.7) * .5)
     edge = np.minimum(b.y, 1 - b.y)
     torn = step(.0, .02, .035 + .05 * b.noise(30) - edge)
-    worn = np.maximum(torn, step(.92, .98, b.noise(18) + .4 * b.noise(110)))
+    worn = np.maximum(torn, step(.92, .98, b.noise(26) + .5 * b.noise(140)))
     c = lay(c, CONCRETE, worn * .95)
     save("hazard", c, .50 + .16 * b.noise(20) + .32 * worn, None, .5 - .4 * worn + .08 * b.noise(40), 3)
 
@@ -557,7 +630,7 @@ def masking():
     b = Brush("masking", 512)
     crepe = b.noise(130, (1, 9), .2)
     c = ramp(.55 + .22 * crepe + .16 * b.noise(5), (.66, .56, .38), (.78, .69, .50), (.87, .79, .61))
-    c = lay(c, (.42, .33, .22), step(.0, 1, b.noise(9) + .35 * b.noise(60)) * .40)
+    c = lay(c, (.42, .34, .24), np.clip(.2 + .3 * b.noise(14) + .4 * b.noise(120, (1, 3), .5), 0, 1) * .34)
     edge = np.minimum(b.y, 1 - b.y)
     c = c * (1 - .35 * np.exp(-(edge / .03) ** 2))[..., None]
     save("masking", c, .74 + .08 * crepe, None, .5 + .25 * crepe, 4)
@@ -592,30 +665,15 @@ def wet_paint():
     q = b.noise(5) + .25 * b.noise(14)
     swirl = .5 + .5 * np.sin(9 * q)
     g = .88 + .07 * swirl
-    c = lay(np.stack([g, g, g], -1), (.55, .50, .44), step(.80, 1, b.noise(40)) * .4)
+    c = lay(np.stack([g, g, g], -1), (.62, .58, .52), b.dots(40, (.001, .004)) * .5)
     save("wet-paint", c, .13 + .10 * step(0, 1, b.noise(7)), None, .5 * swirl * .5 + .3 * b.noise(10), 5)
 
 
-def concrete_maps():
-    """Roughness for the floor, read from its colour: dark oily patches are smoother, pale dusty ones matt."""
-    img = bpy.data.images.load(os.path.join(TEX, "concrete.png"))
-    s = img.size[0]
-    px = np.empty(s * s * 4, np.float32)
-    img.pixels.foreach_get(px)
-    lum = px.reshape(s, s, 4)[::-1, :, :3].mean(-1)
-    while lum.shape[0] > 512:
-        lum = half(lum)
-    b = Brush("concrete", 512)
-    broad = b.blur(lum, 5)
-    dark = np.clip((broad.mean() - broad) / (2.5 * broad.std()), 0, 1)
-    save("concrete", None, .80 - .34 * dark + .07 * b.noise(60) + .06 * b.noise(6))
-
-
-SURFACES = {"bench": bench, "timber": timber, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
+SURFACES = {"bench": bench, "timber": timber, "lumber": lumber, "foam": foam, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
             "garage-door": door, "enamel": enamel_maps, "steel": steel, "alloy": alloy, "rust-paint": rust_maps,
             "tyre": tyre, "rubber": rubber, "plastic": plastic, "plastic-black": plastic_black, "fabric": fabric,
             "cardboard": cardboard, "sponge": sponge, "griptape": griptape, "hazard": hazard, "masking": masking, "belt": belt,
-            "floor-paint": floor_paint, "chequer": chequer, "wet-paint": wet_paint, "concrete": concrete_maps}
+            "floor-paint": floor_paint, "chequer": chequer, "wet-paint": wet_paint}
 for colour, srgb in ENAMELS.items():
     SURFACES["enamel-" + colour] = lambda colour=colour, srgb=srgb: enamel("enamel-" + colour, srgb)
 

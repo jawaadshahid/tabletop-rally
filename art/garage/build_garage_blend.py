@@ -667,7 +667,7 @@ def place_clutter(m, visual_col, collide_col):
             (length,) = size
             for k in range(3):
                 px, py = at(0, (k - 1) * .075)
-                box(f"Timber.{i}.{k}", (px, py, .0225 + (k % 2) * .045), (length, .07, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
+                box(f"Timber.{i}.{k}", (px, py, .0225 + (k % 2) * .045), (length, .07, .045), m["lumber"], visual_col, rot_z=r, bevel=.004)
             collider_rot(f"Collide.Timber.{i}", x, y, length, .23, .09, r, collide_col)
         elif kind == "tyres":
             outer, count = size
@@ -709,8 +709,8 @@ def place_clutter(m, visual_col, collide_col):
             collider_rot(f"Collide.Dumbbell.{i}", x, y, .204, .086, .078, r, collide_col)
         elif kind == "plank":
             (length,) = size
-            box(f"Plank.{i}", (x, y, .0225), (length, .08, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
-            box(f"Plank.{i}.top", (x, y, .0675), (length * .94, .07, .045), m["timber"], visual_col, rot_z=r + .012, bevel=.004)
+            box(f"Plank.{i}", (x, y, .0225), (length, .08, .045), m["lumber"], visual_col, rot_z=r, bevel=.004)
+            box(f"Plank.{i}.top", (x, y, .0675), (length * .94, .07, .045), m["lumber"], visual_col, rot_z=r + .012, bevel=.004)
             collider_rot(f"Collide.Plank.{i}", x, y, length, .08, .09, r, collide_col)
         elif kind == "bar":
             # The bar of a barbell: a long steel shaft, with a thicker sleeve and a collar at each end.
@@ -722,7 +722,7 @@ def place_clutter(m, visual_col, collide_col):
             collider_rot(f"Collide.Bar.{i}", x, y, length, .05, .05, r, collide_col)
         elif kind == "roller":
             (length,) = size
-            tube(f"Roller.{i}", at(-length / 2, 0) + (.065,), at(length / 2, 0) + (.065,), .065, m["cloth"], visual_col, segments=32)
+            tube(f"Roller.{i}", at(-length / 2, 0) + (.065,), at(length / 2, 0) + (.065,), .065, m["foam"], visual_col, segments=32)
             for side in (1, -1):
                 tube(f"Roller.{i}.end.{side}", at(side * (length / 2 - .01), 0) + (.065,), at(side * (length / 2 + .002), 0) + (.065,), .036, m["black"], visual_col, segments=24)
             collider_rot(f"Collide.Roller.{i}", x, y, length, .13, .13, r, collide_col)
@@ -1739,6 +1739,8 @@ def build():
         "pink": material("Bottle pink", None, (.85, .25, .45), roughness=.25),
         "wedge": material("Rubber wedge orange", None, (.85, .3, .05), roughness=.7),
         "sponge": material("Sponge yellow", None, roughness=.95, tile=.08),
+        "lumber": material("Sawn lumber", None, (.6, .48, .34), roughness=.85),
+        "foam": material("Foam roller blue", None, (.10, .27, .62), roughness=.65),
         "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
         "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
         "bike": material("Bike frame red", None, colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
@@ -1954,8 +1956,8 @@ def build():
         floor_crate(f"Tray crate.{k}", middle[0] + .01 * k, middle[1] - .01 * k, 3 - 7 * k, .50, .132, .132 * k, m, visual, collide)
     # A post with a notched top holds the upper gutter; the treadmill the lower one.
     p = ways["upper"](.72, 0)
-    box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["bench"], visual, rot_z=-.6, bevel=.003)
-    box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["bench"], visual, rot_z=-.6, bevel=.004)
+    box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["lumber"], visual, rot_z=-.6, bevel=.003)
+    box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["lumber"], visual, rot_z=-.6, bevel=.004)
     collider("Collide.Gutter.post", p.x - .1, p.x + .1, p.y - .1, p.y + .1, 0, .045, collide, rot_z=-.6)
     collider("Collide.Gutter.post.up", p.x - .0225, p.x + .0225, p.y - .035, p.y + .035, .045, p.z - .02, collide, rot_z=-.6)
     # The home gym: the treadmill it lands on, and the hazards round the loop after it.
