@@ -7,7 +7,7 @@ import { courses } from '../src/courses.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
+import { drapeShadow, shadowCells, shadowTurn } from '../src/garage/car-shadow.ts'
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
 import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
@@ -554,13 +554,18 @@ test('tyres leave no paint in the air, and a recovered car has clean ones', () =
 })
 
 test('the baked shadow turns with the car', () => {
-  assert.equal(shadowStep(0), 0)
-  assert.equal(shadowStep(Math.PI / 2), 9)
-  assert.equal(shadowStep(Math.PI), 18)
-  assert.equal(shadowStep(-Math.PI / 2), 27)
-  assert.equal(shadowStep(-.01), 0)
-  assert.equal(shadowStep(2 * Math.PI - .01), 0)
-  assert.equal(shadowStep(4 * Math.PI + Math.PI / 18), 1)
+  // One is baked every 10 degrees; what is shown runs smoothly from each to the next, all the way round.
+  const nearest = heading => { const { first, second, mix } = shadowTurn(heading); return mix < .5 ? first : second }
+  assert.equal(nearest(0), 0)
+  assert.equal(nearest(Math.PI / 2), 9)
+  assert.equal(nearest(Math.PI), 18)
+  assert.equal(nearest(-Math.PI / 2), 27)
+  assert.equal(nearest(-.01), 0)
+  assert.equal(nearest(2 * Math.PI - .01), 0)
+  assert.equal(nearest(4 * Math.PI + Math.PI / 18), 1)
+  const { first, second, mix } = shadowTurn(-Math.PI / 36)
+  assert.deepEqual([first, second], [35, 0])
+  assert.ok(Math.abs(mix - .5) < 1e-9)
 })
 
 test('every car on offer fits the footprint the game drives and collides with', async () => {

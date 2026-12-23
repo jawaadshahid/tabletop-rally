@@ -3,6 +3,7 @@ import { Color, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase, RenderComponent } from 'playcanvas'
 import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt } from './gym.ts'
 import type { GarageGym } from './gym.ts'
+import { castShade, castShadow } from './contact-shadow.ts'
 import { plain, softDot } from './washer-spray.ts'
 
 const motes = 420, dustLife = .75     // seconds a mote takes from the edge of the reach to the nozzle
@@ -44,12 +45,16 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     return node
   }
   const shadeNode = roundShadow('Robot shadow', robot.radius, [[0, 205], [.92, 205], [1.02, 135], [1.14, 50], [1.32, 0]])
-  // The kettlebell swings just clear of the floor: darkest under the middle, soft at the edge.
-  const bellShade = roundShadow('Kettlebell shadow', kettlebell.radius, [[0, 190], [.35, 176], [.65, 128], [.95, 70], [1.25, 28], [1.7, 0]])
-  bellShade.enabled = !!bell
-  shadeNode.enabled = !!cleaner
-  // It falls away from the window, as the cars' shadows do.
-  const fall = robot.height * scale * .5 / toSun[1]
+  // Both throw a shadow away from the window, as the cars do. The kettlebell swings just clear of the floor: there is a soft
+  // dark patch under it, and its shadow is a ball's, drawn out along the floor.
+  const fall = [-toSun[0] / toSun[1], -toSun[2] / toSun[1]] as const
+  const robotCast = castShadow(app, 'Robot cast', { halfX: robot.radius, halfY: robot.radius, round: robot.radius }, robot.height, fall, scale)
+  const bellUnder = roundShadow('Kettlebell contact', kettlebell.radius, [[0, 150], [.35, 135], [.7, 80], [1.05, 30], [1.6, 0]])
+  const bellShade = roundShadow('Kettlebell shadow', kettlebell.radius, [[0, castShade], [.92, castShade], [1, castShade / 2], [1.08, 0]])
+  bellShade.setLocalScale(1 / toSun[1], 1, 1)
+  bellShade.setEulerAngles(0, -Math.atan2(fall[1], fall[0]) * 180 / Math.PI, 0)
+  bellShade.enabled = bellUnder.enabled = !!bell
+  shadeNode.enabled = robotCast.node.enabled = !!cleaner
 
   const cloud = new Mesh(app.graphicsDevice)
   cloud.clear(true, false, motes * 6)
@@ -78,8 +83,9 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       material.update()
     }
     const { lean, x: bellX, y: bellY, height } = kettlebellAt(kettlebell, clock)
-    const slide = (height + kettlebell.radius * .5) * scale / toSun[1]
-    bellShade.setPosition(bellX * scale - toSun[0] * slide, .0028, bellY * scale - toSun[2] * slide)
+    const middle = height + kettlebell.radius
+    bellShade.setPosition((bellX + fall[0] * middle) * scale, .0028, (bellY + fall[1] * middle) * scale)
+    bellUnder.setPosition(bellX * scale, .0026, bellY * scale)
     bell?.setLocalEulerAngles(0, 0, lean * 180 / Math.PI)
 
     // The lamp blinks fast before the pull, then stays on.
@@ -99,7 +105,8 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     cleaner?.setEulerAngles(0, -heading * 180 / Math.PI, 0)
     brush?.setPosition((x + ahead * cos - right * sin) * scale, 0, (y + ahead * sin + right * cos) * scale)
     brush?.setEulerAngles(0, clock * 900 % 360, 0)
-    shadeNode.setPosition(x * scale - toSun[0] * fall, .0025, y * scale - toSun[2] * fall)
+    shadeNode.setPosition(x * scale, .0025, y * scale)
+    robotCast.lay(x, y, 1.2, heading)
     const shine = !turns ? 2 : Math.floor(clock * 6) % 2
     if (shine !== blink) {
       blink = shine

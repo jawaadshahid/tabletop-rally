@@ -4,17 +4,20 @@ garage-car-<name>-shadow.png for the others. Open the car's own .blend with it:
     /Applications/Blender.app/Contents/MacOS/Blender -b art/garage/car/coupe.blend -P art/garage/car/make_shadow.py
 
 The sun in the shed never moves, so the car's shadow depends only on which way the car points.
-This renders the car from straight above, lit by the shed's sun plus sky light, once for each
-of 36 headings (every 10 degrees), and keeps how much darker the floor is with the car there
-than without it: a soft cast shadow, plus the darkening right under the body and tyres where the
-sky is blocked. The game picks the cell nearest the car's heading and lays it on the floor.
+This renders the floor from straight above, lit by the shed's sun plus sky light, once for each
+of 36 headings (every 10 degrees), with a car that only the light can see. It keeps how much darker
+the floor is with the car there than without it: a soft cast shadow, plus the dark under the body
+and tyres where the sky is blocked. The game picks the cell nearest the car's heading and lays it
+on the floor.
 
-The picture is a 6 x 6 grid of 192 px cells (row 0 at the top, heading 0 first, left to right).
-Each cell shows the car's own frame, nose to the right, 8 m square (x -4..4 m, y -4..4 m).
-Only the alpha channel matters; the colour is black.
+The picture is a 6 x 6 grid of 256 px cells (row 0 at the top, heading 0 first, left to right).
+Each cell shows the car's own frame, nose to the right, 10 m square (x -5..5 m, y -5..5 m).
+It is grey: black is no shadow, white is black floor.
 """
 import math
 import os
+import struct
+import zlib
 
 import bpy
 import numpy as np
@@ -28,9 +31,9 @@ NAMES = {"Coupe": "garage-car", **{name: "garage-car-" + name.lower() for name i
     "Hyper", "Endurance", "Wedge", "Stealth", "Classic", "Speedster", "Fin")}}
 CAR = next(name for name in NAMES if name in bpy.data.collections)
 OUT = os.path.join(REPO, "src", "assets", "garage", NAMES[CAR] + "-shadow.png")
-CELL, GRID, STEPS, EXTENT = 192, 6, 36, 8.0
+CELL, GRID, STEPS, EXTENT = 256, 6, 36, 10.0
 SUN = Vector((0.2208, 0.7827, 0.582))   # toward the sun, Blender axes (garage-track.json toSun, y/z swapped)
-SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 4.0, 1.0, math.radians(4)
+SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 7.0, 1.0, math.radians(3)   # as deep and as crisp as the baked shadows in the room
 SAMPLES = 96
 
 scene = bpy.context.scene
@@ -88,32 +91,16 @@ sun = bpy.data.objects.new("ShadowSun", sun_data)
 scene.collection.objects.link(sun)
 
 
-def render(channel=1):
-    path = os.path.join(bpy.app.tempdir, "shadow.png")
+def render():
+    # An open file format: the lit floor is brighter than white, and a clipped one loses most of the shadow.
+    path = os.path.join(bpy.app.tempdir, "shadow.exr")
     scene.render.filepath = path
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.file_format = "OPEN_EXR"
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(path)
-    px = np.array(img.pixels[:], np.float32).reshape(CELL, CELL, 4)[..., channel]
+    px = np.array(img.pixels[:], np.float32).reshape(CELL, CELL, -1)[..., 1]
     bpy.data.images.remove(img)
     return px
-
-
-def silhouette():
-    """Where the car is, seen from above (the game's camera looks at it from an angle, so the floor
-    just inside its outline is visible under the body: it should be dark, not lit)."""
-    scene.render.film_transparent = True
-    floor.hide_render = True
-    samples = scene.cycles.samples
-    scene.cycles.samples = 1
-    scene.cycles.use_denoising = False
-    mask = render(3)
-    scene.cycles.samples = samples
-    scene.cycles.use_denoising = True
-    floor.hide_render = False
-    scene.render.film_transparent = False
-    return mask
 
 
 def aim(direction):
@@ -132,9 +119,9 @@ aim(toward_sun(0))
 bare = render()          # an empty floor under the same sun: the reference for 'no shadow'
 for obj in car:
     obj.hide_render = False
+    obj.visible_camera = False
 
-body = silhouette()
-atlas = np.zeros((GRID * CELL, GRID * CELL, 4), np.uint8)
+atlas = np.zeros((GRID * CELL, GRID * CELL), np.uint8)
 for step in range(STEPS):
     heading = math.radians(step * 360 / STEPS)
     aim(toward_sun(heading))
@@ -142,23 +129,25 @@ for step in range(STEPS):
     # one bare render is the reference for every heading.
     shadowed = render()
     alpha = np.clip(1 - shadowed / np.maximum(bare, 1e-4), 0, 1)
-    # Denoising leaves a faint haze over the whole floor: cut it, then lift what is left.
-    alpha = np.clip((alpha - .05) / .95, 0, 1)
-    alpha = np.maximum(np.clip(alpha * 1.2, 0, 1), body * .95)
-    # The edges of the picture are far from the car: fade the last few pixels to nothing.
-    edge = np.minimum.reduce(np.meshgrid(np.minimum(np.arange(CELL), CELL - 1 - np.arange(CELL)),
-                                         np.minimum(np.arange(CELL), CELL - 1 - np.arange(CELL))))
-    alpha *= np.clip(edge / 28, 0, 1) ** 2
+    # Denoising leaves a faint haze over the whole floor.
+    alpha = np.clip((alpha - .02) / .98, 0, 1)
+    # Fade the last few pixels to nothing, so the edge of the sheet never shows.
+    away = np.minimum(np.arange(CELL), CELL - 1 - np.arange(CELL))
+    alpha *= np.clip(np.minimum.outer(away, away) / 12, 0, 1)
     row, col = divmod(step, GRID)
     # Blender's image rows run bottom to top; the file's run top to bottom.
-    atlas[row * CELL:(row + 1) * CELL, col * CELL:(col + 1) * CELL, 3] = np.rint(alpha[::-1] * 255).astype(np.uint8)
+    atlas[row * CELL:(row + 1) * CELL, col * CELL:(col + 1) * CELL] = np.rint(alpha[::-1] * 255).astype(np.uint8)
     print(f"heading {step * 360 // STEPS:3d}: peak shadow {alpha.max():.2f}")
 
-picture = bpy.data.images.new("ShadowAtlas", GRID * CELL, GRID * CELL, alpha=True)
-picture.colorspace_settings.is_data = True
-picture.alpha_mode = "CHANNEL_PACKED"
-picture.pixels.foreach_set((atlas[::-1] / 255).astype(np.float32).ravel())
-picture.file_format = "PNG"
-picture.filepath_raw = OUT
-picture.save()
+
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+# Each row holds its difference from the one above, which packs a soft picture best.
+rows = np.concatenate([atlas[:1], atlas[1:] - atlas[:-1]])
+rows = np.concatenate([np.full((len(rows), 1), 2, np.uint8), rows], 1)
+with open(OUT, "wb") as f:
+    f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", GRID * CELL, GRID * CELL, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows.tobytes(), 9)) + chunk(b"IEND", b""))
 print("Wrote", OUT, os.path.getsize(OUT), "bytes")
