@@ -10,12 +10,13 @@ Writes into src/assets/garage/:
   garage-shed.glb         all Visual objects joined into one mesh, with its
                           materials, UVMap (tiling detail) and Lightmap UVs
   garage-lightmap.webp    Cycles bake of diffuse light (direct + bounce + AO),
-                          denoised, RGBM encoded so values above 1.0 survive in 8 bits
-  garage-floor-detail.png close-up grit the game repeats over the concrete floor
-  garage-env.png          360° panorama rendered from the middle of the shed,
-                          used for reflections and car lighting
-  garage-car-env.webp     the same view as the cars reflect it: full brightness (RGBM)
-                          and two tube lights that nothing else in the shed sees
+                          denoised, its brightness stored on a log scale so that both the
+                          darkest corner and the window's glare survive in 8 bits
+  garage-floor-wear.webp  oil, dust and tyre marks over the whole floor, and
+  garage-floor-cracks.webp  its cracks (painted by make_floor.py)
+  garage-car-env.webp     360° panorama from the middle of the shed at full brightness
+                          (RGBM), used for reflections and for lighting the cars, with
+                          two tube lights that nothing else in the shed sees
   garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
                           one node each, lit in real time by the game
   garage-track.json       3D route, drivable surfaces, colliders, loose props,
@@ -25,6 +26,7 @@ and art/garage/renders/reference.png and overview.png, Cycles stills.
 --quick uses a smaller lightmap and fewer samples for fast layout checks.
 --data writes only garage-track.json and garage-loose.glb (seconds, no bake),
 for gameplay changes that leave the look alone.
+--no-stills keeps the last panorama and stills, and bakes only the light.
 --car-env writes only garage-car-env.webp (half a minute).
 """
 import json
@@ -1003,8 +1005,8 @@ def save_webp(path, rgba):
 
 
 # ---------------------------------------------------------------- renders
-def render_env(path, cars=False):
-    """The shed all round, for reflections. With `cars`, the picture only the cars reflect: full brightness, with tubes."""
+def render_env(path):
+    """The shed all round, for reflections: full brightness, with tube lights that nothing else sees."""
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("_EnvCam")
     cam_data.type = "PANO"
@@ -1019,14 +1021,6 @@ def render_env(path, cars=False):
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0
     settings = scene.render.image_settings
-    if not cars:
-        settings.file_format = "PNG"
-        scene.render.filepath = path
-        print("Rendering environment panorama…", flush=True)
-        bpy.ops.render.render(write_still=True)
-        bpy.data.objects.remove(cam)
-        return
-
     # Tubes only reflections see. The game's camera looks down 20 degrees off vertical, so level paint mirrors the
     # ceiling 20 degrees the other way; these run either side of that spot, and slide over the car as it turns.
     glow = bpy.data.materials.new("_Tube")
@@ -1207,7 +1201,7 @@ def main():
     os.makedirs(os.path.join(HERE, "renders"), exist_ok=True)
     if CAR_ENV_ONLY:
         bpy.context.scene.render.engine = "CYCLES"
-        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+        render_env(os.path.join(OUT, "garage-car-env.webp"))
         print("Exported the cars' reflections to", OUT)
         return
     track = track_json()
@@ -1223,8 +1217,7 @@ def main():
     loose = bpy.data.collections["Loose"]
     try:
         if not NO_STILLS:
-            render_env(os.path.join(OUT, "garage-env.png"))
-            render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+            render_env(os.path.join(OUT, "garage-car-env.webp"))
             render_reference(os.path.join(HERE, "renders", "reference.png"), track)
             render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.

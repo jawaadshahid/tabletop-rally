@@ -95,9 +95,9 @@ SURFACES = {
     "Masking tape": look("masking"),
     "Floor paint white": look("floor-paint", .35),
     "Start chequer": look("chequer", maps="floor-paint"),
-    "Spilt paint green": look("wet-paint", .25, tint=(.09, .40, .18)),
-    "Spilt paint white": look("wet-paint", .25, tint=(.92, .91, .87)),
-    "Spilt paint orange": look("wet-paint", .25, tint=(.90, .34, .05)),
+    "Spilt paint green": look("wet-paint", .25, tint=(.030, .235, .085)),
+    "Spilt paint white": look("wet-paint", .25, tint=(.60, .59, .55)),
+    "Spilt paint orange": look("wet-paint", .25, tint=(.70, .165, .014)),
     "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
     "Oil stain": look("oil", .3, tint=(.030, .021, .013)),
 }

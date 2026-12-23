@@ -311,6 +311,24 @@ def gutter(name, a, b, cut, m, visual, surfaces, collide):
     return at
 
 
+def turned(name, at, side, up, profile, seg, mat, col, shape=None):
+    """A round part turned on a lathe about the line `at(distance)`. `shape(angle, radius)` can cut flutes into it."""
+    bm = bmesh.new()
+    rings = []
+    for along, r in profile:
+        ring = []
+        for k in range(seg):
+            t = 2 * math.pi * k / seg
+            size = max(1e-5, shape(t, r) if shape else r)
+            ring.append(bm.verts.new(at(along) + (side * math.cos(t) + up * math.sin(t)) * size))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k])).smooth = True
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_object(name, bm, mat, col)
+
+
 def torch(name, x, y, aim, m, col):
     """A torch left on a scrap of wood, its nose tipped down so that the beam lies along the floor. `aim` is where on the
     floor the beam is centred. Returns the middle of the lens and the way it points."""
@@ -323,12 +341,20 @@ def torch(name, x, y, aim, m, col):
     at = lambda back: lens - d * back
     foot = at(.085)
     box(f"{name}.block", (foot.x, foot.y, .0375), (.075, .13, .075), m["timber"], col, rot_z=rot + .12)
-    tube(f"{name}.grip", at(.205), at(.055), .0165, m["black"], col, segments=24)
-    for k, back in enumerate((.075, .19)):
-        tube(f"{name}.ring.{k}", at(back + .007), at(back), .0182, m["yellow"], col, segments=24)
-    tube(f"{name}.neck", at(.056), at(.036), .0225, m["yellow"], col, segments=24)
-    tube(f"{name}.head", at(.037), at(-.001), .029, m["yellow"], col, segments=28)
-    tube(f"{name}.lens", at(.002), at(-.0025), .0245, m["lamp"], col, segments=28)
+    # Turned on a lathe: (distance behind the lens, radius), so the flare, the grooves and the bezel all catch the light.
+    lathe = lambda part, profile, mat, seg=28, shape=None: turned(f"{name}.{part}", at, side, up, profile, seg, m[mat], col, shape)
+    grip = [(.2050, 0), (.2050, .0125), (.2042, .0142), (.2015, .0155), (.1940, .0165)]
+    for k in range(13):
+        back = .182 - k * .0080
+        grip += [(back + .0016, .0165), (back + .0008, .0152), (back - .0008, .0152), (back - .0016, .0165)]
+    lathe("grip", grip + [(.0700, .0165), (.0680, .0160)], "black")
+    lathe("ring", [(.1945, .0160), (.1940, .0178), (.1930, .0182), (.1890, .0182), (.1880, .0178), (.1875, .0160)], "yellow")
+    lathe("neck", [(.0720, .0160), (.0712, .0184), (.0700, .0190), (.0600, .0190), (.0560, .0198), (.0480, .0212), (.0360, .0250), (.0260, .0282),
+                   (.0210, .0290), (.0200, .0286), (.0190, .0286)], "yellow")
+    # The bezel has scallops round it, so that the torch does not roll away.
+    lathe("bezel", [(.0195, .0286), (.0190, .0300), (.0175, .0308), (.0040, .0308), (.0010, .0304), (-.0012, .0294), (-.0016, .0272), (-.0006, .0256), (.0030, .0250)],
+          "black", 60, lambda t, r: r - (.0018 * max(0, math.cos(10 * t)) ** 3 if r > .0290 else 0))
+    lathe("lens", [(.0022, .0252), (.0010, .0200), (.0004, .0120), (.0002, 0)], "lamp")
     button = at(.11) + up * .0165
     tube(f"{name}.switch", button - d * .009, button + d * .009, .0045, m["red"], col, segments=12)
     return lens + d * .006, d

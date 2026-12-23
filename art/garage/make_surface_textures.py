@@ -204,10 +204,10 @@ def bench():
     rgb = lay(rgb, (.735, .63, .49), worn * .34)
     # Oil runs along the fibres: ragged streaks, not discs.
     oil = np.zeros_like(h)
-    for x, y, long, wide in ((.20, .245, .085, .030), (.31, .27, .035, .014), (.77, .72, .06, .026), (.55, .925, .045, .017)):
+    for x, y, long, wide in ((.20, .245, .085, .026), (.77, .72, .06, .020)):
         dx, dy = (b.x - x + .5) % 1 - .5, (b.y - y + .5) % 1 - .5
         oil = np.maximum(oil, step(.32, .85, np.exp(-(dx / long) ** 2 - (dy / wide) ** 2) + .34 * b.noise(260, (30, 1), .4) + .2 * b.noise(20)))
-    rgb = rgb * (1 - .62 * oil)[..., None]
+    rgb = rgb * (1 - .36 * oil)[..., None]
     cuts = b.scratches(70, (.03, .16), width=.9, bend=.02)              # saw and knife, dead straight
     fine = b.scratches(520, (.008, .07), width=.6, bend=.2)
     rgb = lay(lay(rgb, (.13, .095, .065), cuts * .75), (.80, .71, .57), fine * .42)
@@ -224,7 +224,7 @@ def bench():
         h = h + .12 * spots
     rgb = lay(rgb, (.045, .032, .025), drill)
     h = h - .5 * cuts - .12 * fine - .4 * dings - .7 * drill
-    save("bench", rgb, .74 + .10 * soft - .34 * oil - .08 * worn + .12 * gap + .05 * b.noise(80), None, h, 9, size=1024)
+    save("bench", rgb, .74 + .10 * soft - .20 * oil - .08 * worn + .12 * gap + .05 * b.noise(80), None, h, 9, size=1024)
 
 
 def timber():
@@ -407,9 +407,10 @@ def steel():
     c = ramp(.5 + .24 * brush + .10 * b.noise(6), (.44, .45, .46), (.60, .61, .615), (.76, .77, .775))
     c = lay(c, (.34, .33, .31), smear * .40)
     c = lay(c, (.90, .90, .90), scr * .6)
-    r = b.noise(20) + .4 * b.noise(120)
-    rust = step(1.05, 1.18, r)
-    c = lay(lay(c, (.45, .33, .24), step(.88, 1.1, r) * .5), (.33, .17, .09), rust * .85)
+    # Pinpricks of rust that gather in places, never a patch: the picture repeats, and a patch would be seen to.
+    r = b.noise(150, rough=.4) + .55 * b.noise(9) + .3 * b.noise(400, rough=.2)
+    rust = step(1.12, 1.45, r)
+    c = lay(lay(c, (.40, .32, .25), step(.70, 1.3, r) * .32), (.24, .145, .09), rust * .8)
     save("steel", c, .27 + .22 * smear + .09 * brush + .12 * scr + .45 * rust, METAL * (1 - rust), .5 + .1 * brush - .15 * scr - .1 * rust, 1.1)
 
 
@@ -635,9 +636,10 @@ def belt():
     place = (b.x - .72 * across) % 1
     arrow = step(.20, .212, place) * (1 - step(.40, .412, place)) * (1 - step(.33, .336, across))
     line = step(.445, .450, across) * (1 - step(.472, .477, across))
-    worn = step(.35, .9, b.noise(26) + .4 * b.noise(110))
-    c = lay(c, (.86, .84, .78), arrow * (1 - .55 * worn))
-    c = lay(c, (.84, .62, .08), line * (1 - .45 * worn))
+    # Worn thin on the ribs, more so down the middle where feet and tyres go. Fine and even: every arrow is the same picture.
+    worn = np.clip(step(-.2, 1.1, b.noise(120, (1, 2), .5) + .45 * b.noise(330, rough=.2)) * .55 + .30 * rib * np.exp(-(across / .22) ** 2) + .10 * np.exp(-(across / .12) ** 2), 0, 1)
+    c = lay(c, (.80, .78, .72), arrow * (1 - .75 * worn))
+    c = lay(c, (.80, .57, .08), line * (1 - .7 * worn))
     save("belt", c, .74 + .08 * b.noise(40), None, .5 + .3 * rib, 2)
 
 
