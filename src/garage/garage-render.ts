@@ -22,8 +22,7 @@ import type { RenderComponent } from 'playcanvas'
 import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
 import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
-import envUrl from '../assets/garage/garage-env.png?url&no-inline'
-import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
 import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
@@ -67,8 +66,8 @@ const racerPaint = 'Paint'
 // Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
 const shadowGrid = 6, shadowMetres = 8
-// The cars' own panorama is brighter than the shed's; these shares of it light their paint and reflect in it.
-const carAmbient = .5, carReflect = .45
+// The panorama is bright; these shares of it light the cars' paint and reflect in it, and light the loose props.
+const carAmbient = .5, carReflect = .45, looseAmbient = .6
 const fadedOpacity = .16
 
 async function image(url: string, scale = 1) {
@@ -125,9 +124,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     return look.then(resources => ({ ...resources, model }))
   }
   try {
-    const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorWearImage, floorCracksImage, carLooks] = await Promise.all([
+    const [kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, carLooks] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(carEnvUrl), image(floorWearUrl), image(floorCracksUrl),
+      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(floorWearUrl), image(floorCracksUrl),
       Promise.all(models.map(carLook)),
     ])
 
@@ -167,23 +166,17 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       }
     }
 
-    // Reflections and car ambient light from the panorama rendered in Blender.
-    const panorama = (name: string, picture: ImageBitmap, hdr: boolean, size: number) => {
-      const env = new Texture(device, {
-        name, width: picture.width, height: picture.height, format: hdr ? PIXELFORMAT_RGBA8 : PIXELFORMAT_SRGBA8,
-        ...(hdr ? { type: TEXTURETYPE_RGBM } : {}),
-        projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
-      })
-      env.setSource(picture)
-      const lighting = EnvLighting.generateLightingSource(env, { size })
-      const atlas = EnvLighting.generateAtlas(lighting, { size: size * 4 })
-      lighting.destroy()
-      env.destroy()
-      return atlas
-    }
-    app.scene.envAtlas = panorama('Garage panorama', envImage, false, 128)
-    // The cars reflect their own picture: full brightness, twice as sharp, with tube lights only they can see.
-    const carEnv = panorama('Garage panorama for cars', carEnvImage, true, 256)
+    // Reflections, and the ambient light on moving things, from the panorama rendered in Blender: full brightness, with
+    // two tube lights that only reflections see.
+    const panorama = new Texture(device, {
+      name: 'Garage panorama', width: envImage.width, height: envImage.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM,
+      projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+    })
+    panorama.setSource(envImage)
+    const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 })
+    const reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
+    lighting.destroy()
+    panorama.destroy()
     app.scene.skyboxIntensity = 1.1
     app.scene.ambientLight = new Color(0, 0, 0)
 
@@ -250,7 +243,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
             trueColour(used)
             used.update()
           }
-          used.envAtlas = carEnv
+          used.envAtlas = reflections
           materials.add(used)
           instance.castShadow = true
         }
@@ -458,7 +451,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         lastLight = light
         sun.light!.intensity = sunIntensity * light
         for (const material of dynamicMaterials) {
-          material.ambient = new Color(light, light, light)
+          material.ambient = new Color(light * looseAmbient, light * looseAmbient, light * looseAmbient)
           material.reflectivity = light
           material.update()
         }

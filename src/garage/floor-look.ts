@@ -23,7 +23,7 @@ const helpers = `
     float grain = dot(dAlbedo, vec3(.33)) * 3.6 - .92;
     vec3 close = texture2D(texture_diffuseMap, vUv0 * 4.37 + .31).rgb;
     float fine = dot(close, vec3(.33)) * 3.6 - .92;
-    dAlbedo *= 1.0 + .55 * fine;
+    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .55 * fine);
     float broken = clamp(grain * .6 + fine * .6, -.5, .5);
     vec3 wear = texture2D(floorWear, whole).rgb;
 
