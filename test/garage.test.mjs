@@ -10,6 +10,7 @@ import test from 'node:test'
 import { drapeShadow, shadowCells, shadowTurn } from '../src/garage/car-shadow.ts'
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
 import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
+import { inBetween } from '../src/garage/in-between.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 import { brightness, groundLight, groundMap, sunReaching } from '../src/garage/ground-light.ts'
 
@@ -1278,4 +1279,40 @@ test('a room moves the gym for everyone, sends its clock, and goes quiet when al
   Object.assign(car, beltCar(garageWorld(track), 400, 0))
   race.step([{ slot: 0, controls: idle }])
   assert.ok(race.moving, 'but not while the belt carries a parked car')
+})
+
+test('a car is drawn moving evenly however many steps a picture covers', () => {
+  const session = garageSession(track), drawn = inBetween(session), { car } = session.state
+  const hops = { drawn: 0, steps: 0 }
+  let carry = 0, last, lastStep
+  for (let picture = 0; picture < 110; picture++) {
+    // A phone's clock: whole milliseconds, and pictures that come a little early or late.
+    const delta = [17, 16, 17, 20, 13, 17, 17, 14, 19][picture % 9] / 1000
+    for (carry += delta; carry >= 1 / 120; carry -= 1 / 120) {
+      drawn.note()
+      session.tick({ ...idle, gas: true })
+    }
+    const shown = drawn.car(carry * 120), speed = Math.hypot(car.vx, car.vy)
+    if (last && picture > 60) {
+      hops.drawn = Math.max(hops.drawn, Math.abs(Math.hypot(shown.x - last.x, shown.y - last.y) - speed * delta))
+      hops.steps = Math.max(hops.steps, Math.abs(Math.hypot(car.x - lastStep.x, car.y - lastStep.y) - speed * delta))
+    }
+    last = shown
+    lastStep = { x: car.x, y: car.y }
+  }
+  assert.ok(car.phase === 'surface' && hops.steps > 2, `the steps alone hop: ${hops.steps}`)
+  assert.ok(hops.drawn < .2, String(hops.drawn))
+})
+
+test('a car put back on the course is not drawn on its way there', () => {
+  const session = garageSession(track), drawn = inBetween(session), { car } = session.state
+  for (let i = 0; i < 240; i++) {
+    drawn.note()
+    session.tick({ ...idle, gas: true })
+  }
+  drawn.note()
+  car.x += 300
+  session.recover()
+  const { x, y } = drawn.car(.5)
+  assert.deepEqual([x, y], [car.x, car.y])
 })
