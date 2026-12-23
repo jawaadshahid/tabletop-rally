@@ -402,26 +402,42 @@ def disc(name, centre, radius, mat, col, segments=28, wobble=0.0, seed=0):
     return obj
 
 
-def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, **kw):
+def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, drips=0, wobble=0.0, seed=0):
     """A spill with a body to it: the outline of `disc`, with the rounded edge that surface tension gives a liquid, which
-    is what catches the light. Returns the object and its flat outline."""
-    flat = disc(name + ".outline", centre, radius, mat, col, segments, **kw)
-    ring = [v.co.copy() for v in flat.data.vertices]
-    bpy.data.objects.remove(flat)
+    is what catches the light, and drips flung out round it. Returns the flat outline that cars feel."""
+    def ring(count):
+        flat = disc(name + ".outline", centre, radius, mat, col, count, wobble, seed)
+        points = [v.co.copy() for v in flat.data.vertices]
+        bpy.data.objects.remove(flat)
+        return points
+
+    r = random.Random(seed + 500)
     bm = bmesh.new()
-    rows = [[bm.verts.new((p.x * k, p.y * k, z * tall)) for p in ring] for k, z in ((1, 0), (.985, .55), (.955, .86), (.90, 1))]
-    for a, b in zip(rows, rows[1:]):
-        for i in range(segments):
-            j = (i + 1) % segments
-            bm.faces.new((a[i], a[j], b[j], b[i]))
-    bm.faces.new(rows[-1])
-    for face in bm.faces:
-        face.smooth = True
+
+    def pool(outline, x, y, height):
+        # Rounded over the last few millimetres, however big the pool is.
+        size = max(p.length for p in outline)
+        rows = []
+        for back, z in ((0, 0), (.0004, .45), (.0012, .78), (.0026, .95), (.0046, 1)):
+            k = 1 - min(back / size, .16 * back / .0046)
+            rows.append([bm.verts.new((x + p.x * k, y + p.y * k, z * height)) for p in outline])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(len(outline)):
+                j = (i + 1) % len(outline)
+                bm.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+        bm.faces.new(rows[-1]).smooth = True
+
+    pool(ring(112), 0, 0, tall)
+    for _ in range(drips):
+        a, out, size = r.uniform(0, 6.283), radius * (1.28 + abs(r.gauss(0, .55))), min(.011, .0016 + r.expovariate(420))
+        long, lean = r.uniform(1, 1.7), a
+        drop = [Vector((size * long * math.cos(t), size * math.sin(t), 0)) @ Matrix.Rotation(-lean, 3, "Z")
+                for t in (2 * math.pi * k / 18 for k in range(18))]
+        pool(drop, out * math.cos(a), out * math.sin(a), min(tall, size * .22))
     obj = new_object(name, bm, mat, col)
     obj.location = centre
-    for face in obj.data.polygons:
-        face.use_smooth = True
-    return obj, ring
+    return ring(segments)
+
 
 # ------------------------------------------------------------------ route
 # Shed floor, metres. The camera looks from the +X / -Y corner.
@@ -1880,7 +1896,7 @@ def build():
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
-        _, ring = puddle(f"Spill.{i}", (x, y, top + .0002 * i), r, mat, visual, segments=28, tall=.0022, wobble=.28, seed=seed)
+        ring = puddle(f"Spill.{i}", (x, y, top + .0002 * i), r, mat, visual, segments=28, tall=.0022, drips=9, wobble=.28, seed=seed)
         corners = [(x + v.x, y + v.y, top + .0012) for v in ring]
         surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.85, paint=SURFACE_LOOKS[mat.name]["tint"])
 
@@ -2078,10 +2094,10 @@ def build():
     box("Broom.head", (1.92, 3.08, .04), (.3, .07, .07), m["black"], visual)
     # Under the bench: dark, and a few things to make out in the gloom.
     for i, (x, y, r) in enumerate(((-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07))):
-        puddle(f"OilStain.{i}", (x, y, .0002), r, m["oil"], visual, wobble=.35, seed=10 + i)
+        puddle(f"OilStain.{i}", (x, y, .0002), r, m["oil"], visual, drips=8, wobble=.35, seed=10 + i)
     # Oil slicks between the rows of the floor slalom, each to one side of the line so a driver can steer round it.
     for i, (x, y, r) in enumerate(((3.03, .19, .095), (2.57, 1.165, .085))):
-        _, ring = puddle(f"OilSlick.{i}", (x, y, .0002), r, m["oil"], visual, segments=40, wobble=.3, seed=31 + i)
+        ring = puddle(f"OilSlick.{i}", (x, y, .0002), r, m["oil"], visual, segments=40, drips=16, wobble=.3, seed=31 + i)
         surface(f"OilSlick.{i}", [(x + v.x, y + v.y, .0012) for v in ring], surfaces, kind="oil", grip=.12,
                 paint=SURFACE_LOOKS[m["oil"].name]["tint"])
     box("UnderBench.box", (-3.4, 3.07, .12), (.5, .15, .24), m["card"], visual)
@@ -2098,17 +2114,41 @@ def build():
         o.location, o.rotation_euler[2] = centre, rot_z
         return o
 
-    def loose_screw(name, centre, rot_z, nail=False):
+    def spun(profile, seg, lift):
+        """A round part lying along X: (x, radius) points from one end to the other, resting `lift` above the ground."""
         bm = bmesh.new()
+        rings = [[bm.verts.new((x, max(r, 1e-5) * math.cos(2 * math.pi * k / seg), lift + max(r, 1e-5) * math.sin(2 * math.pi * k / seg)))
+                  for k in range(seg)] for x, r in profile]
+        for a, b in zip(rings, rings[1:]):
+            for k in range(seg):
+                bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k])).smooth = True
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return bm
+
+    def loose_screw(name, centre, rot_z, nail=False):
         length, r = (.06, .0035) if nail else (.05, .005)
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=r, depth=length * .85,
-                              matrix=Matrix.Translation((length * .03, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-        head = r * (2.2 if nail else 1.9)
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=head, radius2=head * (1 if nail else .7), depth=.004,
-                              matrix=Matrix.Translation((-length / 2, 0, head)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=.0004, depth=length * .15,
-                              matrix=Matrix.Translation((length * .5, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        head, tail = r * (2.2 if nail else 1.9), length * .575
+        x0 = -length / 2
+        if nail:
+            profile = [(x0 - .002, 0), (x0 - .002, head * .93), (x0 - .0014, head), (x0 + .0006, head), (x0 + .0014, head * .8), (x0 + .0030, r)]
+            profile += [(x0 + .006 + .0012 * k, r * (1 if k % 2 else .9)) for k in range(6)]      # the grip marks under the head
+            profile += [(tail - length * .13, r), (tail, .0003)]
+        else:
+            # Countersunk, with a cross recess, a plain neck and a coarse thread.
+            profile = [(x0 + .0004, 0), (x0 + .0004, head * .20), (x0 - .0018, head * .34), (x0 - .0019, head * .92), (x0 - .0013, head), (x0 - .0006, head),
+                       (x0 + .0062, r * .78), (x0 + .0130, r * .78)]
+            turns = 13
+            for k in range(turns):
+                x = x0 + .0140 + (tail - x0 - .0160) * k / turns
+                slim = min(1, 1.35 * (1 - k / turns) + .12)
+                profile += [(x, r * .62 * slim), (x + .0010, r * slim), (x + .0014, r * slim), (x + .0022, r * .62 * slim)]
+            profile += [(tail, .0003)]
+        bm = spun(profile, 14, r)
+        # The head is wider than the shaft, so it is what lies on the ground.
         o = new_object(name, bm, m["chrome"] if nail else m["steel"], L)
+        o.data.transform(Matrix.Translation((0, 0, head - r)) @ Matrix.Rotation(math.asin((head - r) / length), 4, "Y"))
+        low = min(v.co.z for v in o.data.vertices)
+        o.data.transform(Matrix.Translation((0, 0, -low)))
         o.location, o.rotation_euler[2] = centre, rot_z
         return o
 
@@ -2117,12 +2157,18 @@ def build():
         loose_screw(f"Screw.{i}", (x, y, dz if x < -.2 else top), a)
     for i, (x, y, a) in enumerate(((-.63, 2.55, .1), (-.79, 2.38, 2.6), (-.5, 2.57, -.4))):
         loose_screw(f"Nail.{i}", (x, y, dz), a, nail=True)
-    sd = bmesh.new()
-    bmesh.ops.create_cone(sd, cap_ends=True, segments=14, radius1=.014, radius2=.012, depth=.1,
-                          matrix=Matrix.Translation((-.06, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-    shaft = bmesh.new()
-    bmesh.ops.create_cone(shaft, cap_ends=True, segments=8, radius1=.004, radius2=.004, depth=.12,
-                          matrix=Matrix.Translation((.05, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    # A fluted plastic grip with a waist, on a steel shaft with a flat tip.
+    sd = spun([(-.110, 0), (-.110, .0075), (-.108, .0105), (-.104, .0125), (-.096, .0135), (-.050, .0130), (-.040, .0112), (-.032, .0088), (-.024, .0085),
+               (-.017, .0105), (-.012, .0108), (-.010, .0095), (-.010, .004)], 48, .014)
+    for v in sd.verts:
+        if -.097 < v.co.x < -.040:
+            y, z = v.co.y, v.co.z - .014
+            dent = 1 - .13 * max(0, math.cos(6 * math.atan2(z, y))) ** 3
+            v.co.y, v.co.z = y * dent, .014 + z * dent
+    shaft = spun([(-.012, .004), (.094, .004), (.100, .0046), (.1085, .0042), (.110, .0040), (.110, 0)], 20, .014)
+    for v in shaft.verts:
+        if v.co.x > .095:
+            v.co.z = .014 + (v.co.z - .014) * max(.12, 1 - (v.co.x - .095) / .012)
     handle = new_object("Screwdriver", sd, m["yellow"], L)
     tip = new_object("Screwdriver.shaft", shaft, m["chrome"], L)
     bpy.ops.object.select_all(action="DESELECT")

@@ -12,6 +12,8 @@ export const lightLevels = 40, lightTop = 10
 // The middle of the window, in metres (x, up, z).
 const windowAt = [.3, 1.45, -3.2]
 const relief = .85
+// The two strip lights on the ceiling, as in render_env in export_garage.py.
+const tubes = { height: 2.30, middle: -.3, half: 2.3, at: [.75, -1.35], glow: 45 }
 // The panorama was taken from here, and the ceiling and walls stand this far from it: with that, the lights slide over
 // a puddle as the car goes by, instead of travelling along with it.
 const room = new BoundingBox(new Vec3(.2, .35, .3), new Vec3(4.2, 2.1, 3.3))
@@ -44,7 +46,39 @@ export const roomLines = [
   },
   {
     chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
-    to: 'dReflection += vec4(calcReflection(reflDir, gloss) * clamp(.10 + lightArriving * 1.6, 0.0, 1.0) * mix(.16, .85, smoothstep(.35, .80, gloss)), material_reflectivity);',
+    to: `
+      vec3 mirrored = calcReflection(reflDir, min(gloss, .72)) * mix(.16, .85, smoothstep(.35, .80, gloss));
+      mirrored += lampsMirrored(reflDir, gloss) * smoothstep(.70, .88, gloss);
+      dReflection += vec4(mirrored * clamp(.10 + lightArriving * 1.6, 0.0, 1.0), material_reflectivity);`,
+  },
+  {
+    chunk: 'reflectionEnvPS', from: 'void addReflection(vec3 reflDir, float gloss) {', to: `
+      // A liquid is a mirror, and the panorama is too coarse for one. So the two ceiling tubes and the window are found
+      // exactly: where the reflected ray meets the ceiling or the back wall, and how far that is from a lamp.
+      vec3 lampsMirrored(vec3 ray, float gloss) {
+        vec3 seen = vec3(0.0);
+        float spread = .004 + (1.0 - gloss) * .35;
+        if (ray.y > .05) {
+          float far = (${tubes.height.toFixed(2)} - vPositionW.y) / ray.y;
+          vec2 at = vPositionW.xz + ray.xz * far;
+          float blur = .012 + spread * far;
+          float along = max(abs(at.x - ${tubes.middle.toFixed(2)}) - ${tubes.half.toFixed(2)}, 0.0);
+          vec2 across = max(abs(vec2(at.y) - vec2(${tubes.at.map(v => v.toFixed(2)).join(', ')})) - .022, 0.0);
+          vec2 off = length(vec2(along, 0.0)) + across;
+          vec2 glow = 1.0 - smoothstep(vec2(0.0), vec2(blur), off);
+          seen += vec3(.95, .97, 1.0) * ${tubes.glow.toFixed(1)} * (glow.x + glow.y) * .022 / (.022 + blur * .5);
+        }
+        if (ray.z < -.05) {
+          float far = (${windowAt[2].toFixed(2)} - vPositionW.z) / ray.z;
+          vec2 at = vPositionW.xy + ray.xy * far - vec2(${windowAt[0].toFixed(2)}, ${windowAt[1].toFixed(2)});
+          float blur = .01 + spread * far;
+          vec2 pane = 1.0 - smoothstep(vec2(.90, .45) - blur, vec2(.90, .45) + blur, abs(at));
+          float bars = smoothstep(.015, .03 + blur, abs(abs(at.x) - .30));
+          seen += vec3(.80, .90, 1.0) * 7.0 * pane.x * pane.y * bars;
+        }
+        return seen;
+      }
+      void addReflection(vec3 reflDir, float gloss) {`,
   },
 ] as const
 

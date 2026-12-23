@@ -389,7 +389,7 @@ def enamel_maps():
          .6 - .5 * chip - .3 * deep - .08 * scr + .035 * peel, 5)
 
 
-ENAMELS = {"red": (.70, .115, .09), "maroon": (.60, .13, .12), "green": (.13, .43, .19), "teal": (.10, .53, .555),
+ENAMELS = {"red": (.625, .095, .080), "maroon": (.60, .13, .12), "green": (.13, .43, .19), "teal": (.10, .53, .555),
            "grey": (.52, .545, .555), "white": (.84, .83, .79), "tin-green": (.21, .50, .32), "orange": (.83, .43, .12)}
 
 
@@ -423,17 +423,33 @@ def alloy():
     save("alloy", c, .50 + .1 * grain - .12 * oil, METAL * (1 - .8 * oil), .5 + .3 * grain, 4)
 
 
-def rust_maps():
-    """Roughness and relief for the oil drum's own colour picture (rust-paint.png), read from that picture."""
-    img = bpy.data.images.load(os.path.join(TEX, "rust-paint.png"))
-    s = img.size[0]
-    px = np.empty(s * s * 4, np.float32)
-    img.pixels.foreach_get(px)
-    rgb = px.reshape(s, s, 4)[::-1, :, :3]
-    b = Brush("rust-paint", s)
-    dark = 1 - step(.14, .36, rgb @ np.array((.4, .4, .2)))
-    scale = b.noise(150, rough=.4)
-    save("rust-paint", None, .58 + .30 * dark + .08 * scale, .0 * dark, .6 - .35 * dark + .25 * dark * scale + .05 * scale, 6)
+def rust_paint():
+    """The oil drum: orange paint gone chalky, flaking away in sharp-edged patches over scaly brown rust that has run."""
+    b = Brush("rust drum", 1024)
+    f = .85 * b.noise(8, rough=.9) + .34 * b.noise(40) + .20 * b.noise(200, rough=.5)
+    rust = step(.40, .44, f)
+    small = step(.80, .86, b.noise(120, rough=.4) + .25 * b.noise(12)) * (1 - rust)
+    rust = np.maximum(rust, small)
+    near = np.clip(b.blur(rust, 6) * 1.7, 0, 1) * (1 - rust)
+    drip, carry = np.zeros_like(rust), np.zeros(b.s)
+    for _ in range(2):                                     # twice, so the runs wrap from bottom to top
+        for row in range(b.s):
+            carry = np.maximum(rust[row], carry * .988)
+            drip[row] = carry
+    run = np.clip(drip - rust, 0, 1) * step(-.15, .8, b.noise(70, (1, 9), .6))
+    c = np.ones((b.s, b.s, 3)) * (.565, .265, .115)
+    c = lay(c, (.66, .44, .31), step(-.4, .9, b.noise(7) + .35 * b.noise(120)) * .42)               # sun-bleached
+    c = c * (1 + .05 * b.noise(300, rough=.2) + .05 * b.noise(40, (1, 6)))[..., None]
+    c = lay(c, (.80, .56, .42), b.scratches(260, (.006, .10), width=.6) * .35)
+    c = lay(c, (.33, .17, .085), run * .72)
+    c = lay(c, (.40, .19, .08), near * .55)
+    scale, grit = b.noise(90, rough=.4), b.noise(420, rough=.1)
+    r = ramp(.45 + .36 * scale + .22 * grit, (.105, .062, .045), (.235, .118, .066), (.39, .20, .095), (.52, .29, .14))
+    r = lay(r, (.06, .042, .034), step(.45, .8, b.noise(170, rough=.2)) * .75)
+    edge = np.clip(np.roll(rust, 1, 0) - rust, 0, 1) + np.clip(np.roll(rust, 1, 1) - rust, 0, 1)
+    c = lay(c * (1 - .45 * np.clip(b.blur(edge, 1.2), 0, 1))[..., None], r, rust)
+    save("rust-paint", c, .56 + .10 * run + .36 * rust + .05 * grit, None,
+         .62 - .34 * rust + rust * (.20 * scale + .13 * grit) + .02 * b.noise(200) * (1 - rust), 7, size=512)
 
 
 # ------------------------------------------------------- rubber and plastic
@@ -660,20 +676,43 @@ def chequer():
 
 
 def wet_paint():
-    """Spilt paint, tinted by the material: skinned over, swirled, a little dust stuck to it."""
-    b = Brush("wet-paint", 512)
-    q = b.noise(5) + .25 * b.noise(14)
-    swirl = .5 + .5 * np.sin(9 * q)
-    g = .88 + .07 * swirl
-    c = lay(np.stack([g, g, g], -1), (.62, .58, .52), b.dots(40, (.001, .004)) * .5)
-    save("wet-paint", c, .13 + .10 * step(0, 1, b.noise(7)), None, .5 * swirl * .5 + .3 * b.noise(10), 5)
+    """Spilt gloss paint, tinted by the material: level, with faint streaks where the pigment has not mixed in."""
+    b = Brush("wet-paint 2", 512)
+    q = b.noise(4) + .22 * b.noise(12)
+    swirl = .5 + .5 * np.sin(11 * q)
+    g = .90 + .05 * swirl
+    c = lay(np.stack([g, g, g], -1), (.62, .58, .52), b.dots(26, (.001, .004)) * .5)
+    save("wet-paint", c, .15 + .05 * step(0, 1, b.noise(7)), None, .5 + .10 * b.noise(6), 2)
+
+
+def oil():
+    """Old engine oil lying on the floor: brown-black and level, with specks of dust on it."""
+    b = Brush("oil", 512)
+    g = .88 + .06 * b.noise(6)
+    c = np.stack([g, g * .93, g * .84], -1)
+    c = lay(c, (5, 4.6, 4), b.dots(60, (.0008, .0022)) * .35)
+    save("oil", np.clip(c, 0, 1), .06 + .05 * step(.4, 1, b.noise(9)), None, .5 + .10 * b.noise(5), 1.2, size=256)
+
+
+def ramp_rubber():
+    """A moulded rubber ramp, tinted by the material: small raised diamonds to grip, polished and dirty between them."""
+    b = Brush("ramp rubber", 512)
+    n = 16
+    u, v = (b.x + b.y) * n % 1 - .5, (b.x - b.y) * n % 1 - .5
+    stud = step(.40, .30, np.abs(u)) * step(.40, .30, np.abs(v))
+    g = .74 + .16 * stud + .05 * b.noise(200, rough=.2) + .04 * b.noise(6)
+    c = np.stack([g, g, g], -1)
+    c = lay(c, (.40, .37, .33), (1 - stud) * np.clip(.55 + .3 * b.noise(30), 0, 1) * .62)
+    c = lay(c, (.55, .52, .47), np.clip(.2 + .3 * b.noise(9) + .3 * b.noise(120), 0, 1) * .35)
+    c = lay(c, (.25, .235, .22), b.scratches(40, (.02, .14), width=1.6) * .5)
+    save("ramp-rubber", c, .84 - .10 * stud + .05 * b.noise(60), None, .3 + .5 * stud, 5, size=512)
 
 
 SURFACES = {"bench": bench, "timber": timber, "lumber": lumber, "foam": foam, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
-            "garage-door": door, "enamel": enamel_maps, "steel": steel, "alloy": alloy, "rust-paint": rust_maps,
+            "garage-door": door, "enamel": enamel_maps, "steel": steel, "alloy": alloy, "rust-paint": rust_paint,
             "tyre": tyre, "rubber": rubber, "plastic": plastic, "plastic-black": plastic_black, "fabric": fabric,
             "cardboard": cardboard, "sponge": sponge, "griptape": griptape, "hazard": hazard, "masking": masking, "belt": belt,
-            "floor-paint": floor_paint, "chequer": chequer, "wet-paint": wet_paint}
+            "floor-paint": floor_paint, "chequer": chequer, "wet-paint": wet_paint, "oil": oil, "ramp-rubber": ramp_rubber}
 for colour, srgb in ENAMELS.items():
     SURFACES["enamel-" + colour] = lambda colour=colour, srgb=srgb: enamel("enamel-" + colour, srgb)
 

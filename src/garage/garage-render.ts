@@ -31,6 +31,7 @@ import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
 import { litByTheRoom } from './room-light.ts'
+import { contactShadow } from './contact-shadow.ts'
 import { floorLook } from './floor-look.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
@@ -66,6 +67,8 @@ const racerPaint = 'Paint'
 // Each car's ground shadow is baked in Blender (art/garage/car/make_shadow.py): a 6 x 6 grid of
 // 192 px cells, one per 10 degrees of heading, each 8 m square in the car's own frame.
 const shadowGrid = 6, shadowMetres = 8
+// Units a small thing's shadow leans away from the window.
+const contactReach = 1.1
 // The panorama is bright; these shares of it light the cars' paint and reflect in it, and light the loose props.
 const carAmbient = .5, carReflect = .45, looseAmbient = .6
 const fadedOpacity = .16
@@ -332,11 +335,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
     app.root.addChild(looseRoot)
-    const looseNodes = new Map<string, Entity>()
+    const looseNodes = new Map<string, { node: Entity; shade: Entity }>()
     for (const spec of track.loose) {
       const node = looseRoot.findByName(spec.name) as Entity | null
       if (!node) continue
-      looseNodes.set(spec.name, node)
+      looseNodes.set(spec.name, { node, shade: contactShadow(app, spec, metres) })
       for (const render of node.findComponents('render') as RenderComponent[]) {
         for (const instance of render.meshInstances ?? []) dynamicMaterials.add(instance.material as StandardMaterial)
       }
@@ -502,10 +505,12 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       // Paint on the bench fades with it while a car is underneath.
       paint(poses, scene.sample, fade)
       for (const item of loose) {
-        const node = looseNodes.get(item.name)
-        if (!node) continue
-        node.enabled = !item.fallen
-        if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
+        const { node, shade } = looseNodes.get(item.name) ?? {}
+        if (!node || !shade) continue
+        node.enabled = shade.enabled = !item.fallen
+        if (!node.enabled) continue
+        place(node, item.x, item.y, item.z0, item.heading)
+        place(shade, item.x + sx * contactReach, item.y + sy * contactReach, item.z0 + .25, item.heading)
       }
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)

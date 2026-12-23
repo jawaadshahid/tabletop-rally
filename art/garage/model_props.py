@@ -4,7 +4,7 @@
     blender -b art/garage/props.blend -P art/garage/model_props.py -- --save Bike Vice    # only these
 
 It REPLACES the parts of the props it models, so name the props you want if you have shaped others by hand.
-It never touches the mower, the oil drum, the garage door or the big tyres. Each prop keeps its place and
+It never touches the mower, the garage door or the big tyres. Each prop keeps its place and
 (roughly) its outline, because the cars bump into invisible boxes that live in garage-shed.blend.
 Sizes are metres, measured from the prop's anchor.
 """
@@ -680,6 +680,27 @@ def model_jerry_can():
     p.box("cap.lever", STEEL, (0, .006, .056), (.016, .076, .007), .003, frame=f @ at(0, .105, .285, turn(x=-22)))
 
 
+def model_oil_drum():
+    """A 200 litre drum: pressed hoops round the wall, a rolled rim, a sunk lid with two screw bungs."""
+    p = Prop("OilDrum")
+    wall = [(.268, .010), (.285, .014), (.290, .006), (.294, 0), (.297, .008), (.294, .020), (.287, .026)]
+    for z in (.300, .600):
+        wall += [(.287, z - .020), (.291, z - .012), (.297, z - .004), (.297, z + .004), (.291, z + .012), (.287, z + .020)]
+    for z in (.440, .740, .160):
+        wall += [(.287, z - .008), (.2885, z), (.287, z + .008)]
+    wall.sort(key=lambda q: q[1] if q[1] > .03 else -1)
+    head = [wall[i] for i in range(7)]
+    rim = [(.287, .866), (.294, .872), (.2965, .881), (.294, .889), (.289, .892), (.284, .889), (.282, .880), (.281, .868), (.274, .866),
+           (.262, .8655), (.258, .8685), (.150, .8690), (.147, .8720), (0, .8735)]
+    p.lathe("body", "Oil drum rust", head + [q for q in wall if q not in head] + rim, seg=96)
+    for x, y, r in ((.195, .06, .036), (-.16, -.13, .020)):
+        f = at(x, y, .8685)
+        p.lathe(f"bung.ring.{r}", "Oil drum rust", [(r + .007, 0), (r + .005, .004), (r, .005), (r - .001, .001)], f, 28)
+        p.lathe(f"bung.{r}", STEEL, [(r - .001, .001), (r - .002, .006), (r - .007, .007), (r - .010, .003), (0, .003)], f, 28)
+        for k in (0, 90):
+            p.box(f"bung.bar.{r}.{k}", STEEL, (0, 0, .0045), (r * 1.4, .007, .004), .001, turn(z=k + 20), f)
+
+
 def model_cable_reel():
     """Stands upright on its frame. The anchor of this prop is 8 cm under the floor."""
     p = Prop("CableReel")
@@ -1043,7 +1064,7 @@ def model_scooter():
         p.tube(f"handle.{s}", BLACK, [end, end.lerp(inner, .06), end.lerp(inner, .12), end.lerp(inner, .94), inner], [.0205, .0215, .0172, .0168, .0205], 12)
 
 
-MODELS = {
+MODELS = {"OilDrum": model_oil_drum, 
     "Bucket": model_bucket, "WashBucket": model_wash_bucket, "MopBucket": model_mop_bucket, "PaintTins": model_paint_tins,
     "BenchClutter": model_bench_clutter, "BenchDivider": model_bench_divider, "BenchToolChest": model_bench_chest, "Drawer": model_drawer, "ScooterCrate": model_scooter_crate, "ToolChest": model_tool_chest, "JerryCan": model_jerry_can,
     "CableReel": model_cable_reel, "CardboardBoxes": model_cardboard_boxes, "CleaningShelf": model_cleaning_shelf,

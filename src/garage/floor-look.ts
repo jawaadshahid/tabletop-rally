@@ -1,9 +1,9 @@
 // The concrete floor fills most of a driver's screen, so it gets its own shader. The tile of concrete repeats every
 // 2.1 m; over it lie two pictures of the whole floor, painted by art/garage/make_floor.py: what has happened to it (oil,
-// dust, rubber and soil) and its cracks. Neither is fine enough to look at up close, so the concrete's own grain breaks
-// their edges up, the way a real stain creeps along the pores. The saw-cut joints between the slabs are drawn here.
+// dust, rubber and soil) and its cracks. Neither is fine enough to look at up close, so a fine grain breaks their
+// edges up, the way a real stain creeps along the pores. The saw-cut joints between the slabs are drawn here.
 import {
-  ADDRESS_CLAMP_TO_EDGE, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, PIXELFORMAT_RGBA8, Texture,
+  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Texture,
 } from 'playcanvas'
 import { changeShader } from './room-light.ts'
 import type { GraphicsDevice, StandardMaterial } from 'playcanvas'
@@ -14,31 +14,31 @@ const slab = 2.1                // a joint every so many metres, from the middle
 const helpers = `
   uniform sampler2D floorWear;
   uniform sampler2D floorCracks;
+  uniform sampler2D floorGrain;
   float floorOil = 0.0, floorDust = 0.0, floorGroove = 0.0;
   vec2 floorTilt = vec2(0.0);
   void wearFloor() {
     vec2 at = vPositionW.xz;
     vec2 whole = vec2(at.x / ${size[0].toFixed(1)} + .5, .5 + at.y / ${size[1].toFixed(1)});
-    // The concrete's grain, from two sizes of the same picture: which pores a stain has crept into.
-    float grain = dot(dAlbedo, vec3(.33)) * 3.6 - .92;
-    vec3 close = texture2D(texture_diffuseMap, vUv0 * 4.37 + .31).rgb;
-    float fine = dot(close, vec3(.33)) * 3.6 - .92;
-    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .55 * fine);
-    float broken = clamp(grain * .6 + fine * .6, -.5, .5);
+    // The concrete's grain at two sizes: which pores a stain has crept into. Turned, so they never line up.
+    float grain = texture2D(floorGrain, at / .61).r - .5;
+    float fine = texture2D(floorGrain, mat2(.8, .6, -.6, .8) * at / .149).r - .5;
+    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .20 * fine + .10 * grain);
+    float broken = clamp(grain * .9 + fine * .7, -.6, .6);
     vec3 wear = texture2D(floorWear, whole).rgb;
 
     // Rubber and soil sit on the high spots, dust in the low ones, and oil soaks into everything.
-    float rubber = smoothstep(.10, .85, wear.b * (1.0 + broken * .9) + broken * .18 * step(.04, wear.b));
-    dAlbedo = mix(dAlbedo, dAlbedo * vec3(.36, .335, .30) + vec3(.004, .003, .002), rubber * .85);
-    floorDust = smoothstep(.12, 1.0, wear.g + (broken - .05) * .42);
+    float rubber = smoothstep(.22, .74, wear.b + broken * .62 * smoothstep(.02, .30, wear.b));
+    dAlbedo = mix(dAlbedo, dAlbedo * vec3(.42, .365, .295) + vec3(.006, .004, .002), rubber * .80);
+    floorDust = smoothstep(.16, .95, wear.g + (broken - .05) * .55);
     dAlbedo = mix(dAlbedo, vec3(.42, .405, .365) * (1.0 + .35 * fine), floorDust * .52);
-    floorOil = smoothstep(.10, .92, wear.r - broken * .30 * smoothstep(.02, .25, wear.r));
+    floorOil = smoothstep(.14, .86, wear.r - broken * .52 * smoothstep(.02, .30, wear.r));
     dAlbedo *= mix(vec3(1.0), vec3(.135, .118, .098), floorOil);
 
     // Saw-cut joints: 5 mm wide, chipped along the edge, packed with dirt, and dusty to either side.
     vec2 cell = abs(fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
     float pixel = max(fwidth(at.x), fwidth(at.y));
-    float chip = .0021 + .0016 * smoothstep(.05, .5, grain + .5 * fine);
+    float chip = .0021 + .0016 * smoothstep(.0, .35, grain * .5 + fine);
     vec2 cut = 1.0 - smoothstep(vec2(chip - pixel * .5), vec2(chip + pixel * .8 + .0009), cell);
     float groove = max(cut.x, cut.y);
     float beside = exp(-min(cell.x, cell.y) / .010);
@@ -81,10 +81,37 @@ function picture(device: GraphicsDevice, name: string, source: ImageBitmap, mipm
   return texture
 }
 
+/** Cloudy noise at every size from half the picture down to a pixel, and the same at each edge so it can repeat. */
+function grainPicture(device: GraphicsDevice) {
+  const size = 512, sum = new Float32Array(size * size)
+  let seed = 7
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  for (let cells = 4, strength = 1; cells <= 256; cells *= 2, strength *= .78) {
+    const lattice = Float32Array.from({ length: cells * cells }, random)
+    for (let y = 0; y < size; y++) {
+      const v = y / size * cells, row = Math.floor(v), dy = v - row, sy = dy * dy * (3 - 2 * dy)
+      for (let x = 0; x < size; x++) {
+        const u = x / size * cells, column = Math.floor(u), dx = u - column, sx = dx * dx * (3 - 2 * dx)
+        const a = lattice[row * cells + column], b = lattice[row * cells + (column + 1) % cells]
+        const below = (row + 1) % cells * cells, c = lattice[below + column], d = lattice[below + (column + 1) % cells]
+        sum[y * size + x] += strength * (a + (b - a) * sx + (c - a + (a - b - c + d) * sx) * sy - .5)
+      }
+    }
+  }
+  const spread = Math.sqrt(sum.reduce((total, value) => total + value * value, 0) / sum.length) * 5
+  const texture = new Texture(device, {
+    name: 'Garage floor grain', width: size, height: size, format: PIXELFORMAT_R8, mipmaps: true, anisotropy: 4,
+    minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT,
+    levels: [Uint8Array.from(sum, value => Math.max(0, Math.min(255, 127.5 + 255 * value / spread)))],
+  })
+  return texture
+}
+
 /** Call once the floor's material has its concrete and its lightmap. */
 export function floorLook(device: GraphicsDevice, material: StandardMaterial, wear: ImageBitmap, cracks: ImageBitmap) {
   changeShader(device, material, floorLines)
   material.setParameter('floorWear', picture(device, 'Garage floor wear', wear, true))
   material.setParameter('floorCracks', picture(device, 'Garage floor cracks', cracks, false))
+  material.setParameter('floorGrain', grainPicture(device))
   if (material.diffuseMap) material.diffuseMap.anisotropy = 8
 }

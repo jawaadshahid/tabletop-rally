@@ -64,7 +64,7 @@ SURFACES = {
     "Mower muffler": look("rust-paint", .3, tint=(.5, .5, .5)),
     # rubber and plastic
     "Tyre rubber": look("tyre", .3, uv="wheel"),
-    "Rubber wedge orange": look("rubber", .25, tint=(.85, .27, .05), uv="vary"),
+    "Rubber wedge orange": look("ramp-rubber", .16, tint=(.85, .27, .05), uv="vary"),
     "Black plastic": look("plastic-black", .3, maps="plastic", uv="vary"),
     "Mower engine shroud": look("plastic-black", .3, maps="plastic", shine=.8),
     "Garden hose green": look("plastic", .3, tint=(.09, .40, .10)),
@@ -91,7 +91,7 @@ SURFACES = {
     "Spilt paint white": look("wet-paint", .25, tint=(.92, .91, .87)),
     "Spilt paint orange": look("wet-paint", .25, tint=(.90, .34, .05)),
     "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
-    "Oil stain": look("wet-paint", .4, tint=(.035, .03, .026)),
+    "Oil stain": look("oil", .3, tint=(.030, .021, .013)),
 }
 
 
