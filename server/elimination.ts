@@ -17,6 +17,8 @@ export interface EliminationState extends SharedCamera {
   leaderSlot?: number
   leaderFarTicks?: number
   deskProgress?: DeskLeadProgress[]
+  /** Unwrapped route samples, independent of Garage lap checkpoints. Reset each round. */
+  garageProgress?: number[]
 }
 
 type Driver = PlayerState & LapProgress
@@ -29,8 +31,15 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse]) {
   if (drivers.length < 2) return
   const desk = course === circuit
-  const positions = new Map(drivers.map(driver => [driver.slot,course.locate(driver.car.x,driver.car.y,driver.car.z)]))
+  const garage = course.id === 'garage'
+  const positions = new Map(drivers.map(driver => {
+    const car = driver.car as LabCar
+    // Low jumps in the gym are still on the floor route, not the raised scooter.
+    const z = garage && car.phase === 'jump' && (car.z ?? 0) < 60 ? 0 : car.z
+    return [driver.slot, course.locate(car.x, car.y, z)] as const
+  }))
   const far = (driver:Driver) => {
+    if (garage) return false
     const location = positions.get(driver.slot)
     return !!location && location.distance > course.widthAt(location.sample) + leaderTrackAllowance && !course.allows?.(driver.car)
   }
@@ -42,13 +51,18 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     (driver === incumbent && leaderFarTicks < leaderGraceTicks)
   const hasFallen = (driver:Driver) => (driver.car as LabCar).phase === 'crashed'
   const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
+  const garageRanking = garage ? updateGarageProgress(camera, drivers, positions, course) : undefined
   const bypassed = (driver: Driver) => ranking?.[driver.slot].bypassed === true
   const ranked = [...drivers].sort((a, b) =>
-    (ranking ? ranking[b.slot].distance - ranking[a.slot].distance : compareTrackProgress(a, b, course)) || a.slot - b.slot)
+    (garageRanking ? garageRanking[b.slot] - garageRanking[a.slot] : ranking ? ranking[b.slot].distance - ranking[a.slot].distance : compareTrackProgress(a, b, course)) || a.slot - b.slot)
   const remaining = ranked.filter(driver=>!hasFallen(driver))
   const eligible = remaining.length ? remaining : ranked
   const allBypassed = desk && eligible.every(bypassed)
-  const leader = eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
+  // On Garage, being ahead is purely route progress, even outside the markings or
+  // after taking a shortcut. Falling cars cannot lead while another is still driving.
+  const leader = garage
+    ? eligible.find(driver => (driver.car as LabCar).phase !== 'fall') ?? eligible[0]
+    : eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
     (driver.car as LabCar).phase !== 'fall') ??
     eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
       (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) ??
@@ -94,6 +108,23 @@ function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (d
     const car = driver.car as LabCar
     const grounded = car.phase !== 'fall' && car.phase !== 'crashed'
     progress[driver.slot] = advanceDeskLead(car, reference, outside, grounded, previous)
+  }
+  return progress
+}
+
+// Project each car onto the height-aware Garage route and unwrap only the seam
+// of the closed loop. There are no gates, distance cutoffs or shortcut penalties
+// in this ranking. A fresh shared camera at each regrid supplies the common origin.
+function updateGarageProgress(camera: EliminationState, drivers: Driver[],
+  positions: Map<number, { sample: number }>, course: typeof courses[keyof typeof courses]) {
+  const progress = camera.garageProgress ??= []
+  const n = course.points.length
+  let roundStart: number | undefined
+  for (const { slot } of drivers) {
+    const reference = progress[slot] ?? (roundStart ??= course.locate(camera.x, camera.y, camera.z).sample)
+    const sample = positions.get(slot)!.sample
+    const delta = ((sample - reference + n / 2) % n + n) % n - n / 2
+    progress[slot] = reference + delta
   }
   return progress
 }
