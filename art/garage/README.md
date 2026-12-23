@@ -60,9 +60,10 @@ and grip, the same jumps, falls and recovery.
     - **Treadmill.** The belt runs against the cars at 300 units/s; a car flat out does 435. Flat out takes about four and a half
       seconds, boost about two and a half, and a slow car is carried back to the gutter. `TREADMILL` places it.
     - **Dumbbells.** Three, on alternate sides of the lane.
-    - **Kettlebell**, on a rope from the ceiling, swinging across the lane every 3.2 seconds. It knocks a car sideways. `KETTLEBELL`.
+    - **Kettlebell**, on a rope from the ceiling, swinging across the lane every 2.4 seconds, so that it is in the way of two cars in three
+      that do not look. A hard knock throws a car aside and takes most of its speed. `KETTLEBELL`.
     - **Shop vacuum**, at the hairpin. Its lamp flashes and dust creeps towards the nozzle for a second, then it pulls cars wide for
-      about two and a half, then rests for three. `VACUUM`.
+      nearly four, up against the nozzle if they are slow or on the outside, then rests for a second and a half. `VACUUM`.
     - **Weight jump.** Fast enough and a car clears the plates behind the ramp; too slow and it lands among them and loses speed. `JUMP`.
     - **Robot vacuum**, on the wide stretch after the jump. It is on the racing line about three quarters of the time, on
       a fixed round of 19.2 seconds, turning on the spot at each corner. It pushes aside any car in its way, and a hard knock
@@ -76,7 +77,7 @@ and grip, the same jumps, falls and recovery.
    while you are under it, and your car dims with the light.
 13. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.
     A foot pedal beside the pressure washer sets off a jet of water across the lane behind you: it shoves
-    any car in it sideways and leaves the floor slippery for a few seconds. The pedal is in the `Pedal`
+    any car in it sideways, six times as hard at the nozzle as at the far side, and leaves the floor slippery for a few seconds. The pedal is in the `Pedal`
     collection, its zones are `WasherZone.pedal` and `WasherZone.jet` in Markers, and all three export as
     `washer` in `garage-track.json`. `WASHER` in the build script places them; `stepWasher` in
     `src/garage/garage-physics.ts` holds the timing and the force.

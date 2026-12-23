@@ -395,7 +395,7 @@ test('off the side of the blade is in the deck: a crash', () => {
 
 test('a driver can lap the Garage Shed', () => {
   const session = garageSession(track)
-  for (let step = 0; step < 120 * 200 && session.state.laps < 2; step++) {
+  for (let step = 0; step < 120 * 240 && session.state.laps < 2; step++) {
     session.tick(autopilot(session))
     session.frame()
   }
@@ -886,7 +886,23 @@ test('the kettlebell knocks a car sideways, but leaves room to pass', () => {
     else clear++
     assert.notEqual(car.phase, 'crashed')
   }
-  assert.ok(hits > 1 && clear > 1, `${hits} of 16 arrivals are hit`)
+  assert.ok(hits > 7 && clear > 2, `${hits} of 16 arrivals are hit`)
+})
+
+test('the jet shoves a car the harder the nearer its nozzle it is, and through the lane at full speed', () => {
+  const { jet } = track.washer, nozzle = jet.x - jet.halfX
+  const shoved = far => {
+    const world = garageWorld(track), car = Object.assign(garageCar(world, nozzle + far * metres, jet.y - 70, Math.PI / 2), { vy: 435 })
+    world.water.clock = .6
+    for (let i = 0; i < 40; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true })
+      stepWasher(world, [car])
+    }
+    return (car.x - nozzle) / metres - far
+  }
+  const near = shoved(.1), middle = shoved(.31), edge = shoved(.5)
+  assert.ok(near > middle * 1.3 && middle > edge * 1.3, [near, middle, edge].map(v => v.toFixed(2)).join(', '))
+  assert.ok(middle > .15, 'in the middle of the lane it moves ' + middle.toFixed(2) + ' m')
 })
 
 test('the kettlebell does not pin or trap a parked car', () => {

@@ -254,7 +254,9 @@ export const washerWarn = .3         // the nozzle spits before the jet comes: t
 export const washerJet = 1.6         // seconds the jet blows
 export const washerWet = 5           // seconds the floor takes to dry after it
 const washerRest = 10                // seconds from one firing until the pedal works again
-const jetPush = 4200, jetSpin = 8    // units/s² across the lane, and rad/s² of slew at the nose
+// Units/s² across the lane, and rad/s² of slew at the nose, at the far end of the jet's reach; at the nozzle it is jetClose times
+// as strong. It never drives a car faster than jetTop.
+const jetPush = 4200, jetSpin = 9, jetClose = 6, jetTop = 1100
 const wetGrip = .3                   // grip on the soaked floor, coming back as it dries
 
 /** Is the jet blowing? */
@@ -287,9 +289,9 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
   if (!jetOn(water)) return
   for (const car of grounded) {
     if (!world.inZone([spec.jet], car.x, car.y, car.z)) continue
-    // Strongest at the nozzle, half as strong at full reach.
-    const force = 1 - .5 * (car.x - spec.jet.x + spec.jet.halfX) / (2 * spec.jet.halfX)
-    car.vx += jetPush * force * fixedStep
+    const far = Math.max(0, (car.x - spec.jet.x + spec.jet.halfX) / (2 * spec.jet.halfX))
+    const force = 1 + (jetClose - 1) * (1 - far) ** 2
+    car.vx = Math.max(car.vx, Math.min(jetTop, car.vx + jetPush * force * fixedStep))
     car.heading += Math.sign(Math.sin(car.heading)) * -jetSpin * force * fixedStep * .5
   }
 }

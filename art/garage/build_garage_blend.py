@@ -505,9 +505,9 @@ TRAY = {"x0": -.60, "x1": -.06, "y0": .583, "y1": 1.40, "z": .27, "rim": .045}
 TREADMILL = {"start": (-.872, .5292, .179), "end": (-1.8513, -.1645, .006), "half": .17, "rail": .04}
 # The kettlebell hangs from the ceiling at x, y and swings `reach` to either side along x. Its flat base is `base` across the
 # middle and hangs `low` off the floor at the bottom of the swing.
-KETTLEBELL = {"x": .27, "y": .72, "ceiling": 2.45, "low": .012, "ball": .085, "base": .066, "reach": .27}
+KETTLEBELL = {"x": .17, "y": .72, "ceiling": 2.45, "low": .012, "ball": .108, "base": .085, "reach": .17}
 # The shop vacuum: where it stands, the mouth of its floor nozzle, and how far from the mouth it pulls.
-VACUUM = {"x": .55, "y": 2.0, "mouth": (.55, 1.86), "reach": .50}
+VACUUM = {"x": .55, "y": 2.0, "mouth": (.55, 1.86), "reach": .70}
 # The robot vacuum on the wide stretch after the jump. It drives round `path` for ever and turns on the spot at each corner, once
 # round every 19.2 s (gymCycle in src/garage/gym.ts). Keep the path at least `radius` plus 8.5 cm, the length of a car from corner to
 # corner, from anything solid: then it always pushes a car aside and never into something. The tests check that.
@@ -892,7 +892,7 @@ def treadmill(m, visual, gym, surfaces, collide):
 def kettlebell(m, gym):
     """A cast-iron kettlebell on a rope from the ceiling, modelled hanging from its own origin so the game can swing it."""
     k = KETTLEBELL
-    ball, base = k["ball"], .057
+    ball, base = k["ball"], .67 * k["ball"]
     drop = k["ceiling"] - k["low"]                       # from the hook down to the flat base
     floor = -drop
     centre = floor + math.sqrt(ball ** 2 - base ** 2)

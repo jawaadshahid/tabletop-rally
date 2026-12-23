@@ -19,16 +19,16 @@ type GymCar = { x: number; y: number; z: number; heading: number; vx: number; vy
 
 export const beltSpeed = 300        // units/s, against the way cars drive: a car flat out does 435
 const beltEase = 40                 // units at each end over which the belt takes hold and lets go
-const swingSeconds = 3.2            // there and back, about what a real one on a rope this long takes
-export const vacuumCycle = 2 * swingSeconds
-/** Everything repeats after this many seconds: once round for the robot. */
+const swingSeconds = 2.4            // there and back; a real one on a rope this long takes 3.2
+export const vacuumCycle = 6.4
+/** Everything repeats after this many seconds: once round for the robot, eight swings and three goes of the vacuum. */
 export const gymCycle = 3 * vacuumCycle
-const vacuumWarn = 3, vacuumOn = 4  // seconds into the cycle: the lamp flashes, then it pulls until its cycle ends
-const vacuumPull = 2600             // units/s² at the mouth, falling to nothing at the end of its reach
-const bounce = .35, twist = .35     // of a knock from the kettlebell: how much springs back, and the most it turns the car (radians)
+const vacuumWarn = 1.6, vacuumOn = 2.6  // seconds into its cycle: the lamp flashes, then it pulls until its cycle ends
+const vacuumPull = 5600             // units/s² at the mouth, falling to nothing at the end of its reach
+// A knock from something heavy: how much springs back, the most it turns the car (radians), and how much of its speed a car
+// keeps after one harder than a scrape.
+const bounce = 1.1, twist = .9, scrape = 60, keeps = .4
 const robotTurn = 4                 // rad/s, turning on the spot
-const robotBounce = 1.1, robotTwist = .9   // it is heavy: a car bounces back faster and spins more than off the kettlebell
-const robotScrape = 60, robotDrag = .4   // a knock harder than this leaves a car with only so much of its speed
 const robotShove = 6                // units a step, the most it moves a car out of its way
 
 export const onward = (clock: number, seconds: number) => (clock + seconds) % gymCycle
@@ -80,9 +80,9 @@ export function robotAt({ path }: GarageRobot, clock: number) {
   return { x: legs[0].x, y: legs[0].y, heading: legs[0].heading, vx: 0, vy: 0, turning: true }
 }
 
-type Round = { x: number; y: number; vx: number; vy: number; radius: number; back?: number; spin?: number }
+type Round = { x: number; y: number; vx: number; vy: number; radius: number }
 /** Knocks a car off something round that is moving, and turns it a little. Says how hard, how deep it was in and which way is out. */
-function knockOff(car: GymCar, { x, y, vx, vy, radius, back = bounce, spin = twist }: Round) {
+function knockOff(car: GymCar, { x, y, vx, vy, radius }: Round) {
   const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
   // The spot on the car nearest the middle of it.
   const dx = x - car.x, dy = y - car.y
@@ -94,10 +94,11 @@ function knockOff(car: GymCar, { x, y, vx, vy, radius, back = bounce, spin = twi
   // Straight on: it is over the car already, so the car goes the way it does.
   const speed = Math.hypot(vx, vy)
   const nx = away > .01 ? (armX - dx) / away : speed ? vx / speed : 1, ny = away > .01 ? (armY - dy) / away : speed ? vy / speed : 0
-  const knock = Math.max(0, -(1 + back) * ((car.vx - vx) * nx + (car.vy - vy) * ny))
-  car.vx += nx * knock
-  car.vy += ny * knock
-  car.heading += Math.max(-spin, Math.min(spin, (armX * ny - armY * nx) * knock * spin / 3500))
+  const knock = Math.max(0, -(1 + bounce) * ((car.vx - vx) * nx + (car.vy - vy) * ny))
+  const left = knock > scrape ? keeps : 1
+  car.vx = (car.vx + nx * knock) * left
+  car.vy = (car.vy + ny * knock) * left
+  car.heading += Math.max(-twist, Math.min(twist, (armX * ny - armY * nx) * knock * .00026))
   return { knock, depth: radius - away, nx, ny }
 }
 
@@ -114,16 +115,12 @@ export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], secon
       if (struck?.knock) hit('Kettlebell', struck.knock)
     }
     if (car.z < gym.robot.height) {
-      const struck = knockOff(car, { ...robot, radius: gym.robot.radius, back: robotBounce, spin: robotTwist })
+      const struck = knockOff(car, { ...robot, radius: gym.robot.radius })
       if (struck) {
         // It keeps going, so the car has to move over. Its round leaves room for that everywhere (see ROBOT in build_garage_blend.py).
         const shove = Math.min(robotShove, struck.depth)
         car.x += struck.nx * shove
         car.y += struck.ny * shove
-        if (struck.knock > robotScrape) {
-          car.vx *= robotDrag
-          car.vy *= robotDrag
-        }
         if (struck.knock) hit('Robot', struck.knock)
       }
     }
@@ -133,7 +130,7 @@ export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], secon
       if (far < reach && far > 20) {
         // Sideways it drags the tyres across the floor. Along the car it hardly helps or holds, so a parked car can still leave.
         const force = vacuumPull * pull * (1 - far / reach) / far * seconds
-        const along = (dx * cos + dy * sin) * force * .15, across = (dy * cos - dx * sin) * force
+        const along = (dx * cos + dy * sin) * force * .2, across = (dy * cos - dx * sin) * force
         car.vx += along * cos - across * sin
         car.vy += along * sin + across * cos
       }
