@@ -392,6 +392,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     }
     setPicture(quality)
     const watch = quality === 'phone' ? frameWatch() : undefined
+    // A hidden page draws nothing, so the first frame after it says so.
+    let returned = false
+    if (watch) document.addEventListener('visibilitychange', () => { returned = true })
 
     const focus = new Vec3(), eye = new Vec3()
     const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
@@ -414,7 +417,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
-      const change = watch?.(performance.now())
+      const change = watch?.(performance.now(), returned)
+      returned = false
       if (change) {
         setPicture(change === 'lighter' ? 'low' : quality)
         width = 0   // sized again below

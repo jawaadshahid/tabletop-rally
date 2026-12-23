@@ -3,49 +3,68 @@
 // one-off hitches (loading, a new car) never count, only a steadily slow picture.
 //
 // Battery saving (an iPhone's Low Power Mode) holds pages to 30 frames a second however
-// little they draw. So the lighter picture is a trial: if it is no faster, the sharp one returns.
+// little they draw. So the lighter picture is a trial: if it is no faster, the sharp one returns
+// and the watch goes on. It tries again only once things are worse than they were at that trial,
+// and waits longer after each one that did not help, so the picture never flips back and forth.
 const warmUp = 3000, spell = 2000, slowSpells = 2
+/** Few frames can fill a spell on a very slow phone, or with one long gap: too few to judge by. */
+const fewest = 5
 /** Slower than about 42 frames a second. */
 const slowFrame = 24
 /** The lighter picture must cut the frame time to this share of what it was. */
 const worthwhile = .85
 /** Let the change of picture itself go by before judging it. */
 const settle = 500
-/** A gap this long is a hidden tab or a locked phone, not a slow one. */
-const away = 250
+/** The rest after a trial that did not help. Doubles each time. */
+const firstRest = 20000
 
-/** Call once a frame with the time in milliseconds. Says when to change the picture. */
+/**
+ * Call once a frame with the time in milliseconds. Says when to change the picture. `returned` marks the first frame
+ * since the page was hidden: how long that one took says nothing about the phone.
+ */
 export function frameWatch() {
-  let last: number | undefined, skip = warmUp, slow = 0, total = 0, before = 0, done = false
+  let last: number | undefined, skip = warmUp, slow = 0, total = 0, trial = 0, done = false
+  let rest = firstRest, restUntil = 0, noHelpAt = 0
   let frames: number[] = []
-  return (now: number): 'lighter' | 'sharper' | undefined => {
+  return (now: number, returned = false): 'lighter' | 'sharper' | undefined => {
     if (done) return
     const took = last === undefined ? 0 : now - last
     last = now
-    if (took <= 0) return
-    if (took > away) {
+    if (returned) {
       frames = []
       total = slow = 0
-      skip = before ? settle : warmUp
+      skip = trial ? settle : warmUp
       return
     }
+    if (took <= 0) return
     if (skip > 0) {
       skip -= took
       return
     }
     frames.push(took)
     total += took
-    if (total < spell) return
+    if (total < spell || frames.length < fewest) return
     const middle = frames.sort((a, b) => a - b)[frames.length >> 1]
     frames = []
     total = 0
-    if (before) {
-      done = true
-      return middle > before * worthwhile ? 'sharper' : undefined
+    if (trial) {
+      if (middle <= trial * worthwhile) {
+        done = true
+        return
+      }
+      noHelpAt = trial
+      trial = slow = 0
+      restUntil = now + rest
+      rest *= 2
+      skip = settle
+      return 'sharper'
     }
-    slow = middle > slowFrame ? slow + 1 : 0
-    if (slow < slowSpells) return
-    before = middle
+    // Quick again since the last trial: a slow spell after this is a new one.
+    if (middle <= slowFrame) noHelpAt = 0
+    slow = middle > slowFrame && middle * worthwhile > noHelpAt ? slow + 1 : 0
+    if (slow < slowSpells || now < restUntil) return
+    trial = middle
+    slow = 0
     skip = settle
     return 'lighter'
   }
