@@ -960,7 +960,7 @@ test('the robot vacuum goes round for ever, and always leaves a car room beside 
   const step = gymCycle / 512
   for (let k = 0, last = robotAt(robot, gymCycle - step); k < 512; k++) {
     const at = robotAt(robot, k * step)
-    assert.ok(Math.hypot(at.x - last.x, at.y - last.y) < 200 * step, 'it never jumps, not even when the clock starts again')
+    assert.ok(Math.hypot(at.x - last.x, at.y - last.y) < 230 * step, 'it never jumps, not even when the clock starts again')
     assert.ok(world.withinTrack(at.x, at.y))
     last = at
     // Nothing solid within a car's length, corner to corner, of its rim: so it cannot pin a car against anything.
@@ -1003,7 +1003,7 @@ test('the robot vacuum pushes a parked car aside, and a car that hits it can dri
     assert.equal(session.state.recoveries, 0)
     if (session.world.hits.some(h => h.name === 'Robot')) slowed++
   }
-  assert.ok(slowed > 3 && slowed < 13, `${slowed} of 16 arrivals run into it`)
+  assert.ok(slowed > 7 && slowed < 16, `${slowed} of 16 arrivals run into it`)
 })
 
 test('nobody is put back on the course, or restarted, where the robot vacuum goes', () => {

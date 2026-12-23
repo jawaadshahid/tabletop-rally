@@ -509,11 +509,11 @@ KETTLEBELL = {"x": .27, "y": .72, "ceiling": 2.45, "low": .012, "ball": .085, "b
 # The shop vacuum: where it stands, the mouth of its floor nozzle, and how far from the mouth it pulls.
 VACUUM = {"x": .55, "y": 2.0, "mouth": (.55, 1.86), "reach": .50}
 # The robot vacuum on the wide stretch after the jump. It drives round `path` for ever and turns on the spot at each corner, once
-# round every 25.6 s (gymCycle in src/garage/gym.ts). Keep the path at least `radius` plus 8.5 cm, the length of a car from corner to
+# round every 19.2 s (gymCycle in src/garage/gym.ts). Keep the path at least `radius` plus 8.5 cm, the length of a car from corner to
 # corner, from anything solid: then it always pushes a car aside and never into something. The tests check that.
 ROBOT = {"radius": .150, "height": .078,
-         "path": [(.10, -1.50), (-.45, -1.72), (-.95, -1.48), (-1.35, -1.64), (-1.80, -1.45), (-2.24, -1.28), (-2.05, -1.55),
-                  (-1.45, -1.58), (-.70, -1.46), (-.15, -1.75)]}
+         "path": [(.32, -1.30), (-.20, -1.48), (-.75, -1.62), (-.75, -1.48), (-1.55, -1.52), (-2.20, -1.15), (-2.15, -1.42),
+                  (-1.20, -1.60), (-.40, -1.45), (-.10, -1.62)]}
 # The jump over the weight plates: the foot and the top edge of its ramp, half its width, and how far the plates reach past it.
 JUMP = {"foot": (.782, .889, 0), "top": (.822, .551, .085), "half": .15, "plates": .29}
 # The empty hole for the steering column in the scooter's deck: rim, floor and depth of the dip a wheel makes in it.
@@ -2273,7 +2273,7 @@ def build():
     zone("NoRecover.Scooter", SCOOTER_X - .2, SCOOTER_X + .2, -.82, .06, -.1, .3)
     zone("NoRecover.Treadmill", -1.95, -.60, -.28, .74, -.1, .30)
     zone("NoRecover.Jump", .60, 1.06, .20, .95, -.1, .2)
-    zone("NoRecover.Robot", -2.50, .30, -1.95, -1.02, -.1, .2)
+    zone("NoRecover.Robot", -2.50, .52, -1.95, -.97, -.1, .2)
     zone("NoRecover.Tyre", 2.25, 2.65, -2.22, -1.5, -.1, .4)
 
     # Lights for the bake: low sun through the back window, sky fill, strip lights, light under the door.

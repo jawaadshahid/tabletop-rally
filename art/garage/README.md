@@ -64,8 +64,9 @@ and grip, the same jumps, falls and recovery.
     - **Shop vacuum**, at the hairpin. Its lamp flashes and dust creeps towards the nozzle for a second, then it pulls cars wide for
       about two and a half, then rests for three. `VACUUM`.
     - **Weight jump.** Fast enough and a car clears the plates behind the ramp; too slow and it lands among them and loses speed. `JUMP`.
-    - **Robot vacuum**, on the wide stretch after the jump. It crosses the lane on a fixed round of 25.6 seconds, turning on the
-      spot at each corner, and pushes aside any car in its way. The strip of light on its front is blue while it drives and blinks
+    - **Robot vacuum**, on the wide stretch after the jump. It is on the racing line about three quarters of the time, on
+      a fixed round of 19.2 seconds, turning on the spot at each corner. It pushes aside any car in its way, and a hard knock
+      takes most of the car's speed and can spin it round. The strip of light on its front is blue while it drives and blinks
       amber while it turns. `ROBOT` holds the round: keep it a car's length clear of anything solid, so it cannot pin a car (a test
       checks this), and keep `NoRecover.Robot` round it.
 
