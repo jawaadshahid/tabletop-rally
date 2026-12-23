@@ -20,14 +20,24 @@ Keep experiments out of random launch, the track picker and multiplayer until in
 3. Make a small change and drive it in the browser. Compare it with the original at the same camera angle and zoom.
 4. Review the changed files before opening a pull request. Leave unrelated changes out. If an assistant helped, check what it actually changed and tested.
 
+## Pull request readiness
+
+Keep development and independent review separate. Opening a PR does not by itself request a review.
+
+1. **Work in progress** — If publishing is authorised, open a draft PR targeting `main` and keep it in draft while implementing, iterating on the design or running author checks. The PR can be used for progress updates and specific design/scope questions; the maintainer can discuss those without conducting a formal code review.
+2. **Finalise the contribution** — The author finishes the agreed batch, self-reviews the complete diff against latest main, checks for conflicts and shared-system impact, resolves implementation decisions needed for the batch, and runs the applicable checks below. Wait for applicable CI to pass on the latest commit. Include playable repro steps, visual evidence where relevant, results and any remaining test gaps. Do not claim physical device or multiplayer tests that have not happened. If a check requires maintainer hardware or other unavailable resources, explicitly identify it as a pending acceptance check rather than claiming it passed.
+3. **Request review** — Once no further author changes are planned before review, update the PR description/checklist, mark the draft **Ready for review**, and notify the maintainer with the PR link, latest commit and any acceptance checks or limitations. For an already-open non-draft PR, explicitly confirm the same readiness in the PR. A green CI run or clean merge alone is not a readiness signal.
+4. **Independent review** — The maintainer requests the independent review when the contribution is ready. The reviewer checks latest main, the PR head, CI and existing discussion, and posts actionable findings on the PR, separating merge blockers from optional polish. Do not conduct a full review of an unfinished PR unless the maintainer explicitly requests one.
+5. **Revisions** — Address agreed findings on the same branch, repeat the relevant checks and confirm readiness again on the updated commit before requesting re-review. If substantial work resumes, return the PR to draft. The maintainer alone decides when to merge or deploy.
+
 ## Working from a GitHub review
 
-Use the open PR as the shared record for a track in development. Keep reusable project guidance here and in [CLAUDE.md](CLAUDE.md). Keep the current task list on the PR so it can change without another documentation merge.
+Use the open PR as the shared record for a track in development. Follow [Pull request readiness](#pull-request-readiness) before requesting an independent review or re-review. Keep reusable project guidance here and in [CLAUDE.md](CLAUDE.md). Keep the current task list on the PR so it can change without another documentation merge.
 
 1. **Maintainer** — Keep one comment headed **Agreed work** up to date. Give each item a driver-visible outcome and a way to check it. Put optional ideas and decisions still needed under separate headings. Link detailed inline feedback when useful.
 2. **Designer** — Own the layout, presentation, editable assets and preview playtest. Ask Claude to “Work through the agreed feedback on this PR.” A PR number is enough when the branch is unclear. If the branch predates these guides, read them from the current main branch first.
 3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to handling, shared rendering, controls, rooms, server or deployment with the maintainer. Use a focused follow-up PR when a feature will be adopted across tracks.
-4. **Handoff** — Summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. The maintainer verifies the result and closes the review threads.
+4. **Handoff** — Once the revision is finalised, summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. Confirm readiness for re-review. The maintainer verifies the result and closes the review threads.
 
 For example, an agreed task could be “After a completed lap, reverse over the finish line and drive forward again. The game must keep running, reject the invalid lap and accept the next clean lap.” A proposal to change lap rules on all tracks belongs in a separate discussion.
 
@@ -71,7 +81,7 @@ Only for unpublished refinements, inspect the old checkout’s local commits and
 1. Follow the [Garage Shed export guide](art/garage/README.md). Keep source scenes, linked props, textures, exports and gameplay data in sync. Check visible barriers against collision shapes.
 2. Agree shared changes with the maintainer. The selector, cars, map and HUD under `src/garage/` serve all three tracks.
 3. Run the [checks](#check-the-change). Open `/?track=garage`, drive the changed section, recover and complete a lap. Check layout or hazard changes with a second driver in Lap Race and Elimination. Record test gaps.
-4. Review the diff against current main. With publishing authorised, open a focused PR targeting `main`. Include before and after views, export steps and device results. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
+4. Self-review the diff against current main. With publishing authorised, open a focused PR targeting `main` (draft while work is ongoing). Include before and after views, export steps and device results. Follow [Pull request readiness](#pull-request-readiness) before requesting independent review. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
 
 ## Hand off editable artwork
 
@@ -99,6 +109,8 @@ Choose additional checks that match the change.
 For documentation alone, check links, paths and commands against the repository. Report any checks you could not run. A desktop viewport can show framing, but only a device test establishes how that phone performs.
 
 ## What to include in the pull request
+
+Use the [PR template](.github/pull_request_template.md) and keep the readiness checklist current. Do not mark a PR ready simply because it has been opened or CI is green.
 
 - What changed for the driver, and what feedback or decision do you want?
 - How can someone reproduce it? Include the page, controls and any special setup.

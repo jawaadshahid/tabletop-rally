@@ -3,8 +3,18 @@ import type { VoiceMessage, VoiceRequest, VoiceSignal } from './voice-protocol.t
 type VoicePeer = {
   connection: RTCPeerConnection
   audio: HTMLAudioElement
+  slot: number
+  initiator: boolean
+  relay: boolean
+  retries: number
+  timer?: number
+  exhausted?: boolean
   pending: RTCIceCandidateInit[]
   tasks: Promise<void>
+}
+
+function hasRelay(servers: RTCIceServer[]) {
+  return servers.some(server => [server.urls].flat().some(url => /^turns?:/.test(url)))
 }
 
 export class RoomVoice {
@@ -20,9 +30,15 @@ export class RoomVoice {
   private readonly status: HTMLParagraphElement
   private readonly listeners: HTMLUListElement
 
-  constructor(private readonly dialog: HTMLDialogElement, private readonly opener: HTMLButtonElement,
-    private readonly send: (request: VoiceRequest) => boolean,
-    private readonly name: (slot: number) => string) {
+  private readonly opener: HTMLButtonElement
+  private readonly send: (request: VoiceRequest) => boolean
+  private readonly name: (slot: number) => string
+
+  constructor(dialog: HTMLDialogElement, opener: HTMLButtonElement,
+    send: (request: VoiceRequest) => boolean, name: (slot: number) => string) {
+    this.opener = opener
+    this.send = send
+    this.name = name
     this.start = dialog.querySelector('#voice-join')!
     this.mic = dialog.querySelector('#voice-mic')!
     this.leave = dialog.querySelector('#voice-leave')!
@@ -30,7 +46,7 @@ export class RoomVoice {
     this.listeners = dialog.querySelector('#voice-listeners')!
     this.opener.addEventListener('click', () => {
       this.render()
-      this.dialog.showModal()
+      dialog.showModal()
       for (const { audio } of this.peers.values()) this.play(audio)
     })
     this.start.addEventListener('click', () => void this.join())
@@ -74,7 +90,7 @@ export class RoomVoice {
         this.disconnect(false, 'Connect to the race room before joining voice.')
         return
       }
-      this.message = 'You joined with your microphone muted.'
+      this.message = 'Joined voice.'
     } catch {
       if (generation === this.generation) this.message = 'Microphone unavailable. Check browser permissions and try again.'
     } finally {
@@ -91,6 +107,7 @@ export class RoomVoice {
       const others = new Set(message.slots.filter(slot => slot !== local))
       for (const [slot, peer] of this.peers) {
         if (!others.has(slot)) {
+          window.clearTimeout(peer.timer)
           peer.connection.close()
           peer.audio.remove()
           this.peers.delete(slot)
@@ -98,13 +115,25 @@ export class RoomVoice {
         }
       }
       for (const slot of others) {
-        if (this.peers.has(slot)) continue
+        const existing = this.peers.get(slot)
+        if (existing) {
+          // Refresh credentials for future ICE restarts without interrupting live audio.
+          try {
+            existing.connection.setConfiguration({ iceServers: message.iceServers })
+            const relay = hasRelay(message.iceServers)
+            if (relay && !existing.relay && existing.exhausted) {
+              existing.exhausted = false
+              existing.retries = 0
+              this.watch(existing, 1000)
+            }
+            existing.relay = relay
+          } catch { /* Keep the current working configuration. */ }
+          continue
+        }
         try {
-          const peer = this.createPeer(slot, message.iceServers)
-          if (local < slot) this.queue(peer, async () => {
-            await peer.connection.setLocalDescription(await peer.connection.createOffer())
-            this.sendDescription(slot, peer)
-          })
+          const peer = this.createPeer(slot, message.iceServers, local < slot)
+          if (peer.initiator) this.offer(peer)
+          this.watch(peer)
         } catch {
           this.message = 'Voice connection unavailable. Leave and rejoin voice to retry.'
         }
@@ -116,13 +145,14 @@ export class RoomVoice {
     }
   }
 
-  private createPeer(slot: number, iceServers: RTCIceServer[]) {
+  private createPeer(slot: number, iceServers: RTCIceServer[], initiator: boolean) {
     const connection = new RTCPeerConnection({ iceServers })
     const audio = document.createElement('audio')
     audio.autoplay = true
     audio.setAttribute('playsinline', '')
     audio.hidden = true
-    const peer = { connection, audio, pending: [], tasks: Promise.resolve() } satisfies VoicePeer
+    const relay = hasRelay(iceServers)
+    const peer: VoicePeer = { connection, audio, slot, initiator, relay, retries: 0, pending: [], tasks: Promise.resolve() }
     this.peers.set(slot, peer)
     document.body.append(audio)
     connection.addEventListener('icecandidate', ({ candidate }) => {
@@ -137,11 +167,44 @@ export class RoomVoice {
     })
     connection.addEventListener('connectionstatechange', () => {
       if (this.peers.get(slot) !== peer) return
-      if (connection.connectionState === 'failed') this.message = 'A voice connection failed. Leave and rejoin voice to retry.'
+      if (connection.connectionState === 'connected') {
+        window.clearTimeout(peer.timer)
+        peer.timer = undefined
+        peer.retries = 0
+        peer.exhausted = false
+      } else if (connection.connectionState === 'failed' || connection.connectionState === 'disconnected') {
+        if (peer.timer === undefined || peer.retries === 0) this.watch(peer, 3000)
+      }
       this.render()
     })
     for (const track of this.stream!.getAudioTracks()) connection.addTrack(track, this.stream!)
     return peer
+  }
+
+  private offer(peer: VoicePeer) {
+    this.queue(peer, async () => {
+      const offer = await peer.connection.createOffer({ iceRestart: peer.retries > 0 })
+      await peer.connection.setLocalDescription(offer)
+      this.sendDescription(peer.slot, peer)
+    })
+  }
+
+  // Only the original offerer restarts ICE. Both drivers keep their microphone,
+  // local mute choices and connections to everyone else in the room.
+  private watch(peer: VoicePeer, delay = 12000) {
+    if (peer.exhausted) return
+    window.clearTimeout(peer.timer)
+    peer.timer = window.setTimeout(() => {
+      if (this.peers.get(peer.slot) !== peer || peer.connection.connectionState === 'connected') return
+      if (peer.retries < 2) {
+        peer.retries++
+        if (peer.initiator) this.offer(peer)
+        this.watch(peer)
+      } else {
+        peer.exhausted = true
+      }
+      this.render()
+    }, delay)
   }
 
   private queue(peer: VoicePeer, task: () => Promise<void>) {
@@ -149,8 +212,7 @@ export class RoomVoice {
       if (peer.connection.signalingState !== 'closed') await task()
     }).catch(() => {
       if (peer.connection.signalingState === 'closed') return
-      this.message = 'A voice connection failed. Leave and rejoin voice to retry.'
-      this.render()
+      if (peer.retries === 0 && peer.connection.connectionState !== 'connected') this.watch(peer, 3000)
     })
   }
 
@@ -162,15 +224,24 @@ export class RoomVoice {
     }
   }
 
+  private async addCandidate(peer: VoicePeer, candidate: RTCIceCandidateInit) {
+    try {
+      await peer.connection.addIceCandidate(candidate)
+    } catch {
+      // A stale or unusable route must not prevent sending the answer.
+      // The connection state and timeout cover failure of all routes.
+    }
+  }
+
   private async receiveSignal(slot: number, peer: VoicePeer, signal: VoiceSignal) {
     const connection = peer.connection
     if (signal.type === 'ice') {
-      if (connection.remoteDescription) await connection.addIceCandidate(signal.candidate)
+      if (connection.remoteDescription) await this.addCandidate(peer, signal.candidate)
       else if (peer.pending.length < 64) peer.pending.push(signal.candidate)
       return
     }
     await connection.setRemoteDescription(signal)
-    for (const candidate of peer.pending.splice(0)) await connection.addIceCandidate(candidate)
+    for (const candidate of peer.pending.splice(0)) await this.addCandidate(peer, candidate)
     if (signal.type === 'offer') {
       await connection.setLocalDescription(await connection.createAnswer())
       this.sendDescription(slot, peer)
@@ -191,7 +262,8 @@ export class RoomVoice {
     if (notify && this.stream) this.send({ voice: 'leave' })
     for (const track of this.stream?.getTracks() ?? []) track.stop()
     this.stream = undefined
-    for (const { connection, audio } of this.peers.values()) {
+    for (const { connection, audio, timer } of this.peers.values()) {
+      window.clearTimeout(timer)
       connection.close()
       audio.remove()
     }
@@ -208,7 +280,14 @@ export class RoomVoice {
     this.start.disabled = this.joining
     this.mic.hidden = this.leave.hidden = !track
     this.mic.textContent = track?.enabled ? 'Mute my mic' : 'Unmute my mic'
-    if (this.status.textContent !== this.message) this.status.textContent = this.message
+    const peers = [...this.peers.values()]
+    const failed = peers.find(peer => peer.exhausted)
+    const retrying = peers.find(peer => peer.retries > 0)
+    const status = failed ? 'Could not connect to ' + this.name(failed.slot) +
+      (failed.relay ? '. Try leaving and rejoining voice.' : '. No voice relay is configured. Try the same Wi-Fi network.')
+      : retrying ? 'Reconnecting to ' + this.name(retrying.slot) + '…'
+      : this.message
+    if (this.status.textContent !== status) this.status.textContent = status
     const focusedSlot = this.listeners.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.voiceSlot : undefined
     this.listeners.replaceChildren(...[...this.peers].map(([slot, peer]) => {

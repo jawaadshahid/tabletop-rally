@@ -49,4 +49,7 @@ export function defineCourse(route: Route) {
     pose: (sample: number, lateral = 0) => pose(points, sample, lateral),
   }
 }
-export type Course = ReturnType<typeof defineCourse>
+export type Course = ReturnType<typeof defineCourse> & {
+  /** Is a car this far off the middle of the road still inside the course? Only where the course marks its own limits. */
+  allows?: (car: { x: number; y: number; z?: number; phase?: string }) => boolean
+}

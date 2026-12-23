@@ -15,7 +15,16 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md]
 - [PR #54](https://github.com/jawaadshahid/tabletop-rally/pull/54) stays open for reference. Its checklist is complete through `bb3b17a`. Leave the branch, history and conflicts untouched. Do not use its old checklist or push permissions for new work.
 - If you are still in the preview checkout, preserve local commits, staged and unstaged changes, untracked files and unsaved Blender work. Use a separate worktree from main. Open and export the Blender files in that new directory.
 - [PR #58](https://github.com/jawaadshahid/tabletop-rally/pull/58) and [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) integrated selected changes. Keep main’s shared controls, HUD, eight cars, multiplayer and voice chat. Spectating, preview performance changes, alternate room code, music and effects require separate agreement.
-- Use a focused PR targeting `main` for each agreed batch. Follow its review thread and checklist. Confirm the contributor has authorised publishing to the new branch or opening the PR.
+- Use a focused PR targeting `main` for each agreed batch. Keep it in draft while work is ongoing and follow its review thread and checklist. Confirm the contributor has authorised publishing to the new branch or opening the PR.
+
+## Finalise before requesting review
+
+Follow [Pull request readiness](CONTRIBUTING.md#pull-request-readiness) and the [PR template](.github/pull_request_template.md).
+
+- Work in a draft PR until the agreed contribution is complete. Ask specific design or scope questions during development when needed, but do not request independent review of a work in progress.
+- Before marking ready, self-review the diff against current main, check conflicts and shared-system effects, finish author checks and confirm applicable CI passes on the latest commit. Document actual evidence, pending maintainer acceptance checks and anything untested; never imply a simulated test was a physical-device test.
+- When no more author changes are planned before review, complete the PR readiness checklist, mark it **Ready for review** with publishing authorised, and send a single handoff with the PR link, head commit, checks and limitations. On existing non-draft PRs, explicitly confirm readiness. An open PR or passing CI is not enough.
+- Independent review starts when the maintainer requests it after that handoff. Revisions follow the same readiness gate before re-review; return to draft if substantial work resumes. Do not merge or deploy without explicit maintainer authorisation.
 
 ## Working from a GitHub review
 
@@ -24,7 +33,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 - Read the current PR description, the maintainer's latest **Agreed work** checklist and relevant review threads. Compare them with the latest code and local changes. Skip completed items and distinguish suggestions from agreed tasks.
 - With GitHub CLI, use `gh pr view <number> --json url,headRefName,baseRefName,body,comments,reviews` and `gh pr diff <number> --name-only`. Inline comments are separate. Read the relevant threads through GitHub, or fetch inline comments with `gh api --paginate repos/jawaadshahid/tabletop-rally/pulls/<number>/comments`. If GitHub is unavailable, use a supplied review export or ask for the current checklist.
 - For an authorised branch update, compare both sides of each conflict. Keep current shared behaviour, check consumers of any added exports and preserve the preview's agreed features. Flag incompatible design choices before resolving them. Leave #54’s conflicts alone.
-- After implementation, report each item as done, already addressed or blocked, with evidence and any outstanding device checks. Draft one short PR reply. Respect the contributor's existing permissions for pushing and posting. A review comment alone does not grant permission to publish, merge or deploy.
+- After implementation and author checks, report each item as done, already addressed or blocked, with evidence and any outstanding device checks. Draft one short PR reply confirming readiness for re-review only once the revision is finalised. Respect the contributor's existing permissions for pushing and posting. A review comment alone does not grant permission to publish, merge or deploy.
 
 ## Project guide
 
