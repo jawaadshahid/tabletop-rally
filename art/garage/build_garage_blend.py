@@ -106,94 +106,10 @@ def blur(field, radius):
     return np.real(np.fft.ifft2(np.fft.fft2(field) * g))
 
 
-def concrete_texture(s=2048):
-    """Four 2.1 m slabs of garage floor (2 x 2), tileable, each with its own stains and cracks: trowelled concrete with mottling, aggregate,
-    hairline cracks, oil stains and a chipped saw-cut joint, dirt gathered along it.
-    It draws on its own random numbers, so the other textures stay as they were."""
-    gen = np.random.default_rng(23)
-    # Scales below are per slab (1024 px); the tile holds 2 x 2 of them.
-    noise = lambda scale, aniso=(1.0, 1.0): periodic_noise(s, scale * s / 1024, aniso, gen)
-    slab = s // 2
-    yy, xx = np.mgrid[0:s, 0:s]
-
-    # Tone: big cloudy patches from the pour, mid mottling, grit, and sweeping trowel marks.
-    tone = .5 + .10 * noise(3) + .06 * noise(14) + .06 * noise(80) + .05 * noise(300)
-    tone += .025 * noise(10, aniso=(5, 1)) * smoothstep(-.2, .6, noise(3))
-    tone -= .06 * np.clip(blur((gen.random((s, s)) > .992) * 1.0, .6) * 4, 0, 1)   # pores
-    tone += .05 * smoothstep(.35, .8, noise(5))                       # pale, worn patches
-
-    # Aggregate: small dark and light stones showing through the surface.
-    stones = blur((gen.random((s, s)) > .996) * 1.0, .8) * 3
-    tone -= .10 * np.clip(stones, 0, 1)
-    tone -= .07 * (gen.random((s, s)) > .985)
-    tone += .05 * (gen.random((s, s)) > .992)
-
-    # Hairline cracks: wandering lines with a darker soft edge. Each stops at its slab's
-    # joints, as real cracks do (that is what the saw cuts are for).
-    crack = np.zeros((s, s))
-    in_slab = lambda x, y: (int(x) % s // slab, int(y) % s // slab)
-    for _ in range(9):
-        x, y, a = gen.random() * s, gen.random() * s, gen.random() * 2 * np.pi
-        home = in_slab(x, y)
-        for _ in range(int(gen.uniform(250, 600))):
-            a += gen.normal(0, .07)
-            x, y = x + np.cos(a), y + np.sin(a)
-            if in_slab(x, y) != home:
-                break
-            crack[int(y) % s, int(x) % s] = 1
-            if gen.random() < .004:                                  # a short side branch
-                bx, by, ba = x, y, a + gen.choice([-1, 1]) * gen.uniform(.6, 1.2)
-                for _ in range(int(gen.uniform(30, 120))):
-                    ba += gen.normal(0, .09)
-                    bx, by = bx + np.cos(ba), by + np.sin(ba)
-                    if in_slab(bx, by) != home:
-                        break
-                    crack[int(by) % s, int(bx) % s] = 1
-    tone *= 1 - .3 * blur(crack, .5) * 2 - .12 * np.clip(blur(crack, 3) * 5, 0, 1)
-
-    # Saw-cut joints round every slab, its edges chipped, with dirt collected beside it.
-    sx, sy = xx % slab, yy % slab
-    edge = np.minimum(np.minimum(sx, slab - 1 - sx), np.minimum(sy, slab - 1 - sy)).astype(float)
-    chip = 2.2 + 1.6 * smoothstep(.2, .9, noise(60))
-    tone *= 1 - .55 * smoothstep(chip + 1, chip, edge)
-    tone *= 1 - .12 * smoothstep(18, 2, edge) * (.6 + .4 * noise(20))
-
-    rgb = tint(tone * 2 - 1, (.25, .24, .22), (.75, .72, .67))
-    rgb *= (1 + .025 * noise(6))[..., None] * np.array([1.0, 1.0, .985])   # faint warm/cool shifts
-
-    # Oil and tyre grime: a few soft dark blotches with darker rims, and small drips.
-    blot = noise(5) + .35 * noise(24)
-    oil = smoothstep(.62, .85, blot) * (.65 + .35 * noise(30))
-    rim = np.clip(smoothstep(.57, .66, blot) - smoothstep(.68, .78, blot), 0, 1)
-    drips = smoothstep(.72, .85, noise(45)) * smoothstep(.1, .5, noise(4))
-    stain = np.clip(.55 * oil + .1 * rim + .45 * drips, 0, .75)
-    rgb = rgb * (1 - stain[..., None]) + np.array([.11, .10, .09]) * stain[..., None]
-    return rgb
-
-
-def concrete_detail_texture(s=256):
-    """Close-up grit for the floor: a greyscale tile centred on mid-grey, which the game
-    repeats every ~26 cm on top of the concrete (an overlay detail map: 0.5 leaves the
-    floor as it is). Sand grains, fine pitting and a little tooth from the trowel."""
-    gen = np.random.default_rng(31)
-    noise = lambda scale: periodic_noise(s, scale, gen=gen)
-    g = .5 + .06 * noise(40) + .05 * noise(110)
-    g -= .16 * np.clip(blur((gen.random((s, s)) > .975) * 1.0, .7) * 3, 0, 1)     # dark grains
-    g += .12 * np.clip(blur((gen.random((s, s)) > .985) * 1.0, .6) * 3, 0, 1)     # pale grains
-    g -= .14 * np.clip(blur((gen.random((s, s)) > .996) * 1.0, 1.4) * 6, 0, 1)    # pits
-    g += .5 - g.mean()
-    return np.repeat(np.clip(g, 0, 1)[..., None], 3, axis=2)
-
-
 def make_textures():
-    s = 512
-    tex = {}
-    tex["concrete"] = save_png("concrete", concrete_texture())
-    save_png("concrete-detail", concrete_detail_texture())   # used by the game, not in Blender
-    # Epoxy track paint: smooth with very fine flecks.
-    tex["epoxy"] = save_png("epoxy", tint(.25 * periodic_noise(s, 120) + .1 * periodic_noise(s, 5), (.19, .27, .31), (.29, .38, .42)))
-    # Every other surface is painted by make_surface_textures.py and wired up by surfaces.py.
-    return tex
+    """The floor is painted by make_floor.py, every other surface by make_surface_textures.py, and surfaces.py wires them up."""
+    return {"concrete": bpy.data.images.load(os.path.join(TEX_DIR, "concrete.png")),
+            "epoxy": bpy.data.images.load(os.path.join(TEX_DIR, "epoxy.png"))}
 
 # --------------------------------------------------------------- materials
 MAT_TILE = {}   # material name -> texture tile size in metres (box projection)
@@ -484,6 +400,28 @@ def disc(name, centre, radius, mat, col, segments=28, wobble=0.0, seed=0):
     obj = new_object(name, bm, mat, col)
     obj.location = centre
     return obj
+
+
+def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, **kw):
+    """A spill with a body to it: the outline of `disc`, with the rounded edge that surface tension gives a liquid, which
+    is what catches the light. Returns the object and its flat outline."""
+    flat = disc(name + ".outline", centre, radius, mat, col, segments, **kw)
+    ring = [v.co.copy() for v in flat.data.vertices]
+    bpy.data.objects.remove(flat)
+    bm = bmesh.new()
+    rows = [[bm.verts.new((p.x * k, p.y * k, z * tall)) for p in ring] for k, z in ((1, 0), (.985, .55), (.955, .86), (.90, 1))]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(segments):
+            j = (i + 1) % segments
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rows[-1])
+    for face in bm.faces:
+        face.smooth = True
+    obj = new_object(name, bm, mat, col)
+    obj.location = centre
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    return obj, ring
 
 # ------------------------------------------------------------------ route
 # Shed floor, metres. The camera looks from the +X / -Y corner.
@@ -1763,7 +1701,7 @@ def build():
         c.hide_viewport = False
 
     m = {
-        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=4.2),
+        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=2.1),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", None, roughness=.5),
         "masking": material("Masking tape", None, roughness=.7),
@@ -1940,8 +1878,8 @@ def build():
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
-        puddle = disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
-        corners = [(x + v.co.x, y + v.co.y, top + .0012) for v in puddle.data.vertices]
+        _, ring = puddle(f"Spill.{i}", (x, y, top + .0002 * i), r, mat, visual, segments=28, tall=.0022, wobble=.28, seed=seed)
+        corners = [(x + v.x, y + v.y, top + .0012) for v in ring]
         surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.85, paint=SURFACE_LOOKS[mat.name]["tint"])
 
     # ----------------------------------------- the climb: scooter, crate, plank
@@ -2138,11 +2076,11 @@ def build():
     box("Broom.head", (1.92, 3.08, .04), (.3, .07, .07), m["black"], visual)
     # Under the bench: dark, and a few things to make out in the gloom.
     for i, (x, y, r) in enumerate(((-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07))):
-        disc(f"OilStain.{i}", (x, y, .0008), r, m["oil"], visual, wobble=.35, seed=10 + i)
+        puddle(f"OilStain.{i}", (x, y, .0002), r, m["oil"], visual, wobble=.35, seed=10 + i)
     # Oil slicks between the rows of the floor slalom, each to one side of the line so a driver can steer round it.
     for i, (x, y, r) in enumerate(((3.03, .19, .095), (2.57, 1.165, .085))):
-        slick = disc(f"OilSlick.{i}", (x, y, .0012), r, m["oil"], visual, segments=40, wobble=.3, seed=31 + i)
-        surface(f"OilSlick.{i}", [(x + v.co.x, y + v.co.y, .0012) for v in slick.data.vertices], surfaces, kind="oil", grip=.12,
+        _, ring = puddle(f"OilSlick.{i}", (x, y, .0002), r, m["oil"], visual, segments=40, wobble=.3, seed=31 + i)
+        surface(f"OilSlick.{i}", [(x + v.x, y + v.y, .0012) for v in ring], surfaces, kind="oil", grip=.12,
                 paint=SURFACE_LOOKS[m["oil"].name]["tint"])
     box("UnderBench.box", (-3.4, 3.07, .12), (.5, .15, .24), m["card"], visual)
     box("UnderBench.box.b", (-2.55, 3.08, .09), (.34, .13, .18), m["card"], visual, rot_z=.05)

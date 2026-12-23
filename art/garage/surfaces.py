@@ -31,7 +31,7 @@ def enamel(colour, tile, **kw):
 
 SURFACES = {
     # the room
-    "Concrete floor": look("concrete", 4.2),
+    "Concrete floor": look("concrete", 2.1),
     "Shed wall": look("plaster", 1.6),
     "Garage door": look("garage-door", .55),
     "Window frame": enamel("white", .6),

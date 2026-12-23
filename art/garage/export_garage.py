@@ -930,6 +930,16 @@ def save_light(path, rgb):
     print(f"Lightmap file: {os.path.getsize(path) / 1e6:.2f} MB")
 
 
+def save_picture(path, source, quality):
+    image = bpy.data.images.load(source, check_existing=False)
+    image.colorspace_settings.is_data = True
+    image.pixels[0] = image.pixels[0]       # or Blender copies the original file as it is
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=quality)
+    bpy.data.images.remove(image)
+
+
 def load_light(path):
     image = bpy.data.images.load(path, check_existing=False)
     image.colorspace_settings.is_data = True
@@ -1226,8 +1236,9 @@ def main():
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
         save_light(os.path.join(OUT, "garage-lightmap.webp"), light)
         write_track(track, course_light(static, track["points"]))
-        # The floor's close-up grit, a detail map the game repeats over the concrete.
-        shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
+        # The floor's own two pictures, which the game lays over the concrete (floor-look.ts).
+        for name, quality in (("wear", 84), ("cracks", 94)):
+            save_picture(os.path.join(OUT, f"garage-floor-{name}.webp"), os.path.join(HERE, "textures", f"floor-{name}.png"), quality)
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False

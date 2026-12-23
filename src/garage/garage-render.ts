@@ -14,7 +14,7 @@
 //
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
   FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -24,13 +24,15 @@ import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-env.png?url&no-inline'
 import carEnvUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
-import floorDetailUrl from '../assets/garage/garage-floor-detail.png?url&no-inline'
+import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
+import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
 import { litByTheRoom } from './room-light.ts'
+import { floorLook } from './floor-look.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymScene } from './gym-render.ts'
@@ -57,10 +59,7 @@ const pictures = {
 }
 
 const overheadSuffix = ' (overhead)'
-// The concrete's own texture holds about 490 pixels a metre, soft right under a 7 cm car,
-// so a small grit tile is laid over it, repeated this many times per concrete tile (4.2 m).
 const floorMaterial = 'Concrete floor'
-const floorDetailRepeats = 16
 // Cars are modelled at real-car size in Blender (art/garage/car/sculpt.py): 1 m = 10 game units.
 const racerUnitsPerMetre = 10
 // A car's 'Paint' material takes its colour from cars.ts; the rest keep their Blender look.
@@ -126,9 +125,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     return look.then(resources => ({ ...resources, model }))
   }
   try {
-    const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carLooks] = await Promise.all([
+    const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorWearImage, floorCracksImage, carLooks] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(carEnvUrl), image(floorDetailUrl),
+      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(carEnvUrl), image(floorWearUrl), image(floorCracksUrl),
       Promise.all(models.map(carLook)),
     ])
 
@@ -138,14 +137,6 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
     })
     lightmap.setSource(lightmapImage)
-
-    // Grit centred on mid-grey: overlay leaves 0.5 as it is, so it stays linear (no sRGB decode).
-    const floorDetail = new Texture(device, {
-      name: 'Garage floor grit', width: floorDetailImage.width, height: floorDetailImage.height, format: PIXELFORMAT_RGBA8,
-      mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, anisotropy: 8,
-      addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT,
-    })
-    floorDetail.setSource(floorDetailImage)
 
     const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
     if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
@@ -169,10 +160,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         material.lightMapUv = 1
         litByTheRoom(device, material)
         if (material.name.startsWith(floorMaterial)) {
-          material.diffuseDetailMap = floorDetail
-          material.diffuseDetailMapUv = 0
-          material.diffuseDetailMapTiling = new Vec2(floorDetailRepeats, floorDetailRepeats)
-          material.diffuseDetailMode = 'overlay'
+          floorLook(device, material, floorWearImage, floorCracksImage)
         }
         if (material.name.endsWith(overheadSuffix)) overhead.push(material)
         material.update()

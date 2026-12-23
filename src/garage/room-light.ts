@@ -41,9 +41,20 @@ export const roomLines = [
   },
 ] as const
 
+type Line = { readonly chunk: string; readonly from: string; readonly to: string }
+
+/** Swap lines of the engine's shader for our own, for one material. */
+export function changeShader(device: GraphicsDevice, material: StandardMaterial, lines: readonly Line[]) {
+  const chunks = material.getShaderChunks('glsl'), engine = ShaderChunks.get(device, 'glsl')
+  for (const { chunk, from, to } of lines) {
+    const text = chunks.get(chunk) ?? engine.get(chunk) ?? ''
+    if (!text.includes(from)) throw new Error(`The engine's ${chunk} no longer has "${from}"`)
+    chunks.set(chunk, text.replace(from, () => to))
+  }
+  material.shaderChunksVersion = '2.24'
+}
+
 /** Set up a material of the baked shed. Call once its lightmap is on. */
 export function litByTheRoom(device: GraphicsDevice, material: StandardMaterial) {
-  const chunks = material.getShaderChunks('glsl'), engine = ShaderChunks.get(device, 'glsl')
-  for (const { chunk, from, to } of roomLines) chunks.set(chunk, (chunks.get(chunk) ?? engine.get(chunk)!).replace(from, to))
-  material.shaderChunksVersion = '2.24'
+  changeShader(device, material, roomLines)
 }
