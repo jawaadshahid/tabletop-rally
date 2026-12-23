@@ -1,12 +1,14 @@
 import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumble.ts'
 import { encodeSnapshot, decodeSnapshot } from '../src/room-protocol.ts'
 import { garageRace } from '../server/garage-race.ts'
+import { stepElimination } from '../server/elimination.ts'
+import { courses } from '../src/courses.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
-import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
+import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
@@ -1057,6 +1059,96 @@ test('the hint to come back is only shown past the tape', () => {
   for (let wide = -260; wide <= 260; wide += 20) {
     const { lost, inside } = lostAt(wide)
     if (inside) assert.ok(!lost, 'told off inside the tape, ' + wide)
+  }
+})
+
+// Two drivers, the one ahead on checkpoints at a spot of its own and the other on the road behind: who does the camera follow?
+function cameraFollows(ahead, { x, y } = courses.garage.pose(900)) {
+  const camera = { x: (ahead.x + x) / 2, y: (ahead.y + y) / 2, z: 0, outsideTicks: [] }
+  const from = { ...camera }
+  stepElimination(camera, [{ slot: 0, car: { phase: 'surface', z: 0, ...ahead }, nextGate: 9, laps: 0 },
+    { slot: 1, car: { x, y, z: 0, phase: 'surface' }, nextGate: 7, laps: 0 }], courses.garage)
+  return (camera.x - from.x) * (ahead.x - x) + (camera.y - from.y) * (ahead.y - y) > 0 ? 'ahead' : 'behind'
+}
+
+test('an Elimination leader wide of the road but inside the tape keeps the camera', () => {
+  const wide = { x: 599.5, y: 98.1 }, world = garageWorld(track)
+  const beyond = ({ x, y, z = 0 }) => {
+    const { sample, distance } = courses.garage.locate(x, y, z)
+    return distance > courses.garage.widthAt(sample) + 76
+  }
+  assert.ok(world.withinTrack(wide.x, wide.y) && world.support(wide.x, wide.y, 0)?.kind === 'floor' && beyond(wide))
+  assert.equal(cameraFollows(wide), 'ahead')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'jump' }), 'ahead', 'jumping over that floor')
+  assert.equal(cameraFollows(courses.garage.pose(975)), 'ahead', 'on the road')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'behind', 'falling')
+
+  // Over the gym's jump, from one side of the ramp to the other.
+  for (let off = 20; off <= 100; off += 20) {
+    const { x, y, heading } = courses.garage.pose(932)
+    const car = garageCar(world, x - Math.sin(heading) * off, y + Math.cos(heading) * off, heading)
+    Object.assign(car, { vx: 435 * Math.cos(heading), vy: 435 * Math.sin(heading) })
+    let high = 0
+    for (let i = 0; i < 240; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true })
+      if (car.phase !== 'jump') continue
+      high = Math.max(high, car.z)
+      assert.equal(cameraFollows(car), 'ahead', `jumping ${off} off the middle`)
+    }
+    assert.ok(high > 15, 'it jumped')
+  }
+
+  const outside = { x: -2235, y: -1744 }
+  assert.ok(!world.withinTrack(outside.x, outside.y) && beyond(outside))
+  assert.equal(cameraFollows(outside), 'behind', 'on the floor past the tape')
+  // Up on the workbench, over floor that is inside the tape: the road up there is the limit.
+  const bench = { x: -2044, y: -1199, z: 338 }
+  assert.ok(world.withinTrack(bench.x, bench.y) && beyond(bench))
+  assert.equal(cameraFollows(bench), 'behind', 'wide on the workbench')
+})
+
+test('stopping does not stop the hazards in a race, and a car beside one is hit in a room as it is solo', () => {
+  const { kettlebell, vacuum, robot } = track.gym
+  const spots = { kettlebell: [kettlebell.x, kettlebell.y], vacuum: [vacuum.mouth[0] - 150, vacuum.mouth[1] + 60], robot: robot.path[4] }
+  for (const [name, [x, y]] of Object.entries(spots)) {
+    const solo = garageSession(track)
+    Object.assign(solo.state.car, garageCar(solo.world, x, y, 0))
+    for (const racing of [true, false]) {
+      const race = garageRace(), { car } = race.join(0), other = race.join(1).car
+      Object.assign(car, garageCar(garageWorld(track), x, y, 0))
+      const parked = { ...other }
+      assert.ok(race.moving, name + ' keeps an idle room awake')
+      for (let i = 0; i < 960; i++) {
+        race.step([0, 1].map(slot => ({ slot, controls: idle })), true, racing)
+        if (racing) solo.tick(idle)
+      }
+      const moved = Math.hypot(car.x - x, car.y - y)
+      assert.ok(moved > 20, `${name} moved a parked car ${moved.toFixed(0)}, racing ${racing}`)
+      assert.ok(Math.hypot(other.x - parked.x, other.y - parked.y) < 1)
+      if (!racing) continue
+      assert.ok(Math.abs(race.garageState().gym - 8) < .01, 'the clock ran throughout')
+      assert.ok(Math.hypot(car.x - solo.state.car.x, car.y - solo.state.car.y) < .01, name + ' as in solo')
+    }
+  }
+  // Everyone stopped on the grid, far from the gym.
+  for (const racing of [true, false]) {
+    const race = garageRace()
+    race.join(0)
+    for (let i = 0; i < 480; i++) race.step([{ slot: 0, controls: idle }], true, racing)
+    assert.ok(Math.abs(race.garageState().gym - (racing ? 4 : 0)) < .01)
+    assert.ok(!race.moving)
+  }
+})
+
+test('between two snapshots the gym clock starts again with its cycle, so the vacuum stays off', () => {
+  assert.ok(Math.abs(between(3, 3.2, .5) - 3.1) < 1e-9)
+  assert.equal(between(5, 5, .7), 5, 'a clock that waits')
+  for (let progress = 0; progress <= 1; progress += .05) {
+    const clock = between(gymCycle - .02, .03, progress)
+    assert.ok(clock >= 0 && clock < gymCycle, String(clock))
+    const { pull, warning } = vacuumAt(clock)
+    assert.ok(pull >= 0 && pull <= 1 && !warning)
+    if (progress > .41) assert.equal(pull, 0, 'lamp and dust off after the cycle starts again')
   }
 })
 

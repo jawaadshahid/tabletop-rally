@@ -32,6 +32,8 @@ const robotTurn = 4                 // rad/s, turning on the spot
 const robotShove = 6                // units a step, the most it moves a car out of its way
 
 export const onward = (clock: number, seconds: number) => (clock + seconds) % gymCycle
+/** The clock part of the way from one snapshot to the next, which may have started the cycle again. */
+export const between = (from: number, to: number, progress: number) => onward(from, ((to - from + gymCycle) % gymCycle) * progress)
 
 /** How fast the belt carries a car back along x and y at this spot. */
 export function beltAt(belt: GarageTreadmill, x: number, y: number): [number, number] {
@@ -100,6 +102,18 @@ function knockOff(car: GymCar, { x, y, vx, vy, radius }: Round) {
   car.vy = (car.vy + ny * knock) * left
   car.heading += Math.max(-twist, Math.min(twist, (armX * ny - armY * nx) * knock * .00026))
   return { knock, depth: radius - away, nx, ny }
+}
+
+/** Could a car standing here be knocked or pulled at some point in the cycle? */
+export function inHarmsWay({ kettlebell: bell, vacuum, robot }: GarageGym, { x, y, z }: GymCar) {
+  const near = Math.hypot(carHalfLength, carHalfWidth)
+  if (z < 2 * bell.radius && Math.abs(x - bell.x) < bell.reach + bell.radius + near && Math.abs(y - bell.y) < bell.radius + near) return true
+  if (z < 20 && Math.hypot(x - vacuum.mouth[0], y - vacuum.mouth[1]) < vacuum.reach) return true
+  return z < robot.height && robot.path.some(([fromX, fromY], i) => {
+    const [toX, toY] = robot.path[(i + 1) % robot.path.length], legX = toX - fromX, legY = toY - fromY
+    const along = Math.max(0, Math.min(1, ((x - fromX) * legX + (y - fromY) * legY) / (legX ** 2 + legY ** 2)))
+    return Math.hypot(x - fromX - legX * along, y - fromY - legY * along) < robot.radius + near
+  })
 }
 
 /** The kettlebell and both vacuums, once per fixed step with every car. `hit` hears about a knock. */

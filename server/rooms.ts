@@ -143,7 +143,7 @@ export function stepRoom(room: Room, tick: number) {
     const inputActive = tick < player.inputExpires
     if (inputActive) player.appliedSteeringProbe = player.steeringProbe
     return { slot: player.slot, controls: inputActive ? player.controls : idleControls }
-  }), !racing || !room.elimination)
+  }), !racing || !room.elimination, racing)
   for (const player of drivers) {
     const driver = room.desk.driver(player.slot)
     player.car = driver.car

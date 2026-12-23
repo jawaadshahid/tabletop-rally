@@ -54,6 +54,13 @@ for (const track of Object.keys(courses)) test(track+' survives a room wire roun
   assert.equal(decoded.race.setup.track ?? 'desk',track)
 })
 
+for (const mode of ['laps', 'elimination']) test('the gym hazards keep going in ' + mode + ' while every driver stands still', () => {
+  const { room } = makeRoom('garage', mode)
+  for (let i = 0; i < 240; i++) stepRoom(room, room.startTick + i)
+  assert.equal(room.phase, 'racing')
+  assert.ok(Math.abs(room.desk.garageState().gym - 2) < .01)
+})
+
 test('Garage Shed elimination loses a life on a crash and restarts the field together', () => {
   const { room, drivers } = makeRoom('garage', 'elimination')
   const lives = room.lives[1]

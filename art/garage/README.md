@@ -72,7 +72,7 @@ and grip, the same jumps, falls and recovery.
       checks this), and keep `NoRecover.Robot` round it.
 
     In a room the kettlebell and both vacuums follow one clock that the server sends, so every driver sees them in the same place.
-    It waits while all the cars are parked. The moving parts are in the `Gym` collection and export as `gym` in `garage-track.json`.
+    It never stops during a race. In practice it waits while every car is parked out of the hazards' reach. The moving parts are in the `Gym` collection and export as `gym` in `garage-track.json`.
 12. **Under the workbench.** A dark run beneath the bench top. The top fades out
    while you are under it, and your car dims with the light.
 13. **Past the garage door**, the mop bucket and the car-cleaning shelf, and back to the line.

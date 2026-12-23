@@ -121,6 +121,15 @@ function grid<T>(items: T[], bounds: (item: T) => [number, number, number, numbe
 type Triangle = { ax: number; ay: number; bx: number; by: number; cx: number; cy: number; d: number
   h0: number; gx: number; gy: number; group: GarageSurfaceGroup }
 
+/** Tells whether a spot is on the floor between the tape and the solid objects. */
+export function trackArea({ area }: GarageTrack) {
+  if (!area) return () => true
+  const rows = area.rows.map(runs => runs.flatMap((run, i) => Array<boolean>(run).fill(i % 2 === 1)))
+  return (x: number, y: number) => !!rows[Math.floor((y - area.y) / area.cell)]?.[Math.floor((x - area.x) / area.cell)]
+}
+/** Is a car at this height, on this part of the road, down on the floor? There the tape and the objects are its limits. */
+export const floorLevel = (course: GarageCourse, z: number, sample: number) => z < 14 && course.pose(sample).z < 14
+
 export function garageWorld(track: GarageTrack) {
   const triangles: Triangle[] = []
   for (const group of track.surfaces) {
@@ -173,12 +182,7 @@ export function garageWorld(track: GarageTrack) {
     })
   }
 
-  const area = track.area && track.area.rows.map(runs => runs.flatMap((run, i) => Array<boolean>(run).fill(i % 2 === 1)))
-  /** Is this spot on the floor between the tape and the solid objects? */
-  function withinTrack(x: number, y: number) {
-    if (!track.area || !area) return true
-    return !!area[Math.floor((y - track.area.y) / track.area.cell)]?.[Math.floor((x - track.area.x) / track.area.cell)]
-  }
+  const withinTrack = trackArea(track)
 
   // The blade's spin: angle and speed in rad/s, seconds left on the current spin, and a rest before the next.
   const blade: GarageBlade = { angle: 0, speed: 0, timer: 0, rest: 0, spun: 0 }
@@ -847,8 +851,8 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     }
     state.sample = spot.sample
     // On the floor the tape and the objects are the limits; up on the bench and the planks, the road itself is.
-    const airborne = car.phase === 'jump' || car.phase === 'fall', onFloor = car.z < 14 && course.pose(spot.sample).z < 14
-    state.lost = !airborne && (onFloor ? spot.score > course.halfWidth && !world.withinTrack(car.x, car.y) : spot.score > course.halfWidth * 2.2)
+    const airborne = car.phase === 'jump' || car.phase === 'fall'
+    state.lost = !airborne && (floorLevel(course, car.z, spot.sample) ? spot.score > course.halfWidth && !world.withinTrack(car.x, car.y) : spot.score > course.halfWidth * 2.2)
     const after = fromFinish(spot.sample)
 
     const gate = course.gates[state.nextGate]

@@ -27,7 +27,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const positions = new Map(drivers.map(driver => [driver.slot,course.locate(driver.car.x,driver.car.y,driver.car.z)]))
   const far = (driver:Driver) => {
     const location = positions.get(driver.slot)
-    return !!location && location.distance > course.widthAt(location.sample) + 76
+    return !!location && location.distance > course.widthAt(location.sample) + 76 && !course.allows?.(driver.car)
   }
   const hasFallen = (driver:Driver) => (driver.car as LabCar).phase === 'crashed'
   const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
