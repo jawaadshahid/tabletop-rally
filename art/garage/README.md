@@ -4,6 +4,8 @@ Garage Shed is the first Blender-built track. It shares the solo and multiplayer
 
 ![Overview](renders/overview.png)
 
+For refinements, follow the [branch workflow](../../CONTRIBUTING.md#moving-garage-shed-refinements-to-main) and [pull request readiness](../../CONTRIBUTING.md#pull-request-readiness). Keep the PR in draft during author iteration and request independent review only after the finalised handoff.
+
 ## Look at it in your browser
 
 ```sh

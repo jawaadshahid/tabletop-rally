@@ -17,10 +17,10 @@ import { checkmateRace } from '../src/checkmate-race.ts'
 import { deskRace } from './desk-drop-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
-import { roomIceServers } from './voice-ice.ts'
+import { voiceSession } from './voice-ice.ts'
 
 interface Player extends PlayerState, LapProgress {
-  voice?: boolean
+  voice?: RTCIceServer[]
   socket: WebSocket
   resumeKey?: string
   disconnectTimer?: ReturnType<typeof setTimeout>
@@ -276,7 +276,7 @@ export function attachRooms(server: HttpServer) {
       }
       const replacedSocket = previous ? previous.socket : undefined
       const hadVoice = player.voice
-      player.voice = false
+      player.voice = undefined
       player.socket = peer
       players.set(slot, player)
       room.snapshotDirty = true
@@ -290,9 +290,19 @@ export function attachRooms(server: HttpServer) {
         const joined = [...players.values()].filter(driver => driver.voice)
         const slots = joined.map(driver => driver.slot)
         for (const driver of joined) {
-          sendVoice(driver, { voice: 'roster', slots, iceServers: roomIceServers(code, driver.slot) })
+          sendVoice(driver, { voice: 'roster', slots, iceServers: driver.voice! })
         }
       }
+      const setVoice = voiceSession(code, slot, servers => {
+        if (closed || player.socket !== peer) return
+        const wasJoined = !!player.voice
+        player.voice = servers
+        if (wasJoined !== !!servers) updateVoiceRoster()
+        else if (servers) {
+          const slots = [...players.values()].filter(p => p.voice).map(p => p.slot)
+          sendVoice(player, { voice: 'roster', slots, iceServers: servers })
+        }
+      })
       if (hadVoice) updateVoiceRoster()
       let voiceWindow = 0, voiceCount = 0
       if (previous) {
@@ -321,11 +331,8 @@ export function attachRooms(server: HttpServer) {
         }
       }
       peer.on('close', (status, reason) => {
+        setVoice(false)
         if (closed || player.socket !== peer) return
-        if (player.voice) {
-          player.voice = false
-          updateVoiceRoster()
-        }
         if (!player.resumeKey || status === 1008 || (status === 1000 && reason.toString() === 'Left room')) {
           removePlayer()
           return
@@ -350,11 +357,7 @@ export function attachRooms(server: HttpServer) {
           if (now - voiceWindow >= 1000) { voiceWindow = now; voiceCount = 0 }
           if (++voiceCount > 120) return
           if (inputs.voice === 'join' || inputs.voice === 'leave') {
-            const joining = inputs.voice === 'join'
-            if (joining !== player.voice) {
-              player.voice = joining
-              updateVoiceRoster()
-            }
+            setVoice(inputs.voice === 'join')
           } else if (player.voice && inputs.voice === 'signal' && 'to' in inputs &&
               typeof inputs.to === 'number' && 'signal' in inputs) {
             const target = players.get(inputs.to)
