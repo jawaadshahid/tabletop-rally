@@ -27,6 +27,7 @@ import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
 import groundUrl from '../assets/garage/garage-ground.webp?url&no-inline'
 import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import type { SharedView } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStrength, shadowTurn } from './car-shadow.ts'
@@ -524,7 +525,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     for (const { dissolve } of cars) dissolve(1)
     marksNode.destroy()
     const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
-      shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
+      shared: SharedView | false = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
       const change = watch?.(performance.now(), returned)

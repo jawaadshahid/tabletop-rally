@@ -3,7 +3,7 @@ import test from 'node:test'
 import { stepElimination as step } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
 import { groundScale } from '../src/isometric.ts'
-import { deskSharedView as sharedView, deskCameraDistance, insideDeskView } from '../src/desk-drop-camera.ts'
+import { deskSharedView as sharedView, deskCameraDistance, insideDeskView, negotiateSharedView } from '../src/desk-drop-camera.ts'
 import { courses } from '../src/courses.ts'
 import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
@@ -173,3 +173,28 @@ for (const id of Object.keys(courses)) {
     assert.deepEqual(step(camera, [leader, follower], course), { winner: leader, losers: [1] })
   })
 }
+
+
+test('negotiated boundaries control the actual life-loss threshold on both axes', () => {
+  const leader = { ...driver(0, 800), laps: 1 }
+  for (const viewport of [{ width: 840, height: 280 }, { width: 280, height: 840 }, { width: 570, height: 570 }]) {
+    const boundary = negotiateSharedView([viewport])
+    for (const axis of ['horizontal', 'vertical']) {
+      for (const sign of [-1, 1]) {
+        const at = margin => {
+          if (axis === 'horizontal') return horizontalOffset(leader.car, sign * (boundary.width / 2 + margin))
+          const edge = sign * (boundary.height / 2 + margin)
+          const delta = edge / ((groundScale + edge * Math.sqrt(1-groundScale**2) / deskCameraDistance) * Math.SQRT2)
+          return driver(1, leader.car.x + delta, leader.car.y + delta)
+        }
+        const camera = { ...leader.car, boundary, outsideTicks: [] }
+        for (let i = 0; i < graceTicks + 1; i++) {
+          assert.equal(stepElimination(camera, [leader, at(-1)]), undefined)
+          assert.equal(camera.outsideTicks[1], 0)
+        }
+        for (let i = 1; i < graceTicks; i++) assert.equal(stepElimination(camera, [leader, at(1)]), undefined)
+        assert.deepEqual(stepElimination(camera, [leader, at(1)]), { winner: leader, losers: [1] })
+      }
+    }
+  }
+})

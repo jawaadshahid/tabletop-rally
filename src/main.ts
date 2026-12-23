@@ -14,7 +14,8 @@ import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives,
 import './style.css'
 import './garage/garage-ui.css'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
-import { deskSharedView } from './desk-drop-camera.ts'
+import { deskSharedView, fitSharedView } from './desk-drop-camera.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
 import { presentWin } from './race-celebration.ts'
 
@@ -32,6 +33,7 @@ const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
 const gameArea = document.querySelector<HTMLElement>('#game')!
+const gameplayViewport = () => ({ width: gameArea.clientWidth, height: gameArea.clientHeight })
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const modeCards = document.querySelector<HTMLElement>('#mode-cards')!
 const trackCards = document.querySelector<HTMLElement>('#track-cards')!
@@ -503,7 +505,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
       if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack)
+      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport)
     }
 
     editDriverName.addEventListener('click', () => openNameForm(true))
@@ -521,7 +523,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       }
       useDriverName(name)
     })
-    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack)
+    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport)
     else openNameForm(false)
   } else if (roomCode !== null) {
     roomStatus.textContent = 'Invalid room link'
@@ -608,9 +610,9 @@ class RaceView {
   private draw?: Awaited<ReturnType<typeof deskRoomRenderer>>
   private spatialTrack?: Course['id']
   private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}>()
-  private shared = false
+  private shared: SharedView | false = false
   constructor() {
-    new ResizeObserver(() => this.fitCanvas()).observe(gameArea)
+    new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
     if (!roomCode) {
       const canvas = document.createElement('canvas')
       canvas.className = 'desk-room-canvas'
@@ -674,9 +676,7 @@ class RaceView {
   private fitCanvas() {
     if (!this.canvas) return
     const { clientWidth: width, clientHeight: height } = gameArea
-    const zoom = Math.min(width / deskSharedView.width, height / deskSharedView.height)
-    const w = this.shared ? zoom * deskSharedView.width : width
-    const h = this.shared ? zoom * deskSharedView.height : height
+    const { width: w, height: h } = this.shared ? fitSharedView(width, height, this.shared) : { width, height }
     const frame = { left: `${(width - w) / 2}px`, top: `${(height - h) / 2}px`,
       width: `${w}px`, height: `${h}px` }
     // Only the elimination boundary is inset. The canvas always fills the viewport.
@@ -719,8 +719,10 @@ class RaceView {
       if (this.draw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
-      const shared = (frame?.camera ?? lastRoomUpdate.snapshot?.race.camera)?.z !== undefined
-      if (shared !== this.shared) {
+      const camera = frame ? frame.camera : snapshot.race.camera
+      const shared = camera?.z !== undefined ? camera.boundary ?? deskSharedView : false
+      if (shared === false ? this.shared !== false :
+          !this.shared || shared.width !== this.shared.width || shared.height !== this.shared.height) {
         this.shared = shared
         this.fitCanvas()
       }

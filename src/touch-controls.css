@@ -2,8 +2,14 @@
 html, body, main, dialog { touch-action: pan-x pan-y; }
 
 .controls, .touch-controls {
-  --drive-unit: min(.11848vw, .25641dvh);
-  align-items: center;
+  /* Scale both controls from the pedal cluster's 190-unit artwork.
+     The steering cap (116 units) matches the boost circle (66 + 1.2px stroke).
+     Leave room for the two hit regions and a gap even on narrow portrait screens. */
+  --available-width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)) - 8px);
+  --pedal-unit: min(1px, 49vw / 190, 49dvh / 190, var(--available-width) / 367);
+  --drive-unit: calc(var(--pedal-unit) * 67.2 / 116);
+  align-items: flex-end;
+  gap: 8px;
 }
 
 button.drive-slider {
@@ -24,6 +30,7 @@ button.drive-slider {
 [data-drive-slider="steering"] {
   width: calc(304 * var(--drive-unit));
   height: calc(180 * var(--drive-unit));
+  flex: none;
   --rail-width: 260;
   --rail-height: 80;
   --rail-art: url('./assets/touch-sliders/steering-rail.png');
@@ -33,7 +40,7 @@ button.drive-slider {
 }
 
 .pedals {
-  width: min(190px, 49vw, 49dvh);
+  width: calc(190 * var(--pedal-unit));
   aspect-ratio: 190 / 175;
   flex: none;
   pointer-events: auto;
@@ -114,13 +121,13 @@ main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
 .drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }
 
 @media (pointer: coarse) and (orientation: landscape) {
-  /* Keep the 304px wheel and 190px pedal cluster at full size even with browser bars. */
+  /* Keep the same full-size controls in landscape where they fit,
+     including with browser bars. Shrink both together only when space is tight. */
   .controls, .touch-controls {
-    --available-width: calc(100vw - max(30px, env(safe-area-inset-left)) - max(30px, env(safe-area-inset-right)) - 12px);
-    --drive-unit: min(var(--available-width) / 494, (100dvh - max(18px, env(safe-area-inset-bottom))) / 180,
-      max(1px, min(.11848vw, .25641dvh)));
+    --available-width: calc(100vw - max(30px, env(safe-area-inset-left)) - max(30px, env(safe-area-inset-right)) - 8px);
+    --pedal-unit: min(1px, var(--available-width) / 367,
+      (100dvh - max(18px, env(safe-area-inset-bottom))) / 175);
   }
-  .pedals { width: min(190px, 190 * var(--drive-unit)); }
   main > footer:has(.controls), main > .touch-controls {
     top: auto;
     bottom: max(18px, env(safe-area-inset-bottom));

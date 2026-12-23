@@ -4,6 +4,7 @@ import { Application, Asset, Color, Entity, Quat, StandardMaterial, Vec3, create
 import sceneUrl from './assets/checkmate-rebuild.glb?url&no-inline'
 import { breakPanels, bridgeDrop, checkmateSurface, checkmateUnits, cm, mazeTrap, movablePieces, snapshotProps } from './checkmate-course.ts'
 import { deskCameraDistance, trackFov } from './desk-drop-camera.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 import { driverModels, roomModels } from './driver-models.ts'
 import type { LabDisplayCar } from './desk-drop-lab-render.ts'
 import { cameraPitch } from './isometric.ts'
@@ -79,7 +80,7 @@ export async function checkmateRenderer(canvas:HTMLCanvasElement,tints:number[])
     let width=0,height=0
     canvas.dataset.course='games'
     const draw = (view:View,poses:(LabDisplayCar|undefined)[],changes:DeskPropChange[],upcoming?:DeskPropChange[],t=0,
-      shared=false,identify?:LabDisplayCar,effect?:{orbit:number;zoom:number})=>{
+      shared: SharedView | false = false,identify?:LabDisplayCar,effect?:{orbit:number;zoom:number})=>{
       const w=canvas.clientWidth,h=canvas.clientHeight
       if(!w||!h)return
       if(w!==width||h!==height){
