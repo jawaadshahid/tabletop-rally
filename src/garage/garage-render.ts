@@ -30,6 +30,7 @@ import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
+import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymScene } from './gym-render.ts'
 import { washerSpray } from './washer-spray.ts'
@@ -45,7 +46,14 @@ export type GarageLoosePose = { name: string; x: number; y: number; z0: number; 
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater
   /** The home gym's clock, in seconds (gym.ts). */
   gym?: number }
-export type GarageQuality = 'high' | 'low'
+/** 'high' is for desktops, 'phone' for touch screens, and 'low' for a phone that cannot keep 'phone' smooth. */
+export type GarageQuality = 'high' | 'phone' | 'low'
+// ratio: most canvas pixels drawn per CSS pixel. samples: MSAA, which smooths the edges.
+const pictures = {
+  high: { ratio: 2, samples: 4, sharpness: .2 },
+  phone: { ratio: 2, samples: 4, sharpness: .2 },
+  low: { ratio: 1.5, samples: 1, sharpness: 0 },
+}
 
 const overheadSuffix = ' (overhead)'
 // The concrete's own texture holds about 490 pixels a metre, soft right under a 7 cm car,
@@ -84,7 +92,7 @@ type CarLook = { model: GarageCarModel; kit: Container; shadow: Texture }
 
 export function garageQuality(): GarageQuality {
   const value = new URLSearchParams(location.search).get('quality')
-  return value === 'low' || value === 'high' ? value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high'
+  return value === 'low' || value === 'phone' || value === 'high' ? value : matchMedia('(pointer: coarse)').matches ? 'phone' : 'high'
 }
 
 export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
@@ -368,11 +376,9 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.05, .05, .055) })
     app.root.addChild(camera)
 
-    // Post-processing. "low" keeps phones fast; ?quality=high or a desktop gets the rest.
+    // Post-processing. Contact shadows (SSAO) are for desktops: they cost a phone more than they show.
     const frame = new CameraFrame(app, camera.camera!)
     frame.rendering.toneMapping = TONEMAP_AGX
-    frame.rendering.samples = quality === 'high' ? 4 : 1
-    frame.rendering.sharpness = quality === 'high' ? .2 : 0
     frame.bloom.intensity = .012
     frame.bloom.blurLevel = 14
     frame.vignette.intensity = .32
@@ -387,7 +393,19 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       frame.ssao.blurEnabled = true
     }
     allowTrueColours(app.graphicsDevice, frame)
-    frame.update?.()
+    let picture = pictures[quality]
+    const setPicture = (next: GarageQuality) => {
+      picture = pictures[next]
+      frame.rendering.samples = picture.samples
+      frame.rendering.sharpness = picture.sharpness
+      frame.update?.()
+      canvas.dataset.quality = next
+    }
+    setPicture(quality)
+    const watch = quality === 'phone' ? frameWatch() : undefined
+    // A hidden page draws nothing, so the first frame after it says so.
+    let returned = false
+    if (watch) document.addEventListener('visibilitychange', () => { returned = true })
 
     const focus = new Vec3(), eye = new Vec3()
     const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
@@ -410,8 +428,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
       if (!w || !h) return
+      const change = watch?.(performance.now(), returned)
+      returned = false
+      if (change) {
+        setPicture(change === 'lighter' ? 'low' : quality)
+        width = 0   // sized again below
+      }
       if (w !== width || h !== height) {
-        const ratio = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5)
+        const ratio = Math.min(window.devicePixelRatio || 1, picture.ratio)
         device.resizeCanvas(Math.ceil(w * ratio), Math.ceil(h * ratio))
         width = w
         height = h
