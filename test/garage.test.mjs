@@ -7,10 +7,12 @@ import { courses } from '../src/courses.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
+import { drapeShadow, shadowCells, shadowTurn } from '../src/garage/car-shadow.ts'
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
 import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
+import { inBetween } from '../src/garage/in-between.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
+import { brightness, groundLight, groundMap, sunReaching } from '../src/garage/ground-light.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
 const metres = track.unitsPerMetre
@@ -58,7 +60,7 @@ test('Blender export has the data the game needs', () => {
     assert.ok(track.loose.some(p => p.name.startsWith(prop)), 'has a loose ' + prop)
   }
   assert.ok(track.shade.length && track.overhead.length)
-  assert.equal(track.lightmap.encoding, 'rgbm')
+  assert.equal(track.lightmap.encoding, 'log2')
   assert.equal(track.light.length, Math.ceil(track.points.length / track.lightEvery), 'baked light all along the course')
 })
 
@@ -523,7 +525,7 @@ test('tyres pick up spilt paint, print its colour and run dry', () => {
   assert.equal(new Set(spills.map(s => s.paint.join())).size, 3, 'green, white and orange')
   const [x, y] = [.1 * metres, -2.62 * metres]
   const orange = world.support(x, y, .63 * metres).paint
-  assert.ok(orange[0] > .7 && orange[2] < .2, 'the last puddle is orange')
+  assert.ok(orange[0] > .5 && orange[0] > 2 * orange[1] && orange[1] > 2 * orange[2], 'the last puddle is orange')
 
   const roll = paintedTyres((px, py) => ({ height: 0, gx: 0, gy: 0, kind: 'floor', grip: 1, noRecover: false,
     paint: px > 0 && px < 60 ? orange : undefined }))
@@ -554,13 +556,35 @@ test('tyres leave no paint in the air, and a recovered car has clean ones', () =
 })
 
 test('the baked shadow turns with the car', () => {
-  assert.equal(shadowStep(0), 0)
-  assert.equal(shadowStep(Math.PI / 2), 9)
-  assert.equal(shadowStep(Math.PI), 18)
-  assert.equal(shadowStep(-Math.PI / 2), 27)
-  assert.equal(shadowStep(-.01), 0)
-  assert.equal(shadowStep(2 * Math.PI - .01), 0)
-  assert.equal(shadowStep(4 * Math.PI + Math.PI / 18), 1)
+  // One is baked every 10 degrees; what is shown runs smoothly from each to the next, all the way round.
+  const nearest = heading => { const { first, second, mix } = shadowTurn(heading); return mix < .5 ? first : second }
+  assert.equal(nearest(0), 0)
+  assert.equal(nearest(Math.PI / 2), 9)
+  assert.equal(nearest(Math.PI), 18)
+  assert.equal(nearest(-Math.PI / 2), 27)
+  assert.equal(nearest(-.01), 0)
+  assert.equal(nearest(2 * Math.PI - .01), 0)
+  assert.equal(nearest(4 * Math.PI + Math.PI / 18), 1)
+  const { first, second, mix } = shadowTurn(-Math.PI / 36)
+  assert.deepEqual([first, second], [35, 0])
+  assert.ok(Math.abs(mix - .5) < 1e-9)
+})
+
+test('a car knows how bright the ground under it is', () => {
+  // Four columns by two rows of floor, and as many again for the bench. One corner of the floor is lit, and all of the bench.
+  const width = 4, height = 4, pixels = new Uint8Array(width * height * 4)
+  pixels.set([128, 128, 128, 255], 0)
+  for (let i = width * 2; i < width * 4; i++) pixels.set([200, 200, 200, 255], i * 4)
+  const light = groundLight(pixels, width, height, metres)
+  const at = (x, y, z = 0) => brightness(light(x * metres, y * metres, z * metres))
+  const [left, back] = [-groundMap.width / 2, -groundMap.depth / 2]
+  assert.ok(at(left, back) > .3, 'the lit corner is the one by the back wall and the door')
+  assert.ok(at(-left, back) < .01 && at(left, -back) < .01, 'the others are dark')
+  assert.ok(at(-left, -back, .62) > at(left, back), 'on the bench it reads the upper map')
+  assert.ok(at(left * .5, back) < at(left, back) && at(left * .5, back) > 0, 'it runs smoothly from one to the next')
+  // The sun: full where the floor is as bright as usual, next to nothing in deep shade.
+  assert.equal(sunReaching(1, 1), 1)
+  assert.ok(sunReaching(.3, 1) <= .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
 })
 
 test('every car on offer fits the footprint the game drives and collides with', async () => {
@@ -582,11 +606,17 @@ test('every car on offer fits the footprint the game drives and collides with', 
   }
 })
 
-test('the lines the cars’ true colours replace are still in the engine', async () => {
+test('the lines our shaders replace are still in the engine', async () => {
   const { engineLines } = await import('../src/garage/car-colour.ts')
+  const { lightLevels, lightTop, roomLines } = await import('../src/garage/room-light.ts')
+  const { floorLines } = await import('../src/garage/floor-look.ts')
+  const { sunLines } = await import('../src/garage/ground-light.ts')
   const chunks = new URL('../node_modules/playcanvas/build/playcanvas/src/scene/shader-lib/glsl/chunks/', import.meta.url)
-  const files = { composePS: 'render-pass/frag/compose/compose.js' }
-  for (const { chunk, from } of engineLines) {
+  const files = { composePS: 'render-pass/frag/compose/compose.js', lightmapPS: 'standard/frag/lightmap.js', reflectionEnvPS: 'lit/frag/reflectionEnv.js',
+    diffusePS: 'standard/frag/diffuse.js', normalMapPS: 'standard/frag/normalMap.js', glossPS: 'standard/frag/gloss.js',
+    lightDiffuseLambertPS: 'lit/frag/lightDiffuseLambert.js', lightSpecularGGXPS: 'lit/frag/lightSpecularGGX.js' }
+  assert.deepEqual([lightLevels, lightTop], [track.lightmap.levels, track.lightmap.top], 'the shader reads the light the way it was written')
+  for (const { chunk, from } of [...engineLines, ...roomLines, ...floorLines, ...sunLines]) {
     const text = await readFile(new URL(files[chunk], chunks), 'utf8')
     assert.equal(text.split(from).length, 2, chunk + ' still has: ' + from)
   }
@@ -1263,4 +1293,40 @@ test('a room moves the gym for everyone, sends its clock, and goes quiet when al
   Object.assign(car, beltCar(garageWorld(track), 400, 0))
   race.step([{ slot: 0, controls: idle }])
   assert.ok(race.moving, 'but not while the belt carries a parked car')
+})
+
+test('a car is drawn moving evenly however many steps a picture covers', () => {
+  const session = garageSession(track), drawn = inBetween(session), { car } = session.state
+  const hops = { drawn: 0, steps: 0 }
+  let carry = 0, last, lastStep
+  for (let picture = 0; picture < 110; picture++) {
+    // A phone's clock: whole milliseconds, and pictures that come a little early or late.
+    const delta = [17, 16, 17, 20, 13, 17, 17, 14, 19][picture % 9] / 1000
+    for (carry += delta; carry >= 1 / 120; carry -= 1 / 120) {
+      drawn.note()
+      session.tick({ ...idle, gas: true })
+    }
+    const shown = drawn.car(carry * 120), speed = Math.hypot(car.vx, car.vy)
+    if (last && picture > 60) {
+      hops.drawn = Math.max(hops.drawn, Math.abs(Math.hypot(shown.x - last.x, shown.y - last.y) - speed * delta))
+      hops.steps = Math.max(hops.steps, Math.abs(Math.hypot(car.x - lastStep.x, car.y - lastStep.y) - speed * delta))
+    }
+    last = shown
+    lastStep = { x: car.x, y: car.y }
+  }
+  assert.ok(car.phase === 'surface' && hops.steps > 2, `the steps alone hop: ${hops.steps}`)
+  assert.ok(hops.drawn < .2, String(hops.drawn))
+})
+
+test('a car put back on the course is not drawn on its way there', () => {
+  const session = garageSession(track), drawn = inBetween(session), { car } = session.state
+  for (let i = 0; i < 240; i++) {
+    drawn.note()
+    session.tick({ ...idle, gas: true })
+  }
+  drawn.note()
+  car.x += 300
+  session.recover()
+  const { x, y } = drawn.car(.5)
+  assert.deepEqual([x, y], [car.x, car.y])
 })

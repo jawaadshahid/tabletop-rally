@@ -14,17 +14,23 @@ const adapters = {
     const { garageSession } = await import('./garage/garage-physics.ts')
     const { track } = await import('./garage/garage-course.ts')
     const { garageRenderer, garageQuality } = await import('./garage/garage-render.ts')
-    const session = garageSession(track)
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = garageSession(track), drawn = inBetween(session)
     const { car } = session.state
     const chosen = savedCar()
     const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
     return {
       setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       ground: (x: number, y: number) => session.world.support(x, y, car.z), initialLead: 0,
-      tick: session.tick,
-      render(view: View, delta: number) {
-        const ground = session.world.support(car.x, car.y, car.z, .5)
-        draw(view, [{ ...car, ground }], session.props, session.frame(), delta)
+      tick(controls: Controls) {
+        drawn.note()
+        session.tick(controls)
+      },
+      shown: drawn.car,
+      render(view: View, delta: number, part: number) {
+        const shown = drawn.car(part)
+        const ground = session.world.support(shown.x, shown.y, shown.z, .5)
+        draw(view, [{ ...shown, ground }], drawn.props(part), { ...session.frame(), ...drawn.hazards(part) }, delta)
       },
       timing() {
         const { time, best, last, lost } = session.state
@@ -67,7 +73,10 @@ const adapters = {
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
-  const { driver, ground, tick, render, timing, initialLead, setCar } = await adapters[track](canvas)
+  const adapter = await adapters[track](canvas)
+  const { driver, ground, tick, render, timing, initialLead, setCar } = adapter
+  // The car as it is drawn, part of the way through the last step. Only the Garage Shed has this so far.
+  const shown = 'shown' in adapter ? adapter.shown : undefined
   const chosen = savedCar()
   if (track !== 'garage' && chosen.id !== 'coupe') await setCar(0, chosen)
   const menu = carMenu(chosen, model => setCar(0, model))
@@ -89,15 +98,16 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       carry -= fixedStep
     }
     const car = driver.car
+    const part = carry / fixedStep, seen = shown?.(part) ?? car
     if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
       const follow = car === followedCar ? 1 - Math.exp(-delta / 130) : 1
       const lookAhead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
-      view.x += (car.x + Math.cos(car.heading) * lookAhead - view.x) * follow
-      view.y += (car.y + Math.sin(car.heading) * lookAhead - view.y) * follow
-      view.z += ((ground(car.x, car.y)?.height ?? view.z) - view.z) * follow
+      view.x += (seen.x + Math.cos(seen.heading) * lookAhead - view.x) * follow
+      view.y += (seen.y + Math.sin(seen.heading) * lookAhead - view.y) * follow
+      view.z += ((ground(seen.x, seen.y)?.height ?? view.z) - view.z) * follow
     }
     followedCar = car
-    render(view, delta)
+    render(view, delta, part)
     if (firstFrame) {
       firstFrame = false
       finishLoading()

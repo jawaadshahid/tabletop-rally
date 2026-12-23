@@ -10,9 +10,11 @@ const bodyLong = 24, bodyWide = 15    // the part of the sheet that lies under t
 
 const headings = 36                   // baked shadows, one for each 10 degrees the car can point
 
-/** Which baked shadow suits a car pointing this way, in radians: 0 points along +x, and they go round with the heading. */
-export function shadowStep(heading: number) {
-  return (Math.round(heading / (2 * Math.PI) * headings) % headings + headings) % headings
+/** The two baked shadows either side of a car pointing this way, in radians, and how much of the second to mix in: 0 points
+ * along +x, and they go round with the heading. */
+export function shadowTurn(heading: number) {
+  const at = heading / (2 * Math.PI) * headings, first = Math.floor(at), wrap = (step: number) => (step % headings + headings) % headings
+  return { first: wrap(first), second: wrap(first + 1), mix: at - first }
 }
 
 type Pose = { x: number; y: number; z: number; heading: number; pitch: number; roll: number; lift?: number }
