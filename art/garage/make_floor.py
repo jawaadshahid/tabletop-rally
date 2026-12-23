@@ -66,10 +66,10 @@ def tile():
     soft = b.blur(pits + pops, 3) * 2.2
 
     tone = .535 + .034 * cloud + .040 * mottle + .034 * sand + .026 * arcs + .024 * drag - .030 * cure + .055 * specks
-    tone += .085 * long + .065 * fine + .045 * rub
+    tone += .045 * long + .034 * fine + .040 * rub
     tone -= .10 * dark * (.5 + .5 * b.noise(300)) + .05 * np.clip(soft, 0, 1)
     warm = .5 + .5 * b.noise(4)
-    rgb = tone[..., None] * (np.array((1.00, .985, .93)) * warm[..., None] + np.array((.965, .985, .965)) * (1 - warm[..., None]))
+    rgb = tone[..., None] * (np.array((1.00, .985, .945)) * warm[..., None] + np.array((.985, .985, .955)) * (1 - warm[..., None]))
     rgb = lay(rgb, (.80, .79, .75), nicks * .75)
     rgb = lay(rgb, (.17, .16, .145), np.clip(pits + pops * .7, 0, 1) * .8)
     write("concrete", rgb)

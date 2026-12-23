@@ -1,7 +1,7 @@
 // How the baked shed takes its light. Three things the engine does not do by itself:
 // - reads the lightmap's compact brightness scale (save_light in art/garage/export_garage.py)
 // - lets relief maps catch the light: the lightmap was baked on smooth faces, so without this a dent or a wood grain
-//   shows only in reflections. The light is taken to come from the window, and from overhead.
+//   shows only in reflections. The light is taken to come from the way of the key light, "Key" in build_garage_blend.py.
 // - dims reflections where little light arrives, so dark corners do not shine, and on dull surfaces, over which the
 //   panorama's tube lights would spread a grey haze.
 import { BoundingBox, CUBEPROJ_BOX, ShaderChunks, Vec3 } from 'playcanvas'
@@ -9,8 +9,9 @@ import type { GraphicsDevice, StandardMaterial } from 'playcanvas'
 
 // save_light in export_garage.py stores log2(1 + light * levels) / log2(1 + top * levels).
 export const lightLevels = 40, lightTop = 10
-// The middle of the window, in metres (x, up, z).
+// The middle of the window, in metres (x, up, z), and the way to the key light, raised a little for the light from above.
 const windowAt = [.3, 1.45, -3.2]
+const toKey = [.20, .72, -.66]
 const relief = .85
 // The two strip lights on the ceiling, as in render_env in export_garage.py.
 const tubes = { height: 2.30, middle: -.3, half: 2.3, at: [.75, -1.35], glow: 45 }
@@ -36,8 +37,7 @@ export const roomLines = [
       if (glare > .8) dLightmap *= (.8 + (glare - .8) / (1.0 + (glare - .8) * .55)) / glare;
       lightArriving = dot(dLightmap, vec3(.3, .6, .1));
       #ifdef LIT_NEEDS_NORMAL
-        vec3 fromWindow = vec3(${windowAt.map(v => v.toFixed(2)).join(', ')}) - vPositionW;
-        vec3 fromLight = normalize(normalize(fromWindow) + vec3(0.0, .55, 0.0));
+        vec3 fromLight = vec3(${toKey.map(v => v.toFixed(2)).join(', ')});
         float smoothFace = .35 + max(0.0, dot(normalize(vNormalW), fromLight));
         float roughFace = .35 + max(0.0, dot(dNormalW, fromLight));
         dLightmap *= mix(1.0, clamp(roughFace / smoothFace, .35, 1.9), ${relief.toFixed(2)});

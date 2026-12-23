@@ -886,6 +886,19 @@ def bake_lightmap(static):
         nt.links.new(uvn.outputs["UV"], node.inputs["Vector"])
         nt.nodes.active = node
         added.append((nt, node, uvn))
+        if slot.material.name == "Shed wall":
+            # The key light comes through the back wall: see Blind in build_garage_blend.py.
+            out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+            solid = out.inputs["Surface"].links[0].from_socket
+            mix, clear, seen, split, far, both = (nt.nodes.new(f"ShaderNode{kind}") for kind in
+                                                  ("MixShader", "BsdfTransparent", "NewGeometry", "SeparateXYZ", "Math", "Math"))
+            far.operation, far.inputs[1].default_value, both.operation = "GREATER_THAN", 3.12, "MULTIPLY"
+            for source, target in ((seen.outputs["Position"], split.inputs[0]), (split.outputs["Y"], far.inputs[0]), (far.outputs[0], both.inputs[0]),
+                                   (seen.outputs["Backfacing"], both.inputs[1]), (both.outputs[0], mix.inputs[0]), (solid, mix.inputs[1]),
+                                   (clear.outputs[0], mix.inputs[2]), (mix.outputs[0], out.inputs["Surface"])):
+                nt.links.new(source, target)
+            added.append((nt, mix, clear, seen, split, far, both))
+            relief.append((nt, solid, out.inputs["Surface"]))
     bake = scene.render.bake
     bake.use_pass_direct = bake.use_pass_indirect = True
     bake.use_pass_color = False
@@ -896,9 +909,9 @@ def bake_lightmap(static):
     bpy.context.view_layer.objects.active = static
     print(f"Baking {LIGHTMAP_SIZE}px lightmap at {BAKE_SAMPLES} samples…", flush=True)
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer="Lightmap")
-    for nt, node, uvn in added:
-        nt.nodes.remove(node)
-        nt.nodes.remove(uvn)
+    for nt, *nodes in added:
+        for node in nodes:
+            nt.nodes.remove(node)
     for nt, a, b in relief:
         nt.links.new(a, b)
     denoise_image(image)

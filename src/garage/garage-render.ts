@@ -383,8 +383,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     frame.colorEnhance.midtones = .04
     if (quality === 'high') {
       frame.ssao.type = 'combine'
-      frame.ssao.radius = .08
-      frame.ssao.intensity = .35
+      frame.ssao.radius = .035
+      frame.ssao.intensity = .30
       frame.ssao.blurEnabled = true
     }
     allowTrueColours(app.graphicsDevice, frame)
@@ -463,10 +463,10 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           material.update()
         }
       }
-      // Half way (a square root) towards the baked light, within limits: a car in a dark corner must still be seen.
+      // Most of the way towards the baked light, within limits: a car in a dark corner must still be seen.
       const lit = track.light[Math.floor(scene.sample / track.lightEvery) % track.light.length]
       for (let k = 0; k < 3; k++) {
-        const target = light * Math.max(.75, Math.min(1.5, Math.sqrt(lit[k] / middling)))
+        const target = light * Math.max(.55, Math.min(1.5, (lit[k] / middling) ** .7))
         spot[k] += (target - spot[k]) * ease
       }
       if (spot.some((value, k) => Math.abs(value - shown[k]) > .006)) {

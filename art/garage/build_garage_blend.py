@@ -2007,6 +2007,11 @@ def build():
                  box("FrontWall", (0, fy0 - .05 - NEAR_WALL, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
                  box("RightWall", (fx1 + .05 + NEAR_WALL, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
         wall["hide_from_camera"] = True
+    # The back wall again, just outside it: the bake lets light through the real one from behind (bake_lightmap in
+    # export_garage.py), so these are what stops the sun. The key light, below, ignores all but the low one.
+    for part in ("low", "high", "left", "right"):
+        real = bpy.data.objects[f"BackWall.{part}"]
+        box(f"Blind.{part}", real.location + Vector((0, .08, 0)), (real.dimensions.x, .02, real.dimensions.z), m["plaster"], bake_only)["hide_from_camera"] = True
     for x in (-1.6, 1.6):
         box(f"Strip light.{x}", (x, .2, 2.47), (1.2, .05, .03), m["tube"], bake_only)["hide_from_camera"] = True
 
@@ -2475,9 +2480,19 @@ def build():
     sun_dir = Vector((-.22, -.78, -.58)).normalized()
     sun = lamp("Sun", "SUN", (.3, 5, 3), (0, 0, 0), 5.0, (1, .86, .68), math.radians(1.2))
     sun.rotation_euler = sun_dir.to_track_quat("-Z", "Y").to_euler()
-    lamp("WindowSky", "AREA", (.3, fy1 - .02, 1.45), (math.radians(-90), 0, 0), 55, (.72, .84, 1), (1.8, .9))
-    for x in (-1.6, 1.6):
-        lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 38, (.92, .96, 1), (1.3, .12))
+    lamp("WindowSky", "AREA", (.3, fy1 - .02, 1.45), (math.radians(-90), 0, 0), 60, (.72, .84, 1), (1.8, .9))
+    # The key: the same low sun, softened, over the whole shed, as if the back wall were glass above the bench. It gives
+    # everything one clear shadow, falling the way the cars' own do. The ceiling and the back wall do not stop it.
+    key = lamp("Key", "SUN", (.6, 5, 3), sun.rotation_euler, 1.9, (1, .93, .82), math.radians(4.5))
+    passes = bpy.data.collections.new("Key passes")
+    for obj in bake_only.all_objects:
+        if obj.name != "Blind.low":
+            passes.objects.link(obj)
+    key.light_linking.blocker_collection = passes
+    for entry in passes.collection_objects:
+        entry.light_linking.link_state = "EXCLUDE"
+    for x in (-1.6, 1.6):       # dimmed: only to fill the shadows
+        lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 12, (.92, .96, 1), (1.3, .12))
     lamp("DoorLeak", "AREA", (fx0 + .02, -.5, .02), (0, math.radians(-90), 0), 18, (1, .92, .8), (.03, 4.3))
     lamp("BenchLamp", "AREA", (.3, 2.7, 1.25), (0, 0, 0), 22, (1, .72, .45), .4)
 
@@ -2489,7 +2504,7 @@ def build():
 
     world = bpy.data.worlds.new("Shed")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.02, .022, .025, 1)
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.05, .053, .057, 1)
     scene.world = world
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 128

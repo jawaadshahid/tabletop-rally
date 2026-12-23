@@ -39,15 +39,21 @@ const helpers = `
     floorOil = smoothstep(.12, .90, wear.r - broken * .30 * smoothstep(.02, .30, wear.r));
     dAlbedo *= mix(vec3(1.0), vec3(.135, .110, .083) * (1.0 + .7 * fine), floorOil);
 
-    // Saw-cut joints: 5 mm wide, chipped along the edge, packed with dirt, and dusty to either side.
-    vec2 cell = abs(fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
+    // Saw-cut joints: straight, 5 mm wide, with a chip out of a lip here and there. Dust and grit fill them to a
+    // different depth along the way; the wall towards the light is in shade.
+    vec2 off = (fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
+    vec2 cell = abs(off);
     float pixel = max(fwidth(at.x), fwidth(at.y));
-    float chip = .0021 + .0016 * smoothstep(.0, .35, grain * .5 + fine);
-    vec2 cut = 1.0 - smoothstep(vec2(chip - pixel * .5), vec2(chip + pixel * .8 + .0009), cell);
+    float chips = texture2D(floorGrain, at / .19 + .23).r - .5, filling = texture2D(floorGrain, at / 1.3 + .61).r - .5;
+    float reach = .0023 + .0030 * smoothstep(.17, .25, chips);
+    vec2 cut = 1.0 - smoothstep(vec2(reach - pixel * .6), vec2(reach + pixel * .6), cell);
     float groove = max(cut.x, cut.y);
-    float beside = exp(-min(cell.x, cell.y) / .010);
-    dAlbedo *= 1.0 - .26 * beside * (.7 + broken);
-    vec2 side = sign(fract(at / ${slab.toFixed(1)} + .5) - .5);
+    float across = cut.y > cut.x ? off.y : -off.x * .6;
+    vec3 grit = mix(vec3(.034, .030, .025), vec3(.150, .136, .112), smoothstep(-.22, .26, filling + fine * .7));
+    grit *= mix(.38, 1.0, smoothstep(-.0022, .0012, across)) * (1.0 + .8 * fine);
+    float beside = exp(-min(cell.x, cell.y) / .008);
+    dAlbedo *= 1.0 - .17 * beside * (.7 + broken);
+    vec2 side = sign(off);
 
     // Cracks: the picture holds the distance to them, which stays sharp when enlarged.
     vec2 crack = texture2D(floorCracks, whole + vec2(grain, fine) * .00030).rg;
@@ -56,10 +62,10 @@ const helpers = `
     float split = (1.0 - smoothstep(wide * .4, wide + pixel * .9, away)) * smoothstep(.06, .25, crack.g);
     dAlbedo *= 1.0 - .20 * crack.g * exp(-away / .006);
     floorGroove = max(groove, split * .92);
-    dAlbedo = mix(dAlbedo, vec3(.020, .018, .015), floorGroove * .86);
-    // Rounded shoulders on either side of a cut catch the light.
-    vec2 lip = exp(-abs(cell - .0042) / .0018) * (1.0 - cut);
-    floorTilt = -side * lip * .55;
+    dAlbedo = mix(mix(dAlbedo, vec3(.020, .018, .015), split * .80), grit, groove * .95);
+    // Rounded shoulders on either side of a cut: the far one catches the light, the near one turns from it.
+    vec2 lip = exp(-abs(cell - reach - .0012) / .0015) * (1.0 - cut);
+    floorTilt = -side * lip * .60;
   }
 `
 
