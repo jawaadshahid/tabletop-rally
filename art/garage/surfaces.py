@@ -82,6 +82,12 @@ SURFACES = {
     "Grass catcher fabric": look("fabric", .16, tint=(.10, .13, .115)),
     "Mop strings": look("fabric", .08, tint=(.9, .87, .76)),
     "Sponge yellow": look("sponge", .1, uv="vary"),
+    # small things swept into corners
+    "Dry leaf": look("cardboard", .13, tint=(.62, .36, .16), uv="vary"),
+    "Dry leaf dark": look("cardboard", .13, tint=(.34, .20, .11), uv="vary"),
+    "Dry leaf green": look("cardboard", .13, tint=(.42, .42, .16), uv="vary"),
+    "Wood shaving": look("timber", .12, uv="vary"),
+    "Grit": look("concrete", .3, tint=(.62, .58, .52), uv="vary"),
     # markings and spills
     "Hazard tape": look("hazard"),
     "Masking tape": look("masking"),

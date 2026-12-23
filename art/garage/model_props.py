@@ -58,8 +58,8 @@ def along(a, b):
 
 
 def sides(r, most):
-    """Enough sides that a circle this big looks round from the game's camera (within .6 mm), and no more."""
-    return most if most <= 6 or r < .0012 else min(most, max(6, round(math.pi / math.acos(1 - .0006 / r))))
+    """Enough sides that a circle this big looks round from the game's camera (within .2 mm), and no more."""
+    return most if most <= 6 or r < .0012 else min(most, max(6, round(math.pi / math.acos(1 - .0002 / r))))
 
 
 class Prop:

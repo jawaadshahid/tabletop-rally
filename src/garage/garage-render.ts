@@ -160,6 +160,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         lightmapped.add(material)
         material.lightMap = lightmap
         material.lightMapUv = 1
+        // The camera looks down at a slant, which smears a picture along the ground unless it is sampled for that.
+        for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = quality === 'high' ? 8 : 4
         litByTheRoom(device, material)
         if (material.name.startsWith(floorMaterial)) {
           floorLook(device, material, floorWearImage, floorCracksImage)

@@ -439,6 +439,138 @@ def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, drips=0, wob
     return ring(segments)
 
 
+def litter(route, visual, m, bench_top):
+    """Small things nobody has swept up: leaves blown in under the door, shavings, grit, washers, offcuts of wire.
+    Nothing here can be felt by a car, so it stays off the racing line unless it is flat."""
+    from export_garage import box_project
+    r = random.Random(2026)
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    line = [(p.x, p.y, p.z) for p in route]
+
+    def clear(x, y, z, reach):
+        """Is this spot open ground at height z, with nothing over it?"""
+        for dx, dy in ((0, 0), (reach, 0), (-reach, 0), (0, reach), (0, -reach)):
+            hit, where, *_ = bpy.context.scene.ray_cast(graph, (x + dx, y + dy, z + .5), (0, 0, -1))
+            if not hit or abs(where.z - z) > .0032:
+                return False
+        return True
+
+    def away(x, y, z):
+        return min(math.hypot(x - a, y - b) for a, b, c in line if abs(c - z) < .1)
+
+    piles = {}
+
+    def put(kind, shape, x, y, z):
+        """Add a shape (rows of points, or points and faces) to the pile of its material."""
+        points, faces = shape
+        bm = piles.setdefault(kind, bmesh.new())
+        turn = Matrix.Translation((x, y, z)) @ Matrix.Rotation(r.uniform(0, 6.283), 4, "Z")
+        verts = [bm.verts.new(turn @ Vector(p)) for p in points]
+        for f in faces:
+            bm.faces.new([verts[i] for i in f]).smooth = True
+
+    def grid(rows):
+        wide = len(rows[0])
+        return [p for row in rows for p in row], [(i * wide + j, i * wide + j + 1, (i + 1) * wide + j + 1, (i + 1) * wide + j)
+                                                  for i in range(len(rows) - 1) for j in range(wide - 1)]
+
+    def leaf():
+        long, wide, cup, bend, lobes = r.uniform(.020, .040), r.uniform(.30, .44), r.uniform(.002, .008), r.uniform(-.006, .009), r.uniform(0, .2)
+        rows = []
+        for i in range(15):
+            t = i / 14
+            half = long * wide * (math.sin(math.pi * min(1, t * 1.02 + .0)) ** .75 if 0 < t < 1 else 0) * (1 - .35 * t) * (1 + lobes * math.sin(t * 28)) + .0004
+            lift = .0012 + abs(bend) * abs(2 * t - 1) ** 2 if bend > 0 else .0012 + abs(bend) * (1 - (2 * t - 1) ** 2)
+            rows.append([(long * (t - .5), half * v, lift + cup * v * v * math.sin(math.pi * t) + (.0006 if v == 0 else 0)) for v in (-1, -.55, 0, .55, 1)])
+        rows.insert(0, [(-long * .72, .0005 * v, .0012) for v in (-1, -.5, 0, .5, 1)])      # its stalk
+        return grid(rows)
+
+    def shaving():
+        size, wide, turns, drift = r.uniform(.0025, .0060), r.uniform(.004, .009), r.uniform(.7, 1.9), r.uniform(.2, 1.0)
+        rows = []
+        for i in range(22):
+            a = turns * 2 * math.pi * i / 21
+            k = size * (1 + .35 * i / 21)
+            rows.append([(k * math.sin(a), wide * v + drift * wide * i / 21, k * (1 - math.cos(a)) + .0004) for v in (0, 1)])
+        return grid(rows)
+
+    def stone(size):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1)
+        s = [size * r.uniform(.7, 1.3), size * r.uniform(.6, 1.1), size * r.uniform(.45, .8)]
+        points = [tuple(c * k * r.uniform(.78, 1.15) for c, k in zip(v.co, s)) for v in bm.verts]
+        low = min(p[2] for p in points)
+        bm.verts.index_update()
+        faces = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        return [(x, y, z - low * .8) for x, y, z in points], faces
+
+    def ring(outer, inner, tall, sides=20, hexagon=False):
+        def edge(radius, k, n):
+            if hexagon and radius == outer:
+                a = (2 * math.pi * k / n + math.pi / 6) % (math.pi / 3) - math.pi / 6
+                return radius * math.cos(math.pi / 6) / math.cos(a)
+            return radius
+        rows = [[(edge(q, k, sides) * math.cos(2 * math.pi * k / sides), edge(q, k, sides) * math.sin(2 * math.pi * k / sides), z) for k in range(sides + 1)]
+                for q, z in ((outer, .0002), (outer, tall * .85), (outer - tall * .15, tall), (inner + tall * .1, tall), (inner, tall * .9), (inner, .0002))]
+        return grid(rows)
+
+    def wire():
+        long, thick, a = r.uniform(.018, .05), r.uniform(.0009, .0016), r.uniform(-2.2, 2.2)
+        path = [(long * (t - .5), .35 * long * math.sin(a * t + a), thick) for t in (i / 10 for i in range(11))]
+        rows = [[(x, y + thick * math.cos(2 * math.pi * k / 8), z + thick * math.sin(2 * math.pi * k / 8)) for k in range(9)] for x, y, z in path]
+        return grid(rows)
+
+    def scrap(size):
+        n = r.choice((4, 5, 5, 6))
+        points = [(size * r.uniform(.6, 1.2) * math.cos(2 * math.pi * k / n), size * r.uniform(.4, .9) * math.sin(2 * math.pi * k / n), .0010 + r.uniform(0, .0012)) for k in range(n)]
+        return points, [list(range(n))]
+
+    def scatter(count, where, make, reach, near):
+        done = tries = 0
+        while done < count and tries < count * 14:
+            tries += 1
+            x, y, z = where()
+            # The west end of the bench top fades when a car drives under it: keep that clear.
+            if (z > 0 and x < BENCH["split"] + .04) or (z == 0 and not (-4.17 < x < 4.17 and -3.17 < y < 3.17)) or away(x, y, z) < near or not clear(x, y, z, reach):
+                continue
+            put(*make(), x, y, z)
+            done += 1
+        return done
+
+    around = lambda x, y, spread, z=0: lambda: (r.gauss(x, spread), r.gauss(y, spread), z)
+    anywhere = lambda: (r.uniform(-4.1, 4.1), r.uniform(-3.1, 3.1), 0)
+
+    def wall():
+        d = abs(r.gauss(0, .10)) + .012
+        return r.choice(((r.uniform(-4.1, 4.1), 3.2 - d), (r.uniform(-4.1, 4.1), -3.2 + d), (-4.2 + d, r.uniform(-3.1, 3.1)), (4.2 - d, r.uniform(-3.1, 3.1)))) + (0,)
+
+    leaves = lambda: (r.choice(("leaf", "leaf", "leaf_dark", "leaf_green")), leaf())
+    found = {
+        "leaves": scatter(26, around(-3.6, -.6, .55), leaves, .02, .16) + scatter(34, wall, leaves, .02, .14)
+        + scatter(26, anywhere, leaves, .02, .17) + scatter(14, around(.4, -2.3, .5), leaves, .02, .15),
+        "shavings": scatter(46, around(1.7, 2.0, .24), lambda: ("shaving", shaving()), .008, .12)
+        + scatter(24, around(-1.5, -1.7, .35), lambda: ("shaving", shaving()), .008, .13)
+        + scatter(16, around(-.9, 2.75, .30, bench_top), lambda: ("shaving", shaving()), .008, .10)
+        + scatter(14, around(1.35, 2.75, .22, bench_top), lambda: ("shaving", shaving()), .008, .10),
+        "grit": scatter(260, wall, lambda: ("grit", stone(min(.0042, .0009 + r.expovariate(900)))), .004, .10)
+        + scatter(260, anywhere, lambda: ("grit", stone(min(.0034, .0008 + r.expovariate(1300)))), .004, .10),
+        "metal": scatter(9, around(.9, 1.9, .5), lambda: ("steel", ring(.008, .0042, .0015)), .01, .12)
+        + scatter(6, around(3.2, .9, .5), lambda: ("steel", ring(.0065, .0034, .0052, 24, True)), .01, .13)
+        + scatter(7, around(-1.2, 2.6, .45, bench_top), lambda: ("steel", ring(r.choice((.005, .008)), .0028, .0014)), .01, .09)
+        + scatter(5, around(.6, 2.6, .5, bench_top), lambda: ("steel", ring(.0055, .003, .0045, 24, True)), .01, .10)
+        + scatter(6, anywhere, lambda: ("steel", ring(.0075, .004, .0014)), .01, .14),
+        "wire": scatter(12, around(3.0, 1.2, .6), lambda: (r.choice(("yellow", "blue", "black", "red")), wire()), .012, .13)
+        + scatter(8, around(-1.6, 2.7, .4, bench_top), lambda: (r.choice(("yellow", "blue", "black")), wire()), .012, .09),
+        "scraps": scatter(16, around(2.6, -1.6, .6), lambda: ("card", scrap(r.uniform(.004, .013))), .012, .14)
+        + scatter(8, anywhere, lambda: ("masking", scrap(r.uniform(.006, .012))), .012, .15),
+    }
+    for kind, bm in piles.items():
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        box_project(new_object(f"Litter.{kind}", bm, m[kind], visual))
+    print("Litter:", found, flush=True)
+
 # ------------------------------------------------------------------ route
 # Shed floor, metres. The camera looks from the +X / -Y corner.
 FLOOR_X, FLOOR_Y = (-4.2, 4.2), (-3.2, 3.2)
@@ -1757,6 +1889,11 @@ def build():
         "sponge": material("Sponge yellow", None, roughness=.95, tile=.08),
         "lumber": material("Sawn lumber", None, (.6, .48, .34), roughness=.85),
         "foam": material("Foam roller blue", None, (.10, .27, .62), roughness=.65),
+        "leaf": material("Dry leaf", None, (.4, .22, .1), roughness=.8),
+        "leaf_dark": material("Dry leaf dark", None, (.2, .12, .06), roughness=.8),
+        "leaf_green": material("Dry leaf green", None, (.25, .25, .1), roughness=.8),
+        "shaving": material("Wood shaving", None, (.7, .5, .3), roughness=.8),
+        "grit": material("Grit", None, (.4, .38, .35), roughness=.9),
         "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
         "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
         "bike": material("Bike frame red", None, colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
@@ -2311,6 +2448,7 @@ def build():
     # Save first so props.blend's texture paths can be made relative to a real file.
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     make_props(visual)
+    litter(centre, visual, m, top)
     solid_scenery(collide)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()

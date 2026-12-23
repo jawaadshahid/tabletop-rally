@@ -47,7 +47,7 @@ export const roomLines = [
   {
     chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
     to: `
-      vec3 mirrored = calcReflection(reflDir, min(gloss, .72)) * mix(.16, .85, smoothstep(.35, .80, gloss));
+      vec3 mirrored = calcReflection(reflDir, min(gloss, .72)) * mix(mix(.16, .85, smoothstep(.35, .80, gloss)), .28, smoothstep(.87, .93, gloss));
       mirrored += lampsMirrored(reflDir, gloss) * smoothstep(.70, .88, gloss);
       dReflection += vec4(mirrored * clamp(.10 + lightArriving * 1.6, 0.0, 1.0), material_reflectivity);`,
   },
