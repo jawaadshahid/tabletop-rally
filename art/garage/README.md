@@ -145,7 +145,7 @@ Rules of thumb:
   object a `custom_uv` custom property.
 - Faces pointing straight down are dropped on export (the camera never sees them), and
   everything is joined and baked into one lightmap, so the exact polygon count matters
-  less than file size: keep `garage-shed.glb` under 14 MB.
+  less than file size: keep `garage-shed.glb` under 15 MB.
 - To see props.blend changes in an open garage-shed.blend, right-click `props.blend` in the Outliner's *Blender File* view and choose *Reload*, or reopen the file. Then check
   them in place.
 
@@ -159,7 +159,8 @@ is made by `model_mower.py`:
 blender -b art/garage/props.blend -P art/garage/model_mower.py
 ```
 
-That replaces everything in `Prop.Mower`, so run it only to start the mower over.
+That replaces everything in `Prop.Mower`, so run it only to start the mower over. `refine_mower.py` smooths just its deck, lip and tyres, and
+`mower_grass.py` lays the clippings; both leave the rest alone.
 The blade and its fittings are their own collection, `Prop.MowerBlade`, so the game can spin them
 (the build appends them into a `Spinner` collection as one mesh, `Mower.blade.spin`, which is exported in
 `garage-loose.glb`, not baked into the shed). `Mower.root` is its place in the shed. The mower itself hangs off `Mower.body` (turned
@@ -186,6 +187,16 @@ The pictures are painted by **`art/garage/make_surface_textures.py`** into `text
 | `vary` | The same, but each part shows its own bit of the picture |
 | `grain` | Runs along each part's longest side. `boards` says how many boards the picture holds, so a single plank shows a single board |
 | `wheel` | Wrapped round a tyre: tread from the lower half of the picture, sidewall from the upper |
+
+Round things (tins, cones, pots, pipes) carry an `axle` property: the picture is wrapped round it, with the join on the side the camera never sees.
+
+Four small scripts make the shapes and prints that the props share:
+
+- **`labels.py`** paints `textures/labels.png`, one sheet with every printed label, sticker and badge (all invented brands). Add one to `LABELS`,
+  then put it on something with `label_mesh`. Run it with `blender -b --factory-startup -P art/garage/labels.py`, before `make_surface_textures.py -- tyre`, which takes the tyres' lettering from it.
+- **`tyres.py`** makes car tyres: a bulging sidewall and tread blocks cut through to the shoulder.
+- **`cartons.py`** makes cardboard boxes: flaps that meet, creased edges and brown tape.
+- **`spun.py`** makes round things with just enough sides to look round from the game's camera, and a rolled-out copy of their surface (the `Unrolled` UV layer) so that the baked light has no seam. The exporter uses that layer and then drops it.
 
 Because pictures repeat, avoid one-off marks in them: a single bold stain or chip shows up again a metre away.
 Marks that should be seen once go on as geometry (`puddle`) or in the floor's own map, below.
@@ -218,6 +229,14 @@ Then build and export as above.
 `litter()` in `build_garage_blend.py` scatters leaves, shavings, grit, washers and offcuts. Cars cannot feel them, and they
 keep off the racing line.
 
+### The light
+
+One soft low sun (`Key`) reaches the whole shed through the back wall, as if that were glass, so everything has one clear shadow that falls the
+same way as the cars' own. The window sun, the sky, the lamps on the floor and the dimmed tubes add to it. `Blind.*` in the `BakeOnly`
+collection stands behind the wall and stops everything but the key. The bake (`bake_lightmap` in `export_garage.py`) also lets light through
+what hangs on the back wall, and through tape and stickers, which are too thin to shade what they are stuck to. Tape on the floor takes the
+light of the floor under it, point by point. The blinds have a material of their own: give one the wall's and the window sun comes straight through.
+
 ## Remodelling props
 
 **`art/garage/model_props.py`** models most props from real parts: the bike, buckets, paint tins, tool
@@ -229,8 +248,7 @@ blender -b art/garage/props.blend -P art/garage/model_props.py -- --save Bike Vi
 ```
 
 It **replaces the parts** of the props you name (or of all of them if you name none), so don't run it on
-a prop you have since reshaped by hand. It never touches the mower, the garage door or the
-big tyres. Keep each prop near its present outline: the cars hit invisible boxes in garage-shed.blend.
+a prop you have since reshaped by hand. It never touches the mower or the garage door. Keep each prop near its present outline: the cars hit invisible boxes in garage-shed.blend.
 The ladders and slatted floor crates are made in `build_garage_blend.py` (`place_clutter`).
 
 `RampBags` and `RampCrate` block both sides of the mower ramp: the bags and pots reach from the front wall to the
@@ -267,7 +285,8 @@ All three tracks share these eight Blender cars. The browser remembers the drive
   `blender -b art/garage/car/coupe.blend -P art/garage/car/build_coupe.py -- --export`.
 - Each car's ground shadow is baked from its model: `blender -b art/garage/car/coupe.blend -P
   art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
-  car's shape. The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
+  car's shape. `SUN_STRENGTH` against `SKY_STRENGTH` sets how deep it is: keep it as deep as the shadows baked into the room.
+  The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.
@@ -304,8 +323,8 @@ In game (`src/garage/`):
   works out where the window and tubes show in glossy things. Static meshes are masked out of real-time lights so nothing is lit twice.
   Materials ending in ` (overhead)` fade while the car is in an `Overhead.*` zone.
 - **Cars and loose props**: one real-time light aimed like the Blender sun, plus image-based
-  lighting from `garage-car-env.webp`, both dimmed inside `Shade.*` zones. Loose props also have a soft patch of
-  shade under them (`contact-shadow.ts`), since their shadows cannot be in the bake.
+  lighting from `garage-car-env.webp`, both dimmed inside `Shade.*` zones. Their shadows cannot be in the bake,
+  so `contact-shadow.ts` gives each one a dark line where it stands and its outline swept along the floor away from the sun.
 - **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), then contrast and richness (`car-colour.ts`), light bloom, vignette and a little vibrance. Add MSAA except on low quality, and SSAO on high.
@@ -353,6 +372,7 @@ property (the track ribbons) keep their own UVs.
    ```sh
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py              # full bake
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --quick   # smaller lightmap, fewer samples
+   blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --draft --no-stills   # full-size lightmap, a quarter of the samples
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --no-stills   # full bake, keeps the last panorama and stills
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --keep-light  # only textures changed: no bake
    blender -b art/garage/garage-shed.blend -P art/garage/export_garage.py -- --data    # gameplay data only, no bake
@@ -369,7 +389,5 @@ script, and prop changes in props.blend.
 
 ## Ideas for the next pass
 
-- **Hero props**: in props.blend, model detailed versions of the bike and scooter to replace the blockouts, as `model_mower.py` does for the mower. Bevel edges; small bevels catch light and read as "real" at this camera distance.
 - **Split lightmaps**: give the floor and bench their own lightmap so the sun edges and contact shadows get sharper.
-- **Car shadows**: a shadow-only light or a projected blob in the sun patch, so cars cast long shadows when they cross it.
-- **Join the main game**: once the look is settled, register `garage` in `src/courses.ts`, add a server simulation in `server/rooms.ts` and a room renderer, following "Adding tracks" in the main README.
+- **Shadows across cars**: the room's own shadows do not fall on the cars; they only dim as a whole with the floor they are on.

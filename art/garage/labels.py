@@ -23,6 +23,7 @@ LABELS = {
     "shampoo": (0, 776, 160, 176), "wax": (160, 776, 176, 176), "xmas": (336, 776, 304, 48), "camping": (336, 824, 304, 48),
     "cables": (336, 872, 304, 48), "tyre": (640, 808, 384, 48), "washer": (640, 760, 256, 48), "guide": (640, 856, 176, 168),
     "plug": (896, 344, 128, 120), "size": (688, 464, 208, 56),
+    "weight": (832, 864, 144, 144),
 }
 
 
@@ -120,6 +121,11 @@ def paint():
 
     BLACK, WHITE, CREAM = (.07, .07, .075), (.93, .925, .90), (.90, .87, .78)
     cell = lambda key: LABELS[key][:2]
+
+    x, y = cell("weight")
+    box(x, y, 144, 144, BLACK)
+    text("10", x + 72, y + 84, 62, WHITE, bold=2.2, align="CENTER")
+    text("KG", x + 72, y + 126, 26, WHITE, bold=1.2, align="CENTER")
 
     x, y = cell("compost")
     box(x, y, 512, 344, (.13, .33, .17))

@@ -61,10 +61,16 @@ DATA_ONLY = "--data" in ARGS
 CAR_ENV_ONLY = "--car-env" in ARGS
 KEEP_LIGHT = "--keep-light" in ARGS       # new pictures, same shapes: no bake
 NO_STILLS = "--no-stills" in ARGS or KEEP_LIGHT         # keep the last panoramas and stills
+DRAFT = "--draft" in ARGS                 # the final lightmap's size, with a quarter of its samples
 LIGHTMAP_SIZE = 2048 if QUICK else 4096
-BAKE_SAMPLES = 24 if QUICK else 192
+BAKE_SAMPLES = 24 if QUICK else 48 if DRAFT else 192
 LIGHT_QUALITY = 88
-LIGHT_EVERY = 4                          # route points between samples of the baked light
+LIGHT_EVERY = 2                          # route points between samples of the baked light
+# What takes its light from the clump it grows on (1), in one piece from the floor or bench beside it (2), or point by point
+# from the floor or bench it is stuck to (3).
+BORROWS = {2: ("Mower.grass.clippings", "Litter.shaving", "Litter.sawdust", "Litter.grit"), 1: ("Mower.grass.",),
+           3: ("Track.tape", "Track.arrow", "Track.masking", "Track.startLine")}
+STICKERS = ("Parcel tape", "Printed label", "Masking tape", "Hazard tape", "Start chequer")
 LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
 PACK_GAP = 4                             # pixels between patches of a 4096 lightmap (two on phones, which halve it)
 
@@ -113,7 +119,9 @@ def box_project(obj):
     surfaces.py) changes how it lies:
         grain   U runs along each part's longest side, and every part gets its own bit of the picture
         vary    plain box projection, but every part gets its own bit of the picture
-        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture"""
+        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture
+    Round things that say where their axle is ('axle': a point on it and its direction, in the object's own space) have
+    the picture wrapped round them, with the join on the side the game's camera never sees."""
     if obj.type != "MESH" or obj.get("custom_uv"):
         return
     mesh = obj.data
@@ -125,6 +133,12 @@ def box_project(obj):
     uv = bm.loops.layers.uv["UVMap"]
     mw = obj.matrix_world
     normal_mat = mw.to_3x3().inverted().transposed()
+    turned = None
+    if "axle" in obj:
+        hub, d = mw @ Vector(obj["axle"][:3]), (mw.to_3x3() @ Vector(obj["axle"][3:])).normalized()
+        front = Vector((.62, -.62, .25))
+        front = (front - d * front.dot(d)).normalized()
+        turned = hub, d, front, d.cross(front), max(((mw @ v.co - hub) - d * (mw @ v.co - hub).dot(d)).length for v in bm.verts)
     for part in parts_of(bm):
         points = [mw @ v.co for v in {v for f in part for v in f.verts}]
         centre = sum(points, Vector()) / len(points)
@@ -147,6 +161,24 @@ def box_project(obj):
             du = dv = 0.0
             if mode:
                 du, dv = scatter(centre, "u"), scatter(centre, "v")
+            if turned:
+                hub, d, front, side, reach = turned
+                q = [mw @ loop.vert.co - hub for loop in face.loops]
+                if abs(n.dot(d)) > .8:
+                    lies = [(p.dot(front), p.dot(side)) for p in q]
+                else:
+                    c = sum(q, Vector()) / len(q)
+                    middle = math.atan2(c.dot(side), c.dot(front))
+                    lies = []
+                    for p in q:
+                        x, y = p.dot(front), p.dot(side)
+                        a = math.atan2(y, x) if x * x + y * y > 1e-9 else middle
+                        lies.append(((middle + (a - middle + math.pi) % (2 * math.pi) - math.pi) * reach, p.dot(d)))
+                for loop, (u, v) in zip(face.loops, lies):
+                    if mat and mat.get("boards"):           # wood is turned with its grain along the axle
+                        u, v = v, u
+                    loop[uv].uv = (u / tile + du, v / tile + dv)
+                continue
             if mode == "grain":
                 # Lay it on whichever of the part's own sides the face looks out of, so that neighbouring
                 # faces of a round bar share their corners (half the file size, and no seams).
@@ -157,6 +189,8 @@ def box_project(obj):
                 reach = float(np.abs(cloud @ np.array(across)).max()) * 2
                 if boards > 1 and reach < 1.15 * tile / boards:
                     dv = (int(dv * boards) + .5) / boards    # a single board shows a single board
+                    if side is wide:                         # and its edge another, or the same knots show twice
+                        du, dv = du + .37, dv + 1 / boards
                 for loop in face.loops:
                     p = mw @ loop.vert.co - centre
                     loop[uv].uv = (p.dot(along) / tile + du, p.dot(across) / tile + dv)
@@ -350,8 +384,13 @@ def track_area(points, colliders):
         if not o.name.startswith("Track.tape."):
             continue
         for face in o.data.polygons:
-            p = [o.matrix_world @ o.data.vertices[i].co for i in face.vertices]
-            a, b = max((((p[0] + p[1]) / 2, (p[2] + p[3]) / 2), ((p[1] + p[2]) / 2, (p[3] + p[0]) / 2)), key=lambda e: (e[1] - e[0]).length)
+            # The middle line of the strip, whatever its ends look like: along its longest side, from end to end.
+            p = [(o.matrix_world @ o.data.vertices[i].co).xy for i in face.vertices]
+            along = max((q - r for q, r in zip(p, p[1:] + p[:1])), key=lambda e: e.length).normalized()
+            across = Vector((-along.y, along.x))
+            ends, sides = ([q.dot(axis) for q in p] for axis in (along, across))
+            middle = across * (min(sides) + max(sides)) / 2
+            a, b = middle + along * min(ends), middle + along * max(ends)
             ex, ey = b.x - a.x, b.y - a.y
             t = np.clip(((gx - a.x) * ex + (gy - a.y) * ey) / (ex * ex + ey * ey), 0, 1)
             away = np.minimum(away, np.hypot(gx - a.x - ex * t, gy - a.y - ey * t))
@@ -496,6 +535,8 @@ def joined_static():
         c = bpy.data.objects.new(source.name, mesh)
         if source.get("custom_uv"):
             c["custom_uv"] = True
+        if "axle" in source:
+            c["axle"] = [*(matrix @ Vector(source["axle"][:3])), *(matrix.to_3x3() @ Vector(source["axle"][3:]))]
         work.objects.link(c)
         for i, mat in enumerate(mesh.materials):
             if mat and mat.library:
@@ -514,7 +555,7 @@ def joined_static():
         box_project(c)
         # Grass blades are too small for their own patch of lightmap; see borrow_light.
         flag = mesh.attributes.new("borrows_light", "INT", "FACE")
-        kind = 2 if source.name.startswith("Mower.grass.clippings") else 1 if source.name.startswith("Mower.grass.") else 0
+        kind = next((k for k, names in BORROWS.items() if source.name.startswith(names)), 0)
         flag.data.foreach_set("value", [kind] * len(mesh.polygons))
         # The game camera always looks down, so faces pointing at the floor are never seen.
         bm = bmesh.new()
@@ -531,8 +572,8 @@ def joined_static():
     for c in copies:
         if "UVMap" not in c.data.uv_layers:
             c.data.uv_layers.new(name="UVMap")
-        while len(c.data.uv_layers) > 1 and c.data.uv_layers[-1].name != "UVMap":
-            c.data.uv_layers.remove(c.data.uv_layers[-1])
+        for spare in [u.name for u in c.data.uv_layers if u.name not in ("UVMap", "Unrolled")]:
+            c.data.uv_layers.remove(c.data.uv_layers[spare])
     bpy.ops.object.select_all(action="DESELECT")
     for c in copies:
         c.select_set(True)
@@ -546,6 +587,7 @@ def joined_static():
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, area_weight=0, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT")
+    use_unrolled(static.data)
     enlarge_paint(static.data)
     wrap_thin_parts(static.data)
     widen_thin_islands(static.data)
@@ -556,11 +598,30 @@ def joined_static():
     return static, work
 
 
+def use_unrolled(mesh):
+    """Round things come with their surface rolled out flat (spun.py): one long patch of light each, instead of three or
+    more that meet in seams."""
+    flat = mesh.uv_layers.get("Unrolled")
+    if not flat:
+        return
+    count = len(mesh.loops)
+    rolled, light = np.empty(count * 2, np.float32), np.empty(count * 2, np.float32)
+    flat.data.foreach_get("uv", rolled)
+    layer = mesh.uv_layers["Lightmap"]
+    layer.data.foreach_get("uv", light)
+    known = np.repeat(np.abs(rolled.reshape(-1, 2)).max(axis=1) > .5, 2)
+    light[known] = rolled[known] * lightmap_scale(mesh)
+    layer.data.foreach_set("uv", light)
+    mesh.uv_layers.remove(flat)
+    mesh.uv_layers.active = mesh.uv_layers["Lightmap"]
+
+
 def borrow_light(mesh):
     """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face, or for a
     loose pile on the floor, of the nearest bit of bare floor."""
     flags = mesh.attributes["borrows_light"].data
     lie_on_floor(mesh, [p for p in mesh.polygons if flags[p.index].value == 2])
+    stick_to_floor(mesh, [p for p in mesh.polygons if flags[p.index].value == 3])
     grass = {i for i, m in enumerate(mesh.materials) if m and ("rass clippings" in m.name or "Caked grass" in m.name)}
     lenders = [p for p in mesh.polygons if not flags[p.index].value and p.material_index in grass and p.normal.z > .3]
     uv = mesh.uv_layers["Lightmap"].data
@@ -578,11 +639,43 @@ def borrow_light(mesh):
     mesh.attributes.remove(mesh.attributes["borrows_light"])
 
 
+def stick_to_floor(mesh, tape):
+    """Tape has just the light of what is under it, so that no edge of it shows darker or lighter."""
+    uv = mesh.uv_layers["Lightmap"].data
+    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith(("Concrete floor", "Workbench timber"))}
+    slabs = []
+    for p in mesh.polygons:
+        if p.material_index in floor and p.normal.z > .9:
+            corners = [mesh.vertices[v].co for v in p.vertices]
+            # Flat, and laid out flat: a point's place in the light follows from three of the corners.
+            place = np.array([[c.x, c.y, 1] for c in corners])
+            light = np.array([uv[l].uv for l in p.loop_indices])
+            slabs.append((p.center.z, [c.xy for c in corners], np.linalg.lstsq(place, light, rcond=None)[0]))
+    missed = 0
+    for p in tape:
+        under = next((fit for z, ring, fit in slabs if -.002 < p.center.z - z < .012 and inside(ring, p.center)), None)
+        if under is None:
+            missed += 1
+            continue
+        for l, v in zip(p.loop_indices, p.vertices):
+            co = mesh.vertices[v].co
+            uv[l].uv = np.array([co.x, co.y, 1]) @ under
+    print(f"Tape lit by what is under it: {len(tape) - missed} faces, {missed} by themselves")
+
+
+def inside(ring, p):
+    odd = False
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y):
+            odd = not odd
+    return odd
+
+
 def lie_on_floor(mesh, blades):
     if not blades:
         return
     uv = mesh.uv_layers["Lightmap"].data
-    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith("Concrete floor")}
+    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith(("Concrete floor", "Workbench timber"))}
     slabs = [p for p in mesh.polygons if p.material_index in floor and p.normal.z > .9]
     grass = KDTree(len(blades))
     for i, p in enumerate(blades):
@@ -592,27 +685,39 @@ def lie_on_floor(mesh, blades):
     boxes = [(p, min(c.x for c in corners[p.index]), max(c.x for c in corners[p.index]), min(c.y for c in corners[p.index]),
               max(c.y for c in corners[p.index])) for p in slabs]
 
-    def light_at(spot):
+    def light_at(spot, high):
         for p, x0, x1, y0, y1 in boxes:
-            if x0 <= spot.x <= x1 and y0 <= spot.y <= y1:
+            if x0 <= spot.x <= x1 and y0 <= spot.y <= y1 and abs(p.center.z - high) < .035:
                 share = poly_3d_calc(corners[p.index], spot)
                 if min(share) > -.001:
                     return sum((uv[l].uv * k for l, k in zip(p.loop_indices, share)), Vector((0, 0)))
         return None
 
+    # One blade, one crumb: one light. (A light for each face would also part its corners, and double the file.)
+    first = {}
     for p in blades:
+        known = next((first[v] for v in p.vertices if v in first), p.index)
+        for v in p.vertices:
+            first.setdefault(v, known)
+    given = {}
+    for p in blades:
+        owner = first[p.vertices[0]]
+        if owner in given:
+            for l in p.loop_indices:
+                uv[l].uv = given[owner]
+            continue
         middle = p.center.xy.to_3d()
         at = None
         for reach in (0, .02, .035, .05, .07, .10):
             for k in range(1 if reach == 0 else 8):
                 spot = middle + Vector((math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 0)) * reach
                 if grass.find(spot)[2] > .010:
-                    at = light_at(spot)
+                    at = light_at(spot, p.center.z)
                     if at:
                         break
             if at:
                 break
-        at = at or light_at(middle) or Vector((0, 0))
+        at = given[owner] = at or light_at(middle, p.center.z) or Vector((0, 0))
         for l in p.loop_indices:
             uv[l].uv = at
 
@@ -886,19 +991,46 @@ def bake_lightmap(static):
         nt.links.new(uvn.outputs["UV"], node.inputs["Vector"])
         nt.nodes.active = node
         added.append((nt, node, uvn))
+        # Light that is let through. The key light comes through the back wall and what hangs on it: see Blind in
+        # build_garage_blend.py. Tape and stickers are too thin to shade what they are stuck to.
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        if out is None or not out.inputs["Surface"].is_linked:
+            continue
+        solid = out.inputs["Surface"].links[0].from_socket
+        made = []
+
+        def math_node(kind, first, second):
+            node = nt.nodes.new("ShaderNodeMath")
+            node.operation = kind
+            for socket, value in zip(node.inputs, (first, second)):
+                if isinstance(value, (int, float)):
+                    socket.default_value = value
+                else:
+                    nt.links.new(value, socket)
+            made.append(node)
+            return node.outputs[0]
+
+        ray, seen, split, mix, clear = (nt.nodes.new(f"ShaderNode{kind}") for kind in ("LightPath", "NewGeometry", "SeparateXYZ", "MixShader", "BsdfTransparent"))
+        made += [ray, seen, split, mix, clear]
+        nt.links.new(seen.outputs["Position"], split.inputs[0])
+        # Only light from behind the wall gets through: the lamps in the room still throw the tools' shadows on it.
+        way = nt.nodes.new("ShaderNodeSeparateXYZ")
+        made.append(way)
+        nt.links.new(seen.outputs["Incoming"], way.inputs[0])
+        from_behind = math_node("MULTIPLY", ray.outputs["Is Shadow Ray"], math_node("LESS_THAN", way.outputs["Y"], -.3))
         if slot.material.name == "Shed wall":
-            # The key light comes through the back wall: see Blind in build_garage_blend.py.
-            out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-            solid = out.inputs["Surface"].links[0].from_socket
-            mix, clear, seen, split, far, both = (nt.nodes.new(f"ShaderNode{kind}") for kind in
-                                                  ("MixShader", "BsdfTransparent", "NewGeometry", "SeparateXYZ", "Math", "Math"))
-            far.operation, far.inputs[1].default_value, both.operation = "GREATER_THAN", 3.12, "MULTIPLY"
-            for source, target in ((seen.outputs["Position"], split.inputs[0]), (split.outputs["Y"], far.inputs[0]), (far.outputs[0], both.inputs[0]),
-                                   (seen.outputs["Backfacing"], both.inputs[1]), (both.outputs[0], mix.inputs[0]), (solid, mix.inputs[1]),
-                                   (clear.outputs[0], mix.inputs[2]), (mix.outputs[0], out.inputs["Surface"])):
-                nt.links.new(source, target)
-            added.append((nt, mix, clear, seen, split, far, both))
-            relief.append((nt, solid, out.inputs["Surface"]))
+            through = math_node("MULTIPLY", math_node("GREATER_THAN", split.outputs["Y"], 3.12), from_behind)
+        elif slot.material.name.startswith(STICKERS):
+            through = math_node("MAXIMUM", ray.outputs["Is Shadow Ray"], ray.outputs["Is Diffuse Ray"])
+        else:
+            hung = math_node("MULTIPLY", math_node("GREATER_THAN", split.outputs["Y"], 3.02), math_node("GREATER_THAN", split.outputs["Z"], .66))
+            through = math_node("MULTIPLY", hung, from_behind)
+        nt.links.new(through, mix.inputs[0])
+        nt.links.new(solid, mix.inputs[1])
+        nt.links.new(clear.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+        added.append((nt, *made))
+        relief.append((nt, solid, out.inputs["Surface"]))
     bake = scene.render.bake
     bake.use_pass_direct = bake.use_pass_indirect = True
     bake.use_pass_color = False
@@ -1248,6 +1380,8 @@ def export_loose(path):
     saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
     for o in objs:
         box_project(o)
+        if "Unrolled" in o.data.uv_layers:              # only wanted for the baked light
+            o.data.uv_layers.remove(o.data.uv_layers["Unrolled"])
         o.location = (0, 0, 0)
         o.rotation_euler = (0, 0, 0)
     bpy.ops.object.select_all(action="DESELECT")
