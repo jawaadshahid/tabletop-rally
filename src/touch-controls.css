@@ -114,6 +114,13 @@ main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
 .drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }
 
 @media (pointer: coarse) and (orientation: landscape) {
+  /* Keep the 304px wheel and 190px pedal cluster at full size even with browser bars. */
+  .controls, .touch-controls {
+    --available-width: calc(100vw - max(30px, env(safe-area-inset-left)) - max(30px, env(safe-area-inset-right)) - 12px);
+    --drive-unit: min(var(--available-width) / 494, (100dvh - max(18px, env(safe-area-inset-bottom))) / 180,
+      max(1px, min(.11848vw, .25641dvh)));
+  }
+  .pedals { width: min(190px, 190 * var(--drive-unit)); }
   main > footer:has(.controls), main > .touch-controls {
     top: auto;
     bottom: max(18px, env(safe-area-inset-bottom));

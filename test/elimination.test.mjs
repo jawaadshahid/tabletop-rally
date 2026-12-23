@@ -3,8 +3,9 @@ import test from 'node:test'
 import { stepElimination as step } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
 import { groundScale } from '../src/isometric.ts'
-import { deskSharedView as sharedView, deskCameraDistance } from '../src/desk-drop-camera.ts'
+import { deskSharedView as sharedView, deskCameraDistance, insideDeskView } from '../src/desk-drop-camera.ts'
 import { courses } from '../src/courses.ts'
+import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 
 const stepElimination = (camera, drivers) => step(camera, drivers, courses.games)
@@ -77,3 +78,98 @@ test('multiple off-screen drivers have independent recovery clocks', () => {
   assert.equal(camera.outsideTicks[1], 0)
   assert.equal(camera.outsideTicks[2], 2)
 })
+
+test('leader tolerance increases to three car lengths beyond the road edge', () => {
+  const roadWidth = 40
+  // A straight road isolates the exact lateral threshold from real-track hairpins.
+  const road = { ...courses.games, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
+  const other = driver(1, 800)
+  const limit = roadWidth + 6 * carHalfLength
+  for (const [offset, expected] of [[roadWidth + 4 * carHalfLength + 1, 0], [limit, 0], [limit + 1, 1]]) {
+    const leader = { ...driver(0, 800, 285 + offset), laps: 1 }
+    const camera = { x: 800, y: 285, outsideTicks: [] }
+    step(camera, [leader, other], road)
+    assert.equal(camera.leaderSlot, expected)
+  }
+})
+
+test('an incumbent leader has half a second of continuous off-track grace', () => {
+  const roadWidth = 40
+  const road = { ...courses.games, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
+  const leader = { ...driver(0, 800), laps: 1 }
+  const other = driver(1, 800)
+  const camera = { x: 800, y: 285, outsideTicks: [] }
+  const delay = Math.round(.5 / fixedStep)
+  const straying = 285 + roadWidth + 6 * carHalfLength + 1
+  step(camera, [leader, other], road)
+  leader.car.y = straying
+  for (let i = 1; i < delay; i++) {
+    assert.equal(step(camera, [leader, other], road), undefined)
+    assert.equal(camera.leaderSlot, 0)
+  }
+  leader.car.y = 285
+  step(camera, [leader, other], road)
+  assert.equal(camera.leaderFarTicks, 0)
+  leader.car.y = straying
+  for (let i = 1; i < delay; i++) {
+    step(camera, [leader, other], road)
+    assert.equal(camera.leaderSlot, 0)
+  }
+  assert.equal(step(camera, [leader, other], road), undefined)
+  assert.equal(camera.leaderSlot, 1)
+  assert.equal(camera.outsideTicks[0], 0, 'still within the race boundary')
+  assert.deepEqual(camera.recoveries, [])
+  leader.car.y = 285
+  step(camera, [leader, other], road)
+  assert.equal(camera.leaderSlot, 0, 'eligible again immediately on return')
+})
+
+test('authored course boundaries may keep a wide but legal driver eligible to lead', () => {
+  const road = { ...courses.garage, widthAt: () => 40,
+    locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }),
+    allows: car => car.y < 500 }
+  const leader = { ...driver(0, 800, 490), laps: 1 }
+  const other = driver(1, 800)
+  const camera = { x: 800, y: 285, outsideTicks: [] }
+  step(camera, [leader, other], road)
+  assert.equal(camera.leaderSlot, 0, 'legal authored area takes precedence over the centreline limit')
+  leader.car.y = 501
+  for (let i = 0; i < Math.round(.5 / fixedStep); i++) step(camera, [leader, other], road)
+  assert.equal(camera.leaderSlot, 1)
+})
+
+for (const id of Object.keys(courses)) {
+  test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
+    const course = courses[id]
+    const p = course.pose(.2)
+    const car = { x: p.x, y: p.y, z: course.heightAt(.2), phase: 'surface' }
+    const leader = { slot: 0, car: { ...car }, laps: 1, nextGate: 0 }
+    const follower = { slot: 1, car: { ...car }, laps: 0, nextGate: 0 }
+    const camera = { ...car, outsideTicks: [] }
+    step(camera, [leader, follower], course)
+    // Find an off-route point inside the actual projected frame rather than pinning
+    // this shared rule to a particular track's artwork / route revision.
+    let outsideTrack
+    for (let dx = -220; dx <= 220 && !outsideTrack; dx += 20) {
+      for (let dy = -220; dy <= 220 && !outsideTrack; dy += 20) {
+        const candidate = { ...car, x: car.x + dx, y: car.y + dy }
+        const l = course.locate(candidate.x, candidate.y, candidate.z)
+        if (l.distance > course.widthAt(l.sample) + 6 * carHalfLength &&
+            !course.allows?.(candidate) && insideDeskView(camera, candidate)) outsideTrack = candidate
+      }
+    }
+    assert.ok(outsideTrack, 'a test point beyond the track limit but still on screen')
+    follower.car = outsideTrack
+    for (let i = 0; i < graceTicks * 2; i++) {
+      assert.equal(step(camera, [leader, follower], course), undefined)
+      assert.equal(camera.leaderSlot, 0)
+      assert.equal(camera.outsideTicks[1], 0)
+      assert.deepEqual(camera.recoveries, [])
+    }
+    follower.car.x = car.x - 800
+    follower.car.y = car.y
+    assert.equal(insideDeskView(camera, follower.car), false)
+    for (let i = 1; i < graceTicks; i++) assert.equal(step(camera, [leader, follower], course), undefined)
+    assert.deepEqual(step(camera, [leader, follower], course), { winner: leader, losers: [1] })
+  })
+}

@@ -173,7 +173,10 @@ test('a driver who skips the drafting loop cannot pull the elimination camera', 
   assert.equal(camera.deskProgress[0].bypassed, true)
   assert.equal(camera.deskProgress[1].bypassed, false)
   assert.ok(camera.deskProgress[1].distance > deskRouteDistance(15.5))
-  assert.deepEqual(result, { winner: legal, losers: [0] })
+  assert.equal(camera.leaderSlot, legal.slot)
+  assert.equal(insideDeskView(camera, shortcut.car), true)
+  assert.equal(camera.outsideTicks[shortcut.slot], 0)
+  assert.equal(result, undefined, 'skipping a guarded gate is not in itself a life loss')
 })
 
 test('route progress stays on the current leg at a nearby hairpin and wraps at the finish', () => {
@@ -327,4 +330,24 @@ test('skipping the sorting loop cannot eliminate the other three drivers', () =>
   }
   assert.deepEqual(result?.losers, [0])
   assert.ok(camera.deskProgress[1].distance > deskRouteDistance(29.65))
+})
+test('a Desk Drop driver outside the track limit but inside the shared view keeps their life', () => {
+  const p = circuit.pose(.2)
+  const car = soloCar(p.x, p.y, p.heading)
+  const leader = { slot: 0, car: { ...car }, laps: 0, nextGate: 0 }
+  const follower = { slot: 1, car: { ...car }, laps: 0, nextGate: 0 }
+  const camera = { x: car.x, y: car.y, z: car.z, outsideTicks: [] }
+  stepElimination(camera, [leader, follower], circuit)
+  follower.car.x -= 220
+  follower.car.y -= 120
+  const location = circuit.locate(follower.car.x, follower.car.y, follower.car.z)
+  assert.ok(location.distance > circuit.widthAt(location.sample) + 114)
+  assert.equal(insideDeskView(camera, follower.car), true)
+  for (let i = 0; i < 2 * Math.round(eliminationGrace / fixedStep); i++) {
+    assert.equal(stepElimination(camera, [leader, follower], circuit), undefined)
+    assert.equal(camera.leaderSlot, 0)
+    assert.equal(camera.deskProgress[1].far, true)
+    assert.equal(camera.outsideTicks[1], 0)
+    assert.deepEqual(camera.recoveries, [])
+  }
 })

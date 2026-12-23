@@ -20,7 +20,10 @@ main {
 .solo-active header:has(#car-menu:not([hidden])) { z-index: 4; }
 .game-menu[hidden], .round[hidden], .room-panel-open .course-map, .spectating .course-map { display: none; }
 .room-active .course-map { top: auto; bottom: 20px; }
-@media (pointer: coarse) { .room-active .course-map { bottom: auto; top: 96px; } }
+@media (pointer: coarse) { .room-active .course-map { bottom: auto; top: 116px; } }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 390px) {
+  .solo-active .course-map, .room-active .course-map { top: max(8px, env(safe-area-inset-top)); left: calc(50% - 40px); }
+}
 /* Darkens the top of the picture, so that white text reads over a pale floor. */
 .solo-active::before {
   content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 190px; pointer-events: none;
