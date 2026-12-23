@@ -5,6 +5,7 @@ import type { AppBase } from 'playcanvas'
 import { wheels as tyres } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import type { GroundLight } from './ground-light.ts'
+import { inside } from './warm-up.ts'
 
 type Paint = [number, number, number]
 type Point = { x: number; y: number; z: number }
@@ -138,6 +139,14 @@ export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWo
   const node = new Entity('Paint tracks', app)
   app.root.addChild(node)
   let next = 0, used = 0, shown = 1
+  const upload = (quads: number) => {
+    mesh.setPositions(positions, 3, quads * 6)
+    mesh.setColors(colours, 4, quads * 6)
+    mesh.setUvs(0, uvs, 2, quads * 6)
+    mesh.update()
+  }
+  upload(1)        // a print of no size, so that there is something to build the shader with before the race
+  node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
 
   return (poses: (Pose | undefined)[], fade: number) => {
     let changed = false
@@ -160,14 +169,10 @@ export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWo
     }
     if (Math.abs(fade - shown) > .004 || (fade === 1 && shown !== 1)) {
       shown = fade
-      material.opacity = fade
+      material.opacity = inside(fade)
       material.update()
     }
     if (!changed) return
-    mesh.setPositions(positions, 3, used * 6)
-    mesh.setColors(colours, 4, used * 6)
-    mesh.setUvs(0, uvs, 2, used * 6)
-    mesh.update()
-    if (!node.render) node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
+    upload(used)
   }
 }

@@ -94,7 +94,7 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
     if (glow !== lit) {
       lit = glow
       for (const material of lampMaterials) {
-        material.emissiveIntensity = glow
+        material.emissiveIntensity = Math.max(.001, glow)      // never 0: see warm-up.ts
         material.update()
       }
     }
@@ -112,7 +112,7 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       blink = shine
       for (const material of signal) {
         material.emissive = turns ? turning : steady
-        material.emissiveIntensity = shine ? .75 : 0
+        material.emissiveIntensity = shine ? .75 : .001
         material.update()
       }
     }

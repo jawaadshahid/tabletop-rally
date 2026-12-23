@@ -2,6 +2,7 @@
 // Everything is a function of the seconds since it was set off, so nothing here needs its own state.
 import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
+import { inside } from './warm-up.ts'
 import { washerJet, washerWarn, wetness } from './garage-physics.ts'
 import type { GarageWasher, GarageWater } from './garage-physics.ts'
 
@@ -88,7 +89,7 @@ export function washerSpray(app: AppBase, washer: GarageWasher, scale: number) {
     const wet = wetness(water)
     wetNode.enabled = wet > 0
     if (wet) {
-      wetMaterial.opacity = Math.sqrt(wet)
+      wetMaterial.opacity = inside(Math.sqrt(wet))
       wetMaterial.update()
     }
     const t = water.clock, spitting = t < washerWarn

@@ -14,7 +14,7 @@
 //
 // The camera is Desk Drop's: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
   FILTER_LINEAR, LAYERID_SKYBOX, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -37,9 +37,12 @@ import { floorLook } from './floor-look.ts'
 import { brightness, groundLight, sunLines, sunReaching } from './ground-light.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
+import { gymCycle, vacuumAt } from './gym.ts'
 import { gymScene } from './gym-render.ts'
+import { drawEverything, inside } from './warm-up.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
+import { washerJet, washerWarn } from './garage-physics.ts'
 import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
@@ -174,7 +177,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     const shed = shedKit.instantiateRenderEntity()
     app.root.addChild(shed)
     const lightmapped = new Set<StandardMaterial>()
-    const overhead: StandardMaterial[] = []
+    // Things the car can drive beneath, and what each is made of while it is faded.
+    const overhead: { instance: MeshInstance; solid: StandardMaterial; faded: StandardMaterial }[] = []
     for (const render of shed.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
         instance.mask = MASK_AFFECT_LIGHTMAPPED
@@ -195,8 +199,38 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         if (material.name.startsWith(floorMaterial)) {
           floorLook(device, material, floorWearImage, floorCracksImage)
         }
-        if (material.name.endsWith(overheadSuffix)) overhead.push(material)
         material.update()
+      }
+    }
+    // The faded look is a second material to swap in: turning one see-through and back makes the engine build its shader again.
+    const glass = new Map<StandardMaterial, StandardMaterial>()
+    for (const render of shed.findComponents('render') as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) {
+        const solid = instance.material as StandardMaterial
+        if (!solid.name.endsWith(overheadSuffix)) continue
+        let faded = glass.get(solid)
+        if (!faded) {
+          glass.set(solid, faded = solid.clone())
+          faded.opacity = fadedOpacity
+          faded.blendType = BLEND_NORMAL
+          // Still writing depth, or the board under the bench's front edge shows through its top.
+          faded.depthWrite = true
+          faded.update()
+        }
+        overhead.push({ instance, solid, faded })
+      }
+    }
+    const showOverhead = (fade: number) => {
+      const solid = fade > .995
+      if (!solid) {
+        for (const material of glass.values()) {
+          material.opacity = fade
+          material.update()
+        }
+      }
+      for (const { instance, ...made } of overhead) {
+        const now = solid ? made.solid : made.faded
+        if (instance.material !== now) instance.material = now
       }
     }
 
@@ -466,6 +500,29 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     let width = 0, height = 0
     let fade = 1, light = 1, lastFade = -1, lastLight = -1
     canvas.dataset.course = 'garage'
+
+    // Build every shader now, behind the loading screen (warm-up.ts): first the shed as it stands, then with the bench faded and
+    // the cars dissolving. Tyre marks share their shader with the ones laid here, out of sight, by a trail of their own.
+    const [startX, startY, startZ] = track.points[0]
+    const marks = driftEffects(app, () => ({ height: -200 }), metres), marksNode = app.root.children[app.root.children.length - 1] as Entity
+    for (let step = 0; step < 3; step++) {
+      marks([{ x: startX + step * 6, y: startY, z: -200, heading: 0, phase: 'surface', slide: 1 }])
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    for (const { lay } of cars) lay({ x: startX, y: startY, z: startZ, heading: 0, pitch: 0, roll: 0, phase: 'surface' }, startX, startY, startZ)
+    // The belt a little way on, the vacuum pulling and the jet running: they set their materials up as they go.
+    gym?.draw(Array.from({ length: gymCycle * 4 }, (_, k) => k / 4).find(clock => vacuumAt(clock).pull) ?? 0, 16)
+    spray?.({ clock: washerWarn + washerJet / 2, fired: 1, pressed: true }, .8)
+    camera.setPosition(focus.set(startX, startZ, startY).mulScalar(metres).add(new Vec3(0, distance, .01)))
+    camera.lookAt(startX * metres, startZ * metres, startY * metres)
+    for (const gone of [false, true]) {
+      showOverhead(gone ? .5 : 1)
+      for (const { dissolve } of cars) dissolve(gone ? .75 : 1)
+      drawEverything(app, camera.camera!, sun.light!)
+    }
+    showOverhead(1)
+    for (const { dissolve } of cars) dissolve(1)
+    marksNode.destroy()
     const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
       shared = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
@@ -487,26 +544,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       light += (scene.shade - light) * ease
       if (Math.abs(fade - lastFade) > .004) {
         lastFade = fade
-        const solid = fade > .995
-        for (const material of overhead) {
-          material.opacity = solid ? 1 : fade
-          const blend = solid ? BLEND_NONE : BLEND_NORMAL
-          if (material.blendType !== blend) {
-            material.blendType = blend
-            // The engine keeps the solid shader, which has no opacity in it, unless told to build another.
-            material.clearVariants()
-          }
-          // Still writing depth, or the board under the bench's front edge shows through its top.
-          material.depthWrite = true
-          material.update()
-        }
+        showOverhead(fade)
       }
       if (Math.abs(light - lastLight) > .004) {
         lastLight = light
         sun.light!.intensity = sunIntensity * light
         for (const material of dynamicMaterials) {
           material.ambient = new Color(light * looseAmbient, light * looseAmbient, light * looseAmbient)
-          material.reflectivity = light
+          material.reflectivity = inside(light)
           material.update()
         }
       }
@@ -554,7 +599,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           // land so far off that it looks like a stain on the floor, so it goes altogether.
           const lift = Math.max(0, pose.z - pose.ground.height)
           const air = Math.min(1, lift / 45)
-          shadowMaterial.opacity = (1 - .65 * air - .35 * Math.max(0, Math.min(1, (lift - 45) / 75))) * (.4 + .6 * light) * left
+          shadowMaterial.opacity = inside((1 - .65 * air - .35 * Math.max(0, Math.min(1, (lift - 45) / 75))) * (.4 + .6 * light) * left)
           shadowMaterial.setParameter('shadowSun', Math.min(1, lit.sun))
           shadowMaterial.update()
           lay(pose, pose.x + fall[0] * lift, pose.y + fall[1] * lift, pose.ground.height)
@@ -597,6 +642,11 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     async function setCar(driver: number, model: GarageCarModel) {
       cars[driver].wear(await carLook(model))
       cars[driver].lit.shown.fill(0)   // its materials have not had the light of this spot yet
+      // Its shaders too, solid and dissolving, so that its first crash does not stop the race.
+      for (const left of [.75, 1]) {
+        cars[driver].dissolve(left)
+        app.render()
+      }
     }
     return { draw, setCar }
   } catch (error) {
