@@ -58,7 +58,7 @@ test('Blender export has the data the game needs', () => {
     assert.ok(track.loose.some(p => p.name.startsWith(prop)), 'has a loose ' + prop)
   }
   assert.ok(track.shade.length && track.overhead.length)
-  assert.equal(track.lightmap.encoding, 'rgbm')
+  assert.deepEqual(track.lightmap, { encoding: 'log2', levels: 40, top: 10 })
   assert.equal(track.light.length, Math.ceil(track.points.length / track.lightEvery), 'baked light all along the course')
 })
 
@@ -582,11 +582,15 @@ test('every car on offer fits the footprint the game drives and collides with', 
   }
 })
 
-test('the lines the cars’ true colours replace are still in the engine', async () => {
+test('the lines our shaders replace are still in the engine', async () => {
   const { engineLines } = await import('../src/garage/car-colour.ts')
+  const { lightLevels, lightTop, roomLines } = await import('../src/garage/room-light.ts')
+  const { floorLines } = await import('../src/garage/floor-look.ts')
   const chunks = new URL('../node_modules/playcanvas/build/playcanvas/src/scene/shader-lib/glsl/chunks/', import.meta.url)
-  const files = { composePS: 'render-pass/frag/compose/compose.js' }
-  for (const { chunk, from } of engineLines) {
+  const files = { composePS: 'render-pass/frag/compose/compose.js', lightmapPS: 'standard/frag/lightmap.js', reflectionEnvPS: 'lit/frag/reflectionEnv.js',
+    diffusePS: 'standard/frag/diffuse.js', normalMapPS: 'standard/frag/normalMap.js', glossPS: 'standard/frag/gloss.js' }
+  assert.deepEqual([lightLevels, lightTop], [track.lightmap.levels, track.lightmap.top], 'the shader reads the light the way it was written')
+  for (const { chunk, from } of [...engineLines, ...roomLines, ...floorLines]) {
     const text = await readFile(new URL(files[chunk], chunks), 'utf8')
     assert.equal(text.split(from).length, 2, chunk + ' still has: ' + from)
   }
