@@ -124,8 +124,8 @@ def paint():
 
     x, y = cell("weight")
     box(x, y, 144, 144, BLACK)
-    text("10", x + 72, y + 84, 62, WHITE, bold=2.2, align="CENTER")
-    text("KG", x + 72, y + 126, 26, WHITE, bold=1.2, align="CENTER")
+    text("10", x + 72, y + 88, 74, WHITE, bold=3, align="CENTER")
+    text("KG", x + 72, y + 130, 30, WHITE, bold=1.8, align="CENTER")
 
     x, y = cell("compost")
     box(x, y, 512, 344, (.13, .33, .17))

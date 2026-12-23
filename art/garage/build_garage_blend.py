@@ -1004,10 +1004,10 @@ def place_clutter(m, visual_col, collide_col):
                 for f in head.data.polygons:
                     f.use_smooth = False
                 ex, ey = at(side * .101, 0)
-                tube(f"Dumbbell.{i}.cap.{side}", at(side * .098, 0) + (.039,), (ex, ey, .039), .026, m["black"], visual_col, segments=24)
+                tube(f"Dumbbell.{i}.cap.{side}", at(side * .098, 0) + (.039,), (ex, ey, .039), .0305, m["black"], visual_col, segments=24)
                 out = Vector((ex - x, ey - y, 0)).normalized()
                 face = Matrix.Translation((ex + .0004 * out.x, ey + .0004 * out.y, .039)) @ Matrix(((-out.y, 0, out.x), (out.x, 0, out.y), (0, 1, 0))).to_4x4()
-                printed(f"Dumbbell.{i}.print.{side}", "weight", .036, face, visual_col, m)
+                printed(f"Dumbbell.{i}.print.{side}", "weight", .042, face, visual_col, m)
             tube(f"Dumbbell.{i}.handle", at(-.04, 0) + (.039,), at(.04, 0) + (.039,), .013, m["bar"], visual_col, segments=18)
             collider_rot(f"Collide.Dumbbell.{i}", x, y, .204, .086, .078, r, collide_col)
         elif kind == "plank":
@@ -2148,8 +2148,8 @@ def build():
         "robot": material("Robot vacuum shell", None, (.44, .44, .425), roughness=.38),
         "robot_trim": material("Robot vacuum trim", None, (.30, .31, .33), roughness=.4),
         "robot_lid": material("Robot vacuum lid", None, (.035, .036, .040), roughness=.24),
-        "bar": material("Barbell steel", None, (.50, .505, .51), roughness=.27, metallic=1),
-        "knurl": material("Barbell grip", None, (.30, .305, .31), roughness=.52, metallic=1),
+        "bar": material("Barbell steel", None, (.56, .57, .58), roughness=.27, metallic=.62),
+        "knurl": material("Barbell grip", None, (.30, .305, .31), roughness=.5, metallic=.5),
         "robot_light": material("Robot vacuum light", None, (.03, .05, .06), roughness=.3),
         "amber": material("Vacuum lamp", None, (.9, .42, .05), roughness=.3),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),

@@ -862,7 +862,7 @@ def model_cardboard_boxes():
     closed_box(p, "lower", (.55, .42, .34), at(0, 0, 0, turn(z=10.3)), 1, (("xmas", .20, -.15, -.17, 3),))
     f = at(.05, .05, .342, turn(z=-5.7))
     open_box(p, "upper", (.40, .34, .21), f)
-    p.cloth("upper.rag", CLOTH, (.30, .24), f @ at(.02, .01, .075, turn(z=30)), 11, .05, 18)
+    p.cloth("upper.rag", CLOTH, (.27, .20), f @ at(.035, .01, .081, turn(z=30)), 11, .05, 20)
     p.box("upper.packing", CARD, (0, 0, .05), (.38, .32, .06), .003, frame=f, seg=1)
     p.lathe("upper.can", GREY, [(0, 0), (.032, 0), (.033, .002), (.033, .150), (.026, .162), (.012, .166), (.012, .186), (0, .186)], f @ at(-.12, -.09, .07, turn(4, 9, 0)), 20)
 
