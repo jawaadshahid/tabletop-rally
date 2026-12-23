@@ -114,17 +114,17 @@ for clump in sorted((o for o in COL.all_objects if o.type == "MESH" and (o.name.
 
     bm = bmesh.new()
     if not pressed:
-        lean, thin, stretch = rnd.uniform(0, math.pi), rnd.uniform(.55, .8), rnd.uniform(1.0, 1.3)
-        count = int(10 + area * 42000)
-        for _ in range(count):
-            # Most of it falls together; a few cuttings land well clear.
-            far = abs(rnd.gauss(0, .52)) if rnd.random() < .86 else rnd.uniform(.9, 2.6)
+        # Cut by the mower and thrown: short pieces lying flat every way, thickest along a swath and thinning out from it.
+        lean, thin, stretch = rnd.uniform(0, math.pi), rnd.uniform(.35, .6), rnd.uniform(1.2, 1.7)
+        for _ in range(int(8 + area * 36000)):
+            far = abs(rnd.gauss(0, .62)) if rnd.random() < .8 else rnd.uniform(.9, 3.2)
             a = rnd.uniform(0, 2 * math.pi)
             u, v = far * radius * stretch * math.cos(a), far * radius * thin * math.sin(a)
             px, py = cx + u * math.cos(lean) - v * math.sin(lean), cy + u * math.sin(lean) + v * math.cos(lean)
-            heap = max(0, 1 - far) * min(.012, radius * .22)
-            blade(bm, Vector((px, py, .0006 + heap * rnd.random())), rnd.uniform(0, 2 * math.pi), rnd.triangular(.007, .036, .015),
-                  rnd.uniform(.0014, .0028), rnd.uniform(.0004, .0030), rnd.gauss(0, .28), segments=2 if rnd.random() < .6 else 3)
+            heap = max(0, 1 - far) * min(.005, radius * .10)
+            heading, length = rnd.uniform(0, 2 * math.pi), rnd.triangular(.004, .026, .009)
+            middle = Vector((px - math.cos(heading) * length / 2, py - math.sin(heading) * length / 2, .0005 + heap * rnd.random()))
+            blade(bm, middle, heading, length, rnd.uniform(.0014, .0027), rnd.uniform(.0002, .0012), rnd.gauss(0, .16), segments=2)
         count = 0
     for _ in range(count):
         # Denser towards the middle of the pile.
