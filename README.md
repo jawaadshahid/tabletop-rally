@@ -10,7 +10,7 @@ Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, testing and [pull request readiness](CONTRIBUTING.md#pull-request-readiness) guidance. Keep work-in-progress PRs in draft; request independent review only after the finalised contribution is handed off to the maintainer.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, testing and [pull request readiness](CONTRIBUTING.md#pull-request-readiness) guidance. Keep work-in-progress PRs in draft. Authorised contributors can merge finalised PRs after the author checks and CI pass; independent review is optional.
 
 ## Development
 

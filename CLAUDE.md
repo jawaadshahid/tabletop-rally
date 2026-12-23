@@ -17,14 +17,15 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md]
 - [PR #58](https://github.com/jawaadshahid/tabletop-rally/pull/58) and [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) integrated selected changes. Keep main’s shared controls, HUD, eight cars, multiplayer and voice chat. Spectating, preview performance changes, alternate room code, music and effects require separate agreement.
 - Use a focused PR targeting `main` for each agreed batch. Keep it in draft while work is ongoing and follow its review thread and checklist. Confirm the contributor has authorised publishing to the new branch or opening the PR.
 
-## Finalise before requesting review
+## Finalise before merging
 
 Follow [Pull request readiness](CONTRIBUTING.md#pull-request-readiness) and the [PR template](.github/pull_request_template.md).
 
-- Work in a draft PR until the agreed contribution is complete. Ask specific design or scope questions during development when needed, but do not request independent review of a work in progress.
+- Work in a draft PR until the agreed contribution is complete. Ask specific design or scope questions during development when needed; independent review is optional and normally deferred until finalisation.
 - Before marking ready, self-review the diff against current main, check conflicts and shared-system effects, finish author checks and confirm applicable CI passes on the latest commit. Document actual evidence, pending maintainer acceptance checks and anything untested; never imply a simulated test was a physical-device test.
-- When no more author changes are planned before review, complete the PR readiness checklist, mark it **Ready for review** with publishing authorised, and send a single handoff with the PR link, head commit, checks and limitations. On existing non-draft PRs, explicitly confirm readiness. An open PR or passing CI is not enough.
-- Independent review starts when the maintainer requests it after that handoff. Revisions follow the same readiness gate before re-review; return to draft if substantial work resumes. Do not merge or deploy without explicit maintainer authorisation.
+- When no more author changes are planned, complete the PR readiness checklist, mark it **Ready for review** with publishing authorised, and record the PR link, head commit, checks and limitations. On existing non-draft PRs, explicitly confirm readiness. This is GitHub's designation for a non-draft PR, not a requirement for independent review.
+- The maintainer grants @salmanbshahid-prog and Claude acting on their behalf standing permission to merge their own finalised PRs to main without independent review or separate maintainer merge approval. Follow the contributor's instructions and the readiness conditions, check current main and head CI, and resolve blocking feedback or get agreement to defer it. Do not merge if explicitly asked to hold or review, if scope is unagreed, or if any required checks fail. Use GitHub's PR merge process; never bypass protections or push directly to main. Notify the maintainer of the merge and pending production checks. Normal automatic deployment may follow the merge; manual deployment or configuration changes still require agreement.
+- If optional review is requested, address agreed feedback and repeat author checks before merging. Return to draft if substantial work resumes.
 
 ## Working from a GitHub review
 
@@ -33,7 +34,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 - Read the current PR description, the maintainer's latest **Agreed work** checklist and relevant review threads. Compare them with the latest code and local changes. Skip completed items and distinguish suggestions from agreed tasks.
 - With GitHub CLI, use `gh pr view <number> --json url,headRefName,baseRefName,body,comments,reviews` and `gh pr diff <number> --name-only`. Inline comments are separate. Read the relevant threads through GitHub, or fetch inline comments with `gh api --paginate repos/jawaadshahid/tabletop-rally/pulls/<number>/comments`. If GitHub is unavailable, use a supplied review export or ask for the current checklist.
 - For an authorised branch update, compare both sides of each conflict. Keep current shared behaviour, check consumers of any added exports and preserve the preview's agreed features. Flag incompatible design choices before resolving them. Leave #54’s conflicts alone.
-- After implementation and author checks, report each item as done, already addressed or blocked, with evidence and any outstanding device checks. Draft one short PR reply confirming readiness for re-review only once the revision is finalised. Respect the contributor's existing permissions for pushing and posting. A review comment alone does not grant permission to publish, merge or deploy.
+- After implementation and author checks, report each item as done, already addressed or blocked, with evidence and any outstanding device checks. Post one short PR reply confirming readiness once the revision is finalised. Respect the contributor's existing permissions for pushing and posting. Review feedback alone does not expand the agreed scope or permit bypassing the merge conditions.
 
 ## Project guide
 
@@ -59,4 +60,4 @@ Edit the source and regenerate matching outputs. Inspect the export script befor
 
 Review the diff and run the [relevant checks](CONTRIBUTING.md#check-the-change). Give exact steps to see the change, describe what you observed and list untested cases. Distinguish simulated laps, browser checks and physical device tests. Never claim a command ran if you only read it.
 
-Keep commits and PRs focused. Push, open a PR, merge or deploy only when the contributor has requested that action. Leave other branches and open PRs alone.
+Keep commits and PRs focused. Push and open a PR only with the contributor's authorisation. Merge finalised PRs under the standing permission above unless asked to hold; manual deployment still requires agreement. Leave other branches and open PRs alone.
