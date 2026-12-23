@@ -13,10 +13,19 @@ test('portrait cameras keep the original Desk Drop zoom on tall phones', () => {
   }
 })
 
-test('landscape, victory zoom and shared elimination retain their original spans', () => {
+test('landscape and victory zoom retain their original spans', () => {
   for (const [w, h] of [[800, 360], [1280, 720], [1024, 768]]) {
     assert.ok(Math.abs(visibleHeight(w, h) * w / h - 910) < 1e-6)
     assert.ok(Math.abs(visibleHeight(w, h, false, 2) * w / h - 455) < 1e-6)
-    assert.ok(Math.abs(visibleHeight(w, h, true) - deskSharedView.height) < 1e-6)
+  }
+})
+
+test('fullscreen elimination fits the same race boundary on phones, desktops and tablets', () => {
+  for (const [w, h] of [[667, 280], [1280, 720], [1024, 768], [390, 844]]) {
+    const scale = h / visibleHeight(w, h, true)
+    const width = deskSharedView.width * scale
+    const height = deskSharedView.height * scale
+    assert.ok(width <= w + 1e-6 && height <= h + 1e-6)
+    assert.ok(Math.abs(width - w) < 1e-6 || Math.abs(height - h) < 1e-6)
   }
 })

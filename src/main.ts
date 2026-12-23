@@ -78,19 +78,9 @@ const roomVoice = new RoomVoice(voiceDialog, voiceButton, request => room?.sendV
   slot => lastRoomUpdate.snapshot?.players.find(player => player.slot === slot)?.name ?? `Driver ${slot + 1}`)
 voiceButton.addEventListener('click', () => clearControls())
 let identifyUntil = 0
-let orientationWithdrawal: number | undefined
-const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)')
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
 const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
 const eliminationFrame = document.querySelector<HTMLElement>('#elimination-frame')!
-const rotateReady = document.createElement('span')
-rotateReady.className = 'driver-detail driver-ready-status'
-rotateReady.textContent = 'Rotate to landscape'
-rotateReady.setAttribute('role', 'status')
-
-function needsLandscape(mode?: string) {
-  return mode === 'elimination' && portraitTouch.matches
-}
 
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
 const lobbyHeading = document.querySelector<HTMLElement>('.lobby-heading')!
@@ -112,20 +102,13 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const { setup } = snapshot.race
   if (raceSetupPanel.hidden) raceSetupPanel.hidden = false
 
-  const rotate = needsLandscape(setup.mode)
-  const localReady = slot !== undefined && setup.ready.includes(slot)
-  if (!rotate || !localReady) orientationWithdrawal = undefined
-  if (rotate && localReady && orientationWithdrawal !== setup.revision) {
-    room?.updateRaceSetup(setup.revision, { action: 'ready', ready: false })
-    orientationWithdrawal = setup.revision
-  }
+  const localReady = setup.ready.includes(slot)
 
   if (expectedSetupRevision !== undefined && expectedSetupRevision !== setup.revision) expectedSetupRevision = undefined
   const finished = snapshot.race.phase === 'finished'
   const driverAway = snapshot.players.some(player => player.reconnecting)
-  readyButton.hidden = rotate || slot === 0 || finished || snapshot.players.length < 2
-  readyButton.disabled = rotate || !!reconnecting
-  rotateReady.hidden = !rotate || finished
+  readyButton.hidden = slot === 0 || finished || snapshot.players.length < 2
+  readyButton.disabled = !!reconnecting
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
@@ -156,7 +139,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   }
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
-  startRace.hidden = finished ? rotate || localReady : slot !== 0 || stage !== 2 || rotate
+  startRace.hidden = finished ? localReady : slot !== 0 || stage !== 2
   startRace.disabled = startRace.hidden || (!finished && !allGuestsReady) || driverAway || !!reconnecting
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
   return setup
@@ -193,8 +176,6 @@ function renderRoom(update: RoomUpdate) {
   if (previous?.phase !== 'countdown' && current?.phase === 'countdown') {
     gameShell.classList.remove('keyboard-help-faded')
   }
-  const rotate = raceInProgress ? needsLandscape(snapshot?.race.mode)
-    : !!snapshot && snapshot.players.length >= 2 && needsLandscape(snapshot.race.setup.mode)
   const phase = snapshot?.race.phase
   editDriverName.hidden = phase !== 'practice' || slot === undefined
   editDriverName.disabled = !!update.reconnecting
@@ -232,7 +213,6 @@ function renderRoom(update: RoomUpdate) {
     const returned = players.find(player => player.slot === setup.returnedBy)
     const requester = players.find(player => setup.ready.includes(player.slot))
     if (!update.reconnecting && players.some(player => player.reconnecting)) note = 'Waiting for a driver to reconnect'
-    else if (rotate && (slot === 0 || finished)) note = 'Rotate to landscape for Elimination'
     else if (finished && setup.ready.includes(slot)) {
       note = 'Rematch requested · Waiting for ' + (pending.length === 1
         ? pending[0].name ?? 'the other driver' : pending.length + ' drivers')
@@ -246,7 +226,7 @@ function renderRoom(update: RoomUpdate) {
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = update.reconnecting ? message ?? '' : rotate && raceInProgress ? 'Rotate to landscape for Elimination' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
+  const status = update.reconnecting ? message ?? '' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
@@ -316,7 +296,7 @@ function renderRoom(update: RoomUpdate) {
           status.className = 'driver-detail driver-ready-status'
           status.textContent = ready ? 'Ready' : 'Not ready'
           row.append(status)
-        } else row.append(readyButton, rotateReady)
+        } else row.append(readyButton)
       }
       if (lives !== undefined) {
         const detail = document.createElement('span')
@@ -482,15 +462,14 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     readyButton.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       const slot = lastRoomUpdate.slot
-      if (!setup || slot === undefined || readyButton.disabled || needsLandscape(setup.mode)) return
+      if (!setup || slot === undefined || readyButton.disabled) return
       room?.updateRaceSetup(setup.revision, { action: 'ready', ready: !setup.ready.includes(slot) })
     })
     startRace.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
-      if (!setup || startRace.disabled || needsLandscape(setup.mode)) return
+      if (!setup || startRace.disabled) return
       room?.updateRaceSetup(setup.revision, { action: lastRoomUpdate.snapshot?.race.phase === 'finished' ? 'rematch' : 'start' })
     })
-    portraitTouch.addEventListener('change', () => renderRoom(lastRoomUpdate))
 
     const nameKey = `rally-name:${roomCode}`
     let saved: string | null = null
@@ -654,7 +633,7 @@ class RaceView {
     if(this.marker)this.marker.hidden=true
     this.draw=undefined
     if(track){
-      this.showPlace = courseMap(courses[track].points)
+      this.showPlace = courseMap(courses[track].points, carColours)
       let view=this.spatialViews.get(track)
       if(!view){
         const canvas=document.createElement('canvas')
@@ -700,7 +679,7 @@ class RaceView {
     const h = this.shared ? zoom * deskSharedView.height : height
     const frame = { left: `${(width - w) / 2}px`, top: `${(height - h) / 2}px`,
       width: `${w}px`, height: `${h}px` }
-    Object.assign(this.canvas.style, frame)
+    // Only the elimination boundary is inset. The canvas always fills the viewport.
     Object.assign(eliminationFrame.style, frame)
     eliminationFrame.hidden = !this.shared
   }
@@ -715,7 +694,7 @@ class RaceView {
       if (resetRequested) this.solo.reset()
       resetRequested = false
       const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta)
-      this.showPlace?.(car)
+      this.showPlace?.([car], 0)
       driveButtons.meter(car.charge)
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
       write(this.lap, 'Lap ' + (laps + 1))
@@ -746,7 +725,7 @@ class RaceView {
         this.fitCanvas()
       }
       if (frame && slot !== undefined && this.draw) {
-        if (frame.cars[slot]) this.showPlace?.(frame.cars[slot])
+        this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
         const marker = this.draw(frame, slot, delta, identify)
         if (this.marker && this.canvas) {
           this.marker.hidden = !marker

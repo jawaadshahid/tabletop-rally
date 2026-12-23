@@ -22,22 +22,22 @@ Keep experiments out of random launch, the track picker and multiplayer until in
 
 ## Pull request readiness
 
-Keep development and independent review separate. Opening a PR does not by itself request a review.
+Independent review is optional. The maintainer gives @salmanbshahid-prog and Claude acting on their behalf standing permission to merge their own finalised PRs into `main` without a separate independent review or maintainer merge approval, provided the following conditions are met. This does not grant additional GitHub access or permission to bypass branch protection.
 
-1. **Work in progress** — If publishing is authorised, open a draft PR targeting `main` and keep it in draft while implementing, iterating on the design or running author checks. The PR can be used for progress updates and specific design/scope questions; the maintainer can discuss those without conducting a formal code review.
-2. **Finalise the contribution** — The author finishes the agreed batch, self-reviews the complete diff against latest main, checks for conflicts and shared-system impact, resolves implementation decisions needed for the batch, and runs the applicable checks below. Wait for applicable CI to pass on the latest commit. Include playable repro steps, visual evidence where relevant, results and any remaining test gaps. Do not claim physical device or multiplayer tests that have not happened. If a check requires maintainer hardware or other unavailable resources, explicitly identify it as a pending acceptance check rather than claiming it passed.
-3. **Request review** — Once no further author changes are planned before review, update the PR description/checklist, mark the draft **Ready for review**, and notify the maintainer with the PR link, latest commit and any acceptance checks or limitations. For an already-open non-draft PR, explicitly confirm the same readiness in the PR. A green CI run or clean merge alone is not a readiness signal.
-4. **Independent review** — The maintainer requests the independent review when the contribution is ready. The reviewer checks latest main, the PR head, CI and existing discussion, and posts actionable findings on the PR, separating merge blockers from optional polish. Do not conduct a full review of an unfinished PR unless the maintainer explicitly requests one.
-5. **Revisions** — Address agreed findings on the same branch, repeat the relevant checks and confirm readiness again on the updated commit before requesting re-review. If substantial work resumes, return the PR to draft. The maintainer alone decides when to merge or deploy.
+1. **Work in progress** — If publishing is authorised by the contributor, open a draft PR targeting `main` and keep it in draft while implementing, iterating or running author checks. Specific design and scope questions can be discussed at any time.
+2. **Finalise the contribution** — Finish the agreed batch, self-review the complete diff against current main, check for conflicts and shared-system impact, resolve implementation decisions and any known merge blockers, and run the applicable checks below. Confirm CI passes on the latest commit. Include playable repro steps, visual evidence where relevant, results and test gaps. Never claim physical-device or multiplayer tests that have not happened. Explicitly identify pending production or maintainer acceptance checks; do not merge if a known issue or required pre-merge check remains unresolved.
+3. **Confirm readiness** — When author work is complete, update the description/checklist, mark the draft **Ready for review** (GitHub's designation for a non-draft PR), and record the head commit, test results and any remaining acceptance checks. On an existing non-draft PR, explicitly confirm the same readiness. This is not a mandatory independent-review request.
+4. **Merge** — The authorised contributor or their Claude assistant may merge the finalised PR directly without waiting for independent review. Verify the PR targets `main`, has no conflicts, is up to date with current main and retains the agreed scope; repeat checks if integration changes the diff. Resolve existing blocking feedback or obtain the maintainer's agreement to defer it before merging. Respect explicit requests to hold or review a particular PR, and all GitHub permissions and required checks. Use the PR merge mechanism, never push directly to main or work around protection. Notify the maintainer of the merge, commit and outstanding production checks. Merging may trigger normal automatic deployment; manual deployment or configuration changes still require agreement.
+5. **Optional independent review** — The maintainer or author can request review when useful, after finalisation. Reviewers check latest main, the PR head, CI and existing discussion, and separate blockers from optional polish. If review is requested, complete the agreed feedback and checks before merging. If substantial work resumes, return the PR to draft.
 
 ## Working from a GitHub review
 
-Use the open PR as the shared record for a track in development. Follow [Pull request readiness](#pull-request-readiness) before requesting an independent review or re-review. Keep reusable project guidance here and in [CLAUDE.md](CLAUDE.md). Keep the current task list on the PR so it can change without another documentation merge.
+Use the open PR as the shared record for a track in development. If an optional independent review is requested, follow [Pull request readiness](#pull-request-readiness) before review or re-review. Keep reusable project guidance here and in [CLAUDE.md](CLAUDE.md). Keep the current task list on the PR so it can change without another documentation merge.
 
 1. **Maintainer** — Keep one comment headed **Agreed work** up to date. Give each item a driver-visible outcome and a way to check it. Put optional ideas and decisions still needed under separate headings. Link detailed inline feedback when useful.
 2. **Designer** — Own the layout, presentation, editable assets and preview playtest. Ask Claude to “Work through the agreed feedback on this PR.” A PR number is enough when the branch is unclear. If the branch predates these guides, read them from the current main branch first.
 3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to handling, shared rendering, controls, rooms, server or deployment with the maintainer. Use a focused follow-up PR when a feature will be adopted across tracks.
-4. **Handoff** — Once the revision is finalised, summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. Confirm readiness for re-review. The maintainer verifies the result and closes the review threads.
+4. **Handoff** — Once the revision is finalised, summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. Confirm readiness for re-review if requested. Resolve agreed blockers before merging; the maintainer may verify the result and close review threads.
 
 For example, an agreed task could be “After a completed lap, reverse over the finish line and drive forward again. The game must keep running, reject the invalid lap and accept the next clean lap.” A proposal to change lap rules on all tracks belongs in a separate discussion.
 
@@ -81,7 +81,7 @@ Only for unpublished refinements, inspect the old checkout’s local commits and
 1. Follow the [Garage Shed export guide](art/garage/README.md). Keep source scenes, linked props, textures, exports and gameplay data in sync. Check visible barriers against collision shapes.
 2. Agree shared changes with the maintainer. The selector, cars, map and HUD under `src/garage/` serve all three tracks.
 3. Run the [checks](#check-the-change). Open `/?track=garage`, drive the changed section, recover and complete a lap. Check layout or hazard changes with a second driver in Lap Race and Elimination. Record test gaps.
-4. Self-review the diff against current main. With publishing authorised, open a focused PR targeting `main` (draft while work is ongoing). Include before and after views, export steps and device results. Follow [Pull request readiness](#pull-request-readiness) before requesting independent review. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
+4. Self-review the diff against current main. With publishing authorised, open a focused PR targeting `main` (draft while work is ongoing). Include before and after views, export steps and device results. Follow [Pull request readiness](#pull-request-readiness) before merging or requesting optional independent review. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
 
 ## Hand off editable artwork
 
@@ -118,7 +118,7 @@ Use the [PR template](.github/pull_request_template.md) and keep the readiness c
 - Which checks passed, which devices did you use, and what remains untested?
 - Did you change shared code, add dependencies or increase the size of a download?
 
-The maintainer decides when to merge, integrate a preview or adopt a new tool across the project. A successful experiment can stay independent while those decisions are made.
+Authorised contributors may merge finalised PRs under [Pull request readiness](#pull-request-readiness) without independent review. The maintainer still decides whether to expand the agreed scope, integrate a preview or adopt a new tool across the project. A successful experiment can stay independent while those decisions are made.
 
 ## Artwork and assets
 

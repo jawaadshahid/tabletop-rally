@@ -118,11 +118,11 @@ export class OnlineRoom {
       } else if (elimination && phase === 'racing') {
         const recovering = camera?.recoveries?.map(([slot]) => slot) ??
           (camera?.outsideSlot === undefined ? [] : [camera.outsideSlot])
-        if (recovering.includes(local.slot)) status = 'Get back on screen'
+        if (recovering.includes(local.slot)) status = 'Get back inside the race boundary'
         else if (recovering.length === 1) {
           const driver = message.players.find(player => player.slot === recovering[0])
-          status = (driver?.name ?? 'Another driver') + ' is off-screen'
-        } else if (recovering.length > 1) status = recovering.length + ' drivers are off-screen'
+          status = (driver?.name ?? 'Another driver') + ' is outside the race boundary'
+        } else if (recovering.length > 1) status = recovering.length + ' drivers are outside the race boundary'
       }
       this.lastUpdate = {
         message: status, snapshot: message, slot: local.slot,
