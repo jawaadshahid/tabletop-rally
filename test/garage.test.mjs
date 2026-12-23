@@ -1072,12 +1072,27 @@ function cameraFollows(ahead, behind = { ...courses.garage.pose(900), z: courses
 }
 
 test('a Garage Elimination leader keeps the camera regardless of the tape or lap checkpoints', () => {
-  const wide = { x: 599.5, y: 98.1 }, world = garageWorld(track)
+  const world = garageWorld(track)
   const beyond = ({ x, y, z = 0 }) => {
     const { sample, distance } = courses.garage.locate(x, y, z)
     return distance > courses.garage.widthAt(sample) + 76
   }
-  assert.ok(world.withinTrack(wide.x, wide.y) && world.support(wide.x, wide.y, 0)?.kind === 'floor' && beyond(wide))
+  // Find a real open floor point, instead of pinning a test to space that a later prop may cover.
+  let wide
+  for (let sample = 940; sample < 1050 && !wide; sample += 5) {
+    const p = courses.garage.pose(sample)
+    for (let off = -260; off <= 260; off += 10) {
+      const x = p.x - Math.sin(p.heading) * off, y = p.y + Math.cos(p.heading) * off
+      const car = garageCar(world, x, y, p.heading, 0)
+      const projected = courses.garage.locate(x, y, 0).sample
+      if (projected <= 900 || projected >= 1100 || !world.withinTrack(x, y) ||
+          world.support(x, y, 0)?.kind !== 'floor' || !beyond(car) ||
+          world.solidsNear(x, y).some(s => boxOverlap(carBody(car), s))) continue
+      wide = { x, y }
+      break
+    }
+  }
+  assert.ok(wide, 'an open floor spot beyond the old road tolerance')
   assert.equal(cameraFollows(wide), 'ahead')
   assert.equal(cameraFollows({ ...wide, z: 30, phase: 'jump' }), 'ahead', 'jumping over that floor')
   assert.equal(cameraFollows(courses.garage.pose(975)), 'ahead', 'on the road')
