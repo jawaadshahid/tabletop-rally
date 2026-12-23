@@ -483,7 +483,7 @@ def model_mop_bucket():
             b = a + sway * t * t + rng.uniform(-.10, .10)
             path.append(foot + Vector((reach * t * math.cos(b), reach * t * math.sin(b), lift + .012 * math.sin(math.pi * min(1, t * 1.5)) - (lift - .012) * t ** 2.2 + rng.uniform(0, .004))))
         r = rng.uniform(.0026, .0036)
-        p.tube(f"strand.{k:02d}", STRING, curve(path, 3), r, 6)
+        p.tube(f"strand.{k:02d}", STRING, curve(path, 2), r, 5)
 
 
 PAINT_TINS_SHIFT = (-.8775, .015, 0)     # the coordinates below are from an older anchor, when a fifth tin stood further west

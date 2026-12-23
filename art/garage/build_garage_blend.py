@@ -356,15 +356,22 @@ def work_light(name, x, y, aim, m, col, height=.42):
 
 
 def foot_pedal(at, hx, hy, m, col):
-    """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): ribs across, yellow edges."""
+    """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): moulded ribs across, yellow edges."""
     bm = bmesh.new()
-    parts = [((0, 0, .003), (2 * hx, 2 * hy, .006), 0)]
-    parts += [((0, -hy + .030 + k * (2 * hy - .060) / 5, .007), (2 * hx - .012, .006, .003), 0) for k in range(6)]
-    parts += [((0, s * (hy - .009), .0066), (2 * hx - .004, .014, .003), 1) for s in (1, -1)]
-    for centre, size, slot in parts:
-        made = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(centre) @ Matrix.Diagonal((*size, 1)))
-        for f in {f for v in made["verts"] for f in v.link_faces}:
+
+    def bar(y, half_x, foot, crown, low, high, slot):
+        """One moulded bar, its sides leaning in from foot to crown so the light picks them out."""
+        rows = [[bm.verts.new((sx * (half_x - (foot - w)), y + sy * w, z)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for w, z in ((foot, low), (crown, high))]
+        faces = [bm.faces.new(rows[1])] + [bm.faces.new((rows[0][i], rows[0][(i + 1) % 4], rows[1][(i + 1) % 4], rows[1][i])) for i in range(4)]
+        for f in faces:
             f.material_index = slot
+
+    bar(0, hx, hy, hy - .0015, 0, .0055, 0)
+    for k in range(7):
+        bar((k - 3) * (2 * hy - .046) / 6, hx - .008, .0048, .0026, .0055, .0086, 0)
+    for s in (1, -1):
+        bar(s * (hy - .0085), hx - .003, .0065, .0052, .0055, .0082, 1)
     o = new_object("Washer.pedal", bm, m["rubber"], col)
     o.data.materials.append(m["yellow"])
     o.location = at
@@ -418,7 +425,7 @@ def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, drips=0, wob
         # Rounded over the last few millimetres, however big the pool is.
         size = max(p.length for p in outline)
         rows = []
-        for back, z in ((0, 0), (.0004, .45), (.0012, .78), (.0026, .95), (.0046, 1)):
+        for back, z in ((0, 0), (.0005, .5), (.0018, .87), (.0046, 1)):
             k = 1 - min(back / size, .16 * back / .0046)
             rows.append([bm.verts.new((x + p.x * k, y + p.y * k, z * height)) for p in outline])
         for a, b in zip(rows, rows[1:]):
@@ -427,12 +434,12 @@ def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, drips=0, wob
                 bm.faces.new((a[i], a[j], b[j], b[i])).smooth = True
         bm.faces.new(rows[-1]).smooth = True
 
-    pool(ring(112), 0, 0, tall)
+    pool(ring(88), 0, 0, tall)
     for _ in range(drips):
         a, out, size = r.uniform(0, 6.283), radius * (1.28 + abs(r.gauss(0, .55))), min(.011, .0016 + r.expovariate(420))
         long, lean = r.uniform(1, 1.7), a
         drop = [Vector((size * long * math.cos(t), size * math.sin(t), 0)) @ Matrix.Rotation(-lean, 3, "Z")
-                for t in (2 * math.pi * k / 18 for k in range(18))]
+                for t in (2 * math.pi * k / 11 for k in range(11))]
         pool(drop, out * math.cos(a), out * math.sin(a), min(tall, size * .22))
     obj = new_object(name, bm, mat, col)
     obj.location = centre
@@ -478,8 +485,8 @@ def litter(route, visual, m, bench_top):
     def leaf():
         long, wide, cup, bend, lobes = r.uniform(.020, .040), r.uniform(.30, .44), r.uniform(.002, .008), r.uniform(-.006, .009), r.uniform(0, .2)
         rows = []
-        for i in range(15):
-            t = i / 14
+        for i in range(11):
+            t = i / 10
             half = long * wide * (math.sin(math.pi * min(1, t * 1.02 + .0)) ** .75 if 0 < t < 1 else 0) * (1 - .35 * t) * (1 + lobes * math.sin(t * 28)) + .0004
             lift = .0012 + abs(bend) * abs(2 * t - 1) ** 2 if bend > 0 else .0012 + abs(bend) * (1 - (2 * t - 1) ** 2)
             rows.append([(long * (t - .5), half * v, lift + cup * v * v * math.sin(math.pi * t) + (.0006 if v == 0 else 0)) for v in (-1, -.55, 0, .55, 1)])
@@ -489,10 +496,10 @@ def litter(route, visual, m, bench_top):
     def shaving():
         size, wide, turns, drift = r.uniform(.0025, .0060), r.uniform(.004, .009), r.uniform(.7, 1.9), r.uniform(.2, 1.0)
         rows = []
-        for i in range(22):
-            a = turns * 2 * math.pi * i / 21
-            k = size * (1 + .35 * i / 21)
-            rows.append([(k * math.sin(a), wide * v + drift * wide * i / 21, k * (1 - math.cos(a)) + .0004) for v in (0, 1)])
+        for i in range(14):
+            a = turns * 2 * math.pi * i / 13
+            k = size * (1 + .35 * i / 13)
+            rows.append([(k * math.sin(a), wide * v + drift * wide * i / 13, k * (1 - math.cos(a)) + .0004) for v in (0, 1)])
         return grid(rows)
 
     def stone(size):
