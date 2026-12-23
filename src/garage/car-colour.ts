@@ -6,6 +6,8 @@ import { PIXELFORMAT_RGBA16F, ShaderChunks } from 'playcanvas'
 import type { CameraFrame, GraphicsDevice, StandardMaterial } from 'playcanvas'
 
 const film = .1                         // how much of the shed's own curve a car keeps, so it still sits in the scene
+// AgX alone leaves the shed looking hazy, so its result is pushed away from middle grey: its "punchy" look, but milder.
+const contrast = 1.22, richness = 1.10
 const exposure = .68                    // this curve is brighter than the shed's: full light would flatten white paint
 
 /** The engine's lines this replaces. test/garage.test.mjs checks they are still there. */
@@ -20,12 +22,16 @@ export const engineLines = [
       float squeezed = 1.0 - .0576 / (peak - .52);
       return mix(vec3(squeezed), color * squeezed / peak, 1.0 / (.15 * (peak - squeezed) + 1.0));
     }
+    vec3 shedColour(vec3 color) {
+      vec3 toned = pow(max(toneMap(color), vec3(0.0)) / .18, vec3(${contrast.toFixed(2)})) * .18;
+      return clamp(mix(vec3(dot(toned, vec3(.2126, .7152, .0722))), toned, ${richness.toFixed(2)}), 0.0, 1.0);
+    }
     void main() {`,
   },
   {
     chunk: 'composePS', from: 'result = toneMap(max(vec3(0.0), result));',
     to: `result = max(vec3(0.0), result);
-      result = mix(trueColour(result * ${exposure.toFixed(2)}), toneMap(result), mix(${film.toFixed(2)}, 1.0, clamp(scene.a, 0.0, 1.0)));`,
+      result = mix(trueColour(result * ${exposure.toFixed(2)}), shedColour(result), mix(${film.toFixed(2)}, 1.0, clamp(scene.a, 0.0, 1.0)));`,
   },
   { chunk: 'composePS', from: 'gl_FragColor = vec4(result, scene.a);', to: 'gl_FragColor = vec4(result, 1.0);' },
 ] as const

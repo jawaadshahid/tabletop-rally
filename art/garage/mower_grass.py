@@ -5,8 +5,10 @@ Blender MCP); it changes the open scene and does not save it.
     2. The grass materials (fresh clippings, dry clippings, the mat caked under the deck) get
        a blade texture times a tint, the same way the mower's paint is wired, so the game's
        exporter picks it up.
-    3. Every clump (Mower.clippings.*, Mower.deck.clump.*) gets a bundle of real curved blades
-       lying across it, parented to the clump: Mower.grass.<clump>.
+    3. Every clump under the deck (Mower.deck.clump.*) gets a bundle of real curved blades lying
+       across it, parented to the clump: Mower.grass.<clump>.
+    4. Every pile on the floor (Mower.clippings.*) is nothing but blades: a loose drift, thick in the
+       middle and straggling at the edges. The mound that marks it shrinks out of sight.
 
 Safe to run again: it deletes the Mower.grass.* objects it made before and rebuilds them.
 It never touches the blade's driving face, the deck or any other part.
@@ -99,10 +101,31 @@ for clump in sorted((o for o in COL.all_objects if o.type == "MESH" and (o.name.
     pressed = clump.name.startswith("Mower.deck.clump.")        # caked on, so flatter and denser
     area = math.pi * radius * radius
     count = max(5, min(150, int(area / (5.5e-5 if pressed else 9e-5))))
+    if not pressed:
+        # The mound only says where the pile is and how big: remember that, then sink it into the floor.
+        if "drift" not in clump:
+            clump["drift"] = [cx, cy, radius]
+            for v in clump.data.vertices:
+                v.co = Vector((cx, cy, -.004)) + (v.co - Vector((cx, cy, 0))) * .02
+        cx, cy, radius = clump["drift"]
+        area = math.pi * radius * radius
     base_mat = (clump.data.materials[0] if clump.data.materials else fresh)
     material = dry if (pressed or "dry" in base_mat.name) else fresh
 
     bm = bmesh.new()
+    if not pressed:
+        # Cut by the mower and thrown: short pieces lying flat every way, thickest along a swath and thinning out from it.
+        lean, thin, stretch = rnd.uniform(0, math.pi), rnd.uniform(.35, .6), rnd.uniform(1.2, 1.7)
+        for _ in range(int(8 + area * 36000)):
+            far = abs(rnd.gauss(0, .62)) if rnd.random() < .8 else rnd.uniform(.9, 3.2)
+            a = rnd.uniform(0, 2 * math.pi)
+            u, v = far * radius * stretch * math.cos(a), far * radius * thin * math.sin(a)
+            px, py = cx + u * math.cos(lean) - v * math.sin(lean), cy + u * math.sin(lean) + v * math.cos(lean)
+            heap = max(0, 1 - far) * min(.005, radius * .10)
+            heading, length = rnd.uniform(0, 2 * math.pi), rnd.triangular(.004, .026, .009)
+            middle = Vector((px - math.cos(heading) * length / 2, py - math.sin(heading) * length / 2, .0005 + heap * rnd.random()))
+            blade(bm, middle, heading, length, rnd.uniform(.0014, .0027), rnd.uniform(.0002, .0012), rnd.gauss(0, .16), segments=2)
+        count = 0
     for _ in range(count):
         # Denser towards the middle of the pile.
         d = radius * .92 * rnd.random() ** .8
@@ -117,12 +140,23 @@ for clump in sorted((o for o in COL.all_objects if o.type == "MESH" and (o.name.
     bm.to_mesh(mesh)
     bm.free()
     mesh.materials.append(material)
+    if not pressed:
+        # Cut on different days: some of every pile has dried out already.
+        mesh.materials.append(fresh if material is dry else dry)
+        island = {}
+        for p in mesh.polygons:          # a blade's faces share corners
+            known = next((island[v] for v in p.vertices if v in island), None)
+            if known is None:
+                known = 1 if rnd.random() < .30 else 0
+            for v in p.vertices:
+                island[v] = known
+            p.material_index = known
     obj = bpy.data.objects.new(mesh.name, mesh)
     for c in clump.users_collection:
         c.objects.link(obj)
     obj.parent = clump
     made += 1
-    blades_total += count
+    blades_total += count if pressed else int(10 + area * 42000)
     # The clumps themselves use the textured grass too.
     if not pressed and clump.data.materials:
         clump.data.materials[0] = material

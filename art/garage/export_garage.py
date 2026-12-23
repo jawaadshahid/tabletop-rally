@@ -10,12 +10,15 @@ Writes into src/assets/garage/:
   garage-shed.glb         all Visual objects joined into one mesh, with its
                           materials, UVMap (tiling detail) and Lightmap UVs
   garage-lightmap.webp    Cycles bake of diffuse light (direct + bounce + AO),
-                          denoised, RGBM encoded so values above 1.0 survive in 8 bits
-  garage-floor-detail.png close-up grit the game repeats over the concrete floor
-  garage-env.png          360° panorama rendered from the middle of the shed,
-                          used for reflections and car lighting
-  garage-car-env.webp     the same view as the cars reflect it: full brightness (RGBM)
-                          and two tube lights that nothing else in the shed sees
+                          denoised, its brightness stored on a log scale so that both the
+                          darkest corner and the window's glare survive in 8 bits
+  garage-ground.webp      the same light on the ground alone, small enough for the
+                          game to look up how bright it is under each car
+  garage-floor-wear.webp  oil, dust and tyre marks over the whole floor, and
+  garage-floor-cracks.webp  its cracks (painted by make_floor.py)
+  garage-car-env.webp     360° panorama from the middle of the shed at full brightness
+                          (RGBM), used for reflections and for lighting the cars, with
+                          two tube lights that nothing else in the shed sees
   garage-loose.glb        the movable props (screws, nails, screwdriver, sponges),
                           one node each, lit in real time by the game
   garage-track.json       3D route, drivable surfaces, colliders, loose props,
@@ -25,8 +28,12 @@ and art/garage/renders/reference.png and overview.png, Cycles stills.
 --quick uses a smaller lightmap and fewer samples for fast layout checks.
 --data writes only garage-track.json and garage-loose.glb (seconds, no bake),
 for gameplay changes that leave the look alone.
+--keep-light keeps the last bake too, for when only textures have changed. It stops
+if any shape, or its place in the lightmap, is not what it was.
+--no-stills keeps the last panorama and stills, and bakes only the light.
 --car-env writes only garage-car-env.webp (half a minute).
 """
+import hashlib
 import json
 import math
 import os
@@ -48,16 +55,27 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "src", "assets", "garage")
 UNITS_PER_METRE = 545      # same scale as Checkmate Chase (5.45 units per cm)
 RGBM_RANGE = 8.0
+LIGHT_LEVELS, LIGHT_TOP = 40.0, 10.0     # how the lightmap's brightness is stored: see save_light
 OVERHEAD_SUFFIX = " (overhead)"
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
 CAR_ENV_ONLY = "--car-env" in ARGS
-LIGHTMAP_SIZE = 1024 if QUICK else 2048
-BAKE_SAMPLES = 48 if QUICK else 256
-LIGHT_EVERY = 4                          # route points between samples of the baked light
+KEEP_LIGHT = "--keep-light" in ARGS       # new pictures, same shapes: no bake
+NO_STILLS = "--no-stills" in ARGS or KEEP_LIGHT         # keep the last panoramas and stills
+DRAFT = "--draft" in ARGS                 # the final lightmap's size, with a quarter of its samples
+LIGHTMAP_SIZE = 2048 if QUICK else 4096
+BAKE_SAMPLES = 24 if QUICK else 48 if DRAFT else 192
+LIGHT_QUALITY = 88
+LIGHT_EVERY = 2                          # route points between samples of the baked light
+# What takes its light from the clump it grows on (1), in one piece from the floor or bench beside it (2), or point by point
+# from the floor or bench it is stuck to (3).
+BORROWS = {2: ("Mower.grass.clippings", "Litter.shaving", "Litter.sawdust", "Litter.grit"), 1: ("Mower.grass.",),
+           3: ("Track.tape", "Track.guide", "Track.arrow", "Track.masking", "Track.startLine")}
+STICKERS = ("Parcel tape", "Printed label", "Masking tape", "Hazard tape", "Start chequer")
 LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
-PACK_MARGIN = .001                       # gap between patches, as a share of the lightmap: two pixels
+LEAST_PIXELS = 3.5                       # the same in the 4096 lightmap itself, for walls, which get fewer pixels a metre
+PACK_GAP = 4                             # pixels between patches of a 4096 lightmap (two on phones, which halve it)
 
 # ------------------------------------------------------------------- UVs
 def material_tile(mat):
@@ -104,7 +122,9 @@ def box_project(obj):
     surfaces.py) changes how it lies:
         grain   U runs along each part's longest side, and every part gets its own bit of the picture
         vary    plain box projection, but every part gets its own bit of the picture
-        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture"""
+        wheel   wrapped round a tyre: U round it, tread and sidewall from the two halves of the picture
+    Round things that say where their axle is ('axle': a point on it and its direction, in the object's own space) have
+    the picture wrapped round them, with the join on the side the game's camera never sees."""
     if obj.type != "MESH" or obj.get("custom_uv"):
         return
     mesh = obj.data
@@ -116,6 +136,12 @@ def box_project(obj):
     uv = bm.loops.layers.uv["UVMap"]
     mw = obj.matrix_world
     normal_mat = mw.to_3x3().inverted().transposed()
+    turned = None
+    if "axle" in obj:
+        hub, d = mw @ Vector(obj["axle"][:3]), (mw.to_3x3() @ Vector(obj["axle"][3:])).normalized()
+        front = Vector((.62, -.62, .25))
+        front = (front - d * front.dot(d)).normalized()
+        turned = hub, d, front, d.cross(front), max(((mw @ v.co - hub) - d * (mw @ v.co - hub).dot(d)).length for v in bm.verts)
     for part in parts_of(bm):
         points = [mw @ v.co for v in {v for f in part for v in f.verts}]
         centre = sum(points, Vector()) / len(points)
@@ -138,19 +164,40 @@ def box_project(obj):
             du = dv = 0.0
             if mode:
                 du, dv = scatter(centre, "u"), scatter(centre, "v")
+            if turned:
+                hub, d, front, side, reach = turned
+                q = [mw @ loop.vert.co - hub for loop in face.loops]
+                if abs(n.dot(d)) > .8:
+                    lies = [(p.dot(front), p.dot(side)) for p in q]
+                else:
+                    c = sum(q, Vector()) / len(q)
+                    middle = math.atan2(c.dot(side), c.dot(front))
+                    lies = []
+                    for p in q:
+                        x, y = p.dot(front), p.dot(side)
+                        a = math.atan2(y, x) if x * x + y * y > 1e-9 else middle
+                        lies.append(((middle + (a - middle + math.pi) % (2 * math.pi) - math.pi) * reach, p.dot(d)))
+                for loop, (u, v) in zip(face.loops, lies):
+                    if mat and mat.get("boards"):           # wood is turned with its grain along the axle
+                        u, v = v, u
+                    loop[uv].uv = (u / tile + du, v / tile + dv)
+                continue
             if mode == "grain":
                 # Lay it on whichever of the part's own sides the face looks out of, so that neighbouring
                 # faces of a round bar share their corners (half the file size, and no seams).
                 side = max((long, wide, thin), key=lambda a: abs(n.dot(a)))
-                along = thin if side is long else long
-                across = thin if side is wide else wide
+                along = wide if side is long else long          # sawn ends: their rings run across the board
+                across = wide if side is thin else thin
+                stretch = mat.get("long", 1.0) if side is not long else 1.0
                 boards = int(mat.get("boards", 1))
                 reach = float(np.abs(cloud @ np.array(across)).max()) * 2
                 if boards > 1 and reach < 1.15 * tile / boards:
                     dv = (int(dv * boards) + .5) / boards    # a single board shows a single board
+                    if side is wide:                         # and its edge another, or the same knots show twice
+                        du, dv = du + .37, dv + 1 / boards
                 for loop in face.loops:
                     p = mw @ loop.vert.co - centre
-                    loop[uv].uv = (p.dot(along) / tile + du, p.dot(across) / tile + dv)
+                    loop[uv].uv = (p.dot(along) / tile / stretch + du, p.dot(across) / tile + dv)
                 continue
             axis = max(range(3), key=lambda i: abs(n[i]))
             for loop in face.loops:
@@ -342,8 +389,13 @@ def track_area(points, colliders):
         if not o.name.startswith("Track.tape."):
             continue
         for face in o.data.polygons:
-            p = [o.matrix_world @ o.data.vertices[i].co for i in face.vertices]
-            a, b = max((((p[0] + p[1]) / 2, (p[2] + p[3]) / 2), ((p[1] + p[2]) / 2, (p[3] + p[0]) / 2)), key=lambda e: (e[1] - e[0]).length)
+            # The middle line of the strip, whatever its ends look like: along its longest side, from end to end.
+            p = [(o.matrix_world @ o.data.vertices[i].co).xy for i in face.vertices]
+            along = max((q - r for q, r in zip(p, p[1:] + p[:1])), key=lambda e: e.length).normalized()
+            across = Vector((-along.y, along.x))
+            ends, sides = ([q.dot(axis) for q in p] for axis in (along, across))
+            middle = across * (min(sides) + max(sides)) / 2
+            a, b = middle + along * min(ends), middle + along * max(ends)
             ex, ey = b.x - a.x, b.y - a.y
             t = np.clip(((gx - a.x) * ex + (gy - a.y) * ey) / (ex * ex + ey * ey), 0, 1)
             away = np.minimum(away, np.hypot(gx - a.x - ex * t, gy - a.y - ey * t))
@@ -449,7 +501,7 @@ def track_json():
         "noRecover": zones("NoRecover"),
         # Direction towards the sun in glTF axes (x, up, z = -Blender Y), for the cars' real-time light.
         "toSun": [round(-travel.x, 4), round(-travel.z, 4), round(travel.y, 4)],
-        "lightmap": {"encoding": "rgbm", "range": RGBM_RANGE},
+        "lightmap": {"encoding": "log2", "levels": LIGHT_LEVELS, "top": LIGHT_TOP},
     }
 
 # ------------------------------------------------------------------ bake
@@ -488,6 +540,8 @@ def joined_static():
         c = bpy.data.objects.new(source.name, mesh)
         if source.get("custom_uv"):
             c["custom_uv"] = True
+        if "axle" in source:
+            c["axle"] = [*(matrix @ Vector(source["axle"][:3])), *(matrix.to_3x3() @ Vector(source["axle"][3:]))]
         work.objects.link(c)
         for i, mat in enumerate(mesh.materials):
             if mat and mat.library:
@@ -506,15 +560,9 @@ def joined_static():
         box_project(c)
         # Grass blades are too small for their own patch of lightmap; see borrow_light.
         flag = mesh.attributes.new("borrows_light", "INT", "FACE")
-        flag.data.foreach_set("value", [int(source.name.startswith("Mower.grass."))] * len(mesh.polygons))
-        # The game camera always looks down, so faces pointing at the floor are never seen.
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        hidden = [f for f in bm.faces if f.normal.z < -.9]
-        bmesh.ops.delete(bm, geom=hidden, context="FACES")
-        bm.to_mesh(mesh)
-        bm.free()
-        copies.append(c)
+        kind = next((k for k, names in BORROWS.items() if source.name.startswith(names)), 0)
+        flag.data.foreach_set("value", [kind] * len(mesh.polygons))
+        copies.append(c)        # undersides and all: without them the sun leaks out under a tyre. slim_glb leaves them out
     for o in members:
         if not o.hide_render:
             o.hide_render = True
@@ -522,8 +570,8 @@ def joined_static():
     for c in copies:
         if "UVMap" not in c.data.uv_layers:
             c.data.uv_layers.new(name="UVMap")
-        while len(c.data.uv_layers) > 1 and c.data.uv_layers[-1].name != "UVMap":
-            c.data.uv_layers.remove(c.data.uv_layers[-1])
+        for spare in [u.name for u in c.data.uv_layers if u.name not in ("UVMap", "Unrolled")]:
+            c.data.uv_layers.remove(c.data.uv_layers[spare])
     bpy.ops.object.select_all(action="DESELECT")
     for c in copies:
         c.select_set(True)
@@ -537,22 +585,41 @@ def joined_static():
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, area_weight=0, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT")
+    use_unrolled(static.data)
     enlarge_paint(static.data)
     wrap_thin_parts(static.data)
     widen_thin_islands(static.data)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(margin=PACK_MARGIN, rotate=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    pack_lightmap(static.data)
     borrow_light(static.data)
     static.data.uv_layers.active = static.data.uv_layers["UVMap"]
     static.data.uv_layers["UVMap"].active_render = True
     return static, work
 
 
+def use_unrolled(mesh):
+    """Round things come with their surface rolled out flat (spun.py): one long patch of light each, instead of three or
+    more that meet in seams."""
+    flat = mesh.uv_layers.get("Unrolled")
+    if not flat:
+        return
+    count = len(mesh.loops)
+    rolled, light = np.empty(count * 2, np.float32), np.empty(count * 2, np.float32)
+    flat.data.foreach_get("uv", rolled)
+    layer = mesh.uv_layers["Lightmap"]
+    layer.data.foreach_get("uv", light)
+    known = np.repeat(np.abs(rolled.reshape(-1, 2)).max(axis=1) > .5, 2)
+    light[known] = rolled[known] * lightmap_scale(mesh)
+    layer.data.foreach_set("uv", light)
+    mesh.uv_layers.remove(flat)
+    mesh.uv_layers.active = mesh.uv_layers["Lightmap"]
+
+
 def borrow_light(mesh):
-    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face."""
+    """Tiny faces (grass blades) come out black in the bake, so give each the light of the nearest clump face, or for a
+    loose pile on the floor, of the nearest bit of bare floor."""
     flags = mesh.attributes["borrows_light"].data
+    lie_on_floor(mesh, [p for p in mesh.polygons if flags[p.index].value == 2])
+    stick_to_floor(mesh, [p for p in mesh.polygons if flags[p.index].value == 3])
     grass = {i for i, m in enumerate(mesh.materials) if m and ("rass clippings" in m.name or "Caked grass" in m.name)}
     lenders = [p for p in mesh.polygons if not flags[p.index].value and p.material_index in grass and p.normal.z > .3]
     uv = mesh.uv_layers["Lightmap"].data
@@ -562,12 +629,95 @@ def borrow_light(mesh):
             tree.insert(p.center, i)
         tree.balance()
         for p in mesh.polygons:
-            if flags[p.index].value:
+            if flags[p.index].value == 1:
                 loops = lenders[tree.find(p.center)[1]].loop_indices
                 spot = sum((uv[k].uv for k in loops), Vector((0, 0))) / len(loops)
                 for k in p.loop_indices:
                     uv[k].uv = spot
     mesh.attributes.remove(mesh.attributes["borrows_light"])
+
+
+def stick_to_floor(mesh, tape):
+    """Tape has just the light of what is under it, so that no edge of it shows darker or lighter."""
+    uv = mesh.uv_layers["Lightmap"].data
+    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith(("Concrete floor", "Workbench timber"))}
+    slabs = []
+    for p in mesh.polygons:
+        if p.material_index in floor and p.normal.z > .9:
+            corners = [mesh.vertices[v].co for v in p.vertices]
+            # Flat, and laid out flat: a point's place in the light follows from three of the corners.
+            place = np.array([[c.x, c.y, 1] for c in corners])
+            light = np.array([uv[l].uv for l in p.loop_indices])
+            slabs.append((p.center.z, [c.xy for c in corners], np.linalg.lstsq(place, light, rcond=None)[0]))
+    missed = 0
+    for p in tape:
+        under = next((fit for z, ring, fit in slabs if -.002 < p.center.z - z < .012 and inside(ring, p.center)), None)
+        if under is None:
+            missed += 1
+            continue
+        for l, v in zip(p.loop_indices, p.vertices):
+            co = mesh.vertices[v].co
+            uv[l].uv = np.array([co.x, co.y, 1]) @ under
+    print(f"Tape lit by what is under it: {len(tape) - missed} faces, {missed} by themselves")
+
+
+def inside(ring, p):
+    odd = False
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y):
+            odd = not odd
+    return odd
+
+
+def lie_on_floor(mesh, blades):
+    if not blades:
+        return
+    uv = mesh.uv_layers["Lightmap"].data
+    floor = {i for i, m in enumerate(mesh.materials) if m and m.name.startswith(("Concrete floor", "Workbench timber"))}
+    slabs = [p for p in mesh.polygons if p.material_index in floor and p.normal.z > .9]
+    grass = KDTree(len(blades))
+    for i, p in enumerate(blades):
+        grass.insert(p.center.xy.to_3d(), i)
+    grass.balance()
+    corners = {p.index: [mesh.vertices[v].co.xy.to_3d() for v in p.vertices] for p in slabs}
+    boxes = [(p, min(c.x for c in corners[p.index]), max(c.x for c in corners[p.index]), min(c.y for c in corners[p.index]),
+              max(c.y for c in corners[p.index])) for p in slabs]
+
+    def light_at(spot, high):
+        for p, x0, x1, y0, y1 in boxes:
+            if x0 <= spot.x <= x1 and y0 <= spot.y <= y1 and abs(p.center.z - high) < .035:
+                share = poly_3d_calc(corners[p.index], spot)
+                if min(share) > -.001:
+                    return sum((uv[l].uv * k for l, k in zip(p.loop_indices, share)), Vector((0, 0)))
+        return None
+
+    # One blade, one crumb: one light. (A light for each face would also part its corners, and double the file.)
+    first = {}
+    for p in blades:
+        known = next((first[v] for v in p.vertices if v in first), p.index)
+        for v in p.vertices:
+            first.setdefault(v, known)
+    given = {}
+    for p in blades:
+        owner = first[p.vertices[0]]
+        if owner in given:
+            for l in p.loop_indices:
+                uv[l].uv = given[owner]
+            continue
+        middle = p.center.xy.to_3d()
+        at = None
+        for reach in (0, .02, .035, .05, .07, .10):
+            for k in range(1 if reach == 0 else 8):
+                spot = middle + Vector((math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 0)) * reach
+                if grass.find(spot)[2] > .010:
+                    at = light_at(spot, p.center.z)
+                    if at:
+                        break
+            if at:
+                break
+        at = given[owner] = at or light_at(middle, p.center.z) or Vector((0, 0))
+        for l in p.loop_indices:
+            uv[l].uv = at
 
 
 def enlarge_paint(mesh, times=3):
@@ -586,6 +736,18 @@ def enlarge_paint(mesh, times=3):
                 l[uv].uv = middle + (l[uv].uv - middle) * times
     bm.to_mesh(mesh)
     bm.free()
+
+
+def seen_from():
+    """The ways to the game's camera, Blender axes, one row each. It looks down at 70 degrees from the +X -Y corner, and after
+    the finish swings round by up to .83 radians (orbit in src/race-celebration.ts)."""
+    pitch = math.radians(70)
+    return np.array([(math.cos(pitch) * math.cos(a), -math.cos(pitch) * math.sin(a), math.sin(pitch))
+                     for a in (math.pi / 4 + .85 * k / 4 for k in range(5))], np.float32)
+
+
+# The corners of the widest view are 28 degrees off its middle, so a face can still be seen when it leans this far away.
+UNSEEN = -.5
 
 
 def lightmap_scale(mesh):
@@ -622,6 +784,127 @@ def uv_islands(bm, uv):
                         stack.append(m.face)
         out.append(island)
     return out
+
+
+def light_share(name, normal, area):
+    """How finely a patch of surface is lit, against an ordinary prop. The floor and the bench top fill most of the
+    player's screen and carry every contact shadow; the walls are seen edge-on, far away."""
+    if name.startswith("Concrete floor"):
+        return "floor"
+    if name.startswith("Workbench timber") and normal.z > .9 and area > .3:
+        return "floor"
+    if name.startswith(("Shed wall", "Garage door", "Window frame")) and area > .02:
+        return .70
+    if normal.z > .8 and area > .03:
+        return 2.0       # driven on, or looked straight down on
+    return 1.0
+
+
+def pack_lightmap(mesh, size=4096, floor=400):
+    """Lay the patches out by hand. Blender's packer keeps thousands of dot-sized patches far apart, which left six
+    sevenths of the lightmap empty and the floor with a pixel every 2 cm. Here the floor and bench top get `floor`
+    pixels a metre, and everything else as many as still fit."""
+    per_metre = lightmap_scale(mesh)
+    flags = mesh.attributes["borrows_light"].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    names = [m.name if m else "" for m in mesh.materials]
+    patches, ways = [], seen_from()
+    for island in uv_islands(bm, uv):
+        loops = [l for f in island for l in f.loops]
+        if flags[island[0].index].value:
+            for l in loops:
+                l[uv].uv = (0, 0)           # borrow_light gives these theirs
+            continue
+        if (np.array([f.normal for f in island]) @ ways.T).max() < UNSEEN - .06:
+            for l in loops:
+                l[uv].uv = (0, 0)           # slim_glb leaves these out
+            continue
+        points = np.array([l[uv].uv for l in loops]) / per_metre       # metres
+        area = sum(f.calc_area() for f in island)
+        big = max(island, key=lambda f: f.calc_area())
+        share = light_share(names[big.material_index], big.normal, area)
+        # Turn it to lie flat along its longest side: the tightest of the directions its own edges run in.
+        best = None
+        hull = points if len(points) < 9 else points[np.unique(np.concatenate(
+            [[(points @ (math.cos(a), math.sin(a))).argmax() for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)]]))]
+        edges = np.roll(hull, -1, 0) - hull
+        for a in {round(math.atan2(e[1], e[0]) % math.pi, 3) for e in edges if abs(e).max() > 1e-6} | {0.0}:
+            turn = np.array(((math.cos(a), -math.sin(a)), (math.sin(a), math.cos(a))))
+            q = hull @ turn
+            w, h = np.ptp(q, axis=0)
+            if best is None or w * h < best[0]:
+                best = (w * h, turn, w, h)
+        turned = points @ best[1]
+        if best[3] > best[2]:
+            turned = turned[:, ::-1] * (1, -1)
+        turned = turned - turned.min(axis=0)
+        patches.append((loops, turned, share))
+
+    def laid(points, scale):
+        """A patch in pixels: never narrower than LEAST_PIXELS, or the bake misses it and leaves it black."""
+        reach = np.maximum(points.max(axis=0) * scale, 1e-6)
+        return points * scale * np.maximum(LEAST_PIXELS / reach, 1)
+    cell = 4
+
+    def lay_out(rest):
+        """Where each patch goes with `rest` pixels a metre for ordinary props, or None if it does not fit."""
+        boxes = []
+        for i, (_, points, share) in enumerate(patches):
+            w, h = laid(points, floor if share == "floor" else rest * share).max(axis=0)
+            boxes.append((i, max(w, 1) + PACK_GAP + 1, max(h, 1) + PACK_GAP + 1))
+        spots, sky = {}, np.zeros(size // cell, int)
+
+        def place(w, h):
+            n = math.ceil(w / cell)
+            if n > len(sky):
+                return None
+            top = np.lib.stride_tricks.sliding_window_view(sky, n).max(axis=1)
+            x = int(top.argmin())
+            y = int(top[x])
+            sky[x:x + n] = y + math.ceil(h)
+            return (x * cell, y) if y + h <= size else None
+
+        for i, w, h in sorted((b for b in boxes if b[2] >= 40), key=lambda b: -b[2]):
+            spots[i] = place(w, h)
+            if spots[i] is None:
+                return None
+        # The small ones first stand side by side in strips of equal height.
+        row, used, tall, strip = [], 0, 0, 508
+        small = sorted((b for b in boxes if b[2] < 40), key=lambda b: -b[2])
+        for i, w, h in small + [(None, 1e9, 0)]:
+            if row and used + w > max(strip, row[0][1]):
+                at = place(used, tall)
+                if at is None:
+                    return None
+                x = at[0]
+                for k, kw in row:
+                    spots[k] = (x, at[1])
+                    x += kw
+                row, used, tall = [], 0, 0
+            if i is not None:
+                row.append((i, w))
+                used += w
+                tall = max(tall, h)
+        return spots
+
+    low, high, spots = 20, 400, None
+    while high - low > 4:
+        rest = (low + high) / 2
+        tried = lay_out(rest)
+        if tried:
+            low, spots, fits = rest, tried, rest
+        else:
+            high = rest
+    for i, (loops, points, share) in enumerate(patches):
+        at = np.array(spots[i]) + (PACK_GAP + 1) / 2
+        for l, q in zip(loops, (laid(points, floor if share == "floor" else fits * share) + at) / size):
+            l[uv].uv = q
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Lightmap: {len(patches)} patches, {floor} px a metre on the floor and bench, {fits:.0f} on props")
 
 
 def widen_thin_islands(mesh, least=LEAST_ISLAND):
@@ -709,7 +992,7 @@ def wrap_thin_parts(mesh, thin=.013, strip=.05):
 def bake_lightmap(static):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
+    scene.cycles.device = "CPU"         # baking this much on an Apple graphics chip crashes Blender 4.2
     scene.cycles.samples = BAKE_SAMPLES
     scene.cycles.use_denoising = True
     image = bpy.data.images.new("GarageLightmap", LIGHTMAP_SIZE, LIGHTMAP_SIZE, float_buffer=True, alpha=False)
@@ -727,6 +1010,46 @@ def bake_lightmap(static):
         nt.links.new(uvn.outputs["UV"], node.inputs["Vector"])
         nt.nodes.active = node
         added.append((nt, node, uvn))
+        # Light that is let through. The key light comes through the back wall and what hangs on it: see Blind in
+        # build_garage_blend.py. Tape and stickers are too thin to shade what they are stuck to.
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        if out is None or not out.inputs["Surface"].is_linked:
+            continue
+        solid = out.inputs["Surface"].links[0].from_socket
+        made = []
+
+        def math_node(kind, first, second):
+            node = nt.nodes.new("ShaderNodeMath")
+            node.operation = kind
+            for socket, value in zip(node.inputs, (first, second)):
+                if isinstance(value, (int, float)):
+                    socket.default_value = value
+                else:
+                    nt.links.new(value, socket)
+            made.append(node)
+            return node.outputs[0]
+
+        ray, seen, split, mix, clear = (nt.nodes.new(f"ShaderNode{kind}") for kind in ("LightPath", "NewGeometry", "SeparateXYZ", "MixShader", "BsdfTransparent"))
+        made += [ray, seen, split, mix, clear]
+        nt.links.new(seen.outputs["Position"], split.inputs[0])
+        # Only light from behind the wall gets through: the lamps in the room still throw the tools' shadows on it.
+        way = nt.nodes.new("ShaderNodeSeparateXYZ")
+        made.append(way)
+        nt.links.new(seen.outputs["Incoming"], way.inputs[0])
+        from_behind = math_node("MULTIPLY", ray.outputs["Is Shadow Ray"], math_node("LESS_THAN", way.outputs["Y"], -.3))
+        if slot.material.name == "Shed wall":
+            through = math_node("MULTIPLY", math_node("GREATER_THAN", split.outputs["Y"], 3.12), from_behind)
+        elif slot.material.name.startswith(STICKERS):
+            through = math_node("MAXIMUM", ray.outputs["Is Shadow Ray"], ray.outputs["Is Diffuse Ray"])
+        else:
+            hung = math_node("MULTIPLY", math_node("GREATER_THAN", split.outputs["Y"], 3.02), math_node("GREATER_THAN", split.outputs["Z"], .66))
+            through = math_node("MULTIPLY", hung, from_behind)
+        nt.links.new(through, mix.inputs[0])
+        nt.links.new(solid, mix.inputs[1])
+        nt.links.new(clear.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+        added.append((nt, *made))
+        relief.append((nt, solid, out.inputs["Surface"]))
     bake = scene.render.bake
     bake.use_pass_direct = bake.use_pass_indirect = True
     bake.use_pass_color = False
@@ -737,9 +1060,9 @@ def bake_lightmap(static):
     bpy.context.view_layer.objects.active = static
     print(f"Baking {LIGHTMAP_SIZE}px lightmap at {BAKE_SAMPLES} samples…", flush=True)
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer="Lightmap")
-    for nt, node, uvn in added:
-        nt.nodes.remove(node)
-        nt.nodes.remove(uvn)
+    for nt, *nodes in added:
+        for node in nodes:
+            nt.nodes.remove(node)
     for nt, a, b in relief:
         nt.links.new(a, b)
     denoise_image(image)
@@ -801,18 +1124,50 @@ def save_rgbm(path, rgb, value_range=RGBM_RANGE):
     save_webp(path, np.concatenate([colour, m], axis=2))
 
 
-def course_light(static, points, every=LIGHT_EVERY):
-    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
-    paint that tyres print with it, since that can't be in the bake."""
-    image = bpy.data.images.load(os.path.join(OUT, "garage-lightmap.webp"), check_existing=False)
+def save_light(path, rgb):
+    """The lightmap, as an ordinary lossy picture. Its brightness is stored on a log-like scale,
+        stored = log2(1 + light * LIGHT_LEVELS) / log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    so that dark corners get as many steps as the window's light. No alpha channel, so it compresses like a
+    photograph: four times the pixels of the old RGBM one in less space. garage-render.ts reads it back."""
+    top = math.log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    stored = np.log2(1 + np.clip(rgb, 0, LIGHT_TOP) * LIGHT_LEVELS) / top
+    h, w, _ = stored.shape
+    image = bpy.data.images.new("_light", w, h, alpha=False)
     image.colorspace_settings.is_data = True
-    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(np.concatenate([stored, np.ones((h, w, 1))], 2)[::-1].astype(np.float32).ravel())
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=LIGHT_QUALITY)
+    bpy.data.images.remove(image)
+    print(f"Light file: {os.path.getsize(path) / 1e6:.2f} MB")
+
+
+def save_picture(path, source, quality):
+    image = bpy.data.images.load(source, check_existing=False)
+    image.colorspace_settings.is_data = True
+    image.pixels[0] = image.pixels[0]       # or Blender copies the original file as it is
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=quality)
+    bpy.data.images.remove(image)
+
+
+def load_light(path):
+    image = bpy.data.images.load(path, check_existing=False)
+    image.colorspace_settings.is_data = True
     w, h = image.size
     px = np.empty(w * h * 4, np.float32)
     image.pixels.foreach_get(px)
     bpy.data.images.remove(image)
-    px = px.reshape(h, w, 4)
-    light = (RGBM_RANGE * px[:, :, 3:] * px[:, :, :3]) ** 2
+    top = math.log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    return (np.exp2(px.reshape(h, w, 4)[:, :, :3] * top) - 1) / LIGHT_LEVELS
+
+
+def course_light(static, points, every=LIGHT_EVERY):
+    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
+    paint that tyres print with it, since that can't be in the bake."""
+    light = load_light(os.path.join(OUT, "garage-lightmap.webp"))
+    h, w = light.shape[:2]
     mesh = static.data
     uv = mesh.uv_layers["Lightmap"].data
     out = []
@@ -832,6 +1187,49 @@ def course_light(static, points, every=LIGHT_EVERY):
     return out
 
 
+GROUND_CELL, GROUND_SIZE = .025, (8.4, 6.4)      # as groundMap in src/garage/ground-light.ts
+
+
+def ground_light(static, path):
+    """A small map of the baked light for the things that move: a pixel every 2.5 cm, in the lightmap's own scale. Its top
+    half is what lies lower than 32 cm, the floor and what stands on it; its bottom half is the topmost surface, for the
+    bench and the planks up to it. Cars take their light from it (src/garage/ground-light.ts)."""
+    light = load_light(os.path.join(OUT, "garage-lightmap.webp"))
+    h, w = light.shape[:2]
+    mesh = static.data
+    uv = mesh.uv_layers["Lightmap"].data
+    wide, deep = (round(size / GROUND_CELL) for size in GROUND_SIZE)
+    maps = []
+    for top in (.32, 1.1):
+        out = np.full((deep, wide, 3), np.nan)
+        for row in range(deep):
+            for column in range(wide):
+                x, y = (column + .5) * GROUND_CELL - GROUND_SIZE[0] / 2, GROUND_SIZE[1] / 2 - (row + .5) * GROUND_CELL
+                hit, spot, normal, face = static.ray_cast(Vector((x, y, top)), Vector((0, 0, -1)), distance=top + .1)
+                if not hit or normal.z < .8:
+                    continue
+                poly = mesh.polygons[face]
+                weights = poly_3d_calc([mesh.vertices[v].co for v in poly.vertices], spot)
+                u = sum((uv[l].uv * k for l, k in zip(poly.loop_indices, weights)), Vector((0, 0)))
+                out[row, column] = light[min(h - 1, int(u.y * h)), min(w - 1, int(u.x * w))]
+        # Edges and slopes too steep to stand on take the light of their neighbours.
+        while np.isnan(out).any():
+            near = np.stack([np.roll(out, shift, axis) for axis in (0, 1) for shift in (-1, 1)])
+            count = (~np.isnan(near[..., 0])).sum(0)
+            fill = np.isnan(out[..., 0]) & (count > 0)
+            out[fill] = np.nansum(near, 0)[fill] / count[fill][:, None]
+        maps.append(out)
+    save_light(path, np.concatenate(maps))
+
+
+def lightmap_layout(mesh):
+    """A fingerprint of where every face sits in the shed and in the lightmap."""
+    at, uv = np.empty(len(mesh.vertices) * 3, np.float32), np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.vertices.foreach_get("co", at)
+    mesh.uv_layers["Lightmap"].data.foreach_get("uv", uv)
+    return hashlib.sha256(np.rint(at * 1e4).astype(np.int32).tobytes() + np.rint(uv * 1e5).astype(np.int32).tobytes()).hexdigest()[:12]
+
+
 def write_track(track, light=None):
     path = os.path.join(OUT, "garage-track.json")
     if light is None and os.path.exists(path):
@@ -840,6 +1238,7 @@ def write_track(track, light=None):
             old = json.load(f)
         if old["points"] == track["points"]:
             light = old.get("light")
+        track["lightmap"].setdefault("layout", old["lightmap"].get("layout"))
     if light:
         track["light"], track["lightEvery"] = light, LIGHT_EVERY
     with open(path, "w") as f:
@@ -860,8 +1259,8 @@ def save_webp(path, rgba):
 
 
 # ---------------------------------------------------------------- renders
-def render_env(path, cars=False):
-    """The shed all round, for reflections. With `cars`, the picture only the cars reflect: full brightness, with tubes."""
+def render_env(path):
+    """The shed all round, for reflections: full brightness, with tube lights that nothing else sees."""
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("_EnvCam")
     cam_data.type = "PANO"
@@ -876,14 +1275,6 @@ def render_env(path, cars=False):
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0
     settings = scene.render.image_settings
-    if not cars:
-        settings.file_format = "PNG"
-        scene.render.filepath = path
-        print("Rendering environment panorama…", flush=True)
-        bpy.ops.render.render(write_still=True)
-        bpy.data.objects.remove(cam)
-        return
-
     # Tubes only reflections see. The game's camera looks down 20 degrees off vertical, so level paint mirrors the
     # ceiling 20 degrees the other way; these run either side of that spot, and slide over the car as it turns.
     glow = bpy.data.materials.new("_Tube")
@@ -985,18 +1376,66 @@ def export_glb(static, path):
                               export_apply=True, export_texcoords=True, export_normals=True,
                               export_materials="EXPORT", export_image_format="WEBP", export_image_quality=86,
                               export_lights=False, export_cameras=False)
-    slim_glb(path)
+    slim_glb(path, fixed=True)
 
 
-def slim_glb(path):
+def drop_unseen(doc, views):
+    """Leave out the triangles that face away from the game's camera wherever it can be, and the corners only they used."""
+    ways = seen_from()[:, (0, 2, 1)] * (1, 1, -1)           # glTF axes: Y up
+    kinds = {5123: "<u2", 5125: "<u4"}
+    before = after = 0
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            corners, index = doc["accessors"][prim["attributes"]["POSITION"]], doc["accessors"][prim["indices"]]
+            points = np.frombuffer(views[corners["bufferView"]], "<f4").reshape(-1, 3)
+            tris = np.frombuffer(views[index["bufferView"]], kinds[index["componentType"]]).reshape(-1, 3)
+            a, b, c = (points[tris[:, k]].astype(np.float64) for k in range(3))
+            normal = np.cross(b - a, c - a)
+            normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-20)
+            kept = tris[(normal @ ways.T).max(axis=1) > UNSEEN]
+            before, after = before + len(tris), after + len(kept)
+            used, renumbered = np.unique(kept, return_inverse=True)
+            index["componentType"] = 5123 if len(used) < 65535 else 5125
+            index["count"] = kept.size
+            views[index["bufferView"]] = renumbered.reshape(-1).astype(kinds[index["componentType"]]).tobytes()
+            for accessor in (doc["accessors"][k] for k in prim["attributes"].values()):
+                view = accessor["bufferView"]
+                views[view] = np.frombuffer(views[view], np.uint8).reshape(accessor["count"], -1)[used].tobytes()
+                accessor["count"] = len(used)
+    print(f"Faces the camera never sees left out: {before - after} of {before}")
+
+
+def pack_positions(doc, views):
+    """Positions as 16-bit steps of a cube round the whole room, about an eighth of a millimetre each. The scene's one node
+    carries the cube's place and size."""
+    corners = [doc["accessors"][p["attributes"]["POSITION"]] for m in doc["meshes"] for p in m["primitives"]]
+    points = [np.frombuffer(views[a["bufferView"]], "<f4").reshape(-1, 3).astype(np.float64) for a in corners]
+    low = np.min([p.min(axis=0) for p in points], axis=0)
+    size = float(np.max([p.max(axis=0) for p in points] - low))
+    for accessor, p in zip(corners, points):
+        packed = np.zeros((len(p), 4), "<u2")
+        packed[:, :3] = np.round((p - low) / size * 65535)
+        views[accessor["bufferView"]] = packed.tobytes()
+        doc["bufferViews"][accessor["bufferView"]]["byteStride"] = 8
+        accessor.update(componentType=5123, normalized=True, min=packed[:, :3].min(axis=0).tolist(), max=packed[:, :3].max(axis=0).tolist())
+    (node,) = doc["nodes"]
+    node.update(translation=low.tolist(), scale=[size] * 3)
+    print(f"Positions packed to {size / 65535 * 1000:.2f} mm")
+
+
+def slim_glb(path, fixed=False):
     """Store surface directions as bytes and lightmap positions as 16-bit numbers instead of full floats
-    (KHR_mesh_quantization): nearly a third off the geometry, with no visible difference."""
+    (KHR_mesh_quantization): nearly a third off the geometry, with no visible difference. `fixed`: a scene that never
+    moves in front of the camera, so what is never seen goes, and its positions are packed too."""
     with open(path, "rb") as f:
         data = f.read()
     length = struct.unpack_from("<I", data, 12)[0]
     doc = json.loads(data[20:20 + length])
     blob = data[20 + length + 8:]
     views = [bytes(blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]) for v in doc["bufferViews"]]
+    if fixed:
+        drop_unseen(doc, views)
+        pack_positions(doc, views)
     for mesh in doc["meshes"]:
         for prim in mesh["primitives"]:
             for name in ("NORMAL", "TEXCOORD_1"):
@@ -1043,6 +1482,8 @@ def export_loose(path):
     saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
     for o in objs:
         box_project(o)
+        if "Unrolled" in o.data.uv_layers:              # only wanted for the baked light
+            o.data.uv_layers.remove(o.data.uv_layers["Unrolled"])
         o.location = (0, 0, 0)
         o.rotation_euler = (0, 0, 0)
     bpy.ops.object.select_all(action="DESELECT")
@@ -1064,7 +1505,7 @@ def main():
     os.makedirs(os.path.join(HERE, "renders"), exist_ok=True)
     if CAR_ENV_ONLY:
         bpy.context.scene.render.engine = "CYCLES"
-        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+        render_env(os.path.join(OUT, "garage-car-env.webp"))
         print("Exported the cars' reflections to", OUT)
         return
     track = track_json()
@@ -1079,21 +1520,30 @@ def main():
     static, work = joined_static()
     loose = bpy.data.collections["Loose"]
     try:
-        render_env(os.path.join(OUT, "garage-env.png"))
-        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
-        render_reference(os.path.join(HERE, "renders", "reference.png"), track)
-        render_overview(os.path.join(HERE, "renders", "overview.png"))
+        if not NO_STILLS:
+            render_env(os.path.join(OUT, "garage-car-env.webp"))
+            render_reference(os.path.join(HERE, "renders", "reference.png"), track)
+            render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
         loose.hide_render = True
         for name in ("Spinner", "Pedal", "Gym"):
             if name in bpy.data.collections:
                 bpy.data.collections[name].hide_render = True
+        layout = lightmap_layout(static.data)
+        if KEEP_LIGHT:
+            if layout != track["lightmap"].get("layout"):
+                raise SystemExit("A shape has changed since the last bake, so the old light no longer fits. Export without --keep-light.")
+            export_glb(static, os.path.join(OUT, "garage-shed.glb"))
+            return
+        track["lightmap"]["layout"] = layout
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
-        save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
+        save_light(os.path.join(OUT, "garage-lightmap.webp"), light)
         write_track(track, course_light(static, track["points"]))
-        # The floor's close-up grit, a detail map the game repeats over the concrete.
-        shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))
+        ground_light(static, os.path.join(OUT, "garage-ground.webp"))
+        # The floor's own two pictures, which the game lays over the concrete (floor-look.ts).
+        for name, quality in (("wear", 84), ("cracks", 94)):
+            save_picture(os.path.join(OUT, f"garage-floor-{name}.webp"), os.path.join(HERE, "textures", f"floor-{name}.png"), quality)
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False

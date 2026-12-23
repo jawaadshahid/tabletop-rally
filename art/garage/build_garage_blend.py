@@ -44,7 +44,7 @@ import sys
 import bpy  # must come before bmesh when run as the bpy module
 import bmesh
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 from mathutils.geometry import convex_hull_2d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -106,94 +106,10 @@ def blur(field, radius):
     return np.real(np.fft.ifft2(np.fft.fft2(field) * g))
 
 
-def concrete_texture(s=2048):
-    """Four 2.1 m slabs of garage floor (2 x 2), tileable, each with its own stains and cracks: trowelled concrete with mottling, aggregate,
-    hairline cracks, oil stains and a chipped saw-cut joint, dirt gathered along it.
-    It draws on its own random numbers, so the other textures stay as they were."""
-    gen = np.random.default_rng(23)
-    # Scales below are per slab (1024 px); the tile holds 2 x 2 of them.
-    noise = lambda scale, aniso=(1.0, 1.0): periodic_noise(s, scale * s / 1024, aniso, gen)
-    slab = s // 2
-    yy, xx = np.mgrid[0:s, 0:s]
-
-    # Tone: big cloudy patches from the pour, mid mottling, grit, and sweeping trowel marks.
-    tone = .5 + .10 * noise(3) + .06 * noise(14) + .06 * noise(80) + .05 * noise(300)
-    tone += .025 * noise(10, aniso=(5, 1)) * smoothstep(-.2, .6, noise(3))
-    tone -= .06 * np.clip(blur((gen.random((s, s)) > .992) * 1.0, .6) * 4, 0, 1)   # pores
-    tone += .05 * smoothstep(.35, .8, noise(5))                       # pale, worn patches
-
-    # Aggregate: small dark and light stones showing through the surface.
-    stones = blur((gen.random((s, s)) > .996) * 1.0, .8) * 3
-    tone -= .10 * np.clip(stones, 0, 1)
-    tone -= .07 * (gen.random((s, s)) > .985)
-    tone += .05 * (gen.random((s, s)) > .992)
-
-    # Hairline cracks: wandering lines with a darker soft edge. Each stops at its slab's
-    # joints, as real cracks do (that is what the saw cuts are for).
-    crack = np.zeros((s, s))
-    in_slab = lambda x, y: (int(x) % s // slab, int(y) % s // slab)
-    for _ in range(9):
-        x, y, a = gen.random() * s, gen.random() * s, gen.random() * 2 * np.pi
-        home = in_slab(x, y)
-        for _ in range(int(gen.uniform(250, 600))):
-            a += gen.normal(0, .07)
-            x, y = x + np.cos(a), y + np.sin(a)
-            if in_slab(x, y) != home:
-                break
-            crack[int(y) % s, int(x) % s] = 1
-            if gen.random() < .004:                                  # a short side branch
-                bx, by, ba = x, y, a + gen.choice([-1, 1]) * gen.uniform(.6, 1.2)
-                for _ in range(int(gen.uniform(30, 120))):
-                    ba += gen.normal(0, .09)
-                    bx, by = bx + np.cos(ba), by + np.sin(ba)
-                    if in_slab(bx, by) != home:
-                        break
-                    crack[int(by) % s, int(bx) % s] = 1
-    tone *= 1 - .3 * blur(crack, .5) * 2 - .12 * np.clip(blur(crack, 3) * 5, 0, 1)
-
-    # Saw-cut joints round every slab, its edges chipped, with dirt collected beside it.
-    sx, sy = xx % slab, yy % slab
-    edge = np.minimum(np.minimum(sx, slab - 1 - sx), np.minimum(sy, slab - 1 - sy)).astype(float)
-    chip = 2.2 + 1.6 * smoothstep(.2, .9, noise(60))
-    tone *= 1 - .55 * smoothstep(chip + 1, chip, edge)
-    tone *= 1 - .12 * smoothstep(18, 2, edge) * (.6 + .4 * noise(20))
-
-    rgb = tint(tone * 2 - 1, (.25, .24, .22), (.75, .72, .67))
-    rgb *= (1 + .025 * noise(6))[..., None] * np.array([1.0, 1.0, .985])   # faint warm/cool shifts
-
-    # Oil and tyre grime: a few soft dark blotches with darker rims, and small drips.
-    blot = noise(5) + .35 * noise(24)
-    oil = smoothstep(.62, .85, blot) * (.65 + .35 * noise(30))
-    rim = np.clip(smoothstep(.57, .66, blot) - smoothstep(.68, .78, blot), 0, 1)
-    drips = smoothstep(.72, .85, noise(45)) * smoothstep(.1, .5, noise(4))
-    stain = np.clip(.55 * oil + .1 * rim + .45 * drips, 0, .75)
-    rgb = rgb * (1 - stain[..., None]) + np.array([.11, .10, .09]) * stain[..., None]
-    return rgb
-
-
-def concrete_detail_texture(s=256):
-    """Close-up grit for the floor: a greyscale tile centred on mid-grey, which the game
-    repeats every ~26 cm on top of the concrete (an overlay detail map: 0.5 leaves the
-    floor as it is). Sand grains, fine pitting and a little tooth from the trowel."""
-    gen = np.random.default_rng(31)
-    noise = lambda scale: periodic_noise(s, scale, gen=gen)
-    g = .5 + .06 * noise(40) + .05 * noise(110)
-    g -= .16 * np.clip(blur((gen.random((s, s)) > .975) * 1.0, .7) * 3, 0, 1)     # dark grains
-    g += .12 * np.clip(blur((gen.random((s, s)) > .985) * 1.0, .6) * 3, 0, 1)     # pale grains
-    g -= .14 * np.clip(blur((gen.random((s, s)) > .996) * 1.0, 1.4) * 6, 0, 1)    # pits
-    g += .5 - g.mean()
-    return np.repeat(np.clip(g, 0, 1)[..., None], 3, axis=2)
-
-
 def make_textures():
-    s = 512
-    tex = {}
-    tex["concrete"] = save_png("concrete", concrete_texture())
-    save_png("concrete-detail", concrete_detail_texture())   # used by the game, not in Blender
-    # Epoxy track paint: smooth with very fine flecks.
-    tex["epoxy"] = save_png("epoxy", tint(.25 * periodic_noise(s, 120) + .1 * periodic_noise(s, 5), (.19, .27, .31), (.29, .38, .42)))
-    # Every other surface is painted by make_surface_textures.py and wired up by surfaces.py.
-    return tex
+    """The floor is painted by make_floor.py, every other surface by make_surface_textures.py, and surfaces.py wires them up."""
+    return {"concrete": bpy.data.images.load(os.path.join(TEX_DIR, "concrete.png")),
+            "epoxy": bpy.data.images.load(os.path.join(TEX_DIR, "epoxy.png"))}
 
 # --------------------------------------------------------------- materials
 MAT_TILE = {}   # material name -> texture tile size in metres (box projection)
@@ -271,21 +187,39 @@ def box(name, centre, size, mat, col, rot_z=0.0, bevel=0.0, keep=None):
     if not bevel and keep is None and min(size) >= .01:
         bevel = min(.0025, .12 * min(size))      # nothing real has a razor edge
     if bevel:
-        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2, affect="EDGES", profile=.5)
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2 if bevel > .008 else 1, affect="EDGES", profile=.5)
+        for f in bm.faces:
+            f.smooth = True
     obj = new_object(name, bm, mat, col)
     obj.location = centre
     obj.rotation_euler[2] = rot_z
+    if bevel:
+        obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL").keep_sharp = True      # flat sides, rounded edges
     return obj
 
 
 def cylinder(name, centre, radius, depth, mat, col, segments=32, rot=(0, 0, 0)):
+    """Round enough for the game's camera, whatever its size; `segments` only counts up to eight, for things that are
+    meant to have corners. Its rims are softened, so they catch the light."""
+    from spun import sides, unroll_walls
+    if segments > 8:
+        segments = sides(radius)
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=segments, radius1=radius, radius2=radius, depth=depth)
+    soft = min(.0022, .10 * depth, .12 * radius)
+    if segments > 8 and radius > .018 and soft > .0004:
+        rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        bmesh.ops.bevel(bm, geom=rims, offset=soft, segments=1, affect="EDGES")
+    if segments > 8:
+        unroll_walls(bm)
     obj = new_object(name, bm, mat, col)
     obj.location = centre
     obj.rotation_euler = rot
+    obj["axle"] = [0, 0, 0, 0, 0, 1]
     for f in obj.data.polygons:
-        f.use_smooth = len(f.vertices) == 4
+        f.use_smooth = len(f.vertices) == 4 or segments > 8
+    if segments > 8:
+        obj.data.set_sharp_from_angle(angle=math.radians(50))
     return obj
 
 
@@ -322,8 +256,54 @@ def tube(name, a, b, radius, mat, col, segments=16):
     return obj
 
 
-def tyre(name, centre, outer, inner, width, mat, col, rot=(0, 0, 0), segments=48):
-    """Car or bike tyre: a revolved, rounded rectangle. Axis along local Z."""
+def pipe(name, points, radius, mat, col, seg=None):
+    """A bent bar or hose through the points, in one piece. `radius` is one number, or one per point."""
+    from spun import START, layer_of, sides
+    pts = [Vector(p) for p in points]
+    radii = list(radius) if isinstance(radius, (list, tuple)) else [radius] * len(pts)
+    seg = seg or sides(max(radii))
+    bm, rings, side = bmesh.new(), [], None
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = t.orthogonal().normalized() if side is None else (side - t * side.dot(t)).normalized()
+        up = t.cross(side)
+        rings.append([bm.verts.new(p + (side * math.cos(w) + up * math.sin(w)) * radii[i]) for w in (2 * math.pi * k / seg for k in range(seg))])
+    flat, far, around = layer_of(bm), START, 2 * math.pi * sum(radii) / len(radii) / seg
+    for i, (a, b) in enumerate(zip(rings, rings[1:])):
+        near, far = far, far + max(1e-5, (pts[i + 1] - pts[i]).length)
+        for k in range(seg):
+            f = bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
+            f.smooth = True
+            for l, (turned_, along) in zip(f.loops, ((k, near), (k + 1, near), (k + 1, far), (k, far))):
+                l[flat].uv = (START + turned_ * around, along)
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_object(name, bm, mat, col)
+    obj.data.set_sharp_from_angle(angle=math.radians(60))
+    if all((q - pts[0]).cross(pts[-1] - pts[0]).length < 1e-5 for q in pts):
+        obj["axle"] = [*pts[0], *(pts[-1] - pts[0]).normalized()]
+    return obj
+
+
+def bend(points, n=6):
+    """The same points joined by a smooth curve (Catmull-Rom), n steps between each pair."""
+    p = [Vector(q) for q in points]
+    p = [p[0] * 2 - p[1]] + p + [p[-1] * 2 - p[-2]]
+    out = [.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+           for a, b, c, d in zip(p, p[1:], p[2:], p[3:]) for t in (k / n for k in range(n))]
+    return out + [p[-2]]
+
+
+def tyre(name, centre, outer, inner, width, mat, col, rot=(0, 0, 0), segments=48, hollow=False):
+    """Car or bike tyre, axis along local Z. Car tyres have real tread (tyres.py); the others are a rounded ring."""
+    if outer > .13:
+        from tyres import tyre_bmesh
+        obj = new_object(name, tyre_bmesh(outer, inner, width, hollow), mat, col)
+        obj["custom_uv"] = True
+        obj.data.set_sharp_from_angle(angle=math.radians(42))
+        obj.location, obj.rotation_euler = centre, rot
+        return obj
     bm = bmesh.new()
     mid, half_r, half_w = (outer + inner) / 2, (outer - inner) / 2, width / 2
     profile = []
@@ -383,16 +363,34 @@ def gutter(name, a, b, cut, m, visual, surfaces, collide):
         for k in range(20):
             bm.faces.new((r[k], r[k + 1], r[-k - 2], r[-k - 1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    new_object(f"Gutter.{name}", bm, m["steel"], visual)
+    new_object(f"Gutter.{name}", bm, m["galvanised"], visual)
     for side in (1, -1):
+        pipe(f"Gutter.{name}.bead.{side}", [at(q, side * (half + .002), deep + .002) for q in along], .006, m["galvanised"], visual, seg=12)
         for k, (s0, s1) in enumerate(zip(along, along[1:])):
-            tube(f"Gutter.{name}.bead.{side}.{k}", at(s0, side * (half + .002), deep + .002), at(s1, side * (half + .002), deep + .002), .006, m["steel"], visual, segments=8)
             p0, p1 = at(s0, side * (half + .010)), at(s1, side * (half + .010))
             mid, run = (p0 + p1) / 2, (p1 - p0).xy
             low = min(p0.z, p1.z)
             box(f"Collide.Gutter.{name}.{side}.{k}", (mid.x, mid.y, ((0 if low < .1 else low - .01) + low + deep + .01) / 2),
                 (run.length + .008, .030, low + deep + .01 - (0 if low < .1 else low - .01)), None, collide, rot_z=math.atan2(run.y, run.x))
     return at
+
+
+def turned(name, at, side, up, profile, seg, mat, col, shape=None):
+    """A round part turned on a lathe about the line `at(distance)`. `shape(angle, radius)` can cut flutes into it."""
+    bm = bmesh.new()
+    rings = []
+    for along, r in profile:
+        ring = []
+        for k in range(seg):
+            t = 2 * math.pi * k / seg
+            size = max(1e-5, shape(t, r) if shape else r)
+            ring.append(bm.verts.new(at(along) + (side * math.cos(t) + up * math.sin(t)) * size))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k])).smooth = True
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_object(name, bm, mat, col)
 
 
 def torch(name, x, y, aim, m, col):
@@ -407,12 +405,21 @@ def torch(name, x, y, aim, m, col):
     at = lambda back: lens - d * back
     foot = at(.085)
     box(f"{name}.block", (foot.x, foot.y, .0375), (.075, .13, .075), m["timber"], col, rot_z=rot + .12)
-    tube(f"{name}.grip", at(.205), at(.055), .0165, m["black"], col, segments=24)
-    for k, back in enumerate((.075, .19)):
-        tube(f"{name}.ring.{k}", at(back + .007), at(back), .0182, m["yellow"], col, segments=24)
-    tube(f"{name}.neck", at(.056), at(.036), .0225, m["yellow"], col, segments=24)
-    tube(f"{name}.head", at(.037), at(-.001), .029, m["yellow"], col, segments=28)
-    tube(f"{name}.lens", at(.002), at(-.0025), .0245, m["lamp"], col, segments=28)
+    # Turned on a lathe: (distance behind the lens, radius), so the flare, the grooves and the bezel all catch the light.
+    lathe = lambda part, profile, mat, seg=28, shape=None: turned(f"{name}.{part}", at, side, up, profile, seg, m[mat], col, shape)
+    grip = [(.2050, 0), (.2050, .0125), (.2042, .0142), (.2015, .0155), (.1940, .0165)]
+    for k in range(13):
+        back = .182 - k * .0080
+        grip += [(back + .0016, .0165), (back + .0008, .0152), (back - .0008, .0152), (back - .0016, .0165)]
+    lathe("grip", grip + [(.0700, .0165), (.0680, .0160)], "black", 20)
+    lathe("ring", [(.1945, .0160), (.1940, .0178), (.1930, .0182), (.1890, .0182), (.1880, .0178), (.1875, .0160)], "yellow")
+    lathe("neck", [(.0720, .0160), (.0712, .0184), (.0700, .0190), (.0600, .0190), (.0560, .0198), (.0480, .0212), (.0360, .0250), (.0260, .0282),
+                   (.0210, .0290), (.0200, .0286), (.0190, .0286)], "yellow")
+    # The bezel has scallops round it, so that the torch does not roll away.
+    lathe("bezel", [(.0195, .0286), (.0190, .0300), (.0175, .0308), (.0040, .0308), (.0010, .0304), (-.0012, .0294), (-.0016, .0272), (-.0006, .0256), (.0030, .0250)],
+          "black", 60, lambda t, r: r - (.0018 * max(0, math.cos(10 * t)) ** 3 if r > .0290 else 0))
+    lathe("mirror", [(.0026, .0252), (.0014, .0212), (.0010, .0176)], "lamp_rim")      # the reflector, dimmer than the bulb in it
+    lathe("lens", [(.0010, .0176), (.0004, .0120), (.0002, 0)], "lamp")
     button = at(.11) + up * .0165
     tube(f"{name}.switch", button - d * .009, button + d * .009, .0045, m["red"], col, segments=12)
     return lens + d * .006, d
@@ -440,15 +447,22 @@ def work_light(name, x, y, aim, m, col, height=.42):
 
 
 def foot_pedal(at, hx, hy, m, col):
-    """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): ribs across, yellow edges."""
+    """The washer's rubber pedal, one movable mesh (the game sinks it under a wheel): moulded ribs across, yellow edges."""
     bm = bmesh.new()
-    parts = [((0, 0, .003), (2 * hx, 2 * hy, .006), 0)]
-    parts += [((0, -hy + .030 + k * (2 * hy - .060) / 5, .007), (2 * hx - .012, .006, .003), 0) for k in range(6)]
-    parts += [((0, s * (hy - .009), .0066), (2 * hx - .004, .014, .003), 1) for s in (1, -1)]
-    for centre, size, slot in parts:
-        made = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(centre) @ Matrix.Diagonal((*size, 1)))
-        for f in {f for v in made["verts"] for f in v.link_faces}:
+
+    def bar(y, half_x, foot, crown, low, high, slot):
+        """One moulded bar, its sides leaning in from foot to crown so the light picks them out."""
+        rows = [[bm.verts.new((sx * (half_x - (foot - w)), y + sy * w, z)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for w, z in ((foot, low), (crown, high))]
+        faces = [bm.faces.new(rows[1])] + [bm.faces.new((rows[0][i], rows[0][(i + 1) % 4], rows[1][(i + 1) % 4], rows[1][i])) for i in range(4)]
+        for f in faces:
             f.material_index = slot
+
+    bar(0, hx, hy, hy - .0015, 0, .0055, 0)
+    for k in range(7):
+        bar((k - 3) * (2 * hy - .046) / 6, hx - .008, .0048, .0026, .0055, .0086, 0)
+    for s in (1, -1):
+        bar(s * (hy - .0085), hx - .003, .0065, .0052, .0055, .0082, 1)
     o = new_object("Washer.pedal", bm, m["rubber"], col)
     o.data.materials.append(m["yellow"])
     o.location = at
@@ -485,9 +499,249 @@ def disc(name, centre, radius, mat, col, segments=28, wobble=0.0, seed=0):
     obj.location = centre
     return obj
 
+
+def puddle(name, centre, radius, mat, col, segments=72, tall=.0016, drips=0, wobble=0.0, seed=0):
+    """A spill with a body to it: the outline of `disc`, with the rounded edge that surface tension gives a liquid, which
+    is what catches the light, and drips flung out round it. Returns the flat outline that cars feel."""
+    def ring(count):
+        flat = disc(name + ".outline", centre, radius, mat, col, count, wobble, seed)
+        points = [v.co.copy() for v in flat.data.vertices]
+        bpy.data.objects.remove(flat)
+        return points
+
+    r = random.Random(seed + 500)
+    bm = bmesh.new()
+
+    def pool(outline, x, y, height):
+        # It thins out over the last centimetre and meets the floor at a shallow angle.
+        size = max(p.length for p in outline)
+        rows = []
+        for back, z in ((0, 0), (.0011, .30), (.0030, .62), (.0060, .88), (.0100, 1)):
+            k = 1 - min(back / size, .62 * back / .0100)
+            rows.append([bm.verts.new((x + p.x * k, y + p.y * k, z * height)) for p in outline])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(len(outline)):
+                j = (i + 1) % len(outline)
+                bm.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+        bm.faces.new(rows[-1]).smooth = True
+
+    def bead(outline, x, y, height):
+        """A single drop: a low dome."""
+        rows = [[bm.verts.new((x + p.x * k, y + p.y * k, z * height)) for p in outline] for k, z in ((1, 0), (.92, .28), (.74, .66), (.42, .92))]
+        for a, b in zip(rows, rows[1:]):
+            for i in range(len(outline)):
+                j = (i + 1) % len(outline)
+                bm.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+        peak = bm.verts.new((x, y, height))
+        for i in range(len(outline)):
+            bm.faces.new((rows[-1][i], rows[-1][(i + 1) % len(outline)], peak)).smooth = True
+
+    pool(ring(88), 0, 0, tall)
+    # Splashes: a few bursts, each thrown one way, its drops smaller and longer the farther they flew.
+    bursts = [(r.uniform(0, 6.283), r.uniform(.10, .30)) for _ in range(max(2, drips // 4))]
+    for _ in range(drips * 2):
+        lean, spread = r.choice(bursts)
+        a, far = lean + r.gauss(0, spread), r.random() ** 1.6
+        out = radius * (1.20 + 1.15 * far)
+        size = max(.0009, (.0078 - .0060 * far) * r.uniform(.25, 1.0))
+        long = 1 + (.10 + .55 * far) * r.random()
+        lumps = [r.uniform(0, 6.3) for _ in range(2)]
+        drop = [Matrix.Rotation(a, 3, "Z") @ Vector((size * long * math.cos(t), size * math.sin(t), 0)) * (1 + .07 * math.sin(2 * t + lumps[0]) + .05 * math.sin(3 * t + lumps[1]))
+                for t in (2 * math.pi * k / 16 for k in range(16))]
+        bead(drop, out * math.cos(a), out * math.sin(a), min(tall * .40, size * .055))
+    obj = new_object(name, bm, mat, col)
+    obj.location = centre
+    return ring(segments)
+
+
+def litter(route, visual, m, bench_top):
+    """Small things nobody has swept up: leaves blown in under the door, shavings, grit, washers, offcuts of wire.
+    Nothing here can be felt by a car, so it stays off the racing line unless it is flat."""
+    from export_garage import box_project
+    r = random.Random(2026)
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    line = [(p.x, p.y, p.z) for p in route]
+
+    def clear(x, y, z, reach):
+        """Is this spot open ground at height z, with nothing over it?"""
+        for dx, dy in ((0, 0), (reach, 0), (-reach, 0), (0, reach), (0, -reach)):
+            hit, where, *_ = bpy.context.scene.ray_cast(graph, (x + dx, y + dy, z + .5), (0, 0, -1))
+            if not hit or abs(where.z - z) > .0032:
+                return False
+        return True
+
+    def away(x, y, z):
+        return min(math.hypot(x - a, y - b) for a, b, c in line if abs(c - z) < .1)
+
+    piles = {}
+
+    def put(kind, shape, x, y, z):
+        """Add a shape (rows of points, or points and faces) to the pile of its material."""
+        points, faces = shape
+        bm = piles.setdefault(kind, bmesh.new())
+        turn = Matrix.Translation((x, y, z)) @ Matrix.Rotation(r.uniform(0, 6.283), 4, "Z")
+        verts = [bm.verts.new(turn @ Vector(p)) for p in points]
+        for f in faces:
+            bm.faces.new([verts[i] for i in f]).smooth = True
+
+    def grid(rows):
+        wide = len(rows[0])
+        return [p for row in rows for p in row], [(i * wide + j, i * wide + j + 1, (i + 1) * wide + j + 1, (i + 1) * wide + j)
+                                                  for i in range(len(rows) - 1) for j in range(wide - 1)]
+
+    LEAF_ROWS = 18
+
+    def leaf():
+        long, wide, cup, bend, lobes = r.uniform(.022, .044), r.uniform(.27, .40), r.uniform(.002, .008), r.uniform(-.006, .009), r.uniform(.02, .09)
+        rows = []
+        for i in range(LEAF_ROWS - 1):
+            t = i / (LEAF_ROWS - 2)                 # widest a third of the way up, then drawn out to a point
+            half = long * wide * 1.1 * math.sin(math.pi * t ** .72) ** .85 * (1 - .30 * t) * (1 + lobes * math.sin(t * 30)) + .0004
+            lift = .0012 + abs(bend) * abs(2 * t - 1) ** 2 if bend > 0 else .0012 + abs(bend) * (1 - (2 * t - 1) ** 2)
+            rows.append([(long * (t - .5), half * v, lift + cup * v * v * math.sin(math.pi * t) + (.0006 if v == 0 else 0)) for v in (-1, -.55, 0, .55, 1)])
+        rows.insert(0, [(-long * .72, .0005 * v, .0012) for v in (-1, -.5, 0, .5, 1)])      # its stalk
+        return grid(rows)
+
+    def shaving():
+        size, wide, turns, drift = r.triangular(.0018, .0085, .0032), r.triangular(.0025, .0110, .0045), r.uniform(.45, 2.3), r.uniform(.1, 1.1)
+        rows, n = [], 11
+        for i in range(n + 1):
+            t = i / n
+            a = turns * 2 * math.pi * t
+            k = size * (1 + .45 * t)
+            narrow = .5 * (1 - min(1, 5 * t, 5 * (1 - t)) ** .6)         # thin at both ends, as the plane leaves it
+            rows.append([(k * math.sin(a), wide * (v + (narrow if v == 0 else -narrow)) + drift * wide * t, k * (1 - math.cos(a)) + .0004) for v in (0, 1)])
+        return grid(rows)
+
+    def flake():
+        """A crumb of sawdust."""
+        size, n = r.triangular(.0004, .0020, .0008), r.choice((3, 4))
+        return [(size * r.uniform(.5, 1.3) * math.cos(2 * math.pi * k / n), size * r.uniform(.5, 1.3) * math.sin(2 * math.pi * k / n), .0003 + size * r.uniform(0, .5)) for k in range(n)], [list(range(n))]
+
+    def stone(size):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1)
+        s = [size * r.uniform(.7, 1.3), size * r.uniform(.6, 1.1), size * r.uniform(.45, .8)]
+        points = [tuple(c * k * r.uniform(.78, 1.15) for c, k in zip(v.co, s)) for v in bm.verts]
+        low = min(p[2] for p in points)
+        bm.verts.index_update()
+        faces = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        return [(x, y, z - low * .8) for x, y, z in points], faces
+
+    def ring(outer, inner, tall, sides=20, hexagon=False):
+        def edge(radius, k, n):
+            if hexagon and radius == outer:
+                a = (2 * math.pi * k / n + math.pi / 6) % (math.pi / 3) - math.pi / 6
+                return radius * math.cos(math.pi / 6) / math.cos(a)
+            return radius
+        rows = [[(edge(q, k, sides) * math.cos(2 * math.pi * k / sides), edge(q, k, sides) * math.sin(2 * math.pi * k / sides), z) for k in range(sides + 1)]
+                for q, z in ((outer, .0002), (outer, tall * .85), (outer - tall * .15, tall), (inner + tall * .1, tall), (inner, tall * .9), (inner, .0002))]
+        return grid(rows)
+
+    def wire():
+        long, thick, a = r.uniform(.018, .05), r.uniform(.0009, .0016), r.uniform(-2.2, 2.2)
+        path = [(long * (t - .5), .35 * long * math.sin(a * t + a), thick) for t in (i / 10 for i in range(11))]
+        rows = [[(x, y + thick * math.cos(2 * math.pi * k / 8), z + thick * math.sin(2 * math.pi * k / 8)) for k in range(9)] for x, y, z in path]
+        return grid(rows)
+
+    def scrap(size):
+        n = r.choice((4, 5, 5, 6))
+        points = [(size * r.uniform(.6, 1.2) * math.cos(2 * math.pi * k / n), size * r.uniform(.4, .9) * math.sin(2 * math.pi * k / n), .0010 + r.uniform(0, .0012)) for k in range(n)]
+        return points, [list(range(n))]
+
+    def scatter(count, where, make, reach, near):
+        done = tries = 0
+        while done < count and tries < count * 14:
+            tries += 1
+            x, y, z = where()
+            # The west end of the bench top fades when a car drives under it: keep that clear.
+            if (z > 0 and x < BENCH["split"] + .04) or (z == 0 and not (-4.17 < x < 4.17 and -3.17 < y < 3.17)) or away(x, y, z) < near or not clear(x, y, z, reach):
+                continue
+            put(*make(), x, y, z)
+            done += 1
+        return done
+
+    around = lambda x, y, spread, z=0: lambda: (r.gauss(x, spread), r.gauss(y, spread), z)
+    anywhere = lambda: (r.uniform(-4.1, 4.1), r.uniform(-3.1, 3.1), 0)
+
+    def drifts(x, y, spread, z=0):
+        """A few heaps close together, thinning out between them."""
+        heaps = [(r.gauss(x, spread), r.gauss(y, spread), r.uniform(.12, .38) * spread) for _ in range(5)]
+
+        def where():
+            a, b, s = r.choice(heaps)
+            return (r.gauss(a, s), r.gauss(b, s), z) if r.random() < .8 else (r.gauss(x, spread * 1.3), r.gauss(y, spread * 1.3), z)
+        return where
+
+    def wall():
+        d = abs(r.gauss(0, .10)) + .012
+        return r.choice(((r.uniform(-4.1, 4.1), 3.2 - d), (r.uniform(-4.1, 4.1), -3.2 + d), (-4.2 + d, r.uniform(-3.1, 3.1)), (4.2 - d, r.uniform(-3.1, 3.1)))) + (0,)
+
+    leaves = lambda: (r.choice(("leaf", "leaf", "leaf_dark", "leaf_green")), leaf())
+    found = {
+        "leaves": scatter(26, around(-3.6, -.6, .55), leaves, .02, .16) + scatter(34, wall, leaves, .02, .14)
+        + scatter(26, anywhere, leaves, .02, .17) + scatter(14, around(.4, -2.3, .5), leaves, .02, .15),
+        "shavings": sum(scatter(count, spot, lambda: ("shaving", shaving()), .006, near) + scatter(count * 9, spot, lambda: ("sawdust", flake()), .002, near - .03)
+                        for count, spot, near in ((46, drifts(1.7, 2.0, .24), .12), (22, drifts(-1.5, -1.7, .30), .13), (20, drifts(-.9, 2.75, .26, bench_top), .10),
+                                                  (18, drifts(1.35, 2.75, .20, bench_top), .10))),
+        "grit": scatter(260, wall, lambda: ("grit", stone(min(.0042, .0009 + r.expovariate(900)))), .004, .10)
+        + scatter(260, anywhere, lambda: ("grit", stone(min(.0034, .0008 + r.expovariate(1300)))), .004, .10),
+        "metal": scatter(9, around(.9, 1.9, .5), lambda: ("steel", ring(.008, .0042, .0015)), .01, .12)
+        + scatter(6, around(3.2, .9, .5), lambda: ("steel", ring(.0065, .0034, .0052, 24, True)), .01, .13)
+        + scatter(7, around(-1.2, 2.6, .45, bench_top), lambda: ("steel", ring(r.choice((.005, .008)), .0028, .0014)), .01, .09)
+        + scatter(5, around(.6, 2.6, .5, bench_top), lambda: ("steel", ring(.0055, .003, .0045, 24, True)), .01, .10)
+        + scatter(6, anywhere, lambda: ("steel", ring(.0075, .004, .0014)), .01, .14),
+        "wire": scatter(12, around(3.0, 1.2, .6), lambda: (r.choice(("yellow", "blue", "black", "red")), wire()), .012, .13)
+        + scatter(8, around(-1.6, 2.7, .4, bench_top), lambda: (r.choice(("yellow", "blue", "black")), wire()), .012, .09),
+        "scraps": scatter(16, around(2.6, -1.6, .6), lambda: ("card", scrap(r.uniform(.004, .013))), .012, .14)
+        + scatter(8, anywhere, lambda: ("masking", scrap(r.uniform(.006, .012))), .012, .15),
+    }
+    for kind, bm in piles.items():
+        if kind in ("grit", "steel", "yellow", "blue", "black", "red"):
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        else:
+            # Sheets: face up, and shavings get a back as well.
+            bm.normal_update()
+            bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0 and kind != "shaving"])
+            if kind == "shaving":
+                back = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])["geom"]
+                bmesh.ops.reverse_faces(bm, faces=[f for f in back if isinstance(f, bmesh.types.BMFace)])
+        if kind.startswith("leaf"):
+            # Every leaf is the same grid of points, so its place in the grid is its place in the picture.
+            bm.verts.index_update()
+            layer = bm.loops.layers.uv.new("UVMap")
+            for f in bm.faces:
+                for l in f.loops:
+                    row, column = divmod(l.vert.index % (LEAF_ROWS * 5), 5)
+                    l[layer].uv = (max(0, row - 1) / (LEAF_ROWS - 2) * .98 + .01, (.02, .23, .5, .77, .98)[column] if row else .5)
+            new_object(f"Litter.{kind}", bm, m[kind], visual)["custom_uv"] = True
+            continue
+        if kind in ("grit", "shaving"):
+            # Rounded, with one plain picture laid over each piece, so that its faces share their corners: a third of the size.
+            tile, layer = SURFACE_LOOKS[m[kind].name]["tile"], bm.loops.layers.uv.new("UVMap")
+            for f in bm.faces:
+                f.smooth = True
+                for l in f.loops:
+                    x, y, z = l.vert.co
+                    l[layer].uv = ((x + .4 * z) / tile, (y + .7 * z) / tile)
+            new_object(f"Litter.{kind}", bm, m[kind], visual)["custom_uv"] = True
+            continue
+        box_project(new_object(f"Litter.{kind}", bm, m[kind], visual))
+    # The treadmill's instructions, dropped where it was put together.
+    x, y = TREADMILL["end"][:2]
+    for _ in range(400):
+        px, py = r.gauss(x, .45), r.gauss(y, .45)
+        if away(px, py, 0) > .19 and all(clear(px + dx, py + dy, 0, .03) for dx in (-.07, 0, .07) for dy in (-.07, 0, .07)):
+            printed("Litter.guide", "guide", .135, Matrix.Translation((px, py, .0009)) @ Matrix.Rotation(r.uniform(.2, 1.3), 4, "Z"), visual, m)
+            break
+    print("Litter:", found, flush=True)
+
 # ------------------------------------------------------------------ route
 # Shed floor, metres. The camera looks from the +X / -Y corner.
 FLOOR_X, FLOOR_Y = (-4.2, 4.2), (-3.2, 3.2)
+NEAR_WALL = .15             # thickness of the walls that are cut away on the camera's side
 BENCH = {"x0": -3.75, "split": -2.05, "x1": 1.95, "y0": 2.2, "y1": 3.18, "top": .62}
 # The drawer fills the bench from its front edge to the chest, so nobody can drive round it: the strips left on
 # either side (1.5 and 2.5 cm) are narrower than the 3.7 cm car. Its shape is model_drawer in model_props.py.
@@ -601,15 +855,12 @@ CLUTTER = [
     ("roller", .11, -.88, 67, .40),             # and one on the inside of the turn after the jump
     ("plate", .505, .775, 0, .075, "red"), ("plate", .505, .62, 40, .075, "yellow"), ("plate", .505, .465, 80, .075, "scooter"),
     ("cone", .5, 1.33, 6), ("cone", .235, -.385, 5), ("cone", .25, -.6, -4),
-    ("step", .632, .72, 90, .34, .045, .045), ("step", 1.06, .72, 90, .34, .16, .07),   # both sides of the jump
-    # Garage layout proposal: physical separators, no changes to route or race rules.
-    # Three touching ladders lie on the floor, including UNDER the raised workbench.
+    ("step", .627, .699, 96.7, .34, .045, .045), ("step", 1.033, .747, 96.7, .34, .16, .07),   # both sides of the jump
+    # Garage physical separators: use existing prop builders; all on the floor.
     ("ladder", 1.06, -1.00, 90, 1.68),
     ("ladder", 1.06, .67, 90, 1.68),
     ("ladder", 1.06, 2.34, 90, 1.68),
-    # Gym turnaround: foam roller on the inside of the two neighbouring lanes.
     ("roller", -1.84, -.97, -25, .86),
-    # Close the opening between the robot vacuum lane and mower straight.
     ("timber", -.54, -2.08, 0, .70),
 ]
 
@@ -617,10 +868,8 @@ CLUTTER = [
 # Lamps left on the floor where the room's own lights don't reach, outside the tape: name, kind, x, y, and the point on the
 # floor each is aimed at, then its power and the width of its beam in degrees.
 FLOOR_LAMPS = [
-    ("WorkLight.start", "work", -3.66, -2.84, (-2.45, -2.30), 110, 90) ,      # the last corner and the start line
-    ("Torch.ramp", "torch", -2.32, -2.70, (-1.20, -2.33), 55, 36),           # on to the mower ramp
-    ("Torch.landing", "torch", 1.50, -2.70, (2.60, -2.33), 55, 36),          # past the mower, into the hairpin
-    ("WorkLight.hairpin", "work", 3.86, -2.72, (3.10, -1.75), 110, 90) ,      # round the stacked tyres
+    ("WorkLight.start", "work", -3.66, -2.84, (-2.45, -2.30), 150, 90) ,      # the last corner and the start line
+    ("WorkLight.hairpin", "work", 3.86, -2.72, (3.10, -1.75), 150, 90) ,      # round the stacked tyres
     ("Torch.bench", "torch", -2.45, 2.80, (-3.10, 2.62), 40, 52),            # along the dark turn under the workbench
 ]
 
@@ -679,6 +928,43 @@ FLOOR_ARROWS = [
 ]
 
 
+def printed(name, key, width, place, col, m):
+    """Something printed (labels.py), this wide, facing up in the space of the matrix `place`."""
+    from labels import label_mesh
+    mesh = label_mesh(name, key, width)
+    mesh.transform(place)
+    mesh.materials.append(m["print"])
+    obj = bpy.data.objects.new(name, mesh)
+    obj["custom_uv"] = True
+    col.objects.link(obj)
+    return obj
+
+
+def taped_box(name, x, y, rot, size, z, m, col, seed=0, top=True):
+    """A shut cardboard box (cartons.py) with a courier's label on top and a sticker on the side the camera sees."""
+    from cartons import carton
+    place = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rot), 4, "Z")
+    for label, bm, mat in zip((name, name + ".tape"), carton(size, seed), (m["card"], m["packing"])):
+        bm.transform(place)
+        new_object(label, bm, mat, col)
+    r = random.Random(seed)
+    if top:
+        across = .5 * (size[1] / 2 + .024)
+        wide = min(.105, (size[1] / 2 - .030) / .72)
+        printed(name + ".label", "parcel", wide, place @ Matrix.Translation((r.uniform(-.2, .2) * size[0], r.choice((1, -1)) * across, size[2] + .0008)) @ Matrix.Rotation(r.uniform(-.09, .09), 4, "Z"), col, m)
+    # Stickers go on whichever long side and end look towards the camera.
+    for k, key in enumerate(("up", "fragile")):
+        sides = [Matrix.Rotation(q, 4, "Z") for q in ((0, math.pi) if k == 0 else (math.pi / 2, -math.pi / 2))]
+        faced = max(sides, key=lambda q: (place.to_3x3() @ q.to_3x3() @ Vector((0, -1, 0))).dot(Vector((1, -1, 0))))
+        out, wide = (size[1] if k == 0 else size[0]) / 2, min(.075, size[2] * (1.35 if k == 0 else 1.5))
+        if (seed + k) % 2 == 0:
+            printed(f"{name}.{key}", key, wide, place @ faced @ Matrix.Translation(((size[0] if k == 0 else size[1]) * (.28 if k == 0 else .30), -out - .0007, size[2] * .46)) @ Matrix.Rotation(math.pi / 2, 4, "X"), col, m)
+
+
+def collider_box(name, x, y, rot, size, collide_col, z=0.0):
+    collider("Collide." + name, x - size[0] / 2, x + size[0] / 2, y - size[1] / 2, y + size[1] / 2, z, z + size[2], collide_col, rot_z=math.radians(rot))
+
+
 def solid(name, x, y, rot, size, mat, visual_col, collide_col, z=0.0, bevel=.0):
     """A low object: one visible block and the same block as a collider (rot in degrees about Z)."""
     r = math.radians(rot)
@@ -710,6 +996,7 @@ def floor_crate(name, x, y, rot, side, height, z, m, visual_col, collide_col):
 
 
 def place_clutter(m, visual_col, collide_col):
+    from spun import sides, spin
     for i, (kind, x, y, rot, *size) in enumerate(CLUTTER):
         r = math.radians(rot)
         c, s_ = math.cos(r), math.sin(r)
@@ -723,8 +1010,8 @@ def place_clutter(m, visual_col, collide_col):
             for side in (1, -1):
                 px, py = at(0, side * width / 2)
                 # A channel: a web with a flange along its top edge, and a rubber foot at each end.
-                box(f"Ladder.{i}.rail.{side}", (px, py, .02), (length, .014, .036), m["steel"], visual_col, rot_z=r)
-                box(f"Ladder.{i}.flange.{side}", (px, py, .038), (length, .022, .004), m["steel"], visual_col, rot_z=r)
+                box(f"Ladder.{i}.rail.{side}", (px, py, .02), (length, .014, .036), m["aluminium"], visual_col, rot_z=r)
+                box(f"Ladder.{i}.flange.{side}", (px, py, .038), (length, .022, .004), m["aluminium"], visual_col, rot_z=r)
                 for end in (1, -1):
                     ex, ey = at(end * (length / 2 - .018), side * width / 2)
                     box(f"Ladder.{i}.foot.{side}.{end}", (ex, ey, .0205), (.044, .027, .042), m["black"], visual_col, rot_z=r, bevel=.004)
@@ -732,18 +1019,18 @@ def place_clutter(m, visual_col, collide_col):
                 px, py = at(-length / 2 + .12 + k * .24, 0)
                 ax, ay = at(-length / 2 + .12 + k * .24, -width / 2 - .013)
                 bx, by = at(-length / 2 + .12 + k * .24, width / 2 + .013)
-                tube(f"Ladder.{i}.rung.{k}", (ax, ay, .02), (bx, by, .02), .011, m["steel"], visual_col, segments=14)
+                tube(f"Ladder.{i}.rung.{k}", (ax, ay, .02), (bx, by, .02), .011, m["aluminium"], visual_col, segments=14)
             collider_rot(f"Collide.Ladder.{i}", x, y, length, width + .022, .04, r, collide_col)
         elif kind == "timber":
             (length,) = size
             for k in range(3):
                 px, py = at(0, (k - 1) * .075)
-                box(f"Timber.{i}.{k}", (px, py, .0225 + (k % 2) * .045), (length, .07, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
+                box(f"Timber.{i}.{k}", (px, py, .0225 + (k % 2) * .045), (length, .07, .045), m["lumber"], visual_col, rot_z=r, bevel=.004)
             collider_rot(f"Collide.Timber.{i}", x, y, length, .23, .09, r, collide_col)
         elif kind == "tyres":
             outer, count = size
             for k in range(count):
-                tyre(f"Spare tyre.{i}.{k}", (x, y, .085 + k * .17), outer, outer * .52, .17, m["rubber"], visual_col, rot=(0, 0, k * .9))
+                tyre(f"Spare tyre.{i}.{k}", (x, y, .085 + k * .17), outer, outer * .52, .17, m["rubber"], visual_col, rot=(0, 0, k * .9), hollow=True)
         elif kind == "crates":
             side, count = size
             for k in range(count):
@@ -752,7 +1039,9 @@ def place_clutter(m, visual_col, collide_col):
             length, height, *slide = size
             slide = slide[0] if slide else .05      # how far each box is pushed along from the one below
             for k in range(3):
-                solid(f"Flat box.{i}.{k}", x + (k - 1) * slide * c, y + (k - 1) * slide * s_, rot + k * 6, (length, length * .7, height / 3), m["card"], visual_col, collide_col, z=k * height / 3, bevel=.004)
+                stacked = (x + (k - 1) * slide * c, y + (k - 1) * slide * s_, rot + k * 6, (length, length * .7, height / 3))
+                taped_box(f"Flat box.{i}.{k}", *stacked, k * height / 3, m, visual_col, seed=10 * i + k, top=k == 2)
+                collider_box(f"Flat box.{i}.{k}", *stacked, collide_col, k * height / 3)
         elif kind == "cone":
             # A small traffic cone with a white sleeve on a square rubber foot.
             box(f"Cone.{i}.foot", (x, y, .009), (.20, .20, .018), m["black"], visual_col, rot_z=r, bevel=.005)
@@ -760,11 +1049,7 @@ def place_clutter(m, visual_col, collide_col):
             for part, mat, rings in (("low", "can_o", ((.014, .012), (.022, .010), (.025, 0), (.165, 0))), ("sleeve", "can_w", ((.165, 0), (.165, .0015), (.245, .0015), (.245, 0))),
                                      ("top", "can_o", ((.245, 0), (.334, 0), (.340, -.004), (.340, -.010), (.300, -.012)))):
                 bm = bmesh.new()
-                loops = [[bm.verts.new((x + (at_height(z) + extra) * math.cos(a), y + (at_height(z) + extra) * math.sin(a), z))
-                          for a in (2 * math.pi * k / 28 for k in range(28))] for z, extra in rings]
-                for low, high in zip(loops, loops[1:]):
-                    for k in range(28):
-                        bm.faces.new((low[k], low[(k + 1) % 28], high[(k + 1) % 28], high[k])).smooth = True
+                spin(bm, [(at_height(z) + extra, z) for z, extra in rings], sides(.072), centre=(x, y))
                 new_object(f"Cone.{i}.{part}", bm, m[mat], visual_col)
         elif kind == "dumbbell":
             # Two hexagonal rubber heads on a steel handle.
@@ -775,25 +1060,31 @@ def place_clutter(m, visual_col, collide_col):
                 for f in head.data.polygons:
                     f.use_smooth = False
                 ex, ey = at(side * .101, 0)
-                tube(f"Dumbbell.{i}.cap.{side}", at(side * .098, 0) + (.039,), (ex, ey, .039), .024, m["can_w"], visual_col, segments=20)
-            tube(f"Dumbbell.{i}.handle", at(-.04, 0) + (.039,), at(.04, 0) + (.039,), .013, m["steel"], visual_col, segments=14)
+                tube(f"Dumbbell.{i}.cap.{side}", at(side * .098, 0) + (.039,), (ex, ey, .039), .0305, m["black"], visual_col, segments=24)
+                out = Vector((ex - x, ey - y, 0)).normalized()
+                face = Matrix.Translation((ex + .0004 * out.x, ey + .0004 * out.y, .039)) @ Matrix(((-out.y, 0, out.x), (out.x, 0, out.y), (0, 1, 0))).to_4x4()
+                printed(f"Dumbbell.{i}.print.{side}", "weight", .042, face, visual_col, m)
+            tube(f"Dumbbell.{i}.handle", at(-.04, 0) + (.039,), at(.04, 0) + (.039,), .013, m["bar"], visual_col, segments=18)
             collider_rot(f"Collide.Dumbbell.{i}", x, y, .204, .086, .078, r, collide_col)
         elif kind == "plank":
             (length,) = size
-            box(f"Plank.{i}", (x, y, .0225), (length, .08, .045), m["bench"], visual_col, rot_z=r, bevel=.004)
-            box(f"Plank.{i}.top", (x, y, .0675), (length * .94, .07, .045), m["timber"], visual_col, rot_z=r + .012, bevel=.004)
+            box(f"Plank.{i}", (x, y, .0225), (length, .08, .045), m["lumber"], visual_col, rot_z=r, bevel=.004)
+            box(f"Plank.{i}.top", (x, y, .0675), (length * .94, .07, .045), m["lumber"], visual_col, rot_z=r + .012, bevel=.004)
             collider_rot(f"Collide.Plank.{i}", x, y, length, .08, .09, r, collide_col)
         elif kind == "bar":
-            # The bar of a barbell: a long steel shaft, with a thicker sleeve and a collar at each end.
+            # The bar of a barbell: a long steel shaft with two rough bands for the hands, and a thicker sleeve and a collar at each end.
             (length,) = size
-            tube(f"Bar.{i}.shaft", at(-length / 2 + .2, 0) + (.025,), at(length / 2 - .2, 0) + (.025,), .014, m["steel"], visual_col, segments=18)
+            tube(f"Bar.{i}.shaft", at(-length / 2 + .2, 0) + (.025,), at(length / 2 - .2, 0) + (.025,), .014, m["bar"], visual_col, segments=24)
+            for near, far in ((.10, .27), (.285, .47)):
+                for side in (1, -1):
+                    tube(f"Bar.{i}.knurl.{side}.{near}", at(side * near, 0) + (.025,), at(side * far, 0) + (.025,), .01425, m["knurl"], visual_col, segments=24)
             for side in (1, -1):
-                tube(f"Bar.{i}.sleeve.{side}", at(side * (length / 2 - .2), 0) + (.025,), at(side * length / 2, 0) + (.025,), .025, m["chrome"], visual_col, segments=20)
-                tube(f"Bar.{i}.collar.{side}", at(side * (length / 2 - .215), 0) + (.031,), at(side * (length / 2 - .195), 0) + (.031,), .031, m["black"], visual_col, segments=20)
+                tube(f"Bar.{i}.sleeve.{side}", at(side * (length / 2 - .2), 0) + (.025,), at(side * length / 2, 0) + (.025,), .025, m["bar"], visual_col, segments=32)
+                tube(f"Bar.{i}.collar.{side}", at(side * (length / 2 - .215), 0) + (.031,), at(side * (length / 2 - .195), 0) + (.031,), .031, m["black"], visual_col, segments=32)
             collider_rot(f"Collide.Bar.{i}", x, y, length, .05, .05, r, collide_col)
         elif kind == "roller":
             (length,) = size
-            tube(f"Roller.{i}", at(-length / 2, 0) + (.065,), at(length / 2, 0) + (.065,), .065, m["cloth"], visual_col, segments=32)
+            tube(f"Roller.{i}", at(-length / 2, 0) + (.065,), at(length / 2, 0) + (.065,), .065, m["foam"], visual_col, segments=32)
             for side in (1, -1):
                 tube(f"Roller.{i}.end.{side}", at(side * (length / 2 - .01), 0) + (.065,), at(side * (length / 2 + .002), 0) + (.065,), .036, m["black"], visual_col, segments=24)
             collider_rot(f"Collide.Roller.{i}", x, y, length, .13, .13, r, collide_col)
@@ -815,21 +1106,63 @@ def place_clutter(m, visual_col, collide_col):
                 box(f"Cupboard.{i}.door.{k}", (px, py, .26), (width / 2 - .03, .012, .4), m["drawer"], visual_col, rot_z=r, bevel=.003)
 
 
+def lettering(name, words, height, radius, middle, place, mat, col):
+    """Raised letters round a circle, `middle` (radians) being where the words centre; place: the matrix the circle lies in."""
+    font = bpy.data.fonts.get("Inter") or bpy.data.fonts.load(os.path.join(bpy.utils.system_resource("DATAFILES"), "fonts", "Inter.woff2"), check_existing=True)
+    glyphs = []
+    for letter in words:
+        curve = bpy.data.curves.new("letter", "FONT")
+        curve.body, curve.font, curve.size, curve.resolution_u, curve.offset = letter, font, height / .72, 1, .016 * height
+        curve.dimensions, curve.fill_mode = "2D", "BOTH"
+        obj = bpy.data.objects.new("letter", curve)
+        bpy.context.scene.collection.objects.link(obj)
+        bpy.context.view_layer.update()
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(obj)
+        xs = [v.co.x for v in mesh.vertices] or [0, .3 * height]
+        glyphs.append((mesh, min(xs), max(xs) - min(xs)))
+    gap = .22 * height
+    length = sum(w for *_, w in glyphs) + gap * (len(glyphs) - 1)
+    bm, along = bmesh.new(), -length / 2
+    for mesh, left, w in glyphs:
+        a = middle - (along + w / 2) / radius
+        mesh.transform(Matrix.Translation((radius * math.cos(a), radius * math.sin(a), 0)) @ Matrix.Rotation(a - math.pi / 2, 4, "Z") @ Matrix.Translation((-left - w / 2, -height / 2, 0)))
+        bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+        along += w + gap
+    bm.transform(place)
+    return new_object(name, bm, mat, col)
+
+
 def weight_plate(name, centre, radius, thick, mat, m, col, tilt=(0, 0, 0)):
-    """A bumper plate lying down: a rubber disc with a raised rim and a steel hub."""
-    bm = bmesh.new()
+    """A bumper plate lying down: a rubber disc with a raised rim, a steel bush round the hole, and its weight in raised
+    letters."""
+    from spun import sides, spin
     h = thick / 2
-    outline = [(.16, -h), (.98, -h), (1, -.6 * h), (1, .6 * h), (.98, h), (.82, h), (.78, .45 * h), (.36, .45 * h), (.32, h), (.16, h)]
-    rings = [[bm.verts.new((radius * k * math.cos(a), radius * k * math.sin(a), z)) for k, z in outline]
-             for a in (2 * math.pi * i / 40 for i in range(40))]
-    for r0, r1 in zip(rings, rings[1:] + rings[:1]):
-        for j in range(len(outline) - 1):
-            bm.faces.new((r0[j], r1[j], r1[j + 1], r0[j + 1])).smooth = j in (2, 5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    plate = new_object(name, bm, mat, col)
-    hub = cylinder(name + ".hub", centre, radius * .16, thick * .8, m["steel"], col, segments=20, rot=tilt)
-    plate.location, plate.rotation_euler = centre, tilt
-    return plate, hub
+
+    def ring(label, outline, surface):
+        bm = bmesh.new()
+        spin(bm, outline, sides(outline[0][0]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if sum(f.normal.z * f.calc_area() for f in bm.faces if f.calc_center_median().z > .3 * h) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        obj = new_object(label, bm, surface, col)
+        obj.data.set_sharp_from_angle(angle=math.radians(55))
+        obj["axle"] = [0, 0, 0, 0, 0, 1]
+        obj.location, obj.rotation_euler = centre, tilt
+        return obj
+
+    R = radius
+    plate = ring(name, [(R - .004, -h), (R - .001, -h + .001), (R, -h + .004), (R, h - .004), (R - .0012, h - .0012), (R - .004, h), (.82 * R, h), (.80 * R, h - .001), (.785 * R, .45 * h),
+                        (.37 * R, .45 * h), (.355 * R, h - .001), (.335 * R, h), (.175 * R, h), (.172 * R, h - .001), (.172 * R, -h)], mat)
+    bush = ring(name + ".hub", [(.172 * R, h - .0012), (.168 * R, h + .0002), (.142 * R, h + .0002), (.136 * R, h - .0008), (.134 * R, h - .003), (.134 * R, -h)], m["steel"])
+    place = Matrix.Translation(centre) @ Euler(tilt).to_matrix().to_4x4() @ Matrix.Translation((0, 0, .45 * h + .0004))
+    weight = next(kg for r, kg in ((.039, "1.25"), (.047, "2.5"), (.065, "5"), (.10, "10"), (.14, "15"), (9, "20")) if radius <= r)
+    # The name along the top as the camera sees it, the weight below; the smallest have room for the weight alone.
+    ink = m["black"] if mat in (m["can_w"], m["yellow"]) else m["can_w"]
+    for k, words in enumerate(("STALWART" if radius > .047 else weight, weight + " KG" if radius > .047 else "KG")):
+        lettering(f"{name}.print.{k}", words, (.155 if radius > .047 else .19) * R, .50 * R, math.radians(135 + 180 * k), place, ink, col)
+    return plate, bush
 
 
 def solid_under(name, low, high, half, col, wall=0.0, inset=0.0, step=.04):
@@ -880,7 +1213,21 @@ def treadmill(m, visual, gym, surfaces, collide):
     mid = at(.20, 0)
     floor_crate("Treadmill crate", mid.x, mid.y, math.degrees(turn), .34, .102, 0, m, visual, collide)
     mid = at(.56, 0)
-    solid("Treadmill block", mid.x, mid.y, math.degrees(turn), (.26, .36, .058), m["card"], visual, collide, bevel=.004)
+    block = (mid.x, mid.y, math.degrees(turn) + 90, (.36, .26, .058))
+    taped_box("Treadmill block", *block, 0, m, visual, seed=5, top=False)
+    collider_box("Treadmill block", *block, collide)
+    # The maker's badge and what it will carry, on the rail nearest the camera.
+    near = -1 if n.x - n.y > 0 else 1
+    for key, wide, s in (("stride", .105, .30), ("size", .075, .62)):
+        spot = at(length * s, -near * (half + rail * .5), .0142)
+        slope = Matrix((d.to_3d() * run.length + Vector((0, 0, b.z - a.z)), n.to_3d(), (0, 0, 1))).transposed()
+        x_axis = slope.col[0].normalized()
+        if x_axis.x + x_axis.y < 0:
+            x_axis = -x_axis
+        z_axis = Vector((0, 0, 1)) - x_axis * x_axis.z
+        z_axis.normalize()
+        turned_to = Matrix((x_axis, z_axis.cross(x_axis), z_axis)).transposed().to_4x4()
+        printed(f"Treadmill.{key}", key, wide, Matrix.Translation(spot) @ turned_to, visual, m)
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     tile, count = .30, 12
@@ -905,83 +1252,150 @@ def kettlebell(m, gym):
     drop = k["ceiling"] - k["low"]                       # from the hook down to the flat base
     floor = -drop
     centre = floor + math.sqrt(ball ** 2 - base ** 2)
-    bm = bmesh.new()
-    profile = [(0, floor), (base * .97, floor), (base, floor + .002)]
-    low = math.asin((floor + .002 - centre) / ball)
-    profile += [(ball * math.cos(t), centre + ball * math.sin(t)) for t in (low + (math.pi / 2 - low) * j / 14 for j in range(1, 14))]
-    profile.append((0, centre + ball))
-    rings = [[bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for t in (2 * math.pi * i / 36 for i in range(36))] if r else [bm.verts.new((0, 0, z))]
-             for r, z in profile]
-    for r0, r1 in zip(rings, rings[1:]):
-        for i in range(36):
-            j = (i + 1) % 36
-            f = bm.faces.new([r0[0], r1[j], r1[i]] if len(r0) == 1 else [r0[i], r0[j], r1[0]] if len(r1) == 1 else [r0[i], r0[j], r1[j], r1[i]])
-            f.smooth = True
-    # The handle: a thick bow across the top.
-    top = centre + ball * .72
-    bow = [Vector((-.040, 0, top)), Vector((-.046, 0, top + .035)), Vector((-.030, 0, top + .062)), Vector((0, 0, top + .068)),
-           Vector((.030, 0, top + .062)), Vector((.046, 0, top + .035)), Vector((.040, 0, top))]
+    bm, n = bmesh.new(), 72
+    turn_ = [2 * math.pi * k / n for k in range(n)]
+    ring = lambda r, z: [bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for t in turn_] if r else [bm.verts.new((0, 0, z))]
 
-    def sweep(path, radius, slot, sides=12):
-        loops = []
+    def skin(rings, slot):
+        for r0, r1 in zip(rings, rings[1:]):
+            for i in range(max(len(r0), len(r1))):
+                j = (i + 1) % max(len(r0), len(r1))
+                f = bm.faces.new([r0[0], r1[j], r1[i]] if len(r0) == 1 else [r0[i], r0[j], r1[0]] if len(r1) == 1 else [r0[i], r0[j], r1[j], r1[i]])
+                f.smooth, f.material_index = True, slot
+
+    low = math.asin((floor + .002 - centre) / ball)
+    ball_at = lambda t, out=0: ((ball + out) * math.cos(t), centre + (ball + out) * math.sin(t))
+    profile = [(0, floor), (base * .97, floor), (base, floor + .002)] + [ball_at(low + (math.pi / 2 - low) * j / 30) for j in range(1, 30)] + [(0, centre + ball)]
+    skin([ring(r, z) for r, z in profile], 0)
+
+    def sweep(path, radius, slot, sides=20, dent=lambda w, s: 1):
+        """A bar along the path; `radius` and `dent` may change along it."""
+        loops, gone, across = [], 0, Vector((0, 1, 0))
         for i, q in enumerate(path):
-            t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
-            across = Vector((0, 1, 0))
-            out = t.cross(across).normalized()
-            loops.append([bm.verts.new(q + (across * math.cos(w) + out * math.sin(w)) * radius) for w in (2 * math.pi * j / sides for j in range(sides))])
+            ahead = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+            gone += (q - path[i - 1]).length if i else 0
+            t = ahead.normalized()
+            across = (across - t * across.dot(t)).normalized()
+            out = t.cross(across)
+            r = radius(i / (len(path) - 1)) if callable(radius) else radius
+            loops.append([bm.verts.new(q + (across * math.cos(w) + out * math.sin(w)) * r * dent(w, gone)) for w in (2 * math.pi * j / sides for j in range(sides))])
         for l0, l1 in zip(loops, loops[1:]):
             for j in range(sides):
                 f = bm.faces.new((l0[j], l0[(j + 1) % sides], l1[(j + 1) % sides], l1[j]))
                 f.smooth, f.material_index = True, slot
-    sweep(bow, .011, 0)
-    sweep([Vector((0, 0, top + .052)), Vector((0, 0, -1.2)), Vector((0, 0, 0))], .0055, 1, 8)
-    for j in range(5):                                    # the rope's turns round the handle
-        sweep([Vector((-.009 + .0045 * j, y_, top + .068 + z_)) for y_, z_ in ((-.016, 0), (0, .016), (.016, 0), (0, -.016), (-.016, 0))][:5], .003, 1, 6)
+        for l in (loops[0], loops[-1]):
+            bm.faces.new(l).material_index = slot
+    # The handle: a thick bow across the top, cast in one with the ball, so it widens where the two meet.
+    top = centre + ball * .72
+    bow = [Vector((.047 * math.copysign(abs(math.cos(w)) ** .8, math.cos(w)), 0, top + .028 + .040 * math.sin(w))) for w in (math.radians(-48 + 276 * k / 30) for k in range(31))]
+    sweep(bow, lambda t: .011 + .007 * max(0, 1 - min(t, 1 - t) / .16) ** 2, 0)
+    # The rope: three strands laid round one another, fine where the camera sees it closest. It is tied round the handle.
+    strands = lambda w, s: .86 + .14 * abs(math.cos(1.5 * (w - 2 * math.pi * s / .042)))
+    down = [top + .072 + k * .005 for k in range(90)]
+    down += [down[-1] + (-down[-1]) * k / 60 for k in range(1, 61)]
+    sweep([Vector((.0015, 0, z)) for z in down], .0055, 1, 14, strands)
+    knot = [Vector((-.0125 + .025 * k / 80, .0142 * math.sin(2 * math.pi * 4.5 * k / 80), top + .068 + .0142 * math.cos(2 * math.pi * 4.5 * k / 80))) for k in range(81)]
+    sweep(knot, .0031, 1, 8)
     # A painted band, so it is easy to see against the floor.
-    band = [(ball * math.cos(t) + .0008, centre + ball * math.sin(t)) for t in (.28, .42, .56)]
-    loops = [[bm.verts.new((r * math.cos(t), r * math.sin(t), z)) for t in (2 * math.pi * i / 36 for i in range(36))] for r, z in band]
-    for l0, l1 in zip(loops, loops[1:]):
-        for i in range(36):
-            f = bm.faces.new((l0[i], l0[(i + 1) % 36], l1[(i + 1) % 36], l1[i]))
-            f.smooth, f.material_index = True, 2
+    skin([ring(*ball_at(t, .0006)) for t in (low + (math.pi / 2 - low) * j / 30 for j in range(12, 18))], 2)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = new_object("Kettlebell.bell", bm, m["iron"], gym)
-    o.data.materials.append(m["string"])
+    o.data.materials.append(m["rope"])
     o.data.materials.append(m["can_o"])
     o.location = (k["x"], k["y"], k["ceiling"])
     o["part"], o["drop"], o["radius"], o["reach"] = "kettlebell", drop, k["base"], k["reach"]
 
 
+def wall_socket(m, visual, x, wall, z):
+    """A double socket on the wall behind the bench, as garages have them: a steel box, two switches, a lamp's plug in one half,
+    and the conduit its wires come down in."""
+    face = lambda dx, dz, out: (x + dx, wall - out, z + dz)
+    box("Socket.box", face(0, 0, .017), (.146, .034, .086), m["drawer"], visual, bevel=.004)
+    box("Socket.plate", face(0, 0, .0355), (.142, .003, .082), m["drawer"], visual, bevel=.0012)
+    for s in (1, -1):
+        dx = s * .034
+        box(f"Socket.switch.{s}", face(dx, .024, .0385), (.017, .006, .020), m["can_w"], visual, bevel=.0014)
+        box(f"Socket.lamp.{s}", face(dx + .015, .024, .0372), (.005, .002, .008), m["red"], visual, bevel=.0004)
+        for ax, az, w, h in ((0, .002, .0045, .0090), (-.011, -.014, .0080, .0045), (.011, -.014, .0080, .0045)):
+            box(f"Socket.pin.{s}.{ax}", face(dx + ax, az - .004, .0366), (w, .002, h), m["black"], visual, bevel=0)
+        turned(f"Socket.screw.{s}", lambda h: Vector(face(s * .064, 0, h)), Vector((1, 0, 0)), Vector((0, 0, 1)), [(.0365, .0034), (.0382, .0030), (.0388, 0)], 14, m["steel"], visual)
+    box("Socket.plug", face(-.034, -.010, .050), (.046, .026, .044), m["black"], visual, bevel=.007)
+    pipe("Socket.flex", bend([face(-.034, -.032, .052), face(-.034, -.050, .055), face(-.040, -.080, .046), face(-.070, -.120, .028), face(-.120, -.160, .012), face(-.200, -.186, .009), face(-.330, -.187, .011)], 8), .0036, m["black"], visual, seg=10)
+    pipe("Socket.conduit", [face(.045, .040, .012), face(.045, 1.4, .012)], .0105, m["galvanised"], visual)
+    turned("Socket.gland", lambda h: Vector(face(.045, h, .012)), Vector((1, 0, 0)), Vector((0, 1, 0)), [(.042, .0105), (.043, .0150), (.052, .0150), (.053, .0128), (.062, .0128), (.063, .0105)], 24, m["galvanised"], visual)
+    for k, dz in enumerate((.13, .62)):
+        box(f"Socket.saddle.{k}", face(.045, dz, .013), (.044, .022, .016), m["galvanised"], visual, bevel=.003)
+
+
 def shop_vacuum(m, visual, gym, collide):
     """A wet and dry vacuum by the hairpin: a red drum on castors, a black motor head, and a hose down to a floor nozzle."""
     x, y, (nx, ny) = VACUUM["x"], VACUUM["y"], VACUUM["mouth"]
-    cylinder("Vacuum.base", (x, y, .034), .112, .024, m["black"], visual, segments=40)
-    cylinder("Vacuum.drum", (x, y, .118), .100, .145, m["red"], visual, segments=48)
-    for k, z in enumerate((.075, .160)):
-        cylinder(f"Vacuum.band.{k}", (x, y, z), .1025, .010, m["steel"], visual, segments=48)
-    cylinder("Vacuum.head", (x, y, .206), .108, .034, m["black"], visual, segments=48)
-    cylinder("Vacuum.motor", (x, y, .240), .072, .036, m["black"], visual, segments=40)
+    from spun import sides, spin
+
+    def round_part(part, outline, surface, loop=False):
+        bm = bmesh.new()
+        spin(bm, outline, sides(max(r for r, _ in outline)), loop)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        obj = new_object(f"Vacuum.{part}", bm, m[surface], visual)
+        obj.data.set_sharp_from_angle(angle=math.radians(50))
+        obj["axle"] = [0, 0, 0, 0, 0, 1]
+        obj.location = (x, y, 0)
+        return obj
+
+    round_part("base", [(0, .022), (.107, .022), (.1115, .0245), (.112, .029), (.112, .040), (.110, .0445), (.104, .0460), (0, .0460)], "black")
+    round_part("drum", [(0, .046), (.0985, .046), (.100, .0485), (.100, .098), (.1015, .1000), (.1022, .1030), (.1015, .1060), (.100, .108), (.100, .127), (.1015, .1290), (.1022, .1320),
+                        (.1015, .1350), (.100, .137), (.100, .190), (0, .190)], "red")
+    for k, z in enumerate((.066, .176)):
+        round_part(f"band.{k}", [(.0992, z - .0055), (.1012, z - .0055), (.1024, z - .0042), (.1024, z + .0042), (.1012, z + .0055), (.0992, z + .0055)], "steel", loop=True)
+    # The motor head: a lid with a rolled edge that clips on to the drum, and a round housing with a ring of cooling slots.
+    round_part("head", [(0, .186), (.1055, .186), (.1085, .1880), (.1095, .1915), (.1090, .1960), (.1070, .1990), (.1070, .2050), (.1050, .2120), (.1000, .2175), (.0920, .2208), (.0800, .2222),
+                        (.0765, .2235), (.0750, .2260), (.0742, .2480), (.0725, .2535), (.0680, .2566), (.0600, .2578), (0, .2580)], "black")
+    for k in range(32):
+        w = 2 * math.pi * k / 32
+        box(f"Vacuum.fin.{k}", (x + .0755 * math.cos(w), y + .0755 * math.sin(w), .2375), (.0045, .0062, .0160), m["black"], visual, rot_z=w, bevel=.0008)
+    for k in (0, 1):
+        w = math.radians(-32 + 180 * k)
+        d, n = Vector((math.cos(w), math.sin(w), 0)), Vector((-math.sin(w), math.cos(w), 0))
+        clip = Vector((x, y, 0))
+        box(f"Vacuum.clip.{k}", clip + d * .1105 + Vector((0, 0, .1880)), (.0045, .030, .036), m["yellow"], visual, rot_z=w, bevel=.0016)
+        box(f"Vacuum.clip.{k}.lip", clip + d * .1125 + Vector((0, 0, .1715)), (.0070, .026, .0050), m["yellow"], visual, rot_z=w, bevel=.0016)
+        pipe(f"Vacuum.clip.{k}.pin", [clip + d * .1108 - n * .019 + Vector((0, 0, .1985)), clip + d * .1108 + n * .019 + Vector((0, 0, .1985))], .0026, m["steel"], visual)
+    printed("Vacuum.badge", "washer", .060, Matrix.Translation((x + .036, y + .030, .2584)) @ Matrix.Rotation(math.radians(-30), 4, "Z"), visual, m)
     for k in range(4):
         w = math.pi / 4 + k * math.pi / 2
         cylinder(f"Vacuum.castor.{k}", (x + .098 * math.cos(w), y + .098 * math.sin(w), .012), .012, .012, m["rubber"], visual, segments=16, rot=(math.pi / 2, 0, w))
-    tube("Vacuum.handle", (x - .045, y, .275), (x + .045, y, .275), .007, m["steel"], visual)
+    # A bent steel handle, its feet in two plastic sockets.
+    arch = [(-.046, .250), (-.046, .270), (-.0445, .2775), (-.0395, .2825), (-.032, .284), (.032, .284), (.0395, .2825), (.0445, .2775), (.046, .270), (.046, .250)]
+    pipe("Vacuum.handle", [(x + dx, y, z) for dx, z in arch], .0058, m["steel"], visual, seg=18)
+    pipe("Vacuum.handle.grip", [(x - .026, y, .284), (x + .026, y, .284)], .0082, m["black"], visual)
     for s in (1, -1):
-        tube(f"Vacuum.handle.{s}", (x + s * .045, y, .25), (x + s * .045, y, .278), .007, m["steel"], visual)
+        turned(f"Vacuum.handle.foot.{s}", lambda h: Vector((x + s * .046, y, h)), Vector((1, 0, 0)), Vector((0, 1, 0)), [(.2570, .0125), (.2620, .0120), (.2655, .0100), (.2670, .0056)], 22, m["black"], visual)
     # The hose leaves the drum's side, loops out and comes down to the nozzle.
     path = [(x + .095, y - .01, .15), (x + .150, y - .02, .155), (x + .180, y - .06, .13), (x + .165, y - .11, .09), (x + .10, y - .135, .062), (x + .02, y - .118, .040), (nx, ny + .035, .026)]
-    pts = []
-    for i in range(len(path) - 1):
-        p0, p1, p2, p3 = (Vector(path[max(0, min(len(path) - 1, j))]) for j in (i - 1, i, i + 1, i + 2))
-        pts += [.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3) for t in (j / 8 for j in range(8))]
-    pts.append(Vector(path[-1]))
-    for i, (p, q) in enumerate(zip(pts, pts[1:])):
-        tube(f"Vacuum.hose.{i}", p, q + (q - p) * .08, .0150 if i % 2 else .0135, m["black"], visual, segments=14)
+    # Ribbed all along, with a plain cuff at each end.
+    way = bend(path, 40)
+    gone = [0]
+    for p, q in zip(way, way[1:]):
+        gone.append(gone[-1] + (q - p).length)
+    length, points, radii, i = gone[-1], [], [], 0
+    pitch = length / round(length / .0085)
+    for rib in range(round(length / pitch)):
+        for part, r in ((0, .0132), (.22, .0150), (.62, .0150), (.82, .0132)):
+            far = (rib + part) * pitch
+            while i < len(gone) - 2 and gone[i + 1] < far:
+                i += 1
+            cuff = far < .022 or far > length - .034
+            points.append(way[i].lerp(way[i + 1], (far - gone[i]) / (gone[i + 1] - gone[i])))
+            radii.append(.0168 if cuff else r)
+    pipe("Vacuum.hose", points + [way[-1]], radii + [.0168], m["black"], visual, seg=18)
     box("Vacuum.nozzle", (nx, ny + .012, .013), (.20, .036, .026), m["black"], visual, bevel=.005)
     box("Vacuum.nozzle.lip", (nx, ny - .009, .007), (.19, .008, .010), m["yellow"], visual)
     solid_disc("Collide.Vacuum", x, y, .112, 0, .24, collide)
     collider("Collide.Vacuum.nozzle", nx - .10, nx + .10, ny - .006, ny + .10, 0, .05, collide)
-    lamp = cylinder("Vacuum.lamp", (0, 0, .011), .020, .022, m["amber"], gym, segments=24)
-    lamp.data.transform(lamp.matrix_basis)
+    bm = bmesh.new()                                   # a ribbed plastic dome
+    spin(bm, [(0, 0), (.0210, 0), (.0210, .0035), (.0190, .0045), (.0188, .0085), (.0179, .0128), (.0156, .0170), (.0118, .0203), (.0065, .0222), (0, .0228)], 40)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    lamp = new_object("Vacuum.lamp", bm, m["amber"], gym)
     lamp.location = (x, y - .045, .258)
     lamp["part"], lamp["mouth"], lamp["reach"] = "vacuum", (nx, ny - .012), VACUUM["reach"]
 
@@ -1007,13 +1421,13 @@ def robot_vacuum(m, gym):
         for (a, b), (c, d) in zip(ends, ends[1:]):
             bm.faces.new((a, b, d, c)).material_index = slot
 
-    SHELL, BLACK, TRIM, LIGHT = range(4)
+    SHELL, BLACK, TRIM, LIGHT, LID = range(5)
     # The skirt, set in under the bumper; the bumper with its rubber strip; a pale shell with a rounded edge; a dark lid let into it.
     turned([(big - .012, .008), (big - .012, .018)], BLACK)
     turned([(big - .012, .018), (big - .003, .018), (big, .021), (big, .030)], SHELL)
     turned([(big, .030), (big + .0015, .031), (big + .0015, .041), (big, .042)], BLACK)
     turned([(big, .042), (big, .052), (big - .002, .057), (big - .006, .0605), (big - .012, .062), (big - .030, .062), (big - .031, .0605)], SHELL)
-    turned([(big - .031, .0605), (0, .0605)], BLACK)
+    turned([(big - .031, .0605), (0, .0605)], LID)
     # The laser turret towards the back, the two buttons in front of it, and the light that shows which way is forward.
     turned([(.034, .0605), (.034, .066)], BLACK, x=-.045, sides=40)
     turned([(.034, .066), (.030, .0665), (.030, .0715), (.034, .072)], TRIM, x=-.045, sides=40)
@@ -1030,7 +1444,7 @@ def robot_vacuum(m, gym):
     for f in bm.faces:
         f.normal_update()
     o = new_object("Robot.body", bm, m["robot"], gym)
-    for name in ("black", "robot_trim", "robot_light"):
+    for name in ("black", "robot_trim", "robot_light", "robot_lid"):
         o.data.materials.append(m[name])
     first = ROBOT["path"][0]
     o.location = (*first, 0)
@@ -1291,30 +1705,23 @@ def unfolded(centre, fr, run, off):
     return s0, s1
 
 
-def strip(name, centre, fr, run, left, right, z_of, mat, col, u_tile):
-    """Flat ribbon over an index run, between two lateral offsets, UV u along length."""
-    bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.new("UVMap")
+def beside_route(centre, fr, run, offset):
+    """The line this far to the side of the route, over an index run, with the corners eased out of it."""
     n = len(centre)
-    rows, dist = [], 0.0
-    for k in range(run[0], run[1]):
-        i = k % n
-        p, (_, nrm) = centre[i], fr[i]
-        if rows:
-            dist += (Vector((p.x, p.y, 0)) - Vector((centre[(k - 1) % n].x, centre[(k - 1) % n].y, 0))).length
-        z = z_of(p)
-        rows.append((bm.verts.new((p.x + nrm.x * left, p.y + nrm.y * left, z)),
-                     bm.verts.new((p.x + nrm.x * right, p.y + nrm.y * right, z)), dist))
-    for (a, b, d0), (c, e, d1) in zip(rows, rows[1:]):
-        f = bm.faces.new((a, b, e, c))
-        for loop, uv in zip(f.loops, ((d0 / u_tile, 0), (d0 / u_tile, 1), (d1 / u_tile, 1), (d1 / u_tile, 0))):
-            loop[uv_layer].uv = uv
-        f.normal_update()
-        if f.normal.z < 0:
-            f.normal_flip()
-    obj = new_object(name, bm, mat, col)
-    obj["custom_uv"] = True
-    return obj
+    line = [Vector((centre[k % n].x, centre[k % n].y)) + Vector((fr[k % n][1].x, fr[k % n][1].y)) * offset for k in range(run[0], run[1])]
+    far = [0.0]
+    for a, b in zip(line, line[1:]):
+        far.append(far[-1] + (b - a).length)
+    count = max(2, round(far[-1] / .012))
+    path, j = [], 0
+    for k in range(count + 1):
+        want = far[-1] * k / count
+        while j < len(far) - 2 and far[j + 1] < want:
+            j += 1
+        path.append(line[j].lerp(line[j + 1], (want - far[j]) / max(1e-9, far[j + 1] - far[j])))
+    for _ in range(40):
+        path = [path[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(path, path[1:], path[2:])] + [path[-1]]
+    return path
 
 
 def rail_mesh(name, pts, side, mat, col):
@@ -1344,22 +1751,28 @@ def rail_mesh(name, pts, side, mat, col):
 
 
 def tape_piece(bm, uv_layer, a, b, width, z, tile, rnd):
-    """One straight piece of tape from a to b (plan view), its ends torn a little askew."""
+    """One straight piece of tape from a to b (plan view), its ends torn: a little askew, a little ragged."""
     along = (b - a).normalized()
     across = Vector((-along.y, along.x))
-    ends = [(p + across * s * width / 2 + along * rnd.uniform(-.004, .004), s) for p, s in ((a, 1), (a, -1), (b, -1), (b, 1))]
-    f = bm.faces.new([bm.verts.new((p.x, p.y, z)) for p, _ in ends])
+
+    def end(p):
+        askew, count = rnd.uniform(-.004, .004), rnd.choice((7, 8, 9))
+        rough = [p + across * s * width / 2 + along * (askew * s + (rnd.uniform(-.0013, .0013) if abs(s) < 1 else 0)) for s in (1 - 2 * k / count for k in range(count + 1))]
+        return rough
+
+    points = end(a) + end(b)[::-1]
+    f = bm.faces.new([bm.verts.new((p.x, p.y, z)) for p in points])
     f.normal_update()
     u0 = rnd.random()               # each piece starts somewhere else in the pattern
-    for loop, (p, s) in zip(f.loops, ends):
-        loop[uv_layer].uv = (u0 + (p - a).dot(along) / tile, (1 - s) / 2)
+    for loop, p in zip(f.loops, points):
+        loop[uv_layer].uv = (u0 + (p - a).dot(along) / tile, .5 - (p - a).dot(across) / width)
     if f.normal.z < 0:
         f.normal_flip()
 
 
-def hand_tape(name, corners, mat, col, width=.03, tile=.12, z=.0022):
-    """Hazard tape on the floor along a line of corners. It is laid the way a person does it: straight pieces of uneven length,
-    none quite in line, with overlaps."""
+def hand_tape(name, corners, mat, col, width=.03, tile=.72, z=.0007, lengths=(.18, .40), bow=.016, stray=.005):
+    """Tape along a line of corners. It is laid the way a person does it: straight pieces of uneven length, none quite in
+    line, with overlaps. Tape will not turn a corner, so a bend is made of short pieces (none more than `bow` off it)."""
     rnd = random.Random(name)
     corners = [Vector(c) for c in corners]
     edge = [corners[0]]
@@ -1370,27 +1783,27 @@ def hand_tape(name, corners, mat, col, width=.03, tile=.12, z=.0022):
     uv_layer = bm.loops.layers.uv.new("UVMap")
     k = piece = 0
     while k < len(edge) - 1:
-        want = rnd.uniform(.18, .40)
+        want = rnd.uniform(*lengths)
         j = k + 1
         while j < len(edge) - 1 and (edge[j] - edge[k]).length < want:
             chord = (edge[j + 1] - edge[k]).normalized()
-            if max(abs((p - edge[k]).x * chord.y - (p - edge[k]).y * chord.x) for p in edge[k:j + 2]) > .016:
+            if max(abs((p - edge[k]).x * chord.y - (p - edge[k]).y * chord.x) for p in edge[k:j + 2]) > bow:
                 break
             j += 1
         a, b = edge[k], edge[j]
         along = (b - a).normalized()
         across = Vector((-along.y, along.x))
-        a = a + across * rnd.uniform(-.005, .005) - along * rnd.uniform(.004, .014)
-        b = b + across * rnd.uniform(-.005, .005) + along * rnd.uniform(.004, .014)
+        a = a + across * rnd.uniform(-stray, stray) - along * rnd.uniform(.004, .014)
+        b = b + across * rnd.uniform(-stray, stray) + along * rnd.uniform(.004, .014)
         # Neighbours overlap, so they lie at different heights.
-        tape_piece(bm, uv_layer, a, b, width, z + .0004 * (piece % 2), tile, rnd)
+        tape_piece(bm, uv_layer, a, b, width, z + .00025 * (piece % 2), tile, rnd)
         k, piece = j, piece + 1
     obj = new_object(name, bm, mat, col)
     obj["custom_uv"] = True
     return obj
 
 
-def tape_arrow(name, centre, fr, near, mat, col, size=.15, width=.022, z=.0022):
+def tape_arrow(name, centre, fr, near, mat, col, size=.15, width=.022, z=.0007):
     """An arrow of three pieces of tape in the middle of the floor road, pointing the way round."""
     rnd = random.Random(name)
     i = min((i for i in range(len(centre)) if centre[i].z < .004), key=lambda i: math.hypot(centre[i].x - near[0], centre[i].y - near[1]))
@@ -1403,7 +1816,7 @@ def tape_arrow(name, centre, fr, near, mat, col, size=.15, width=.022, z=.0022):
     tape_piece(bm, uv_layer, tip - ahead * size, tip - ahead * .006, width, z, .2, rnd)
     for k, s in enumerate((1, -1)):
         arm = turned(-ahead, s * (.72 + rnd.uniform(-.08, .08)))
-        tape_piece(bm, uv_layer, tip + ahead * .006 - arm * .008, tip + arm * size * rnd.uniform(.52, .62), width, z + .0004 * (k + 1), .2, rnd)
+        tape_piece(bm, uv_layer, tip + ahead * .006 - arm * .008, tip + arm * size * rnd.uniform(.52, .62), width, z + .00025 * (k + 1), .2, rnd)
     obj = new_object(name, bm, mat, col)
     obj["custom_uv"] = True
     return obj
@@ -1589,7 +2002,8 @@ SCENERY = [("MopBucket", ("MopBucket",), 0, {}), ("CleaningShelf", ("CleanShelf"
            ("GarageDoor", ("GarageDoor.track",), 0, {}), ("TyreStack", ("TyreStack",), 0, {"high": .35}),
            (None, ("Spare tyre", "Cone"), 0, {"high": .35}),
            (None, ("WorkLight", "Torch"), 0, {}),
-           ("BenchClutter", ("BenchClutter",), BENCH["top"], {}), ("BenchDivider", ("BenchDivider",), BENCH["top"], {}),
+           ("BenchClutter", ("BenchClutter",), BENCH["top"], {}), ("BenchDivider", ("BenchDivider.plane.sole",), BENCH["top"], {"least": .006}),
+           ("BenchDivider", ("BenchDivider",), BENCH["top"], {}),
            ("PaintTins", ("PaintTins",), BENCH["top"], {"high": .2, "least": .006}), ("Vice", ("Vice",), BENCH["top"], {"high": .15, "reach": .03})]
 
 
@@ -1774,17 +2188,18 @@ def build():
         c.hide_viewport = False
 
     m = {
-        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=4.2),
+        "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=2.1),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
         "hazard": material("Hazard tape", None, roughness=.5),
         "masking": material("Masking tape", None, roughness=.7),
+        "aluminium": material("Aluminium", None, (.70, .71, .72), roughness=.42, metallic=1),
         "chequer": material("Start chequer", None, roughness=.5),
         "timber": material("Pine batten", None, roughness=.62, tile=.6),
         "bench": material("Workbench timber", None, colour=(.85, .72, .58), roughness=.58, tile=.9),
         "ply": material("Plywood plank", None, roughness=.66, tile=.7),
         "crate": material("Crate pine", None, colour=(.9, .8, .66), roughness=.7, tile=.45),
         "peg": material("Pegboard", None, roughness=.8, tile=.5),
-        "plaster": material("Shed wall", None, roughness=.9, tile=1.6),
+        "plaster": material("Shed wall", None, roughness=.9, tile=.95),
         "door": material("Garage door", None, roughness=.45, metallic=.4, tile=.55),
         "red": material("Tool chest red", None, colour=(.62, .05, .04), roughness=.32, tile=.5),
         "steel": material("Brushed steel", None, colour=(.62, .63, .64), roughness=.3, metallic=1, tile=.4),
@@ -1797,6 +2212,10 @@ def build():
         "scooter": material("Scooter teal", None, colour=(.03, .42, .45), roughness=.3, metallic=.3, tile=.4),
         "brick": material("Brick", None, roughness=.85, tile=.2),
         "card": material("Cardboard", None, roughness=.85, tile=.6),
+        "packing": material("Parcel tape", None, roughness=.4),
+        "print": material("Printed label", None, roughness=.6),
+        "galvanised": material("Galvanised steel", None, roughness=.45, metallic=1),
+        "sawdust": material("Sawdust", None, (.85, .70, .48), roughness=.95),
         "can_g": material("Paint tin green", None, colour=(.1, .38, .18), roughness=.35, tile=.3),
         "can_w": material("Paint tin white", None, colour=(.85, .84, .8), roughness=.35, tile=.3),
         "can_o": material("Paint tin orange", None, colour=(.85, .35, .05), roughness=.35, tile=.3),
@@ -1812,7 +2231,18 @@ def build():
         "pink": material("Bottle pink", None, (.85, .25, .45), roughness=.25),
         "wedge": material("Rubber wedge orange", None, (.85, .3, .05), roughness=.7),
         "sponge": material("Sponge yellow", None, roughness=.95, tile=.08),
+        "lumber": material("Sawn lumber", None, (.6, .48, .34), roughness=.85),
+        "foam": material("Foam roller blue", None, (.10, .27, .62), roughness=.65),
+        "leaf": material("Dry leaf", None, (.4, .22, .1), roughness=.8),
+        "leaf_dark": material("Dry leaf dark", None, (.2, .12, .06), roughness=.8),
+        "leaf_green": material("Dry leaf green", None, (.25, .25, .1), roughness=.8),
+        "shaving": material("Wood shaving", None, (.7, .5, .3), roughness=.8),
+        "block": material("Concrete block", None, (.45, .43, .4), roughness=.9),
+        "grit": material("Grit", None, (.4, .38, .35), roughness=.9),
+        "blind": material("Blind", None, (.5, .5, .5), roughness=1),      # its own: the bake changes the wall's
+        "yard": material("Yard", None, (.2, .18, .15), roughness=1),
         "cloth": material("Microfibre cloth blue", None, (.15, .35, .7), roughness=.95),
+        "rope": material("Rope", None, (.7, .6, .45), roughness=.95),
         "string": material("Mop strings", None, (.8, .78, .7), roughness=.95),
         "bike": material("Bike frame red", None, colour=(.5, .07, .07), roughness=.3, metallic=.3, tile=.4),
         "chrome": material("Chrome", None, (.8, .8, .82), roughness=.15, metallic=1),
@@ -1820,10 +2250,14 @@ def build():
         "sky": material("Daylight outside", None, (.7, .85, 1), emission=((.75, .86, 1), 3.0)),
         "leak": material("Daylight under the door", None, (1, .95, .85), emission=((1, .93, .8), 6.0)),
         "lamp": material("Lit lamp", None, (1, 1, 1), emission=((1, .90, .72), 6.0)),
+        "lamp_rim": material("Lit lamp rim", None, (1, .9, .75), emission=((1, .70, .38), 1.6)),
         "belt": material("Treadmill belt", None, (.06, .06, .065), roughness=.8),
         "iron": material("Kettlebell iron", None, (.05, .05, .055), roughness=.55),
         "robot": material("Robot vacuum shell", None, (.44, .44, .425), roughness=.38),
         "robot_trim": material("Robot vacuum trim", None, (.30, .31, .33), roughness=.4),
+        "robot_lid": material("Robot vacuum lid", None, (.035, .036, .040), roughness=.24),
+        "bar": material("Barbell steel", None, (.56, .57, .58), roughness=.27, metallic=.62),
+        "knurl": material("Barbell grip", None, (.30, .305, .31), roughness=.5, metallic=.5),
         "robot_light": material("Robot vacuum light", None, (.03, .05, .06), roughness=.3),
         "amber": material("Vacuum lamp", None, (.9, .42, .05), roughness=.3),
         "tube": material("Fluorescent tube", None, (1, 1, 1), emission=((.95, .98, 1), 8.0)),
@@ -1849,6 +2283,7 @@ def build():
     for x in (-.6, .3, 1.2):
         box(f"WindowMullion.{x}", (x, fy1 + .027, 1.45), (.05, .06, .9), m["glass"], visual)
     box("WindowSill", (.3, fy1 - .03, .99), (1.9, .12, .04), m["glass"], visual)
+    wall_socket(m, visual, 1.62, fy1, .815)
     box("WindowHead", (.3, fy1 + .02, 1.9), (1.85, .06, .05), m["glass"], visual)
     sky = box("OutsideSky", (.3, fy1 + .6, 1.45), (2.6, .02, 1.4), m["sky"], bake_only)
     sky.visible_shadow = False
@@ -1864,10 +2299,37 @@ def build():
     for y in (-2.72, 1.72):
         box(f"GarageDoor.track.{y}", (fx0 + .03, y, 1.1), (.05, .05, 2.2), m["steel"], visual)
     box("GarageDoor.gap", (fx0 + .002, -.5, .007), (.004, 4.3, .012), m["leak"], visual)
-    for wall in (box("Ceiling", (0, 0, 2.55), (fx1 - fx0, fy1 - fy0, .1), m["plaster"], bake_only, keep={"-Z"}),
-                 box("FrontWall", (0, fy0 - .05, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
-                 box("RightWall", (fx1 + .05, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
+    # The two walls next to the camera are cut away to their first course of blocks, laid outside the floor.
+    blocks = random.Random(12)
+    for side, long in (("front", fx1 - fx0), ("right", fy1 - fy0)):
+        count = round(long / .45) + 1
+        for i in range(count):
+            along_wall, tall = -long / 2 + (i + .5) * long / (count - 1) - (.22 if side == "front" else 0), .016 + blocks.uniform(-.003, .003)
+            middle = NEAR_WALL / 2 + .001 + blocks.uniform(0, .003)
+            where = (along_wall, fy0 - middle, tall / 2 - .02) if side == "front" else (fx1 + middle, along_wall, tall / 2 - .02)
+            size = (.438, NEAR_WALL - .004, tall + .04)
+            box(f"NearWall.{side}.{i}", where, size if side == "front" else (size[1], size[0], size[2]), m["block"], visual,
+                rot_z=blocks.uniform(-.004, .004), bevel=.003)
+        bed = (0, fy0 - NEAR_WALL / 2, -.012) if side == "front" else (fx1 + NEAR_WALL / 2, 0, -.012)
+        box(f"NearWall.{side}.mortar", bed, (long + .3, NEAR_WALL, .03) if side == "front" else (NEAR_WALL, long + .3, .03), m["grit"], visual)
+    # Past them, the yard: bare ground, seen only in the corner of the picture when a car hugs the wall.
+    yard = 1.1
+    box("Yard.front", (.5 * yard, fy0 - NEAR_WALL - yard / 2, -.05), (fx1 - fx0 + yard + .4, yard, .04), m["yard"], visual, keep={"+Z"})
+    box("Yard.right", (fx1 + NEAR_WALL + yard / 2, .5 * NEAR_WALL, -.05), (yard, fy1 - fy0 + NEAR_WALL, .04), m["yard"], visual, keep={"+Z"})
+    for wall in (box("Ceiling", (0, 0, 2.55), (fx1 - fx0 + .4, fy1 - fy0 + .4, .1), m["plaster"], bake_only, keep={"-Z"}),
+                 box("FrontWall", (0, fy0 - .05 - NEAR_WALL, 1.25), (fx1 - fx0, .1, 2.5), m["plaster"], bake_only, keep={"+Y"}),
+                 box("RightWall", (fx1 + .05 + NEAR_WALL, 0, 1.25), (.1, fy1 - fy0, 2.5), m["plaster"], bake_only, keep={"-X"})):
         wall["hide_from_camera"] = True
+    # The back wall again, just outside it: the bake lets light through the real one (bake_lightmap in
+    # export_garage.py), so these are what stops the sun. The key light, below, ignores all but the one behind the bench.
+    # That one is as high as the bench, so that the space under it stays dark. The one past the corner covers the slit
+    # where the near wall stands clear of the back one.
+    for part in ("low", "high", "left", "right"):
+        real = bpy.data.objects[f"BackWall.{part}"]
+        more = .6 if part == "high" else 0          # above the ceiling, whose edge lets light through as the wall does
+        box(f"Blind.{part}", real.location + Vector((0, .08, more / 2)), (real.dimensions.x, .02, real.dimensions.z + more), m["blind"], bake_only)["hide_from_camera"] = True
+    box("Blind.corner", (fx1 + .3, wy + .08, 1.25), (.6, .02, 2.5), m["blind"], bake_only)["hide_from_camera"] = True
+    box("Blind.bench", ((fx0 + BENCH["x1"]) / 2, wy + .11, .36), (BENCH["x1"] - fx0, .02, .72), m["blind"], bake_only)["hide_from_camera"] = True
     for x in (-1.6, 1.6):
         box(f"Strip light.{x}", (x, .2, 2.47), (1.2, .05, .03), m["tube"], bake_only)["hide_from_camera"] = True
 
@@ -1951,8 +2413,8 @@ def build():
     spills = [((.70, 2.63), .1, m["spill_w"], 1), ((.4, 2.66), .1, m["spill_g"], 2), ((.37, 2.8), .06, m["spill_g"], 3),
               ((.1, 2.62), .085, m["spill_o"], 4), ((.98, 2.66), .05, m["spill_w"], 5)]
     for i, ((x, y), r, mat, seed) in enumerate(spills):
-        puddle = disc(f"Spill.{i}", (x, y, top + .0012 + .0002 * i), r, mat, visual, wobble=.28, seed=seed)
-        corners = [(x + v.co.x, y + v.co.y, top + .0012) for v in puddle.data.vertices]
+        ring = puddle(f"Spill.{i}", (x, y, top + .0002 * i), r, mat, visual, segments=28, tall=.0017, drips=9, wobble=.28, seed=seed)
+        corners = [(x + v.x, y + v.y, top + .0012) for v in ring]
         surface(f"Spill.{i}", corners, surfaces, kind="spill", grip=.85, paint=SURFACE_LOOKS[mat.name]["tint"])
 
     # ----------------------------------------- the climb: scooter, crate, plank
@@ -2027,8 +2489,8 @@ def build():
         floor_crate(f"Tray crate.{k}", middle[0] + .01 * k, middle[1] - .01 * k, 3 - 7 * k, .50, .132, .132 * k, m, visual, collide)
     # A post with a notched top holds the upper gutter; the treadmill the lower one.
     p = ways["upper"](.72, 0)
-    box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["bench"], visual, rot_z=-.6, bevel=.003)
-    box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["bench"], visual, rot_z=-.6, bevel=.004)
+    box("Gutter.post", (p.x, p.y, (p.z - .004) / 2), (.045, .07, p.z - .004), m["lumber"], visual, rot_z=-.6, bevel=.003)
+    box("Gutter.post.foot", (p.x, p.y, .0225), (.20, .20, .045), m["lumber"], visual, rot_z=-.6, bevel=.004)
     collider("Collide.Gutter.post", p.x - .1, p.x + .1, p.y - .1, p.y + .1, 0, .045, collide, rot_z=-.6)
     collider("Collide.Gutter.post.up", p.x - .0225, p.x + .0225, p.y - .035, p.y + .035, .045, p.z - .02, collide, rot_z=-.6)
     # The home gym: the treadmill it lands on, and the hazards round the loop after it.
@@ -2086,7 +2548,7 @@ def build():
     collider("Collide.Tyre.below", ty["x"] - gap, ty["x"] + gap, y0, y1, 0, hole - .03, collide)
     collider("Collide.Tyre.above", ty["x"] - gap, ty["x"] + gap, y0, y1, ty["outer"] + ty["inner"] - .03, 2 * ty["outer"], collide)
     for i in range(2):
-        tyre(f"TyreStack.{i}", (3.0, -1.75, ty["width"] / 2 + i * ty["width"]), ty["outer"], ty["inner"], ty["width"], m["rubber"], visual)
+        tyre(f"TyreStack.{i}", (3.0, -1.75, ty["width"] / 2 + i * ty["width"]), ty["outer"], ty["inner"], ty["width"], m["rubber"], visual, hollow=True)
 
     # ------------------------------------------- around the garage door
     cylinder("MopBucket", (-3.9, -1.1, .14), .16, .28, m["blue"], visual)
@@ -2149,11 +2611,11 @@ def build():
     box("Broom.head", (1.92, 3.08, .04), (.3, .07, .07), m["black"], visual)
     # Under the bench: dark, and a few things to make out in the gloom.
     for i, (x, y, r) in enumerate(((-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07))):
-        disc(f"OilStain.{i}", (x, y, .0008), r, m["oil"], visual, wobble=.35, seed=10 + i)
+        puddle(f"OilStain.{i}", (x, y, .0002), r, m["oil"], visual, tall=.0009, drips=8, wobble=.35, seed=10 + i)
     # Oil slicks between the rows of the floor slalom, each to one side of the line so a driver can steer round it.
     for i, (x, y, r) in enumerate(((3.03, .19, .095), (2.57, 1.165, .085))):
-        slick = disc(f"OilSlick.{i}", (x, y, .0012), r, m["oil"], visual, segments=40, wobble=.3, seed=31 + i)
-        surface(f"OilSlick.{i}", [(x + v.co.x, y + v.co.y, .0012) for v in slick.data.vertices], surfaces, kind="oil", grip=.12,
+        ring = puddle(f"OilSlick.{i}", (x, y, .0002), r, m["oil"], visual, segments=40, tall=.0010, drips=16, wobble=.3, seed=31 + i)
+        surface(f"OilSlick.{i}", [(x + v.x, y + v.y, .0012) for v in ring], surfaces, kind="oil", grip=.12,
                 paint=SURFACE_LOOKS[m["oil"].name]["tint"])
     box("UnderBench.box", (-3.4, 3.07, .12), (.5, .15, .24), m["card"], visual)
     box("UnderBench.box.b", (-2.55, 3.08, .09), (.34, .13, .18), m["card"], visual, rot_z=.05)
@@ -2169,17 +2631,41 @@ def build():
         o.location, o.rotation_euler[2] = centre, rot_z
         return o
 
-    def loose_screw(name, centre, rot_z, nail=False):
+    def spun(profile, seg, lift):
+        """A round part lying along X: (x, radius) points from one end to the other, resting `lift` above the ground."""
         bm = bmesh.new()
+        rings = [[bm.verts.new((x, max(r, 1e-5) * math.cos(2 * math.pi * k / seg), lift + max(r, 1e-5) * math.sin(2 * math.pi * k / seg)))
+                  for k in range(seg)] for x, r in profile]
+        for a, b in zip(rings, rings[1:]):
+            for k in range(seg):
+                bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k])).smooth = True
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return bm
+
+    def loose_screw(name, centre, rot_z, nail=False):
         length, r = (.06, .0035) if nail else (.05, .005)
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=r, depth=length * .85,
-                              matrix=Matrix.Translation((length * .03, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-        head = r * (2.2 if nail else 1.9)
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=head, radius2=head * (1 if nail else .7), depth=.004,
-                              matrix=Matrix.Translation((-length / 2, 0, head)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=r, radius2=.0004, depth=length * .15,
-                              matrix=Matrix.Translation((length * .5, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        head, tail = r * (2.2 if nail else 1.9), length * .575
+        x0 = -length / 2
+        if nail:
+            profile = [(x0 - .002, 0), (x0 - .002, head * .93), (x0 - .0014, head), (x0 + .0006, head), (x0 + .0014, head * .8), (x0 + .0030, r)]
+            profile += [(x0 + .006 + .0012 * k, r * (1 if k % 2 else .9)) for k in range(6)]      # the grip marks under the head
+            profile += [(tail - length * .13, r), (tail, .0003)]
+        else:
+            # Countersunk, with a cross recess, a plain neck and a coarse thread.
+            profile = [(x0 + .0004, 0), (x0 + .0004, head * .20), (x0 - .0018, head * .34), (x0 - .0019, head * .92), (x0 - .0013, head), (x0 - .0006, head),
+                       (x0 + .0062, r * .78), (x0 + .0130, r * .78)]
+            turns = 13
+            for k in range(turns):
+                x = x0 + .0140 + (tail - x0 - .0160) * k / turns
+                slim = min(1, 1.35 * (1 - k / turns) + .12)
+                profile += [(x, r * .62 * slim), (x + .0010, r * slim), (x + .0014, r * slim), (x + .0022, r * .62 * slim)]
+            profile += [(tail, .0003)]
+        bm = spun(profile, 14, r)
+        # The head is wider than the shaft, so it is what lies on the ground.
         o = new_object(name, bm, m["chrome"] if nail else m["steel"], L)
+        o.data.transform(Matrix.Translation((0, 0, head - r)) @ Matrix.Rotation(math.asin((head - r) / length), 4, "Y"))
+        low = min(v.co.z for v in o.data.vertices)
+        o.data.transform(Matrix.Translation((0, 0, -low)))
         o.location, o.rotation_euler[2] = centre, rot_z
         return o
 
@@ -2188,12 +2674,18 @@ def build():
         loose_screw(f"Screw.{i}", (x, y, dz if x < -.2 else top), a)
     for i, (x, y, a) in enumerate(((-.63, 2.55, .1), (-.79, 2.38, 2.6), (-.5, 2.57, -.4))):
         loose_screw(f"Nail.{i}", (x, y, dz), a, nail=True)
-    sd = bmesh.new()
-    bmesh.ops.create_cone(sd, cap_ends=True, segments=14, radius1=.014, radius2=.012, depth=.1,
-                          matrix=Matrix.Translation((-.06, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-    shaft = bmesh.new()
-    bmesh.ops.create_cone(shaft, cap_ends=True, segments=8, radius1=.004, radius2=.004, depth=.12,
-                          matrix=Matrix.Translation((.05, 0, .014)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    # A fluted plastic grip with a waist, on a steel shaft with a flat tip.
+    sd = spun([(-.110, 0), (-.110, .0075), (-.108, .0105), (-.104, .0125), (-.096, .0135), (-.050, .0130), (-.040, .0112), (-.032, .0088), (-.024, .0085),
+               (-.017, .0105), (-.012, .0108), (-.010, .0095), (-.010, .004)], 48, .014)
+    for v in sd.verts:
+        if -.097 < v.co.x < -.040:
+            y, z = v.co.y, v.co.z - .014
+            dent = 1 - .13 * max(0, math.cos(6 * math.atan2(z, y))) ** 3
+            v.co.y, v.co.z = y * dent, .014 + z * dent
+    shaft = spun([(-.012, .004), (.094, .004), (.100, .0046), (.1085, .0042), (.110, .0040), (.110, 0)], 20, .014)
+    for v in shaft.verts:
+        if v.co.x > .095:
+            v.co.z = .014 + (v.co.z - .014) * max(.12, 1 - (v.co.x - .095) / .012)
     handle = new_object("Screwdriver", sd, m["yellow"], L)
     tip = new_object("Screwdriver.shaft", shaft, m["chrome"], L)
     bpy.ops.object.select_all(action="DESELECT")
@@ -2212,9 +2704,8 @@ def build():
     # On the floor the clutter shows the way (see CLUTTER), with tape across the gaps in it.
     for k, (name, corners) in enumerate(FLOOR_TAPE):
         # Where two lines meet, one lies on the other.
-        hand_tape(f"Track.tape.{name}", corners, m["hazard"], legacy_tape, z=.0022 + .0008 * (k % 3))
-    # Guidance: 34 cm between tape centres, matching Desk Drop. The floor
-    # route is separate from the legacy gameplay area until its rules change.
+        hand_tape(f"Track.tape.{name}", corners, m["hazard"], legacy_tape, z=.0007 + .0005 * (k % 3))
+    # Guidance follows the ideal route, not the old floor area edge.
     for side in (1, -1):
         off = side * ROAD_HALF_WIDTH
         floor_mask = [p.z < .023 and any(abs(z) < .006 for z in heights_at(
@@ -2237,7 +2728,12 @@ def build():
         for k, run in enumerate(runs([on and (p.x < BENCH["split"]) == west for on, p in zip(on_bench, centre)])):
             for side in (1, -1):
                 off = side * ROAD_HALF_WIDTH
-                strip(f"Track.masking.{'west.' if west else ''}{k}.{side}", centre, fr, unfolded(centre, fr, run, off), off - .012, off + .012, lambda p: top + .0018, m["masking"], part, .2)
+                # Nor does it run on past the edge of the bench.
+                edge = [q for q in beside_route(centre, fr, unfolded(centre, fr, run, off), off) if b["y0"] + .016 < q.y < b["y1"] - .012]
+                if len(edge) < 3:
+                    continue
+                hand_tape(f"Track.masking.{'west.' if west else ''}{k}.{side}", edge, m["masking"], part,
+                          width=.024, tile=.2, z=top + .0006, lengths=(.14, .34), bow=.0045, stray=.0015)
     start = centre[0]
     heading = math.atan2(centre[1].y - start.y, centre[1].x - start.x)
     box("Track.startLine", (start.x + .25 * math.cos(heading), start.y + .25 * math.sin(heading), .003),
@@ -2320,11 +2816,22 @@ def build():
     sun_dir = Vector((-.22, -.78, -.58)).normalized()
     sun = lamp("Sun", "SUN", (.3, 5, 3), (0, 0, 0), 5.0, (1, .86, .68), math.radians(1.2))
     sun.rotation_euler = sun_dir.to_track_quat("-Z", "Y").to_euler()
-    lamp("WindowSky", "AREA", (.3, fy1 - .02, 1.45), (math.radians(-90), 0, 0), 55, (.72, .84, 1), (1.8, .9))
-    for x in (-1.6, 1.6):
-        lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 38, (.92, .96, 1), (1.3, .12))
+    lamp("WindowSky", "AREA", (.3, fy1 - .02, 1.45), (math.radians(-90), 0, 0), 52, (.72, .84, 1), (1.8, .9))
+    # The key: the same low sun, softened, over the whole shed, as if the back wall were glass above the bench. It gives
+    # everything one clear shadow, falling the way the cars' own do. The ceiling and the back wall do not stop it.
+    key = lamp("Key", "SUN", (.6, 5, 3), sun.rotation_euler, 3.3, (1, .925, .81), math.radians(2.4))
+    passes = bpy.data.collections.new("Key passes")
+    for obj in bake_only.all_objects:
+        if obj.name != "Blind.bench":
+            passes.objects.link(obj)
+    key.light_linking.blocker_collection = passes
+    for entry in passes.collection_objects:
+        entry.light_linking.link_state = "EXCLUDE"
+    for x in (-1.6, 1.6):       # dimmed: only to fill the shadows
+        lamp(f"StripLight.{x}", "AREA", (x, .2, 2.44), (0, 0, 0), 10.5, (.92, .96, 1), (1.3, .12))
     lamp("DoorLeak", "AREA", (fx0 + .02, -.5, .02), (0, math.radians(-90), 0), 18, (1, .92, .8), (.03, 4.3))
     lamp("BenchLamp", "AREA", (.3, 2.7, 1.25), (0, 0, 0), 22, (1, .72, .45), .4)
+    lamp("PegboardLamp", "AREA", (-2.35, 2.45, 1.45), (math.radians(14), 0, 0), 9, (1, .90, .76), .25)
 
     for name, kind, x, y, aim, power, beam in FLOOR_LAMPS:
         at, way = (work_light if kind == "work" else torch)(name, x, y, aim, m, visual)
@@ -2334,7 +2841,7 @@ def build():
 
     world = bpy.data.worlds.new("Shed")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.02, .022, .025, 1)
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.05, .053, .057, 1)
     scene.world = world
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 128
@@ -2350,6 +2857,7 @@ def build():
     # Save first so props.blend's texture paths can be made relative to a real file.
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     make_props(visual)
+    litter(centre, visual, m, top)
     solid_scenery(collide)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()

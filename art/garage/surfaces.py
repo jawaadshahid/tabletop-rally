@@ -17,12 +17,12 @@ HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() els
 TEX = os.path.join(HERE, "textures")
 
 
-def look(colour, tile=1.0, tint=None, maps=None, shine=None, uv="", boards=0, relief=1.0):
+def look(colour, tile=1.0, tint=None, maps=None, shine=None, uv="", boards=0, relief=1.0, long=0):
     """colour: picture name (None keeps the material's own colour). maps: whose -orm and -nrm to use, if not its own.
     tint: linear colour multiplied in. shine: multiplies the roughness, under 1 is glossier.
-    uv, boards: see box_project in export_garage.py."""
+    uv, boards: see box_project in export_garage.py. long: draws the picture out along the grain, so it repeats less often."""
     return dict(colour=colour, tile=tile, tint=tint, maps=maps or colour, shine=shine, uv=uv, boards=boards,
-                relief=relief)
+                relief=relief, long=long)
 
 
 def enamel(colour, tile, **kw):
@@ -31,17 +31,22 @@ def enamel(colour, tile, **kw):
 
 SURFACES = {
     # the room
-    "Concrete floor": look("concrete", 4.2),
-    "Shed wall": look("plaster", 1.6),
+    "Concrete floor": look("concrete", 2.1),
+    "Shed wall": look("plaster", .95),
     "Garage door": look("garage-door", .55),
+    "Concrete block": look("concrete", .9, tint=(.74, .72, .68), uv="vary"),
     "Window frame": enamel("white", .6),
     # wood and board
     "Workbench timber": look("bench", .9, uv="grain", boards=6),
     "Pine batten": look("timber", .6, uv="grain", boards=4),
-    "Plywood plank": look("ply", .7, uv="grain"),
+    "Sawn lumber": look("lumber", .42, uv="grain", boards=4),
+    "Plywood plank": look("ply", .7, uv="grain", long=2.7),
     "Crate pine": look("crate", .45, uv="grain", boards=5),
     "Pegboard": look("pegboard", .5),
     "Cardboard": look("cardboard", .6, uv="vary"),
+    "Parcel tape": look("plastic", .5, tint=(.46, .27, .115), shine=.6, uv="vary", relief=.12),
+    "Varnished beech": look("timber", .56, tint=(.36, .205, .13), shine=.5, uv="grain", boards=4),
+    "Printed label": look("labels"),
     # painted metal
     "Tool chest red": enamel("red", .5),
     "Jerry can red": enamel("red", .4, tint=(.85, .8, .8)),
@@ -50,22 +55,31 @@ SURFACES = {
     "Scooter teal": enamel("teal", .4),
     "Terracotta": look("plaster", .35, tint=(.60, .235, .115), uv="vary"),
     "Compost bag green": look("plastic", .35, tint=(.045, .20, .075), shine=.62, uv="vary"),
-    "Drawer steel grey": enamel("grey", .4),
+    "Drawer steel grey": enamel("grey", .85),
     "Paint tin green": enamel("tin-green", .3),
     "Paint tin white": enamel("white", .3),
     "Paint tin orange": enamel("orange", .3),
     "Oil drum rust": look(None, .8, maps="rust-paint"),
     # bare metal
     "Brushed steel": look("steel", .4, uv="grain"),
-    "Mower blade steel": look("steel", .25, tint=(.40, .43, .47), uv="grain"),
-    "Chrome": look("steel", .5, shine=.55, uv="grain", relief=.5),
+    "Mower blade steel": look("steel", .25, tint=(.30, .315, .335), uv="grain"),
+    "Tinplate": look("tin", .3, uv="vary"),
+    "Aluminium": look("aluminium", .4, uv="grain"),
+    "Brass": look("tin", .2, tint=(.78, .55, .22), uv="vary"),
+    "Chrome": look("chrome", .5),
+    "Barbell grip": look("knurl", .0125),
     "Mower engine alloy": look("alloy", .3),
+    "Galvanised steel": look("galvanised", .38, uv="vary"),
+    "Bike chain": look("rust-paint", .12, tint=(.34, .31, .30), shine=.7),
+    "Glazed mug": enamel("white", .5, shine=.4),
     "Mower muffler": look("rust-paint", .3, tint=(.5, .5, .5)),
     # rubber and plastic
     "Tyre rubber": look("tyre", .3, uv="wheel"),
-    "Rubber wedge orange": look("rubber", .25, tint=(.85, .27, .05), uv="vary"),
+    "Rubber wedge orange": look("ramp-rubber", .16, tint=(.85, .27, .05), uv="vary"),
     "Black plastic": look("plastic-black", .3, maps="plastic", uv="vary"),
     "Mower engine shroud": look("plastic-black", .3, maps="plastic", shine=.8),
+    "Duct tape": look("fabric", .05, tint=(.60, .62, .64), shine=.62, relief=.35, uv="vary"),
+    "Cable orange": look("plastic", .3, tint=(.85, .25, .04), uv="vary"),
     "Garden hose green": look("plastic", .3, tint=(.09, .40, .10)),
     "Tool handle yellow": look("plastic", .35, tint=(.86, .56, .045), uv="vary"),
     "Bottle blue": look("plastic", .35, tint=(.08, .25, .66), shine=.75, uv="vary"),
@@ -77,19 +91,31 @@ SURFACES = {
     "Treadmill belt": look("belt"),
     # cloth and foam
     "Microfibre cloth blue": look("fabric", .16, tint=(.17, .38, .76)),
+    "Foam roller blue": look("foam", .22, tint=(.115, .235, .46), uv="vary"),
     "Grass catcher fabric": look("fabric", .16, tint=(.10, .13, .115)),
-    "Mop strings": look("fabric", .08, tint=(.9, .87, .76)),
+    "Mop strings": look("rubber", .05, tint=(.66, .63, .55), uv="vary"),
+    "Rope": look("fabric", .035, tint=(.80, .70, .52)),
     "Sponge yellow": look("sponge", .1, uv="vary"),
+    # small things swept into corners
+    "Dry leaf": look("leaf", tint=(.62, .33, .13)),
+    "Dry leaf dark": look("leaf", tint=(.36, .205, .11)),
+    "Dry leaf green": look("leaf", tint=(.46, .42, .15)),
+    "Wood shaving": look("ply", .16, uv="vary"),
+    "Sawdust": look("ply", .16, uv="vary"),
+    "Grit": look("concrete", .3, tint=(.62, .58, .52), uv="vary"),
+    "Yard": look("concrete", .8, tint=(.42, .36, .29), uv="vary"),
     # markings and spills
     "Hazard tape": look("hazard"),
     "Masking tape": look("masking"),
     "Floor paint white": look("floor-paint", .35),
     "Start chequer": look("chequer", maps="floor-paint"),
-    "Spilt paint green": look("wet-paint", .25, tint=(.09, .40, .18)),
-    "Spilt paint white": look("wet-paint", .25, tint=(.92, .91, .87)),
-    "Spilt paint orange": look("wet-paint", .25, tint=(.90, .34, .05)),
+    "Spilt paint green": look("wet-paint", .25, tint=(.018, .165, .055)),
+    "Spilt paint white": look("wet-paint", .25, tint=(.56, .55, .51)),
+    "Spilt paint orange": look("wet-paint", .25, tint=(.56, .105, .008)),
     "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
-    "Oil stain": look("wet-paint", .4, tint=(.035, .03, .026)),
+    "Printed ink": look("oil", .3, tint=(.060, .046, .036)),
+    "Coffee": look("oil", .3, tint=(.105, .046, .018)),
+    "Oil stain": look("oil", .3, tint=(.0075, .0058, .0045)),
 }
 
 
@@ -164,7 +190,7 @@ def dress(mat):
         links.new(nrm.outputs["Color"], bump.inputs["Color"])
         links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     mat["tile"] = spec["tile"]
-    for key in ("uv", "boards"):
+    for key in ("uv", "boards", "long"):
         if spec[key]:
             mat[key] = spec[key]
         elif key in mat:
