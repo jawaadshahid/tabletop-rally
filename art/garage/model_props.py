@@ -32,6 +32,7 @@ RUBBER, CLOTH, BIKE, JERRY, TEAL = "Rubber wedge orange", "Microfibre cloth blue
 COMPOST, CLAY = "Compost bag green", "Terracotta"
 BEECH, PRINT, PACKING = "Varnished beech", "Printed label", "Parcel tape"
 CABLE, GALVANISED = "Cable orange", "Galvanised steel"
+TIN, DUCT, COFFEE, BRASS, INK = "Tinplate", "Duct tape", "Coffee", "Brass", "Printed ink"
 STRING, SPONGE, HOSE, DIRTY, SOAPY = "Mop strings", "Sponge yellow", "Garden hose green", "Oil stain", "Soapy water"
 
 
@@ -191,8 +192,31 @@ class Prop:
         self.col.objects.link(obj)
         return obj
 
+    def ink(self, name, frame, shapes=(), words=(), thick=0.0):
+        """Printed straight on to something flat, facing up in the frame. shapes: outlines; words: (text, height of its
+        capitals, x, y of its left end)."""
+        bm = bmesh.new()
+        for outline in shapes:
+            bm.faces.new([bm.verts.new((x, y, 0)) for x, y in outline])
+        font = bpy.data.fonts.get("Inter") or bpy.data.fonts.load(os.path.join(bpy.utils.system_resource("DATAFILES"), "fonts", "Inter.woff2"), check_existing=True)
+        for text, height, x, y in words:
+            curve = bpy.data.curves.new("ink", "FONT")
+            curve.body, curve.font, curve.size, curve.resolution_u, curve.offset = text, font, height / .72, 2, .006 * height
+            curve.dimensions, curve.fill_mode, curve.space_character = "2D", "BOTH", 1.06
+            obj = bpy.data.objects.new("ink", curve)
+            bpy.context.scene.collection.objects.link(obj)
+            bpy.context.view_layer.update()
+            mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            mesh.transform(Matrix.Translation((x, y, 0)))
+            bpy.data.objects.remove(obj)
+            bm.from_mesh(mesh)
+            bpy.data.meshes.remove(mesh)
+        bm.normal_update()
+        bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0])
+        return self.add(name, bm, INK, frame, closed=False)
+
     def cloth(self, name, mat, size, frame, seed, height=.012, cells=22):
-        """A dropped cloth: a few creased folds running across one another, a corner turned over, edges on the ground."""
+        """A dropped cloth: a few creased folds running across one another, edges on the ground."""
         rng = random.Random(seed)
         cells = round(cells * 1.35)
         folds = []
@@ -200,7 +224,6 @@ class Prop:
             a = rng.uniform(0, math.pi)
             folds.append((math.cos(a), math.sin(a), rng.uniform(-.28, .28), rng.uniform(.035, .075), rng.uniform(-.3, .3), rng.uniform(.25, .5), rng.uniform(.5, 1), rng.uniform(-.25, .25)))
         swell = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(7, 13), rng.uniform(0, 6.3)) for _ in range(3)]
-        cut = rng.uniform(.62, .74)         # the corner past u + v = cut is turned over
         bm = bmesh.new()
         grid = []
         for i in range(cells + 1):
@@ -215,11 +238,6 @@ class Prop:
                 z = .0022 + height * h * (.25 + .75 * edge)
                 pull = 1 + .04 * math.sin(7 * u + seed) + .04 * math.sin(6 * v + 2 * seed)
                 x, y = u * pull, v * pull
-                over = u + v - cut
-                if over > 0:
-                    x, y, z = x - over, y - over, z + .0035 + .005 * math.exp(-over * 26) + .5 * height * over
-                elif over > -.05:
-                    z += .0025 * (1 + over / .05)
                 row.append(bm.verts.new((x * size[0], y * size[1], z)))
             grid.append(row)
         for i in range(cells):
@@ -308,10 +326,52 @@ def bucket(p, name, mat, r, h, frame=None, swing=-78, facing=0, grip=BLACK, leve
     p.tube(name + ".grip", grip, bow[8:13], [.007, .0095, .0095, .0095, .007], 10, frame=hang)
 
 
+def runs_down(p, name, colour, r, h, frame, facing, rng):
+    """Paint that ran over the rim of a tin: it wets part of the rim, sags from it in a curtain, and a few heavier runs
+    have gone on down the side. They are flat to the tin, thin along their length and swollen where they stopped."""
+    middle, reach = math.radians(facing + 180), rng.uniform(.55, .85)
+    drops = []
+    for k in range(rng.choice((4, 5))):
+        a = middle + reach * (-.8 + 1.6 * (k + rng.uniform(.15, .85)) / 5)
+        drops.append((a, h * rng.choice((.08, .14, .22, .34, .5)) * rng.uniform(.8, 1.15) + .012, rng.uniform(.0021, .0034)))
+    bm = bmesh.new()
+    vert = lambda q, a, z: bm.verts.new((q * math.cos(a), q * math.sin(a), z))
+    n = max(16, round(2 * reach * r / .0042))
+    rows = []
+    for i in range(n + 1):
+        a = middle + reach * (2 * i / n - 1)
+        end = min(1, 5 * (1 - abs(2 * i / n - 1)))
+        sag = .0025 + .0018 * math.sin(9 * a + facing) + sum(.0085 * math.exp(-((a - c) * r / (w * 1.7)) ** 2) for c, _, w in drops)
+        rows.append([vert(r - .0085 * end, a, h + .0002), vert(r - .0030, a, h + .0011 * end), vert(r + .0007 * end, a, h - .0012), vert(r + .0008 * end, a, h - .0065),
+                     vert(r - .0012, a, h - .0100), vert(r - .0014, a, h - .0104 - sag * end * .6), vert(r - .0022, a, h - .0108 - sag * end)])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(6):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    for c, long, w in drops:
+        steps, across = max(8, round(long / .006)), 6
+        rings = []
+        for i in range(steps + 1):
+            t = i / steps
+            z = h - .0095 - long * t
+            swell = math.exp(-((t - 1) * long / .0055) ** 2)
+            wide = w * (.80 + .15 * math.sin(5 * t + 9 * c) + .55 * swell) * math.sqrt(max(0, 1 - max(0, (t * long - long + .0034) / .0034) ** 2)) + 1e-5
+            tall = .0008 + .0011 * swell
+            rings.append([vert(r - .0021 + tall * math.sqrt(max(0, 1 - (2 * k / across - 1) ** 2)), c + .0012 / r * math.sin(3 * t + c) + wide / r * (2 * k / across - 1), z) for k in range(across + 1)])
+        for a, b in zip(rings, rings[1:]):
+            for k in range(across):
+                bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+    bm.normal_update()
+    for f in bm.faces:              # all of it is seen from outside or above
+        c = f.calc_center_median()
+        if f.normal.dot(Vector((c.x, c.y, .4 * r))) < 0:
+            f.normal_flip()
+    p.add(name, bm, colour, frame, closed=False, crease=70)
+
+
 def paint_tin(p, name, colour, r, h, frame, facing=0, lid=True, drips=True):
     """A steel tin with a coloured label, rolled rims, a pressed lid and a wire handle."""
-    p.lathe(name, STEEL, [(0, .003), (r - .004, .003), (r - .003, 0), (r, .001), (r, .005), (r - .003, .008), (r - .003, h - .010), (r, h - .007),
-                          (r, h - .001), (r - .002, h), (r - .009, h), (r - .010, h - .003)] +
+    p.lathe(name, TIN, [(0, .003), (r - .004, .003), (r - .003, 0), (r, .001), (r, .005), (r - .003, .008), (r - .003, h - .010), (r, h - .007),
+                        (r, h - .001), (r - .002, h), (r - .009, h), (r - .010, h - .003)] +
             ([(0, h - .003)] if lid else [(r - .010, h - .006), (r - .005, h - .009), (r - .005, .006), (0, .006)]), frame, seg=36)
     p.lathe(name + ".label", colour, [(r - .0035, h * .09), (r - .0018, h * .09), (r - .0018, h * .9), (r - .0035, h * .9)], frame, seg=36, loop=True)
     key = {WHITE: "gloss", GREEN: "satin", ORANGE: "primer"}.get(colour)
@@ -319,29 +379,64 @@ def paint_tin(p, name, colour, r, h, frame, facing=0, lid=True, drips=True):
         heading = math.degrees(math.atan2(frame[1][0], frame[0][0]))
         for k in range(2):          # one of them always faces the game's camera
             p.label(f"{name}.print.{k}", key, min(h * .72 * 3, r * 2.75), frame @ at(0, 0, h * .5, turn(z=180 * k - 45 - heading)), r - .0012)
-    if lid:
-        rng = random.Random(round(h * 1e4 + facing))
-        # Somebody dipped a finger in it to show the colour: a round blot, a little longer one way.
-        lean, uneven = rng.uniform(0, 6.3), rng.uniform(0, 6.3)
-        bm = bmesh.new()
-        bm.faces.new([bm.verts.new((r * .30 * k * math.cos(a), r * .30 * k * math.sin(a), h + .0019)) for k, a in
-                      ((1 + .16 * math.cos(2 * (a - lean)) + .07 * math.sin(3 * a + uneven), a) for a in (2 * math.pi * i / 26 for i in range(26)))])
-        p.add(name + ".dab", bm, colour, frame @ at(r * .22, -r * .12, 0), closed=False)
-        p.lathe(name + ".lid", STEEL, [(0, h - .0035), (r - .011, h - .0035), (r - .011, h + .002), (r - .013, h + .003), (r - .017, h + .003), (r - .019, h),
-                                       (r - .026, h - .0005), (r - .029, h + .0015), (0, h + .0015)], frame, seg=36)
     rng = random.Random(round(r * 1e4 + h * 1e3 + facing))
+    if lid:
+        p.lathe(name + ".lid", TIN, [(0, h - .0035), (r - .011, h - .0035), (r - .011, h + .002), (r - .013, h + .003), (r - .017, h + .003), (r - .019, h),
+                                     (r - .026, h - .0005), (r - .029, h + .0015), (0, h + .0015)], frame, seg=36)
+        # Paint lies in the groove of the lid, where the brush was wiped, and a drop fell on the middle: thick, with a round edge.
+        bm = bmesh.new()
+        first, long, n = rng.uniform(0, 6.3), rng.uniform(2.2, 4.2), 44
+        rows = []
+        for i in range(n + 1):
+            a, end = first + long * i / n, min(1, 7 * (1 - abs(2 * i / n - 1))) ** .5
+            wide = end * (1 + .22 * math.sin(5 * a) + .12 * math.sin(11 * a + 1))
+            middle = r - .0230
+            rows.append([bm.verts.new(((middle + (q - middle) * end) * math.cos(a), (middle + (q - middle) * end) * math.sin(a), z)) for q, z in
+                         ((r - .0185, h + .0006), (r - .0205, h + .0012 * end + .0002), (r - .0245, h + .0014 * end), (r - .0275 - .0035 * wide, h + .0024 * end), (r - .0290 - .0060 * wide, h + .0016))])
+        for a, b in zip(rows, rows[1:]):
+            for k in range(4):
+                bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+        size, lean, waves = r * rng.uniform(.13, .20), rng.uniform(0, 6.3), [(m, rng.uniform(.03, .10) / m ** .5, rng.uniform(0, 6.3)) for m in (1, 2, 3)]
+        ox, oy, n = r * .22 * math.cos(lean), r * .22 * math.sin(lean), 30
+        loops = []
+        for q, z in ((1, .0015), (.93, .0021), (.78, .0026), (.4, .0028)):
+            loops.append([bm.verts.new((ox + size * q * (1 + sum(k * math.sin(m * a + f) for m, k, f in waves)) * math.cos(a), oy + size * q * (1 + sum(k * math.sin(m * a + f) for m, k, f in waves)) * math.sin(a), h + z)) for a in (2 * math.pi * i / n for i in range(n))])
+        for a, b in zip(loops, loops[1:]):
+            for i in range(n):
+                bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        bm.faces.new(loops[-1])
+        bm.normal_update()
+        for f in bm.faces:
+            if f.normal.z < 0:
+                f.normal_flip()
+        p.add(name + ".dab", bm, colour, frame, closed=False, crease=80)
     if drips:
-        for k in range(4):
-            a = math.radians(facing + 180 + rng.uniform(-60, 60))
-            low, fat = rng.uniform(.45, .85) * h, rng.uniform(.75, 1.15)
-            # Over the rim, down the side, thinning as it goes, with a heavier rounded end where it stopped.
-            run = [(r - .006, h + .0002, .0022), (r - .001, h - .0002, .0034), (r - .0004, h - .006, .0034), (r - .0028, h - .013, .0030), (r - .0026, low + .012, .0021),
-                   (r - .0026, low + .006, .0025), (r - .0026, low + .0025, .0030), (r - .0026, low, .0029), (r - .0028, low - .0019, .0021), (r - .0032, low - .0029, .0009)]
-            p.tube(f"{name}.drip.{k}", colour, [(q * math.cos(a), q * math.sin(a), z) for q, z, _ in run], [w * fat for _, _, w in run], 10, frame=frame)
+        runs_down(p, name + ".runs", colour, r, h, frame, facing, rng)
     f = frame @ turn(z=facing)
     for s in (1, -1):
-        p.lathe(f"{name}.ear.{s}", STEEL, [(0, 0), (.009, 0), (.008, .003), (.004, .005), (0, .005)], f @ at(s * (r - .003), 0, h * .8, turn(y=90 * s)), seg=10)
+        p.lathe(f"{name}.ear.{s}", TIN, [(0, 0), (.009, 0), (.008, .003), (.004, .005), (0, .005)], f @ at(s * (r - .003), 0, h * .8, turn(y=90 * s)), seg=10)
     p.tube(name + ".handle", STEEL, arc(r + .004, 0, 180, 18, 1.02), .0016, 6, frame=f @ at(0, 0, h * .8, turn(x=-102)))
+
+
+def tape_roll(p, name, mat, r, inner, wide, frame):
+    """A roll of tape standing on its flat side: a straight-sided band, its wound edges, a card core and a loose end."""
+    p.lathe(name, mat, [(r - .0004, .0002), (r, .0008), (r, wide - .0008), (r - .0004, wide - .0002)], frame, 48).modifiers.clear()
+    turns = 5
+    for z, s in ((0, 1), (wide, -1)):
+        # The edges of the turns never lie quite level.
+        step_ = (r - inner - .003) / turns
+        face = [(r - .0002 - step_ * k / 2, z + s * (.0004 if k % 2 else 0)) for k in range(2 * turns + 1)]
+        p.lathe(f"{name}.edge.{s}", mat, face if s > 0 else face[::-1], frame, 48)
+    p.lathe(name + ".core", CARD, [(inner, .0008), (inner + .0032, .0008), (inner + .0032, wide - .0008), (inner, wide - .0008)], frame, 36, loop=True)
+    # The end of the tape, lifted a little off the roll.
+    bm, rows = bmesh.new(), []
+    for k in range(7):
+        a, lift = math.radians(-62 - 6 * k), .0004 + .0052 * (k / 6) ** 2.2
+        rows.append([bm.verts.new(((r + lift) * math.cos(a), (r + lift) * math.sin(a), z)) for z in (.0004, wide - .0004)])
+    for a, b in zip(rows, rows[1:]):
+        bm.faces.new((a[0], a[1], b[1], b[0]))
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=.0004)
+    p.add(name + ".end", bm, mat, frame)
 
 
 def closed_box(p, name, size, frame, seed=0, prints=()):
@@ -389,7 +484,24 @@ def spanner(p, name, length, frame, mat=STEEL):
     jaw += [(j * math.cos(math.radians(a)), top + j * math.sin(math.radians(a))) for a in range(115, 236, 15)]
     ring = -length / 2 + j * .85
     p.plate(name, mat, jaw + [(-w * .8, 0), (-w, ring + j * .6), (w, ring + j * .6), (w * .8, 0)], length * .026, frame, bevel=.0008)
-    p.lathe(name + ".ring", mat, [(j * .85, .022 * length), (j * .5, .022 * length), (j * .5, -.022 * length), (j * .85, -.022 * length)], frame @ at(0, ring, 0), 18, loop=True)
+    p.lathe(name + ".ring", mat, [(j * .85, .022 * length), (j * .5, .022 * length), (j * .5, -.022 * length), (j * .85, -.022 * length)], frame @ at(0, ring, 0), 36, loop=True)
+
+
+def adjustable(p, name, length, frame, mat=CHROME):
+    """An adjustable wrench lying in XY, jaws up: a forged handle with a hole to hang it by, a fixed jaw, one that slides,
+    and the knurled wheel that moves it."""
+    k = length / .30
+    q = lambda *points: [(x * k, y * k) for x, y in points]
+    hole, top = -.128, .098
+    # The handle: waisted, with a raised rim round a sunk panel.
+    outline = [(.0125 * math.cos(math.radians(a)), hole + .0125 * math.sin(math.radians(a))) for a in range(180, 361, 20)]
+    p.plate(name, mat, q(*outline, (.0115, -.09), (.0105, .02), (.0135, .060), (.0300, .080), (.0330, .098), (.0300, .118), (.0180, .146), (.0105, .150), (.0060, .144), (.0060, top),
+                         (-.0270, top), (-.0290, .086), (-.0250, .070), (-.0135, .056), (-.0105, .02), (-.0115, -.09)), .0125 * k, frame, bevel=.0014 * k)
+    p.plate(name + ".panel", BLACK, q((-.0062, -.098), (.0062, -.098), (.0056, .030), (-.0056, .030)), .0128 * k, frame, bevel=0)
+    p.plate(name + ".jaw", mat, q((-.0275, top + .0006), (.0052, top + .0006), (.0052, top - .004), (-.0040, top + .006), (-.0062, .143), (-.0110, .149), (-.0185, .144), (-.0290, .114)), .0110 * k, frame, bevel=.0012 * k)
+    p.lathe(name + ".wheel", STEEL, [(0, -.0085 * k)] + [(r * k, z * k) for z in (-.0085, -.0051, -.0017, .0017, .0051) for r, z in ((.0062, z), (.0075, z + .0009), (.0075, z + .0022), (.0062, z + .0032))] + [(0, .0085 * k)],
+            frame @ at(-.0050 * k, .080 * k, 0, turn(y=90)), 16)
+    p.lathe(name + ".eye", BLACK, [(0, -.0064 * k), (.0062 * k, -.0064 * k), (.0062 * k, .0064 * k), (0, .0064 * k)], frame @ at(0, hole * k, 0), 18)
 
 
 def screwdriver(p, name, length, frame, grip=YELLOW):
@@ -549,8 +661,8 @@ def model_ramp_crate():
     flower_pot(p, "pot.1", .062, .110, f @ at(-.083, .018, .050, turn(x=3, z=30)))
     flower_pot(p, "pot.2", .050, .090, f @ at(.040, -.035, .0145))
     flower_pot(p, "pot.3", .050, .090, f @ at(.100, .045, .1045, turn(x=180)))
-    # A hand trowel dropped in the crate, handle over the edge.
-    g = f @ at(.030, .060, .125, turn(y=-14, z=62))
+    # A hand trowel lying from the crate's edge to the rim of a pot.
+    g = f @ at(.030, .060, .1397, turn(y=-17.3, z=62))
     p.loft("trowel.handle", BEECH, [(0, 0, 0, .007, .007), (.012, 0, 0, .011, .011), (.055, 0, 0, .0095, .0095), (.095, 0, 0, .011, .011), (.105, 0, 0, .007, .007)], 12, g)
     p.tube("trowel.neck", STEEL, [(.004, 0, 0), (-.030, 0, .004), (-.050, 0, -.004)], .0036, 8, frame=g)
     p.loft("trowel.blade", STEEL, [(-.045, 0, -.004, .012, .002), (-.060, 0, -.006, .024, .0025), (-.100, 0, -.006, .022, .0025), (-.130, 0, -.004, .010, .002), (-.140, 0, -.003, .002, .0012)], 14, g)
@@ -634,7 +746,7 @@ def model_paint_tins():
             face.normal_flip()
     p.add("tipped.paint", bm, "Spilt paint green", closed=False, crease=180)
     # Its lid, prised off and lying near.
-    p.lathe("tipped.lid", STEEL, [(0, 0), (.062, 0), (.064, .003), (.062, .006), (.058, .006), (.056, .003), (0, .003)], at(.235, .215, .0005, turn(1.5, 0, 0)), 32)
+    p.lathe("tipped.lid", TIN, [(0, 0), (.062, 0), (.064, .003), (.062, .006), (.058, .006), (.056, .003), (0, .003)], at(.235, .215, .0005, turn(1.5, 0, 0)), 32)
 
 
 def model_bench_clutter():
@@ -680,23 +792,36 @@ def model_bench_divider():
     p.tube("clamp.screw", STEEL, [(0, -.018, -.150), (0, -.018, -.053)], .006, 10, frame=c)
     p.tube("clamp.bar", STEEL, [(-.034, -.018, -.146), (.034, -.018, -.146)], .0035, 8, frame=c)
     paint_tin(p, "tin", WHITE, .08, .18, at(.280, .175, 0), 150)
-    # A hand plane.
+    # A hand plane: an iron casting with a flat sole, a chromed lever cap over the blade, a brass wheel, and beech to hold.
     f = at(.062, .200, 0, turn(z=-3))
-    p.box("plane.sole", STEEL, (0, 0, .0085), (.255, .064, .017), .002, frame=f)
+    toe = [(.1290 - .012 * (1 - math.cos(math.radians(a))), .0325 * math.sin(math.radians(a))) for a in range(-90, 91, 18)]
+    p.plate("plane.sole", STEEL, [(-.126, -.0325), (.110, -.0325), *toe[1:-1], (.110, .0325), (-.126, .0325)], .0070, f @ at(0, 0, .0035), .0006)
+    p.box("plane.bed", BLACK, (-.006, 0, .0085), (.222, .055, .004), .0008, frame=f, seg=1)
+    cheek = [(-.112, .004), (.112, .004), (.108, .010), (.086, .014), (.066, .021), (.050, .034), (.036, .047), (.018, .0545), (-.006, .0560), (-.024, .0510), (-.038, .040), (-.052, .028), (-.074, .019), (-.104, .013), (-.112, .010)]
     for s in (1, -1):
-        p.plate(f"plane.cheek.{s}", STEEL, [(-.095, .016), (.085, .016), (.045, .030), (.020, .050), (-.030, .050), (-.060, .030)], .004, f @ at(0, s * .030, 0, turn(x=90)))
-    p.box("plane.iron", CHROME, (0, 0, 0), (.110, .050, .005), .001, turn(y=44), f @ at(-.012, 0, .054), seg=1)
-    p.box("plane.cap", BLACK, (0, 0, 0), (.070, .044, .010), .003, turn(y=44), f @ at(-.001, 0, .058))
-    p.loft("plane.tote", BEECH, [(.012, 0, .002, .010, .016), (.026, 0, -.003, .0105, .0138), (.040, 0, -.006, .0108, .0128), (.058, 0, -.003, .0108, .0130), (.075, 0, .004, .0102, .0140), (.088, 0, .009, .0098, .0158), (.098, 0, .012, .009, .0165), (.104, 0, .0135, .0068, .0130), (.107, 0, .014, .003, .006)], 24, f @ at(-.080, 0, 0, turn(y=-78)))
-    p.lathe("plane.knob", BEECH, [(0, .015), (.0145, .015), (.0145, .018), (.0118, .022), (.0100, .028), (.0112, .035), (.0148, .042), (.0170, .048), (.0172, .053), (.0152, .058), (.0110, .0615), (.0055, .0632), (0, .0636)], f @ at(.092, 0, 0), 20)
+        p.plate(f"plane.cheek.{s}", STEEL, cheek, .0040, f @ at(0, s * .0305, 0, turn(x=90)), .0008)
+    slope = f @ at(.018, 0, .006, turn(y=45))            # along the blade, which leans back at 45 degrees
+    p.box("plane.frog", BLACK, (-.036, 0, -.0085), (.066, .044, .013), .002, frame=slope)
+    p.box("plane.iron", CHROME, (-.050, 0, 0), (.128, .050, .0026), .0006, frame=slope, seg=1)
+    p.box("plane.chip", STEEL, (-.040, 0, .0026), (.096, .050, .0024), .0008, frame=slope, seg=1)
+    cap = [(.004, -.024), (-.004, -.0250), (-.030, -.0245), (-.052, -.0200), (-.066, -.0165), (-.078, -.0160), (-.084, -.0110), (-.086, 0)]
+    p.plate("plane.cap", CHROME, cap + [(x, -y) for x, y in cap[-2::-1]], .0060, slope @ at(0, 0, .0072), .0018)
+    p.loft("plane.lever", CHROME, [(-.098, 0, .0170, .0070, .0016), (-.090, 0, .0160, .0085, .0024), (-.074, 0, .0128, .0070, .0030), (-.064, 0, .0110, .0050, .0026)], 14, slope)
+    p.lathe("plane.screw", STEEL, [(0, 0), (.0062, 0), (.0062, .0020), (.0045, .0034), (0, .0036)], slope @ at(-.036, 0, .0100), 16)
+    p.lathe("plane.wheel", BRASS, [(0, -.0045), (.0105, -.0045), (.0118, -.0030), (.0118, .0030), (.0105, .0045), (0, .0045)], slope @ at(-.080, 0, -.017, turn(y=90)), 28)
+    p.loft("plane.tote", BEECH, [(.006, 0, .002, .010, .016), (.026, 0, -.003, .0105, .0138), (.040, 0, -.006, .0108, .0128), (.058, 0, -.003, .0108, .0130), (.075, 0, .004, .0102, .0140), (.088, 0, .009, .0098, .0158), (.098, 0, .012, .009, .0165), (.104, 0, .0135, .0068, .0130), (.107, 0, .014, .003, .006)], 24, f @ at(-.086, 0, 0, turn(y=-78)))
+    p.lathe("plane.knob", BEECH, [(0, .008), (.0145, .008), (.0145, .013), (.0118, .018), (.0100, .025), (.0112, .032), (.0148, .040), (.0170, .046), (.0172, .051), (.0152, .056), (.0110, .0595), (.0055, .0612), (0, .0616)], f @ at(.092, 0, 0), 24)
+    p.lathe("plane.knob.screw", BRASS, [(.0048, .0600), (.0048, .0626), (.0030, .0636), (0, .0638)], f @ at(.092, 0, 0), 14)
     # A mug and a roll of duct tape.
     g = at(-.142, .212, 0, turn(z=62))
-    p.lathe("mug", "Glazed mug", [(0, .003), (.034, .003), (.036, 0), (.0385, .001), (.0408, .004), (.0420, .010), (.0420, .0915), (.0415, .0938), (.0402, .0948), (.0390, .0938), (.0385, .0915), (.0382, .070), (0, .070)], g, 64)
-    p.disc("mug.tea", "Oil stain", .0383, .0735, g, 48)
+    p.lathe("mug", "Glazed mug", [(0, .003), (.034, .003), (.036, 0), (.0385, .001), (.0408, .004), (.0420, .010), (.0420, .0915), (.0415, .0938), (.0402, .0948), (.0390, .0938), (.0385, .0915), (.0382, .062), (0, .062)], g, 64)
+    # Half drunk: a brown film shows how full it was, and the coffee creeps up the glaze at its edge.
+    p.lathe("mug.film", COFFEE, [(.0386, .0700), (.0380, .0701), (.0379, .0712), (.0386, .0713)], g, 48, loop=True)
+    p.lathe("mug.coffee", COFFEE, [(.0384, .0668), (.0376, .0654), (.0362, .0649), (.0330, .0648), (0, .0648)][::-1] + [(.0384, .0625), (0, .0625)], g, 48)
     p.tube("mug.handle", "Glazed mug", curve([(.0400, 0, .079), (.0560, 0, .080), (.0690, 0, .070), (.0725, 0, .050), (.0660, 0, .031), (.0540, 0, .022), (.0400, 0, .021)], 4), .0052, 16, frame=g)
     t = at(-.249, .224, 0)
-    p.lathe("tape", GREY, [(.036, 0), (.054, 0), (.055, .001), (.055, .049), (.054, .050), (.036, .050)], t, 36, loop=True)
-    p.lathe("tape.core", CARD, [(.033, .0008), (.0358, .0008), (.0358, .0492), (.033, .0492)], t, 32, loop=True)
+    tape_roll(p, "tape", DUCT, .055, .036, .048, t)
+
 
 
 def cabinet(p, frame, w, d, h, fronts, z0=0.0, mat=RED):
@@ -860,6 +985,15 @@ def model_cable_reel():
 def model_cardboard_boxes():
     p = Prop("CardboardBoxes")
     closed_box(p, "lower", (.55, .42, .34), at(0, 0, 0, turn(z=10.3)), 1, (("xmas", .20, -.15, -.17, 3),))
+    # What came in it, printed on both long sides, with a hole to carry it by at each end.
+    big = at(0, 0, 0, turn(z=10.3))
+    arrow = lambda x: [(x - .009, .070), (x - .009, .112), (x - .022, .112), (x, .142), (x + .022, .112), (x + .009, .112), (x + .009, .070)]
+    slot = [(.040 * s + .014 * math.cos(math.radians(a)), .014 * math.sin(math.radians(a))) for s, start in ((1, -90), (-1, 90)) for a in range(start, start + 181, 20)]
+    for s in (1, -1):
+        side = big @ at(0, s * .2106, 0, turn(x=90, z=180 if s > 0 else 0))
+        p.ink(f"lower.ink.{s}", side, [arrow(.168), arrow(.222), [(.138, .054), (.252, .054), (.252, .061), (.138, .061)], [(-.238, .196), (.045, .196), (.045, .1995), (-.238, .1995)]],
+              [("STALWART", .044, -.238, .218), ("FOLDING BENCH", .0205, -.238, .162), ("GROSS 24.5 KG", .0098, -.238, .078), ("CTN 1 OF 2", .0098, -.238, .058)])
+        p.ink(f"lower.hole.{s}", big @ at(s * .2756, 0, .235, turn(z=90 * s) @ turn(x=90)), [slot])
     f = at(.05, .05, .342, turn(z=-5.7))
     open_box(p, "upper", (.40, .34, .21), f)
     p.cloth("upper.rag", CLOTH, (.27, .20), f @ at(.035, .01, .081, turn(z=30)), 11, .05, 20)
@@ -965,10 +1099,15 @@ def model_bike():
     for name, a, b, r in tubes:
         p.tube("frame." + name, BIKE, [a, b], r, 14)
     p.tube("frame.shell", BIKE, [(bb[0], y - .036, bb[2]), (bb[0], y + .036, bb[2])], .021, 14)
+    # The fork's crown: a lug across the top of its two legs, under the head tube.
+    p.loft("fork.crown", BIKE, [(-.052, 0, 0, .0090, .0070), (-.047, 0, 0, .0125, .0105), (-.030, 0, .001, .0140, .0125), (0, 0, .003, .0190, .0140), (.030, 0, .001, .0140, .0125), (.047, 0, 0, .0125, .0105), (.052, 0, 0, .0090, .0070)],
+           20, at(.3890, y, .7240, turn(y=14) @ turn(z=90)))
     for s in (1, -1):
         p.tube(f"frame.chainstay.{s}", BIKE, [(-.045, y + s * .022, .320), (-.180, y + s * .036, .326), (-.525, y + s * .056, .340)], [.011, .010, .0075], 10)
         p.tube(f"frame.seatstay.{s}", BIKE, [(-.153, y + s * .012, .818), (-.200, y + s * .030, .755), (-.525, y + s * .056, .345)], [.009, .0085, .0070], 10)
-        p.tube(f"fork.{s}", BIKE, [(crown[0], y + s * .020, crown[2] + .006), (.392, y + s * .040, .700), (.450, y + s * .050, .490), (.490, y + s * .054, .395), (.525, y + s * .056, .340)], [.012, .0125, .010, .008, .007], 10)
+        p.tube(f"fork.{s}", BIKE, curve([(.3885, y + s * .0400, .7285), (.4060, y + s * .0425, .660), (.4300, y + s * .0465, .565), (.4560, y + s * .0505, .470), (.4850, y + s * .0540, .395), (.5250, y + s * .0560, .340)], 6),
+               [.0125 - .0055 * (k / 30) ** 1.2 for k in range(31)], 16)
+        p.lathe(f"fork.cap.{s}", CHROME, [(0, -.002), (.0128, -.002), (.0134, 0), (.0128, .0025), (.0085, .0050), (0, .0062)], along((.3885, y + s * .0400, .7285), (.3760, y + s * .0390, .7785)), 20)
         p.lathe(f"nut.back.{s}", STEEL, [(0, 0), (.010, 0), (.010, .008), (.005, .010), (.005, .016), (0, .016)], at(rear[0], y + s * .060, rear[2], turn(x=-90 * s)), 6)
         p.lathe(f"nut.front.{s}", STEEL, [(0, 0), (.010, 0), (.010, .008), (.005, .010), (.005, .016), (0, .016)], at(front[0], y + s * .060, front[2], turn(x=-90 * s)), 6)
         p.lathe(f"headset.{s}", CHROME, [(0, -.006), (.022, -.006), (.024, 0), (.022, .006), (0, .006)], along(head_low, head_top) @ at(0, 0, .1084 if s > 0 else 0), 16)
@@ -1108,12 +1247,13 @@ def model_pegboard():
         hook(f"level.hook.{s}", .27 + s * .11, .680)
     pliers(p, "pliers.b", .25, at(.52, y, .660), RED)
     hook("pliers.b.hook", .52, .643)
-    spanner(p, "wrench", .30, at(.66, y, .600, turn(x=90)), CHROME)
+    adjustable(p, "wrench", .30, at(.66, y, .600, turn(x=90)))
+    hook("wrench.hook", .66, .474)
     # A roll of tape on a hook.
-    p.lathe("tape", BLACK, [(.048, .012), (.030, .012), (.030, -.012), (.048, -.012)], at(.82, y - .008, .690, turn(x=90)), 32, loop=True)
+    tape_roll(p, "tape", BLACK, .048, .028, .024, at(.82, y - .008 + .012, .690, turn(x=90)))
     hook("tape.hook", .82, .722)
     # Claw hammer.
-    p.loft("hammer.handle", PINE, [(0, 0, 0, .010, .013), (.06, 0, 0, .012, .016), (.16, 0, 0, .009, .011), (.27, 0, 0, .008, .011)], 12, at(1.05, y - .004, .545, turn(y=-90)))
+    p.loft("hammer.handle", BEECH, [(0, 0, 0, .0085, .0110), (.004, 0, 0, .0105, .0135), (.030, 0, 0, .0115, .0155), (.075, 0, 0, .0115, .0150), (.120, 0, 0, .0095, .0120), (.170, 0, 0, .0085, .0105), (.225, 0, 0, .0085, .0112), (.275, 0, 0, .0085, .0125)], 20, at(1.05, y - .004, .545, turn(y=-90)))
     head = at(1.05, y - .004, .800)
     p.box("hammer.eye", STEEL, (0, 0, 0), (.032, .026, .032), .004, frame=head)
     p.lathe("hammer.face", STEEL, [(0, 0), (.010, 0), (.010, .022), (.0145, .028), (.0145, .044), (.0125, .046), (0, .046)], head @ at(-.012, 0, 0, turn(y=-90)), 18)
@@ -1154,7 +1294,7 @@ def model_hose():
         p.lathe(f"across.fitting.{s}", YELLOW, [(0, -.030), (.0215, -.030), (.024, -.026), (.024, .004), (.021, .008), (.018, .010), (.018, .024), (.014, .027), (0, .027)], c, 14)
         p.lathe(f"across.collar.{s}", BLACK, [(0, -.016), (.0252, -.015), (.0252, -.004), (0, -.003)], c, 14)
     # Six turns of the same hose, laid down by hand: three side by side on the floor, three more settled on top of them.
-    coil, n = [], 36
+    coil, n = [], 60
     lies = [(.187, .013), (.160, .013), (.133, .013), (.150, .034), (.176, .035), (.158, .054), (.150, .056)]
     for k in range(int(5.75 * n) + 1):
         t = k / n
@@ -1166,8 +1306,10 @@ def model_hose():
         r = r0 + (r1 - r0) * u + .0045 * math.sin(2 * a + i) + .003 * math.sin(3 * a + 2 * i)
         z = z0 + (z1 - z0) * u + (.0035 * math.sin(2 * a + 1.7 * i) if z0 > .02 else 0)
         coil.append((r * math.cos(a), r * math.sin(a), max(.013, z)))
-    c = at(.1785, .300, 0)
+    c = at(.1785, .405, 0)            # clear of the ladder that lies beside the ramp
     p.tube("coil", HOSE, coil, .013, 14, frame=c)
+    a, b = Vector(coil[1]), Vector(coil[0])
+    p.lathe("coil.tail", BRASS, [(0, -.020), (.0150, -.020), (.0150, -.004), (.0125, -.002), (.0125, .004), (.0165, .006), (.0165, .018), (.0140, .020), (.0100, .020), (.0100, .008), (0, .008)], c @ along(b, b + (b - a)), 20)
     a, b = Vector(coil[-2]), Vector(coil[-1])
     tip = b + (b - a).normalized() * .1
     f = c @ along(b, tip) @ Matrix.Scale(.8, 4)
@@ -1267,7 +1409,12 @@ def model_scooter():
     p.tube("clamp.lever", CHROME, [foot + d * .453 + Vector((.020, 0, 0)), foot + d * .453 + Vector((.034, -.006, 0)), foot + d * .430 + Vector((.038, -.012, 0))], [.006, .005, .004], 8)
     x, y, z = top
     p.tube("bar", CHROME, [(x - .195, y - .012, z + .004), (x - .070, y, z), (x + .070, y, z), (x + .195, y - .012, z + .004)], .0125, 12)
-    p.lathe("bar.tee", CHROME, [(0, 0), (.0175, 0), (.0175, .036), (0, .036)], along(top - d * .024, top), 14)
+    stem = along(top - d * .030, top)
+    p.lathe("bar.collar", BLACK, [(0, -.018), (.0190, -.018), (.0200, -.016), (.0200, .010), (.0180, .014), (0, .014)], stem, 24)
+    p.box("bar.block", BLACK, (0, 0, .030), (.050, .036, .038), .006, frame=stem, seg=3)
+    for s in (1, -1):
+        for t in (1, -1):
+            p.lathe(f"bar.bolt.{s}.{t}", STEEL, [(0, 0), (.0042, 0), (.0042, .0022), (.0024, .0030), (0, .0024)], stem @ at(s * .016, -.0178, .030 + t * .0115, turn(x=90)), 10)
     for s in (1, -1):
         end = Vector((x + s * .205, y - .013, z + .004))
         inner = Vector((x + s * .105, y - .003, z + .001))

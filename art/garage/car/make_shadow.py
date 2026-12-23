@@ -33,7 +33,7 @@ CAR = next(name for name in NAMES if name in bpy.data.collections)
 OUT = os.path.join(REPO, "src", "assets", "garage", NAMES[CAR] + "-shadow.png")
 CELL, GRID, STEPS, EXTENT = 256, 6, 36, 10.0
 SUN = Vector((0.2208, 0.7827, 0.582))   # toward the sun, Blender axes (garage-track.json toSun, y/z swapped)
-SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 7.0, 1.0, math.radians(3)   # as deep and as crisp as the baked shadows in the room
+SUN_STRENGTH, SKY_STRENGTH, SUN_SPREAD = 7.0, 1.0, math.radians(6)   # as deep as the baked shadows in the room, and soft enough that a high wing's does not look like a thing of its own
 SAMPLES = 96
 
 scene = bpy.context.scene

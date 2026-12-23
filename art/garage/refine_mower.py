@@ -20,13 +20,23 @@ LUGS = 26
 
 
 def outline(w, l, front, back, steps=14):
+    """A rounded rectangle; its straight front edge has points along it too, for the opening in it."""
     points = []
     for (cx, cy), r, start in (((w / 2 - back, l / 2 - back), back, 0), ((-w / 2 + back, l / 2 - back), back, 90),
                                ((-w / 2 + front, -l / 2 + front), front, 180), ((w / 2 - front, -l / 2 + front), front, 270)):
         for s in range(steps + 1):
             a = math.radians(start + 90 * s / steps)
             points.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        if start == 180:
+            points += [(cx + (w - 2 * front) * k / 5, -l / 2) for k in range(1, 5)]
     return points
+
+
+def raised(x, y, z):
+    """The front of the skirt is cut higher in the middle, as on a real deck, so that the grass is still standing when it
+    meets the blade. Here the plank up to the blade rests in that opening."""
+    t = min(1, max(0, (.222 - abs(x)) / .055)) * min(1, max(0, (-y - .10) / .06))
+    return x, y, z + .034 * t * t * (3 - 2 * t) * max(0, 1 - (z - .045) / .115)
 
 
 def put(name, bm, custom=False):
@@ -44,7 +54,7 @@ def put(name, bm, custom=False):
 def deck():
     bm = bmesh.new()
     shape = outline(W, L, .15, .07)
-    rings = [[bm.verts.new((x * s, y * s, z)) for x, y in shape] for s, z in
+    rings = [[bm.verts.new(raised(x * s, y * s, z)) for x, y in shape] for s, z in
              ((1, .045), (1, .056), (1, .155), (.996, .172), (.985, .187), (.965, .201), (.935, .212), (.88, .222), (.7, .232), (.45, .236))]
     count = len(shape)
     for a, b in zip(rings, rings[1:]):
@@ -58,7 +68,7 @@ def deck():
 
 def lip():
     bm = bmesh.new()
-    shape = [Vector((x * 1.012, y * 1.012, .05)) for x, y in outline(W, L, .15, .07)]
+    shape = [Vector(raised(x * 1.012, y * 1.012, .05)) for x, y in outline(W, L, .15, .07, 20)]
     count, rings = len(shape), []
     for k, p in enumerate(shape):
         ahead = (shape[(k + 1) % count] - shape[k - 1]).normalized()
