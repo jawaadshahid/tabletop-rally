@@ -1,19 +1,30 @@
 import { heightOf, planTumble, restingLift, tumbleAt } from '../src/garage/tumble.ts'
 import { encodeSnapshot, decodeSnapshot } from '../src/room-protocol.ts'
 import { garageRace } from '../server/garage-race.ts'
+import { stepElimination } from '../server/elimination.ts'
+import { startRace, stepRoom } from '../server/rooms.ts'
+import { courses } from '../src/courses.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { drapeShadow, shadowCells, shadowStep } from '../src/garage/car-shadow.ts'
-import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepWasher } from '../src/garage/garage-physics.ts'
+import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
+import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 
 const track = JSON.parse(await readFile(new URL('../src/assets/garage/garage-track.json', import.meta.url), 'utf8'))
 const metres = track.unitsPerMetre
 const idle = { left: false, right: false, gas: false, brake: false }
 
+// Where a car is on the treadmill: how far along it the way cars drive, and how far off its middle.
+const belts = track.gym.treadmill
+const onBelt = ({ x, y }) => {
+  const cos = Math.cos(belts.heading), sin = Math.sin(belts.heading)
+  return [(x - belts.x) * cos + (y - belts.y) * sin, (y - belts.y) * cos - (x - belts.x) * sin]
+}
+
 // Autopilot: steer at a point a little way down the centreline. Flat out on the
-// approach to the mower blade, steadier everywhere else.
+// approach to the mower blade and against the treadmill, steadier everywhere else.
 export function autopilot(session, lookAhead = 5) {
   const { car, sample } = session.state
   const target = session.course.pose(sample + lookAhead)
@@ -21,7 +32,9 @@ export function autopilot(session, lookAhead = 5) {
   const error = Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading))
   const speed = Math.hypot(car.vx, car.vy)
   const blade = car.y > 1.1 * metres && car.x < .5 * metres && car.x > -1.5 * metres
-  return { ...idle, gas: speed < (blade ? 440 : 300), steering: Math.max(-1, Math.min(1, error * 3)) }
+  const [along, across] = onBelt(car)
+  const belt = along > -.4 * metres && along < belts.length + 20 && Math.abs(across) < belts.half
+  return { ...idle, gas: speed < (blade || belt ? 440 : 300), steering: Math.max(-1, Math.min(1, error * 3)) }
 }
 
 function drive(session, seconds, pilot = autopilot) {
@@ -37,8 +50,8 @@ test('Blender export has the data the game needs', () => {
   assert.equal(track.points[0].length, 3, 'the centreline is three-dimensional')
   assert.ok(Math.max(...track.points.map(p => p[2])) > .6 * metres, 'the course climbs onto the workbench')
   assert.deepEqual(track.gates.map(g => g.label), ['the lawn mower', 'past the handlebars', 'the slalom', 'the bicycle', 'the scooter', 'the paint tins',
-    'the toolbox drawer', 'the far end of the workbench', 'under the workbench', 'the garage door'])
-  for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'oil', 'tyre', 'pit']) {
+    'the toolbox drawer', 'the far end of the workbench', 'the shop vacuum', 'the jump', 'under the workbench', 'the garage door'])
+  for (const kind of ['floor', 'bench', 'plank', 'scooter', 'blade', 'drawer', 'spill', 'oil', 'tyre', 'pit', 'treadmill', 'plates']) {
     assert.ok(track.surfaces.some(s => s.kind === kind), 'has a ' + kind + ' surface')
   }
   for (const prop of ['Screw', 'Nail', 'Screwdriver', 'Sponge']) {
@@ -163,7 +176,7 @@ test('the slalom has to be driven: no way through its rows or across to the lane
 test('a gutter carries a car down whichever way it is thrown about in it', () => {
   const world = garageWorld(track)
   // Into the mouth of each gutter at an angle, hands off the wheel: the curved sides bring the car back.
-  for (const [x, y, angle, top, out] of [[-1.60, 2.146, -35, .59, c => c.x > -.62 * metres], [-.68, .665, 215, .24, c => c.x < -1.42 * metres]]) {
+  for (const [x, y, angle, top, out] of [[-1.60, 2.146, -35, .59, c => c.x > -.62 * metres], [-.68, .665, 215, .24, c => onBelt(c)[0] > 0]]) {
     for (let turn = -40; turn <= 40; turn += 5) {
       for (const speed of [150, 300, 450]) {
         const car = garageCar(world, x * metres, -y * metres, -(angle + turn) * Math.PI / 180, top * metres)
@@ -385,7 +398,7 @@ test('off the side of the blade is in the deck: a crash', () => {
 
 test('a driver can lap the Garage Shed', () => {
   const session = garageSession(track)
-  for (let step = 0; step < 120 * 200 && session.state.laps < 2; step++) {
+  for (let step = 0; step < 120 * 240 && session.state.laps < 2; step++) {
     session.tick(autopilot(session))
     session.frame()
   }
@@ -762,7 +775,7 @@ test('a checkpoint missed on the first lap is pointed out, but not to a car leav
   assert.equal(driver.missed, undefined)
   const skipped = course.ahead(course.gates[2].sample)
   to(5, skipped - 2, 1)
-  to(skipped - 1, skipped + 1, 1, 150)
+  to(skipped - 1, skipped + 1, 1, -150)   // past the tape
   to(skipped + 2, n + 4, 1)
   assert.equal(driver.laps, 0)
   assert.equal(driver.missed, course.gates[2].label)
@@ -819,4 +832,421 @@ test('automatic recovery returns a fallen driver to a supported plank checkpoint
     assert.ok(Math.hypot(car.x - x, car.y - y) > 8 && car.phase !== 'crashed')
   }
   assert.ok(returnedToPlank > 10)
+})
+
+// --------------------------------------------------------- the home gym
+
+const steerTo = (car, heading) => Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(heading - car.heading), Math.cos(heading - car.heading))))
+const beltCar = (world, along, across, turn = 0, speed = 0) => {
+  const { x, y, z, heading, length } = belts, cos = Math.cos(heading), sin = Math.sin(heading)
+  const car = garageCar(world, x + along * cos - across * sin, y + along * sin + across * cos, heading + turn, z * (1 - along / length) + 3)
+  return Object.assign(car, { vx: speed * Math.cos(car.heading), vy: speed * Math.sin(car.heading) })
+}
+
+test('the treadmill: flat out gets through, boost is quicker, half speed is carried back', () => {
+  const cross = (hold, boost = false) => {
+    const world = garageWorld(track), car = beltCar(world, 30, 0, 0, hold)
+    for (let i = 0; i < 120 * 12; i++) {
+      stepGarageCar(world, car, { ...idle, gas: Math.hypot(car.vx, car.vy) < hold, boost, steering: steerTo(car, belts.heading) })
+      if (onBelt(car)[0] > belts.length) return i / 120
+    }
+    return Infinity
+  }
+  const gas = cross(1e3), boost = cross(1e3, true)
+  assert.ok(gas > 3 && gas < 7, 'flat out takes ' + gas)
+  assert.ok(boost < gas - 1, 'boost takes ' + boost)
+  assert.equal(cross(beltSpeed * .7), Infinity, 'a slow car never reaches the end')
+})
+
+test('the treadmill never traps a car, wherever on it and whichever way round it starts', () => {
+  for (let along = 26; along < belts.length - 5; along += 60) for (let across = -70; across <= 70; across += 35) for (let turn = 0; turn < 6.28; turn += .8) {
+    const world = garageWorld(track), car = beltCar(world, along, across, turn)
+    let i = 0
+    for (; i < 120 * 22 && onBelt(car)[0] < belts.length; i++) {
+      const back = Math.max(-.4, Math.min(.4, onBelt(car)[1] / 120))
+      stepGarageCar(world, car, { ...idle, gas: true, steering: steerTo(car, belts.heading - back) })
+      assert.ok(car.phase !== 'crashed' && Math.abs(onBelt(car)[1]) < 113, `came off the side from ${along}, ${across}, ${turn.toFixed(1)}`)
+    }
+    assert.ok(i < 120 * 22, `stuck on the belt from ${along}, ${across}, ${turn.toFixed(1)}`)
+  }
+})
+
+test('the kettlebell knocks a car sideways, but leaves room to pass', () => {
+  const { kettlebell } = track.gym
+  assert.ok(kettlebellAt(kettlebell, 0).height > 0, 'it clears the floor')
+  let hits = 0, clear = 0
+  for (let k = 0; k < 16; k++) {
+    const world = garageWorld(track), y = kettlebell.y
+    const car = Object.assign(garageCar(world, .16 * metres, y + 170, -Math.PI / 2), { vy: -300 })
+    world.gymClock = vacuumCycle * k / 16
+    let wide = 0
+    for (let i = 0; i < 150; i++) {
+      stepGarageCar(world, car, { ...idle, gas: Math.hypot(car.vx, car.vy) < 300 })
+      stepGym(world, [car])
+      if (world.hits.some(h => h.name === 'Kettlebell')) wide = Math.max(wide, Math.abs(car.x - .16 * metres))
+    }
+    if (wide) hits++
+    else clear++
+    assert.notEqual(car.phase, 'crashed')
+  }
+  assert.ok(hits > 7 && clear > 2, `${hits} of 16 arrivals are hit`)
+})
+
+test('the jet shoves a car the harder the nearer its nozzle it is, and through the lane at full speed', () => {
+  const { jet } = track.washer, nozzle = jet.x - jet.halfX
+  const shoved = far => {
+    const world = garageWorld(track), car = Object.assign(garageCar(world, nozzle + far * metres, jet.y - 70, Math.PI / 2), { vy: 435 })
+    world.water.clock = .6
+    for (let i = 0; i < 40; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true })
+      stepWasher(world, [car])
+    }
+    return (car.x - nozzle) / metres - far
+  }
+  const near = shoved(.1), middle = shoved(.31), edge = shoved(.5)
+  assert.ok(near > middle * 1.3 && middle > edge * 1.3, [near, middle, edge].map(v => v.toFixed(2)).join(', '))
+  assert.ok(middle > .15, 'in the middle of the lane it moves ' + middle.toFixed(2) + ' m')
+})
+
+test('the kettlebell does not pin or trap a parked car', () => {
+  const { kettlebell } = track.gym
+  // From one end of its swing to the weight plates at the other.
+  for (let off = -140; off <= 60; off += 20) {
+    const world = garageWorld(track), car = garageCar(world, kettlebell.x + off, kettlebell.y, 0)
+    for (let i = 0; i < 120 * 10; i++) {
+      stepGarageCar(world, car, idle)
+      stepGym(world, [car])
+    }
+    const from = { x: car.x, y: car.y }
+    let far = 0
+    for (let i = 0; i < 120 * 4; i++) {
+      stepGarageCar(world, car, { ...idle, gas: i < 240, brake: i >= 240, steering: .5 })
+      stepGym(world, [car])
+      far = Math.max(far, Math.hypot(car.x - from.x, car.y - from.y))
+    }
+    assert.ok(far > 40, 'stuck at ' + off)
+  }
+})
+
+test('the vacuum warns, then pulls a car wide, and lets it drive away', () => {
+  const { vacuum } = track.gym, [mx, my] = vacuum.mouth
+  const starts = Array.from({ length: 640 }, (_, i) => vacuumAt(i / 100)).findIndex(v => v.pull > 0)
+  assert.ok(vacuumAt(starts / 100 - .5).warning && !vacuumAt(starts / 100 - .5).pull, 'the lamp flashes first')
+  const pass = clock => {
+    const world = garageWorld(track), car = Object.assign(garageCar(world, mx - 170, my + 110, 0), { vx: 260 })
+    world.gymClock = clock
+    for (let i = 0; i < 100; i++) {
+      stepGarageCar(world, car, { ...idle, gas: Math.hypot(car.vx, car.vy) < 260 })
+      stepGym(world, [car])
+    }
+    return my + 110 - car.y
+  }
+  assert.ok(Math.abs(pass(.5)) < 1, 'nothing while it is off')
+  assert.ok(pass(4.2) > 20, 'pulled ' + pass(4.2))
+  for (const heading of [0, 1.57, 3.14]) {
+    const world = garageWorld(track), car = garageCar(world, mx, my + 45, heading)
+    world.gymClock = 4.2
+    for (let i = 0; i < 360; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true })
+      stepGym(world, [car])
+    }
+    assert.ok(Math.hypot(car.x - mx, car.y - my) > 120, 'held at heading ' + heading)
+  }
+})
+
+test('the weight jump: fast clears the plates, slow bumps over them and carries on', () => {
+  const foot = [.782 * metres, -.889 * metres], top = [.822 * metres, -.551 * metres]
+  const heading = Math.atan2(top[1] - foot[1], top[0] - foot[0])
+  const jump = speed => {
+    const world = garageWorld(track)
+    const car = garageCar(world, foot[0] - 30 * Math.cos(heading), foot[1] - 30 * Math.sin(heading), heading)
+    Object.assign(car, { vx: speed * Math.cos(heading), vy: speed * Math.sin(heading) })
+    let slowest = Infinity
+    for (let i = 0; i < 480; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true, steering: steerTo(car, heading) })
+      if (car.phase === 'landed') slowest = Math.min(slowest, Math.hypot(car.vx, car.vy))
+      if ((car.x - top[0]) * Math.cos(heading) + (car.y - top[1]) * Math.sin(heading) > 210) return { seconds: i / 120, slowest }
+    }
+    assert.fail('stuck in the plates at ' + speed)
+  }
+  assert.ok(jump(435).slowest > 350, 'flat out loses nothing')
+  assert.ok(jump(250).slowest < 250, 'a slow car loses speed among the plates')
+  assert.ok(jump(100).seconds < 3, 'but only a moment')
+})
+
+test('the robot vacuum goes round for ever, and always leaves a car room beside it', () => {
+  const { robot } = track.gym, world = garageWorld(track)
+  const step = gymCycle / 512
+  for (let k = 0, last = robotAt(robot, gymCycle - step); k < 512; k++) {
+    const at = robotAt(robot, k * step)
+    assert.ok(Math.hypot(at.x - last.x, at.y - last.y) < 230 * step, 'it never jumps, not even when the clock starts again')
+    assert.ok(world.withinTrack(at.x, at.y))
+    last = at
+    // Nothing solid within a car's length, corner to corner, of its rim: so it cannot pin a car against anything.
+    for (let w = 0; w < 6.28; w += .1) for (const out of [robot.radius + 15, robot.radius + 30, robot.radius + 45]) {
+      const x = at.x + Math.cos(w) * out, y = at.y + Math.sin(w) * out
+      const solid = world.solidsNear(x, y).find(s => s.z0 < 20 && boxOverlap({ ...carBody(garageCar(world, x, y, 0, 0)), halfX: .5, halfY: .5 }, s))
+      assert.ok(!solid, `${solid?.name} is too close to its round at ${(x / metres).toFixed(2)}, ${(-y / metres).toFixed(2)}`)
+    }
+  }
+})
+
+test('the robot vacuum pushes a parked car aside, and a car that hits it can drive on', () => {
+  const { robot } = track.gym
+  for (let clock = 0; clock < gymCycle; clock += 1.6) for (const across of [-50, 0, 50]) {
+    const world = garageWorld(track), ahead = robotAt(robot, (clock + 1.2) % gymCycle)
+    const car = garageCar(world, ahead.x - Math.sin(ahead.heading) * across, ahead.y + Math.cos(ahead.heading) * across, clock)
+    world.gymClock = clock
+    let bumped = false
+    for (let i = 0; i < 120 * 4; i++) {
+      stepGarageCar(world, car, idle)
+      stepGym(world, [car])
+      bumped ||= world.hits.some(h => h.name === 'Robot')
+      const now = robotAt(robot, world.gymClock)
+      if (i > 60) assert.ok(Math.hypot(now.x - car.x, now.y - car.y) > robot.radius, 'a car is inside it')
+      assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap(carBody(car), s)?.depth > 1), 'pushed into something')
+    }
+    assert.ok(bumped, 'missed the car at ' + clock)
+    assert.equal(car.phase, 'surface')
+  }
+  // An autopilot that never looks out for it.
+  let slowed = 0
+  for (let k = 0; k < 16; k++) {
+    const session = garageSession(track), p = session.course.pose(985), { car } = session.state
+    Object.assign(car, garageCar(session.world, p.x, p.y, p.heading), { vx: 300 * Math.cos(p.heading), vy: 300 * Math.sin(p.heading) })
+    session.state.sample = 985
+    session.world.gymClock = gymCycle * k / 16
+    let i = 0
+    for (; i < 120 * 12 && session.state.sample < 1090; i++) session.tick(autopilot(session))
+    assert.ok(i < 120 * 12, 'held up for good at ' + k)
+    assert.equal(session.state.recoveries, 0)
+    if (session.world.hits.some(h => h.name === 'Robot')) slowed++
+  }
+  assert.ok(slowed > 7 && slowed < 16, `${slowed} of 16 arrivals run into it`)
+})
+
+test('nobody is put back on the course, or restarted, where the robot vacuum goes', () => {
+  const { robot } = track.gym, world = garageWorld(track)
+  for (let clock = 0; clock < gymCycle; clock += .4) {
+    const at = robotAt(robot, clock)
+    for (let w = 0; w < 6.28; w += .5) {
+      assert.ok(world.inZone(track.noRecover, at.x + Math.cos(w) * robot.radius, at.y + Math.sin(w) * robot.radius, 0))
+    }
+  }
+})
+
+test('within the track is everything between the tape and the solid objects', () => {
+  const { withinTrack } = garageWorld(track), { course } = garageScene(track)
+  for (let i = 0; i < course.n; i++) {
+    const { x, y, z } = course.pose(i)
+    if (z < 5) assert.ok(withinTrack(x, y), `the road itself, at ${(x / metres).toFixed(2)}, ${(-y / metres).toFixed(2)}`)
+  }
+  // A gap in the tape or the clutter would let it spread over the rest of the floor.
+  const cells = track.area.rows.reduce((sum, runs) => sum + runs.reduce((n, run, i) => n + (i % 2 ? run : 0), 0), 0)
+  const size = cells * (track.area.cell / metres) ** 2
+  assert.ok(size > 25 && size < 33, size.toFixed(1) + ' square metres')
+})
+
+test('the hint to come back is only shown past the tape', () => {
+  const session = garageSession(track), { car } = session.state, p = session.course.pose(0)
+  const { area } = track, cells = area.rows[Math.floor((p.y - area.y) / area.cell)]
+  assert.ok(cells.length > 1, 'the start is on the floor of the track')
+  const lostAt = wide => {
+    Object.assign(car, garageCar(session.world, p.x - Math.sin(p.heading) * wide, p.y + Math.cos(p.heading) * wide, p.heading))
+    session.state.sample = 0
+    session.tick(idle)
+    return { lost: session.state.lost, inside: session.world.withinTrack(car.x, car.y) }
+  }
+  for (let wide = -260; wide <= 260; wide += 20) {
+    const { lost, inside } = lostAt(wide)
+    if (inside) assert.ok(!lost, 'told off inside the tape, ' + wide)
+  }
+})
+
+// Two drivers, the one ahead on checkpoints at a spot of its own and the other on the road behind: who does the camera follow?
+function cameraFollows(ahead, { x, y } = courses.garage.pose(900)) {
+  const camera = { x: (ahead.x + x) / 2, y: (ahead.y + y) / 2, z: 0, outsideTicks: [] }
+  const from = { ...camera }
+  stepElimination(camera, [{ slot: 0, car: { phase: 'surface', z: 0, ...ahead }, nextGate: 9, laps: 0 },
+    { slot: 1, car: { x, y, z: 0, phase: 'surface' }, nextGate: 7, laps: 0 }], courses.garage)
+  return (camera.x - from.x) * (ahead.x - x) + (camera.y - from.y) * (ahead.y - y) > 0 ? 'ahead' : 'behind'
+}
+
+test('an Elimination leader wide of the road but inside the tape keeps the camera', () => {
+  const wide = { x: 599.5, y: 98.1 }, world = garageWorld(track)
+  const beyond = ({ x, y, z = 0 }) => {
+    const { sample, distance } = courses.garage.locate(x, y, z)
+    return distance > courses.garage.widthAt(sample) + 76
+  }
+  assert.ok(world.withinTrack(wide.x, wide.y) && world.support(wide.x, wide.y, 0)?.kind === 'floor' && beyond(wide))
+  assert.equal(cameraFollows(wide), 'ahead')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'jump' }), 'ahead', 'jumping over that floor')
+  assert.equal(cameraFollows(courses.garage.pose(975)), 'ahead', 'on the road')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'behind', 'falling')
+
+  // Over the gym's jump, from one side of the ramp to the other.
+  for (let off = 20; off <= 100; off += 20) {
+    const { x, y, heading } = courses.garage.pose(932)
+    const car = garageCar(world, x - Math.sin(heading) * off, y + Math.cos(heading) * off, heading)
+    Object.assign(car, { vx: 435 * Math.cos(heading), vy: 435 * Math.sin(heading) })
+    let high = 0
+    for (let i = 0; i < 240; i++) {
+      stepGarageCar(world, car, { ...idle, gas: true })
+      if (car.phase !== 'jump') continue
+      high = Math.max(high, car.z)
+      assert.equal(cameraFollows(car), 'ahead', `jumping ${off} off the middle`)
+    }
+    assert.ok(high > 15, 'it jumped')
+  }
+
+  const outside = { x: -2235, y: -1744 }
+  assert.ok(!world.withinTrack(outside.x, outside.y) && beyond(outside))
+  assert.equal(cameraFollows(outside), 'behind', 'on the floor past the tape')
+  // Up on the workbench, over floor that is inside the tape: the road up there is the limit.
+  const bench = { x: -2044, y: -1199, z: 338 }
+  assert.ok(world.withinTrack(bench.x, bench.y) && beyond(bench))
+  assert.equal(cameraFollows(bench), 'behind', 'wide on the workbench')
+})
+
+test('a checkpoint counts right across the taped floor, and not past it or from another lane', () => {
+  const { world, course } = garageScene(track)
+  const floor = course.gates.filter(gate => course.pose(gate.sample).z < 14)
+  assert.ok(floor.length >= 5)
+  let wider = 0
+  for (const gate of floor) {
+    const { heading } = course.pose(gate.sample)
+    for (let wide = -260; wide <= 260; wide += 10) {
+      const session = garageSession(track, { world, course, props: [] }), { car } = session.state
+      const p = course.pose(gate.sample + .4)
+      const spot = garageCar(world, p.x - Math.sin(heading) * wide, p.y + Math.cos(heading) * wide, heading)
+      if (spot.z > 2) continue
+      session.state.sample = gate.sample - .4
+      session.state.nextGate = course.gates.indexOf(gate)
+      Object.assign(car, spot)
+      session.tick(idle)
+      // Inside something solid it was pushed aside, so go by where it is now.
+      if (Math.hypot(car.x - spot.x, car.y - spot.y) > 1) continue
+      const inside = world.withinTrack(car.x, car.y)
+      // The nearest road, wherever on the course: another lane passes close to some checkpoints.
+      const here = Math.abs(course.locate(car.x, car.y, car.z).sample - gate.sample) < 3
+      if (session.state.sample < gate.sample) continue
+      const counted = session.state.nextGate > course.gates.indexOf(gate)
+      if (Math.abs(wide) <= gate.halfWidth) assert.ok(counted, `${gate.label}, ${wide} off the middle`)
+      else if (Math.abs(wide) > gate.halfWidth + 25) {
+        assert.equal(counted, inside && here, `${gate.label}, ${wide} off the middle, inside the tape ${inside}, nearest road ${here}`)
+        if (counted) wider++
+      }
+    }
+  }
+  assert.ok(wider > 20, 'spots wide of the road that count: ' + wider)
+})
+
+test('cutting across the floor to the road past a checkpoint does not collect it', () => {
+  // Each of these drives reached the road beyond after a fraction of the way round to it.
+  for (const [label, back, wide, turned, steering] of [['the slalom', 110, 0, 300, -.25], ['the bicycle', 120, -240, 180, 0], ['under the workbench', 110, -240, 120, 0]]) {
+    const session = garageSession(track), { course, world, state } = session
+    const gate = course.gates.findIndex(g => g.label === label)
+    const from = course.gates[gate].sample - back, { x, y, heading } = course.pose(from)
+    const angle = turned * Math.PI / 180
+    Object.assign(state, { sample: from, nextGate: gate })
+    Object.assign(state.car, garageCar(world, x - Math.sin(heading) * wide, y + Math.cos(heading) * wide, angle),
+      { vx: 300 * Math.cos(angle), vy: 300 * Math.sin(angle) })
+    let past = false
+    for (let i = 0; i < 960 && state.car.phase !== 'crashed'; i++) {
+      session.tick({ ...idle, gas: true, steering })
+      past ||= state.sample > course.gates[gate].sample
+    }
+    assert.ok(past, label + ': it cut across')
+    assert.equal(state.nextGate, gate, label)
+  }
+})
+
+test('the car further round the road leads, all the way round and wherever it is on the taped floor', () => {
+  const { world, course } = garageScene(track), { n } = course
+  const room = { players: new Map([0, 1].map(slot => [slot, { slot }])), round: 0, phase: 'practice',
+    setup: { mode: 'elimination', track: 'garage', revision: 0, ready: [] } }
+  startRace(room, 0, 'elimination')
+  let tick = room.startTick, spots = 0
+  const put = (slot, ahead, wide) => {
+    const { x, y, z, heading } = course.pose((course.finishSample + ahead + n) % n)
+    const spot = { x: x - Math.sin(heading) * wide, y: y + Math.cos(heading) * wide }
+    const open = !wide || z < 2 && world.withinTrack(spot.x, spot.y) && Math.abs(course.locate(spot.x, spot.y, 0).sample - (course.finishSample + ahead) % n) < 4
+    if (wide && open) spots++
+    const { car } = room.desk.driver(slot)
+    Object.assign(car, garageCar(world, open ? spot.x : x, open ? spot.y : y, heading, z), { wreck: undefined })
+    if (Math.abs(car.z - z) > 5) Object.assign(car, { z, phase: 'jump' })
+    return car
+  }
+  for (let ahead = -9; ahead < n - 3; ahead++) {
+    // The front car is about 11 cm up the road, now and then out to one side.
+    const front = put(0, ahead + 5, [0, 0, 130, 0, 0, -130, 0, 0, 180, 0, 0, -180][Math.floor(ahead / 4 + 12) % 12]), back = put(1, ahead, 0)
+    const camera = Object.assign(room.elimination, { x: (front.x + back.x) / 2, y: (front.y + back.y) / 2, z: front.z, outsideTicks: [] })
+    const { x, y } = camera
+    stepRoom(room, tick++)
+    assert.equal(room.phase, 'racing')
+    assert.ok((camera.x - x) * (front.x - back.x) + (camera.y - y) * (front.y - back.y) > 0, `the camera follows the car behind, ${ahead} past the line`)
+  }
+  assert.equal(room.players.get(0).laps, 1, 'the front car started its next lap in the lead')
+  assert.ok(spots > 40, 'spots wide of the road: ' + spots)
+})
+
+test('stopping does not stop the hazards in a race, and a car beside one is hit in a room as it is solo', () => {
+  const { kettlebell, vacuum, robot } = track.gym
+  const spots = { kettlebell: [kettlebell.x, kettlebell.y], vacuum: [vacuum.mouth[0] - 150, vacuum.mouth[1] + 60], robot: robot.path[4] }
+  for (const [name, [x, y]] of Object.entries(spots)) {
+    const solo = garageSession(track)
+    Object.assign(solo.state.car, garageCar(solo.world, x, y, 0))
+    for (const racing of [true, false]) {
+      const race = garageRace(), { car } = race.join(0), other = race.join(1).car
+      Object.assign(car, garageCar(garageWorld(track), x, y, 0))
+      const parked = { ...other }
+      assert.ok(race.moving, name + ' keeps an idle room awake')
+      for (let i = 0; i < 960; i++) {
+        race.step([0, 1].map(slot => ({ slot, controls: idle })), true, racing)
+        if (racing) solo.tick(idle)
+      }
+      const moved = Math.hypot(car.x - x, car.y - y)
+      assert.ok(moved > 20, `${name} moved a parked car ${moved.toFixed(0)}, racing ${racing}`)
+      assert.ok(Math.hypot(other.x - parked.x, other.y - parked.y) < 1)
+      if (!racing) continue
+      assert.ok(Math.abs(race.garageState().gym - 8) < .01, 'the clock ran throughout')
+      assert.ok(Math.hypot(car.x - solo.state.car.x, car.y - solo.state.car.y) < .01, name + ' as in solo')
+    }
+  }
+  // Everyone stopped on the grid, far from the gym.
+  for (const racing of [true, false]) {
+    const race = garageRace()
+    race.join(0)
+    for (let i = 0; i < 480; i++) race.step([{ slot: 0, controls: idle }], true, racing)
+    assert.ok(Math.abs(race.garageState().gym - (racing ? 4 : 0)) < .01)
+    assert.ok(!race.moving)
+  }
+})
+
+test('between two snapshots the gym clock starts again with its cycle, so the vacuum stays off', () => {
+  assert.ok(Math.abs(between(3, 3.2, .5) - 3.1) < 1e-9)
+  assert.equal(between(5, 5, .7), 5, 'a clock that waits')
+  for (let progress = 0; progress <= 1; progress += .05) {
+    const clock = between(gymCycle - .02, .03, progress)
+    assert.ok(clock >= 0 && clock < gymCycle, String(clock))
+    const { pull, warning } = vacuumAt(clock)
+    assert.ok(pull >= 0 && pull <= 1 && !warning)
+    if (progress > .41) assert.equal(pull, 0, 'lamp and dust off after the cycle starts again')
+  }
+})
+
+test('a room moves the gym for everyone, sends its clock, and goes quiet when all are parked', () => {
+  const race = garageRace(), { car } = race.join(0)
+  assert.equal(race.garageState().gym, 0)
+  for (let i = 0; i < 240; i++) race.step([{ slot: 0, controls: { ...idle, gas: i < 120 } }])
+  assert.ok(race.garageState().gym > .9, 'runs while someone drives')
+  const settled = () => Math.hypot(car.vx, car.vy) < 1
+  for (let i = 0; i < 1200 && !settled(); i++) race.step([{ slot: 0, controls: idle }])
+  const { gym } = race.garageState()
+  for (let i = 0; i < 60; i++) race.step([{ slot: 0, controls: idle }])
+  assert.equal(race.garageState().gym, gym)
+  assert.ok(!race.moving, 'an idle room rests')
+  Object.assign(car, beltCar(garageWorld(track), 400, 0))
+  race.step([{ slot: 0, controls: idle }])
+  assert.ok(race.moving, 'but not while the belt carries a parked car')
 })

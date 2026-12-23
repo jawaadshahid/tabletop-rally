@@ -97,6 +97,7 @@ type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['ph
 export type GarageMotion = {
   blade: number
   water: { clock: number; fired: number; pressed: boolean }
+  gym: number
   flips?: Record<number, [towards: number, angle: number]>
   fade: number[]
   lift: number[]

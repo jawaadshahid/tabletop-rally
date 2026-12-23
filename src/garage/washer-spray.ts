@@ -9,20 +9,33 @@ const drops = 620, mist = 150, count = drops + mist
 const nozzleHeight = .043     // metres
 const hash = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
 
-export function washerSpray(app: AppBase, washer: GarageWasher, scale: number) {
-  const plain = (name: string) => {
-    const m = new StandardMaterial()
-    m.name = name
-    m.useLighting = m.useSkybox = m.depthWrite = false
-    m.diffuse = Color.BLACK
-    m.emissive = Color.WHITE
-    m.emissiveVertexColor = m.opacityVertexColor = true
-    m.opacityVertexColorChannel = 'a'
-    m.blendType = BLEND_NORMAL
-    m.cull = CULLFACE_NONE
-    m.update()
-    return m
+/** An unlit see-through material that takes its colour and strength from the mesh. */
+export function plain(name: string) {
+  const m = new StandardMaterial()
+  m.name = name
+  m.useLighting = m.useSkybox = m.depthWrite = false
+  m.diffuse = Color.BLACK
+  m.emissive = Color.WHITE
+  m.emissiveVertexColor = m.opacityVertexColor = true
+  m.opacityVertexColorChannel = 'a'
+  m.blendType = BLEND_NORMAL
+  m.cull = CULLFACE_NONE
+  m.update()
+  return m
+}
+
+/** A soft round dot, so drops have no corners and mist or dust runs together. */
+export function softDot(app: AppBase) {
+  const size = 32, dot = new Uint8Array(size * size * 4).fill(255)
+  for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
+    const r = Math.hypot(u - 15.5, v - 15.5) / 15.5
+    dot[(v * size + u) * 4 + 3] = r >= 1 ? 0 : Math.round(255 * (1 - r * r) ** 2)
   }
+  return new Texture(app.graphicsDevice, { name: 'Soft dot', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true,
+    addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, levels: [dot] })
+}
+
+export function washerSpray(app: AppBase, washer: GarageWasher, scale: number) {
   const node = (name: string, mesh: Mesh, material: StandardMaterial) => {
     const entity = new Entity(name, app)
     entity.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
@@ -30,14 +43,7 @@ export function washerSpray(app: AppBase, washer: GarageWasher, scale: number) {
     app.root.addChild(entity)
     return entity
   }
-  // A soft round dot, so drops have no corners and the mist runs together.
-  const size = 32, dot = new Uint8Array(size * size * 4).fill(255)
-  for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
-    const r = Math.hypot(u - 15.5, v - 15.5) / 15.5
-    dot[(v * size + u) * 4 + 3] = r >= 1 ? 0 : Math.round(255 * (1 - r * r) ** 2)
-  }
-  const soft = new Texture(app.graphicsDevice, { name: 'Washer drop', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true,
-    addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, levels: [dot] })
+  const soft = softDot(app)
   const { jet } = washer
   const x0 = (jet.x - jet.halfX) * scale, y0 = jet.y * scale, reach = 2 * jet.halfX * scale
 

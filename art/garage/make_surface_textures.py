@@ -534,6 +534,24 @@ def hazard():
     save("hazard", c, .50 + .16 * b.noise(20) + .32 * worn, None, .5 - .4 * worn + .08 * b.noise(40), 3)
 
 
+def belt():
+    """Treadmill belt, one tile 30 cm long and one belt wide: ribbed black rubber, pale arrows showing which way it runs
+    (towards U = 0), a line along each edge, and a scuffed path down the middle."""
+    b = Brush("belt", 512)
+    rib = .5 + .5 * np.sin(2 * np.pi * 40 * b.x)
+    c = np.ones((b.s, b.s, 3)) * (.13, .13, .14) * (1 + .10 * rib + .10 * b.noise(90, rough=.4))[..., None]
+    across = np.abs(b.y - .5)
+    c = lay(c, (.24, .23, .22), np.exp(-(across / .2) ** 2) * step(-.2, 1, b.noise(9, (1, 5))) * .5)
+    # The point of each arrow leads, towards U = 0.
+    place = (b.x - .72 * across) % 1
+    arrow = step(.20, .212, place) * (1 - step(.40, .412, place)) * (1 - step(.33, .336, across))
+    line = step(.445, .450, across) * (1 - step(.472, .477, across))
+    worn = step(.35, .9, b.noise(26) + .4 * b.noise(110))
+    c = lay(c, (.86, .84, .78), arrow * (1 - .55 * worn))
+    c = lay(c, (.84, .62, .08), line * (1 - .45 * worn))
+    save("belt", c, .74 + .08 * b.noise(40), None, .5 + .3 * rib, 2)
+
+
 def masking():
     """Masking tape: crêpe wrinkles across it, grubby, edges curling."""
     b = Brush("masking", 512)
@@ -596,7 +614,7 @@ def concrete_maps():
 SURFACES = {"bench": bench, "timber": timber, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
             "garage-door": door, "enamel": enamel_maps, "steel": steel, "alloy": alloy, "rust-paint": rust_maps,
             "tyre": tyre, "rubber": rubber, "plastic": plastic, "plastic-black": plastic_black, "fabric": fabric,
-            "cardboard": cardboard, "sponge": sponge, "griptape": griptape, "hazard": hazard, "masking": masking,
+            "cardboard": cardboard, "sponge": sponge, "griptape": griptape, "hazard": hazard, "masking": masking, "belt": belt,
             "floor-paint": floor_paint, "chequer": chequer, "wet-paint": wet_paint, "concrete": concrete_maps}
 for colour, srgb in ENAMELS.items():
     SURFACES["enamel-" + colour] = lambda colour=colour, srgb=srgb: enamel("enamel-" + colour, srgb)

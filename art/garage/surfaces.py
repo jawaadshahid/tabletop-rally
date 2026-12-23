@@ -73,6 +73,8 @@ SURFACES = {
     "Mower fuel tank": look("plastic", .3, tint=(.80, .76, .62)),
     "Mower wheel hub grey": look("plastic", .3, tint=(.24, .25, .24)),
     "Scooter grip tape": look("griptape", .2),
+    "Kettlebell iron": look("alloy", .12, tint=(.16, .16, .17), uv="vary"),
+    "Treadmill belt": look("belt"),
     # cloth and foam
     "Microfibre cloth blue": look("fabric", .16, tint=(.17, .38, .76)),
     "Grass catcher fabric": look("fabric", .16, tint=(.10, .13, .115)),

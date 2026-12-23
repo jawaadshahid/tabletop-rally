@@ -295,6 +295,107 @@ def washer_data():
     return {"name": pedal[0].name, "x": x, "y": y, "trigger": boxes["WasherZone.pedal"], "jet": boxes["WasherZone.jet"]}
 
 
+def gym_data():
+    """The home gym's moving parts, each described by the custom properties on its mesh in the Gym collection."""
+    out = {}
+    units = lambda v: round(float(v) * UNITS_PER_METRE, 2)
+    for o in bpy.data.collections["Gym"].objects if "Gym" in bpy.data.collections else []:
+        part = o.get("part")
+        x, y = game_xy(o.location)
+        spec = {"name": o.name, "x": x, "y": y, "z": game_z(o.location.z)}
+        if part == "treadmill":
+            # x, y is the end where cars get on; heading the way they drive; tile how far its picture goes before it repeats.
+            spec.update(heading=round(-o["heading"], 5), length=units(o["length"]), half=units(o["half"]), tile=units(o["tile"]))
+        elif part == "kettlebell":
+            # x, y, z is the hook it hangs from; drop down to its flat base; reach how far it swings to either side along x.
+            spec.update(drop=units(o["drop"]), radius=units(o["radius"]), reach=units(o["reach"]))
+        elif part == "vacuum":
+            mx, my = game_xy(Vector((*o["mouth"], 0)))
+            spec.update(mouth=[mx, my], reach=units(o["reach"]))
+        elif part == "robot":
+            # It drives round path for ever, so it has no place of its own. Its brush spins at a spot ahead of its middle, on its right.
+            corners = list(o["path"])
+            spec = {"name": o.name, "radius": units(o["radius"]), "height": units(o["height"]),
+                    "path": [list(game_xy(Vector((*corners[i:i + 2], 0)))) for i in range(0, len(corners), 2)],
+                    "brush": {"name": o["brush"], "ahead": units(o["ahead"]), "right": units(o["right"])}}
+        else:
+            continue
+        out[part] = spec
+    return out or None
+
+
+AREA_CELL = .04          # metres; how finely the area within the track is kept
+AREA_STEP = .02          # ...and worked out
+AREA_GAP = .05           # tape and objects closer together than twice this join up: no car is meant to slip between them
+
+
+def track_area(points, colliders):
+    """The floor that is within the track: everything a car on the road can reach without crossing tape or an object. Rows of
+    run lengths, starting with outside, for the game to tell when a car has left the track."""
+    floor = [v for o in bpy.data.collections["Surfaces"].objects if o.get("kind") == "floor" for v in o.bound_box]
+    x0, y0 = min(v[0] for v in floor), min(v[1] for v in floor)
+    wide, tall = (round((max(v[k] for v in floor) - low) / AREA_STEP) for k, low in ((0, x0), (1, y0)))
+    gx, gy = np.meshgrid(x0 + (np.arange(wide) + .5) * AREA_STEP, y0 + (np.arange(tall) + .5) * AREA_STEP)
+    away = np.full(gx.shape, 9.0)                          # distance to the nearest tape or object
+    for o in bpy.data.collections["Visual"].all_objects:
+        if not o.name.startswith("Track.tape."):
+            continue
+        for face in o.data.polygons:
+            p = [o.matrix_world @ o.data.vertices[i].co for i in face.vertices]
+            a, b = max((((p[0] + p[1]) / 2, (p[2] + p[3]) / 2), ((p[1] + p[2]) / 2, (p[3] + p[0]) / 2)), key=lambda e: (e[1] - e[0]).length)
+            ex, ey = b.x - a.x, b.y - a.y
+            t = np.clip(((gx - a.x) * ex + (gy - a.y) * ey) / (ex * ex + ey * ey), 0, 1)
+            away = np.minimum(away, np.hypot(gx - a.x - ex * t, gy - a.y - ey * t))
+    solid = np.full(gx.shape, 9.0)
+    for c in colliders:
+        if c["z0"] > 13 or c["z1"] < 5:                    # over a car on the floor, or low enough to drive over
+            continue
+        cx, cy, turn = c["x"] / UNITS_PER_METRE, -c["y"] / UNITS_PER_METRE, -c["heading"]
+        dx, dy = gx - cx, gy - cy
+        u = np.abs(dx * math.cos(turn) + dy * math.sin(turn)) - c["halfX"] / UNITS_PER_METRE
+        v = np.abs(dy * math.cos(turn) - dx * math.sin(turn)) - c["halfY"] / UNITS_PER_METRE
+        solid = np.minimum(solid, np.hypot(np.maximum(u, 0), np.maximum(v, 0)))
+    for o in bpy.data.collections["Surfaces"].objects:
+        if o.get("kind") == "tray":                        # it stands on low crates; nobody is meant to drive in under it
+            xs, ys = zip(*((v[0], v[1]) for v in o.bound_box))
+            solid = np.minimum(solid, np.hypot(np.maximum(np.maximum(min(xs) - gx, gx - max(xs)), 0), np.maximum(np.maximum(min(ys) - gy, gy - max(ys)), 0)))
+    away = np.minimum(away, solid)
+    open_floor = away > AREA_GAP
+    inside = np.zeros(gx.shape, bool)
+    todo = []
+    for x, y, z in points:
+        j, i = int((-y / UNITS_PER_METRE - y0) / AREA_STEP), int((x / UNITS_PER_METRE - x0) / AREA_STEP)
+        if z < 3 and open_floor[j, i] and not inside[j, i]:
+            inside[j, i] = True
+            todo.append((j, i))
+    while todo:
+        j, i = todo.pop()
+        for q, k in ((j - 1, i), (j + 1, i), (j, i - 1), (j, i + 1)):
+            if 0 <= q < tall and 0 <= k < wide and open_floor[q, k] and not inside[q, k]:
+                inside[q, k] = True
+                todo.append((q, k))
+    # Back out to the tape and the objects themselves.
+    for _ in range(round(AREA_GAP / AREA_STEP)):
+        grown = inside.copy()
+        grown[1:] |= inside[:-1]
+        grown[:-1] |= inside[1:]
+        grown[:, 1:] |= inside[:, :-1]
+        grown[:, :-1] |= inside[:, 1:]
+        inside = grown
+    every = round(AREA_CELL / AREA_STEP)
+    rows = []
+    for row in inside[::-1][every // 2::every, every // 2::every]:        # from the back wall, where the game's y is lowest
+        runs, value = [0], False
+        for cell in row:
+            if cell != value:
+                runs.append(0)
+                value = cell
+            runs[-1] += 1
+        rows.append(runs)
+    return {"x": round(x0 * UNITS_PER_METRE, 2), "y": round(-(y0 + tall * AREA_STEP) * UNITS_PER_METRE, 2),
+            "cell": round(AREA_CELL * UNITS_PER_METRE, 2), "rows": rows}
+
+
 def zones(prefix, **defaults):
     out = []
     for o in bpy.data.collections["Markers"].objects:
@@ -326,11 +427,12 @@ def track_json():
     heading = float(start.get("heading", start.rotation_euler.z))
     sun = bpy.data.objects["Sun"]
     travel = (sun.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
+    points = [[*game_xy(p), game_z(p.z)] for p in pts]
     return {
         "id": "garage", "name": "Garage Shed", "unitsPerMetre": UNITS_PER_METRE,
         "halfWidth": round(half * UNITS_PER_METRE, 2),
         "railWidth": round(.028 * UNITS_PER_METRE, 2),
-        "points": [[*game_xy(p), game_z(p.z)] for p in pts],
+        "points": points,
         "start": {"x": game_xy(start.location)[0], "y": game_xy(start.location)[1], "heading": round(-heading, 5)},
         "gates": [{"x": game_xy(g.location)[0], "y": game_xy(g.location)[1], "label": str(g.get("label", g.name)),
                    "halfWidth": round(float(g.get("half_width", half)) * UNITS_PER_METRE, 2)} for g in gates],
@@ -339,6 +441,8 @@ def track_json():
         "loose": loose_props(),
         "spinner": spinner_data(),
         "washer": washer_data(),
+        "gym": gym_data(),
+        "area": track_area(points, colliders),
         "shade": zones("Shade", level=.3),
         "overhead": zones("Overhead"),
         "noRecover": zones("NoRecover"),
@@ -933,7 +1037,7 @@ def slim_glb(path):
 
 def export_loose(path):
     """Movable props: one node each, at the origin with no rotation. The game moves them."""
-    objs = [o for c in ("Loose", "Spinner", "Pedal") if c in bpy.data.collections
+    objs = [o for c in ("Loose", "Spinner", "Pedal", "Gym") if c in bpy.data.collections
             for o in bpy.data.collections[c].objects if o.type == "MESH"]
     saved = [(o, o.location.copy(), o.rotation_euler.copy()) for o in objs]
     for o in objs:
@@ -980,7 +1084,7 @@ def main():
         render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
         loose.hide_render = True
-        for name in ("Spinner", "Pedal"):
+        for name in ("Spinner", "Pedal", "Gym"):
             if name in bpy.data.collections:
                 bpy.data.collections[name].hide_render = True
         light = bake_lightmap(static)
@@ -992,7 +1096,7 @@ def main():
         export_glb(static, os.path.join(OUT, "garage-shed.glb"))
     finally:
         loose.hide_render = False
-        for name in ("Spinner", "Pedal"):
+        for name in ("Spinner", "Pedal", "Gym"):
             if name in bpy.data.collections:
                 bpy.data.collections[name].hide_render = False
         # Leave the .blend exactly as it was if this was run from the Blender UI.
