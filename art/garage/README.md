@@ -103,8 +103,8 @@ open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is all
 outwards from the road until it meets either (`track_area`) and saves it as `area` in `garage-track.json`. Solo play shows
 its "off the course" hint only past that edge. If you move tape or clutter and leave a gap, the area leaks through it: a test fails.
 
-**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights and two torches stand outside the
-tape there, aimed at the start, the mower ramp, the landing past it and the tyre hairpin. A third torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
+**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand outside the
+tape there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
 `build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
 are solid. Changing one needs a full bake.
 

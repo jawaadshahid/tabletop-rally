@@ -863,8 +863,6 @@ CLUTTER = [
 # floor each is aimed at, then its power and the width of its beam in degrees.
 FLOOR_LAMPS = [
     ("WorkLight.start", "work", -3.66, -2.84, (-2.45, -2.30), 150, 90) ,      # the last corner and the start line
-    ("Torch.ramp", "torch", -2.32, -2.70, (-1.20, -2.33), 80, 36),           # on to the mower ramp
-    ("Torch.landing", "torch", 1.50, -2.70, (2.60, -2.33), 80, 36),          # past the mower, into the hairpin
     ("WorkLight.hairpin", "work", 3.86, -2.72, (3.10, -1.75), 150, 90) ,      # round the stacked tyres
     ("Torch.bench", "torch", -2.45, 2.80, (-3.10, 2.62), 40, 52),            # along the dark turn under the workbench
 ]
