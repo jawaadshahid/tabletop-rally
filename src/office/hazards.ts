@@ -13,7 +13,7 @@ export type OfficeHazards = {
   fan: Patch
   mouse: Patch
   mop: GarageRobot
-  chair: Spot & { sway: number; arm: number; wheel: number; tall: number }
+  chair: Spot & { arm: number; wheel: number; column: number }
   sub: Spot & { reach: number }
   shredder: { mouth: [number, number]; reach: number }
   paper: Omit<GarageTreadmill, 'name' | 'tile'>
@@ -24,8 +24,8 @@ export const officeCycle = gymCycle              // 19.2 s: once round for the m
 const swing = 2.4                                // s, the steel ball there and back
 const fanEvery = 4.8, fanWarn = .5, fanBlow = 1.7
 export const turboSeconds = 3.2
-const fanPush = 1700, turboPush = 3100           // units/s² towards the edge of the desk; the tyres hold against most of it
-const chairEvery = 9.6, chairTurns = 2           // s to roll out and back; whole turns each time
+const fanPush = 700, turboPush = 1700            // units/s² across the keyboard bridge; the tyres hold against most of it
+const chairSeconds = officeCycle                // once round: a wheel moves at about 50 units/s
 const beatEvery = 1.2, beatHop = 200, beatShove = 90
 const shredPull = 5200
 const wetSeconds = 5, wetGrip = .32
@@ -44,14 +44,14 @@ export function fanAt({ time, turbo }: OfficeClock) {
   const extra = Math.min(1, turbo / .3)
   return { blow: Math.max(usual, extra * turboPush / fanPush), warning: t < fanWarn || t > fanEvery - .3 }
 }
-/** The chair's middle, how far it has turned, and its five wheels. */
-export function chairAt({ x, y, sway, arm, wheel }: OfficeHazards['chair'], time: number) {
-  const w = 2 * Math.PI / chairEvery, spin = w * chairTurns
-  const cx = x + sway * Math.sin(w * time), vx = sway * w * Math.cos(w * time), angle = spin * time
-  return { x: cx, y, angle, wheels: Array.from({ length: 5 }, (_, i) => {
+/** How far the chair has turned, its five wheels and the column in the middle: everything of it that reaches the floor. */
+export function chairAt({ x, y, arm, wheel, column }: OfficeHazards['chair'], time: number) {
+  const spin = -2 * Math.PI / chairSeconds, angle = spin * time
+  const wheels = Array.from({ length: 5 }, (_, i) => {
     const a = angle + i * 2 * Math.PI / 5
-    return { x: cx + arm * Math.cos(a), y: y + arm * Math.sin(a), vx: vx - arm * spin * Math.sin(a), vy: arm * spin * Math.cos(a), radius: wheel }
-  }) }
+    return { x: x + arm * Math.cos(a), y: y + arm * Math.sin(a), vx: -arm * spin * Math.sin(a), vy: arm * spin * Math.cos(a), radius: wheel }
+  })
+  return { x, y, angle, wheels, column: { x, y, vx: 0, vy: 0, radius: column } }
 }
 /** Seconds since the last beat. */
 export const beatAt = (time: number) => time % beatEvery
@@ -92,7 +92,7 @@ export function officeHazards(spec: OfficeHazards) {
       if (Math.abs(car.z - spec.cradle.z) < 40) knockOff(car, ball)
       const floor = car.z < 60
       if (floor) {
-        for (const wheel of chair.wheels) shove(car, wheel)
+        for (const part of [...chair.wheels, chair.column]) shove(car, part)
         if (car.z < spec.mop.height) shove(car, { ...mop, radius: spec.mop.radius })
       }
       if (!onGround(car)) continue

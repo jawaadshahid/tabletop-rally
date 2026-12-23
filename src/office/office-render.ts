@@ -206,13 +206,15 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     ['#59b6e8', s => s.box({ ...plain, x: -mop.radius * .75, z0: 0, z1: 7, halfX: 16, halfY: 50 })])
   const seat = thing('Chair seat', 'chair',
     ['#39424f', s => { s.can(0, 0, 235, 262, 128, 32); s.box({ ...plain, x: -120, z0: 262, z1: 470, halfX: 11, halfY: 95 }) }])
-  const base = thing('Chair base', undefined, ['#1d2026', s => {
-    s.can(0, 0, 30, 235, 15, 16)
+  // Its legs pass over the car, so they fade with the seat; the wheels and the column are what a driver has to miss.
+  const legs = thing('Chair legs', 'chair', ['#1d2026', s => {
     for (let i = 0; i < 5; i++) {
       const a = i * 2 * Math.PI / 5
       s.box({ x: chair.arm / 2 * Math.cos(a), y: chair.arm / 2 * Math.sin(a), heading: a, z0: 34, z1: 50, halfX: chair.arm / 2, halfY: 11 })
     }
-  }], ['#ff7a2f', s => {
+  }])
+  const base = thing('Chair wheels', undefined, ['#ff7a2f', s => {
+    s.can(0, 0, 0, 60, chair.column, 16)
     for (let i = 0; i < 5; i++) s.can(chair.arm * Math.cos(i * 2 * Math.PI / 5), chair.arm * Math.sin(i * 2 * Math.PI / 5), 0, 40, chair.wheel, 16)
   }])
   fading.set('chair', fading.get('chair')!)
@@ -224,12 +226,11 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   sheet.setPosition(0, 0, 0)
   const mouseNode = thing('Gaming mouse', 'game', ['#22e0a1', s => { s.box({ ...plain, z0: 0, z1: 2, halfX: mouse.halfX, halfY: mouse.halfY }) }],
     ['#12151b', s => { s.box({ ...plain, z0: 2, z1: 3.5, halfX: mouse.halfX - 6, halfY: mouse.halfY - 6 }); s.box({ ...plain, y: -20, z0: 3.5, z1: 5, halfX: 3, halfY: 13 }) }])
-  const bladesAt = [-.32, 0, .32].map(along => ({ x: fan.x, y: 0, along }))
-  const fans = bladesAt.map(({ along }, i) => {
+  const fans = [0, 1, 2].map(i => {
     const node = thing('Fan ' + i, 'pc', ['#7d4dff', s => {
       for (let k = 0; k < 3; k++) s.box({ ...plain, heading: k * Math.PI / 3, z0: 0, z1: 1.5, halfX: 34, halfY: 6 })
     }])
-    return { node, z: spec.fan.z + 120 + along * 220 }
+    return { node, z: spec.fan.z + 80 }
   })
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
 
@@ -370,9 +371,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     })
 
     const c = chairAt(chair, time)
-    place(base, c.x, c.y, 0, c.angle)
-    place(seat, c.x, c.y, 0, c.angle * .5)
-    const near = Math.hypot(pose.x - c.x, pose.y - c.y) < 230 && pose.z < 200
+    for (const part of [legs, base]) place(part, c.x, c.y, 0, c.angle)
+    place(seat, c.x, c.y, 0, c.angle)
+    const near = Math.hypot(pose.x - c.x, pose.y - c.y) < 420 && pose.z < 200
     for (const { instance, solid, glass } of fading.get('chair')!) instance.material = near ? glass : solid
 
     const beat = beatAt(time), kick = Math.exp(-beat * 9)
@@ -395,7 +396,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
     const { blow, warning } = fanAt(clock)
     fans.forEach(({ node, z }, i) => {
-      node.setPosition(fan.x * metres, (z - 40) * metres, (pc.y + pc.halfY + 3) * metres)
+      node.setPosition((fan.x + (i - 1) * 78) * metres, z * metres, (pc.y + pc.halfY + 3) * metres)
       node.setLocalEulerAngles(90, 0, 0)
       node.rotateLocal(0, (performance.now() / 1000 * (blow ? 1500 : warning ? 700 : 160) + i * 40) % 360, 0)
     })
@@ -428,9 +429,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   return { draw, setCar }
 }
 
-/** Thin lines along both edges of the road and an arrow every so often, on whatever the road runs over. */
+/** The start line, tape wherever the track says its edge is tape, and an arrow every so often. */
 function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
-  const { points, halfWidth } = track, n = points.length
+  const { points, halfWidth } = track, { edges, kinds } = office, n = points.length
   // The start line, where laps are counted: a quarter of a metre past the grid.
   const { start } = track, line = start.x + .25 * track.unitsPerMetre, square = halfWidth / 6
   for (let row = 0; row < 3; row++) for (let k = -6; k < 6; k++) {
@@ -449,8 +450,10 @@ function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
     // Flat puddles, keys and sheets lie a little higher than the desk; the marks stop there.
     if (g === 'game' && Math.abs(z - .7 * 545) > 1) continue
     for (const side of [-1, 1]) {
-      const a = side * (halfWidth - 5), b = side * halfWidth, [inner, outer] = side > 0 ? [a, b] : [b, a]
-      sketch(g, c).face(place(i, inner), place(i + 1, inner), place(i + 1, outer), place(i, outer))
+      if (kinds[i][side < 0 ? 0 : 1] !== 'T') continue
+      const line = (k: number) => { const far = edges[k % n]; return side > 0 ? [far - 5, far] : [-far, 5 - far] }
+      const [[a, b], [c1, d]] = [line(i), line(i + 1)]
+      sketch(g, c).face(place(i, a), place(i + 1, c1), place(i + 1, d), place(i, b))
     }
     if (i % 26 === 13) {
       const [tip, back] = [i + 1.6, i - 1].map(k => Math.round(k)), middle = place(i, 0)

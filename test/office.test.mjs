@@ -49,9 +49,9 @@ test('laps of the home office count whenever they are started, with the hazards 
   for (const wait of [0, 3, 7, 12]) {
     const session = officeSession()
     for (let i = 0; i < wait * 120; i++) session.tick(idle)
-    const time = drive(session, 2, 200)
+    const time = drive(session, 2, 240)
     assert.equal(session.state.laps, 2, `after ${time.toFixed(0)} s, waiting ${wait} s: ${session.state.missed ?? session.state.sample}`)
-    assert.ok(session.state.last > 40 && session.state.last < 80, 'lap of ' + session.state.last)
+    assert.ok(session.state.last > 45 && session.state.last < 95, 'lap of ' + session.state.last)
   }
 })
 
@@ -66,12 +66,53 @@ test('going over the edge of the desk is a crash, and the car comes back on it',
   assert.ok(Math.abs(car.z - office.track.start.z) < 1)
 })
 
-test('the fans leave a parked car on the desk', () => {
-  const session = officeSession(), { car } = session.state
-  session.startAt(.148)
-  for (let i = 0; i < 5 * 120; i++) session.tick(idle)
-  assert.equal(car.phase, 'surface')
-  assert.ok(Math.abs(car.z - office.track.points[130][2]) < 2)
+test('every edge of the road is what the track says: tape, hard objects or a drop', () => {
+  const { track, edges, kinds } = office, { world } = officeSession(), { points } = track, n = points.length
+  assert.equal(kinds.length, n)
+  const share = { T: 0, H: 0, D: 0 }, wrong = { H: 0, D: 0 }
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = points[i], a = points[(i + n - 1) % n], b = points[(i + 1) % n], length = Math.hypot(b[0] - a[0], b[1] - a[1])
+    for (const side of [0, 1]) {
+      const kind = kinds[i][side], way = side ? 1 : -1, spot = off => [x - (b[1] - a[1]) / length * way * off, y + (b[0] - a[0]) / length * way * off]
+      share[kind]++
+      if (kind === 'H') {
+        const [px, py] = spot(edges[i] + 12)
+        const near = track.colliders.some(c => {
+          if (c.z1 < z + 8 || c.z0 > z + 10) return false
+          const cos = Math.cos(c.heading), sin = Math.sin(c.heading), dx = px - c.x, dy = py - c.y
+          return Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - c.halfX), Math.max(0, Math.abs(dy * cos - dx * sin) - c.halfY)) < 70
+        })
+        if (!near) wrong.H++
+      }
+      if (kind === 'D' && [40, 75, 105].every(off => (world.support(...spot(edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
+    }
+  }
+  for (const kind of ['T', 'H', 'D']) assert.ok(share[kind] > .15 * 2 * n, `${kind}: ${share[kind]} of ${2 * n}`)
+  // The ends of a stretch, where one kind of edge gives way to another, may be loose.
+  assert.ok(wrong.H < .1 * share.H, `${wrong.H} of ${share.H} hard edges have nothing beside them`)
+  assert.ok(wrong.D < .15 * share.D, `${wrong.D} of ${share.D} drops are not drops`)
+})
+
+test('the road bends as often as Desk Drop does, and never runs straight for long', () => {
+  const { points } = office.track, n = points.length
+  const heading = i => { const a = points[i % n], b = points[(i + 1) % n]; return Math.atan2(b[1] - a[1], b[0] - a[0]) }
+  let turning = 0, straight = 0, longest = 0
+  for (let i = 0; i < n; i++) {
+    const turn = Math.abs(Math.atan2(Math.sin(heading(i + 1) - heading(i)), Math.cos(heading(i + 1) - heading(i))))
+    turning += turn
+    straight = turn > .1 ? 0 : straight + 1
+    longest = Math.max(longest, straight)
+  }
+  assert.ok(turning * 180 / Math.PI / (n * 21.8 / 1000) > 180)
+  assert.ok(longest * 21.8 < 1200, longest * 21.8 + ' units')
+})
+
+test('the chair stands over the road and leaves a way between its wheels at any moment', () => {
+  const { chair } = office.hazards
+  assert.ok(office.track.points.some(([x, y, z]) => z < 5 && Math.hypot(x - chair.x, y - chair.y) < 110))
+  const { wheels } = chairAt(chair, 5), speed = Math.hypot(wheels[0].vx, wheels[0].vy)
+  assert.ok(speed < 70, 'wheels at ' + speed)
+  assert.ok(Math.hypot(wheels[0].x - wheels[1].x, wheels[0].y - wheels[1].y) - 2 * chair.wheel > 100)
 })
 
 test('every hazard is back where it started when the clock is', () => {
