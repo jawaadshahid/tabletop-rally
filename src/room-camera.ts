@@ -1,12 +1,14 @@
 import type { RoomPlayback } from './room-playback.ts'
 import { victoryCamera } from './race-celebration.ts'
+import { deskSharedView } from './desk-drop-camera.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 type World = NonNullable<Frame['desk']>
 type Driver = NonNullable<Frame['cars'][number]> & Omit<NonNullable<World['cars'][number]>, 'recovery'> & { z: number }
 type View = { x: number; y: number; z: number }
-type Draw = (view: View, cars: (Driver | undefined)[], world: World, shared: boolean,
+type Draw = (view: View, cars: (Driver | undefined)[], world: World, shared: SharedView | false,
   marker?: Driver, effect?: ReturnType<typeof victoryCamera>) => { x: number; y: number } | undefined | void
 
 export function roomCamera(draw: Draw, options: {
@@ -27,9 +29,11 @@ export function roomCamera(draw: Draw, options: {
     })
     const local = cars[slot]
     const camera = frame.camera
-    const shared = camera?.z !== undefined
-    if (shared) {
-      Object.assign(view, camera)
+    const shared = camera?.z !== undefined ? camera.boundary ?? deskSharedView : false
+    if (shared && camera) {
+      view.x = camera.x
+      view.y = camera.y
+      view.z = camera.z!
     } else {
       if (!local) return
       const reset = round !== desk.round || recovery !== local.recovery

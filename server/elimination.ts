@@ -74,7 +74,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     const { slot,car } = driver
     if (hasFallen(driver)) { losers.push(slot); continue }
     // Track distance and guarded checkpoints restrict camera leadership, not life loss.
-    const outside = !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 })
+    const outside = !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 }, camera.boundary)
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0
     camera.outsideTicks[slot] = ticks
     if (ticks >= graceTicks) losers.push(slot)

@@ -245,3 +245,44 @@ test('a new room inherits the solo track and ignores conflicting guest choices',
     assert.equal(joined.race.setup.revision, initial.race.setup.revision + 1)
   }
 })
+
+test('all room clients receive the same negotiated boundary; resize and reconnect cannot change an active round', { timeout: 7000 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `ws://127.0.0.1:${server.address().port}/rally-room?room=0123456789abcdef`
+  const host = new WebSocket(url, 'a'.repeat(32))
+  await nextMessage(host, msg => msg.slot === 0)
+  const guest = new WebSocket(url, 'b'.repeat(32))
+  const lobby = nextMessage(host, msg => msg.players?.length === 2)
+  await nextMessage(guest, msg => msg.slot === 1)
+  const { race: { setup } } = await lobby
+  const send = (socket, message) => socket.send(JSON.stringify(message))
+  send(host, { viewport: { width: 840, height: 280 } })
+  const selected = nextMessage(host, msg => msg.race?.setup.mode === 'elimination')
+  send(host, { action: 'mode', mode: 'elimination', revision: setup.revision })
+  const { race: { setup: { revision } } } = await selected
+  send(guest, { viewport: { width: 280, height: 840 } })
+  // A malformed follow-up must not replace the valid report.
+  send(guest, { viewport: { width: 0, height: 1000 } })
+  const ready = nextMessage(host, msg => msg.race?.setup.ready.includes(1))
+  send(guest, { action: 'ready', ready: true, revision })
+  await ready
+  const opening = [host, guest].map(peer => nextMessage(peer, msg => msg.race?.phase === 'countdown'))
+  send(host, { action: 'start', revision })
+  const [a, b] = await Promise.all(opening)
+  assert.deepEqual(a.race.camera.boundary, { width: 570, height: 570 })
+  assert.deepEqual(a.race.camera.boundary, b.race.camera.boundary)
+  send(guest, { viewport: { width: 840, height: 280 } })
+  const racing = await nextMessage(host, msg => msg.race?.phase === 'racing')
+  assert.equal(racing.round, a.round)
+  assert.deepEqual(racing.race.camera.boundary, a.race.camera.boundary)
+  const replacement = new WebSocket(url, 'b'.repeat(32))
+  await nextMessage(replacement, msg => msg.slot === 1)
+  send(replacement, { viewport: { width: 840, height: 280 } })
+  const rejoined = await nextMessage(replacement, msg => msg.race?.phase === 'racing')
+  assert.equal(rejoined.round, a.round)
+  assert.deepEqual(rejoined.race.camera.boundary, a.race.camera.boundary)
+})

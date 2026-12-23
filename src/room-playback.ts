@@ -55,6 +55,7 @@ export class RoomPlayback {
       cars,
       desk: from.deskProps && { models: from.players.map(p => [p.slot, p.model ?? 0] as const), garage: from.garage, nextGarage: to?.garage, cars: deskCars, props: from.deskProps, nextProps: to?.deskProps, progress, round: from.round },
       camera: camera && nextCamera ? {
+        ...(camera.boundary && { boundary: camera.boundary }),
         x: lerp(camera.x, nextCamera.x, progress),
         y: lerp(camera.y, nextCamera.y, progress),
         ...(camera.z !== undefined && nextCamera.z !== undefined && { z: lerp(camera.z, nextCamera.z, progress) }),

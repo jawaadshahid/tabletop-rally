@@ -1,5 +1,6 @@
 import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
 
@@ -43,6 +44,7 @@ export interface SharedCamera {
   outsideSlot?: number
   secondsLeft?: number
   recoveries?: Recovery[]
+  boundary?: SharedView
 }
 
 export const raceLaps = 3
@@ -128,6 +130,7 @@ export interface WireSnapshot {
   deskProps?: DeskPropChange[]
   deskCars?: WireDeskCar[]
   deskCameraHeight?: number
+  eliminationBoundary?: SharedView
   s: [time: number, round: number, idle: boolean, players: WirePlayer[],
     mode: RaceMode, setupMode: RaceMode, revision: number, ready: number[],
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
@@ -167,12 +170,13 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(garage && { garage }), ...(deskProps && { deskProps, deskCars }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
+    ...(camera?.boundary && { eliminationBoundary: camera.boundary }),
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
@@ -192,7 +196,8 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
       ...(roundVictory && { roundVictory }),
       ...(outOfRound && { outOfRound }),
       camera: view && { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
-        secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }) },
+        secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }),
+        ...(eliminationBoundary && { boundary: eliminationBoundary }) },
     },
   }
 }

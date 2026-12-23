@@ -2,6 +2,8 @@ import { savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
+import { parseViewport } from './desk-drop-camera.ts'
+import type { SharedView } from './desk-drop-camera.ts'
 import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
@@ -50,9 +52,10 @@ export class OnlineRoom {
   private canReset = false
   private lastInput = ''
   private nextInputAt = 0
+  private lastViewport?: string
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
-    private readonly voice?: RoomVoice, initialTrack?: CourseId) {
+    private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -65,6 +68,7 @@ export class OnlineRoom {
   private connect() {
     const socket = new WebSocket(this.url, this.resumeKey)
     this.socket = socket
+    this.lastViewport = undefined
     socket.addEventListener('message', (event) => {
       const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
       if ('voice' in wire) {
@@ -73,6 +77,7 @@ export class OnlineRoom {
       }
       if ('slot' in wire) {
         this.slot = wire.slot
+        this.reportViewport()
         if (this.name) this.setName(this.name)
         this.setModel(garageCars.indexOf(savedCar()))
         return
@@ -190,8 +195,18 @@ export class OnlineRoom {
     return frame
   }
 
+  reportViewport() {
+    const view = parseViewport(this.viewport?.())
+    if (!view || this.slot === undefined || this.socket.readyState !== WebSocket.OPEN) return
+    const message = JSON.stringify({ viewport: view })
+    if (message === this.lastViewport) return
+    this.socket.send(message)
+    this.lastViewport = message
+  }
+
   updateRaceSetup(revision: number, command: RaceSetupCommand) {
     if (this.socket.readyState === WebSocket.OPEN) {
+      this.reportViewport()
       this.socket.send(JSON.stringify({ revision, ...command }))
     }
   }

@@ -7,6 +7,7 @@ const anchorPoint = { ...courses.games.points[6], z:courses.games.heightAt(6) }
 const distantPoint = { x: 275*5.45, y: 45*5.45, z:0 }
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
+import { negotiateSharedView } from '../src/desk-drop-camera.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 
 test('three losses end the match; earlier losses regrid both cars near the winner', () => {
@@ -139,4 +140,28 @@ test('a simultaneous loss restarts four eligible drivers on a clear grid', () =>
     assert.ok(nearestRoad(driver.car.x, driver.car.y).distance < 72)
     for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
   }
+})
+
+test('viewport changes are considered next round and eliminated drivers cannot influence the boundary', () => {
+  const wide = { width: 840, height: 280 }, tall = { width: 280, height: 840 }
+  const drivers = [{ slot: 0, viewport: wide }, { slot: 1, viewport: wide }, { slot: 2, viewport: tall }]
+  const room = { players: new Map(drivers.map(p => [p.slot, p])), round: 0,
+    setup: { track: 'games', mode: 'elimination', revision: 0, ready: [] } }
+  startRace(room, 0, 'elimination')
+  const mixed = negotiateSharedView([wide, wide, tall])
+  assert.deepEqual(room.elimination.boundary, mixed)
+  drivers[1].viewport = tall
+  assert.deepEqual(room.elimination.boundary, mixed)
+  const tablet = { width: 1024, height: 768 }
+  drivers[1].viewport = tablet
+  room.lives[2] = 1
+  Object.assign(drivers[0].car, anchorPoint)
+  Object.assign(drivers[1].car, distantPoint)
+  Object.assign(drivers[2].car, distantPoint)
+  room.desk.driver(0).laps = 1
+  Object.assign(room.elimination, anchorPoint)
+  for (let i = 0; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, room.startTick + i)
+  assert.equal(room.phase, 'countdown')
+  assert.equal(room.lives[2], 0)
+  assert.deepEqual(room.elimination.boundary, negotiateSharedView([wide, tablet]))
 })

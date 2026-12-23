@@ -11,6 +11,8 @@ import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName,
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
 import { applyRaceSetup, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
+import { negotiateSharedView, parseViewport } from '../src/desk-drop-camera.ts'
+import type { SharedView } from '../src/desk-drop-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { checkmateRace } from '../src/checkmate-race.ts'
@@ -21,6 +23,7 @@ import { voiceSession } from './voice-ice.ts'
 
 interface Player extends PlayerState, LapProgress {
   voice?: RTCIceServer[]
+  viewport?: SharedView
   socket: WebSocket
   resumeKey?: string
   disconnectTimer?: ReturnType<typeof setTimeout>
@@ -130,6 +133,7 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
   const leader = entrants[0]?.car
   room.elimination = room.mode === 'elimination' && leader ? {
     x: site?.x ?? course.start.x, y: site?.y ?? course.start.y, z: leader.z, outsideTicks: [],
+    boundary: negotiateSharedView(entrants.map(player => player.viewport)),
   } : undefined
 }
 
@@ -368,6 +372,12 @@ export function attachRooms(server: HttpServer) {
               sendVoice(target, { voice: 'signal', from: slot, signal })
             }
           }
+          return
+        }
+        if (inputs && typeof inputs === 'object' && 'viewport' in inputs) {
+          const viewport = parseViewport(inputs.viewport)
+          // The latest valid report is considered at the next round only.
+          if (viewport) player.viewport = viewport
           return
         }
         if (inputs && typeof inputs === 'object' && 'model' in inputs) {
