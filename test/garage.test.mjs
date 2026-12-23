@@ -583,7 +583,7 @@ test('a car knows how bright the ground under it is', () => {
   assert.ok(at(left * .5, back) < at(left, back) && at(left * .5, back) > 0, 'it runs smoothly from one to the next')
   // The sun: full where the floor is as bright as usual, next to nothing in deep shade.
   assert.equal(sunReaching(1, 1), 1)
-  assert.ok(sunReaching(.3, 1) < .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
+  assert.ok(sunReaching(.3, 1) <= .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
 })
 
 test('every car on offer fits the footprint the game drives and collides with', async () => {

@@ -288,10 +288,7 @@ def ply():
     rgb = lay(rgb, (.15, .135, .12), tyre * .55)
     marks = b.scratches(260, (.01, .16), (-.5, .5), width=.6)
     rgb = lay(rgb, (.36, .26, .175), marks * .42)
-    screws = b.dots(5, (.0042, .0046))
-    rgb = lay(lay(rgb, (.22, .16, .11), np.clip(b.blur(screws, 3) * 1.8, 0, 1) * .6), (.42, .41, .39), screws)
-    save("ply", rgb, .72 + .08 * grime - .16 * tyre + .05 * b.noise(90) - .3 * screws, screws,
-         h - .3 * marks - .5 * screws, 4)
+    save("ply", rgb, .72 + .08 * grime - .16 * tyre + .05 * b.noise(90), None, h - .3 * marks, 4)
 
 
 def crate():
@@ -797,7 +794,36 @@ def ramp_rubber():
     save("ramp-rubber", c, .84 - .10 * stud + .05 * b.noise(60), None, .3 + .5 * stud, 5, size=512)
 
 
-SURFACES = {"bench": bench, "timber": timber, "lumber": lumber, "foam": foam, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
+def chrome():
+    """Plating: a mirror a little dulled by hands, the same all over."""
+    b = Brush("chrome", 64)
+    save("chrome", np.full((b.s, b.s, 3), .80), np.full((b.s, b.s), .24), np.full((b.s, b.s), .58), size=64)       # not all metal, or it goes black where the shed is dark
+
+
+def knurl():
+    """The rough bands on a barbell: two sets of fine cuts that cross and leave rows of diamonds, polished on top."""
+    b = Brush("knurl", 256)
+    u, v = (b.x + b.y) * 5 % 1 - .5, (b.x - b.y) * 5 % 1 - .5
+    high = np.clip(1 - 2 * np.maximum(np.abs(u), np.abs(v)), 0, 1)
+    g = .20 + .48 * step(.05, .75, high) + .03 * b.noise(60)
+    save("knurl", np.stack([g, g * 1.0, g * 1.01], -1), .62 - .22 * step(.3, .8, high), .55, size=128)
+
+
+def leaf():
+    """One dead leaf, its rib along U and its edges at V = 0 and 1. Tinted by the material."""
+    b = Brush("leaf 2", 256)
+    v = np.abs(b.y - .5) * 2
+    rib = np.exp(-(v / np.maximum(.012, .045 * (1 - b.x))) ** 2)
+    way = (b.x * 7 - .95 * v ** .85 + .10 * b.noise(4)) % 1         # side ribs, sweeping forward
+    side = np.exp(-((way - .5) / .055) ** 2) * (1 - .5 * v)
+    web = step(.62, 1, 1 - np.abs(b.noise(34, rough=0)) * 2) * .4
+    c = ramp(np.clip(.52 + .30 * b.noise(4) + .16 * b.noise(26) + .10 * b.noise(120, rough=.2) - .16 * np.abs(way - .5), 0, 1), (.34, .30, .26), (.62, .60, .56), (.86, .84, .74))
+    c = lay(c, (.30, .22, .17), np.clip(step(.55, 1.05, v + .22 * b.noise(9)) * .7 + step(.45, .8, b.noise(7) + .3 * b.noise(40)) * .55, 0, 1))
+    c = lay(c, (.95, .90, .78), np.clip(.75 * rib + .50 * side + .18 * web, 0, 1))
+    save("leaf", c, .82 - .12 * rib, None, .4 + .4 * side + .5 * rib + .1 * b.noise(40), 3, size=128)
+
+
+SURFACES = {"chrome": chrome, "knurl": knurl, "leaf": leaf, "bench": bench, "timber": timber, "lumber": lumber, "foam": foam, "ply": ply, "crate": crate, "pegboard": pegboard, "plaster": plaster,
             "garage-door": door, "enamel": enamel_maps, "steel": steel, "alloy": alloy, "rust-paint": rust_paint,
             "tin": tin, "aluminium": aluminium, "tyre": tyre, "rubber": rubber, "plastic": plastic, "plastic-black": plastic_black, "fabric": fabric, "galvanised": galvanised,
             "cardboard": cardboard, "sponge": sponge, "griptape": griptape, "hazard": hazard, "masking": masking, "belt": belt,

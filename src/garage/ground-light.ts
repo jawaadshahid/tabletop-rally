@@ -40,7 +40,7 @@ export function groundLight(pixels: ArrayLike<number>, width: number, height: nu
 }
 
 /** How much of the sun reaches a spot this bright, 1 where the floor is as bright as usual. */
-export const sunReaching = (bright: number, usual: number) => Math.max(.06, Math.min(1.1, (bright / usual - .40) / .60))
+export const sunReaching = (bright: number, usual: number) => Math.max(.10, Math.min(1.1, 1 - (1 - bright / usual) / .68))
 
 // Whichever chunk the engine puts first declares it.
 const declared = '#ifndef SUN_HERE\n#define SUN_HERE\nuniform float sunHere;\n#endif\n'

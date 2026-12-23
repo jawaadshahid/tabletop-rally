@@ -590,12 +590,14 @@ def litter(route, visual, m, bench_top):
         return [p for row in rows for p in row], [(i * wide + j, i * wide + j + 1, (i + 1) * wide + j + 1, (i + 1) * wide + j)
                                                   for i in range(len(rows) - 1) for j in range(wide - 1)]
 
+    LEAF_ROWS = 18
+
     def leaf():
-        long, wide, cup, bend, lobes = r.uniform(.020, .040), r.uniform(.30, .44), r.uniform(.002, .008), r.uniform(-.006, .009), r.uniform(0, .2)
+        long, wide, cup, bend, lobes = r.uniform(.022, .044), r.uniform(.27, .40), r.uniform(.002, .008), r.uniform(-.006, .009), r.uniform(.02, .09)
         rows = []
-        for i in range(11):
-            t = i / 10
-            half = long * wide * (math.sin(math.pi * min(1, t * 1.02 + .0)) ** .75 if 0 < t < 1 else 0) * (1 - .35 * t) * (1 + lobes * math.sin(t * 28)) + .0004
+        for i in range(LEAF_ROWS - 1):
+            t = i / (LEAF_ROWS - 2)                 # widest a third of the way up, then drawn out to a point
+            half = long * wide * 1.1 * math.sin(math.pi * t ** .72) ** .85 * (1 - .30 * t) * (1 + lobes * math.sin(t * 30)) + .0004
             lift = .0012 + abs(bend) * abs(2 * t - 1) ** 2 if bend > 0 else .0012 + abs(bend) * (1 - (2 * t - 1) ** 2)
             rows.append([(long * (t - .5), half * v, lift + cup * v * v * math.sin(math.pi * t) + (.0006 if v == 0 else 0)) for v in (-1, -.55, 0, .55, 1)])
         rows.insert(0, [(-long * .72, .0005 * v, .0012) for v in (-1, -.5, 0, .5, 1)])      # its stalk
@@ -706,6 +708,16 @@ def litter(route, visual, m, bench_top):
             if kind == "shaving":
                 back = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])["geom"]
                 bmesh.ops.reverse_faces(bm, faces=[f for f in back if isinstance(f, bmesh.types.BMFace)])
+        if kind.startswith("leaf"):
+            # Every leaf is the same grid of points, so its place in the grid is its place in the picture.
+            bm.verts.index_update()
+            layer = bm.loops.layers.uv.new("UVMap")
+            for f in bm.faces:
+                for l in f.loops:
+                    row, column = divmod(l.vert.index % (LEAF_ROWS * 5), 5)
+                    l[layer].uv = (max(0, row - 1) / (LEAF_ROWS - 2) * .98 + .01, (.02, .23, .5, .77, .98)[column] if row else .5)
+            new_object(f"Litter.{kind}", bm, m[kind], visual)["custom_uv"] = True
+            continue
         if kind in ("grit", "shaving"):
             # Rounded, with one plain picture laid over each piece, so that its faces share their corners: a third of the size.
             tile, layer = SURFACE_LOOKS[m[kind].name]["tile"], bm.loops.layers.uv.new("UVMap")

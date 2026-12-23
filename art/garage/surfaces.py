@@ -17,12 +17,12 @@ HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() els
 TEX = os.path.join(HERE, "textures")
 
 
-def look(colour, tile=1.0, tint=None, maps=None, shine=None, uv="", boards=0, relief=1.0):
+def look(colour, tile=1.0, tint=None, maps=None, shine=None, uv="", boards=0, relief=1.0, long=0):
     """colour: picture name (None keeps the material's own colour). maps: whose -orm and -nrm to use, if not its own.
     tint: linear colour multiplied in. shine: multiplies the roughness, under 1 is glossier.
-    uv, boards: see box_project in export_garage.py."""
+    uv, boards: see box_project in export_garage.py. long: draws the picture out along the grain, so it repeats less often."""
     return dict(colour=colour, tile=tile, tint=tint, maps=maps or colour, shine=shine, uv=uv, boards=boards,
-                relief=relief)
+                relief=relief, long=long)
 
 
 def enamel(colour, tile, **kw):
@@ -40,12 +40,12 @@ SURFACES = {
     "Workbench timber": look("bench", .9, uv="grain", boards=6),
     "Pine batten": look("timber", .6, uv="grain", boards=4),
     "Sawn lumber": look("lumber", .42, uv="grain", boards=4),
-    "Plywood plank": look("ply", .7, uv="grain"),
+    "Plywood plank": look("ply", .7, uv="grain", long=2.7),
     "Crate pine": look("crate", .45, uv="grain", boards=5),
     "Pegboard": look("pegboard", .5),
     "Cardboard": look("cardboard", .6, uv="vary"),
     "Parcel tape": look("plastic", .5, tint=(.46, .27, .115), shine=.6, uv="vary", relief=.12),
-    "Varnished beech": look("timber", .22, tint=(.36, .205, .13), shine=.5, uv="grain", boards=4),
+    "Varnished beech": look("timber", .56, tint=(.36, .205, .13), shine=.5, uv="grain", boards=4),
     "Printed label": look("labels"),
     # painted metal
     "Tool chest red": enamel("red", .5),
@@ -66,7 +66,8 @@ SURFACES = {
     "Tinplate": look("tin", .3, uv="vary"),
     "Aluminium": look("aluminium", .4, uv="grain"),
     "Brass": look("tin", .2, tint=(.78, .55, .22), uv="vary"),
-    "Chrome": look("steel", .5, shine=.55, uv="grain", relief=.5),
+    "Chrome": look("chrome", .5),
+    "Barbell grip": look("knurl", .0125),
     "Mower engine alloy": look("alloy", .3),
     "Galvanised steel": look("galvanised", .38, uv="vary"),
     "Bike chain": look("rust-paint", .12, tint=(.34, .31, .30), shine=.7),
@@ -96,9 +97,9 @@ SURFACES = {
     "Rope": look("fabric", .035, tint=(.80, .70, .52)),
     "Sponge yellow": look("sponge", .1, uv="vary"),
     # small things swept into corners
-    "Dry leaf": look("cardboard", .13, tint=(.62, .36, .16), uv="vary"),
-    "Dry leaf dark": look("cardboard", .13, tint=(.34, .20, .11), uv="vary"),
-    "Dry leaf green": look("cardboard", .13, tint=(.42, .42, .16), uv="vary"),
+    "Dry leaf": look("leaf", tint=(.62, .33, .13)),
+    "Dry leaf dark": look("leaf", tint=(.36, .205, .11)),
+    "Dry leaf green": look("leaf", tint=(.46, .42, .15)),
     "Wood shaving": look("ply", .16, uv="vary"),
     "Sawdust": look("ply", .16, uv="vary"),
     "Grit": look("concrete", .3, tint=(.62, .58, .52), uv="vary"),
@@ -114,7 +115,7 @@ SURFACES = {
     "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
     "Printed ink": look("oil", .3, tint=(.060, .046, .036)),
     "Coffee": look("oil", .3, tint=(.105, .046, .018)),
-    "Oil stain": look("oil", .3, tint=(.017, .012, .008)),
+    "Oil stain": look("oil", .3, tint=(.0075, .0058, .0045)),
 }
 
 
@@ -189,7 +190,7 @@ def dress(mat):
         links.new(nrm.outputs["Color"], bump.inputs["Color"])
         links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     mat["tile"] = spec["tile"]
-    for key in ("uv", "boards"):
+    for key in ("uv", "boards", "long"):
         if spec[key]:
             mat[key] = spec[key]
         elif key in mat:

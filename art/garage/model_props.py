@@ -62,6 +62,27 @@ def along(a, b):
     return Matrix.Translation(a) @ (b - a).to_track_quat("Z", "Y").to_matrix().to_4x4()
 
 
+def smooth_ring(points, n=4):
+    """A closed smooth line through the points, n steps from each to the next."""
+    out, count = [], len(points)
+    for i in range(count):
+        a, b, c, d = (Vector(points[(i + k) % count]) for k in (-1, 0, 1, 2))
+        for k in range(n):
+            t = k / n
+            out.append(tuple(.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out
+
+
+def smooth_line(points, n=5):
+    """The same for a line with two ends."""
+    p = [Vector(q) for q in points]
+    p = [2 * p[0] - p[1], *p, 2 * p[-1] - p[-2]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        out += [.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for t in (k / n for k in range(n))]
+    return out + [p[-2]]
+
+
 class Prop:
     def __init__(self, name, keep=()):
         self.name = name
@@ -163,6 +184,34 @@ class Prop:
             bmesh.ops.bevel(bm, geom=rims, offset=bevel, segments=1, affect="EDGES")
         return self.add(name, bm, mat, frame)
 
+    def cut(self, name, mat, outline, holes, thick, frame=None, round_=.003, crease=50):
+        """Sawn from a board: smooth curves through the points in XY, holes cut right through, every edge rounded over."""
+        curve = bpy.data.curves.new("cut", "CURVE")
+        curve.dimensions, curve.fill_mode = "2D", "BOTH"
+        for points in (outline, *holes):
+            line = curve.splines.new("POLY")
+            line.use_cyclic_u = True
+            ring = smooth_ring(points)
+            line.points.add(len(ring) - 1)
+            for point, (x, y) in zip(line.points, ring):
+                point.co = (x, y, 0, 1)
+        obj = bpy.data.objects.new("cut", curve)
+        bpy.context.scene.collection.objects.link(obj)
+        bpy.context.view_layer.update()
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(obj)
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, -thick / 2))
+        top = bmesh.ops.extrude_face_region(bm, geom=bm.faces[:])
+        bmesh.ops.translate(bm, verts=[v for v in top["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0, 0, thick))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        rims = [e for e in bm.edges if len(e.link_faces) == 2 and abs(e.link_faces[0].normal.dot(e.link_faces[1].normal)) < .3 and abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        bmesh.ops.bevel(bm, geom=rims, offset=round_, segments=2, affect="EDGES", profile=.5, clamp_overlap=True)
+        return self.add(name, bm, mat, frame, crease=crease)
+
     def loft(self, name, mat, sections, seg=14, frame=None):
         """Rounded cross-sections along X: (x, y, z, half width, half height)."""
         bm = bmesh.new()
@@ -218,11 +267,11 @@ class Prop:
     def cloth(self, name, mat, size, frame, seed, height=.012, cells=22):
         """A dropped cloth: a few creased folds running across one another, edges on the ground."""
         rng = random.Random(seed)
-        cells = round(cells * 1.35)
+        cells = round(cells * 1.6)
         folds = []
         for _ in range(4):                  # each a ridge, or two side by side, that dies away along its length
             a = rng.uniform(0, math.pi)
-            folds.append((math.cos(a), math.sin(a), rng.uniform(-.28, .28), rng.uniform(.035, .075), rng.uniform(-.3, .3), rng.uniform(.25, .5), rng.uniform(.5, 1), rng.uniform(-.25, .25)))
+            folds.append((math.cos(a), math.sin(a), rng.uniform(-.28, .28), rng.uniform(.065, .12), rng.uniform(-.3, .3), rng.uniform(.25, .5), rng.uniform(.5, 1), rng.uniform(-.25, .25)))
         swell = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(7, 13), rng.uniform(0, 6.3)) for _ in range(3)]
         bm = bmesh.new()
         grid = []
@@ -235,7 +284,7 @@ class Prop:
                     across, down = u * dx + v * dy - off - bend * (v * dx - u * dy) ** 2, v * dx - u * dy - along
                     h += tall * math.exp(-abs(across / wide) ** 1.4) * math.exp(-(down / long) ** 2)
                 edge = min(1, 6 * (.5 - max(abs(u), abs(v))))
-                z = .0022 + height * h * (.25 + .75 * edge)
+                z = .0030 + height * h * (.25 + .75 * edge)
                 pull = 1 + .04 * math.sin(7 * u + seed) + .04 * math.sin(6 * v + 2 * seed)
                 x, y = u * pull, v * pull
                 row.append(bm.verts.new((x * size[0], y * size[1], z)))
@@ -479,11 +528,14 @@ def spanner(p, name, length, frame, mat=STEEL):
     """A combination spanner lying in XY: ring at one end, open jaw at the other."""
     j, w = length * .105, length * .045
     top = length / 2 - j
-    jaw = [(j * math.cos(math.radians(a)), top + j * math.sin(math.radians(a))) for a in range(-55, 66, 15)]
-    jaw += [(j * .42, top + j * .85), (j * .42, top - j * .05), (0, top - j * .3), (-j * .42, top - j * .05), (-j * .42, top + j * .85)]
-    jaw += [(j * math.cos(math.radians(a)), top + j * math.sin(math.radians(a))) for a in range(115, 236, 15)]
+    # The open end: a round head turned 15 degrees, with a parallel-sided gap that runs well past its middle.
+    gap, tilt = j * .47, math.radians(15)
+    head = [(j * math.cos(math.radians(a)), j * math.sin(math.radians(a))) for a in range(-78, 53, 13)]
+    head += [(j * .56, j * .93), (gap, j * .84), (gap, -j * .10), (gap * .55, -j * .34), (-gap * .55, -j * .34), (-gap, -j * .10), (-gap, j * .84), (-j * .56, j * .93)]
+    head += [(j * math.cos(math.radians(a)), j * math.sin(math.radians(a))) for a in range(128, 233, 13)]
+    jaw = [(x * math.cos(tilt) - y * math.sin(tilt), top + x * math.sin(tilt) + y * math.cos(tilt)) for x, y in head]
     ring = -length / 2 + j * .85
-    p.plate(name, mat, jaw + [(-w * .8, 0), (-w, ring + j * .6), (w, ring + j * .6), (w * .8, 0)], length * .026, frame, bevel=.0008)
+    p.plate(name, mat, jaw + [(-w * .8, 0), (-w, ring + j * .6), (w, ring + j * .6), (w * .8, 0)], length * .030, frame, bevel=length * .0025)
     p.lathe(name + ".ring", mat, [(j * .85, .022 * length), (j * .5, .022 * length), (j * .5, -.022 * length), (j * .85, -.022 * length)], frame @ at(0, ring, 0), 36, loop=True)
 
 
@@ -844,7 +896,7 @@ def cabinet(p, frame, w, d, h, fronts, z0=0.0, mat=RED):
 def side_handle(p, name, frame, length, out=.04, r=.007, mat=CHROME):
     """A bar handle on a wall facing +X, running along Y."""
     a = length / 2
-    p.tube(name, mat, [(-.004, -a, 0), (out - .012, -a, 0), (out - .003, -a + .004, 0), (out, -a + .014, 0), (out, a - .014, 0), (out - .003, a - .004, 0), (out - .012, a, 0), (-.004, a, 0)], r, 10, frame=frame)
+    p.tube(name, mat, smooth_line([(-.004, -a, 0), (out - .016, -a, 0), (out - .0047, -a + .0047, 0), (out, -a + .016, 0), (out, a - .016, 0), (out - .0047, a - .0047, 0), (out - .016, a, 0), (-.004, a, 0)], 3), r, 12, frame=frame)
     for s in (1, -1):
         p.lathe(f"{name}.foot.{s}", mat, [(0, 0), (.015, 0), (.014, .004), (0, .005)], frame @ at(0, s * a, 0, turn(y=90)), 12)
 
@@ -1120,7 +1172,7 @@ def model_bike():
         p.tube(f"saddle.rail.{s}", CHROME, [(-.250, y + s * .022, .908), (-.215, y + s * .022, .896), (-.135, y + s * .018, .896), (-.070, y + s * .010, .908)], .0035, 6)
     # Bars, grips, levers, cables.
     p.tube("stem", CHROME, [(.355, y, .855), (.342, y, .915), (.352, y, .934), (.392, y, .944)], [.0125, .0125, .0135, .0145], 12)
-    p.tube("bars", CHROME, [(.352, y - .195, .965), (.372, y - .110, .962), (.390, y - .055, .945), (.394, y, .944), (.390, y + .055, .945), (.372, y + .110, .962), (.352, y + .175, .965)], .011, 12)
+    p.tube("bars", CHROME, smooth_line([(.352, y - .195, .965), (.372, y - .110, .962), (.390, y - .055, .945), (.394, y, .944), (.390, y + .055, .945), (.372, y + .110, .962), (.352, y + .175, .965)], 3), .011, 16)
     for s in (1, -1):
         end = -.200 if s < 0 else .180
         p.tube(f"grip.{s}", BLACK, [(.351, y + end, .965), (.355, y + end - s * .012, .965), (.371, y + s * .110, .962)], [.0145, .0158, .0148], 12)
@@ -1237,10 +1289,19 @@ def model_pegboard():
     hook("pliers.a.hook", -.40, .640)
     # A hand saw, blade down.
     saw = at(-.10, y, .60, turn(x=90))
-    p.plate("saw", STEEL, [(-.048, .100), (.052, .100), (.030, -.170), (-.030, -.170)], .0016, saw, bevel=.0003)
-    p.plate("saw.handle", PINE, [(-.055, .080), (.058, .080), (.064, .120), (.058, .165), (.044, .178), (.030, .172), (.030, .130), (-.022, .130), (-.026, .172), (-.044, .180), (-.060, .160), (-.062, .115)], .020, saw, bevel=.004)
-    p.box("saw.grip", PINE, (.004, .170, 0), (.075, .024, .021), .009, turn(z=-4), saw)
-    hook("saw.hook", .004, .756)
+    # Its teeth along the straight edge, 5 mm apart; the back tapers to the toe.
+    heel, toe, teeth = (-.052, .090), (-.040, -.190), 54
+    edge = []
+    for k in range(teeth):
+        for t, out in ((k, 0), (k + .22, .0030)):
+            edge.append((heel[0] + (toe[0] - heel[0]) * t / teeth - out, heel[1] + (toe[1] - heel[1]) * t / teeth))
+    p.plate("saw", "Aluminium", [*edge, toe, (.006, -.190), (.014, -.182), (.056, .090)], .0016, saw, bevel=0)
+    p.cut("saw.handle", "Varnished beech",
+          [(-.050, .076), (-.014, .069), (.030, .072), (.060, .084), (.068, .104), (.057, .126), (.060, .150), (.073, .174), (.060, .192), (.032, .185), (0, .180), (-.032, .186), (-.060, .194), (-.071, .175), (-.057, .150), (-.054, .126), (-.064, .100)],
+          [[(-.036, .122), (0, .114), (.038, .122), (.043, .141), (.030, .156), (0, .152), (-.031, .157), (-.042, .142)]], .021, saw, .0030, crease=70)
+    for k, (x_, y_) in enumerate(((-.034, .094), (.004, .092), (.042, .100))):
+        p.lathe(f"saw.screw.{k}", "Brass", [(0, .0116), (.0052, .0116), (.0060, .0100), (0, .0100)], saw @ at(x_, y_, 0), 14)
+    hook("saw.hook", -.10, .7495)
     p.box("level", YELLOW, (.27, y, .705), (.30, .018, .045), .004)
     p.box("level.vial", GREEN, (.27, y - .008, .712), (.045, .006, .018), .003)
     for s in (1, -1):
@@ -1408,7 +1469,7 @@ def model_scooter():
     p.lathe("clamp", BLACK, [(0, 0), (.022, 0), (.022, .034), (0, .034)], along(foot + d * .436, top), 14)
     p.tube("clamp.lever", CHROME, [foot + d * .453 + Vector((.020, 0, 0)), foot + d * .453 + Vector((.034, -.006, 0)), foot + d * .430 + Vector((.038, -.012, 0))], [.006, .005, .004], 8)
     x, y, z = top
-    p.tube("bar", CHROME, [(x - .195, y - .012, z + .004), (x - .070, y, z), (x + .070, y, z), (x + .195, y - .012, z + .004)], .0125, 12)
+    p.tube("bar", CHROME, smooth_line([(x - .195, y - .012, z + .004), (x - .120, y - .007, z + .002), (x - .060, y, z), (x + .060, y, z), (x + .120, y - .007, z + .002), (x + .195, y - .012, z + .004)]), .0125, 20)
     stem = along(top - d * .030, top)
     p.lathe("bar.collar", BLACK, [(0, -.018), (.0190, -.018), (.0200, -.016), (.0200, .010), (.0180, .014), (0, .014)], stem, 24)
     p.box("bar.block", BLACK, (0, 0, .030), (.050, .036, .038), .006, frame=stem, seg=3)

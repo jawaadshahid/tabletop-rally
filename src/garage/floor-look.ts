@@ -48,13 +48,13 @@ const helpers = `
     float pixel = max(fwidth(at.x), fwidth(at.y));
     // The noise is turned against the joints, or its repeats would show as evenly spaced chips.
     vec2 aslant = vec2(.83 * at.x + .56 * at.y, .83 * at.y - .56 * at.x);
-    float filling = texture2D(floorGrain, aslant / 1.3 + .61).r - .5;
+    float filling = texture2D(floorGrain, aslant / 3.7 + .61).r - .5;
     float reach = .0018 + .0008 * filling;
     vec2 cut = 1.0 - smoothstep(vec2(reach - pixel * .6), vec2(reach + pixel * .6), cell);
     float groove = max(cut.x, cut.y);
     float across = cut.y > cut.x ? off.y : -off.x * .6;
-    vec3 grit = mix(vec3(.034, .030, .025), vec3(.150, .136, .112), smoothstep(-.22, .26, filling + fine * .7));
-    grit *= mix(.38, 1.0, smoothstep(-.0022, .0012, across)) * (1.0 + .8 * fine);
+    vec3 grit = mix(vec3(.034, .030, .025), vec3(.088, .079, .064), smoothstep(-.30, .34, filling + fine * .25));
+    grit *= mix(.38, 1.0, smoothstep(-.0022, .0012, across)) * (1.0 + .4 * fine);
     float beside = exp(-min(cell.x, cell.y) / .008);
     dAlbedo *= 1.0 - .17 * beside * (.7 + broken);
     // Dirt creeps out of a joint, as far as the broom does not reach.

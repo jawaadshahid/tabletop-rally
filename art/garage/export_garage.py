@@ -186,8 +186,9 @@ def box_project(obj):
                 # Lay it on whichever of the part's own sides the face looks out of, so that neighbouring
                 # faces of a round bar share their corners (half the file size, and no seams).
                 side = max((long, wide, thin), key=lambda a: abs(n.dot(a)))
-                along = thin if side is long else long
-                across = thin if side is wide else wide
+                along = wide if side is long else long          # sawn ends: their rings run across the board
+                across = wide if side is thin else thin
+                stretch = mat.get("long", 1.0) if side is not long else 1.0
                 boards = int(mat.get("boards", 1))
                 reach = float(np.abs(cloud @ np.array(across)).max()) * 2
                 if boards > 1 and reach < 1.15 * tile / boards:
@@ -196,7 +197,7 @@ def box_project(obj):
                         du, dv = du + .37, dv + 1 / boards
                 for loop in face.loops:
                     p = mw @ loop.vert.co - centre
-                    loop[uv].uv = (p.dot(along) / tile + du, p.dot(across) / tile + dv)
+                    loop[uv].uv = (p.dot(along) / tile / stretch + du, p.dot(across) / tile + dv)
                 continue
             axis = max(range(3), key=lambda i: abs(n[i]))
             for loop in face.loops:
@@ -560,14 +561,7 @@ def joined_static():
         flag = mesh.attributes.new("borrows_light", "INT", "FACE")
         kind = next((k for k, names in BORROWS.items() if source.name.startswith(names)), 0)
         flag.data.foreach_set("value", [kind] * len(mesh.polygons))
-        # The game camera always looks down, so faces pointing at the floor are never seen.
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        hidden = [f for f in bm.faces if f.normal.z < -.9]
-        bmesh.ops.delete(bm, geom=hidden, context="FACES")
-        bm.to_mesh(mesh)
-        bm.free()
-        copies.append(c)
+        copies.append(c)        # undersides and all: without them the sun leaks out under a tyre. slim_glb leaves them out
     for o in members:
         if not o.hide_render:
             o.hide_render = True

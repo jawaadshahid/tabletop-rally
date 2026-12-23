@@ -520,9 +520,10 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         // The light under the car, from nose to tail. In the air it leaves the ground's shade behind.
         const here = [0, 0, 0], along = [Math.cos(pose.heading) * 13, Math.sin(pose.heading) * 13], onto = pose.ground?.height ?? pose.z
         for (const part of [-1, 0, 1]) ground(pose.x + along[0] * part, pose.y + along[1] * part, onto).forEach((value, k) => { here[k] += value / 3 })
-        // Most of the way towards the baked light, within limits: a car in a dark corner must still be seen.
+        // Only part of the way towards the baked light: most of the drop comes from losing the sun (sunHere), and white paint
+        // in the shade is still the palest thing there.
         const follow = lit.fresh ? 1 : quick
-        for (let k = 0; k < 3; k++) lit.spot[k] += (light * Math.max(.50, Math.min(1.5, (here[k] / sunny) ** .75)) - lit.spot[k]) * follow
+        for (let k = 0; k < 3; k++) lit.spot[k] += (light * Math.max(.90, Math.min(1.5, (here[k] / sunny) ** .45)) - lit.spot[k]) * follow
         lit.sun += (sunReaching(brightness(here as [number, number, number]), sunny) - lit.sun) * follow
         lit.fresh = false
         for (const instance of instances()) instance.setParameter('sunHere', lit.sun)

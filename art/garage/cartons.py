@@ -24,7 +24,7 @@ def carton(size, seed=0):
     card, tape = bmesh.new(), bmesh.new()
     block(card, (0, 0, z / 2 - .0022), (x, y, z - .0044), .0020, .004, rng)
     for s in (1, -1):
-        block(card, (rng.uniform(-.0008, .0008), s * (y / 4 + .0003), z - .0022), (x - .0025 - rng.uniform(0, .002), y / 2 - .0022, .0044), .0011)
+        block(card, (rng.uniform(-.0008, .0008), s * (y / 4 + .0003), z - .0022), (x + .0005, y / 2 - .0022, .0044), .0019)       # folded over the edge, so no gap shows at the ends
     wide, slip = .048, rng.uniform(-.003, .003)
     block(tape, (0, slip, z + .0003), (x + .0012, wide, .0006), 0)
     for s in (1, -1):

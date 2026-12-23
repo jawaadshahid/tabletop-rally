@@ -49,9 +49,12 @@ export const roomLines = [
   {
     chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
     to: `
-      // A liquid takes only the room's general colour from the panorama, well blurred: its lamps come from lampsMirrored,
+      // A liquid takes only the room's dim shapes from the panorama, blurred: its lamps come from lampsMirrored,
       // and the panorama's own show up in a mirror as blocks.
-      vec3 mirrored = calcReflection(reflDir, mix(min(gloss, .72), .25, smoothstep(.85, .92, gloss))) * mix(mix(.16, .85, smoothstep(.35, .80, gloss)), .12, smoothstep(.87, .93, gloss));
+      // They are looked up from where the liquid lies, not from the middle of the shed, so they shift across a puddle.
+      float wet = smoothstep(.85, .92, gloss);
+      vec3 lookedAt = vPositionW + reflDir * ((${tubes.height.toFixed(2)} - vPositionW.y) / max(reflDir.y, .15));
+      vec3 mirrored = calcReflection(normalize(mix(reflDir, normalize(lookedAt - vec3(0.0, .6, 0.0)), wet)), min(gloss, .72)) * mix(mix(.16, .85, smoothstep(.35, .80, gloss)), .11, smoothstep(.87, .93, gloss));
       mirrored += lampsMirrored(reflDir, gloss) * smoothstep(.70, .88, gloss);
       dReflection += vec4(mirrored * clamp(.10 + lightArriving * 1.6, 0.0, 1.0), material_reflectivity);`,
   },
@@ -61,7 +64,8 @@ export const roomLines = [
       // exactly: where the reflected ray meets the ceiling or the back wall, and how far that is from a lamp.
       vec3 lampsMirrored(vec3 ray, float gloss) {
         vec3 seen = vec3(0.0);
-        float spread = .004 + (1.0 - gloss) * .35;
+        // On a thin bar the ray swings right round within a pixel or two: spread the lamp over them, or it is a broken hairline.
+        float spread = .004 + (1.0 - gloss) * .35 + min(.8, 1.2 * length(fwidth(ray)));
         if (ray.y > .05) {
           float far = (${tubes.height.toFixed(2)} - vPositionW.y) / ray.y;
           vec2 at = vPositionW.xz + ray.xz * far;
