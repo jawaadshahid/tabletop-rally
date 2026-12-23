@@ -3,7 +3,7 @@
 // dust, rubber and soil) and its cracks. Neither is fine enough to look at up close, so a fine grain breaks their
 // edges up, the way a real stain creeps along the pores. The saw-cut joints between the slabs are drawn here.
 import {
-  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Texture,
+  ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, PIXELFORMAT_RG8, PIXELFORMAT_RGBA8, Texture,
 } from 'playcanvas'
 import { changeShader } from './room-light.ts'
 import type { GraphicsDevice, StandardMaterial } from 'playcanvas'
@@ -23,7 +23,9 @@ const helpers = `
     // The concrete's grain at two sizes: which pores a stain has crept into. Turned, so they never line up.
     float grain = texture2D(floorGrain, at / .61).r - .5;
     float fine = texture2D(floorGrain, mat2(.8, .6, -.6, .8) * at / .149).r - .5;
-    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .17 * fine + .035 * grain);
+    // And the sand itself: grains half a millimetre wide, dark and pale, more of it showing where the skin has worn.
+    float sand = texture2D(floorGrain, mat2(.6, .8, -.8, .6) * at / .27).g - .5;
+    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .13 * fine + .035 * grain + sand * (.42 + .5 * grain));
     float broken = clamp(grain * .9 + fine * .7, -.6, .6);
     vec3 wear = texture2D(floorWear, whole).rgb;
 
@@ -39,7 +41,7 @@ const helpers = `
     floorOil = smoothstep(.12, .90, wear.r - broken * .30 * smoothstep(.02, .30, wear.r));
     dAlbedo *= mix(vec3(1.0), vec3(.135, .110, .083) * (1.0 + .7 * fine), floorOil);
 
-    // Saw-cut joints: straight, 5 mm wide, with a chip out of a lip here and there. Dust and grit fill them to a
+    // Saw-cut joints: straight, 3.5 mm wide, clean cut. Dust and grit fill them to a
     // different depth along the way; the wall towards the light is in shade.
     vec2 off = (fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
     vec2 cell = abs(off);
@@ -47,8 +49,7 @@ const helpers = `
     // The noise is turned against the joints, or its repeats would show as evenly spaced chips.
     vec2 aslant = vec2(.83 * at.x + .56 * at.y, .83 * at.y - .56 * at.x);
     float filling = texture2D(floorGrain, aslant / 1.3 + .61).r - .5;
-    float chips = .75 * texture2D(floorGrain, aslant / .43 + .23, 2.5).r + .45 * texture2D(floorGrain, aslant / .13, 2.5).r - .60;
-    float reach = .0023 + .0032 * smoothstep(.13, .26, chips + .4 * filling);
+    float reach = .0018 + .0008 * filling;
     vec2 cut = 1.0 - smoothstep(vec2(reach - pixel * .6), vec2(reach + pixel * .6), cell);
     float groove = max(cut.x, cut.y);
     float across = cut.y > cut.x ? off.y : -off.x * .6;
@@ -56,6 +57,8 @@ const helpers = `
     grit *= mix(.38, 1.0, smoothstep(-.0022, .0012, across)) * (1.0 + .8 * fine);
     float beside = exp(-min(cell.x, cell.y) / .008);
     dAlbedo *= 1.0 - .17 * beside * (.7 + broken);
+    // Dirt creeps out of a joint, as far as the broom does not reach.
+    dAlbedo *= 1.0 - vec3(.13, .15, .18) * exp(-min(cell.x, cell.y) / .05) * clamp(.55 + 1.6 * broken + 1.4 * filling, 0.0, 1.3);
     vec2 side = sign(off);
 
     // Cracks: the picture holds the distance to them, which stays sharp when enlarged.
@@ -94,7 +97,8 @@ function picture(device: GraphicsDevice, name: string, source: ImageBitmap, mipm
   return texture
 }
 
-/** Cloudy noise at every size from half the picture down to a pixel, and the same at each edge so it can repeat. */
+/** Red: cloudy noise at every size from half the picture down to a pixel. Green: grains of sand, each a pixel or two
+ * wide, dark ones and pale ones. Both are the same at each edge, so they can repeat. */
 function grainPicture(device: GraphicsDevice) {
   const size = 512, sum = new Float32Array(size * size)
   let seed = 7
@@ -112,10 +116,16 @@ function grainPicture(device: GraphicsDevice) {
     }
   }
   const spread = Math.sqrt(sum.reduce((total, value) => total + value * value, 0) / sum.length) * 5
+  const sand = Float32Array.from({ length: size * size }, () => (random() - .5) * .34)
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.floor(random() * size), y = Math.floor(random() * size)
+    const tone = (random() < .6 ? -1 : .8) * (.12 + .38 * random() ** 2), wide = random() < .3 ? 2 : 1, tall = random() < .3 ? 2 : 1
+    for (let dy = 0; dy < tall; dy++) for (let dx = 0; dx < wide; dx++) sand[(y + dy) % size * size + (x + dx) % size] += tone
+  }
   const texture = new Texture(device, {
-    name: 'Garage floor grain', width: size, height: size, format: PIXELFORMAT_R8, mipmaps: true, anisotropy: 4,
+    name: 'Garage floor grain', width: size, height: size, format: PIXELFORMAT_RG8, mipmaps: true, anisotropy: 4,
     minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT,
-    levels: [Uint8Array.from(sum, value => Math.max(0, Math.min(255, 127.5 + 255 * value / spread)))],
+    levels: [Uint8Array.from({ length: size * size * 2 }, (_, i) => Math.max(0, Math.min(255, 127.5 + 255 * (i % 2 ? sand[i >> 1] : sum[i >> 1] / spread))))],
   })
   return texture
 }

@@ -57,12 +57,14 @@ def tile():
     busy = step(-.35, .8, b.noise(5) + .4 * b.noise(20))
     long = b.scratches(420, (.03, .34), width=.7, bend=.25) * (.25 + .75 * busy)
     fine = b.scratches(2600, (.006, .05), width=.5, bend=.5) * (.15 + .85 * busy)
-    nicks = b.dots(260, (.0003, .0013)) * step(-.3, .7, b.noise(60) + busy - .5)
+    nicks = b.dots(190, (.0002, .0008)) * step(.0, .9, b.noise(60) + busy - .5)
     rub = step(.45, 1.1, b.noise(9) + .75 * b.noise(150, (6, 1), .5)) * .8
     dark = b.scratches(34, (.01, .07), width=2.2, bend=.2)
     # Pinholes and pits where the skin has popped off a grain of sand.
-    pits = b.dots(230, (.0002, .00085)) * 1.0
-    pops = b.dots(16, (.0010, .0026)) * step(-.6, .1, b.noise(300))
+    # They keep company: a patch of the slab has a rash of them, and most of it has none.
+    rash = step(.35, 1.1, b.noise(7) + .3 * b.noise(40))
+    pits = b.dots(900, (.00016, .00055)) * rash
+    pops = b.dots(9, (.0008, .0019)) * step(-.6, .1, b.noise(300))
     soft = b.blur(pits + pops, 3) * 2.2
 
     tone = .535 + .034 * cloud + .040 * mottle + .034 * sand + .026 * arcs + .024 * drag - .030 * cure + .055 * specks
@@ -70,7 +72,7 @@ def tile():
     tone -= .10 * dark * (.5 + .5 * b.noise(300)) + .05 * np.clip(soft, 0, 1)
     warm = .5 + .5 * b.noise(4)
     rgb = tone[..., None] * (np.array((1.00, .985, .945)) * warm[..., None] + np.array((.985, .985, .955)) * (1 - warm[..., None]))
-    rgb = lay(rgb, (.80, .79, .75), nicks * .75)
+    rgb = lay(rgb, (.70, .69, .65), nicks * .55)
     rgb = lay(rgb, (.17, .16, .145), np.clip(pits + pops * .7, 0, 1) * .8)
     write("concrete", rgb)
     height = .5 + .06 * cloud + .14 * mottle + .11 * sand + .05 * drag - .16 * long - .10 * fine - .55 * pits - .6 * pops - .1 * nicks
@@ -162,8 +164,8 @@ def wear():
             t = f.rng.random()
             r = f.rng.uniform(.004, .013)
             add(f.rng.uniform(.5, .95) * step(.35, .65, f.blob(ax + (bx - ax) * t + f.rng.normal(0, .07), ay + (by - ay) * t + f.rng.normal(0, .07), r)))
-    for _ in range(170):
-        r = f.rng.uniform(.003, .010)
+    for _ in range(64):
+        r = f.rng.uniform(.003, .009)
         x, y = f.rng.uniform(-4.1, 4.1), f.rng.uniform(-3.1, 3.1)
         add(f.rng.uniform(.3, .8) * step(.35, .65, f.blob(x, y, r)))
     # Rings where tins and the drum have stood.
@@ -191,6 +193,13 @@ def wear():
         rubber = np.maximum(rubber, k * band * run * (.45 + .55 * step(.25, .7, tread + .3 * n12)) * (.72 + .4 * n12))
     for x, y, r, k in ((.05, -2.35, .55, .75), (-1.55, -2.72, .30, .8), (-1.9, -2.6, .22, .55), (.55, -1.95, .24, .6), (-3.85, .9, .4, .5)):
         rubber = np.maximum(rubber, k * step(.22, 1.0, f.blob(x, y, r, 1.4, f.rng.uniform(0, 3)) + .85 * ragged))
+    # Trodden in: the way people walk, from the door to the bench and across to the wall, a shade browner than the rest.
+    for walk, wide, k in ((((-4.2, -.45), (-2.6, -.15), (-1.0, .55), (.2, 1.35), (.7, 1.95)), .30, .46), (((-.6, .75), (1.2, .55), (2.6, .75), (4.2, 1.2)), .24, .38)):
+        trod = np.zeros_like(f.x)
+        for a, b in zip(walk, walk[1:]):
+            trod = np.maximum(trod, np.exp(-(f.line(*a, *b)[0] / wide) ** 2))
+        rubber = np.maximum(rubber, k * trod * np.clip(.72 + .30 * n4 + .22 * n12 + .18 * n40, 0, 1.2))
+        pale *= 1 - .55 * trod
     crumbs = f.noise(75, rough=.1)
     rubber = np.maximum(rubber, .85 * step(.72, .95, crumbs + .75 * f.blob(.1, -2.35, .8, 1.5) + .5 * f.blob(-1.6, -2.7, .4) - .25))
     for _ in range(20):                       # black skids left by boots and trolleys

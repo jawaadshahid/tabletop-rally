@@ -32,7 +32,7 @@ def enamel(colour, tile, **kw):
 SURFACES = {
     # the room
     "Concrete floor": look("concrete", 2.1),
-    "Shed wall": look("plaster", 1.6),
+    "Shed wall": look("plaster", .95),
     "Garage door": look("garage-door", .55),
     "Concrete block": look("concrete", .9, tint=(.74, .72, .68), uv="vary"),
     "Window frame": enamel("white", .6),
@@ -62,10 +62,13 @@ SURFACES = {
     "Oil drum rust": look(None, .8, maps="rust-paint"),
     # bare metal
     "Brushed steel": look("steel", .4, uv="grain"),
-    "Mower blade steel": look("steel", .25, tint=(.40, .43, .47), uv="grain"),
+    "Mower blade steel": look("steel", .25, tint=(.30, .315, .335), uv="grain"),
+    "Tinplate": look("tin", .3, uv="vary"),
+    "Aluminium": look("aluminium", .4, uv="grain"),
+    "Brass": look("tin", .2, tint=(.78, .55, .22), uv="vary"),
     "Chrome": look("steel", .5, shine=.55, uv="grain", relief=.5),
     "Mower engine alloy": look("alloy", .3),
-    "Galvanised steel": look("galvanised", .42, uv="vary"),
+    "Galvanised steel": look("galvanised", .38, uv="vary"),
     "Bike chain": look("rust-paint", .12, tint=(.34, .31, .30), shine=.7),
     "Glazed mug": enamel("white", .5, shine=.4),
     "Mower muffler": look("rust-paint", .3, tint=(.5, .5, .5)),
@@ -74,6 +77,7 @@ SURFACES = {
     "Rubber wedge orange": look("ramp-rubber", .16, tint=(.85, .27, .05), uv="vary"),
     "Black plastic": look("plastic-black", .3, maps="plastic", uv="vary"),
     "Mower engine shroud": look("plastic-black", .3, maps="plastic", shine=.8),
+    "Duct tape": look("fabric", .05, tint=(.60, .62, .64), shine=.62, relief=.35, uv="vary"),
     "Cable orange": look("plastic", .3, tint=(.85, .25, .04), uv="vary"),
     "Garden hose green": look("plastic", .3, tint=(.09, .40, .10)),
     "Tool handle yellow": look("plastic", .35, tint=(.86, .56, .045), uv="vary"),
@@ -108,7 +112,9 @@ SURFACES = {
     "Spilt paint white": look("wet-paint", .25, tint=(.56, .55, .51)),
     "Spilt paint orange": look("wet-paint", .25, tint=(.56, .105, .008)),
     "Soapy water": look("wet-paint", .3, tint=(.40, .47, .48)),
-    "Oil stain": look("oil", .3, tint=(.030, .021, .013)),
+    "Printed ink": look("oil", .3, tint=(.060, .046, .036)),
+    "Coffee": look("oil", .3, tint=(.105, .046, .018)),
+    "Oil stain": look("oil", .3, tint=(.017, .012, .008)),
 }
 
 
