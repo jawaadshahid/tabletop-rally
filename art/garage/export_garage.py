@@ -48,16 +48,19 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "src", "assets", "garage")
 UNITS_PER_METRE = 545      # same scale as Checkmate Chase (5.45 units per cm)
 RGBM_RANGE = 8.0
+LIGHT_LEVELS, LIGHT_TOP = 40.0, 10.0     # how the lightmap's brightness is stored: see save_light
 OVERHEAD_SUFFIX = " (overhead)"
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
 DATA_ONLY = "--data" in ARGS
 CAR_ENV_ONLY = "--car-env" in ARGS
-LIGHTMAP_SIZE = 1024 if QUICK else 2048
-BAKE_SAMPLES = 48 if QUICK else 256
+NO_STILLS = "--no-stills" in ARGS         # keep the last panoramas and stills
+LIGHTMAP_SIZE = 2048 if QUICK else 4096
+BAKE_SAMPLES = 24 if QUICK else 192
+LIGHT_QUALITY = 88
 LIGHT_EVERY = 4                          # route points between samples of the baked light
 LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
-PACK_MARGIN = .001                       # gap between patches, as a share of the lightmap: two pixels
+PACK_GAP = 4                             # pixels between patches of a 4096 lightmap (two on phones, which halve it)
 
 # ------------------------------------------------------------------- UVs
 def material_tile(mat):
@@ -448,7 +451,7 @@ def track_json():
         "noRecover": zones("NoRecover"),
         # Direction towards the sun in glTF axes (x, up, z = -Blender Y), for the cars' real-time light.
         "toSun": [round(-travel.x, 4), round(-travel.z, 4), round(travel.y, 4)],
-        "lightmap": {"encoding": "rgbm", "range": RGBM_RANGE},
+        "lightmap": {"encoding": "log2", "levels": LIGHT_LEVELS, "top": LIGHT_TOP},
     }
 
 # ------------------------------------------------------------------ bake
@@ -539,10 +542,7 @@ def joined_static():
     enlarge_paint(static.data)
     wrap_thin_parts(static.data)
     widen_thin_islands(static.data)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(margin=PACK_MARGIN, rotate=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    pack_lightmap(static.data)
     borrow_light(static.data)
     static.data.uv_layers.active = static.data.uv_layers["UVMap"]
     static.data.uv_layers["UVMap"].active_render = True
@@ -621,6 +621,118 @@ def uv_islands(bm, uv):
                         stack.append(m.face)
         out.append(island)
     return out
+
+
+def light_share(name, normal, area):
+    """How finely a patch of surface is lit, against an ordinary prop. The floor and the bench top fill most of the
+    player's screen and carry every contact shadow; the walls are seen edge-on, far away."""
+    if name.startswith("Concrete floor"):
+        return "floor"
+    if name.startswith("Workbench timber") and normal.z > .9 and area > .3:
+        return "floor"
+    if name.startswith(("Shed wall", "Garage door", "Window frame")) and area > .02:
+        return .45
+    if normal.z > .8 and area > .03:
+        return 2.0       # driven on, or looked straight down on
+    return 1.0
+
+
+def pack_lightmap(mesh, size=4096, floor=400):
+    """Lay the patches out by hand. Blender's packer keeps thousands of dot-sized patches far apart, which left six
+    sevenths of the lightmap empty and the floor with a pixel every 2 cm. Here the floor and bench top get `floor`
+    pixels a metre, and everything else as many as still fit."""
+    per_metre = lightmap_scale(mesh)
+    flags = mesh.attributes["borrows_light"].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.index_update()
+    uv = bm.loops.layers.uv["Lightmap"]
+    names = [m.name if m else "" for m in mesh.materials]
+    patches = []
+    for island in uv_islands(bm, uv):
+        loops = [l for f in island for l in f.loops]
+        if flags[island[0].index].value:
+            for l in loops:
+                l[uv].uv = (0, 0)           # borrow_light gives these theirs
+            continue
+        points = np.array([l[uv].uv for l in loops]) / per_metre       # metres
+        area = sum(f.calc_area() for f in island)
+        big = max(island, key=lambda f: f.calc_area())
+        share = light_share(names[big.material_index], big.normal, area)
+        # Turn it to lie flat along its longest side: the tightest of the directions its own edges run in.
+        best = None
+        hull = points if len(points) < 9 else points[np.unique(np.concatenate(
+            [[(points @ (math.cos(a), math.sin(a))).argmax() for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)]]))]
+        edges = np.roll(hull, -1, 0) - hull
+        for a in {round(math.atan2(e[1], e[0]) % math.pi, 3) for e in edges if abs(e).max() > 1e-6} | {0.0}:
+            turn = np.array(((math.cos(a), -math.sin(a)), (math.sin(a), math.cos(a))))
+            q = hull @ turn
+            w, h = np.ptp(q, axis=0)
+            if best is None or w * h < best[0]:
+                best = (w * h, turn, w, h)
+        turned = points @ best[1]
+        if best[3] > best[2]:
+            turned = turned[:, ::-1] * (1, -1)
+        turned = turned - turned.min(axis=0)
+        patches.append((loops, turned, share))
+    cell = 4
+
+    def lay_out(rest):
+        """Where each patch goes with `rest` pixels a metre for ordinary props, or None if it does not fit."""
+        boxes = []
+        for i, (_, points, share) in enumerate(patches):
+            w, h = points.max(axis=0) * (floor if share == "floor" else rest * share)
+            boxes.append((i, max(w, 1) + PACK_GAP + 1, max(h, 1) + PACK_GAP + 1))
+        spots, sky = {}, np.zeros(size // cell, int)
+
+        def place(w, h):
+            n = math.ceil(w / cell)
+            if n > len(sky):
+                return None
+            top = np.lib.stride_tricks.sliding_window_view(sky, n).max(axis=1)
+            x = int(top.argmin())
+            y = int(top[x])
+            sky[x:x + n] = y + math.ceil(h)
+            return (x * cell, y) if y + h <= size else None
+
+        for i, w, h in sorted((b for b in boxes if b[2] >= 40), key=lambda b: -b[2]):
+            spots[i] = place(w, h)
+            if spots[i] is None:
+                return None
+        # The small ones first stand side by side in strips of equal height.
+        row, used, tall, strip = [], 0, 0, 508
+        small = sorted((b for b in boxes if b[2] < 40), key=lambda b: -b[2])
+        for i, w, h in small + [(None, 1e9, 0)]:
+            if row and used + w > max(strip, row[0][1]):
+                at = place(used, tall)
+                if at is None:
+                    return None
+                x = at[0]
+                for k, kw in row:
+                    spots[k] = (x, at[1])
+                    x += kw
+                row, used, tall = [], 0, 0
+            if i is not None:
+                row.append((i, w))
+                used += w
+                tall = max(tall, h)
+        return spots
+
+    low, high, spots = 20, 400, None
+    while high - low > 4:
+        rest = (low + high) / 2
+        tried = lay_out(rest)
+        if tried:
+            low, spots, fits = rest, tried, rest
+        else:
+            high = rest
+    for i, (loops, points, share) in enumerate(patches):
+        at = np.array(spots[i]) + (PACK_GAP + 1) / 2
+        for l, q in zip(loops, (points * (floor if share == "floor" else fits * share) + at) / size):
+            l[uv].uv = q
+    bm.to_mesh(mesh)
+    bm.free()
+    print(f"Lightmap: {len(patches)} patches, {floor} px a metre on the floor and bench, {fits:.0f} on props")
 
 
 def widen_thin_islands(mesh, least=LEAST_ISLAND):
@@ -708,7 +820,7 @@ def wrap_thin_parts(mesh, thin=.013, strip=.05):
 def bake_lightmap(static):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
+    scene.cycles.device = "CPU"         # baking this much on an Apple graphics chip crashes Blender 4.2
     scene.cycles.samples = BAKE_SAMPLES
     scene.cycles.use_denoising = True
     image = bpy.data.images.new("GarageLightmap", LIGHTMAP_SIZE, LIGHTMAP_SIZE, float_buffer=True, alpha=False)
@@ -800,18 +912,40 @@ def save_rgbm(path, rgb, value_range=RGBM_RANGE):
     save_webp(path, np.concatenate([colour, m], axis=2))
 
 
-def course_light(static, points, every=LIGHT_EVERY):
-    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
-    paint that tyres print with it, since that can't be in the bake."""
-    image = bpy.data.images.load(os.path.join(OUT, "garage-lightmap.webp"), check_existing=False)
+def save_light(path, rgb):
+    """The lightmap, as an ordinary lossy picture. Its brightness is stored on a log-like scale,
+        stored = log2(1 + light * LIGHT_LEVELS) / log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    so that dark corners get as many steps as the window's light. No alpha channel, so it compresses like a
+    photograph: four times the pixels of the old RGBM one in less space. garage-render.ts reads it back."""
+    top = math.log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    stored = np.log2(1 + np.clip(rgb, 0, LIGHT_TOP) * LIGHT_LEVELS) / top
+    h, w, _ = stored.shape
+    image = bpy.data.images.new("_light", w, h, alpha=False)
     image.colorspace_settings.is_data = True
-    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(np.concatenate([stored, np.ones((h, w, 1))], 2)[::-1].astype(np.float32).ravel())
+    image.file_format = "WEBP"
+    image.filepath_raw = path
+    image.save(quality=LIGHT_QUALITY)
+    bpy.data.images.remove(image)
+    print(f"Lightmap file: {os.path.getsize(path) / 1e6:.2f} MB")
+
+
+def load_light(path):
+    image = bpy.data.images.load(path, check_existing=False)
+    image.colorspace_settings.is_data = True
     w, h = image.size
     px = np.empty(w * h * 4, np.float32)
     image.pixels.foreach_get(px)
     bpy.data.images.remove(image)
-    px = px.reshape(h, w, 4)
-    light = (RGBM_RANGE * px[:, :, 3:] * px[:, :, :3]) ** 2
+    top = math.log2(1 + LIGHT_TOP * LIGHT_LEVELS)
+    return (np.exp2(px.reshape(h, w, 4)[:, :, :3] * top) - 1) / LIGHT_LEVELS
+
+
+def course_light(static, points, every=LIGHT_EVERY):
+    """The baked light on the course surface at every few route points, as linear RGB. The game lights the
+    paint that tyres print with it, since that can't be in the bake."""
+    light = load_light(os.path.join(OUT, "garage-lightmap.webp"))
+    h, w = light.shape[:2]
     mesh = static.data
     uv = mesh.uv_layers["Lightmap"].data
     out = []
@@ -1078,10 +1212,11 @@ def main():
     static, work = joined_static()
     loose = bpy.data.collections["Loose"]
     try:
-        render_env(os.path.join(OUT, "garage-env.png"))
-        render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
-        render_reference(os.path.join(HERE, "renders", "reference.png"), track)
-        render_overview(os.path.join(HERE, "renders", "overview.png"))
+        if not NO_STILLS:
+            render_env(os.path.join(OUT, "garage-env.png"))
+            render_env(os.path.join(OUT, "garage-car-env.webp"), cars=True)
+            render_reference(os.path.join(HERE, "renders", "reference.png"), track)
+            render_overview(os.path.join(HERE, "renders", "overview.png"))
         # Loose props move in game, so they must not leave baked shadows behind.
         loose.hide_render = True
         for name in ("Spinner", "Pedal", "Gym"):
@@ -1089,7 +1224,7 @@ def main():
                 bpy.data.collections[name].hide_render = True
         light = bake_lightmap(static)
         print(f"Lightmap range: p50={np.percentile(light, 50):.3f} p99={np.percentile(light, 99):.3f} max={light.max():.3f}")
-        save_rgbm(os.path.join(OUT, "garage-lightmap.webp"), light)
+        save_light(os.path.join(OUT, "garage-lightmap.webp"), light)
         write_track(track, course_light(static, track["points"]))
         # The floor's close-up grit, a detail map the game repeats over the concrete.
         shutil.copyfile(os.path.join(HERE, "textures", "concrete-detail.png"), os.path.join(OUT, "garage-floor-detail.png"))

@@ -30,6 +30,7 @@ import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStep, shadowStrength } from './car-shadow.ts'
 import { allowTrueColours, trueColour } from './car-colour.ts'
+import { litByTheRoom } from './room-light.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymScene } from './gym-render.ts'
@@ -71,10 +72,15 @@ const shadowGrid = 6, shadowMetres = 8
 const carAmbient = .5, carReflect = .45
 const fadedOpacity = .16
 
-async function image(url: string) {
+async function image(url: string, scale = 1) {
   const blob = await (await fetch(url)).blob()
   // RGBM data must reach the GPU untouched: no premultiplied alpha, no colour management.
-  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
+  const picture = await createImageBitmap(blob, options)
+  if (scale === 1) return picture
+  const smaller = await createImageBitmap(picture, { ...options, resizeWidth: picture.width * scale, resizeHeight: picture.height * scale, resizeQuality: 'high' })
+  picture.close()
+  return smaller
 }
 
 function loadContainer(app: Application, name: string, url: string) {
@@ -122,13 +128,13 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   try {
     const [kit, looseKit, lightmapImage, envImage, carEnvImage, floorDetailImage, carLooks] = await Promise.all([
       loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
-      image(lightmapUrl), image(envUrl), image(carEnvUrl), image(floorDetailUrl),
+      image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(carEnvUrl), image(floorDetailUrl),
       Promise.all(models.map(carLook)),
     ])
 
     const lightmap = new Texture(device, {
       name: 'Garage lightmap', width: lightmapImage.width, height: lightmapImage.height, format: PIXELFORMAT_RGBA8,
-      type: TEXTURETYPE_RGBM, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
+      mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
     })
     lightmap.setSource(lightmapImage)
@@ -161,6 +167,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         lightmapped.add(material)
         material.lightMap = lightmap
         material.lightMapUv = 1
+        litByTheRoom(device, material)
         if (material.name.startsWith(floorMaterial)) {
           material.diffuseDetailMap = floorDetail
           material.diffuseDetailMapUv = 0

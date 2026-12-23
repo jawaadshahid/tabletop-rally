@@ -49,7 +49,7 @@ export type GarageTrack = {
   overhead: GarageZone[]
   noRecover: GarageZone[]
   toSun: [number, number, number]
-  lightmap: { encoding: string; range: number }
+  lightmap: { encoding: string; levels: number; top: number }
   /** Baked light on the course, linear RGB, one every `lightEvery` points. */
   light: [number, number, number][]
   lightEvery: number
