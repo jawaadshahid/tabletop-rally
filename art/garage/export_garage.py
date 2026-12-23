@@ -337,7 +337,8 @@ def track_area(points, colliders):
     wide, tall = (round((max(v[k] for v in floor) - low) / AREA_STEP) for k, low in ((0, x0), (1, y0)))
     gx, gy = np.meshgrid(x0 + (np.arange(wide) + .5) * AREA_STEP, y0 + (np.arange(tall) + .5) * AREA_STEP)
     away = np.full(gx.shape, 9.0)                          # distance to the nearest tape or object
-    for o in bpy.data.collections["Visual"].all_objects:
+    area_tape = bpy.data.collections.get("LegacyAreaTape") or bpy.data.collections["Visual"]
+    for o in area_tape.all_objects:
         if not o.name.startswith("Track.tape."):
             continue
         for face in o.data.polygons:
