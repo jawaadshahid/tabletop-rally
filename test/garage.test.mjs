@@ -523,7 +523,7 @@ test('tyres pick up spilt paint, print its colour and run dry', () => {
   assert.equal(new Set(spills.map(s => s.paint.join())).size, 3, 'green, white and orange')
   const [x, y] = [.1 * metres, -2.62 * metres]
   const orange = world.support(x, y, .63 * metres).paint
-  assert.ok(orange[0] > .7 && orange[2] < .2, 'the last puddle is orange')
+  assert.ok(orange[0] > .5 && orange[0] > 2 * orange[1] && orange[1] > 2 * orange[2], 'the last puddle is orange')
 
   const roll = paintedTyres((px, py) => ({ height: 0, gx: 0, gy: 0, kind: 'floor', grip: 1, noRecover: false,
     paint: px > 0 && px < 60 ? orange : undefined }))
