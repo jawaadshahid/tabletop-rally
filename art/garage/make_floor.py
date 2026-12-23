@@ -22,7 +22,7 @@ sys.path.insert(0, HERE)
 from make_surface_textures import Brush, half, lay, step, write      # noqa: E402
 
 FLOOR = (8.4, 6.4)                  # metres, centred on the origin: FLOOR_X, FLOOR_Y in build_garage_blend.py
-WEAR = (1920, 1463)
+WEAR = (2400, 1829)            # pixels across the whole floor
 
 
 def relief(name, h, tall):
@@ -35,7 +35,13 @@ def relief(name, h, tall):
 def tile():
     b = Brush("concrete floor 2", 2048)
     cloud = .6 * b.noise(5, rough=1.1) + .4 * b.noise(17, rough=1.0)
-    mottle = b.noise(70, rough=.7)
+    # Lumps on their own look like cotton wool: most of a slab's variation has a grain to it at every size.
+    mottle = .40 * b.noise(70, rough=.7) + .75 * b.noise(520, rough=.80)
+    way = step(-.4, .4, b.noise(4))
+    drag = b.noise(300, (9, 1), .55) * way + b.noise(300, (1, 8), .55) * (1 - way)
+    # Where the surface dried at a different speed it stays a shade darker, with an edge you can follow.
+    cure = step(.18, .30, b.noise(9, rough=.9) + .30 * b.noise(260, rough=.7)) + .6 * step(.42, .50, b.noise(17, rough=.9) + .24 * b.noise(320, rough=.6))
+    specks = b.dots(5200, (.00018, .00050)) * np.sign(b.noise(420, rough=.1))
     sand = b.noise(620, rough=.05)
     # The steel trowel: broad, faint arcs, some burnished dark, some dragged pale.
     arcs = np.zeros((b.s, b.s))
@@ -59,7 +65,7 @@ def tile():
     pops = b.dots(16, (.0010, .0026)) * step(-.6, .1, b.noise(300))
     soft = b.blur(pits + pops, 3) * 2.2
 
-    tone = .52 + .060 * cloud + .050 * mottle + .034 * sand + .022 * arcs
+    tone = .535 + .034 * cloud + .040 * mottle + .034 * sand + .026 * arcs + .024 * drag - .030 * cure + .055 * specks
     tone += .085 * long + .065 * fine + .045 * rub
     tone -= .10 * dark * (.5 + .5 * b.noise(300)) + .05 * np.clip(soft, 0, 1)
     warm = .5 + .5 * b.noise(4)
@@ -67,9 +73,9 @@ def tile():
     rgb = lay(rgb, (.80, .79, .75), nicks * .75)
     rgb = lay(rgb, (.17, .16, .145), np.clip(pits + pops * .7, 0, 1) * .8)
     write("concrete", rgb)
-    height = .5 + .10 * cloud + .14 * mottle + .11 * sand - .16 * long - .10 * fine - .55 * pits - .6 * pops - .1 * nicks
+    height = .5 + .06 * cloud + .14 * mottle + .11 * sand + .05 * drag - .16 * long - .10 * fine - .55 * pits - .6 * pops - .1 * nicks
     relief("concrete-nrm", half(height), 1.9)
-    rough = .60 + .07 * mottle + .05 * sand + .16 * long + .10 * rub - .10 * np.clip(-arcs, 0, 1) - .06 * cloud + .2 * pops
+    rough = .60 + .07 * mottle + .05 * sand + .16 * long + .10 * rub - .10 * np.clip(-arcs, 0, 1) - .05 * cure + .2 * pops
     rough = half(half(rough))
     write("concrete-orm", np.stack([np.ones_like(rough), np.clip(rough, .3, 1), np.zeros_like(rough)], -1))
 
@@ -80,7 +86,7 @@ class Whole:
     def __init__(self, size=WEAR):
         w, h = size
         self.size = size
-        self.b = Brush("floor wear", 2048)
+        self.b = Brush("floor wear", max(2048, round(size[0] * 16 / 15)))
         self.rng = np.random.default_rng(77)
         x = (np.arange(w) + .5) / w * FLOOR[0] - FLOOR[0] / 2
         y = FLOOR[1] / 2 - (np.arange(h) + .5) / h * FLOOR[1]
@@ -114,12 +120,38 @@ def wear():
     # ---- oil and grease
     oil = np.zeros_like(f.x)
     add = lambda m: np.maximum(oil, m, out=oil)
-    # Where the car's engine sits when it is parked nose in: years of drips, a dense heart and a wide faint halo.
-    for x, y, r, k in ((1.05, -.62, .30, .95), (1.42, -.30, .15, .8), (.62, -.52, .12, .7), (1.75, .42, .10, .75),
-                       (-.35, 1.62, .13, .8), (-3.05, -.95, .12, .7), (2.95, 2.75, .14, .65), (-2.62, -2.55, .11, .6),
-                       (3.75, -1.9, .22, .8), (-1.35, .72, .10, .6)):
-        add(k * step(.25, .85, f.blob(x, y, r, f.rng.uniform(1, 1.6), f.rng.uniform(0, 3)) + .55 * ragged))
-        add(.42 * k * step(.10, .7, f.blob(x, y, r * 2.3, f.rng.uniform(1, 1.5), f.rng.uniform(0, 3)) + .5 * ragged))
+    # Where cars have dripped for years. A drip soaks in as a spot with a clear edge and a darker rim; hundreds of them, of
+    # every age, run together in the middle and thin out into single spots, over a faint wide bloom.
+    nx, ny = f.x.shape[1], f.x.shape[0]
+
+    def spot(x, y, r, k):
+        """One drip, worked out only on the few pixels it touches."""
+        px, py, reach = (x / FLOOR[0] + .5) * nx, (.5 - y / FLOOR[1]) * ny, r * 1.9 / FLOOR[0] * nx + 3
+        x0, x1, y0, y1 = max(0, int(px - reach)), min(nx, int(px + reach) + 1), max(0, int(py - reach)), min(ny, int(py + reach) + 1)
+        if x0 >= x1 or y0 >= y1:
+            return
+        here = (slice(y0, y1), slice(x0, x1))
+        dx, dy = f.x[here] - x, f.y[here] - y
+        lean, squash = f.rng.uniform(0, 3.14), f.rng.uniform(.78, 1)
+        d = np.hypot(dx * math.cos(lean) + dy * math.sin(lean), (dy * math.cos(lean) - dx * math.sin(lean)) / squash) / r
+        d = d + .16 * n12[here] + .13 * n40[here]
+        soft = max(.10, .0035 / r)
+        mark = k * step(1 + soft, 1 - soft, d) * (.80 + .20 * np.exp(-((d - .9) / .16) ** 2)) + .22 * k * step(1.8, .9, d)
+        oil[here] = 1 - (1 - oil[here]) * (1 - np.clip(mark, 0, 1))
+
+    for x, y, r, k, count in ((1.05, -.62, .30, .95, 210), (1.42, -.30, .15, .8, 60), (.62, -.52, .12, .7, 45), (1.75, .42, .10, .75, 40),
+                              (-.35, 1.62, .13, .8, 50), (-3.05, -.95, .12, .7, 44), (2.95, 2.75, .14, .65, 40), (-2.62, -2.55, .11, .6, 36),
+                              (3.75, -1.9, .22, .8, 80), (-1.35, .72, .10, .6, 34)):
+        add(.30 * k * step(.10, .8, f.blob(x, y, r * 1.35, f.rng.uniform(1, 1.4), f.rng.uniform(0, 3)) + .42 * ragged))
+        long, turn = f.rng.uniform(1, 1.7), f.rng.uniform(0, 3.14)
+        for i in range(count):
+            u, v = f.rng.normal(0, .62) * r * long, f.rng.normal(0, .62) * r
+            size = min(r * .34, .0055 * math.exp(f.rng.normal(.45, .62)))
+            near = math.exp(-((u / long) ** 2 + v ** 2) / (r * r))
+            spot(x + u * math.cos(turn) - v * math.sin(turn), y + u * math.sin(turn) + v * math.cos(turn), size * (.7 + .7 * near),
+                 k * f.rng.uniform(.18, .55) * (.6 + .5 * near))
+        for _ in range(max(2, count // 30)):     # and the few big ones that made a puddle
+            spot(x + f.rng.normal(0, .3) * r, y + f.rng.normal(0, .3) * r, r * f.rng.uniform(.22, .42), k * f.rng.uniform(.35, .7))
     # Soaked in round the wet slicks, which the cars slide on (OilSlick and OilStain in build_garage_blend.py).
     for x, y, r in ((3.03, .19, .095), (2.57, 1.165, .085), (-2.7, 2.5, .09), (-3.15, 2.85, .12), (-2.9, 2.62, .05), (-2.55, 1.6, .07)):
         add(.92 * step(.33, .62, f.blob(x, y, r * 1.28) + .22 * ragged))

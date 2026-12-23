@@ -71,9 +71,13 @@ class Brush:
         out = np.zeros((self.s, self.s))
         for _ in range(count):
             r = self.rng.uniform(*radius)
-            dx = np.abs(self.x - self.rng.random()); dy = np.abs(self.y - self.rng.random())
-            d = np.hypot(np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy))
-            out = np.maximum(out, np.clip((r - d) * self.s + .5, 0, 1))
+            cx, cy = self.rng.random(), self.rng.random()
+            reach = int(r * self.s) + 2             # only the pixels the spot can touch, wrapped round the edges
+            px = np.arange(int(cx * self.s) - reach, int(cx * self.s) + reach + 1)
+            py = np.arange(int(cy * self.s) - reach, int(cy * self.s) + reach + 1)
+            d = np.hypot(px[None, :] / self.s - cx, py[:, None] / self.s - cy)
+            here = np.ix_(py % self.s, px % self.s)
+            out[here] = np.maximum(out[here], np.clip((r - d) * self.s + .5, 0, 1))
         return out
 
 

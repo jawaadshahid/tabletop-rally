@@ -23,7 +23,7 @@ const helpers = `
     // The concrete's grain at two sizes: which pores a stain has crept into. Turned, so they never line up.
     float grain = texture2D(floorGrain, at / .61).r - .5;
     float fine = texture2D(floorGrain, mat2(.8, .6, -.6, .8) * at / .149).r - .5;
-    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .20 * fine + .10 * grain);
+    dAlbedo *= vec3(1.045, 1.0, .945) * (1.0 + .17 * fine + .035 * grain);
     float broken = clamp(grain * .9 + fine * .7, -.6, .6);
     vec3 wear = texture2D(floorWear, whole).rgb;
 
@@ -35,9 +35,9 @@ const helpers = `
     soil *= 1.0 + 1.5 * (crumb - lit) + .5 * crumb;
     dAlbedo = mix(dAlbedo, soil, rubber * (.62 + .5 * broken));
     floorDust = smoothstep(.16, .95, wear.g + (broken - .05) * .55);
-    dAlbedo = mix(dAlbedo, vec3(.42, .405, .365) * (1.0 + .35 * fine), floorDust * .52);
-    floorOil = smoothstep(.14, .86, wear.r - broken * .52 * smoothstep(.02, .30, wear.r));
-    dAlbedo *= mix(vec3(1.0), vec3(.150, .126, .098) * (1.0 + .7 * fine), floorOil);
+    dAlbedo = mix(dAlbedo, vec3(.42, .405, .365) * (1.0 + .35 * fine), floorDust * .52 * (1.0 - .85 * smoothstep(.2, .7, wear.r)));
+    floorOil = smoothstep(.12, .90, wear.r - broken * .30 * smoothstep(.02, .30, wear.r));
+    dAlbedo *= mix(vec3(1.0), vec3(.135, .110, .083) * (1.0 + .7 * fine), floorOil);
 
     // Saw-cut joints: 5 mm wide, chipped along the edge, packed with dirt, and dusty to either side.
     vec2 cell = abs(fract(at / ${slab.toFixed(1)} + .5) - .5) * ${slab.toFixed(1)};
@@ -72,7 +72,7 @@ export const floorLines = [
 	dNormalW = normalize(dTBN * normalMap + vec3(floorTilt.x, 0.0, floorTilt.y));` },
   // Oil shines a little, dust not at all.
   { chunk: 'glossPS', from: 'dGlossiness += 0.0000001;',
-    to: 'dGlossiness = clamp(mix(mix(dGlossiness, .08, floorDust * .8), .62, floorOil * .75) * (1.0 - .8 * floorGroove), .001, 1.0);' },
+    to: 'dGlossiness = clamp(mix(mix(dGlossiness, .08, floorDust * .8), .50, floorOil * .75) * (1.0 - .8 * floorGroove), .001, 1.0);' },
 ] as const
 
 function picture(device: GraphicsDevice, name: string, source: ImageBitmap, mipmaps: boolean) {
