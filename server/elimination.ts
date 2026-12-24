@@ -35,7 +35,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const garage = course.id === 'garage'
   const positions = new Map(drivers.map(driver => {
     const car = driver.car as LabCar
-    if (garage && car.phase === 'jump') {
+    if (garage && (car.phase === 'jump' || car.phase === 'fall')) {
       // While airborne, height is not a measure of progress: the mower's blade
       // throws a car high above the descending route. Follow its horizontal
       // movement near its last route sample to stay on the same route branch.
@@ -70,9 +70,9 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const eligible = remaining.length ? remaining : ranked
   const allBypassed = desk && eligible.every(bypassed)
   // On Garage, being ahead is purely route progress, even outside the markings or
-  // after taking a shortcut. Falling cars cannot lead while another is still driving.
+  // after taking a shortcut. Airborne cars remain eligible until a confirmed crash.
   const leader = garage
-    ? eligible.find(driver => (driver.car as LabCar).phase !== 'fall') ?? eligible[0]
+    ? eligible[0]
     : eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
     (driver.car as LabCar).phase !== 'fall') ??
     eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
@@ -124,7 +124,7 @@ function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (d
 }
 
 // Project each car onto the Garage route (height-aware on the ground,
-// locally in plan during jumps) and unwrap only the seam
+// locally in plan while airborne) and unwrap only the seam
 // of the closed loop. There are no gates, distance cutoffs or shortcut penalties
 // in this ranking. A fresh shared camera at each regrid supplies the common origin.
 function updateGarageProgress(camera: EliminationState, drivers: Driver[],

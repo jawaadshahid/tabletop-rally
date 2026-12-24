@@ -1,5 +1,6 @@
 import type { RoomPlayback } from './room-playback.ts'
 import { victoryCamera } from './race-celebration.ts'
+import { followGarageCar } from './garage/garage-camera.ts'
 import { deskSharedView } from './desk-drop-camera.ts'
 import type { SharedView } from './desk-drop-camera.ts'
 
@@ -14,6 +15,7 @@ type Draw = (view: View, cars: (Driver | undefined)[], world: World, shared: Sha
 export function roomCamera(draw: Draw, options: {
   surface: (x: number, y: number, z: number) => { height: number } | undefined
   followJump: boolean
+  followGarageAirborne?: boolean
   victoryLift: number
   useVictoryOrigin: boolean
 }) {
@@ -37,7 +39,9 @@ export function roomCamera(draw: Draw, options: {
     } else {
       if (!local) return
       const reset = round !== desk.round || recovery !== local.recovery
-      if (reset || (local.phase !== 'fall' && local.phase !== 'crashed' && (options.followJump || local.phase !== 'jump'))) {
+      if (options.followGarageAirborne) {
+        followGarageCar(view, local, delta, reset)
+      } else if (reset || (local.phase !== 'fall' && local.phase !== 'crashed' && (options.followJump || local.phase !== 'jump'))) {
         const blend = reset ? 1 : 1 - Math.exp(-Math.min(delta, 50) / 130)
         const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)
         view.x = lerp(view.x, local.x + Math.cos(local.heading) * lead, blend)
@@ -62,6 +66,6 @@ export function roomCamera(draw: Draw, options: {
       return
     }
     return draw(view, cars, desk, shared,
-      identify && local?.phase !== 'crashed' && local?.phase !== 'fall' ? local : undefined)
+      identify && local?.phase !== 'crashed' && (options.followGarageAirborne || local?.phase !== 'fall') ? local : undefined)
   }
 }

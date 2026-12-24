@@ -76,18 +76,23 @@ test('a driver past the legacy track boundary remains eligible immediately and i
   assert.equal(camera.outsideTicks[1], 0)
 })
 
-test('falling cannot lead a driving car, while the shared boundary still controls follower loss', () => {
+test('an airborne leader stays eligible until a crash, and shared boundary loss remains unchanged', () => {
   const front = driver(0, 975), rear = driver(1, 970)
   const camera = cameraAt(975)
-  front.car.phase = 'fall'
   step(camera, [front, rear])
-  assert.equal(camera.leaderSlot, 1)
-  assert.ok(insideDeskView(camera, front.car))
+  front.car = { ...pose(976), z: 100, phase: 'fall' }
+  step(camera, [front, rear])
+  assert.equal(camera.leaderSlot, 0)
+  assert.ok(insideDeskView(camera, rear.car))
   for (let i = 0; i < Math.round(eliminationGrace / fixedStep) + 1; i++) {
     assert.equal(step(camera, [front, rear]), undefined)
   }
+  assert.equal(camera.leaderSlot, 0)
+  assert.ok(Math.abs(camera.garageProgress[0] - 976) < .01)
+  assert.ok(camera.z > 0, 'camera follows elevation during the drop')
   front.car.phase = 'crashed'
   assert.deepEqual(step(camera, [front, rear]), { winner: rear, losers: [0] })
+  assert.equal(camera.leaderSlot, 1)
 })
 
 

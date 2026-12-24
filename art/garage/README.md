@@ -91,9 +91,11 @@ the far end of the bench, the shop vacuum, the jump, under the bench and the gar
 On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
 car furthest along the route, independent of lap gates and tape. Grounded cars use height-aware projection;
-during a jump, progress follows horizontal movement near the previous route sample, so the height of the
-flight does not give or remove the lead. Genuine overtakes still count. Physical obstacles control shortcuts;
-only crashes and the existing moving Elimination boundary cause life loss.
+during jumps and drops, progress follows horizontal movement near the previous route sample, so the height of the
+flight does not give or remove the lead. Genuine overtakes still count. A drop is not a crash until physics confirms it.
+Solo and Lap Race cameras follow the interpolated car position and height even when airborne; on confirmation of a
+crash they hold until recovery. The shared Elimination camera follows the eligible leader, including jumps and drops.
+Physical obstacles control shortcuts; only crashes and the existing moving Elimination boundary cause life loss.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.

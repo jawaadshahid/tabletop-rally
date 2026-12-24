@@ -1126,7 +1126,7 @@ test('a Garage Elimination leader keeps the camera regardless of the tape or lap
   assert.equal(cameraFollows(wide), 'ahead')
   assert.equal(cameraFollows({ ...wide, z: 30, phase: 'jump' }), 'ahead', 'jumping over that floor')
   assert.equal(cameraFollows(courses.garage.pose(975)), 'ahead', 'on the road')
-  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'behind', 'falling')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'ahead', 'airborne on a drop')
 
   // Over the gym's jump, from one side of the ramp to the other.
   for (let off = 20; off <= 100; off += 20) {
