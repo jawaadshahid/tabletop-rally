@@ -25,7 +25,7 @@ const desk = .74, tray = .60, gaming = .70, box1 = .42, cabinet = .42
 // `w` narrows the road from there on (metres from the middle to the edge); `wide` puts it back.
 const round = .115, wide = .17, thin = .12
 const route = [
-  // Work desk: through the Newton's cradle, over the gap on a folder, round the organiser and off the front edge.
+  // Work desk: round the laptop, over the gap on a folder, round the organiser and off the front edge.
   [.42, .35, desk, 'HT'], [1.12, .35, desk, 'DT'], [1.12, .78, desk, 'DT'], [1.2, .78, desk, 'DD', thin], [1.64, .78, desk, 'TD', wide], [1.74, .78, desk, 'DH'],
   [1.74, .35, desk, 'HH'], [2.14, .35, desk, 'TH'],
   // Down into the open drawer, a tight left, and up the steel ruler.
@@ -45,7 +45,7 @@ const route = [
   [1.62, .92, 0, 'HH'], [1.02, .92, 0, 'HT'], [1.02, 1.38, 0, 'HH'],
   // Out under the drawer, up on to the cabinet, round it and through the printer.
   [2.1, 1.38, 0, 'TH'], [2.1, 1.92, 0, 'TH'], [1.97, 1.92, 0, 'DD'], [1.05, 1.92, cabinet, 'TD'], [.82, 1.92, cabinet, 'DH'], [.82, 2.58, cabinet, 'TH'], [.42, 2.58, cabinet, 'TH'],
-  // Over the bridge and through the cradle again.
+  // Over the bridge and through the Newton's cradle.
   [.42, 1.72, cabinet, 'DD', .125], [.72, .98, desk, 'DH', wide], [.72, .82, desk, 'DT'], [.42, .82, desk, 'DT'],
 ]
 
@@ -119,10 +119,12 @@ const onWork = { g: 'work' }
 table('Work desk', .2, .13, 1.25, 1.0, desk, wood, 'work', '#8d6640', [[.24, .95], [.8, .96]])
 table('Side desk', 1.58, .13, 2.42, 1.0, desk, wood, 'work', '#8d6640', [[1.93, .97]])
 ramp('ramp', [1.22, .78, desk + .003], [1.61, .78, desk + .003], .25, .004, '#d9564a', 'work', { noRecover: true })
-// The Newton's cradle: its frame stands astride the road on both sides of this base, and its balls are a hazard, below.
-for (const x of [.3, 1.24]) for (const y of [.4925, .6675]) box('Cradle post', x, y, desk, .012, .012, .64, '#8d959e', onWork)
-box('Cradle base', .77, .58, desk, .44, .255, .018, dark, onWork)
-box('Work mouse', .97, .17, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
+box('Laptop', .77, .58, desk, .34, .24, .018, '#9aa3ab', onWork)
+box('Laptop screen', .77, .495, desk + .018, .34, .012, .2, dark, { g: 'laptop', roof: true })
+box('Laptop keys', .77, .585, desk + .018, .29, .1, .003, dark, { ...onWork, solid: false })
+// The Newton's cradle's frame stands on the edges of the road. Its thin posts do not stop a car, which would jam on them; the balls do, below.
+for (const x of [.272, .568]) for (const y of [.5405, .6195]) box('Cradle post', x, y, desk, .009, .009, .24, '#8d959e', { ...onWork, solid: false })
+box('Work mouse', .965, .56, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
 box('Sticky notes', .84, .185, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
@@ -259,9 +261,9 @@ function rounded(corners, back, every) {
   })
 }
 const hazards = {
-  // A Newton's cradle that the road goes through twice, between its posts and its still balls. The two end balls swing out across
-  // the road in turn; there is always room for a car or two past them, on the side with the drop.
-  cradle: { x: r2(X(.77)), y: r2(Y(.58)), z: r2(Z(desk)), balls: 4, radius: 30, long: 300, swing: .5236, bar: 62, posts: r2(.47 * plan) },
+  // A Newton's cradle standing on the road. The still balls split it into two lanes; the end balls swing out in turn, each across
+  // the whole of its own lane, so one side is always open.
+  cradle: { x: r2(X(.42)), y: r2(Y(.58)), z: r2(Z(desk)), balls: 4, radius: 12, long: 110, swing: .5, bar: 28, posts: r2(.148 * plan) },
   // The PC stands behind the gap; its fans blow across the keyboard bridge.
   fan: { x: r2(X(3.915)), y: r2(Y(.44)), halfX: r2(.21 * plan), halfY: r2(.29 * plan), z: r2(Z(gaming)) },
   // Drive over the gaming mouse and the fans go flat out.
@@ -414,11 +416,11 @@ const track = {
     gate('the chair', 2.6, 2.3, 0), gate('the shredder', 3.6, 1.68, 0), gate('the subwoofer', 3.4, .7, 0), gate('under the work desk', 2.0, .46, 0), gate('the suitcase', 1.02, 1.15, 0),
     gate('the cabinet', .82, 2.25, cabinet), gate('the bridge', .57, 1.35, .59)],
   surfaces, colliders, loose, shade: [], overhead: [],
-  noRecover: [zone('Cradle', .77, .58, 1.3, .3, .7, .9), zone('Chair', 2.47, 2.55, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.35, 2.1, .4, .4, -.05, .1)],
+  noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.47, 2.55, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.35, 2.1, .4, .4, -.05, .1)],
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.42, .8, .35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
-const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }
+const parents = { cradle: 'work', laptop: 'work', unit: undefined, pc: 'game', monitor: 'game' }
 writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, shapes, parents }) + '\n')
 
 console.log(`lap ${(total / metre).toFixed(1)} m, ${Math.round(total / 28871 * 100)}% of the Garage Shed; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)

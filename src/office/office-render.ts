@@ -212,10 +212,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   const plain = { x: 0, y: 0, heading: 0 }
   const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
-  const cradleTop = 14 + cradle.radius + cradle.long
+  const cradleTop = 6 + cradle.radius + cradle.long
   const frame = thing('Cradle frame', 'cradle', ['#8d959e', s => {
-    for (const y of [-cradle.bar, cradle.bar]) s.rod([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 3.2)
-    for (const x of [-cradle.posts, cradle.posts]) s.rod([x, -cradle.bar, cradleTop], [x, cradle.bar, cradleTop], 3.2)
+    for (const y of [-cradle.bar, cradle.bar]) s.rod([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 2.4)
+    for (const x of [-cradle.posts, cradle.posts]) s.rod([x, -cradle.bar, cradleTop], [x, cradle.bar, cradleTop], 2.4)
   }])
   place(frame, cradle.x, cradle.y, cradle.z)
   // Each ball hangs from both bars, so its strings make a V; ball and strings turn about the line between the bars.
@@ -223,8 +223,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const pendulums = cradleAt(cradle, 0).map(() => {
     const node = thing('Cradle strings', 'work', ['#15181d', s => {
       const { long, radius, bar } = cradle
-      for (const y of [-bar, bar]) s.rod([0, y, 0], [0, 0, radius + 4 - long], 1.1)
-      s.can(0, 0, radius - 3 - long, radius + 6 - long, 7, 12)
+      for (const y of [-bar, bar]) s.rod([0, y, 0], [0, 0, radius + 2 - long], .8)
+      s.can(0, 0, radius - 2 - long, radius + 3 - long, 3.5, 10)
     }])
     const sketch = new Sketch()
     sketch.ball(cradle.radius)
@@ -420,7 +420,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
     // Its bars pass over the car, so they go see-through while it drives beneath.
-    const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 60 && Math.abs(pose.y - cradle.y) < 260 && pose.z > 200
+    const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 40 && Math.abs(pose.y - cradle.y) < 170 && pose.z > 200
     for (const { instance, solid, glass } of fading.get('cradle')!) instance.material = beneath || isHidden('cradle') ? glass : solid
 
     const t = tapeAt(tape, time)

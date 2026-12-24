@@ -28,6 +28,7 @@ export type OfficeClock = { time: number; turbo: number; pressed: boolean; swung
 
 export const officeCycle = gymCycle              // 19.2 s: the parcel tape out and back, and whole numbers of everything else
 const swing = 3.2                                // s: one end ball out and back, then the other
+const cradleRoll = 260                          // units/s sideways
 const fanEvery = 4.8, fanWarn = .5, fanBlow = 1.7
 export const turboSeconds = 3.2
 const fanPush = 550, turboPush = 1100            // units/s² across the keyboard bridge; the tyres hold against most of it
@@ -112,7 +113,11 @@ export function officeHazards(spec: OfficeHazards) {
     const { blow } = fanAt(clock), { pull } = shredderAt(clock.time)
     for (const car of cars) {
       if (car.phase === 'crashed') continue
-      if (Math.abs(car.z - spec.cradle.z) < 40) for (const ball of balls) shove(car, ball)
+      if (Math.abs(car.z - spec.cradle.z) < 40) {
+        const struck = balls.filter(ball => shove(car, ball))
+        // Nose against the balls that hang still: they roll it off towards the side that is open.
+        if (struck.some(ball => !ball.angle)) car.x += (balls.at(-1)!.angle ? -1 : 1) * cradleRoll * fixedStep
+      }
       if (ruler.hits && Math.abs(car.z - spec.ruler.z) < 25) sweep(car, spec.ruler, ruler)
       const floor = car.z < 60
       if (floor) {
@@ -181,11 +186,12 @@ function sweep(car: GarageCar, { x, y, long }: OfficeHazards['ruler'], { angle, 
   shove(car, { x: x + out * cos, y: y + out * sin, vx: -sin * speed, vy: cos * speed, radius: 12 })
 }
 
-/** Something that will not stop for a car: it knocks the car and moves it out of the way. */
+/** Something that will not stop for a car: it knocks the car and moves it out of the way. Says whether it touched. */
 function shove(car: GarageCar, thing: Parameters<typeof knockOff>[1]) {
   const struck = knockOff(car, thing)
-  if (!struck) return
+  if (!struck) return false
   const aside = Math.min(6, struck.depth)
   car.x += struck.nx * aside
   car.y += struck.ny * aside
+  return true
 }

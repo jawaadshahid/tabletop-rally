@@ -8,10 +8,11 @@ import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
 
-/** Drives like a careful person: looks a little way ahead, and brakes for the tight corners. */
+/** Drives like a careful person: looks a little way ahead, brakes for the tight corners, and takes the open side of the cradle. */
 function drive(session, laps, seconds) {
   const { state, course } = session, { car } = state
-  let time = 0
+  const { cradle } = office.hazards
+  let time = 0, side = 0
   while (state.laps < laps && time < seconds) {
     const speed = Math.hypot(car.vx, car.vy)
     const turnTo = sample => {
@@ -20,7 +21,17 @@ function drive(session, laps, seconds) {
     }
     const bend = course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading
     const sharp = Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))), most = sharp > 1.5 ? 260 : sharp > 1 ? 330 : 435
-    session.tick({ ...idle, steering: Math.max(-1, Math.min(1, turnTo(state.sample + (70 + speed * .16) / 21.8) * 2.6)), gas: speed < most, brake: speed > most + 60 })
+    let turn = turnTo(state.sample + (70 + speed * .16) / 21.8)
+    const left = car.y - cradle.y
+    if (Math.abs(car.z - cradle.z) < 20 && Math.abs(car.x - cradle.x) < 200 && left < 270 && left > -45) {
+      if (left > 120 || !side) {
+        const then = cradleAt(cradle, session.hazards.clock.time + Math.max(0, left) / Math.max(120, speed))
+        side = then.at(-1).angle ? -1 : 1
+      }
+      const angle = Math.atan2(left > 60 ? cradle.y + 40 - car.y : -60, cradle.x + side * 70 - car.x) - car.heading
+      turn = Math.atan2(Math.sin(angle), Math.cos(angle))
+    } else side = 0
+    session.tick({ ...idle, steering: Math.max(-1, Math.min(1, turn * 2.6)), gas: speed < most, brake: speed > most + 60 })
     time += 1 / 120
   }
   return time
@@ -163,21 +174,14 @@ test('the pad past the folder sweeps the car behind off it, and not the one that
   assert.ok(swept, 'the rival stayed on')
 })
 
-test("the Newton's cradle swings its end balls out in turn, across the road that runs through it", () => {
-  const { cradle } = office.hazards, { points } = office.track
-  let low = Infinity, high = -Infinity
+test("the Newton's cradle stands on the road, and one side of it or the other is always open", () => {
+  const { cradle } = office.hazards, { points } = office.track, fits = 28
+  assert.ok(points.some(([x, y, z]) => Math.hypot(x - cradle.x, y - cradle.y) < 12 && Math.abs(z - cradle.z) < 5))
+  let blocked = 0
   for (let t = 0; t < officeCycle; t += .02) {
-    const balls = cradleAt(cradle, t)
-    assert.ok(balls.filter(b => b.angle).length <= 1)
-    for (let i = 1; i < cradle.balls; i++) assert.ok(balls[i].x - balls[i - 1].x > 2 * cradle.radius - 1e-6)
-    low = Math.min(low, balls[0].x)
-    high = Math.max(high, balls.at(-1).x)
+    const balls = cradleAt(cradle, t), left = balls[0].x - cradle.radius - (cradle.x - cradle.posts), right = cradle.x + cradle.posts - balls.at(-1).x - cradle.radius
+    assert.ok(Math.max(left, right) > fits, `shut at ${t}`)
+    if (Math.min(left, right) < fits) blocked++
   }
-  const roadAt = side => points.filter(([x, y, z]) => Math.abs(y - cradle.y) < 12 && Math.abs(z - cradle.z) < 5 && Math.abs(x - cradle.x) < 400 && Math.sign(x - cradle.x) === side)[0][0]
-  for (const [side, reach] of [[-1, low - cradle.radius], [1, high + cradle.radius]]) {
-    const beyond = side * (reach - roadAt(side))
-    assert.ok(beyond > 0, 'it swings past the middle of the road')
-    assert.ok(cradle.posts - side * (reach - cradle.x) > 50, 'a car fits between it and the post')
-    assert.ok(cradle.posts > side * (roadAt(side) - cradle.x) + 80, 'the frame stands astride the road')
-  }
+  assert.ok(blocked * .02 > .4 * officeCycle, 'a driver has to choose')
 })
