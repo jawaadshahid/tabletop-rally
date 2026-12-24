@@ -4,7 +4,7 @@ import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { parseViewport } from './desk-drop-camera.ts'
 import type { SharedView } from './desk-drop-camera.ts'
-import { decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
+import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
@@ -99,7 +99,10 @@ export class OnlineRoom {
       this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
-      if (phase === 'practice' && !ready) {
+      const skipped = this.canDrive && message.garage?.skipped?.[local.slot]
+      if (skipped) {
+        status = skippedWords(skipped)
+      } else if (phase === 'practice' && !ready) {
         status = interrupted ? 'Race interrupted · Waiting for a friend' : 'Waiting for a friend'
       } else if (message.deskProps && !elimination && phase === 'countdown') {
         status = 'Race starts in ' + countdown

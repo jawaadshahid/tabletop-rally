@@ -1,31 +1,48 @@
 import { carOverlap } from '../src/car-bounds.ts'
-import { track } from '../src/garage/garage-course.ts'
+import { track as shed } from '../src/garage/garage-course.ts'
 import { garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
-import type { GarageCar } from '../src/garage/garage-physics.ts'
+import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
 import { inHarmsWay } from '../src/garage/gym.ts'
 import type { Controls } from '../src/driving.ts'
-import type { DeskPropChange } from '../src/room-protocol.ts'
+import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
 
-const start = { ...track.start, nextGate: 0 }
+type Scene = ReturnType<typeof garageScene>
+type Session = ReturnType<typeof garageSession>
+/** What a track adds to the Garage Shed's race: things of its own that move, and rules for each driver. */
+export type Extras = (scene: Scene) => {
+  /** After every car has moved. The things stand still unless `busy`. */
+  step(cars: GarageCar[], busy: boolean, laps: number): void
+  driver(session: Session, occupied: (candidate: GarageCar) => boolean): { step(controls: Controls): void; readonly skipped?: string; sample?: number }
+  /** May a round start again with a car here? */
+  clear(car: GarageCar): boolean
+  readonly moving: boolean
+  state(): Pick<GarageMotion, 'office'>
+}
 
-export function garageRace() {
-  const scene = garageScene(track)
+export const garageRace = () => trackRace(shed)
+
+export function trackRace(track: GarageTrack, more?: Extras) {
+  const start = { ...track.start, nextGate: 0 }
+  const scene = garageScene(track), extras = more?.(scene)
   const { world, props, course } = scene
   function join(slot: number, site: GridSite & { z?: number } = start, index = slot) {
-    const session = garageSession(track, scene, { ...restartCar(site, index), z: site.z }, candidate =>
+    const occupied = (candidate: GarageCar) =>
       [...drivers].some(([other, driver]) => other !== slot && driver.car.phase !== 'crashed' &&
-        Math.abs(driver.car.z - candidate.z) <= 15 && !!carOverlap(candidate, driver.car)))
+        Math.abs(driver.car.z - candidate.z) <= 15 && !!carOverlap(candidate, driver.car))
+    const session = garageSession(track, scene, { ...restartCar(site, index), z: site.z }, occupied)
     const { state } = session
     state.nextGate = site.nextGate
+    const own = extras?.driver(session, occupied)
     const driver = {
       car: state.car, tick: session.tick, recover: session.recover,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
-      get sample() { return state.sample },
+      get sample() { return own?.sample ?? state.sample },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
+      own,
     }
     drivers.set(slot, driver)
     return driver
@@ -48,7 +65,8 @@ export function garageRace() {
         const clear = Array.from({ length: size }, (_, i) => restartCar(site, i)).every(({ x, y, heading }) => {
           const floor = world.support(x, y, pose.z + 2)
           if (!floor || floor.noRecover || Math.abs(floor.height - pose.z) > 2 || world.inZone(track.noRecover, x, y, pose.z)) return false
-          const body = carBody(garageCar(world, x, y, heading, pose.z))
+          const car = garageCar(world, x, y, heading, pose.z), body = carBody(car)
+          if (extras && !extras.clear(car)) return false
           return !world.solidsNear(x, y).some(s => boxOverlap(body, s)) && !props.some(p => !p.fallen && boxOverlap(body, p))
         })
         if (clear) return site
@@ -71,22 +89,27 @@ export function garageRace() {
       stepWasher(world, cars)
       // The gym never stops during a race. In practice it waits while every car is parked out of its reach, so an idle room goes quiet.
       if (racing || cars.some(car => rolling(car) || threatened(car))) stepGym(world, cars)
+      if (extras) {
+        extras.step(cars, racing || cars.some(rolling), Math.max(0, ...inputs.map(({ slot }) => drivers.get(slot)!.laps)))
+        for (const { slot, controls } of inputs) drivers.get(slot)!.own!.step(controls)
+      }
       return finishers
     },
     get moving() {
-      return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 ||
+      return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
         [...drivers.values()].some(({ car }) => carried(car) || threatened(car)) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
-    garageState() {
+    garageState(): GarageMotion {
       const flips: Record<number, [number, number]> = {}
-      const fade: number[] = [], lift: number[] = []
-      for (const [slot, { car }] of drivers) {
+      const fade: number[] = [], lift: number[] = [], skipped: Record<number, string> = {}
+      for (const [slot, { car, own }] of drivers) {
+        if (own?.skipped) skipped[slot] = own.skipped
         if (car.wreck) flips[slot] = [car.wreck.towards, car.wreck.angle]
         fade[slot] = car.wreck?.fade ?? 1
         lift[slot] = car.lift
       }
       return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
-        ...(Object.keys(flips).length && { flips }) }
+        ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...extras?.state() }
     },
     propChanges() {
       return props.flatMap((p, i): DeskPropChange[] => {

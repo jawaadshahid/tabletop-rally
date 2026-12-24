@@ -1,8 +1,7 @@
 import { savedCar, carMenu } from './garage/car-menu.ts'
 import { fixedStep } from './driving.ts'
+import { skippedWords } from './room-protocol.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
-import { soloSession, soloSurface } from './desk-drop-solo-physics.ts'
-import { labRenderer } from './desk-drop-lab-render.ts'
 import { finishLoading } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
 import type { CourseId } from './courses.ts'
@@ -41,12 +40,33 @@ const adapters = {
     }
   },
   async desk(canvas: HTMLCanvasElement) {
-    const driver = soloSession()
-    const draw = await labRenderer(canvas, 'circuit', [savedCar().tint])
+    const { office, officeSession } = await import('./office/office-course.ts')
+    const { officeRenderer } = await import('./office/office-render.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { officeBetween, packOffice } = await import('./office/office-motion.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = officeSession(), drawn = inBetween(session), { car } = session.state
+    const now = () => packOffice({ clock: session.hazards.clock, cat: session.cat })
+    let was = now()
+    const { draw, setCar } = await officeRenderer(canvas, [savedCar()], session.world.support)
     return {
-      setCar: draw.setCar, driver, ground: soloSurface, initialLead: 55, tick: driver.tick,
-      render: (view: View) => draw(view, [driver.car], undefined, driver.props),
-      timing: () => ({ time: driver.time, best: driver.best, last: driver.last, hint: undefined }),
+      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      ground: (x: number, y: number) => session.world.support(x, y, car.z), initialLead: 0,
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        const { laps, time, best, last, missed } = session.frame()
+        draw(view, [drawn.car(part)], drawn.props(part), { ...officeBetween(was, now(), part), mine: 0, line: { laps, time, best, last, missed } })
+      },
+      timing() {
+        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+      },
     }
   },
   async games(canvas: HTMLCanvasElement) {
@@ -77,10 +97,11 @@ const adapters = {
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   const adapter = await adapters[track](canvas)
   const { driver, ground, tick, render, timing, initialLead, setCar } = adapter
-  // The car as it is drawn, part of the way through the last step. Only the Garage Shed has this so far.
-  const garage = 'shown' in adapter ? adapter : undefined
+  // The car as it is drawn, part of the way through the last step. Checkmate Chase does not have this yet.
+  const levels = 'shown' in adapter ? adapter : undefined
+  const followCar: typeof followGarageCar = levels && 'follow' in levels ? levels.follow as typeof followGarageCar : followGarageCar
   const chosen = savedCar()
-  if (track !== 'garage' && chosen.id !== 'coupe') await setCar(0, chosen)
+  if (!levels && chosen.id !== 'coupe') await setCar(0, chosen)
   const menu = carMenu(chosen, model => setCar(0, model))
   document.querySelector<HTMLButtonElement>('#car-toggle')!.hidden = false
   const license = document.createElement('link')
@@ -91,7 +112,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let firstFrame = true
   let carry = 0
   let followedCar = driver.car
-  let recovery = garage?.recovery
+  let recovery = levels?.recovery
   const view = { x: followedCar.x, y: followedCar.y - initialLead, z: followedCar.z }
   function frame(input: Controls, delta: number) {
     if (menu.open) delta = 0
@@ -102,9 +123,9 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
     }
     const car = driver.car
     const part = carry / fixedStep
-    if (garage) {
-      followGarageCar(view, garage.shown(part), delta, car !== followedCar || recovery !== garage.recovery)
-      recovery = garage.recovery
+    if (levels) {
+      followCar(view, levels.shown(part), delta, car !== followedCar || recovery !== levels.recovery)
+      recovery = levels.recovery
     } else if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
       const follow = car === followedCar ? 1 - Math.exp(-delta / 130) : 1
       const lookAhead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)

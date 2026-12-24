@@ -133,36 +133,6 @@ test('a driving lap uses all four desks, all three rulers and the gap jump', () 
   assert.equal(removed.fallen, true)
 })
 
-test('two drivers can finish three laps of the full desk circuit and rematch', () => {
-  const drivers = [0, 1].map(slot => ({ slot }))
-  const room = { players: new Map(drivers.map(p => [p.slot, p])),
-    setup: { mode: 'laps', track: 'desk', revision: 0, ready: [] }, round: 0 }
-  startRace(room, 0, 'laps')
-  const firstStart = room.startTick
-  const finishOrder = []
-  assert.notEqual(drivers[0].car.x, drivers[1].car.x)
-  for (let i = 0; i < 25000 && room.phase !== 'finished'; i++) {
-    const tick = firstStart + i
-    for (const driver of drivers) {
-      if (driver.slot === 1 && i < 240) continue
-      driver.controls = driveCircuit(driver.car)
-      driver.inputExpires = tick + 1
-    }
-    stepRoom(room, tick)
-    for (const driver of drivers) {
-      if (driver.laps === 3 && !finishOrder.includes(driver.slot)) finishOrder.push(driver.slot)
-    }
-  }
-  assert.equal(room.phase, 'finished')
-  assert.deepEqual(drivers.map(driver => driver.laps), [3, 3])
-  assert.deepEqual(room.order, finishOrder)
-  const completed = room.desk
-  startRace(room, firstStart + 25000, 'laps')
-  assert.notEqual(room.desk, completed)
-  assert.deepEqual(room.desk.propChanges(), [])
-  assert.deepEqual(drivers.map(driver => driver.laps), [0, 0])
-})
-
 test('an edge fall drops to the floor and respawns without adding lap progress', () => {
   const deck = decks[0]
   const car = soloCar(deck.x0 + 2, deck.y0 + 45, Math.PI, 200)

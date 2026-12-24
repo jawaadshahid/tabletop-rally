@@ -3,6 +3,7 @@ import type { CourseId } from './courses.ts'
 import type { SharedView } from './desk-drop-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
+import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
 export const roomCodePattern = /^[a-f0-9]{16}$/
@@ -111,7 +112,14 @@ export type GarageMotion = {
   flips?: Record<number, [towards: number, angle: number]>
   fade: number[]
   lift: number[]
+  /** Only on Desk Drop. */
+  office?: OfficeMotion
+  /** What each driver who has just been put back had skipped. */
+  skipped?: Record<number, string>
 }
+
+/** Told to a driver who cut past a gate and has just been put back. */
+export const skippedWords = (what: string) => 'You skipped ' + what + ', so you’re back where you left the road.'
 
 export interface RoomSnapshot {
   time: number

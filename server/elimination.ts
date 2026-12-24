@@ -32,9 +32,12 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse]) {
   if (drivers.length < 2) return
   const desk = course === circuit
-  const garage = course.id === 'garage'
+  // Garage Shed and the home office: the road has levels, and being ahead is purely route progress.
+  const garage = !!course.levels
   const positions = new Map(drivers.map(driver => {
     const car = driver.car as LabCar
+    // Desk Drop follows each car round its road, so one that cuts across to a later piece never leads for it.
+    if (course.id === 'desk' && garage && driver.sample !== undefined) return [driver.slot, { sample: driver.sample, distance: 0 }] as const
     if (garage && (car.phase === 'jump' || car.phase === 'fall')) {
       // While airborne, height is not a measure of progress: the mower's blade
       // throws a car high above the descending route. Follow its horizontal
@@ -87,7 +90,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     camera.x += (target.x - camera.x) * follow
     camera.y += (target.y - camera.y) * follow
     const height = camera.z ?? leader.car.z ?? 0
-    const support = course.id === 'garage' ? { height: leader.car.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
+    const support = garage ? { height: leader.car.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
     camera.z = height + ((support?.height ?? height) - height) * follow
   }
   camera.outsideTicks[leader.slot] = 0
