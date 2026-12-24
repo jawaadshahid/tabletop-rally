@@ -643,43 +643,7 @@ def ramp(m, s, *_):
             slab("card", c, (u0, u1), (.09, .91), .0002, .0004, 0)
 
 
-# What stands along the road's hard edges: things a desk has plenty of.
 SPINES = ("#a63d33", "#d39a35", "#35608f", "#3f7a56", "#e4dac6", "#6b4d86", "#24303f", "#c26a4a")
-
-
-@model("Edge block")
-def edge_block(m, s, w, d, h):
-    if s.get("g") == "game":
-        return gaming_block(m, w, d, h)
-    pick = m.random.randrange(1000)
-    colour = toned(s["c"], .95, .16)
-    if w > .12:                                            # one or two books
-        if h > .058:
-            first = h * m.random.uniform(.42, .58)
-            book(m, colour, w, d, first, spine=-1 if pick % 2 else 1)
-            other = SPINES[pick % len(SPINES)]
-            m2 = w * m.random.uniform(.86, .98), d * .96
-            book(m, other, *m2, h - first, first, spine=1 if pick % 3 else -1)
-        else:
-            book(m, colour, w, d, h, spine=-1 if pick % 2 else 1)
-    elif w > .08:                                          # a box of something from the stationer's
-        if pick % 2:
-            m.box("card", colour, (w, d, h * .62), soft=.0016)
-            m.box("card", toned(s["c"], .82, .16), (w + .0016, d + .0016, h * .40), (0, 0, h * .60), .0018)
-            m.box("card", "#f4eee0", (w * .56, d * .56, .0004), (0, 0, h), 0)
-            m.box("satin", toned(s["c"], .6, .1), (w * .36, .003, .0002), (0, d * .06, h + .0004), 0)
-            m.box("satin", "#4b4f58", (w * .24, .002, .0002), (0, -d * .06, h + .0004), 0)
-        else:
-            book(m, colour, w, d, h * .5, spine=-1)
-            book(m, SPINES[(pick // 7) % len(SPINES)], w * .94, d * .94, h * .5, h * .5, spine=1)
-    elif pick % 3 == 0:                                    # a block of notes
-        m.box("pages", colour, (w, d, h * .7), soft=.0006)
-        m.box("pages", toned(s["c"], 1.15, .3), (w * .98, d * .98, h * .3), (.001, -.001, h * .7), .0006)
-    elif pick % 3 == 1:                                    # an ink bottle's carton
-        m.box("card", colour, (w, d, h), soft=.0014)
-        m.box("card", "#f4eee0", (w * 1.004, d * 1.004, h * .34), (0, 0, h * .33), 0)
-    else:                                                  # a wooden block
-        m.box("timber", toned(s["c"], 1.1, .1), (w, d, h), soft=.004, steps=2)
 
 
 # ------------------------------------------------------------------ the gaming desk
@@ -1863,6 +1827,340 @@ def ink_box(m, s, w, d, h):
     for i, c in enumerate(("#2f8fb0", "#b0447a", "#d9b63a", "#23262b")):
         m.flat("satin", c, ring(.0095, 1, 18), ((i - 1.5) * .022, -d * .12, h + .0004))
         m.flat("satin", c, ring(.0085, 1, 16), ((i - 1.5) * .022, -d / 2 - .0004, h * .5), FRONT)
+
+
+# ------------------------------------------------------------------ what lines the rest of the road
+# Small things from a home office, each filling the space a car can hit. There are over 150 of them, so they are kept light.
+INKS = ("#7b3a33", "#39506a", "#4d5a4c", "#b08a4e", "#33363d", "#8a7f70", "#5b4a5e", "#c7b796", "#5f7f86", "#9a5a40")
+
+
+used = []
+
+
+def ink(m, *choices):
+    """A colour for this one, not one its last few neighbours have where there is a choice."""
+    choices = choices or INKS
+    fresh = [c for c in choices if c not in used[-4:]]
+    used.append(m.random.choice(fresh or [c for c in choices if c != used[-1]] or choices))
+    return used[-1]
+
+
+def one_book(m, w, d, h):
+    book(m, ink(m), w, d, h, spine=m.random.choice((-1, 1)))
+
+
+def two_books(m, w, d, h):
+    first, second = m.random.sample(INKS, 2)
+    book(m, first, w, d, h * .55, spine=-1)
+    book(m, second, w * .93, d * .95, h * .45, h * .55, spine=1)
+
+
+def tissue_box(m, w, d, h):
+    tall, look = h * .80, ink(m, "#8fa3a0", "#c9b9a4", "#7f8fa6", "#b7a08f")
+    m.box("card", look, (w, d, tall), soft=.0016)
+    m.box("card", "#efeae0", (w + .0006, d + .0006, tall * .16), (0, 0, tall * .12), 0)
+    m.flat("matte", "#2b2a2a", ring(.013, 3.2, 20), (0, 0, tall + .0003))
+    for x, lean in ((-.010, .5), (.008, -.45)):
+        leaf(m, "#f7f5f0", (x, 0, tall - .004), math.pi / 2, lean, h * .26, .050, .5, 3, "matte")
+
+
+def pencil_case(m, w, d, h):
+    m.box("cloth", ink(m, "#4c5d70", "#6b4a3c", "#5a6b55", "#3c3f46"), (w, d, h), soft=.014, steps=2)
+    m.box("matte", "#17181b", (w * .90, .0060, .0010), (0, 0, h), 0)
+    m.box("alloy", "#c2a15c", (.016, .005, .0035), (w * .34, .002, h), .0008)
+    m.box("satin", "#c8a06a", (.030, .0006, .012), (-w * .24, -d / 2 - .0002, h * .40), 0)
+
+
+def small_stapler(m, w, d, h):
+    low = h * .16
+    m.box("satin", "#23252a", (w, d * .80, low), soft=.002)
+    m.box("steel", "#cfd3d8", (w * .84, d * .40, h * .20), (w * .03, 0, h * .34), .001)
+    m.box("gloss", ink(m, "#33363d", "#7b3a33", "#39506a"), (w * .96, d * .62, h * .40), (-w * .01, 0, h * .55), .006, steps=2, turn=(0, .04, 0))
+    m.box("satin", "#23252a", (w * .16, d * .70, h * .74), (-w * .41, 0, low), .003)
+
+
+def hole_punch(m, w, d, h):
+    m.box("satin", "#2a2c31", (w, d, h * .16), soft=.002)
+    for x in (-1, 1):
+        m.box("steel", "#b9bec5", (w * .15, d * .56, h * .50), (x * w * .28, d * .10, h * .16), .002)
+        m.turned("steel", "#dfe2e6", [(.0050, 0), (.0050, h * .16), (0, h * .16)], (x * w * .28, d * .06, h * .66), sides=12)
+    m.box("satin", ink(m, "#4a4e56", "#39506a", "#4d5a4c"), (w * .92, d * .66, h * .16), (0, -d * .02, h * .80), .004, steps=2, turn=(.10, 0, 0))
+
+
+def envelopes(m, w, d, h):
+    n, low = max(3, round(h / .013)), 0
+    for i in range(n):
+        tall = h / n
+        m.box("pages", ("#efe8d8", "#d9c39c", "#f4f1e8", "#e3e6ea")[(i + m.random.randrange(2)) % 4], (w - .004 * (i % 2), d - .003 * (i % 3), tall - .0008), (.001 * (i % 3 - 1), 0, low), .0004)
+        low += tall
+    top = h - .0006
+    for x in (-1, 1):                                                      # the flap, and a string round the lot
+        a, b = Vector((x * w * .48, d * .44, top)), Vector((0, -d * .06, top))
+        m.rod("matte", "#b3a78f", a, b, .0004, 4, .0001)
+    m.box("cloth", "#8a4a3e", (.0050, d + .0016, h + .0010), (-w * .22, 0, 0), 0)
+    m.box("satin", "#a5483a", (.010, .012, .0002), (w * .40, d * .26, top + .0004), 0)
+
+
+def desk_calendar(m, w, d, h):
+    slope, long = math.atan2(d * .44, h * .94), math.hypot(d * .44, h * .94)
+    for y in (-1, 1):
+        m.box("card", "#eeeae0", (w, .0016, long), (0, y * d * .46, 0), 0, turn=(-y * -slope if y > 0 else -slope, 0, 0))
+    m.at = m.at @ Matrix.Translation((0, -d * .46 - .0010, 0)) @ Matrix.Rotation(-slope, 4, "X")
+    m.box("satin", ink(m, "#a5483a", "#39506a", "#4d6a5c"), (w * .96, .0004, long * .20), (0, -.0004, long * .74), 0)
+    m.text("satin", "#f4f1e8", ("MARCH", "JUNE", "OCTOBER")[m.random.randrange(3)], long * .11, (0, -.0010, long * .84), FRONT)
+    for i in range(28):
+        m.box("satin", "#a5483a" if i % 7 == 6 else "#5b5f67", (w * .034, .0002, long * .045), ((i % 7 - 3) * w * .125, -.0004, long * (.58 - .14 * (i // 7))), 0)
+
+
+def felt_eraser(m, w, d, h):
+    m.box("cloth", "#3a3d44", (w, d, h * .52), soft=.002)
+    m.box("satin", ink(m, "#c9ccd1", "#5f7f86", "#b08a4e"), (w, d, h * .48), (0, 0, h * .52), .006)
+    m.box("satin", "#f1efe8", (w * .46, d * .40, .0002), (0, 0, h), 0)
+    m.box("satin", "#3a3d44", (w * .30, d * .07, .0002), (0, 0, h + .0002), 0)
+
+
+def spirit_level(m, w, d, h):
+    m.box("satin", ink(m, "#b08a2e", "#a5483a", "#4d6a8a"), (w, d * .60, h), soft=.0015)
+    for y in (-1, 1):
+        m.box("alloy", "#b9bdc4", (w, d * .22, h * .16), (0, y * d * .39, 0), .0006)
+        m.box("alloy", "#b9bdc4", (w, d * .22, h * .16), (0, y * d * .39, h * .84), .0006)
+    m.box("matte", "#17181b", (w * .24, d * .40, .0004), (0, 0, h), 0)
+    m.rod("gloss", "#c5dc52", (-w * .10, 0, h - .001), (w * .10, 0, h - .001), .0055, 10)
+    for x in (-1, 1):
+        m.box("matte", "#17181b", (.0010, d * .20, .0004), (x * w * .025, 0, h + .0046), 0)
+        m.turned("gloss", "#c5dc52", [(h * .24, 0), (h * .22, .0008), (0, .0010)], (x * w * .34, -d * .30, h * .5), FRONT, 14)
+
+
+def torch(m, w, d, h):
+    r, body = min(d, h) / 2, ink(m, "#2b2d32", "#7b3a33", "#4a5a4c")
+    at, way = (-w / 2, 0, r), LYING
+    m.turned("satin", body, [(0, 0), (r * .56, 0), (r * .62, .003), (r * .62, w * .64), (r, w * .80), (r, w * .985), (r * .94, w)], at, way, 14)
+    m.turned("glass", "#e9e6d2", [(r * .92, w * .985), (0, w * .975)], at, way, 14)
+    for k in range(4):
+        m.turned("matte", "#101113", [(r * .62 + .0004, w * (.14 + .09 * k)), (r * .62 + .0012, w * (.14 + .09 * k) + .003), (r * .62 + .0004, w * (.14 + .09 * k) + .006)], at, way, 12)
+    m.box("satin", "#c8693f", (.014, .008, .003), (w * .10, 0, r * 1.60), .001)
+    m.box("matte", "#17181b", (w * .30, d * .80, r * .42), (-w * .16, 0, 0), .002)
+
+
+def letter_rack(m, w, d, h):
+    wood = ink(m, "#c79f6a", "#8a6440", "#e0c79c")
+    m.box("timber", wood, (w, d, .006), soft=.001)
+    for y, tall in ((-.46, .52), (0, .66), (.46, .80)):
+        m.box("timber", wood, (w, .0040, h * tall), (0, y * d, 0), .001)
+    for i, (y, c) in enumerate(((-.32, "#efe8d8"), (-.18, "#dfe5ea"), (.14, "#d9c39c"), (.30, "#f4f1e8"))):
+        m.box("pages", c, (w * (.90 - .06 * (i % 2)), .0022, h * (.86 + .04 * i) - .006), ((-1) ** i * w * .02, y * d, .006), 0)
+
+
+def slide_box(m, w, d, h):
+    """A wooden box with a sliding lid, for dominoes or paints."""
+    wood = ink(m, "#b98a56", "#d8b887", "#7d573a")
+    m.box("timber", wood, (w, d, h * .86), soft=.0014)
+    m.box("timber", toned(wood, 1.12), (w * .97, d * .84, h * .12), (w * .012, 0, h * .86), .0010)
+    m.flat("matte", "#3a281a", ring(.0065, 1.5, 14), (w * .38, 0, h * .98 + .0003))
+    m.text("satin", "#3a281a", ("DOMINO", "PASTELS", "CHESS")[m.random.randrange(3)], d * .22, (-w * .10, 0, h * .98 + .0003), wide=w * .55)
+
+
+def toy_train(m, w, d, h):
+    red, wood = ink(m, "#a5483a", "#456b7d", "#5d7a5c"), "#d8b887"
+    r = h * .20
+    m.box("timber", wood, (w, d * .66, h * .18), (0, 0, r), .002)
+    m.rod("timber", red, (-w * .10, 0, r + h * .36), (w * .46, 0, r + h * .36), min(d * .30, h * .24), 16)
+    m.box("timber", red, (w * .30, d * .76, h * .56), (-w * .32, 0, r + h * .16), .002)
+    m.box("timber", toned(wood, .8), (w * .36, d * .92, h * .08), (-w * .32, 0, h * .92), .002)
+    m.turned("timber", "#3b3e45", [(.0065, 0), (.0065, h * .12), (.0095, h * .22), (0, h * .22)], (w * .32, 0, r + h * .54), sides=12)
+    for x in (-.34, .02, .34):
+        for y in (-1, 1):
+            m.turned("timber", "#33363d", [(r, 0), (r, .005), (r * .3, .006), (0, .006)], (x * w, y * d * .36, r), (-y * math.pi / 2, 0, 0), 14)
+
+
+def letter_bricks(m, w, d, h):
+    """Wooden blocks with letters on them."""
+    n = 3
+    for i, letter in enumerate(m.random.sample("ABCDKRSTW", n)):
+        c, wide = ("#a5483a", "#456b7d", "#5d7a5c", "#b08a2e")[(i + m.random.randrange(2)) % 4], w / n - .003
+        x = (i - 1) * w / n
+        m.box("timber", "#e0c493", (wide, d, h), (x, 0, 0), .0025)
+        m.text("satin", c, letter, min(wide, d) * .56, (x, 0, h + .0003))
+        m.text("satin", c, letter, min(wide, h) * .56, (x, -d / 2 - .0003, h * .5), FRONT)
+
+
+# Shorter ones, near enough as wide as they are deep.
+def note_cube(m, w, d, h):
+    for i, c in enumerate(m.random.sample(("#e6d27a", "#d9a3a0", "#a9c3cf", "#efece2", "#b9cba4"), 3)):
+        m.box("pages", c, (w, d, h * (.5, .3, .2)[i] - .0004), (.0008 * (i - 1), 0, h * (0, .5, .8)[i]), .0003)
+    for i in range(2):
+        m.box("satin", "#4a4e56", (w * (.6, .4)[i], .0016, .0002), (-w * (.08, .18)[i], d * (.16 - .2 * i), h), 0)
+
+
+def ink_bottle(m, w, d, h):
+    m.box("glass", ink(m, "#1d2a44", "#3a1f2a", "#1e3a34"), (w * .96, d, h * .68), soft=.007, steps=2)
+    m.turned("satin", "#17181b", [(d * .34, 0), (d * .34, h * .30), (d * .30, h * .33), (0, h * .33)], (0, 0, h * .67), sides=16)
+    m.box("pages", "#ece4d0", (w * .66, .0004, h * .34), (0, -d / 2 - .0002, h * .16), 0)
+    m.box("satin", "#3a3d44", (w * .40, .0004, h * .05), (0, -d / 2 - .0006, h * .32), 0)
+
+
+def tape_rolls(m, w, d, h):
+    r, n = d / 2, max(2, round(h / .018))
+    for i, c in enumerate(m.random.sample(("#b98343", "#8fa3a0", "#a5483a", "#c7b796", "#5f7f86"), n)):
+        z, tall = i * h / n, h / n
+        m.turned("tape", c, [(r * (.96 + .04 * (i % 2)), z), (r * (.96 + .04 * (i % 2)), z + tall - .0008), (r * .62, z + tall - .0008)], sides=16)
+    m.turned("matte", "#6e563a", [(r * .62, h - .0008), (r * .60, h * .5)], sides=16)
+    m.turned("matte", "#2a221a", [(0, h * .5), (r * .62, h * .5)], sides=16)
+
+
+def pencil_sharpener(m, w, d, h):
+    m.box("satin", ink(m, "#4d5a4c", "#7b3a33", "#33363d"), (w * .84, d, h * .84), (-w * .06, 0, 0), .006)
+    m.turned("alloy", "#b9bdc4", [(h * .26, 0), (h * .24, .003), (h * .10, .003)], (-w * .06, -d / 2, h * .46), FRONT, 16)
+    m.turned("matte", "#0d0d0e", [(0, .0032), (h * .10, .0032)], (-w * .06, -d / 2, h * .46), FRONT, 12)
+    m.box("alloy", "#c2c6cb", (.004, d * .16, h * .52), (w * .40, 0, h * .40), .001)
+    m.rod("timber", "#c79f6a", (w * .36, 0, h * .92), (w * .50, 0, h * .92), h * .075, 10)
+
+
+def clip_pot(m, w, d, h):
+    r = d / 2
+    m.turned("satin", ink(m, "#33363d", "#5f7f86", "#c7b796"), [(0, 0), (r * .94, 0), (r, .003), (r, h * .90), (r * .92, h * .90), (r * .90, h * .72)], sides=16)
+    m.turned("matte", "#4a4d53", [(0, h * .74), (r * .91, h * .74)], sides=16)
+    for i in range(7):
+        a, x, y = i * 2.4, r * .45 * math.cos(i * 1.9), r * .45 * math.sin(i * 1.9)
+        m.box("steel" if i % 3 else "satin", "#c9cdd2" if i % 3 else "#a5483a", (.016, .0045, .0010), (x, y, h * (.76 + .03 * (i % 4))), 0, turn=(0, .25 * (-1) ** i, a))
+
+
+def binder_clip(m, w, d, h):
+    m.box("matte", "#1b1c1f", (w, d * .86, h * .16), (0, 0, 0), .001)
+    for y in (-1, 1):
+        m.box("matte", "#1b1c1f", (w, .0014, h * .72), (0, y * d * .42, 0), 0, turn=(y * .48, 0, 0))
+        for a, b in (((-.30, .62), (-.16, 1.0)), ((-.16, 1.0), (.16, 1.0)), ((.16, 1.0), (.30, .62))):
+            m.rod("steel", "#c9cdd2", (a[0] * w, y * d * .10, a[1] * h - .001), (b[0] * w, y * d * .22, b[1] * h - .001), .0012, 6, .0001)
+
+
+def wool(m, w, d, h):
+    """A ball of wool, wound this way and that."""
+    c, r = ink(m, "#a5584a", "#7f93a0", "#c9a24a", "#8a7391"), min(w, d) / 2
+    m.turned("cloth", c, [(r * math.sin(math.pi * k / 9), h / 2 - h / 2 * math.cos(math.pi * k / 9)) for k in range(10)], sides=12)
+    for i in range(5):
+        turn, lean, a = i * .9, .5 + .28 * (i % 3), r * .97
+        m.turned("cloth", toned(c, .82 + .06 * (i % 4)), [(a, -.0014), (a + .0016, 0), (a, .0014)], (0, 0, h / 2), (lean, 0, turn), 14)
+
+
+def pencil_cup(m, w, d, h):
+    r, tall = d / 2, h * .62
+    m.turned("gloss", ink(m, "#5f7f86", "#c7b796", "#7b3a33", "#33363d"), [(0, 0), (r * .86, 0), (r * .90, .003), (r, tall), (r * .92, tall), (r * .84, tall * .3)], sides=16)
+    m.turned("matte", "#1b1b1d", [(0, tall * .35), (r * .88, tall * .35)], sides=16)
+    for i in range(4):
+        a = i * 1.7
+        pencil_like = ("#c9a24a", "#39506a", "#a5483a", "#33363d")[i]
+        foot, top = Vector((-r * .3 * math.cos(a), -r * .3 * math.sin(a), tall * .4)), Vector((r * .66 * math.cos(a), r * .66 * math.sin(a), h * (1.0 - .05 * i)))
+        m.rod("satin", pencil_like, foot, top, .0034, 6, .0002)
+
+
+def matchbox(m, w, d, h):
+    m.box("card", ink(m, "#a5483a", "#b08a2e", "#39506a"), (w, d, h), soft=.0008)
+    m.box("pages", "#ece4d0", (w * .70, d * .62, .0002), (0, 0, h), 0)
+    m.flat("satin", "#a5483a", ((-.004, -.008), (.004, -.008), (.007, 0), (0, .011), (-.007, 0)), (0, 0, h + .0004))
+    for y in (-1, 1):
+        m.box("matte", "#4b3a30", (w * .96, .0004, h * .66), (0, y * (d / 2 + .0002), h * .17), 0)
+    m.box("card", "#cdb78d", (.0006, d * .92, h * .88), (w / 2, 0, h * .06), 0)
+
+
+def duck(m, w, d, h):
+    m.pebble("gloss", "#d9b03a", (w * .92, d * .92, h * .60), square=.2, cuts=3)
+    m.pebble("gloss", "#d9b03a", (d * .60, d * .58, h * .50), (w * .12, 0, h * .50), square=.1, cuts=3)
+    m.pebble("satin", "#c8693f", (.013, .015, .006), (w * .12 + d * .32, 0, h * .66), square=.3, cuts=1)
+    for y in (-1, 1):
+        m.pebble("gloss", "#17181b", (.0045, .0045, .0045), (w * .12 + d * .20, y * d * .17, h * .78), cuts=1)
+    m.pebble("gloss", "#d9b03a", (.018, .014, .016), (-w * .38, 0, h * .42), cuts=1)
+
+
+def kitchen_timer(m, w, d, h):
+    r = d / 2
+    m.turned("satin", ink(m, "#e4e0d6", "#a5483a", "#5f7f86"), [(0, 0), (r * .88, 0), (r, .005), (r, h * .60), (r * .94, h * .70), (r * .86, h * .72), (0, h * .72)], sides=16)
+    for i in range(12):
+        a = i * math.pi / 6
+        m.box("satin", "#2a2c31", (.0050 if i % 3 == 0 else .0030, .0012, .0002), (r * .72 * math.cos(a), r * .72 * math.sin(a), h * .72), 0, turn=(0, 0, a))
+    m.turned("satin", "#2a2c31", [(r * .42, h * .72), (r * .38, h * .98), (r * .34, h), (0, h)], sides=16)
+    m.box("satin", "#e8e5dd", (r * .30, .0016, .0002), (r * .14, 0, h), 0)
+
+
+def thread_spool(m, w, d, h):
+    r = d / 2
+    for z in (0, h * .88):
+        m.turned("timber", "#d8b887", [(0, z), (r * .96, z), (r, z + h * .03), (r, z + h * .10), (r * .96, z + h * .12), (0, z + h * .12)], sides=16)
+    c = ink(m, "#7b3a33", "#39506a", "#4d6a5c", "#b08a4e")
+    m.turned("cloth", c, [(r * .74, h * .12), (r * .84, h * .30), (r * .80, h * .50), (r * .84, h * .70), (r * .74, h * .88)], sides=16)
+    m.flat("matte", "#3a281a", ring(r * .22, 1, 12), (0, 0, h + .0003))
+
+
+def tape_measure(m, w, d, h):
+    m.box("satin", ink(m, "#c79a2e", "#33363d", "#7b3a33"), (w * .92, d, h), soft=.006)
+    m.box("matte", "#1b1c1f", (w * .93, d * 1.004, h * .22), (0, 0, 0), 0)
+    m.turned("satin", "#e4e0d6", [(h * .30, 0), (h * .28, .0008), (0, .0010)], (0, -d / 2, h * .54), FRONT, 18)
+    m.box("satin", "#17181b", (w * .30, d * .40, .003), (w * .14, 0, h - .0006), .001)
+    m.box("steel", "#d9c85a", (.012, d * .44, .0010), (w * .50, 0, .006), 0)
+
+
+def rubber_stamp(m, w, d, h):
+    wood = ink(m, "#8a5a36", "#c79f6a")
+    m.box("matte", "#5c2a2a", (w * .94, d * .92, h * .06), soft=0)
+    m.box("timber", wood, (w, d, h * .26), (0, 0, h * .06), .002)
+    r = d * .30
+    m.turned("timber", wood, [(r * .80, h * .32), (r * .50, h * .46), (r * .56, h * .60), (r, h * .78), (r * .96, h * .92), (r * .5, h), (0, h)], sides=12)
+    m.box("pages", "#ece4d0", (w * .70, .0004, h * .14), (0, -d / 2 - .0002, h * .12), 0)
+
+
+def bulb_box(m, w, d, h):
+    look = ink(m, "#d9b03a", "#5f7f86", "#a5483a")
+    m.box("card", "#f0ede4", (w, d, h), soft=.0008)
+    m.box("card", look, (w + .0004, d + .0004, h * .30), (0, 0, 0), 0)
+    m.flat("satin", "#e3b94a", ring(min(w, d) * .24, 1, 16), (0, d * .04, h + .0003))
+    m.box("satin", "#6a6e76", (d * .18, d * .16, .0002), (0, -d * .26, h), 0)
+    m.flat("satin", "#e3b94a", ring(h * .16, 1, 16), (0, -d / 2 - .0004, h * .66), FRONT)
+    m.box("satin", "#6a6e76", (h * .12, .0004, h * .10), (0, -d / 2 - .0002, h * .42), 0)
+
+
+# What may stand where: the heights it looks right at (mm), and at most how many of the detailed ones there are.
+OFFICE_LONG = {one_book: (40, 48, 55), two_books: (55, 70), tissue_box: (55, 70), pencil_case: (40, 48, 55), small_stapler: (48, 55), hole_punch: (55, 70), envelopes: (40, 48, 55, 70),
+               desk_calendar: (70,), felt_eraser: (40, 48), letter_rack: (70,), slide_box: (40, 48, 55), spirit_level: (40, 48), torch: (40, 48, 55), glasses_case: (40, 48),
+               steel_bottle: (48, 55), alarm_clock: (55, 70)}
+TOYS_LONG = {toy_train: (48, 55, 70), letter_bricks: (40, 48, 55), cartridges: (55, 70)}
+OFFICE_SHORT = {note_cube: (40, 48, 55, 70), ink_bottle: (48, 55, 70), tape_rolls: (40, 48, 55), pencil_sharpener: (48, 55, 70), clip_pot: (40, 48, 55), binder_clip: (40, 48), pencil_cup: (70,),
+                matchbox: (40,), kitchen_timer: (48, 55, 70), thread_spool: (40, 48, 55, 70), tape_measure: (48, 55), rubber_stamp: (55, 70), bulb_box: (70, 55), deck_box: (40, 48, 55),
+                succulent: (70,)}
+TOYS_SHORT = {duck: (48, 55, 70), wool: (40, 48, 55, 70), puzzle_cube: (48, 55)}
+FEW = {alarm_clock: 1, steel_bottle: 1, glasses_case: 1, cartridges: 1, succulent: 1, puzzle_cube: 1}
+dealt = {}
+
+
+def deal():
+    """Who stands where, dealt in the order the road passes them: each place takes whatever was last put down furthest away."""
+    points = np.array(track["points"])
+    rug = next(s for s in shapes if s["n"] == "Rug")
+    edge = [s for s in shapes if s["n"] == "Edge block" and s.get("g") != "game"]
+    order = lambda s: int(np.argmin(np.hypot(points[:, 0] - s["x"], points[:, 1] - s["y"]) + 3 * np.abs(points[:, 2] - s["z0"])))
+    placed = {}
+    for s in sorted(edge, key=order):
+        w, high = 2 * s["halfX"] * U, (s["z1"] - s["z0"]) * U * 1000
+        if .08 < w < .12:
+            pool = {envelopes: (40,)}
+        else:
+            pool = dict(OFFICE_LONG if w > .12 else OFFICE_SHORT)
+            if s["z0"] < 5 and abs(s["x"] - rug["x"]) < rug["halfX"] and abs(s["y"] - rug["y"]) < rug["halfY"]:
+                pool.update(TOYS_LONG if w > .12 else TOYS_SHORT)
+        fits = [k for k, heights in pool.items() if min(abs(x - high) for x in heights) < 3.5 and len(placed.get(k, ())) < FEW.get(k, 99)]
+        away = lambda k: min((math.hypot(x - s["x"], y - s["y"]) for x, y in placed.get(k, ())), default=1e9)
+        best = max(fits, key=lambda k: (away(k) - 60 * len(placed.get(k, ())), -fits.index(k)))
+        placed.setdefault(best, []).append((s["x"], s["y"]))
+        dealt[s["x"], s["y"], s["z0"]] = best
+    near = [(min(math.hypot(a[0] - b[0], a[1] - b[1]) for b in at if b is not a), k.__name__) for k, at in placed.items() if len(at) > 1 for a in at]
+    print("Along the road:", len(edge), "places,", len(placed), "kinds; the nearest two alike:", ", ".join(f"{k} {far * U:.2f} m" for far, k in sorted(near)[:5:2]))
+
+
+@model("Edge block")
+def edge_block(m, s, w, d, h):
+    if s.get("g") == "game":
+        return gaming_block(m, w, d, h)
+    if not dealt:
+        deal()
+    dealt[s["x"], s["y"], s["z0"]](m, w, d, h)
 
 
 def plain(m, s, w, d, h):
