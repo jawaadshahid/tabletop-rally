@@ -794,10 +794,10 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
   let farRound = false // Ignore the grid crossing until the driver reaches the far side of the course.
   const fromFinish = (sample: number) => course.ahead(sample)
 
-  function recover() {
+  function recoverNear(from: number, limit = n / 4) {
     // The nearest place, going back, where the car sits on its four tyres and can drive off.
-    for (let back = 0; back < n / 4; back += back < 6 ? 1 : 3) {
-      const p = course.pose(checkpoint - back)
+    for (let back = 0; back < limit; back += back < 6 ? 1 : 3) {
+      const p = course.pose(from - back)
       const candidate = garageCar(world, p.x, p.y, p.heading, p.z)
       const body = carBody(candidate), ground = world.support(candidate.x, candidate.y, candidate.z)
       if (!ground || ground.noRecover || ground.kind === 'pothole' || Math.abs(candidate.z - p.z) > 12) continue
@@ -807,11 +807,15 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
       // Boost charge carries over, as on the other tracks; any slide ends.
       clearDrift(car)
       Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
-      state.sample = (checkpoint - back + n) % n
+      state.sample = checkpoint = ((from - back) % n + n) % n
+      state.lost = false
       state.recoveries++
-      return
+      return true
     }
+    return false
   }
+
+  function recover() { recoverNear(checkpoint) }
 
   function tick(controls: Controls, recoverFalls = true) {
     if (controls.gas || controls.brake || controls.boost) started = true
@@ -912,5 +916,5 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     return state
   }
 
-  return { state, course, world, props, tick, recover, frame }
+  return { state, course, world, props, tick, recover, recoverNear, frame }
 }

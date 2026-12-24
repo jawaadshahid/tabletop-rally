@@ -90,12 +90,21 @@ mower cannot be driven round), past the handlebars, the slalom, the bicycle, the
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
 On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
-car furthest along the route, independent of lap gates and tape. Grounded cars use height-aware projection;
+car furthest along the valid route branch, independent of recorded lap gates and tape. Grounded cars use height-aware projection;
 during jumps and drops, progress follows horizontal movement near the previous route sample, so the height of the
 flight does not give or remove the lead. Genuine overtakes still count. A drop is not a crash until physics confirms it.
 Solo and Lap Race cameras follow the interpolated car position and height even when airborne; on confirmation of a
 crash they hold until recovery. The shared Elimination camera follows the eligible leader, including jumps and drops.
-Physical obstacles control shortcuts; only crashes and the existing moving Elimination boundary cause life loss.
+Physical obstacles and drops are the primary way to control shortcuts. Both Garage Shed and the home office
+share `src/garage/route-recovery.ts`: it prefers continuous route projection, keeps lap credit separate, and
+rejects a large forward jump to a different branch across a route landmark (gate position or start line, not
+whether a gate was collected). It returns the car to a nearby safe position after 0.2 s of confirmed re-entry,
+with a message. No recovery for simply leaving the tape, missing a gate while driving continuously, or
+taking a same-sector shortcut such as the tyre. The shared camera stays near the validated branch if the
+leader is making a suspect transition; jumps remain tracked. Only a crash or sustained exit from the moving
+Elimination boundary costs a life. Regrids use the same validated route progress and avoid gym hazard zones.
+The guard is a fallback, not a substitute for physical separators: cuts within a sector may still work.
+Validate layout changes, both intentional shortcuts, wide approaches, and recovery using the actual car.
 
 **The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
