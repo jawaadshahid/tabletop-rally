@@ -21,8 +21,10 @@ import { contactShadow } from '../garage/contact-shadow.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
-import { catFeet, catSeenFrom, catSpots } from './cat.ts'
+import { catSeenFrom, catSpots } from './cat.ts'
 import { catJoints, catMoves } from './cat-moves.ts'
+import type { CatBones, CatFoot } from './cat-moves.ts'
+import { gamingKeys } from './gaming-keys.ts'
 import { laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
@@ -600,17 +602,12 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     shine('Fan light', fanRing, node, 'pc', s => s.lathe(0, 0, [[34.6, .3], [32.6, .3]], 40))
     return { node, z: spec.fan.z + 80 }
   })
-  // Light under the keyboard's caps, in a slow wave of colour from end to end.
-  const board = shapes.find((s): s is Box & OfficeShape => s.n === 'Gaming keyboard')!
-  const keyLights = Array.from({ length: 6 }, (_, i) => {
-    const material = lampOf('#000000'), half = (board.halfX - 7) / 6
-    shine('Key light', material, undefined, 'game', s => s.box({ ...plain, x: board.x - board.halfX + 7 + (2 * i + 1) * half, y: board.y, z0: board.z1 + .1, z1: board.z1 + .25, halfX: half, halfY: board.halfY - 7 }))
-    return material
-  })
+  const board = shapes.find((s): s is Extract<OfficeShape, { k: 'box' }> => s.n === 'Gaming keyboard')!
+  const keyLight = gamingKeys(app, board, shapes.filter((s): s is Extract<OfficeShape, { k: 'box' }> => s.n === 'Key'), metres)
   const picture = shapes.find((s): s is Box & OfficeShape => s.n === 'Monitor picture')!
   const monitorNode = monitorPicture(app, metres, { x0: picture.x - picture.halfX + 3, x1: picture.x + picture.halfX - 3, y: picture.y + picture.halfY + .4, z0: picture.z0 + 3, z1: picture.z1 - 3 })
   // The laptop's keys, which light up as a lap is finished.
-  const { laptop } = office, laptopNode = laptopScreen(app, metres)
+  const { laptop } = office, screen = laptopScreen(app, metres)
   const keySketch = new Sketch(), well = { x: laptop.x0 + 13, y: laptop.y + 13, wide: laptop.x1 - laptop.x0 - 26, deep: (laptop.y1 - laptop.y) * .56 - 6 }
   for (const { x, y, wide, deep } of keyPlaces(well.wide, well.deep)) {
     keySketch.box({ x: well.x + x + wide / 2, y: well.y + y + deep / 2, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: wide / 2 - .8, halfY: deep / 2 - .8 })
@@ -618,7 +615,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   add('Laptop keys', keySketch, materialFor('#24262b'), undefined, 'work').render!.castShadows = false
   // What is printed on them, laid over their tops in one piece.
   const keyMaterial = materialFor('#ffffff'), keyMesh = new Mesh(device)
-  keyMaterial.diffuseMap = keyMaterial.emissiveMap = keyPicture(device, well.wide, well.deep)
+  keyMaterial.diffuseMap = keyPicture(device, well.wide, well.deep)
+  keyMaterial.emissiveMap = keyPicture(device, well.wide, well.deep, true)
   keyMaterial.emissive = Color.BLACK
   keyMaterial.gloss = .5
   keyMaterial.update()
@@ -631,7 +629,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   keyTops.addComponent('render', { meshInstances: [keyTop], castShadows: false })
   app.root.addChild(keyTops)
   fades('work', keyTops.render!, [{ instance: keyTop, solid: keyMaterial, glass: seeThrough(keyMaterial) }])
-  let lit = false, lastPower = 0, lastWave = -1
+  let lit = 0, lastPower = 0, lastWave = -1
+  const line = { time: 0, laps: 0, best: undefined as number | undefined, done: false }      // as they were in the last frame drawn
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
 
   const glow = (hex: string, opacity: number) => {
@@ -653,8 +652,43 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     node.render!.castShadows = false
     return node
   }
-  const gustMaterial = glow('#d9f1ff', .5)
-  const gusts = Array.from({ length: 9 }, (_, i) => ({ node: effect('Gust', gustMaterial, s => s.box({ ...plain, z0: 0, z1: 1, halfX: 3, halfY: 42 })), across: (i % 3 - 1) * .55 + (i * .37 % 1 - .5) * .3, phase: i / 9 }))
+  /** Something faint in the air: a flat shape that is only as solid as each of its corners says, 0 to 255. */
+  const wisp = (name: string, material: StandardMaterial, corners: Point[], solid: number[], faces: number[]) => {
+    const node = new Entity(name, app), mesh = new Mesh(device)
+    mesh.setPositions(corners.flatMap(([x, y, z]) => [x * metres, z * metres, y * metres]))
+    mesh.setNormals(corners.flatMap(() => [0, 1, 0]))
+    mesh.setColors32(solid.flatMap(shade => [255, 255, 255, shade]))
+    mesh.setIndices(faces)
+    mesh.update()
+    const instance = new MeshInstance(mesh, material)
+    node.addComponent('render', { meshInstances: [instance], castShadows: false })
+    app.root.addChild(node)
+    return { node, instance }
+  }
+  const airy = (tint: string) => {
+    const material = glow(tint, 1)
+    material.opacityVertexColor = true
+    material.opacityVertexColorChannel = 'a'
+    material.update()
+    return material
+  }
+  /** Corners in rows of `across`: the faces between them. */
+  const woven = (rows: number, across: number, closed = false) => Array.from({ length: rows - 1 }, (_, j) => Array.from({ length: closed ? across : across - 1 }, (_, i) => {
+    const [p, q] = [j * across + i, j * across + (i + 1) % across]
+    return [p, q, p + across, q, q + across, p + across]
+  })).flat(2)
+  const gustMaterial = airy('#eef7ff')
+  let gustRun = 0, gustAt = 0
+  const gusts = Array.from({ length: 13 }, (_, i) => {
+    // A thin streak that wavers and fades out towards both ends and both edges.
+    const rows = 13, long = 46 + 26 * (i * .618 % 1), corners: Point[] = [], solid: number[] = []
+    for (let k = 0; k < rows; k++) {
+      const t = k / (rows - 1), y = (t - .5) * 2 * long, sway = 2.2 * Math.sin(t * 5 + i * 2), half = .5 + 1.7 * Math.sin(Math.PI * t)
+      corners.push([sway - half, y, 0], [sway, y, 0], [sway + half, y, 0])
+      solid.push(0, 255 * Math.sin(Math.PI * t) ** 1.5, 0)
+    }
+    return { ...wisp('Gust', gustMaterial, corners, solid, woven(rows, 3)), across: (i % 5 / 2 - 1) * .8 + (i * .37 % 1 - .5) * .24, phase: i * .618 % 1 }
+  })
   const ringMaterial = glow('#ffb52e', .5)
   const ring = effect('Beat', ringMaterial, s => {
     for (let i = 0; i < 40; i++) {
@@ -684,13 +718,22 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return { node, mesh, count: path.length - 1 }
   })()
   const lamp = glow('#ff3b2e', .9)
-  const suctionMaterial = glow('#ff8a70', .35)
-  const suction = [0, 1, 2].map(i => ({ phase: i / 3, node: effect('Suction', suctionMaterial, s => {
-    for (let k = 0; k < 32; k++) {
-      const [a, b] = [k, k + 1].map(n => n * Math.PI / 16)
-      s.face([.94 * Math.cos(a), .94 * Math.sin(a), 0], [Math.cos(a), Math.sin(a), 0], [Math.cos(b), Math.sin(b), 0], [.94 * Math.cos(b), .94 * Math.sin(b), 0])
+  // The shredder's pull: faint soft rings that close in on its mouth, and a few scraps of paper that go with them.
+  const suctionMaterial = airy('#ffffff')
+  const suction = [0, 1, 2].map(i => {
+    const around = 64, bands = [[.86, 0], [.93, 150], [.975, 255], [1, 0]]
+    const corners = bands.flatMap(([r]) => Array.from({ length: around }, (_, k): Point => [r * Math.cos(k * 2 * Math.PI / around), r * Math.sin(k * 2 * Math.PI / around), 0]))
+    return { phase: i / 3, ...wisp('Suction', suctionMaterial, corners, bands.flatMap(([, shade]) => Array(around).fill(shade)), woven(4, around, true)) }
+  })
+  const scraps = Array.from({ length: 9 }, (_, i) => ({ phase: i * .618 % 1, from: (i * .382 % 1 - .5) * 2.7, node: thing('Scrap', undefined, [i % 3 ? '#f4f2ea' : '#e3e6ea', s => {
+    const long = 3.5 + i % 4
+    for (const side of [1, -1]) for (let k = 0; k < 4; k++) {
+      const [a, b] = [k, k + 1].map(n => [(n / 2 - 1) * long, 1.6 * (n / 2 - 1) ** 2])
+      const p: Point[] = [[a[0], -.8, a[1]], [b[0], -.8, b[1]], [b[0], .8, b[1]], [a[0], .8, a[1]]]
+      s.face(...side > 0 ? p : p.reverse())
     }
-  }) }))
+  }]) }))
+
   const shredderBox = shapes.find((s): s is Box & OfficeShape => s.g === 'shredder' && !!s.roof)!
   // A red bar along the front of the shredder's top flashes before it starts to pull, and stays on while it does.
   const lampNode = effect('Shredder lamp', lamp, s => s.box({ ...plain, y: 21, z0: 0, z1: 2.4, halfX: 48, halfY: 2.6 }))
@@ -823,13 +866,16 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const node = cat.findByName(name) as Entity
     return { name, node, rest: node.getLocalRotation().clone() }
   })
-  const catBody = cat.findByName('Joints') as Entity, yarn = cat.findByName('Yarn') as Entity, looseEnd = cat.findByName('Loose end') as Entity, yarnAt = yarn.getLocalPosition().clone()
-  const paws = catFeet.map(({ halfX, halfY, round }) => contactShadow(app, 'Cat', { halfX: halfX / metres, halfY: halfY / metres, round: round / metres }, metres))
+  const jointOf = new Map(joints.map(joint => [joint.name, joint.node]))
+  // Only the first joint hangs in the file's own axes; the rest lie square to the cat.
+  const bones: CatBones = Object.fromEntries(joints.map(({ name, node }) => { const { x, y, z } = node.getLocalPosition(); return [name, name === 'hips' ? [x, -z, y] : [x, y, z]] }))
+  const yarn = cat.findByName('Yarn') as Entity, looseEnd = cat.findByName('Loose end') as Entity, yarnAt = yarn.getLocalPosition().clone()
+  const shadeOf = (name: string, halfX: number, halfY: number) => contactShadow(app, name, { halfX: halfX / metres, halfY: halfY / metres, round: halfY * .95 / metres }, metres)
+  const pawShades = new Map(['front left', 'front right', 'hind left', 'hind right'].map(name => [name, shadeOf('Paw', name.startsWith('hind') ? .034 : .021, .0125)])), bellyShade = shadeOf('Cat', .118, .046)
   const yarnFoot = contactShadow(app, 'Yarn', { halfX: .026 / metres, halfY: .026 / metres, round: .026 / metres }, metres)
-  const foreleg = cat.findByName('fore right') as Entity, pawEnd = new Vec3()
-  const move = catMoves(), up3 = new Vec3(0, 0, 1), left3 = new Vec3(0, -1, 0), roll3 = new Vec3(1, 0, 0), turned = new Quat()
+  const move = catMoves(bones), turned = new Quat()
   let catSpot = -1, catDrawn = performance.now()
-  function drawCat(pose: View) {
+  function drawCat(car: View) {
     const spot = catSpots[session.cat.spot], moved = session.cat.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
     catDrawn = now
     if (moved) {
@@ -848,25 +894,32 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       }
     }
     // Out of the picture it keeps still, which costs nothing.
-    if (!moved && Math.hypot(pose.x - spot.x, pose.y - spot.y) * metres > 2.4) return
-    const { joints: turns, body: [ahead, left], lift, ball, rock } = move(session.cat, seconds)
+    if (!moved && Math.hypot(car.x - spot.x, car.y - spot.y) * metres > 2.4) return
+    const pose = move(session.cat, seconds), { ball, rock } = pose
     for (const { name, node, rest } of joints) {
-      const [yawed, raised, leant] = turns[name]
-      turned.copy(rest)
-      turned.mul(yaw.setFromAxisAngle(up3, yawed)).mul(pitch.setFromAxisAngle(left3, raised)).mul(roll.setFromAxisAngle(roll3, leant))
-      node.setLocalRotation(turned)
+      const [x, y, z, w] = pose.joints[name]
+      node.setLocalRotation(turned.copy(rest).mul(yaw.set(x, y, z, w)))
     }
-    catBody.setLocalPosition(ahead, lift, -left)
+    for (const [name, [x, y, z]] of Object.entries(pose.places)) {
+      if (name === 'hips') jointOf.get(name)!.setLocalPosition(x, z, -y)
+      else jointOf.get(name)!.setLocalPosition(x, y, z)
+    }
+    const swell = pose.round + .016 * pose.breath
+    jointOf.get('ribs')!.setLocalScale(1, swell, swell)
+    jointOf.get('eyes')!.setLocalScale(1, 1, Math.max(.06, pose.eyes))
     yarn.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
     looseEnd.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
+    looseEnd.setLocalEulerAngles(0, ball[1] / .2 * 45, 0)        // it swings round behind the ball
     yarn.setLocalEulerAngles(-ball[1] / .046 * deg, 0, -ball[0] / .046 * deg - rock)
     const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
-    const under = (node: Entity, x: number, y: number) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading)
-    catFeet.forEach(({ x, y }, i) => under(paws[i], x + ahead, y - left))
-    // The front paw it leans on goes where the leg goes, and has no dark line while it is in the air.
-    const elbow = foreleg.getPosition(), paw = pawEnd.copy(foreleg.right).mulScalar(.142).add(elbow), leg = paws[catFeet.length - 1]
-    leg.enabled = paw.y < .034
-    place(leg, (elbow.x + paw.x) / 2 / metres, (elbow.z + paw.z) / 2 / metres, .5, Math.atan2(paw.z - elbow.z, paw.x - elbow.x))
+    // `x` ahead and `y` to its right, and turned `left`, on the floor.
+    const under = (node: Entity, x: number, y: number, left = 0) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading - left)
+    for (const [name, node] of pawShades) {
+      const { x, y, high, left }: CatFoot = pose.feet[name], length = name.startsWith('hind') ? .026 : .010
+      node.enabled = high < .012
+      under(node, x - length, -y, left)
+    }
+    under(bellyShade, pose.belly.x, -pose.belly.y, pose.belly.left)
     under(yarnFoot, yarnAt.x + ball[0], yarnAt.z - ball[1])
   }
 
@@ -925,11 +978,21 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
-    laptopNode.enabled = !isHidden('work')
-    const flash = session.state.laps > 0 && session.state.time < 1.5 && session.state.time * 6 % 1 < .6
-    if (flash !== lit) {
-      lit = flash
-      keyMaterial.emissive = flash ? new Color(.2, 1, .5) : Color.BLACK
+    // The clock starts again whenever a car crosses the line forwards.
+    const { laps, time: driven, best, last, missed } = session.state, clockNow = performance.now() / 1000
+    if (driven < line.time) {
+      line.done = laps > line.laps && last !== undefined
+      if (laps > line.laps && last !== undefined) screen.show({ kind: 'lap', lap: laps, seconds: last, best: line.best }, clockNow)
+      else if (missed) screen.show({ kind: 'missed', what: missed }, clockNow)
+      else if (!laps) screen.show({ kind: 'go' }, clockNow)
+    }
+    Object.assign(line, { time: driven, laps, best })
+    screen.step(clockNow, !isHidden('work'))
+    // A lap that counted: the letters on its keys light up green, twice.
+    const light = line.done && driven < 2.2 ? Math.sin(Math.PI * driven / 1.1) ** 2 : 0
+    if (light !== lit) {
+      lit = light
+      keyMaterial.emissive = new Color(.2 * light, 1.1 * light, .5 * light)
       keyMaterial.update()
     }
 
@@ -985,20 +1048,18 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.update()
       }
     }
-    if (seconds - lastWave > .1 && Math.hypot(pose.x - board.x, pose.y - board.y) < 1500) {
+    keyLight.node.enabled = !isHidden('game')
+    if (seconds - lastWave > .03 && Math.hypot(pose.x - board.x, pose.y - board.y) < 1500) {
       lastWave = seconds
-      keyLights.forEach((material, i) => {
-        const [r, g, b] = [0, 1, 2].map(k => .5 + .5 * Math.cos(2 * Math.PI * (seconds * .05 - i / 9 + k / 3)))
-        material.emissive = new Color(.10 + .55 * r, .10 + .45 * g, .16 + .70 * b)
-        material.update()
-      })
+      keyLight.step(seconds)
     }
     monitorNode.enabled = !isHidden('monitor')
-    gustMaterial.opacity = Math.min(.9, .7 * blow + (warning ? .15 : 0))
-    gustMaterial.update()
-    for (const { node, across, phase } of gusts) {
+    gustRun += Math.min(.1, seconds - gustAt) * (blow > 1 ? 2.4 : 1.5)
+    gustAt = seconds
+    for (const { node, instance, across, phase } of gusts) {
       node.enabled = blow > .02 || warning
-      const run = (performance.now() / 1000 * (blow > 1 ? 2.4 : 1.5) + phase) % 1
+      const run = (gustRun + phase) % 1
+      instance.setParameter('material_opacity', Math.min(.5, .34 * blow + (warning ? .10 : 0)) * Math.sin(Math.PI * run))
       place(node, fan.x + across * fan.halfX, fan.y - fan.halfY + run * 2 * fan.halfY, fan.z + 9 + 14 * Math.abs(across))
       if (isHidden('game')) node.enabled = false
     }
@@ -1013,11 +1074,23 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const shake = shred.pull > .05 ? Math.sin(time * 70) * .7 : 0
     place(eaten, shredderBox.x + shake * Math.cos(shredderBox.heading), shredderBox.y + shake * Math.sin(shredderBox.heading), shredderBox.z1 - fed * 62, shredderBox.heading)
     lampNode.enabled = shred.pull > 0 || (shred.warning && time * 6 % 1 < .5)
-    for (const { node, phase } of suction) {
-      node.enabled = shred.pull > .05
-      const run = 1 - (time * 1.6 + phase) % 1
+    const pulling = shred.pull > .05
+    for (const { node, instance, phase } of suction) {
+      node.enabled = pulling
+      if (!pulling) continue
+      const run = (time * .9 + phase) % 1, size = 26 + (shredder.reach - 26) * (1 - run)
       place(node, shredder.mouth[0], shredder.mouth[1], 1.4)
-      node.setLocalScale(20 + run * (shredder.reach - 60), 1, 20 + run * (shredder.reach - 60))
+      node.setLocalScale(size, 1, size)
+      instance.setParameter('material_opacity', .20 * shred.pull * Math.min(1, run * 3.5) * Math.min(1, (1 - run) * 4))
+    }
+    const facing = Math.atan2(shredder.mouth[1] - shredderBox.y, shredder.mouth[0] - shredderBox.x)
+    for (const { node, phase, from } of scraps) {
+      node.enabled = pulling
+      if (!pulling) continue
+      const run = (time * .62 + phase) % 1, far = 14 + (shredder.reach * .86 - 14) * (1 - run * run), a = facing + from * (1 - .25 * run) + .5 * run
+      place(node, shredder.mouth[0] + far * Math.cos(a), shredder.mouth[1] + far * Math.sin(a), 1 + 5 * Math.abs(Math.sin(run * 9 + phase * 20)) * run, a + .6 * Math.sin(run * 14 + phase * 9), 0, .5 * Math.sin(run * 17 + phase * 5))
+      const size = Math.min(1, run * 6, (1 - run) * 8)
+      node.setLocalScale(size, size, size)
     }
 
     camera.camera!.fov = trackFov(w, h, false)

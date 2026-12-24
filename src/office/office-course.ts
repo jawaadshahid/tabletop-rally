@@ -8,8 +8,8 @@ import { officeHazards } from './hazards.ts'
 import type { OfficeHazards } from './hazards.ts'
 
 type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
-/** One plain coloured thing to draw. `g` is what it fades with when it hides the car; `roof` marks the shapes that hide it. */
-export type OfficeShape = { n: string; c: string; g?: string; roof?: boolean; wet?: boolean } & (
+/** One plain coloured thing to draw. `g` is what it fades with when it hides the car; `roof` marks the shapes that hide it; `says` is what is on a key. */
+export type OfficeShape = { n: string; c: string; g?: string; roof?: boolean; wet?: boolean; says?: string } & (
   | { k: 'box' } & Box
   | { k: 'can' } & Box
   | { k: 'board'; p: [number, number, number][]; t: number }

@@ -131,6 +131,8 @@ box('Notebook', .77, .58, desk, .34, .24, .03, '#3f5fa8', onWork)
 box('Notebook label', .77, .6, desk + .03, .16, .07, .001, cream, { ...onWork, solid: false })
 // The Newton's cradle's frame stands on the edges of the road. Its thin posts do not stop a car, which would jam on them; the balls do, below.
 for (const x of [.272, .568]) for (const y of [.5405, .6195]) box('Cradle post', x, y, desk, .009, .009, .24, '#8d959e', { ...onWork, solid: false })
+// A portable loudspeaker fills the gap between them, or a car could cut through it.
+box('Portable speaker', .6095, .58, desk, .078, .205, .072, '#6f7d6a', onWork)
 box('Work mouse', .965, .56, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
@@ -173,12 +175,31 @@ can('Headset', 4.5, 1.16, gaming, .07, .06, '#a13cd6', onGame)
   const x0 = 3.68, x1 = 4.15, y0 = .322, y1 = .518, base = gaming + .006, key = gaming + .014
   surface('keys', flat(x0, y0, x1, y1, base), { grip: .85, noRecover: true })
   box('Gaming keyboard', (x0 + x1) / 2, (y0 + y1) / 2, gaming - .012, (x1 - x0) * 1.3, (y1 - y0) * 1.3, .018, '#17191f', { ...onGame, solid: false })
-  const across = 12, down = 4, w = (x1 - x0) / across, d = (y1 - y0) / down, glow = ['#ff4d6d', '#ff9f43', '#ffe14d', '#4ddb7a', '#4db4ff', '#9a5dff']
+  // What the tyres feel: a grid of bumps.
+  const across = 12, down = 4, w = (x1 - x0) / across, d = (y1 - y0) / down
   for (let i = 0; i < across; i++) for (let j = 0; j < down; j++) {
     const cx = x0 + (i + .5) * w, cy = y0 + (j + .5) * d
     surface('keys', flat(cx - w * .4, cy - d * .4, cx + w * .4, cy + d * .4, key), { grip: .85, noRecover: true })
-    box('Key', cx, cy, gaming + .006, w * .8 * 1.3, d * .8 * 1.3, .008, glow[Math.floor((i + j) / 2) % 6], { ...onGame, solid: false })
   }
+  // What is seen: a compact gaming keyboard, sixteen keys across and six rows deep, with a knob in its far corner. Each row
+  // is what the keys say and how wide each is, for one of an ordinary key.
+  const word = (says, wide) => [says, wide], gap = wide => ['', wide, true], letters = text => [...text].map(c => [c, 1])
+  const rows = [
+    [word('ESC', 1), ...[1, 5, 9].flatMap(f => [gap(.25), ...[0, 1, 2, 3].map(i => word(`F${f + i}`, 1))]), gap(.25), word('DEL', 1)],
+    [...letters('`1234567890-='), word('BACK', 2), word('HOME', 1)], [word('TAB', 1.5), ...letters('QWERTYUIOP[]'), word('\\', 1.5), word('PG UP', 1)],
+    [word('CAPS', 1.75), ...letters("ASDFGHJKL;'"), word('ENTER', 2.25), word('PG DN', 1)], [word('SHIFT', 2.25), ...letters('ZXCVBNM,./'), word('SHIFT', 1.75), word('\u25b2', 1), word('END', 1)],
+    [word('CTRL', 1.25), word('WIN', 1.25), word('ALT', 1.25), word('SPACE', 6.25), word('ALT', 1), word('FN', 1), word('CTRL', 1), word('\u25c0', 1), word('\u25bc', 1), word('\u25b6', 1)]]
+  const rim = .012, wide = ((x1 - x0) - 2 * rim / 1.3) / 16, deep = ((y1 - y0) - 2 * rim / 1.3) / 6.2, crack = .0017
+  rows.forEach((row, j) => {
+    let along = 0
+    for (const [says, units, empty] of row) {
+      if (!empty) {
+        box('Key', x0 + rim / 1.3 + (along + units / 2) * wide, y0 + rim / 1.3 + (j + .5 + (j ? .2 : 0)) * deep, gaming - .004, units * wide * 1.3 - crack, deep * 1.3 - crack, .018, '#2b2d33', { ...onGame, solid: false })
+        shapes.at(-1).says = says
+      }
+      along += units
+    }
+  })
 }
 
 // A storage box below the end of the desk: drop on to it, cross it, and take the poster to the floor.
@@ -283,7 +304,7 @@ const hazards = {
   chair: { x: r2(X(2.47)), y: r2(Y(2.55)), arm: r2(.30 * metre), wheel: 24, column: 15 },
   // Subwoofer: every beat bounces whatever is near it.
   sub: { x: r2(X(3.56)), y: r2(Y(.45)), reach: 330 },
-  shredder: { mouth: at(3.43, 2.2), reach: 300 },
+  shredder: { mouth: at(3.43, 2.2), reach: 210 },
   // Paper feeding out of the printer against the cars.
   paper: { x: r2(X(.42)), y: r2(Y(2.34)), heading: -Math.PI / 2, length: r2(.34 * plan), half: r2(.131 * plan), z: r2(Z(cabinet + .002)) },
 }

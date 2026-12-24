@@ -1,6 +1,7 @@
-// The laptop on the start line: cars drive across its keyboard. Its screen shows somebody's work, left open: it is painted
-// once, when the page opens, and nothing on it moves or tells the time. art/office/build-office.mjs places it.
-import { ADDRESS_CLAMP_TO_EDGE, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
+// The laptop on the start line: cars drive across its keyboard. Its screen shows somebody's work, left open: that is painted
+// once, when the page opens, and nothing in it moves or tells the time. As a car crosses the line a message comes up over it
+// for a few seconds: GO!, or the lap just driven. art/office/build-office.mjs places the laptop.
+import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { Application } from 'playcanvas'
 import { office } from './office-course.ts'
 
@@ -23,7 +24,7 @@ export function litPicture(app: Application, name: string, canvas: HTMLCanvasEle
   const node = new Entity(name, app)
   node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
   app.root.addChild(node)
-  return { node, refresh: () => texture.setSource(canvas) }
+  return { node, material, refresh: () => texture.setSource(canvas) }
 }
 
 /** A computer's desktop: a drawing of this room in one window, and a list of things to do in another. */
@@ -185,6 +186,60 @@ export function paintDesktop(paper: CanvasRenderingContext2D, wide: number, tall
   }
 }
 
+/** What the screen says as a car crosses the line. */
+export type LineMessage = { kind: 'go' } | { kind: 'lap'; lap: number; seconds: number; best?: number } | { kind: 'missed'; what: string }
+export const messageSeconds = 3.6
+const arrives = .42, leaves = .35
+
+/** How far in the message is at this moment, 0 to 1, and how big: it springs up a little too large, and shrinks as it goes. */
+export function messageAt(since: number) {
+  if (!(since >= 0 && since < messageSeconds)) return { shown: 0, size: 1 }
+  const t = Math.min(1, since / arrives), going = Math.max(0, (since - messageSeconds + leaves) / leaves)
+  return { shown: Math.min(1, t * 3) * (1 - going), size: (1 - Math.exp(-6.5 * t) * Math.cos(7.5 * t) * .45) * (1 - .06 * going) }
+}
+const minutes = (seconds: number) => {
+  const hundredths = Math.floor(seconds * 100 + 1e-6)
+  return `${Math.floor(hundredths / 6000)}:${String(Math.floor(hundredths / 100) % 60).padStart(2, '0')}.${String(hundredths % 100).padStart(2, '0')}`
+}
+/** Its words: a line above, the big one, and a line below with the colour it is written in. */
+export function messageWords(message: LineMessage) {
+  if (message.kind === 'go') return { above: 'LAP 1', big: 'GO!', below: '', tint: '#ffb52e' }
+  if (message.kind === 'missed') return { above: 'LAP DIDN\u2019T COUNT', big: 'MISSED', below: message.what, tint: '#ff8d6b' }
+  const { lap, seconds, best } = message, behind = best === undefined ? 0 : seconds - best
+  return { above: `LAP ${lap}`, big: minutes(seconds),
+    below: best === undefined ? 'First lap done' : behind < 0 ? `New best, by ${(-behind).toFixed(2)} s` : `${behind.toFixed(2)} s off your best`, tint: best === undefined || behind < 0 ? '#5fe08f' : '#ffb52e' }
+}
+
+const cardWide = 832, cardTall = 400
+function paintMessage(paper: CanvasRenderingContext2D, message: LineMessage) {
+  const { above, big, below, tint } = messageWords(message), face = (weight: number, size: number) => `italic ${weight} ${size}px system-ui, -apple-system, sans-serif`
+  paper.clearRect(0, 0, cardWide, cardTall)
+  paper.save()
+  paper.beginPath()
+  paper.roundRect(4, 4, cardWide - 8, cardTall - 8, 34)
+  paper.fillStyle = '#12161f'
+  paper.fill()
+  paper.clip()
+  const light = paper.createLinearGradient(0, 0, 0, cardTall)
+  light.addColorStop(0, 'rgba(120,150,200,.26)')
+  light.addColorStop(.6, 'rgba(120,150,200,0)')
+  paper.fillStyle = light
+  paper.fillRect(0, 0, cardWide, cardTall)
+  paper.fillStyle = tint
+  paper.fillRect(0, cardTall - 18, cardWide, 18)
+  paper.restore()
+  paper.textAlign = 'center'
+  paper.textBaseline = 'alphabetic'
+  const line = (words: string, y: number, weight: number, size: number, colour: string) => {
+    paper.font = face(weight, size)
+    paper.fillStyle = colour
+    paper.fillText(words, cardWide / 2, y, cardWide - 70)
+  }
+  line(above, 82, 800, 54, tint)
+  line(big, below ? 252 : 306, 900, below ? 190 : 262, '#ffffff')
+  if (below) line(below, 336, 700, 52, '#d5dbe6')
+}
+
 export function laptopScreen(app: Application, metres: number) {
   const { x0, x1, y, z, high, lean } = office.laptop, wide = 1024, tall = Math.round(wide * high / (x1 - x0))
   const canvas = document.createElement('canvas')
@@ -192,8 +247,73 @@ export function laptopScreen(app: Application, metres: number) {
   canvas.height = tall
   paintDesktop(canvas.getContext('2d')!, wide, tall)
   // The lid leans back from its hinge; the picture lies just in front of it, inside its rim.
-  const rim = 6, up = Math.sin(lean), back = Math.cos(lean), corner = (x: number, along: number) => [x * metres, (z + along * up + .6 * back) * metres, (y - along * back + .6 * up) * metres]
-  const { node, refresh } = litPicture(app, 'Laptop picture', canvas, [corner(x0 + rim, rim), corner(x1 - rim, rim), corner(x1 - rim, high - rim), corner(x0 + rim, high - rim)], [0, back, up])
+  const rim = 6, up = Math.sin(lean), back = Math.cos(lean)
+  const corner = (x: number, along: number, off = .6) => [x * metres, (z + along * up + off * back) * metres, (y - along * back + off * up) * metres]
+  const { node, material: desktop, refresh } = litPicture(app, 'Laptop picture', canvas, [corner(x0 + rim, rim), corner(x1 - rim, rim), corner(x1 - rim, high - rim), corner(x0 + rim, high - rim)], [0, back, up])
   refresh()
-  return node
+
+  // The message is a card of its own over that picture, painted once each time it is needed: only its size and how much
+  // it shows change from frame to frame. Two chequered bands run along the top and bottom of the screen while it is up.
+  const paper = Object.assign(document.createElement('canvas'), { width: cardWide, height: cardTall }), pen = paper.getContext('2d')!
+  const [midX, midUp] = [(x0 + x1) / 2, high / 2], card = { halfX: (x1 - x0) * .385, half: (x1 - x0) * .385 * cardTall / cardWide }
+  const flat = (halfX: number, low: number, top: number) => [[-halfX, low], [halfX, low], [halfX, top], [-halfX, top]].map(([a, b]) => [a * metres, b * up * metres, -b * back * metres])
+  const over = (picture: ReturnType<typeof litPicture>, along: number, off: number) => {
+    const [px, py, pz] = corner(midX, along, off)
+    picture.node.setPosition(px, py, pz)
+    picture.node.render!.meshInstances[0].drawOrder = off
+    picture.material.blendType = BLEND_NORMAL
+    picture.material.depthWrite = false
+    picture.material.opacity = 0
+    picture.material.update()
+    return picture
+  }
+  const message = over(litPicture(app, 'Laptop message', paper, flat(card.halfX, -card.half, card.half), [0, back, up]), midUp, 1.6)
+  message.material.opacityMap = message.material.emissiveMap
+  message.material.opacityMapChannel = 'a'
+  message.material.update()
+  const squares = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), ink = squares.getContext('2d')!
+  for (let i = 0; i < 4; i++) {
+    ink.fillStyle = i === 0 || i === 3 ? '#f6f4ee' : '#14161b'
+    ink.fillRect(i % 2 * 16, (i >> 1) * 16, 16, 16)
+  }
+  const bandHigh = 10, bandHalf = (x1 - x0) / 2 - rim, repeats = bandHalf * 2 / bandHigh
+  const bands = [rim + bandHigh / 2, high - rim - bandHigh / 2].map(along => {
+    const band = over(litPicture(app, 'Laptop flag', squares, flat(bandHalf, -bandHigh / 2, bandHigh / 2), [0, back, up]), along, 1.1)
+    band.material.emissiveMap!.addressU = ADDRESS_REPEAT
+    band.material.emissiveMapTiling.set(repeats, 1)
+    band.material.update()
+    band.refresh()
+    return band
+  })
+  paintMessage(pen, { kind: 'go' })
+  message.refresh()
+
+  let from = -Infinity, was = 0
+  return {
+    show(what: LineMessage, now: number) {
+      paintMessage(pen, what)
+      message.refresh()
+      from = now
+    },
+    /** `now` in seconds. `seen` is false while the desk has faded. */
+    step(now: number, seen: boolean) {
+      node.enabled = seen
+      const { shown, size } = messageAt(now - from), on = seen && shown > 0
+      for (const { node: part } of [message, ...bands]) part.enabled = on
+      if (!shown && !was) return
+      was = shown
+      // The work behind it dims.
+      const light = 1 - .55 * shown
+      desktop.emissive = new Color(light, light, light)
+      desktop.update()
+      message.node.setLocalScale(size, size, size)
+      message.material.opacity = shown
+      message.material.update()
+      bands.forEach(({ material }, i) => {
+        material.opacity = shown
+        material.emissiveMapOffset.set((i ? -1 : 1) * now * .9 % 1, 0)
+        material.update()
+      })
+    },
+  }
 }

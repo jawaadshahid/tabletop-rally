@@ -191,19 +191,20 @@ export function looseThing({ name, halfX, halfY, top, c }: Loose): Piece[] {
 export const keyRows = [Array(14).fill(1), [...Array(13).fill(1), 1.6], [1.6, ...Array(13).fill(1)], [1.9, ...Array(11).fill(1), 1.7], [2.3, ...Array(10).fill(1), 2.3], [1, 1, 1, 1.3, 5.6, 1.3, 1, 1, 1, 1]] as number[][]
 const legends = [
   ['esc', ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), '\u23fb'], [...'`1234567890-=', 'delete'], ['tab', ...'QWERTYUIOP[]\\'], ['caps', ...'ASDFGHJKL;\'', 'return'],
-  ['shift', ...'ZXCVBNM,./', 'shift'], ['fn', 'ctrl', 'opt', 'cmd', '', 'cmd', 'opt', '\u25c0', '\u25b2\u25bc', '\u25b6'],
+  ['shift', ...'ZXCVBNM,./', 'shift'], ['fn', 'ctrl', 'opt', 'cmd', '', 'cmd', 'opt', '\u25c0', '\u25b2', '\u25b6'],
 ]
 const shifted: Record<string, string> = Object.fromEntries([...'`1234567890-=[]\\;\',./'].map((k, i) => [k, '~!@#$%^&*()_+{}|:"<>?'[i]]))
 
-/** Where each key lies in a well this big: from the back left corner, x along and y towards the player. */
+/** Where each key lies in a well this big: from the back left corner, x along and y towards the player. Up and down share
+ *  one key's place, half each. */
 export function keyPlaces(wide: number, deep: number) {
   return keyRows.flatMap((widths, j) => {
     const total = widths.reduce((a, b) => a + b), row = deep / (keyRows.length - .4)
     let x = 0
-    return widths.map((share, i) => {
+    return widths.flatMap((share, i) => {
       const key = { x, y: row * (j ? j - .4 : 0), wide: share / total * wide, deep: j ? row : row * .6, says: legends[j][i] }
       x += key.wide
-      return key
+      return key.says === '\u25b2' ? [{ ...key, deep: row / 2 + .3 }, { ...key, y: key.y + row / 2 - .3, deep: row / 2 + .3, says: '\u25bc' }] : [key]
     })
   })
 }
@@ -220,27 +221,36 @@ const blank = (width: number, height: number) => {
 }
 
 /** The tops of the laptop's keys: letters on dark caps, a little lighter in the middle where fingers have been. */
-export function keyPicture(device: GraphicsDevice, wide: number, deep: number) {
+export function keyPicture(device: GraphicsDevice, wide: number, deep: number, lettersOnly = false) {
   const { canvas, pen } = blank(1024, 512), sx = canvas.width / wide, sy = canvas.height / deep
-  pen.fillStyle = '#121316'
+  pen.fillStyle = lettersOnly ? '#000000' : '#121316'
   pen.fillRect(0, 0, canvas.width, canvas.height)
   for (const key of keyPlaces(wide, deep)) {
     const [x, y, w, h] = [(key.x + .8) * sx, (key.y + .8) * sy, (key.wide - 1.6) * sx, (key.deep - 1.6) * sy]
-    pen.fillStyle = '#2a2c31'
+    pen.fillStyle = lettersOnly ? '#000000' : '#2a2c31'
     pen.beginPath()
     pen.roundRect(x, y, w, h, 7)
     pen.fill()
-    const light = pen.createRadialGradient(x + w / 2, y + h * .55, 0, x + w / 2, y + h * .55, Math.max(w, h) * .6)
-    light.addColorStop(0, 'rgba(255,255,255,.05)')
-    light.addColorStop(1, 'rgba(255,255,255,0)')
-    pen.fillStyle = light
-    pen.fill()
-    pen.strokeStyle = 'rgba(255,255,255,.10)'
-    pen.lineWidth = 1.5
-    pen.stroke()
+    if (!lettersOnly) {
+      const light = pen.createRadialGradient(x + w / 2, y + h * .55, 0, x + w / 2, y + h * .55, Math.max(w, h) * .6)
+      light.addColorStop(0, 'rgba(255,255,255,.05)')
+      light.addColorStop(1, 'rgba(255,255,255,0)')
+      pen.fillStyle = light
+      pen.fill()
+      pen.strokeStyle = 'rgba(255,255,255,.10)'
+      pen.lineWidth = 1.5
+      pen.stroke()
+    }
     pen.fillStyle = '#e4e7ec'
     pen.textBaseline = 'middle'
-    const { says } = key, word = says.length > 1 && !'\u25b2\u25bc'.includes(says), over = shifted[says]
+    const { says } = key, word = says.length > 1, over = shifted[says], arrow = '\u25b6\u25bc\u25c0\u25b2'.indexOf(says)
+    if (says && arrow >= 0) {
+      const size = (key.deep < deep / 8 ? .19 : .11) * h, turn = arrow * Math.PI / 2
+      pen.beginPath()
+      for (const [a, b] of [[1, 0], [-.75, -.95], [-.75, .95]]) pen.lineTo(x + w / 2 + (a * Math.cos(turn) - b * Math.sin(turn)) * size, y + h / 2 + (a * Math.sin(turn) + b * Math.cos(turn)) * size)
+      pen.fill()
+      continue
+    }
     pen.font = `${word ? 500 : 400} ${word ? h * .27 : h * (key.deep < deep / 8 ? .5 : .42)}px "Helvetica Neue", Arial, sans-serif`
     pen.textAlign = word && key.x < 1 ? 'left' : word && key.x + key.wide > wide - 1 ? 'right' : 'center'
     const across = pen.textAlign === 'left' ? x + 7 : pen.textAlign === 'right' ? x + w - 7 : x + w / 2

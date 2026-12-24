@@ -36,7 +36,7 @@ const chairSeconds = officeCycle                // once round: a wheel moves at 
 const swingWait = .12, swingTime = .3, swingHold = .2, swingBack = .7, swingAgain = 4     // s
 const swingKnock = 330                          // units/s: the most it throws a car at, wherever along it the car is
 const beatEvery = 1.2, beatHop = 200, beatShove = 90
-const shredPull = 5200
+const shredPull = 6620                          // units/s² at its mouth, falling to nothing at the end of its reach
 const tapeRest = 1, tapeEase = .7               // s the roll waits at each end, and takes to get going and to stop
 const stickAbove = 120, stickDrag = 5           // units/s the tape lets a car do, and how hard it holds one that does more
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'

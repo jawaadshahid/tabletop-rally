@@ -4,12 +4,14 @@
 
 Metres. The cat faces +x with z up and stands on z = 0; its yarn lies in front of it. It is one soft shape blended from
 simple ones, turned into a mesh, and its fur is painted from where each spot is on the body, so it has no seams.
-It bends at the joints in JOINTS; src/office/cat-moves.ts moves them.
+It is sculpted half crouching, its legs neither folded nor stretched, because the game does both: it bends at the joints in
+JOINTS, and src/office/cat-moves.ts moves them. Add "-- --quick" for a rough one in a few seconds.
 """
 import json
 import math
 import os
 import struct
+import sys
 
 import bpy
 import numpy as np
@@ -17,7 +19,8 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "office", "office-cat.glb")
-STEP, FACES, SIZE = .0025, 5400, 1024
+QUICK = "--quick" in sys.argv
+STEP, FACES, SIZE = (.0036, 6400, 1024) if QUICK else (.0022, 7200, 1536)
 YARN, YARN_R = np.array((.300, .030, .046)), .046
 CAT_PART = .80                  # how much of the picture's height is fur; the yarn has the rest
 
@@ -66,14 +69,12 @@ def curve(spots, n):
     return np.array(out)
 
 
-SPINE = curve([(-.175, .012, .070, .062), (-.090, .006, .082, .066), (.010, -.002, .086, .062), (.085, 0, .094, .051), (.130, .004, .122, .037)], 8)
-TAIL = curve([(-.205, .006, .050, .022), (-.262, -.040, .024, .0175), (-.262, -.112, .018, .0165), (-.196, -.160, .017, .0155), (-.112, -.158, .016, .0135), (-.075, -.140, .016, .0105)], 14)
-HEAD = Matrix.Translation((.172, .008, .150)) @ Matrix.Rotation(math.radians(9), 4, "Z") @ Matrix.Rotation(math.radians(20), 4, "Y")
-LEGS = {                        # (x, y, z, how thick) from the body down
-    "hind right": [(-.150, -.082, .040, .024), (-.150, -.092, .020, .0175), (-.075, -.096, .0165, .0150), (-.048, -.096, .0165, .0175)],
-    "hind left": [(-.150, .082, .040, .024), (-.150, .092, .020, .0175), (-.075, .096, .0165, .0150), (-.048, .096, .0165, .0175)],
-    "front right": [(.078, -.040, .078, .033), (.044, -.058, .032, .0235), (.120, -.050, .0175, .0165), (.186, -.044, .0165, .0175)],
-    "front left": [(.082, .040, .080, .033), (.092, .064, .044, .0235), (.168, .058, .052, .0160), (.228, .044, .068, .0170)],
+SPINE = curve([(-.170, 0, .108, .034), (-.126, 0, .113, .047), (-.055, 0, .115, .0455), (.018, 0, .106, .0520), (.078, 0, .111, .0450), (.120, 0, .132, .0350), (.148, 0, .150, .0310)], 12)
+TAIL = curve([(-.196, 0, .112, .0165), (-.240, -.018, .084, .0140), (-.263, -.060, .048, .0130), (-.260, -.110, .025, .0125), (-.228, -.150, .018, .0120), (-.180, -.169, .017, .0110), (-.132, -.165, .016, .0080)], 24)
+HEAD = Matrix.Translation((.181, 0, .167)) @ Matrix.Rotation(math.radians(14), 4, "Y")
+LEGS = {                        # (x, y, z, how thick) from the body down; each corner is a joint
+    **{f"hind {name}": [(-.116, y * .032, .112, .036), (-.052, y * .048, .080, .0290), (-.146, y * .050, .054, .0135), (-.080, y * .053, .0155, .0120), (-.062, y * .053, .0148, .0140)] for name, y in (("left", 1), ("right", -1))},
+    **{f"front {name}": [(.090, y * .031, .114, .030), (.036, y * .040, .068, .0205), (.121, y * .043, .027, .0130), (.146, y * .042, .0160, .0142)] for name, y in (("left", 1), ("right", -1))},
 }
 
 
@@ -84,53 +85,68 @@ def in_head(p):
 
 def ear(q, side):
     """A hollow, leaning cone: `q` is in the head's own space."""
-    foot, tip = np.array((-.008, side * .0255, .020)), np.array((-.012, side * .0400, .0690))
+    foot, tip = np.array((-.010, side * .0275, .022)), np.array((-.010, side * .0445, .0760))
     up = (tip - foot) / np.linalg.norm(tip - foot)
-    out = np.array((.50, side * .85, 0)) - up * (np.array((.50, side * .85, 0)) @ up)
+    out = np.array((.62, side * .78, 0)) - up * (np.array((.62, side * .78, 0)) @ up)
     out /= np.linalg.norm(out)
     wide = np.cross(up, out)
     t = (q - foot) @ up / np.linalg.norm(tip - foot)
-    half = np.maximum(.0245 * (1 - np.clip(t, 0, 1)) ** .72, .0016)
+    half = np.maximum(.0265 * (1 - np.clip(t, 0, 1)) ** .66, .0016)
     u, v = (q - foot) @ wide, (q - foot) @ out
     shape = lambda grow, on: (np.sqrt((u / (half + grow)) ** 2 + ((v - on) / (half * .62 + grow)) ** 2) - 1) * half * .62
-    whole = np.maximum(shape(0, 0), np.maximum(-t - .2, t - .97) * .049)
-    hollow = np.maximum(shape(-.0004, .0058), (.10 - t) * .049)
+    whole = np.maximum(shape(0, 0), np.maximum(-t - .2, t - .97) * .054)
+    hollow = np.maximum(shape(-.0004, .0062), (.10 - t) * .054)
     return np.maximum(whole, -hollow), hollow
+
+
+def egg(p, at, r, down=0.0, out=0.0):
+    """A ball stretched to `r`, its front end turned down and outwards by so many degrees."""
+    turn = np.array((Matrix.Rotation(math.radians(out), 3, "Z") @ Matrix.Rotation(math.radians(down), 3, "Y")))
+    return ball((p - at) @ turn, 0, r)
 
 
 def cat(p, parts=False):
     q = in_head(p)
-    body, along = chain(p, SPINE, .012)
-    for y in (-1, 1):
-        body = smooth(body, ball(p, (-.146, .006 + y * .060, .062), (.068, .038, .058)), .013)
-        body = smooth(body, ball(p, (.066, y * .036, .092), (.042, .028, .046)), .013)
-    body = smooth(body, ball(p, (.112, .002, .082), (.034, .036, .036)), .024)       # the chest's ruff
+    slim = p * np.array((1, 1.07, 1))
+    body, along = chain(slim, SPINE, .010)
+    body = smooth(body, egg(p, (-.030, 0, .088), (.105, .046, .032)), .026)                  # the belly
+    body = smooth(body, ball(p, (.112, 0, .100), (.030, .034, .036)), .020)                   # the ruff
+    hams, blades = {}, {}
+    for name, y in (("left", 1), ("right", -1)):
+        hams[name] = egg(p, (-.100, y * .039, .096), (.062, .0340, .048), 34, y * 6)
+        blades[name] = egg(p, (.074, y * .029, .122), (.036, .0150, .033), 42, y * -6)
+        blades[name] = smooth(blades[name], egg(p, (.062, y * .040, .094), (.037, .0170, .024), -44, y * -10), .012)
     tail, tail_at = chain(p, TAIL, .003)
-    far = smooth(body, tail, .016)
+    far = body
+    for name in hams:
+        far = smooth(smooth(far, hams[name], .014), blades[name], .011)
+    far = smooth(far, tail, .014)
     legs = {}
     for name, spots in LEGS.items():
-        d, t = chain(p, spots, .010)
+        d, t = chain(p, spots, .007)
         toe, way = np.array(spots[-1][:3]), np.array(spots[-1][:3]) - np.array(spots[-2][:3])
-        way /= np.linalg.norm(way)
+        way = np.array((way[0], way[1], 0)) / np.hypot(way[0], way[1])
         side = np.cross((0, 0, 1), way)
+        d = smooth(d, ball(p, toe + way * .004, (.0170, .0150, .0125)), .006)
         for k in (-1.5, -.5, .5, 1.5):
-            d = smooth(d, ball(p, toe + way * (.0150 - .0022 * abs(k) ** 1.6) + side * k * .0078 - np.array((0, 0, .0035)), .0078), .0035)
+            d = smooth(d, ball(p, toe + way * (.0150 - .0022 * abs(k) ** 1.6) + side * k * .0076 - np.array((0, 0, .0045)), (.0088, .0068, .0080)), .0028)
         legs[name] = d, t
-        far = smooth(far, d, .014)
-    head = ball(q, (0, 0, 0), (.0450, .0415, .0385))
+        far = smooth(far, d, .011)
+    head = ball(q, (-.002, 0, .002), (.0465, .0435, .0395))
     for y in (-1, 1):
-        head = smooth(head, ball(q, (.010, y * .0215, -.012), (.0270, .0215, .0215)), .010)
-        head = smooth(head, ball(q, (.0410, y * .0088, -.0150), (.0135, .0115, .0100)), .006)
-    head = smooth(head, ball(q, (.0370, 0, -.0235), (.0105, .0090, .0075)), .006)
-    head = smooth(head, limb(q, (.018, 0, .014), (.0480, 0, -.0045), .0150, .0062)[0], .010)
+        head = smooth(head, ball(q, (.006, y * .0260, -.012), (.0290, .0215, .0235)), .010)   # cheeks
+        head = smooth(head, ball(q, (.0445, y * .0090, -.0155), (.0135, .0120, .0100)), .005)  # where the whiskers grow
+        head = smooth(head, ball(q, (.0260, y * .0190, .0150), (.0160, .0120, .0085)), .008)   # brows
+    head = smooth(head, ball(q, (.0400, 0, -.0250), (.0105, .0095, .0075)), .006)
+    head = smooth(head, limb(q, (.018, 0, .014), (.0520, 0, -.0045), .0150, .0060)[0], .009)
     for y in (-1, 1):                                                                # sockets for the eyes
-        head = -smooth(-head, ball(q, (.0400, y * .0205, .0055), (.0085, .0090, .0072)), .004)
-    far = smooth(far, head, .016)
+        head = -smooth(-head, ball(q, (.0430, y * .0212, .0050), (.0088, .0096, .0078)), .004)
+    far = smooth(far, head, .015)
     ears, hollow = ear(q, -1)
     other, hole = ear(q, 1)
     ears, hollow = np.minimum(ears, other), np.minimum(hollow, hole)
     whole = np.maximum(smooth(far, ears, .005), .0006 - p[..., 2])
-    return (whole, dict(q=q, body=body, along=along, tail=tail, tail_at=tail_at, legs=legs, head=head, ears=ears, hollow=hollow)) if parts else whole
+    return (whole, dict(q=q, body=body, along=along, hams=hams, blades=blades, tail=tail, tail_at=tail_at, legs=legs, head=head, ears=ears, hollow=hollow)) if parts else whole
 
 
 def skin(field, low, step):
@@ -191,61 +207,93 @@ def mix(a, b, t):
     return a + (np.asarray(b, float) - a) * t[..., None]
 
 
-GINGER, DARK, CREAM, PINK = (208, 137, 76), (142, 74, 34), (243, 226, 200), (222, 150, 138)
+GINGER, PALE, DARK, CREAM, PINK = (204, 143, 89), (231, 192, 142), (140, 73, 36), (240, 227, 206), (214, 150, 138)
+# The stripes down each side: where along the back each starts, how it leans, how wide it is and how far down it goes.
+STRIPES = {side: [(.045 + .076 * i + rng.uniform(-.018, .018), rng.uniform(-.060, .015), rng.uniform(.0085, .0150), rng.uniform(.60, 1.05), rng.uniform(0, 9), rng.random() < .45) for i in range(12)] for side in (-1, 1)}
+
+
+def bars(x, every, wide, soft=.12):
+    """1 on dark bars that take up `wide` of each step, 0 between them."""
+    off = np.abs((x / every) % 1 - .5) * 2
+    return step(wide + soft, wide - soft, off)
 
 
 def fur(p):
-    """The colour of the coat at each spot: a ginger tabby."""
+    """The colour of the coat at each spot: a ginger tabby, seen mostly from above."""
     _, on = cat(p, parts=True)
-    q, wob = on["q"], noise(p * 38)
-    base = np.broadcast_to(np.array(GINGER, float), p.shape) * (1 + .07 * noise(p * 22))[..., None]
+    q, wob, lump, fine = on["q"], noise(p * 38), noise(p * 17 + 5), noise(p * np.array((90, 260, 260)) + 3)
     legs = np.stack([d for d, _ in on["legs"].values()])
     leg_at = np.take_along_axis(np.stack([t for _, t in on["legs"].values()]), legs.argmin(0)[None], 0)[0]
     legs = legs.min(0)
-    every = np.stack([on["body"], on["tail"], legs, np.minimum(on["head"], on["ears"])])
-    part = every.argmin(0)
-    # Stripes: hoops round the body that thin out down its sides, rings on tail and legs, lines back over the head.
-    lump, fine = noise(p * 17 + 5), noise(p * np.array((90, 260, 260)) + 3)
-    hoop = np.sin(on["along"] * 2 * np.pi * 10.5 + 2.1 * wob + 1.1 * lump + 14 * np.abs(p[..., 1]))
-    side = step(.030, .066, p[..., 2])
-    stripe = step(.30, .85, hoop + .30 * fine + .22 * lump) * side * (part == 0) * (.72 + .28 * lump)
-    middle = np.interp(p[..., 0], SPINE[:, 0], SPINE[:, 1])
-    stripe = np.maximum(stripe, .85 * step(.0120, .0035, np.abs(p[..., 1] - middle) + .004 * wob + .003 * fine) * (part == 0) * step(.10, .13, p[..., 2]))
-    base = mix(base, (232, 172, 108), .45 * step(.105, .045, p[..., 2]) * (part != 3))                  # paler down the sides
-    stripe = np.maximum(stripe, .85 * step(.0, .7, np.sin(on["tail_at"] * 2 * np.pi * 7.5 + .8 * wob) + .3 * fine) * (part == 1))
-    stripe = np.maximum(stripe, step(.90, .95, on["tail_at"]) * (part == 1))
-    stripe = np.maximum(stripe, .62 * step(.3, .95, np.sin(leg_at * 2 * np.pi * 6.5 + 1.6 * wob) + .3 * fine) * (part == 2) * step(.88, .72, leg_at))
-    brow = step(.25, .75, np.cos(q[..., 1] * 2 * np.pi / .0165 + .5 * wob)) * step(.006, .014, q[..., 2]) * step(.040, .030, q[..., 0])
-    cheek = step(.3, .8, np.sin(q[..., 2] * 2 * np.pi / .0145 + 2.2 + 55 * q[..., 0])) * step(.024, .032, np.abs(q[..., 1])) * step(.012, .004, q[..., 2])
-    stripe = np.maximum(stripe, np.maximum(brow, .8 * cheek) * (part == 3) * (on["head"] < on["ears"] + .001))
-    out = mix(base, DARK, .74 * stripe)
-    # Cream underneath, on the paws, the muzzle, the chin and round the eyes.
-    pale = step(.034, .018, p[..., 2] + .004 * wob) * (part == 0) * step(.062, .050, np.abs(p[..., 1]))
-    pale = np.maximum(pale, step(.80, .90, leg_at + .03 * wob) * (part == 2))
-    pale = np.maximum(pale, step(.100, .124, p[..., 0]) * step(.105, .085, p[..., 2]) * (part == 0))
-    muzzle = np.minimum(np.linalg.norm((q - (.044, 0, -.018)) / (.022, .024, .013), axis=-1), np.linalg.norm((np.stack([q[..., 0], np.abs(q[..., 1]), q[..., 2]], -1) - (.037, .0200, .0060)) / (.012, .0135, .0125), axis=-1))
-    pale = np.maximum(pale, step(1.15, .80, muzzle + .10 * wob) * (part == 3))
-    out = mix(out, CREAM, pale)
-    # Pink inside the ears and on the nose; the mouth is a thin dark line.
-    out = mix(out, PINK, step(.0012, -.0008, on["hollow"]) * (part == 3) * .85)
-    nose = np.linalg.norm((q - (.0535, 0, -.0060)) / (.0055, .0056, .0042), axis=-1)
-    out = mix(out, (196, 104, 96), step(1.1, .8, nose))
-    lip = step(.0011, .0004, np.abs(q[..., 1])) * step(-.008, -.010, q[..., 2]) * step(-.021, -.018, q[..., 2]) * (q[..., 0] > .046)
-    out = mix(out, (120, 66, 54), .8 * lip)
-    rim = np.linalg.norm((np.stack([q[..., 0], np.abs(q[..., 1]), q[..., 2]], -1) - (.0400, .0205, .0055)) / (.0100, .0112, .0092), axis=-1)
-    out = mix(out, (72, 40, 26), .85 * step(1.22, 1.02, rim) * (part == 3))
-    # Hairs: fine streaks lying along the body, and darker where parts meet.
+    ham, blade = np.minimum(*on["hams"].values()), np.minimum(*on["blades"].values())
+    trunk = np.minimum(np.minimum(on["body"], blade), ham)
+    part = np.stack([trunk, on["tail"], legs, np.minimum(on["head"], on["ears"])]).argmin(0)
+    trunk_, tail_, legs_, head_ = (part == i for i in range(4))
+    # Ticked: every hair is pale at its root and ginger at its tip, so the coat is never one flat colour.
     lie = p * np.array((150, 620, 620)) + 1.5 * wob[..., None]
     hair = .6 * noise(lie) + .4 * noise(lie * 1.9 + 11)
-    crease = np.ones(p.shape[:-1])
-    for spots in LEGS.values():                                                        # the gaps between the toes
+    base = mix(np.broadcast_to(np.array(GINGER, float), p.shape), PALE, np.clip(.30 + .75 * hair + .22 * lump, 0, 1) * .75)
+    spine = np.interp(p[..., 0], SPINE[:, 0], SPINE[:, 2])
+    off, down = np.abs(p[..., 1]), np.arctan2(np.abs(p[..., 1]), np.maximum(p[..., 2] - spine, -.2)) / np.pi            # 0 on the back, 1 under the belly
+    base = mix(base, PALE, .60 * step(.42, .74, down) * trunk_)                                                            # paler down the flanks
+    # Along the back: one dark line, frayed, with a thinner broken one on either side.
+    ragged = off + .0032 * wob + .0022 * fine
+    dark = step(.0088, .0040, ragged) * step(-.35, .15, lump + .9)
+    dark = np.maximum(dark, .75 * step(.0042, .0016, np.abs(ragged - .0175 - .004 * lump)) * step(-.30, .25, noise(p * np.array((55, 9, 9)) + 21)))
+    dark = dark * step(.128, .108, p[..., 0])
+    # Down the sides: narrow stripes that wander, thin out and here and there divide.
+    for side, stripes in STRIPES.items():
+        here, ribs = (p[..., 1] * side > 0) * trunk_, np.zeros(p.shape[:-1])
+        for at, lean, wide, low, seed, forked in stripes:
+            sway = .020 * noise(np.stack([down * 5 + seed, on["along"] * 3 + seed, 0 * down + seed], -1)) + .006 * wob
+            away = on["along"] - at - lean * down - sway
+            if forked:
+                away = np.minimum(np.abs(away - .020 * step(.26, .50, down)), np.abs(away + .016 * step(.26, .50, down)))
+            half = wide * step(.055, .13, down) * step(low, low - .42, down) * (.80 + .35 * lump)
+            ribs = np.maximum(ribs, step(.0065, -.0040, np.abs(away) - half + .0045 * fine))
+        dark = np.maximum(dark, ribs * here * np.clip(.86 + .30 * noise(p * 30 + 60), .35, 1))
+    # The haunches carry arcs of their own, the tail rings and a dark tip, the legs bars.
+    ring_ = np.hypot(p[..., 0] + .092, (p[..., 2] - .070) * 1.1)
+    arcs = bars(ring_ + .0045 * wob + .003 * fine, .0195, .34, .20) * step(.012, .026, ring_) * step(.082, .064, ring_)
+    dark = np.where((ham < on["body"] - .001) & trunk_, np.maximum(.35 * dark, .80 * arcs), dark) * trunk_
+    dark = np.maximum(dark, .85 * bars(on["tail_at"] + .006 * wob + .003 * fine, .092, .42, .16) * tail_)
+    dark = np.maximum(dark, step(.90, .95, on["tail_at"]) * tail_)
+    dark = np.maximum(dark, .62 * bars(leg_at + .012 * wob + .008 * fine, .115, .32, .20) * legs_ * step(.76, .62, leg_at))
+    # The face: an M over the eyes that runs back over the head in lines, and two lines across each cheek.
+    x, y, z = q[..., 0], np.abs(q[..., 1]), q[..., 2]
+    crown = step(.35, .80, np.cos((y + .0016 * wob) * 2 * np.pi / .0135)) * step(.010, .020, z) * step(.046, .038, x + .5 * np.abs(y - .012)) * step(.029, .024, y)
+    temple = step(.0034, .0012, np.abs(z - .004 + .55 * (x - .02) * -1 + .0012 * wob - .010 * (y > .036))) * step(.026, .032, y) * step(.036, .026, x) * step(-.030, -.010, x)
+    jaw = step(.0030, .0010, np.abs(z + .0135 - .45 * (.012 - x) + .0012 * wob)) * step(.028, .034, y) * step(.024, .016, x) * step(-.030, -.012, x)
+    dark = np.maximum(dark, np.maximum(.95 * crown, .75 * np.maximum(temple, jaw)) * head_ * (on["head"] < on["ears"] + .001))
+    out = mix(base, DARK, np.clip(dark, 0, 1) * (.82 + .14 * hair))
+    # Cream: underneath, the feet, the muzzle, the chin and round the eyes.
+    pale = step(.80, .93, down + .03 * wob) * trunk_ * step(.12, .10, p[..., 0])
+    pale = np.maximum(pale, step(.74, .83, leg_at + .025 * wob) * legs_)
+    pale = np.maximum(pale, step(.106, .126, p[..., 0]) * step(.118, .098, p[..., 2] + .004 * wob) * trunk_)
+    muzzle = np.minimum(np.linalg.norm((q - (.047, 0, -.019)) / (.022, .025, .0135), axis=-1), np.linalg.norm((np.stack([x, y, z], -1) - (.040, .0205, .0055)) / (.012, .0145, .0135), axis=-1))
+    pale = np.maximum(pale, step(1.15, .80, muzzle + .10 * wob) * head_)
+    out = mix(out, CREAM, pale * (.93 + .07 * hair))
+    # Pink inside the ears, with pale hairs across, and on the nose; the mouth is a thin dark line.
+    inside = step(.0012, -.0008, on["hollow"]) * head_
+    out = mix(out, PINK, inside * .80)
+    out = mix(out, CREAM, inside * .55 * step(.10, .55, noise(q * np.array((260, 260, 60)) + 4)) * step(.058, .040, z))
+    out = mix(out, DARK, .55 * step(.0030, .0008, np.abs(on["hollow"])) * head_ * step(.036, .050, z))
+    nose = np.linalg.norm((q - (.0575, 0, -.0060)) / (.0052, .0058, .0042), axis=-1)
+    out = mix(out, (190, 108, 98), step(1.1, .8, nose))
+    lip = step(.0011, .0004, y) * step(-.008, -.010, z) * step(-.022, -.018, z) * (x > .048)
+    out = mix(out, (120, 66, 54), .8 * lip)
+    rim = np.linalg.norm((np.stack([x, y, z], -1) - (.0430, .0212, .0050)) / (.0102, .0118, .0098), axis=-1)
+    out = mix(out, (58, 34, 24), .88 * step(1.10, .98, rim) * step(.0125, .0165, y) * head_)
+    # Darker between the toes and where the legs meet the body.
+    crease = 1 - .20 * step(.006, 0, np.abs(legs - trunk)) * (np.maximum(legs, trunk) < .008)
+    for spots in LEGS.values():
         toe, way = np.array(spots[-1][:3]), np.array(spots[-1][:3]) - np.array(spots[-2][:3])
-        way /= np.linalg.norm(way)
+        way = np.array((way[0], way[1], 0)) / np.hypot(way[0], way[1])
         side = np.cross((0, 0, 1), way)
-        ahead, off = (p - toe) @ way, (p - toe) @ side
-        gap = np.minimum(np.abs(np.abs(off) - .0078), np.abs(off))
-        crease = crease - .42 * step(.0016, .0004, gap) * step(.006, .013, ahead) * (np.linalg.norm(p - toe, axis=-1) < .032)
-    return out * (1 + .24 * hair)[..., None] * crease[..., None]
+        ahead, aside = (p - toe) @ way, (p - toe) @ side
+        gap = np.minimum(np.abs(np.abs(aside) - .0076), np.abs(aside))
+        crease = crease - .45 * step(.0015, .0004, gap) * step(.007, .014, ahead) * (np.linalg.norm(p - toe, axis=-1) < .032)
+    return out * (1 + .16 * hair)[..., None] * crease[..., None]
 
 
 BANDS = [(rng.normal(size=3), rng.uniform(-.012, .012), rng.uniform(.010, .017)) for _ in range(26)]
@@ -314,43 +362,59 @@ def thing(name, corners, faces, material, flat=False):
 
 
 # Each joint: what it hangs from and where it turns. All of them lie square to the cat, so a turn means the same for every one.
+def corner(leg, i):
+    return LEGS[leg][i][:3]
+
+
 JOINTS = {
-    "hips": (None, (-.140, 0, .060)), "chest": ("hips", (-.030, 0, .080)), "neck": ("chest", (.100, .002, .105)), "head": ("neck", (.145, .006, .138)),
-    "ear left": ("head", HEAD @ Vector((-.008, .0255, .024))), "ear right": ("head", HEAD @ Vector((-.008, -.0255, .024))),
-    "arm left": ("chest", (.084, .044, .080)), "fore left": ("arm left", (.092, .064, .044)), "paw left": ("fore left", (.168, .058, .052)),
-    "arm right": ("chest", (.078, -.044, .078)), "fore right": ("arm right", (.044, -.058, .032)),
-    **{f"tail {i + 1}": ("hips" if not i else f"tail {i}", TAIL[k][:3]) for i, k in enumerate((0, 3, 6, 10))},
+    "hips": (None, (-.126, 0, .112)), "loin": ("hips", (-.066, 0, .122)), "chest": ("loin", (.004, 0, .116)), "ribs": ("chest", (.022, 0, .104)),
+    "neck": ("chest", (.098, 0, .122)), "head": ("neck", (.150, 0, .152)),
+    "ear left": ("head", HEAD @ Vector((-.010, .0275, .026))), "ear right": ("head", HEAD @ Vector((-.010, -.0275, .026))), "eyes": ("head", HEAD @ Vector((.0400, 0, .0050))),
+    **{f"{joint} {side}": (parent if parent == "chest" else f"{parent} {side}", corner(f"front {side}", i)) for side in ("left", "right") for i, (joint, parent) in enumerate((("arm", "chest"), ("fore", "arm"), ("paw", "fore")))},
+    **{f"{joint} {side}": (parent if parent == "hips" else f"{parent} {side}", corner(f"hind {side}", i)) for side in ("left", "right") for i, (joint, parent) in enumerate((("thigh", "hips"), ("shank", "thigh"), ("foot", "shank")))},
+    **{f"tail {i + 1}": ("hips" if not i else f"tail {i}", TAIL[k][:3]) for i, k in enumerate(range(0, 24, 4))},
 }
 
 
-def holds(p):
-    """How much each joint carries each corner along, by which part of the body it is on."""
+def holds(p, edges):
+    """How much each joint carries each corner along, by which part of the body it is on; then evened out over the skin."""
     _, on = cat(p, parts=True)
     ramp = lambda x, *at: [step(a, b, x) for a, b in at]
-    names, far = list(JOINTS), {}
-    trunk, back = on["body"], on["along"]
-    c, n = ramp(back, (.35, .62), (.80, .96))
-    share = {"hips": 1 - c, "chest": c - n, "neck": n}
-    groups = [(trunk, share), (on["head"], {"head": np.ones(len(p))})]
-    a, b, d = ramp(on["tail_at"], (.14, .28), (.36, .50), (.64, .78))
-    groups.append((on["tail"], {"tail 1": 1 - a, "tail 2": a - b, "tail 3": b - d, "tail 4": d}))
+    names, groups = list(JOINTS), []
+    l, c, n = ramp(on["along"], (.14, .34), (.34, .56), (.68, .86))
+    swell = .85 * step(.34, .48, on["along"]) * step(.72, .56, on["along"])
+    groups.append((on["body"], {"hips": 1 - l, "loin": l - c, "chest": (c - n) * (1 - swell), "ribs": (c - n) * swell, "neck": n}))
+    groups.append((on["head"], {"head": np.ones(len(p))}))
+    cuts = ramp(on["tail_at"], *[(i / 6 - .05, i / 6 + .05) for i in range(1, 6)])
+    groups.append((on["tail"], {f"tail {i + 1}": (cuts[i - 1] if i else 1) - (cuts[i] if i < 5 else 0) for i in range(6)}))
     for name, (dist, t) in on["legs"].items():
         kind, side = name.split()
-        if kind == "hind":
-            groups.append((dist, {"hips": np.ones(len(p))}))
-            continue
-        root, bend, wrist = ramp(t, (.0, .16), (.26, .42), (.60, .74))
-        wrist = wrist if side == "left" else 0 * wrist
-        groups.append((dist, {"chest": 1 - root, f"arm {side}": root - bend, f"fore {side}": bend - wrist, **({"paw left": wrist} if side == "left" else {})}))
+        a, b = ramp(t, (.18, .32), (.44, .56)) if kind == "hind" else ramp(t, (.24, .42), (.60, .73))
+        first, second, third = (f"{k} {side}" for k in (("thigh", "shank", "foot") if kind == "hind" else ("arm", "fore", "paw")))
+        groups.append((dist, {first: 1 - a, second: a - b, third: b}))
+    for side in ("left", "right"):
+        groups.append((on["hams"][side] + .002, {f"thigh {side}": .62 * np.ones(len(p)), "hips": .38 * np.ones(len(p))}))
+        groups.append((on["blades"][side] + .002, {f"arm {side}": .50 * np.ones(len(p)), "chest": .50 * np.ones(len(p))}))
     for name, y in (("left", 1), ("right", -1)):
         groups.append((ear(on["q"], y)[0] - .002, {f"ear {name}": np.ones(len(p))}))
     near = np.stack([dist for dist, _ in groups])
-    pull = np.exp(-(near - near.min(0)) / .0045)
+    pull = np.exp(-(near - near.min(0)) / .0052)
     out = np.zeros((len(p), len(names)))
     for w, (_, share) in zip(pull / pull.sum(0), groups):
         for name, part in share.items():
             out[:, names.index(name)] += w * part
-    return out
+    # Skin slides: share it out between neighbours, but not on the head and the feet, which keep their shape.
+    firm = step(.55, .95, out[:, [names.index(k) for k in ("head", "paw left", "paw right", "foot left", "foot right", "ear left", "ear right")]].max(1))[:, None]
+    for _ in range(9):
+        total, count = np.zeros_like(out), np.zeros(len(p))
+        for a, b in (edges.T, edges.T[::-1]):
+            np.add.at(total, a, out[b])
+            np.add.at(count, a, 1)
+        out = out * firm + (1 - firm) * (.5 * out + .5 * total / np.maximum(count, 1)[:, None])
+    # The game reads four for each corner.
+    least = np.sort(out, 1)[:, -4][:, None]
+    out = np.where(out >= least, out, 0)
+    return out / out.sum(1, keepdims=True)
 
 
 def look(name, colour=(1, 1, 1), rough=.8, image=None):
@@ -402,7 +466,7 @@ def orb(at, r, turn, across=10, down=6):
 picture = bpy.data.images.new("Cat and yarn", SIZE, SIZE)
 coat, wool = look("Fur", rough=.92, image=picture), look("Yarn", rough=.95, image=picture)
 
-low, high = np.array((-.300, -.190, -.005)), np.array((.265, .125, .260))
+low, high = np.array((-.300, -.195, -.005)), np.array((.262, .100, .262))
 grid = np.stack(np.meshgrid(*[np.arange(a, b, STEP) for a, b in zip(low, high)], indexing="ij"), -1)
 field = np.concatenate([cat(part) for part in np.array_split(grid, 12)])
 body = thing("Cat", *skin(field, low, STEP), coat)
@@ -466,13 +530,17 @@ yarn.location = loose.location = YARN
 extra = []
 amber, black, white = look("Eye", (198, 150, 40), .08), look("Pupil", (10, 10, 12), .06), look("Whisker", (246, 242, 234), .5)
 for y in (-1, 1):
-    extra.append(thing("Eye", *orb((.0322, y * .0192, .0052), (.0092, .0092, .0084), HEAD, 20, 10), amber))
-    extra.append(thing("Pupil", *orb((.0378, y * .0206, .0054), (.0048, .0044, .0062), HEAD, 24, 12), black))
-    for i in range(5):
-        root, out = Vector((.0470, y * .0125, -.0135 - .0022 * (i % 3))), Vector((.010 - .008 * i, y * (.056 - .004 * abs(i - 2)), .010 - .0065 * i))
-        line = [HEAD @ (root + out * t + Vector((0, 0, -.010 * t * t))) for t in np.linspace(0, 1, 5)]
-        extra.append(thing("Whisker", *tube(line, np.linspace(.00055, .00025, 5), 3), white))
-weights = [holds(np.array([v.co for v in body.data.vertices]))] + [np.tile([float(n == "head") for n in JOINTS], (len(o.data.vertices), 1)) for o in extra]
+    extra.append(thing("Eye", *orb((.0350, y * .0198, .0052), (.0099, .0099, .0094), HEAD, 24, 12), amber))
+    extra.append(thing("Pupil", *orb((.0384, y * .0217, .0068), (.0066, .0062, .0072), HEAD, 24, 12), black))
+    for i in range(6):
+        root, out = Vector((.0505, y * .0130, -.0135 - .0022 * (i % 3))), Vector((.014 - .010 * i, y * (.060 - .004 * abs(i - 2.5)), .012 - .0062 * i))
+        line = [HEAD @ (root + out * t + Vector((0, 0, -.012 * t * t))) for t in np.linspace(0, 1, 5)]
+        extra.append(thing("Whisker", *tube(line, np.linspace(.00050, .00018, 5), 3), white))
+    for i in range(3):                                                                              # and over the eyes
+        line = [HEAD @ (Vector((.0330, y * .0190, .0150)) + Vector((.010 - .008 * i, y * (.012 + .008 * i), .034 - .004 * i)) * t + Vector((-.010, 0, 0)) * t * t) for t in np.linspace(0, 1, 4)]
+        extra.append(thing("Whisker", *tube(line, np.linspace(.00040, .00015, 4), 3), white))
+sides = np.array([e.vertices for e in body.data.edges])
+weights = [holds(np.array([v.co for v in body.data.vertices]), sides)] + [np.tile([float(n == ("eyes" if o.name.startswith(("Eye", "Pupil")) else "head")) for n in JOINTS], (len(o.data.vertices), 1)) for o in extra]
 only(body, *extra)
 bpy.ops.object.join()
 weights = np.concatenate(weights)

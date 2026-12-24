@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
-import { catMoves } from '../src/office/cat-moves.ts'
+import { catJoints, catMoves, toes, turned } from '../src/office/cat-moves.ts'
 import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
+import { messageAt, messageSeconds, messageWords } from '../src/office/laptop.ts'
+import { keyPlaces } from '../src/office/small-things.ts'
 import { boxOverlap } from '../src/garage/garage-physics.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
@@ -237,12 +239,53 @@ test('the laptop lies across the start line, low enough to drive over', () => {
   assert.ok(Math.abs(world.support(line.x, line.y, line.z).height - laptop.z) < .1)
 })
 
-test('nothing on the laptop follows the race: its screen is painted once, and shows no time', () => {
-  const source = name => readFileSync(new URL('../src/office/' + name, import.meta.url), 'utf8')
-  assert.doesNotMatch(source('laptop.ts'), /session|state|laps|best|clock\(|Date|performance/)
-  assert.equal(source('office-render.ts').match(/laptopScreen\(/g).length, 1)
-  assert.match(source('laptop.ts'), /'Feed the cat'/)
-  assert.doesNotMatch(source('laptop.ts'), /\d:\d\d/)
+test('the laptop goes back to its own work: the message at the line lasts a few seconds, and nothing on it counts', () => {
+  const source = readFileSync(new URL('../src/office/laptop.ts', import.meta.url), 'utf8')
+  assert.match(source, /'Feed the cat'/)
+  assert.doesNotMatch(source, /\d:\d\d|Date|performance/)
+  assert.equal(messageAt(-1).shown, 0)
+  assert.equal(messageAt(1).shown, 1)
+  assert.equal(messageAt(messageSeconds).shown, 0)
+  assert.ok(messageSeconds < 5)
+  assert.equal(messageWords({ kind: 'go' }).big, 'GO!')
+  assert.deepEqual(['big', 'below'].map(k => messageWords({ kind: 'lap', lap: 2, seconds: 63.98, best: 64.71 })[k]), ['1:03.98', 'New best, by 0.73 s'])
+  assert.equal(messageWords({ kind: 'lap', lap: 3, seconds: 66.4, best: 63.98 }).below, '2.42 s off your best')
+  assert.equal(messageWords({ kind: 'missed', what: 'the drawer' }).below, 'the drawer')
+})
+
+test('the laptop\'s up and down arrows share one key\'s place, one above the other', () => {
+  const keys = keyPlaces(200, 80), [up, down] = ['\u25b2', '\u25bc'].map(says => keys.filter(key => key.says === says))
+  assert.deepEqual([up.length, down.length], [1, 1])
+  assert.equal(up[0].x, down[0].x)
+  assert.ok(down[0].y > up[0].y && up[0].deep < .6 * keys.find(key => key.says === '\u25c0').deep)
+})
+
+test('no car fits between the Newton\'s cradle and the notebook', () => {
+  const { shapes, hazards: { cradle } } = office, speaker = shapes.find(s => s.n === 'Portable speaker')
+  assert.ok(speaker.z0 < cradle.z + 5 && speaker.z1 > cradle.z + 25)
+  // Straight through the opening from the road, flat out, along lines a few units apart: nobody gets past the far side of it.
+  for (let x = speaker.x - 24; x <= speaker.x + 24; x += 8) for (const way of [1, -1]) {
+    const session = officeSession(), { car } = session.state, from = speaker.y - way * (speaker.halfY + 40)
+    Object.assign(car, { x, y: from, z: speaker.z0 + 1, heading: way * Math.PI / 2, phase: 'surface', vx: 0, vy: way * 260, vz: 0 })
+    for (let i = 0; i < 100; i++) {
+      session.tick({ ...idle, gas: true })
+      assert.ok(way * (car.y - speaker.y) < speaker.halfY || Math.abs(car.x - speaker.x) > speaker.halfX + 10, `through at ${x}`)
+    }
+  }
+})
+
+test('the shredder leaves the far side of the road alone and drags in a car that comes close', () => {
+  const { mouth: [x, y], reach } = office.hazards.shredder, running = Array.from({ length: officeCycle * 10 }, (_, i) => i / 10).find(t => shredderAt(t).pull > .99)
+  const speedAt = far => {
+    const hazards = officeHazards(office.hazards), car = { ...officeSession().state.car, x: x - far, y, z: 0, phase: 'surface', vx: 0, vy: 0, vz: 0 }
+    hazards.clock.time = running
+    hazards.step([car])
+    hazards.clock.time = running
+    return Math.hypot(car.vx, car.vy)
+  }
+  assert.equal(reach, 210)
+  assert.equal(speedAt(reach + 1), 0)
+  assert.ok(speedAt(100) * 120 > 690 && speedAt(177) < .35 * speedAt(100))
 })
 
 test('the cat gives a warning before it swipes, washes after it, and is somewhere else on the next lap', () => {
@@ -317,32 +360,58 @@ test('a car the cat has caught tumbles, comes back on the road, and is left alon
   })
 })
 
-test('the paw that catches a car is where the paw is drawn', () => {
+/** The cat as the game moves it, with where each joint is: metres ahead of it, to its left and up. */
+function drawnCat() {
   const glb = readFileSync(new URL('../src/assets/office/office-cat.glb', import.meta.url)), { nodes } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
-  const rad = Math.PI / 180
-  const spin = ([x, y, z], [left, up, roll]) => {
-    const r = roll * rad, u = up * rad, l = left * rad;
-    [y, z] = [y * Math.cos(r) - z * Math.sin(r), y * Math.sin(r) + z * Math.cos(r)];
-    [x, z] = [x * Math.cos(u) - z * Math.sin(u), x * Math.sin(u) + z * Math.cos(u)]
-    return [x * Math.cos(l) - y * Math.sin(l), x * Math.sin(l) + y * Math.cos(l), z]
+  const on = Object.fromEntries(nodes.flatMap(node => (node.children ?? []).map(child => [nodes[child].name, node.name])))
+  const bones = Object.fromEntries(catJoints.map(name => {
+    const [x, y, z] = nodes.find(node => node.name === name).translation
+    return [name, name === 'hips' ? [x, -z, y] : [x, y, z]]        // only the first is in the file's own axes
+  }))
+  const move = catMoves(bones)
+  return (cat, seconds) => {
+    const pose = move(cat, seconds), chain = name => catJoints.includes(name) ? [name, ...chain(on[name])] : []
+    return { pose, at: (name, from = [0, 0, 0]) => chain(name).reduce((p, joint) => turned(pose.joints[joint], p).map((v, i) => v + (pose.places[joint] ?? bones[joint])[i]), from) }
   }
-  const move = catMoves(), cat = { spot: 0, mood: 'ready', since: 0, bearing: 0 }
-  for (; cat.since < catWarning; cat.since += 1 / 120) move(cat, 1 / 120)
+}
+
+test('the paw that catches a car is where the paw is drawn', () => {
+  const draw = drawnCat(), cat = { spot: 0, mood: 'ready', since: 0, bearing: 0 }
+  for (; cat.since < catWarning; cat.since += 1 / 120) draw(cat, 1 / 120)
   cat.mood = 'swipe'
   let checked = 0
   for (cat.since = 0; cat.since < .3; cat.since += 1 / 120) {
-    const { joints, body, lift } = move(cat, 1 / 120), paw = pawAt(cat.since)
-    let at = [.072, -.014, .014]
-    for (const name of ['paw left', 'fore left', 'arm left', 'chest', 'hips']) {
-      const [x, y, z] = nodes.find(n => n.name === name).translation, by = name === 'hips' ? [x, -z, y] : [x, y, z]      // only the first is in the file's own axes
-      at = spin(at, joints[name]).map((v, i) => v + by[i])
-    }
+    const { at } = draw(cat, 1 / 120), paw = pawAt(cat.since)
     if (!paw) continue
     checked++
-    assert.ok(Math.hypot(at[0] + body[0] - paw.ahead, at[1] + body[1] - paw.left) < .012, `${cat.since}: drawn at ${at[0] + body[0]}, ${at[1]}; hits at ${paw.ahead}, ${paw.left}`)
-    assert.ok(at[2] + lift < .06, 'low enough to touch a car')
+    const [x, y, z] = at('paw left', toes)
+    assert.ok(Math.hypot(x - paw.ahead, y - paw.left) < .012, `${cat.since}: drawn at ${x}, ${y}; hits at ${paw.ahead}, ${paw.left}`)
+    assert.ok(z < .06, 'low enough to touch a car')
   }
   assert.ok(checked > 20)
+})
+
+test('the cat never slides or jerks: a foot on the floor stays there, and nothing jumps when its mood changes', () => {
+  const draw = drawnCat(), cat = { spot: 0, mood: 'play', since: 0, bearing: 0 }, before = {}
+  const run = [['play', 9, 0], ['watch', 1.2, .9], ['ready', .9, .3], ['swipe', swipeSeconds, .1], ['wash', 4, 0], ['play', 3, 0], ['watch', .8, -.8], ['play', 1, 0]]
+  for (const [mood, long, bearing] of run) {
+    Object.assign(cat, { mood, bearing })
+    for (cat.since = 0; cat.since < long; cat.since += 1 / 60) {
+      const { at, pose } = draw(cat, 1 / 60)
+      for (const name of catJoints) {
+        const now = at(name), was = before[name]
+        // The paw that swipes is quick; the rest is not.
+        if (was && mood !== 'swipe') assert.ok(Math.hypot(...now.map((v, i) => v - was[i])) < .042, `${name} jumps ${Math.hypot(...now.map((v, i) => v - was[i]))} in ${mood} at ${cat.since}`)
+        assert.ok(now[2] > .004, `${name} is in the floor in ${mood} at ${cat.since}`)
+        before[name] = now
+      }
+      for (const [name, foot] of Object.entries(pose.feet)) {
+        const was = before['on ' + name]
+        if (was && foot.high < .0005 && was.high < .0005) assert.ok(Math.hypot(foot.x - was.x, foot.y - was.y) < .0025, `${name} slides in ${mood} at ${cat.since}`)
+        before['on ' + name] = foot
+      }
+    }
+  }
 })
 
 test('the cat never swipes at a car behind it, on the furniture or in a crash', () => {
@@ -364,7 +433,7 @@ test('the cat, its yarn and its tail lie clear of the road and of everything sol
   const { track, edges, shapes } = office, m = track.unitsPerMetre
   for (const spot of catSpots) {
     // The ball, its loose end, both front paws, the head, the rump and the tail, in metres ahead of it and to its right.
-    for (const [ahead, right] of [[.3, -.03], [.35, -.03], [.385, -.23], [.21, .05], [.24, -.045], [.2, 0], [-.24, 0], [-.27, .12]]) {
+    for (const [ahead, right] of [[.3, -.03], [.35, -.03], [.22, -.21], [.14, -.40], [.385, -.23], [.21, .05], [.24, -.045], [.2, 0], [-.24, 0], [-.27, .12]]) {
       const x = spot.x + (ahead * Math.cos(spot.heading) - right * Math.sin(spot.heading)) * m
       const y = spot.y + (ahead * Math.sin(spot.heading) + right * Math.cos(spot.heading)) * m
       track.points.forEach((p, i) => {

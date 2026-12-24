@@ -12,7 +12,8 @@ const furLines = [
   {
     chunk: 'litUserMainEndVS', from: '', to: `
       vFur = vertex_position.xyz;
-      float furLong = .0062 * mix(.22, 1.0, smoothstep(.022, .060, distance(vFur, vec3(.214, .136, -.014)))) * mix(.35, 1.0, smoothstep(.012, .050, vFur.y));
+      float furTail = max(smoothstep(-.185, -.215, vFur.x), smoothstep(.095, .120, vFur.z));
+      float furLong = .0052 * mix(.18, 1.0, smoothstep(.024, .062, distance(vFur, vec3(.226, .150, 0.0)))) * mix(.25, 1.0, max(furTail, smoothstep(.040, .085, vFur.y))) * mix(1.0, .22, smoothstep(.190, .212, vFur.y) * smoothstep(.100, .130, vFur.x));
       vec3 furTip = vFur + vertex_normal * furLong * fur_out + vec3(-.85, -.25, 0.0) * furLong * fur_out * fur_out;
       vec4 furAt = dModelMatrix * vec4(getLocalPosition(furTip), 1.0);
       vPositionW = furAt.xyz;
@@ -32,8 +33,8 @@ const furLines = [
   },
   {
     chunk: 'opacityPS', from: 'dAlpha = material_opacity;', to: `
-      float tuft = furNoise(vFur * vec3(75.0, 230.0, 230.0) + 9.0);
-      float strand = .62 * furNoise(vFur * vec3(140.0, 560.0, 560.0) + 40.0) + .38 * tuft;
+      float tuft = furNoise(vFur * vec3(95.0, 300.0, 300.0) + 9.0);
+      float strand = .62 * furNoise(vFur * vec3(190.0, 760.0, 760.0) + 40.0) + .38 * tuft;
       float bare = mix(.30, .74, fur_out);
       dAlpha = smoothstep(bare - .17, bare + .17, strand);`,
   },

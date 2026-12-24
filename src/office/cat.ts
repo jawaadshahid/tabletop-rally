@@ -44,14 +44,6 @@ export function pawAt(since: number) {
   return { ahead: x + (nextX - x) * part, left: y + (nextY - y) * part }
 }
 
-/** What of it touches the floor, for the dark line round its foot: metres ahead and to its right, and half sizes. */
-export const catFeet = [
-  { x: -.075, y: 0, halfX: .125, halfY: .062, round: .055 },
-  { x: -.095, y: -.092, halfX: .062, halfY: .018, round: .017 },
-  { x: -.095, y: .092, halfX: .062, halfY: .018, round: .017 },
-  { x: .125, y: .048, halfX: .078, halfY: .017, round: .016 },
-]
-
 /** Does the paw, or the foreleg behind it, touch this car? */
 function catches(car: GarageCar, { x, y, heading }: typeof catSpots[number], paw: { ahead: number; left: number }) {
   const cos = Math.cos(heading), sin = Math.sin(heading), ahead = Math.cos(car.heading), aside = Math.sin(car.heading)

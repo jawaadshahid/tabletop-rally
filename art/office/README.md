@@ -39,13 +39,15 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - Tape and the rug's fringe are too thin to be baked: marked `lies`, they take the light of whatever is under them.
 - `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
   Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
-  up: the PC's fans, the light under the keyboard's keys, the fan control pad. `small-things.ts` makes the loose things a car
-  can push and prints the laptop's keys and the parcel tape. `laptop.ts` paints the laptop's screen, once: nothing on it moves
-  or follows the race. Furniture over the road fades to a single clean pane. `monitor.ts` paints the gaming monitor's picture.
-- `build_office_cat.py` sculpts and paints the cat and its yarn (`office-cat.glb`, about 15 seconds); `src/office/cat.ts` says
-  where it plays on each lap and what mood it is in, and `cat-moves.ts` how it moves in each. `cat-fur.ts` grows its coat: the body drawn seven more times, each further out with fewer hairs. A car its paw catches
-  tumbles; the far half of the road is always out of its reach. `pawPath` in `cat.ts` is measured from the drawn swipe, and a
-  test holds the two together, so change them together.
+  up: the PC's fans, the shredder's lamp, the fan control pad. `small-things.ts` makes the loose things a car
+  can push and prints the laptop's keys and the parcel tape. `laptop.ts` paints the laptop's desktop, once, and the message
+  that covers it for a few seconds when a car crosses the line. `gaming-keys.ts` lights the gaming keyboard: its letters and the
+  glow round its keys. Furniture over the road fades to a single clean pane. `monitor.ts` paints the gaming monitor's picture.
+- `build_office_cat.py` sculpts and paints the cat and its yarn (`office-cat.glb`, about 15 seconds; `-- --quick` for a rough one);
+  `src/office/cat.ts` says where it plays on each lap and what mood it is in, and `cat-moves.ts` how it moves in each: a pose
+  says where its hips, back and head go, its feet stay on the floor until they step, and its legs bend to reach them. `cat-fur.ts` grows its coat: the body drawn seven more times, each further out with fewer hairs. A car its paw catches
+  tumbles; the far half of the road is always out of its reach. The drawn paw follows `pawPath` in `cat.ts`, which is
+  also what catches cars, and a test holds the two together.
   `?cat=1` to `3` keeps it in one spot.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
 

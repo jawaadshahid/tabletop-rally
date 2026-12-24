@@ -585,9 +585,6 @@ def ramp(m, s, *_):
 
 
 track_fan, track_paper = data["hazards"]["fan"], data["hazards"]["paper"]
-ALL_KEYS = [k for k in shapes if k["n"] == "Key"]
-KEY_ORIGIN = min(k["x"] for k in ALL_KEYS), min(k["y"] for k in ALL_KEYS)
-KEY_STEP = (max(k["x"] for k in ALL_KEYS) - KEY_ORIGIN[0]) / 11, (max(k["y"] for k in ALL_KEYS) - KEY_ORIGIN[1]) / 3
 
 
 @model("Gaming PC")
@@ -653,39 +650,113 @@ def monitor_stand(m, s, w, d, h):
     m.turned("matte", BLACK, [(.010, 0), (.010, .0008), (0, .0008)], (0, .012, h * .62), FRONT, 20)
 
 
+def rounded(w, d, r, n=4):
+    """The corners of a rounded rectangle, anticlockwise."""
+    r = min(r, w / 2 - 1e-5, d / 2 - 1e-5)
+    return [(cx * (w / 2 - r) + r * math.cos((q + k / n) * math.pi / 2), cy * (d / 2 - r) + r * math.sin((q + k / n) * math.pi / 2))
+            for q, (cx, cy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for k in range(n + 1)]
+
+
+def lofted(m, material, colour, rings, closed=True):
+    """A skin over outlines that all have as many corners, each at its own height: [(corners, height)], from the outside in."""
+    bm = bmesh.new()
+    rows = [[bm.verts.new((x, y, z)) for x, y in line] for line, z in rings]
+    for low, high in zip(rows, rows[1:]):
+        for i in range(len(low)):
+            k = (i + 1) % len(low)
+            bm.faces.new((low[i], low[k], high[k], high[i]))
+    if closed:
+        bm.faces.new(rows[-1])
+    bm.normal_update()
+    return m.add(bm, material, colour, as_drawn=True)
+
+
 @model("Gaming keyboard")
 def keyboard(m, s, w, d, h):
-    m.box("alloy", "#3b3e45", (w, d, h * .7), soft=.003, steps=2, corner=.010)
-    m.box("matte", "#101114", (w - .006, d - .006, h * .3), (0, 0, h * .7), .001, corner=.008)
+    """Its case: a bead-blasted frame round a dark well. The light in the well, and the letters it shines through, are the game's."""
+    floor, rim, r = .008, .0112, .014
+    plate = .0128                                       # above the desk it half lies on
+    m.box("satin", "#131417", (w - .004, d - .004, plate), soft=0, corner=.012)
+    line = lambda inset, radius: rounded(w - 2 * inset, d - 2 * inset, radius)
+    lofted(m, "plastic", "#3a3d44", [(line(.0016, r), 0), (line(0, r), .0016), (line(0, r), h - .0022), (line(.0022, r - .002), h), (line(rim - .0010, .005), h), (line(rim, .004), h - .001), (line(rim, .004), floor)], closed=False)
+    lofted(m, "alloy", "#b9bec6", [(line(-.0001, r), h - .0026), (line(.0020, r - .002), h - .0001), (line(.0026, r - .0024), h + .0001)], closed=False)       # its polished edge
+    # The volume knob, knurled.
+    pitch = (w - .024) / 16
+    x, y = w / 2 - .012 - pitch / 2, d / 2 - .012 - (d - .024) / 6.2 / 2
+    m.turned("satin", "#0d0e10", [(.0168, 0), (.0160, .0012), (.0150, .0012)], (x, y, floor), sides=32)
+    n, knurls = 44, bmesh.new()
+    rows = []
+    for rad, z, cut in ((.0148, .0010, 0), (.0148, .0050, .0006), (.0148, .0185, .0006), (.0140, .0200, 0), (.0118, .0200, 0), (.0108, .0192, 0)):
+        rows.append([knurls.verts.new(((rad - cut * (i % 2)) * math.cos(i * 2 * math.pi / n), (rad - cut * (i % 2)) * math.sin(i * 2 * math.pi / n), z)) for i in range(n)])
+    for low, high in zip(rows, rows[1:]):
+        for i in range(n):
+            knurls.faces.new((low[i], low[(i + 1) % n], high[(i + 1) % n], high[i]))
+    knurls.faces.new(rows[-1])
+    m.add(knurls, "alloy", "#8d929b", (x, y, floor), as_drawn=True)
+    m.box("satin", "#e8e6e0", (.0011, .0050, .0003), (x, y + .0066, floor + .0191), 0, turn=(0, 0, -.5))
+    m.text("satin", "#9a9fa8", "VORTEX 82", .0052, (-w / 2 + .046, -d / 2 + rim * .52, h + .0003))
+    # Its cable: a braided one with a metal plug, hanging down behind.
+    back = d / 2
+    m.box("satin", "#17181b", (.022, .012, .010), (-w * .24, back + .004, .003), .002, steps=2)
+    m.rod("alloy", "#a9aeb6", (-w * .24, back + .009, .008), (-w * .24, back + .034, .008), .0062, 16)
+    line = [(-w * .24, back + .033, .008), (-w * .24 + .002, back + .055, .006), (-w * .24 + .010, back + .078, -.012), (-w * .24 + .020, back + .092, -.050), (-w * .24 + .024, back + .098, -.110), (-w * .24 + .024, back + .100, -.200)]
+    m.hose("cloth", "#5a2a22", curved([Vector(p) for p in line], 4), .0042, sides=10)
 
 
-KEYS = ("1234567890-=", "QWERTYUIOP[]", "ASDFGHJKL;'#", "ZXCVBNM,./+*")
+RED_KEYS = ("ESC", "W", "A", "S", "D")
+PLAIN_KEYS = tuple("`1234567890-=QWERTYUIOP[]\\ASDFGHJKL;'ZXCVBNM,./") + ("SPACE",)
 
 
 @model("Key")
 def key(m, s, w, d, h):
-    """A dished cap with its letter; the light between the caps is drawn by the game."""
-    across, down = (s["x"] - KEY_ORIGIN[0]) / KEY_STEP[0], (s["y"] - KEY_ORIGIN[1]) / KEY_STEP[1]
-    letter = KEYS[min(3, round(down))][min(11, round(across))]
-    driver = letter in "WASD"
-    cap = "#b8452f" if driver else "#24262b"
-    wide, deep = w * 1.12, d * 1.12
-    levels = ((1, 1, 0), (.99, .99, h * .35), (.86, .86, h * .94), (.82, .82, h))
-    bm = bmesh.new()
-    rings = []
-    for a, b, z in levels:
-        rings.append([])
-        r = .005 * a
-        for cx, cy, start in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
-            for k in range(3):
-                t = (start + k / 2) * math.pi / 2
-                rings[-1].append(bm.verts.new((cx * (wide * a / 2 - r) + r * math.cos(t), cy * (deep * b / 2 - r) + r * math.sin(t), z)))
-    for low, high in zip(rings, rings[1:]):
-        for i in range(12):
-            bm.faces.new((low[i], low[(i + 1) % 12], high[(i + 1) % 12], high[i]))
-    bm.faces.new(rings[-1])
-    m.add(bm, "satin", cap)
-    m.text("satin", "#f3f1ec" if driver else "#c4c9d1", letter, .013, (-wide * .20, deep * .20, h + .0002), wide=.014)
+    """A moulded cap: its sides draw in as they rise, and its top is dished to the fingertip. What it says is lit from beneath,
+    so the game draws that (src/office/gaming-keys.ts)."""
+    says = s["says"]
+    colour = toned("#7e3024" if says in RED_KEYS else "#363941" if says in PLAIN_KEYS else "#23252b", m.random.uniform(.94, 1.06))
+    ring_at = lambda side, front, r, z, back=0: ([(x, y + back) for x, y in rounded(w - 2 * side, d - 2 * front, r, 2)], z)
+    dish = -.0012 if says == "SPACE" else .0013                                                    # the long one is domed instead
+    lofted(m, "plastic", colour, [ring_at(0, 0, .0030, 0), ring_at(.0006, .0005, .0034, h * .30), ring_at(.0022, .0018, .0042, h * .72, .0004), ring_at(.0034, .0028, .0050, h * .925, .0007),
+                                  ring_at(.0048, .0040, .0050, h, .0008), ring_at(.0080, .0070, .0046, h - dish * .55, .0008), ring_at(.0115, .0110, .0030, h - dish, .0008)])
+    if says in "FJ":
+        m.box("plastic", colour, (.0075, .0012, .0010), (0, -d * .22, h - dish * .8), .0004)
+
+
+@model("Portable speaker")
+def portable_speaker(m, s, w, d, h):
+    """A loudspeaker to carry about: a drum in woven cloth lying on a rubber foot, its buttons along the top."""
+    r, long = h / 2, d / 2
+    up = r + .0008
+    end = long - .017
+    tube = [(-end + .0, r - .0010), (-end * .5, r - .0004), (0, r - .0002), (end * .5, r - .0004), (end, r - .0010)]
+    with m.moved((0, 0, up)):
+        m.turned("cloth", s["c"], [(rad, y) for y, rad in tube], (0, 0, 0), (-math.pi / 2, 0, 0), 44)
+        for side in (-1, 1):
+            turn = (-side * math.pi / 2, 0, 0)
+            m.turned("satin", "#1e2023", [(r - .0008, end - .0004), (r + .0006, end + .0016), (r + .0006, end + .0085), (r - .0012, end + .0135), (r - .0060, end + .0165), (r - .0085, end + .0150)], (0, 0, 0), turn, 44)
+            m.turned("matte", "#141518", [(r - .0085, end + .0150), (r - .0120, end + .0105), (r - .0170, end + .0125), (r - .0190, end + .0135)], (0, 0, 0), turn, 36)       # what the low notes come from
+            m.turned("alloy", "#9ba0a8", [(r - .0190, end + .0135), (r - .0205, end + .0142), (0, end + .0142)], (0, 0, 0), turn, 32)
+    m.box("satin", "#1e2023", (.030, d - .046, .010), (0, 0, 0), .002, steps=2)
+    # The strip of buttons, set into the cloth where the light catches it.
+    m.box("satin", "#25272b", (.021, .112, .0044), (0, 0, h - .0032), .0016, steps=2, corner=.0098)
+    for i, y in enumerate((-.042, -.014, .014, .042)):
+        m.turned("satin", "#303338", [(.0076, 0), (.0072, .0009), (.0052, .0006), (0, .0005)], (0, y, h + .0011), sides=24)
+        ink, z = "#d9dbd6", h + .0021
+        if i == 0:
+            m.box("satin", ink, (.0062, .0013, .0002), (0, y, z), 0)
+        elif i == 1:
+            m.flat("satin", ink, [(-.0024, -.0031), (.0034, 0), (-.0024, .0031)], (0, y, z))
+        elif i == 2:
+            m.box("satin", ink, (.0062, .0013, .0002), (0, y, z), 0)
+            m.box("satin", ink, (.0013, .0062, .0002), (0, y, z), 0)
+        else:
+            m.flat("satin", ink, ring(.0030, 1.0, 14), (0, y, z))
+    for k in range(4):
+        m.box("gloss", "#e9f6ff" if k < 3 else "#565b62", (.0013, .0013, .0002), (.0082, -.066 + k * .0034, h - .0034 + .0016), 0)
+    # A woven label on the side the driver sees, and a cord to hang it by.
+    m.box("satin", "#1b1d20", (.0006, .034, .0125), (r - .0004, -long * .34, up + .000), .0002)
+    m.text("satin", "#e4e2da", "OTTO", .0068, (r + .0004, -long * .34, up + .0063), RIGHT)
+    loop = [(.004, long - .006, .012), (.012, long + .010, .0040), (.018, long + .030, .0022), (.006, long + .042, .0022), (-.010, long + .034, .0022), (-.010, long + .014, .0036), (-.004, long - .004, .010)]
+    m.hose("cloth", "#2d3a33", curved([Vector(p) for p in loop], 5), .0019, sides=7)
 
 
 CASE_ART = ("#c9c4b8", "#8f3a30", "#2c3e55", "#d0a14a", "#3f5a4a", "#191a1e", "#5b4a6b", "#b46a3c", "#e4e0d6", "#30566e")
@@ -1851,6 +1922,11 @@ def road_marks():
         line = kept
         if max((a - b).length for a in line for b in line) < .09:
             return
+        for _ in range(2):                                 # and the edge's own points are far apart where it bends: round them off, but not a true corner
+            soft = [line[0]]
+            for a, b, c in zip(line, line[1:], line[2:]):
+                soft += [b.lerp(a, .25), b.lerp(c, .25)] if (b - a).angle(c - b, 0) < 1.05 else [b]
+            line = soft + [line[-1]]
         wide, start, k = 6.5 * U, 0, 0
         while start < len(line) - 1:
             stop = start + 1
@@ -1858,7 +1934,7 @@ def road_marks():
                 a, b = line[start], line[stop + 1]
                 chord = (b - a).normalized()
                 off = max(((p - a) - chord * (p - a).dot(chord)).length for p in line[start:stop + 2])
-                if off > .0018 or (b - a).length > .34 or on_rug(a) != on_rug(b):
+                if off > .0011 or (b - a).length > .34 or on_rug(a) != on_rug(b):
                     break
                 stop += 1
             a, b = line[start], line[stop]
@@ -1890,7 +1966,8 @@ def road_marks():
         if not all(abs(points[(i + d) % n][2] - z) < .5 for d in (-1, 1)):
             continue
         g = level(z)
-        on_keys = z > 395 and points[i][1] < lid["y1"] and lid["x0"] - 40 < points[i][0] < lid["x1"] + 40
+        board = next(s for s in shapes if s["n"] == "Gaming keyboard")
+        on_keys = z > 395 and points[i][1] < lid["y1"] and lid["x0"] - 40 < points[i][0] < lid["x1"] + 40 or abs(z - board["z1"]) < 12 and abs(points[i][0] - board["x"]) < board["halfX"] + 35 and abs(points[i][1] - board["y"]) < board["halfY"] + 35
         wet = any(s["k"] == "sheet" and math.hypot(points[i][0] - sum(p[0] for p in s["p"]) / len(s["p"]), points[i][1] - sum(p[1] for p in s["p"]) / len(s["p"])) < 150 for s in shapes)
         if on_keys or wet and g:
             continue
@@ -2390,7 +2467,7 @@ def lay_pictures(doc, views):
 
 def layout_mark():
     """Which layout the art was built from: test/office.test.mjs compares it with the track file."""
-    return hashlib.sha256(json.dumps([data[k] for k in ("shapes", "laptop", "kinds", "edges")], separators=(",", ":"), sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([data[k] for k in ("shapes", "laptop", "kinds", "edges")], separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def note_backs():
