@@ -3,6 +3,7 @@ import data from '../assets/office/office-track.json' with { type: 'json' }
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import type { Controls } from '../driving.ts'
+import { officeCat } from './cat.ts'
 import { officeHazards } from './hazards.ts'
 import type { OfficeHazards } from './hazards.ts'
 
@@ -20,12 +21,14 @@ export const office = data as unknown as { track: GarageTrack; edges: number[]; 
   laptop: { x0: number; x1: number; y: number; y1: number; z: number; high: number; lean: number }
   shapes: OfficeShape[]; parents: Record<string, string | undefined> }
 
-export function officeSession() {
-  const session = garageSession(office.track), hazards = officeHazards(office.hazards)
+/** `catSpot` keeps the cat in one of its places, to look at it there. */
+export function officeSession(catSpot?: number) {
+  const session = garageSession(office.track), hazards = officeHazards(office.hazards), pet = officeCat(catSpot)
   const { car } = session.state
   function tick(controls: Controls) {
     session.tick(controls)
     hazards.step([car])
+    pet.step([car], session.state.laps)
   }
   /** Puts the car on the road this far round the lap, 0 to 1. */
   function startAt(part: number) {
@@ -33,5 +36,5 @@ export function officeSession() {
     Object.assign(car, garageCar(session.world, p.x, p.y, p.heading, p.z))
     state.sample = sample
   }
-  return { ...session, tick, hazards, startAt }
+  return { ...session, tick, hazards, cat: pet.cat, startAt }
 }

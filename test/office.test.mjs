@@ -6,7 +6,7 @@ import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { laptopPage } from '../src/office/laptop.ts'
-import { catSpots } from '../src/office/cat.ts'
+import { catSpots, catWarning, officeCat, swipeSeconds } from '../src/office/cat.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -201,6 +201,46 @@ test("the laptop lies across the start line, low enough to drive over, and its s
   assert.deepEqual([page({ laps: 2, time: 1, last: 58, best: 58 }).big, page({ laps: 2, time: 1, last: 58, best: 58 }).below], ['0:58.0', 'NEW BEST!'])
   assert.equal(page({ laps: 2, time: 9, last: 58, best: 58 }).top, 'LAP 3')
   assert.equal(page({ laps: 1, time: 1, last: 58, best: 58, missed: 'the coffee' }).top, 'NO LAP')
+})
+
+test('the cat gives a warning before it swipes, washes after it, and is somewhere else on the next lap', () => {
+  const session = officeSession(), { car } = session.state, { cat } = session, seen = new Map()
+  let mood = cat.mood, for_ = 0, ready = 0
+  const watched = { ...session, tick(controls) {
+    session.tick(controls)
+    const { laps } = session.state
+    if (cat.mood !== mood) {
+      if (cat.mood === 'swipe') {
+        assert.equal(mood, 'ready')
+        assert.ok(ready >= catWarning - .01, 'a warning of ' + ready)
+        assert.ok(!seen.has(laps), 'one swipe a lap at a driver who keeps going')
+        seen.set(laps, cat.spot)
+      }
+      if (mood === 'swipe') assert.ok(cat.mood === 'wash' && for_ >= swipeSeconds - .01)
+      mood = cat.mood
+      for_ = 0
+    }
+    for_ += 1 / 120
+    if (mood === 'ready') ready = for_
+    assert.ok(car.phase !== 'crashed', 'for now it touches nothing')
+  } }
+  drive(watched, 3, 300)
+  assert.deepEqual([...seen], [[0, 0], [1, 1], [2, 2]], 'it plays in every one of its places')
+})
+
+test('the cat never swipes at a car behind it, on the furniture or in a crash', () => {
+  const [spot] = catSpots
+  const near = (ahead, more) => ({ x: spot.x + ahead * Math.cos(spot.heading), y: spot.y + ahead * Math.sin(spot.heading), z: 0, phase: 'surface', ...more })
+  const swipesAt = car => {
+    const { cat, step } = officeCat()
+    for (let i = 0; i < 600; i++) {
+      step([car], 0)
+      if (cat.mood === 'swipe') return true
+    }
+    return false
+  }
+  assert.ok(swipesAt(near(300)))
+  for (const car of [near(-300), near(300, { z: 230 }), near(300, { phase: 'crashed' }), near(700)]) assert.ok(!swipesAt(car))
 })
 
 test('the cat, its yarn and its tail lie clear of the road and of everything solid', () => {

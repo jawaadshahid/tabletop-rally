@@ -8,6 +8,7 @@ import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
+import { catSpots } from './cat.ts'
 import { clock } from './laptop.ts'
 import { office, officeSession } from './office-course.ts'
 import { officeRenderer } from './office-render.ts'
@@ -33,9 +34,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  const session = officeSession(), { car } = session.state, chosen = savedCar()
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
-  const at = Number(new URLSearchParams(location.search).get('at'))
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?cat=<1 to 3> keeps the cat in one of its spots.
+  const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), spot = Number(asked.get('cat'))
+  const session = officeSession(catSpots[spot - 1] && spot - 1), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   const { draw, setCar } = await officeRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, model => setCar(model)), toggle = find<HTMLButtonElement>('#car-toggle')

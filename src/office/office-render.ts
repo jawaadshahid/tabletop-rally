@@ -21,6 +21,7 @@ import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catFeet, catSeenFrom, catSpots } from './cat.ts'
+import { catJoints, catMoves } from './cat-moves.ts'
 import { laptopPage, laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
@@ -301,7 +302,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const isHidden = (g?: string): boolean => !!g && (hidden.has(g) || isHidden(parents[g]))
   function fadeWhatHides(car: View) {
     const next = new Set(roofs.filter(r => r.g && hides(r, car)).map(r => r.g!))
-    for (const { x, y, under } of catSpots) if (under && car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom) next.add(under)
+    const { x, y, under } = catSpots[session.cat.spot]
+    if (under && car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom) next.add(under)
     if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
     hidden = next
     for (const [g, parts] of fading) {
@@ -686,33 +688,70 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   await setCar(chosen)
 
-  // The cat, as bright as the road beside it.
-  for (const spot of catSpots) {
-    const node = catKit.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
-    const away = ([x, y]: readonly number[]) => Math.hypot(x - spot.x, y - spot.y), low = track.points.map((p, i) => ({ far: p[2] < 30 ? away(p) : Infinity, i }))
-    const light = roadLight.light[Math.floor(low.reduce((a, c) => c.far < a.far ? c : a).i / roadLight.every)].map(v => Math.max(catLeast, v)) as [number, number, number]
-    for (const render of node.findComponents('render') as RenderComponent[]) {
-      for (const instance of render.meshInstances ?? []) {
-        const from = instance.material as StandardMaterial
-        if (!looks.has(from)) {
-          const material = from.clone()
-          material.envAtlas = reflections
-          material.ambient = new Color(...light)
-          if (material.diffuseMap) material.diffuseMap.anisotropy = 8
-          material.update()
-          looks.set(from, material)
-        }
-        instance.material = looks.get(from)!
-        instance.castShadows = true
+  // The cat: its joints turn from how they were sculpted, square to it (x ahead, y to its left, z up).
+  const cat = catKit.instantiateRenderEntity(), catLooks = new Map<StandardMaterial, StandardMaterial>()
+  for (const render of cat.findComponents('render') as RenderComponent[]) {
+    for (const instance of render.meshInstances ?? []) {
+      const from = instance.material as StandardMaterial
+      if (!catLooks.has(from)) {
+        const material = from.clone()
+        material.envAtlas = reflections
+        if (material.diffuseMap) material.diffuseMap.anisotropy = 8
+        catLooks.set(from, material)
+      }
+      instance.material = catLooks.get(from)!
+      instance.castShadows = true
+    }
+  }
+  app.root.addChild(cat)
+  const joints = catJoints.map(name => {
+    const node = cat.findByName(name) as Entity
+    return { name, node, rest: node.getLocalRotation().clone() }
+  })
+  const catBody = cat.findByName('Joints') as Entity, yarn = cat.findByName('Yarn') as Entity, yarnAt = yarn.getLocalPosition().clone()
+  const paws = catFeet.map(({ halfX, halfY, round }) => contactShadow(app, 'Cat', { halfX: halfX / metres, halfY: halfY / metres, round: round / metres }, metres))
+  const yarnFoot = contactShadow(app, 'Yarn', { halfX: .026 / metres, halfY: .026 / metres, round: .026 / metres }, metres)
+  const foreleg = cat.findByName('fore right') as Entity, pawEnd = new Vec3()
+  const move = catMoves(), up3 = new Vec3(0, 0, 1), left3 = new Vec3(0, -1, 0), roll3 = new Vec3(1, 0, 0), turned = new Quat()
+  let catSpot = -1, catDrawn = performance.now()
+  function drawCat(pose: View) {
+    const spot = catSpots[session.cat.spot], moved = session.cat.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
+    catDrawn = now
+    if (moved) {
+      // As bright as the road beside it.
+      catSpot = session.cat.spot
+      place(cat, spot.x, spot.y, 0, spot.heading)
+      let near = 0, best = Infinity
+      track.points.forEach(([x, y, z], i) => {
+        const far = Math.hypot(x - spot.x, y - spot.y)
+        if (z < 30 && far < best) [near, best] = [i, far]
+      })
+      const light = roadLight.light[Math.floor(near / roadLight.every)].map(v => Math.max(catLeast, v)) as [number, number, number]
+      for (const material of catLooks.values()) {
+        material.ambient = new Color(...light)
+        material.update()
       }
     }
-    app.root.addChild(node)
-    place(node, spot.x, spot.y, 0, spot.heading)
-    const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
-    for (const { x, y, halfX, halfY, round } of catFeet) {
-      const foot = contactShadow(app, 'Cat', { halfX: halfX / metres, halfY: halfY / metres, round: round / metres }, metres)
-      place(foot, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading)
+    // Out of the picture it keeps still, which costs nothing.
+    if (!moved && Math.hypot(pose.x - spot.x, pose.y - spot.y) * metres > 2.4) return
+    const { joints: turns, body: [ahead, left], lift, ball, rock } = move(session.cat, seconds)
+    for (const { name, node, rest } of joints) {
+      const [yawed, raised, leant] = turns[name]
+      turned.copy(rest)
+      turned.mul(yaw.setFromAxisAngle(up3, yawed)).mul(pitch.setFromAxisAngle(left3, raised)).mul(roll.setFromAxisAngle(roll3, leant))
+      node.setLocalRotation(turned)
     }
+    catBody.setLocalPosition(ahead, lift, -left)
+    yarn.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
+    yarn.setLocalEulerAngles(-ball[1] / .046 * deg, 0, -ball[0] / .046 * deg - rock)
+    const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
+    const under = (node: Entity, x: number, y: number) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading)
+    catFeet.forEach(({ x, y }, i) => under(paws[i], x + ahead, y - left))
+    // The front paw it leans on goes where the leg goes, and has no dark line while it is in the air.
+    const elbow = foreleg.getPosition(), paw = pawEnd.copy(foreleg.right).mulScalar(.142).add(elbow), leg = paws[catFeet.length - 1]
+    leg.enabled = paw.y < .034
+    place(leg, (elbow.x + paw.x) / 2 / metres, (elbow.z + paw.z) / 2 / metres, .5, Math.atan2(paw.z - elbow.z, paw.x - elbow.x))
+    under(yarnFoot, yarnAt.x + ball[0], yarnAt.z - ball[1])
   }
 
   let markHeight = 0
@@ -759,6 +798,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     marks([pose])
     paint([pose], 1)
     fadeWhatHides(pose)
+    drawCat(pose)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue

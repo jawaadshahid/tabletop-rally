@@ -4,9 +4,12 @@
 
 Metres. The cat faces +x with z up and stands on z = 0; its yarn lies in front of it. It is one soft shape blended from
 simple ones, turned into a mesh, and its fur is painted from where each spot is on the body, so it has no seams.
+It bends at the joints in JOINTS; src/office/cat-moves.ts moves them.
 """
+import json
 import math
 import os
+import struct
 
 import bpy
 import numpy as np
@@ -310,6 +313,46 @@ def thing(name, corners, faces, material, flat=False):
     return o
 
 
+# Each joint: what it hangs from and where it turns. All of them lie square to the cat, so a turn means the same for every one.
+JOINTS = {
+    "hips": (None, (-.140, 0, .060)), "chest": ("hips", (-.030, 0, .080)), "neck": ("chest", (.100, .002, .105)), "head": ("neck", (.145, .006, .138)),
+    "ear left": ("head", HEAD @ Vector((-.008, .0255, .024))), "ear right": ("head", HEAD @ Vector((-.008, -.0255, .024))),
+    "arm left": ("chest", (.084, .044, .080)), "fore left": ("arm left", (.092, .064, .044)), "paw left": ("fore left", (.168, .058, .052)),
+    "arm right": ("chest", (.078, -.044, .078)), "fore right": ("arm right", (.044, -.058, .032)),
+    **{f"tail {i + 1}": ("hips" if not i else f"tail {i}", TAIL[k][:3]) for i, k in enumerate((0, 3, 6, 10))},
+}
+
+
+def holds(p):
+    """How much each joint carries each corner along, by which part of the body it is on."""
+    _, on = cat(p, parts=True)
+    ramp = lambda x, *at: [step(a, b, x) for a, b in at]
+    names, far = list(JOINTS), {}
+    trunk, back = on["body"], on["along"]
+    c, n = ramp(back, (.35, .62), (.80, .96))
+    share = {"hips": 1 - c, "chest": c - n, "neck": n}
+    groups = [(trunk, share), (on["head"], {"head": np.ones(len(p))})]
+    a, b, d = ramp(on["tail_at"], (.14, .28), (.36, .50), (.64, .78))
+    groups.append((on["tail"], {"tail 1": 1 - a, "tail 2": a - b, "tail 3": b - d, "tail 4": d}))
+    for name, (dist, t) in on["legs"].items():
+        kind, side = name.split()
+        if kind == "hind":
+            groups.append((dist, {"hips": np.ones(len(p))}))
+            continue
+        root, bend, wrist = ramp(t, (.0, .16), (.26, .42), (.60, .74))
+        wrist = wrist if side == "left" else 0 * wrist
+        groups.append((dist, {"chest": 1 - root, f"arm {side}": root - bend, f"fore {side}": bend - wrist, **({"paw left": wrist} if side == "left" else {})}))
+    for name, y in (("left", 1), ("right", -1)):
+        groups.append((ear(on["q"], y)[0] - .002, {f"ear {name}": np.ones(len(p))}))
+    near = np.stack([dist for dist, _ in groups])
+    pull = np.exp(-(near - near.min(0)) / .0045)
+    out = np.zeros((len(p), len(names)))
+    for w, (_, share) in zip(pull / pull.sum(0), groups):
+        for name, part in share.items():
+            out[:, names.index(name)] += w * part
+    return out
+
+
 def look(name, colour=(1, 1, 1), rough=.8, image=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -407,14 +450,17 @@ for a, o, _ in BANDS[-3:]:                                                      
     u /= np.linalg.norm(u)
     v, r = np.cross(a, u), math.sqrt(YARN_R ** 2 - o * o) + .0012
     loops.append(np.array([a * o + r * (math.cos(t) * u + math.sin(t) * v) for t in np.linspace(.4, 4.6, 18)]))
-for line in loops:
-    o = thing("Strand", *tube(line, .0017, 4), wool)
+for n, line in enumerate(loops):
+    o = thing("Strand" if n else "Loose end", *tube(line, .0017, 4), wool)
     layer = o.data.uv_layers.new(name="UVMap")
     for l in layer.data:
         l.uv = .85, .92
-    only(yarn, o)
-    bpy.ops.object.join()
-yarn.location = YARN
+    if n:
+        only(yarn, o)
+        bpy.ops.object.join()
+    else:
+        loose = o
+yarn.location = loose.location = YARN
 
 # Eyes and whiskers.
 extra = []
@@ -426,12 +472,70 @@ for y in (-1, 1):
         root, out = Vector((.0470, y * .0125, -.0135 - .0022 * (i % 3))), Vector((.010 - .008 * i, y * (.056 - .004 * abs(i - 2)), .010 - .0065 * i))
         line = [HEAD @ (root + out * t + Vector((0, 0, -.010 * t * t))) for t in np.linspace(0, 1, 5)]
         extra.append(thing("Whisker", *tube(line, np.linspace(.00055, .00025, 5), 3), white))
+weights = [holds(np.array([v.co for v in body.data.vertices]))] + [np.tile([float(n == "head") for n in JOINTS], (len(o.data.vertices), 1)) for o in extra]
 only(body, *extra)
 bpy.ops.object.join()
+weights = np.concatenate(weights)
+assert len(weights) == len(body.data.vertices)
 
-only(body, yarn)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_image_format="WEBP", export_image_quality=70, export_animations=False,
-                          export_apply=True, export_yup=True)
+bones = bpy.data.objects.new("Joints", bpy.data.armatures.new("Joints"))
+scene.collection.objects.link(bones)
+only(bones)
+bpy.ops.object.mode_set(mode="EDIT")
+for name, (parent, at) in JOINTS.items():
+    bone = bones.data.edit_bones.new(name)
+    bone.head, bone.tail = Vector(at), Vector(at) + Vector((0, .02, 0))
+    bone.parent = bones.data.edit_bones[parent] if parent else None
+bpy.ops.object.mode_set(mode="OBJECT")
+for i, name in enumerate(JOINTS):
+    group = body.vertex_groups.new(name=name)
+    for v in np.nonzero(weights[:, i] > .01)[0]:
+        group.add([int(v)], float(weights[v, i]), "REPLACE")
+body.parent = bones
+body.modifiers.new("Joints", "ARMATURE").object = bones
+
+only(body, bones, yarn, loose)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_image_format="WEBP", export_image_quality=70, export_animations=False, export_skins=True, export_rest_position_armature=True,
+                          export_yup=True)
+
+
+def tighten(path):
+    """Directions, places on the picture and joint weights as small whole numbers: the game reads them as they are."""
+    data = open(path, "rb").read()
+    size = struct.unpack("<I", data[12:16])[0]
+    doc, blob = json.loads(data[20:20 + size]), data[28 + size:]
+    views = [blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]] for v in doc["bufferViews"]]
+    done = set()
+    for prim in (p for m in doc["meshes"] for p in m["primitives"]):
+        for name, wide, kind, code, most in (("NORMAL", 3, "<i1", 5120, 127), ("TEXCOORD_0", 2, "<u2", 5123, 65535), ("WEIGHTS_0", 4, "<u1", 5121, 255)):
+            if name not in prim["attributes"] or prim["attributes"][name] in done:
+                continue
+            done.add(prim["attributes"][name])
+            accessor = doc["accessors"][prim["attributes"][name]]
+            values = np.frombuffer(views[accessor["bufferView"]], "<f4").reshape(-1, wide)
+            assert np.abs(values).max() < 1.0001 and (most == 127 or values.min() > -.0001), name
+            whole = np.zeros((len(values), 4 if wide == 3 else wide), kind)
+            whole[:, :wide] = np.round(values * most)
+            if name == "WEIGHTS_0":                                                    # they have to add up exactly
+                whole[np.arange(len(whole)), whole.argmax(1)] += (255 - whole.astype(int).sum(1)).astype("u1")
+            views[accessor["bufferView"]] = whole.tobytes()
+            doc["bufferViews"][accessor["bufferView"]]["byteStride"] = whole.shape[1] * whole.itemsize
+            accessor.update(componentType=code, normalized=True)
+            accessor.pop("min", None), accessor.pop("max", None)
+    for key in ("extensionsUsed", "extensionsRequired"):
+        doc[key] = sorted({*doc.get(key, []), "KHR_mesh_quantization"})
+    out = b""
+    for v, part in zip(doc["bufferViews"], views):
+        v.update(byteOffset=len(out), byteLength=len(part))
+        out += part + b"\0" * (-len(part) % 4)
+    doc["buffers"][0]["byteLength"] = len(out)
+    head = json.dumps(doc, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(out)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(out), b"BIN\0") + out)
+
+
+tighten(OUT)
 for o in (body, yarn):
     o.data.calc_loop_triangles()
 print("Cat:", len(body.data.loop_triangles), "triangles, yarn:", len(yarn.data.loop_triangles), "| file", round(os.path.getsize(OUT) / 1e6, 3), "MB")

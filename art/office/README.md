@@ -22,7 +22,8 @@ of the game's courses, so it never shows in the launch, the track picker or room
   Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
   up: the PC's fans, the light under the keyboard's keys, the fan control pad. `monitor.ts` paints the gaming monitor's picture.
 - `build_office_cat.py` sculpts and paints the cat and its yarn (`office-cat.glb`, about 15 seconds); `src/office/cat.ts` says
-  where they lie. For now they are only for show and touch nothing.
+  where it plays on each lap and what mood it is in, and `cat-moves.ts` how it moves in each. For now it touches nothing.
+  `?cat=1` to `3` keeps it in one spot.
 - What lines the road on the gaming desk (`LONG` and `SHORT` in `build_office_art.py`) is chosen by height, one model for each place, so each fills
   the space a car can hit.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
