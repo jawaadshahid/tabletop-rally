@@ -260,16 +260,21 @@ test('the laptop\'s up and down arrows share one key\'s place, one above the oth
   assert.ok(down[0].y > up[0].y && up[0].deep < .6 * keys.find(key => key.says === '\u25c0').deep)
 })
 
-test('no car fits between the Newton\'s cradle and the notebook', () => {
-  const { shapes, hazards: { cradle } } = office, speaker = shapes.find(s => s.n === 'Portable speaker')
-  assert.ok(speaker.z0 < cradle.z + 5 && speaker.z1 > cradle.z + 25)
-  // Straight through the opening from the road, flat out, along lines a few units apart: nobody gets past the far side of it.
-  for (let x = speaker.x - 24; x <= speaker.x + 24; x += 8) for (const way of [1, -1]) {
-    const session = officeSession(), { car } = session.state, from = speaker.y - way * (speaker.halfY + 40)
-    Object.assign(car, { x, y: from, z: speaker.z0 + 1, heading: way * Math.PI / 2, phase: 'surface', vx: 0, vy: way * 260, vz: 0 })
-    for (let i = 0; i < 100; i++) {
-      session.tick({ ...idle, gas: true })
-      assert.ok(way * (car.y - speaker.y) < speaker.halfY || Math.abs(car.x - speaker.x) > speaker.halfX + 10, `through at ${x}`)
+test('no car cuts through the middle of the work desk: past the speaker by the cradle, or the camera between the mouse and the phone', () => {
+  const { shapes } = office
+  // The road itself runs along the speaker's other side, so there only what heads straight for it counts.
+  for (const [name, along, beside, slants] of [['Portable speaker', 'y', 0, [0]], ['Camera', 'x', 12, [-.4, 0, .4]]]) {
+    const thing = shapes.find(s => s.n === name), [across, half, halfAcross] = along === 'y' ? ['x', 'halfY', 'halfX'] : ['y', 'halfX', 'halfY']
+    // Straight at the opening, flat out, along lines a few units apart and at three angles: nobody gets past the far side of it.
+    for (let aim = thing[across] - thing[halfAcross] - beside; aim <= thing[across] + thing[halfAcross] + 12; aim += 6) for (const way of [1, -1]) for (const slant of slants) {
+      const session = officeSession(), { car } = session.state, heading = (along === 'y' ? way * Math.PI / 2 : way > 0 ? 0 : Math.PI) + slant
+      const back = 60 + thing[half], from = { x: -back * Math.cos(heading), y: -back * Math.sin(heading) }
+      const start = { [along]: thing[along] + from[along], [across]: aim + from[across] }
+      Object.assign(car, { ...start, z: thing.z0 + 1, heading, phase: 'surface', vx: 260 * Math.cos(heading), vy: 260 * Math.sin(heading), vz: 0 })
+      for (let i = 0; i < 100; i++) {
+        session.tick({ ...idle, gas: true })
+        assert.ok(way * (car[along] - thing[along]) < thing[half] || Math.abs(car[across] - thing[across]) > thing[halfAcross] + 14, `${name}: through at ${aim}, ${way}, ${slant}`)
+      }
     }
   }
 })

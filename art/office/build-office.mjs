@@ -135,6 +135,8 @@ for (const x of [.272, .568]) for (const y of [.5405, .6195]) box('Cradle post',
 box('Portable speaker', .6095, .58, desk, .078, .205, .072, '#6f7d6a', onWork)
 box('Work mouse', .965, .56, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
+// And between the mouse and the phone, or the road beside the box files could be reached straight from the start.
+box('Camera', .945, .6892, desk, .082, .1835, .078, '#23252a', onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
 box('Sticky notes', .36, .165, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
 box('Ruler spring', 1.605, .61, desk, .044, .044, .05, '#c8483c', onWork)

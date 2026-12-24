@@ -721,6 +721,60 @@ def key(m, s, w, d, h):
         m.box("plastic", colour, (.0075, .0012, .0010), (0, -d * .22, h - dish * .8), .0004)
 
 
+@model("Camera")
+def camera(m, s, w, d, h):
+    """An old-fashioned camera standing on its foot, its lens towards the road: silver top, black hide, engraved dials."""
+    deep, body = .043, .060                                        # its body from back to front, and up to the silver
+    back = -w / 2
+    mid = back + deep / 2
+    with m.moved((mid, 0, 0)):
+        lofted(m, "alloy", "#aeb2b8", [(rounded(deep - .002, d - .002, .017, 6), 0), (rounded(deep, d, .018, 6), .0012), (rounded(deep, d, .018, 6), .0100)], closed=False)
+        lofted(m, "cloth", s["c"], [(rounded(deep + .0010, d + .0010, .0185, 6), .0098), (rounded(deep + .0012, d + .0012, .0186, 6), .0106), (rounded(deep + .0012, d + .0012, .0186, 6), body - .0014), (rounded(deep + .0010, d + .0010, .0185, 6), body - .0006)], closed=False)
+        lofted(m, "alloy", "#b9bdc3", [(rounded(deep, d, .018, 6), body - .001), (rounded(deep, d, .018, 6), body + .0052), (rounded(deep - .0012, d - .0012, .0174, 6), body + .0068), (rounded(deep - .0034, d - .0034, .0164, 6), body + .0074)])
+    top = body + .0074
+    # The prism's hump over the lens, with the shoe a flash slides into.
+    m.box("alloy", "#b4b8be", (deep - .004, .050, h - top - .0016), (mid, 0, top - .0006), .0042, steps=3, corner=.008)
+    m.box("satin", "#1b1d21", (.021, .0215, .0010), (mid - .004, 0, h - .0024), .0002)
+    for side in (-1, 1):
+        m.box("alloy", "#8b9097", (.021, .0026, .0022), (mid - .004, side * .0098, h - .0022), .0003)
+    m.box("satin", "#141518", (.0050, .030, .016), (back - .0008, 0, body - .006), .0022, steps=2)                   # the eyepiece
+    # Dials: a deep knurled edge, a black face, white marks round it.
+    def dial(y, x, r, high, marks, face="#1c1e22"):
+        n = 36
+        m.turned("alloy", "#8f949b", [(r + .0010, 0), (r + .0010, .0010), (r, .0012)], (x, y, top), sides=n)
+        m.turned("alloy", "#a5a9af", [(r, .0010), (r, high - .0008), (r - .0010, high)], (x, y, top), sides=n)
+        for i in range(n // 2):
+            a = i * 4 * math.pi / n
+            m.box("alloy", "#797e86", (.0008, .0009, high - .0026), (x + r * math.cos(a), y + r * math.sin(a), top + .0014), 0, turn=(0, 0, a))
+        m.turned("satin", face, [(r - .0010, high), (r - .0018, high + .0003), (0, high + .0003)], (x, y, top), sides=n)
+        for i in range(marks):
+            a = i * 2 * math.pi / marks
+            m.box("satin", "#e6e4dc" if i else "#d2452f", (.0022, .0007, .0002), (x + (r - .0036) * math.cos(a), y + (r - .0036) * math.sin(a), top + high + .0003), 0, turn=(0, 0, a))
+    dial(.046, mid - .002, .0125, .0080, 12)
+    dial(.0705, mid - .003, .0085, .0060, 8)
+    dial(-.050, mid - .002, .0130, .0062, 10, "#23262b")
+    m.turned("alloy", "#c9ccd0", [(.0060, 0), (.0056, .0040), (.0044, .0048), (.0030, .0044), (0, .0040)], (mid + .0125, .062, top), sides=24)       # the button
+    # The rewind crank on the far dial, folded flat.
+    m.box("alloy", "#d3d6da", (.0036, .0190, .0014), (mid - .002, -.0520, top + .0068), .0005, turn=(0, 0, .5))
+    m.turned("alloy", "#d9dbde", [(.0024, 0), (.0022, .0040), (0, .0046)], (mid + .0015, -.0590, top + .0080), sides=14)
+    # The lens: rings of different grips, the marks on them, and deep coated glass.
+    front, turn = back + deep, (0, math.pi / 2, 0)
+    long, axis = w - deep, .0345
+    at = (front, 0, axis)
+    m.turned("alloy", "#a9adb3", [(.0310, -.0005), (.0310, .0036), (.0296, .0044)], at, turn, 48)
+    m.turned("satin", "#191b1f", [(.0290, .0040), (.0290, .0110), (.0300, .0116), (.0300, long * .62), (.0288, long * .64), (.0288, long - .0050), (.0280, long - .0012), (.0262, long), (.0248, long - .0012), (.0225, long - .0110)], at, turn, 48)
+    for i in range(30):
+        a = i * 2 * math.pi / 30
+        m.box("matte", "#0f1013", (long * .62 - .0140, .0026, .0011), (front + .0128 + (long * .62 - .0140) / 2, .0300 * math.sin(a), axis + .0300 * math.cos(a) - .0004), 0, turn=(-a, 0, 0))
+    for i in range(7):
+        a = (i - 3) * .24
+        m.box("satin", "#d2452f" if i == 3 else "#e6e4dc", (.0032, .0008, .0002), (front + .0075, .0291 * math.sin(a), axis + .0291 * math.cos(a)), 0, turn=(-a, 0, 0))
+    m.turned("glass", "#10141f", [(.0226, long - .0110), (.0150, long - .0082), (.0080, long - .0070), (0, long - .0066)], at, turn, 40)
+    # The lugs a strap would hang from.
+    for side in (-1, 1):
+        m.turned("alloy", "#d3d6da", [(.0030, 0), (.0030, .0024), (0, .0030)], (mid, side * d / 2, body - .008), (-side * math.pi / 2, 0, 0), 14)
+
+
 @model("Portable speaker")
 def portable_speaker(m, s, w, d, h):
     """A loudspeaker to carry about: a drum in woven cloth lying on a rubber foot, its buttons along the top."""
