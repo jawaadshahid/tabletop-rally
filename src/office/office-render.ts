@@ -109,6 +109,24 @@ class Sketch {
       }
     }
   }
+  /** Something padded: rings one above the other, each a square with round corners, [half its width, half its depth, height]. Its sides are smooth. */
+  cushion(x: number, y: number, rings: [number, number, number][], sides = 36) {
+    const at = (i: number, [a, b, z]: [number, number, number]): Point => {
+      const t = i * 2 * Math.PI / sides, soft = (v: number) => Math.sign(v) * Math.abs(v) ** .55
+      return [x + a * soft(Math.cos(t)), y + b * soft(Math.sin(t)), z]
+    }
+    for (let k = 0; k + 1 < rings.length; k++) {
+      const [low, high] = [rings[k], rings[k + 1]], out = high[2] - low[2], up = (low[0] + low[1] - high[0] - high[1]) / 2, long = Math.hypot(out, up) || 1
+      for (let i = 0; i < sides; i++) {
+        for (const [ring, step] of [[low, 0], [high, 1], [low, 1], [low, 0], [high, 0], [high, 1]] as const) {
+          const [px, py, pz] = at(i + step, ring), t = (i + step) * 2 * Math.PI / sides, soft = (v: number) => Math.sign(v) * Math.abs(v) ** 1.45
+          const [nx, ny] = [soft(Math.cos(t)), soft(Math.sin(t))], flat = Math.hypot(nx, ny) || 1
+          this.positions.push(px * metres, pz * metres, py * metres)
+          this.normals.push(nx / flat * out / long, up / long, ny / flat * out / long)
+        }
+      }
+    }
+  }
   ball(r: number) {
     const at = (i: number, j: number): Point => {
       const up = Math.PI * i / 12, round = Math.PI * j / 12
@@ -333,12 +351,21 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     ball.setLocalPosition(0, -cradle.long * metres, 0)
     return node
   })
+  /** A flat ring on the side of a wheel. */
+  const band = (s: Sketch, outer: number, inner: number, y: number, side: number) => {
+    for (let i = 0; i < 36; i++) {
+      const [a, b] = (side > 0 ? [i, i + 1] : [i + 1, i]).map(k => k * Math.PI / 18), at = (r: number, t: number): Point => [r * Math.sin(t), y, r * Math.cos(t)]
+      s.face(at(outer, a), at(outer, b), at(inner, b), at(inner, a))
+    }
+  }
   // Parcel tape: the roll with its cardboard middle, and marks that show it turning.
   const tapeRoll = thing('Parcel tape', undefined,
-    ['#b06f2c', s => s.wheel(tape.radius, -tape.half, tape.half)], ['#ead2a4', s => s.wheel(tape.radius * .62, -tape.half - 1, tape.half + 1)],
-    ['#3b2818', s => s.wheel(tape.radius * .48, -tape.half - 2, tape.half + 2)],
-    ['#d8402f', s => {
-      const r = tape.radius + 1
+    ['#b98343', s => s.wheel(tape.radius, -tape.half, tape.half, 40)],
+    ['#a06c33', s => { for (const k of [.95, .88, .81, .74]) for (const side of [-1, 1]) band(s, tape.radius * k, tape.radius * (k - .012), side * (tape.half + .25), side) }],
+    ['#d9bd92', s => { for (const side of [-1, 1]) band(s, tape.radius * .66, tape.radius * .54, side * (tape.half + .5), side) }],
+    ['#33261a', s => s.wheel(tape.radius * .54, -tape.half - .4, tape.half + .4, 32)],
+    ['#8f3d30', s => {
+      const r = tape.radius + .4
       for (let i = 0; i < 5; i++) {
         const [a, b] = [i, i + .28].map(k => k * 2 * Math.PI / 5)
         s.face([r * Math.sin(a), -10, r * Math.cos(a)], [r * Math.sin(b), -10, r * Math.cos(b)], [r * Math.sin(b), 10, r * Math.cos(b)], [r * Math.sin(a), 10, r * Math.cos(a)])
@@ -352,18 +379,50 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     ['#25272c', s => { s.box({ ...plain, z0: 1.6, z1: 2, halfX: ruler.pad.halfX - 2.5, halfY: ruler.pad.halfY - 2.5 }); s.lathe(0, 0, [[ruler.pad.halfY - 3, 2], [ruler.pad.halfY - 3, 3.4], [ruler.pad.halfY - 5, 3.8], [ruler.pad.halfY - 7, 3.8]]) }])
   const padTop = thing('Ruler pad top', 'work', ['#d8402f', s => { const r = ruler.pad.halfY - 6.5; s.lathe(0, 0, [[r, 1], [r, 4.6], [r - 1, 5.8], [r - 3, 6.5], [r * .6, 7], [0, 7.2]]) }])
   place(pad, ruler.pad.x, ruler.pad.y, ruler.pad.z)
+  // An office chair: a padded seat, a mesh back in its frame, arms, and a star of five legs on castors.
   const seat = thing('Chair seat', 'chair',
-    ['#39424f', s => { s.can(0, 0, 235, 262, 128, 32); s.box({ ...plain, x: -120, z0: 262, z1: 470, halfX: 11, halfY: 95 }) }])
+    ['#3d444d', s => {
+      s.cushion(6, 0, [[100, 100, 236], [120, 122, 240], [128, 130, 250], [127, 128, 260], [118, 118, 268], [96, 96, 271], [40, 40, 269], [0, 0, 268]])
+      s.cushion(-126, 0, [[5, 74, 300], [8, 84, 306], [9, 94, 380], [9, 92, 470], [7, 80, 492], [3, 60, 496], [0, 0, 496]])
+      for (const side of [-1, 1]) s.cushion(4, side * 146, [[44, 9, 344], [50, 13, 348], [50, 13, 354], [44, 9, 358], [0, 0, 359]])
+    }],
+    ['#1c1e22', s => {
+      s.cushion(4, 0, [[70, 70, 214], [104, 104, 226], [104, 104, 238]])
+      s.rod([-60, 0, 226], [-134, 0, 236], 9)
+      s.rod([-134, 0, 232], [-139, 0, 420], 9)
+      for (let i = 0; i < 9; i++) s.box({ ...plain, x: -116.5, z0: 322 + i * 17, z1: 324 + i * 17, halfX: 1, halfY: 82 })
+      for (const side of [-1, 1]) {
+        s.rod([4, side * 96, 232], [4, side * 146, 246], 7)
+        s.rod([4, side * 146, 242], [4, side * 146, 346], 7)
+      }
+      s.rod([40, 96, 230], [52, 142, 226], 3)
+    }])
   // Its legs pass over the car, so they fade with the seat; the wheels and the column are what a driver has to miss.
-  const legs = thing('Chair legs', 'chair', ['#1d2026', s => {
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2 * Math.PI / 5
-      s.box({ x: chair.arm / 2 * Math.cos(a), y: chair.arm / 2 * Math.sin(a), heading: a, z0: 34, z1: 50, halfX: chair.arm / 2, halfY: 11 })
+  const spokes = Array.from({ length: 5 }, (_, i) => i * 2 * Math.PI / 5)
+  const legs = thing('Chair legs', 'chair', ['#2a2d32', s => {
+    s.lathe(0, 0, [[30, 42], [32, 48], [30, 62], [22, 68], [16, 69]], 28)
+    for (const a of spokes) {
+      const at = (r: number, side: number, z: number): Point => [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a), z], { arm } = chair
+      const [n0, n1] = [15, 8]                                                          // it narrows and falls towards its castor
+      s.face(at(20, -n0, 62), at(arm + 8, -n1, 51), at(arm + 8, n1, 51), at(20, n0, 62))
+      s.face(at(20, -n0, 44), at(arm + 8, -n1, 42), at(arm + 8, -n1, 51), at(20, -n0, 62))
+      s.face(at(arm + 8, n1, 42), at(20, n0, 44), at(20, n0, 62), at(arm + 8, n1, 51))
+      s.face(at(arm + 8, -n1, 42), at(arm + 8, n1, 42), at(arm + 8, n1, 51), at(arm + 8, -n1, 51))
     }
-  }])
-  const base = thing('Chair wheels', undefined, ['#ff7a2f', s => {
+  }], ['#16171a', s => s.lathe(0, 0, [[19, 68], [19, 150], [12, 152], [12, 216]], 24)])
+  const base = thing('Chair wheels', undefined, ['#1b1c1f', s => {
     s.can(0, 0, 0, 60, chair.column, 16)
-    for (let i = 0; i < 5; i++) s.can(chair.arm * Math.cos(i * 2 * Math.PI / 5), chair.arm * Math.sin(i * 2 * Math.PI / 5), 0, 40, chair.wheel, 16)
+    for (const a of spokes) {
+      // Twin wheels under a hood, turned a little, as castors stand; the hood is the round a car can hit.
+      const [x, y, r] = [chair.arm * Math.cos(a), chair.arm * Math.sin(a), chair.wheel], turn = a + 1.2
+      s.lathe(x, y, [[r * .86, 14], [r, 18], [r, 27], [r * .82, 36], [r * .4, 40], [0, 41]], 24)
+      for (const side of [-1, 1]) {
+        const [cx, cy] = [x - Math.sin(turn) * side * 11, y + Math.cos(turn) * side * 11]
+        s.tube([cx - Math.sin(turn) * 6, cy + Math.cos(turn) * 6, 15], [cx + Math.sin(turn) * 6, cy - Math.cos(turn) * 6, 15], 15, 18)
+      }
+    }
+  }], ['#c3c7cd', s => {
+    for (const a of spokes) s.lathe(chair.arm * Math.cos(a), chair.arm * Math.sin(a), [[chair.wheel + .4, 19], [chair.wheel + .4, 22]], 24)          // a bright band, to see them coming
   }])
   fading.set('chair', fading.get('chair')!)
   const subBox = shapes.find((s): s is Box & OfficeShape => s.n === 'Subwoofer')!
@@ -483,7 +542,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
   })
   // The tape on the floor is one mesh from end to end, of which only as much is drawn as has been laid.
-  const strips = [{ c: '#c98a3f', half: tape.half, z: 1.1, shown: () => true }, { c: '#d8402f', half: 9, z: 1.5, shown: (i: number) => i % 5 < 2 }].map(({ c, half, z, shown }) => {
+  const strips = [{ c: '#b98343', half: tape.half, z: 1.1, shown: () => true }, { c: '#8f3d30', half: 9, z: 1.5, shown: (i: number) => i % 5 < 2 }].map(({ c, half, z, shown }) => {
     const { path } = tape, sketch = new Sketch(), pieces = path.slice(1).map((_, i) => i).filter(shown)
     const edge = (i: number, side: number): Point => {
       const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], long = Math.hypot(b[0] - a[0], b[1] - a[1])

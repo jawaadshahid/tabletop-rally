@@ -14,7 +14,8 @@ of the game's courses, so it never shows in the launch, the track picker or room
   and writes the room, its soft light, its reflections and the light along the road into `src/assets/office`. **After any
   layout change, run it too** (about two and a half minutes); a test fails until you do. Commands are at the top of the file:
   `--quick` is a 20-second draft, `--keep-light` skips the bake when only materials change, `--save` also writes
-  `office.blend` to look round in. A named thing with a model in `MODELS` gets it; the rest are still plain boxes.
+  `office.blend` to look round in. Every named thing has a model in `MODELS`; a new one
+  is a plain box until it gets one.
 - `make_textures.py` paints the walnut, floorboards, rug, wall, card and paper into `textures/`; the other surfaces are the
   Garage Shed's.
 - `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
