@@ -1,5 +1,5 @@
-// The page behind home-office.html: a solo preview of the home office layout. It is not one of the game's courses, so
-// it never shows in the launch, the track picker or rooms.
+// The page behind home-office.html, for work on Desk Drop: solo, with ?at= to start part of the way round and ?cat= to keep
+// the cat in one spot. It is not part of the build; the game itself opens the track through solo-drive.ts and rooms.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -42,8 +42,8 @@ async function start() {
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), spot = Number(asked.get('cat'))
   const session = officeSession(catSpots[spot - 1] && spot - 1), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
-  const { draw, setCar } = await officeRenderer(canvas, chosen, session)
-  const menu = carMenu(chosen, model => setCar(model)), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar } = await officeRenderer(canvas, [chosen], session.world.support)
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -82,8 +82,8 @@ async function start() {
       shown.heading = before.heading + (car.heading - before.heading) * part
     }
     follow(view, shown, delta)
-    draw(view, shown, session.props)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
+    draw(view, [shown], session.props, { clock: session.hazards.clock, cat: session.cat, mine: 0, line: { laps, time, best, last: lap, missed } })
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

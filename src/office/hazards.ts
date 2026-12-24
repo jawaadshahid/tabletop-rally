@@ -103,6 +103,19 @@ export function onTape({ path, half }: OfficeHazards['tape'], laid: number, x: n
   return false
 }
 
+/** Is a car standing here out of reach of everything? For where a round starts again: nobody should be hit before they have moved. */
+export function hazardFree(spec: OfficeHazards, { x, y, z }: { x: number; y: number; z: number }) {
+  const { cradle, fan, charger, tape, ruler, chair, sub, shredder, paper } = spec, body = 24
+  const near = (at: Spot, reach: number) => Math.hypot(x - at.x, y - at.y) < reach + body
+  const level = (at: { z: number }) => Math.abs(z - at.z) < 60
+  const inside = (p: Patch) => level(p) && Math.abs(x - p.x) < p.halfX + body && Math.abs(y - p.y) < p.halfY + body
+  if (inside({ ...cradle, halfX: cradle.posts, halfY: cradle.bar }) || inside(fan) || inside(ruler.pad) ||
+    level(charger) && near(charger, charger.reach) || level(ruler) && near(ruler, ruler.long) ||
+    inside({ x: paper.x, y: paper.y - paper.length / 2, z: paper.z, halfX: paper.half, halfY: paper.length / 2 })) return false
+  return z > 60 || !near(chair, chair.arm + chair.wheel) && !near(sub, sub.reach) && !near({ x: shredder.mouth[0], y: shredder.mouth[1] }, shredder.reach) &&
+    !tape.path.some(([px, py]) => near({ x: px, y: py }, tape.radius))
+}
+
 /** Steps the hazards after the car itself has been stepped. */
 export function officeHazards(spec: OfficeHazards) {
   const clock: OfficeClock = { time: 0, swung: swingAgain, held: 0, zapped: 9 }

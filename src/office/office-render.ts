@@ -13,12 +13,14 @@ import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import type { SharedView } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
-import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 import { growFur } from './cat-fur.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
+import { garageCourse } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
@@ -30,13 +32,19 @@ import { laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
 import { keyPicture, keyPlaces, looseThing, pagePicture, parcelPicture, sheetShade } from './small-things.ts'
-import type { officeSession, OfficeShape } from './office-course.ts'
+import type { OfficeShape } from './office-course.ts'
+import type { OfficeScene } from './office-motion.ts'
 
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
-type Session = ReturnType<typeof officeSession>
+/** One car to draw. `ground` is what is under it, where that is known. */
+export type OfficePose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'> & Partial<Pick<GarageCar, 'lift' | 'slide' | 'vx' | 'vy'>> & { wreck?: { towards: number; angle: number; fade: number } }
+export type OfficeLine = { laps: number; time: number; best?: number; last?: number; missed?: string }
+/** What to draw besides the cars. `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type OfficeDrawing = OfficeScene & { mine?: number; line?: OfficeLine; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<OfficeShape, { k: 'box' | 'can' }>
 const { track, hazards: spec, shapes, parents } = office
+const route = garageCourse(track)
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
 /** Cars never get darker than this, so that nobody loses theirs under a desk. */
 const carLeast = .8
@@ -213,10 +221,9 @@ function loadKit(app: Application, name: string, url: string) {
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
 const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
-export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], support: GarageWorld['support']) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
-  const { support } = session.world
 
   const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
@@ -395,10 +402,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   let hidden = new Set<string>()
   const isHidden = (g?: string): boolean => !!g && (hidden.has(g) || isHidden(parents[g]))
-  function fadeWhatHides(car: View) {
-    const next = new Set(roofs.filter(r => r.g && hides(r, car)).map(r => r.g!))
-    const { x, y, under } = catSpots[session.cat.spot]
-    if (under && car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom) next.add(under)
+  function fadeWhatHides(cars: View[], catAt: number) {
+    const next = new Set(cars.flatMap(car => roofs.filter(r => r.g && hides(r, car)).map(r => r.g!)))
+    const { x, y, under } = catSpots[catAt]
+    if (under && cars.some(car => car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom)) next.add(under)
     hidden = next
   }
   /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
@@ -892,31 +899,39 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       material.update()
     }
   }
-  const car = new Entity('Car', app)
-  app.root.addChild(car)
-  let body: Entity | undefined
-  const painted: StandardMaterial[] = []
-  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres)
-  async function setCar(model: GarageCarModel) {
-    const next = (await loadKit(app, model.name, model.model)).instantiateRenderEntity()
-    painted.length = 0
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
+      lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
+  })
+  const kits = new Map<string, ReturnType<typeof loadKit>>()
+  async function wear(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
-        const material = (instance.material as StandardMaterial).clone()
-        if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
-        material.envAtlas = reflections
-        material.update()
-        painted.push(material)
+        const from = instance.material as StandardMaterial, material = copies.get(from) ?? from.clone()
+        if (!copies.has(from)) {
+          copies.set(from, material)
+          if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          material.envAtlas = reflections
+          material.update()
+        }
         instance.material = material
         // Lamps, slats and what is underneath add nothing to its shadow, and each costs a call for either sun.
         instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
-    body?.destroy()
-    car.addChild(body = next)
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.shone.fill(0)
+    car.node.addChild(car.body = next)
   }
-  await setCar(chosen)
+  await Promise.all(chosen.map((model, i) => wear(i, model)))
 
   // The cat: its joints turn from how they were sculpted, square to it (x ahead, y to its left, z up).
   const cat = catKit.instantiateRenderEntity(), catLooks = new Map<StandardMaterial, StandardMaterial>()
@@ -948,12 +963,12 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const yarnFoot = contactShadow(app, 'Yarn', { halfX: .026 / metres, halfY: .026 / metres, round: .026 / metres }, metres)
   const move = catMoves(bones), turned = new Quat()
   let catSpot = -1, catDrawn = performance.now()
-  function drawCat(car: View) {
-    const spot = catSpots[session.cat.spot], moved = session.cat.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
+  function drawCat(view: View, catNow: OfficeScene['cat']) {
+    const spot = catSpots[catNow.spot], moved = catNow.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
     catDrawn = now
     if (moved) {
       // As bright as the road beside it.
-      catSpot = session.cat.spot
+      catSpot = catNow.spot
       place(cat, spot.x, spot.y, 0, spot.heading)
       let near = 0, best = Infinity
       track.points.forEach(([x, y, z], i) => {
@@ -967,8 +982,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       }
     }
     // Out of the picture it keeps still, which costs nothing.
-    if (!moved && Math.hypot(car.x - spot.x, car.y - spot.y) * metres > 2.4) return
-    const pose = move(session.cat, seconds), { ball, rock } = pose
+    if (!moved && Math.hypot(view.x - spot.x, view.y - spot.y) * metres > 2.4) return
+    const pose = move(catNow, seconds), { ball, rock } = pose
     for (const { name, node, rest } of joints) {
       const [x, y, z, w] = pose.joints[name]
       node.setLocalRotation(turned.copy(rest).mul(yaw.set(x, y, z, w)))
@@ -996,18 +1011,17 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     under(yarnFoot, yarnAt.x + ball[0], yarnAt.z - ball[1])
   }
 
-  let markHeight = 0
-  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
-  const paint = paintTracks(app, () => [1, 1, 1], support, metres, 1)
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
+  const paint = paintTracks(app, () => [1, 1, 1], support, metres, cars.length)
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
-  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
-  const lit3 = [...roadLight.light[0]], shone = [0, 0, 0]
   canvas.dataset.course = 'office'
 
-  function draw(view: View, pose: GarageCar, props: LooseProp[]) {
+  function draw(view: View, poses: (OfficePose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: OfficeDrawing) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -1016,43 +1030,54 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       width = w
       height = h
     }
-    const { clock } = session.hazards, { time } = clock
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
-    if (pose.wreck) {
-      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
-      car.setRotation(over.mul(car.getRotation()))
-    }
-    car.enabled = (pose.wreck?.fade ?? 1) > .3
-    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
-    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
-    // Cars take the soft light of wherever they are: bright on the desks, dim beneath them.
-    const here = roadLight.light[Math.round(session.state.sample / roadLight.every) % roadLight.light.length]
-    const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
-    lit3.forEach((now, i) => { lit3[i] = now + (Math.max(carLeast, here[i] * lift) - now) * .08 })
-    if (lit3.some((now, i) => Math.abs(now - shone[i]) > .015)) {
-      lit3.forEach((now, i) => { shone[i] = now })
-      for (const material of painted) {
-        material.ambient = new Color(...shone)
-        material.update()
+    const { clock, shared, effect } = scene, { time } = clock
+    const seen = poses.filter(pose => !!pose), mine = shared || scene.mine === undefined ? undefined : poses[scene.mine], watched = mine ? [mine] : seen
+    for (const [i, car] of cars.entries()) {
+      const pose = poses[i], { node, foot, lit, shone } = car
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      if (!pose) {
+        car.fresh = true
+        continue
+      }
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
+      place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+      // Cars take the soft light of wherever they are: bright on the desks, dim beneath them.
+      const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
+      const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+      lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * (car.fresh ? 1 : .08) })
+      car.fresh = false
+      if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+        lit.forEach((now, k) => { shone[k] = now })
+        for (const material of car.painted) {
+          material.ambient = new Color(...shone as [number, number, number])
+          material.update()
+        }
       }
     }
-    markHeight = pose.z
-    marks([pose])
-    paint([pose], 1)
-    fadeWhatHides(pose)
-    drawCat(pose)
+    paint(poses, 1)
+    fadeWhatHides(watched, scene.cat.spot)
+    drawCat(view, scene.cat)
+    // In a shared view things on a faded desk go when any car is far below them.
+    const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
       // Whatever lies on a desk that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 150 && (hidden.has('work') || hidden.has('game')))
+      node.enabled = !item.fallen && !(item.z0 > lowest + 150 && (hidden.has('work') || hidden.has('game')))
       if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
     }
 
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
     // The clock starts again whenever a car crosses the line forwards.
-    const { laps, time: driven, best, last, missed } = session.state, clockNow = performance.now() / 1000
+    const { laps, time: driven, best, last, missed } = scene.line ?? { laps: 0, time: 0 }, clockNow = performance.now() / 1000
     if (driven < line.time) {
       line.done = laps > line.laps && last !== undefined
       if (laps > line.laps && last !== undefined) screen.show({ kind: 'lap', lap: laps, seconds: last, best: line.best }, clockNow)
@@ -1070,7 +1095,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
 
     // Its bars pass over the car, so they go see-through while it drives beneath.
-    const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 40 && Math.abs(pose.y - cradle.y) < 170 && pose.z > 200
+    const beneath = watched.some(pose => Math.abs(pose.x - cradle.x) < cradle.posts + 40 && Math.abs(pose.y - cradle.y) < 170 && pose.z > 200)
 
     const t = tapeAt(tape, time)
     place(tapeRoll, t.x, t.y, t.r, t.heading, -t.rolled / t.r)
@@ -1087,7 +1112,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const c = chairAt(chair, time)
     for (const part of [legs, base]) place(part, c.x, c.y, 0, c.angle)
     place(seat, c.x, c.y, 0, c.angle)
-    const near = Math.hypot(pose.x - c.x, pose.y - c.y) < 420 && pose.z < 200
+    const near = watched.some(pose => Math.hypot(pose.x - c.x, pose.y - c.y) < 420 && pose.z < 200)
     fadeAll(g => g === 'cradle' ? beneath : g === 'chair' && near)
 
     const beat = beatAt(time), kick = Math.exp(-beat * 9)
@@ -1120,7 +1145,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       fanRing.update()
     }
     keyLight.node.enabled = !isHidden('game')
-    if (seconds - lastWave > .03 && Math.hypot(pose.x - board.x, pose.y - board.y) < 1500) {
+    if (seconds - lastWave > .03 && Math.hypot(view.x - board.x, view.y - board.y) < 1500) {
       lastWave = seconds
       keyLight.step(seconds)
     }
@@ -1175,13 +1200,20 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       node.setLocalScale(size, size, size)
     }
 
-    camera.camera!.fov = trackFov(w, h, false)
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
     app.render()
+    const { identify } = scene
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
   }
   // Building a shader stops the game for a tenth of a second on a phone. So before the first lap everything is drawn once,
   // wherever it is, solid and then see-through: whatever comes into view later is ready.
@@ -1225,5 +1257,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     for (const node of off) node.enabled = false
   }
   warm()
+  /** Give a driver another car, on the spot. */
+  async function setCar(driver: number, model: GarageCarModel) {
+    await wear(driver, model)
+    app.render()
+  }
   return { draw, setCar }
 }

@@ -13,7 +13,7 @@ import type { RoomUpdate } from './online-room.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesFor, maxStartingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
 import './garage/garage-ui.css'
-import type { deskRoomRenderer } from './desk-drop-room-render.ts'
+import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './desk-drop-camera.ts'
 import type { SharedView } from './desk-drop-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
@@ -632,7 +632,7 @@ document.addEventListener('visibilitychange', () => {
 
 const renderers = {
   garage: async () => (await import('./garage/garage-room-render.ts')).garageRoomRenderer,
-  desk: async () => (await import('./desk-drop-room-render.ts')).deskRoomRenderer,
+  desk: async () => (await import('./office/office-room-render.ts')).officeRoomRenderer,
   games: async () => (await import('./checkmate-render.ts')).checkmateRoomRenderer,
 }
 
@@ -650,9 +650,9 @@ class RaceView {
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
-  private draw?: Awaited<ReturnType<typeof deskRoomRenderer>>
+  private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
   private spatialTrack?: Course['id']
-  private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}>()
+  private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}>()
   private shared: SharedView | false = false
   constructor() {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
@@ -684,7 +684,7 @@ class RaceView {
         const canvas=document.createElement('canvas')
         canvas.className='desk-room-canvas'
         gameArea.append(canvas)
-        const next:{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof deskRoomRenderer>>}={canvas}
+        const next:{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}={canvas}
         this.spatialViews.set(track,next)
         view=next
         const tints=carColours.map(colour=>parseInt(colour.slice(1),16))

@@ -50,6 +50,8 @@ export function defineCourse(route: Route) {
   }
 }
 export type Course = ReturnType<typeof defineCourse> & {
+  /** The road has several levels, one above another in places. */
+  levels?: boolean
   /** Is a car this far off the middle of the road still inside the course? Only where the course marks its own limits. */
   allows?: (car: { x: number; y: number; z?: number; phase?: string }) => boolean
 }

@@ -141,8 +141,10 @@ test('authored course boundaries may keep a wide but legal driver eligible to le
 for (const id of Object.keys(courses)) {
   test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
     const course = courses[id]
-    const p = course.pose(.2)
-    const car = { x: p.x, y: p.y, z: course.heightAt(.2), phase: 'surface' }
+    // The start of Desk Drop has road on every side, so there it is a stretch with open floor beside it.
+    const from = id === 'desk' ? 930 : .2
+    const p = course.pose(from)
+    const car = { x: p.x, y: p.y, z: course.heightAt(from), phase: 'surface' }
     const leader = { slot: 0, car: { ...car }, laps: 1, nextGate: 0 }
     const follower = { slot: 1, car: { ...car }, laps: 0, nextGate: 0 }
     const camera = { ...car, outsideTicks: [] }

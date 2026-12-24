@@ -3,7 +3,6 @@ import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { decodeSnapshot, encodeSnapshot } from '../src/room-protocol.ts'
 import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
-import { circuit, soloSurface } from '../src/desk-drop-solo-physics.ts'
 
 function makeRoom(track,mode='laps') {
   const drivers = [{slot:0},{slot:1}]
@@ -35,8 +34,8 @@ test('the host selects the same track for the room and clears readiness',()=>{
   assert.equal(room.setup.track,'desk')
   assert.deepEqual(room.setup.ready,[])
   const car = room.players.get(0).car
-  assert.ok(Math.hypot(car.x - circuit.start.x, car.y - circuit.start.y) < 20)
-  assert.equal(car.z, soloSurface(car.x, car.y).height)
+  assert.ok(Math.hypot(car.x - courses.desk.start.x, car.y - courses.desk.start.y) < 20)
+  assert.ok(Math.abs(car.z - courses.desk.start.z) < 1)
   handleRoomAction(room, 0, 0, { action: 'mode', mode: 'elimination', revision: room.setup.revision })
   assert.equal(room.setup.track, 'desk')
   assert.equal(room.players.get(0).car, car)

@@ -44,8 +44,10 @@ function drive(session, laps, seconds) {
   return time
 }
 
-test('the home office is a preview: it is not one of the courses', () => {
-  assert.ok(!('office' in courses))
+test('Desk Drop is the home office, in solo play and in rooms', () => {
+  assert.equal(courses.desk.name, 'Desk Drop')
+  assert.equal(courses.desk.points.length, office.track.points.length)
+  assert.equal(courses.desk.gateSamples.length, office.track.gates.length)
 })
 
 test('the home office track file is what its generator writes', () => {

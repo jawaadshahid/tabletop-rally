@@ -30,12 +30,13 @@ export function officeSession(catSpot?: number) {
     unstick = officeUnstick(session), skips = officeSkips(session, office.edges)
   const { car } = session.state
   function tick(controls: Controls) {
-    session.tick(controls)
+    const fraction = session.tick(controls)
     ledges.step([car], session.props)
     hazards.step([car])
     pet.step([car], session.state.laps)
     unstick.step(controls)
     skips.step()
+    return fraction
   }
   /** Puts the car on the road this far round the lap, 0 to 1. */
   function startAt(part: number) {

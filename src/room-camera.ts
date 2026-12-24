@@ -16,6 +16,8 @@ export function roomCamera(draw: Draw, options: {
   surface: (x: number, y: number, z: number) => { height: number } | undefined
   followJump: boolean
   followGarageAirborne?: boolean
+  /** How the view follows a car on a track whose road has levels. */
+  follow?: typeof followGarageCar
   victoryLift: number
   useVictoryOrigin: boolean
 }) {
@@ -40,7 +42,7 @@ export function roomCamera(draw: Draw, options: {
       if (!local) return
       const reset = round !== desk.round || recovery !== local.recovery
       if (options.followGarageAirborne) {
-        followGarageCar(view, local, delta, reset)
+        (options.follow ?? followGarageCar)(view, local, delta, reset)
       } else if (reset || (local.phase !== 'fall' && local.phase !== 'crashed' && (options.followJump || local.phase !== 'jump'))) {
         const blend = reset ? 1 : 1 - Math.exp(-Math.min(delta, 50) / 130)
         const lead = 35 + Math.min(50, Math.hypot(local.vx, local.vy) / 7)

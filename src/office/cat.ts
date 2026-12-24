@@ -89,6 +89,9 @@ function swat(car: GarageCar, heading: number) {
   car.lift = restingLift(car, tumble.towards, 0)
 }
 
+/** Is this far enough from every spot the cat may have to stand still there? */
+export const catFree = ({ x, y, z }: { x: number; y: number; z: number }) => z > 60 || catSpots.every(spot => Math.hypot(x - spot.x, y - spot.y) > lastChance)
+
 /** `bearing` is how far to its left the car it has seen is, in radians; `since` how long it has been in this mood. `only` keeps it in one spot. */
 export function officeCat(only?: number) {
   const cat = { spot: only ?? spotOrder[0], mood: 'play' as CatMood, since: 0, bearing: 0 }

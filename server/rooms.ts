@@ -16,7 +16,7 @@ import type { SharedView } from '../src/desk-drop-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { checkmateRace } from '../src/checkmate-race.ts'
-import { deskRace } from './desk-drop-race.ts'
+import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
 import { voiceSession } from './voice-ice.ts'
@@ -32,7 +32,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { garage: garageRace, desk: deskRace, games: checkmateRace } satisfies Record<Course['id'], typeof deskRace | typeof checkmateRace | typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: checkmateRace } satisfies Record<Course['id'], typeof checkmateRace | typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
@@ -187,7 +187,7 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
-    const progress = course.id !== 'desk' ? course.locate(winner.car.x, winner.car.y, winner.car.z).sample : room.elimination.deskProgress?.[winner.slot]?.distance
+    const progress = (course.id === 'desk' ? winner.sample : undefined) ?? course.locate(winner.car.x, winner.car.y, winner.car.z).sample
     const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)

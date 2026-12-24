@@ -3,12 +3,12 @@
 // to where it left, and is told which part it missed.
 import { clearDrift, fixedStep } from '../driving.ts'
 import { boxOverlap, carBody, garageCar } from '../garage/garage-physics.ts'
-import type { garageSession } from '../garage/garage-physics.ts'
+import type { GarageCar, garageSession } from '../garage/garage-physics.ts'
 
 const sureAfter = .2                            // s on the later road: a wheel over its edge in passing is not a cut
 const tellFor = 3.5                             // s the words stay up
 
-export function officeSkips(session: ReturnType<typeof garageSession>, edges: number[]) {
+export function officeSkips(session: ReturnType<typeof garageSession>, edges: number[], occupied: (candidate: GarageCar) => boolean = () => false) {
   const { state, course, world, props } = session, { car } = state, { n } = course
   const told = { missed: undefined as string | undefined, left: 0, count: 0 }
   let kept = state.sample, there = 0, wasX = car.x, wasY = car.y
@@ -19,7 +19,7 @@ export function officeSkips(session: ReturnType<typeof garageSession>, edges: nu
     for (let back = 0; back < 40; back++) {
       const sample = (kept - back + n) % n, p = course.pose(sample), candidate = garageCar(world, p.x, p.y, p.heading, p.z), body = carBody(candidate)
       if (Math.abs(candidate.z - p.z) > 12 || world.support(p.x, p.y, candidate.z)?.noRecover) continue
-      if ([...world.solidsNear(p.x, p.y), ...props.filter(o => !o.fallen)].some(o => boxOverlap(body, o))) continue
+      if ([...world.solidsNear(p.x, p.y), ...props.filter(o => !o.fallen)].some(o => boxOverlap(body, o)) || occupied(candidate)) continue
       clearDrift(car)
       Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
       state.sample = kept = sample
@@ -60,5 +60,12 @@ export function officeSkips(session: ReturnType<typeof garageSession>, edges: nu
     if (!putBack()) return
     Object.assign(told, { missed: gate.label, left: tellFor, count: told.count + 1 })
   }
-  return { told, step }
+  return {
+    told, step,
+    /** How far round this car is, for who leads: one that has cut past a gate is still where it left the road. */
+    get sample() {
+      const gate = course.gates[state.nextGate], on = ahead(kept, state.sample)
+      return gate && on < n * .6 && ahead(kept, gate.sample) < on ? kept : state.sample
+    },
+  }
 }

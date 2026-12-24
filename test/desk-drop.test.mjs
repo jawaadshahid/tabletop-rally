@@ -53,22 +53,6 @@ test('all four Desk Drop grid slots start on a supported surface', () => {
     assert.equal(car.z, soloSurface(car.x,car.y).height)
   }
 })
-test('a short jump falls below the furniture and Lap Race returns to the ramp approach',()=>{
-  const [driver,other]=[{slot:0},{slot:1}]
-  const room={players:new Map([[0,driver],[1,other]]),setup:{mode:'laps',track:'desk',revision:0,ready:[]},round:0}
-  startRace(room,0,'laps')
-  const x = (ramp.x0 + ramp.x1) / 2
-  Object.assign(driver.car, soloCar(x, ramp.y1 - 1, Math.PI / 2, 80))
-  const falling = driver.car
-  for (let i = 0; i < Math.round(2 / fixedStep) && driver.car === falling; i++) stepRoom(room, room.startTick + i)
-  assert.notEqual(driver.car, falling)
-  assert.equal(driver.laps,0)
-  assert.equal(driver.nextGate,0)
-  assert.equal(driver.car.z, decks[1].height)
-  assert.equal(driver.car.x, x)
-  assert.ok(driver.car.y < ramp.y0 - 120)
-})
-
 test('a completed fall costs a life in Elimination',()=>{
   const [driver,other]=[{slot:0},{slot:1}]
   const room={players:new Map([[0,driver],[1,other]]),setup:{mode:'elimination',track:'desk',revision:0,ready:[]},round:0}
@@ -95,49 +79,6 @@ test('the Desk Drop camera follows an on-route driver and gives off-screen cars 
   const atSide = { x: edge * 1.01, y: -edge * 1.01 }
   assert.equal(insideDeskView({ x: 0, y: 0, z: 200 }, { ...atSide, z: 200 }), false)
   assert.equal(insideDeskView({ x: 0, y: 0, z: 200 }, { ...atSide, z: 120 }), true)
-})
-
-test('four-car Desk Drop rounds preserve moved props and sit drivers out until the next grid', () => {
-  const entrants = [0, 1, 2, 3].map(slot => ({ slot }))
-  const room = { players: new Map(entrants.map(player => [player.slot, player])),
-    setup: { mode: 'elimination', track: 'desk', revision: 0, ready: [] }, round: 0 }
-  startRace(room, 0, 'elimination')
-  const round = room.round
-  const world = room.desk
-  const { id } = setUpEraserPush(entrants[0].car)
-  for (let i = 0; i < 220; i++) world.step([{ slot: 0, controls: idleControls }])
-  assert.deepEqual(world.propChanges().find(row => row[0] === id), [id])
-  const anchor = circuit.pose(20.8)
-  for (const entrant of entrants) Object.assign(entrant.car, soloCar(anchor.x, anchor.y, anchor.heading))
-  Object.assign(entrants[3].car, { z: 0, phase: 'crashed' })
-  room.elimination = { x: anchor.x, y: anchor.y, z: entrants[0].car.z, outsideTicks: [] }
-  const tick = room.startTick
-  stepRoom(room, tick)
-  assert.deepEqual(room.lives, [3, 3, 3, 2])
-  assert.deepEqual(room.outOfRound, [3])
-  assert.equal(room.round, round)
-  Object.assign(entrants[1].car, { z: 0, phase: 'crashed' })
-  Object.assign(entrants[2].car, { z: 0, phase: 'crashed' })
-  stepRoom(room, tick + 1)
-  assert.equal(room.phase, 'countdown')
-  assert.equal(room.round, round + 1)
-  assert.deepEqual(room.lives, [3, 2, 2, 2])
-  assert.equal(room.desk, world)
-  assert.deepEqual(world.propChanges().find(row => row[0] === id), [id])
-  for (const { car } of entrants) {
-    assert.equal(soloSurface(car.x, car.y)?.kind, 'desk')
-    assert.ok(Math.hypot(car.x - anchor.x, car.y - anchor.y) < 340)
-  }
-  for (let round = 0; round < 2; round++) {
-    for (const entrant of entrants.slice(1)) Object.assign(entrant.car, { z: 0, phase: 'crashed' })
-    stepRoom(room, room.startTick)
-  }
-  assert.equal(room.phase, 'finished')
-  assert.equal(room.order[0], 0)
-  assert.deepEqual(room.lives, [3, 0, 0, 0])
-  startRace(room, room.startTick + 1, 'elimination')
-  assert.deepEqual(room.lives, [3, 3, 3, 3])
-  assert.deepEqual(room.desk.propChanges(), [])
 })
 
 test('Desk Drop keeps the actual leader even if they missed a lap checkpoint', () => {
@@ -189,44 +130,6 @@ test('route progress stays on the current leg at a nearby hairpin and wraps at t
   const afterFinish = trackDeskProgress(circuit.pose(.08), beforeFinish, true)
   assert.ok(afterFinish > beforeFinish)
   assert.ok(afterFinish > deskRouteDistance(circuit.points.length - .01))
-})
-
-test('the next grid uses the surviving leader’s route position even with the camera on an earlier leg', () => {
-  const [leader, trailing] = [{ slot: 0 }, { slot: 1 }]
-  const room = { players: new Map([[0, leader], [1, trailing]]),
-    setup: { mode: 'elimination', track: 'desk', revision: 0, ready: [] }, round: 0 }
-  startRace(room, 0, 'elimination')
-  const position = (driver, sample) => {
-    const { x, y, heading } = circuit.pose(sample)
-    Object.assign(driver.car, soloCar(x, y, heading))
-  }
-  position(leader, 23)
-  position(trailing, 19)
-  Object.assign(room.elimination, { x: trailing.car.x, y: trailing.car.y, z: trailing.car.z })
-  stepRoom(room, room.startTick)
-  assert.ok(room.elimination.deskProgress[0].distance > room.elimination.deskProgress[1].distance)
-  const finish = { x: leader.car.x, y: leader.car.y, z: leader.car.z, heading: leader.car.heading, vx: 0, vy: 0 }
-  Object.assign(trailing.car, { z: 0, phase: 'crashed' })
-  const endTick = room.startTick + 1
-  stepRoom(room, endTick)
-  assert.equal(room.phase, 'countdown')
-  assert.equal(room.startTick - endTick, Math.round(3 / fixedStep))
-  assert.deepEqual(room.lives, [3, 2])
-  assert.deepEqual(room.roundVictory.car, finish)
-  assert.notDeepEqual({ x: leader.car.x, y: leader.car.y }, { x: finish.x, y: finish.y })
-  const celebration = {
-    time: 50, round: room.round, players: [leader, trailing], race: {
-      mode: 'elimination', setup: room.setup, phase: room.phase, countdown: 3,
-      order: [], lives: room.lives, camera: room.elimination, interrupted: false,
-      roundWinner: room.roundWinner, roundVictory: room.roundVictory,
-    },
-  }
-  const received = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(celebration))))
-  assert.deepEqual(received.race.roundVictory, room.roundVictory)
-  const grid = deskRouteDistance(circuit.locate(room.elimination.x, room.elimination.y).sample)
-  const leaderDistance = deskRouteDistance(23)
-  assert.ok(Math.abs(deskDistanceNear(grid, leaderDistance) - leaderDistance) < 150)
-  assert.ok(Math.abs(grid - deskRouteDistance(19)) > 450)
 })
 
 test('restart grids avoid ramps and keep four cars supported',()=>{
