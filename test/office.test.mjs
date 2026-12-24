@@ -6,6 +6,7 @@ import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { laptopPage } from '../src/office/laptop.ts'
+import { catSpots } from '../src/office/cat.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -200,6 +201,25 @@ test("the laptop lies across the start line, low enough to drive over, and its s
   assert.deepEqual([page({ laps: 2, time: 1, last: 58, best: 58 }).big, page({ laps: 2, time: 1, last: 58, best: 58 }).below], ['0:58.0', 'NEW BEST!'])
   assert.equal(page({ laps: 2, time: 9, last: 58, best: 58 }).top, 'LAP 3')
   assert.equal(page({ laps: 1, time: 1, last: 58, best: 58, missed: 'the coffee' }).top, 'NO LAP')
+})
+
+test('the cat, its yarn and its tail lie clear of the road and of everything solid', () => {
+  const { track, edges, shapes } = office, m = track.unitsPerMetre
+  for (const spot of catSpots) {
+    // The ball, its loose end, both front paws, the head, the rump and the tail, in metres ahead of it and to its right.
+    for (const [ahead, right] of [[.3, -.03], [.35, -.03], [.385, -.23], [.21, .05], [.24, -.045], [.2, 0], [-.24, 0], [-.27, .12]]) {
+      const x = spot.x + (ahead * Math.cos(spot.heading) - right * Math.sin(spot.heading)) * m
+      const y = spot.y + (ahead * Math.sin(spot.heading) + right * Math.cos(spot.heading)) * m
+      track.points.forEach((p, i) => {
+        if (p[2] < 30) assert.ok(Math.hypot(p[0] - x, p[1] - y) > [edges[i]].flat()[0], `${spot.name}: on the road at ${i}`)
+      })
+      for (const s of shapes) {
+        if (s.k !== 'box' && s.k !== 'can' || s.z0 > 110 || s.z1 < 12) continue
+        const dx = x - s.x, dy = y - s.y, cos = Math.cos(s.heading), sin = Math.sin(s.heading)
+        assert.ok(Math.abs(dx * cos + dy * sin) > s.halfX + 5 || Math.abs(dy * cos - dx * sin) > s.halfY + 5, `${spot.name}: inside ${s.n}`)
+      }
+    }
+  }
 })
 
 test('the room in Blender was built from this layout', () => {

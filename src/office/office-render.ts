@@ -6,6 +6,7 @@ import {
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import catUrl from '../assets/office/office-cat.glb?url'
 import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
@@ -19,6 +20,7 @@ import { contactShadow } from '../garage/contact-shadow.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
+import { catFeet, catSeenFrom, catSpots } from './cat.ts'
 import { laptopPage, laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
@@ -32,6 +34,8 @@ const { track, hazards: spec, shapes, parents } = office
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
 /** Cars never get darker than this, so that nobody loses theirs under a desk. */
 const carLeast = .8
+/** Nor the cat, so that it is seen in time under a desk. */
+const catLeast = .6
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -178,7 +182,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
 
-  const [room, lightPicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), plainPicture(lightUrl), plainPicture(envUrl)])
+  const [room, catKit, lightPicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -297,6 +301,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const isHidden = (g?: string): boolean => !!g && (hidden.has(g) || isHidden(parents[g]))
   function fadeWhatHides(car: View) {
     const next = new Set(roofs.filter(r => r.g && hides(r, car)).map(r => r.g!))
+    for (const { x, y, under } of catSpots) if (under && car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom) next.add(under)
     if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
     hidden = next
     for (const [g, parts] of fading) {
@@ -680,6 +685,35 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     car.addChild(body = next)
   }
   await setCar(chosen)
+
+  // The cat, as bright as the road beside it.
+  for (const spot of catSpots) {
+    const node = catKit.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
+    const away = ([x, y]: readonly number[]) => Math.hypot(x - spot.x, y - spot.y), low = track.points.map((p, i) => ({ far: p[2] < 30 ? away(p) : Infinity, i }))
+    const light = roadLight.light[Math.floor(low.reduce((a, c) => c.far < a.far ? c : a).i / roadLight.every)].map(v => Math.max(catLeast, v)) as [number, number, number]
+    for (const render of node.findComponents('render') as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) {
+        const from = instance.material as StandardMaterial
+        if (!looks.has(from)) {
+          const material = from.clone()
+          material.envAtlas = reflections
+          material.ambient = new Color(...light)
+          if (material.diffuseMap) material.diffuseMap.anisotropy = 8
+          material.update()
+          looks.set(from, material)
+        }
+        instance.material = looks.get(from)!
+        instance.castShadows = true
+      }
+    }
+    app.root.addChild(node)
+    place(node, spot.x, spot.y, 0, spot.heading)
+    const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
+    for (const { x, y, halfX, halfY, round } of catFeet) {
+      const foot = contactShadow(app, 'Cat', { halfX: halfX / metres, halfY: halfY / metres, round: round / metres }, metres)
+      place(foot, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading)
+    }
+  }
 
   let markHeight = 0
   const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
