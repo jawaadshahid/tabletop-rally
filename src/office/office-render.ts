@@ -13,6 +13,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
+import { laptopPage, laptopScreen } from './laptop.ts'
 import { office } from './office-course.ts'
 import type { officeSession, OfficeShape } from './office-course.ts'
 
@@ -276,6 +277,14 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }])
     return { node, z: spec.fan.z + 80 }
   })
+  // The laptop's keys, which light up as a lap is finished.
+  const { laptop } = office, screen = laptopScreen(app, metres)
+  const keySketch = new Sketch(), keyWide = (laptop.x1 - laptop.x0 - 20) / 12, keyDeep = (laptop.y1 - laptop.y) * .11
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 5; j++) keySketch.box({ x: laptop.x0 + 10 + (i + .5) * keyWide, y: laptop.y + 14 + (j + .5) * keyDeep, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: keyWide * .42, halfY: keyDeep * .42 })
+  keySketch.box({ ...plain, x: (laptop.x0 + laptop.x1) / 2, y: laptop.y1 - 30, z0: laptop.z, z1: laptop.z + .4, halfX: 34, halfY: 20 })
+  const keyMaterial = materialFor('#2b2f38')
+  add('Laptop keys', keySketch, keyMaterial).render!.castShadows = false
+  let lit = false
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
 
   const glow = (hex: string, opacity: number) => {
@@ -419,6 +428,16 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
+    // Too small to read from further off, and a new picture costs a little.
+    screen.node.enabled = !isHidden('work')
+    if (Math.hypot(pose.x - laptop.x0, pose.y - laptop.y) < 1100) screen.show(laptopPage(session.state))
+    const flash = session.state.laps > 0 && session.state.time < 1.5 && session.state.time * 6 % 1 < .6
+    if (flash !== lit) {
+      lit = flash
+      keyMaterial.emissive = flash ? new Color(.2, 1, .5) : Color.BLACK
+      keyMaterial.update()
+    }
+
     // Its bars pass over the car, so they go see-through while it drives beneath.
     const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 40 && Math.abs(pose.y - cradle.y) < 170 && pose.z > 200
     for (const { instance, solid, glass } of fading.get('cradle')!) instance.material = beneath || isHidden('cradle') ? glass : solid
@@ -502,7 +521,7 @@ function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
   // The start line, where laps are counted: a quarter of a metre past the grid.
   const { start } = track, line = start.x + .25 * track.unitsPerMetre, square = halfWidth / 6
   for (let row = 0; row < 3; row++) for (let k = -6; k < 6; k++) {
-    const x = line + row * square, y = start.y + k * square, z = (start.z ?? 0) + .8
+    const x = line + row * square, y = start.y + k * square, z = office.laptop.z + 1.6
     sketch('work', (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
   }
   const place = (i: number, side: number): Point => {
@@ -522,7 +541,8 @@ function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
       const [[a, b], [c1, d]] = [line(i), line(i + 1)]
       sketch(g, c).face(place(i, a), place(i + 1, c1), place(i + 1, d), place(i, b))
     }
-    if (i % 26 === 13) {
+    const { laptop } = office, onKeys = z > 395 && points[i][1] < laptop.y1 && points[i][0] > laptop.x0 - 40 && points[i][0] < laptop.x1 + 40
+    if (i % 26 === 13 && !onKeys) {
       const [tip, back] = [i + 1.6, i - 1].map(k => Math.round(k)), middle = place(i, 0)
       sketch(g, '#ffb52e').face(place(back, -26), place(tip, 0), middle)
       sketch(g, '#ffb52e').face(place(back, 26), middle, place(tip, 0))

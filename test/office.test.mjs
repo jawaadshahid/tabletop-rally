@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
+import { laptopPage } from '../src/office/laptop.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -53,7 +54,7 @@ test('the home office lap is 60 to 80% of the Garage Shed, and starts on the des
   assert.ok(length > .6 * 53 && length < .8 * 53, length + ' m')
   const { state, course } = officeSession()
   assert.ok(Math.abs(state.car.z - start.z) < 1)
-  assert.ok(Math.abs(course.pose(course.finishSample).z - start.z) < 1)
+  assert.ok(Math.abs(course.pose(course.finishSample).z - start.z) < 6)
 })
 
 test('laps of the home office count whenever they are started, with the hazards running', () => {
@@ -184,4 +185,18 @@ test("the Newton's cradle stands on the road, and one side of it or the other is
     if (Math.min(left, right) < fits) blocked++
   }
   assert.ok(blocked * .02 > .4 * officeCycle, 'a driver has to choose')
+})
+
+test("the laptop lies across the start line, low enough to drive over, and its screen follows the lap", () => {
+  const { laptop, track } = office, { course, world } = officeSession(), line = course.pose(course.finishSample)
+  assert.ok(line.x > laptop.x0 && line.x < laptop.x1 && line.y > laptop.y && line.y < laptop.y1)
+  assert.ok(laptop.z - track.start.z < 6)
+  assert.ok(Math.abs(world.support(line.x, line.y, line.z).height - laptop.z) < .1)
+  const page = more => laptopPage({ laps: 0, time: 0, last: undefined, best: undefined, missed: undefined, ...more })
+  assert.equal(page({}).big, 'START')
+  assert.equal(page({ time: .5 }).big, 'GO!')
+  assert.equal(page({ time: 20.25 }).big, '0:20.2')
+  assert.deepEqual([page({ laps: 2, time: 1, last: 58, best: 58 }).big, page({ laps: 2, time: 1, last: 58, best: 58 }).below], ['0:58.0', 'NEW BEST!'])
+  assert.equal(page({ laps: 2, time: 9, last: 58, best: 58 }).top, 'LAP 3')
+  assert.equal(page({ laps: 1, time: 1, last: 58, best: 58, missed: 'the coffee' }).top, 'NO LAP')
 })

@@ -15,7 +15,10 @@ export type OfficeShape = { c: string; g?: string; roof?: boolean; wet?: boolean
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point: it narrows on the bridges.
  *  `kinds` is what each edge is, left then right: T tape, H hard objects, D a drop (art/office/build-office.mjs). */
-export const office = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; hazards: OfficeHazards; shapes: OfficeShape[]; parents: Record<string, string | undefined> }
+export const office = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; hazards: OfficeHazards
+  /** The start line's laptop: its hinge runs from x0 to x1 at y, its keyboard comes forward to y1, and its lid is `high` and leans back at `lean` radians from flat. */
+  laptop: { x0: number; x1: number; y: number; y1: number; z: number; high: number; lean: number }
+  shapes: OfficeShape[]; parents: Record<string, string | undefined> }
 
 export function officeSession() {
   const session = garageSession(office.track), hazards = officeHazards(office.hazards)

@@ -25,7 +25,7 @@ const desk = .74, tray = .60, gaming = .70, box1 = .42, cabinet = .42
 // `w` narrows the road from there on (metres from the middle to the edge); `wide` puts it back.
 const round = .115, wide = .17, thin = .12
 const route = [
-  // Work desk: round the laptop, over the gap on a folder, round the organiser and off the front edge.
+  // Work desk: over a laptop and round a notebook, over the gap on a folder, round the organiser and off the front edge.
   [.42, .35, desk, 'HT'], [1.12, .35, desk, 'DT'], [1.12, .78, desk, 'DT'], [1.2, .78, desk, 'DD', thin], [1.64, .78, desk, 'TD', wide], [1.74, .78, desk, 'DH'],
   [1.74, .35, desk, 'HH'], [2.14, .35, desk, 'TH'],
   // Down into the open drawer, a tight left, and up the steel ruler.
@@ -119,15 +119,21 @@ const onWork = { g: 'work' }
 table('Work desk', .2, .13, 1.25, 1.0, desk, wood, 'work', '#8d6640', [[.24, .95], [.8, .96]])
 table('Side desk', 1.58, .13, 2.42, 1.0, desk, wood, 'work', '#8d6640', [[1.93, .97]])
 ramp('ramp', [1.22, .78, desk + .003], [1.61, .78, desk + .003], .25, .004, '#d9564a', 'work', { noRecover: true })
-box('Laptop', .77, .58, desk, .34, .24, .018, '#9aa3ab', onWork)
-box('Laptop screen', .77, .495, desk + .018, .34, .012, .2, dark, { g: 'laptop', roof: true })
-box('Laptop keys', .77, .585, desk + .018, .29, .1, .003, dark, { ...onWork, solid: false })
+// A laptop lies open on the start line: the road goes over its keyboard, and its screen leans back beside the road.
+const laptop = { x0: r2(X(.71)), x1: r2(X(1.06)), y: r2(Y(.212)), y1: r2(Y(.485)), z: r2(Z(desk + .008)), high: 122, lean: .8 }
+surface('bench', flat(.71, .212, 1.06, .485, desk + .008))
+box('Laptop', .885, .3485, desk, .35 * 1.3, .273 * 1.3, .008, '#9aa3ab', { ...onWork, solid: false })
+colliders.push({ name: 'Laptop screen', x: r2(X(.885)), y: r2(Y(.205)), halfX: r2(.175 * plan), halfY: 4, heading: 0, z0: r2(Z(desk)), z1: r2(Z(desk)) + 100 })
+shapes.push({ k: 'board', t: 5, c: '#9aa3ab', g: 'work', p: [[laptop.x0, 0], [laptop.x1, 0], [laptop.x1, laptop.high], [laptop.x0, laptop.high]]
+  .map(([x, up]) => [x, r2(laptop.y - up * Math.cos(laptop.lean)), r2(laptop.z + up * Math.sin(laptop.lean))]) })
+box('Notebook', .77, .58, desk, .34, .24, .03, '#3f5fa8', onWork)
+box('Notebook label', .77, .6, desk + .03, .16, .07, .001, cream, { ...onWork, solid: false })
 // The Newton's cradle's frame stands on the edges of the road. Its thin posts do not stop a car, which would jam on them; the balls do, below.
 for (const x of [.272, .568]) for (const y of [.5405, .6195]) box('Cradle post', x, y, desk, .009, .009, .24, '#8d959e', { ...onWork, solid: false })
 box('Work mouse', .965, .56, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
-box('Sticky notes', .84, .185, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
+box('Sticky notes', .36, .165, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
 box('Ruler spring', 1.605, .61, desk, .044, .044, .05, '#c8483c', onWork)
 box('Desk organiser', 1.94, .75, desk, .11, .63, .1, '#5e7f8f', onWork)
 box('Stapler', 1.61, .2, desk, .05, .14, .05, red, { ...onWork, heading: .7 })
@@ -420,8 +426,8 @@ const track = {
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.42, .8, .35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
-const parents = { cradle: 'work', laptop: 'work', unit: undefined, pc: 'game', monitor: 'game' }
-writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, shapes, parents }) + '\n')
+const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }
+writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, laptop, shapes, parents }) + '\n')
 
 console.log(`lap ${(total / metre).toFixed(1)} m, ${Math.round(total / 28871 * 100)}% of the Garage Shed; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 // Anything solid standing in the road?

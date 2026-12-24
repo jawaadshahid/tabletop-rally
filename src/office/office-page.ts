@@ -8,6 +8,7 @@ import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
+import { clock } from './laptop.ts'
 import { office, officeSession } from './office-course.ts'
 import { officeRenderer } from './office-render.ts'
 
@@ -29,10 +30,6 @@ const release = () => { keys.clear(); buttons.clear() }
 addEventListener('blur', release)
 document.addEventListener('visibilitychange', () => { if (document.hidden) release() })
 
-const clock = (seconds: number) => {
-  const tenths = Math.floor(seconds * 10)
-  return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
-}
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
