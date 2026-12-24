@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -199,4 +200,14 @@ test("the laptop lies across the start line, low enough to drive over, and its s
   assert.deepEqual([page({ laps: 2, time: 1, last: 58, best: 58 }).big, page({ laps: 2, time: 1, last: 58, best: 58 }).below], ['0:58.0', 'NEW BEST!'])
   assert.equal(page({ laps: 2, time: 9, last: 58, best: 58 }).top, 'LAP 3')
   assert.equal(page({ laps: 1, time: 1, last: 58, best: 58, missed: 'the coffee' }).top, 'NO LAP')
+})
+
+test('the room in Blender was built from this layout', () => {
+  // The same mark as layout_mark in art/office/build_office_art.py: if this fails, run that script again.
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
+  const { shapes, laptop, kinds, edges } = JSON.parse(readFileSync(new URL('../src/assets/office/office-track.json', import.meta.url), 'utf8'))
+  const { layout, every, light } = JSON.parse(readFileSync(new URL('../src/assets/office/office-light.json', import.meta.url), 'utf8'))
+  assert.equal(layout, createHash('sha256').update(JSON.stringify(sorted([shapes, laptop, kinds, edges]))).digest('hex').slice(0, 16))
+  assert.equal(light.length, Math.ceil(office.track.points.length / every))
 })

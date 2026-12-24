@@ -40,7 +40,7 @@ export function laptopScreen(app: Application, metres: number) {
   material.emissiveMap = texture
   material.cull = CULLFACE_NONE
   // The lid leans back from its hinge; the picture lies just in front of it, inside its rim.
-  const rim = 6, up = Math.sin(lean), back = Math.cos(lean), corner = (x: number, along: number) => [x * metres, (z + along * up + 2 * back) * metres, (y - along * back + 2 * up) * metres]
+  const rim = 6, up = Math.sin(lean), back = Math.cos(lean), corner = (x: number, along: number) => [x * metres, (z + along * up + .6 * back) * metres, (y - along * back + .6 * up) * metres]
   const mesh = new Mesh(app.graphicsDevice)
   mesh.setPositions([corner(x0 + rim, rim), corner(x1 - rim, rim), corner(x1 - rim, high - rim), corner(x0 + rim, high - rim)].flat())
   mesh.setNormals(Array.from({ length: 4 }, () => [0, back, up]).flat())

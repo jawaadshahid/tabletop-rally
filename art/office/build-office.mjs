@@ -64,19 +64,19 @@ function ramp(kind, from, to, wide, thick, colour, g, more) {
   const length = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / length * wide * metre / 2, ny = (bx - ax) / length * wide * metre / 2
   const corners = [[ax - nx, ay - ny, az], [bx - nx, by - ny, bz], [bx + nx, by + ny, bz], [ax + nx, ay + ny, az]]
   surface(kind, corners, more)
-  shapes.push({ k: 'board', p: corners.map(p => p.map(r2)), t: r2(thick * metre), c: colour, g })
+  shapes.push({ k: 'board', n: kind, p: corners.map(p => p.map(r2)), t: r2(thick * metre), c: colour, g })
 }
 
 /** A box: middle on the plan, sizes in metres. solid: cars hit it. */
 function box(name, x, y, z, w, d, h, c, { heading = 0, g, roof, solid = true } = {}) {
   const item = { x: r2(X(x)), y: r2(Y(y)), z0: r2(Z(z)), z1: r2(Z(z + h)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading }
-  shapes.push({ k: 'box', ...item, c, g, roof })
+  shapes.push({ k: 'box', n: name, ...item, c, g, roof })
   if (solid) colliders.push({ name, ...item })
 }
 /** An upright cylinder. */
 function can(name, x, y, z, radius, h, c, { g, solid = true } = {}) {
   const r = r2(radius * metre), item = { x: r2(X(x)), y: r2(Y(y)), z0: r2(Z(z)), z1: r2(Z(z + h)), halfX: r, halfY: r, heading: 0 }
-  shapes.push({ k: 'can', ...item, c, g })
+  shapes.push({ k: 'can', n: name, ...item, c, g })
   const sides = 12, outline = Array.from({ length: sides }, (_, i) => [r2(r * Math.cos(i * 2 * Math.PI / sides)), r2(r * Math.sin(i * 2 * Math.PI / sides))])
   if (solid) colliders.push({ name, ...item, outline })
 }
@@ -87,7 +87,7 @@ function puddle(kind, x, y, z, rx, ry, colour, more, g) {
     return [X(x) + rx * metre * wobble * Math.cos(a), Y(y) + ry * metre * wobble * Math.sin(a), Z(z) + .15]
   })
   surface(kind, edge, more)
-  shapes.push({ k: 'sheet', p: edge.map(p => p.map(r2)), c: colour, g, wet: true })
+  shapes.push({ k: 'sheet', n: kind, p: edge.map(p => p.map(r2)), c: colour, g, wet: true })
 }
 function knick(name, x, y, z, w, d, h, c, heading = 0) {
   loose.push({ name, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), heading, halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), top: r2(h * metre), c })
@@ -124,7 +124,7 @@ const laptop = { x0: r2(X(.71)), x1: r2(X(1.06)), y: r2(Y(.212)), y1: r2(Y(.485)
 surface('bench', flat(.71, .212, 1.06, .485, desk + .008))
 box('Laptop', .885, .3485, desk, .35 * 1.3, .273 * 1.3, .008, '#9aa3ab', { ...onWork, solid: false })
 colliders.push({ name: 'Laptop screen', x: r2(X(.885)), y: r2(Y(.205)), halfX: r2(.175 * plan), halfY: 4, heading: 0, z0: r2(Z(desk)), z1: r2(Z(desk)) + 100 })
-shapes.push({ k: 'board', t: 5, c: '#9aa3ab', g: 'work', p: [[laptop.x0, 0], [laptop.x1, 0], [laptop.x1, laptop.high], [laptop.x0, laptop.high]]
+shapes.push({ k: 'board', n: 'Laptop lid', t: 5, c: '#9aa3ab', g: 'work', p: [[laptop.x0, 0], [laptop.x1, 0], [laptop.x1, laptop.high], [laptop.x0, laptop.high]]
   .map(([x, up]) => [x, r2(laptop.y - up * Math.cos(laptop.lean)), r2(laptop.z + up * Math.sin(laptop.lean))]) })
 box('Notebook', .77, .58, desk, .34, .24, .03, '#3f5fa8', onWork)
 box('Notebook label', .77, .6, desk + .03, .16, .07, .001, cream, { ...onWork, solid: false })
@@ -371,7 +371,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
       const spots = [-1, -.5, 0, .5, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * long / 2 - dy * b * deep / 2, y + dy * a * long / 2 + dx * b * deep / 2]))
       if (spots.some(([px, py]) => !stands(px, py, z) || onRoad(px, py, z) || solidNear(px, py, z, clear))) continue
       const tall = [22, 30, 38, 26][made % 4], item = { x: r2(x), y: r2(y), z0: r2(z), z1: r2(z + tall), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
-      shapes.push({ k: 'box', ...item, c: paints[made++ % paints.length], g: z > 395 || Math.abs(z - Z(tray)) < 2 ? 'work' : z > 370 ? 'game' : undefined })
+      shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length], g: z > 395 || Math.abs(z - Z(tray)) < 2 ? 'work' : z > 370 ? 'game' : undefined })
       colliders.push({ name: 'Edge block', ...item })
       break
     }

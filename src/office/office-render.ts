@@ -1,17 +1,23 @@
-// Draws the home office preview with plain coloured shapes: no textures and no baked light, so the layout can change
-// freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
+// baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
+// The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
-import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import envUrl from '../assets/office/office-env.webp?url&no-inline'
+import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
+import roomUrl from '../assets/office/office-room.glb?url'
+import roadLight from '../assets/office/office-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { contactShadow } from '../garage/contact-shadow.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
+import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { laptopPage, laptopScreen } from './laptop.ts'
 import { office } from './office-course.ts'
@@ -23,6 +29,8 @@ type Session = ReturnType<typeof officeSession>
 type Box = Extract<OfficeShape, { k: 'box' | 'can' }>
 const { track, hazards: spec, shapes, parents } = office
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
+/** Cars never get darker than this, so that nobody loses theirs under a desk. */
+const carLeast = .8
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -50,7 +58,7 @@ class Sketch {
       this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
     })
   }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c'>) {
+  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
     const cos = Math.cos(heading), sin = Math.sin(heading)
     this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
   }
@@ -64,6 +72,19 @@ class Sketch {
     this.face(...ring.map(i => at(-i, y0)))
     for (const i of ring) this.face(at(i, y0), at(i + 1, y0), at(i + 1, y1), at(i, y1))
   }
+  /** A thin round bar between two points. */
+  tube(a: Point, b: Point, radius: number, sides = 14) {
+    const way = new Vec3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()
+    const p = new Vec3().cross(way, Math.abs(way.x) < .9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize(), q = new Vec3().cross(way, p)
+    const out = (i: number) => new Vec3().add2(p.clone().mulScalar(Math.cos(i * 2 * Math.PI / sides)), q.clone().mulScalar(Math.sin(i * 2 * Math.PI / sides)))
+    for (let i = 0; i < sides; i++) {
+      const [u, v] = [out(i), out(i + 1)]
+      for (const [end, n] of [[a, u], [b, v], [a, v], [a, u], [b, u], [b, v]] as const) {
+        this.positions.push((end[0] + n.x * radius) * metres, (end[2] + n.z * radius) * metres, (end[1] + n.y * radius) * metres)
+        this.normals.push(n.x, n.z, n.y)
+      }
+    }
+  }
   /** A thin square rod between two points. */
   rod(a: Point, b: Point, half: number) {
     const way = new Vec3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()
@@ -73,6 +94,19 @@ class Sketch {
       return [end[0] + p.x * u + q.x * v, end[1] + p.y * u + q.y * v, end[2] + p.z * u + q.z * v]
     }
     for (let k = 0; k < 4; k++) this.face(corner(a, k), corner(a, k + 1), corner(b, k + 1), corner(b, k))
+  }
+  /** Something round about the upright: `profile` is its outline as [radius, height], from the foot up. Its sides are smooth. */
+  lathe(x: number, y: number, profile: [number, number][], sides = 32) {
+    for (let k = 0; k + 1 < profile.length; k++) {
+      const [[r0, z0], [r1, z1]] = [profile[k], profile[k + 1]], slope = Math.hypot(z1 - z0, r0 - r1) || 1, out = (z1 - z0) / slope, up = (r0 - r1) / slope
+      for (let i = 0; i < sides; i++) {
+        const [a, b] = [i, i + 1].map(n => n * 2 * Math.PI / sides)
+        for (const [r, z, w] of [[r0, z0, a], [r1, z1, b], [r0, z0, b], [r0, z0, a], [r1, z1, a], [r1, z1, b]]) {
+          this.positions.push((x + r * Math.cos(w)) * metres, z * metres, (y + r * Math.sin(w)) * metres)
+          this.normals.push(out * Math.cos(w), up, out * Math.sin(w))
+        }
+      }
+    }
   }
   ball(r: number) {
     const at = (i: number, j: number): Point => {
@@ -88,49 +122,91 @@ class Sketch {
   }
 }
 
+const shadeLift = 1.6
+/** Engine lines the baked room swaps: it reads the lightmap's compact brightness scale (save_light in
+ *  art/garage/export_garage.py), and shines less where little light arrives. */
+const roomLines = [
+  { chunk: 'lightmapPS', from: 'void getLightMap() {', to: `
+    vec3 storedLight(vec3 stored) { return (exp2(stored * ${Math.log2(1 + lightTop * lightLevels).toFixed(6)}) - 1.0) / ${lightLevels.toFixed(1)}; }
+    float lightArriving = 1.0;
+    void getLightMap() {` },
+  { chunk: 'lightmapPS', from: 'dLightmap *= {STD_LIGHT_TEXTURE_DECODE}(', to: 'dLightmap *= (' },
+  { chunk: 'lightmapPS', from: '#ifdef STD_LIGHT_VERTEX', to: `
+      dLightmap = storedLight(dLightmap);
+      // An eye gets used to the shade under a desk: lift it, and leave the open room as it is.
+      dLightmap *= 1.0 + ${shadeLift.toFixed(2)} * exp(-dot(dLightmap, vec3(.3, .6, .1)) / .35);
+      lightArriving = dot(dLightmap, vec3(.3, .6, .1));
+      #ifdef STD_LIGHT_VERTEX` },
+  { chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
+    to: 'dReflection += vec4(calcReflection(reflDir, gloss) * clamp(.06 + lightArriving * 1.3, 0.0, 1.0), material_reflectivity);' },
+] as const
+
+type Kit = { instantiateRenderEntity(): Entity }
+function loadKit(app: Application, name: string, url: string) {
+  const asset = new Asset(name, 'container', { url })
+  app.assets.add(asset)
+  return new Promise<Kit>((resolve, reject) => {
+    asset.once('load', () => resolve(asset.resource as unknown as Kit))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+}
+/** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
+const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+
 export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
 
-  // Light: a window's sun with shadows, and a soft fill.
-  app.scene.ambientLight = new Color(.85, .88, .98)
+  const [room, lightPicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), plainPicture(lightUrl), plainPicture(envUrl)])
+
+  // The room all round lights what moves, and everything reflects it.
+  const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(envPicture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
+  lighting.destroy()
+  panorama.destroy()
+  app.scene.ambientLight = Color.BLACK
+
+  // The sun: as strong and as warm as SUN in art/office/build_office_art.py, whose bounced light is baked.
   const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .94, .84), intensity: 1.35, castShadows: true, shadowType: SHADOW_PCF3_32F,
+  sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF3_32F,
     shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 
-  const camera = new Entity('Camera', app)
-  camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
-  app.root.addChild(camera)
+  // The window's bars: never drawn themselves, only their shadows across the room.
+  // In short lengths, so that the shadow's depth is spent only on those near the car.
+  const unseen = new StandardMaterial(), high = 1.35 / metres
+  unseen.redWrite = unseen.greenWrite = unseen.blueWrite = unseen.alphaWrite = unseen.depthWrite = false
+  unseen.update()
+  const barLengths: MeshInstance[] = [], turn = .16
+  const bar = (across: number, along: number, halfX: number, halfY: number) => {
+    const piece = new Sketch(), mesh = new Mesh(device)
+    piece.box({ x: across * Math.cos(turn) - along * Math.sin(turn), y: across * Math.sin(turn) + along * Math.cos(turn), heading: turn, z0: high, z1: high + 6, halfX, halfY })
+    mesh.setPositions(piece.positions)
+    mesh.setNormals(piece.normals)
+    mesh.update()
+    barLengths.push(new MeshInstance(mesh, unseen))
+  }
+  for (let across = -2470; across <= 2930; across += 900) for (let along = -2400; along <= 2400; along += 300) bar(across, along, 12, 150)
+  for (let along = -1960; along <= 2540; along += 1125) for (let across = -2700; across <= 2700; across += 300) bar(across, along, 150, 12)
+  const window = new Entity('Window bars', app)
+  window.addComponent('render', { meshInstances: barLengths, castShadows: true })
+  app.root.addChild(window)
 
-  // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
-  const groups = new Map<string, { sketch: Sketch; g: string; c: string; wet: boolean }>()
-  const sketchFor = (c: string, g = '', wet = false) => {
-    const key = [c, g, wet].join('|')
-    if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c, wet })
-    return groups.get(key)!.sketch
-  }
-  for (const shape of shapes) {
-    const sketch = sketchFor(shape.c, shape.g, shape.wet)
-    if (shape.k === 'box') sketch.box(shape)
-    else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
-    else if (shape.k === 'sheet') sketch.face(...shape.p.map(([x, y, z]): Point => [x, y, z + .35]))
-    else {
-      const top = shape.p, under = top.map(([x, y, z]): Point => [x, y, z - shape.t])
-      sketch.face(...top)
-      top.forEach((p, i) => { const k = (i + 1) % 4; sketch.face(under[i], under[k], top[k], p) })
-    }
-  }
-  roadMarks((g, c) => sketchFor(c, g))
+  const camera = new Entity('Camera', app)
+  camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.17, .165, .165), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
+  camera.camera!.layers = camera.camera!.layers.filter(id => id !== LAYERID_SKYBOX)      // the panorama is for reflections only
+  app.root.addChild(camera)
 
   const materialFor = (c: string, wet = false) => {
     const material = new StandardMaterial()
     material.diffuse = colourOf(c)
-    material.useSkybox = false
-    material.gloss = wet ? .9 : .3
-    material.specular = new Color(wet ? .5 : .04, wet ? .5 : .04, wet ? .5 : .04)
+    material.useMetalness = true
+    material.metalness = 0
+    material.gloss = wet ? .88 : .55
     material.update()
     return material
   }
@@ -157,9 +233,29 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
     return node
   }
-  for (const { sketch, g, c, wet } of groups.values()) {
-    const node = add(c + ' ' + g, sketch, materialFor(c, wet), undefined, g)
-    if (wet) node.render!.castShadows = false
+
+  // ---------------------------------------------------------------- the room
+  const lightmap = new Texture(device, { name: 'Office light', width: lightPicture.width, height: lightPicture.height, format: PIXELFORMAT_RGBA8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  lightmap.setSource(lightPicture)
+  const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
+  app.root.addChild(still)
+  for (const render of still.findComponents('render') as RenderComponent[]) {
+    // Each mesh is called "room." and the group it fades with.
+    const g = render.entity.name.slice('room.'.length)
+    for (const instance of render.meshInstances ?? []) {
+      const material = instance.material as StandardMaterial
+      if (!looks.has(material)) {
+        material.lightMap = lightmap
+        material.lightMapUv = 1
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        changeShader(device, material, roomLines)
+        material.update()
+        looks.set(material, seeThrough(material))
+      }
+      instance.castShadows = true
+      if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: looks.get(material)! }])
+    }
   }
 
   // ---------------------------------------------------------------- what hides the car fades
@@ -215,8 +311,11 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
   const cradleTop = 6 + cradle.radius + cradle.long
   const frame = thing('Cradle frame', 'cradle', ['#8d959e', s => {
-    for (const y of [-cradle.bar, cradle.bar]) s.rod([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 2.4)
-    for (const x of [-cradle.posts, cradle.posts]) s.rod([x, -cradle.bar, cradleTop], [x, cradle.bar, cradleTop], 2.4)
+    for (const y of [-cradle.bar, cradle.bar]) s.tube([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 2.6)
+    for (const x of [-cradle.posts, cradle.posts]) {
+      s.tube([x, -cradle.bar, cradleTop], [x, cradle.bar, cradleTop], 2.6)
+      for (const y of [-cradle.bar, cradle.bar]) s.tube([x, y, 0], [x, y, cradleTop + 2], 2.6)
+    }
   }])
   place(frame, cradle.x, cradle.y, cradle.z)
   // Each ball hangs from both bars, so its strings make a V; ball and strings turn about the line between the bars.
@@ -224,7 +323,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const pendulums = cradleAt(cradle, 0).map(() => {
     const node = thing('Cradle strings', 'work', ['#15181d', s => {
       const { long, radius, bar } = cradle
-      for (const y of [-bar, bar]) s.rod([0, y, 0], [0, 0, radius + 2 - long], .8)
+      for (const y of [-bar, bar]) s.tube([0, y, 0], [0, 0, radius + 2 - long], .7, 6)
       s.can(0, 0, radius - 2 - long, radius + 3 - long, 3.5, 10)
     }])
     const sketch = new Sketch()
@@ -244,10 +343,13 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         s.face([r * Math.sin(a), -10, r * Math.cos(a)], [r * Math.sin(b), -10, r * Math.cos(b)], [r * Math.sin(b), 10, r * Math.cos(b)], [r * Math.sin(a), 10, r * Math.cos(a)])
       }
     }])
-  const sprung = thing('Sprung ruler', 'work', ['#ffd23f', s => s.box({ ...plain, x: ruler.long / 2, z0: 5, z1: 21, halfX: ruler.long / 2, halfY: 8 })],
-    ['#3a2d10', s => { for (let i = 1; i < 12; i++) s.box({ ...plain, x: i * ruler.long / 12, y: 4, z0: 21, z1: 21.6, halfX: 1.2, halfY: i % 3 ? 2.5 : 4 }) }])
-  const pad = thing('Ruler pad', 'work', ['#ffd23f', s => s.box({ ...plain, z0: 0, z1: 2, halfX: ruler.pad.halfX, halfY: ruler.pad.halfY })])
-  const padTop = thing('Ruler pad top', 'work', ['#d8402f', s => s.can(0, 0, 2, 6, ruler.pad.halfY - 6, 24)])
+  const sprung = thing('Sprung ruler', 'work', ['#e2b767', s => s.box({ ...plain, x: ruler.long / 2, z0: 15, z1: 19, halfX: ruler.long / 2, halfY: 9 })],
+    // A wooden ruler: marks along both edges, and the brass strip let into one of them.
+    ['#3a2a14', s => { for (let i = 1; i < 60; i++) for (const side of [-1, 1]) { const long = i % 10 ? i % 5 ? 1.6 : 2.6 : 3.8; s.box({ ...plain, x: i * ruler.long / 60, y: side * (7.6 - long), z0: 19, z1: 19.2, halfX: .35, halfY: long }) } }],
+    ['#c9a24a', s => s.box({ ...plain, x: ruler.long / 2, y: 8.6, z0: 15.5, z1: 19.3, halfX: ruler.long / 2, halfY: .6 })])
+  const pad = thing('Ruler pad', 'work', ['#e6b32e', s => s.box({ ...plain, z0: 0, z1: 1.6, halfX: ruler.pad.halfX, halfY: ruler.pad.halfY })],
+    ['#25272c', s => { s.box({ ...plain, z0: 1.6, z1: 2, halfX: ruler.pad.halfX - 2.5, halfY: ruler.pad.halfY - 2.5 }); s.lathe(0, 0, [[ruler.pad.halfY - 3, 2], [ruler.pad.halfY - 3, 3.4], [ruler.pad.halfY - 5, 3.8], [ruler.pad.halfY - 7, 3.8]]) }])
+  const padTop = thing('Ruler pad top', 'work', ['#d8402f', s => { const r = ruler.pad.halfY - 6.5; s.lathe(0, 0, [[r, 1], [r, 4.6], [r - 1, 5.8], [r - 3, 6.5], [r * .6, 7], [0, 7.2]]) }])
   place(pad, ruler.pad.x, ruler.pad.y, ruler.pad.z)
   const seat = thing('Chair seat', 'chair',
     ['#39424f', s => { s.can(0, 0, 235, 262, 128, 32); s.box({ ...plain, x: -120, z0: 262, z1: 470, halfX: 11, halfY: 95 }) }])
@@ -279,10 +381,19 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   })
   // The laptop's keys, which light up as a lap is finished.
   const { laptop } = office, screen = laptopScreen(app, metres)
-  const keySketch = new Sketch(), keyWide = (laptop.x1 - laptop.x0 - 20) / 12, keyDeep = (laptop.y1 - laptop.y) * .11
-  for (let i = 0; i < 12; i++) for (let j = 0; j < 5; j++) keySketch.box({ x: laptop.x0 + 10 + (i + .5) * keyWide, y: laptop.y + 14 + (j + .5) * keyDeep, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: keyWide * .42, halfY: keyDeep * .42 })
-  keySketch.box({ ...plain, x: (laptop.x0 + laptop.x1) / 2, y: laptop.y1 - 30, z0: laptop.z, z1: laptop.z + .4, halfX: 34, halfY: 20 })
-  const keyMaterial = materialFor('#2b2f38')
+  const keySketch = new Sketch(), well = { x: laptop.x0 + 13, y: laptop.y + 13, wide: laptop.x1 - laptop.x0 - 26, deep: (laptop.y1 - laptop.y) * .56 - 6 }
+  // Rows as on a real keyboard: how wide each key is.
+  const rows = [Array(14).fill(1), [...Array(13).fill(1), 1.6], [1.6, ...Array(13).fill(1)], [1.9, ...Array(11).fill(1), 1.7], [2.3, ...Array(10).fill(1), 2.3], [1, 1, 1, 1.3, 5.6, 1.3, 1, 1, 1, 1]]
+  rows.forEach((widths, j) => {
+    const total = widths.reduce((a, b) => a + b), deep = well.deep / (rows.length - .4), y = well.y + deep * (j ? j - .4 : 0), high = j ? deep : deep * .6
+    let x = well.x
+    for (const share of widths) {
+      const wide = share / total * well.wide
+      keySketch.box({ x: x + wide / 2, y: y + high / 2, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: wide / 2 - .9, halfY: high / 2 - .9 })
+      x += wide
+    }
+  })
+  const keyMaterial = materialFor('#24262b')
   add('Laptop keys', keySketch, keyMaterial).render!.castShadows = false
   let lit = false
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
@@ -344,41 +455,32 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }))
 
   // ---------------------------------------------------------------- the car
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
-  panorama.setSource(picture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
-  lighting.destroy()
-  panorama.destroy()
-  // The cradle's balls are mirrors, like the cars' chrome.
-  for (const material of [chrome, ...fading.get('work')!.filter(part => part.solid === chrome).map(part => part.glass)]) {
-    material.useMetalness = true
-    material.metalness = .7        // the room they reflect is the dark garage: a little plain white under it keeps them bright
-    material.emissive = new Color(.1, .11, .12)
-    material.gloss = .96
-    material.envAtlas = reflections
-    material.update()
+  // The cradle's balls and bars are mirrors.
+  for (const { solid, glass } of [...fading.get('work')!, ...fading.get('cradle')!]) {
+    if (solid !== chrome && !fading.get('cradle')!.some(part => part.solid === solid)) continue
+    for (const material of [solid, glass]) {
+      material.diffuse = new Color(.93, .94, .95)
+      material.metalness = 1
+      material.gloss = .95
+      material.update()
+    }
   }
   const car = new Entity('Car', app)
   app.root.addChild(car)
   let body: Entity | undefined
+  const painted: StandardMaterial[] = []
+  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres)
   async function setCar(model: GarageCarModel) {
-    const asset = new Asset(model.name, 'container', { url: model.model })
-    app.assets.add(asset)
-    await new Promise((resolve, reject) => {
-      asset.once('load', resolve)
-      asset.once('error', reject)
-      app.assets.load(asset)
-    })
-    const next = (asset.resource as unknown as { instantiateRenderEntity(): Entity }).instantiateRenderEntity()
+    const next = (await loadKit(app, model.name, model.model)).instantiateRenderEntity()
+    painted.length = 0
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
         const material = (instance.material as StandardMaterial).clone()
         if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
         material.envAtlas = reflections
-        material.reflectivity = .5
         material.update()
+        painted.push(material)
         instance.material = material
         instance.castShadows = true
       }
@@ -396,6 +498,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
   const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
   let width = 0, height = 0
+  const lit3 = [...roadLight.light[0]], shone = [0, 0, 0]
   canvas.dataset.course = 'office'
 
   function draw(view: View, pose: GarageCar, props: LooseProp[]) {
@@ -414,6 +517,19 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       car.setRotation(over.mul(car.getRotation()))
     }
     car.enabled = (pose.wreck?.fade ?? 1) > .3
+    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
+    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+    // Cars take the soft light of wherever they are: bright on the desks, dim beneath them.
+    const here = roadLight.light[Math.round(session.state.sample / roadLight.every) % roadLight.light.length]
+    const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+    lit3.forEach((now, i) => { lit3[i] = now + (Math.max(carLeast, here[i] * lift) - now) * .08 })
+    if (lit3.some((now, i) => Math.abs(now - shone[i]) > .015)) {
+      lit3.forEach((now, i) => { shone[i] = now })
+      for (const material of painted) {
+        material.ambient = new Color(...shone)
+        material.update()
+      }
+    }
     markHeight = pose.z
     marks([pose])
     paint([pose], 1)
@@ -513,39 +629,4 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     app.render()
   }
   return { draw, setCar }
-}
-
-/** The start line, tape wherever the track says its edge is tape, and an arrow every so often. */
-function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
-  const { points, halfWidth } = track, { edges, kinds } = office, n = points.length
-  // The start line, where laps are counted: a quarter of a metre past the grid.
-  const { start } = track, line = start.x + .25 * track.unitsPerMetre, square = halfWidth / 6
-  for (let row = 0; row < 3; row++) for (let k = -6; k < 6; k++) {
-    const x = line + row * square, y = start.y + k * square, z = office.laptop.z + 1.6
-    sketch('work', (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
-  }
-  const place = (i: number, side: number): Point => {
-    const [x, y, z] = points[(i + n) % n], [ax, ay] = points[(i - 1 + n) % n], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay)
-    return [x - (by - ay) / length * side, y + (bx - ax) / length * side, z + .7]
-  }
-  const level = (z: number) => z > 395 || Math.abs(z - .6 * 545) < 2 ? 'work' : z > 370 ? 'game' : undefined
-  for (let i = 0; i < n; i++) {
-    const z = points[i][2], flat = [-1, 1].every(d => Math.abs(points[(i + d + n) % n][2] - z) < .5)
-    if (!flat) continue
-    const g = level(z), c = z < 5 ? '#f3efe2' : z > 395 ? '#fff3d6' : '#e9edf5'
-    // Flat puddles, keys and sheets lie a little higher than the desk; the marks stop there.
-    if (g === 'game' && Math.abs(z - .7 * 545) > 1) continue
-    for (const side of [-1, 1]) {
-      if (kinds[i][side < 0 ? 0 : 1] !== 'T') continue
-      const line = (k: number) => { const far = edges[k % n]; return side > 0 ? [far - 5, far] : [-far, 5 - far] }
-      const [[a, b], [c1, d]] = [line(i), line(i + 1)]
-      sketch(g, c).face(place(i, a), place(i + 1, c1), place(i + 1, d), place(i, b))
-    }
-    const { laptop } = office, onKeys = z > 395 && points[i][1] < laptop.y1 && points[i][0] > laptop.x0 - 40 && points[i][0] < laptop.x1 + 40
-    if (i % 26 === 13 && !onKeys) {
-      const [tip, back] = [i + 1.6, i - 1].map(k => Math.round(k)), middle = place(i, 0)
-      sketch(g, '#ffb52e').face(place(back, -26), place(tip, 0), middle)
-      sketch(g, '#ffb52e').face(place(back, 26), middle, place(tip, 0))
-    }
-  }
 }

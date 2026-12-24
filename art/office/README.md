@@ -1,4 +1,4 @@
-# Home office (layout preview)
+# Home office (preview)
 
 A rough, drivable layout for a longer Desk Drop set in a home office. It is a preview: it has its own page and is not one
 of the game's courses, so it never shows in the launch, the track picker or rooms. Desk Drop itself is unchanged.
@@ -10,7 +10,15 @@ of the game's courses, so it never shows in the launch, the track picker or room
   objects, `D` a drop. Tape is drawn; open hard edges are filled with rows of blocks; the script reports a hard edge with
   a gap in it, or a drop with more to drive on beyond it.
 - `src/office/hazards.ts` is how the hazards behave: strengths and timings are at the top.
-- `src/office/office-render.ts` draws it with plain shapes. Textures, baked light and models come later.
+- `build_office_art.py` makes what it looks like. It reads `office-track.json`, so models always stand where cars hit them,
+  and writes the room, its soft light, its reflections and the light along the road into `src/assets/office`. **After any
+  layout change, run it too** (about two and a half minutes); a test fails until you do. Commands are at the top of the file:
+  `--quick` is a 20-second draft, `--keep-light` skips the bake when only materials change, `--save` also writes
+  `office.blend` to look round in. A named thing with a model in `MODELS` gets it; the rest are still plain boxes.
+- `make_textures.py` paints the walnut, floorboards, rug, wall, card and paper into `textures/`; the other surfaces are the
+  Garage Shed's.
+- `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
+  Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are still simple shapes made there.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of
