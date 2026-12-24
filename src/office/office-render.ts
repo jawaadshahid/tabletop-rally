@@ -495,7 +495,6 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return { node, mesh: node.render!.meshInstances[0].mesh!, pieces }
   })
   const lamp = glow('#ff3b2e', .9)
-  const lampNode = effect('Shredder lamp', lamp, s => s.can(0, 0, 0, 5, 14, 14))
   const suctionMaterial = glow('#ff8a70', .35)
   const suction = [0, 1, 2].map(i => ({ phase: i / 3, node: effect('Suction', suctionMaterial, s => {
     for (let k = 0; k < 32; k++) {
@@ -504,6 +503,62 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
   }) }))
   const shredderBox = shapes.find((s): s is Box & OfficeShape => s.g === 'shredder' && !!s.roof)!
+  // A red bar along the front of the shredder's top flashes before it starts to pull, and stays on while it does.
+  const lampNode = effect('Shredder lamp', lamp, s => s.box({ ...plain, y: 21, z0: 0, z1: 2.4, halfX: 48, halfY: 2.6 }))
+  // The sheet it is half way through: a printed page that leans back from the slot. Its foot goes on down inside.
+  const page = (up: number): [number, number] => { const out = Math.max(0, up); return [-.0011 * out * out, up - .0010 * out * out] }     // how far back, and how high
+  const pageHalf = 38, pageHigh = 104, pageFoot = -44, pageSteps = 18
+  const eaten = thing('Half-eaten page', 'shredder', ['#f7f5ee', s => {
+    for (let i = 0; i < pageSteps; i++) {
+      const [[y0, z0], [y1, z1]] = [i, i + 1].map(k => page(pageFoot + (pageHigh - pageFoot) * k / pageSteps))
+      s.face([-pageHalf, y0, z0], [-pageHalf, y1, z1], [pageHalf, y1, z1], [pageHalf, y0, z0])
+      s.face([-pageHalf, y0, z0], [pageHalf, y0, z0], [pageHalf, y1, z1], [-pageHalf, y1, z1])
+    }
+  }], ['#5b606a', s => {
+    // A heading, lines of writing and a small bar chart, a hair in front of the page.
+    const print = (x0: number, x1: number, low: number, high: number) => {
+      const [[y0, z0], [y1, z1]] = [low, high].map(page)
+      s.face([x0, y0 + .5, z0], [x0, y1 + .5, z1], [x1, y1 + .5, z1], [x1, y0 + .5, z0])
+    }
+    print(-29, 6, 91, 96)
+    for (let i = 0; i < 6; i++) print(-29, i % 3 === 2 ? 12 : 29 - i % 2 * 4, 82 - i * 6, 83.6 - i * 6)
+    for (let i = 0; i < 6; i++) print(-29, i % 3 === 2 ? -6 : 29 - i % 2 * 5, 18 - i * 6, 19.6 - i * 6)
+    ;[9, 14, 11, 17].forEach((tall, i) => { for (let k = 0; k < tall; k += 3) print(-26 + i * 9, -20 + i * 9, 26 + k, 26 + Math.min(tall, k + 3)) })
+  }])
+  // Strips of paper: behind the window in its bin, and those that missed, thickest on the side that draws cars in.
+  // Cars drive over them. The same ones fall in the same places every time.
+  let seed = 7
+  const chance = (low: number, high: number) => low + (high - low) * ((seed = seed * 16807 % 2147483647) / 2147483647)
+  const papers = ['#f4f2ea', '#ffffff', '#dfe3e8', '#eedd9c', '#e9bdb6'], inBin = papers.map(() => new Sketch()), onFloor = papers.map(() => new Sketch())
+  const sortOf = (i: number) => i % 9 === 4 ? 3 : i % 13 === 7 ? 4 : i % 3
+  const { halfX: binX, halfY: binY, z1: binTop } = shredderBox
+  for (let i = 0; i < 110; i++) {
+    const long = chance(6, 14), lean = chance(-1.4, 1.4), x = chance(-.24, .24) * 2 * binX, z = binTop * .68 * (.20 + .40 * chance(0, 1) ** 1.3), y = binY * .945 + 1 + i * .006
+    const [dx, dz] = [Math.sin(lean) * long, Math.cos(lean) * long], [sx, sz] = [dz / long, -dx / long]
+    inBin[sortOf(i)].face([x - dx - sx, y, z - dz - sz], [x + dx - sx, y, z + dz - sz], [x + dx + sx, y, z + dz + sz], [x - dx + sx, y, z - dz + sz])
+  }
+  for (let i = 0; i < 170; i++) {
+    const turn = chance(0, 2 * Math.PI), near = chance(0, 1), keep = chance(0, 1)
+    if (keep > .5 - .5 * Math.min(0, Math.sin(turn))) continue
+    const [wx, wy] = [Math.cos(turn), Math.sin(turn)], out = Math.min(binX / Math.max(Math.abs(wx), 1e-6), binY / Math.max(Math.abs(wy), 1e-6)) + 5 + 85 * near ** 1.9
+    const pace = chance(20, 52) / 8, curl = chance(-.05, .05) * pace, rise = chance(0, 3.5), low = .7 + i % 6 * .22
+    let x = wx * out, y = wy * out, aim = chance(0, 2 * Math.PI)
+    const edges: [Point, Point][] = []
+    for (let k = 0; k <= 8; k++) {
+      const [sx, sy, z] = [-Math.sin(aim) * 1.05, Math.cos(aim) * 1.05, low + rise * Math.sin(Math.PI * k / 8) ** 2]
+      edges.push([[x + sx, y + sy, z], [x - sx, y - sy, z]])
+      x += Math.cos(aim) * pace
+      y += Math.sin(aim) * pace
+      aim += curl
+    }
+    for (let k = 0; k < 8; k++) onFloor[sortOf(i)].face(edges[k][1], edges[k + 1][1], edges[k + 1][0], edges[k][0])
+  }
+  papers.forEach((c, i) => {
+    const look = materialFor(c)
+    place(add('Strips in the bin', inBin[i], look, undefined, 'shredder'), shredderBox.x, shredderBox.y, 0, shredderBox.heading)
+    place(add('Strips on the floor', onFloor[i], look), shredderBox.x, shredderBox.y, 0, shredderBox.heading)
+  })
+  let fed = 0, fedAt = -1
 
   const loose = new Map(track.loose.map(item => {
     const { c } = item as typeof item & { c: string }
@@ -513,6 +568,18 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       for (const [x, y] of spots) s.can(x, y, item.top, item.top + .15, 1.2, 10)
       for (const [x, z] of spots.slice(0, 3)) s.box({ ...plain, x, y: item.halfY, z0: item.top / 2 + z - 1, z1: item.top / 2 + z + 1, halfX: 1, halfY: .15 })
       for (const y of [-3.2, 3.2]) s.box({ ...plain, x: item.halfX, y, z0: item.top / 2 - 1, z1: item.top / 2 + 1, halfX: .15, halfY: 1 })
+    }])]
+    if (item.name.startsWith('Ball of paper')) return [item.name, thing(item.name, undefined, ['#f6f4ee', s => {
+      // Crumpled: a ball whose corners are pushed in and out, and left with its creases.
+      const r = item.halfX, corner = (i: number, j: number): Point => {
+        const k = j % 11, dent = i % 8 ? .80 + .20 * Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453 % 1) : .86
+        const up = Math.PI * (i + (i % 8 ? .3 * Math.sin(k * 2.4 + i) : 0)) / 8, round = 2 * Math.PI * (k + .3 * Math.sin(i * 3.1)) / 11
+        return [r * dent * Math.sin(up) * Math.cos(round), r * dent * Math.sin(up) * Math.sin(round), item.top / 2 * (1 + dent * Math.cos(up))]
+      }
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) {
+        if (i < 7) s.face(corner(i + 1, j), corner(i + 1, j + 1), corner(i, j))
+        if (i > 0) s.face(corner(i, j), corner(i + 1, j + 1), corner(i, j + 1))
+      }
     }])]
     if (item.name === 'USB stick') return [item.name, thing(item.name, undefined, ['#26282d', s => s.box({ ...plain, x: -3.5, z0: 0, z1: item.top, halfX: item.halfX - 3.5, halfY: item.halfY })],
       ['#b9bec6', s => s.box({ ...plain, x: item.halfX - 3.5, z0: .7, z1: item.top - .7, halfX: 3.5, halfY: item.halfY - 1.2 })], ['#6fb4e8', s => s.box({ ...plain, x: -item.halfX + 5, z0: item.top, z1: item.top + .1, halfX: 1.4, halfY: .8 })])]
@@ -696,7 +763,13 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     place(mouseNode, mouse.x, mouse.y, mouse.z - (clock.pressed ? 1.5 : 0))
 
     const shred = shredderAt(time)
-    place(lampNode, shredderBox.x, shredderBox.y, shredderBox.z1 + 2)
+    place(lampNode, shredderBox.x, shredderBox.y, shredderBox.z1 + .4, shredderBox.heading)
+    // It chews the page down while it pulls, then jams and backs it out again.
+    const passed = fedAt < 0 ? 0 : Math.min(.1, Math.max(0, time - fedAt))
+    fedAt = time
+    fed = Math.max(0, Math.min(1, fed + passed * (shred.pull > .05 ? .55 : -.3)))
+    const shake = shred.pull > .05 ? Math.sin(time * 70) * .7 : 0
+    place(eaten, shredderBox.x + shake * Math.cos(shredderBox.heading), shredderBox.y + shake * Math.sin(shredderBox.heading), shredderBox.z1 - fed * 62, shredderBox.heading)
     lampNode.enabled = shred.pull > 0 || (shred.warning && time * 6 % 1 < .5)
     for (const { node, phase } of suction) {
       node.enabled = shred.pull > .05

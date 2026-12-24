@@ -1291,12 +1291,55 @@ def gaming_block(m, w, d, h):
     choice.pop(0)(m, w, d, h)                                # runs out, and stops the build, if the layout gains one: model another
 
 
+# ------------------------------------------------------------------ the shredder
+@model("Shredder")
+def shredder(m, s, w, d, h):
+    """A bin with a cutting head on it. The sheet in its slot, its light and the strips of paper are drawn by the game (office-render.ts)."""
+    split, face = h * .68, -d / 2
+    m.box("plastic", "#3a3d44", (w * .95, d * .94, split - .006), (0, 0, .006), .006, steps=2, corner=.014)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.turned("matte", BLACK, [(.010, 0), (.010, .008), (0, .008)], (x * w * .38, y * d * .36, 0), sides=14)
+    # The window in the bin: the game draws the strips behind it, too thin to hold baked light, and those on the floor.
+    at = -d * .47
+    m.box("matte", "#0d0e10", (w * .66, .0010, split * .62), (0, at, split * .16), 0)
+    for x in (-1, 1):
+        m.box("satin", "#24262b", (.007, .005, split * .66), (x * w * .335, at - .0015, split * .14), .0015)
+    for z in (.14, .78):
+        m.box("satin", "#24262b", (w * .69, .005, .007), (0, at - .0015, split * z), .0015)
+    m.box("satin", "#1c1e22", (w * .30, .008, .014), (0, at - .002, split * .87), .004, steps=2)                    # the handle it pulls out by
+    # The head, wider than the bin, with its top falling away to the front.
+    m.box("satin", "#1f2125", (w * .97, d * .96, .008), (0, 0, split - .003), .001)
+    m.box("satin", "#c3c6ca", (w, d, h - split - .005), (0, 0, split + .005), .010, steps=4, corner=.016)
+    m.box("satin", "#2a2c31", (w * .86, d * .66, .0012), (0, 0, h - .0008), .0004, corner=.008)
+    m.box("satin", "#2a2c31", (w * .80, .0012, .030), (0, face, split + .030), .0004)
+    m.text("satin", "#d5d8dc", "SHREDMASTER 8", .0085, (-w * .14, face - .0010, split + .045), FRONT)
+    for i in range(3):                                                                                              # forward, off, reverse
+        m.box("satin", "#4c5058" if i != 1 else "#a83a30", (.015, .003, .012), (w * (.20 + .085 * i), face - .0010, split + .039), .001)
+    # What not to put in it: a row of small warning signs on the top.
+    for i in range(2):
+        x, y = -w * .34 + i * .028, -d * .24
+        m.flat("satin", "#d9b23c", ((x - .0110, y - .008), (x + .0110, y - .008), (x, y + .0110)), (0, 0, h + .0007))
+        m.box("satin", "#1b1c1f", (.0024, .0080, .0002), (x, y - .0010, h + .0007), 0)
+    m.text("satin", "#b9bdc4", "MAX 8 SHEETS", .0065, (w * .20, -d * .24, h + .0007))
+
+
+@model("Shredder slot")
+def shredder_slot(m, s, w, d, h):
+    """A long throat with steel cutters just inside it."""
+    m.box("satin", "#4a4e56", (w + .010, d + .012, h * .7), (0, 0, 0), .0012, steps=2, corner=.004)
+    m.box("matte", "#050506", (w, d * .72, .0002), (0, 0, h * .7), 0)
+    n = 38
+    for i in range(n):
+        m.box("steel", "#aeb3ba", (w / n * .45, d * .24, .0006), (-w / 2 + (i + .5) * w / n, (.19 if i % 2 else -.19) * d, h * .7), 0)
+
+
 # Things further round the lap, still simple: a finish and softened edges, until their turn comes.
 PLAIN = {
     "Books": "book", "Paper stack": "pages", "Paper ream": "pages", "Magazines": "pages", "Suitcase": "cloth", "Schoolbag": "cloth", "Trainers": "cloth", "Rolled rug": "cloth",
     "Tripod bag": "cloth", "Archive box": "board", "Long box": "board", "Paper sack": "board", "Cable box": "card", "Console box": "card", "Game box": "card", "Game cases": "plastic",
     "Box file": "card", "Box files": "card", "Ink box": "card", "Storage box": "plastic", "Cabinet": "satin", "Drawer unit": "timber", "Toy crate": "timber",
-    "Guitar case": "plastic", "Shredder": "plastic", "Printer": "satin", "Printer lid": "satin", "Rolled blind": "cloth", "Rolled projector screen": "satin",
+    "Guitar case": "plastic", "Printer": "satin", "Printer lid": "satin", "Rolled blind": "cloth", "Rolled projector screen": "satin",
 }
 
 
