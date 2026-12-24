@@ -802,8 +802,10 @@ TITLES = ("DRIFT KINGS", "NIGHT CIRCUIT", "STARFALL", "RALLY 7", "IRON VALLEY", 
 
 @model("Game cases")
 def game_cases(m, s, w, d, h):
-    """A row of console games on edge, their spines to the player."""
-    shell = "#33443a" if w < .4 else "#2b3f63"                                      # one console's cases are dark green, the other's blue
+    """A row of console games on edge, their spines to the player; the shorter row is comics."""
+    if w < .4:
+        return comics(m, w, d, h)
+    shell = "#2b3f63"
     n = round(w / .0155)
     step = w / n
     for i in range(n):
@@ -812,18 +814,35 @@ def game_cases(m, s, w, d, h):
         m.box("plastic", toned(shell, m.random.uniform(.92, 1.08)), (step - .0008, d - back, tall), (x, back / 2, 0), .0014)
         face = -d / 2 + back
         m.box("card", colour, (step - .0036, .0004, tall - .012), (x, face - .0002, .004), 0)
-        m.box("satin", "#e9ebee" if w < .4 else "#16181c", (step - .0036, .0004, .010), (x, face - .0005, tall - .020), 0)
+        m.box("satin", "#16181c", (step - .0036, .0004, .010), (x, face - .0005, tall - .020), 0)
         ink = "#f4f1ea" if sum(linear(colour)) < 1 else "#1d1e22"
         if i % 2:                                                                                    # every other title is only a bar: too small to read
             m.box("satin", ink, (.0050, .0002, tall * (.30 + .05 * (i % 4))), (x, face - .0006, tall * .24), 0)
         else:
             m.text("satin", ink, TITLES[(i * 5 + n) % len(TITLES)], .0062, (x, face - .0007, tall * .44), (math.pi / 2, math.pi / 2, 0), wide=tall * .66)
         m.box("satin", toned(shell, .55), (.0006, d - back - .006, .0002), (x, back / 2, tall), 0)          # where the case opens
-    if w < .4:
-        return
     # The far end's cover shows from the road.
     at = (w / 2 - .0002, 0, h * .06)
     m.box("card", "#30566e", (.0006, d - .010, h * .82), at, 0)
+
+
+def comics(m, w, d, h):
+    """Paperback volumes, thick and thin, not quite level."""
+    x, i, colours = -w / 2, 0, ("#ddd6c6", "#a5483a", "#ddd6c6", "#2d3138", "#d0a24c", "#456b7d", "#e6e1d5", "#5d7a5c")
+    while w / 2 - x > .004:
+        thick = m.random.uniform(.013, .030)
+        if w / 2 - x - thick < .013:
+            thick = w / 2 - x
+        tall, back = h - .012 * m.random.random() * (i % 3 > 0), .008 * m.random.random() * (i % 2)
+        cover, mid, face = colours[i % len(colours)], x + thick / 2, -d / 2 + back
+        m.box("pages", "#efe6d0", (thick - .0024, d - back - .003, tall - .002), (mid, back / 2 + .001, 0), 0)
+        for side in (-1, 1):
+            m.box("card", cover, (.0010, d - back, tall), (mid + side * (thick / 2 - .0007), back / 2, 0), 0)
+        m.box("card", cover, (thick - .0006, .0012, tall), (mid, face + .0006, 0), .0004)
+        ink = "#f4f0e6" if sum(linear(cover)) < 1 else "#8f2f28"
+        m.text("satin", ink, ("KAZE", "MOON DOG", "RONIN", "ORBIT", "IRON FOX", "HANA")[i % 6], min(.010, thick * .5), (mid, face - .0002, tall * .58), (math.pi / 2, math.pi / 2, 0), wide=tall * .55)
+        m.text("satin", ink, str(i + 1), min(.011, thick * .55), (mid, face - .0002, tall * .14), FRONT, wide=thick * .7)
+        x, i = x + thick, i + 1
 
 
 @model("Energy drink")
@@ -1130,16 +1149,146 @@ def succulent(m, w, d, h):
                      turn=(lean, 0, a + math.pi / 2), cuts=1)
 
 
-LONG = {40: (power_strip, power_bank), 48: (battery_charger, travel_speaker), 55: (card_tray, travel_speaker, battery_charger), 70: (handheld_dock, travel_speaker, guide_books)}
-SHORT = {40: (earbuds, usb_hub), 48: (puzzle_cube, usb_hub, earbuds), 55: (mint_tin, puzzle_cube), 70: (succulent,)}
-used = {}
+def glasses_case(m, w, d, h):
+    m.box("cloth", "#5a4638", (w, d, h), soft=.014, steps=3, corner=.016)
+    m.box("satin", "#2b211a", (w * 1.001, d * 1.002, .0012), (0, 0, h * .56), 0, corner=.016)
+    m.box("alloy", "#c2a15c", (.016, .0010, .007), (0, -d / 2, h * .50), .0003)
+    m.text("satin", "#c2a15c", "LUMEN", .006, (0, 0, h + .0002))
+
+
+def drive_case(m, w, d, h):
+    """An external drive in a finned metal case."""
+    m.box("alloy", "#a9aeb6", (w, d, h * .84), soft=.003, steps=2, corner=.006)
+    for i in range(9):
+        m.box("alloy", "#a9aeb6", (w * .92, .0024, h * .17), (0, (i - 4) * d * .100, h * .83), .0005)
+    for y in (-1, 1):
+        m.box("gloss", "#7cc4ff", (.010, .0004, .0020), (w * .38, y * d / 2, h * .42), 0)
+    m.text("satin", "#3a3d43", "4 TB", .010, (-w * .30, -d / 2 - .0003, h * .42), FRONT)
+
+
+def screwdriver_kit(m, w, d, h):
+    """A precision screwdriver, its bits in two rows."""
+    m.box("satin", "#22252a", (w, d, h * .72), soft=.003, steps=2, corner=.005)
+    m.box("matte", "#c2562f", (w - .008, d - .008, .0003), (0, 0, h * .72), 0, corner=.004)
+    for row in range(2):
+        for i in range(12):
+            m.turned("steel", "#c5c9cf", [(.0030, 0), (.0030, h * .16), (.0014, h * .18), (.0010, h * .27), (0, h * .28)], (-w * .43 + i * w * .078, d * (.32 - row * .24), h * .72), sides=6)
+    y, z = -d * .28, h * .72 + .0052
+    m.rod("alloy", "#3b3f47", (-w * .42, y, z), (w * .20, y, z), .0052, 12)
+    m.rod("satin", "#c2562f", (-w * .30, y, z), (-w * .26, y, z), .0055, 12)
+    m.rod("steel", "#d3d7dc", (w * .20, y, z), (w * .42, y, z), .0020, 8)
+
+
+def network_switch(m, w, d, h):
+    m.box("satin", "#2f4152", (w, d, h), soft=.003, steps=2)
+    for y, turn in ((-1, FRONT), (1, (math.pi / 2, 0, math.pi))):
+        m.box("matte", "#14181d", (w - .010, .0006, h * .66), (0, y * d / 2, h * .16), 0)
+        for i in range(5):
+            m.box("alloy", "#b9bdc4", (.0170, .0006, .0150), ((i - 2) * .0265, y * (d / 2 + .0004), h * .22), 0)
+            m.box("matte", "#050506", (.0135, .0006, .0110), ((i - 2) * .0265, y * (d / 2 + .0007), h * .25), 0)
+            m.box("gloss", "#7de08c" if i != 3 else "#e3b04a", (.0030, .0006, .0016), ((i - 2) * .0265, y * (d / 2 + .0004), h * .66), 0)
+    for i in range(12):
+        m.box("matte", "#121a22", (.0030, d * .60, .0002), (w * .06 + i * .0055, 0, h), 0)
+    m.text("satin", "#c9d3dc", "LINK 5", .010, (-w * .27, 0, h + .0002))
+
+
+def steel_bottle(m, w, d, h):
+    """A flask lying on its side against a pair of rubber feet."""
+    r = min(d, h) / 2
+    m.turned("satin", "#3d6b66", [(0, 0), (r * .90, 0), (r, .004), (r, w * .70), (r * .74, w * .80), (r * .70, w * .82)], (-w / 2, 0, r), (0, math.pi / 2, 0), 28)
+    m.turned("steel", "#d0d4d9", [(r * .72, w * .81), (r * .72, w * .84)], (-w / 2, 0, r), (0, math.pi / 2, 0), 28)
+    m.turned("matte", "#1b1c1f", [(r * .80, w * .84), (r * .82, w * .97), (r * .74, w), (0, w)], (-w / 2, 0, r), (0, math.pi / 2, 0), 28)
+    m.box("matte", "#1b1c1f", (w * .60, d * .86, r * .34), (-w * .06, 0, 0), .002)
+
+
+def alarm_clock(m, w, d, h):
+    m.box("walnut", "#d6cbc2", (w, d, h), soft=.004, steps=3)
+    for y, turn in ((-1, FRONT), (1, (math.pi / 2, 0, math.pi))):
+        m.box("glass", "#07080a", (w - .014, .0008, h - .016), (0, y * d / 2, .008), 0)
+        m.text("gloss", "#ffdf9a", "10:42", h * .44, (0, y * (d / 2 + .0008), h * .5), turn, wide=w * .74)
+    m.box("matte", "#1d1a18", (w * .56, d * .34, .0016), (0, 0, h - .0004), .0005)
+    for i in range(3):
+        m.box("satin", "#8f8a84", (.010, .006, .0006), ((i - 1) * .024, 0, h + .0012), 0)
+
+
+def snack_carton(m, w, d, h):
+    """An open carton of cereal bars, a few already gone."""
+    side = .0012
+    for y, tall in ((-1, h * .66), (1, h)):
+        m.box("card", "#c98a3a", (w, side, tall), (0, y * (d / 2 - side / 2), 0), 0)
+    for x in (-1, 1):
+        m.box("card", "#b87a2f", (side, d, h * .78), (x * (w / 2 - side / 2), 0, 0), 0)
+    m.box("card", "#8a5a22", (w - side, d - side, .002), soft=0)
+    for i in range(8):
+        if i in (5, 6):
+            continue
+        m.box("satin", ("#e8e2d4", "#6b3f2a")[i % 2], (w * .098, d * .86, h * .80), (-w * .42 + i * w * .118, 0, .002), .003, turn=(0, .05 if i == 4 else 0, 0), steps=2)
+    m.text("satin", "#fbf4e2", "OAT & HONEY", .014, (0, -d / 2 - .0003, h * .36), FRONT, wide=w * .86)
+
+
+def cartridges(m, w, d, h):
+    """Old game cartridges standing in a rack."""
+    m.box("satin", "#1f2024", (w, d, h * .30), soft=.003, steps=2)
+    labels = ("#a8453a", "#d9b45a", "#3f6d8c", "#efe9da", "#54785a", "#7b5a86", "#c9743c")
+    for i, c in enumerate(labels):
+        x = (i - 3) * w * .136
+        m.box("satin", "#8f9196" if i != 3 else "#3a3c42", (.0145, d * .90, h * .92), (x, 0, h * (.08 if i % 3 else .05)), .0015)
+        m.box("card", c, (.0100, d * .74, .0003), (x, 0, h * (1.0 if i % 3 else .97)), 0)
+        m.box("card", c, (.0100, .0003, h * .46), (x, -d * .45 - .0002, h * .42), 0)
+
+
+def camera(m, w, d, h):
+    """A compact camera facing the road."""
+    deep = d * .60
+    m.box("satin", "#1d1e21", (w, deep, h * .80), (0, d * .20, 0), .006, steps=2, corner=.010)
+    m.box("alloy", "#b9bcc1", (w * .985, deep * .97, h * .16), (0, d * .20, h * .66), .003, steps=2, corner=.010)
+    m.box("alloy", "#b9bcc1", (w * .26, deep * .80, h * .20), (0, d * .20, h * .78), .005, steps=2)
+    m.box("satin", "#26282c", (w * .13, deep * .34, .0030), (0, d * .22, h * .97), .0006)
+    m.turned("alloy", "#8b8f96", [(.0085, 0), (.0085, .007), (.0075, .008), (0, .008)], (w * .28, d * .20, h * .81), sides=20)
+    m.turned("steel", "#d9dce0", [(.0050, 0), (.0050, .006), (0, .0066)], (w * .40, d * .16, h * .81), sides=16)
+    m.turned("matte", "#1a1b1e", [(.0070, 0), (.0070, .005), (0, .005)], (-w * .32, d * .20, h * .81), sides=16)
+    front, z = d * .20 - deep / 2, h * .40
+    m.turned("satin", "#17181b", [(h * .37, 0), (h * .37, d * .22), (h * .34, d * .24), (h * .34, d * .38), (h * .28, d * .395), (h * .25, d * .33)], (0, front, z), FRONT, 32)
+    m.turned("glass", "#141026", [(h * .26, d * .33), (h * .14, d * .35), (0, d * .355)], (0, front, z), FRONT, 28)
+    m.box("cloth", "#3a2e27", (.004, d * .30, h * .10), (w / 2, d * .20, h * .62), .001)
+
+
+def espresso_cup(m, w, d, h):
+    r = d / 2
+    m.turned("gloss", "#e9e3d6", [(0, 0), (r * .60, 0), (r, .0045), (r * .98, .0058), (r * .55, .0030), (0, .0030)], sides=28)
+    k = r * .74
+    m.turned("gloss", "#2e4a5c", [(k * .60, .003), (k * .86, h * .30), (k, h - .001), (k * .97, h), (k * .90, h - .001), (k * .86, h * .80)], sides=28)
+    m.turned("liquid", "#38200f", [(0, h * .82), (k * .88, h * .82)], sides=28)
+    for a, b in (((k, h * .82), (k + .008, h * .74)), ((k + .008, h * .74), (k + .007, h * .48)), ((k + .007, h * .48), (k * .9, h * .40))):
+        m.rod("gloss", "#2e4a5c", (a[0], 0, a[1]), (b[0], 0, b[1]), .0022, 8, .0001)
+
+
+def action_camera(m, w, d, h):
+    m.box("matte", "#3b3f45", (w, d * .72, h), (0, d * .08, 0), .005, steps=2)
+    m.box("satin", "#15161a", (w * .44, d * .20, h * .52), (w * .20, -d * .30, h * .40), .004, steps=2)
+    m.turned("glass", "#0a0c16", [(h * .19, 0), (h * .17, .002), (0, .0024)], (w * .20, -d * .40, h * .66), FRONT, 20)
+    m.box("glass", "#0b0d12", (w * .34, .0006, h * .42), (-w * .22, -d * .28, h * .44), 0)
+    m.box("satin", "#b3352a", (.013, .007, .0010), (-w * .20, d * .08, h), .0004)
+    m.box("satin", "#b9bdc4", (w * .30, .0014, .0002), (w * .16, d * .08, h), 0)
+
+
+def deck_box(m, w, d, h):
+    """A flip-top box for a deck of cards."""
+    m.box("cloth", "#6a2f33", (w, d, h * .60), soft=.002, steps=2)
+    m.box("cloth", "#7a383c", (w + .0010, d + .0010, h * .42), (0, 0, h * .58), .003, steps=2)
+    m.flat("satin", "#d4b468", ((0, .013), (-.010, 0), (0, -.013), (.010, 0)), (0, 0, h + .0002))
+    m.box("alloy", "#c9a95e", (.010, .0008, .008), (0, -d / 2 - .0004, h * .52), .0002)
+
+
+# One for every place along the road, by how high it stands there, so that nothing is seen twice.
+LONG = {40: [power_strip, power_bank, glasses_case, drive_case], 48: [battery_charger, screwdriver_kit], 55: [travel_speaker, card_tray, network_switch, steel_bottle],
+        70: [handheld_dock, camera, alarm_clock, guide_books, cartridges, snack_carton]}
+SHORT = {40: [earbuds, usb_hub], 48: [puzzle_cube, action_camera, espresso_cup], 55: [mint_tin, deck_box], 70: [succulent]}
 
 
 def gaming_block(m, w, d, h):
-    high, kinds = round(h * 1000), LONG if w > .12 else SHORT
-    choice = kinds[min(kinds, key=lambda k: abs(k - high))]
-    turn = used[choice] = used.get(choice, -1) + 1
-    choice[turn % len(choice)](m, w, d, h)
+    choice = (LONG if w > .12 else SHORT)[min(LONG, key=lambda k: abs(k - h * 1000))]
+    choice.pop(0)(m, w, d, h)                                # runs out, and stops the build, if the layout gains one: model another
 
 
 # Things further round the lap, still simple: a finish and softened edges, until their turn comes.
