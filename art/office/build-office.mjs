@@ -127,7 +127,7 @@ box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
 box('Sticky notes', .84, .185, desk, .08, .08, .03, yellow, { ...onWork, heading: .3 })
 box('Ruler spring', 1.605, .61, desk, .044, .044, .05, '#c8483c', onWork)
-box('Desk organiser', 1.94, .67, desk, .11, .42, .1, '#5e7f8f', onWork)
+box('Desk organiser', 1.94, .75, desk, .11, .63, .1, '#5e7f8f', onWork)
 box('Stapler', 1.61, .2, desk, .05, .14, .05, red, { ...onWork, heading: .7 })
 can('Coffee mug', 2.33, .3, desk, .045, .1, red, onWork)
 box('Highlighter', 1.68, .945, desk, .13, .022, .022, '#d7ff3a', { ...onWork, heading: .1 })
@@ -138,6 +138,7 @@ puddle('oil', 2.15, .56, desk, .11, .15, '#4a2a17', { grip: .16, noRecover: true
 surface('drawer', flat(1.86, 1.0, 2.5, 1.7, tray))
 box('Drawer', 2.18, 1.35, tray - .012, .64 * 1.3, .7 * 1.3, .012, '#d8b98c', { g: 'work', roof: true, solid: false })
 box('Drawer side', 1.87, 1.35, tray, .02, .7 * 1.3, .07, '#c9a572', onWork)
+box('Hanging files', 1.89, 1.35, tray, .03, .9, .2, green, onWork)
 box('Drawer front', 2.18, 1.695, tray - .03, .68 * 1.3, .025, .12, wood, onWork)
 box('Drawer side', 2.495, 1.15, tray, .02, .3 * 1.3, .07, '#c9a572', onWork)
 box('Drawer side', 2.495, 1.635, tray, .02, .11 * 1.3, .07, '#c9a572', onWork)
@@ -153,9 +154,10 @@ box('Monitor picture', 3.36, .18, gaming + .115, .59, .004, .31, '#2f9fd6', { g:
 box('Monitor stand', 3.36, .165, gaming, .2, .07, .1, '#15171c', onGame)
 box('Gaming PC', 3.915, .085, 0, .46, .12, gaming + .3, '#20232b', { g: 'pc', roof: true })
 box('Game cases', 3.17, 1.08, gaming, .34, .09, .14, green, onGame)
-box('Game cases', 3.52, .64, gaming, .32, .08, .14, blue, onGame)
+box('Game cases', 3.57, .64, gaming, .44, .08, .14, blue, onGame)
 can('Energy drink', 3.33, 1.1, gaming, .033, .15, yellow, onGame)
 box('Speaker', 4.53, .5, gaming, .1, .16, .2, dark, onGame)
+box('Game box', 4.19, 1.06, gaming, .26, .1, .12, yellow, onGame)
 box('Controller', 4.36, 1.12, gaming, .16, .11, .035, '#e3e5ea', { ...onGame, heading: -.3 })
 can('Headset', 4.5, 1.16, gaming, .07, .06, '#a13cd6', onGame)
 {
@@ -181,27 +183,33 @@ ramp('ramp', [4.37, 2.42, box1], [4.37, 3.27, 0], .32, .003, '#e36f4a')
 // The front of the room: something in every bend.
 box('Plant pot', 4.86, 3.7, 0, .2, .2, .2, '#b5633c')
 box('Trainers', 4.02, 3.36, 0, .26, .1, .09, dark, { heading: 1.2 })
-box('Box file', 3.53, 3.58, 0, .09, .3, .25, green, { g: 'file2', roof: true })
-box('Books', 2.93, 3.2, 0, .34, .24, .12, blue)
-box('Box file', 2.33, 3.58, 0, .09, .3, .25, red, { g: 'file1', roof: true })
+box('Box file', 3.53, 3.68, 0, .09, .56, .25, green, { g: 'file2', roof: true })
+box('Books', 2.93, 3.18, 0, .34, .56, .12, blue)
+box('Box file', 2.33, 3.68, 0, .09, .56, .25, red, { g: 'file1', roof: true })
 box('Extension lead', 1.74, 3.3, 0, .3, .07, .05, '#f1f1ee', { heading: .2 })
 box('Toy crate', 1.74, 3.14, 0, .32, .16, .15, yellow)
 can('Waste bin', 1.08, 3.3, 0, .1, .28, '#6c7680')
 box('Schoolbag', 3.1, 2.62, 0, .42, .2, .3, blue, { g: 'bag', roof: true })
 box('Guitar case', 3.86, 2.45, 0, .16, 1.0, .12, '#4a3428', { heading: .25 })
-box('Slippers', 1.98, 2.94, 0, .24, .1, .07, red, { heading: .4 })
+// Long things lying along the back of those bends, so that nobody cuts through to the chair.
+box('Rolled rug', 2.12, 2.93, 0, 1.52, .09, .09, '#a8574a')
+box('Rolled projector screen', 3.41, 2.93, 0, 1.92, .07, .07, '#e4e4e0')
+box('Box files', 4.12, 3.14, 0, .1, .6, .25, dark, { g: 'file3', roof: true })
 // After the chair, and under the desks.
 box('Paper stack', 2.92, 1.8, 0, .36, .3, .1, '#f4f1e8')
 box('Shredder', 3.53, 2.26, 0, .22, .16, .34, '#30343c', { heading: -.75, g: 'shredder', roof: true })
 box('Shredder slot', 3.53, 2.26, .34, .17, .02, .004, '#ff5533', { heading: -.75, g: 'shredder', solid: false })
 box('Cable box', 3.6, 1.32, 0, .4, .3, .12, '#e9e9e4')
 box('Subwoofer', 3.67, .33, 0, .26, .26, .3, '#1b1d23')
-box('Console box', 3.07, .75, 0, .34, .2, .16, '#c9ccd4')
-box('Power brick', 2.5, .62, 0, .22, .1, .07, dark, { heading: .2 })
-box('Archive box', 1.93, .78, 0, .34, .3, .22, '#b79b6d')
+box('Console box', 3.07, .88, 0, .34, .54, .16, '#c9ccd4')
+box('Long box', 2.49, .4, 0, .18, .84, .12, '#a9896a')
+box('Archive box', 1.93, .865, 0, .34, .54, .22, '#b79b6d')
 box('Suitcase', 1.3, .62, 0, .5, .2, .3, '#7a2f3d')
 box('Drawer unit', .5, .5, 0, .42, .5, .5, '#8d6640', { g: 'unit', roof: true })
 box('Paper sack', 1.5, 1.14, 0, .5, .16, .2, '#cbb58d')
+// Between the bends under the desks and the way back out, so that nobody turns off too soon.
+box('Rolled blind', 2.3, 1.15, 0, 1.52, .08, .08, '#8f9fb0')
+box('Tripod bag', 3.17, 1.17, 0, .74, .1, .1, dark)
 box('Books', 1.72, 1.63, 0, .5, .12, .14, green)
 
 // Up a shelf board on to the cabinet, round it, through the printer and over the bridge.
@@ -217,7 +225,8 @@ colliders[colliders.length - 1].z1 -= 8         // cars drive on its top
   box('Printer lid', .42, 1.92, cabinet + .12, .62, .2, .1, '#cfd4d8', { g: 'printer', roof: true, solid: false })
 }
 can('Desk plant', .62, 2.3, cabinet, .055, .12, green)
-box('Paper ream', .62, 2.13, cabinet, .1, .21, .06, '#ffffff')
+box('Paper ream', .62, 2.09, cabinet, .1, .36, .06, '#ffffff')
+box('Ink box', .62, 1.785, cabinet, .1, .14, .07, blue)
 ramp('ramp', [.4, 1.77, cabinet + .003], [.73, .95, .755], .26, .008, '#d9b44a', undefined, { noRecover: true })
 
 // Things that get knocked about.
@@ -394,14 +403,15 @@ for (let j = 0; oy + j * cell < Y(room.y1); j++) {
 }
 
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * plan / 2), halfY: r2(d * plan / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
-const gate = (label, x, y, z, either = half) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: r2(either) })
+const gate = (label, x, y, z, either = 200) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: r2(either) })
 const track = {
   id: 'office', name: 'Home Office', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
   points, start: { x: r2(X(.62)), y: r2(Y(.35)), z: r2(Z(desk)), heading: 0 },
-  gates: [gate('the folder', 1.42, .78, desk), gate('the coffee', 2.14, .6, desk, 120), gate('the drawer', 2.14, 1.3, tray, 150), gate('the game cases', 3.35, .86, gaming, 120), gate('the keyboard', 3.95, .42, gaming),
-    gate('the side desk', 4.72, 1.2, gaming, 120), gate('the storage box', 4.37, 2.3, box1, 120), gate('the front bends', 3.55, 3.16, 0), gate('the parcel tape', 2.9, 3.64, 0), gate('the toy crate', 2.1, 3.4, 0),
+  // Wider than the road, so that a car running wide still passes them; what stands beside the road keeps cars from going round.
+  gates: [gate('the folder', 1.42, .78, desk), gate('the coffee', 2.14, .6, desk), gate('the drawer', 2.14, 1.3, tray), gate('the game cases', 3.35, .86, gaming), gate('the keyboard', 3.95, .42, gaming),
+    gate('the side desk', 4.72, 1.2, gaming), gate('the storage box', 4.37, 2.3, box1), gate('the front bends', 3.55, 3.16, 0), gate('the parcel tape', 2.9, 3.64, 0), gate('the toy crate', 2.1, 3.4, 0),
     gate('the chair', 2.6, 2.3, 0), gate('the shredder', 3.6, 1.68, 0), gate('the subwoofer', 3.4, .7, 0), gate('under the work desk', 2.0, .46, 0), gate('the suitcase', 1.02, 1.15, 0),
-    gate('the cabinet', .82, 2.25, cabinet, 120), gate('the bridge', .57, 1.35, .59)],
+    gate('the cabinet', .82, 2.25, cabinet), gate('the bridge', .57, 1.35, .59)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.47, 2.55, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.35, 2.1, .4, .4, -.05, .1)],
   area: { x: r2(ox), y: r2(oy), cell, rows },

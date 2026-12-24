@@ -28,7 +28,7 @@ export const officeCycle = gymCycle              // 19.2 s: the parcel tape out 
 const swing = 2.4                                // s, the steel ball there and back
 const fanEvery = 4.8, fanWarn = .5, fanBlow = 1.7
 export const turboSeconds = 3.2
-const fanPush = 700, turboPush = 1700            // units/s² across the keyboard bridge; the tyres hold against most of it
+const fanPush = 550, turboPush = 1100            // units/s² across the keyboard bridge; the tyres hold against most of it
 const chairSeconds = officeCycle                // once round: a wheel moves at about 50 units/s
 const swingWait = .12, swingTime = .3, swingHold = .2, swingBack = .7, swingAgain = 4     // s
 const swingKnock = 330                          // units/s: the most it throws a car at, wherever along it the car is
