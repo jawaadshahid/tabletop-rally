@@ -1213,6 +1213,50 @@ test('cutting across the floor to the road past a checkpoint does not collect it
   }
 })
 
+// Hold a car at places given in metres on the Blender plan, one tick at each, as a driver passing through them.
+function placed(label, sample) {
+  const session = garageSession(track), { course, state } = session
+  const gate = course.gates.findIndex(g => g.label === label)
+  Object.assign(state, { sample, nextGate: gate })
+  const at = (x, y, z = 0, phase = 'surface') => {
+    Object.assign(state.car, { x: x * metres, y: -y * metres, z, vx: 0, vy: 0, vz: 0, phase, wreck: undefined })
+    session.tick(idle)
+  }
+  return { state, course, gate, at }
+}
+
+test('jumping off the mower over the next checkpoint collects it', () => {
+  const { state, gate, at } = placed('past the handlebars', 76)
+  for (let x = .5; x < 1.7; x += .02) at(x, -2.3, 200, 'jump')
+  assert.equal(state.nextGate, gate + 1)
+})
+
+test('running wide beside a lane further on does not lose the slalom', () => {
+  const { state, course, gate, at } = placed('the slalom', 190)
+  const wide = { x: 2.3, y: -1.2 }, back = course.pose(196)
+  let beside = false
+  for (let i = 0; i < 12; i++) {
+    at(wide.x, wide.y)
+    beside ||= state.sample > course.gates[gate].sample
+  }
+  assert.ok(beside, 'it was taken to be on the lane further on')
+  for (let i = 0; i <= 40; i++)
+    at(wide.x + (back.x / metres - wide.x) * i / 40, wide.y + (-back.y / metres - wide.y) * i / 40)
+  for (let sample = 196; sample < 245; sample += .5) {
+    const { x, y } = course.pose(sample)
+    at(x / metres, -y / metres)
+  }
+  assert.equal(state.nextGate, gate + 1)
+})
+
+test('a short fall off the side of the scooter is not off the course', () => {
+  const { state, at } = placed('the scooter', 446)
+  for (let i = 0; i < 12; i++) {
+    at(1.51, -.02)
+    assert.equal(state.lost, false)
+  }
+})
+
 test('the car further round the road leads, all the way round and wherever it is on the open floor', () => {
   const { world, course } = garageScene(track), { n } = course
   const room = { players: new Map([0, 1].map(slot => [slot, { slot }])), round: 0, phase: 'practice',

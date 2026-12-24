@@ -791,6 +791,7 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0
+  let left: number | undefined   // where the car was on its road, when its place jumped past a checkpoint to another
   let farRound = false // Ignore the grid crossing until the driver reaches the far side of the course.
   const fromFinish = (sample: number) => course.ahead(sample)
 
@@ -808,6 +809,7 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
       clearDrift(car)
       Object.assign(car, candidate, { brakeHeld: false, wreck: undefined })
       state.sample = checkpoint = ((from - back) % n + n) % n
+      left = undefined
       state.lost = false
       state.recoveries++
       return true
@@ -852,22 +854,37 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
       // Somewhere unexpected, such as out of a shortcut: accept a jump forwards only.
       const anywhere = course.locate(car.x, car.y, car.z)
       const forward = (anywhere.sample - state.sample + n) % n
-      if (anywhere.score < spot.score && forward > 0 && forward < n / 4) spot = anywhere
+      if (anywhere.score < spot.score && forward > 0 && forward < n / 4) {
+        const due = course.gates[state.nextGate]
+        if (left === undefined && due && before < fromFinish(due.sample) && fromFinish(anywhere.sample) >= fromFinish(due.sample)) left = state.sample
+        spot = anywhere
+      }
+    }
+    if (left !== undefined) {
+      // Running wide beside another lane is not leaving this one: while the old road is still the nearer, that is where the car is.
+      const back = course.locate(car.x, car.y, car.z, left)
+      left = back.sample
+      if (back.score < spot.score) spot = back
+      if (spot === back || spot.score < course.halfWidth * .7) left = undefined
     }
     state.sample = spot.sample
     // On the floor the tape and the objects are the limits; up on the bench and the planks, the road itself is.
     const airborne = car.phase === 'jump' || car.phase === 'fall'
-    state.lost = !airborne && (floorLevel(course, car.z, spot.sample) ? spot.score > course.halfWidth && !world.withinTrack(car.x, car.y) : spot.score > course.halfWidth * 2.2)
+    // Down on the floor inside the track is on the course too, such as after a short fall off the side of a ramp.
+    state.lost = !airborne && !(car.z < 14 && world.withinTrack(car.x, car.y)) &&
+      spot.score > course.halfWidth * (floorLevel(course, car.z, spot.sample) ? 1 : 2.2)
     const after = fromFinish(spot.sample)
 
     const gate = course.gates[state.nextGate]
     if (gate) {
       const at = fromFinish(gate.sample)
       if (before < at && after >= at && after - before < n / 4) {
-        const onRoad = Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && Math.abs(spot.dz) < 40
+        // A jump along the road carries a car over a checkpoint, high above it and on by many samples at once.
+        const flew = airborne && after - before < 32
+        const onRoad = Math.abs(spot.lateral) <= gate.halfWidth + gateAllowance && (flew || Math.abs(spot.dz) < 40)
         // The taped floor is wider than the road, and counts too: not from a lane beside this one, nor by cutting across to
         // the road beyond the gate, which moves a car on by many samples at once.
-        const onFloor = () => after - before < 4 && floorLevel(course, car.z, spot.sample) && world.withinTrack(car.x, car.y) &&
+        const onFloor = () => (flew || after - before < 4) && floorLevel(course, flew ? 0 : car.z, spot.sample) && world.withinTrack(car.x, car.y) &&
           course.locate(car.x, car.y, car.z).score >= spot.score
         if (onRoad || onFloor()) state.nextGate++
       }
