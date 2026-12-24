@@ -64,6 +64,15 @@ export function routeRecovery(session: ReturnType<typeof garageSession>, widthAt
       return
     }
     if (!landmark) {
+      // Beside another lane is not on it: stay with this one until the car has settled on the other road.
+      if (forward > window + 1 && forward < n - window - 1) {
+        there = onRoad(far, .7) ? there + 1 : 0
+        if (there < Math.ceil(sureAfter / fixedStep)) {
+          sample = kept = here.sample
+          blocked = false
+          return
+        }
+      }
       sample = kept = far.sample
       if (onRoad(far, .8)) lastRoad = far.sample
       blocked = false
@@ -77,7 +86,8 @@ export function routeRecovery(session: ReturnType<typeof garageSession>, widthAt
     there = onRoad(far, .7) ? ++there : 0
     if (there < Math.ceil(sureAfter / fixedStep)) return
     there = 0 // If no safe position exists, retry after another confirmed interval.
-    if (!session.recoverNear(lastRoad, 40)) return
+    // Some stretches have nowhere safe that close: look as far back as Recover does, or the car would stay held.
+    if (!session.recoverNear(lastRoad, 40) && !session.recoverNear(lastRoad)) return
     reset(state.sample)
     Object.assign(told, { missed: landmark.label, left: tellFor, count: told.count + 1 })
   }

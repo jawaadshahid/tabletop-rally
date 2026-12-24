@@ -100,7 +100,8 @@ share `src/garage/route-recovery.ts`: it prefers continuous route projection, ke
 rejects a large forward jump to a different branch across a route landmark (gate position or start line, not
 whether a gate was collected). It returns the car to a nearby safe position after 0.2 s of confirmed re-entry,
 with a message. No recovery for simply leaving the tape, missing a gate while driving continuously, or
-taking a same-sector shortcut such as the tyre. The shared camera stays near the validated branch if the
+taking a same-sector shortcut such as the tyre. A car that swings wide beside another lane
+keeps its place in its own until it has settled on the other road for 0.2 s. The shared camera stays near the validated branch if the
 leader is making a suspect transition; jumps remain tracked. Only a crash or sustained exit from the moving
 Elimination boundary costs a life. Regrids use the same validated route progress and avoid gym hazard zones.
 The guard is a fallback, not a substitute for physical separators: cuts within a sector may still work.

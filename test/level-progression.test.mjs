@@ -90,3 +90,40 @@ test('Garage restart grids avoid moving gym hazards', () => {
     for (let j = 0; j < 4; j++) assert.equal(inHarmsWay(track.gym, { ...restartCar(site, j), z: site.z }), false)
   }
 })
+
+test('swinging wide beside an earlier lane and coming back is not a skip', () => {
+  const metre = track.unitsPerMetre, { course } = garageSession(track)
+  // Down from the scooter to the long ladder, whose other side is the lane from the mower, and back up to the road.
+  const from = 430, session = garageSession(track, undefined, { ...course.pose(from), heading: Math.PI / 2 })
+  const guard = routeRecovery(session), { car } = session.state
+  let nearestWasEarlier = false
+  for (const [x, y] of [[1.6, -1.4], [1.8, -1.77], [1.95, -1.35], [1.91, -.96]]) {
+    const gap = () => Math.hypot(x * metre - car.x, -y * metre - car.y)
+    for (let i = 0; i < 120 * 8 && gap() > .08 * metre; i++) {
+      const turn = Math.atan2(-y * metre - car.y, x * metre - car.x) - car.heading
+      const error = Math.atan2(Math.sin(turn), Math.cos(turn)), speed = Math.hypot(car.vx, car.vy)
+      session.tick({ ...idleControls, gas: speed < (Math.abs(error) > .6 ? 90 : 200), left: error < -.05, right: error > .05 })
+      guard.step()
+      nearestWasEarlier ||= course.locate(car.x, car.y, car.z).sample < 150
+      assert.ok(guard.sample > 400 && guard.sample < 440, 'credited ' + guard.sample.toFixed(0))
+      assert.equal(guard.told.count, 0)
+    }
+    assert.ok(gap() <= .08 * metre, 'reached ' + x + ', ' + y)
+  }
+  assert.ok(nearestWasEarlier, 'the drive does pass nearest to the earlier lane')
+})
+
+test('a cut from a stretch with nowhere safe close behind is still put back', () => {
+  const { course } = garageSession(track), from = 1050
+  const a = course.pose(from), b = course.pose(5), session = garageSession(track, undefined, a), guard = routeRecovery(session)
+  assert.equal(garageSession(track).recoverNear(from, 40), false)
+  const count = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4)
+  for (let i = 1; i <= count + 60 && !guard.told.count; i++) {
+    const t = Math.min(1, i / count)
+    Object.assign(session.state.car, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: 0, vx: 0, vy: 0, phase: 'surface', wreck: undefined })
+    guard.step()
+  }
+  assert.equal(guard.told.count, 1)
+  assert.equal(guard.blocked, false)
+  assert.ok(session.state.sample < from && session.state.sample > from - course.n / 4)
+})
