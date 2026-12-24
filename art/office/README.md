@@ -47,18 +47,21 @@ of the game's courses, so it never shows in the launch, the track picker or room
   glass (`toSun` in `build-office.mjs`). The shadows of all that stands still are baked, softer the further they fall: `office-shade.webp` says how much of
   the sun reaches each spot. The sun itself is live, so what moves throws a true shadow into that. After moving the sun, bake again.
   Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
-  up: the PC's fans, the shredder's lamp, the fan control pad. `small-things.ts` makes the loose things a car
+  up: the PC's fans, the shredder's lamp, the charging pad, and the printer's pages, which come out one at a time and pile up. `small-things.ts` makes the loose things a car
   can push and prints the laptop's keys and the parcel tape. `laptop.ts` paints the laptop's desktop, once, and the message
   that covers it for a few seconds when a car crosses the line. `gaming-keys.ts` lights the gaming keyboard: its letters and the
   glow round its keys. Furniture over the road fades to a single clean pane. `monitor.ts` paints the gaming monitor's picture.
 - `build_office_cat.py` sculpts and paints the cat and its yarn (`office-cat.glb`, about 15 seconds; `-- --quick` for a rough one);
   `src/office/cat.ts` says where it plays on each lap and what mood it is in, and `cat-moves.ts` how it moves in each: a pose
-  says where its hips, back and head go, its feet stay on the floor until they step, and its legs bend to reach them. `cat-fur.ts` grows its coat: the body drawn seven more times, each further out with fewer hairs. A car its paw catches
-  tumbles; the far half of the road is always out of its reach. The drawn paw follows `pawPath` in `cat.ts`, which is
+  says where its hips, back and head go, its feet stay on the floor until they step, and its legs bend to reach them. `cat-fur.ts` grows its coat: the body drawn seven more times, each further out with fewer hairs. A car it catches
+  tumbles, whether the paw meets it, the leg behind it or the cat itself; the far half of the road is always out of its reach. The drawn paw follows `pawPath` in `cat.ts`, which is
   also what catches cars, and a test holds the two together.
   `?cat=1` to `3` keeps it in one spot.
 - `src/office/office-camera.ts` keeps the camera with the car, through the air too. The Garage Shed's waits while a car falls and looks for the floor below a jump.
-- Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
+- Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`). Three things are this track's own:
+  `ledges.ts` has loose things bounce off the side of the laptop and the gaming keyboard, which cars drive over; `unstick.ts` puts a car
+  back on the road when its driver keeps trying and it gets nowhere; and `skips.ts` sends a car that cuts past a gate straight back
+  to where it left the road, so that no lap is lost for it. Keep gaps between solids either narrower than a car or wide enough to turn in.
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of
 the production build.

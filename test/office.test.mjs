@@ -4,13 +4,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
-import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
+import { chairAt, cradleAt, chargeSeconds, fanAt, officeCycle, officeHazards, pageAt, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { catJoints, catMoves, toes, turned } from '../src/office/cat-moves.ts'
 import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
 import { follow, followerOf } from '../src/office/office-camera.ts'
 import { messageAt, messageSeconds, messageWords } from '../src/office/laptop.ts'
 import { keyPlaces } from '../src/office/small-things.ts'
-import { boxOverlap } from '../src/garage/garage-physics.ts'
+import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -133,7 +133,7 @@ test('what lines the road is solid all the way back, and its side facing the roa
 
 test('a car that comes down behind the things in the drawer or on the storage box has a way back to the road', () => {
   const { world } = officeSession(), { track, edges } = office, step = 5
-  for (const [name, x0, y0, z] of [['drawer', -470, -640, 327], ['storage box', 1362, -90, 229]]) {
+  for (const [name, x0, y0, z] of [['drawer', -250, -330, 327], ['storage box', 1366, -262, 229]]) {
     const road = track.points.map((p, i) => [...p, edges[i]]).filter(p => Math.abs(p[2] - z) < 6), seen = new Set(), next = [[0, 0]]
     // Every spot that something a car wide can get to from there, a step at a time.
     const room = (x, y) => Math.abs((world.support(x, y, z)?.height ?? -99) - z) < 5 &&
@@ -219,7 +219,7 @@ test('every hazard is back where it started when the clock is', () => {
   cradleAt(cradle, 0).forEach((ball, i) => assert.ok(Math.abs(ball.x - cradleAt(cradle, officeCycle)[i].x) < 1e-6))
   const [from, to] = [0, officeCycle].map(time => chairAt(chair, time))
   assert.ok(Math.hypot(from.wheels[0].x - to.wheels[0].x, from.wheels[0].y - to.wheels[0].y) < 1e-6)
-  assert.deepEqual(fanAt({ time: 0, turbo: 0, pressed: false }), fanAt({ time: officeCycle, turbo: 0, pressed: false }))
+  assert.deepEqual(fanAt({ time: 0 }), fanAt({ time: officeCycle }))
   assert.deepEqual(shredderAt(0), shredderAt(officeCycle))
   assert.deepEqual(tapeAt(office.hazards.tape, 0), tapeAt(office.hazards.tape, officeCycle))
 })
@@ -527,4 +527,155 @@ test('the room in Blender was built from this layout', () => {
   const { layout, every, light } = JSON.parse(readFileSync(new URL('../src/assets/office/office-light.json', import.meta.url), 'utf8'))
   assert.equal(layout, createHash('sha256').update(JSON.stringify(sorted([shapes, laptop, kinds, edges]))).digest('hex').slice(0, 16))
   assert.equal(light.length, Math.ceil(office.track.points.length / every))
+})
+
+test('nothing is wide enough to drive into behind the things in the drawer or beside the magazines', () => {
+  const { world } = officeSession()
+  // The three places cars were found stuck: beside the hanging files, behind the tape dispenser, and by the magazines.
+  for (const [x0, y0, x1, y1, z] of [[-480, -700, -440, -500, 327], [-205, -700, -170, -545, 327], [1352, -160, 1380, -90, 229]]) {
+    for (let x = x0; x <= x1; x += 4) for (let y = y0; y <= y1; y += 8) for (let h = 0; h < Math.PI; h += Math.PI / 12) {
+      const body = { x, y, z0: z + 2, z1: z + 12, halfX: 16, halfY: 9, cos: Math.cos(h), sin: Math.sin(h) }
+      assert.ok(world.solidsNear(x, y).some(s => boxOverlap(body, s)) || !((world.support(x, y, z)?.height ?? -99) > z - 5), `a car fits at ${x}, ${y}`)
+    }
+  }
+})
+
+test('a car can drive off the top of the ramp from the cabinet anywhere across it', () => {
+  const [ax, ay, bx, by] = [-1558.7, -184.2, -1324.9, -765.2], long = Math.hypot(bx - ax, by - ay), heading = Math.atan2(by - ay, bx - ax)
+  const { state, world, tick } = officeSession(), { car } = state
+  for (const off of [-72, -48, -24, 0, 24, 48]) for (const turn of [-.5, 0, .3]) {
+    const x = ax + (bx - ax) * 540 / long - Math.sin(heading) * off, y = ay + (by - ay) * 540 / long + Math.cos(heading) * off
+    Object.assign(car, garageCar(world, x, y, heading + turn, 400), { brakeHeld: false, wreck: undefined })
+    if (car.z < 360) continue
+    for (let i = 0; i < 150; i++) tick({ left: false, right: false, gas: true, brake: false })
+    assert.ok(Math.hypot(car.x - x, car.y - y) > 60, `held ${off} from the middle, turned ${turn}`)
+  }
+})
+
+test('a pencil pushed at the laptop stops against its side, and does not hold the car', () => {
+  const laptop = office.shapes.find(s => s.n === 'Laptop'), left = laptop.x - laptop.halfX
+  const { state, props, world, tick } = officeSession(), { car } = state, pencil = props.find(p => p.name === 'Pencil')
+  const inside = () => pencil.z0 < laptop.z1 - 1.5 && (boxOverlap(pencil, { ...laptop, cos: 1, sin: 0 })?.depth ?? 0) > .5
+  const place = () => Object.assign(pencil, { x: left - 50, y: laptop.y, heading: 0, cos: 1, sin: 0, vx: 0, vy: 0, vz: 0, spin: 0 })
+  // Knocked at it, it bounces.
+  Object.assign(car, garageCar(world, left - 300, laptop.y, 0, 403))
+  Object.assign(place(), { vx: 300 })
+  for (let i = 0; i < 120; i++) {
+    tick({ left: false, right: false, gas: false, brake: false })
+    assert.ok(!inside())
+  }
+  assert.ok(pencil.x < left - 41)
+  // Pushed on and on, it rides up with the car.
+  place()
+  Object.assign(car, garageCar(world, left - 120, laptop.y, 0, 403), { vx: 60, vy: 0 })
+  for (let i = 0; i < 240; i++) {
+    tick({ left: false, right: false, gas: Math.hypot(car.vx, car.vy) < 150, brake: false })
+    assert.ok(!inside())
+  }
+  assert.ok(car.x > left + 40, 'the car is held at ' + car.x)
+})
+
+test('a car that keeps trying and gets nowhere is put back on the road; one that waits, or drives, is not', () => {
+  const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }
+  const { state, props, tick } = officeSession(), { car } = state
+  for (let i = 0; i < 120 * 12; i++) tick(idle)
+  assert.equal(state.recoveries, 0)
+  // Held in place, as if by things on every side.
+  const { x, y, heading } = car
+  let steps = 0
+  for (; steps < 120 * 6 && !state.recoveries; steps++) {
+    Object.assign(car, { x, y, heading, vx: 0, vy: 0 })
+    tick(gas)
+  }
+  assert.equal(state.recoveries, 1)
+  assert.ok(steps > 240 && steps < 400, steps + ' steps')
+  assert.ok(props.length)
+  // Round and round on the open floor is driving.
+  const free = officeSession()
+  free.startAt(.42)
+  for (let i = 0; i < 120 * 10; i++) free.tick({ ...idle, brake: true, left: true })
+  assert.equal(free.state.recoveries, 0)
+})
+
+test('a car that cuts across to a later part of the road goes straight back, and its lap still counts', () => {
+  // As if over the open floor from the chair to the way up to the cabinet.
+  const { state, course, skipped, tick, world } = officeSession(), { car } = state, none = { left: false, right: false, gas: false, brake: false }
+  const chair = course.gates.findIndex(g => g.label === 'the chair'), from = course.gates[chair].sample - 12
+  Object.assign(car, garageCar(world, course.pose(from).x, course.pose(from).y, course.pose(from).heading, 0))
+  state.sample = from
+  state.nextGate = chair
+  tick(none)
+  const later = course.pose(course.gates.find(g => g.label === 'the suitcase').sample), { x, y } = car, far = Math.hypot(later.x - x, later.y - y), steps = Math.ceil(far / 10)
+  for (let i = 1; i <= steps && !skipped.count; i++) {
+    Object.assign(car, { x: x + (later.x - x) * i / steps, y: y + (later.y - y) * i / steps, z: 0, vx: 0, vy: 0, phase: 'surface' })
+    tick(none)
+  }
+  for (let i = 0; i < 40 && !skipped.count; i++) tick(none)
+  assert.equal(skipped.count, 1)
+  assert.equal(skipped.missed, 'the chair')
+  assert.equal(state.nextGate, chair)
+  assert.ok(Math.hypot(car.x - x, car.y - y) < 150, 'put back where it left')
+})
+
+test('the open floor by the cat is shut off from the way up to the cabinet', () => {
+  const { world } = officeSession(), step = 6, seen = new Set(), next = [[0, 0]], x0 = -560, y0 = 250
+  while (next.length) {
+    const [i, j] = next.pop(), x = x0 + i * step, y = y0 + j * step, key = i + ',' + j
+    if (seen.has(key) || Math.hypot(x - x0, y - y0) > 700) continue
+    const ground = world.support(x, y, 0)?.height
+    if (ground === undefined || Math.abs(ground) > 5 || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
+    if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10, halfY: 10, cos: 1, sin: 0 }, s))) continue
+    seen.add(key)
+    assert.ok(!(x > -400 && x < -260 && y < 40), `through to ${x}, ${y}`)
+    next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
+  }
+  assert.ok(seen.size > 500)
+})
+
+test('the cat catches a car however close it is, and nobody drives through it', () => {
+  for (const [ahead, left] of [[.10, .16], [.30, .05], [.40, 0], [.50, 0], [0, -.16], [-.12, .15]]) {
+    const spot = catSpots[0], { step } = officeCat(0), cos = Math.cos(spot.heading), sin = Math.sin(spot.heading), m = 545
+    const car = garageCar(officeSession().world, spot.x + (ahead * cos + left * sin) * m, spot.y + (ahead * sin - left * cos) * m, spot.heading + Math.PI / 2, 0)
+    for (let i = 0; i < 120 * 6 && car.phase !== 'crashed'; i++) step([car], 0)
+    assert.equal(car.phase, 'crashed', `missed ${ahead} m ahead and ${left} m to its left`)
+  }
+})
+
+test('the charging pad grabs a car, fills its boost, lets it go with a shock, and leaves room to go round', () => {
+  const { charger } = office.hazards, session = officeSession(), { car } = session.state, gas = { ...idle, gas: true }
+  const approach = off => Object.assign(car, garageCar(session.world, charger.x + off, charger.y - 150, Math.PI / 2, charger.z), { vx: 0, vy: 300, charge: .1, phase: 'surface' })
+  approach(0)
+  let held = 0, hopped = false
+  for (let i = 0; i < 300; i++) {
+    session.tick(gas)
+    if (session.hazards.clock.held) held++
+    if (session.hazards.clock.zapped < .05) hopped ||= car.phase === 'jump'
+  }
+  assert.ok(Math.abs(held / 120 - chargeSeconds) < .05, held + ' steps')
+  assert.ok(hopped)
+  assert.ok(car.charge > .99)
+  assert.ok(car.y > charger.y + 80, 'it drives on')
+  // Past the end of its reach the road is still wide enough for a car.
+  approach(charger.reach + 14)
+  for (let i = 0; i < 120; i++) {
+    session.tick(gas)
+    assert.equal(session.hazards.clock.held, 0)
+  }
+  assert.ok(office.edges[session.course.locate(charger.x, charger.y, charger.z).sample | 0] > charger.reach + 24)
+})
+
+test('the printer prints one page at a time, and only the page that is moving carries a car', () => {
+  assert.equal(new Set(Array.from({ length: 96 }, (_, i) => pageAt(i * officeCycle / 96).page)).size, 12)
+  assert.ok(pageAt(.4).out > .4 && pageAt(.4).out < .6)
+  assert.equal(pageAt(1.2).out, 1)
+  const { paper } = office.hazards, moved = time => {
+    const session = officeSession(), { car } = session.state
+    Object.assign(car, garageCar(session.world, paper.x, paper.y - paper.length * .7, -Math.PI / 2, paper.z))
+    session.hazards.clock.time = time
+    const from = car.y
+    for (let i = 0; i < 24; i++) session.tick(idle)
+    return car.y - from
+  }
+  assert.ok(moved(.45) > 20)
+  assert.ok(Math.abs(moved(1.0)) < 1)
 })

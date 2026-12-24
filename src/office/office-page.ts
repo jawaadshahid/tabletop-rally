@@ -90,6 +90,7 @@ async function start() {
     write(find('#lap-time'), clock(time))
     write(find('#best-lap'), best === undefined ? '' : 'Best ' + clock(best))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+      : session.skipped.missed ? 'You skipped ' + session.skipped.missed + ', so you’re back where you left the road.'
       : missed ? 'Lap didn’t count. Missed ' + missed + '.'
       : lost ? 'Off the course. Use Recover to get back on.' : lap !== undefined && time < 2.5 ? 'Lap complete · ' + clock(lap) : '')
   }

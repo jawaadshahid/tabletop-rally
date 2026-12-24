@@ -21,7 +21,7 @@ import { growFur } from './cat-fur.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
-import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
+import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catSeenFrom, catSpots } from './cat.ts'
 import { catJoints, catMoves } from './cat-moves.ts'
 import type { CatBones, CatFoot } from './cat-moves.ts'
@@ -29,7 +29,7 @@ import { gamingKeys } from './gaming-keys.ts'
 import { laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
-import { keyPicture, keyPlaces, looseThing, pagePicture, parcelPicture } from './small-things.ts'
+import { keyPicture, keyPlaces, looseThing, pagePicture, parcelPicture, sheetShade } from './small-things.ts'
 import type { officeSession, OfficeShape } from './office-course.ts'
 
 type View = { x: number; y: number; z: number }
@@ -442,7 +442,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return node
   }
   const plain = { x: 0, y: 0, heading: 0 }
-  const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
+  const { cradle, tape, ruler, chair, sub, paper, fan, charger, shredder } = spec
   const cradleTop = 6 + cradle.radius + cradle.long
   const frame = thing('Cradle frame', 'cradle', ['#8d959e', s => {
     for (const y of [-cradle.bar, cradle.bar]) s.tube([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 2.6)
@@ -553,20 +553,50 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   // The subwoofer's cone: a rubber edge, the cone falling away inside it, and its cap.
   const cone = thing('Speaker cone', undefined, ['#17181b', s => s.lathe(0, 0, [[54, 0], [51, 3], [47, 3.4], [43, 1]], 40)], ['#33363d', s => s.lathe(0, 0, [[43, 1], [19, -4]], 40)],
     ['#565a63', s => s.lathe(0, 0, [[19, -4], [17, -1], [11, 1.4], [0, 2.4]], 28)])
-  // What the printer is printing slides out page after page, as fast as it carries a car.
-  thing('Paper', 'printerpaper', ['#fbfbf8', s => s.box({ ...plain, x: paper.x, y: paper.y - paper.length / 2, z0: paper.z - 1, z1: paper.z + .2, halfX: paper.half, halfY: paper.length / 2 })])
-  const printout = (() => {
-    const sketch = new Sketch(), [x0, x1, y0, y1, z] = [paper.x - paper.half, paper.x + paper.half, paper.y - paper.length, paper.y, paper.z + .4]
-    sketch.face([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z])
-    sketch.uvs = [0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1]                           // in the order face() lays its corners
-    const material = materialFor('#fbfbf8')
-    material.diffuseMap = pagePicture(device)
-    material.update()
-    const node = add('Printed page', sketch, material, undefined, 'printerpaper'), mesh = node.render!.meshInstances[0].mesh!, still = sketch.uvs
-    node.render!.castShadows = false
-    return (out: number) => {
-      mesh.setUvs(0, still.map((v, i) => i % 2 ? v - out : v))
+  // What the printer is printing: one page at a time slides out, and comes to rest a little askew on those before it.
+  const sheets = (() => {
+    const { x, length, half, z } = paper, y0 = paper.y - length, count = 7, blur = .06, rise = .32
+    const page = materialFor('#fbfbf8'), shade = new StandardMaterial()
+    page.diffuseMap = pagePicture(device)
+    page.update()
+    shade.useLighting = shade.useSkybox = false
+    shade.diffuse = Color.BLACK
+    shade.opacityMap = sheetShade(device, blur)
+    shade.opacityMapChannel = 'a'
+    shade.blendType = BLEND_NORMAL
+    shade.depthWrite = false
+    shade.update()
+    // Each lies about its middle, so that it can turn a little as it settles.
+    const quad = (name: string, material: StandardMaterial, grow: number) => {
+      const sketch = new Sketch(), [w, l] = [half + grow, length / 2 + grow]
+      sketch.face([-w, -l, 0], [w, -l, 0], [w, l, 0], [-w, l, 0])
+      sketch.uvs = [0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1]
+      const node = add(name, sketch, material, undefined, 'printerpaper'), mesh = node.render!.meshInstances[0].mesh!
+      node.render!.castShadows = false
+      return { node, mesh, corners: sketch.positions, uvs: sketch.uvs, w, l }
+    }
+    const pile = Array.from({ length: count }, (_, i) => ({ page: quad('Printed page ' + i, page, 0), shade: quad('Page shade ' + i, shade, 2 * half * blur * .55) }))
+    pile.forEach(({ shade }, i) => { shade.node.render!.meshInstances[0].drawBucket = 100 + i })
+    const random = (n: number) => (Math.sin(n * 127.1 + 3.7) * 43758.5453 % 1 + 1) % 1
+    /** Only as much of a sheet as has come out of the printer: its leading edge goes first. */
+    const show = ({ mesh, corners, uvs, l }: ReturnType<typeof quad>, out: number) => {
+      mesh.setPositions(corners.map((v, i) => i % 3 === 2 && v < 0 ? (l - 2 * l * out) * metres : v))
+      mesh.setUvs(0, uvs.map((v, i) => i % 2 && v < .5 ? 1 - out : v))
       mesh.update()
+    }
+    let last = -1
+    return (time: number) => {
+      const now = pageAt(time)
+      for (let age = 0; age < count; age++) {
+        // The sheet that is coming is on top of the pile; the one that has been there longest is taken away beneath it.
+        const n = (now.page - age + pagesInCycle) % pagesInCycle, sheet = pile[((now.page - age) % count + count) % count], out = age ? 1 : Math.max(.004, now.out)
+        const settled = age ? 1 : Math.max(0, (out - .8) / .2) ** 2, high = z + .35 + (count - 1 - age) * rise + (1 - settled) * (age ? 0 : 1.6)
+        const aside = (random(n) - .5) * 13 * settled, on = (random(n + 40) - .7) * 12 * settled, turn = (random(n + 80) - .5) * .13 * settled
+        place(sheet.page.node, x + aside, y0 + length * (out - .5) + on, high, turn)
+        place(sheet.shade.node, x + aside + .8, y0 + length * (out - .5) + on + 1.4, high - rise * .5, turn)
+        if (age === 0 || last !== now.page) for (const part of [sheet.page, sheet.shade]) show(part, out)
+      }
+      last = now.page
     }
   })()
   /** A light that shines by itself, whatever falls on it. */
@@ -593,26 +623,50 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       s.face(at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1))
     }
   }
-  // The control pad a car drives over to turn the fans up: a big fan key that glows, and six small ones.
-  const { halfX: padX, halfY: padY } = mouse
-  const small = Array.from({ length: 6 }, (_, i) => ({ x: (i % 3 - 1) * 19, y: i < 3 ? 13 : 33 }))
-  const mouseNode = thing('Fan control pad', 'game',
-    ['#33363d', s => s.box({ ...plain, z0: 0, z1: 1.8, halfX: padX, halfY: padY })], ['#141519', s => s.box({ ...plain, z0: 1.8, z1: 2.2, halfX: padX - 2, halfY: padY - 2 })],
-    ['#25272d', s => {
-      s.box({ ...plain, y: -23, z0: 2.2, z1: 3.4, halfX: 25, halfY: 21 })
-      for (const { x, y } of small) s.box({ ...plain, x, y, z0: 2.2, z1: 3.2, halfX: 8, halfY: 8 })
+  // The charging pad let into the desk: a steel rim, dark glass, the ring of its magnet with the short bar below it, a bolt in
+  // the middle, and light that runs round as a car charges.
+  const padNode = thing('Charging pad', 'game',
+    ['#8f959c', s => s.lathe(0, 0, [[charger.radius, 0], [charger.radius - .4, .5], [charger.radius - 2, .5]], 64)],
+    ['#0d0f13', s => s.lathe(0, 0, [[charger.radius - 2, .5], [charger.radius - 2.2, .3], [0, .3]], 64)],
+    ['#262a31', s => {
+      s.lathe(0, 0, [[charger.radius * .74, .38], [charger.radius * .60, .38]], 56)
+      s.box({ ...plain, y: charger.radius * .84, z0: .3, z1: .38, halfX: 1.7, halfY: 3.4 })
     }])
-  const fanKey = lampOf('#5fe0c0')
-  shine('Fan key', fanKey, mouseNode, 'game', s => {
-    blades(s, 0, -23, 3.5, 5, 3.5, 13)
-    s.lathe(0, -23, [[17, 3.5], [15.6, 3.5]], 32)
+  padNode.findComponents('render').forEach(render => { (render as RenderComponent).castShadows = false })
+  const padLight = lampOf('#ffffff'), ringSteps = 72
+  const chargeRing = (() => {
+    const sketch = new Sketch(), [r0, r1] = [charger.radius * .90, charger.radius * .82]
+    for (let i = 0; i < ringSteps; i++) {
+      const at = (k: number, r: number): Point => [r * Math.sin(k * 2 * Math.PI / ringSteps), -r * Math.cos(k * 2 * Math.PI / ringSteps), .45]
+      sketch.face(at(i, r1), at(i, r0), at(i + 1, r0), at(i + 1, r1))
+    }
+    const node = add('Charging light', sketch, padLight, padNode, 'game')
+    node.render!.castShadows = false
+    return node.render!.meshInstances[0].mesh!
+  })()
+  shine('Charging bolt', padLight, padNode, 'game', s => {
+    s.face([3.4, -13, .45], [-0.5, 2.1, .45], [-7.8, 2.1, .45])
+    s.face([3.4, -13, .45], [1.6, -2.1, .45], [-0.5, 2.1, .45])
+    s.face([-3.4, 13, .45], [0.5, -2.1, .45], [7.8, -2.1, .45])
+    s.face([-3.4, 13, .45], [-1.6, 2.1, .45], [0.5, -2.1, .45])
   })
-  shine('Small keys', lampOf('#9fb4cc'), mouseNode, 'game', s => small.forEach(({ x, y }, i) => {
-    if (i === 0) s.face([x - 3, y - 4, 3.3], [x + 4.5, y, 3.3], [x - 3, y + 4, 3.3])                                     // play
-    else if (i === 1) for (const side of [-1, 1]) s.box({ ...plain, x: x + side * 2.2, y, z0: 3.2, z1: 3.3, halfX: 1.1, halfY: 4 })
-    else if (i === 2) s.box({ ...plain, x, y, z0: 3.2, z1: 3.3, halfX: 3.5, halfY: 3.5 })
-    else for (let k = 0; k <= i - 3; k++) s.box({ ...plain, x: x + (k - (i - 3) / 2) * 3.4, y, z0: 3.2, z1: 3.3, halfX: 1, halfY: 1.6 + k })
-  }))
+  // The shock that lets the car go: a few jagged sparks from the pad, never the same twice running.
+  const sparkLight = lampOf('#bfe6ff')
+  sparkLight.emissiveIntensity = 2.4
+  sparkLight.update()
+  const sparks = Array.from({ length: 5 }, (_, k) => {
+    const sketch = new Sketch(), bend = (i: number, by: number) => (Math.sin((k * 7.3 + i * 12.9 + by) * 43.7) * 91.7 % 1) * 5
+    let from: Point = [6, 0, 2]
+    for (let i = 1; i <= 6; i++) {
+      const to: Point = [6 + i * 6.4, bend(i, 0), Math.max(1, 15 * Math.sin(Math.PI * i / 6) + bend(i, 3))]
+      sketch.tube(from, to, .75 - .08 * i, 5)
+      from = to
+    }
+    const node = add('Spark ' + k, sketch, sparkLight, undefined, 'game')
+    node.render!.castShadows = false
+    node.enabled = false
+    return node
+  })
   // The PC's fans: smoked blades round a hub, inside a ring of light.
   const fanRing = lampOf('#6f7dff')
   const fans = [0, 1, 2].map(i => {
@@ -1050,7 +1104,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       ringMaterial.update()
     }
 
-    printout(time * 300 / paper.length % 1)
+    sheets(time)
 
     const { blow, warning } = fanAt(clock), seconds = performance.now() / 1000
     fans.forEach(({ node, z }, i) => {
@@ -1062,10 +1116,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const power = blow ? 1.5 : warning ? 1 : .55
     if (power !== lastPower) {
       lastPower = power
-      for (const material of [fanRing, fanKey]) {
-        material.emissiveIntensity = power
-        material.update()
-      }
+      fanRing.emissiveIntensity = power
+      fanRing.update()
     }
     keyLight.node.enabled = !isHidden('game')
     if (seconds - lastWave > .03 && Math.hypot(pose.x - board.x, pose.y - board.y) < 1500) {
@@ -1073,7 +1125,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       keyLight.step(seconds)
     }
     monitorNode.enabled = !isHidden('monitor')
-    gustRun += Math.min(.1, seconds - gustAt) * (blow > 1 ? 2.4 : 1.5)
+    gustRun += Math.min(.1, seconds - gustAt) * 1.5
     gustAt = seconds
     for (const { node, instance, across, phase } of gusts) {
       node.enabled = blow > .02 || warning
@@ -1082,7 +1134,18 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       place(node, fan.x + across * fan.halfX, fan.y - fan.halfY + run * 2 * fan.halfY, fan.z + 9 + 14 * Math.abs(across))
       if (isHidden('game')) node.enabled = false
     }
-    place(mouseNode, mouse.x, mouse.y, mouse.z - (clock.pressed ? 1.5 : 0))
+    // White and breathing while it waits, green as it fills up, blue as it lets go.
+    place(padNode, charger.x, charger.y, charger.z)
+    const zapping = clock.zapped < .32, filled = clock.held ? Math.min(1, clock.held / chargeSeconds) : 1
+    chargeRing.primitive[0].count = Math.max(1, Math.round(filled * ringSteps)) * 6
+    const [r, g, b] = clock.held ? [.16, 1, .42] : zapping ? [.45, .8, 1] : [.75, .85, 1]
+    padLight.emissive = new Color(r, g, b)
+    padLight.emissiveIntensity = clock.held ? 1.5 : zapping ? 2.6 : .55 + .25 * Math.sin(seconds * 2.4)
+    padLight.update()
+    sparks.forEach((node, k) => {
+      node.enabled = zapping && !isHidden('game') && (Math.floor(clock.zapped * 40) + k) % 3 < 2
+      if (node.enabled) place(node, charger.x, charger.y, charger.z, k * 2 * Math.PI / 5 + Math.floor(clock.zapped * 25) * 1.9)
+    })
 
     const shred = shredderAt(time)
     place(lampNode, shredderBox.x, shredderBox.y, shredderBox.z1 + .4, shredderBox.heading)
@@ -1137,23 +1200,27 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     app.render()
     // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
     // (the engine never clears it). So each is made both ways, or some would be built again on the road.
-    const glowing = new Set(all.map(i => i.material).filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
-    for (const reached of [0, 1]) {
-      for (const material of glowing) {
-        material.onUpdateShader = options => {
-          options.litOptions.lightMaskDynamic = reached
-          return options
+    const bothWays = () => {
+      const glowing = new Set(all.map(i => i.material).filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
+      for (const reached of [0, 1]) {
+        for (const material of glowing) {
+          material.onUpdateShader = options => {
+            options.litOptions.lightMaskDynamic = reached
+            return options
+          }
+          material.clearVariants()
         }
-        material.clearVariants()
+        app.render()
       }
-      app.render()
     }
+    bothWays()
     for (const { instance, solid, front } of [...fading.values()].flat()) {
       instance.material = solid
       instance.drawBucket = 127
       instance.deleteParameter('material_opacity')
       front.visible = false
     }
+    bothWays()
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }

@@ -538,14 +538,15 @@ def ramp(m, s, *_):
             ends.append(base + way * t)
         bm = bmesh.new()
         rows, n = [], 14
-        for back in (.030, .016, .0015, -.007, -.030):
+        for back in (.060, .030, .0015, -.007, -.030):
             row = []
             for k in range(n + 1):
                 x, y = ends[0].x + (ends[1].x - ends[0].x) * k / n, -front - back
                 x += way.x / way.y * -back if back > 0 else 0
                 board_z = height(x, y) + .0020
-                z = board_z if back > .01 else max(board_z, desk_z + .0020) if back > 0 else desk_z + (.0020 if back > -.01 else .0006)
-                row.append(bm.verts.new((x, y + .0003 * math.sin(k * 2.1 + back * 90) * (abs(back) == .030), z)))
+                rise = max(0, desk_z + .0020 - height(x + way.x / way.y * back, -front) - .0020)
+                z = board_z + rise * (1 - back / .060) if back > 0 else desk_z + (.0020 if back > -.01 else .0006)
+                row.append(bm.verts.new((x, y + .0003 * math.sin(k * 2.1 + back * 90) * (back in (.060, -.030)), z)))
             rows.append(row)
         for a, b in zip(rows, rows[1:]):
             for k in range(n):
@@ -1459,6 +1460,78 @@ def rolled_rug(m, s, w, d, h):
     for x in (-.26, .24):                                                  # tied with string
         m.turned("cloth", "#cdb98f", [(r + .0002, w * (x + .5)), (r + .0028, w * (x + .5) + .003), (r + .0002, w * (x + .5) + .006)], (-w / 2, 0, r), LYING, 24)
         m.pebble("cloth", "#cdb98f", (.016, .020, .010), (x * w + .003, -.006, h - .002), cuts=2)
+
+
+@model("Yoga mat")
+def yoga_mat(m, s, w, d, h):
+    """Rolled up, its loose end lying against the roll, with a carrying strap round it."""
+    r = h / 2
+    m.turned("matte", "#4f8a80", [(r * .97, 0), (r, .003), (r, w - .003), (r * .97, w)], (-w / 2, 0, r), LYING, 40)
+    for x in (-w / 2 - .0004, w / 2 - .0002):                              # the coil, in the mat's two colours
+        for k in range(7):
+            a = r * (.97 - k * .125)
+            m.turned("matte", "#4f8a80" if k % 2 == 0 else "#d8d2c2", [(a, 0), (max(.0001, a - r * .125), 0), (max(.0001, a - r * .125), .0006), (a, .0006)], (x, 0, r), LYING, 32)
+    m.box("matte", "#467b72", (w, .034, .005), (0, d * .40, 0), .0014, turn=(.12, 0, 0))
+    for x in (-.27, .27):
+        m.turned("cloth", "#2b2d31", [(r + .0002, 0), (r + .0022, .002), (r + .0022, .024), (r + .0002, .026)], (x * w - .013, 0, r), LYING, 40)
+        m.box("satin", "#17181b", (.032, .020, .006), (x * w, 0, h + .0004), .002, steps=2)
+    m.hose("cloth", "#2b2d31", curved([Vector(p) for p in ((-.27 * w, .006, h + .003), (-.16 * w, .020, h + .020), (0, .028, h + .026), (.16 * w, .020, h + .020), (.27 * w, .006, h + .003))], 6), .0045, sides=8)
+
+
+@model("Skateboard")
+def skateboard(m, s, w, d, h):
+    """Right way up on its wheels, nose and tail turned up; grip tape on top, the plies showing along its edge."""
+    n, thick, top = 48, .011, h - .024
+    def lift(t):                                                           # how far the deck has risen, t from -1 to 1 along it
+        k = max(0, abs(t) - .64) / .36
+        return .024 * k * k * (3 - 2 * k)
+    def half(t):                                                           # how wide it is there
+        k = max(0, abs(t) - .72) / .28
+        return w / 2 * math.sqrt(max(.0, 1 - k ** 2.4))
+    across = (-1, -.9, -.6, -.2, .2, .6, .9, 1)
+    def deck(material, tint, low, high, share):
+        bm = bmesh.new()
+        rows = []
+        for i in range(n + 1):
+            t = -1 + 2 * i / n
+            t = math.copysign(1 - (1 - abs(t)) ** 1.5, t) if abs(t) > .5 else t * (1 - .5 ** 1.5) / .5
+            hw = max(.004, half(t) * share)
+            row = [(u * hw, t * d / 2 * (share if share < 1 else 1), top + lift(t) + .004 * u * u) for u in across]
+            rows.append([[bm.verts.new((x, y, z + dz)) for x, y, z in row] for dz in (low, high)])
+        for a, b in zip(rows, rows[1:]):
+            for k in range(len(across) - 1):
+                bm.faces.new((a[1][k], a[1][k + 1], b[1][k + 1], b[1][k]))
+                bm.faces.new((a[0][k], b[0][k], b[0][k + 1], a[0][k + 1]))
+            for k in (0, len(across) - 1):
+                bm.faces.new((a[0][k], a[1][k], b[1][k], b[0][k]))
+        for row in (rows[0], rows[-1]):
+            for k in range(len(across) - 1):
+                bm.faces.new((row[0][k], row[0][k + 1], row[1][k + 1], row[1][k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m.add(bm, material, tint)
+    deck("timber", "#d9a865", -thick, -thick * .62, 1)
+    deck("timber", "#b8433a", -thick * .62, -thick * .36, 1.0)
+    deck("timber", "#e2b878", -thick * .36, 0, 1)
+    deck("matte", "#24262a", 0, .0008, .985)
+    for y in (-.29, .29):
+        for a in (-1, 1):
+            for b in (-1, 1):
+                m.turned("steel", "#c9cdd2", [(0, .0016), (.0034, .0014), (.0040, .0004), (.0040, 0)], (a * .021, y * d + b * .030, top + .0008), sides=10)
+        m.box("alloy", "#aeb4ba", (.055, .080, .010), (0, y * d, top - thick - .010), .002)
+        m.box("alloy", "#8f959b", (.030, .034, .030), (0, y * d, top - thick - .036), .006, steps=2)
+        m.rod("steel", "#c2c6cb", (-w * .44, y * d, .027), (w * .44, y * d, .027), .008, 10)
+        for x in (-1, 1):
+            m.turned("satin", "#efe6cf", [(.010, 0), (.023, .001), (.027, .006), (.027, .028), (.023, .033), (.010, .034)], (x * w * .36 - .017, y * d, .027), LYING, 28)
+            m.turned("steel", "#8f959b", [(0, 0), (.009, 0), (.009, .036), (0, .036)], (x * w * .36 - .018, y * d, .027), LYING, 14)
+
+
+@model("Shoe box")
+def shoe_box(m, s, w, d, h):
+    m.box("card", "#cf6a3c", (w - .006, d - .006, h - .030), soft=.0015)
+    m.box("card", "#dd7a49", (w, d, .036), (.001, -.002, h - .036), .0015, turn=(0, 0, .012))
+    m.box("card", "#f3ede0", (w * .42, .0010, .050), (-w * .16, d / 2 - .0030, h * .22), 0)
+    m.text("satin", "#2a2a2c", "UK 9", .017, (-w * .16, d / 2 - .0018, h * .30), (math.pi / 2, 0, math.pi), wide=.055)
+    m.text("satin", "#fbeadb", "STRIDE", .046, (0, 0, h + .0006), (0, 0, math.pi / 2), wide=d * .62)
 
 
 @model("Rolled projector screen")

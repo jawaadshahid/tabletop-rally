@@ -69,12 +69,23 @@ function surface(kind, points, { grip = 1, noRecover = false, paint } = {}) {
 }
 const flat = (x0, y0, x1, y1, z) => [[X(x0), Y(y0), Z(z)], [X(x1), Y(y0), Z(z)], [X(x1), Y(y1), Z(z)], [X(x0), Y(y1), Z(z)]]
 
-/** A straight ramp between two spots on the plan, drawn as a board `thick` metres deep. */
-function ramp(kind, from, to, wide, thick, colour, g, more) {
+const joinDeep = .06                         // m: how far back from a desk's edge the tape over the join starts
+/** A straight ramp between two spots on the plan, drawn as a board `thick` metres deep. One that leans on the edge of a desk at an
+ *  angle, `against` that y at that height, ends there, one corner lower than the other: tape makes a slope of what is left of the step. */
+function ramp(kind, from, to, wide, thick, colour, g, more, against) {
   const [ax, ay, az] = [X(from[0]), Y(from[1]), Z(from[2])], [bx, by, bz] = [X(to[0]), Y(to[1]), Z(to[2])]
   const length = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / length * wide * metre / 2, ny = (bx - ax) / length * wide * metre / 2
   const corners = [[ax - nx, ay - ny, az], [bx - nx, by - ny, bz], [bx + nx, by + ny, bz], [ax + nx, ay + ny, az]]
-  surface(kind, corners, more)
+  if (against) {
+    const [edge, top] = [Y(against[0]), Z(against[1])], back = edge + joinDeep * metre
+    const on = (side, y) => { const a = corners[side ? 3 : 0], b = corners[side ? 2 : 1], t = (y - a[1]) / (b[1] - a[1]); return a.map((v, k) => v + (b[k] - v) * t) }
+    const across = (y, t) => { const [a, b] = [on(0, y), on(1, y)]; return a.map((v, k) => v + (b[k] - v) * t) }
+    surface(kind, [corners[0], on(0, back), on(1, back), corners[3]], more)
+    for (let k = 0; k < 8; k++) {
+      const [low0, low1, high0, high1] = [across(back, k / 8), across(back, (k + 1) / 8), across(edge - .5, k / 8), across(edge - .5, (k + 1) / 8)]
+      surface(kind, [low0, [high0[0], high0[1], Math.max(high0[2], top)], [high1[0], high1[1], Math.max(high1[2], top)], low1], more)
+    }
+  } else surface(kind, corners, more)
   shapes.push({ k: 'board', n: kind, p: corners.map(p => p.map(r2)), t: r2(thick * metre), c: colour, g })
 }
 
@@ -157,15 +168,16 @@ box('Highlighter', 1.68, .945, desk, .13, .022, .022, '#d7ff3a', { ...onWork, he
 puddle('spill', 1.74, .62, desk, .075, .09, '#c8f51e', { grip: .8, paint: [.55, .9, .02] }, 'work')
 puddle('oil', 2.15, .56, desk, .11, .15, '#4a2a17', { grip: .16, noRecover: true }, 'work')
 
-// Its drawer, pulled out, and the steel ruler leaning out of it.
-surface('drawer', flat(1.86, 1.0, 2.5, 1.7, tray))
-box('Drawer', 2.18, 1.35, tray - .012, .64 * 1.3, .7 * 1.3, .012, '#d8b98c', { g: 'work', roof: true, solid: false })
+// Its drawer, pulled out, and the steel ruler leaning out of it. The drawer is no wider than the road and the things beside it, and
+// its files reach as far as those: a car that got in behind them had no room to turn round.
+surface('drawer', flat(1.86, 1.0, 2.35, 1.7, tray))
+box('Drawer', 2.105, 1.35, tray - .012, .49 * 1.3, .7 * 1.3, .012, '#d8b98c', { g: 'work', roof: true, solid: false })
 box('Drawer side', 1.87, 1.35, tray, .02, .7 * 1.3, .07, '#c9a572', onWork)
-box('Hanging files', 1.89, 1.35, tray, .03, .9, .2, green, onWork)
-box('Drawer front', 2.18, 1.695, tray - .03, .68 * 1.3, .025, .12, wood, onWork)
-box('Drawer side', 2.495, 1.15, tray, .02, .3 * 1.3, .07, '#c9a572', onWork)
-box('Drawer side', 2.495, 1.635, tray, .02, .11 * 1.3, .07, '#c9a572', onWork)
-box('Tape dispenser', 2.33, 1.22, tray, .13, .07, .07, blue, { ...onWork, heading: -.5 })
+box('Hanging files', 1.918, 1.35, tray, .1, .9, .2, green, onWork)
+box('Drawer front', 2.105, 1.695, tray - .03, .53 * 1.3, .025, .12, wood, onWork)
+box('Drawer side', 2.345, 1.15, tray, .02, .3 * 1.3, .07, '#c9a572', onWork)
+box('Drawer side', 2.345, 1.635, tray, .02, .11 * 1.3, .07, '#c9a572', onWork)
+box('Tape dispenser', 2.309, 1.231, tray, .112, .07, .07, blue, { ...onWork, heading: -1.571 })
 ramp('ramp', [2.25, 1.465, tray], [2.9, 1.357, .765], .3, .006, steel, undefined, { noRecover: true })
 
 // Gaming desk: two desks again, and the keyboard is the bridge.
@@ -218,7 +230,7 @@ can('Headset', 4.5, 1.16, gaming, .07, .06, '#a13cd6', onGame)
 surface('bench', flat(4.16, 1.58, 4.95, 2.45, box1))
 box('Storage box', 4.555, 2.015, 0, .79 * 1.3, .87 * 1.3, box1, '#7d9a86')
 colliders[colliders.length - 1].z1 -= 8
-box('Magazines', 4.4, 1.82, box1, .26, .2, .07, '#e9d9c0', { heading: .12 })
+box('Magazines', 4.437, 1.82, box1, .26, .2, .07, '#e9d9c0', { heading: .03 })
 can('Candle', 4.86, 2.36, box1, .05, .1, cream)
 ramp('ramp', [4.37, 2.42, box1], [4.37, 3.27, 0], .32, .003, '#e36f4a')
 
@@ -251,14 +263,20 @@ box('Long box', 2.49, .4, 0, .18, .84, .12, '#a9896a')
 box('Archive box', 1.93, .865, 0, .34, .54, .22, '#b79b6d')
 box('Suitcase', 1.3, .62, 0, .5, .2, .3, '#7a2f3d')
 box('Drawer unit', .5, .5, 0, .42, .5, .5, '#8d6640', { g: 'unit', roof: true })
-box('Paper sack', 1.5, 1.14, 0, .5, .16, .2, '#cbb58d')
+box('Paper sack', 1.49, 1.14, 0, .53, .16, .2, '#cbb58d')
 // Between the bends under the desks and the way back out, so that nobody turns off too soon.
 box('Rolled blind', 2.3, 1.15, 0, 1.52, .08, .08, '#8f9fb0')
 box('Tripod bag', 3.17, 1.17, 0, .74, .1, .1, dark)
 box('Books', 1.72, 1.63, 0, .5, .12, .14, green)
+// Between the chair and the way up to the cabinet: across this open floor a car could leave out everything under the desks.
+box('Yoga mat', 2.1, 2.142, 0, .6, .115, .115, '#5b8f86', { heading: .2 })
+box('Skateboard', 2.365, 1.812, 0, .2, .8, .115, '#c98b4a', { heading: -.03 })
+can('Energy drink', 1.885, 1.757, 0, .033, .15, blue)                         // and nor under the shelf board and out beside it
+box('Shoe box', 2.36, 1.36, 0, .2, .36, .13, '#d8703f', { heading: .05 })
 
 // Up a shelf board on to the cabinet, round it, through the printer and over the bridge.
 ramp('ramp', [1.98, 1.92, 0], [1.05, 1.92, cabinet], .34, .02, '#d6a868')
+box('Books', 1.155, 1.92, 0, .24, .32, .3, green)                             // holding it up, where a car could drive in under it
 surface('bench', flat(.13, 1.72, 1.05, 2.86, cabinet))
 box('Cabinet', .59, 2.29, 0, .92 * 1.3, 1.14 * 1.3, cabinet, '#7f8a94')
 colliders[colliders.length - 1].z1 -= 8         // cars drive on its top
@@ -272,11 +290,11 @@ colliders[colliders.length - 1].z1 -= 8         // cars drive on its top
 can('Desk plant', .62, 2.3, cabinet, .055, .12, green)
 box('Paper ream', .62, 2.09, cabinet, .1, .36, .06, '#ffffff')
 box('Ink box', .62, 1.785, cabinet, .1, .14, .07, blue)
-ramp('ramp', [.4, 1.77, cabinet + .003], [.73, .95, .755], .26, .008, '#d9b44a', undefined, { noRecover: true })
+ramp('ramp', [.4, 1.77, cabinet + .003], [.73, .95, .755], .26, .008, '#d9b44a', undefined, { noRecover: true }, [1.0, desk])
 
 // Things that get knocked about.
 for (const [i, [x, y, h]] of [[1.98, 1.3, .4], [2.3, 1.6, 1.2], [2.02, 1.55, 2.2]].entries()) knick('Battery.' + i, x, y, tray, .05, .014, .014, i % 2 ? red : '#3a3a3a', h)
-for (const [i, [x, y, h]] of [[2.2, 1.3, .2], [2.4, 1.36, .9]].entries()) knick('Clip.' + i, x, y, tray, .04, .012, .008, steel, h)
+for (const [i, [x, y, h]] of [[2.2, 1.3, .2], [2.21, 1.16, .9]].entries()) knick('Clip.' + i, x, y, tray, .04, .012, .008, steel, h)
 knick('Eraser', 1.13, .6, desk, .05, .025, .015, '#f0a0b0', .4)
 knick('Pencil', .62, .4, desk, .15, .009, .009, yellow, 1.2)
 knick('Dice', 3.5, 1.1, gaming, .024, .024, .024, red, .3)
@@ -309,8 +327,9 @@ const hazards = {
   cradle: { x: r2(X(.42)), y: r2(Y(.58)), z: r2(Z(desk)), balls: 4, radius: 12, long: 110, swing: .5, bar: 28, posts: r2(.148 * plan) },
   // The PC stands behind the gap; its fans blow across the keyboard bridge.
   fan: { x: r2(X(3.915)), y: r2(Y(.44)), halfX: r2(.21 * plan), halfY: r2(.29 * plan), z: r2(Z(gaming)) },
-  // Drive over the gaming mouse and the fans go flat out.
-  mouse: { x: r2(X(4.72)), y: r2(Y(1.18)), halfX: 34, halfY: 50, z: r2(Z(gaming)) },
+  // A charging pad let into the desk, in the middle of the road: its magnet grabs a car, fills its boost and lets go with a shock.
+  // There is room to go round it.
+  charger: { x: r2(X(4.72)), y: r2(Y(1.18)), z: r2(Z(gaming)), radius: 34, reach: 62 },
   // A roll of parcel tape: rolls round the corner at the front of the room, laying tape sticky side up, and winds it in again.
   tape: { radius: 50, empty: 38, half: 30, path: rounded([[1.95, 3.64], [1.38, 3.64], [1.38, 2.68], [1.75, 2.68]], .22, 16) },
   // A sprung ruler beside the folder. The pad just past the folder, out by the edge of the desk, sets it off: it sweeps whoever is behind over the side.

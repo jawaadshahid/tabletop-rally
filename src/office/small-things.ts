@@ -263,7 +263,7 @@ export function keyPicture(device: GraphicsDevice, wide: number, deep: number, l
   return pictureOf(device, 'Laptop keys', canvas, false)
 }
 
-/** What the printer is printing: one page, which joins on to the next. */
+/** What the printer is printing: a page of notes. */
 export function pagePicture(device: GraphicsDevice) {
   const { canvas, pen } = blank(512, 664)
   pen.fillStyle = '#ffffff'
@@ -301,10 +301,24 @@ export function pagePicture(device: GraphicsDevice) {
   pen.fillStyle = '#c4442f'
   pen.fillRect(270 + (points[0][0] - left) * scale - 4, 276 + (points[0][1] - top) * scale - 11, 8, 22)
   lines(44, 492, 424, 5)
-  // Where one page ends and the next begins.
-  pen.fillStyle = 'rgba(70,74,82,.45)'
-  pen.fillRect(0, 661, 512, 3)
-  return pictureOf(device, 'Printed page', canvas, true)
+  // The edge of the sheet, where the light catches it.
+  pen.strokeStyle = 'rgba(96,100,108,.5)'
+  pen.lineWidth = 3
+  pen.strokeRect(1, 1, 510, 662)
+  return pictureOf(device, 'Printed page', canvas, false)
+}
+
+/** The soft shade a sheet of paper throws on what it lies on: `edge` of its width is blur. */
+export function sheetShade(device: GraphicsDevice, edge: number) {
+  const { canvas, pen } = blank(128, 128), blur = 128 * edge
+  for (let i = 0; i < 16; i++) {
+    const inset = blur * i / 16
+    pen.fillStyle = `rgba(0,0,0,${.02 + .004 * i})`
+    pen.beginPath()
+    pen.roundRect(inset, inset, 128 - 2 * inset, 128 - 2 * inset, blur - inset + 1)
+    pen.fill()
+  }
+  return pictureOf(device, 'Page shade', canvas, false)
 }
 
 /** Parcel tape as it comes off the roll: brown, printed over and over, with the odd crease and bubble. */
