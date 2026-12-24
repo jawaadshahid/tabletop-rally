@@ -856,6 +856,12 @@ CLUTTER = [
     ("plate", .505, .775, 0, .075, "red"), ("plate", .505, .62, 40, .075, "yellow"), ("plate", .505, .465, 80, .075, "scooter"),
     ("cone", .5, 1.33, 6), ("cone", .235, -.385, 5), ("cone", .25, -.6, -4),
     ("step", .627, .699, 96.7, .34, .045, .045), ("step", 1.033, .747, 96.7, .34, .16, .07),   # both sides of the jump
+    # Garage physical separators: use existing prop builders; all on the floor.
+    ("ladder", 1.06, -1.00, 90, 1.68),
+    ("ladder", 1.06, .67, 90, 1.68),
+    ("ladder", 1.06, 2.34, 90, 1.68),
+    ("roller", -1.84, -.97, -25, .86),
+    ("timber", -.54, -2.08, 0, .70),
 ]
 
 
@@ -2173,6 +2179,8 @@ def build():
     visual, bake_only, lights, route_col, collide, markers, surfaces, loose, spinner = (collection(n) for n in
         ("Visual", "BakeOnly", "Lights", "Route", "Collision", "Markers", "Surfaces", "Loose", "Spinner"))
     pedal_col, gym = collection("Pedal"), collection("Gym")
+    legacy_tape = collection("LegacyAreaTape")
+    legacy_tape.hide_render = True
     overhead = bpy.data.collections.new("Overhead")
     visual.children.link(overhead)
     for c in (collide, markers, route_col, surfaces):
@@ -2696,7 +2704,20 @@ def build():
     # On the floor the clutter shows the way (see CLUTTER), with tape across the gaps in it.
     for k, (name, corners) in enumerate(FLOOR_TAPE):
         # Where two lines meet, one lies on the other.
-        hand_tape(f"Track.tape.{name}", corners, m["hazard"], visual, z=.0007 + .0005 * (k % 3))
+        hand_tape(f"Track.tape.{name}", corners, m["hazard"], legacy_tape, z=.0007 + .0005 * (k % 3))
+    # Guidance follows the ideal route, not the old floor area edge.
+    for side in (1, -1):
+        off = side * ROAD_HALF_WIDTH
+        floor_mask = [p.z < .023 and any(abs(z) < .006 for z in heights_at(
+            p.x + fr[i][1].x * off, p.y + fr[i][1].y * off))
+            for i, p in enumerate(centre)]
+        for k, run in enumerate(runs(floor_mask)):
+            a, b_run = unfolded(centre, fr, run, off)
+            corners = [(centre[i % len(centre)].x + fr[i % len(centre)][1].x * off,
+                        centre[i % len(centre)].y + fr[i % len(centre)][1].y * off)
+                       for i in range(a, b_run)]
+            if len(corners) > 2:
+                hand_tape(f"Track.guide.{side}.{k}", corners, m["hazard"], visual, width=.026)
     for k, near in enumerate(FLOOR_ARROWS):
         tape_arrow(f"Track.arrow.{k}", centre, fr, near, m["masking"], visual)
     # The tape stops at the drawer and its entry ramp.

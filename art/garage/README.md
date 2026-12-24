@@ -97,17 +97,17 @@ Solo and Lap Race cameras follow the interpolated car position and height even w
 crash they hold until recovery. The shared Elimination camera follows the eligible leader, including jumps and drops.
 Physical obstacles control shortcuts; only crashes and the existing moving Elimination boundary cause life loss.
 
-**The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
+**The floor has no rails, and two-sided route guidance.** What keeps a driver on the road is the clutter around it: ladders, tyres,
 crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
-Hazard tape marks the edge of the track only where no object does (`FLOOR_TAPE`), and taped arrows stand only
-where the way on is not plain to see (`FLOOR_ARROWS`). Both are laid as a person would: short straight pieces, a little
-out of line. The bench keeps its masking tape along both edges. After moving anything, run
+Hazard tape follows the ideal driving line on both sides (34 cm between tape centres), and taped arrows stand only
+where the way on is not plain to see (`FLOOR_ARROWS`). The tape guides drivers rather than physically blocking them.
+On narrow raised surfaces the natural edges mark the route; the bench keeps its masking tape along both edges. After moving anything, run
 `node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
 open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
 
-**Within the track** is all the floor between the tape and the solid objects. The exporter finds it by filling the floor
-outwards from the road until it meets either (`track_area`) and saves it as `area` in `garage-track.json`. Solo play shows
-its "off the course" hint only past that edge. If you move tape or clutter and leave a gap, the area leaks through it: a test fails.
+**Legacy gameplay area:** the exporter still fills the floor outwards from the road until it meets legacy boundary tape
+(in the hidden `LegacyAreaTape` collection) or solid objects. It writes `area` to `garage-track.json` for the existing
+solo hint and lap checkpoint rules. The new visible `Track.guide` tape is not part of this boundary calculation.
 
 **Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand outside the
 tape there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in

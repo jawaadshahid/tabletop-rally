@@ -71,7 +71,7 @@ LIGHT_EVERY = 2                          # route points between samples of the b
 # What takes its light from the clump it grows on (1), in one piece from the floor or bench beside it (2), or point by point
 # from the floor or bench it is stuck to (3).
 BORROWS = {2: ("Mower.grass.clippings", "Litter.shaving", "Litter.sawdust", "Litter.grit"), 1: ("Mower.grass.",),
-           3: ("Track.tape", "Track.arrow", "Track.masking", "Track.startLine")}
+           3: ("Track.tape", "Track.guide", "Track.arrow", "Track.masking", "Track.startLine")}
 STICKERS = ("Parcel tape", "Printed label", "Masking tape", "Hazard tape", "Start chequer")
 LEAST_ISLAND = .04                       # metres; about two pixels of lightmap
 LEAST_PIXELS = 3.5                       # the same in the 4096 lightmap itself, for walls, which get fewer pixels a metre
@@ -384,7 +384,8 @@ def track_area(points, colliders):
     wide, tall = (round((max(v[k] for v in floor) - low) / AREA_STEP) for k, low in ((0, x0), (1, y0)))
     gx, gy = np.meshgrid(x0 + (np.arange(wide) + .5) * AREA_STEP, y0 + (np.arange(tall) + .5) * AREA_STEP)
     away = np.full(gx.shape, 9.0)                          # distance to the nearest tape or object
-    for o in bpy.data.collections["Visual"].all_objects:
+    area_tape = bpy.data.collections.get("LegacyAreaTape") or bpy.data.collections["Visual"]
+    for o in area_tape.all_objects:
         if not o.name.startswith("Track.tape."):
             continue
         for face in o.data.polygons:
