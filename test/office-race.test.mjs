@@ -104,7 +104,7 @@ test('cutting across to a later piece of road never takes the lead, and the driv
   const camera = { x: car.x, y: car.y, z: 0, outsideTicks: [] }
   const run = () => {
     race.step(inputs, true, true)
-    stepElimination(camera, [cutter, honest].map((driver, slot) => ({ slot, car: driver.car, laps: driver.laps, nextGate: driver.gate, sample: driver.sample })), course)
+    stepElimination(camera, [cutter, honest].map((driver, slot) => ({ slot, car: driver.car, laps: driver.laps, nextGate: driver.gate, sample: driver.sample, leadSample: driver.leadSample, blockedBranch: driver.blockedBranch })), course)
     assert.equal(camera.leaderSlot, 1)
   }
   run()
@@ -116,7 +116,7 @@ test('cutting across to a later piece of road never takes the lead, and the driv
   for (let i = 0; i < 40 && !cutter.recovery; i++) run()
   assert.equal(cutter.recovery, 1)
   assert.equal(race.garageState().skipped[0], 'the chair')
-  assert.ok(Math.hypot(car.x - x, car.y - y) < 150, 'put back where it left')
+  assert.ok(Math.hypot(car.x - x, car.y - y) < 300, 'put back near where it left, with room to pull away')
 })
 
 test('the charging pad holds one car of two, and lets it go', () => {

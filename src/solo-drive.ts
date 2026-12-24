@@ -11,11 +11,11 @@ type View = { x: number; y: number; z: number }
 
 const adapters = {
   async garage(canvas: HTMLCanvasElement) {
-    const { garageSession } = await import('./garage/garage-physics.ts')
+    const { garageDrivingSession } = await import('./garage/route-recovery.ts')
     const { track } = await import('./garage/garage-course.ts')
     const { garageRenderer, garageQuality } = await import('./garage/garage-render.ts')
     const { inBetween } = await import('./garage/in-between.ts')
-    const session = garageSession(track), drawn = inBetween(session)
+    const session = garageDrivingSession(track), drawn = inBetween(session)
     const { car } = session.state
     const chosen = savedCar()
     const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
@@ -34,8 +34,8 @@ const adapters = {
         draw(view, [{ ...shown, ground }], drawn.props(part), { ...session.frame(), ...drawn.hazards(part) }, delta)
       },
       timing() {
-        const { time, best, last, lost } = session.state
-        return { time, best, last, hint: lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
   },

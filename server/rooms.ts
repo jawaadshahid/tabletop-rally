@@ -22,6 +22,8 @@ import type { VoiceMessage } from '../src/voice-protocol.ts'
 import { voiceSession } from './voice-ice.ts'
 
 interface Player extends PlayerState, LapProgress {
+  leadSample?: number
+  blockedBranch?: boolean
   voice?: RTCIceServer[]
   viewport?: SharedView
   socket: WebSocket
@@ -156,6 +158,8 @@ export function stepRoom(room: Room, tick: number) {
       player.laps = driver.laps
       player.nextGate = driver.gate
       player.sample = 'sample' in driver ? driver.sample : undefined
+      player.leadSample = 'leadSample' in driver ? driver.leadSample : undefined
+      player.blockedBranch = 'blockedBranch' in driver ? driver.blockedBranch : undefined
     }
   }
   if (racing && room.elimination) finishEliminationStep(room, tick, drivers, course)
@@ -187,7 +191,9 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
-    const progress = (course.id === 'desk' ? winner.sample : undefined) ?? course.locate(winner.car.x, winner.car.y, winner.car.z).sample
+    const unwrapped = course.levels ? room.elimination.garageProgress?.[winner.slot] : undefined
+    const n = course.points.length
+    const progress = unwrapped === undefined ? course.locate(winner.car.x, winner.car.y, winner.car.z).sample : ((unwrapped % n) + n) % n
     const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)

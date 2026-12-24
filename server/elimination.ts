@@ -22,7 +22,7 @@ export interface EliminationState extends SharedCamera {
   garageProgress?: number[]
 }
 
-type Driver = PlayerState & LapProgress
+type Driver = PlayerState & LapProgress & { leadSample?: number; blockedBranch?: boolean }
 
 const graceTicks = Math.round(eliminationGrace / fixedStep)
 const leaderGraceTicks = Math.round(.5 / fixedStep)
@@ -36,8 +36,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const garage = !!course.levels
   const positions = new Map(drivers.map(driver => {
     const car = driver.car as LabCar
-    // Desk Drop follows each car round its road, so one that cuts across to a later piece never leads for it.
-    if (course.id === 'desk' && garage && driver.sample !== undefined) return [driver.slot, { sample: driver.sample, distance: 0 }] as const
+    if (garage && driver.blockedBranch && driver.leadSample !== undefined) return [driver.slot, { sample: driver.leadSample, distance: 0 }] as const
     if (garage && (car.phase === 'jump' || car.phase === 'fall')) {
       // While airborne, height is not a measure of progress: the mower's blade
       // throws a car high above the descending route. Follow its horizontal
@@ -50,6 +49,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
       const centre = ((Math.floor(reference) % n) + n) % n + n
       return [driver.slot, project(course.points, car.x, car.y, centre - 16, centre + 16)] as const
     }
+    if (garage && driver.leadSample !== undefined) return [driver.slot, { sample: driver.leadSample, distance: 0 }] as const
     return [driver.slot, course.locate(car.x, car.y, car.z)] as const
   }))
   const far = (driver:Driver) => {
@@ -73,7 +73,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const eligible = remaining.length ? remaining : ranked
   const allBypassed = desk && eligible.every(bypassed)
   // On Garage, being ahead is purely route progress, even outside the markings or
-  // after taking a shortcut. Airborne cars remain eligible until a confirmed crash.
+  // on a valid route branch. Airborne cars remain eligible until a confirmed crash.
   const leader = garage
     ? eligible[0]
     : eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
@@ -85,12 +85,15 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   camera.leaderSlot = leader.slot
   camera.leaderFarTicks = leader === incumbent ? leaderFarTicks : far(leader) ? leaderGraceTicks : 0
   const followers = ranked.filter(driver=>driver !== leader)
-  const target = leader.car
+  // If the current leader is crossing an unrelated branch, hold the camera
+  // near its last valid route position instead of dragging other cars across.
+  const blocked = garage && leader.blockedBranch
+  const target = blocked ? { ...course.pose(positions.get(leader.slot)!.sample), z: course.heightAt(positions.get(leader.slot)!.sample) } : leader.car
   if (!allBypassed) {
     camera.x += (target.x - camera.x) * follow
     camera.y += (target.y - camera.y) * follow
     const height = camera.z ?? leader.car.z ?? 0
-    const support = garage ? { height: leader.car.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
+    const support = garage ? { height: target.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
     camera.z = height + ((support?.height ?? height) - height) * follow
   }
   camera.outsideTicks[leader.slot] = 0
@@ -101,7 +104,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   for (const driver of followers.reverse()) {
     const { slot,car } = driver
     if (hasFallen(driver)) { losers.push(slot); continue }
-    // Track distance and guarded checkpoints restrict camera leadership, not life loss.
+    // Only a confirmed crash or sustained shared-boundary exit costs a life.
     const outside = !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 }, camera.boundary)
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0
     camera.outsideTicks[slot] = ticks
@@ -128,8 +131,8 @@ function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (d
 
 // Project each car onto the Garage route (height-aware on the ground,
 // locally in plan while airborne) and unwrap only the seam
-// of the closed loop. There are no gates, distance cutoffs or shortcut penalties
-// in this ranking. A fresh shared camera at each regrid supplies the common origin.
+// of the closed loop. There are no lap-gate counts or tape-distance penalties in this ranking.
+// The physics-side branch guard rejects discontinuous forward cuts. A fresh shared camera at each regrid supplies the common origin.
 function updateGarageProgress(camera: EliminationState, drivers: Driver[],
   positions: Map<number, { sample: number }>, course: typeof courses[keyof typeof courses]) {
   const progress = camera.garageProgress ??= []

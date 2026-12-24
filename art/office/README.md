@@ -61,10 +61,14 @@ only for work on the track (`?at=0.2` starts part of the way round) and is not b
   also what catches cars, and a test holds the two together.
   `?cat=1` to `3` keeps it in one spot.
 - `src/office/office-camera.ts` keeps the camera with the car, through the air too. The Garage Shed's waits while a car falls and looks for the floor below a jump.
-- Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`). Three things are this track's own:
+- Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`). Two additional things are this track's own:
   `ledges.ts` has loose things bounce off the side of the laptop and the gaming keyboard, which cars drive over; `unstick.ts` puts a car
-  back on the road when its driver keeps trying and it gets nowhere; and `skips.ts` sends a car that cuts past a gate straight back
-  to where it left the road, so that no lap is lost for it. Keep gaps between solids either narrower than a car or wide enough to turn in.
+  back on the road when its driver keeps trying and it gets nowhere. Keep gaps between solids either narrower than a car or wide enough to turn in.
+- Both tracks use `src/garage/route-recovery.ts` (see [Garage Shed's gameplay rules](../garage/README.md)).
+  Elimination follows actual progression on the validated branch and uses horizontal projection during jumps;
+  missing a lap checkpoint on a continuous approach is not a leadership penalty. The guard checks large forward
+  transitions across route landmarks rather than lap gate credit. It retains the existing recovery message
+  and the intentional toy arch shortcut. Physical barriers and drops remain the primary way to channel drivers.
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of
 the production build.

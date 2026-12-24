@@ -7,6 +7,7 @@ import type { Controls } from '../src/driving.ts'
 import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
+import { routeRecovery } from '../src/garage/route-recovery.ts'
 
 type Scene = ReturnType<typeof garageScene>
 type Session = ReturnType<typeof garageSession>
@@ -14,7 +15,7 @@ type Session = ReturnType<typeof garageSession>
 export type Extras = (scene: Scene) => {
   /** After every car has moved. The things stand still unless `busy`. */
   step(cars: GarageCar[], busy: boolean, laps: number): void
-  driver(session: Session, occupied: (candidate: GarageCar) => boolean): { step(controls: Controls): void; readonly skipped?: string; sample?: number }
+  driver(session: Session): { step(controls: Controls): void }
   /** May a round start again with a car here? */
   clear(car: GarageCar): boolean
   readonly moving: boolean
@@ -23,7 +24,7 @@ export type Extras = (scene: Scene) => {
 
 export const garageRace = () => trackRace(shed)
 
-export function trackRace(track: GarageTrack, more?: Extras) {
+export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample: number) => track.halfWidth) {
   const start = { ...track.start, nextGate: 0 }
   const scene = garageScene(track), extras = more?.(scene)
   const { world, props, course } = scene
@@ -34,15 +35,17 @@ export function trackRace(track: GarageTrack, more?: Extras) {
     const session = garageSession(track, scene, { ...restartCar(site, index), z: site.z }, occupied)
     const { state } = session
     state.nextGate = site.nextGate
-    const own = extras?.driver(session, occupied)
+    const own = extras?.driver(session), route = routeRecovery(session, widthAt)
     const driver = {
       car: state.car, tick: session.tick, recover: session.recover,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
-      get sample() { return own?.sample ?? state.sample },
+      get sample() { return route.blocked ? route.sample : state.sample },
+      get leadSample() { return route.sample },
+      get blockedBranch() { return route.blocked },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
-      own,
+      own, route,
     }
     drivers.set(slot, driver)
     return driver
@@ -66,6 +69,7 @@ export function trackRace(track: GarageTrack, more?: Extras) {
           const floor = world.support(x, y, pose.z + 2)
           if (!floor || floor.noRecover || Math.abs(floor.height - pose.z) > 2 || world.inZone(track.noRecover, x, y, pose.z)) return false
           const car = garageCar(world, x, y, heading, pose.z), body = carBody(car)
+          if (world.gym && inHarmsWay(world.gym, car)) return false
           if (extras && !extras.clear(car)) return false
           return !world.solidsNear(x, y).some(s => boxOverlap(body, s)) && !props.some(p => !p.fallen && boxOverlap(body, p))
         })
@@ -93,17 +97,18 @@ export function trackRace(track: GarageTrack, more?: Extras) {
         extras.step(cars, racing || cars.some(rolling), Math.max(0, ...inputs.map(({ slot }) => drivers.get(slot)!.laps)))
         for (const { slot, controls } of inputs) drivers.get(slot)!.own!.step(controls)
       }
+      for (const { slot } of inputs) drivers.get(slot)!.route.step()
       return finishers
     },
     get moving() {
       return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
-        [...drivers.values()].some(({ car }) => carried(car) || threatened(car)) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
+        [...drivers.values()].some(({ car, route }) => carried(car) || threatened(car) || route.told.left > 0) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
     garageState(): GarageMotion {
       const flips: Record<number, [number, number]> = {}
       const fade: number[] = [], lift: number[] = [], skipped: Record<number, string> = {}
-      for (const [slot, { car, own }] of drivers) {
-        if (own?.skipped) skipped[slot] = own.skipped
+      for (const [slot, { car, route }] of drivers) {
+        if (route.told.missed) skipped[slot] = route.told.missed
         if (car.wreck) flips[slot] = [car.wreck.towards, car.wreck.angle]
         fade[slot] = car.wreck?.fade ?? 1
         lift[slot] = car.lift

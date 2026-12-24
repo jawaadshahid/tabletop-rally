@@ -5,7 +5,6 @@ import { hazardFree, officeHazards } from '../src/office/hazards.ts'
 import { officeLedges } from '../src/office/ledges.ts'
 import { office } from '../src/office/office-course.ts'
 import { packOffice } from '../src/office/office-motion.ts'
-import { officeSkips } from '../src/office/skips.ts'
 import { officeUnstick } from '../src/office/unstick.ts'
 import { trackRace } from './garage-race.ts'
 
@@ -23,15 +22,12 @@ export const officeRace = () => trackRace(office.track, ({ props, course }) => {
       hazards.step(cars)
       pet.step(cars, laps)
     },
-    driver(session, occupied) {
-      const unstick = officeUnstick(session), skips = officeSkips(session, office.edges, occupied)
+    driver(session) {
+      const unstick = officeUnstick(session)
       return {
         step(controls) {
           unstick.step(controls)
-          skips.step()
         },
-        get skipped() { return skips.told.missed },
-        get sample() { return skips.sample },
       }
     },
     clear(car) {
@@ -41,4 +37,4 @@ export const officeRace = () => trackRace(office.track, ({ props, course }) => {
     get moving() { return left > 0 },
     state: () => ({ office: packOffice({ clock: hazards.clock, cat: pet.cat }) }),
   }
-})
+}, sample => office.edges[sample])
