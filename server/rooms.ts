@@ -187,7 +187,7 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
-    const progress = (course.levels ? winner.sample : undefined) ?? course.locate(winner.car.x, winner.car.y, winner.car.z).sample
+    const progress = (course.id === 'desk' ? winner.sample : undefined) ?? course.locate(winner.car.x, winner.car.y, winner.car.z).sample
     const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)

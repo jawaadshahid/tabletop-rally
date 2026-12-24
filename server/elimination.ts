@@ -36,8 +36,8 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const garage = !!course.levels
   const positions = new Map(drivers.map(driver => {
     const car = driver.car as LabCar
-    // Each car is followed round its road, so one beside a wall is never taken to be in the lane on the other side of it.
-    if (garage && driver.sample !== undefined) return [driver.slot, { sample: driver.sample, distance: 0 }] as const
+    // Desk Drop follows each car round its road, so one that cuts across to a later piece never leads for it.
+    if (course.id === 'desk' && garage && driver.sample !== undefined) return [driver.slot, { sample: driver.sample, distance: 0 }] as const
     if (garage && (car.phase === 'jump' || car.phase === 'fall')) {
       // While airborne, height is not a measure of progress: the mower's blade
       // throws a car high above the descending route. Follow its horizontal
