@@ -63,8 +63,8 @@ function paint(paper: CanvasRenderingContext2D) {
   }
   write('2', 22, 58, 48)
   write('/8', 52, 58, 24, '#cfd3dc')
-  write('LAP 2/3', wide - 20, 36, 22, '#ffffff', 'right')
-  write('1:07.4', wide - 20, 62, 22, '#ffd27a', 'right')
+  write('COAST ROAD', wide - 20, 36, 22, '#ffffff', 'right')
+  write('Stage 3', wide - 20, 62, 20, '#ffd27a', 'right')
   write('184', wide - 58, tall - 24, 44, '#ffffff', 'right')
   write('km/h', wide - 16, tall - 24, 16, '#cfd3dc', 'right')
   for (let i = 0; i < 16; i++) block(i < 11 ? '#ffffff' : i < 13 ? '#ff5a48' : 'rgba(255,255,255,.25)', wide - 152 + i * 8.4, tall - 16, 6, 6)

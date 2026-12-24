@@ -7,7 +7,7 @@ of the game's courses, so it never shows in the launch, the track picker or room
   stands. It writes `src/assets/office/office-track.json`. Run `node art/office/build-office.mjs` after every change; it
   prints the lap length and anything solid that stands in the road.
 - Every corner in the `route` table also says what makes the track up to the next one, left then right: `T` tape, `H` hard
-  objects, `D` a drop. Tape is drawn; open hard edges are filled with rows of blocks; the script reports a hard edge with
+  objects, `D` a drop. Tape is drawn; open hard edges are filled with rows of blocks, which the art script turns into books and other small things; the script reports a hard edge with
   a gap in it, or a drop with more to drive on beyond it.
 - `src/office/hazards.ts` is how the hazards behave: strengths and timings are at the top.
 - `build_office_art.py` makes what it looks like. It reads `office-track.json`, so models always stand where cars hit them,
@@ -19,21 +19,29 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - `make_textures.py` paints the walnut, oak, plywood, painted wood, rug, paving, wall, card and paper into `textures/`; the other surfaces
   are the Garage Shed's. Oak and walnut are sheets of eight separate boards, and the models are laid board by board from
   them, so grain never repeats across a join. Run it after changing one: `make_textures.py -- planks` paints just that one.
-- `make_print.py` prints everything with writing on it (notes, books, post, calendars, the cutting mat, the poster, what
-  hangs on the walls) on one sheet, `print.png`, with `print.json` saying where each piece lies; models use one with
-  `m.printed("note1", ...)`. Its lettering needs the fonts that come with macOS. Run it before the art script.
+- `making.py` is what every model is made with: the finishes, the `Maker` (`m.box`, `m.turned`, `m.hose`, `m.printed` and so
+  on) and shapes that several things share.
+- `desk_things.py` holds the small things that line the road, more than a hundred kinds of them. `PLACES` at its end says what stands in
+  the place of each edge block, by its number in the layout: change a line there to swap one. Books are dealt from a pack of
+  42 covers, so none comes by twice until all have been seen. A thing always fills the front of the space a car can hit and
+  may reach further back, away from the road, where there is room; that extra part is **not solid**. The script stops
+  anything from standing out over the road.
+- `make_print.py` prints notes, post, calendars, the cutting mat, the poster and what hangs on the walls on one sheet,
+  `print.png`; `make_covers.py` prints book covers and spines, magazines, comics, open pages, cards and labels on another,
+  `covers.png`. All titles are made up. A `.json` beside each says where every piece lies; models use one with
+  `m.printed("note1", ...)`. `printing.py` is what both print with. The lettering needs the fonts that come with macOS. Run
+  them before the art script.
 - Tape and the rug's fringe are too thin to be baked: marked `lies`, they take the light of whatever is under them.
 - `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
   Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
   up: the PC's fans, the light under the keyboard's keys, the fan control pad. `small-things.ts` makes the loose things a car
-  can push and prints the laptop's keys and the parcel tape. Furniture over the road fades to a single clean pane. `monitor.ts` paints the gaming monitor's picture.
+  can push and prints the laptop's keys and the parcel tape. `laptop.ts` paints the laptop's screen, once: nothing on it moves
+  or follows the race. Furniture over the road fades to a single clean pane. `monitor.ts` paints the gaming monitor's picture.
 - `build_office_cat.py` sculpts and paints the cat and its yarn (`office-cat.glb`, about 15 seconds); `src/office/cat.ts` says
   where it plays on each lap and what mood it is in, and `cat-moves.ts` how it moves in each. `cat-fur.ts` grows its coat: the body drawn seven more times, each further out with fewer hairs. A car its paw catches
   tumbles; the far half of the road is always out of its reach. `pawPath` in `cat.ts` is measured from the drawn swipe, and a
   test holds the two together, so change them together.
   `?cat=1` to `3` keeps it in one spot.
-- What lines the road on the gaming desk (`LONG` and `SHORT` in `build_office_art.py`) is chosen by height, one model for each place, so each fills
-  the space a car can hit.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of

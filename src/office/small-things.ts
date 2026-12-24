@@ -2,6 +2,7 @@
 // looked at. Each is built in the plan's own units (x along it, y towards the player, z up) as triangles with their normals.
 import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas'
 import type { GraphicsDevice } from 'playcanvas'
+import { office } from './office-course.ts'
 
 type Point = readonly [number, number, number]
 /** Takes a flat face, its corners anticlockwise from outside, or with a normal for each corner. */
@@ -275,12 +276,20 @@ export function pagePicture(device: GraphicsDevice) {
   pen.fillText('RACE NOTES', 58, 68)
   lines(44, 116, 424, 6)
   lines(44, 282, 200, 8)
-  ;[74, 102, 88, 131, 118].forEach((tall, i) => {
-    pen.fillStyle = i === 3 ? '#b2473b' : '#7ea3bf'
-    pen.fillRect(276 + i * 38, 440 - tall, 27, tall)
-  })
-  pen.fillStyle = '#33363c'
-  pen.fillRect(268, 440, 200, 2)
+  // The course, sketched.
+  const { points } = office.track, xs = points.map(p => p[0]), ys = points.map(p => p[1]), left = Math.min(...xs), top = Math.min(...ys)
+  const scale = Math.min(196 / (Math.max(...xs) - left), 168 / (Math.max(...ys) - top))
+  for (const [colour, wide] of [['#28567c', 11], ['#ffffff', 5]] as const) {
+    pen.strokeStyle = colour
+    pen.lineWidth = wide
+    pen.lineJoin = 'round'
+    pen.beginPath()
+    for (const [x, y] of points) pen.lineTo(270 + (x - left) * scale, 276 + (y - top) * scale)
+    pen.closePath()
+    pen.stroke()
+  }
+  pen.fillStyle = '#c4442f'
+  pen.fillRect(270 + (points[0][0] - left) * scale - 4, 276 + (points[0][1] - top) * scale - 11, 8, 22)
   lines(44, 492, 424, 5)
   // Where one page ends and the next begins.
   pen.fillStyle = 'rgba(70,74,82,.45)'

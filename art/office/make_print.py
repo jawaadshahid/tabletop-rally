@@ -1,108 +1,15 @@
-"""Everything in the room that has writing on it, printed on one picture: notes, labels, book covers, calendars, envelopes.
+"""Everything in the room that has writing on it, printed on one picture: notes, labels, calendars, envelopes, the mat and the poster.
 
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/office/make_print.py
 
 Writes textures/print.png and textures/print.json (where on it each piece lies: left, bottom, right, top, as shares).
-The lettering uses fonts that come with macOS. White paper takes its colour from the model (build_office_art.py)."""
-import json
+White paper takes its colour from the model (build_office_art.py). Book covers and magazines are on another sheet: make_covers.py."""
 import math
 import os
-import random
+import sys
 
-import bpy
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "textures")
-SIZE, GAP = 2048, 8
-EXTRA = "/System/Library/Fonts/Supplemental/"
-FONTS = {"hand": EXTRA + "Bradley Hand Bold.ttf", "marker": "/System/Library/Fonts/MarkerFelt.ttc", "note": "/System/Library/Fonts/Noteworthy.ttc",
-         "serif": EXTRA + "Georgia.ttf", "serif bold": EXTRA + "Georgia Bold.ttf", "italic": EXTRA + "Georgia Italic.ttf", "narrow": EXTRA + "DIN Condensed Bold.ttf",
-         "din": EXTRA + "DIN Alternate Bold.ttf", "futura": EXTRA + "Futura.ttc", "type": EXTRA + "AmericanTypewriter.ttc", "didot": EXTRA + "Didot.ttc", "rock": EXTRA + "Rockwell.ttc"}
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-fonts, inks, cells = {k: bpy.data.fonts.load(v) for k, v in FONTS.items()}, {}, []
-
-
-def ink(colour):
-    if colour not in inks:
-        mat = inks[colour] = bpy.data.materials.new(colour)
-        mat.use_nodes = True
-        nodes = mat.node_tree.nodes
-        nodes.clear()
-        glow, out = nodes.new("ShaderNodeEmission"), nodes.new("ShaderNodeOutputMaterial")
-        rgb = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-        glow.inputs[0].default_value = (*(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in rgb), 1)
-        mat.node_tree.links.new(glow.outputs[0], out.inputs[0])
-    return inks[colour]
-
-
-class Cell:
-    """One piece of print, drawn in its own pixels from its bottom left corner."""
-
-    def __init__(self, name, w, h, paper="#ffffff"):
-        self.name, self.w, self.h, self.things, self.up = name, w, h, [], 0
-        self.pick = random.Random(name)
-        self.shape([(-GAP / 2, -GAP / 2), (w + GAP / 2, -GAP / 2), (w + GAP / 2, h + GAP / 2), (-GAP / 2, h + GAP / 2)], paper)
-        cells.append(self)
-
-    def shape(self, outline, colour):
-        mesh = bpy.data.meshes.new(self.name)
-        self.up += .001
-        mesh.from_pydata([(x, y, self.up) for x, y in outline], [], [range(len(outline))])
-        mesh.materials.append(ink(colour))
-        self.put(bpy.data.objects.new(self.name, mesh))
-
-    def put(self, obj):
-        scene.collection.objects.link(obj)
-        self.things.append(obj)
-
-    def rect(self, x0, y0, x1, y1, colour):
-        self.shape([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], colour)
-
-    def frame(self, inset, thick, colour):
-        a, w, h = inset, self.w, self.h
-        for box in ((a, a, w - a, a + thick), (a, h - a - thick, w - a, h - a), (a, a, a + thick, h - a), (w - a - thick, a, w - a, h - a)):
-            self.rect(*box, colour)
-
-    def disc(self, x, y, r, colour, hole=0):
-        n = 48
-        if not hole:
-            return self.shape([(x + r * math.cos(i * 2 * math.pi / n), y + r * math.sin(i * 2 * math.pi / n)) for i in range(n)], colour)
-        for i in range(n):
-            a, b = i * 2 * math.pi / n, (i + 1) * 2 * math.pi / n
-            self.shape([(x + q * math.cos(t), y + q * math.sin(t)) for q, t in ((hole, a), (r, a), (r, b), (hole, b))], colour)
-
-    def stroke(self, points, thick, colour):
-        for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            long = math.hypot(x1 - x0, y1 - y0) or 1
-            dx, dy = -(y1 - y0) / long * thick / 2, (x1 - x0) / long * thick / 2
-            self.shape([(x0 + dx, y0 + dy), (x1 + dx, y1 + dy), (x1 - dx, y1 - dy), (x0 - dx, y0 - dy)], colour)
-
-    def text(self, words, x, y, high, font, colour="#2b2d33", align="CENTER", wide=None, turn=0.0):
-        """`high`: how tall its capitals are, about. `wide`: squeezed to fit within this."""
-        curve = bpy.data.curves.new(self.name, "FONT")
-        curve.body, curve.size, curve.font, curve.align_x = words, high * 1.4, fonts[font], align
-        curve.materials.append(ink(colour))
-        obj = bpy.data.objects.new(self.name, curve)
-        self.up += .001
-        obj.location, obj.rotation_euler = (x, y, self.up), (0, 0, turn)
-        self.put(obj)
-        bpy.context.view_layer.update()
-        if wide and obj.dimensions.x > wide:
-            obj.scale = (wide / obj.dimensions.x,) * 3
-        if font == "hx":                                 # a pen, not a hair: the same again, a touch to every side
-            for a in range(4):
-                more = obj.copy()
-                more.location.x += high * .035 * math.cos(a * math.pi / 2)
-                more.location.y += high * .035 * math.sin(a * math.pi / 2)
-                self.put(more)
-
-    def written(self, lines, top, high, colour="#2c4270", left=None, font="note", step=1.55):
-        """Handwriting: no two lines quite level."""
-        left = left or self.w * .10
-        for i, line in enumerate(lines):
-            self.text(line, left + self.pick.uniform(-2, 4), top - i * high * step, high, font, colour, "LEFT", self.w - left - self.w * .06, self.pick.uniform(-.02, .035))
-
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from printing import Cell, photograph                                    # noqa: E402
 
 # ------------------------------------------------------------------ notes in someone's hand
 for i, (lines, colour) in enumerate(((("Ring the", "dentist", "9:40 Thurs"), "#27406e"), (("Milk", "Stamps", "Cat food!"), "#2f3238"), (("Invoice 118", "send by Fri"), "#9b2f2a"),
@@ -117,29 +24,63 @@ for i, (lines, colour) in enumerate(((("Ring the", "dentist", "9:40 Thurs"), "#2
     if i == 4:
         c.disc(136, 32, 15, colour, 12.5)
 c = Cell("label", 320, 160)                                # on the front of the notebook
-c.rect(0, 118, 320, 121, "#a5483a")
-c.text("NOTES", 24, 130, 17, "futura", "#a5483a", "LEFT")
-c.text("No. 7", 296, 130, 13, "hand", "#2c4270", "RIGHT")
-for y in (30, 62, 94):
-    c.rect(22, y, 298, y + 1.5, "#8a94a3")
-c.written(("Lap times", "& other plans"), 66, 26, "#1f3566", left=30, step=1.32)
+c.big = 1.1
+c.rect(0, 112, 320, 116, "#a5483a")
+c.text("NOTES", 20, 126, 22, "sans", "#a5483a", "LEFT")
+c.text("No. 7", 300, 126, 18, "sans", "#2c4270", "RIGHT")
+for y in (18, 62):
+    c.rect(20, y, 300, y + 2.5, "#9aa3b0")
+c.written(("Lap times", "& other plans"), 74, 31, "#1f3566", left=26, step=1.42)
+c = Cell("school", 300, 186, "#fbfaf4")                    # and on a school book
+c.frame(5, 3, "#33363d")
+for i, (what, whose) in enumerate((("Name", "Robin"), ("Class", "4 B"), ("Subject", "Maths"))):
+    y = 134 - i * 50
+    c.text(what, 18, y, 15, "sans", "#5a5e66", "LEFT")
+    c.rect(100, y - 7, 282, y - 4.5, "#8a94a3")
+    c.written((whose,), y + 2, 27, "#1f3f8f", left=112)
+c = Cell("glue", 300, 200, "#f7f6f2")                      # round a bottle
+c.rect(0, 0, 300, 200, "#2f6fae")
+c.rect(0, 40, 300, 160, "#f7f6f2")
+c.text("GLUE", 150, 74, 58, "black", "#2f6fae")
+c.text("FOR PAPER AND CARD", 150, 14, 15, "sans", "#f7f6f2")
+c.text("STICKS FAST", 150, 172, 15, "sans", "#f7f6f2")
+c = Cell("form", 300, 400, "#fdfcf8")                      # on a clipboard
+c.rect(20, 350, 280, 382, "#2f5f7a")
+c.text("BOOKING FORM", 32, 359, 15, "sans", "#ffffff", "LEFT")
+for i, (what, said) in enumerate((("Name", "J. Fernley"), ("Car", "White, No. 7"), ("Day", "Saturday"))):
+    y = 312 - i * 38
+    c.text(what, 24, y, 12, "sans", "#33363d", "LEFT")
+    c.rect(90, y - 5, 276, y - 3, "#8a94a3")
+    c.written((said,), y + 2, 21, "#1f3f8f", left=98)
+for i, what in enumerate(("Track", "Jumps", "Cat")):
+    y = 188 - i * 30
+    c.rect(24, y - 2, 42, y + 16, "#33363d")
+    c.rect(26.5, y + .5, 39.5, y + 13.5, "#fdfcf8")
+    c.text(what, 54, y, 12, "sans", "#33363d", "LEFT")
+    if i != 1:
+        c.stroke([(27, y + 8), (32, y + 2), (46, y + 21)], 3.2, "#1f3f8f")
+for i in range(4):
+    c.rect(150, 194 - i * 17, (276, 270, 276, 220)[i], 200 - i * 17, "#b4b8be")
+c.text("Signed", 24, 58, 12, "sans", "#33363d", "LEFT")
+c.rect(90, 53, 276, 55, "#8a94a3")
+c.stroke([(100 + k * 5, 64 + 11 * math.sin(k * 1.25) * (1 - k / 34)) for k in range(26)], 2.6, "#1f3f8f")
 
 # ------------------------------------------------------------------ post
 for i, (name, colour, art) in enumerate(((("The Occupier", "14 Alder Row", "Millbrook"), "#2c4270", "#b2473b"), (("Studio Nine", "Unit 3, Old Dairy", "Fernhill"), "#26282d", "#3f6f8f"),
                                          (("Accounts Dept.", "PO Box 220", "Harbour Quay"), "#26282d", "#5b7d58"))):
     c = Cell(f"post{i}", 400, 200)
-    c.written(name, 104, 17, colour, 150, "note" if i == 0 else "type")
+    c.written(name, 108, 28, colour, 56, "note" if i == 0 else "sans", 1.45)
     x, y = 336, 132
     c.rect(x - 4, y - 4, x + 44, y + 54, "#fbfaf5")
     c.rect(x, y, x + 40, y + 50, art)
     c.disc(x + 20, y + 26, 12, "#f3e7c9")
     c.text("1st", x + 20, y + 4, 8, "serif bold", "#fbfaf5")
     for r in (31, 22):
-        c.disc(302, 158, r, "#6a6c74", r - 1.8)
+        c.disc(302, 158, r, "#4a4c54", r - 2.4)
     c.text("24 OCT", 302, 154, 7, "din", "#6a6c74")
     for k in range(4):
         c.stroke([(334 + t * 5, 141 + k * 10 + 2.4 * math.sin(t * 1.2)) for t in range(12)], 1.6, "#6a6c74")
-    c.text(("From: 8 Mill Lane", "STUDIO NINE", "If undelivered please return")[i], 14, 176, 8, "din", "#73767e", "LEFT")
+    c.text(("From: 8 Mill Lane", "STUDIO NINE", "If undelivered please return")[i], 14, 172, 12, "sans", "#73767e", "LEFT")
 c = Cell("parcel", 240, 320)                               # a carrier's label
 c.frame(4, 2.5, "#26282d")
 c.text("PRIORITY", 16, 284, 24, "narrow", align="LEFT")
@@ -147,7 +88,7 @@ c.text("48", 224, 280, 30, "narrow", align="RIGHT")
 for y in (268, 166, 112):
     c.rect(4, y, 236, y + 2.5, "#26282d")
 c.text("DELIVER TO", 16, 250, 7, "din", align="LEFT")
-c.written(("HOME OFFICE", "14 Alder Row", "Millbrook"), 226, 16, "#26282d", 16, "din", 1.5)
+c.written(("HOME OFFICE", "14 Alder Row", "Millbrook"), 226, 19, "#26282d", 16, "sans", 1.4)
 c.text("1 of 1", 16, 134, 16, "din", align="LEFT")
 c.text("KEEP DRY", 224, 134, 13, "din", "#a5483a", align="RIGHT")
 x = 20
@@ -158,70 +99,38 @@ while x < 216:
 c.text("JD 0148 2270 9315", 120, 14, 9, "din")
 
 c = Cell("report", 330, 440)                               # the top page of a stack of papers
-c.text("Annual report", 28, 396, 19, "serif bold", "#26313f", "LEFT")
-c.text("Year to 31 March, figures in thousands", 28, 378, 7, "italic", "#5a616b", "LEFT")
-c.rect(28, 370, 302, 371.5, "#a5483a")
+c.big = 1.4
+c.text("Annual report", 28, 392, 27, "sans", "#26313f", "LEFT")
+c.rect(28, 378, 302, 382, "#a5483a")
 WORDS = ("sales rose in the second half as orders from the new shop came in ahead of plan while the cost of paper and post went on up "
          "stock was counted twice and found to be short by nine boxes which have since turned up behind the printer the board agreed to "
          "keep prices as they are until spring and to look again at the van the roof and the lease").split()
 
 
-def page(x, top, wide, lines, start=0, high=5.4):
+def page(x, top, wide, lines, start=0, high=8.2):
     """Lines of small type, the last of them short."""
     k = start
     for i in range(lines):
         line = ""
-        while len(line) * high * .74 < wide * (.45 if i == lines - 1 else .93):
+        while len(line) * high * .70 < wide * (.45 if i == lines - 1 else .93):
             line += (" " if line else "") + WORDS[k % len(WORDS)]
             k += 1
-        c.text(line[0].upper() + line[1:] if i == 0 else line, x, top - i * high * 1.75, high, "serif bold", "#24262b", "LEFT", wide)
+        c.text(line[0].upper() + line[1:] if i == 0 else line, x, top - i * high * 1.72, high, "sans", "#4a4d54", "LEFT", wide)
     return k
 
 
-k = page(28, 354, 274, 6)
-page(28, 290, 128, 8, k)
+k = page(28, 356, 274, 4)
+page(28, 288, 128, 7, k)
 c.frame(0, .5, "#e4e0d6")
 for i, tall in enumerate((22, 31, 27, 44, 39, 58)):        # and a chart of how it went
     c.rect(176 + i * 21, 224, 190 + i * 21, 224 + tall, "#5b7f9e" if i < 5 else "#a5483a")
 c.rect(170, 222.5, 302, 224, "#3a3d43")
-c.text("Orders by quarter", 170, 290, 6, "serif bold", "#26313f", "LEFT")
-c.text("What comes next", 28, 196, 10, "serif bold", "#26313f", "LEFT")
-page(28, 180, 274, 5, 40)
-page(28, 126, 274, 6, 11)
+c.text("Orders", 172, 288, 11, "sans", "#26313f", "LEFT")
+c.text("What comes next", 28, 170, 15, "sans", "#26313f", "LEFT")
+page(28, 150, 274, 7, 40)
 c.disc(258, 62, 27, "#cdb497", 25)                         # a mug stood here
 c.disc(257, 63, 28, "#dccab2", 27)
-c.text("4", 165, 18, 6, "serif", "#5a616b")
-
-# ------------------------------------------------------------------ books: whole front covers, title to the top
-BOOKS = (("THE QUIET", "HARBOUR", "E. M. Alder", "#33475c", "#e4cf9c", "serif bold"), ("Woodland", "Birds", "A Field Guide", "#4b6147", "#efe6cd", "didot"),
-         ("SMALL", "ENGINES", "Repair and care", "#8c3f34", "#f1dfbd", "narrow"), ("A Year of", "Bread", "Nell Forrest", "#c39a57", "#3b2a1c", "rock"),
-         ("NIGHT", "TRAINS", "I. Sorensen", "#2b2e38", "#d8a25a", "futura"), ("Letters", "Home", "Collected", "#6d5668", "#ecdfd3", "italic"),
-         ("DRAWING", "MACHINES", "Second edition", "#d8cdb8", "#a13f31", "din"), ("Tides", "and Maps", "R. Calloway", "#517680", "#f0ead9", "serif"))
-for i, (one, two, by, cloth, gilt, font) in enumerate(BOOKS):
-    c = Cell(f"book{i}", 400, 200, cloth)
-    if i % 4 == 0:
-        c.frame(10, 2, gilt)
-        c.frame(16, 1, gilt)
-        c.stroke([(40 + t * 8, 40 + 5 * math.sin(t * .8)) for t in range(12)], 2, gilt)
-    elif i % 4 == 1:
-        for k in range(9):                                 # a sprig
-            c.stroke([(52, 34 + k * 14), (52 + 26 * (-1) ** k, 50 + k * 14)], 3, gilt)
-        c.stroke([(52, 24), (52, 172)], 3, gilt)
-    elif i % 4 == 2:
-        c.rect(0, 0, 92, 200, gilt)
-        for r in (34, 22, 10):
-            c.disc(46, 100, r, cloth, r - 5)
-    else:
-        for k in range(6):
-            c.stroke([(t * 9 + 10, 30 + k * 22 + 7 * math.sin(t * .7 + k)) for t in range(11)], 2.4, gilt)
-    for words, y in ((one, 122), (two, 78)):
-        c.text(words, 248, y, 30, font, gilt, wide=250)
-    c.text(by, 248, 34, 13, "italic" if i % 2 else "futura", gilt, wide=230)
-for i, words in enumerate(("THE QUIET HARBOUR   ALDER", "WOODLAND BIRDS", "SMALL ENGINES", "A YEAR OF BREAD   FORREST", "NIGHT TRAINS   SORENSEN", "LETTERS HOME", "DRAWING MACHINES", "TIDES AND MAPS")):
-    c = Cell(f"spine{i}", 400, 36, BOOKS[i][3])
-    c.text(words, 200, 11, 14, "serif bold" if i % 2 else "futura", BOOKS[i][4], wide=300)
-    for x in (16, 22, 376, 382):
-        c.rect(x, 0, x + 2.5, 36, BOOKS[i][4])
+c.text("4", 165, 18, 9, "sans", "#5a616b")
 
 # ------------------------------------------------------------------ dates and labels
 for i, (month, first, days, colour) in enumerate((("MARCH", 6, 31, "#a5483a"), ("JUNE", 0, 30, "#39607a"), ("OCTOBER", 3, 31, "#4d6a5c"))):
@@ -229,37 +138,22 @@ for i, (month, first, days, colour) in enumerate((("MARCH", 6, 31, "#a5483a"), (
     c.rect(-4, 156, 344, 204, colour)
     c.text(month, 170, 167, 21, "futura", "#f6f2e8")
     for k, day in enumerate("MTWTFSS"):
-        c.text(day, 34 + k * 45, 137, 9, "din", colour if k > 4 else "#6d7078")
+        c.text(day, 34 + k * 45, 137, 12, "sans", colour if k > 4 else "#6d7078")
     for d in range(days):
         k = d + first
-        c.text(str(d + 1), 34 + k % 7 * 45, 112 - k // 7 * 23, 11.5, "din", colour if k % 7 > 4 else "#33363d")
-    c.disc(34 + 3 * 45, 95, 14, "#b2332a", 11.8)
+        c.text(str(d + 1), 34 + k % 7 * 45, 111 - k // 7 * 23, 14.5, "sans", colour if k % 7 > 4 else "#33363d")
+    c.disc(34 + 3 * 45, 95, 17, "#b2332a", 13.8)
 c = Cell("folder", 420, 100, "#f4ecd9")
 c.rect(0, 0, 14, 100, "#39607a")
-c.text("HOUSE + STUDIO", 34, 58, 21, "din", "#33363d", "LEFT")
-c.written(("receipts, plans, manuals",), 24, 17, "#1f3566", 34)
+c.text("HOUSE + STUDIO", 32, 55, 29, "sans", "#33363d", "LEFT")
+c.written(("receipts, plans, manuals",), 18, 25, "#1f3566", 32)
 c = Cell("ink", 180, 90)
 c.frame(5, 1.5, "#39506a")
 c.text("PERMANENT", 90, 58, 9, "futura", "#39506a")
 c.text("Blue Black", 90, 32, 18, "italic", "#24303f")
 c.text("50 ml", 90, 14, 8, "futura", "#39506a")
-c = Cell("matches", 220, 140)
-c.frame(5, 3, "#a5362b")
-c.text("SWALLOW", 110, 100, 18, "rock", "#a5362b", wide=190)
-c.shape([(60, 62), (100, 72), (150, 88), (124, 66), (166, 58), (118, 54), (96, 40), (98, 58)], "#24303f")
-c.text("SAFETY MATCHES", 110, 16, 9, "futura", "#a5362b")
 c = Cell("stamp", 200, 60)
 c.text("RECEIVED", 100, 20, 21, "type", "#8b3a34")
-c = Cell("bulb", 160, 160)
-c.disc(80, 92, 34, "#e3b94a")
-c.disc(72, 100, 10, "#f6e3a6")
-c.rect(68, 40, 92, 62, "#7a7e86")
-for y in (45, 52, 59):
-    c.rect(66, y, 94, y + 3, "#565a62")
-for k in range(8):
-    a = k * math.pi / 4
-    c.stroke([(80 + 44 * math.cos(a), 92 + 44 * math.sin(a)), (80 + 54 * math.cos(a), 92 + 54 * math.sin(a))], 4, "#e3b94a")
-c.text("E27  8W", 80, 14, 12, "din", "#4a4e56")
 c = Cell("board", 240, 90, "#f3f1ea")
 c.text("CLEANWIPE", 120, 46, 21, "narrow", "#33506e")
 c.text("whiteboard eraser", 120, 22, 9, "futura", "#6d7078")
@@ -345,31 +239,4 @@ c.text("2 410", 188, 60, 9, "din", line)
 c.text("GRAND PRIX  No. 7", 26, 214, 16, "futura", line, "LEFT")
 c.text("side elevation  1 : 20", 26, 198, 8, "din", line, "LEFT")
 
-# ------------------------------------------------------------------ laid out on the sheet, tallest first, and photographed
-x = y = GAP
-row = 0
-where = {}
-for c in sorted(cells, key=lambda c: -c.h):
-    if x + c.w + GAP > SIZE:
-        x, y, row = GAP, y + row + GAP, 0
-    row = max(row, c.h)
-    for obj in c.things:
-        obj.location.x += x
-        obj.location.y += y
-    where[c.name] = [round(v / SIZE, 6) for v in (x + 1, y + 1, x + c.w - 1, y + c.h - 1)]
-    x += c.w + GAP
-assert y + row < SIZE, "the sheet is full"
-camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
-camera.data.type, camera.data.ortho_scale, camera.location = "ORTHO", SIZE, (SIZE / 2, SIZE / 2, 50)
-scene.collection.objects.link(camera)
-scene.camera, scene.world = camera, bpy.data.worlds.new("White")
-scene.render.engine, scene.cycles.samples, scene.cycles.use_denoising = "CYCLES", 24, False
-scene.cycles.max_bounces = 0
-scene.world.color = (1, 1, 1)
-scene.render.resolution_x = scene.render.resolution_y = SIZE
-scene.view_settings.view_transform = "Standard"
-scene.render.image_settings.file_format, scene.render.image_settings.color_mode = "PNG", "RGB"
-scene.render.filepath = os.path.join(OUT, "print.png")
-bpy.ops.render.render(write_still=True)
-json.dump(where, open(os.path.join(OUT, "print.json"), "w"), indent=0)
-print("printed", len(cells), "pieces, sheet used up to", round((y + row) / SIZE, 2))
+photograph("print")

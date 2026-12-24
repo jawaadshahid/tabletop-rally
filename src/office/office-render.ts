@@ -23,7 +23,7 @@ import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catFeet, catSeenFrom, catSpots } from './cat.ts'
 import { catJoints, catMoves } from './cat-moves.ts'
-import { laptopPage, laptopScreen } from './laptop.ts'
+import { laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
 import { keyPicture, keyPlaces, looseThing, pagePicture, parcelPicture } from './small-things.ts'
@@ -334,6 +334,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       if (!looks.has(material)) {
         material.lightMap = lightmap
         material.lightMapUv = 1
+        material.vertexColorGamma = true
         for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
         changeShader(device, material, roomLines)
         material.update()
@@ -609,7 +610,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const picture = shapes.find((s): s is Box & OfficeShape => s.n === 'Monitor picture')!
   const monitorNode = monitorPicture(app, metres, { x0: picture.x - picture.halfX + 3, x1: picture.x + picture.halfX - 3, y: picture.y + picture.halfY + .4, z0: picture.z0 + 3, z1: picture.z1 - 3 })
   // The laptop's keys, which light up as a lap is finished.
-  const { laptop } = office, screen = laptopScreen(app, metres)
+  const { laptop } = office, laptopNode = laptopScreen(app, metres)
   const keySketch = new Sketch(), well = { x: laptop.x0 + 13, y: laptop.y + 13, wide: laptop.x1 - laptop.x0 - 26, deep: (laptop.y1 - laptop.y) * .56 - 6 }
   for (const { x, y, wide, deep } of keyPlaces(well.wide, well.deep)) {
     keySketch.box({ x: well.x + x + wide / 2, y: well.y + y + deep / 2, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: wide / 2 - .8, halfY: deep / 2 - .8 })
@@ -924,9 +925,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
-    // Too small to read from further off, and a new picture costs a little.
-    screen.node.enabled = !isHidden('work')
-    if (Math.hypot(pose.x - laptop.x0, pose.y - laptop.y) < 1100) screen.show(laptopPage(session.state))
+    laptopNode.enabled = !isHidden('work')
     const flash = session.state.laps > 0 && session.state.time < 1.5 && session.state.time * 6 % 1 < .6
     if (flash !== lit) {
       lit = flash

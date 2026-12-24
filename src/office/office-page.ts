@@ -9,10 +9,13 @@ import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { catSpots } from './cat.ts'
-import { clock } from './laptop.ts'
 import { office, officeSession } from './office-course.ts'
 import { officeRenderer } from './office-render.ts'
 
+const clock = (seconds: number) => {
+  const tenths = Math.floor(seconds * 10)
+  return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
+}
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const shell = find('main'), area = find('#game'), status = find('#status')
 shell.classList.add('solo-active')

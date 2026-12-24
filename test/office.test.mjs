@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
-import { laptopPage } from '../src/office/laptop.ts'
 import { catMoves } from '../src/office/cat-moves.ts'
 import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
@@ -190,18 +189,19 @@ test("the Newton's cradle stands on the road, and one side of it or the other is
   assert.ok(blocked * .02 > .4 * officeCycle, 'a driver has to choose')
 })
 
-test("the laptop lies across the start line, low enough to drive over, and its screen follows the lap", () => {
+test('the laptop lies across the start line, low enough to drive over', () => {
   const { laptop, track } = office, { course, world } = officeSession(), line = course.pose(course.finishSample)
   assert.ok(line.x > laptop.x0 && line.x < laptop.x1 && line.y > laptop.y && line.y < laptop.y1)
   assert.ok(laptop.z - track.start.z < 6)
   assert.ok(Math.abs(world.support(line.x, line.y, line.z).height - laptop.z) < .1)
-  const page = more => laptopPage({ laps: 0, time: 0, last: undefined, best: undefined, missed: undefined, ...more })
-  assert.equal(page({}).big, 'START')
-  assert.equal(page({ time: .5 }).big, 'GO!')
-  assert.equal(page({ time: 20.25 }).big, '0:20.2')
-  assert.deepEqual([page({ laps: 2, time: 1, last: 58, best: 58 }).big, page({ laps: 2, time: 1, last: 58, best: 58 }).below], ['0:58.0', 'NEW BEST!'])
-  assert.equal(page({ laps: 2, time: 9, last: 58, best: 58 }).top, 'LAP 3')
-  assert.equal(page({ laps: 1, time: 1, last: 58, best: 58, missed: 'the coffee' }).top, 'NO LAP')
+})
+
+test('nothing on the laptop follows the race: its screen is painted once, and shows no time', () => {
+  const source = name => readFileSync(new URL('../src/office/' + name, import.meta.url), 'utf8')
+  assert.doesNotMatch(source('laptop.ts'), /session|state|laps|best|clock\(|Date|performance/)
+  assert.equal(source('office-render.ts').match(/laptopScreen\(/g).length, 1)
+  assert.match(source('laptop.ts'), /'Feed the cat'/)
+  assert.doesNotMatch(source('laptop.ts'), /\d:\d\d/)
 })
 
 test('the cat gives a warning before it swipes, washes after it, and is somewhere else on the next lap', () => {

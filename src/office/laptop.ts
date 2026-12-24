@@ -1,30 +1,8 @@
-// The laptop on the start line: cars drive across its keyboard, and its screen shows the start, the lap time and the result.
-// art/office/build-office.mjs places it.
+// The laptop on the start line: cars drive across its keyboard. Its screen shows somebody's work, left open: it is painted
+// once, when the page opens, and nothing on it moves or tells the time. art/office/build-office.mjs places it.
 import { ADDRESS_CLAMP_TO_EDGE, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { Application } from 'playcanvas'
 import { office } from './office-course.ts'
-import type { officeSession } from './office-course.ts'
-
-type State = ReturnType<typeof officeSession>['state']
-type Page = { top: string; big: string; below: string; colour: string; back: string }
-const resultFor = 4, goFor = 1.2                 // s
-
-export const clock = (seconds: number) => {
-  const tenths = Math.floor(seconds * 10)
-  return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10
-}
-
-/** What the screen says. */
-export function laptopPage({ laps, time, last, best, missed }: Pick<State, 'laps' | 'time' | 'last' | 'best' | 'missed'>): Page {
-  if (!laps && !time) return { top: 'HOME OFFICE', big: 'START', below: 'Drive when you are ready', colour: '#7dffa8', back: '#0c2b1b' }
-  if (!laps && time < goFor) return { top: 'HOME OFFICE', big: 'GO!', below: 'Lap 1', colour: '#0c2b1b', back: '#5dff93' }
-  if (missed) return { top: 'NO LAP', big: clock(time), below: 'Missed ' + missed, colour: '#ffd9d3', back: '#7a1c12' }
-  if (laps && last !== undefined && time < resultFor) {
-    const fastest = laps > 1 && last === best
-    return { top: 'LAP ' + laps + ' FINISHED', big: clock(last), below: fastest ? 'NEW BEST!' : 'Best ' + clock(best ?? last), colour: '#1c1503', back: fastest ? '#ffd23f' : '#ffffff' }
-  }
-  return { top: 'LAP ' + (laps + 1), big: clock(time), below: best === undefined ? '' : 'Best ' + clock(best), colour: '#ffffff', back: '#10233f' }
-}
 
 /** A lit screen that shows a canvas. Its corners go round from the bottom left, in the engine's own space. */
 export function litPicture(app: Application, name: string, canvas: HTMLCanvasElement, corners: number[][], facing: number[]) {
@@ -48,35 +26,174 @@ export function litPicture(app: Application, name: string, canvas: HTMLCanvasEle
   return { node, refresh: () => texture.setSource(canvas) }
 }
 
+/** A computer's desktop: a drawing of this room in one window, and a list of things to do in another. */
+export function paintDesktop(paper: CanvasRenderingContext2D, wide: number, tall: number) {
+  const text = 'system-ui, -apple-system, sans-serif'
+  const fill = (style: string | CanvasGradient, x: number, y: number, w: number, h: number, round = 0) => {
+    paper.fillStyle = style
+    paper.beginPath()
+    paper.roundRect(x, y, w, h, round)
+    paper.fill()
+  }
+  const write = (words: string, x: number, y: number, size: number, colour: string, weight = 500) => {
+    paper.font = `${weight} ${size}px ${text}`
+    paper.fillStyle = colour
+    paper.fillText(words, x, y)
+  }
+  const shadowed = (draw: () => void) => {
+    paper.save()
+    Object.assign(paper, { shadowColor: 'rgba(8,14,26,.5)', shadowBlur: 34, shadowOffsetY: 14 })
+    draw()
+    paper.restore()
+  }
+  paper.textBaseline = 'middle'
+  paper.textAlign = 'left'
+  paper.lineJoin = paper.lineCap = 'round'
+
+  // Dunes at dawn.
+  const sky = paper.createLinearGradient(0, 0, 0, tall)
+  for (const [at, colour] of [[0, '#27466b'], [.45, '#7f93a8'], [.72, '#e6b48c'], [1, '#d98d63']] as const) sky.addColorStop(at, colour)
+  fill(sky, 0, 0, wide, tall)
+  for (const [k, colour] of ['#c97f5c', '#a75c4a', '#743f41', '#432b38'].entries()) {
+    paper.fillStyle = colour
+    paper.beginPath()
+    paper.moveTo(0, tall)
+    for (let x = 0; x <= wide; x += 16) paper.lineTo(x, tall * (.60 + .10 * k) + tall * .07 * Math.sin(x / wide * (4.2 - k * .5) + k * 2.1) + tall * .02 * Math.sin(x / wide * 11 + k))
+    paper.lineTo(wide, tall)
+    paper.fill()
+  }
+
+  const bar = 30
+  fill('rgba(18,24,36,.55)', 0, 0, wide, bar)
+  fill('#f4f5f7', 18, 9, 12, 12, 4)
+  ;['Drafter', 'File', 'Edit', 'Draw', 'View', 'Window', 'Help'].forEach((word, i) => write(word, [46, 118, 164, 212, 270, 326, 404][i], bar / 2 + 1, 15, '#f4f5f7', i ? 500 : 750))
+  for (const [i, high] of [4, 7, 10, 13].entries()) fill('#f4f5f7', wide - 96 + i * 6, 21 - high, 4, high, 1)
+  fill('#f4f5f7', wide - 58, 9, 28, 12, 3)
+  fill('#2c3547', wide - 56, 11, 24, 8, 2)
+  fill('#f4f5f7', wide - 56, 11, 17, 8, 2)
+
+  const pane = (x: number, y: number, w: number, h: number, name: string, body: string, head: string, ink: string) => {
+    shadowed(() => fill(body, x, y, w, h, 12))
+    paper.save()
+    paper.beginPath()
+    paper.roundRect(x, y, w, h, 12)
+    paper.clip()
+    fill(head, x, y, w, 38)
+    paper.restore()
+    for (const [i, colour] of ['#ee6a5f', '#f5bd4f', '#61c454'].entries()) fill(colour, x + 16 + i * 21, y + 12, 14, 14, 7)
+    write(name, x + 92, y + 20, 16, ink, 650)
+  }
+
+  // The drawing: this very room from above, with the course through it.
+  const [x, y, w, h] = [34, 52, wide * .665, tall - 158]
+  pane(x, y, w, h, 'Home office.plan', '#fbfaf6', '#e6e3dc', '#3a3d44')
+  fill('#efede7', x, y + 38, 62, h - 50)
+  for (let i = 0; i < 6; i++) {
+    if (i === 2) fill('#cfdcea', x + 9, y + 52 + i * 48, 44, 40, 8)
+    paper.strokeStyle = i === 2 ? '#2b5f94' : '#6d7078'
+    paper.lineWidth = 3
+    paper.beginPath()
+    const [a, b] = [x + 31, y + 72 + i * 48]
+    if (i === 0) for (const [p, q] of [[-8, -11], [-8, 9], [-2, 4], [3, 12], [7, 10], [2, 2], [9, 1], [-8, -11]]) paper.lineTo(a + p, b + q)
+    else if (i === 1) paper.rect(a - 10, b - 8, 20, 16)
+    else if (i === 2) paper.bezierCurveTo(a - 14, b + 12, a - 2, b - 22, a + 12, b + 8)
+    else if (i === 3) paper.arc(a, b, 10, 0, 7)
+    else if (i === 4) for (const [p, q] of [[-9, 10], [0, -11], [9, 10], [5, 2], [-5, 2]]) paper.lineTo(a + p, b + q)
+    else for (const [p, q] of [[-10, 8], [8, -10], [11, -6], [-7, 11], [-10, 8]]) paper.lineTo(a + p, b + q)
+    paper.stroke()
+  }
+  const { points } = office.track, solid = office.shapes.filter(s => 'halfX' in s && s.n !== 'Floor')
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]), [left, right, top, low] = [Math.min(...xs) - 120, Math.max(...xs) + 120, Math.min(...ys) - 120, Math.max(...ys) + 120]
+  const scale = Math.min((w - 62 - 28) / (right - left), (h - 38 - 30) / (low - top))
+  const middle = [x + 62 + (w - 62) / 2, y + 38 + (h - 38) / 2]
+  const at = (px: number, py: number) => [middle[0] + (px - (left + right) / 2) * scale, middle[1] + (py - (top + low) / 2) * scale] as const
+  paper.save()
+  paper.beginPath()
+  paper.roundRect(x + 62, y + 38, w - 62, h - 38, [0, 0, 12, 0])
+  paper.clip()
+  paper.fillStyle = '#e3e6e8'
+  for (let gx = x + 62; gx < x + w; gx += 22) paper.fillRect(gx, y + 38, 1, h)
+  for (let gy = y + 38; gy < y + h; gy += 22) paper.fillRect(x + 62, gy, w, 1)
+  const outline = (names: string[], colour: string, line: string) => {
+    for (const s of solid) {
+      if (!names.includes(s.n) || !('halfX' in s)) continue
+      const [cx, cy] = at(s.x, s.y)
+      paper.save()
+      paper.translate(cx, cy)
+      paper.rotate(s.heading)
+      paper.fillStyle = colour
+      paper.strokeStyle = line
+      paper.lineWidth = 2
+      paper.beginPath()
+      paper.rect(-s.halfX * scale, -s.halfY * scale, 2 * s.halfX * scale, 2 * s.halfY * scale)
+      paper.fill()
+      paper.stroke()
+      paper.restore()
+    }
+  }
+  outline(['Rug'], '#d5e2ef', '#8fa9c4')
+  outline(['Work desk', 'Side desk', 'Gaming desk', 'Gaming side desk'], '#ecdcc6', '#a98a63')
+  outline(['Storage box', 'Cabinet'], '#dbe5da', '#86a089')
+  outline(['Books', 'Toy crate', 'Suitcase', 'Cable box', 'Console box', 'Long box', 'Archive box'], '#eceae4', '#b3b0a8')
+  for (const [colour, width] of [['#ffffff', 13], ['#e2632c', 7]] as const) {
+    paper.strokeStyle = colour
+    paper.lineWidth = width
+    paper.beginPath()
+    for (const [px, py] of points) paper.lineTo(...at(px, py))
+    paper.closePath()
+    paper.stroke()
+  }
+  paper.restore()
+
+  // Things to do.
+  const [nx, ny, nw, nh] = [wide * .625, tall * .30, wide * .345, tall * .515]
+  pane(nx, ny, nw, nh, 'To do', '#fdf3c4', '#f4e08c', '#5a4a14')
+  for (const [i, [job, done]] of ([['Feed the cat', 1], ['Post the parcel', 1], ['Order more ink', 0], ['Water the plants', 0], ['Tidy the drawer', 0]] as const).entries()) {
+    const line = ny + 38 + (i + .5) * (nh - 50) / 5
+    fill('#b59a3a', nx + 20, line - 12, 24, 24, 7)
+    fill(done ? '#b59a3a' : '#fdf3c4', nx + 23, line - 9, 18, 18, 4)
+    if (done) {
+      paper.strokeStyle = '#ffffff'
+      paper.lineWidth = 4
+      paper.beginPath()
+      for (const [p, q] of [[26, 0], [31, 5], [39, -6]]) paper.lineTo(nx + p, line + q)
+      paper.stroke()
+    }
+    write(job, nx + 58, line + 1, 29, done ? '#a3925a' : '#3f3718', 600)
+  }
+
+  // The dock.
+  const icons = ['#f2f3f5', '#3c86d8', '#e2632c', '#f2c33c', '#3fa36b', '#8d62c9', '#e2517a', '#37404f', '#57b6c9'], size = 58, gap = 14, long = icons.length * (size + gap) + gap
+  shadowed(() => fill('rgba(238,232,228,.42)', (wide - long) / 2, tall - 90, long, 80, 22))
+  for (const [i, colour] of icons.entries()) {
+    const [ix, iy] = [(wide - long) / 2 + gap + i * (size + gap), tall - 79]
+    fill(colour, ix, iy, size, size, 15)
+    paper.strokeStyle = paper.fillStyle = i ? '#ffffff' : '#3c86d8'
+    paper.lineWidth = 5
+    paper.beginPath()
+    const [a, b] = [ix + size / 2, iy + size / 2]
+    if (i === 0) { paper.rect(a - 16, b - 11, 32, 22); paper.moveTo(a - 16, b - 11); paper.lineTo(a, b + 3); paper.lineTo(a + 16, b - 11) }
+    else if (i === 1) { paper.arc(a, b, 16, 0, 7); paper.moveTo(a - 16, b); paper.lineTo(a + 16, b); paper.ellipse(a, b, 7, 16, 0, Math.PI, 3 * Math.PI) }
+    else if (i === 2) { paper.moveTo(a - 14, b + 14); paper.lineTo(a + 12, b - 12); paper.moveTo(a - 14, b + 14); paper.lineTo(a - 3, b + 14) }
+    else if (i === 3) for (const q of [-10, 0, 10]) { paper.moveTo(a - 14, b + q); paper.lineTo(a + (q ? 14 : 5), b + q) }
+    else if (i === 4) for (const [q, tallness] of [[-12, 12], [0, 22], [12, 30]]) { paper.moveTo(a + q, b + 14); paper.lineTo(a + q, b + 14 - tallness) }
+    else if (i === 5) { paper.arc(a - 8, b + 10, 5, 0, 7); paper.moveTo(a - 3, b + 10); paper.lineTo(a - 3, b - 14); paper.lineTo(a + 13, b - 9) }
+    else if (i === 6) { paper.moveTo(a, b + 14); paper.bezierCurveTo(a - 30, b - 6, a - 12, b - 24, a, b - 8); paper.bezierCurveTo(a + 12, b - 24, a + 30, b - 6, a, b + 14) }
+    else if (i === 7) { for (const [p, q] of [[-13, -9], [-3, 0], [-13, 9]]) paper.lineTo(a + p, b + q); paper.moveTo(a + 2, b + 11); paper.lineTo(a + 14, b + 11) }
+    else { paper.arc(a, b, 10, 0, 7); for (let k = 0; k < 8; k++) { paper.moveTo(a + 13 * Math.cos(k * Math.PI / 4), b + 13 * Math.sin(k * Math.PI / 4)); paper.lineTo(a + 17 * Math.cos(k * Math.PI / 4), b + 17 * Math.sin(k * Math.PI / 4)) } }
+    paper.stroke()
+  }
+}
+
 export function laptopScreen(app: Application, metres: number) {
-  const { x0, x1, y, z, high, lean } = office.laptop, wide = 512, tall = Math.round(wide * high / (x1 - x0))
+  const { x0, x1, y, z, high, lean } = office.laptop, wide = 1024, tall = Math.round(wide * high / (x1 - x0))
   const canvas = document.createElement('canvas')
   canvas.width = wide
   canvas.height = tall
-  const paper = canvas.getContext('2d')!
+  paintDesktop(canvas.getContext('2d')!, wide, tall)
   // The lid leans back from its hinge; the picture lies just in front of it, inside its rim.
   const rim = 6, up = Math.sin(lean), back = Math.cos(lean), corner = (x: number, along: number) => [x * metres, (z + along * up + .6 * back) * metres, (y - along * back + .6 * up) * metres]
   const { node, refresh } = litPicture(app, 'Laptop picture', canvas, [corner(x0 + rim, rim), corner(x1 - rim, rim), corner(x1 - rim, high - rim), corner(x0 + rim, high - rim)], [0, back, up])
-
-  let drawn = ''
-  function show(page: Page) {
-    const key = Object.values(page).join('|')
-    if (key === drawn) return
-    drawn = key
-    paper.fillStyle = page.back
-    paper.fillRect(0, 0, wide, tall)
-    paper.fillStyle = page.colour
-    paper.textAlign = 'center'
-    paper.textBaseline = 'middle'
-    const line = (text: string, at: number, size: number, style: string) => {
-      paper.font = `${style} ${tall * size}px system-ui, sans-serif`
-      paper.fillText(text, wide / 2, tall * at, wide * .94)
-    }
-    // The big line is nearest the road: a phone's view cuts off the top of the screen first.
-    line(page.top, .13, .15, '800')
-    line(page.below, .31, .15, '700')
-    line(page.big, .69, .6, 'italic 900')
-    refresh()
-  }
-  return { node, show }
+  refresh()
+  return node
 }
