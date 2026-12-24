@@ -10,7 +10,7 @@ import { bindDrivingButtons } from './driving-buttons.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
-import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
+import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesFor, maxStartingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
 import './garage/garage-ui.css'
 import type { deskRoomRenderer } from './desk-drop-room-render.ts'
@@ -142,7 +142,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : slot !== 0 || stage !== 2
-  startRace.disabled = startRace.hidden || (!finished && !allGuestsReady) || driverAway || !!reconnecting
+  startRace.disabled = startRace.hidden || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
   startRace.textContent = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
   return setup
 }
@@ -235,12 +235,15 @@ function renderRoom(update: RoomUpdate) {
   const sorted = [...players]
   if (finished && race) sorted.sort((a, b) => race.order.indexOf(a.slot) - race.order.indexOf(b.slot))
   else if (!ranked) sorted.sort((a, b) => a.slot - b.slot)
+  const showLifeSetup = phase === 'practice' && setup?.mode === 'elimination'
+  const editLifeSetup = showLifeSetup && slot === 0
   const roster = sorted.map((player, index) => ({
     rank: ranked ? index + 1 : undefined,
     reconnecting: player.reconnecting,
     sittingOut: race?.mode === 'elimination' && race.phase === 'racing' && isDriverOut(race, player.slot),
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
+    initialLives: race ? startingLivesFor(race.setup, player.slot) : undefined,
     slot: player.slot,
     ready: setup?.ready.includes(player.slot),
     remote: player.slot !== slot,
@@ -248,13 +251,14 @@ function renderRoom(update: RoomUpdate) {
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
       ? Math.min(player.laps + 1, raceLaps) : undefined,
   }))
-  const rosterKey = JSON.stringify([!!setup, finished, roster])
+  const rosterKey = JSON.stringify([!!setup, finished, showLifeSetup, editLifeSetup, roster])
   drivers.classList.toggle('setup-grid-hidden', phase === 'practice' && slot === 0 && setupStage < 2)
   if (rosterKey !== lastRoster) {
     const readyFocused = document.activeElement === readyButton
+    const focusedLifeSlot = (document.activeElement as HTMLSelectElement | null)?.dataset.lifeSlot
     lastRoster = rosterKey
     drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, slot: driverSlot, ready, remote, host, lap, lives, rank, reconnecting, sittingOut }) => {
+    drivers.replaceChildren(...roster.map(({ name, slot: driverSlot, ready, remote, host, lap, lives, initialLives, rank, reconnecting, sittingOut }) => {
       const row = document.createElement('li')
       row.innerHTML = carIcon
       row.style.setProperty('--driver-colour', carColours[driverSlot])
@@ -300,10 +304,30 @@ function renderRoom(update: RoomUpdate) {
           row.append(status)
         } else row.append(readyButton)
       }
+      if (showLifeSetup && initialLives !== undefined) {
+        if (editLifeSetup) {
+          const label = document.createElement('label')
+          label.className = 'driver-life-select'
+          label.append('Lives')
+          const select = document.createElement('select')
+          select.dataset.lifeSlot = String(driverSlot)
+          select.setAttribute('aria-label', 'Starting lives for ' + name)
+          for (let count = 1; count <= maxStartingLives; count++) {
+            select.add(new Option(String(count), String(count), false, count === initialLives))
+          }
+          label.append(select)
+          row.append(label)
+        } else {
+          const detail = document.createElement('span')
+          detail.className = 'driver-detail lives'
+          detail.textContent = initialLives === 1 ? '1 life' : `${initialLives} lives`
+          row.append(detail)
+        }
+      }
       if (lives !== undefined) {
         const detail = document.createElement('span')
         detail.className = 'driver-detail lives'
-        detail.textContent = `${lives}/${startingLives} lives`
+        detail.textContent = `${lives}/${initialLives} lives`
         if (sittingOut) row.classList.add('driver-out')
         row.append(detail)
       }
@@ -316,6 +340,11 @@ function renderRoom(update: RoomUpdate) {
       return row
     }))
     if (readyFocused && setup && !readyButton.disabled) readyButton.focus()
+    if (focusedLifeSlot !== undefined) drivers.querySelector<HTMLSelectElement>(`select[data-life-slot="${focusedLifeSlot}"]`)?.focus()
+  }
+
+  for (const select of drivers.querySelectorAll<HTMLSelectElement>('select[data-life-slot]')) {
+    select.disabled = !!update.reconnecting || expectedSetupRevision !== undefined
   }
 
   const inviting = phase === 'practice' && slot === 0 && players.length < maxDrivers
@@ -461,6 +490,20 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
         renderRoom(lastRoomUpdate)
       })
     }
+    drivers.addEventListener('change', event => {
+      const select = event.target
+      if (!(select instanceof HTMLSelectElement) || select.dataset.lifeSlot === undefined) return
+      const snapshot = lastRoomUpdate.snapshot
+      const setup = snapshot?.race.setup
+      const driverSlot = Number(select.dataset.lifeSlot)
+      const lives = Number(select.value)
+      if (!setup || snapshot?.race.phase !== 'practice' || setup.mode !== 'elimination' ||
+          lastRoomUpdate.slot !== 0 || select.disabled || expectedSetupRevision !== undefined ||
+          !snapshot.players.some(player => player.slot === driverSlot) || lives === startingLivesFor(setup, driverSlot)) return
+      expectedSetupRevision = setup.revision
+      room?.updateRaceSetup(setup.revision, { action: 'lives', driverSlot, lives })
+      renderRoom(lastRoomUpdate)
+    })
     readyButton.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       const slot = lastRoomUpdate.slot

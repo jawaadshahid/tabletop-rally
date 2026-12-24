@@ -32,6 +32,10 @@ npm run preview
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
+### Elimination lives
+
+On the starting grid, the host can set each driver’s starting lives from 1 to 10 (default 3). Everyone sees the allocations before confirming readiness; changing any allocation clears previous confirmations. The chosen counts apply to all tracks and are kept for rematches. To change them after a race, return to the lobby. A permanently departing driver’s allocation is cleared, while reconnecting drivers retain theirs.
+
 ### Elimination boundary
 
 Before each round, the server selects one common boundary shape from the active drivers’ gameplay viewport sizes. The original 760 × 427.5 area stays constant; the shape can range from 1:3 portrait to 3:1 landscape, balancing the widest and tallest screen ratios. The full boundary remains visible on every screen. Turning or resizing a device during a round changes its displayed fit but not the elimination limits; the latest reported sizes take effect in the next round. Drivers who are out of the match do not influence the next boundary. Rooms with a missing viewport report retain the original 16:9 boundary for compatibility.

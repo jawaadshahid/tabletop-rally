@@ -7,7 +7,7 @@ import { stepElimination as step } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
 import { deskSharedView as sharedView } from '../src/desk-drop-camera.ts'
 import { courses } from '../src/courses.ts'
-import { eliminationGrace } from '../src/room-protocol.ts'
+import { eliminationGrace, startingLivesFor } from '../src/room-protocol.ts'
 
 const stepElimination = (camera, drivers) => step(camera, drivers, courses.games)
 
@@ -126,4 +126,34 @@ test('four drivers have clear grid positions and all must finish to end a lap ra
     assert.equal(room.phase, i === 3 ? 'finished' : 'racing')
   }
   assert.deepEqual(room.order, [2, 0, 3, 1])
+})
+
+
+test('only the host may set an occupied driver’s integer lives during Elimination setup', () => {
+  const setup = { mode: 'elimination', revision: 8, ready: [1, 3] }
+  const slots = [0, 1, 3]
+  const set = (sender, driverSlot, lives, revision = setup.revision, finished = false) =>
+    applyRaceSetup(setup, sender, { action: 'lives', driverSlot, lives, revision }, finished, slots)
+  for (const [sender, slot, lives] of [[1, 1, 7], [0, 2, 5], [0, 4, 5], [0, '1', 5],
+    [0, 1, 0], [0, 1, -1], [0, 1, 11], [0, 1, 2.5], [0, 1, '5'], [0, 1, null]]) {
+    set(sender, slot, lives)
+  }
+  set(0, 1, 5, 7)
+  set(0, 1, 5, 8, true)
+  set(0, 1, 3)
+  assert.deepEqual(setup, { mode: 'elimination', revision: 8, ready: [1, 3] })
+  set(0, 0, 1)
+  assert.equal(setup.revision, 9)
+  assert.deepEqual(setup.ready, [])
+  set(0, 3, 10)
+  assert.deepEqual([0, 1, 3].map(slot => startingLivesFor(setup, slot)), [1, 3, 10])
+  applyRaceSetup(setup, 1, { action: 'ready', revision: 8, ready: true }, false, slots)
+  assert.deepEqual(setup.ready, [])
+  set(0, 3, 3)
+  set(0, 0, 3)
+  assert.equal(setup.startingLivesBySlot, undefined)
+  assert.equal(setup.revision, 12)
+  setup.mode = 'laps'
+  set(0, 1, 5)
+  assert.equal(setup.startingLivesBySlot, undefined)
 })

@@ -7,9 +7,9 @@ import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { fixedStep } from '../src/driving.ts'
-import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLives, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
+import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
-import { applyRaceSetup, resetReadiness } from './race-setup.ts'
+import { applyRaceSetup, clearStartingLives, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
 import { negotiateSharedView, parseViewport } from '../src/desk-drop-camera.ts'
 import type { SharedView } from '../src/desk-drop-camera.ts'
@@ -71,7 +71,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.round++
     resetGrid(room)
   } else if ((room.phase === 'practice' || room.phase === 'finished') &&
-      (room.players.size >= 2 || command.action === 'mode' || command.action === 'track') &&
+      (room.players.size >= 2 || command.action === 'mode' || command.action === 'track' || command.action === 'lives') &&
       ((command.action !== 'start' && command.action !== 'rematch') ||
         [...room.players.values()].every(player => !player.disconnectTimer)) &&
       applyRaceSetup(room.setup, slot, command, room.phase === 'finished', [...room.players.keys()])) {
@@ -86,7 +86,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
 export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.mode = mode
   room.lives = mode === 'elimination'
-    ? Array.from({ length: Math.max(...room.players.keys()) + 1 }, (_, slot) => room.players.has(slot) ? startingLives : 0)
+    ? Array.from({ length: Math.max(...room.players.keys()) + 1 }, (_, slot) => room.players.has(slot) ? startingLivesFor(room.setup, slot) : 0)
     : undefined
   room.roundWinner = undefined
   room.roundVictory = undefined
@@ -320,6 +320,7 @@ export function attachRooms(server: HttpServer) {
       }
       function removePlayer() {
         players.delete(player.slot)
+        clearStartingLives(room.setup, player.slot)
         room.desk.leave(player.slot)
         room.snapshotDirty = true
         resetReadiness(room.setup)

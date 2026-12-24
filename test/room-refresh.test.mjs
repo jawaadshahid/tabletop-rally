@@ -168,7 +168,13 @@ test('a full room can switch to Elimination, start and reload an occupied slot',
   const snapshot = await nextMessage(peers[0], message => message.players?.length === 4)
   const hostUpdate = nextMessage(peers[0], message => message.race?.setup.mode === 'elimination')
   peers[0].send(JSON.stringify({ action: 'mode', mode: 'elimination', revision: snapshot.race.setup.revision }))
-  const revision = (await hostUpdate).race.setup.revision
+  let revision = (await hostUpdate).race.setup.revision
+  // Configure different allocations and receive them on a guest socket.
+  for (const [driverSlot, lives] of [[0, 1], [1, 5], [2, 10]]) {
+    const updated = nextMessage(peers[1], message => message.race?.setup.startingLivesBySlot?.[driverSlot] === lives)
+    peers[0].send(JSON.stringify({ action: 'lives', driverSlot, lives, revision }))
+    revision = (await updated).race.setup.revision
+  }
 
   const allReady = nextMessage(peers[0], message => message.race?.setup.ready.length === 3)
   for (const peer of peers.slice(1)) peer.send(JSON.stringify({ action: 'ready', ready: true, revision }))
@@ -186,7 +192,17 @@ test('a full room can switch to Elimination, start and reload an occupied slot',
   assert.deepEqual(resumed.players.map(player => player.slot), [0, 1, 2, 3])
   assert.equal(resumed.race.phase, 'countdown')
   assert.equal(resumed.race.mode, 'elimination')
-  assert.deepEqual(resumed.race.lives, [3, 3, 3, 3])
+  assert.deepEqual(resumed.race.lives, [1, 5, 10, 3])
+  assert.deepEqual(resumed.race.setup.startingLivesBySlot, { 0: 1, 1: 5, 2: 10 })
+
+  // Permanent departure clears the old slot's settings; replacement starts on default.
+  const departed = nextMessage(peers[0], msg => msg.race?.phase === 'practice' && msg.players?.length === 3)
+  replacement.close(1000, 'Left room')
+  assert.deepEqual((await departed).race.setup.startingLivesBySlot, { 0: 1, 1: 5 })
+  const newcomer = new WebSocket(url, 'e'.repeat(32))
+  assert.equal((await nextMessage(newcomer, msg => 'slot' in msg)).slot, 2)
+  const rejoined = await nextMessage(newcomer, msg => msg.players?.length === 4)
+  assert.deepEqual(rejoined.race.setup.startingLivesBySlot, { 0: 1, 1: 5 })
 })
 
 test('an unexpected disconnect preserves the race and the reserved driver can rejoin', { timeout: 5000 }, async t => {

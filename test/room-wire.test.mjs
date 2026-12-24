@@ -73,3 +73,13 @@ test('the negotiated boundary survives wire encoding and playback interpolation'
   } }, 150)
   assert.deepEqual(playback.frame(16, 0).camera.boundary, { width: 760, height: 427.5 })
 })
+
+
+test('starting allocations survive compact snapshots independently of remaining lives', () => {
+  const state = structuredClone(snapshot)
+  state.race.setup = { mode: 'elimination', revision: 4, ready: [], startingLivesBySlot: { 0: 5, 1: 1 } }
+  state.race.lives = [4, 0]
+  const wire = JSON.parse(JSON.stringify(encodeSnapshot(state)))
+  assert.deepEqual(decodeSnapshot(wire), state)
+  assert.equal(encodeSnapshot(snapshot).startingLivesBySlot, undefined, 'default rooms keep the original wire shape')
+})
