@@ -805,8 +805,8 @@ test('a checkpoint missed on the first lap is pointed out, but not to a car leav
   assert.equal(driver.missed, undefined)
   const skipped = course.ahead(course.gates[2].sample)
   to(5, skipped - 2, 1)
-  to(skipped - 1, skipped + 1, 1, -150)   // past the tape
-  to(skipped + 2, n + 4, 1)
+  to(skipped + 3, skipped + 3, 1, -150)   // wide of the road, and past the checkpoint in one go, as when cutting across
+  to(skipped + 4, n + 4, 1)
   assert.equal(driver.laps, 0)
   assert.equal(driver.missed, course.gates[2].label)
 })
@@ -1065,31 +1065,38 @@ test('nobody is put back on the course, or restarted, where the robot vacuum goe
   }
 })
 
-test('within the track is everything between the tape and the solid objects', () => {
-  const { withinTrack } = garageWorld(track), { course } = garageScene(track)
-  for (let i = 0; i < course.n; i++) {
-    const { x, y, z } = course.pose(i)
-    if (z < 5) assert.ok(withinTrack(x, y), `the road itself, at ${(x / metres).toFixed(2)}, ${(-y / metres).toFixed(2)}`)
-  }
-  // A gap in the tape or the clutter would let it spread over the rest of the floor.
-  const cells = track.area.rows.reduce((sum, runs) => sum + runs.reduce((n, run, i) => n + (i % 2 ? run : 0), 0), 0)
-  const size = cells * (track.area.cell / metres) ** 2
-  assert.ok(size > 25 && size < 33, size.toFixed(1) + ' square metres')
-})
-
-test('the hint to come back is only shown past the tape', () => {
+test('no tape decides where the track is: driving wide on the floor is never off the course', () => {
+  assert.equal(track.area, undefined)
   const session = garageSession(track), { car } = session.state, p = session.course.pose(0)
-  const { area } = track, cells = area.rows[Math.floor((p.y - area.y) / area.cell)]
-  assert.ok(cells.length > 1, 'the start is on the floor of the track')
-  const lostAt = wide => {
+  for (let wide = -260; wide <= 260; wide += 20) {
     Object.assign(car, garageCar(session.world, p.x - Math.sin(p.heading) * wide, p.y + Math.cos(p.heading) * wide, p.heading))
     session.state.sample = 0
     session.tick(idle)
-    return { lost: session.state.lost, inside: session.world.withinTrack(car.x, car.y) }
+    if (car.z < 5) assert.ok(!session.state.lost, 'told off on open floor, ' + wide)
   }
-  for (let wide = -260; wide <= 260; wide += 20) {
-    const { lost, inside } = lostAt(wide)
-    if (inside) assert.ok(!lost, 'told off inside the tape, ' + wide)
+})
+
+test('solid objects close the ways across the gym that would skip part of the lap', () => {
+  const world = garageWorld(track)
+  // Each way: points to steer through, in metres as in Blender. Before the objects stood there, cars got through at these speeds.
+  for (const [name, turned, way] of [
+    ['between the mower and its grass bag', 90, [[.46, -1.14], [.43, -1.5], [.40, -1.83], [.41, -1.97], [.52, -2.14], [.8, -2.2], [1.56, -2.35]]],
+    ['from the slalom into the gym', 180, [[1.98, 1.35], [1.4, 1.3], [.79, .99]]],
+    ['past the block beside the jump', 180, [[1.35, .92], [1.06, .93], [.86, .95]]],
+  ]) {
+    for (const speed of [120, 180, 260, 435]) {
+      const to = way.map(([x, y]) => [x * metres, -y * metres])
+      const car = garageCar(world, ...to[0], turned * Math.PI / 180)
+      let next = 1
+      for (let i = 0; i < 120 * 15 && next < to.length && car.phase !== 'crashed'; i++) {
+        const dx = to[next][0] - car.x, dy = to[next][1] - car.y
+        if (Math.hypot(dx, dy) < 22) { next++; continue }
+        const off = Math.atan2(dy, dx) - car.heading, turn = Math.atan2(Math.sin(off), Math.cos(off))
+        const limit = speed * (Math.abs(turn) > .5 ? .45 : 1)
+        stepGarageCar(world, car, { ...idle, gas: Math.hypot(car.vx, car.vy) < limit, left: turn < -.05, right: turn > .05 })
+      }
+      assert.ok(next < to.length, `${name}, at ${speed}`)
+    }
   }
 })
 
@@ -1144,15 +1151,15 @@ test('a Garage Elimination leader keeps the camera regardless of the tape or lap
   }
 
   const outside = { x: -2235, y: -1744 }
-  assert.ok(!world.withinTrack(outside.x, outside.y) && beyond(outside))
-  assert.equal(cameraFollows(outside), 'ahead', 'on the floor past the legacy tape')
+  assert.ok(beyond(outside))
+  assert.equal(cameraFollows(outside), 'ahead', 'on the floor far from the road')
   // Height distinguishes the bench from the floor below it; the markings do not restrict leadership.
   const bench = { x: -2044, y: -1199, z: 338 }
   assert.ok(world.withinTrack(bench.x, bench.y) && beyond(bench))
   assert.equal(cameraFollows(bench, { ...courses.garage.pose(620), z: courses.garage.heightAt(620) }), 'ahead', 'wide on the workbench')
 })
 
-test('a checkpoint counts right across the taped floor, and not past it or from another lane', () => {
+test('a checkpoint counts right across the open floor, and not from another lane', () => {
   const { world, course } = garageScene(track)
   const floor = course.gates.filter(gate => course.pose(gate.sample).z < 14)
   assert.ok(floor.length >= 5)
@@ -1170,14 +1177,13 @@ test('a checkpoint counts right across the taped floor, and not past it or from 
       session.tick(idle)
       // Inside something solid it was pushed aside, so go by where it is now.
       if (Math.hypot(car.x - spot.x, car.y - spot.y) > 1) continue
-      const inside = world.withinTrack(car.x, car.y)
       // The nearest road, wherever on the course: another lane passes close to some checkpoints.
       const here = Math.abs(course.locate(car.x, car.y, car.z).sample - gate.sample) < 3
       if (session.state.sample < gate.sample) continue
       const counted = session.state.nextGate > course.gates.indexOf(gate)
       if (Math.abs(wide) <= gate.halfWidth) assert.ok(counted, `${gate.label}, ${wide} off the middle`)
       else if (Math.abs(wide) > gate.halfWidth + 25) {
-        assert.equal(counted, inside && here, `${gate.label}, ${wide} off the middle, inside the tape ${inside}, nearest road ${here}`)
+        assert.equal(counted, here, `${gate.label}, ${wide} off the middle, nearest road ${here}`)
         if (counted) wider++
       }
     }
@@ -1205,7 +1211,7 @@ test('cutting across the floor to the road past a checkpoint does not collect it
   }
 })
 
-test('the car further round the road leads, all the way round and wherever it is on the taped floor', () => {
+test('the car further round the road leads, all the way round and wherever it is on the open floor', () => {
   const { world, course } = garageScene(track), { n } = course
   const room = { players: new Map([0, 1].map(slot => [slot, { slot }])), round: 0, phase: 'practice',
     setup: { mode: 'elimination', track: 'garage', revision: 0, ready: [] } }
@@ -1214,7 +1220,7 @@ test('the car further round the road leads, all the way round and wherever it is
   const put = (slot, ahead, wide) => {
     const { x, y, z, heading } = course.pose((course.finishSample + ahead + n) % n)
     const spot = { x: x - Math.sin(heading) * wide, y: y + Math.cos(heading) * wide }
-    const open = !wide || z < 2 && world.withinTrack(spot.x, spot.y) && Math.abs(course.locate(spot.x, spot.y, 0).sample - (course.finishSample + ahead) % n) < 4
+    const open = !wide || z < 2 && !world.solidsNear(spot.x, spot.y).some(s => boxOverlap(carBody(garageCar(world, spot.x, spot.y, heading, z)), s)) && Math.abs(course.locate(spot.x, spot.y, 0).sample - (course.finishSample + ahead) % n) < 4
     if (wide && open) spots++
     const { car } = room.desk.driver(slot)
     Object.assign(car, garageCar(world, open ? spot.x : x, open ? spot.y : y, heading, z), { wreck: undefined })

@@ -63,11 +63,10 @@ test('height-aware route projection distinguishes the workbench from the lane be
   assert.ok(Math.abs((camera.garageProgress[1] - lower) % course.points.length) < 1e-6)
 })
 
-test('a driver past the legacy track boundary remains eligible immediately and indefinitely', () => {
+test('a driver far out on the open floor remains eligible immediately and indefinitely', () => {
   const a = driver(0, 900, 12, 2)
   const b = driver(1, 910)
   b.car = { x: -2235, y: -1744, z: 0, phase: 'surface' }
-  assert.equal(course.allows(b.car), false)
   assert.ok(course.locate(b.car.x, b.car.y, b.car.z).sample > 900)
   const camera = cameraAt(900)
   for (let i = 0; i < Math.round(.6 / fixedStep); i++) step(camera, [a, b])

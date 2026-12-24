@@ -88,7 +88,7 @@ and grip, the same jumps, falls and recovery.
 Laps count only through all twelve gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
-On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
+On the floor a gate counts at any distance from the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
 car furthest along the route, independent of lap gates and tape. Grounded cars use height-aware projection;
 during jumps and drops, progress follows horizontal movement near the previous route sample, so the height of the
@@ -97,20 +97,17 @@ Solo and Lap Race cameras follow the interpolated car position and height even w
 crash they hold until recovery. The shared Elimination camera follows the eligible leader, including jumps and drops.
 Physical obstacles control shortcuts; only crashes and the existing moving Elimination boundary cause life loss.
 
-**The floor has no rails, and two-sided route guidance.** What keeps a driver on the road is the clutter around it: ladders, tyres,
-crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
-Hazard tape follows the ideal driving line on both sides (34 cm between tape centres), and taped arrows stand only
-where the way on is not plain to see (`FLOOR_ARROWS`). The tape guides drivers rather than physically blocking them.
-On narrow raised surfaces the natural edges mark the route; the bench keeps its masking tape along both edges. After moving anything, run
-`node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
-open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
+**The floor has no rails and no tape.** What keeps a driver on the road is solid: ladders, tyres, crates, cones, bundles
+of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`. Arrows of masking tape stand
+where the way on is not plain to see (`FLOOR_ARROWS`), and only guide. All the floor a car can reach is on the track. The bench
+keeps its masking tape along both edges, where the drop is the limit.
 
-**Legacy gameplay area:** the exporter still fills the floor outwards from the road until it meets legacy boundary tape
-(in the hidden `LegacyAreaTape` collection) or solid objects. It writes `area` to `garage-track.json` for the existing
-solo hint and lap checkpoint rules. The new visible `Track.guide` tape is not part of this boundary calculation.
+So a gap between two objects is a way through. After moving anything, run `node art/garage/check-shortcuts.mjs`: it measures
+how much a car could save by cutting across the open floor. It fails if any cut saves more than 0.35 m, or more than 2.6 m past
+a gate, which would put a driver ahead in Elimination (the tyre shortcut is allowed).
 
-**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand outside the
-tape there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
+**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand off the
+road there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
 `build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
 are solid. Changing one needs a full bake.
 
