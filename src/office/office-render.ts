@@ -3,7 +3,7 @@
 // The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Mesh, MeshInstance,
-  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF5_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import catUrl from '../assets/office/office-cat.glb?url'
@@ -16,6 +16,7 @@ import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { growFur } from './cat-fur.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
@@ -25,6 +26,7 @@ import { catJoints, catMoves } from './cat-moves.ts'
 import { laptopPage, laptopScreen } from './laptop.ts'
 import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
+import { keyPicture, keyPlaces, looseThing, pagePicture, parcelPicture } from './small-things.ts'
 import type { officeSession, OfficeShape } from './office-course.ts'
 
 type View = { x: number; y: number; z: number }
@@ -44,6 +46,8 @@ const colourOf = (hex: string) => new Color().fromString(hex)
 class Sketch {
   positions: number[] = []
   normals: number[] = []
+  /** Only for what has a picture on it: two for every corner. */
+  uvs?: number[]
   face(...p: Point[]) {
     const [a, b, c] = p
     const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
@@ -54,6 +58,13 @@ class Sketch {
         this.positions.push(x * metres, z * metres, y * metres)
         this.normals.push(n[0] / length, n[2] / length, n[1] / length)
       }
+    }
+  }
+  /** A face with a normal of its own at each corner. */
+  smooth(p: Point[], n: Point[]) {
+    for (let i = 1; i + 1 < p.length; i++) for (const k of [0, i + 1, i]) {
+      this.positions.push(p[k][0] * metres, p[k][2] * metres, p[k][1] * metres)
+      this.normals.push(n[k][0], n[k][2], n[k][1])
     }
   }
   /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
@@ -89,6 +100,22 @@ class Sketch {
         this.positions.push((end[0] + n.x * radius) * metres, (end[2] + n.z * radius) * metres, (end[1] + n.y * radius) * metres)
         this.normals.push(n.x, n.z, n.y)
       }
+    }
+  }
+  /** The band between two circles about the same axle, r0 round `a` and r1 round `b`. It faces away from the axle, or along it. */
+  ring(a: Point, b: Point, r0: number, r1: number, sides = 20) {
+    const way = new Vec3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), long = way.length() || 1
+    way.normalize()
+    const p = new Vec3().cross(way, Math.abs(way.x) < .9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize(), q = new Vec3().cross(way, p)
+    const slope = Math.hypot(long, r0 - r1), out = long / slope, on = (r0 - r1) / slope
+    const at = (i: number): { p: Point; n: Point }[] => {
+      const t = i * 2 * Math.PI / sides, u = new Vec3().add2(p.clone().mulScalar(Math.cos(t)), q.clone().mulScalar(Math.sin(t)))
+      const n: Point = [u.x * out + way.x * on, u.y * out + way.y * on, u.z * out + way.z * on]
+      return [{ p: [a[0] + u.x * r0, a[1] + u.y * r0, a[2] + u.z * r0], n }, { p: [b[0] + u.x * r1, b[1] + u.y * r1, b[2] + u.z * r1], n }]
+    }
+    for (let i = 0; i < sides; i++) {
+      const [[a0, a1], [b0, b1]] = [at(i), at(i + 1)], corners = [a0, b0, b1, a1]
+      this.smooth(corners.map(c => c.p), corners.map(c => c.n))
     }
   }
   /** A thin square rod between two points. */
@@ -195,8 +222,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
   // The sun: as strong and as warm as SUN in art/office/build_office_art.py, whose bounced light is baked.
   const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
+  sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF5_32F,
+    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .010 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 
@@ -245,16 +272,36 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const mesh = new Mesh(device)
     mesh.setPositions(sketch.positions)
     mesh.setNormals(sketch.normals)
+    if (sketch.uvs) mesh.setUvs(0, sketch.uvs)
     mesh.update()
     return mesh
   }
-  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
+  // Something faded is drawn as one clean pane: first only how near it is, then its colour, so that of all its layers
+  // just the nearest shows.
+  const nearest = new StandardMaterial()
+  nearest.redWrite = nearest.greenWrite = nearest.blueWrite = nearest.alphaWrite = false
+  nearest.blendType = BLEND_NORMAL
+  nearest.depthWrite = true
+  nearest.update()
+  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial; front: MeshInstance }
   const fading = new Map<string, Part[]>()
+  function fades(g: string, render: RenderComponent, parts: Omit<Part, 'front'>[]) {
+    const whole = parts.map(part => {
+      const front = new MeshInstance(part.instance.mesh!, nearest, part.instance.node)
+      front.drawBucket = 101
+      return { ...part, front }
+    })
+    const node = new Entity('Nearest of ' + render.entity.name, app)
+    node.addComponent('render', { meshInstances: whole.map(part => part.front), castShadows: false })
+    render.entity.addChild(node)
+    for (const { front } of whole) front.visible = false
+    fading.set(g, [...fading.get(g) ?? [], ...whole])
+  }
   function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
     const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
     node.addComponent('render', { meshInstances: [instance], castShadows: true })
     parent.addChild(node)
-    if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
+    if (g) fades(g, node.render!, [{ instance, solid: material, glass: seeThrough(material) }])
     return node
   }
 
@@ -266,7 +313,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   app.root.addChild(still)
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
-    const g = render.entity.name.slice('room.'.length)
+    const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
     for (const instance of render.meshInstances ?? []) {
       const material = instance.material as StandardMaterial
       if (!looks.has(material)) {
@@ -278,8 +325,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         looks.set(material, seeThrough(material))
       }
       instance.castShadows = true
-      if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: looks.get(material)! }])
+      parts.push({ instance, solid: material, glass: looks.get(material)! })
     }
+    if (g) fades(g, render, parts)
   }
 
   // ---------------------------------------------------------------- what hides the car fades
@@ -304,12 +352,25 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const next = new Set(roofs.filter(r => r.g && hides(r, car)).map(r => r.g!))
     const { x, y, under } = catSpots[session.cat.spot]
     if (under && car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom) next.add(under)
-    if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
     hidden = next
+  }
+  /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
+  const fadedBy = new Map<string, number>(), fadeTime = 200
+  let fadedAt = -Infinity
+  function fadeAll(also: (g: string) => boolean) {
+    const now = performance.now(), step = (now - fadedAt) / fadeTime
+    fadedAt = now
     for (const [g, parts] of fading) {
-      const gone = isHidden(g)
-      for (const { instance, solid, glass } of parts) {
-        instance.material = gone ? glass : solid
+      const goal = isHidden(g) || also(g) ? 1 : 0, was = fadedBy.get(g) ?? 0
+      if (goal === was && (goal === 0 || step < 100)) continue
+      const by = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step), opacity = 1 - (1 - faded) * by * by * (3 - 2 * by)
+      fadedBy.set(g, by)
+      for (const { instance, solid, glass, front } of parts) {
+        instance.material = by ? glass : solid
+        instance.drawBucket = by ? 100 : 127
+        front.visible = by > 0
+        if (by) instance.setParameter('material_opacity', opacity)
+        else instance.deleteParameter('material_opacity')
       }
     }
   }
@@ -344,6 +405,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
   }])
   place(frame, cradle.x, cradle.y, cradle.z)
+  frame.findComponents('render').forEach(render => { (render as RenderComponent).receiveShadows = false })          // bars this thin would only stripe themselves
   // Each ball hangs from both bars, so its strings make a V; ball and strings turn about the line between the bars.
   const chrome = materialFor('#f4f7fa')
   const pendulums = cradleAt(cradle, 0).map(() => {
@@ -384,7 +446,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     ['#c9a24a', s => s.box({ ...plain, x: ruler.long / 2, y: 8.6, z0: 15.5, z1: 19.3, halfX: ruler.long / 2, halfY: .6 })])
   const pad = thing('Ruler pad', 'work', ['#e6b32e', s => s.box({ ...plain, z0: 0, z1: 1.6, halfX: ruler.pad.halfX, halfY: ruler.pad.halfY })],
     ['#25272c', s => { s.box({ ...plain, z0: 1.6, z1: 2, halfX: ruler.pad.halfX - 2.5, halfY: ruler.pad.halfY - 2.5 }); s.lathe(0, 0, [[ruler.pad.halfY - 3, 2], [ruler.pad.halfY - 3, 3.4], [ruler.pad.halfY - 5, 3.8], [ruler.pad.halfY - 7, 3.8]]) }])
-  const padTop = thing('Ruler pad top', 'work', ['#d8402f', s => { const r = ruler.pad.halfY - 6.5; s.lathe(0, 0, [[r, 1], [r, 4.6], [r - 1, 5.8], [r - 3, 6.5], [r * .6, 7], [0, 7.2]]) }])
+  const padTop = thing('Ruler pad top', 'work', ['#a62f26', s => { const r = ruler.pad.halfY - 6.5; s.lathe(0, 0, [[r, 1], [r, 4.2], [r * .97, 5.2], [r * .9, 6.2], [r * .78, 7.2], [r * .6, 8.2], [r * .4, 8.9], [r * .2, 9.3], [0, 9.4]], 48) }])
+  for (const instance of padTop.findComponents('render').flatMap(c => (c as RenderComponent).meshInstances ?? [])) (instance.material as StandardMaterial).gloss = .82
   place(pad, ruler.pad.x, ruler.pad.y, ruler.pad.z)
   // An office chair: a padded seat, a mesh back in its frame, arms, and a star of five legs on castors.
   const seat = thing('Chair seat', 'chair',
@@ -420,27 +483,45 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const base = thing('Chair wheels', undefined, ['#1b1c1f', s => {
     s.can(0, 0, 0, 60, chair.column, 16)
     for (const a of spokes) {
-      // Twin wheels under a hood, turned a little, as castors stand; the hood is the round a car can hit.
-      const [x, y, r] = [chair.arm * Math.cos(a), chair.arm * Math.sin(a), chair.wheel], turn = a + 1.2
-      s.lathe(x, y, [[r * .86, 14], [r, 18], [r, 27], [r * .82, 36], [r * .4, 40], [0, 41]], 24)
+      // Twin wheels either side of a stem, turned a little, as castors stand. The two together fill the round a car can hit.
+      const [x, y, r] = [chair.arm * Math.cos(a), chair.arm * Math.sin(a), chair.wheel], turn = a + 1.2, [ux, uy] = [-Math.sin(turn), Math.cos(turn)], big = r * .82
+      const across = (k: number): Point => [x + ux * k, y + uy * k, big]
       for (const side of [-1, 1]) {
-        const [cx, cy] = [x - Math.sin(turn) * side * 11, y + Math.cos(turn) * side * 11]
-        s.tube([cx - Math.sin(turn) * 6, cy + Math.cos(turn) * 6, 15], [cx + Math.sin(turn) * 6, cy - Math.cos(turn) * 6, 15], 15, 18)
+        s.tube(across(side * r * .16), across(side * r * .74), big, 26)
+        for (const [from, to, q0, q1] of [[.74, .86, big, big * .88], [.86, .88, big * .88, big * .5], [.88, .84, big * .5, 0]] as const) s.ring(across(side * r * from), across(side * r * to), q0, q1, 26)
+        s.ring(across(side * r * .16), across(side * r * .15), big, 0, 26)
       }
+      s.lathe(x, y, [[r * .34, big * 1.3], [r * .34, big * 2], [r * .22, big * 2.25], [0, big * 2.3]], 18)
     }
   }], ['#c3c7cd', s => {
-    for (const a of spokes) s.lathe(chair.arm * Math.cos(a), chair.arm * Math.sin(a), [[chair.wheel + .4, 19], [chair.wheel + .4, 22]], 24)          // a bright band, to see them coming
+    for (const a of spokes) {
+      // A bright hub cap on each side, to see them coming.
+      const turn = a + 1.2, big = chair.wheel * .82, at = (k: number): Point => [chair.arm * Math.cos(a) - Math.sin(turn) * k, chair.arm * Math.sin(a) + Math.cos(turn) * k, big]
+      for (const side of [-1, 1]) s.ring(at(side * chair.wheel * .885), at(side * chair.wheel * .93), big * .46, 0, 20)
+      s.lathe(chair.arm * Math.cos(a), chair.arm * Math.sin(a), [[chair.wheel * .36, big * 1.78], [chair.wheel * .36, big * 1.9]], 18)
+    }
   }])
   fading.set('chair', fading.get('chair')!)
   const subBox = shapes.find((s): s is Box & OfficeShape => s.n === 'Subwoofer')!
   // The subwoofer's cone: a rubber edge, the cone falling away inside it, and its cap.
   const cone = thing('Speaker cone', undefined, ['#17181b', s => s.lathe(0, 0, [[54, 0], [51, 3], [47, 3.4], [43, 1]], 40)], ['#33363d', s => s.lathe(0, 0, [[43, 1], [19, -4]], 40)],
     ['#565a63', s => s.lathe(0, 0, [[19, -4], [17, -1], [11, 1.4], [0, 2.4]], 28)])
-  const stripes = thing('Paper lines', 'printerpaper', ['#8fa2b5', s => {
-    for (let i = 0; i < 9; i++) s.box({ ...plain, y: i * paper.length / 8, z0: 0, z1: .5, halfX: paper.half * .72, halfY: 2.4 })
-  }])
-  const sheet = thing('Paper', 'printerpaper', ['#fbfbf8', s => s.box({ ...plain, x: paper.x, y: paper.y - paper.length / 2, z0: paper.z - 1, z1: paper.z + .3, halfX: paper.half, halfY: paper.length / 2 })])
-  sheet.setPosition(0, 0, 0)
+  // What the printer is printing slides out page after page, as fast as it carries a car.
+  thing('Paper', 'printerpaper', ['#fbfbf8', s => s.box({ ...plain, x: paper.x, y: paper.y - paper.length / 2, z0: paper.z - 1, z1: paper.z + .2, halfX: paper.half, halfY: paper.length / 2 })])
+  const printout = (() => {
+    const sketch = new Sketch(), [x0, x1, y0, y1, z] = [paper.x - paper.half, paper.x + paper.half, paper.y - paper.length, paper.y, paper.z + .4]
+    sketch.face([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z])
+    sketch.uvs = [0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1]                           // in the order face() lays its corners
+    const material = materialFor('#fbfbf8')
+    material.diffuseMap = pagePicture(device)
+    material.update()
+    const node = add('Printed page', sketch, material, undefined, 'printerpaper'), mesh = node.render!.meshInstances[0].mesh!, still = sketch.uvs
+    node.render!.castShadows = false
+    return (out: number) => {
+      mesh.setUvs(0, still.map((v, i) => i % 2 ? v - out : v))
+      mesh.update()
+    }
+  })()
   /** A light that shines by itself, whatever falls on it. */
   const lampOf = (hex: string) => {
     const material = new StandardMaterial()
@@ -504,19 +585,25 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   // The laptop's keys, which light up as a lap is finished.
   const { laptop } = office, screen = laptopScreen(app, metres)
   const keySketch = new Sketch(), well = { x: laptop.x0 + 13, y: laptop.y + 13, wide: laptop.x1 - laptop.x0 - 26, deep: (laptop.y1 - laptop.y) * .56 - 6 }
-  // Rows as on a real keyboard: how wide each key is.
-  const rows = [Array(14).fill(1), [...Array(13).fill(1), 1.6], [1.6, ...Array(13).fill(1)], [1.9, ...Array(11).fill(1), 1.7], [2.3, ...Array(10).fill(1), 2.3], [1, 1, 1, 1.3, 5.6, 1.3, 1, 1, 1, 1]]
-  rows.forEach((widths, j) => {
-    const total = widths.reduce((a, b) => a + b), deep = well.deep / (rows.length - .4), y = well.y + deep * (j ? j - .4 : 0), high = j ? deep : deep * .6
-    let x = well.x
-    for (const share of widths) {
-      const wide = share / total * well.wide
-      keySketch.box({ x: x + wide / 2, y: y + high / 2, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: wide / 2 - .9, halfY: high / 2 - .9 })
-      x += wide
-    }
-  })
-  const keyMaterial = materialFor('#24262b')
-  add('Laptop keys', keySketch, keyMaterial).render!.castShadows = false
+  for (const { x, y, wide, deep } of keyPlaces(well.wide, well.deep)) {
+    keySketch.box({ x: well.x + x + wide / 2, y: well.y + y + deep / 2, heading: 0, z0: laptop.z, z1: laptop.z + 1, halfX: wide / 2 - .8, halfY: deep / 2 - .8 })
+  }
+  add('Laptop keys', keySketch, materialFor('#24262b'), undefined, 'work').render!.castShadows = false
+  // What is printed on them, laid over their tops in one piece.
+  const keyMaterial = materialFor('#ffffff'), keyMesh = new Mesh(device)
+  keyMaterial.diffuseMap = keyMaterial.emissiveMap = keyPicture(device, well.wide, well.deep)
+  keyMaterial.emissive = Color.BLACK
+  keyMaterial.gloss = .5
+  keyMaterial.update()
+  keyMesh.setPositions([[0, 0], [0, well.deep], [well.wide, well.deep], [well.wide, 0]].flatMap(([x, y]) => [(well.x + x) * metres, (laptop.z + 1.06) * metres, (well.y + y) * metres]))
+  keyMesh.setNormals([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+  keyMesh.setUvs(0, [0, 0, 0, 1, 1, 1, 1, 0])
+  keyMesh.setIndices([0, 1, 2, 0, 2, 3])
+  keyMesh.update()
+  const keyTops = new Entity('Laptop key tops', app), keyTop = new MeshInstance(keyMesh, keyMaterial)
+  keyTops.addComponent('render', { meshInstances: [keyTop], castShadows: false })
+  app.root.addChild(keyTops)
+  fades('work', keyTops.render!, [{ instance: keyTop, solid: keyMaterial, glass: seeThrough(keyMaterial) }])
   let lit = false, lastPower = 0, lastWave = -1
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
 
@@ -549,17 +636,26 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
   })
   // The tape on the floor is one mesh from end to end, of which only as much is drawn as has been laid.
-  const strips = [{ c: '#b98343', half: tape.half, z: 1.1, shown: () => true }, { c: '#8f3d30', half: 9, z: 1.5, shown: (i: number) => i % 5 < 2 }].map(({ c, half, z, shown }) => {
-    const { path } = tape, sketch = new Sketch(), pieces = path.slice(1).map((_, i) => i).filter(shown)
+  const strip = (() => {
+    const { path, half } = tape, sketch = new Sketch(), uvs: number[] = sketch.uvs = []
     const edge = (i: number, side: number): Point => {
       const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], long = Math.hypot(b[0] - a[0], b[1] - a[1])
-      return [path[i][0] - (b[1] - a[1]) / long * side, path[i][1] + (b[0] - a[0]) / long * side, z]
+      return [path[i][0] - (b[1] - a[1]) / long * side, path[i][1] + (b[0] - a[0]) / long * side, 1.1]
     }
-    for (const i of pieces) sketch.face(edge(i, -half), edge(i + 1, -half), edge(i + 1, half), edge(i, half))
-    const node = add('Laid tape', sketch, materialFor(c, true))
+    let along = 0
+    for (let i = 0; i + 1 < path.length; i++) {
+      const next = along + Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]) / (half * 8)
+      sketch.face(edge(i, -half), edge(i + 1, -half), edge(i + 1, half), edge(i, half))
+      uvs.push(along, 0, next, 1, next, 0, along, 0, along, 1, next, 1)          // in the order face() lays its corners
+      along = next
+    }
+    const material = materialFor('#ffffff', true)
+    material.diffuseMap = parcelPicture(device)
+    material.update()
+    const node = add('Laid tape', sketch, material), mesh = node.render!.meshInstances[0].mesh!
     node.render!.castShadows = false
-    return { node, mesh: node.render!.meshInstances[0].mesh!, pieces }
-  })
+    return { node, mesh, count: path.length - 1 }
+  })()
   const lamp = glow('#ff3b2e', .9)
   const suctionMaterial = glow('#ff8a70', .35)
   const suction = [0, 1, 2].map(i => ({ phase: i / 3, node: effect('Suction', suctionMaterial, s => {
@@ -603,21 +699,24 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const [dx, dz] = [Math.sin(lean) * long, Math.cos(lean) * long], [sx, sz] = [dz / long, -dx / long]
     inBin[sortOf(i)].face([x - dx - sx, y, z - dz - sz], [x + dx - sx, y, z + dz - sz], [x + dx + sx, y, z + dz + sz], [x - dx + sx, y, z - dz + sz])
   }
-  for (let i = 0; i < 170; i++) {
+  for (let i = 0; i < 300; i++) {
     const turn = chance(0, 2 * Math.PI), near = chance(0, 1), keep = chance(0, 1)
     if (keep > .5 - .5 * Math.min(0, Math.sin(turn))) continue
     const [wx, wy] = [Math.cos(turn), Math.sin(turn)], out = Math.min(binX / Math.max(Math.abs(wx), 1e-6), binY / Math.max(Math.abs(wy), 1e-6)) + 5 + 85 * near ** 1.9
-    const pace = chance(20, 52) / 8, curl = chance(-.05, .05) * pace, rise = chance(0, 3.5), low = .7 + i % 6 * .22
+    // Each curls its own way, tighter towards one end, and rolls over as it goes, so its two edges stand at different heights.
+    const pace = chance(18, 58) / 10, curl = chance(-.05, .05) * pace, tighten = chance(-.012, .012) * pace, rise = chance(.5, 7), low = .7 + i % 6 * .22
+    const roll = chance(-1.1, 1.1), twist = chance(-.25, .25)
     let x = wx * out, y = wy * out, aim = chance(0, 2 * Math.PI)
     const edges: [Point, Point][] = []
-    for (let k = 0; k <= 8; k++) {
-      const [sx, sy, z] = [-Math.sin(aim) * 1.05, Math.cos(aim) * 1.05, low + rise * Math.sin(Math.PI * k / 8) ** 2]
-      edges.push([[x + sx, y + sy, z], [x - sx, y - sy, z]])
+    for (let k = 0; k <= 10; k++) {
+      const tilt = roll + twist * k, half = .72, z = low + rise * Math.sin(Math.PI * k / 10) ** 2 + Math.abs(Math.sin(tilt)) * half
+      const [sx, sy, sz] = [-Math.sin(aim) * half * Math.cos(tilt), Math.cos(aim) * half * Math.cos(tilt), half * Math.sin(tilt)]
+      edges.push([[x + sx, y + sy, z + sz], [x - sx, y - sy, z - sz]])
       x += Math.cos(aim) * pace
       y += Math.sin(aim) * pace
-      aim += curl
+      aim += curl + tighten * k
     }
-    for (let k = 0; k < 8; k++) onFloor[sortOf(i)].face(edges[k][1], edges[k + 1][1], edges[k + 1][0], edges[k][0])
+    for (let k = 0; k < 10; k++) onFloor[sortOf(i)].face(edges[k][1], edges[k + 1][1], edges[k + 1][0], edges[k][0])
   }
   papers.forEach((c, i) => {
     const look = materialFor(c)
@@ -627,29 +726,17 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let fed = 0, fedAt = -1
 
   const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    const whole = (s: Sketch) => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })
-    if (item.name === 'Dice') return [item.name, thing(item.name, undefined, ['#a83a30', whole], ['#f4f1ea', s => {
-      const spots = [[-3.2, -3.2], [3.2, 3.2], [0, 0], [-3.2, 3.2], [3.2, -3.2]]
-      for (const [x, y] of spots) s.can(x, y, item.top, item.top + .15, 1.2, 10)
-      for (const [x, z] of spots.slice(0, 3)) s.box({ ...plain, x, y: item.halfY, z0: item.top / 2 + z - 1, z1: item.top / 2 + z + 1, halfX: 1, halfY: .15 })
-      for (const y of [-3.2, 3.2]) s.box({ ...plain, x: item.halfX, y, z0: item.top / 2 - 1, z1: item.top / 2 + 1, halfX: .15, halfY: 1 })
-    }])]
-    if (item.name.startsWith('Ball of paper')) return [item.name, thing(item.name, undefined, ['#f6f4ee', s => {
-      // Crumpled: a ball whose corners are pushed in and out, and left with its creases.
-      const r = item.halfX, corner = (i: number, j: number): Point => {
-        const k = j % 11, dent = i % 8 ? .80 + .20 * Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453 % 1) : .86
-        const up = Math.PI * (i + (i % 8 ? .3 * Math.sin(k * 2.4 + i) : 0)) / 8, round = 2 * Math.PI * (k + .3 * Math.sin(i * 3.1)) / 11
-        return [r * dent * Math.sin(up) * Math.cos(round), r * dent * Math.sin(up) * Math.sin(round), item.top / 2 * (1 + dent * Math.cos(up))]
-      }
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) {
-        if (i < 7) s.face(corner(i + 1, j), corner(i + 1, j + 1), corner(i, j))
-        if (i > 0) s.face(corner(i, j), corner(i + 1, j + 1), corner(i, j + 1))
-      }
-    }])]
-    if (item.name === 'USB stick') return [item.name, thing(item.name, undefined, ['#26282d', s => s.box({ ...plain, x: -3.5, z0: 0, z1: item.top, halfX: item.halfX - 3.5, halfY: item.halfY })],
-      ['#b9bec6', s => s.box({ ...plain, x: item.halfX - 3.5, z0: .7, z1: item.top - .7, halfX: 3.5, halfY: item.halfY - 1.2 })], ['#6fb4e8', s => s.box({ ...plain, x: -item.halfX + 5, z0: item.top, z1: item.top + .1, halfX: 1.4, halfY: .8 })])]
-    return [item.name, thing(item.name, undefined, [c, whole])]
+    const node = new Entity(item.name, app)
+    app.root.addChild(node)
+    for (const { c, gloss, metal, make } of looseThing(item as typeof item & { c: string })) {
+      const sketch = new Sketch(), material = materialFor(c)
+      make((corners, normals) => normals ? sketch.smooth(corners, normals) : sketch.face(...corners))
+      material.gloss = gloss ?? .42
+      material.metalness = metal ? 1 : 0
+      material.update()
+      add(item.name, sketch, material, node)
+    }
+    return [item.name, node]
   }))
 
   // ---------------------------------------------------------------- the car
@@ -703,12 +790,13 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       instance.castShadows = true
     }
   }
+  const coat = growFur(app, cat)
   app.root.addChild(cat)
   const joints = catJoints.map(name => {
     const node = cat.findByName(name) as Entity
     return { name, node, rest: node.getLocalRotation().clone() }
   })
-  const catBody = cat.findByName('Joints') as Entity, yarn = cat.findByName('Yarn') as Entity, yarnAt = yarn.getLocalPosition().clone()
+  const catBody = cat.findByName('Joints') as Entity, yarn = cat.findByName('Yarn') as Entity, looseEnd = cat.findByName('Loose end') as Entity, yarnAt = yarn.getLocalPosition().clone()
   const paws = catFeet.map(({ halfX, halfY, round }) => contactShadow(app, 'Cat', { halfX: halfX / metres, halfY: halfY / metres, round: round / metres }, metres))
   const yarnFoot = contactShadow(app, 'Yarn', { halfX: .026 / metres, halfY: .026 / metres, round: .026 / metres }, metres)
   const foreleg = cat.findByName('fore right') as Entity, pawEnd = new Vec3()
@@ -727,7 +815,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         if (z < 30 && far < best) [near, best] = [i, far]
       })
       const light = roadLight.light[Math.floor(near / roadLight.every)].map(v => Math.max(catLeast, v)) as [number, number, number]
-      for (const material of catLooks.values()) {
+      for (const material of [...catLooks.values(), ...coat]) {
         material.ambient = new Color(...light)
         material.update()
       }
@@ -743,6 +831,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
     catBody.setLocalPosition(ahead, lift, -left)
     yarn.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
+    looseEnd.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
     yarn.setLocalEulerAngles(-ball[1] / .046 * deg, 0, -ball[0] / .046 * deg - rock)
     const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
     const under = (node: Entity, x: number, y: number) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading)
@@ -821,16 +910,13 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
     // Its bars pass over the car, so they go see-through while it drives beneath.
     const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 40 && Math.abs(pose.y - cradle.y) < 170 && pose.z > 200
-    for (const { instance, solid, glass } of fading.get('cradle')!) instance.material = beneath || isHidden('cradle') ? glass : solid
 
     const t = tapeAt(tape, time)
     place(tapeRoll, t.x, t.y, t.r, t.heading, -t.rolled / t.r)
     tapeRoll.setLocalScale(t.r / tape.radius, t.r / tape.radius, 1)
-    for (const { node, mesh, pieces } of strips) {
-      const count = pieces.filter(i => i < t.laid).length
-      node.enabled = count > 0
-      mesh.primitive[0].count = count * 6
-    }
+    const pieces = Math.min(strip.count, Math.ceil(t.laid))
+    strip.node.enabled = pieces > 0
+    strip.mesh.primitive[0].count = pieces * 6
 
     const sweep = rulerAt(ruler, clock.swung)
     place(sprung, ruler.x, ruler.y, ruler.z, sweep.angle)
@@ -841,7 +927,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     for (const part of [legs, base]) place(part, c.x, c.y, 0, c.angle)
     place(seat, c.x, c.y, 0, c.angle)
     const near = Math.hypot(pose.x - c.x, pose.y - c.y) < 420 && pose.z < 200
-    for (const { instance, solid, glass } of fading.get('chair')!) instance.material = near ? glass : solid
+    fadeAll(g => g === 'cradle' ? beneath : g === 'chair' && near)
 
     const beat = beatAt(time), kick = Math.exp(-beat * 9)
     cone.setPosition(subBox.x * metres, (subBox.z0 + (subBox.z1 - subBox.z0) * .53) * metres, (subBox.y + subBox.halfY + 5 + kick * 5) * metres)
@@ -857,9 +943,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       ringMaterial.update()
     }
 
-    const line = (time * 300) % (paper.length / 8)
-    place(stripes, paper.x, paper.y - paper.length + Math.max(0, line - 2), paper.z)
-    stripes.setLocalScale(1, 1, .98)
+    printout(time * 300 / paper.length % 1)
 
     const { blow, warning } = fanAt(clock), seconds = performance.now() / 1000
     fans.forEach(({ node, z }, i) => {

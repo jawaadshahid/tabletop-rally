@@ -443,7 +443,7 @@ full[..., :3] = image / 255
 picture.pixels.foreach_set(full.ravel())
 picture.pack()
 
-end = curve([(.040, .010, -.0445), (.075, .035, -.0445), (.060, .085, -.0445), (.005, .080, -.0445), (.000, .125, -.0445), (.055, .150, -.0445), (.085, .200, -.0445)], 32)
+end = curve([(.034, -.026, .012), (.0470, .002, -.008), (.0500, .020, -.034), (.075, .040, -.0445), (.060, .085, -.0445), (.005, .080, -.0445), (.000, .125, -.0445), (.055, .150, -.0445), (.085, .200, -.0445)], 32)
 loops = [end]
 for a, o, _ in BANDS[-3:]:                                                             # strands that stand a little proud
     u = np.cross(a, (.2, .5, .8))
@@ -466,8 +466,8 @@ yarn.location = loose.location = YARN
 extra = []
 amber, black, white = look("Eye", (198, 150, 40), .08), look("Pupil", (10, 10, 12), .06), look("Whisker", (246, 242, 234), .5)
 for y in (-1, 1):
-    extra.append(thing("Eye", *orb((.0322, y * .0192, .0052), (.0092, .0092, .0084), HEAD), amber))
-    extra.append(thing("Pupil", *orb((.0378, y * .0206, .0054), (.0048, .0044, .0062), HEAD, 8, 4), black))
+    extra.append(thing("Eye", *orb((.0322, y * .0192, .0052), (.0092, .0092, .0084), HEAD, 20, 10), amber))
+    extra.append(thing("Pupil", *orb((.0378, y * .0206, .0054), (.0048, .0044, .0062), HEAD, 24, 12), black))
     for i in range(5):
         root, out = Vector((.0470, y * .0125, -.0135 - .0022 * (i % 3))), Vector((.010 - .008 * i, y * (.056 - .004 * abs(i - 2)), .010 - .0065 * i))
         line = [HEAD @ (root + out * t + Vector((0, 0, -.010 * t * t))) for t in np.linspace(0, 1, 5)]

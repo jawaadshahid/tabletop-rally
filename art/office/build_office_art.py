@@ -27,6 +27,8 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -41,20 +43,22 @@ data = json.load(open(os.path.join(OUT, "office-track.json")))
 track, shapes = data["track"], data["shapes"]
 U = 1 / track["unitsPerMetre"]
 SUN, SUN_COLOUR = 1.75, (1, .93, .83)                 # the game's sun: office-render.ts
-SKY, SKY_COLOUR = .80, (.90, .95, 1)
+SKY, SKY_COLOUR = .86, (.76, .88, 1)
 
 # ------------------------------------------------------------------ materials
 # finish: picture, metres it covers, roughness times, metal, how it lies (box_project in export_garage.py), relief.
 # Every finish takes its colour from the model's own vertex colours, so one material does for many things.
 FINISHES = {
-    "walnut": dict(tex="walnut", tile=.95, uv="", relief=.6),
-    "planks": dict(tex="planks", tile=1.55, uv="", relief=.7),
-    "rug": dict(tex="rug", tile=.42, uv="", relief=1),
-    "wall": dict(tex="roller", tile=.35, uv="", relief=.16),
+    "walnut": dict(tex="walnut", tile=.944, uv="grain", relief=.6, long=2.013, boards=8),
+    "planks": dict(tex="planks", tile=1.24, uv="grain", relief=.8, long=2.097, boards=8),
+    "rug": dict(tex="rug", tile=.40, uv="", relief=1),
+    "ground": dict(tex="paving", tile=1.8, uv="", relief=.8),
+    "wall": dict(tex="roller", tile=.35, uv="", relief=.5),
     "card": dict(tex="card", tile=.16, uv="vary", relief=.7),
     "pages": dict(tex="pages", tile=.09, uv="grain", relief=.8),
     "board": dict(tex="cardboard", tile=.6, uv="vary", relief=.7),
-    "timber": dict(tex="planks", tile=.9, uv="grain", relief=.4),
+    "timber": dict(tex="ply", tile=1.0, uv="grain", relief=.5, long=1.4),
+    "painted": dict(tex="painted", tile=.6, uv="grain", relief=.7, long=1.4),
     "plastic": dict(tex="plastic", tile=.35, uv="vary", relief=.35, shine=.85),
     "gloss": dict(rough=.16),
     "glass": dict(rough=.05),
@@ -64,9 +68,15 @@ FINISHES = {
     "alloy": dict(rough=.34, metal=.85),
     "steel": dict(tex="steel", tile=.4, uv="grain", metal=.9, relief=.4),
     "chrome": dict(rough=.08, metal=1),
-    "liquid": dict(rough=.06),
+    "liquid": dict(rough=.10, shiny=.22),
+    "spilt": dict(rough=.08, shiny=.45, clear=.60),                    # what it lies on shows through
+    "print": dict(tex="print", rough=.55, tile=1, uv="own"),            # pieces of one printed sheet: make_print.py
+    "glint": dict(rough=.3, clear=.55),
     "tape": dict(tex="masking", tile=.3, uv="own", relief=.7),
 }
+
+
+PRINT = json.load(open(os.path.join(TEX, "print.json")))
 
 
 def picture(name, plain=False):
@@ -91,6 +101,8 @@ def finish(name):
     bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Roughness"].default_value = look.get("rough", .6)
     bsdf.inputs["Metallic"].default_value = look.get("metal", 0)
+    bsdf.inputs["Specular IOR Level"].default_value = look.get("shiny", .5)
+    bsdf.inputs["Alpha"].default_value = look.get("clear", 1)
     tint = nodes.new("ShaderNodeVertexColor")
     tint.layer_name = "Tint"
     if "tex" not in look:
@@ -137,6 +149,9 @@ def finish(name):
         mat["tile"] = look["tile"]
         if look["uv"] in ("vary", "grain"):
             mat["uv"] = look["uv"]
+        for key in ("long", "boards"):
+            if key in look:
+                mat[key] = look[key]
     return mat
 
 
@@ -155,11 +170,16 @@ def toned(colour, times=1.0, grey=0.0):
 
 
 # ------------------------------------------------------------------ making things
+def lettering():
+    path = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"                # comes with macOS
+    return bpy.data.fonts.load(path, check_existing=True)
+
+
 class Maker:
     """Builds one thing in its own space: metres, x along its width, y away from the player, z up, from the middle of its foot."""
 
     def __init__(self, name, group, x=0, y=0, z=0, heading=0):
-        self.name, self.group, self.parts = name, group, 0
+        self.name, self.group, self.parts, self.names = name, group, 0, []
         self.at = Matrix.Translation((x * U, -y * U, z * U)) @ Matrix.Rotation(-heading, 4, "Z")
         self.random = random.Random(zlib.crc32(f"{name}{x:.0f}{y:.0f}".encode()))
 
@@ -179,6 +199,7 @@ class Maker:
         turned = Matrix.Rotation(turn[2], 4, "Z") @ Matrix.Rotation(turn[1], 4, "Y") @ Matrix.Rotation(turn[0], 4, "X")
         obj.matrix_world = self.at @ Matrix.Translation(at) @ turned
         obj["group"] = self.group or ""
+        self.names.append(obj.name)
         if own_uv:
             obj["custom_uv"] = True
         bpy.context.scene.collection.objects.link(obj)
@@ -202,6 +223,38 @@ class Maker:
             flat = [e for e in bm.edges if e.calc_face_angle(0) > .8]
             bmesh.ops.bevel(bm, geom=flat, offset=soft, segments=steps, profile=.5, affect="EDGES")
         return self.add(bm, material, colour, at, turn)
+
+    def boards(self, material, colour, size, at=(0, 0, 0), soft=.004, wide=None):
+        """A top glued up from staves side by side, their grain along x, each from its own piece of the picture."""
+        w, d, h = size
+        look = FINISHES[material]
+        wide = wide or look["tile"] / look["boards"]
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        bmesh.ops.scale(bm, vec=(w, d, h), verts=bm.verts)
+        bmesh.ops.translate(bm, vec=(0, 0, h / 2), verts=bm.verts)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=soft, segments=3, profile=.5, affect="EDGES")
+        start = -d / 2 - self.random.uniform(.2, .8) * wide
+        rows = int(d / wide) + 2
+        for k in range(1, rows):
+            y = start + k * wide
+            if -d / 2 + soft * 2 < y < d / 2 - soft * 2:
+                bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, y, 0), plane_no=(0, 1, 0))
+        layer = bm.loops.layers.uv.new("UVMap")
+        order = list(range(look["boards"]))
+        self.random.shuffle(order)
+        shift = [self.random.random() for _ in range(rows + 1)]
+        bm.normal_update()
+        for f in bm.faces:
+            c = f.calc_center_median()
+            k = max(0, min(rows, int((c.y - start) / wide)))
+            # The front edge is the same stave turning down; sawn ends show it end on.
+            for loop in f.loops:
+                p = loop.vert.co
+                across = min(.995, max(.005, (p.y - start) / wide - k)) if abs(f.normal.y) < .8 else .2 + .6 * p.z / wide
+                along = p.x if abs(f.normal.x) < .8 else p.z * .3
+                loop[layer].uv = (along / look["tile"] / look["long"] + shift[k], (order[k % len(order)] + across) / look["boards"])
+        return self.add(bm, material, colour, at, own_uv=True)
 
     def turned(self, material, colour, profile, at=(0, 0, 0), turn=(0, 0, 0), sides=28):
         """Something round: `profile` is its outline from the middle of its foot upwards, as (radius, height). One that is
@@ -264,7 +317,7 @@ class Maker:
     def text(self, material, colour, words, high, at=(0, 0, 0), turn=(0, 0, 0), wide=None):
         """Lettering, its capitals `high` tall, centred on `at` and never longer than `wide`."""
         curve = bpy.data.curves.new("Lettering", "FONT")
-        curve.body, curve.size, curve.resolution_u, curve.offset = words, high / .7, 3 if high > .008 else 1, high * .025
+        curve.body, curve.size, curve.resolution_u, curve.font = words, high / .716, 2 if high > .012 else 1, lettering()
         curve.align_x = "CENTER"
         holder = bpy.data.objects.new("Lettering", curve)
         bpy.context.scene.collection.objects.link(holder)
@@ -280,6 +333,17 @@ class Maker:
         for v in bm.verts:
             v.co = Vector((v.co.x * squeeze, v.co.y - high / 2, 0))
         return self.faced(self.add(bm, material, colour, at, turn, smooth=False))
+
+    def printed(self, name, size, at=(0, 0, 0), turn=(0, 0, 0), colour="#ffffff", spin=0):
+        """A piece of the printed sheet, lying face up around `at`; `colour` is that of its paper. spin: quarter turns."""
+        (w, d), (x0, y0, x1, y1) = size, PRINT[name]
+        bm = bmesh.new()
+        layer = bm.loops.layers.uv.new("UVMap")
+        f = bm.faces.new([bm.verts.new((x * w / 2, y * d / 2, 0)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        uvs = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+        for i, loop in enumerate(f.loops):
+            loop[layer].uv = uvs[(i - spin) % 4]
+        return self.add(bm, "print", colour, at, turn, smooth=False, own_uv=True, as_drawn=True)
 
     def sheet(self, material, colour, corners, smooth=False, uvs=None):
         """A flat piece from its corners, in the thing's own space."""
@@ -318,27 +382,34 @@ def book(m, colour, w, d, h, lift=0, spine=-1, title=True, cloth="card"):
     m.box(cloth, colour, (w, d, cover), (0, 0, lift + h - cover), .0012)
     m.box(cloth, colour, (w, cover * 1.6, h), (0, spine * (d / 2 - cover * .8), lift), .0025, steps=2)
     if title:
-        gilt = "#e8cf94" if sum(linear(colour)) < 1.1 else "#4a3a2c"
-        m.box("satin", gilt, (w * .42, .0004, h * .22), (-w * .08, spine * (d / 2 + .0001), lift + h * .40), 0)
-        m.box("satin", gilt, (.003, .0004, h * .8), (w * .40, spine * (d / 2 + .0001), lift + h * .1), 0)
-        m.box("satin", gilt, (.003, .0004, h * .8), (-w * .40, spine * (d / 2 + .0001), lift + h * .1), 0)
-        # The front board: a ruled border, a title in two lines and the author under it.
-        for x in (-1, 1):
-            m.box("satin", gilt, (.0008, d * .80, .0002), (x * w * .455, 0, lift + h), 0)
-        for y in (-1, 1):
-            m.box("satin", gilt, (w * .91, .0008, .0002), (0, y * d * .40, lift + h), 0)
-        for share, y, tall in ((.50, .14, .10), (.34, -.02, .10), (.20, -.24, .035)):
-            m.box("satin", gilt, (w * share, d * tall, .0002), (0, d * y, lift + h), 0)
+        k = min(range(8), key=lambda i: (abs(sum(a - b for a, b in zip(linear(colour), linear(COVERS[i])))) * .2 + sum(abs(a - b) for a, b in zip(linear(colour), linear(COVERS[i]))), i))
+        if k in covers_out[-3:]:
+            k = next(i for i in range(8) if i not in covers_out[-3:])
+        covers_out.append(k)
+        for part, share in zip(m_parts(m, 3), (1, 1, 1)):  # the cloth is dyed to match what is printed on it
+            for c in part.data.color_attributes["Tint"].data:
+                c.color = (*linear(COVERS[k]), 1)
+        m.printed(f"book{k}", (w - .003, d - .003), (0, 0, lift + h + .0002), spin=0 if spine < 0 else 2)
+        m.printed(f"spine{k}", (w - .004, h * .72), (0, spine * (d / 2 + .0003), lift + h * .5), FRONT if spine < 0 else (math.pi / 2, 0, math.pi))
+
+
+COVERS = ("#33475c", "#4b6147", "#8c3f34", "#c39a57", "#2b2e38", "#6d5668", "#d8cdb8", "#517680")    # BOOKS in make_print.py
+covers_out = []
+
+
+def m_parts(m, n):
+    """The last few pieces this maker has added."""
+    return [bpy.data.objects[name] for name in m.names[-n:]]
 
 
 @model("Work desk", "Side desk")
 def desk_top(m, s, w, d, h):
-    m.box("walnut", "#dcd6d2", (w, d, h), soft=.005, steps=3)
+    m.boards("walnut", "#fff8f2", (w, d, h))
 
 
 @model("Gaming desk", "Gaming side desk")
 def dark_top(m, s, w, d, h):
-    m.box("walnut", "#77757c", (w, d, h), soft=.005, steps=3)          # the same boards as the work desk, stained charcoal
+    m.boards("walnut", "#9a9390", (w, d, h))          # the same boards as the work desk, stained charcoal
 
 
 @model("Desk leg")
@@ -349,30 +420,154 @@ def leg(m, s, w, d, h):
 
 @model("Floor")
 def floor(m, s, w, d, h):
-    m.box("planks", "#ffffff", (w, d, h), soft=0)
+    """Oak boards along the room, every one its own piece of tree, with ends that never line up. One sheet, so that the
+    light on it is baked in one piece."""
+    look, pick = FINISHES["planks"], random.Random(11)
+    wide, gap, turn = look["tile"] / look["boards"], .0011, look["tile"] * look["long"]
+    rows = int(d / wide) + 1
+    cuts = []
+    for k in range(rows):
+        x, ends = -w / 2 - pick.uniform(0, 1.6), []
+        while x < w / 2:
+            x += pick.uniform(.95, 2.15)
+            near = [e for e in (cuts[-1] if cuts else ()) if abs(e - x) < .22]
+            x += .30 if near else 0
+            ends.append(x)
+        cuts.append([e for e in ends if -w / 2 + .1 < e < w / 2 - .1])
+    bm = bmesh.new()
+    layer, tone, known = bm.loops.layers.uv.new("UVMap"), [], {}
+
+    def corner(x, y):
+        key = round(x, 5), round(y, 5)
+        if key not in known:
+            known[key] = bm.verts.new((x, y, h))
+        return known[key]
+    level = [-d / 2 + k * wide for k in range(rows)] + [d / 2]
+    for k in range(rows):
+        stops = sorted([-w / 2, w / 2, *(e + side * gap / 2 for e in cuts[k] for side in (-1, 1))])
+        beside = [sorted(e + side * gap / 2 for e in (cuts[j] if 0 <= j < rows else ()) for side in (-1, 1)) for j in (k - 1, k + 1)]
+        for i, (a, b) in enumerate(zip(stops, stops[1:])):
+            low = [a, *(x for x in beside[0] if a < x < b), b]
+            high = [a, *(x for x in beside[1] if a < x < b), b]
+            f = bm.faces.new([corner(x, level[k]) for x in low] + [corner(x, level[k + 1]) for x in reversed(high)])
+            joint = i % 2 == 1
+            board, shift, flip = pick.randrange(look["boards"]), pick.random(), pick.random() < .5
+            tone.append((.17,) * 3 if joint else (pick.uniform(.90, 1.0),) * 3)
+            for loop in f.loops:
+                x, y = loop.vert.co.x, (loop.vert.co.y - level[k]) / wide
+                loop[layer].uv = (x / turn + shift, (board + (1 - y if flip else y)) / look["boards"])
+    bm.normal_update()
+    obj = m.add(bm, "planks", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
+    tint = obj.data.color_attributes["Tint"].data
+    for p, c in zip(obj.data.polygons, tone):
+        for i in p.loop_indices:
+            tint[i].color = (*c, 1)
 
 
 @model("Rug")
 def rug(m, s, w, d, h):
     m.box("rug", "#7f90a6", (w, d, .0012), soft=0)
     for side in (-1, 1):                                   # a pale border and its bound edge
-        m.box("rug", "#d8d2c4", (w - .10, .025, .0004), (0, side * (d / 2 - .07), .0012), 0)
-        m.box("rug", "#d8d2c4", (.025, d - .115, .0004), (side * (w / 2 - .0625), 0, .0012), 0)
+        for c, size, at in (("#d8d2c4", (w - .10, .025), (0, side * (d / 2 - .07))), ("#d8d2c4", (.025, d - .165), (side * (w / 2 - .0625), 0)),
+                            ("#5f6f86", (w - .055, .006), (0, side * (d / 2 - .032))), ("#5f6f86", (.006, d - .070), (side * (w / 2 - .030), 0))):
+            (x, y), (a, b) = at, size
+            m.sheet("rug", c, [(x - a / 2, y - b / 2, .0015), (x + a / 2, y - b / 2, .0015), (x + a / 2, y + b / 2, .0015), (x - a / 2, y + b / 2, .0015)])["lies"] = True
+        # The warp threads it was woven on, knotted in bunches: each a knot and a tassel of three cords side by side.
+        for shade in range(2):
+            bm = bmesh.new()
+            n = int(d / .0125)
+            for i in range(shade, n, 2):
+                y0, sweep, long = -d / 2 + (i + .5) * d / n, m.random.gauss(0, .10), m.random.uniform(.034, .041)
+                x0 = side * (w / 2 - .001)
+                for cord in (-1, 0, 1):
+                    fan, rows = cord * m.random.uniform(.05, .10) + sweep, []
+                    reach = long * m.random.uniform(.92, 1.05)
+                    for k in range(6):
+                        t = k / 5
+                        half = (.0016, .0027, .0015, .0021, .0023, .0016)[k]
+                        x, y = x0 + side * reach * t, y0 + cord * (.0006 if k < 3 else .0022) + reach * t * fan + .0008 * math.sin(5 * t + i)
+                        high = (.0014, .0044, .0026, .0028, .0023, .0010)[k]
+                        rows.append([bm.verts.new((x, y - half, .0004)), bm.verts.new((x, y, high)), bm.verts.new((x, y + half, .0004))])
+                    for a, b in zip(rows, rows[1:]):
+                        for e in (0, 1):
+                            q = (a[e], b[e], b[e + 1], a[e + 1])
+                            bm.faces.new(q if side > 0 else q[::-1])
+            m.add(bm, "cloth", ("#cfc4ae", "#bdb29c")[shade], as_drawn=True)["lies"] = True
+
+
+TALL = 2.5                                                 # the walls the layout stops short, up to the ceiling
 
 
 @model("Wall.back", "Wall.left")
 def wall(m, s, w, d, h):
-    m.box("wall", "#e6ded0", (w, d, h), soft=0)
+    m.box("wall", "#d3cec3", (w, d, TALL), soft=0)
     along = w > d                                          # a skirting board on the side that faces the room
     if along:
         m.box("satin", "#f4f0e8", (w, .014, .09), (0, -d / 2 - .007, 0), .004, steps=2)
     else:
         m.box("satin", "#f4f0e8", (.014, d, .09), (w / 2 + .007, 0, 0), .004, steps=2)
+    # What hangs on it: u along the wall in the plan's units, z up it in metres.
+    middle = s["x"] if along else s["y"]
+
+    def on_wall(material, colour, u, z, wide, high, thick, out=0.0, soft=.002):
+        t = (u - middle) * U
+        if along:
+            m.box(material, colour, (wide, thick, high), (t, -d / 2 - out - thick / 2, z - high / 2), soft)
+        else:
+            m.box(material, colour, (thick, wide, high), (w / 2 + out + thick / 2, -t, z - high / 2), soft)
+
+    def print_on(name, u, z, size, out, colour="#ffffff", lean=0.0):
+        t = (u - middle) * U
+        m.printed(name, size, (t, -d / 2 - out, z) if along else (w / 2 + out, -t, z), (FRONT if along else RIGHT) if not lean else ((math.pi / 2, lean, 0) if along else (math.pi / 2, lean, math.pi / 2)), colour)
+
+    def framed(name, u, z, wide, high, wood):
+        on_wall("timber", wood, u, z, wide + .036, high + .036, .022)
+        on_wall("matte", "#f3efe6", u, z, wide, high, .001, .022, 0)
+        print_on(name, u, z, (wide * .82, high * .82), .0236)
+
+    def socket(u, z=.30):
+        on_wall("satin", "#f2f1ec", u, z, .150, .088, .009, soft=.003)
+        for k in (-1, 1):
+            t = (u - middle) * U + k * .036
+            spot = lambda x, up, out: (t + x, -d / 2 - out, z + up) if along else (w / 2 + out, -t + x, z + up)
+            for r1, colour, out in ((.0215, "#cfcec8", .0092), (.0195, "#dddcd6", .0094)):
+                m.flat("satin", colour, ring(r1, 1, 24), spot(0, 0, out), FRONT if along else RIGHT)
+            for x in (-.0095, .0095):
+                m.flat("matte", "#2a2b2e", ring(.0026, 1, 10), spot(x, 0, .0097), FRONT if along else RIGHT)
+    if along:
+        wide, high = .86, .56                              # a cork board over the work desk, with what must not be forgotten
+        u, z = -760, 1.22
+        on_wall("timber", "#dcc7a4", u, z, wide + .04, high + .04, .018)
+        on_wall("board", "#c9a071", u, z, wide, high, .002, .017, 0)
+        for name, x, y, size, colour, lean in (("month0", -.26, .10, (.27, .16), "#ffffff", 0), ("note1", .02, .15, (.09, .09), "#f0db78", .05), ("note3", .13, .13, (.09, .09), "#a8d9ec", -.06),
+                                               ("note2", .05, .03, (.09, .09), "#f1b2be", -.03), ("post0", -.24, -.13, (.22, .11), "#f3ead4", .04), ("racer", .27, -.10, (.26, .18), "#ffffff", -.02),
+                                               ("label", .02, -.14, (.17, .085), "#f3ead8", -.05), ("tissue", .30, .14, (.16, .10), "#ffffff", .03)):
+            print_on(name, u + x / U, z + y, size, .0215, colour, lean)
+            for pin in (("#b2332a", "#2f5f94", "#d9a441")[len(name) % 3],):
+                on_wall("gloss", pin, u + x / U, z + y + size[1] * .42, .010, .010, .009, .021, .003)
+        framed("arches", 150, 1.30, .40, .52, "#8a6440")
+        for u in (-420, 420, 1250):
+            socket(u)
+    else:
+        framed("racer", -560, 1.16, .58, .40, "#33302c")
+        framed("arches", 150, 1.24, .38, .50, "#c79f6a")
+        for u in (-640, 330, 900):
+            socket(u)
 
 
 @model("Skirting.right", "Skirting.front")
 def skirting(m, s, w, d, h):
-    m.box("satin", "#f4f0e8", (w, d, h), soft=.006, steps=2)
+    """The two sides towards the player are glass doors, slid open and out of the picture: a sill with its rails, and the
+    paved yard outside."""
+    along = w > d
+    long, deep, out = max(w, d) + (.3 if along else 0), .085, -1 if along else 1
+    at = lambda far, z: (0, out * far, z) if along else (out * far, 0, z)
+    size = lambda a, b, c: (a, b, c) if along else (b, a, c)
+    m.box("satin", "#e9e6df", size(long, min(w, d), h), soft=.004, steps=2)
+    m.box("satin", "#3b3e42", size(long, deep, .030), at(min(w, d) / 2 + deep / 2, 0), soft=.002)
+    for k in (.022, .050):
+        m.box("alloy", "#a9adb2", size(long, .005, .012), at(min(w, d) / 2 + k, .030), soft=.0012)
+    m.box("ground", "#ffffff", size(long + 6, 3.2, .010), at(min(w, d) / 2 + deep + 1.6, -.055), soft=0)
 
 
 @model("Laptop")
@@ -398,9 +593,7 @@ def notebook(m, s, w, d, h):
 @model("Notebook label")
 def label(m, s, w, d, h):
     m.box("card", "#efe6d2", (w, d, .0008), soft=.0002)
-    m.box("satin", "#8b3b30", (w - .010, .0012, .0002), (0, d / 2 - .009, .0008), 0)
-    for i in range(3):
-        m.box("satin", "#565a63", (w * (.62, .70, .40)[i], .0014, .0002), (-w * (.10, .06, .21)[i], d * .10 - i * .012, .0008), 0)
+    m.printed("label", (w - .002, d - .002), (0, 0, .0011), colour="#f3ead8")
 
 
 @model("Cradle post")
@@ -464,8 +657,7 @@ def sticky(m, s, w, d, h):
     top = m.add(bm, "pages", "#a8d9ec")
     if top.data.polygons[0].normal.z < 0:
         top.data.flip_normals()
-    for i in range(3):
-        m.box("satin", "#33507a", (w * (.62, .5, .3)[i], .0016, .0002), (-w * (.08, .14, .24)[i], d * (.24 - .15 * i), h + .0008), 0)
+    m.printed("note0", (w * .96, d * .72), (0, d * .13, h + .0008), colour="#a8d9ec")
 
 
 @model("Stapler")
@@ -535,7 +727,12 @@ def spring(m, s, w, d, h):
 @model("spill", "oil")
 def puddle(m, s, *_):
     """Drawn a hair above the desk, with a raised edge that catches the light."""
-    rim = [Vector((x * U, -y * U, z * U)) for x, y, z in s["p"]]
+    rough = [Vector((x * U, -y * U, z * U)) for x, y, z in s["p"]]
+    rim, n = [], len(rough)
+    for i in range(n):                                     # a liquid's edge has no corners
+        a, b, c, e = (rough[(i + k) % n] for k in (-1, 0, 1, 2))
+        for t in (0, .25, .5, .75):
+            rim.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3))
     middle = sum(rim, Vector()) / len(rim)
     coffee = s["n"] == "oil"
     bm = bmesh.new()
@@ -549,8 +746,14 @@ def puddle(m, s, *_):
             bm.faces.new((low[i], low[k], high[k], high[i]))
     bm.faces.new(rings[-1])
     m.at = Matrix()
-    thin, deep = ((.50, .27, .12), (.13, .060, .028)) if coffee else ((.80, .92, .22), (.60, .80, .03))
-    obj = m.add(bm, "liquid", deep)
+    thin, deep = ((.42, .20, .07), (.17, .072, .026)) if coffee else ((.78, .80, .16), (.52, .62, .02))
+    obj = m.add(bm, "spilt", deep)
+    if not coffee:                                         # it was fizzy: froth along the rim, and a few bubbles on it
+        froth = random.Random(4)
+        for _ in range(54):
+            p, far = rim[froth.randrange(len(rim))], froth.choice((.96, .93, .90, froth.uniform(.2, .9)))
+            spot, r = middle + (p - middle) * far, froth.uniform(.0010, .0030)
+            m.turned("gloss", (.93, .95, .62), [(r, .0024), (r * .8, .0024 + r * .5), (0, .0024 + r * .8)], (spot.x, spot.y, middle.z), sides=9)
     if sum(p.normal.z * p.area for p in obj.data.polygons) < 0:
         obj.data.flip_normals()
     tint, reach = obj.data.color_attributes["Tint"].data, max((p - middle).length for p in rim)
@@ -558,21 +761,31 @@ def puddle(m, s, *_):
         p = obj.data.vertices[loop.vertex_index].co
         share = min(1, max(0, (p.z - middle.z - .0002) / .0026)) ** 1.5
         tint[loop.index].color = (*linear([a + (b - a) * share for a, b in zip(thin, deep)]), 1)
+    # Where the swollen rim turns towards the window it carries a bright line, thickest in the middle. Without it a wet
+    # thing looks like coloured film.
+    n, sun = len(rim), Vector((*track["toSun"][:2], 0)).normalized()
+    sun.y = -sun.y
+    facing = [max(0, ((p - middle).normalized()).dot(sun) - .15) / .85 for p in rim]
+    for i in range(n):
+        k = (i + 1) % n
+        if facing[i] > 0 and facing[k] > 0:
+            line = lambda j, e: middle + (rim[j] - middle) * (.905 + e * .022 * facing[j]) + Vector((0, 0, .0034))
+            m.sheet("glint", "#ffffff", [line(i, -1), line(k, -1), line(k, 1), line(i, 1)])
     pick = random.Random(7 if coffee else 3)
     for _ in range(7):                                     # and the drops that got away
         a, r = pick.uniform(0, 6.28), pick.uniform(.0016, .0052)
         spot = middle + Vector((math.cos(a), math.sin(a), 0)) * reach * pick.uniform(1.04, 1.32)
-        m.turned("liquid", thin if r < .003 else [(a + b) / 2 for a, b in zip(thin, deep)], [(r, .0001), (r * .9, r * .16), (r * .6, r * .28), (0, r * .34)], (spot.x, spot.y, middle.z), sides=16)
+        m.turned("spilt", thin if r < .003 else [(a + b) / 2 for a, b in zip(thin, deep)], [(r, .0001), (r * .9, r * .16), (r * .6, r * .28), (0, r * .34)], (spot.x, spot.y, middle.z), sides=16)
 
 
 @model("Drawer")
 def drawer(m, s, w, d, h):
-    m.box("timber", "#f3dcb6", (w, d, h), soft=.001)
+    m.box("timber", "#efe3cf", (w, d, h), soft=.001)
 
 
 @model("Drawer side")
 def drawer_side(m, s, w, d, h):
-    m.box("timber", "#e8cda2", (w, d, h), soft=.002)
+    m.box("timber", "#e6d6bc", (w, d, h), soft=.002)
 
 
 @model("Drawer front")
@@ -605,8 +818,8 @@ def dispenser(m, s, w, d, h):
 def ramp(m, s, *_):
     top = [Vector((x * U, -y * U, z * U)) for x, y, z in s["p"]]
     colour = s["c"]
-    material, tint, thick = {"#d9564a": ("card", "#c4513f", .0035), "#aeb6bd": ("steel", "#ffffff", .003), "#e36f4a": ("card", "#e2683f", .003),
-                             "#d6a868": ("timber", "#f0cf9e", .02), "#d9b44a": ("timber", "#e8c56a", .008)}.get(colour, ("card", colour, .003))
+    material, tint, thick = {"#d9564a": ("card", "#7f3a36", .0035), "#aeb6bd": ("satin", "#2f5d50", .004), "#e36f4a": ("card", "#efe2c4", .003),
+                             "#d6a868": ("timber", "#fff3e2", .018), "#d9b44a": ("timber", "#f6e0bd", .009)}.get(colour, ("card", colour, .003))
     m.at = Matrix()
     way, across = (top[1] - top[0]), (top[3] - top[0])
     up = way.cross(across).normalized()
@@ -625,22 +838,70 @@ def ramp(m, s, *_):
             bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(soft, (high - low) * .3), segments=1, affect="EDGES")
         m.add(bm, material, tint)
 
-    slab(material, tint, (0, 1), (0, 1), -thick, 0)
+    front = next(desk["y"] + desk["halfY"] for desk in shapes if desk["n"] == "Work desk") * U
+    desk_z = next(desk["z1"] for desk in shapes if desk["n"] == "Work desk") * U
+    if colour == "#d9b44a":
+        # A shelf board leant against the desk at an angle: sawn off along the desk's edge, and the join taped over, so that
+        # what is left of the step is a slope of tape.
+        slab(material, tint, (0, 1), (0, 1), -thick, 0)
+        board = bpy.data.objects[m.names[-1]]
+        bm = bmesh.new()
+        bm.from_mesh(board.data)
+        bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, -front - .0005, 0), plane_no=(0, 1, 0), clear_outer=True)
+        bm.to_mesh(board.data)
+        bm.free()
+        height = lambda x, y: top[0].z - (up.x * (x - top[0].x) + up.y * (y - top[0].y)) / up.z
+        slope = across.y / across.x
+        ends = []
+        for base in (top[0], top[3]):                      # where the board's two long sides meet the desk's edge
+            t = (-front - base.y) / way.y
+            ends.append(base + way * t)
+        bm = bmesh.new()
+        rows, n = [], 14
+        for back in (.030, .016, .0015, -.007, -.030):
+            row = []
+            for k in range(n + 1):
+                x, y = ends[0].x + (ends[1].x - ends[0].x) * k / n, -front - back
+                x += way.x / way.y * -back if back > 0 else 0
+                board_z = height(x, y) + .0020
+                z = board_z if back > .01 else max(board_z, desk_z + .0020) if back > 0 else desk_z + (.0020 if back > -.01 else .0006)
+                row.append(bm.verts.new((x, y + .0003 * math.sin(k * 2.1 + back * 90) * (abs(back) == .030), z)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for k in range(n):
+                f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+                f.normal_update()
+                if f.normal.z < 0:
+                    f.normal_flip()
+        m.add(bm, "cloth", "#3a3c40", as_drawn=True)
+    else:
+        slab(material, tint, (0, 1), (0, 1), -thick, 0)
     if colour == "#d9564a":                                # a folder: papers peep out, a tab, a crease down the spine
         slab("pages", "#f6f1e6", (.03, .985), (.03, 1.012), -thick - .0018, -thick, 0)
         slab(material, toned(tint, .93), (0, 1), (0, .985), -thick - .0045, -thick - .002)
         slab(material, tint, (.62, .84), (.99, 1.055), -thick, -.0002)
         slab("satin", toned(tint, .72), (0, 1), (.052, .056), 0, .0002, 0)
-        slab("satin", "#f2ead8", (.10, .36), (.80, .90), 0, .0003, 0)
-    elif colour == "#aeb6bd":                              # a steel ruler, marked along both edges
-        for i in range(1, 80):
-            deep = .11 if i % 10 == 0 else .075 if i % 5 == 0 else .045
-            slab("satin", "#23272d", (i / 80 - .0007, i / 80 + .0007), (.004, deep), 0, .00015, 0)
-            slab("satin", "#23272d", (i / 80 - .0007, i / 80 + .0007), (1 - deep, .996), 0, .00015, 0)
-    elif colour == "#e36f4a":                              # a poster: a sun over hills
-        slab("card", "#f3e3c3", (.04, .96), (.05, .95), 0, .0002, 0)
-        for i, (c, u0, u1) in enumerate((("#e98f4e", .10, .42), ("#d2603f", .46, .62), ("#7f3b45", .64, .78), ("#3a2f4d", .80, .93))):
-            slab("card", c, (u0, u1), (.09, .91), .0002, .0004, 0)
+        x0, y0, x1, y1 = PRINT["folder"]
+        long, tall = .30, .30 * way.length / 4.2 / across.length
+        m.sheet("print", "#ffffff", [top[0] + way * u + across * v + up * .0004 for u, v in ((.10, .92), (.10 + long, .92), (.10 + long, .92 - tall), (.10, .92 - tall))],
+                uvs=((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
+    elif colour in ("#aeb6bd", "#e36f4a"):                 # a cutting mat on a stiff board, and a poster on its own
+        name, turned = ("mat", False) if colour == "#aeb6bd" else ("poster", True)
+        x0, y0, x1, y1 = PRINT[name]
+        corner = lambda u, v: top[0] + way * u + across * v + up * .0003
+        bm = bmesh.new()
+        layer = bm.loops.layers.uv.new("UVMap")
+        places = ((.004, .008), (.996, .008), (.996, .992), (.004, .992))
+        f = bm.faces.new([bm.verts.new(corner(u, v)) for u, v in places])
+        # Seen from above, going up the page has to be anticlockwise from going along it.
+        flip = way.cross(across).z < 0
+        for loop, (u, v) in zip(f.loops, places):
+            v = 1 - v if flip else v
+            loop[layer].uv = (x0 + (x1 - x0) * (u if not turned else u), y0 + (y1 - y0) * v)
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+        m.add(bm, "print", "#ffffff", own_uv=True, as_drawn=True)
 
 
 SPINES = ("#a63d33", "#d39a35", "#35608f", "#3f7a56", "#e4dac6", "#6b4d86", "#24303f", "#c26a4a")
@@ -649,6 +910,12 @@ SPINES = ("#a63d33", "#d39a35", "#35608f", "#3f7a56", "#e4dac6", "#6b4d86", "#24
 # ------------------------------------------------------------------ the gaming desk
 FRONT, RIGHT = (math.pi / 2, 0, 0), (math.pi / 2, 0, math.pi / 2)         # print that faces the player, or the right
 BLACK, COAL, GREY = "#17181b", "#26282d", "#4a4e56"
+
+
+def kraft(colour):
+    """Real cardboard is greyer than its picture."""
+    r, g, b = (int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return "#" + "".join(f"{round(255 * min(1, c)):02x}" for c in (r * .93, min(1, g * 1.04), min(1, b * 1.36)))
 
 
 def ring(radius, wide=1.0, sides=20):
@@ -865,12 +1132,38 @@ def game_box(m, s, w, d, h):
     m.box("card", "#d9a53c", (w * 1.001, d * 1.002, h * .16), (0, 0, h * .06), 0)
     m.box("card", "#1a1b20", (w - .004, .0004, .0002), (0, 0, h), 0)
     m.box("tape", "#d8c9a4", (.024, d, .0002), (w * .36, 0, h), 0)
-    m.text("satin", "#f1ede2", "PRO PAD", .018, (-w * .13, d * .16, h + .0003), wide=w * .5)
-    m.text("satin", "#d9a53c", "WIRELESS CONTROLLER", .0055, (-w * .13, -d * .10, h + .0003), wide=w * .5)
-    m.flat("satin", "#dfe2e6", [(x * .40 + w * .20, y * .40) for x, y in pad_outline(40)], (0, 0, h + .0003))
+    m.text("satin", "#f1ede2", "PRO PAD", .018, (-w * .13, d * .34, h + .0003), wide=w * .5)
+    m.text("satin", "#d9a53c", "WIRELESS CONTROLLER", .0055, (-w * .13, d * .20, h + .0003), wide=w * .5)
+    pad_picture(m, min(.62, d * .46 / .1), (-w * .13, -d * .24, h + .0003), (0, 0, 0))
     m.text("satin", "#f1ede2", "PRO PAD", .020, (-w * .20, -d / 2 - .0004, h * .62), FRONT)
-    m.flat("satin", "#dfe2e6", [(x * .55, y * .55) for x, y in pad_outline(40)], (w * .24, -d / 2 - .0004, h * .60), FRONT)
+    pad_picture(m, min(.40, h * .62 / .100), (w * .24, -d / 2 - .0004, h * .56), FRONT)
     m.text("satin", "#f1ede2", "PRO PAD", .011, (w / 2 + .0004, 0, h * .60), RIGHT)
+
+
+def pad_picture(m, size, at, turn):
+    """The controller, printed: `size` times as big as the real one."""
+    spin = Matrix.Rotation(turn[0], 4, "X")
+    def layer(up):
+        return Vector(at) + spin @ Vector((0, 0, up))
+    def spot(colour, outline, up):
+        # The outline runs in and out, so it is cut up as a fan from its middle.
+        bm = bmesh.new()
+        mid = bm.verts.new((sum(x for x, _ in outline) / len(outline) * size, sum(y for _, y in outline) / len(outline) * size, 0))
+        edge = [bm.verts.new((x * size, y * size, 0)) for x, y in outline]
+        for a, b in zip(edge, edge[1:] + edge[:1]):
+            bm.faces.new((mid, a, b))
+        m.add(bm, "satin", colour, layer(up), turn, smooth=False, as_drawn=True)
+    disc = lambda x, y, r, n=18: [(x + a, y + b) for a, b in ring(r, 1, n)]
+    spot("#8f959d", pad_outline(56), 0)
+    spot("#e6e8eb", [(x * .965, .012 + (y - .012) * .965) for x, y in pad_outline(56)], .0001)
+    for x, y in ((-.044, .026), (.021, 0)):
+        spot("#33363c", disc(x, y, .0125), .0002)
+        spot("#686d76", disc(x, y, .0078), .0003)
+    for a, b in ((.0100, .0034), (.0034, .0100)):
+        spot("#33363c", [(-.021 - a, -b), (-.021 + a, -b), (-.021 + a, b), (-.021 - a, b)], .0002)
+    for x, y, c in ((0, -1, "#5f9e58"), (1, 0, "#b8483c"), (-1, 0, "#3d6fa8"), (0, 1, "#d1a23a")):
+        spot(c, disc(.044 + x * .0098, .026 + y * .0098, .0044, 12), .0002)
+    spot("#9aa0a8", disc(0, .034, .0060, 14), .0002)
 
 
 def pad_outline(n, inset=0.0):
@@ -1032,10 +1325,10 @@ def card_tray(m, w, d, h):
     """An open box of trading cards on edge, with dividers."""
     side = .0028
     for y in (-1, 1):
-        m.box("board", "#8d8f94", (w, side, h * .72), (0, y * (d / 2 - side / 2), 0), .0006)
+        m.box("board", kraft("#8d8f94"), (w, side, h * .72), (0, y * (d / 2 - side / 2), 0), .0006)
     for x in (-1, 1):
-        m.box("board", "#8d8f94", (side, d, h * .72), (x * (w / 2 - side / 2), 0, 0), .0006)
-    m.box("board", "#6f7176", (w - side, d - side, .003), soft=0)
+        m.box("board", kraft("#8d8f94"), (side, d, h * .72), (x * (w / 2 - side / 2), 0, 0), .0006)
+    m.box("board", kraft("#6f7176"), (w - side, d - side, .003), soft=0)
     x, i = -w / 2 + .006, 0
     while x < w / 2 - .010:
         thick = m.random.uniform(.009, .017)
@@ -1123,8 +1416,8 @@ def glasses_case(m, w, d, h):
 def drive_case(m, w, d, h):
     """An external drive in a finned metal case."""
     m.box("alloy", "#a9aeb6", (w, d, h * .84), soft=.003, steps=2, corner=.006)
-    for i in range(9):
-        m.box("alloy", "#a9aeb6", (w * .92, .0024, h * .17), (0, (i - 4) * d * .100, h * .83), .0005)
+    for i in range(5):
+        m.box("alloy", "#a9aeb6", (w * .92, d * .11, h * .17), (0, (i - 2) * d * .18, h * .83), .0022, steps=2)
     for y in (-1, 1):
         m.box("gloss", "#7cc4ff", (.010, .0004, .0020), (w * .38, y * d / 2, h * .42), 0)
     m.text("satin", "#3a3d43", "4 TB", .010, (-w * .30, -d / 2 - .0003, h * .42), FRONT)
@@ -1302,12 +1595,48 @@ def shredder_slot(m, s, w, d, h):
 LYING = (0, math.pi / 2, 0)                                                # turns something round to lie along its width
 
 
-def crumple(m, r, at, colour="#f4f2ea"):
+def crumple(m, r, at, colour="#f4f2ea", fine=3):
+    """A sheet screwed up into a ball: flat facets of every size between sharp ridges and deep folds. The folds are planes
+    cut through the ball at random; each pushes one side out and leaves a crease."""
+    pick = m.random
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
+    bmesh.ops.create_icosphere(bm, subdivisions=fine, radius=1)
+    way = lambda: Vector((pick.gauss(0, 1), pick.gauss(0, 1), pick.gauss(0, 1))).normalized()
+    # Facets: the ball is trimmed by many planes, so that it is made of flats that meet in ridges.
+    flats = [(way(), pick.uniform(.74, .97)) for _ in range(30)]
+    folds = [(way(), pick.uniform(-.55, .55), pick.uniform(.08, .22), pick.uniform(.05, .14)) for _ in range(9)]
+    layer = bm.verts.layers.float.new("Deep")
     for v in bm.verts:
-        v.co *= m.random.uniform(.78, 1.04)
-    m.add(bm, "matte", colour, at, smooth=False)
+        n = v.co.normalized()
+        far = min([1.02] + [d / n.dot(p) for p, d in flats if n.dot(p) > .25])
+        cut = 0
+        for p, d, reach, down in folds:
+            x = n.dot(p) - d + .10 * math.sin(7 * n.dot(p.orthogonal()) + d * 9)
+            if abs(x) < reach:
+                cut = max(cut, down * (1 - abs(x) / reach) ** .7)
+        v[layer] = cut
+        v.co = n * (far - cut) * r
+    bmesh.ops.dissolve_limit(bm, angle_limit=.16, verts=bm.verts, edges=bm.edges)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    obj = m.add(bm, "matte", colour, at, smooth=False)
+    base, held = linear(colour), obj.data.attributes["Deep"].data
+    tint = obj.data.color_attributes["Tint"].data
+    for loop in obj.data.loops:                            # the folds are in their own shade
+        shade = 1 - 3.6 * min(.17, held[loop.vertex_index].value)
+        tint[loop.index].color = (*(c * shade for c in base), 1)
+    obj.data.attributes.remove(obj.data.attributes["Deep"])
+    return obj
+
+
+def curved(points, steps=4):
+    """A smooth line through some points."""
+    out, n = [], len(points)
+    for i in range(n - 1):
+        a, b, c, e = points[max(0, i - 1)], points[i], points[i + 1], points[min(n - 1, i + 2)]
+        for k in range(steps):
+            t = k / steps
+            out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3))
+    return [*out, points[-1]]
 
 
 def leaf(m, colour, foot, aim, lean, long, wide, droop=.6, n=5, material="satin"):
@@ -1334,11 +1663,12 @@ def stitched(m, colour, a, b, radius=.0012):
 def chest(m, s, w, d, h):
     """A painted chest: the road crosses its lid."""
     paint, dark = "#66756a", "#46524a"
-    m.box("matte", paint, (w - .02, d - .02, h - .030), (0, 0, 0), .003)
-    m.box("matte", toned(paint, 1.05), (w, d, .030), (0, 0, h - .030), .004, steps=2)
+    m.box("painted", paint, (w - .02, d - .02, h - .030), (0, 0, 0), .003)
     n = 7
+    for i in range(n):                                                     # each board of the lid is its own piece, edges eased
+        m.box("painted", toned(paint, 1.12 + .05 * math.sin(i * 2.3)), (w, d / n - .0014, .030), (0, ((i + .5) / n - .5) * d, h - .030), .0022, steps=2)
+    m.box("satin", dark, (w - .006, d - .006, .020), (0, 0, h - .028), 0)
     for i in range(1, n):                                                  # the gaps between its boards
-        m.box("satin", dark, (w - .004, .0022, .0002), (0, (i / n - .5) * d, h), 0)
         m.box("matte", dark, (.0004, .003, h - .06), (w / 2 - .0098, (i / n - .5) * d, .02), 0)
         m.box("matte", dark, (.003, .0004, h - .06), ((i / n - .5) * w, -d / 2 + .0098, .02), 0)
     for x in (-1, 1):
@@ -1381,53 +1711,137 @@ def plant_pot(m, s, w, d, h):
     m.box("matte", "#a9684a", (w * .92, d * .92, h * .80), soft=.008, steps=2, corner=.02)
     m.box("matte", "#b3704f", (w, d, h * .24), (0, 0, h * .76), .006, steps=2, corner=.024)
     m.box("matte", "#33261d", (w * .88, d * .88, .0006), (0, 0, h), 0, corner=.018)
-    for i in range(16):                                                    # a rubber plant: broad leaves off a few stems
-        turn, up = i * 2.4, i / 15
+    soil(m, w * .42, h + .0004)
+    for i in range(22):                                                    # a rubber plant: broad leaves off a few stems
+        turn, up = i * 2.4, i / 21
         foot = Vector((.028 * math.cos(turn), .028 * math.sin(turn), h + .02 + .26 * up))
         m.rod("satin", "#5c6b3e", (foot.x * .4, foot.y * .4, h - .005 + .22 * up), foot, .0035, 6)
-        leaf(m, toned("#48704c", .82 + .3 * m.random.random(), .1), foot, turn, .95 - .60 * up, .20 - .05 * up, .085 - .02 * up, .75)
+        blade(m, toned("#48704c", .78 + .34 * m.random.random(), .1), foot, turn, .95 - .60 * up, .20 - .05 * up, .085 - .02 * up, .75)
     m.rod("matte", "#6b5a44", (0, 0, h - .01), (.004, 0, h + .28), .007, 8)
+
+
+def soil(m, r, z):
+    """Crumbs of compost, and a few pale grains in it."""
+    for i in range(46):
+        a, far, size = m.random.uniform(0, 6.28), r * m.random.uniform(.05, .95) ** .5, m.random.uniform(.0025, .0062)
+        m.pebble("matte", "#d8d2c4" if i % 11 == 0 else ("#3f2f24", "#2c2019", "#4b392b")[i % 3], (size, size * .8, size * .7), (far * math.cos(a), far * math.sin(a), z - size * .2), cuts=1)
+
+
+def blade(m, colour, foot, aim, lean, long, wide, droop=.6, n=8, material="satin"):
+    """A leaf with a paler rib down its middle, folded a little along it, its edge gently waved."""
+    out, side = Vector((math.cos(aim), math.sin(aim), 0)), Vector((-math.sin(aim), math.cos(aim), 0))
+    for face in (1, -1):
+        bm, rib, rows, p = bmesh.new(), bmesh.new(), [], Vector(foot)
+        spine = []
+        for k in range(n + 1):
+            t = k / n
+            half = wide / 2 * (math.sin(math.pi * min(1, .06 + .94 * t) ** .72) if k < n else .02)
+            a = lean + droop * t
+            ahead = out * math.sin(a) + Vector((0, 0, math.cos(a)))
+            up = side.cross(ahead) * -1
+            up = up if up.z > 0 else -up
+            wave = .05 * wide * math.sin(5 * t + aim)
+            rows.append([bm.verts.new(p + side * half * e + up * (abs(e) * half * .30 + wave * e)) for e in (-1, -.5, 0, .5, 1)])
+            spine.append((p + up * .0006, max(.0004, .0014 * (1 - t))))
+            p = p + ahead * long / n
+        for a, b in zip(rows, rows[1:]):
+            for j in range(4):
+                q = (a[j], a[j + 1], b[j + 1], b[j])
+                bm.faces.new(q[::-1] if face > 0 else q)
+        m.add(bm, material, colour, as_drawn=True)
+        if face > 0:
+            line = [[rib.verts.new(c + side * e * r) for e in (-1, 1)] for c, r in spine]
+            for a, b in zip(line, line[1:]):
+                rib.faces.new((a[1], a[0], b[0], b[1]))
+            m.add(rib, material, toned(colour, 1.45, .15), as_drawn=True)
 
 
 @model("Desk plant")
 def desk_plant(m, s, w, d, h):
     r = w / 2
-    m.turned("gloss", "#e2ddd1", [(0, 0), (r * .82, 0), (r * .98, h * .42), (r, h * .46), (r * .92, h * .46), (r * .90, h * .40)], sides=32)
+    m.turned("gloss", "#e2ddd1", [(0, 0), (r * .82, 0), (r * .98, h * .42), (r, h * .46), (r * .92, h * .46), (r * .90, h * .40)], sides=48)
     m.turned("matte", "#3b2d22", [(0, h * .41), (r * .91, h * .41)], sides=32)
-    for i in range(11):                                                    # a snake plant
-        turn = i * 2.4
-        foot = (.022 * (i / 11) ** .5 * math.cos(turn), .022 * (i / 11) ** .5 * math.sin(turn), h * .40)
-        leaf(m, ("#4f7350", "#6d8a58", "#3f6248")[i % 3], foot, turn, .10 + .20 * i / 11, h * (.95 - .03 * i), .016, .12)
+    soil(m, r * .86, h * .41)
+    for i in range(17):                                                    # a snake plant
+        turn, out = i * 2.4, (i / 17) ** .5
+        foot = (r * .55 * out * math.cos(turn), r * .55 * out * math.sin(turn), h * .40)
+        blade(m, ("#4f7350", "#6d8a58", "#3f6248", "#5c7f55")[i % 4], foot, turn + m.random.uniform(-.4, .4), .12 + .42 * out, h * m.random.uniform(.55, .95), .022, .10 + .5 * out)
 
 
 @model("Trainers")
 def trainer(m, s, w, d, h):
-    """One running shoe, its toe to the right."""
-    def last(k, z0, z1, material, colour, wide):
-        bm, rings = bmesh.new(), []
-        for i in range(15):
-            t = i / 14
-            x = (t - .5) * w
-            half = d / 2 * wide * (.62 + .38 * math.sin(math.pi * min(1, max(0, t * 1.15 - .10)))) * (1 if .04 < t < .96 else .62)
-            top = z1(t)
-            rings.append([bm.verts.new((x * k, y * half, z)) for y, z in ((-1, z0(t)), (-1.0, z0(t) + (top - z0(t)) * .5), (-.62, top), (.62, top), (1.0, z0(t) + (top - z0(t)) * .5), (1, z0(t)))])
+    """One running shoe, its toe to the right: a rubber sole, a knitted upper open at the ankle, a tongue and laces."""
+    def along(t, table):
+        for (a, x), (b, y) in zip(table, table[1:]):
+            if t <= b:
+                u = (t - a) / (b - a)
+                return x + (y - x) * u * u * (3 - 2 * u)
+        return table[-1][1]
+    plan = lambda t: along(t, ((0, .30), (.02, .50), (.07, .68), (.16, .76), (.38, .70), (.55, .80), (.72, .98), (.82, .97), (.91, .78), (.965, .52), (.99, .30), (1, .12)))
+    skew = lambda t: .10 * d * math.sin(math.pi * min(1, max(0, (t - .3) / .7)))                   # a foot is not the same on both sides
+    crown = lambda t: h * along(t, ((0, .80), (.05, .99), (.16, .86), (.30, .88), (.40, .97), (.55, .78), (.75, .52), (.90, .42), (1, .24)))
+    open_ = lambda t: along(t, ((.05, 0), (.10, 1), (.33, 1), (.375, 0)))
+    n, steps = 44, [0, .008, .022, .045, .07, .10, .13, .17, .21, .25, .29, .325, .35, .375, .41, .45, .50, .55, .60, .65, .70, .75, .80, .85, .89, .925, .955, .978, .992, 1]
+
+    def loft(rows, material, shades):
+        bm = bmesh.new()
+        rings = [[bm.verts.new(p) for p in row] for row in rows]
         for a, b in zip(rings, rings[1:]):
-            for j in range(5):
+            for j in range(len(a) - 1):
                 bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
-        bm.faces.new(rings[0])
-        bm.faces.new(rings[-1])
-        m.add(bm, material, colour)
-    sole = lambda t: .024 - .006 * math.sin(math.pi * t) + .004 * max(0, t - .85) * 6
-    last(1, lambda t: .004 * max(0, t - .85) * 6, sole, "matte", "#e6e3da", 1)
-    last(.97, sole, lambda t: h * (.97 if t < .34 else .97 - .60 * ((t - .34) / .66) ** .8), "cloth", "#3f4a57", .90)
-    m.flat("matte", "#17191d", [(-w * .30 + x * w * .145, y * d * .25) for x, y in ring(1, 1, 18)], (0, 0, h * .975))        # where the foot goes in
-    slope = -math.atan2(h * .40, w * .30)
-    for i in range(5):
-        x = -w * .085 + i * w * .052
-        z = h * (.97 - .60 * ((x / w + .5 - .34) / .66) ** .8) if x / w + .5 > .34 else h * .97
-        m.box("cloth", "#e8e5dd", (.0052, d * .46, .0030), (x, 0, z), .0008, turn=(0, .35, .10 * (-1) ** i))
-    for y in (-1, 1):
-        m.flat("satin", "#c8693f", ((-.030, .030), (.020, .012), (.034, .012), (-.022, .038)), (.01, y * d * .452, .006), (math.pi / 2, 0, 0 if y < 0 else math.pi))
+        for end in (rings[0], rings[-1]):
+            bm.faces.new(end)
+        bm.normal_update()
+        if max(bm.faces, key=lambda f: f.calc_center_median().z).normal.z < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        obj = m.add(bm, material, "#ffffff", as_drawn=True)
+        tint, across = obj.data.color_attributes["Tint"].data, len(rows[0])
+        for loop in obj.data.loops:
+            tint[loop.index].color = (*linear(shades(loop.vertex_index // across, loop.vertex_index % across)), 1)
+    # The sole: a thick pale wall with a rounded lip, a little proud of the upper.
+    lip = ((-.93, 0), (-1.0, .15), (-1.03, .55), (-1.02, .85), (-.96, 1), (.96, 1), (1.02, .85), (1.03, .55), (1.0, .15), (.93, 0))
+    sole = lambda t: .024 + .010 * along(t, ((0, 1), (.35, .3), (.7, 0), (1, .3)))
+    lift = lambda t: .010 * max(0, (t - .80) / .20) ** 2
+    loft([[((t - .5) * w, y * plan(t) * d / 2 + skew(t) * plan(t), lift(t) + z * (sole(t) - lift(t))) for y, z in lip] for t in steps], "matte",
+         lambda i, j: "#8a9298" if j in (0, 9) else "#dcd8cd")
+    # The upper: (share of the half width, share of the height, how far down the opening takes it).
+    cut = ((.95, 0, 0), (1.0, .22, 0), (.99, .45, 0), (.93, .68, 0), (.82, .86, 0), (.70, .965, 0), (.60, 1.0, 0), (.50, 1.0, .06), (.43, 1.0, .45), (.38, 1.0, .74), (.20, 1.0, .76), (0, 1.0, .76))
+    cut = [(-y, z, o) for y, z, o in cut] + [c for c in reversed(cut[:-1])]
+    rows = []
+    for t in steps:
+        low, tall = sole(t) - .002, crown(t)
+        rows.append([((t - .5) * w * .975, y * plan(t) * d / 2 * .95 + skew(t) * plan(t), low + (tall - low) * z * (1 - o * open_(t))) for y, z, o in cut])
+    knit, dark, panel, tongue = "#4a5a6e", "#20262f", "#2f3b4a", "#69788b"
+
+    def shades(i, j):
+        t, (y, _, o) = steps[i], cut[j]
+        if open_(t) > .5 and o > .4:
+            return dark
+        if .36 < t < .71 and abs(y) < .3:
+            return tongue
+        if .36 < t < .74 and abs(y) < .75 or t < .09 or .05 < t < .37 and abs(y) < .72:
+            return panel
+        return "#39465a" if t > .93 else knit
+    loft(rows, "cloth", shades)
+    spot = lambda t, y, up=.0012: Vector(((t - .5) * w * .975, y * plan(t) * d / 2 * .95 + skew(t) * plan(t), crown(t) * (1 - .06 * y * y) + up))
+    lace = lambda a, b, r=.0017: [m.rod("cloth", "#ece8dd", p, q, r, 6) for p, q in zip((a, (a + b) / 2 + Vector((0, 0, .0022))), ((a + b) / 2 + Vector((0, 0, .0022)), b))]
+    holes = (.44, .495, .55, .605, .66)
+    for i, t in enumerate(holes):
+        for y in (-1, 1):
+            m.turned("satin", "#c9cdd2", [(.0030, 0), (.0026, .0008), (.0014, .0008)], spot(t, y * .47, .0004), sides=12)
+        if i == len(holes) - 1:
+            lace(spot(t, -.47), spot(t, .47))
+        else:                                              # criss-cross, the left over the right
+            lace(spot(t, -.47, .0008), spot(holes[i + 1], .47, .0008))
+            lace(spot(t, .47, .0022), spot(holes[i + 1], -.47, .0022))
+    knot = spot(.415, 0, .0030)
+    for y in (-1, 1):                                      # tied in a bow
+        loop = curved([knot, knot + Vector((-.006, y * .012, .004)), knot + Vector((-.002, y * .030, .001)), knot + Vector((.010, y * .026, 0)), knot + Vector((.006, y * .010, .002)), knot])
+        loose = curved([knot, knot + Vector((.010, y * .008, .001)), knot + Vector((.024, y * .020, -.002)), knot + Vector((.030, y * .033, -.010))])
+        for line in (loop, loose):
+            for a, b in zip(line, line[1:]):
+                m.rod("cloth", "#ece8dd", a, b, .0015, 6)
+    m.pebble("cloth", "#e3dfd4", (.009, .008, .006), knot - Vector((0, 0, .003)), cuts=2)
 
 
 def lever_file(m, x, y, w, d, h, colour, words):
@@ -1578,7 +1992,7 @@ def rolled_rug(m, s, w, d, h):
 
 @model("Rolled projector screen")
 def projector_screen(m, s, w, d, h):
-    m.box("satin", "#dcdcd8", (w - .03, d, h), soft=.014, steps=3)
+    m.box("satin", "#b9b8b2", (w - .03, d, h), soft=.014, steps=3)
     for x in (-1, 1):
         m.box("satin", "#33363b", (.018, d * 1.0, h), (x * (w / 2 - .009), 0, 0), .010, steps=2)
         m.box("steel", "#c2c6cb", (.028, d * .30, .003), (x * (w / 2 - .06), 0, h - .001), .0008)
@@ -1621,11 +2035,9 @@ def paper_stack(m, s, w, d, h):
         m.box("pages", colour, (w * .93, d * .92, h * share - .0004), (.004 * (i % 3 - 1), .004 * (i % 2), low), .0006, turn=(0, 0, turn))
         low += h * share
     face = lambda x, y: (x * math.cos(.07) - y * math.sin(.07), x * math.sin(.07) + y * math.cos(.07) + .004, h - .0002)
-    m.text("satin", "#34373d", "Annual report", .013, face(-w * .16, d * .33), (0, 0, .07))
-    for i in range(9):
-        m.box("satin", "#7a7e86", (w * (.70 if i % 4 != 3 else .40), .0030, .0002), face(0 if i % 4 != 3 else -w * .15, d * (.20 - i * .055)), 0, turn=(0, 0, .07))
-    m.turned("satin", "#b08f68", [(.034, .0003), (.0315, .0003)], face(w * .27, -d * .28), sides=28)                 # a mug stood here
-    m.box("satin", "#d9c44a", (.050, .050, .0006), face(w * .33, d * .34), 0, turn=(0, 0, -.05))
+    m.printed("report", (w * .925, d * .915), face(0, -.0001), (0, 0, .07), "#fbfaf5")
+    m.box("steel", "#c3c7cc", (.0012, .012, .0006), face(-w * .43, d * .40), 0, turn=(0, 0, .8))                    # its staple
+    m.printed("note2", (.050, .050), (*face(w * .33, d * .34)[:2], h + .0004), (0, 0, -.05), "#d9c44a")
 
 
 @model("Cable box")
@@ -1633,14 +2045,14 @@ def cable_box(m, s, w, d, h):
     """An open carton of leads."""
     t = .005
     for y in (-1, 1):
-        m.box("board", "#c9a878", (w, t, h * .96), (0, y * (d / 2 - t / 2), 0), .0008)
+        m.box("board", kraft("#c9a878"), (w, t, h * .96), (0, y * (d / 2 - t / 2), 0), .0008)
     for x in (-1, 1):
-        m.box("board", "#c09e6e", (t, d - 2 * t, h * .96), (x * (w / 2 - t / 2), 0, 0), .0008)
-    m.box("board", "#8f7450", (w - .01, d - .01, .003), (0, 0, h * .30), 0)
+        m.box("board", kraft("#c09e6e"), (t, d - 2 * t, h * .96), (x * (w / 2 - t / 2), 0, 0), .0008)
+    m.box("board", kraft("#8f7450"), (w - .01, d - .01, .003), (0, 0, h * .30), 0)
     for i, (x, y, r, c) in enumerate(((-.115, .045, .062, "#26282c"), (.030, -.040, .070, "#d8d7d2"), (.130, .055, .052, "#4c6f8c"), (-.105, -.075, .050, "#a5483a"), (.020, .080, .045, "#33363b"))):
         for k in range(3):                                                 # each lead in a coil, tied in the middle
             a = r - .007 * k
-            m.turned("matte", c, [(a + .0040, 0), (a + .0040, .004), (a, .0075), (a - .0040, .004), (a - .0040, 0)], (x + .002 * k, y - .002 * k, h * .32 + .0062 * (2 - k) + .010 * (i % 2)), (.05 * (i % 3), .04 * k, 0), 26)
+            m.turned("matte", c, [(a + .0040, 0), (a + .0040, .004), (a, .0075), (a - .0040, .004), (a - .0040, 0)], (x + .002 * k, y - .002 * k, h * .32 + .0062 * (2 - k) + .010 * (i % 2)), (.05 * (i % 3), .04 * k, 0), 40)
         m.box("satin", "#e8e5dd" if i % 2 else "#17181b", (.010, .030, .014), (x + r - .006, y, h * .34 + .010 * (i % 2)), .003)
     m.box("satin", "#1d1f23", (.052, .070, .034), (-.010, .015, h * .34), .005, steps=2, turn=(0, 0, .5))              # a charger
     m.box("pages", "#f1ede2", (.110, .0004, .046), (-w * .20, -d / 2 - .0003, h * .30), 0)
@@ -1673,13 +2085,10 @@ def carton_tape(m, w, d, h, along=True):
 
 @model("Long box")
 def long_box(m, s, w, d, h):
-    m.box("board", "#c2a070", (w, d, h), soft=.0022)
+    m.box("board", kraft("#c2a070"), (w, d, h), soft=.0022)
     m.box("matte", "#8a6f49", (.0014, d - .004, .0002), (0, 0, h), 0)
     carton_tape(m, w, d, h)
-    m.box("pages", "#f4f1e8", (.110, .160, .0004), (.018, -d * .20, h + .0004), 0, turn=(0, 0, .04))
-    m.box("satin", "#1d1e21", (.085, .012, .0002), (.018, -d * .20 + .060, h + .0008), 0, turn=(0, 0, .04))
-    for i in range(20):                                                    # a bar code
-        m.box("satin", "#1d1e21", (.0012 + .0014 * (i * 7 % 3 == 0), .036, .0002), (-.020 + i * .0042, -d * .20 - .045, h + .0008), 0)
+    m.printed("parcel", (.117, .156), (.018, -d * .20, h + .0006), (0, 0, .04), "#f1eee6")
     m.text("satin", "#5d4a30", "SHELF 4 x 80", .022, (w / 2 + .0006, d * .10, h * .5), RIGHT)
     for k in range(2):                                                     # this way up
         y = -d * .24 + k * .045
@@ -1688,8 +2097,8 @@ def long_box(m, s, w, d, h):
 
 @model("Archive box")
 def archive_box(m, s, w, d, h):
-    m.box("board", "#c7a97c", (w - .010, d - .010, h * .80), soft=.002)
-    m.box("board", "#d0b388", (w, d, h * .30), (0, 0, h * .70), .003, steps=2)
+    m.box("board", kraft("#c7a97c"), (w - .010, d - .010, h * .80), soft=.002)
+    m.box("board", kraft("#d0b388"), (w, d, h * .30), (0, 0, h * .70), .003, steps=2)
     for y, turn in ((-1, FRONT), ):
         m.flat("matte", "#2a1f14", ring(.018, 2.3, 24), (0, -d / 2 + .0044, h * .50), FRONT)
     m.flat("matte", "#2a1f14", ring(.018, 2.3, 24), (w / 2 - .0044, 0, h * .50), RIGHT)
@@ -1737,25 +2146,57 @@ def drawer_unit(m, s, w, d, h):
 
 @model("Paper sack")
 def paper_sack(m, s, w, d, h):
-    """Two shop bags side by side, one with a roll of wrapping paper in it."""
-    for x, wide, colour, word in ((-w * .245, w * .49, "#c3a274", "MARKET"), (w * .245, w * .49, "#e4ded0", "STUDIO")):
-        t = .002
-        for y in (-1, 1):
-            m.box("board", colour, (wide, t, h), (x, y * (d / 2 - t), 0), 0)
-        for side in (-1, 1):
-            m.box("board", toned(colour, .92), (t, d - 2 * t, h), (x + side * (wide / 2 - t / 2), 0, 0), 0)
-        m.box("matte", toned(colour, .45), (wide - .004, d - .006, .002), (x, 0, h * .45), 0)
-        m.text("satin", "#3a4a44" if word == "MARKET" else "#a5483a", word, .026, (x, -d / 2 - .0006, h * .48), FRONT, wide=wide * .66)
-        for y in (-1, 1):                                                  # twisted paper handles
-            points = [Vector((x + a, y * (d / 2 - .006), h * .92 + b)) for a, b in ((-.045, 0), (-.040, .040), (-.018, .056), (.018, .056), (.040, .040), (.045, 0))]
-            for a, b in zip(points, points[1:]):
-                m.rod("cloth", toned(colour, .8), a, b, .0026, 6, .0002)
+    """Two shop bags side by side: creased paper, folded in at the sides, a soft rim."""
+    for x, wide, colour, word in ((-w * .245, w * .49, "#bfa27c", "MARKET"), (w * .245, w * .49, "#dcd6c8", "STUDIO")):
+        # Its wall in one strip all round, inside and out. The paper has been squashed flat and opened again: it is
+        # pinched in half way along its sides, and every fold still shows.
+        pick, rows, plan = random.Random(word), 7, []
+        a, b = wide / 2 - .001, d / 2 - .002
+        for (x0, y0), (x1, y1), n in (((-a, -b), (a, -b), 14), ((a, -b), (a, 0), 5), ((a, 0), (a, b), 5), ((a, b), (-a, b), 14), ((-a, b), (-a, 0), 5), ((-a, 0), (-a, -b), 5)):
+            plan += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+        creases = [(pick.uniform(0, 6.28), pick.uniform(-.8, .8), pick.uniform(.0008, .0022)) for _ in range(16)]
+        grid = []
+        for k in range(rows + 1):
+            t, row = k / rows, []
+            for i, (px, py) in enumerate(plan):
+                nx, ny = (px / a, 0) if abs(px) > a - 1e-5 and abs(py) < b - 1e-5 else (0, py / b)
+                off = sum(deep * (1 - abs(((px * math.cos(way) + py * math.cos(way) + (t * h) * math.sin(way)) / .05 + at) % 2 - 1) * 2) for way, at, deep in creases) * .55
+                off *= min(1, t * 3)
+                pinch = .014 * t * max(0, 1 - abs(py) / b) if nx else 0
+                corner_ = abs(px) > a - 1e-5 and abs(py) > b - 1e-5
+                off = 0 if corner_ else max(-.004, min(.0008, off)) - pinch
+                row.append(Vector((x + px + (1 if nx > 0 else -1 if nx else 0) * off, py + (0 if nx else (1 if ny > 0 else -1) * off), t * h + (.0016 * math.sin(i * 1.3) + pick.uniform(-.0012, .0012)) * (k == rows))))
+            grid.append(row)
+        middle = Vector((x, 0, 0))
+        for inner in (0, 1):
+            bm = bmesh.new()
+            verts = [[bm.verts.new(p if not inner else Vector((middle.x + (p.x - middle.x) * .990, p.y * .988, p.z))) for p in row] for row in grid]
+            for low, high in zip(verts, verts[1:]):
+                for i in range(len(plan)):
+                    j = (i + 1) % len(plan)
+                    q = (low[i], low[j], high[j], high[i])
+                    bm.faces.new(q[::-1] if inner else q)
+            m.add(bm, "board", toned(kraft(colour), .80) if inner else kraft(colour), smooth=False, as_drawn=True)
+        m.box("matte", toned(colour, .50), (wide - .012, d - .014, .002), (x, 0, h * .30), 0)
+        m.text("satin", "#3a4a44" if word == "MARKET" else "#8a4138", word, .026, (x, -d / 2 - .0012, h * .48), FRONT, wide=wide * .66)
+        for y in (-1, 1):                                  # twisted paper handles
+            points = [Vector((x + a, y * (d / 2 - .008), h * .92 + b)) for a, b in ((-.045, 0), (-.040, .040), (-.018, .056), (.018, .056), (.040, .040), (.045, 0))]
+            for a, b in zip(curved(points), curved(points)[1:]):
+                m.rod("cloth", toned(colour, .8), a, b, .0026, 8, .0002)
         if word == "MARKET":
-            for i, c in enumerate(("#f2f0ea", "#dfe6ea", "#efe6d2")):     # tissue paper
-                crumple(m, .040, (x - .050 + i * .050, .006 * (-1) ** i, h * .72), c)
-        else:
-            m.rod("card", "#6f8a72", (x - .06, .010, h * .48), (x + .055, -.014, h * 1.28), .017, 16, .001)
-            m.box("card", "#b5594a", (.060, .070, .070), (x + .040, .020, h * .55), .001, turn=(0, .1, .3))
+            for i, c in enumerate(("#efece4", "#dde4e8", "#ebe2d0")):                                 # tissue paper
+                ruffle(m, c, (x + (i - 1) * wide * .22, .012 * (-1) ** i, h * .34), wide * .25, h * .46, 1.3 + 2.1 * i, 4 + i)
+        else:                                              # a present in its paper, and tissue round it
+            ruffle(m, "#f1eee7", (x + wide * .16, d * .16, h * .32), wide * .30, h * .40, .7, 5)
+            ruffle(m, "#e9e5dc", (x + wide * .20, -d * .18, h * .32), wide * .26, h * .34, 3.1, 4)
+            box, at = (wide * .40, d * .46, h * .34), (x - wide * .20, 0, h * .32)
+            m.box("card", "#40566b", box, at, .0015, turn=(0, .05, .12))
+            top = Vector(at) + Vector((0, 0, box[2]))
+            for size in ((box[0] * 1.01, .012, box[2] + .001), (.012, box[1] * 1.01, box[2] + .001)):
+                m.box("satin", "#d9c7a0", size, at, .0004, turn=(0, .05, .12))
+            for y in (-1, 1):
+                line = curved([top, top + Vector((-.006, y * .014, .012)), top + Vector((.006, y * .028, .008)), top + Vector((.010, y * .012, .003)), top])
+                ribbon(m, "#d9c7a0", [p + Vector((0, 0, .005)) for p in line], .010)
 
 
 @model("Cabinet")
@@ -1764,7 +2205,14 @@ def cabinet(m, s, w, d, h):
     paint = "#8b9299"
     m.box("satin", "#2a2c30", (w - .05, d - .05, .03), soft=.002)
     m.box("satin", paint, (w, d, h - .024), (0, 0, .024), .005, steps=2)
-    m.box("satin", toned(paint, .88), (w - .05, d - .05, .0002), (0, 0, h), 0, corner=.012)
+    m.box("satin", toned(paint, .90), (w - .004, d - .004, .0004), (0, 0, h), 0, corner=.008)
+    wear = random.Random(8)
+    for _ in range(46):                                    # fine scratches, most of them the way things are slid about
+        a, long = wear.gauss(.2, .35), wear.uniform(.012, .11)
+        x, y = wear.uniform(-.46, .46) * w, wear.uniform(-.44, .44) * d
+        dx, dy = math.cos(a) * long / 2, math.sin(a) * long / 2
+        nx, ny = -math.sin(a) * .00035, math.cos(a) * .00035
+        m.sheet("satin", toned(paint, wear.choice((.95, 1.02, .74))), [(x - dx, y - dy, h + .0006), (x + nx, y + ny, h + .0006), (x + dx, y + dy, h + .0006), (x - nx, y - ny, h + .0006)])["lies"] = True
     def fronts(long, depth, turn, n, words):
         turned = Matrix.Rotation(turn, 4, "Z")
         was, m.at = m.at, m.at @ turned
@@ -1855,13 +2303,45 @@ def two_books(m, w, d, h):
     book(m, second, w * .93, d * .95, h * .45, h * .55, spine=1)
 
 
+def ribbon(m, colour, line, wide):
+    """A flat ribbon stood on its edge along `line`, seen from both sides."""
+    for face in (1, -1):
+        bm = bmesh.new()
+        rows = [[bm.verts.new(p + Vector((0, 0, e * wide / 2))) for e in (-1, 1)] for p in line]
+        for a, b in zip(rows, rows[1:]):
+            bm.faces.new((a[0], b[0], b[1], a[1]) if face > 0 else (a[1], b[1], b[0], a[0]))
+        m.add(bm, "satin", colour, as_drawn=True)
+
+
+def ruffle(m, colour, at, r, high, seed=0.0, waves=5):
+    """The end of a tissue pulled up through a slot, or tissue paper stuffed in a bag: a cone that opens in soft folds."""
+    n, rows = 48, 6
+    for face in (1, -1):
+        bm, rings = bmesh.new(), []
+        for k in range(rows + 1):
+            t, ring_ = k / rows, []
+            for i in range(n):
+                a = i * 2 * math.pi / n
+                fold = .5 * math.sin(waves * a + seed) + .32 * math.sin((waves + 3) * a + 2.3 * seed + 2 * t) + .22 * math.sin(2 * a + seed)
+                out = r * (.22 + .78 * t ** .8) * (1 + .36 * fold * t)
+                up = high * (t ** .75) * (1 + .30 * math.sin(3 * a + 1.7 * seed)) - high * .55 * max(0, t - .72) * (1 + fold)
+                ring_.append(bm.verts.new((at[0] + out * math.cos(a), at[1] + out * math.sin(a), at[2] + up)))
+            rings.append(ring_)
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                q = (a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])
+                bm.faces.new(q if face > 0 else q[::-1])
+        m.add(bm, "matte", colour, as_drawn=True)
+
+
 def tissue_box(m, w, d, h):
-    tall, look = h * .80, ink(m, "#8fa3a0", "#c9b9a4", "#7f8fa6", "#b7a08f")
+    tall, look = h * .74, ink(m, "#8fa3a0", "#c9b9a4", "#7f8fa6", "#b7a08f")
     m.box("card", look, (w, d, tall), soft=.0016)
     m.box("card", "#efeae0", (w + .0006, d + .0006, tall * .16), (0, 0, tall * .12), 0)
-    m.flat("matte", "#2b2a2a", ring(.013, 3.2, 20), (0, 0, tall + .0003))
-    for x, lean in ((-.010, .5), (.008, -.45)):
-        leaf(m, "#f7f5f0", (x, 0, tall - .004), math.pi / 2, lean, h * .26, .050, .5, 3, "matte")
+    if used[-1] == "#8fa3a0":
+        m.printed("tissue", (w - .004, d - .004), (0, 0, tall + .0002))
+    m.flat("matte", "#3d3c3b", ring(.010, 3.0, 28), (0, 0, tall + .0004))
+    ruffle(m, "#f4f2ec", (0, 0, tall - .002), min(.021, d * .55), h * .34, m.random.uniform(0, 6), 2)
 
 
 def pencil_case(m, w, d, h):
@@ -1894,11 +2374,9 @@ def envelopes(m, w, d, h):
         m.box("pages", ("#efe8d8", "#d9c39c", "#f4f1e8", "#e3e6ea")[(i + m.random.randrange(2)) % 4], (w - .004 * (i % 2), d - .003 * (i % 3), tall - .0008), (.001 * (i % 3 - 1), 0, low), .0004)
         low += tall
     top = h - .0006
-    for x in (-1, 1):                                                      # the flap, and a string round the lot
-        a, b = Vector((x * w * .48, d * .44, top)), Vector((0, -d * .06, top))
-        m.rod("matte", "#b3a78f", a, b, .0004, 4, .0001)
-    m.box("cloth", "#8a4a3e", (.0050, d + .0016, h + .0010), (-w * .22, 0, 0), 0)
-    m.box("satin", "#a5483a", (.010, .012, .0002), (w * .40, d * .26, top + .0004), 0)
+    post_out.append(len(post_out) % 3)
+    m.printed(f"post{post_out[-1]}", (w - .008, d - .007), (0, 0, h - .0002), colour=("#f4f1e8", "#f1e6cf", "#eef0f1")[post_out[-1]])
+    m.box("cloth", "#8a4a3e", (.0040, d + .0016, h + .0010), (-w * .30, 0, 0), 0)
 
 
 def desk_calendar(m, w, d, h):
@@ -1906,17 +2384,19 @@ def desk_calendar(m, w, d, h):
     for y in (-1, 1):
         m.box("card", "#eeeae0", (w, .0016, long), (0, y * d * .46, 0), 0, turn=(-y * -slope if y > 0 else -slope, 0, 0))
     m.at = m.at @ Matrix.Translation((0, -d * .46 - .0010, 0)) @ Matrix.Rotation(-slope, 4, "X")
-    m.box("satin", ink(m, "#a5483a", "#39506a", "#4d6a5c"), (w * .96, .0004, long * .20), (0, -.0004, long * .74), 0)
-    m.text("satin", "#f4f1e8", ("MARCH", "JUNE", "OCTOBER")[m.random.randrange(3)], long * .11, (0, -.0010, long * .84), FRONT)
-    for i in range(28):
-        m.box("satin", "#a5483a" if i % 7 == 6 else "#5b5f67", (w * .034, .0002, long * .045), ((i % 7 - 3) * w * .125, -.0004, long * (.58 - .14 * (i // 7))), 0)
+    months_out.append(len(months_out) % 3)
+    m.printed(f"month{months_out[-1]}", (w * .97, long * .90), (0, -.0004, long * .47), FRONT)
+    for i in range(11):                                                    # held by a wire along the top
+        m.rod("steel", "#8f949c", ((i - 5) * w * .085, -.004, long * .955), ((i - 5) * w * .085, .006, long * .99), .0010, 6, .0001)
+
+
+months_out = []
 
 
 def felt_eraser(m, w, d, h):
     m.box("cloth", "#3a3d44", (w, d, h * .52), soft=.002)
     m.box("satin", ink(m, "#c9ccd1", "#5f7f86", "#b08a4e"), (w, d, h * .48), (0, 0, h * .52), .006)
-    m.box("satin", "#f1efe8", (w * .46, d * .40, .0002), (0, 0, h), 0)
-    m.box("satin", "#3a3d44", (w * .30, d * .07, .0002), (0, 0, h + .0002), 0)
+    m.printed("board", (min(w * .62, d * .70 * 2.67), min(d * .70, w * .62 / 2.67)), (0, 0, h + .0002))
 
 
 def spirit_level(m, w, d, h):
@@ -1985,18 +2465,20 @@ def letter_bricks(m, w, d, h):
 
 
 # Shorter ones, near enough as wide as they are deep.
+notes_out, post_out = [], []
+
+
 def note_cube(m, w, d, h):
     for i, c in enumerate(m.random.sample(("#e6d27a", "#d9a3a0", "#a9c3cf", "#efece2", "#b9cba4"), 3)):
         m.box("pages", c, (w, d, h * (.5, .3, .2)[i] - .0004), (.0008 * (i - 1), 0, h * (0, .5, .8)[i]), .0003)
-    for i in range(2):
-        m.box("satin", "#4a4e56", (w * (.6, .4)[i], .0016, .0002), (-w * (.08, .18)[i], d * (.16 - .2 * i), h), 0)
+    notes_out.append(1 + len(notes_out) % 5)
+    m.printed(f"note{notes_out[-1]}", (w - .0012, d - .0012), (.0008, 0, h + .0003), colour=c)
 
 
 def ink_bottle(m, w, d, h):
     m.box("glass", ink(m, "#1d2a44", "#3a1f2a", "#1e3a34"), (w * .96, d, h * .68), soft=.007, steps=2)
     m.turned("satin", "#17181b", [(d * .34, 0), (d * .34, h * .30), (d * .30, h * .33), (0, h * .33)], (0, 0, h * .67), sides=16)
-    m.box("pages", "#ece4d0", (w * .66, .0004, h * .34), (0, -d / 2 - .0002, h * .16), 0)
-    m.box("satin", "#3a3d44", (w * .40, .0004, h * .05), (0, -d / 2 - .0006, h * .32), 0)
+    m.printed("ink", (w * .74, h * .38), (0, -d / 2 - .0004, h * .33), FRONT, "#f1ead8")
 
 
 def tape_rolls(m, w, d, h):
@@ -2055,8 +2537,7 @@ def pencil_cup(m, w, d, h):
 
 def matchbox(m, w, d, h):
     m.box("card", ink(m, "#a5483a", "#b08a2e", "#39506a"), (w, d, h), soft=.0008)
-    m.box("pages", "#ece4d0", (w * .70, d * .62, .0002), (0, 0, h), 0)
-    m.flat("satin", "#a5483a", ((-.004, -.008), (.004, -.008), (.007, 0), (0, .011), (-.007, 0)), (0, 0, h + .0004))
+    m.printed("matches", (w * .92, d * .86), (0, 0, h + .0003), colour="#f0e4c6")
     for y in (-1, 1):
         m.box("matte", "#4b3a30", (w * .96, .0004, h * .66), (0, y * (d / 2 + .0002), h * .17), 0)
     m.box("card", "#cdb78d", (.0006, d * .92, h * .88), (w / 2, 0, h * .06), 0)
@@ -2104,17 +2585,15 @@ def rubber_stamp(m, w, d, h):
     m.box("timber", wood, (w, d, h * .26), (0, 0, h * .06), .002)
     r = d * .30
     m.turned("timber", wood, [(r * .80, h * .32), (r * .50, h * .46), (r * .56, h * .60), (r, h * .78), (r * .96, h * .92), (r * .5, h), (0, h)], sides=12)
-    m.box("pages", "#ece4d0", (w * .70, .0004, h * .14), (0, -d / 2 - .0002, h * .12), 0)
+    m.printed("stamp", (w * .80, h * .20), (0, -d / 2 - .0004, h * .19), FRONT, "#f1ead8")
 
 
 def bulb_box(m, w, d, h):
     look = ink(m, "#d9b03a", "#5f7f86", "#a5483a")
     m.box("card", "#f0ede4", (w, d, h), soft=.0008)
     m.box("card", look, (w + .0004, d + .0004, h * .30), (0, 0, 0), 0)
-    m.flat("satin", "#e3b94a", ring(min(w, d) * .24, 1, 16), (0, d * .04, h + .0003))
-    m.box("satin", "#6a6e76", (d * .18, d * .16, .0002), (0, -d * .26, h), 0)
-    m.flat("satin", "#e3b94a", ring(h * .16, 1, 16), (0, -d / 2 - .0004, h * .66), FRONT)
-    m.box("satin", "#6a6e76", (h * .12, .0004, h * .10), (0, -d / 2 - .0002, h * .42), 0)
+    m.printed("bulb", (min(w, d) * .9,) * 2, (0, 0, h + .0003), colour="#f0ede4")
+    m.printed("bulb", (min(w * .8, h * .62),) * 2, (0, -d / 2 - .0005, h * .64), FRONT, "#f0ede4")
 
 
 # What may stand where: the heights it looks right at (mm), and at most how many of the detailed ones there are.
@@ -2193,48 +2672,105 @@ def road_marks():
 
     def level(z):
         return "work" if z > 395 or abs(z - .6 * 545) < 2 else "game" if z > 370 else None
-    tapes = {}
-    for i in range(n):
+    pick = random.Random(5)
+    strips = {}
+    mat = next(s for s in shapes if s["n"] == "Rug")
+
+    def on_rug(p):
+        """The rug and its woven border are thicker than the tape is."""
+        return abs(p.x / U - mat["x"]) < mat["halfX"] + 1 and abs(-p.y / U - mat["y"]) < mat["halfY"] + 1 and p.z < .01
+
+    def tape(g, colour, a, b, wide, up, along=0.0):
+        """One length pulled off the roll, pressed down and torn off: straight, with ragged ends."""
+        a, b = Vector(a), Vector(b)
+        way = (b - a).normalized()
+        side = Vector((-way.y, way.x, 0))
+        bm, layer = strips.setdefault(g, (lambda x: (x, x.loops.layers.uv.new("UVMap")))(bmesh.new()))
+        shade = strips.setdefault((g, "tint"), [])
+        teeth, slant = 7, pick.uniform(-.0022, .0022)
+        rim = []
+        for end, sign in ((a, -1), (b, 1)):
+            for k in range(teeth + 1):
+                t = (k / teeth - .5) * sign * -1
+                rag = sign * (slant * t * 2 + pick.uniform(-.0007, .0009) * (1.6 if k % 2 else 1))
+                p = end + side * wide * t + way * rag
+                rim.append(p + Vector((0, 0, up + (.0014 if on_rug(end) else 0))))
+        f = bm.faces.new([bm.verts.new(p) for p in rim])
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+        for loop in f.loops:
+            p = loop.vert.co - a
+            loop[layer].uv = (along + p.dot(way) / .3, (p.dot(side) + wide / 2) / .3 + along)
+        shade.append([c * pick.uniform(.93, 1.02) for c in linear(colour)])
+
+    def lay_tape(g, colour, line):
+        """Tape does not bend: round a corner it goes down in short lengths, each lapping over the last."""
+        kept = [line[0]]                                   # the inside of a sharp corner has all its points in one spot
+        for p in line[1:]:
+            if (p - kept[-1]).length > .012:
+                kept.append(p)
+        line = kept
+        if max((a - b).length for a in line for b in line) < .09:
+            return
+        wide, start, k = 6.5 * U, 0, 0
+        while start < len(line) - 1:
+            stop = start + 1
+            while stop + 1 < len(line):
+                a, b = line[start], line[stop + 1]
+                chord = (b - a).normalized()
+                off = max(((p - a) - chord * (p - a).dot(chord)).length for p in line[start:stop + 2])
+                if off > .0018 or (b - a).length > .34 or on_rug(a) != on_rug(b):
+                    break
+                stop += 1
+            a, b = line[start], line[stop]
+            way = (b - a).normalized()
+            jog = Vector((-way.y, way.x, 0)) * pick.uniform(-.0007, .0007)
+            bare = a.z < .01 and not on_rug((a + b) / 2)       # painter's tape on the boards: it lifts off again, and it shows
+            tape(g, "#3d7fae" if bare else colour, a - way * .007 + jog, b + way * .007 - jog, wide, (.0003, .0006)[k % 2], pick.random())
+            start, k = stop, k + 1
+
+    def taped(i, at):
+        z = points[i % n][2]
+        g = level(z)
+        return kinds[i % n][at] == "T" and all(abs(points[(i + d) % n][2] - z) < .5 for d in (-1, 1)) and not (g == "game" and abs(z - .7 * 545) > 1)
+    for side, at in ((-1, 0), (1, 1)):
+        i = 0
+        while i < n:
+            if not taped(i, at):
+                i += 1
+                continue
+            run = [i]
+            g = level(points[i][2])
+            while run[-1] + 1 < n and taped(run[-1] + 1, at) and level(points[run[-1] + 1][2]) == g:
+                run.append(run[-1] + 1)
+            i = run[-1] + 1
+            line = [Vector(metres(place(k, side * (edges[k % n] - 3.25), .3))) for k in (*run, run[-1] + 1)]
+            lay_tape(g, "#efe6cf" if g == "work" else "#e9edf2" if g else "#f3eee0", line)
+    for i in range(13, n, 26):
         z = points[i][2]
         if not all(abs(points[(i + d) % n][2] - z) < .5 for d in (-1, 1)):
             continue
         g = level(z)
-        if g == "game" and abs(z - .7 * 545) > 1:
-            continue
-        colour = "#efe6cf" if g == "work" else "#e9edf2" if g else "#f3eee0"
-        for side, at in ((-1, 0), (1, 1)):
-            if kinds[i][at] != "T":
-                continue
-            ends = []
-            for k in (i, i + 1):
-                far = edges[k % n]
-                ends.append((far - 6.5, far) if side > 0 else (-far, 6.5 - far))
-            (a, b), (c, d) = ends
-            quad = [metres(p) for p in (place(i, a), place(i + 1, c), place(i + 1, d), place(i, b))]
-            along = i * .04 / .3
-            tapes.setdefault((g, colour), []).append((quad, [(along, .02), (along + .04 / .3, .02), (along + .04 / .3, .06), (along, .06)]))
         on_keys = z > 395 and points[i][1] < lid["y1"] and lid["x0"] - 40 < points[i][0] < lid["x1"] + 40
         wet = any(s["k"] == "sheet" and math.hypot(points[i][0] - sum(p[0] for p in s["p"]) / len(s["p"]), points[i][1] - sum(p[1] for p in s["p"]) / len(s["p"])) < 150 for s in shapes)
-        if i % 26 == 13 and not on_keys and not (wet and g):
-            back, tip, middle = i - 1, i + 2, place(i, 0)
-            for side in (-26, 26):
-                sheet(g, "satin", "#dd9a34", [metres(p) for p in (place(back, side), place(tip, 0), middle)])
-    # Each length of tape is one piece, so that it takes its light in one piece too.
-    for (g, colour), quads in tapes.items():
-        bm = bmesh.new()
-        layer = bm.loops.layers.uv.new("UVMap")
-        for quad, uvs in quads:
-            face = bm.faces.new([bm.verts.new(c) for c in quad])
-            for loop, uv in zip(face.loops, uvs):
-                loop[layer].uv = uv
-            face.normal_update()
-            if face.normal.z < 0:
-                face.normal_flip()
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0002)
-        strip = Maker("Road tape", g).add(bm, "tape", colour, own_uv=True)
-        for p in strip.data.polygons:                      # each length was turned one way or the other: all face up
-            if p.normal.z < 0:
-                p.flip()
+        if on_keys or wet and g:
+            continue
+        # An arrow in three strips of orange tape.
+        (x0, y0, z0), (x1, y1, _) = place(i - 1, 0, .3), place(i + 2, 0, .3)
+        way = Vector((x1 - x0, y1 - y0, 0)).normalized()
+        across, tip = Vector((-way.y, way.x, 0)), Vector((x1, y1, z0))
+        point = lambda back, aside: Vector(metres(tip - way * back + across * aside))
+        tape(g, "#e8912c", point(58, 0), point(5, 0), 8.5 * U, .0004, pick.random())
+        for k, aside in enumerate((-1, 1)):
+            tape(g, "#e8912c", point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0007 + .0003 * k, pick.random())
+    for g in [k for k in strips if not isinstance(k, tuple)]:
+        obj = Maker("Road tape", g).add(strips[g][0], "tape", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
+        obj["lies"] = True
+        tint = obj.data.color_attributes["Tint"].data
+        for p, c in zip(obj.data.polygons, strips[g, "tint"]):
+            for k in p.loop_indices:
+                tint[k].color = (*c, 1)
 
 
 def lid_back():
@@ -2276,7 +2812,7 @@ def join():
                 o.data.uv_layers.new(name="UVMap")
             if "tex" not in FINISHES[o.data.materials[0].name]:                # no picture to lay: one place for all, so corners can be shared
                 o.data.uv_layers["UVMap"].data.foreach_set("uv", [0.0] * (2 * len(o.data.loops)))
-            groups.setdefault(o["group"], []).append(o)
+            groups.setdefault(("lies." if o.get("lies") else "room.") + o["group"], []).append(o)
     out = []
     for g, members in groups.items():
         bpy.ops.object.select_all(action="DESELECT")
@@ -2285,13 +2821,97 @@ def join():
         bpy.context.view_layer.objects.active = members[0]
         bpy.ops.object.join()
         o = bpy.context.view_layer.objects.active
-        o.name = o.data.name = "room." + g
+        o.name = o.data.name = g
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         normals = o.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
         normals.keep_sharp = True
         bpy.ops.object.modifier_apply(modifier=normals.name)
         out.append(o)
-    return out
+    return [o for o in out if o.name.startswith("room.")], [o for o in out if o.name.startswith("lies.")]
+
+
+def lay_down(room, lying):
+    """What lies flat on something is lit as that is: it takes its place in the light picture from what is under it, and
+    joins the room. Too thin to have any of its own, it would otherwise be baked from a dot or two."""
+    corners, uvs, tris = [], [], []
+    for o in room:
+        layer = o.data.uv_layers["Lightmap"].data
+        o.data.calc_loop_triangles()
+        for t in o.data.loop_triangles:
+            if t.normal.z > .9:
+                tris.append([len(corners) + k for k in range(3)])
+                corners += [o.data.vertices[i].co.copy() for i in t.vertices]
+                uvs += [Vector((*layer[i].uv, 0)) for i in t.loops]
+    tree = BVHTree.FromPolygons(corners, tris)
+    for o in lying:
+        light = o.data.uv_layers.new(name="Lightmap")
+        for p in o.data.polygons:
+            middle, held = Vector(p.center), None
+            for loop in p.loop_indices:
+                v = o.data.vertices[o.data.loops[loop].vertex_index].co
+                spot, _, at, _ = tree.ray_cast(v + Vector((0, 0, .0012)), Vector((0, 0, -1)), .03)
+                if spot is None:
+                    spot, _, at, _ = tree.find_nearest(v)
+                light.data[loop].uv = barycentric_transform(spot, *(corners[i] for i in tris[at]), *(uvs[i] for i in tris[at])).xy
+                if held is None:
+                    held, (a, b, c) = light.data[loop].uv.copy(), tris[at]
+                    scale = max((uvs[i] - uvs[k]).length / max(1e-6, (corners[i] - corners[k]).length) for i, k in ((a, b), (b, c), (c, a)))
+            # A piece half on one thing and half on another would be stretched right across the picture.
+            here = lambda k: o.data.vertices[o.data.loops[k].vertex_index].co
+            if any((light.data[k].uv - held).length > 1.6 * scale * (here(k) - here(p.loop_indices[0])).length + .002 for k in p.loop_indices):
+                for k in p.loop_indices:
+                    light.data[k].uv = held
+        under = bpy.data.objects["room." + o.name[len("lies."):]]
+        bpy.ops.object.select_all(action="DESELECT")
+        o.hide_render = False
+        o.select_set(True)
+        under.select_set(True)
+        bpy.context.view_layer.objects.active = under
+        bpy.ops.object.join()
+
+
+def islands(bm, layer):
+    """The pieces the light picture is cut into."""
+    seen = set()
+    for start in bm.faces:
+        if start in seen:
+            continue
+        island, stack = [], [start]
+        seen.add(start)
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for loop in f.loops:
+                for other in loop.edge.link_loops:
+                    near = other.face
+                    if near in seen or near is f:
+                        continue
+                    if (loop[layer].uv - other.link_loop_next[layer].uv).length < 1e-6 and (loop.link_loop_next[layer].uv - other[layer].uv).length < 1e-6:
+                        seen.add(near)
+                        stack.append(near)
+        yield island
+
+
+def widen(objects, least=2.4):
+    """An edge a millimetre wide falls between the dots of the light picture, and shows as a black line: give every piece
+    at least a couple of dots each way."""
+    count = 0
+    for o in objects:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        layer = bm.loops.layers.uv["Lightmap"]
+        for island in islands(bm, layer):
+            loops = [loop for f in island for loop in f.loops]
+            uv = np.array([loop[layer].uv[:] for loop in loops])
+            low, size = uv.min(axis=0), np.maximum(np.ptp(uv, axis=0), 1e-7)
+            grow = np.maximum(1, least / SIZE / size)
+            if (grow > 1).any():
+                count += 1
+                for loop, p in zip(loops, uv):
+                    loop[layer].uv = low + (p - low) * grow
+        bm.to_mesh(o.data)
+        bm.free()
+    print("Thin pieces widened in the light picture:", count)
 
 
 def pack_light(objects):
@@ -2315,23 +2935,7 @@ def pack_light(objects):
         bm = bmesh.new()
         bm.from_mesh(o.data)
         layer = bm.loops.layers.uv["Lightmap"]
-        seen = set()
-        for start in bm.faces:
-            if start in seen:
-                continue
-            island, stack = [], [start]
-            seen.add(start)
-            while stack:
-                f = stack.pop()
-                island.append(f)
-                for loop in f.loops:
-                    for other in loop.edge.link_loops:
-                        near = other.face
-                        if near in seen or near is f:
-                            continue
-                        if (loop[layer].uv - other.link_loop_next[layer].uv).length < 1e-6 and (loop.link_loop_next[layer].uv - other[layer].uv).length < 1e-6:
-                            seen.add(near)
-                            stack.append(near)
+        for island in islands(bm, layer):
             area = sum(f.calc_area() for f in island)
             up = sum(f.normal.z * f.calc_area() for f in island) / max(area, 1e-12)
             share = .12 if up < -.5 else .6 if up < .4 else 1
@@ -2344,7 +2948,13 @@ def pack_light(objects):
         bm.free()
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.2 / SIZE, shape_method="AABB")
+    pack = lambda: bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=2.2 / SIZE, shape_method="AABB")
+    pack()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    widen(objects)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.select_all(action="SELECT")
+    pack()
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -2466,7 +3076,7 @@ def render_env():
     x0, x1, y0, y1, top = -3.4, 3.6, -2.8, 2.7, 2.5
     pane("Ceiling", [(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], (1, .97, .92), .55)
     for a, b in (((x0, y1), (x1, y1)), ((x0, y0), (x0, y1)), ((x0, y0), (x1, y0)), ((x1, y0), (x1, y1))):
-        low = 1.1 if a[1] == b[1] == y1 or a[0] == b[0] == x0 else 0
+        low = 2.4 if a[1] == b[1] == y1 or a[0] == b[0] == x0 else 0
         pane("Upper wall", [(*a, low), (*b, low), (*b, top), (*a, top)], (.92, .88, .80), .34)
     for i in range(4):                                       # tall panes with bars between, right and in front
         y = y0 + .35 + i * 1.25
@@ -2622,15 +3232,19 @@ build()
 if "--save" in ARGS:
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "office.blend"), compress=True)
-room = join()
+room, lying = join()
+for o in lying:
+    o.hide_render = True
 pack_light(room)
 if "--keep-light" in ARGS:
     bpy.context.scene.render.engine = "CYCLES"
     light = kit.load_light(os.path.join(OUT, "office-lightmap.webp"))[::-1]
     SIZE = light.shape[0]
 else:
-    light = bake(room)
+    light = np.maximum(bake(room), .06)                      # nowhere is quite black: what stands over the road fades to let a car be seen
     kit.save_light(os.path.join(OUT, "office-lightmap.webp"), light)
-render_env()
+lay_down(room, lying)
+if not QUICK:                                                # a draft keeps the reflections it has
+    render_env()
 json.dump({"layout": layout_mark(), "every": 4, "light": light_along(room, light)}, open(os.path.join(OUT, "office-light.json"), "w"), separators=(",", ":"))
 export(room)
