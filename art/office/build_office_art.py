@@ -4,6 +4,7 @@
     ... -- --quick      a small, grainy light bake, to look at shapes and materials
     ... -- --keep-light the same shapes with new materials or reflections: no bake
     ... -- --save       also write art/office/office.blend, to look round in Blender
+    ... -- --backs      only measure what lines the road (a few seconds), and write backs.json
 
 It reads src/assets/office/office-track.json, so what you see always stands where the cars hit it. Every named shape there
 becomes a model (MODELS below) or, if it has none yet, a plain box with softened edges. It writes, into src/assets/office:
@@ -12,6 +13,8 @@ becomes a model (MODELS below) or, if it has none yet, a plain box with softened
                           live, so moving things throw true shadows (sun and sky below must match office-render.ts)
   office-env.webp         the room all round, for reflections
   office-light.json       the soft light along the road, for the cars, and which layout this was built from
+and, beside this script, backs.json: how far the things that line the road reach back behind the edge blocks. Run
+build-office.mjs once more after it changes: that makes those parts solid.
 """
 import hashlib
 import json
@@ -2390,8 +2393,21 @@ def layout_mark():
     return hashlib.sha256(json.dumps([data[k] for k in ("shapes", "laptop", "kinds", "edges")], separators=(",", ":"), sort_keys=True).encode()).hexdigest()[:16]
 
 
+def note_backs():
+    """What stands behind the edge blocks, for build-office.mjs to make solid."""
+    with open(os.path.join(HERE, "backs.json"), "w") as f:
+        f.write(json.dumps({"layout": layout_mark(), "backs": {n: things.BACKS[n] for n in sorted(things.BACKS)}}).replace('}, "', '},\n"') + "\n")
+    print(len(things.BACKS), "things reach back behind their edge blocks. If backs.json has changed, run: node art/office/build-office.mjs")
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
+if "--backs" in ARGS:
+    for s in things.EDGES:
+        things.stand(None, s)
+    note_backs()
+    sys.exit()
 build()
+note_backs()
 if "--save" in ARGS:
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "office.blend"), compress=True)

@@ -3,7 +3,8 @@
 //
 // The plan is drawn in "plan units" (x right, y towards the player) that are 1.3 m each; heights and object sizes are
 // in metres. The game's unit is 1/545 m, the Garage Shed's scale.
-import { writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const metre = 545, plan = 1.3 * metre, middle = [2.6, 2.03]
 const X = x => (x - middle[0]) * plan, Y = y => (y - middle[1]) * plan, Z = z => z * metre
@@ -396,6 +397,52 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   console.log('edges:', Object.entries({ tape: lengths.T, hard: lengths.H, drop: lengths.D }).map(([k, v]) => k + ' ' + Math.round(v / all * 100) + '%').join(', '))
 }
 
+// ---------------------------------------------------------------- what stands behind the edge blocks
+// Many of the things drawn in their place reach further back from the road. build_office_art.py measures those parts and
+// writes them to backs.json; here each block grows back over its own, in one piece: a car that came down across the crack
+// between two solids would be pushed to and fro. The side facing the road stays exactly where it is.
+{
+  const { layout, backs } = JSON.parse(readFileSync(new URL('backs.json', import.meta.url), 'utf8')), blocks = colliders.filter(c => c.name === 'Edge block')
+  // The same mark as layout_mark in build_office_art.py. In one from another layout the backs would stand somewhere else.
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
+  const mark = createHash('sha256').update(JSON.stringify(sorted([shapes, laptop, kinds, edges]))).digest('hex').slice(0, 16)
+  if (layout !== mark) console.log('  THE LAYOUT HAS CHANGED: nothing behind the edge blocks is solid. Run build_office_art.py, then this again')
+  /** The part of a convex outline where x * nx + y * ny is at least `least`. */
+  const cut = (line, nx, ny, least) => line.flatMap((a, i) => {
+    const b = line[(i + 1) % line.length], from = a[0] * nx + a[1] * ny - least, to = b[0] * nx + b[1] * ny - least, t = from / (from - to)
+    return [...from >= 0 ? [a] : [], ...from * to < 0 ? [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]] : []]
+  })
+  /** The smallest convex outline round these spots, without the corners that hardly show. */
+  const wrapped = spots => {
+    const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), list = spots.toSorted((a, b) => a[0] - b[0] || a[1] - b[1])
+    const line = [list, list.toReversed()].flatMap(way => {
+      const side = []
+      for (const p of way) {
+        while (side.length > 1 && turn(side.at(-2), side.at(-1), p) <= 0) side.pop()
+        side.push(p)
+      }
+      return side.slice(0, -1)
+    })
+    for (;;) {
+      const off = line.map((p, i) => { const a = line.at(i - 1), b = line[(i + 1) % line.length]; return turn(a, p, b) / Math.hypot(b[0] - a[0], b[1] - a[1]) }), least = off.indexOf(Math.min(...off))
+      if (off[least] > .5) return line
+      line.splice(least, 1)
+    }
+  }
+  if (layout === mark) for (const { p, high, blocks: covered } of Object.values(backs)) for (const n of covered) {
+    const block = blocks[n], cos = Math.cos(block.heading), sin = Math.sin(block.heading), { halfX, halfY } = block
+    const own = p.map(([x, y]) => [(x - block.x) * cos + (y - block.y) * sin, (y - block.y) * cos - (x - block.x) * sin])
+    const away = Math.sign(own.reduce((sum, [, y]) => sum + y, 0)), corners = [[-halfX, -halfY], [halfX, -halfY], [halfX, halfY], [-halfX, halfY]]
+    // Where one thing stands in the place of several blocks, each takes the part behind itself.
+    const beside = covered.length > 1 ? cut(cut(own, 1, 0, -halfX - 4), -1, 0, -halfX - 4) : own, back = cut(beside, 0, away, halfY - 4)
+    if (!back.length) continue
+    const line = wrapped([...corners, ...back]).map(([x, y]) => [block.x + x * cos - y * sin, block.y + x * sin + y * cos])
+    const [xs, ys] = [0, 1].map(i => line.map(spot => spot[i])), mid = list => (Math.min(...list) + Math.max(...list)) / 2, x = r2(mid(xs)), y = r2(mid(ys))
+    Object.assign(block, { x, y, z1: Math.max(block.z1, r2(block.z0 + high)), halfX: r2(Math.max(...xs) - x), halfY: r2(Math.max(...ys) - y), heading: 0, outline: line.map(([px, py]) => [r2(px - x), r2(py - y)]) })
+  }
+}
+
 // ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
 const cell = 21.8, rows = [], reach = half * 1.45, ground = points.filter(p => p[2] < 5)
 const [ox, oy] = [X(room.x0), Y(room.y0)], columns = Math.ceil((X(room.x1) - ox) / cell)
@@ -435,7 +482,12 @@ for (const c of colliders) {
   for (const [i, p] of points.entries()) {
     if (c.z1 < p[2] + 6 || c.z0 > p[2] + 14) continue
     const cos = Math.cos(c.heading), sin = Math.sin(c.heading), dx = p[0] - c.x, dy = p[1] - c.y
-    const away = Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - c.halfX), Math.max(0, Math.abs(dy * cos - dx * sin) - c.halfY))
+    const line = c.outline ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * c.halfX * cos - b * c.halfY * sin, a * c.halfX * sin + b * c.halfY * cos])
+    const sides = line.map(([ax, ay], i) => {
+      const [bx, by] = line[(i + 1) % line.length], ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((dx - ax) * ex + (dy - ay) * ey) / (ex * ex + ey * ey)))
+      return { inside: ex * (dy - ay) > ey * (dx - ax), far: Math.hypot(dx - ax - ex * t, dy - ay - ey * t) }
+    })
+    const away = sides.every(s => s.inside) ? 0 : Math.min(...sides.map(s => s.far))
     if (away < half - 25) { console.log(`  ${c.name} is ${Math.round(away)} units from the middle of the road at point ${i}`); break }
   }
 }

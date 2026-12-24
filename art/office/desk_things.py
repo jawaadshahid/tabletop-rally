@@ -113,8 +113,8 @@ def big_pile(m, w, d, h):
 
 def tent(m, w, d, h, room, cover=0):
     """A book left open, face down, to keep the page."""
-    long, name, cloth = min(.178, w + .010), f"cover{cover}", CLOTH[f"cover{cover}"]
     run = min(.108, room / 2 - .002)
+    long, name, cloth = min(.178, w + .010, run * 1.8), f"cover{cover}", CLOTH[f"cover{cover}"]
     middle, high = NEAR + run, min(h, .046)
     fall = lambda u: high * (1 - u) ** 1.25 * .93 + .0040 - .0030 * u                    # u: from the spine to an outer edge
     line = [fall(k / 6) for k in range(7)]
@@ -601,6 +601,35 @@ def pen_case(m, w, d, h, room, colour="#31566b"):
                 biro(m, a, b, ("#2f5f8f", "#b5382f", "#e4e04a", "#26282d")[i % 4])
 
 
+def glasses_case(m, w, d, h, room, colour="#5e3026"):
+    """A hard case for spectacles, shut, with the corner of its cloth caught in the lid. The loose battery lies past that end of it."""
+    long, back, high, n = w - .024, .0475, min(h, .047), 40
+    power = lambda v, k: math.copysign(abs(v) ** k, v)
+    rim = [(long / 2 * power(cos(t), .50), back / 2 * power(sin(t), .74)) for t in (k * 2 * PI / n for k in range(n))]
+    half = lambda *line: [(s, z * high) for s, z in line]
+    inset = lambda s, x, y: (x - math.copysign(min(abs(x), (1 - s) * back * .5), x), y * s)       # as far in at the ends as at the sides
+    with m.moved((.011, NEAR + back / 2, 0)):
+        for tone, line in ((1, half((.80, 0), (.93, .06), (.99, .20), (1, .36), (1, .535), (.95, .555))), (1.06, half((.95, .555), (1, .575), (1, .66), (.965, .79), (.86, .905), (.68, .975), (.40, 1), (.05, 1.006)))):
+            bm = bmesh.new()
+            rings = [[bm.verts.new((*inset(s, x, y), z)) for x, y in rim] for s, z in line]
+            for a, b in zip(rings, rings[1:]):
+                for i in range(n):
+                    k = (i + 1) % n
+                    bm.faces.new((a[i], a[k], b[k], b[i]))
+            if tone > 1:
+                bm.faces.new(rings[-1])
+            m.add(bm, "plastic", toned(colour, tone), as_drawn=True)
+        m.hose("satin", "#c79a62", [(*inset(1.006, x, y), high * .625) for x, y in rim], .0006, 4, closed=True)                    # its stitching
+        m.box("alloy", "#c9a85a", (.013, .0022, .0100), (0, -back / 2 - .0002, high * .50), .0008)                                 # and its catch
+        for q in (-1, 1):
+            m.box("alloy", "#c9a85a", (.016, .0022, .0080), (q * long * .26, back / 2, high * .51), .0008)
+        m.flat("satin", "#c9a85a", [(x, y * .30) for x, y in ring(.0095, 1, 20)], (long * .27, 0, high * 1.0068))                  # a maker's mark in gold
+        cloth = [(-.010, -.012, 0), (.0130, -.0040, -.0035), (.0145, .0030, -.0050), (-.010, .012, 0)]
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new((-long * .5 - x + .004, y, high * .556 + z)) for x, y, z in reversed(cloth)])
+        m.add(bm, "cloth", "#8fb0c4", as_drawn=True)
+
+
 def calculator(m, w, d, h, room, colour="#50565e", ink="#2a2d33"):
     """A desk one, its display tipped up at the back."""
     long, back = min(.150, w), min(.150, room)
@@ -725,9 +754,9 @@ def band_ball(m, w, d, h, room):
         m.hose("satin", ("#c9a46a", "#b5382f", "#2f62a8", "#3f8a57", "#d9b24a", "#c9a46a", "#a03f78")[i % 7], line, .0021, 4, closed=True, flat=.8)
 
 
-def tape_roll(m, w, d, h, room, colours=("#b98343", "#7fa8a0", "#c9543a")):
+def tape_roll(m, w, d, h, room, colours=("#b98343", "#7fa8a0", "#c9543a"), small=False):
     """Rolls of tape, one leaning on the others."""
-    r = min(.030, room / 2, (w + .010) / 2)
+    r = min(.0235 if small else .030, room / 2, (w + .010) / 2)
     n = max(2, round(h / .022))
     for i in range(n):
         z, tall, c = i * h / n, h / n - .0008, colours[i % len(colours)]
@@ -901,7 +930,7 @@ def apple(m, w, d, h, room, colour="#a8322a", blush="#c9a03a"):
 def mandarin(m, w, d, h, room):
     """Two of them, one half peeled."""
     r = min(.029, room / 2)
-    for x, y, c in ((-.004, NEAR + r, "#d9782a"),) + (((.024, NEAR + r * 2.9, "#e08a35"),) if room > .110 else ()):
+    for x, y, c in ((-.004, NEAR + r, "#d9782a"),) + (((.012, NEAR + r * 2.95, "#e08a35"),) if room > .110 else ()):
         m.turned("satin", c, [(0, .001), (r * .55, .001), (r * .95, r * .55), (r, r * .90), (r * .84, r * 1.36), (r * .42, r * 1.62), (0, r * 1.60)], (x, y, 0), sides=20)
         m.turned("matte", "#4f6b35", [(.0034, 0), (.0024, .0012), (0, .0016)], (x, y, r * 1.60), sides=6)
     for i in range(3):
@@ -2335,12 +2364,12 @@ def set_squares(m, w, d, h, room):
 def dice_cup(m, w, d, h, room):
     """A leather cup on its side, and the dice that have come out of it."""
     r, tall = min(.028, room / 2.6), .062
-    with m.moved((-.014, NEAR + r + .002, r), .14):
+    with m.moved((0, NEAR + tall / 2 + .004, r), PI / 2 - .14):              # its foot towards the road
         m.turned("cloth", "#6b3a22", [(0, 0), (r * .86, 0), (r * .92, .003), (r, tall - .002), (r * .985, tall), (r * .90, tall), (r * .80, .012)], (-tall / 2, 0, 0), LYING, 28)
         m.turned("matte", "#2a1712", [(r * .84, .030), (0, .022)], (-tall / 2, 0, 0), LYING, 20)
         for q in (.10, .90):
             m.turned("satin", "#c9a878", [(r * (.93 + .07 * q) + .0002, tall * q), (r * (.93 + .07 * q) + .0006, tall * q + .0008), (r * (.93 + .07 * q) + .0002, tall * q + .0016)], (-tall / 2, 0, 0), LYING, 28)
-    spots = ((.028, .010, .3, "#f3efe4", 5), (.036, .032, 1.0, "#c4342c", 3), (.018, .052, .7, "#f3efe4", 2))
+    spots = ((-.013, .080, .3, "#f3efe4", 5), (.011, .086, 1.0, "#c4342c", 3), (-.004, .105, .7, "#f3efe4", 2))
     for x, y, a, c, pips in spots:
         size = .0150
         with m.moved((x, NEAR + min(y, room - size), 0), a):
@@ -2392,6 +2421,8 @@ def toy_boat(m, w, d, h, room):
 
 
 # The rows of edge blocks, by their number in the layout; a pair or more of numbers is one thing as long as they are together.
+# What reaches back is solid. Where a car can come down behind a row, as at 81 to 85 in the drawer and 103 to 106 on the storage
+# box, nothing deep may close the way out: test/office.test.mjs drops cars there.
 # "books": how many covers it takes from the pack, which goes round only once every one of them has been seen.
 KIDS = (36, 37, 38)                                                       # the children's books
 PLACES = {
@@ -2399,26 +2430,26 @@ PLACES = {
     0: (pile, dict(books=1, hard=True, size=(.129, .198), top=glasses)), 1: (pencil_tin, {}), 2: (pile, dict(books=3, hard=False)), 3: (band_ball, {}), 4: (pen_case, {}),
     5: (calculator, {}), (6, 7): (tissue_box, {}), 8: (notebooks, dict(colours=("#2f4a45",), pen="#c9a24a", deep=True)), 9: (pin_pot, {}), 177: (planter, {}),
     # the open drawer
-    81: (highlighters, {}), 82: (glue_and_ink, {}), 83: (notebooks, dict(colours=("#8c3f34", "#d9b24a"))), 84: (tape_roll, {}), 85: (batteries, {}), 86: (post, {}),
+    81: (highlighters, {}), 82: (glue_and_ink, {}), 83: (glasses_case, {}), 84: (tape_roll, dict(small=True)), 85: (batteries, {}), 86: (post, {}),
     87: (binder_clips, {}),
     # the gaming desk
     10: (cases, dict(covers=("comic0", "comic2"))), 11: (puzzle_cube, {}), 12: (power_strip, {}), 13: (cactus, dict(look=0)), 14: (old_camera, dict(body="#26282d")), 15: (pocket_game, dict(books=1)),
     16: (polydice, {}), 17: (crisps, {}), 18: (magazines, dict(names=("comic0", "comic2"), size=(.168, .256))), 88: (cases, dict(covers=("comic3", "comic1"))), 89: (battery_charger, {}),
-    90: (cartridges, {}), 91: (bottle, {}), 92: (remotes, {}), 93: (succulent, {}), 94: (radio, {}), 95: (yo_yo, {}), 96: (magazines, dict(names=("comic3", "comic1"), size=(.168, .256))),
+    90: (cartridges, {}), 91: (charger, {}), 92: (remotes, {}), 93: (succulent, {}), 94: (radio, {}), 95: (yo_yo, {}), 96: (magazines, dict(names=("comic3", "comic1"), size=(.168, .256))),
     97: (arcade_stick, {}), 98: (cacti, {}), 99: (webcam, {}), 100: (mouse, dict(colour="#e4e5e8")), 101: (pile, dict(books=2)), 102: (mug, dict(look="blue", drink="none")),
     # the green chest
-    103: (tent, dict(cover=32)), 104: (mandarin, {}), 105: (torch, {}), 106: (pencil_cup, dict(colour="#b3684a")),
+    103: (bottle, {}), 104: (string, dict(colour="#b5b0a4")), 105: (torch, {}), 106: (globe, {}),
     # the rug
     107: (pile, dict(books=2, hard=False)), 108: (ball, {}), 109: (toy_bus, {}), 110: (robot, {}), 111: (spinning_top, {}), 112: (toy_plane, {}), 113: (telescope, {}),
     19: (open_book, dict(page=1, cover=20)), 20: (crayons, {}), 21: (train, {}), 22: (dinosaur, {}), 23: (duck, {}), (24, 25): (letter_bricks, {}), (26, 27): (xylophone, {}),
     114: (pile, dict(books=4)), 115: (open_book, dict(page=0, cover=5)), 116: (exercise_books, {}), 117: (play_bricks, {}), 118: (trophy, {}), (119, 120, 121): (toppled, dict(books=5)), 122: (alarm_clock, {}),
     28: (pile, dict(covers=(36,), size=(.200, .300), hard=True)), 29: (dominoes, {}), 30: (nesting_doll, {}), 31: (pile, dict(books=2)), 123: (pencil_bundle, {}), 124: (photographs, {}), 125: (ball, dict(look="striped")),
     32: (paint_box, {}), 126: (pile, dict(books=3, hard=True)), 127: (magazines, dict(names=("mag3", "mag1"))), 128: (e_reader, dict(books=1)), 129: (popcorn, {}),
-    33: (tipper, {}), 34: (stacking_rings, {}), 130: (brush_jar, {}), 131: (charger, {}), 132: (playing_cards, {}), 133: (spiral, dict(deep=True)), 134: (globe, {}),
-    135: (play_bricks, dict(colours=("#2f62a8", "#efece4", "#e0b02a"))), 136: (tent, dict(cover=15)), 137: (marbles, {}), 138: (pile, dict(covers=(38, 12, 37), size=(.129, .186), hard=True)),
+    33: (tipper, {}), 34: (stacking_rings, {}), 130: (brush_jar, {}), 131: (tent, dict(cover=32)), 132: (playing_cards, {}), 133: (spiral, dict(deep=True)), 134: (pencil_cup, dict(colour="#b3684a")),
+    135: (play_bricks, dict(colours=("#2f62a8", "#efece4", "#e0b02a"))), 136: (exercise_books, dict(colours=("#d9a24a", "#4f6f8a", "#a8453a"), plain="#5f7f5a")), 137: (marbles, {}), 138: (pile, dict(covers=(38, 12, 37), size=(.129, .186), hard=True)),
     139: (toy_boat, {}), 140: (set_squares, {}),
     # the floor
-    141: (tape_roll, dict(colours=("#7fa8a0", "#c9543a", "#e6d9a8"))), 142: (pile, dict(books=4)), 143: (spiral, dict(colour="#3f5f6a", top=scissors)), 144: (exercise_books, dict(colours=("#d9a24a", "#4f6f8a", "#a8453a"), plain="#5f7f5a")),
+    141: (tape_roll, dict(colours=("#7fa8a0", "#c9543a", "#e6d9a8"))), 142: (pile, dict(books=4)), 143: (spiral, dict(colour="#3f5f6a", top=scissors)), 144: (tent, dict(cover=15)),
     145: (apple, {}), 146: (pile, dict(books=3, size=(.156, .232), top=coins)), 35: (magazines, dict(names=("mag0", "mag2"))), 36: (clipboard, {}), 37: (mug, dict(look="stripe", drink="tea")),
     38: (hole_punch, {}), 39: (binder_clips, {}), 40: (marker_pens, {}), 41: (tape_dispenser, {}), 42: (glue_bottle, {}), 43: (folders, {}), 44: (pile, dict(books=1, hard=True, size=(.148, .210), top=pen_on("#26282d"))),
     45: (pile, dict(books=2, hard=False)), 46: (camera_lens, {}), 47: (tape_roll, dict(colours=("#2a2c31", "#d9b24a", "#b98343"))), 48: (tape_measure, {}), (49, 50, 51): (umbrella, {}), 52: (stamp, {}),
@@ -2429,7 +2460,7 @@ PLACES = {
     147: (open_book, dict(page=0, cover=17, pen=True)), 148: (harmonica, {}), 149: (cactus, dict(look=3)), 150: (cassettes, {}), 151: (cotton_reels, {}), 152: (pile, dict(books=1, hard=True, size=(.148, .210), top=key_ring)),
     153: (juice, {}), 154: (cactus, dict(look=1)), 155: (road_map, {}), 156: (passports, {}), 157: (binoculars, {}), 158: (pile, dict(books=4, size=(.156, .232), hard=True)),
     159: (magazines, dict(names=("mag4", "mag3"))), (160, 161): (telephone, {}), 162: (pile, dict(books=3, size=(.148, .210), top=glasses)), 163: (wallet, {}), 164: (screwdrivers, {}), 165: (coin_plant, {}),
-    166: (parcel, {}), 167: (apple, dict(colour="#7f9a3a", blush="#b5762f")), 168: (note_cube, {}), 169: (tape_roll, dict(colours=("#2a2c31", "#c9543a"))), 170: (pile, dict(covers=(30, 6), size=(.111, .181), top=magnifier)), 171: (string, dict(colour="#b5b0a4")),
+    166: (parcel, {}), 167: (apple, dict(colour="#7f9a3a", blush="#b5762f")), 168: (note_cube, {}), 169: (tape_roll, dict(colours=("#2a2c31", "#c9543a"))), 170: (pile, dict(covers=(30, 6), size=(.111, .181), top=magnifier)), 171: (mandarin, {}),
     # the green cabinet
     172: (desk_calendar, {}), 173: (desk_bell, {}), 174: (cactus, dict(look=2)), 175: (mints, {}), 176: (sharpener, {})}
 
@@ -2503,6 +2534,59 @@ def who_goes_where():
     return share
 
 
+def outer(points):
+    """The corners of the smallest convex shape round these, in order."""
+    points = sorted({(round(float(a), 5), round(float(b), 5)) for a, b in points})
+    turn = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    half = []
+    for way in (points, points[::-1]):
+        side = []
+        for p in way:
+            while len(side) > 1 and turn(side[-2], side[-1], p) <= 0:
+                side.pop()
+            side.append(p)
+        half += side[:-1]
+    return half
+
+
+def behind(key, t, s):
+    """Note the outline of what stands behind its edge block, as high as a car reaches: build-office.mjs makes that solid too.
+    What is lower than a car's floor does not stop it."""
+    low, high, back = 2 * U, 14 * U, s["halfY"] * U
+    spots, top = [], 0
+    for o in t.made:
+        at = t.at.inverted() @ o.matrix_world
+        v = np.array([(at @ c.co)[:] for c in o.data.vertices])
+        cut = [v[(v[:, 2] >= low) & (v[:, 2] <= high)]]
+        ends = v[np.array([e.vertices[:] for e in o.data.edges], int).reshape(-1, 2)]
+        for z in (low, high):                                             # where its sides pass through these heights
+            a, b = ends[:, 0], ends[:, 1]
+            across = (a[:, 2] - z) * (b[:, 2] - z) < 0
+            a, b = a[across], b[across]
+            cut.append(a + (b - a) * ((z - a[:, 2]) / (b[:, 2] - a[:, 2]))[:, None])
+        cut = np.concatenate(cut)
+        if not len(cut) or cut[:, 1].max() <= back:
+            continue
+        # The part of it behind the block, and a little way into the block, so that there is no crack between them.
+        line, start = outer(cut[:, :2]), back - 4 * U
+        for a, b in zip(line, line[1:] + line[:1]):
+            if a[1] >= start:
+                spots.append(a)
+            if (a[1] - start) * (b[1] - start) < 0:
+                spots.append((a[0] + (b[0] - a[0]) * (start - a[1]) / (b[1] - a[1]), start))
+        top = max(top, v[v[:, 1] > start, 2].max(initial=high))
+    if not spots or max(b for a, b in spots) < back + 3 * U:
+        return
+    line = outer(spots)
+    while len(line) > 4:                                                  # corners that hardly show are left out
+        off = [abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / max(1e-9, math.dist(a, c)) for a, b, c in zip(line[-1:] + line[:-1], line, line[1:] + line[:1])]
+        if min(off) > .8 * U:
+            break
+        line.pop(off.index(min(off)))
+    ground = [t.at @ Vector((a, b, 0)) for a, b in line]
+    BACKS[key[0]] = {"what": t.name, "blocks": key, "p": [[round(p.x / U, 1), round(-p.y / U, 1)] for p in ground], "high": round(top / U, 1)}
+
+
 def stand(m, s):
     """Put what belongs there in the place of this edge block."""
     if not SHARE:
@@ -2534,6 +2618,7 @@ def stand(m, s):
             o.matrix_world = Matrix.Translation(t.at.to_3x3() @ Vector((0, back, 0))) @ o.matrix_world
         low[1], high[1] = low[1] + back, high[1] + back
     taken.append((s["z0"], x, y, heading, max(-low[0], high[0]) / U, low[1] / U, high[1] / U))
+    behind(key, t, s)
     faults = [f"{what} {far * 1000:.0f} mm" for what, far, most in (("towards the road", NEAR - low[1], .0030), ("behind", high[1] - NEAR - max(room, .048), .006), ("along", max(-low[0], high[0]) - half * U, .0125), ("under", -low[2], .0015)) if far > most]
     if high[0] - low[0] < 2 * half * U * .72 or high[2] < (s["z1"] - s["z0"]) * U * .55:
         faults.append(f"only {1000 * (high[0] - low[0]):.0f} of {2000 * half * U:.0f} mm long, {1000 * high[2]:.0f} of {(s['z1'] - s['z0']) * U * 1000:.0f} high")
@@ -2541,3 +2626,4 @@ def stand(m, s):
 
 
 SHARE = {}
+BACKS = {}                                                                # by the number of its edge block: what stands behind it, seen from above

@@ -7,6 +7,7 @@ import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { catMoves } from '../src/office/cat-moves.ts'
 import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
+import { boxOverlap } from '../src/garage/garage-physics.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -91,11 +92,7 @@ test('every edge of the road is what the track says: tape, hard objects or a dro
       share[kind]++
       if (kind === 'H') {
         const [px, py] = spot(edges[i] + 12)
-        const near = track.colliders.some(c => {
-          if (c.z1 < z + 8 || c.z0 > z + 10) return false
-          const cos = Math.cos(c.heading), sin = Math.sin(c.heading), dx = px - c.x, dy = py - c.y
-          return Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - c.halfX), Math.max(0, Math.abs(dy * cos - dx * sin) - c.halfY)) < 70
-        })
+        const near = world.solids.some(s => s.z1 >= z + 8 && s.z0 <= z + 10 && boxOverlap({ x: px, y: py, z0: s.z0, z1: s.z1, halfX: 50, halfY: 50, cos: 1, sin: 0 }, s))
         if (!near) wrong.H++
       }
       if (kind === 'D' && [40, 75, 105].every(off => (world.support(...spot(edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
@@ -105,6 +102,50 @@ test('every edge of the road is what the track says: tape, hard objects or a dro
   // The ends of a stretch, where one kind of edge gives way to another, may be loose.
   assert.ok(wrong.H < .1 * share.H, `${wrong.H} of ${share.H} hard edges have nothing beside them`)
   assert.ok(wrong.D < .15 * share.D, `${wrong.D} of ${share.D} drops are not drops`)
+})
+
+test('what lines the road is solid all the way back, and its side facing the road is where the layout puts it', () => {
+  const { track, shapes, edges } = office, { backs } = JSON.parse(readFileSync(new URL('../art/office/backs.json', import.meta.url), 'utf8'))
+  const blocks = shapes.filter(s => s.n === 'Edge block'), solid = track.colliders.filter(c => c.name === 'Edge block')
+  assert.equal(solid.length, blocks.length)
+  assert.ok(Object.keys(backs).length > 100)
+  const covered = new Map(Object.values(backs).flatMap(back => back.blocks.map(n => [n, back])))
+  blocks.forEach((b, n) => {
+    const c = solid[n], cos = Math.cos(b.heading), sin = Math.sin(b.heading)
+    if (!c.outline) return assert.ok(c.x === b.x && c.y === b.y && c.halfX === b.halfX && c.halfY === b.halfY && c.z1 === b.z1, 'block ' + n)
+    assert.ok(covered.has(n) && c.z0 === b.z0 && c.z1 >= b.z1, 'block ' + n)
+    // Seen from the block: x along the road, y away from it.
+    const seen = ([x, y]) => [(x - b.x) * cos + (y - b.y) * sin, (y - b.y) * cos - (x - b.x) * sin], line = c.outline.map(([x, y]) => seen([x + c.x, y + c.y]))
+    const away = Math.sign(line.reduce((sum, [, y]) => Math.abs(y) > Math.abs(sum) ? y : sum, 0))
+    for (const x of [-b.halfX, b.halfX]) assert.ok(line.some(p => Math.hypot(p[0] - x, p[1] + away * b.halfY) < .02), `block ${n}: its front has moved`)
+    assert.ok(line.every(p => p[1] * away > -b.halfY - .02), `block ${n}: it stands out towards the road`)
+    for (const [x, y] of c.outline) track.points.forEach((p, i) => {
+      if (Math.abs(p[2] - b.z0) < 40) assert.ok(Math.hypot(p[0] - x - c.x, p[1] - y - c.y) > edges[i], `block ${n}: over the road at ${i}`)
+    })
+  })
+  // And a car is stopped where the back of a thing is drawn: here in the middle of the clipboard, well behind its block.
+  const { world } = officeSession(), { p } = backs[36], [x, y] = [0, 1].map(i => p.reduce((sum, spot) => sum + spot[i], 0) / p.length)
+  assert.ok(world.solids.some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 1, halfY: 1, cos: 1, sin: 0 }, s)))
+})
+
+test('a car that comes down behind the things in the drawer or on the storage box has a way back to the road', () => {
+  const { world } = officeSession(), { track, edges } = office, step = 5
+  for (const [name, x0, y0, z] of [['drawer', -470, -640, 327], ['storage box', 1362, -90, 229]]) {
+    const road = track.points.map((p, i) => [...p, edges[i]]).filter(p => Math.abs(p[2] - z) < 6), seen = new Set(), next = [[0, 0]]
+    // Every spot that something a car wide can get to from there, a step at a time.
+    const room = (x, y) => Math.abs((world.support(x, y, z)?.height ?? -99) - z) < 5 &&
+      !world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: z + 2, z1: z + 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s))
+    let out = false
+    while (next.length && !out) {
+      const [i, j] = next.pop(), x = x0 + i * step, y = y0 + j * step, key = i + ',' + j
+      if (seen.has(key) || !room(x, y)) continue
+      seen.add(key)
+      out = road.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3] - 12)
+      next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
+    }
+    assert.ok(seen.size, `${name}: something stands on the spot itself`)
+    assert.ok(out, `${name}: shut in after ${seen.size} spots`)
+  }
 })
 
 test('the road bends as often as Desk Drop does, and never runs straight for long', () => {

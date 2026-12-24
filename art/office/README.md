@@ -12,7 +12,7 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - `src/office/hazards.ts` is how the hazards behave: strengths and timings are at the top.
 - `build_office_art.py` makes what it looks like. It reads `office-track.json`, so models always stand where cars hit them,
   and writes the room, its soft light, its reflections and the light along the road into `src/assets/office`. **After any
-  layout change, run it too** (about two and a half minutes); a test fails until you do. Commands are at the top of the file:
+  layout change, run it too** (about two and a half minutes), then `build-office.mjs` once more; tests fail until you do. Commands are at the top of the file:
   `--quick` is a 20-second draft, `--keep-light` skips the bake when only materials change, `--save` also writes
   `office.blend` to look round in. Every named thing has a model in `MODELS`; a new one
   is a plain box until it gets one.
@@ -24,8 +24,13 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - `desk_things.py` holds the small things that line the road, more than a hundred kinds of them. `PLACES` at its end says what stands in
   the place of each edge block, by its number in the layout: change a line there to swap one. Books are dealt from a pack of
   42 covers, so none comes by twice until all have been seen. A thing always fills the front of the space a car can hit and
-  may reach further back, away from the road, where there is room; that extra part is **not solid**. The script stops
-  anything from standing out over the road.
+  may reach further back, away from the road, where there is room. The script stops anything from standing out over the road.
+- `backs.json` says how far back each of them reaches, and makes that part solid too: the art script measures it, and
+  `build-office.mjs` gives the solids their shape from it. **After changing what stands in a place, or its model, run
+  `build_office_art.py` and then `build-office.mjs`.** `build_office_art.py -- --backs` measures without building the room, in
+  about five seconds, to try the driving first. The side of a thing that faces the road stays where the layout has it. In the
+  drawer and on the storage box, where a car can come down behind the row, keep to shallow things, or it cannot get out; a test
+  looks for that.
 - `make_print.py` prints notes, post, calendars, the cutting mat, the poster and what hangs on the walls on one sheet,
   `print.png`; `make_covers.py` prints book covers and spines, magazines, comics, open pages, cards and labels on another,
   `covers.png`. All titles are made up. A `.json` beside each says where every piece lies; models use one with
