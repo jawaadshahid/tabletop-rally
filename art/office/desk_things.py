@@ -2421,52 +2421,61 @@ def toy_boat(m, w, d, h, room):
 
 
 # The rows of edge blocks, by their number in the layout; a pair or more of numbers is one thing as long as they are together.
-# What reaches back is solid. Where a car can come down behind a row, as at 81 to 85 in the drawer and 103 to 106 on the storage
+# What reaches back is solid. Where a car can come down behind a row, as at 61 to 65 in the drawer and 83 to 86 on the storage
 # box, nothing deep may close the way out: test/office.test.mjs drops cars there.
 # "books": how many covers it takes from the pack, which goes round only once every one of them has been seen.
 KIDS = (36, 37, 38)                                                       # the children's books
 PLACES = {
     # the work desk
-    0: (pile, dict(books=1, hard=True, size=(.129, .198), top=glasses)), 1: (pencil_tin, {}), 2: (pile, dict(books=3, hard=False)), 3: (band_ball, {}), 4: (pen_case, {}),
-    5: (calculator, {}), (6, 7): (tissue_box, {}), 8: (notebooks, dict(colours=("#2f4a45",), pen="#c9a24a", deep=True)), 9: (pin_pot, {}), 177: (planter, {}),
+    0: (pile, dict(books=1, hard=True, size=(.129, .198), top=glasses)), 1: (pencil_tin, {}), 2: (pile, dict(books=3, hard=False)), 3: (band_ball, {}), 4: (pen_case, {}), 5: (calculator, {}),
+    (6, 7): (tissue_box, {}), 146: (planter, {}),
     # the open drawer
-    81: (highlighters, {}), 82: (glue_and_ink, {}), 83: (glasses_case, {}), 84: (tape_roll, dict(small=True)), 85: (batteries, {}), 86: (post, {}),
-    87: (binder_clips, {}),
+    8: (glasses_case, {}), 9: (pin_pot, {}), 10: (webcam, {}), 61: (highlighters, {}), 62: (glue_and_ink, {}), 63: (stapler, {}),
+    64: (tape_roll, dict(small=True)), 65: (batteries, {}), 66: (post, {}), 67: (binder_clips, {}),
     # the gaming desk
-    10: (cases, dict(covers=("comic0", "comic2"))), 11: (puzzle_cube, {}), 12: (power_strip, {}), 13: (cactus, dict(look=0)), 14: (old_camera, dict(body="#26282d")), 15: (pocket_game, dict(books=1)),
-    16: (polydice, {}), 17: (crisps, {}), 18: (magazines, dict(names=("comic0", "comic2"), size=(.168, .256))), 88: (cases, dict(covers=("comic3", "comic1"))), 89: (battery_charger, {}),
-    90: (cartridges, {}), 91: (charger, {}), 92: (remotes, {}), 93: (succulent, {}), 94: (radio, {}), 95: (yo_yo, {}), 96: (magazines, dict(names=("comic3", "comic1"), size=(.168, .256))),
-    97: (arcade_stick, {}), 98: (cacti, {}), 99: (webcam, {}), 100: (mouse, dict(colour="#e4e5e8")), 101: (pile, dict(books=2)), 102: (mug, dict(look="blue", drink="none")),
+    11: (cases, dict(covers=("comic0", "comic2"))), 12: (puzzle_cube, {}), 13: (old_camera, dict(body="#26282d")), 14: (cactus, dict(look=0)), 15: (power_strip, {}),
+    16: (pocket_game, dict(books=1)), 17: (crisps, {}), 18: (magazines, dict(names=("comic0", "comic2"), size=(.168, .256))), 68: (cases, dict(covers=("comic3", "comic1"))),
+    69: (battery_charger, {}), 70: (charger, {}), 71: (cartridges, {}), 72: (remotes, {}), 73: (succulent, {}), 74: (radio, {}), 75: (yo_yo, {}),
+    76: (magazines, dict(names=("comic3", "comic1"), size=(.168, .256))), 77: (arcade_stick, {}), 78: (cacti, {}), 79: (playing_cards, {}), 80: (pile, dict(books=2)), 81: (mouse, dict(colour="#e4e5e8")),
+    82: (mug, dict(look="blue", drink="none")),
     # the green chest
-    103: (bottle, {}), 104: (string, dict(colour="#b5b0a4")), 105: (torch, {}), 106: (globe, {}),
+    83: (bottle, {}), 84: (string, dict(colour="#b5b0a4")), 85: (torch, {}), 86: (globe, {}),
     # the rug
-    107: (pile, dict(books=2, hard=False)), 108: (ball, {}), 109: (toy_bus, {}), 110: (robot, {}), 111: (spinning_top, {}), 112: (toy_plane, {}), 113: (telescope, {}),
-    19: (open_book, dict(page=1, cover=20)), 20: (crayons, {}), 21: (train, {}), 22: (dinosaur, {}), 23: (duck, {}), (24, 25): (letter_bricks, {}), (26, 27): (xylophone, {}),
-    114: (pile, dict(books=4)), 115: (open_book, dict(page=0, cover=5)), 116: (exercise_books, {}), 117: (play_bricks, {}), 118: (trophy, {}), (119, 120, 121): (toppled, dict(books=5)), 122: (alarm_clock, {}),
-    28: (pile, dict(covers=(36,), size=(.200, .300), hard=True)), 29: (dominoes, {}), 30: (nesting_doll, {}), 31: (pile, dict(books=2)), 123: (pencil_bundle, {}), 124: (photographs, {}), 125: (ball, dict(look="striped")),
-    32: (paint_box, {}), 126: (pile, dict(books=3, hard=True)), 127: (magazines, dict(names=("mag3", "mag1"))), 128: (e_reader, dict(books=1)), 129: (popcorn, {}),
-    33: (tipper, {}), 34: (stacking_rings, {}), 130: (brush_jar, {}), 131: (tent, dict(cover=32)), 132: (playing_cards, {}), 133: (spiral, dict(deep=True)), 134: (pencil_cup, dict(colour="#b3684a")),
-    135: (play_bricks, dict(colours=("#2f62a8", "#efece4", "#e0b02a"))), 136: (exercise_books, dict(colours=("#d9a24a", "#4f6f8a", "#a8453a"), plain="#5f7f5a")), 137: (marbles, {}), 138: (pile, dict(covers=(38, 12, 37), size=(.129, .186), hard=True)),
-    139: (toy_boat, {}), 140: (set_squares, {}),
+    19: (exercise_books, {}), 20: (train, {}), 21: (popcorn, {}), 87: (pile, dict(books=2, hard=False)), (88, 89, 90): (toppled, dict(books=5)),
+    91: (ball, dict(look="striped")), 92: (photographs, {}), 93: (tipper, {}), 94: (pile, dict(books=3, hard=True)), 95: (e_reader, dict(books=1)), (96, 97): (letter_bricks, {}),
+    (98, 99): (xylophone, {}), 100: (exercise_books, dict(colours=("#d9a24a", "#4f6f8a", "#a8453a"), plain="#5f7f5a")), 101: (marbles, {}), 102: (pencil_cup, dict(colour="#b3684a")),
+    103: (tent, dict(cover=32)), 104: (set_squares, {}), 105: (spiral, dict(deep=True)), 106: (brush_jar, {}), 147: (pile, dict(covers=(38, 12, 37), size=(.129, .186), hard=True)),
+    148: (dominoes, {}), 149: (pile, dict(books=2)), 150: (pencil_bundle, {}), 151: (open_book, dict(page=0, cover=5)), 152: (toy_plane, {}), 153: (play_bricks, {}), 154: (pile, dict(covers=(36,), size=(.200, .300), hard=True)),
+    155: (duck, {}), 156: (spinning_top, {}), 157: (robot, {}),
     # the floor
-    141: (tape_roll, dict(colours=("#7fa8a0", "#c9543a", "#e6d9a8"))), 142: (pile, dict(books=4)), 143: (spiral, dict(colour="#3f5f6a", top=scissors)), 144: (tent, dict(cover=15)),
-    145: (apple, {}), 146: (pile, dict(books=3, size=(.156, .232), top=coins)), 35: (magazines, dict(names=("mag0", "mag2"))), 36: (clipboard, {}), 37: (mug, dict(look="stripe", drink="tea")),
-    38: (hole_punch, {}), 39: (binder_clips, {}), 40: (marker_pens, {}), 41: (tape_dispenser, {}), 42: (glue_bottle, {}), 43: (folders, {}), 44: (pile, dict(books=1, hard=True, size=(.148, .210), top=pen_on("#26282d"))),
-    45: (pile, dict(books=2, hard=False)), 46: (camera_lens, {}), 47: (tape_roll, dict(colours=("#2a2c31", "#d9b24a", "#b98343"))), 48: (tape_measure, {}), (49, 50, 51): (umbrella, {}), 52: (stamp, {}),
-    53: (pile, dict(books=3)), 54: (jar, {}), 55: (light_bulb, {}), 56: (stapler, {}), 57: (old_camera, dict(body="#5a3826")), 58: (toy_bus, dict(colour="#3f6f55")), (59, 60): (film, {}), 61: (pile, dict(books=2)),
-    62: (mug, dict(look="red", drink="cocoa")), 63: (banana, {}), 64: (pencil_bundle, {}), 65: (pile, dict(books=2, hard=True)), 66: (candle_jar, {}), 67: (string, {}), (68, 69, 70): (drawings, {}), 71: (ink_bottle, {}),
-    72: (notebooks, dict(colours=("#26282d",), pen="#b5382f")), 73: (mug, dict(look="speckled", drink="latte")), 74: (cupcake, {}), 75: (chess, {}), 76: (dice_cup, {}), 77: (pear, {}), 78: (lunch, {}),
-    79: (candle_jar, dict(colour="#8a5a2a")), 80: (binder_clips, {}),
-    147: (open_book, dict(page=0, cover=17, pen=True)), 148: (harmonica, {}), 149: (cactus, dict(look=3)), 150: (cassettes, {}), 151: (cotton_reels, {}), 152: (pile, dict(books=1, hard=True, size=(.148, .210), top=key_ring)),
-    153: (juice, {}), 154: (cactus, dict(look=1)), 155: (road_map, {}), 156: (passports, {}), 157: (binoculars, {}), 158: (pile, dict(books=4, size=(.156, .232), hard=True)),
-    159: (magazines, dict(names=("mag4", "mag3"))), (160, 161): (telephone, {}), 162: (pile, dict(books=3, size=(.148, .210), top=glasses)), 163: (wallet, {}), 164: (screwdrivers, {}), 165: (coin_plant, {}),
-    166: (parcel, {}), 167: (apple, dict(colour="#7f9a3a", blush="#b5762f")), 168: (note_cube, {}), 169: (tape_roll, dict(colours=("#2a2c31", "#c9543a"))), 170: (pile, dict(covers=(30, 6), size=(.111, .181), top=magnifier)), 171: (mandarin, {}),
+    22: (notebooks, dict(colours=("#2f4a45",), pen="#c9a24a", deep=True)), 23: (folders, {}), 24: (pile, dict(books=1, hard=True, size=(.148, .210), top=pen_on("#26282d"))), 25: (binoculars, {}), 26: (light_bulb, {}),
+    27: (pile, dict(books=2, hard=False)), 28: (mug, dict(look="speckled", drink="latte")), 29: (tape_roll, dict(colours=("#2a2c31", "#d9b24a", "#b98343"))), (30, 31, 32): (umbrella, {}), 33: (stamp, {}),
+    34: (pencil_bundle, {}), (35, 36): (film, {}), 37: (old_camera, dict(body="#5a3826")), 38: (toy_bus, dict(colour="#3f6f55")), 39: (camera_lens, {}), 40: (hole_punch, {}),
+    41: (cactus, dict(look=3)), 42: (pile, dict(books=2)), 43: (apple, {}), 44: (pile, dict(books=3)), 45: (banana, {}), 46: (magazines, dict(names=("mag0", "mag2"))), 47: (cotton_reels, {}),
+    48: (string, {}), (49, 50, 51): (drawings, {}), 52: (ink_bottle, {}), 53: (paint_box, {}),
+    54: (pile, dict(covers=(30, 6), size=(.111, .181), top=magnifier)), 55: (chess, {}), 56: (dice_cup, {}), 57: (pear, {}), 58: (lunch, {}), 59: (candle_jar, dict(colour="#8a5a2a")),
+    60: (binder_clips, {}), 107: (magazines, dict(names=("mag3", "mag1"))), 108: (notebooks, dict(colours=("#26282d",), pen="#b5382f")), 109: (spiral, dict(colour="#3f5f6a", top=scissors)), 110: (pile, dict(books=4)),
+    111: (mandarin, {}), 112: (tent, dict(cover=15)), 113: (mug, dict(look="red", drink="cocoa")), 114: (pile, dict(books=3, size=(.156, .232), top=coins)), 115: (tape_measure, {}), 116: (marker_pens, {}),
+    117: (mug, dict(look="stripe", drink="tea")), 118: (cassettes, {}), 119: (open_book, dict(page=0, cover=17, pen=True)), 120: (harmonica, {}), 121: (pile, dict(books=2, hard=True)),
+    122: (candle_jar, {}), 123: (pile, dict(books=1, hard=True, size=(.148, .210), top=key_ring)), 124: (juice, {}), 125: (binder_clips, {}), 126: (tape_dispenser, {}),
+    127: (passports, {}), 128: (road_map, {}), 129: (magazines, dict(names=("mag4", "mag3"))), 130: (pile, dict(books=4, size=(.156, .232), hard=True)), (131, 132): (telephone, {}),
+    133: (pile, dict(books=3, size=(.148, .210), top=glasses)), 134: (cupcake, {}), 135: (screwdrivers, {}), 136: (wallet, {}), 137: (parcel, {}), 138: (coin_plant, {}),
+    139: (apple, dict(colour="#7f9a3a", blush="#b5762f")), 140: (note_cube, {}), 141: (glue_bottle, {}), 142: (tape_roll, dict(colours=("#2a2c31", "#c9543a"))),
     # the green cabinet
-    172: (desk_calendar, {}), 173: (desk_bell, {}), 174: (cactus, dict(look=2)), 175: (mints, {}), 176: (sharpener, {})}
+    143: (desk_calendar, {}), 144: (sharpener, {}), 145: (cactus, dict(look=2))}
 
 ROUTE = np.array(data["track"]["points"])
 EDGES, WIDTHS = [s for s in data["shapes"] if s["n"] == "Edge block"], np.array(data["edges"])
+SHORTCUT = np.array(data["shortcut"]["path"])
 taken = []                                                                # the ground already covered by things put down: (z, middle, along, half length, near, far)
+
+
+def off_shortcut(px, py):
+    """How far these spots are from the edge of the way through the toy arch; less than nothing on it."""
+    a, b = SHORTCUT[:-1, None], SHORTCUT[1:, None] - SHORTCUT[:-1, None]
+    p = np.stack([px, py], -1)[None]
+    t = np.clip(((p - a) * b).sum(-1) / (b * b).sum(-1), 0, 1)[..., None]
+    return np.linalg.norm(p - a - b * t, axis=-1).min(0) - data["shortcut"]["half"]
 
 
 def beside(s):
@@ -2497,7 +2506,7 @@ def reach(x, y, z, heading, half, own, most=.30):
             break
         if under and not np.any([inside(o, -2) for o in under], axis=0).all():
             break
-        if (np.hypot(road[:, 0, None] - px, road[:, 1, None] - py) - wide[:, None]).min() < 3:
+        if (np.hypot(road[:, 0, None] - px, road[:, 1, None] - py) - wide[:, None]).min() < 3 or z < 5 and off_shortcut(px, py).min() < 3:
             break
         stop = False
         for tz, tx, ty, th, thalf, near_, far_ in taken:                  # they may lean a little into the gaps between them
@@ -2622,7 +2631,7 @@ def stand(m, s):
     faults = [f"{what} {far * 1000:.0f} mm" for what, far, most in (("towards the road", NEAR - low[1], .0030), ("behind", high[1] - NEAR - max(room, .048), .006), ("along", max(-low[0], high[0]) - half * U, .0125), ("under", -low[2], .0015)) if far > most]
     if high[0] - low[0] < 2 * half * U * .72 or high[2] < (s["z1"] - s["z0"]) * U * .55:
         faults.append(f"only {1000 * (high[0] - low[0]):.0f} of {2000 * half * U:.0f} mm long, {1000 * high[2]:.0f} of {(s['z1'] - s['z0']) * U * 1000:.0f} high")
-    print(f"place {n:3} {make.__name__:15} {sum(len(o.data.vertices) for o in t.made):5} corners, room {room * 1000:3.0f} mm", "OUT: " + ", ".join(faults) if faults else "")
+    print(f"place {n:3} {make.__name__:15} {sum(len(o.data.vertices) for o in t.made):5} corners, room {room * 1000:3.0f} mm, takes {(high[1] - NEAR) * 1000:3.0f} by {(high[0] - low[0]) * 1000:3.0f}", "OUT: " + ", ".join(faults) if faults else "")
 
 
 SHARE = {}

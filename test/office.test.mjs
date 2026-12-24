@@ -126,8 +126,8 @@ test('what lines the road is solid all the way back, and its side facing the roa
       if (Math.abs(p[2] - b.z0) < 40) assert.ok(Math.hypot(p[0] - x - c.x, p[1] - y - c.y) > edges[i], `block ${n}: over the road at ${i}`)
     })
   })
-  // And a car is stopped where the back of a thing is drawn: here in the middle of the clipboard, well behind its block.
-  const { world } = officeSession(), { p } = backs[36], [x, y] = [0, 1].map(i => p.reduce((sum, spot) => sum + spot[i], 0) / p.length)
+  // And a car is stopped where the back of a thing is drawn: here in the middle of the road map, well behind its block.
+  const { world } = officeSession(), { p } = Object.values(backs).find(b => b.what === 'road_map'), [x, y] = [0, 1].map(i => p.reduce((sum, spot) => sum + spot[i], 0) / p.length)
   assert.ok(world.solids.some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 1, halfY: 1, cos: 1, sin: 0 }, s)))
 })
 
@@ -151,18 +151,59 @@ test('a car that comes down behind the things in the drawer or on the storage bo
   }
 })
 
-test('the road bends as often as Desk Drop does, and never runs straight for long', () => {
-  const { points } = office.track, n = points.length
+test('the road bends all the way round but for one long straight, wide enough to pass on', () => {
+  const { track: { points, halfWidth }, edges } = office, n = points.length
   const heading = i => { const a = points[i % n], b = points[(i + 1) % n]; return Math.atan2(b[1] - a[1], b[0] - a[0]) }
-  let turning = 0, straight = 0, longest = 0
+  let turning = 0, start = 0
+  const straights = []
   for (let i = 0; i < n; i++) {
     const turn = Math.abs(Math.atan2(Math.sin(heading(i + 1) - heading(i)), Math.cos(heading(i + 1) - heading(i))))
     turning += turn
-    straight = turn > .1 ? 0 : straight + 1
-    longest = Math.max(longest, straight)
+    if (turn > .05) {
+      straights.push({ long: (i - start) * 21.8, from: start, to: i })
+      start = i + 1
+    }
   }
-  assert.ok(turning * 180 / Math.PI / (n * 21.8 / 1000) > 180)
-  assert.ok(longest * 21.8 < 1200, longest * 21.8 + ' units')
+  assert.ok(turning * 180 / Math.PI / (n * 21.8 / 1000) > 150)
+  const [longest, second] = straights.toSorted((a, b) => b.long - a.long)
+  assert.ok(longest.long > 950 && longest.long < 1300 && points[longest.from][2] < 5, longest.long + ' units')
+  assert.ok(second.long < 1000, second.long + ' units')
+  const broad = edges.slice(longest.from, longest.to).filter(edge => edge > halfWidth * 1.25).length
+  assert.ok(broad * 21.8 > 750, broad * 21.8 + ' units of it are wide')
+})
+
+test('the way through the toy arch counts, saves a clean driver a second or two, and has a car clip something if it is not steered', () => {
+  const { path, half } = office.shortcut
+  assert.ok(half * 2 > 40 && half * 2 < 60)
+  /** From the long straight to past the crate: seconds, whether it touched something, and the laps and gates it had. */
+  const run = (cut, wake = true) => {
+    const session = officeSession(), { state, course } = session, { car } = state
+    const [from, to] = [[480, 1140], [-780, 1140]].map(([x, y]) => course.locate(x, y, 0).sample)
+    session.startAt((from - course.finishSample + course.n) % course.n / course.n)
+    Object.assign(car, { vx: -300, vy: 0 })
+    state.nextGate = course.gates.findIndex(gate => gate.label === 'the toy crate')
+    let time = 0, was = 300, touched = false
+    for (; time < 15 && !(state.sample >= to && state.sample < to + 60); time += 1 / 120) {
+      const speed = Math.hypot(car.vx, car.vy), inside = cut && car.x > path.at(-1)[0]
+      let aim = course.pose(state.sample + (70 + speed * .16) / 21.8)
+      if (inside) {
+        const x = car.x - 30 - speed * .12, k = wake ? Math.max(0, path.findLastIndex(p => p[0] > x)) : 0, [a, b] = [path[k], path[Math.min(k + 1, path.length - 1)]]
+        aim = { x, y: wake && a !== b ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (a[0] - x) / (a[0] - b[0]))) : path[0][1] }
+      }
+      const turn = Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading, bend = course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading
+      const sharp = inside ? 0 : Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))), most = inside ? 330 : sharp > 1.5 ? 260 : sharp > 1 ? 330 : 435
+      session.tick({ ...idle, steering: Math.max(-1, Math.min(1, Math.atan2(Math.sin(turn), Math.cos(turn)) * 2.6)), gas: speed < most, brake: speed > most + 60 })
+      const now = Math.hypot(car.vx, car.vy)
+      touched ||= was - now > 40
+      was = now
+    }
+    return { time, touched, gate: state.nextGate, gates: course.gates.findIndex(gate => gate.label === 'the toy crate') }
+  }
+  const round = run(false), through = run(true), asleep = run(true, false)
+  for (const { gate, gates } of [round, through]) assert.equal(gate, gates + 1, 'the crate counts')
+  assert.ok(!through.touched, 'there is a clean way through')
+  assert.ok(round.time - through.time > .8 && round.time - through.time < 2.6, `${round.time} s round, ${through.time} s through`)
+  assert.ok(asleep.touched || asleep.time > through.time + .3, 'straight on is not enough')
 })
 
 test('the chair stands over the road and leaves a way between its wheels at any moment', () => {
@@ -191,8 +232,8 @@ test('parcel tape slows a car right down but never holds it, and is gone once it
     assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 16, 'jumps at ' + t)
   }
   assert.equal(tapeAt(tape, half - .5).laid, tape.path.length - 1)
-  // The same car, flat out along the second straight, with the tape down and with it wound in.
-  const [x, y] = tape.path[20], [nx, ny] = tape.path[21], heading = Math.atan2(ny - y, nx - x)
+  // The same car, flat out along its first straight, with the tape down and with it wound in.
+  const [x, y] = tape.path[2], [nx, ny] = tape.path[3], heading = Math.atan2(ny - y, nx - x)
   const speedAfter = time => {
     const session = officeSession(), { car } = session.state
     session.hazards.clock.time = time

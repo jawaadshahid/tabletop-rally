@@ -1902,6 +1902,24 @@ def ink_box(m, s, w, d, h):
         m.flat("satin", c, ring(.0085, 1, 16), ((i - 1.5) * .022, -d / 2 - .0004, h * .5), FRONT)
 
 
+# ------------------------------------------------------------------ the arch over the shortcut
+@model("Arch pillar")
+def arch_pillar(m, s, w, d, h):
+    """Two painted wooden bricks, one on the other, not quite straight."""
+    first = s["c"] == next(o["c"] for o in shapes if o["n"] == "Arch pillar")
+    for k, c in enumerate(("#b8372c", "#2f62a8") if first else ("#3f7a55", "#d99a2b")):
+        m.box("satin", c, (w - .001, d - .001, h / 2 - .0002), (0, 0, k * h / 2), .0028, turn=(0, 0, (.035, -.05)[k] * (1 if first else -1)), steps=3)
+
+
+@model("Toy arch")
+def toy_arch(m, s, w, d, h):
+    """The brick with the round opening out of the same box, and what it says on top."""
+    r, foot = h * .66, .0002
+    round_ = [(r * math.cos(a), foot + r * math.sin(a)) for a in (math.pi * k / 20 for k in range(21))]
+    m.cut("satin", "#dfae3a", [(d / 2, foot), (d / 2, h), (-d / 2, h), (-d / 2, foot), *round_[::-1]], w, (-w / 2, 0, 0), (math.pi / 2, 0, math.pi / 2), soft=.0022)
+    m.text("satin", "#8f2a22", "SHORT CUT", w * .46, (0, 0, h + .0004), (0, 0, math.pi / 2))
+
+
 # ------------------------------------------------------------------ what lines the road
 @model("Edge block")
 def edge_block(m, s, w, d, h):
@@ -2038,6 +2056,14 @@ def road_marks():
         tape(g, ink, point(58, 0), point(5, 0), 8.5 * U, .0004, pick.random())
         for k, aside in enumerate((-1, 1)):
             tape(g, ink, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0007 + .0003 * k, pick.random())
+    # Small yellow ones lead through the toy arch.
+    way_in = [Vector((*p, .3)) for p in data["shortcut"]["path"]]
+    for a, b, t in ((way_in[0], way_in[1], -.35), (way_in[0], way_in[1], .25), (way_in[1], way_in[2], .55)):
+        way, tip = (b - a).normalized(), a.lerp(b, t)
+        across = Vector((-way.y, way.x, 0))
+        point = lambda back, aside: Vector(metres(tip - way * back + across * aside))
+        for k, aside in enumerate((-1, 1)):
+            tape(None, "#f2c935", point(17, aside * 16), point(-1, -aside * 1.5), 6 * U, .0004 + .0003 * k, pick.random())
     for g in [k for k in strips if not isinstance(k, tuple)]:
         obj = Maker("Road tape", g).add(strips[g][0], "tape", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
         obj["lies"] = True

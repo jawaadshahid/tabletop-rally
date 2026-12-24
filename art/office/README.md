@@ -6,6 +6,12 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - `build-office.mjs` holds the whole layout: the route, furniture, surfaces, collisions, checkpoints and where each hazard
   stands. It writes `src/assets/office/office-track.json`. Run `node art/office/build-office.mjs` after every change; it
   prints the lap length and anything solid that stands in the road.
+- The lap has one long straight, along the front of the room: `broad` there, so two cars fit side by side. At its end is the only
+  `shortcut`, through the toy arch. A clean run saves about two seconds over the bend it skips; it is narrow and has a swerve in it, so most
+  careless ones hit something. `test/office.test.mjs` drives both ways and fails if the gap grows or closes. Anything put on the
+  floor near it must leave its `path` free: the layout script keeps the edge blocks off it, the art script what stands behind them.
+- A corner's sixth number is how wide it sweeps. Adding or taking away an edge block renumbers those after it, so `PLACES` in
+  `desk_things.py` has to follow; `-- --backs` prints in five seconds what does not fit where it stands.
 - Every corner in the `route` table also says what makes the track up to the next one, left then right: `T` tape, `H` hard
   objects, `D` a drop. Tape is drawn; open hard edges are filled with rows of blocks, which the art script turns into books and other small things; the script reports a hard edge with
   a gap in it, or a drop with more to drive on beyond it.

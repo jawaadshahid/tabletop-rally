@@ -23,8 +23,9 @@ const desk = .74, tray = .60, gaming = .70, box1 = .42, cabinet = .42
 //   D  drop: the edge of whatever you are driving on. Nothing is drawn; go over and you fall.
 // This script checks that every H has something solid beside it and every D really is an edge.
 //
-// `w` narrows the road from there on (metres from the middle to the edge); `wide` puts it back.
-const round = .115, wide = .17, thin = .12
+// `w` narrows the road from there on (metres from the middle to the edge); `wide` puts it back, and `broad` leaves room to pass.
+// A sixth number is how wide that corner sweeps, where it is not `round`.
+const round = .115, wide = .17, thin = .12, broad = .22
 const route = [
   // Work desk: over a laptop and round a notebook, over the gap on a folder, round the organiser and off the front edge.
   [.42, .35, desk, 'HT'], [1.12, .35, desk, 'DT'], [1.12, .78, desk, 'DT'], [1.2, .78, desk, 'DD', thin], [1.64, .78, desk, 'TD', wide], [1.74, .78, desk, 'DH'],
@@ -36,11 +37,12 @@ const route = [
   [4.12, .42, gaming, 'TT', wide], [4.35, .42, gaming, 'HD'], [4.35, .86, gaming, 'HH'], [4.72, .86, gaming, 'DH'],
   // Off the edge on to the storage box, across it, and down the poster.
   [4.72, 1.5, gaming, 'DD'], [4.72, 1.6, box1, 'DH'], [4.72, 2.1, box1, 'TH'], [4.37, 2.1, box1, 'TD'], [4.37, 2.42, box1, 'DD', .15], [4.37, 3.27, 0, 'TH', wide],
-  // In and out along the front of the room, sharing the road with the parcel tape.
-  [4.37, 3.64, 0, 'TH'], [3.76, 3.64, 0, 'HH'], [3.76, 3.16, 0, 'HT'], [3.3, 3.16, 0, 'HH'], [3.3, 3.64, 0, 'TH'], [2.56, 3.64, 0, 'HH'], [2.56, 3.16, 0, 'HT'],
-  [2.1, 3.16, 0, 'HH'], [2.1, 3.64, 0, 'TH'], [1.38, 3.64, 0, 'TH'],
-  // Under the office chair, turning round its column.
-  [1.38, 2.68, 0, 'TT'], [2.6, 2.68, 0, 'TH'], [2.6, 2.1, 0, 'HT'], [3.25, 2.1, 0, 'HT'], [3.25, 1.68, 0, 'HT'], [3.95, 1.68, 0, 'HT'],
+  // Flat out along the front of the room, with space for two abreast. At its end the road goes in and out round the box file;
+  // straight on, through the toy arch, is the shortcut. Both share what comes after with the parcel tape.
+  [4.37, 3.64, 0, 'TT', broad, .28], [3.3, 3.64, 0, 'TH'], [2.56, 3.64, 0, 'HH', wide, .19], [2.56, 3.22, 0, 'HT', wide, .22],
+  [2.1, 3.22, 0, 'HH', wide, .22], [2.1, 3.64, 0, 'TH', wide, .19], [1.38, 3.64, 0, 'TH', wide, .25],
+  // Sweeping under the office chair, past its column and on past the shredder.
+  [1.38, 2.68, 0, 'TT', wide, .2], [2.45, 2.68, 0, 'TH', wide, .4], [3.05, 1.68, 0, 'HT', wide, .4], [3.95, 1.68, 0, 'HT', wide, .16],
   // Under the desks, from one side to the other.
   [3.95, .96, 0, 'HT'], [3.4, .96, 0, 'HT'], [3.4, .46, 0, 'HT'], [2.74, .46, 0, 'HH'], [2.74, .92, 0, 'TH'], [2.24, .92, 0, 'HH'], [2.24, .46, 0, 'HT'], [1.62, .46, 0, 'HH'],
   [1.62, .92, 0, 'HH'], [1.02, .92, 0, 'HT'], [1.02, 1.38, 0, 'HH'],
@@ -49,6 +51,14 @@ const route = [
   // Over the bridge and through the Newton's cradle.
   [.42, 1.72, cabinet, 'DD', .125], [.72, .98, desk, 'DH', wide], [.72, .82, desk, 'DT'], [.42, .82, desk, 'DT'],
 ]
+
+/** The way through the toy arch, from where it leaves the road to where it joins it again: shorter, but narrow, and with a swerve in it. */
+const shortcut = { path: [[2.52, 3.66], [2.385, 3.66], [2.25, 3.71], [2.12, 3.7]], half: .035 }
+/** How far off the middle of the shortcut this spot is, in game units. */
+const offShortcut = (x, y) => Math.min(...shortcut.path.slice(1).map((b, i) => {
+  const [ax, ay, bx, by] = [X(shortcut.path[i][0]), Y(shortcut.path[i][1]), X(b[0]), Y(b[1])], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+  return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t)
+}))
 
 // ---------------------------------------------------------------- what cars drive on
 const surfaces = [], shapes = [], colliders = [], loose = []
@@ -214,10 +224,13 @@ ramp('ramp', [4.37, 2.42, box1], [4.37, 3.27, 0], .32, .003, '#e36f4a')
 
 // The front of the room: something in every bend.
 box('Plant pot', 4.86, 3.7, 0, .2, .2, .2, '#b5633c')
-box('Trainers', 4.02, 3.36, 0, .26, .1, .09, dark, { heading: 1.2 })
-box('Box file', 3.53, 3.68, 0, .09, .56, .25, green, { g: 'file2', roof: true })
+box('Trainers', 3.98, 3.24, 0, .26, .1, .09, dark, { heading: 1.2 })
+box('Box file', 3.7, 3.13, 0, .09, .44, .25, green, { g: 'file2', roof: true })
 box('Books', 2.93, 3.18, 0, .34, .56, .12, blue)
-box('Box file', 2.33, 3.68, 0, .09, .56, .25, red, { g: 'file1', roof: true })
+box('Box file', 2.33, 3.46, 0, .09, .26, .25, red, { g: 'file1', roof: true })
+// An arch of toy bricks, over the shortcut.
+for (const side of [-1, 1]) box('Arch pillar', 2.385, shortcut.path[1][1] + side * (shortcut.half + .019), 0, .05, .05, .1, side < 0 ? red : blue, { g: 'arch' })
+box('Toy arch', 2.385, shortcut.path[1][1], .1, .05, shortcut.half * 2.6 + .1, .055, yellow, { g: 'arch', roof: true, solid: false })
 box('Extension lead', 1.74, 3.3, 0, .3, .07, .05, '#f1f1ee', { heading: .2 })
 box('Toy crate', 1.74, 3.14, 0, .32, .16, .15, yellow)
 can('Waste bin', 1.08, 3.3, 0, .1, .28, '#6c7680')
@@ -228,9 +241,9 @@ box('Rolled rug', 2.12, 2.93, 0, 1.52, .09, .09, '#a8574a')
 box('Rolled projector screen', 3.41, 2.93, 0, 1.92, .07, .07, '#e4e4e0')
 box('Box files', 4.12, 3.14, 0, .1, .6, .25, dark, { g: 'file3', roof: true })
 // After the chair, and under the desks.
-box('Paper stack', 2.92, 1.8, 0, .36, .3, .1, '#f4f1e8')
-box('Shredder', 3.53, 2.26, 0, .22, .16, .34, '#30343c', { heading: -.75, g: 'shredder', roof: true })
-box('Shredder slot', 3.53, 2.26, .34, .17, .02, .004, '#ff5533', { heading: -.75, g: 'shredder', solid: false })
+box('Paper stack', 2.62, 1.72, 0, .36, .3, .1, '#f4f1e8')
+box('Shredder', 3.26, 2.05, 0, .22, .16, .34, '#30343c', { heading: -.515, g: 'shredder', roof: true })
+box('Shredder slot', 3.26, 2.05, .34, .17, .02, .004, '#ff5533', { heading: -.515, g: 'shredder', solid: false })
 box('Cable box', 3.6, 1.32, 0, .4, .3, .12, '#e9e9e4')
 box('Subwoofer', 3.67, .33, 0, .26, .26, .3, '#1b1d23')
 box('Console box', 3.07, .88, 0, .34, .54, .16, '#c9ccd4')
@@ -268,10 +281,10 @@ knick('Eraser', 1.13, .6, desk, .05, .025, .015, '#f0a0b0', .4)
 knick('Pencil', .62, .4, desk, .15, .009, .009, yellow, 1.2)
 knick('Dice', 3.5, 1.1, gaming, .024, .024, .024, red, .3)
 knick('USB stick', 3.28, .8, gaming, .05, .018, .009, blue, .8)
-knick('Cork', 3.02, 3.6, 0, .03, .03, .04, '#c49a63', .2)
-knick('Ball of paper', 3.3, 1.95, 0, .06, .06, .05, '#ffffff', .5)
-knick('Ball of paper 2', 3.12, 2.04, 0, .06, .06, .05, '#ffffff', 1.1)
-knick('Toy brick', 2.3, 3.12, 0, .045, .022, .015, green, .7)
+knick('Cork', 3.02, 3.56, 0, .03, .03, .04, '#c49a63', .2)
+knick('Ball of paper', 3.02, 2.12, 0, .06, .06, .05, '#ffffff', .5)
+knick('Ball of paper 2', 2.93, 1.98, 0, .06, .06, .05, '#ffffff', 1.1)
+knick('Toy brick', 2.33, 3.14, 0, .045, .022, .015, green, .7)
 
 // ---------------------------------------------------------------- hazards (src/office/hazards.ts)
 const at = (x, y) => [r2(X(x)), r2(Y(y))]
@@ -298,15 +311,15 @@ const hazards = {
   fan: { x: r2(X(3.915)), y: r2(Y(.44)), halfX: r2(.21 * plan), halfY: r2(.29 * plan), z: r2(Z(gaming)) },
   // Drive over the gaming mouse and the fans go flat out.
   mouse: { x: r2(X(4.72)), y: r2(Y(1.18)), halfX: 34, halfY: 50, z: r2(Z(gaming)) },
-  // A roll of parcel tape: rolls along the bends at the front of the room, laying tape sticky side up, and winds it in again.
-  tape: { radius: 50, empty: 38, half: 30, path: rounded([[3.76, 3.5], [3.76, 3.16], [3.3, 3.16], [3.3, 3.64], [2.56, 3.64], [2.56, 3.16], [2.2, 3.16]], .11, 16) },
+  // A roll of parcel tape: rolls round the corner at the front of the room, laying tape sticky side up, and winds it in again.
+  tape: { radius: 50, empty: 38, half: 30, path: rounded([[1.95, 3.64], [1.38, 3.64], [1.38, 2.68], [1.75, 2.68]], .22, 16) },
   // A sprung ruler beside the folder. The pad just past the folder, out by the edge of the desk, sets it off: it sweeps whoever is behind over the side.
   ruler: { x: r2(X(1.605)), y: r2(Y(.61)), z: r2(Z(desk)), long: r2(.36 * plan), from: 3.14, to: 1.84, pad: { x: r2(X(1.7)), y: r2(Y(.86)), halfX: 28, halfY: 26, z: r2(Z(desk)) } },
   // Office chair, standing over a corner and turning slowly: drive between its wheels and round its column.
-  chair: { x: r2(X(2.47)), y: r2(Y(2.55)), arm: r2(.30 * metre), wheel: 24, column: 15 },
+  chair: { x: r2(X(2.353)), y: r2(Y(2.51)), arm: r2(.30 * metre), wheel: 24, column: 15 },
   // Subwoofer: every beat bounces whatever is near it.
   sub: { x: r2(X(3.56)), y: r2(Y(.45)), reach: 330 },
-  shredder: { mouth: at(3.43, 2.2), reach: 210 },
+  shredder: { mouth: at(3.203, 1.95), reach: 210 },
   // Paper feeding out of the printer against the cars.
   paper: { x: r2(X(.42)), y: r2(Y(2.34)), heading: -Math.PI / 2, length: r2(.34 * plan), half: r2(.131 * plan), z: r2(Z(cabinet + .002)) },
 }
@@ -318,7 +331,7 @@ const fine = []
   const n = route.length, corners = route.map((b, i) => {
     const a = route[(i + n - 1) % n], c = route[(i + 1) % n], to = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l, l] }
     const into = to(a, b), out = to(b, c), turn = Math.atan2(into[0] * out[1] - into[1] * out[0], into[0] * out[0] + into[1] * out[1])
-    const back = Math.min(round * Math.tan(Math.abs(turn) / 2), into[2] / 2, out[2] / 2)
+    const back = Math.min((b[5] ?? round) * Math.tan(Math.abs(turn) / 2), into[2] / 2, out[2] / 2)
     return { b, into, out, turn, back }
   })
   let width = wide
@@ -363,6 +376,12 @@ for (let i = 0, run = 0; i < fine.length && points.length < count; i++) {
   run -= length
 }
 
+// Where the floor gives the road more room, it widens and narrows little by little.
+for (const way of [1, -1]) for (let k = 0; k < 2 * count; k++) {
+  const i = (way * k + 2 * count) % count, last = (i - way + count) % count
+  if (points[i][2] < 1 && edges[i] > half) edges[i] = r2(Math.min(edges[i], Math.max(half, edges[last]) + 4))
+}
+
 // ---------------------------------------------------------------- the edges of the road
 const count1 = points.length, wrap = i => (i % count1 + count1) % count1
 /** The way the road runs at a point, and the spot this far to its side: -1 left, 1 right. */
@@ -383,6 +402,7 @@ const solidNear = (x, y, z, near, list = colliders) => list.some(c => {
   return Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - c.halfX), Math.max(0, Math.abs(dy * cos - dx * sin) - c.halfY)) < near
 })
 const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < edges[i])
+  || z < 5 && offShortcut(x, y) < shortcut.half * plan
 {
   // Fill the open parts of the hard edges with rows of blocks: books, boxes and tins, cut to fit.
   const paints = ['#c8483c', '#e8b83a', '#3f7fbf', '#4f9a63', '#e9e2d3', '#8a5fb0'], clear = 8
@@ -401,6 +421,13 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     }
   }
   console.log(made, 'edge blocks')
+  // More of the same where the road does not ask for it: beside the arch, so that nobody slips past it, and toys left out on the rug.
+  for (const [x, y, long, tall, heading] of [[2.385, 3.8, 84, 38, Math.PI / 2], [2.25, 3.804, 84, 30, Math.PI / 2], [2.25, 3.634, 56, 26, Math.PI / 2],
+    [3.2, 3.03, 84, 22, .15], [3.36, 3.2, 84, 26, -.3], [3.52, 3.07, 30, 22, .4], [3.55, 3.27, 30, 30, .2], [3.24, 3.3, 84, 30, .5], [3.42, 3.36, 30, 26, -.2], [3.85, 3.06, 30, 30, .3], [3.87, 3.4, 30, 38, 0]]) {
+    const item = { x: r2(X(x)), y: r2(Y(y)), z0: 0, z1: tall, halfX: long / 2, halfY: 13, heading: r2(heading) }
+    shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
+    colliders.push({ name: 'Edge block', ...item })
+  }
   // Is every edge what it says?
   const lengths = { T: 0, H: 0, D: 0 }
   for (const side of [-1, 1]) {
@@ -467,14 +494,15 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
 }
 
 // ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
-const cell = 21.8, rows = [], reach = half * 1.45, ground = points.filter(p => p[2] < 5)
+const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] < half ? half * 1.45 : edges[i] + half * .45]).filter(p => p[2] < 5)
+for (const [x, y] of shortcut.path) ground.push([X(x), Y(y), 0, shortcut.half * plan + 50])
 const [ox, oy] = [X(room.x0), Y(room.y0)], columns = Math.ceil((X(room.x1) - ox) / cell)
 for (let j = 0; oy + j * cell < Y(room.y1); j++) {
   const runs = [0]
   let inside = false
   for (let i = 0; i < columns; i++) {
     const x = ox + (i + .5) * cell, y = oy + (j + .5) * cell
-    const now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < reach)
+    const now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3])
     if (now !== inside) { runs.push(0); inside = now }
     runs[runs.length - 1]++
   }
@@ -488,16 +516,18 @@ const track = {
   points, start: { x: r2(X(.62)), y: r2(Y(.35)), z: r2(Z(desk)), heading: 0 },
   // Wider than the road, so that a car running wide still passes them; what stands beside the road keeps cars from going round.
   gates: [gate('the folder', 1.42, .78, desk), gate('the coffee', 2.14, .6, desk), gate('the drawer', 2.14, 1.3, tray), gate('the game cases', 3.35, .86, gaming), gate('the keyboard', 3.95, .42, gaming),
-    gate('the side desk', 4.72, 1.2, gaming), gate('the storage box', 4.37, 2.3, box1), gate('the front bends', 3.55, 3.16, 0), gate('the parcel tape', 2.9, 3.64, 0), gate('the toy crate', 2.1, 3.4, 0),
-    gate('the chair', 2.6, 2.3, 0), gate('the shredder', 3.6, 1.68, 0), gate('the subwoofer', 3.4, .7, 0), gate('under the work desk', 2.0, .46, 0), gate('the suitcase', 1.02, 1.15, 0),
+    gate('the side desk', 4.72, 1.2, gaming), gate('the storage box', 4.37, 2.3, box1), gate('the long straight', 3.3, 3.64, 0),
+    // Past where the shortcut joins the road again: either way round counts.
+    gate('the toy crate', 1.72, 3.64, 0),
+    gate('the chair', 2.62, 2.4, 0), gate('the shredder', 3.6, 1.68, 0), gate('the subwoofer', 3.4, .7, 0), gate('under the work desk', 2.0, .46, 0), gate('the suitcase', 1.02, 1.15, 0),
     gate('the cabinet', .82, 2.25, cabinet), gate('the bridge', .57, 1.35, .59)],
   surfaces, colliders, loose, shade: [], overhead: [],
-  noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.47, 2.55, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.35, 2.1, .4, .4, -.05, .1)],
+  noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.353, 2.51, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.14, 1.86, .4, .4, -.05, .1)],
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }
-writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, laptop, shapes, parents }) + '\n')
+writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, laptop, shortcut: { path: shortcut.path.map(p => at(...p)), half: r2(shortcut.half * plan) }, shapes, parents }) + '\n')
 
 console.log(`lap ${(total / metre).toFixed(1)} m, ${Math.round(total / 28871 * 100)}% of the Garage Shed; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 // Anything solid standing in the road?
