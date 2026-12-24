@@ -1093,26 +1093,40 @@ test('the hint to come back is only shown past the tape', () => {
   }
 })
 
-// Two drivers, the one ahead on checkpoints at a spot of its own and the other on the road behind: who does the camera follow?
-function cameraFollows(ahead, { x, y } = courses.garage.pose(900)) {
-  const camera = { x: (ahead.x + x) / 2, y: (ahead.y + y) / 2, z: 0, outsideTicks: [] }
-  const from = { ...camera }
-  stepElimination(camera, [{ slot: 0, car: { phase: 'surface', z: 0, ...ahead }, nextGate: 9, laps: 0 },
-    { slot: 1, car: { x, y, z: 0, phase: 'surface' }, nextGate: 7, laps: 0 }], courses.garage)
-  return (camera.x - from.x) * (ahead.x - x) + (camera.y - from.y) * (ahead.y - y) > 0 ? 'ahead' : 'behind'
+// Compare positions along the route, deliberately giving the rear car more gates.
+function cameraFollows(ahead, behind = { ...courses.garage.pose(900), z: courses.garage.heightAt(900) }) {
+  const camera = { ...behind, outsideTicks: [] }
+  stepElimination(camera, [{ slot: 0, car: { phase: 'surface', z: 0, ...ahead }, nextGate: 0, laps: 0 },
+    { slot: 1, car: { phase: 'surface', z: 0, ...behind }, nextGate: 7, laps: 1 }], courses.garage)
+  return camera.leaderSlot === 0 ? 'ahead' : 'behind'
 }
 
-test('an Elimination leader wide of the road but inside the tape keeps the camera', () => {
-  const wide = { x: 599.5, y: 98.1 }, world = garageWorld(track)
+test('a Garage Elimination leader keeps the camera regardless of the tape or lap checkpoints', () => {
+  const world = garageWorld(track)
   const beyond = ({ x, y, z = 0 }) => {
     const { sample, distance } = courses.garage.locate(x, y, z)
     return distance > courses.garage.widthAt(sample) + 76
   }
-  assert.ok(world.withinTrack(wide.x, wide.y) && world.support(wide.x, wide.y, 0)?.kind === 'floor' && beyond(wide))
+  // Find a real open floor point, instead of pinning a test to space that a later prop may cover.
+  let wide
+  for (let sample = 940; sample < 1050 && !wide; sample += 5) {
+    const p = courses.garage.pose(sample)
+    for (let off = -260; off <= 260; off += 10) {
+      const x = p.x - Math.sin(p.heading) * off, y = p.y + Math.cos(p.heading) * off
+      const car = garageCar(world, x, y, p.heading, 0)
+      const projected = courses.garage.locate(x, y, 0).sample
+      if (projected <= 900 || projected >= 1100 || !world.withinTrack(x, y) ||
+          world.support(x, y, 0)?.kind !== 'floor' || !beyond(car) ||
+          world.solidsNear(x, y).some(s => boxOverlap(carBody(car), s))) continue
+      wide = { x, y }
+      break
+    }
+  }
+  assert.ok(wide, 'an open floor spot beyond the old road tolerance')
   assert.equal(cameraFollows(wide), 'ahead')
   assert.equal(cameraFollows({ ...wide, z: 30, phase: 'jump' }), 'ahead', 'jumping over that floor')
   assert.equal(cameraFollows(courses.garage.pose(975)), 'ahead', 'on the road')
-  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'behind', 'falling')
+  assert.equal(cameraFollows({ ...wide, z: 30, phase: 'fall' }), 'ahead', 'airborne on a drop')
 
   // Over the gym's jump, from one side of the ramp to the other.
   for (let off = 20; off <= 100; off += 20) {
@@ -1131,11 +1145,11 @@ test('an Elimination leader wide of the road but inside the tape keeps the camer
 
   const outside = { x: -2235, y: -1744 }
   assert.ok(!world.withinTrack(outside.x, outside.y) && beyond(outside))
-  assert.equal(cameraFollows(outside), 'behind', 'on the floor past the tape')
-  // Up on the workbench, over floor that is inside the tape: the road up there is the limit.
+  assert.equal(cameraFollows(outside), 'ahead', 'on the floor past the legacy tape')
+  // Height distinguishes the bench from the floor below it; the markings do not restrict leadership.
   const bench = { x: -2044, y: -1199, z: 338 }
   assert.ok(world.withinTrack(bench.x, bench.y) && beyond(bench))
-  assert.equal(cameraFollows(bench), 'behind', 'wide on the workbench')
+  assert.equal(cameraFollows(bench, { ...courses.garage.pose(620), z: courses.garage.heightAt(620) }), 'ahead', 'wide on the workbench')
 })
 
 test('a checkpoint counts right across the taped floor, and not past it or from another lane', () => {
