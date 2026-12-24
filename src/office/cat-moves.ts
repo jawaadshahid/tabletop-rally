@@ -57,18 +57,18 @@ function poseFor({ mood, since, bearing }: ReturnType<typeof officeCat>['cat'], 
   } else if (mood === 'swipe') {
     // Springs forward and hooks the paw across in front of it, from its left to its right.
     const s = since / swipeSeconds, out = between(0, .24, s) * between(1, .55, s), sweep = 1 - 2 * between(.12, .52, s)
-    joints.hips = [0, 5 * out, 0]
-    joints.chest = [16 * sweep * out, 4 * out, 0]
+    joints.hips = [0, -1 * out, 0]
+    joints.chest = [16 * sweep * out, -3 * out, 0]
     joints.neck = [look * .2, 4, 0]
     joints.head = [look * .3, 14, 0]
     joints['arm left'] = [34 * sweep, 58 * out, 0]
-    joints['fore left'] = [16 * sweep, -50 * out, 0]
-    joints['paw left'] = [0, -14, 0]
-    joints['arm right'] = [0, 12 * out, 0]
+    joints['fore left'] = [16 * sweep, -88 * out, 0]
+    joints['paw left'] = [0, 26 * out, 0]
+    joints['arm right'] = [0, 6 * out, 0]
     joints['ear left'] = [10, 0, -14]
     joints['ear right'] = [-10, 0, 14]
-    pose.body = [.310 * out, 0]
-    pose.lift = .022 * out
+    pose.body = [.300 * out, 0]
+    pose.lift = .012 * out
     pose.ball = [.02, .125]
     tail(12, 1)
   } else {

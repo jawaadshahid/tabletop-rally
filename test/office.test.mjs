@@ -6,7 +6,8 @@ import test from 'node:test'
 import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { laptopPage } from '../src/office/laptop.ts'
-import { catSpots, catWarning, officeCat, swipeSeconds } from '../src/office/cat.ts'
+import { catMoves } from '../src/office/cat-moves.ts'
+import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
@@ -204,7 +205,7 @@ test("the laptop lies across the start line, low enough to drive over, and its s
 })
 
 test('the cat gives a warning before it swipes, washes after it, and is somewhere else on the next lap', () => {
-  const session = officeSession(), { car } = session.state, { cat } = session, seen = new Map()
+  const session = officeSession(), { cat } = session, seen = new Map()
   let mood = cat.mood, for_ = 0, ready = 0
   const watched = { ...session, tick(controls) {
     session.tick(controls)
@@ -222,15 +223,90 @@ test('the cat gives a warning before it swipes, washes after it, and is somewher
     }
     for_ += 1 / 120
     if (mood === 'ready') ready = for_
-    assert.ok(car.phase !== 'crashed', 'for now it touches nothing')
   } }
   drive(watched, 3, 300)
   assert.deepEqual([...seen], [[0, 0], [1, 1], [2, 2]], 'it plays in every one of its places')
 })
 
+/** A car standing still: this far round the lap, and this far from the middle of the road towards the cat. */
+function parked(course, spot, sample, towards) {
+  const p = course.pose(sample), side = Math.sign((spot.y - p.y) * Math.cos(p.heading) - (spot.x - p.x) * Math.sin(p.heading))
+  return { x: p.x - Math.sin(p.heading) * side * towards, y: p.y + Math.cos(p.heading) * side * towards, z: 0, heading: p.heading, vx: 0, vy: 0, turn: 0, pitch: 0, roll: 0, phase: 'surface' }
+}
+const besideCat = (course, spot) => Array.from({ length: course.n }, (_, i) => i).filter(i => {
+  const { x, y, z } = course.pose(i), dx = x - spot.x, dy = y - spot.y
+  return z < 30 && Math.hypot(dx, dy) < 560 && dx * Math.cos(spot.heading) + dy * Math.sin(spot.heading) > 0
+})
+
+test('the far half of the road is always out of the cat\'s reach, and the near half in front of it is not', () => {
+  const { course } = officeSession()
+  catSpots.forEach((spot, k) => {
+    const caught = towards => besideCat(course, spot).filter(sample => {
+      const car = parked(course, spot, sample, towards), { cat, step } = officeCat(k)
+      let swiped = false
+      for (let i = 0; i < 700 && !(swiped && cat.mood === 'wash'); i++) {
+        step([car], 0)
+        if (cat.mood === 'swipe') swiped = true
+      }
+      return car.phase === 'crashed'
+    }).length
+    for (const towards of [-12, -25, -45, -65]) assert.equal(caught(towards), 0, `${spot.name}: caught ${-towards} units into the far half`)
+    assert.ok(caught(40) >= 5, `${spot.name}: catches nobody close to it`)
+  })
+})
+
+test('a car the cat has caught tumbles, comes back on the road, and is left alone until it has driven away', () => {
+  catSpots.forEach((spot, k) => {
+    const session = officeSession(k), { state, course } = session, { car } = state
+    const nearest = besideCat(course, spot).reduce((a, b) => Math.hypot(course.pose(a).x - spot.x, course.pose(a).y - spot.y) < Math.hypot(course.pose(b).x - spot.x, course.pose(b).y - spot.y) ? a : b)
+    session.startAt((nearest - course.finishSample + course.n) % course.n / course.n)
+    const at = parked(course, spot, nearest, 30)
+    car.x = at.x
+    car.y = at.y
+    let crashes = 0, was = car.phase, back = 0
+    for (let i = 0; i < 120 * 25; i++) {
+      session.tick(idle)
+      if (car.phase === 'crashed' && was !== 'crashed') crashes++
+      if (was === 'crashed' && car.phase !== 'crashed') back = i
+      was = car.phase
+    }
+    assert.equal(crashes, 1, spot.name)
+    assert.ok(back && !state.lost && Math.hypot(car.x - course.pose(state.sample).x, car.y - course.pose(state.sample).y) < course.halfWidth, spot.name)
+    assert.notEqual(session.cat.mood, 'swipe')
+  })
+})
+
+test('the paw that catches a car is where the paw is drawn', () => {
+  const glb = readFileSync(new URL('../src/assets/office/office-cat.glb', import.meta.url)), { nodes } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
+  const rad = Math.PI / 180
+  const spin = ([x, y, z], [left, up, roll]) => {
+    const r = roll * rad, u = up * rad, l = left * rad;
+    [y, z] = [y * Math.cos(r) - z * Math.sin(r), y * Math.sin(r) + z * Math.cos(r)];
+    [x, z] = [x * Math.cos(u) - z * Math.sin(u), x * Math.sin(u) + z * Math.cos(u)]
+    return [x * Math.cos(l) - y * Math.sin(l), x * Math.sin(l) + y * Math.cos(l), z]
+  }
+  const move = catMoves(), cat = { spot: 0, mood: 'ready', since: 0, bearing: 0 }
+  for (; cat.since < catWarning; cat.since += 1 / 120) move(cat, 1 / 120)
+  cat.mood = 'swipe'
+  let checked = 0
+  for (cat.since = 0; cat.since < .3; cat.since += 1 / 120) {
+    const { joints, body, lift } = move(cat, 1 / 120), paw = pawAt(cat.since)
+    let at = [.072, -.014, .014]
+    for (const name of ['paw left', 'fore left', 'arm left', 'chest', 'hips']) {
+      const [x, y, z] = nodes.find(n => n.name === name).translation, by = name === 'hips' ? [x, -z, y] : [x, y, z]      // only the first is in the file's own axes
+      at = spin(at, joints[name]).map((v, i) => v + by[i])
+    }
+    if (!paw) continue
+    checked++
+    assert.ok(Math.hypot(at[0] + body[0] - paw.ahead, at[1] + body[1] - paw.left) < .012, `${cat.since}: drawn at ${at[0] + body[0]}, ${at[1]}; hits at ${paw.ahead}, ${paw.left}`)
+    assert.ok(at[2] + lift < .06, 'low enough to touch a car')
+  }
+  assert.ok(checked > 20)
+})
+
 test('the cat never swipes at a car behind it, on the furniture or in a crash', () => {
   const [spot] = catSpots
-  const near = (ahead, more) => ({ x: spot.x + ahead * Math.cos(spot.heading), y: spot.y + ahead * Math.sin(spot.heading), z: 0, phase: 'surface', ...more })
+  const near = (ahead, more) => ({ vx: 0, vy: 0, heading: 0, turn: 0, pitch: 0, roll: 0, x: spot.x + ahead * Math.cos(spot.heading), y: spot.y + ahead * Math.sin(spot.heading), z: 0, phase: 'surface', ...more })
   const swipesAt = car => {
     const { cat, step } = officeCat()
     for (let i = 0; i < 600; i++) {
