@@ -2,13 +2,14 @@
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
 // The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, Mesh, MeshInstance,
-  PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF5_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
+  PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { GraphNode, RenderComponent } from 'playcanvas'
 import catUrl from '../assets/office/office-cat.glb?url'
 import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
+import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
@@ -181,17 +182,22 @@ const shadeLift = 1.6
 const roomLines = [
   { chunk: 'lightmapPS', from: 'void getLightMap() {', to: `
     vec3 storedLight(vec3 stored) { return (exp2(stored * ${Math.log2(1 + lightTop * lightLevels).toFixed(6)}) - 1.0) / ${lightLevels.toFixed(1)}; }
+    uniform sampler2D officeShade;
     float lightArriving = 1.0;
+    float sunArriving = 1.0;
     void getLightMap() {` },
   { chunk: 'lightmapPS', from: 'dLightmap *= {STD_LIGHT_TEXTURE_DECODE}(', to: 'dLightmap *= (' },
   { chunk: 'lightmapPS', from: '#ifdef STD_LIGHT_VERTEX', to: `
       dLightmap = storedLight(dLightmap);
+      sunArriving = texture2D(officeShade, {STD_LIGHT_TEXTURE_UV}).r;
       // An eye gets used to the shade under a desk: lift it, and leave the open room as it is.
       dLightmap *= 1.0 + ${shadeLift.toFixed(2)} * exp(-dot(dLightmap, vec3(.3, .6, .1)) / .35);
       lightArriving = dot(dLightmap, vec3(.3, .6, .1));
       #ifdef STD_LIGHT_VERTEX` },
   { chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
     to: 'dReflection += vec4(calcReflection(reflDir, gloss) * clamp(.06 + lightArriving * 1.3, 0.0, 1.0), material_reflectivity);' },
+  // The sun's only light on the room: past everything that stands still, as baked, and then past what moves, live.
+  { chunk: 'lightDiffuseLambertPS', from: 'return max(dot(worldNormal, -lightDirNorm), 0.0);', to: 'return max(dot(worldNormal, -lightDirNorm), 0.0) * sunArriving;' },
 ] as const
 
 type Kit = { instantiateRenderEntity(): Entity }
@@ -212,7 +218,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
 
-  const [room, catKit, lightPicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(envUrl)])
+  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -222,16 +228,24 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
-  // The sun: as strong and as warm as SUN in art/office/build_office_art.py, whose bounced light is baked.
-  const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF5_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .010 })
-  // What only throws a shadow has a layer of its own, which the light sees and the camera does not.
+  // The sun: as strong and as warm as SUN in art/office/build_office_art.py, whose bounced light is baked. It shines twice.
+  // On what moves, past everything. And on the room, past only what moves: the still things' soft shadows are baked.
+  const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
+    const node = new Entity(name, app)
+    node.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
+      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+    node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
+    app.root.addChild(node)
+    return node.light!
+  }
+  // What only throws a shadow has a layer of its own, which the first light sees and the camera does not.
   const shade = new Layer({ name: 'Shadows only' })
   app.scene.layers.push(shade)
-  sun.light!.layers = [...sun.light!.layers, shade.id]
-  sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
-  app.root.addChild(sun)
+  const sun = sunshine('Sun on what moves', MASK_AFFECT_DYNAMIC, .05, .010)
+  sun.layers = [...sun.layers, shade.id]
+  // A car is low: its shadow only shows when the picture it is taken from is fine. So that is kept to what is in view.
+  const sunOnRoom = sunshine('Sun on the room', MASK_AFFECT_LIGHTMAPPED, 0, 0), inView = new BoundingBox(new Vec3(), new Vec3(1, .4, 1))
+  sunOnRoom.shadowBounds = inView                          // from the start: set later, every shader would be built again on the road
 
   /** Shapes that throw shadows and are never seen, from corners in metres. In pieces by where they stand, so that each
    *  frame only deals with those near the car, and in one go for each: far cheaper than a thing and a material at a time. */
@@ -254,14 +268,6 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }) })
     app.root.addChild(node)
   }
-
-  // The window's bars: only their shadows cross the room.
-  const high = 1.35 / metres, turn = .16, bars = new Sketch()
-  const bar = (across: number, along: number, halfX: number, halfY: number) =>
-    bars.box({ x: across * Math.cos(turn) - along * Math.sin(turn), y: across * Math.sin(turn) + along * Math.cos(turn), heading: turn, z0: high, z1: high + 6, halfX, halfY })
-  for (let across = -2470; across <= 2930; across += 900) for (let along = -2400; along <= 2400; along += 300) bar(across, along, 12, 150)
-  for (let along = -1960; along <= 2540; along += 1125) for (let across = -2700; across <= 2700; across += 300) bar(across, along, 150, 12)
-  shadesOf('Window bars', bars.positions, 1.6)
 
   const camera = new Entity('Camera', app)
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.17, .165, .165), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
@@ -325,8 +331,14 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const lightmap = new Texture(device, { name: 'Office light', width: lightPicture.width, height: lightPicture.height, format: PIXELFORMAT_RGBA8,
     mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
   lightmap.setSource(lightPicture)
+  // How much of the sun reaches each spot: bake in build_office_art.py.
+  const shadows = new Texture(device, { name: 'Office shadows', width: shadePicture.width, height: shadePicture.height, format: PIXELFORMAT_R8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  shadows.setSource(shadePicture)
   const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
   app.root.addChild(still)
+  // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
+  const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
   const solid: number[] = [], spot = new Vec3()
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
@@ -339,19 +351,25 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.vertexColorGamma = true
         for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
         changeShader(device, material, roomLines)
+        material.setParameter('officeShade', shadows)
         material.update()
-        looks.set(material, seeThrough(material))
+        const glass = seeThrough(material)
+        glass.setParameter('officeShade', shadows)
+        looks.set(material, glass)
       }
-      // The room stands still, so all of it throws its shadow together.
+      // The room stands still: its shadows are baked, and for what moves all of it throws its shade together.
       instance.castShadows = false
+      instance.mask = MASK_AFFECT_LIGHTMAPPED
       const at: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
       instance.mesh!.getPositions(at)
       // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_office_art.py).
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (const i of order) {
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k]
         where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
         solid.push(spot.x, spot.y, spot.z)
+        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
       }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
     }
@@ -837,7 +855,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.update()
         painted.push(material)
         instance.material = material
-        instance.castShadows = true
+        // Lamps, slats and what is underneath add nothing to its shadow, and each costs a call for either sun.
+        instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
     body?.destroy()
@@ -1096,6 +1115,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     camera.camera!.fov = trackFov(w, h, false)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
+    inView.center.set(focus.x, focus.y - .3, focus.z)
+    sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
     app.render()
   }
@@ -1114,6 +1135,19 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       front.visible = true
     }
     app.render()
+    // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
+    // (the engine never clears it). So each is made both ways, or some would be built again on the road.
+    const glowing = new Set(all.map(i => i.material).filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
+    for (const reached of [0, 1]) {
+      for (const material of glowing) {
+        material.onUpdateShader = options => {
+          options.litOptions.lightMaskDynamic = reached
+          return options
+        }
+        material.clearVariants()
+      }
+      app.render()
+    }
     for (const { instance, solid, front } of [...fading.values()].flat()) {
       instance.material = solid
       instance.drawBucket = 127

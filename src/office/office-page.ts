@@ -10,6 +10,7 @@ import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { catSpots } from './cat.ts'
 import { office, officeSession } from './office-course.ts'
+import { follow, followerOf } from './office-camera.ts'
 import { officeRenderer } from './office-render.ts'
 
 const clock = (seconds: number) => {
@@ -55,7 +56,7 @@ async function start() {
   addEventListener('keyup', event => keys.delete(event.code))
 
   const showPlace = courseMap(session.course.points)
-  const view = { x: car.x, y: car.y, z: car.z }, before = { ...car }, shown = { ...car }
+  const view = followerOf(car), before = { ...car }, shown = { ...car }
   let carry = 0, last = performance.now()
   function frame(now: number) {
     requestAnimationFrame(frame)
@@ -80,12 +81,7 @@ async function start() {
       shown.z = before.z + (car.z - before.z) * part
       shown.heading = before.heading + (car.heading - before.heading) * part
     }
-    if (car.phase !== 'fall' && car.phase !== 'crashed') {
-      const follow = 1 - Math.exp(-delta / 130), ahead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
-      view.x += (shown.x + Math.cos(shown.heading) * ahead - view.x) * follow
-      view.y += (shown.y + Math.sin(shown.heading) * ahead - view.y) * follow
-      view.z += ((session.world.support(shown.x, shown.y, shown.z)?.height ?? view.z) - view.z) * follow
-    }
+    follow(view, shown, delta)
     draw(view, shown, session.props)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
     showPlace([car], 0)

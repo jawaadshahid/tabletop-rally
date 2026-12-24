@@ -494,7 +494,7 @@ const track = {
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.47, 2.55, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.35, 2.1, .4, .4, -.05, .1)],
   area: { x: r2(ox), y: r2(oy), cell, rows },
-  toSun: [.42, .8, .35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
+  toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }
 writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, laptop, shapes, parents }) + '\n')

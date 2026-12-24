@@ -11,9 +11,9 @@ of the game's courses, so it never shows in the launch, the track picker or room
   a gap in it, or a drop with more to drive on beyond it.
 - `src/office/hazards.ts` is how the hazards behave: strengths and timings are at the top.
 - `build_office_art.py` makes what it looks like. It reads `office-track.json`, so models always stand where cars hit them,
-  and writes the room, its soft light, its reflections and the light along the road into `src/assets/office`. **After any
-  layout change, run it too** (about two and a half minutes), then `build-office.mjs` once more; tests fail until you do. Commands are at the top of the file:
-  `--quick` is a 20-second draft, `--keep-light` skips the bake when only materials change, `--save` also writes
+  and writes the room, its soft light and shadows, its reflections and the light along the road into `src/assets/office`. **After any
+  layout change, run it too** (about five minutes), then `build-office.mjs` once more; tests fail until you do. Commands are at the top of the file:
+  `--quick` is a draft in under a minute, `--keep-light` skips the bake when only materials change, `--save` also writes
   `office.blend` to look round in. Every named thing has a model in `MODELS`; a new one
   is a plain box until it gets one.
 - `make_textures.py` paints the walnut, oak, plywood, painted wood, rug, paving, wall, card and paper into `textures/`; the other surfaces
@@ -37,7 +37,9 @@ of the game's courses, so it never shows in the launch, the track picker or room
   `m.printed("note1", ...)`. `printing.py` is what both print with. The lettering needs the fonts that come with macOS. Run
   them before the art script.
 - Tape and the rug's fringe are too thin to be baked: marked `lies`, they take the light of whatever is under them.
-- `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
+- `src/office/office-render.ts` draws it. The sun stands where the Garage Shed's does, low and behind the back wall, which lets it through as if it were
+  glass (`toSun` in `build-office.mjs`). The shadows of all that stands still are baked, softer the further they fall: `office-shade.webp` says how much of
+  the sun reaches each spot. The sun itself is live, so what moves throws a true shadow into that. After moving the sun, bake again.
   Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
   up: the PC's fans, the shredder's lamp, the fan control pad. `small-things.ts` makes the loose things a car
   can push and prints the laptop's keys and the parcel tape. `laptop.ts` paints the laptop's desktop, once, and the message
@@ -49,6 +51,7 @@ of the game's courses, so it never shows in the launch, the track picker or room
   tumbles; the far half of the road is always out of its reach. The drawn paw follows `pawPath` in `cat.ts`, which is
   also what catches cars, and a test holds the two together.
   `?cat=1` to `3` keeps it in one spot.
+- `src/office/office-camera.ts` keeps the camera with the car, through the air too. The Garage Shed's waits while a car falls and looks for the floor below a jump.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of

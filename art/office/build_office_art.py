@@ -19,6 +19,7 @@ build-office.mjs once more after it changes: that makes those parts solid.
 import hashlib
 import json
 import math
+import time
 import os
 import random
 import struct
@@ -40,11 +41,13 @@ import export_garage as kit                                             # noqa: 
 import desk_things as things                                            # noqa: E402
 from making import *                                                    # noqa: E402,F403
 
-QUICK = "--quick" in ARGS
+QUICK, began = "--quick" in ARGS, time.perf_counter()
 SIZE, SAMPLES = (1024, 24) if QUICK else (2048, 160)
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "office")
 track, shapes = data["track"], data["shapes"]
 SUN, SUN_COLOUR = 1.75, (1, .93, .83)                 # the game's sun: office-render.ts
+SUN_WIDE = math.radians(2.4)                          # how far across the sun is, as in the Garage Shed: the further a shadow falls, the softer
+SHADE_SIZE, SHADE_SAMPLES = (2048, 16) if QUICK else (4096, 48)
 SKY, SKY_COLOUR = .86, (.76, .88, 1)
 
 # ------------------------------------------------------------------ the models
@@ -2230,6 +2233,37 @@ def pack_light(objects):
 
 
 # ------------------------------------------------------------------ light
+def at_the_wall():
+    """Everything beyond this, in metres, is the back wall or hangs on it."""
+    wall = next(s for s in shapes if s["n"] == "Wall.back")
+    return -(wall["y"] + wall["halfY"]) * U - .03
+
+
+def glass_wall(materials):
+    """The sun comes in through the back wall as if that were glass, like the Garage Shed's: whatever is on it stops no
+    sunlight. office-render.ts leaves the same out of what shades the car (sunComesOver). Gives back how to undo it."""
+    undo = []
+    for mat in materials:
+        nt = mat.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        link = out.inputs["Surface"].links[0]
+        new = [nt.nodes.new(k) for k in ("ShaderNodeNewGeometry", "ShaderNodeSeparateXYZ", "ShaderNodeMath", "ShaderNodeLightPath", "ShaderNodeMath", "ShaderNodeBsdfTransparent", "ShaderNodeMixShader")]
+        where, split, past, path, both, clear, mix = new
+        past.operation, past.inputs[1].default_value, both.operation = "GREATER_THAN", at_the_wall(), "MULTIPLY"
+        for a, b in ((where.outputs["Position"], split.inputs[0]), (split.outputs["Y"], past.inputs[0]), (past.outputs[0], both.inputs[0]), (path.outputs["Is Shadow Ray"], both.inputs[1]),
+                     (both.outputs[0], mix.inputs[0]), (link.from_socket, mix.inputs[1]), (clear.outputs[0], mix.inputs[2])):
+            nt.links.new(a, b)
+        undo.append((nt, link.from_socket, out.inputs["Surface"], new))
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+
+    def back_again():
+        for nt, a, b, nodes in undo:
+            for n in nodes:
+                nt.nodes.remove(n)
+            nt.links.new(a, b)
+    return back_again
+
+
 def bake(objects):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -2253,7 +2287,7 @@ def bake(objects):
         node = nt.nodes.new("ShaderNodeTexImage")
         node.image = image
         nt.nodes.active = node
-        added.append((nt, node, bsdf))
+        added.append((nt, node, bsdf, mat))
     settings = scene.render.bake
     settings.use_pass_color, settings.margin, settings.target = False, 4, "IMAGE_TEXTURES"
     bpy.ops.object.select_all(action="DESELECT")
@@ -2265,7 +2299,7 @@ def bake(objects):
     background = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     background.inputs[0].default_value = (*SKY_COLOUR, 1)
     lamp = bpy.data.lights.new("Sun", "SUN")
-    lamp.energy, lamp.color, lamp.angle = SUN * math.pi, SUN_COLOUR, .02
+    lamp.energy, lamp.color, lamp.angle = SUN * math.pi, SUN_COLOUR, SUN_WIDE
     sun = bpy.data.objects.new("Sun", lamp)
     x, up, y = track["toSun"]
     sun.rotation_euler = Vector((x, -y, up)).to_track_quat("Z", "Y").to_euler()
@@ -2281,18 +2315,55 @@ def bake(objects):
     for name, sky, sun_on, passes in (("sky", SKY, False, {"DIRECT", "INDIRECT"}), ("bounced sun", 0, True, {"INDIRECT"})):
         background.inputs[1].default_value = sky
         sun.hide_render, window.hide_render = not sun_on, sun_on
-        print(f"Baking {name}: {SIZE}px, {SAMPLES} samples", flush=True)
+        undo = glass_wall({mat for _, _, _, mat in added}) if sun_on else None
+        print(f"Baking {name}: {SIZE}px, {SAMPLES} samples, {time.perf_counter() - began:.0f} s in", flush=True)
         bpy.ops.object.bake(type="DIFFUSE", pass_filter=passes, uv_layer="Lightmap")
         kit.denoise_image(image)
         total += np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)[::-1, :, :3]
-    for nt, node, bsdf in added:
+    # How much of the sun reaches each spot past everything that stands still, 0 to 1. The game's own sun shines through this.
+    shade = bpy.data.images.new("OfficeShade", SHADE_SIZE, SHADE_SIZE, float_buffer=True, alpha=False)
+    for _, node, _, _ in added:
+        node.image = shade
+    print(f"Baking shadows: {SHADE_SIZE}px, {SHADE_SAMPLES} samples, {time.perf_counter() - began:.0f} s in", flush=True)
+    scene.cycles.max_bounces, settings.margin = 0, 6
+
+    def sunlight(shadows, samples):
+        lamp.use_shadow, scene.cycles.samples = shadows, samples
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT"}, uv_layer="Lightmap")
+        px = np.empty(SHADE_SIZE * SHADE_SIZE * 4, np.float32)
+        shade.pixels.foreach_get(px)
+        return px.reshape(SHADE_SIZE, SHADE_SIZE, 4)
+
+    past = sunlight(True, SHADE_SAMPLES)
+    all_of_it = sunlight(False, 4)[:, :, :3].sum(2)
+    past[:, :, :3] = np.clip(past[:, :, :3].sum(2) / np.maximum(all_of_it, .02), 0, 1)[:, :, None]
+    shade.pixels.foreach_set(past.ravel())
+    kit.denoise_image(shade)
+    px = np.empty(past.size, np.float32)
+    shade.pixels.foreach_get(px)
+    shadows = np.clip(px.reshape(past.shape)[::-1, :, 0], 0, 1)
+    lamp.use_shadow = True
+    undo()
+    for nt, node, bsdf, _ in added:
         nt.nodes.remove(node)
         bsdf.inputs["Metallic"].default_value = bsdf["metal"]
     for nt, a, b in relief:
         nt.links.new(a, b)
     sun.hide_render = window.hide_render = False
     background.inputs[1].default_value = SKY
-    return total
+    return total, shadows
+
+
+def save_shade(shadows):
+    path = os.path.join(OUT, "office-shade.webp")
+    image = bpy.data.images.new("_shade", SHADE_SIZE, SHADE_SIZE, alpha=False)
+    image.colorspace_settings.is_data = True
+    grey = shadows[::-1, :, None]
+    image.pixels.foreach_set(np.concatenate([grey, grey, grey, np.ones_like(grey)], 2).astype(np.float32).ravel())
+    image.file_format, image.filepath_raw = "WEBP", path
+    image.save(quality=82)
+    bpy.data.images.remove(image)
+    print(f"Shadow file: {os.path.getsize(path) / 1e6:.2f} MB, {time.perf_counter() - began:.0f} s in")
 
 
 def light_along(objects, light):
@@ -2551,7 +2622,9 @@ if "--keep-light" in ARGS:
     light = kit.load_light(os.path.join(OUT, "office-lightmap.webp"))[::-1]
     SIZE = light.shape[0]
 else:
-    light = np.maximum(bake(room), .06)                      # nowhere is quite black: what stands over the road fades to let a car be seen
+    light, shadows = bake(room)
+    save_shade(shadows)
+    light = np.maximum(light, .06)                      # nowhere is quite black: what stands over the road fades to let a car be seen
     kit.save_light(os.path.join(OUT, "office-lightmap.webp"), light)
 lay_down(room, lying)
 if not QUICK:                                                # a draft keeps the reflections it has

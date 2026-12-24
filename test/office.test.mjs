@@ -7,6 +7,7 @@ import { courses } from '../src/courses.ts'
 import { chairAt, cradleAt, fanAt, officeCycle, officeHazards, shredderAt, tapeAt } from '../src/office/hazards.ts'
 import { catJoints, catMoves, toes, turned } from '../src/office/cat-moves.ts'
 import { catSpots, catWarning, officeCat, pawAt, swipeSeconds } from '../src/office/cat.ts'
+import { follow, followerOf } from '../src/office/office-camera.ts'
 import { messageAt, messageSeconds, messageWords } from '../src/office/laptop.ts'
 import { keyPlaces } from '../src/office/small-things.ts'
 import { boxOverlap } from '../src/garage/garage-physics.ts'
@@ -258,6 +259,30 @@ test('the laptop\'s up and down arrows share one key\'s place, one above the oth
   assert.deepEqual([up.length, down.length], [1, 1])
   assert.equal(up[0].x, down[0].x)
   assert.ok(down[0].y > up[0].y && up[0].deep < .6 * keys.find(key => key.says === '\u25c0').deep)
+})
+
+test('the camera goes with the car over every jump and drop: it neither waits, nor dives for the floor, nor lurches', () => {
+  const session = officeSession(), { car } = session.state, view = followerOf(car), tick = session.tick, flights = []
+  let ticks = 0, before = { ...view }, wasRising = 0, air
+  session.tick = controls => {
+    tick(controls)
+    if (++ticks % 2) return
+    follow(view, car, 1000 / 60)
+    const flying = car.phase === 'jump' || car.phase === 'fall', rising = (view.z - before.z) * 60
+    if (flying && !air) flights.push(air = { from: car.z, frames: 0 })
+    if (air) {
+      air.frames++
+      assert.ok(Math.hypot(view.x - car.x, view.y - car.y) < 130, 'the car runs out of the picture at ' + Math.round(session.state.sample))
+      assert.ok(view.z > car.z - 40 && view.z < car.z + 120, 'the camera is not at the height of the car at ' + Math.round(session.state.sample))
+      assert.ok(Math.abs(rising - wasRising) < 60, 'a jolt at ' + Math.round(session.state.sample) + ': ' + Math.round(rising - wasRising))
+      if (!flying && Math.abs(rising) < 5) air = undefined
+    }
+    wasRising = rising
+    before = { ...view }
+  }
+  drive(session, 1, 150)
+  assert.equal(session.state.laps, 1)
+  assert.ok(flights.filter(f => f.frames > 12).length >= 4, 'the lap has its jumps')
 })
 
 test('no car cuts through the middle of the work desk: past the speaker by the cradle, or the camera between the mouse and the phone', () => {
