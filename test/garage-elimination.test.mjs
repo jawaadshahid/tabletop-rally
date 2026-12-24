@@ -6,7 +6,7 @@ import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { insideDeskView } from '../src/desk-drop-camera.ts'
 import { track } from '../src/garage/garage-course.ts'
-import { garageWorld, garageCar, stepGarageCar } from '../src/garage/garage-physics.ts'
+import { garageSession, garageWorld, garageCar, stepGarageCar } from '../src/garage/garage-physics.ts'
 import { project } from '../src/route.ts'
 
 const course = courses.garage
@@ -150,4 +150,21 @@ test('a jump above a stacked route retains its current branch', () => {
   step(camera, [rear, front])
   assert.equal(camera.leaderSlot, 1)
   assert.ok(Math.abs(camera.garageProgress[1] - (sample + 1)) < .01)
+})
+
+test('a car behind, wide and up against a ladder, does not take the lead from the lane on its other side', () => {
+  const metre = track.unitsPerMetre, session = garageSession(track), { state, world } = session
+  const from = course.locate(1.95 * metre, -1.35 * metre, 0).sample
+  state.sample = from
+  // Out from the road to the row of ladders between it and the gym.
+  for (let x = 1.95; x > 1.19; x -= .05) {
+    Object.assign(state.car, garageCar(world, x * metre, -1.35 * metre, Math.PI))
+    session.tick({ gas: false, brake: false, left: false, right: false, boost: false })
+  }
+  const beside = { ...state.car }
+  assert.ok(Math.abs(course.locate(beside.x, beside.y, 0).sample - from) > 400, 'the nearest road is the one past the ladder')
+  const front = { ...driver(0, from + 20), sample: from + 20 }, rear = { slot: 1, car: beside, sample: state.sample, nextGate: 0, laps: 0 }
+  const camera = cameraAt(from)
+  for (let i = 0; i < 12; i++) step(camera, [front, rear])
+  assert.equal(camera.leaderSlot, 0)
 })

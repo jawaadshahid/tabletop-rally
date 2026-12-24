@@ -90,7 +90,8 @@ mower cannot be driven round), past the handlebars, the slalom, the bicycle, the
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
 On the floor a gate counts at any distance from the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
-car furthest along the route, independent of lap gates and tape. Grounded cars use height-aware projection;
+car furthest along the route, independent of lap gates and tape. Each car is followed round its road, so one
+beside a ladder is not taken to be in the lane past it;
 during jumps and drops, progress follows horizontal movement near the previous route sample, so the height of the
 flight does not give or remove the lead. Genuine overtakes still count. A drop is not a crash until physics confirms it.
 Solo and Lap Race cameras follow the interpolated car position and height even when airborne; on confirmation of a
