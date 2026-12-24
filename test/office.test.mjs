@@ -163,20 +163,21 @@ test('the pad past the folder sweeps the car behind off it, and not the one that
   assert.ok(swept, 'the rival stayed on')
 })
 
-test("the Newton's cradle swings its end balls out in turn, over the road, and leaves the outer side of it free", () => {
-  const { cradle } = office.hazards, { halfWidth, points } = office.track
+test("the Newton's cradle swings its end balls out in turn, across the road that runs through it", () => {
+  const { cradle } = office.hazards, { points } = office.track
   let low = Infinity, high = -Infinity
   for (let t = 0; t < officeCycle; t += .02) {
     const balls = cradleAt(cradle, t)
     assert.ok(balls.filter(b => b.angle).length <= 1)
-    for (let i = 1; i < 5; i++) assert.ok(balls[i].x - balls[i - 1].x > 2 * cradle.radius - 1e-6)
+    for (let i = 1; i < cradle.balls; i++) assert.ok(balls[i].x - balls[i - 1].x > 2 * cradle.radius - 1e-6)
     low = Math.min(low, balls[0].x)
-    high = Math.max(high, balls[4].x)
+    high = Math.max(high, balls.at(-1).x)
   }
   const roadAt = side => points.filter(([x, y, z]) => Math.abs(y - cradle.y) < 12 && Math.abs(z - cradle.z) < 5 && Math.abs(x - cradle.x) < 400 && Math.sign(x - cradle.x) === side)[0][0]
   for (const [side, reach] of [[-1, low - cradle.radius], [1, high + cradle.radius]]) {
     const beyond = side * (reach - roadAt(side))
-    assert.ok(beyond > 0, 'it gets to the middle of the road')
-    assert.ok(beyond < halfWidth - 40, 'a car fits past it')
+    assert.ok(beyond > 0, 'it swings past the middle of the road')
+    assert.ok(cradle.posts - side * (reach - cradle.x) > 50, 'a car fits between it and the post')
+    assert.ok(cradle.posts > side * (roadAt(side) - cradle.x) + 80, 'the frame stands astride the road')
   }
 })

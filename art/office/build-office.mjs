@@ -25,7 +25,7 @@ const desk = .74, tray = .60, gaming = .70, box1 = .42, cabinet = .42
 // `w` narrows the road from there on (metres from the middle to the edge); `wide` puts it back.
 const round = .115, wide = .17, thin = .12
 const route = [
-  // Work desk: round the Newton's cradle, over the gap on a folder, round the organiser and off the front edge.
+  // Work desk: through the Newton's cradle, over the gap on a folder, round the organiser and off the front edge.
   [.42, .35, desk, 'HT'], [1.12, .35, desk, 'DT'], [1.12, .78, desk, 'DT'], [1.2, .78, desk, 'DD', thin], [1.64, .78, desk, 'TD', wide], [1.74, .78, desk, 'DH'],
   [1.74, .35, desk, 'HH'], [2.14, .35, desk, 'TH'],
   // Down into the open drawer, a tight left, and up the steel ruler.
@@ -45,7 +45,7 @@ const route = [
   [1.62, .92, 0, 'HH'], [1.02, .92, 0, 'HT'], [1.02, 1.38, 0, 'HH'],
   // Out under the drawer, up on to the cabinet, round it and through the printer.
   [2.1, 1.38, 0, 'TH'], [2.1, 1.92, 0, 'TH'], [1.97, 1.92, 0, 'DD'], [1.05, 1.92, cabinet, 'TD'], [.82, 1.92, cabinet, 'DH'], [.82, 2.58, cabinet, 'TH'], [.42, 2.58, cabinet, 'TH'],
-  // Over the bridge and past the swinging ball.
+  // Over the bridge and through the cradle again.
   [.42, 1.72, cabinet, 'DD', .125], [.72, .98, desk, 'DH', wide], [.72, .82, desk, 'DT'], [.42, .82, desk, 'DT'],
 ]
 
@@ -119,8 +119,9 @@ const onWork = { g: 'work' }
 table('Work desk', .2, .13, 1.25, 1.0, desk, wood, 'work', '#8d6640', [[.24, .95], [.8, .96]])
 table('Side desk', 1.58, .13, 2.42, 1.0, desk, wood, 'work', '#8d6640', [[1.93, .97]])
 ramp('ramp', [1.22, .78, desk + .003], [1.61, .78, desk + .003], .25, .004, '#d9564a', 'work', { noRecover: true })
-// The Newton's cradle stands on this, inside the loop; its balls are a hazard, below.
-box('Cradle base', .77, .58, desk, .55, .255, .018, dark, onWork)
+// The Newton's cradle: its frame stands astride the road on both sides of this base, and its balls are a hazard, below.
+for (const x of [.3, 1.24]) for (const y of [.4925, .6675]) box('Cradle post', x, y, desk, .012, .012, .64, '#8d959e', onWork)
+box('Cradle base', .77, .58, desk, .44, .255, .018, dark, onWork)
 box('Work mouse', .97, .17, desk, .06, .1, .03, '#d9dde0', { ...onWork, heading: .5 })
 box('Phone', .92, .84, desk, .075, .16, .012, dark, onWork)
 can('Pen pot', .26, .2, desk, .035, .1, green, onWork)
@@ -258,9 +259,9 @@ function rounded(corners, back, every) {
   })
 }
 const hazards = {
-  // A Newton's cradle. The two end balls swing out in turn: one over the road into the last corner, one over the road out of the first.
-  // It stops short of the outer side of the road, which is the side with the drop.
-  cradle: { x: r2(X(.77)), y: r2(Y(.58)), z: r2(Z(desk)), radius: 30, long: 260, swing: .505, bar: 62 },
+  // A Newton's cradle that the road goes through twice, between its posts and its still balls. The two end balls swing out across
+  // the road in turn; there is always room for a car or two past them, on the side with the drop.
+  cradle: { x: r2(X(.77)), y: r2(Y(.58)), z: r2(Z(desk)), balls: 4, radius: 30, long: 300, swing: .5236, bar: 62, posts: r2(.47 * plan) },
   // The PC stands behind the gap; its fans blow across the keyboard bridge.
   fan: { x: r2(X(3.915)), y: r2(Y(.44)), halfX: r2(.21 * plan), halfY: r2(.29 * plan), z: r2(Z(gaming)) },
   // Drive over the gaming mouse and the fans go flat out.
@@ -417,7 +418,7 @@ const track = {
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.42, .8, .35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
-const parents = { unit: undefined, pc: 'game', monitor: 'game' }
+const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }
 writeFileSync(new URL('../../src/assets/office/office-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, shapes, parents }) + '\n')
 
 console.log(`lap ${(total / metre).toFixed(1)} m, ${Math.round(total / 28871 * 100)}% of the Garage Shed; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)

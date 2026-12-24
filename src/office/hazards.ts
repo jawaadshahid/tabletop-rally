@@ -9,8 +9,9 @@ import type { GarageCar } from '../garage/garage-physics.ts'
 type Spot = { x: number; y: number }
 type Patch = Spot & { halfX: number; halfY: number; z: number }
 export type OfficeHazards = {
-  /** Five balls in a row along x, on strings this `long`; `swing` is how far the end ones go, in radians, and `bar` how far apart the strings are at the top. */
-  cradle: Spot & { z: number; radius: number; long: number; swing: number; bar: number }
+  /** Balls in a row along x, on strings this `long`; `swing` is how far the end ones go, in radians, `bar` how far the bars are to
+   *  either side of the row, and `posts` how far out along it the frame stands. */
+  cradle: Spot & { z: number; balls: number; radius: number; long: number; swing: number; bar: number; posts: number }
   fan: Patch
   mouse: Patch
   /** The path is evenly spaced spots; `radius` is the full roll, `empty` when it is all laid, `half` half the tape's width. */
@@ -40,11 +41,11 @@ const stickAbove = 120, stickDrag = 5           // units/s the tape lets a car d
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const within = (car: GarageCar, p: Patch) => Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY && Math.abs(car.z - p.z) < 25
 
-/** The cradle's five balls: how far each has swung (radians, towards +x) and its speed. The middle three only pass the knock on. */
-export function cradleAt({ x, y, radius, long, swing: most }: OfficeHazards['cradle'], time: number) {
+/** The cradle's balls: how far each has swung (radians, towards +x) and its speed. The middle ones only pass the knock on. */
+export function cradleAt({ x, y, balls, radius, long, swing: most }: OfficeHazards['cradle'], time: number) {
   const turn = 2 * Math.PI * time / swing, out = most * Math.sin(turn), rate = most * Math.cos(turn) * 2 * Math.PI / swing
-  return Array.from({ length: 5 }, (_, i) => {
-    const swings = i === 0 ? out < 0 : i === 4 && out > 0, angle = swings ? out : 0, hang = x + (i - 2) * 2 * radius
+  return Array.from({ length: balls }, (_, i) => {
+    const swings = i === 0 ? out < 0 : i === balls - 1 && out > 0, angle = swings ? out : 0, hang = x + (i - (balls - 1) / 2) * 2 * radius
     return { hang, angle, x: hang + long * Math.sin(angle), y, vx: swings ? long * Math.cos(angle) * rate : 0, vy: 0, radius }
   })
 }

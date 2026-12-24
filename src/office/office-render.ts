@@ -212,12 +212,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   const plain = { x: 0, y: 0, heading: 0 }
   const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
-  const cradleTop = 14 + cradle.radius + cradle.long, cradleEnd = 5 * cradle.radius - 6
-  const frame = thing('Cradle frame', 'work', ['#8d959e', s => {
-    for (const y of [-cradle.bar, cradle.bar]) {
-      s.rod([-cradleEnd, y, cradleTop], [cradleEnd, y, cradleTop], 2.4)
-      for (const x of [-cradleEnd, cradleEnd]) s.rod([x, y, 0], [x, y, cradleTop + 2.4], 2.4)
-    }
+  const cradleTop = 14 + cradle.radius + cradle.long
+  const frame = thing('Cradle frame', 'cradle', ['#8d959e', s => {
+    for (const y of [-cradle.bar, cradle.bar]) s.rod([-cradle.posts, y, cradleTop], [cradle.posts, y, cradleTop], 3.2)
+    for (const x of [-cradle.posts, cradle.posts]) s.rod([x, -cradle.bar, cradleTop], [x, cradle.bar, cradleTop], 3.2)
   }])
   place(frame, cradle.x, cradle.y, cradle.z)
   // Each ball hangs from both bars, so its strings make a V; ball and strings turn about the line between the bars.
@@ -420,6 +418,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
 
     cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
+
+    // Its bars pass over the car, so they go see-through while it drives beneath.
+    const beneath = Math.abs(pose.x - cradle.x) < cradle.posts + 60 && Math.abs(pose.y - cradle.y) < 260 && pose.z > 200
+    for (const { instance, solid, glass } of fading.get('cradle')!) instance.material = beneath || isHidden('cradle') ? glass : solid
 
     const t = tapeAt(tape, time)
     place(tapeRoll, t.x, t.y, t.r, t.heading, -t.rolled / t.r)
