@@ -86,6 +86,8 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 #confirm-ready[aria-pressed="true"] { border-color: #a8c9a6; }
 #start-race:disabled { opacity: .65; }
 .driver-ready-status { margin-left: 3px; font-size: .78rem; }
+.driver-life-select { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; font-size: .78rem; color: var(--amber); }
+.driver-life-select select { min-width: 54px; padding: 4px; font-size: 16px; color: var(--cream); }
 #elimination-frame {
   position: absolute;
   pointer-events: none;

@@ -1,5 +1,6 @@
 import { savedCar, carMenu } from './garage/car-menu.ts'
 import { fixedStep } from './driving.ts'
+import { followGarageCar } from './garage/garage-camera.ts'
 import { soloSession, soloSurface } from './desk-drop-solo-physics.ts'
 import { labRenderer } from './desk-drop-lab-render.ts'
 import { finishLoading } from './loading-screen.ts'
@@ -27,6 +28,7 @@ const adapters = {
         session.tick(controls)
       },
       shown: drawn.car,
+      get recovery() { return session.state.recoveries },
       render(view: View, delta: number, part: number) {
         const shown = drawn.car(part)
         const ground = session.world.support(shown.x, shown.y, shown.z, .5)
@@ -76,7 +78,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   const adapter = await adapters[track](canvas)
   const { driver, ground, tick, render, timing, initialLead, setCar } = adapter
   // The car as it is drawn, part of the way through the last step. Only the Garage Shed has this so far.
-  const shown = 'shown' in adapter ? adapter.shown : undefined
+  const garage = 'shown' in adapter ? adapter : undefined
   const chosen = savedCar()
   if (track !== 'garage' && chosen.id !== 'coupe') await setCar(0, chosen)
   const menu = carMenu(chosen, model => setCar(0, model))
@@ -89,6 +91,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let firstFrame = true
   let carry = 0
   let followedCar = driver.car
+  let recovery = garage?.recovery
   const view = { x: followedCar.x, y: followedCar.y - initialLead, z: followedCar.z }
   function frame(input: Controls, delta: number) {
     if (menu.open) delta = 0
@@ -98,13 +101,16 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       carry -= fixedStep
     }
     const car = driver.car
-    const part = carry / fixedStep, seen = shown?.(part) ?? car
-    if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
+    const part = carry / fixedStep
+    if (garage) {
+      followGarageCar(view, garage.shown(part), delta, car !== followedCar || recovery !== garage.recovery)
+      recovery = garage.recovery
+    } else if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
       const follow = car === followedCar ? 1 - Math.exp(-delta / 130) : 1
       const lookAhead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
-      view.x += (seen.x + Math.cos(seen.heading) * lookAhead - view.x) * follow
-      view.y += (seen.y + Math.sin(seen.heading) * lookAhead - view.y) * follow
-      view.z += ((ground(seen.x, seen.y)?.height ?? view.z) - view.z) * follow
+      view.x += (car.x + Math.cos(car.heading) * lookAhead - view.x) * follow
+      view.y += (car.y + Math.sin(car.heading) * lookAhead - view.y) * follow
+      view.z += ((ground(car.x, car.y)?.height ?? view.z) - view.z) * follow
     }
     followedCar = car
     render(view, delta, part)

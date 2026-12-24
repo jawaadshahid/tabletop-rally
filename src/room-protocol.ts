@@ -22,16 +22,24 @@ export interface RaceSetup {
   revision: number
   returnedBy?: number
   ready: number[]
+  /** Overrides for currently occupied driver slots; missing slots use the default. */
+  startingLivesBySlot?: Partial<Record<number, number>>
 }
 
 export type RaceSetupCommand =
   | { action: 'mode'; mode: RaceMode }
   | { action: 'track'; track: CourseId }
+  | { action: 'lives'; driverSlot: number; lives: number }
   | { action: 'ready'; ready: boolean }
   | { action: 'start' | 'rematch' | 'lobby' }
 
 export const eliminationGrace = 1
 export const startingLives = 3
+export const maxStartingLives = 10
+
+export function startingLivesFor(setup: RaceSetup, slot: number) {
+  return setup.startingLivesBySlot?.[slot] ?? startingLives
+}
 export const maxDrivers = 4
 export const reconnectGraceMs = 15_000
 
@@ -124,6 +132,7 @@ export interface WireSnapshot {
   roundVictory?: RoundVictory
   track?: CourseId
   lobbyReturn?: number
+  startingLivesBySlot?: RaceSetup['startingLivesBySlot']
   reconnecting?: number[]
   outOfRound?: number[]
   garage?: GarageMotion
@@ -172,11 +181,12 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
     ...(camera?.boundary && { eliminationBoundary: camera.boundary }),
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
+    ...(setup.startingLivesBySlot && { startingLivesBySlot: setup.startingLivesBySlot }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
@@ -190,7 +200,7 @@ export function decodeSnapshot({ s, lobbyReturn, reconnecting, outOfRound, track
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {
-      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }) }, phase, countdown, order, interrupted,
+      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }), ...(startingLivesBySlot && { startingLivesBySlot }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(roundVictory && { roundVictory }),

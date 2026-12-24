@@ -47,7 +47,7 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       blade: { angle: state.blade }, water: state.water,
       gym: between(state.gym, desk.nextGarage?.gym ?? state.gym, desk.progress),
     }, elapsed, shared, marker, effect)
-  }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, victoryLift: 8, useVictoryOrigin: true })
+  }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {
     elapsed = args[2]
     return camera(...args)

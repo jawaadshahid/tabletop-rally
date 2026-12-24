@@ -125,7 +125,7 @@ test('an incumbent leader has half a second of continuous off-track grace', () =
 })
 
 test('authored course boundaries may keep a wide but legal driver eligible to lead', () => {
-  const road = { ...courses.garage, widthAt: () => 40,
+  const road = { ...courses.games, widthAt: () => 40,
     locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }),
     allows: car => car.y < 500 }
   const leader = { ...driver(0, 800, 490), laps: 1 }

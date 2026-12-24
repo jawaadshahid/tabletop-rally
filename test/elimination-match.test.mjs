@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { startRace, stepRoom } from '../server/rooms.ts'
+import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { courses } from '../src/courses.ts'
 const nearestRoad = courses.games.locate
 const anchorPoint = { ...courses.games.points[6], z:courses.games.heightAt(6) }
@@ -60,12 +60,12 @@ test('three losses end the match; earlier losses regrid both cars near the winne
 test('drivers sit out after losing a life and only eligible drivers rejoin the next round', () => {
   const drivers = Array.from({ length: 4 }, (_, slot) => ({ slot }))
   const room = { players: new Map(drivers.map(driver => [driver.slot, driver])), round: 0,
-    setup: { track:'games', mode: 'elimination', revision: 0, ready: [] } }
+    setup: { track:'games', mode: 'elimination', revision: 0, ready: [], startingLivesBySlot: { 1: 2, 2: 1, 3: 1 } } }
   startRace(room, 0, 'elimination')
+  assert.deepEqual(room.lives, [3, 2, 1, 1])
   const [leader, second, third, fourth] = drivers
   const anchor = anchorPoint
   const far = distantPoint
-  room.lives = [3, 2, 1, 1]
   let tick = room.startTick
   const grace = Math.round(eliminationGrace / fixedStep)
   function placeField() {
@@ -164,4 +164,32 @@ test('viewport changes are considered next round and eliminated drivers cannot i
   assert.equal(room.phase, 'countdown')
   assert.equal(room.lives[2], 0)
   assert.deepEqual(room.elimination.boundary, negotiateSharedView([wide, tablet]))
+})
+
+
+test('custom lives are match-local, rematches refill each allocation, and Lap Race ignores them', () => {
+  const leader = { slot: 0 }, follower = { slot: 3 }
+  const room = { players: new Map([[0, leader], [3, follower]]), round: 0,
+    setup: { track: 'games', mode: 'elimination', revision: 0, ready: [], startingLivesBySlot: { 0: 5, 3: 1 } } }
+  startRace(room, 0, 'elimination')
+  assert.deepEqual(room.lives, [5, 0, 0, 1])
+  // A racing/countdown client cannot alter the allocation.
+  handleRoomAction(room, 0, 0, { action: 'lives', driverSlot: 3, lives: 9, revision: room.setup.revision })
+  assert.deepEqual(room.setup.startingLivesBySlot, { 0: 5, 3: 1 })
+  Object.assign(leader.car, anchorPoint)
+  Object.assign(follower.car, distantPoint)
+  room.desk.driver(0).laps = 1
+  Object.assign(room.elimination, anchorPoint)
+  for (let i = 0; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, room.startTick + i)
+  assert.equal(room.phase, 'finished')
+  assert.deepEqual(room.lives, [5, 0, 0, 0])
+  assert.deepEqual(room.order, [0, 3])
+  const revision = room.setup.revision
+  handleRoomAction(room, 1000, 0, { action: 'rematch', revision })
+  handleRoomAction(room, 1000, 3, { action: 'rematch', revision })
+  assert.equal(room.phase, 'countdown')
+  assert.deepEqual(room.lives, [5, 0, 0, 1])
+  startRace(room, 2000, 'laps')
+  assert.equal(room.lives, undefined)
+  assert.equal(room.elimination, undefined)
 })
