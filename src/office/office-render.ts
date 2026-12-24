@@ -2,10 +2,10 @@
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
 // The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Mesh, MeshInstance,
-  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF5_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, Mesh, MeshInstance,
+  PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF5_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
-import type { RenderComponent } from 'playcanvas'
+import type { GraphNode, RenderComponent } from 'playcanvas'
 import catUrl from '../assets/office/office-cat.glb?url'
 import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
@@ -224,28 +224,42 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const sun = new Entity('Sun', app)
   sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF5_32F,
     shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .010 })
+  // What only throws a shadow has a layer of its own, which the light sees and the camera does not.
+  const shade = new Layer({ name: 'Shadows only' })
+  app.scene.layers.push(shade)
+  sun.light!.layers = [...sun.light!.layers, shade.id]
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 
-  // The window's bars: never drawn themselves, only their shadows across the room.
-  // In short lengths, so that the shadow's depth is spent only on those near the car.
-  const unseen = new StandardMaterial(), high = 1.35 / metres
-  unseen.redWrite = unseen.greenWrite = unseen.blueWrite = unseen.alphaWrite = unseen.depthWrite = false
+  /** Shapes that throw shadows and are never seen, from corners in metres. In pieces by where they stand, so that each
+   *  frame only deals with those near the car, and in one go for each: far cheaper than a thing and a material at a time. */
+  const unseen = new StandardMaterial()
   unseen.update()
-  const barLengths: MeshInstance[] = [], turn = .16
-  const bar = (across: number, along: number, halfX: number, halfY: number) => {
-    const piece = new Sketch(), mesh = new Mesh(device)
-    piece.box({ x: across * Math.cos(turn) - along * Math.sin(turn), y: across * Math.sin(turn) + along * Math.cos(turn), heading: turn, z0: high, z1: high + 6, halfX, halfY })
-    mesh.setPositions(piece.positions)
-    mesh.setNormals(piece.normals)
-    mesh.update()
-    barLengths.push(new MeshInstance(mesh, unseen))
+  function shadesOf(name: string, corners: ArrayLike<number>, piece = 1.1) {
+    const cells = new Map<string, number[]>()
+    for (let i = 0; i < corners.length; i += 9) {
+      const key = [0, 2].map(k => Math.floor((corners[i + k] + corners[i + 3 + k] + corners[i + 6 + k]) / 3 / piece)).join()
+      const cell = cells.get(key) ?? []
+      if (!cell.length) cells.set(key, cell)
+      for (let k = 0; k < 9; k++) cell.push(corners[i + k])
+    }
+    const node = new Entity(name, app)
+    node.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: [...cells.values()].map(cell => {
+      const mesh = new Mesh(device)
+      mesh.setPositions(cell)
+      mesh.update()
+      return new MeshInstance(mesh, unseen)
+    }) })
+    app.root.addChild(node)
   }
+
+  // The window's bars: only their shadows cross the room.
+  const high = 1.35 / metres, turn = .16, bars = new Sketch()
+  const bar = (across: number, along: number, halfX: number, halfY: number) =>
+    bars.box({ x: across * Math.cos(turn) - along * Math.sin(turn), y: across * Math.sin(turn) + along * Math.cos(turn), heading: turn, z0: high, z1: high + 6, halfX, halfY })
   for (let across = -2470; across <= 2930; across += 900) for (let along = -2400; along <= 2400; along += 300) bar(across, along, 12, 150)
   for (let along = -1960; along <= 2540; along += 1125) for (let across = -2700; across <= 2700; across += 300) bar(across, along, 150, 12)
-  const window = new Entity('Window bars', app)
-  window.addComponent('render', { meshInstances: barLengths, castShadows: true })
-  app.root.addChild(window)
+  shadesOf('Window bars', bars.positions, 1.6)
 
   const camera = new Entity('Camera', app)
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.17, .165, .165), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
@@ -311,6 +325,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   lightmap.setSource(lightPicture)
   const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
   app.root.addChild(still)
+  const solid: number[] = [], spot = new Vec3()
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
     const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
@@ -324,11 +339,22 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.update()
         looks.set(material, seeThrough(material))
       }
-      instance.castShadows = true
+      // The room stands still, so all of it throws its shadow together.
+      instance.castShadows = false
+      const at: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
+      instance.mesh!.getPositions(at)
+      // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_office_art.py).
+      const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
+      instance.mesh!.getIndices(order)
+      for (const i of order) {
+        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
+        solid.push(spot.x, spot.y, spot.z)
+      }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
     }
     if (g) fades(g, render, parts)
   }
+  shadesOf('Room shadows', solid)
 
   // ---------------------------------------------------------------- what hides the car fades
   const roofs = shapes.filter((s): s is Box & OfficeShape => !!s.roof && s.k === 'box')
@@ -1001,5 +1027,30 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     camera.lookAt(focus)
     app.render()
   }
+  // Building a shader stops the game for a tenth of a second on a phone. So before the first lap everything is drawn once,
+  // wherever it is, solid and then see-through: whatever comes into view later is ready.
+  function warm() {
+    const off = (app.root.find((e: GraphNode) => e instanceof Entity && !e.enabled) as Entity[]).filter(e => !!e.render)
+    const all = (app.root.findComponents('render') as RenderComponent[]).flatMap(c => c.meshInstances ?? []), culled = all.map(i => i.cull)
+    for (const node of off) node.enabled = true
+    for (const instance of all) instance.cull = false
+    app.render()
+    for (const { instance, glass, front } of [...fading.values()].flat()) {
+      instance.material = glass
+      instance.drawBucket = 100
+      instance.setParameter('material_opacity', .5)
+      front.visible = true
+    }
+    app.render()
+    for (const { instance, solid, front } of [...fading.values()].flat()) {
+      instance.material = solid
+      instance.drawBucket = 127
+      instance.deleteParameter('material_opacity')
+      front.visible = false
+    }
+    all.forEach((instance, i) => { instance.cull = culled[i] })
+    for (const node of off) node.enabled = false
+  }
+  warm()
   return { draw, setCar }
 }
