@@ -11,6 +11,7 @@ import { drapeShadow, shadowCells, shadowTurn } from '../src/garage/car-shadow.t
 import { boxOverlap, carBody, garageScene, wheels, garageSession, garageWorld, garageCar, stepGarageCar, stepBlade, stepGym, stepWasher } from '../src/garage/garage-physics.ts'
 import { beltSpeed, between, gymCycle, kettlebellAt, robotAt, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { inBetween } from '../src/garage/in-between.ts'
+import { garageDrivingSession } from '../src/garage/route-recovery.ts'
 import { paintedTyres } from '../src/garage/paint-tracks.ts'
 import { brightness, groundLight, groundMap, sunReaching } from '../src/garage/ground-light.ts'
 
@@ -399,7 +400,7 @@ test('off the side of the blade is in the deck: a crash', () => {
 })
 
 test('a driver can lap the Garage Shed', () => {
-  const session = garageSession(track)
+  const session = garageDrivingSession(track)
   for (let step = 0; step < 120 * 240 && session.state.laps < 2; step++) {
     session.tick(autopilot(session))
     session.frame()
@@ -411,7 +412,7 @@ test('a driver can lap the Garage Shed', () => {
 })
 
 test('the tyre shortcut saves time but the gates still count', () => {
-  const session = garageSession(track)
+  const session = garageDrivingSession(track)
   const { car } = session.state
   // Put the car at the foot of the tyre ramp, pointing through the tyre.
   Object.assign(car, garageCar(session.world, 2.45 * metres, 2.3 * metres, -Math.PI / 2))
@@ -423,6 +424,7 @@ test('the tyre shortcut saves time but the gates still count', () => {
   const gained = (session.state.sample - from + session.course.n) % session.course.n
   assert.ok(car.y > 1.0 * metres && car.y < 1.4 * metres, 'came out on the far leg, y = ' + (-car.y / metres).toFixed(2))
   assert.ok(gained > 40, 'skipped the hairpin (' + gained.toFixed(0) + ' samples)')
+  assert.equal(session.skipped.count, 0, 'intentional shortcut does not trigger recovery')
 })
 
 test('cutting back over the line does not count a lap', () => {

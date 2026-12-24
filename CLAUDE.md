@@ -12,7 +12,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md]
 
 **Start every new Garage Shed refinement on a fresh branch from the latest fetched `origin/main`.** Follow [Moving Garage Shed refinements to main](CONTRIBUTING.md#moving-garage-shed-refinements-to-main). Continue review fixes on the branch for that specific refinement.
 
-- [PR #54](https://github.com/jawaadshahid/tabletop-rally/pull/54) stays open for reference. Its checklist is complete through `bb3b17a`. Leave the branch, history and conflicts untouched. Do not use its old checklist or push permissions for new work.
+- [PR #54](https://github.com/jawaadshahid/tabletop-rally/pull/54) was closed without merging on 24 December 2026. It remains a historical reference; the agreed integration through `bb3b17a` is already in main. Preserve the archived branch and history. Do not reopen or merge it, resolve its old conflicts, or use its old checklist or push permissions for new work.
 - If you are still in the preview checkout, preserve local commits, staged and unstaged changes, untracked files and unsaved Blender work. Use a separate worktree from main. Open and export the Blender files in that new directory.
 - [PR #58](https://github.com/jawaadshahid/tabletop-rally/pull/58) and [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) integrated selected changes. Keep main’s shared controls, HUD, eight cars, multiplayer and voice chat. Spectating, preview performance changes, alternate room code, music and effects require separate agreement.
 - Use a focused PR targeting `main` for each agreed batch. Keep it in draft while work is ongoing and follow its review thread and checklist. Confirm the contributor has authorised publishing to the new branch or opening the PR.
@@ -33,7 +33,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 
 - Read the current PR description, the maintainer's latest **Agreed work** checklist and relevant review threads. Compare them with the latest code and local changes. Skip completed items and distinguish suggestions from agreed tasks.
 - With GitHub CLI, use `gh pr view <number> --json url,headRefName,baseRefName,body,comments,reviews` and `gh pr diff <number> --name-only`. Inline comments are separate. Read the relevant threads through GitHub, or fetch inline comments with `gh api --paginate repos/jawaadshahid/tabletop-rally/pulls/<number>/comments`. If GitHub is unavailable, use a supplied review export or ask for the current checklist.
-- For an authorised branch update, compare both sides of each conflict. Keep current shared behaviour, check consumers of any added exports and preserve the preview's agreed features. Flag incompatible design choices before resolving them. Leave #54’s conflicts alone.
+- For an authorised branch update, compare both sides of each conflict. Keep current shared behaviour, check consumers of any added exports and preserve the preview's agreed features. Flag incompatible design choices before resolving them. Do not reopen or resolve conflicts on archived #54.
 - After implementation and author checks, report each item as done, already addressed or blocked, with evidence and any outstanding device checks. Post one short PR reply confirming readiness once the revision is finalised. Respect the contributor's existing permissions for pushing and posting. Review feedback alone does not expand the agreed scope or permit bypassing the merge conditions.
 
 ## Project guide

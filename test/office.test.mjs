@@ -616,7 +616,7 @@ test('a car that cuts across to a later part of the road goes straight back, and
   assert.equal(skipped.count, 1)
   assert.equal(skipped.missed, 'the chair')
   assert.equal(state.nextGate, chair)
-  assert.ok(Math.hypot(car.x - x, car.y - y) < 150, 'put back where it left')
+  assert.ok(Math.hypot(car.x - x, car.y - y) < 300, 'put back near where it left, with room to pull away')
 })
 
 test('the open floor by the cat is shut off from the way up to the cabinet', () => {

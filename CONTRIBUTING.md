@@ -43,11 +43,11 @@ For example, an agreed task could be “After a completed lap, reverse over the 
 
 ## Moving Garage Shed refinements to main
 
-**Start each new batch from the latest main.** [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) completed the agreed integration from [#54](https://github.com/jawaadshahid/tabletop-rally/pull/54) through `bb3b17a`. Keep #54 open for reference. Leave its conflicts unresolved and its branch unchanged.
+**Start each new batch from the latest main.** [PR #60](https://github.com/jawaadshahid/tabletop-rally/pull/60) completed the agreed integration from [#54](https://github.com/jawaadshahid/tabletop-rally/pull/54) through `bb3b17a`. #54 was closed without merging on 24 December 2026 and remains available as a historical reference. Preserve its branch and history; do not reopen, merge or resolve its old conflicts.
 
 The designer can tell Claude the following.
 
-> Fetch the latest main and read CLAUDE.md and CONTRIBUTING.md from it. Start a fresh branch from origin/main for this refinement, preserve my local work and leave #54 untouched.
+> Fetch the latest main and read CLAUDE.md and CONTRIBUTING.md from it. Start a fresh branch from origin/main for this refinement, preserve my local work and leave the archived #54 branch untouched.
 
 ### Starting from the old checkout
 
@@ -72,9 +72,9 @@ npm ci
 
 Work in the new directory, including when opening linked Blender files and exporting assets. In an already clean main checkout, a new branch from `origin/main` also works.
 
-### If work has already started on #54
+### If unpublished work remains in the archived #54 checkout
 
-Only for unpublished refinements, inspect the old checkout’s local commits and files. The last reviewed preview commit was `bb3b17a4b923a91bd4bb1aec9fd7ad97b7aa2d4b`. Compare newer edits with current main. Bring across only the agreed changes, keeping both copies of any binary scene edited on both sides. The old PR diff includes experiments outside the agreed scope. Avoid copying whole directories or merging the preview.
+Only for unpublished refinements, inspect the old checkout’s local commits and files. The last reviewed preview commit was `bb3b17a4b923a91bd4bb1aec9fd7ad97b7aa2d4b`. Compare newer edits with current main. Bring across only the agreed changes, keeping both copies of any binary scene edited on both sides. The old PR diff includes experiments outside the agreed scope. Avoid copying whole directories or merging the archived preview. Use a new focused PR from current main.
 
 ### Review the refinement
 

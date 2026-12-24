@@ -6,7 +6,7 @@ import type { Controls } from '../driving.ts'
 import { officeCat } from './cat.ts'
 import { officeHazards } from './hazards.ts'
 import { officeLedges } from './ledges.ts'
-import { officeSkips } from './skips.ts'
+import { routeRecovery } from '../garage/route-recovery.ts'
 import { officeUnstick } from './unstick.ts'
 import type { OfficeHazards } from './hazards.ts'
 
@@ -27,7 +27,7 @@ export const office = data as unknown as { track: GarageTrack; edges: number[]; 
 /** `catSpot` keeps the cat in one of its places, to look at it there. */
 export function officeSession(catSpot?: number) {
   const session = garageSession(office.track), hazards = officeHazards(office.hazards), pet = officeCat(catSpot), ledges = officeLedges(office.shapes),
-    unstick = officeUnstick(session), skips = officeSkips(session, office.edges)
+    unstick = officeUnstick(session), skips = routeRecovery(session, sample => office.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
@@ -43,6 +43,7 @@ export function officeSession(catSpot?: number) {
     const { course, state } = session, sample = (course.finishSample + part * course.n) % course.n, p = course.pose(sample)
     Object.assign(car, garageCar(session.world, p.x, p.y, p.heading, p.z))
     state.sample = sample
+    skips.reset(sample)
   }
   return { ...session, tick, hazards, skipped: skips.told, cat: pet.cat, startAt }
 }
