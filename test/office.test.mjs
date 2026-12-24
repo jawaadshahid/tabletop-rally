@@ -117,7 +117,7 @@ test('the chair stands over the road and leaves a way between its wheels at any 
 
 test('every hazard is back where it started when the clock is', () => {
   const { cradle, chair } = office.hazards
-  assert.ok(Math.abs(cradleAt(cradle, 0).x - cradleAt(cradle, officeCycle).x) < 1e-6)
+  cradleAt(cradle, 0).forEach((ball, i) => assert.ok(Math.abs(ball.x - cradleAt(cradle, officeCycle)[i].x) < 1e-6))
   const [from, to] = [0, officeCycle].map(time => chairAt(chair, time))
   assert.ok(Math.hypot(from.wheels[0].x - to.wheels[0].x, from.wheels[0].y - to.wheels[0].y) < 1e-6)
   assert.deepEqual(fanAt({ time: 0, turbo: 0, pressed: false }), fanAt({ time: officeCycle, turbo: 0, pressed: false }))
@@ -161,4 +161,22 @@ test('the pad past the folder sweeps the car behind off it, and not the one that
     if (swept) break
   }
   assert.ok(swept, 'the rival stayed on')
+})
+
+test("the Newton's cradle swings its end balls out in turn, over the road, and leaves the outer side of it free", () => {
+  const { cradle } = office.hazards, { halfWidth, points } = office.track
+  let low = Infinity, high = -Infinity
+  for (let t = 0; t < officeCycle; t += .02) {
+    const balls = cradleAt(cradle, t)
+    assert.ok(balls.filter(b => b.angle).length <= 1)
+    for (let i = 1; i < 5; i++) assert.ok(balls[i].x - balls[i - 1].x > 2 * cradle.radius - 1e-6)
+    low = Math.min(low, balls[0].x)
+    high = Math.max(high, balls[4].x)
+  }
+  const roadAt = side => points.filter(([x, y, z]) => Math.abs(y - cradle.y) < 12 && Math.abs(z - cradle.z) < 5 && Math.abs(x - cradle.x) < 400 && Math.sign(x - cradle.x) === side)[0][0]
+  for (const [side, reach] of [[-1, low - cradle.radius], [1, high + cradle.radius]]) {
+    const beyond = side * (reach - roadAt(side))
+    assert.ok(beyond > 0, 'it gets to the middle of the road')
+    assert.ok(beyond < halfWidth - 40, 'a car fits past it')
+  }
 })

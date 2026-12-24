@@ -63,6 +63,16 @@ class Sketch {
     this.face(...ring.map(i => at(-i, y0)))
     for (const i of ring) this.face(at(i, y0), at(i + 1, y0), at(i + 1, y1), at(i, y1))
   }
+  /** A thin square rod between two points. */
+  rod(a: Point, b: Point, half: number) {
+    const way = new Vec3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()
+    const p = new Vec3().cross(way, Math.abs(way.x) < .9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize(), q = new Vec3().cross(way, p)
+    const corner = (end: Point, k: number): Point => {
+      const [u, v] = [[1, 1], [-1, 1], [-1, -1], [1, -1]][k % 4].map(n => n * half)
+      return [end[0] + p.x * u + q.x * v, end[1] + p.y * u + q.y * v, end[2] + p.z * u + q.z * v]
+    }
+    for (let k = 0; k < 4; k++) this.face(corner(a, k), corner(a, k + 1), corner(b, k + 1), corner(b, k))
+  }
   ball(r: number) {
     const at = (i: number, j: number): Point => {
       const up = Math.PI * i / 12, round = Math.PI * j / 12
@@ -72,6 +82,8 @@ class Sketch {
       if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
       else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
     }
+    // Round, not faceted: every corner faces straight out from the middle.
+    this.normals = this.positions.map(v => v / (r * metres))
   }
 }
 
@@ -200,13 +212,28 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   const plain = { x: 0, y: 0, heading: 0 }
   const { cradle, tape, ruler, chair, sub, paper, fan, mouse, shredder } = spec
-  const frame = thing('Cradle frame', 'work', ['#8b949c', s => {
-    for (const side of [-1, 1]) for (const end of [-1, 1]) s.box({ ...plain, x: side * 122, y: end * 26, z0: 0, z1: cradle.tall, halfX: 3, halfY: 3 })
-    for (const end of [-1, 1]) s.box({ ...plain, y: end * 26, z0: cradle.tall - 3, z1: cradle.tall + 3, halfX: 125, halfY: 3 })
+  const cradleTop = 14 + cradle.radius + cradle.long, cradleEnd = 5 * cradle.radius - 6
+  const frame = thing('Cradle frame', 'work', ['#8d959e', s => {
+    for (const y of [-cradle.bar, cradle.bar]) {
+      s.rod([-cradleEnd, y, cradleTop], [cradleEnd, y, cradleTop], 2.4)
+      for (const x of [-cradleEnd, cradleEnd]) s.rod([x, y, 0], [x, y, cradleTop + 2.4], 2.4)
+    }
   }])
   place(frame, cradle.x, cradle.y, cradle.z)
-  const ball = thing('Steel ball', 'work', ['#d3dae0', s => s.ball(cradle.radius)], ['#5b646c', s => s.can(0, 0, cradle.radius, cradle.radius + 7, 5, 10)])
-  const strings = thing('Strings', 'work', ['#e8e8e8', s => { for (const end of [-1, 1]) s.box({ ...plain, y: end * 13, z0: 0, z1: 1, halfX: .8, halfY: 13 }) }])
+  // Each ball hangs from both bars, so its strings make a V; ball and strings turn about the line between the bars.
+  const chrome = materialFor('#f4f7fa')
+  const pendulums = cradleAt(cradle, 0).map(() => {
+    const node = thing('Cradle strings', 'work', ['#15181d', s => {
+      const { long, radius, bar } = cradle
+      for (const y of [-bar, bar]) s.rod([0, y, 0], [0, 0, radius + 4 - long], 1.1)
+      s.can(0, 0, radius - 3 - long, radius + 6 - long, 7, 12)
+    }])
+    const sketch = new Sketch()
+    sketch.ball(cradle.radius)
+    const ball = add('Cradle ball', sketch, chrome, node, 'work')
+    ball.setLocalPosition(0, -cradle.long * metres, 0)
+    return node
+  })
   // Parcel tape: the roll with its cardboard middle, and marks that show it turning.
   const tapeRoll = thing('Parcel tape', undefined,
     ['#b06f2c', s => s.wheel(tape.radius, -tape.half, tape.half)], ['#ead2a4', s => s.wheel(tape.radius * .62, -tape.half - 1, tape.half + 1)],
@@ -316,6 +343,15 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
   lighting.destroy()
   panorama.destroy()
+  // The cradle's balls are mirrors, like the cars' chrome.
+  for (const material of [chrome, ...fading.get('work')!.filter(part => part.solid === chrome).map(part => part.glass)]) {
+    material.useMetalness = true
+    material.metalness = .7        // the room they reflect is the dark garage: a little plain white under it keeps them bright
+    material.emissive = new Color(.1, .11, .12)
+    material.gloss = .96
+    material.envAtlas = reflections
+    material.update()
+  }
   const car = new Entity('Car', app)
   app.root.addChild(car)
   let body: Entity | undefined
@@ -383,12 +419,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
     }
 
-    const at = cradleAt(cradle, time)
-    place(ball, at.x, at.y, at.z)
-    const topZ = cradle.z + cradle.tall, long = Math.hypot(at.x - cradle.x, topZ - at.z - cradle.radius)
-    place(strings, at.x, at.y, at.z + cradle.radius)
-    strings.setLocalScale(1, long, 1)
-    strings.setLocalEulerAngles(0, 0, Math.atan2(at.x - cradle.x, topZ - at.z - cradle.radius) * deg)
+    cradleAt(cradle, time).forEach(({ hang, angle }, i) => place(pendulums[i], hang, cradle.y, cradle.z + cradleTop, 0, angle))
 
     const t = tapeAt(tape, time)
     place(tapeRoll, t.x, t.y, t.r, t.heading, -t.rolled / t.r)

@@ -9,7 +9,8 @@ import type { GarageCar } from '../garage/garage-physics.ts'
 type Spot = { x: number; y: number }
 type Patch = Spot & { halfX: number; halfY: number; z: number }
 export type OfficeHazards = {
-  cradle: Spot & { z: number; radius: number; reach: number; tall: number }
+  /** Five balls in a row along x, on strings this `long`; `swing` is how far the end ones go, in radians, and `bar` how far apart the strings are at the top. */
+  cradle: Spot & { z: number; radius: number; long: number; swing: number; bar: number }
   fan: Patch
   mouse: Patch
   /** The path is evenly spaced spots; `radius` is the full roll, `empty` when it is all laid, `half` half the tape's width. */
@@ -25,7 +26,7 @@ export type OfficeHazards = {
 export type OfficeClock = { time: number; turbo: number; pressed: boolean; swung: number }
 
 export const officeCycle = gymCycle              // 19.2 s: the parcel tape out and back, and whole numbers of everything else
-const swing = 2.4                                // s, the steel ball there and back
+const swing = 3.2                                // s: one end ball out and back, then the other
 const fanEvery = 4.8, fanWarn = .5, fanBlow = 1.7
 export const turboSeconds = 3.2
 const fanPush = 550, turboPush = 1100            // units/s² across the keyboard bridge; the tyres hold against most of it
@@ -39,10 +40,13 @@ const stickAbove = 120, stickDrag = 5           // units/s the tape lets a car d
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const within = (car: GarageCar, p: Patch) => Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY && Math.abs(car.z - p.z) < 25
 
-/** The steel ball: how far along x it has swung, its height over the desk and its speed. */
-export function cradleAt({ x, y, z, radius, reach, tall }: OfficeHazards['cradle'], time: number) {
-  const turn = 2 * Math.PI * time / swing, aside = reach * Math.sin(turn), string = tall - radius - 4
-  return { x: x + aside, y, z: z + tall - Math.sqrt(string ** 2 - aside ** 2), vx: reach * Math.cos(turn) * 2 * Math.PI / swing, vy: 0, radius }
+/** The cradle's five balls: how far each has swung (radians, towards +x) and its speed. The middle three only pass the knock on. */
+export function cradleAt({ x, y, radius, long, swing: most }: OfficeHazards['cradle'], time: number) {
+  const turn = 2 * Math.PI * time / swing, out = most * Math.sin(turn), rate = most * Math.cos(turn) * 2 * Math.PI / swing
+  return Array.from({ length: 5 }, (_, i) => {
+    const swings = i === 0 ? out < 0 : i === 4 && out > 0, angle = swings ? out : 0, hang = x + (i - 2) * 2 * radius
+    return { hang, angle, x: hang + long * Math.sin(angle), y, vx: swings ? long * Math.cos(angle) * rate : 0, vy: 0, radius }
+  })
 }
 /** How hard the fans blow (0 to 1, and more when a driver has set them off) and whether they are about to. */
 export function fanAt({ time, turbo }: OfficeClock) {
@@ -102,12 +106,12 @@ export function officeHazards(spec: OfficeHazards) {
     clock.swung = Math.min(swingAgain, clock.swung + fixedStep)
     if (clock.swung >= swingAgain && cars.some(car => onGround(car) && within(car, spec.ruler.pad))) clock.swung = 0
 
-    const ball = cradleAt(spec.cradle, clock.time), roll = tapeAt(spec.tape, clock.time), chair = chairAt(spec.chair, clock.time)
+    const balls = cradleAt(spec.cradle, clock.time), roll = tapeAt(spec.tape, clock.time), chair = chairAt(spec.chair, clock.time)
     const ruler = rulerAt(spec.ruler, clock.swung)
     const { blow } = fanAt(clock), { pull } = shredderAt(clock.time)
     for (const car of cars) {
       if (car.phase === 'crashed') continue
-      if (Math.abs(car.z - spec.cradle.z) < 40) knockOff(car, ball)
+      if (Math.abs(car.z - spec.cradle.z) < 40) for (const ball of balls) shove(car, ball)
       if (ruler.hits && Math.abs(car.z - spec.ruler.z) < 25) sweep(car, spec.ruler, ruler)
       const floor = car.z < 60
       if (floor) {
