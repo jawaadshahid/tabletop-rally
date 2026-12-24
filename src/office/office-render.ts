@@ -20,6 +20,7 @@ import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, cradleAt, fanAt, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { laptopPage, laptopScreen } from './laptop.ts'
+import { monitorPicture } from './monitor.ts'
 import { office } from './office-course.ts'
 import type { officeSession, OfficeShape } from './office-course.ts'
 
@@ -365,20 +366,75 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     for (let i = 0; i < 5; i++) s.can(chair.arm * Math.cos(i * 2 * Math.PI / 5), chair.arm * Math.sin(i * 2 * Math.PI / 5), 0, 40, chair.wheel, 16)
   }])
   fading.set('chair', fading.get('chair')!)
-  const cone = thing('Speaker cone', undefined, ['#ffb52e', s => s.can(0, 0, 0, 4, 50, 28)])
+  const subBox = shapes.find((s): s is Box & OfficeShape => s.n === 'Subwoofer')!
+  // The subwoofer's cone: a rubber edge, the cone falling away inside it, and its cap.
+  const cone = thing('Speaker cone', undefined, ['#17181b', s => s.lathe(0, 0, [[54, 0], [51, 3], [47, 3.4], [43, 1]], 40)], ['#33363d', s => s.lathe(0, 0, [[43, 1], [19, -4]], 40)],
+    ['#565a63', s => s.lathe(0, 0, [[19, -4], [17, -1], [11, 1.4], [0, 2.4]], 28)])
   const stripes = thing('Paper lines', 'printerpaper', ['#8fa2b5', s => {
     for (let i = 0; i < 9; i++) s.box({ ...plain, y: i * paper.length / 8, z0: 0, z1: .5, halfX: paper.half * .72, halfY: 2.4 })
   }])
   const sheet = thing('Paper', 'printerpaper', ['#fbfbf8', s => s.box({ ...plain, x: paper.x, y: paper.y - paper.length / 2, z0: paper.z - 1, z1: paper.z + .3, halfX: paper.half, halfY: paper.length / 2 })])
   sheet.setPosition(0, 0, 0)
-  const mouseNode = thing('Gaming mouse', 'game', ['#22e0a1', s => { s.box({ ...plain, z0: 0, z1: 2, halfX: mouse.halfX, halfY: mouse.halfY }) }],
-    ['#12151b', s => { s.box({ ...plain, z0: 2, z1: 3.5, halfX: mouse.halfX - 6, halfY: mouse.halfY - 6 }); s.box({ ...plain, y: -20, z0: 3.5, z1: 5, halfX: 3, halfY: 13 }) }])
-  const fans = [0, 1, 2].map(i => {
-    const node = thing('Fan ' + i, 'pc', ['#7d4dff', s => {
-      for (let k = 0; k < 3; k++) s.box({ ...plain, heading: k * Math.PI / 3, z0: 0, z1: 1.5, halfX: 34, halfY: 6 })
+  /** A light that shines by itself, whatever falls on it. */
+  const lampOf = (hex: string) => {
+    const material = new StandardMaterial()
+    material.useLighting = material.useSkybox = false
+    material.diffuse = Color.BLACK
+    material.emissive = colourOf(hex)
+    material.update()
+    return material
+  }
+  const shine = (name: string, material: StandardMaterial, parent: Entity | undefined, g: string, make: (s: Sketch) => void) => {
+    const sketch = new Sketch()
+    make(sketch)
+    add(name, sketch, material, parent, g).render!.castShadows = false
+  }
+  /** Curved fan blades, seen from in front. */
+  const blades = (s: Sketch, x: number, y: number, z: number, count: number, r0: number, r1: number) => {
+    for (let k = 0; k < count; k++) for (let i = 0; i < 4; i++) {
+      const at = (step: number, side: number): Point => {
+        const r = r0 + (r1 - r0) * step / 4, a = k * 2 * Math.PI / count + .5 * (step / 4) ** 1.3 + side * (.30 + .05 * step) * 6 / count
+        return [x + r * Math.cos(a), y + r * Math.sin(a), z + side * 1.2]
+      }
+      s.face(at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1))
+    }
+  }
+  // The control pad a car drives over to turn the fans up: a big fan key that glows, and six small ones.
+  const { halfX: padX, halfY: padY } = mouse
+  const small = Array.from({ length: 6 }, (_, i) => ({ x: (i % 3 - 1) * 19, y: i < 3 ? 13 : 33 }))
+  const mouseNode = thing('Fan control pad', 'game',
+    ['#33363d', s => s.box({ ...plain, z0: 0, z1: 1.8, halfX: padX, halfY: padY })], ['#141519', s => s.box({ ...plain, z0: 1.8, z1: 2.2, halfX: padX - 2, halfY: padY - 2 })],
+    ['#25272d', s => {
+      s.box({ ...plain, y: -23, z0: 2.2, z1: 3.4, halfX: 25, halfY: 21 })
+      for (const { x, y } of small) s.box({ ...plain, x, y, z0: 2.2, z1: 3.2, halfX: 8, halfY: 8 })
     }])
+  const fanKey = lampOf('#5fe0c0')
+  shine('Fan key', fanKey, mouseNode, 'game', s => {
+    blades(s, 0, -23, 3.5, 5, 3.5, 13)
+    s.lathe(0, -23, [[17, 3.5], [15.6, 3.5]], 32)
+  })
+  shine('Small keys', lampOf('#9fb4cc'), mouseNode, 'game', s => small.forEach(({ x, y }, i) => {
+    if (i === 0) s.face([x - 3, y - 4, 3.3], [x + 4.5, y, 3.3], [x - 3, y + 4, 3.3])                                     // play
+    else if (i === 1) for (const side of [-1, 1]) s.box({ ...plain, x: x + side * 2.2, y, z0: 3.2, z1: 3.3, halfX: 1.1, halfY: 4 })
+    else if (i === 2) s.box({ ...plain, x, y, z0: 3.2, z1: 3.3, halfX: 3.5, halfY: 3.5 })
+    else for (let k = 0; k <= i - 3; k++) s.box({ ...plain, x: x + (k - (i - 3) / 2) * 3.4, y, z0: 3.2, z1: 3.3, halfX: 1, halfY: 1.6 + k })
+  }))
+  // The PC's fans: smoked blades round a hub, inside a ring of light.
+  const fanRing = lampOf('#6f7dff')
+  const fans = [0, 1, 2].map(i => {
+    const node = thing('Fan ' + i, 'pc', ['#454a55', s => blades(s, 0, 0, 0, 9, 9, 31.5)], ['#1d1f24', s => s.lathe(0, 0, [[10, -.5], [10, 1.6], [8.5, 2.2], [0, 2.2]], 24)])
+    shine('Fan light', fanRing, node, 'pc', s => s.lathe(0, 0, [[34.6, .3], [32.6, .3]], 40))
     return { node, z: spec.fan.z + 80 }
   })
+  // Light under the keyboard's caps, in a slow wave of colour from end to end.
+  const board = shapes.find((s): s is Box & OfficeShape => s.n === 'Gaming keyboard')!
+  const keyLights = Array.from({ length: 6 }, (_, i) => {
+    const material = lampOf('#000000'), half = (board.halfX - 7) / 6
+    shine('Key light', material, undefined, 'game', s => s.box({ ...plain, x: board.x - board.halfX + 7 + (2 * i + 1) * half, y: board.y, z0: board.z1 + .1, z1: board.z1 + .25, halfX: half, halfY: board.halfY - 7 }))
+    return material
+  })
+  const picture = shapes.find((s): s is Box & OfficeShape => s.n === 'Monitor picture')!
+  const monitorNode = monitorPicture(app, metres, { x0: picture.x - picture.halfX + 3, x1: picture.x + picture.halfX - 3, y: picture.y + picture.halfY + .4, z0: picture.z0 + 3, z1: picture.z1 - 3 })
   // The laptop's keys, which light up as a lap is finished.
   const { laptop } = office, screen = laptopScreen(app, metres)
   const keySketch = new Sketch(), well = { x: laptop.x0 + 13, y: laptop.y + 13, wide: laptop.x1 - laptop.x0 - 26, deep: (laptop.y1 - laptop.y) * .56 - 6 }
@@ -395,7 +451,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   })
   const keyMaterial = materialFor('#24262b')
   add('Laptop keys', keySketch, keyMaterial).render!.castShadows = false
-  let lit = false
+  let lit = false, lastPower = 0, lastWave = -1
   const pc = shapes.find((s): s is Box & OfficeShape => s.g === 'pc' && !!s.roof)!
 
   const glow = (hex: string, opacity: number) => {
@@ -451,7 +507,16 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
 
   const loose = new Map(track.loose.map(item => {
     const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
+    const whole = (s: Sketch) => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })
+    if (item.name === 'Dice') return [item.name, thing(item.name, undefined, ['#a83a30', whole], ['#f4f1ea', s => {
+      const spots = [[-3.2, -3.2], [3.2, 3.2], [0, 0], [-3.2, 3.2], [3.2, -3.2]]
+      for (const [x, y] of spots) s.can(x, y, item.top, item.top + .15, 1.2, 10)
+      for (const [x, z] of spots.slice(0, 3)) s.box({ ...plain, x, y: item.halfY, z0: item.top / 2 + z - 1, z1: item.top / 2 + z + 1, halfX: 1, halfY: .15 })
+      for (const y of [-3.2, 3.2]) s.box({ ...plain, x: item.halfX, y, z0: item.top / 2 - 1, z1: item.top / 2 + 1, halfX: .15, halfY: 1 })
+    }])]
+    if (item.name === 'USB stick') return [item.name, thing(item.name, undefined, ['#26282d', s => s.box({ ...plain, x: -3.5, z0: 0, z1: item.top, halfX: item.halfX - 3.5, halfY: item.halfY })],
+      ['#b9bec6', s => s.box({ ...plain, x: item.halfX - 3.5, z0: .7, z1: item.top - .7, halfX: 3.5, halfY: item.halfY - 1.2 })], ['#6fb4e8', s => s.box({ ...plain, x: -item.halfX + 5, z0: item.top, z1: item.top + .1, halfX: 1.4, halfY: .8 })])]
+    return [item.name, thing(item.name, undefined, [c, whole])]
   }))
 
   // ---------------------------------------------------------------- the car
@@ -579,9 +644,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     for (const { instance, solid, glass } of fading.get('chair')!) instance.material = near ? glass : solid
 
     const beat = beatAt(time), kick = Math.exp(-beat * 9)
-    cone.setPosition(sub.x * metres, 74 * metres, (sub.y - 41 + kick * 8) * metres)
+    cone.setPosition(subBox.x * metres, (subBox.z0 + (subBox.z1 - subBox.z0) * .53) * metres, (subBox.y + subBox.halfY + 5 + kick * 5) * metres)
     cone.setLocalEulerAngles(90, 0, 0)
-    cone.setLocalScale(1 + .15 * kick, 1, 1 + .15 * kick)
+    cone.setLocalScale(1 + .03 * kick, 1, 1 + .03 * kick)
     const spread = beat / .45
     ring.enabled = spread < 1
     if (ring.enabled) {
@@ -596,12 +661,30 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     place(stripes, paper.x, paper.y - paper.length + Math.max(0, line - 2), paper.z)
     stripes.setLocalScale(1, 1, .98)
 
-    const { blow, warning } = fanAt(clock)
+    const { blow, warning } = fanAt(clock), seconds = performance.now() / 1000
     fans.forEach(({ node, z }, i) => {
       node.setPosition((fan.x + (i - 1) * 78) * metres, z * metres, (pc.y + pc.halfY + 3) * metres)
       node.setLocalEulerAngles(90, 0, 0)
       node.rotateLocal(0, (performance.now() / 1000 * (blow ? 1500 : warning ? 700 : 160) + i * 40) % 360, 0)
     })
+    // Its lights warn as well: they brighten as the fans wind up.
+    const power = blow ? 1.5 : warning ? 1 : .55
+    if (power !== lastPower) {
+      lastPower = power
+      for (const material of [fanRing, fanKey]) {
+        material.emissiveIntensity = power
+        material.update()
+      }
+    }
+    if (seconds - lastWave > .1 && Math.hypot(pose.x - board.x, pose.y - board.y) < 1500) {
+      lastWave = seconds
+      keyLights.forEach((material, i) => {
+        const [r, g, b] = [0, 1, 2].map(k => .5 + .5 * Math.cos(2 * Math.PI * (seconds * .05 - i / 9 + k / 3)))
+        material.emissive = new Color(.10 + .55 * r, .10 + .45 * g, .16 + .70 * b)
+        material.update()
+      })
+    }
+    monitorNode.enabled = !isHidden('monitor')
     gustMaterial.opacity = Math.min(.9, .7 * blow + (warning ? .15 : 0))
     gustMaterial.update()
     for (const { node, across, phase } of gusts) {

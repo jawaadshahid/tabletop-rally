@@ -18,7 +18,10 @@ of the game's courses, so it never shows in the launch, the track picker or room
 - `make_textures.py` paints the walnut, floorboards, rug, wall, card and paper into `textures/`; the other surfaces are the
   Garage Shed's.
 - `src/office/office-render.ts` draws it. The sun is live, so moving things throw true shadows; only soft light is baked.
-  Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are still simple shapes made there.
+  Its strength and colour must match `SUN` in `build_office_art.py`. Moving things are made there too, and whatever lights
+  up: the PC's fans, the light under the keyboard's keys, the fan control pad. `monitor.ts` paints the gaming monitor's picture.
+- What lines the road on the gaming desk (`LONG` and `SHORT` in `build_office_art.py`) is chosen by height, so each fills
+  the space a car can hit.
 - Driving, crashes, recovery and lap counting are the Garage Shed's (`src/garage/garage-physics.ts`).
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of

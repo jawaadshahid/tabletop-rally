@@ -59,6 +59,7 @@ FINISHES = {
     "gloss": dict(rough=.16),
     "glass": dict(rough=.05),
     "satin": dict(rough=.42),
+    "matte": dict(rough=.72),
     "cloth": dict(tex="fabric", tile=.12, uv="vary", relief=.7),
     "alloy": dict(rough=.34, metal=.85),
     "steel": dict(tex="steel", tile=.4, uv="grain", metal=.9, relief=.4),
@@ -162,9 +163,9 @@ class Maker:
         self.at = Matrix.Translation((x * U, -y * U, z * U)) @ Matrix.Rotation(-heading, 4, "Z")
         self.random = random.Random(zlib.crc32(f"{name}{x:.0f}{y:.0f}".encode()))
 
-    def add(self, bm, material, colour, at=(0, 0, 0), turn=(0, 0, 0), smooth=True, own_uv=False):
+    def add(self, bm, material, colour, at=(0, 0, 0), turn=(0, 0, 0), smooth=True, own_uv=False, as_drawn=False):
         mesh = bpy.data.meshes.new(self.name)
-        if len(bm.faces) > 1:
+        if len(bm.faces) > 1 and not as_drawn:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(mesh)
         bm.free()
@@ -203,7 +204,11 @@ class Maker:
         return self.add(bm, material, colour, at, turn)
 
     def turned(self, material, colour, profile, at=(0, 0, 0), turn=(0, 0, 0), sides=28):
-        """Something round: `profile` is its outline from the middle of its foot upwards, as (radius, height)."""
+        """Something round: `profile` is its outline from the middle of its foot upwards, as (radius, height). One that is
+        open at an end faces outwards and up as it runs; a flat disc always faces up."""
+        opened = profile[0][0] > 1e-6 or profile[-1][0] > 1e-6
+        if profile[0][0] < 1e-6 and len({h for _, h in profile}) == 1:
+            profile = profile[::-1]
         bm = bmesh.new()
         rings = []
         for r, h in profile:
@@ -218,7 +223,7 @@ class Maker:
                     break
                 corners = [low[0], high[k], high[i]] if len(low) == 1 else [low[i], low[k], high[0]] if len(high) == 1 else [low[i], low[k], high[k], high[i]]
                 bm.faces.new(corners)
-        obj = self.add(bm, material, colour, at, turn)
+        obj = self.add(bm, material, colour, at, turn, as_drawn=opened)
         p, q = Vector(profile[0]), Vector(profile[-1])
         obj["axle"] = (0, 0, 0, 0, 0, 1)
         return obj
@@ -230,17 +235,51 @@ class Maker:
         soft = soft or radius * .3
         return self.turned(material, colour, [(0, 0), (radius - soft, 0), (radius, soft), (radius, long - soft), (radius - soft, long), (0, long)], a, way, sides)
 
-    def pebble(self, material, colour, size, at=(0, 0, 0), square=.55, turn=(0, 0, 0)):
+    def pebble(self, material, colour, size, at=(0, 0, 0), square=.55, turn=(0, 0, 0), cuts=7):
         """A smooth shape between an egg and a box, flat underneath."""
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=2)
-        bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=7, use_grid_fill=True)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=cuts, use_grid_fill=True)
         for v in bm.verts:
             c = v.co
             v.co = c * (1 - square) / max(c.length, 1e-6) + c * square * (1 / max(1, (abs(c.x) ** 4 + abs(c.y) ** 4 + abs(c.z) ** 4) ** .25))
             v.co = Vector((v.co.x * size[0] / 2, v.co.y * size[1] / 2, max(0, (v.co.z + .35) / 1.35) * size[2]))
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
         return self.add(bm, material, colour, at, turn)
+
+    def faced(self, obj):
+        """Print is seen from one side only: make sure it is the side with the writing on."""
+        for p in obj.data.polygons:
+            if p.normal.z < 0:
+                p.flip()
+        return obj
+
+    def flat(self, material, colour, outline, at=(0, 0, 0), turn=(0, 0, 0)):
+        """A printed shape from its outline, as (x, y)."""
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new((x, y, 0)) for x, y in outline])
+        bm.normal_update()
+        return self.faced(self.add(bm, material, colour, at, turn, smooth=False))
+
+    def text(self, material, colour, words, high, at=(0, 0, 0), turn=(0, 0, 0), wide=None):
+        """Lettering, its capitals `high` tall, centred on `at` and never longer than `wide`."""
+        curve = bpy.data.curves.new("Lettering", "FONT")
+        curve.body, curve.size, curve.resolution_u, curve.offset = words, high / .7, 3 if high > .008 else 1, high * .025
+        curve.align_x = "CENTER"
+        holder = bpy.data.objects.new("Lettering", curve)
+        bpy.context.scene.collection.objects.link(holder)
+        bpy.context.view_layer.update()
+        mesh = bpy.data.meshes.new_from_object(holder.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(holder)
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=high * .01)
+        long = max(v.co.x for v in bm.verts) - min(v.co.x for v in bm.verts)
+        squeeze = min(1, wide / long) if wide else 1
+        for v in bm.verts:
+            v.co = Vector((v.co.x * squeeze, v.co.y - high / 2, 0))
+        return self.faced(self.add(bm, material, colour, at, turn, smooth=False))
 
     def sheet(self, material, colour, corners, smooth=False, uvs=None):
         """A flat piece from its corners, in the thing's own space."""
@@ -299,7 +338,7 @@ def desk_top(m, s, w, d, h):
 
 @model("Gaming desk", "Gaming side desk")
 def dark_top(m, s, w, d, h):
-    m.box("timber", "#565b68", (w, d, h), soft=.004, steps=2)
+    m.box("walnut", "#77757c", (w, d, h), soft=.005, steps=3)          # the same boards as the work desk, stained charcoal
 
 
 @model("Desk leg")
@@ -610,6 +649,8 @@ SPINES = ("#a63d33", "#d39a35", "#35608f", "#3f7a56", "#e4dac6", "#6b4d86", "#24
 
 @model("Edge block")
 def edge_block(m, s, w, d, h):
+    if s.get("g") == "game":
+        return gaming_block(m, w, d, h)
     pick = m.random.randrange(1000)
     colour = toned(s["c"], .95, .16)
     if w > .12:                                            # one or two books
@@ -641,13 +682,472 @@ def edge_block(m, s, w, d, h):
         m.box("timber", toned(s["c"], 1.1, .1), (w, d, h), soft=.004, steps=2)
 
 
+# ------------------------------------------------------------------ the gaming desk
+FRONT, RIGHT = (math.pi / 2, 0, 0), (math.pi / 2, 0, math.pi / 2)         # print that faces the player, or the right
+BLACK, COAL, GREY = "#17181b", "#26282d", "#4a4e56"
+
+
+def ring(radius, wide=1.0, sides=20):
+    return [(radius * wide * math.cos(a), radius * math.sin(a)) for a in (i * 2 * math.pi / sides for i in range(sides))]
+
+
+track_fan = data["hazards"]["fan"]
+ALL_KEYS = [k for k in shapes if k["n"] == "Key"]
+KEY_ORIGIN = min(k["x"] for k in ALL_KEYS), min(k["y"] for k in ALL_KEYS)
+KEY_STEP = (max(k["x"] for k in ALL_KEYS) - KEY_ORIGIN[0]) / 11, (max(k["y"] for k in ALL_KEYS) - KEY_ORIGIN[1]) / 3
+
+
+@model("Gaming PC")
+def gaming_pc(m, s, w, d, h):
+    """A tower whose three front fans blow over the keyboard. The game draws the blades (office-render.ts)."""
+    m.box("satin", "#1d1f23", (w, d, h), soft=.005, steps=2, corner=.010)
+    face = -d / 2
+    m.box("matte", "#0b0c0e", (w - .036, .0010, h - .06), (0, face, .03), 0)                        # the dark mesh front
+    for x in (-1, 1):
+        m.box("alloy", "#8d929a", (.005, .004, h - .05), (x * (w / 2 - .014), face - .001, .025), .001)
+    for i in range(int((h - .36) / .022)):                                                         # intake slats low down
+        m.box("satin", "#2c2f35", (w - .05, .005, .010), (0, face - .001, .05 + i * .022), .001)
+    hub = track_fan_height()
+    for x in (-.1431, 0, .1431):
+        m.box("satin", "#24262b", (.140, .003, .140), (x, face - .0005, hub - .070), .001, corner=0)
+        m.turned("matte", "#08090b", [(0, 0), (.0655, 0)], (x, face - .0022, hub), FRONT, 32)
+        m.turned("satin", "#34373e", [(.0690, 0), (.0685, .008), (.0665, .010), (.0650, .008), (.0650, 0)], (x, face - .002, hub), FRONT, 36)
+        for cx in (-1, 1):
+            for cy in (-1, 1):
+                m.turned("steel", "#b9bec6", [(.0034, 0), (.0028, .001), (0, .001)], (x + cx * .062, face - .0022, hub + cy * .062), FRONT, 10)
+    m.text("alloy", "#c9cdd3", "VORTEX", .010, (0, face - .0022, h - .022), FRONT)
+    # The top: a dust filter with slots, and the button and sockets by the front edge.
+    m.box("matte", "#0c0d0f", (w - .10, d * .56, .0004), (-.02, d * .10, h), 0)
+    for i in range(27):
+        m.box("satin", "#2b2e34", (.0045, d * .56, .0016), (-.02 - (w - .11) / 2 + i * (w - .11) / 26, d * .10, h), 0)
+    m.turned("alloy", "#c4c8ce", [(.0085, 0), (.0085, .002), (.0075, .0028), (0, .0028)], (w * .40, -d * .32, h), sides=24)
+    for i in range(3):
+        m.box("alloy", "#80858d", (.016, .008, .0008), (w * (.30 - .055 * i), -d * .33, h), 0)
+        m.box("matte", "#1b57a8" if i else "#0a0a0b", (.0125, .0048, .0002), (w * (.30 - .055 * i), -d * .33, h + .0008), 0)
+    # A glass side, with what glows inside showing dimly.
+    m.box("glass", "#0a0c10", (.0008, d - .022, h * .80), (w / 2, 0, h * .16), 0)
+    m.box("satin", "#30343c", (.0006, d * .60, .035), (w / 2 + .0006, 0, h * .60), 0)
+    m.box("alloy", "#9aa0aa", (.0006, d * .30, .080), (w / 2 + .0006, 0, h * .74), 0)
+
+
+def track_fan_height():
+    return (track_fan["z"] + 80) * U
+
+
+@model("Monitor")
+def monitor(m, s, w, d, h):
+    m.box("satin", "#1a1b1f", (w, d * .45, h), (0, -d * .275, 0), .003, steps=2, corner=0)
+    m.box("satin", "#25272c", (w * .62, d * .55, h * .62), (0, d * .20, h * .16), .006, steps=2)
+    m.box("satin", "#2b2d33", (w - .004, .0010, .013), (0, -d / 2, .001), 0)
+    m.text("alloy", "#c9cdd3", "APEX 27", .0055, (0, -d / 2 - .0008, .0075), FRONT)
+    m.box("gloss", "#e8f4ff", (.007, .0006, .0018), (w * .46, -d / 2 - .0006, .0065), 0)
+    # A webcam sits on the top edge.
+    m.box("satin", BLACK, (.074, .024, .022), (0, -.002, h), .006, steps=3)
+    m.turned("glass", "#05060a", [(.0072, 0), (.0066, .0016), (0, .0020)], (0, -.014, h + .011), FRONT, 20)
+    m.box("satin", "#54585f", (.030, .0004, .0012), (0, -.0142, h + .0185), 0)
+
+
+@model("Monitor picture")
+def monitor_glass(m, s, w, d, h):
+    """Black glass: the game draws the picture just in front of it (src/office/monitor.ts)."""
+    m.box("glass", "#07080b", (w, d, h), soft=0)
+
+
+@model("Monitor stand")
+def monitor_stand(m, s, w, d, h):
+    m.box("alloy", "#3c3f46", (w, d, .009), soft=.002, steps=2, corner=.012)
+    m.box("satin", "#1c1d21", (.056, .024, h + .03), (0, d * .22, .008), .005, steps=3)
+    m.turned("matte", BLACK, [(.010, 0), (.010, .0008), (0, .0008)], (0, .012, h * .62), FRONT, 20)
+
+
+@model("Gaming keyboard")
+def keyboard(m, s, w, d, h):
+    m.box("alloy", "#3b3e45", (w, d, h * .7), soft=.003, steps=2, corner=.010)
+    m.box("matte", "#101114", (w - .006, d - .006, h * .3), (0, 0, h * .7), .001, corner=.008)
+
+
+KEYS = ("1234567890-=", "QWERTYUIOP[]", "ASDFGHJKL;'#", "ZXCVBNM,./+*")
+
+
+@model("Key")
+def key(m, s, w, d, h):
+    """A dished cap with its letter; the light between the caps is drawn by the game."""
+    across, down = (s["x"] - KEY_ORIGIN[0]) / KEY_STEP[0], (s["y"] - KEY_ORIGIN[1]) / KEY_STEP[1]
+    letter = KEYS[min(3, round(down))][min(11, round(across))]
+    driver = letter in "WASD"
+    cap = "#b8452f" if driver else "#24262b"
+    wide, deep = w * 1.12, d * 1.12
+    levels = ((1, 1, 0), (.99, .99, h * .35), (.86, .86, h * .94), (.82, .82, h))
+    bm = bmesh.new()
+    rings = []
+    for a, b, z in levels:
+        rings.append([])
+        r = .005 * a
+        for cx, cy, start in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+            for k in range(3):
+                t = (start + k / 2) * math.pi / 2
+                rings[-1].append(bm.verts.new((cx * (wide * a / 2 - r) + r * math.cos(t), cy * (deep * b / 2 - r) + r * math.sin(t), z)))
+    for low, high in zip(rings, rings[1:]):
+        for i in range(12):
+            bm.faces.new((low[i], low[(i + 1) % 12], high[(i + 1) % 12], high[i]))
+    bm.faces.new(rings[-1])
+    m.add(bm, "satin", cap)
+    m.text("satin", "#f3f1ec" if driver else "#c4c9d1", letter, .013, (-wide * .20, deep * .20, h + .0002), wide=.014)
+
+
+CASE_ART = ("#c9c4b8", "#8f3a30", "#2c3e55", "#d0a14a", "#3f5a4a", "#191a1e", "#5b4a6b", "#b46a3c", "#e4e0d6", "#30566e")
+TITLES = ("DRIFT KINGS", "NIGHT CIRCUIT", "STARFALL", "RALLY 7", "IRON VALLEY", "GOAL! 26", "DEEP ORBIT", "LAST LANTERN", "TURBO CLUB", "HOLLOW KEEP",
+          "SKYLINE", "FROSTBOUND", "PIXEL FARM", "APEX LEGACY")
+
+
+@model("Game cases")
+def game_cases(m, s, w, d, h):
+    """A row of console games on edge, their spines to the player."""
+    shell = "#33443a" if w < .4 else "#2b3f63"                                      # one console's cases are dark green, the other's blue
+    n = round(w / .0155)
+    step = w / n
+    for i in range(n):
+        x, tall, back = (i + .5) * step - w / 2, h - (.0025 if i % 5 == 3 else 0), .003 * (m.random.random() if 0 < i < n - 1 else 0)
+        colour = CASE_ART[(i * 7 + n) % len(CASE_ART)]
+        m.box("plastic", toned(shell, m.random.uniform(.92, 1.08)), (step - .0008, d - back, tall), (x, back / 2, 0), .0014)
+        face = -d / 2 + back
+        m.box("card", colour, (step - .0036, .0004, tall - .012), (x, face - .0002, .004), 0)
+        m.box("satin", "#e9ebee" if w < .4 else "#16181c", (step - .0036, .0004, .010), (x, face - .0005, tall - .020), 0)
+        ink = "#f4f1ea" if sum(linear(colour)) < 1 else "#1d1e22"
+        if i % 2:                                                                                    # every other title is only a bar: too small to read
+            m.box("satin", ink, (.0050, .0002, tall * (.30 + .05 * (i % 4))), (x, face - .0006, tall * .24), 0)
+        else:
+            m.text("satin", ink, TITLES[(i * 5 + n) % len(TITLES)], .0062, (x, face - .0007, tall * .44), (math.pi / 2, math.pi / 2, 0), wide=tall * .66)
+        m.box("satin", toned(shell, .55), (.0006, d - back - .006, .0002), (x, back / 2, tall), 0)          # where the case opens
+    if w < .4:
+        return
+    # The far end's cover shows from the road.
+    at = (w / 2 - .0002, 0, h * .06)
+    m.box("card", "#30566e", (.0006, d - .010, h * .82), at, 0)
+
+
+@model("Energy drink")
+def energy_drink(m, s, w, d, h):
+    r = w / 2
+    m.turned("alloy", "#c9cdd3", [(r * .74, 0), (r * .78, .002), (r * .98, .010), (r, .014)], sides=32)
+    m.turned("alloy", "#1c1e22", [(r, .014), (r, h - .020)], sides=32)
+    m.turned("alloy", "#b7d334", [(r + .0002, h * .20), (r + .0002, h * .27)], sides=32)
+    m.turned("alloy", "#b7d334", [(r + .0002, h * .74), (r + .0002, h * .77)], sides=32)
+    m.turned("alloy", "#cfd3d8", [(r, h - .020), (r * .99, h - .017), (r * .84, h - .004), (r * .86, h - .001), (r * .83, h), (r * .80, h - .001), (r * .78, h - .006), (0, h - .006)], sides=32)
+    m.flat("satin", "#1a1b1d", ring(.0075, 1.25, 14), (0, -r * .36, h - .0057))                      # its opening, and the ring pull
+    m.flat("steel", "#e4e7ea", ring(.0070, .75, 14), (0, r * .10, h - .0050))
+    m.flat("satin", "#75797f", ring(.0036, .9, 12), (0, r * .20, h - .0047))
+    bolt = ((.002, .020), (-.009, -.002), (-.001, -.002), (-.004, -.020), (.009, .004), (.001, .004))
+    for turn in (0, .9, 1.8):                                                                         # a bolt, on the sides the driver sees
+        a = turn - math.pi / 2
+        m.flat("satin", "#d9ef5a", [(x * .9, y * 1.1) for x, y in bolt], ((r + .0016) * math.cos(a), (r + .0016) * math.sin(a), h * .50), (math.pi / 2, 0, turn))
+
+
+def cone(m, r, at, turn=FRONT, colour="#2a2c31", cap="#3b3e45"):
+    """A loudspeaker's driver, let into a panel."""
+    m.turned("alloy", "#7d828a", [(r * 1.16, 0), (r * 1.14, .002), (r * 1.02, .0026), (r, .001)], at, turn, 32)
+    m.turned("matte", "#101114", [(r, .001), (r * .95, .0034), (r * .86, .0010)], at, turn, 32)
+    m.turned("matte", colour, [(r * .86, .0010), (r * .36, -.004 + .0046), (r * .34, .0008), (r * .20, .0040), (0, .0052)], at, turn, 32)
+    m.turned("satin", cap, [(r * .33, .0010), (r * .20, .0044), (0, .0056)], at, turn, 24)
+
+
+@model("Speaker")
+def speaker(m, s, w, d, h):
+    m.box("walnut", "#cfc6c0", (w, d, h), soft=.003, steps=2)
+    face = -d / 2
+    m.box("matte", "#1b1c20", (w - .006, .003, h - .006), (0, face - .001, .003), .001)
+    cone(m, .036, (0, face - .0026, .064))
+    cone(m, .015, (0, face - .0026, .138), colour="#3d4046", cap="#9da2aa")
+    m.box("matte", "#060607", (.040, .0006, .008), (0, face - .0027, .172), 0, corner=0)
+    m.turned("alloy", "#b9bdc4", [(.006, 0), (.0055, .005), (0, .005)], (.032, face - .0026, .172), FRONT, 18)
+    m.box("gloss", "#dff3ff", (.0024, .0006, .0024), (-.034, face - .0027, .174), 0)
+
+
+@model("Subwoofer")
+def subwoofer(m, s, w, d, h):
+    m.box("matte", "#232428", (w, d, h), soft=.006, steps=2)
+    face = -d / 2
+    m.box("satin", "#17181b", (w - .016, .004, h - .016), (0, face - .001, .008), .002)
+    m.turned("alloy", "#6d7279", [(.112, 0), (.110, .004), (.100, .005), (.098, 0)], (0, face - .003, h * .53), FRONT, 40)    # the cone moves: the game draws it
+    m.text("alloy", "#b9bdc4", "SUB 10", .009, (0, face - .0034, .022), FRONT)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.turned("satin", BLACK, [(.014, 0), (.014, .003), (0, .003)], (x * (w / 2 - .03), y * (d / 2 - .03), h), sides=16)
+
+
+@model("Game box")
+def game_box(m, s, w, d, h):
+    """The carton a controller came in."""
+    m.box("card", "#24262c", (w, d, h), soft=.0016)
+    m.box("card", "#d9a53c", (w * 1.001, d * 1.002, h * .16), (0, 0, h * .06), 0)
+    m.box("card", "#1a1b20", (w - .004, .0004, .0002), (0, 0, h), 0)
+    m.box("tape", "#d8c9a4", (.024, d, .0002), (w * .36, 0, h), 0)
+    m.text("satin", "#f1ede2", "PRO PAD", .018, (-w * .13, d * .16, h + .0003), wide=w * .5)
+    m.text("satin", "#d9a53c", "WIRELESS CONTROLLER", .0055, (-w * .13, -d * .10, h + .0003), wide=w * .5)
+    m.flat("satin", "#dfe2e6", [(x * .40 + w * .20, y * .40) for x, y in pad_outline(40)], (0, 0, h + .0003))
+    m.text("satin", "#f1ede2", "PRO PAD", .020, (-w * .20, -d / 2 - .0004, h * .62), FRONT)
+    m.flat("satin", "#dfe2e6", [(x * .55, y * .55) for x, y in pad_outline(40)], (w * .24, -d / 2 - .0004, h * .60), FRONT)
+    m.text("satin", "#f1ede2", "PRO PAD", .011, (w / 2 + .0004, 0, h * .60), RIGHT)
+
+
+def pad_outline(n, inset=0.0):
+    """The outline of a controller, its grips towards the player."""
+    def far(x, y):
+        x = abs(x)
+        def rod(ax, ay, bx, by, r):
+            t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+            return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) - r
+        a, b, k = rod(0, .016, .046, .016, .034), rod(.052, .010, .063, -.038, .0165), .018
+        mix = max(0, min(1, .5 + .5 * (b - a) / k))
+        return b + (a - b) * mix - k * mix * (1 - mix)
+    out = []
+    for i in range(n):
+        t, r = i * 2 * math.pi / n, 0.0
+        way = math.cos(t), math.sin(t)
+        while far(way[0] * r, .012 + way[1] * r) < -inset and r < .11:
+            r += .0005
+        out.append((way[0] * r, .012 + way[1] * r))
+    return out
+
+
+@model("Controller")
+def controller(m, s, w, d, h):
+    white, body = "#e4e5e8", .025
+    edge = pad_outline(72)
+    bm = bmesh.new()
+    rings = []
+    for part, z in ((.90, 0), (.975, .004), (1, .010), (.985, .016), (.94, .0205), (.86, .0235), (.70, body), (.40, body + .0006)):
+        rings.append([bm.verts.new((x * part, .012 + (y - .012) * part, z)) for x, y in edge])
+    for low, high in zip(rings, rings[1:]):
+        for i in range(72):
+            bm.faces.new((low[i], low[(i + 1) % 72], high[(i + 1) % 72], high[i]))
+    bm.faces.new(rings[-1])
+    m.add(bm, "satin", white)
+    top = body + .0002
+    for x in (-1, 1):                                                                                 # triggers and shoulder buttons
+        m.box("satin", BLACK, (.036, .014, .015), (x * .046, .049, .006), .005, turn=(0, 0, -x * .10), steps=2)
+    def stick(x, y):
+        m.turned("matte", "#0f1012", [(.0135, 0), (.0125, .0012), (0, .0012)], (x, y, top), sides=24)
+        m.turned("matte", BLACK, [(.0050, 0), (.0050, .005), (.0090, .0065), (.0096, .0085), (.0084, .0098), (.0060, .0086), (0, .0082)], (x, y, top), sides=24)
+    stick(-.044, .026)
+    stick(.021, .000)
+    m.turned("satin", "#c9ccd1", [(.0125, 0), (.0118, .0010), (0, .0010)], (-.021, .000, top), sides=24)
+    for size in ((.019, .0062, .003), (.0062, .019, .003)):
+        m.box("satin", BLACK, size, (-.021, .000, top + .0006), .001)
+    for x, y, c in ((0, -1, "#5f9e58"), (1, 0, "#b8483c"), (-1, 0, "#3d6fa8"), (0, 1, "#d1a23a")):
+        spot = (.044 + x * .0098, .026 + y * .0098, top)
+        m.turned("gloss", BLACK, [(.0046, 0), (.0046, .0022), (.0036, .0032), (0, .0034)], spot, sides=16)
+        m.flat("satin", c, ring(.0021, 1, 10), (spot[0], spot[1], top + .0036))
+    m.turned("gloss", "#f7f8fa", [(.0070, 0), (.0066, .0012), (0, .0016)], (0, .034, top), sides=20)
+    for x in (-1, 1):
+        m.turned("satin", COAL, [(.0030, 0), (.0028, .0011), (0, .0012)], (x * .0135, .022, top), sides=12)
+
+
+@model("Headset")
+def headset(m, s, w, d, h):
+    """Lying on its side: the band flat on the desk, the cups on edge at its ends."""
+    mid, r, cup = h * .48, w / 2, h * .48
+    bow = lambda t: Vector(((r - .010) * math.cos(t), -.010 + (r + .004) * math.sin(t), mid))
+    def band(material, colour, start, end, inward, thick, tall, n=20):
+        """A strap bent along the bow, its edges taken off."""
+        bm, rows = bmesh.new(), []
+        soft = min(thick, tall) * .3
+        for i in range(n + 1):
+            t = start + (end - start) * i / n
+            p, out = bow(t), Vector((math.cos(t), math.sin(t), 0))
+            rows.append([bm.verts.new(p + out * (a - inward) + Vector((0, 0, z))) for a, z in (
+                (thick / 2, soft - tall / 2), (thick / 2, tall / 2 - soft), (thick / 2 - soft, tall / 2), (soft - thick / 2, tall / 2), (-thick / 2, tall / 2 - soft),
+                (-thick / 2, soft - tall / 2), (soft - thick / 2, -tall / 2), (thick / 2 - soft, -tall / 2))])
+        for low, high in zip(rows, rows[1:]):
+            for k in range(8):
+                bm.faces.new((low[k], high[k], high[(k + 1) % 8], low[(k + 1) % 8]))
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+        m.add(bm, material, colour)
+    band("satin", COAL, 0, math.pi, 0, .007, .026)
+    band("cloth", "#5c5f68", .65, math.pi - .65, .0075, .010, .022)
+    for x in (-1, 1):
+        out = (0, x * math.pi / 2, 0)
+        at = Vector((x * (r - .028), -.026, mid))
+        m.turned("cloth", "#3a3c43", [(cup * .50, -.012), (cup * .62, -.017), (cup * .86, -.016), (cup * .96, -.008), (cup * .94, 0)], at, out, 28)
+        m.turned("matte", BLACK, [(0, -.009), (cup * .55, -.009)], at, (0, -x * math.pi / 2, 0), 24)
+        m.turned("satin", "#202226", [(cup * .92, 0), (cup, .003), (cup, .013), (cup * .90, .019), (cup * .62, .021), (0, .021)], at, out, 32)
+        m.turned("gloss", "#8d6fd1", [(cup * .60, .0214), (cup * .56, .0220), (cup * .50, .0220), (cup * .46, .0214)], at, out, 28)
+        m.box("alloy", "#8a8f98", (.006, .030, .010), (x * (r - .011), -.010, mid - .005), .002)
+    a = Vector((-(r - .016), -.040, mid - .010))                                                      # the microphone
+    b, c = a + Vector((.014, -.022, -.006)), a + Vector((.044, -.026, -.010))
+    m.rod("satin", BLACK, a, b, .0022, 8)
+    m.rod("satin", BLACK, b, c, .0022, 8)
+    m.pebble("matte", "#0e0f11", (.016, .010, .010), c - Vector((0, 0, .005)))
+
+
+# What stands along the hard edges of the gaming desk: things that live on one, each filling the space a car can hit.
+def power_strip(m, w, d, h):
+    m.box("satin", "#dcdcd8", (w, d, h), soft=.004, steps=2, corner=.008)
+    for i in range(3):
+        x = -w * .27 + i * .040
+        m.turned("satin", "#c6c7c4", [(.0180, 0), (.0172, .0010), (.0162, .0002)], (x, 0, h), sides=24)
+        m.turned("matte", "#8b8d8c", [(0, .0003), (.0162, .0003)], (x, 0, h), sides=24)
+        for y in (-1, 1):
+            m.flat("matte", "#0d0d0e", ring(.0024, 1, 10), (x, y * .0070, h + .0005))
+            m.box("steel", "#c9ccd0", (.005, .0030, .0010), (x, y * .0148, h), 0)
+    m.box("matte", "#1b1c1f", (.018, .026, .0012), (w * .40, 0, h), .0004)
+    m.box("gloss", "#b3352a", (.013, .021, .0032), (w * .40, 0, h + .0004), .0010, turn=(.06, 0, 0))
+    m.rod("matte", "#dcdcd8", (-w / 2 - .010, 0, h * .4), (-w / 2 + .002, 0, h * .4), .0045, 10)
+
+
+def battery_charger(m, w, d, h):
+    m.box("satin", "#1f2125", (w, d, h * .72), soft=.004, steps=2, corner=.006)
+    m.box("satin", "#1f2125", (w, d * .20, h), (0, d * .40, 0), .003, steps=2)
+    r = .0072
+    for i in range(6):
+        x = -w * .40 + i * w * .16
+        m.box("matte", "#0b0c0e", (.0165, d * .74, .0003), (x, -d * .08, h * .72), 0)
+        ends = Vector((x, -d * .42, h * .72 + r * .75)), Vector((x, d * .24, h * .72 + r * .75))
+        cut = ends[0].lerp(ends[1], .74)
+        way = (ends[1] - ends[0]).to_track_quat("Z", "Y").to_euler()
+        long, part = (ends[1] - ends[0]).length, (cut - ends[0]).length
+        m.turned("satin", "#e7e8ea", [(0, 0), (r, 0), (r, part)], ends[0], way, 10)
+        m.turned("satin", "#3d7f57", [(r, part), (r, long - .0008), (r * .4, long)], ends[0], way, 10)
+        m.turned("steel", "#d6d9dd", [(r * .4, long), (r * .4, long + .0022), (0, long + .0022)], ends[0], way, 8)
+        m.box("gloss", "#62d17a" if i != 4 else "#d8543f", (.0030, .0030, .0004), (x, d * .40, h), 0)
+
+
+def travel_speaker(m, w, d, h):
+    m.box("cloth", "#3c4148", (w - .012, d, h), soft=.016, steps=4)
+    for x in (-1, 1):
+        m.box("matte", BLACK, (.010, d * .94, h * .94), (x * (w / 2 - .005), 0, h * .03), .008, steps=2)
+        m.turned("alloy", "#9aa0a8", [(h * .28, 0), (h * .25, .0010), (0, .0010)], (x * w / 2, 0, h * .5), (0, x * math.pi / 2, 0), 22)
+    for i, size in enumerate((.010, .014, .010)):                                                     # minus, play, plus
+        x = (i - 1) * .024
+        m.box("matte", "#c3c7cd", (size * .7, .0016, .0005), (x, 0, h), 0)
+        if i == 2:
+            m.box("matte", "#c3c7cd", (.0016, size * .7, .0005), (x, 0, h), 0)
+    for y in (-1, 1):
+        m.box("satin", "#cfd2d6", (.026, .0008, .009), (0, y * d / 2, h * .42), .0002)
+
+
+def handheld_dock(m, w, d, h):
+    """A handheld console standing in its dock."""
+    m.box("satin", "#1c1d21", (w * .72, d, h * .74), soft=.004, steps=2)
+    m.box("matte", "#08090a", (w * .66, .017, .0003), (0, 0, h * .74), 0)
+    m.box("satin", "#2a2c31", (w * .68, .013, h - .008), (0, 0, .008), .003, steps=2)
+    for x, c in ((-1, "#566f86"), (1, "#a5523f")):
+        m.box("satin", c, (w * .16, .016, h * .97), (x * w * .42, 0, h * .03), .006, steps=3)
+        for y in (-1, 1):
+            m.turned("matte", BLACK, [(.0062, 0), (.0062, .003), (.005, .004), (0, .0036)], (x * w * .42, y * .008, h * (.70 if x < 0 else .50)), (-y * math.pi / 2, 0, 0), 16)
+            for bx, bz in ((0, .010), (0, -.010), (.006, 0), (-.006, 0)):
+                spot = (x * w * .42 + bx, y * .0082, h * (.34 if x < 0 else .78) + bz * .6)
+                m.turned("satin", BLACK, [(.0020, 0), (.0020, .001), (0, .001)], spot, (-y * math.pi / 2, 0, 0), 8)
+    for y, turn in ((-1, FRONT), (1, (math.pi / 2, 0, math.pi))):
+        m.text("satin", "#6d727a", "HANDHELD", .006, (0, y * (d / 2 + .0002), h * .36), turn)
+    for i in range(9):
+        m.box("matte", "#0a0b0c", (.0030, .0070, .0002), ((i - 4) * .009, d * .33, h * .74), 0)
+
+
+def card_tray(m, w, d, h):
+    """An open box of trading cards on edge, with dividers."""
+    side = .0028
+    for y in (-1, 1):
+        m.box("board", "#8d8f94", (w, side, h * .72), (0, y * (d / 2 - side / 2), 0), .0006)
+    for x in (-1, 1):
+        m.box("board", "#8d8f94", (side, d, h * .72), (x * (w / 2 - side / 2), 0, 0), .0006)
+    m.box("board", "#6f7176", (w - side, d - side, .003), soft=0)
+    x, i = -w / 2 + .006, 0
+    while x < w / 2 - .010:
+        thick = m.random.uniform(.009, .017)
+        thick = min(thick, w / 2 - .005 - x)
+        m.box("pages", ("#e9e5db", "#d9d6cf", "#efece4")[i % 3], (thick - .001, d - .009, h * .90 - .003 * (i % 2)), (x + thick / 2, 0, .003), .0004)
+        if i % 2:
+            m.box("card", ("#4d6076", "#8a4a3e", "#5b6b52")[i // 2 % 3], (.0010, d - .009, h - .002), (x + thick, 0, .002), 0)
+        x, i = x + thick, i + 1
+
+
+def power_bank(m, w, d, h):
+    m.box("matte", "#2a2c31", (w, d, h), soft=.006, steps=2, corner=.010)
+    for i in range(4):
+        m.box("gloss", "#cfe6ff" if i < 3 else "#50545b", (.0042, .0016, .0003), (w * .28 + i * .0070, d * .20, h), 0)
+    m.text("satin", "#8d929a", "20000 mAh", .0062, (-w * .20, 0, h + .0002))
+    for x in (-1, 1):
+        m.box("matte", "#08090a", (.0004, .012, .005), (x * w / 2, d * .16, h * .45), 0)
+        m.box("alloy", "#8d929a", (.0004, .009, .0034), (x * w / 2, -d * .18, h * .47), 0)
+
+
+def guide_books(m, w, d, h):
+    book(m, "#33363d", w, d, h * .54, spine=-1)
+    book(m, "#7a3b32", w * .95, d * .95, h * .46, h * .54, spine=1)
+
+
+def puzzle_cube(m, w, d, h):
+    size = min(d, h) * .985
+    m.box("satin", "#111214", (size, size, size), soft=.002, steps=2)
+    faces = ("#d8d9d6", "#a83a30", "#33629a", "#c9a437", "#3d7d52", "#c26c33")
+    cell = size / 3
+    for i in range(27):
+        a, b, side = (i % 3 - 1) * cell, (i // 3 % 3 - 1) * cell, i // 9
+        at, turn = (((a, b, size + .0003), (0, 0, 0)), ((a, -size / 2 - .0003, size / 2 + b), FRONT), ((size / 2 + .0003, a, size / 2 + b), RIGHT))[side]
+        k = cell * .43
+        m.flat("satin", faces[m.random.randrange(6)], ((-k, -k), (k, -k), (k, k), (-k, k)), at, turn)
+
+
+def earbuds(m, w, d, h):
+    """An open case with both earbuds in it, its lid standing up behind them."""
+    m.box("gloss", "#e4e5e8", (w, d * .80, h * .60), (0, -d * .10, 0), soft=.005, steps=2, corner=.014)
+    m.box("matte", "#3a3c42", (w * .84, d * .60, .0002), (0, -d * .10, h * .60), 0, corner=.010)
+    m.box("gloss", "#e4e5e8", (w, d * .20, h * .96), (0, d * .39, h * .04), soft=.004, steps=2, corner=.004)
+    m.box("matte", "#3a3c42", (w * .84, .0004, h * .30), (0, d * .29, h * .62), 0)
+    for x in (-1, 1):
+        m.pebble("gloss", "#f3f4f6", (.017, .015, .011), (x * w * .20, -d * .14, h * .58), cuts=3)
+        m.pebble("matte", "#55585f", (.0085, .0085, .007), (x * w * .20, -d * .32, h * .58), cuts=1)
+    m.box("gloss", "#7be08f", (.0035, .0004, .0025), (0, -d * .5 - .0002, h * .34), 0)
+
+
+def usb_hub(m, w, d, h):
+    m.box("alloy", "#3f434b", (w, d, h), soft=.004, steps=2, corner=.007)
+    for i in range(3):
+        y = (i - 1) * d * .27
+        m.box("alloy", "#b9bdc4", (.0165, .0075, .0008), (-w * .10, y, h), 0)
+        m.box("matte", "#1b57a8", (.0130, .0044, .0002), (-w * .10, y, h + .0008), 0)
+        m.box("gloss", "#8fd0ff", (.0022, .0022, .0004), (w * .24, y, h), 0)
+
+
+def mint_tin(m, w, d, h):
+    """Two tins of mints, one on the other."""
+    for i, c in enumerate(("#8f979f", "#2f5a4c")):
+        m.box("steel" if not i else "satin", c, (w, d, h * .46), (0, 0, i * h * .5), .0025, steps=2, corner=.009)
+        m.box("steel", "#c3c8ce", (w + .0010, d + .0010, h * .06), (0, 0, i * h * .5 + h * .30), .0008, corner=.009)
+    m.text("satin", "#e9e6da", "MINT", .010, (0, 0, h * .96 + .0003))
+
+
+def succulent(m, w, d, h):
+    r = d / 2
+    m.turned("gloss", "#d9d4c9", [(0, 0), (r * .72, 0), (r * .80, .003), (r * .98, h * .50), (r, h * .56), (r * .90, h * .56), (r * .88, h * .50), (0, h * .50)], sides=28)
+    m.turned("matte", "#3b2d22", [(0, h * .505), (r * .88, h * .505)], sides=28)
+    for row, (n, lean, long) in enumerate(((9, 1.10, .024), (7, .75, .022), (5, .35, .020))):
+        for i in range(n):
+            a = i * 2 * math.pi / n + row * .4
+            m.pebble("satin", toned("#6f9a78", .85 + .12 * row, .1), (.0095, .0045, long), (.004 * math.cos(a), .004 * math.sin(a), h * .50 + .004 * row),
+                     turn=(lean, 0, a + math.pi / 2), cuts=1)
+
+
+LONG = {40: (power_strip, power_bank), 48: (battery_charger, travel_speaker), 55: (card_tray, travel_speaker, battery_charger), 70: (handheld_dock, travel_speaker, guide_books)}
+SHORT = {40: (earbuds, usb_hub), 48: (puzzle_cube, usb_hub, earbuds), 55: (mint_tin, puzzle_cube), 70: (succulent,)}
+used = {}
+
+
+def gaming_block(m, w, d, h):
+    high, kinds = round(h * 1000), LONG if w > .12 else SHORT
+    choice = kinds[min(kinds, key=lambda k: abs(k - high))]
+    turn = used[choice] = used.get(choice, -1) + 1
+    choice[turn % len(choice)](m, w, d, h)
+
+
 # Things further round the lap, still simple: a finish and softened edges, until their turn comes.
 PLAIN = {
     "Books": "book", "Paper stack": "pages", "Paper ream": "pages", "Magazines": "pages", "Suitcase": "cloth", "Schoolbag": "cloth", "Trainers": "cloth", "Rolled rug": "cloth",
     "Tripod bag": "cloth", "Archive box": "board", "Long box": "board", "Paper sack": "board", "Cable box": "card", "Console box": "card", "Game box": "card", "Game cases": "plastic",
-    "Box file": "card", "Box files": "card", "Ink box": "card", "Storage box": "plastic", "Cabinet": "satin", "Drawer unit": "timber", "Toy crate": "timber", "Subwoofer": "plastic",
-    "Guitar case": "plastic", "Shredder": "plastic", "Printer": "satin", "Printer lid": "satin", "Gaming PC": "satin", "Monitor": "satin", "Monitor picture": "glass", "Rolled blind": "cloth",
-    "Rolled projector screen": "satin", "Gaming keyboard": "satin", "Key": "satin", "Controller": "satin", "Speaker": "plastic",
+    "Box file": "card", "Box files": "card", "Ink box": "card", "Storage box": "plastic", "Cabinet": "satin", "Drawer unit": "timber", "Toy crate": "timber",
+    "Guitar case": "plastic", "Shredder": "plastic", "Printer": "satin", "Printer lid": "satin", "Rolled blind": "cloth", "Rolled projector screen": "satin",
 }
 
 
@@ -768,6 +1268,8 @@ def join():
             kit.box_project(o)
             if o.data.uv_layers.get("UVMap") is None:
                 o.data.uv_layers.new(name="UVMap")
+            if "tex" not in FINISHES[o.data.materials[0].name]:                # no picture to lay: one place for all, so corners can be shared
+                o.data.uv_layers["UVMap"].data.foreach_set("uv", [0.0] * (2 * len(o.data.loops)))
             groups.setdefault(o["group"], []).append(o)
     out = []
     for g, members in groups.items():
@@ -1020,6 +1522,24 @@ def export(objects):
     print(f"Room: {os.path.getsize(path) / 1e6:.2f} MB, {sum(len(o.data.polygons) for o in objects)} faces, {len(objects)} groups")
 
 
+def only_used(doc, views):
+    """Leave out the lists that no mesh or picture refers to any more, and number the rest again."""
+    prims = [p for m in doc["meshes"] for p in m["primitives"]]
+    kept = sorted({k for p in prims for k in (p["indices"], *p["attributes"].values())})
+    place = {k: i for i, k in enumerate(kept)}
+    for p in prims:
+        p["indices"] = place[p["indices"]]
+        p["attributes"] = {name: place[k] for name, k in p["attributes"].items()}
+    doc["accessors"] = [doc["accessors"][k] for k in kept]
+    holders = [*doc["accessors"], *doc.get("images", [])]
+    held = sorted({h["bufferView"] for h in holders})
+    place = {k: i for i, k in enumerate(held)}
+    for h in {id(h): h for h in holders}.values():
+        h["bufferView"] = place[h["bufferView"]]
+    doc["bufferViews"] = [doc["bufferViews"][k] for k in held]
+    return [views[k] for k in held]
+
+
 def tighten(path):
     """Leave out what faces away from the game's camera, and store colours as 16-bit numbers in place of full floats."""
     with open(path, "rb") as f:
@@ -1038,6 +1558,10 @@ def tighten(path):
                 doc["accessors"].append(dict(accessor, bufferView=len(views) - 1))
                 holder[key] = len(doc["accessors"]) - 1
             taken.add(holder[key])
+    for prim in (p for m in doc["meshes"] for p in m["primitives"]):
+        if "tex" not in FINISHES[doc["materials"][prim["material"]]["name"]]:
+            prim["attributes"].pop("TEXCOORD_0", None)       # it has no picture, so where one would lie need not be sent
+    views = only_used(doc, views)
     kit.drop_unseen(doc, views)
     for mesh in doc["meshes"]:
         for prim in mesh["primitives"]:
