@@ -54,8 +54,8 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   const onVanity = [toothbrush, body, ...heads.map(h => h.node), tube, cap, squirt]
   let before = 0
 
-  /** `under`: the car is under the vanity or the shelf, which have faded, and whatever is on them goes too. */
-  return (now: number, pose: { x: number; y: number; z: number; vx?: number; vy?: number }, under = false) => {
+  /** `under`: they are being driven under, so the vanity and the shelf have faded, and whatever is on them goes too. */
+  return (now: number, cars: { x: number; y: number; z: number; vx?: number; vy?: number }[], under = false) => {
     const { clock, splashes } = state, { time } = clock
     const f = flushAt(time), tap = tapAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
     // The water in the bowl whirls while it flushes; the sheet over the seat only shows how far that pulls.
@@ -107,17 +107,17 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
     place(body, s.x, s.y, shaver.z)
     for (const { k, node } of heads) place(node, s.x + k * shaver.radius * .55, s.y, shaver.z, now * 14 * (k ? k : 1))
 
-    const ease = 1 - Math.exp(-Math.min(.1, now - before) / .09), speed = Math.hypot(pose.vx ?? 0, pose.vy ?? 0)
+    const ease = 1 - Math.exp(-Math.min(.1, now - before) / .09)
     before = now
     for (const [i, raft] of floats.entries()) {
       const { f, node } = raft, down = state.sunk(i), bob = Math.sin(now * 1.7 + i * 1.9) * .8
       // Each tips towards the car on it, and rocks when that has gone.
-      const dx = (pose.x - f.x) / f.radius, dy = (pose.y - f.y) / f.radius, on = Math.hypot(dx, dy) < 1 && Math.abs(pose.z - f.z) < 9
-      raft.rock += ((on ? dx * .09 : 0) - raft.rock) * ease
-      raft.roll += ((on ? dy * .09 : 0) - raft.roll) * ease
+      const on = cars.filter(car => Math.hypot(car.x - f.x, car.y - f.y) < f.radius && Math.abs(car.z - f.z) < 9), many = Math.max(1, on.length)
+      raft.rock += (on.reduce((sum, car) => sum + car.x - f.x, 0) / many / f.radius * .09 - raft.rock) * ease
+      raft.roll += (on.reduce((sum, car) => sum + car.y - f.y, 0) / many / f.radius * .09 - raft.roll) * ease
       place(node, f.x, f.y, f.z - down * 8 + Math.min(0, bob), 0, -raft.rock + .012 * Math.sin(now * 1.3 + i), raft.roll + .012 * Math.sin(now * 1.1 + i * 2.3))
       // Water spurts from under it.
-      if (on && speed > 40) for (let k = 0; k < 10; k++) {
+      for (const pose of on) for (let k = 0, speed = Math.hypot(pose.vx ?? 0, pose.vy ?? 0); speed > 40 && k < 10; k++) {
         const age = (now * 3.1 + hash(k, 30)) % 1, side = k % 2 ? 1 : -1, back = 6 + 34 * age, cos = (pose.vx ?? 0) / speed, sin = (pose.vy ?? 0) / speed, out = side * (10 + 26 * age * (.5 + hash(k, 31)))
         drops.put(pose.x - cos * back - sin * out, pose.y - sin * back + cos * out, f.z + 3 + 34 * age * (1 - age) * 2, 2 + 3.4 * (1 - age), 230 * (1 - age))
       }

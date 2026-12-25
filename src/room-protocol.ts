@@ -3,6 +3,7 @@ import type { CourseId } from './courses.ts'
 import type { SharedView } from './desk-drop-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { LabCar } from './desk-drop-lab-physics.ts'
+import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -116,6 +117,8 @@ export type GarageMotion = {
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
   games?: number[]
+  /** Only in the Bathroom. */
+  bathroom?: BathroomMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }

@@ -1,6 +1,6 @@
 // The page behind bathroom.html, for work on the Bathroom: solo. ?at= starts part of the way round, ?clock= starts the hazards
 // that many seconds in, ?speed shows how fast the page draws, and ?water=off leaves the water and hazards undrawn to compare.
-// It is not part of the build, and nothing in the game leads to it.
+// It is not part of the build; the game itself has the track in solo-drive.ts and bathroom-room-render.ts.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -59,8 +59,8 @@ async function start() {
   const session = bathroomSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Math.max(0, Number(asked.get('clock')) || 0) % cycle
-  const { draw, setCar } = await bathroomRenderer(canvas, chosen, session, asked.get('water') !== 'off')
-  const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar } = await bathroomRenderer(canvas, [chosen], session, asked.get('water') !== 'off')
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -101,7 +101,7 @@ async function start() {
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
     const drawn = performance.now()
-    draw(view, shown, session.props)
+    draw(view, [shown], session.props)
     rate?.(now, performance.now() - drawn)
     showPlace([car], 0)
     buttons.meter(car.charge)

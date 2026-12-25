@@ -4,8 +4,9 @@ import { soloTrack, newRoomUrl } from '../src/launch.ts'
 
 test('launch can select any circuit and respects an explicit choice', () => {
   assert.equal(soloTrack(null, () => 0), 'desk')
-  assert.equal(soloTrack(null, () => .5), 'games')
-  assert.equal(soloTrack(null, () => .99), 'garage')
+  assert.equal(soloTrack(null, () => .3), 'games')
+  assert.equal(soloTrack(null, () => .6), 'garage')
+  assert.equal(soloTrack(null, () => .99), 'bathroom')
   assert.equal(soloTrack('desk', () => .99), 'desk')
   assert.equal(soloTrack('games', () => 0), 'games')
 })

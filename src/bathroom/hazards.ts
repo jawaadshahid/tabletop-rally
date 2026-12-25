@@ -225,6 +225,13 @@ export function bathroomHazards(spec: BathroomHazards) {
     })
   }
 
+  /** A car that has crashed: call it every step. The first time, it throws up water if that is where it went. */
+  function gone(car: GarageCar) {
+    const was = last.get(car)
+    if (was && !was.crashed && inWater(car)) splashes.push({ x: car.x, y: car.y, z: car.z, age: 0 })
+    last.set(car, { vx: 0, vy: 0, crashed: true })
+  }
+
   function step(cars: GarageCar[], props: LooseProp[] = []) {
     clock.time = (clock.time + fixedStep) % cycle
     clock.squeezed = Math.min(pasteAgain, clock.squeezed + fixedStep)
@@ -238,10 +245,8 @@ export function bathroomHazards(spec: BathroomHazards) {
     clock.pressed += (Number(weighed) - clock.pressed) * (1 - Math.exp(-fixedStep / .05))
 
     for (const car of cars) {
-      const was = last.get(car)
       if (car.phase === 'crashed') {
-        if (was && !was.crashed && inWater(car)) splashes.push({ x: car.x, y: car.y, z: car.z, age: 0 })
-        last.set(car, { vx: 0, vy: 0, crashed: true })
+        gone(car)
         continue
       }
       slip(car)
@@ -275,7 +280,14 @@ export function bathroomHazards(spec: BathroomHazards) {
     return Math.max(0, ...spec.pads.map((f, i) => Math.hypot(car.x - f.x, car.y - f.y) < f.radius && Math.abs(car.z - f.z) < 8 ? sunk(i) : 0))
   }
   const sunk = (i: number) => Math.min(1, clock.under[i] * .3 + clock.dips[i] / padHolds * .7)
-  return { clock, step, gripAt, splashes, sunk, dipAt }
+  /** As a new round finds it: every pad up, and the toothpaste dry and ready. */
+  const settle = () => Object.assign(clock, { squeezed: pasteAgain, dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) })
+  /** What a room's server says it is, or a moment between two steps, for drawing. */
+  function show(now: { clock: BathroomClock; splashes: Splash[] }) {
+    Object.assign(clock, now.clock)
+    splashes.splice(0, Infinity, ...now.splashes)
+  }
+  return { clock, step, gone, gripAt, splashes, sunk, dipAt, settle, show }
 }
 
 /** Water pushing a car: sideways it drags the tyres along, lengthwise it helps or holds less, so a slow car can still leave. */

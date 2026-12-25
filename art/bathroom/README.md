@@ -1,8 +1,9 @@
-# Bathroom (preview)
+# Bathroom
 
-A new track. The whole room is finished; rooms with other players are still to come. Nothing in the game leads to it.
+One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=bathroom`. Its ID is
+`bathroom`. In rooms the server runs the hazards (`server/bathroom-race.ts`) and every phone draws what it says.
 
-To see it, run `npm run dev` and open `/bathroom.html`. `?at=0.5` starts half way round the lap. The page is not part of the
+To work on it, run `npm run dev` and open `/bathroom.html`. `?at=0.5` starts half way round the lap. The page is not part of the
 production build.
 
 - `build-bathroom.mjs` holds the whole layout in metres: the route, surfaces, solids and checkpoints. It writes
@@ -11,7 +12,7 @@ production build.
 - `plan.svg` is the first map of the route. The layout script is what counts.
 - Driving, crashes and recovery are the Garage Shed's, and the camera and stuck-car rule are the home office's, unchanged.
 - `src/bathroom/hazards.ts` holds every hazard, with its timing and strength at the top. They share one clock of 19.2 seconds,
-  so a room could later show everyone the same thing. The layout script says where each one is.
+  so a room shows everyone the same thing. The layout script says where each one is.
 - `make_textures.py` paints the wall and floor tiles, towelling, bath foam, terrazzo and quilted paper into `textures/`.
 - `build_bathroom_art.py` models the room and the things that move, bakes the light and exports it all. It uses the home office's modelling, light and
   export code as it stands. How to run both is at the top of each. Run it again after every layout change; `-- --quick` makes a

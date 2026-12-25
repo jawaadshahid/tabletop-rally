@@ -45,6 +45,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Routes and track registration | `src/route.ts`, `src/courses.ts` |
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
 | Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
+| Bathroom | [Bathroom guide](art/bathroom/README.md), `art/bathroom/`, `src/bathroom/`, `server/bathroom-race.ts` |
 | Desk Drop | [Home office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Desk Drop before the home office (lab pages, shared code) | `art/desk-drop-geometry.mjs`, `src/desk-drop-*` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |

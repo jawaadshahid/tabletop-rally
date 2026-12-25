@@ -1,4 +1,4 @@
-// The Bathroom preview: the Garage Shed's driving on this track's data (art/bathroom/build-bathroom.mjs).
+// The Bathroom: the Garage Shed's driving on this track's data (art/bathroom/build-bathroom.mjs).
 import data from '../assets/bathroom/bathroom-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'

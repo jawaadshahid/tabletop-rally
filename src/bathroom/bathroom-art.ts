@@ -165,9 +165,9 @@ export async function bathroomArt(app: Application, sun: Entity, reflections: Te
   }
 
   let by = 0, fadedAt = -Infinity
-  /** Call every frame: is the car under the vanity or the shelf? They take a fifth of a second to fade either way. */
-  function fade(away: boolean) {
-    const now = performance.now(), step = (now - fadedAt) / fadeTime, was = by
+  /** Call every frame: is the car under the vanity or the shelf? They take a fifth of a second to fade either way, unless `atOnce`. */
+  function fade(away: boolean, atOnce = false) {
+    const now = performance.now(), step = atOnce ? 1 : (now - fadedAt) / fadeTime, was = by
     fadedAt = now
     by = away ? Math.min(1, by + step) : Math.max(0, by - step)
     if (by === was) return
