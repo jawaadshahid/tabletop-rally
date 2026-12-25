@@ -23,6 +23,21 @@
 - Results / devices:
 - Untested cases or pending maintainer acceptance checks:
 
+### Track driveability
+
+<!-- Remove for unrelated changes. Follow CONTRIBUTING.md#track-driveability-check. For preview-only work note when room testing becomes possible. -->
+
+- Track, landmark, device, browser and controls:
+- Approach, steering and brake inputs:
+- Attach metrics for both runs or include the readings below (times in ms).
+
+| Added RTT | Clean exits / 3 | Steering avg / max (n) | Snapshot p95 / p99 | Frame gap avg / max | Longest hold / buffer target |
+| --- | --- | --- | --- | --- | --- |
+| 0 ms | | | | | |
+| 80 ms | | | | | |
+
+- Full circuit, wide line and recovery results, repeatable problems and retest outcome:
+
 ## Ready to merge
 
 <!-- Complete only once the author has finalised the contribution. Keep draft until ready; discuss specific design questions earlier if needed. -->

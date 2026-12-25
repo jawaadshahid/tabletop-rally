@@ -410,7 +410,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         draw([pose])
       }
     })
-    const paint = paintTracks(app, ground, still, metres, models.length)
+    const paint = paintTracks(app, ground, still, metres, models.length, track.washer)
 
     // Loose props: one node each in the GLB, authored at the origin.
     const looseRoot = propKit.instantiateRenderEntity()
@@ -609,7 +609,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         }
       }
       // Paint on the bench fades with it while a car is underneath.
-      paint(poses, fade)
+      paint(poses, fade, scene.water)
       for (const item of loose) {
         const known = looseNodes.get(item.name)
         if (!known) continue

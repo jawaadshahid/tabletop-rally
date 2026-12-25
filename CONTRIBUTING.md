@@ -113,6 +113,19 @@ Choose additional checks that match the change.
 
 For documentation alone, check links, paths and commands against the repository. Report any checks you could not run. A desktop viewport can show framing, but only a device test establishes how that phone performs.
 
+### Track driveability check
+
+Before marking a PR ready for review, **drive each affected track in [solo network practice](README.md#solo-network-practice) with metrics enabled**. This applies to newly integrated tracks and changes to layout, collision, hazards, visibility, recovery or handling. Keep automated laps for geometry and rules. A driver also needs to check whether there is time to see a hazard, steer and correct a mistake.
+
+1. Run `npm run dev -- --host`. On the Vite address open `/?track=desk&rtt=0&metrics=1`. Replace `desk` with the [registered track ID](src/courses.ts). Confirm the track name, **Added RTT** and the metrics panel. An unknown ID can load a random course.
+2. Drive a full circuit at `rtt=0`, then repeat at **`rtt=80&metrics=1`** on the same device with the same controls and approach speeds. Both runs use the room server. After loading, select **Reset metrics** before each run. Prefer touch on a phone and identify keyboard or automated browser runs separately.
+3. Repeat the hardest section three times at each setting. Pick a landmark for turn-in. Try a brake tap, return to power and unwind the steering. Count an exit as clean if the driver stays on the intended route without a collision, fall or reset. Separately try a wide line or missed turn and check that the driver can rejoin safely. Use normal solo or Lap Race to verify lap credit.
+4. Attach both panel captures or transcribe the readings in the PR. Include **Steering** average, maximum and sample count, **Snapshot p95 / p99**, **Frame gaps**, **Longest hold** and **Buffer target**. If Steering has no samples, repeat with clear direction changes and releases. Added RTT is only the extra network delay. [Earlier phone readings](docs/multiplayer-performance-baseline.md) provide context for interpreting the results.
+
+Report whether the same turn or hazard repeatedly causes an unavoidable hit, missed exit or forced recovery at 80 ms. Give the landmark, speed or boost state, inputs and outcome. If frames stalled, repeat before attributing the issue to the layout. Resolve reproducible blockers and rerun the section before marking ready. An optional `rtt=150&metrics=1` run can expose problems under heavier delay.
+
+For a standalone preview without room support, record the gap and run this check once integrated. If the emulator is unavailable, report the missing run explicitly. Keep physical-device and multiplayer checks separate, including shared-camera and car-contact tests.
+
 ## What to include in the pull request
 
 Use the [PR template](.github/pull_request_template.md) and keep the readiness checklist current. Do not mark a PR ready simply because it has been opened or CI is green.
