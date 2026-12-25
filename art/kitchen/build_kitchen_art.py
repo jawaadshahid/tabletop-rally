@@ -197,22 +197,44 @@ def worktop(faces):
 # ------------------------------------------------------------------ the hob
 @model("Hob")
 def hob(m, s, w, d, h):
-    """Black glass with a steel edge. A cast ring under each pan, and a fine line round as far as its fire will reach."""
+    """Black enamel with a steel edge. Round each burner a shallow dish, whose steel rim is as far as its fire will reach."""
     m.box("steel", "#aeb3b8", (w + .008, d + .004, .0012), soft=0, corner=.022)
     m.box("glass", "#0d0f12", (w - .002, d - .006, .0018), soft=0, corner=.018)
+    X, Y = w / 2 - .012, d / 2 - .012
+    on = lambda x, y: (max(-X, min(X, x)), max(-Y, min(Y, y)))
     for b in data["hazards"]["burners"]:
-        x, y = (b["x"] - s["x"]) * U, (s["y"] - b["y"]) * U
-        pan, reach = b["pan"] * U, b["reach"] * U
-        ring = lambda r, wide, colour, z=.0021: m.turned("satin", colour, [(r + wide, z), (r, z)], (x, y, 0), sides=64)
-        if x - reach > -w / 2 and x + reach < w / 2:
-            ring(reach - .002, .0022, "#b9502a")
-        m.turned("iron", "#202226", [(pan + .013, .0018), (pan + .012, .0050), (pan + .003, .0055), (pan - .004, .0055)], (x, y, 0), sides=48)
-        for k in range(24):                                # the slots that the gas comes out of
-            a = k * math.pi / 12
-            m.box("alloy", "#a98443", (.0075, .0028, .0008), (x + (pan + .0085) * math.cos(a), y + (pan + .0085) * math.sin(a), .0052), 0, (0, 0, a))
-    # Small print by the front edge, flat in the glass.
-    for k, dx in enumerate((-.10, 0, .10)):
-        m.turned("satin", "#8d949c", [(.0085, .0021), (.0070, .0021)], (.16 + dx, -d / 2 + .022, 0), sides=20)
+        x, y, reach = (b["x"] - s["x"]) * U, (s["y"] - b["y"]) * U, b["reach"] * U
+        round_ = lambda r: [(x + r * math.cos(k * math.pi / 40), y + r * math.sin(k * math.pi / 40)) for k in range(80)]
+        m.flat("enamel", "#1d2024", [on(*p) for p in round_(reach)], (0, 0, .0021))
+        rim, line = round_(reach - .001), []
+        inside = [abs(px) < X and abs(py) < Y for px, py in rim]
+        begin = next((k for k in range(80) if not inside[k - 1] and inside[k]), None)
+        if begin is None:
+            m.hose("alloy", "#a7adb2", [(*p, .0022) for p in rim], .0016, 6, closed=True, flat=.6)
+            continue
+        for k in range(begin, begin + 81):                 # only as far as the hob goes
+            if k < begin + 80 and inside[k % 80]:
+                line.append((*rim[k % 80], .0022))
+            elif len(line) > 1:
+                m.hose("alloy", "#a7adb2", line, .0016, 6, flat=.6)
+                line = []
+            else:
+                line = []
+
+
+@model("Grate")
+def grate(m, s, w, d, h):
+    """Cast iron: a ring on four feet, eight bars that run in under the pan, and the brass burner below them."""
+    r, iron = w / 2, "#54575d"
+    m.turned("alloy", "#8b9096", [(r * .62, .002), (r * .60, .007), (r * .50, .009)], sides=40)
+    m.turned("alloy", BRASS, [(r * .52, .009), (r * .52, .014), (r * .46, .0165), (0, .0165)], sides=40)
+    m.hose("iron", iron, [((r - .0045) * math.cos(k * math.pi / 28), (r - .0045) * math.sin(k * math.pi / 28), h - .0052) for k in range(56)], .0045, 10, closed=True)
+    for k in range(8):
+        a = (k + .5) * math.pi / 4
+        long = r * .72
+        m.box("iron", iron, (long, .0085, .0095), ((r - .002 - long / 2) * math.cos(a), (r - .002 - long / 2) * math.sin(a), h - .0095), .0018, (0, 0, a), 2)
+        if k % 2:
+            m.box("iron", iron, (.012, .011, h - .004), ((r - .007) * math.cos(a), (r - .007) * math.sin(a), 0), .002, (0, 0, a))
 
 
 def boiled(m, r, z, colour, count, big, seed=0):

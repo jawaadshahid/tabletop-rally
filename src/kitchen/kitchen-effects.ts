@@ -40,7 +40,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const { hood, bottle, ice, susan, pin, kettle, toaster } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
 
-  // The hob: a red ring as wide as the fire will reach glows first; then the flames stand up inside it (fire.ts).
+  // The hob: sparks, then low blue gas that lights up as far as the fire will reach, then the flare (fire.ts).
   const top = shapes.find(s => s.n === 'Hob')
   if (top?.k !== 'box') throw new Error('There is no hob')
   const fires = hobFire(app, spec.burners, metres, top.y + top.halfY + 11)
@@ -112,9 +112,9 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     ran++
     let fire = 0
     for (const i of spec.burners.keys()) {
-      const { glow: warm, flame } = burnerAt(i, time)
-      fire = Math.max(fire, flame + .35 * warm)
-      fires(i, warm, flame, warm > 0 && flame === 0, time)
+      const now = burnerAt(i, time)
+      fire = Math.max(fire, now.flame)
+      fires(i, now, time)
     }
     const near = (x: number, y: number, r: number) => Math.hypot(car.x - x, car.y - y) < r
     hobLight.enabled = near(middle.x, middle.y, 900)

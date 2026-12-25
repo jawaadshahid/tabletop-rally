@@ -108,10 +108,13 @@ box('Skirting', room.x / 2, room.y + .02, 0, room.x, .04, .06, cream, { solid: f
 // ---- The worktop along the back wall: the straight, the hob, and the jump.
 surface('bench', [flat(1.15, 0, 7.5, .7, top)], stone)
 span('Back cupboards', 1.15, 0, 7.5, .67, 0, top - .004, cabinet, { top: true })
-box('Hob', 5.82, .35, top, 1.25, .66, .001, dark, { solid: false })
-can('Stock pot', 5.5, .555, top, .125, .15, steel)
-can('Saucepan', 5.87, .145, top, .115, .1, red)
-can('Frying pan', 6.24, .61, top, .075, .05, '#3a3a40')
+box('Hob', 5.82, .355, top, 1.25, .67, .001, dark, { solid: false })
+// Each pan stands on an iron grate that reaches a little past it. Cars go round both; the fire reaches further still.
+const grate = .022
+for (const [name, x, y, r, h, c] of [['Stock pot', 5.5, .545, .115, .15, steel], ['Saucepan', 5.87, .145, .115, .1, red], ['Frying pan', 6.24, .59, .075, .05, '#3a3a40']]) {
+  can('Grate', x, y, top, r + .022, grate, '#3a3a40')
+  can(name, x, y, top + grate, r, h, c)
+}
 span('Extractor hood', 5.7, 0, 7, .5, 1.6, .16, steel, { g: 'hood', roof: true, solid: false })
 span('Extractor duct', 6.2, 0, 6.45, .22, 1.76, .3, steel, { g: 'hood', solid: false })
 ramp([6.48, .35, top], [6.73, .35, .985], .38, wood)
@@ -239,7 +242,7 @@ const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), m = v => 
 const patch = (x0, y0, x1, y1, z) => ({ ...spot((x0 + x1) / 2, (y0 + y1) / 2, z), halfX: m((x1 - x0) / 2), halfY: m((y1 - y0) / 2) })
 const hazards = {
   // Flames lick out from under each pan as far as `reach`. The far side of the road is always out of it.
-  burners: [[5.5, .555, .125], [5.87, .145, .115], [6.24, .61, .075, .09]].map(([x, y, r, out = .125]) => ({ ...spot(x, y, top), pan: m(r), reach: m(r + out) })),
+  burners: [[5.5, .545, .115], [5.87, .145, .115], [6.24, .59, .075, .07]].map(([x, y, r, out = .125]) => ({ ...spot(x, y, top), pan: m(r), reach: m(r + out) })),
   // The fan draws cars towards the back wall and takes weight off those in the air.
   // The fan lifts cars between the board's foot and its lip, and lets them down again from `down` on.
   hood: { ...patch(6.35, 0, 7.35, .7, top), foot: patch(6.48, 0, 6.48, 0, top).x, lip: patch(6.76, 0, 6.76, 0, top).x, down: patch(6.95, 0, 6.95, 0, top).x },
