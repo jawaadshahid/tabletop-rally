@@ -110,7 +110,8 @@ test('a car that drives off any table or bridge crashes and comes back up there,
       const heading = p.heading + side * 1.2
       Object.assign(car, { heading, vx: 300 * Math.cos(heading), vy: 300 * Math.sin(heading) })
       let crashed = false
-      for (let k = 0; k < 120 * 6 && !(crashed && car.phase === 'surface'); k++) {
+      // Long enough for a car with frost on its tyres to roll to the edge, fall and be put back.
+      for (let k = 0; k < 120 * 8 && !(crashed && car.phase === 'surface'); k++) {
         session.tick({ ...idle, gas: !crashed && k < 150 })
         crashed ||= car.phase === 'crashed'
       }

@@ -223,22 +223,29 @@ test('the washing-up bottle squirts back up the road, or to the side a car is tu
 })
 
 test('the squirt catches the car behind or beside: it is knocked aside and slides, and the car that sent it does not', () => {
-  for (const [aim, turn, slick] of [[0, 0, back], [1, -1, left], [2, 1, right]]) {
+  // `away`: the way the car behind or beside steers, clear of the blocks along the edge.
+  for (const [aim, turn, slick, away] of [[0, 0, back, 'right'], [1, -1, left, 'right'], [2, 1, right, 'left']]) {
     const { world, props } = kitchenSession(true), hazards = kitchenHazards(spec, world, props), up = Math.PI / 2
     const mine = garageCar(world, spec.bottle.x, spec.bottle.y - spec.bottle.halfY - 45, up, spec.bottle.z), theirs = garageCar(world, slick.x + 4, slick.y - 20, up, slick.z), dry = garageCar(world, slick.x + 4, slick.y - 20, up, slick.z)
     Object.assign(mine, { vy: 300 })
     for (const car of [theirs, dry]) Object.assign(car, { vy: aim ? 60 : 200 })
-    let soaped = false
+    const way = car => Math.atan2(car.vy, car.vx)
+    let soaped = false, from, turns
     for (let k = 0; k < 90; k++) {
       stepGarageCar(world, mine, { ...idle, gas: true, steering: k > 4 && k < 40 ? turn * .8 : 0 })
-      for (const car of [theirs, dry]) stepGarageCar(world, car, { ...idle, gas: true, left: true })
+      world.hits.length = 0
+      for (const car of [theirs, dry]) stepGarageCar(world, car, { ...idle, gas: true, [away]: true })
+      assert.ok(!world.hits.some(hit => /block/.test(hit.name)), 'only the soap touches it')
       hazards.step([mine, theirs])
       soaped ||= hazards.soaped(theirs)
+      if (soaped) from ??= [k, way(theirs), way(dry)]
+      if (from && k === from[0] + 30) turns = [theirs, dry].map((car, i) => Math.abs(turned(way(car) - from[i + 1])))
       assert.ok(!hazards.soaped(mine))
     }
     assert.equal(hazards.clock.aim, aim)
     assert.ok(soaped, 'hit')
-    assert.ok(Math.abs(turned(Math.atan2(theirs.vy, theirs.vx) - up)) < .85 * Math.abs(turned(Math.atan2(dry.vy, dry.vx) - up)), 'it steers worse')
+    // What they turn in the quarter of a second after the hit.
+    assert.ok(turns[1] > .3 && turns[0] < .85 * turns[1], `it steers worse: ${turns}`)
   }
 })
 
