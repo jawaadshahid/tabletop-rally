@@ -1,4 +1,4 @@
-// The Kitchen preview: the Garage Shed's driving on this track's data (art/kitchen/build-kitchen.mjs).
+// The Kitchen: the Garage Shed's driving on this track's data (art/kitchen/build-kitchen.mjs).
 import data from '../assets/kitchen/kitchen-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'

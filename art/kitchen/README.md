@@ -1,9 +1,10 @@
-# Kitchen (in progress)
+# Kitchen
 
-An extra track. The full lap drives, with collisions, recovery and hazards, for one player, and its artwork is finished. It has
-no rooms or sounds of its own yet. It has its own preview page and nothing in the game leads to it.
+One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=kitchen`. Its ID is
+`kitchen`. In rooms the server runs the hazards (`server/kitchen-race.ts`) and every phone draws what it says. The hazards have no
+sounds of their own yet.
 
-To drive it, run `npm run dev` and open `/kitchen.html`. `?at=0.5` starts half way round the lap, `?time=3` sets the
+To work on it, run `npm run dev` and open `/kitchen.html`. `?at=0.5` starts half way round the lap, `?time=3` sets the
 hazards' clock, `?hold` stops everything to look at it, and `?speed` measures how long pictures take. The page is not part of the
 production build.
 

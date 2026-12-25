@@ -14,6 +14,7 @@ import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
@@ -24,13 +25,19 @@ import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
 import { soft } from './fire.ts'
+import { carried } from './hazards.ts'
+import type { KitchenClock } from './hazards.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
 import { kitchenEffects } from './kitchen-effects.ts'
 import { Sketch } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
-type Session = ReturnType<typeof kitchenSession>
+type Session = Pick<ReturnType<typeof kitchenSession>, 'world'> & { hazards: { clock: KitchenClock } }
+export type KitchenPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'> & Partial<Pick<GarageCar, 'lift' | 'slide' | 'vx' | 'vy'>> & { wreck?: { towards: number; angle: number; fade: number } }
+/** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type KitchenDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+type Props = Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[]
 type Box = Extract<KitchenShape, { k: 'box' | 'can' }>
 const { track, shapes, clears } = kitchen
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
@@ -40,7 +47,7 @@ const carLeast = .8
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
-export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
@@ -196,7 +203,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     app.root.addChild(node)
   }
 
-  // ---------------------------------------------------------------- what hides the car fades
+  // ---------------------------------------------------------------- what hides a car fades
   const hiding = roofs()
   const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
   function hides(b: Box, car: View) {
@@ -217,9 +224,9 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
   const fadedBy = new Map<string, number>(), fadeTime = 200
   let fadedAt = -Infinity
-  function fadeWhatHides(car: View) {
-    hidden = new Set([...hiding.filter(r => r.g && hides(r, car)).map(r => r.g!),
-      ...clears.filter(c => Math.abs(car.x - c.x) < c.halfX && Math.abs(car.y - c.y) < c.halfY && car.z > c.z0 && car.z < c.z1).map(c => c.g)])
+  function fadeWhatHides(cars: View[]) {
+    hidden = new Set([...hiding.filter(r => r.g && cars.some(car => hides(r, car))).map(r => r.g!),
+      ...clears.filter(c => cars.some(car => Math.abs(car.x - c.x) < c.halfX && Math.abs(car.y - c.y) < c.halfY && car.z > c.z0 && car.z < c.z1)).map(c => c.g)])
     const now = performance.now(), step = (now - fadedAt) / fadeTime
     fadedAt = now
     for (const [g, parts] of fading) {
@@ -237,7 +244,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
   }
 
-  // ---------------------------------------------------------------- loose things and the car
+  // ---------------------------------------------------------------- loose things
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
     entity.setPosition(x * metres, z * metres, y * metres)
@@ -275,13 +282,23 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   const effects = kitchenEffects(app, kitchen.hazards, shapes, { thing, model, place })
 
-  // ---------------------------------------------------------------- the car
-  const car = new Entity('Car', app)
-  app.root.addChild(car)
-  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit = [1, 1, 1], shone = [0, 0, 0]
-  let body: Entity | undefined, painted: StandardMaterial[] = []
-  async function setCar(model: GarageCarModel) {
-    const next = (await loadKit(app, model.name, model.model)).instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
+  // ---------------------------------------------------------------- the cars
+  // A car that the fan carries: a ring of air on the ground right below it shows where it is and how high, whatever it flies over.
+  const { material: air, make } = soft(app, 'glow', '#7fb4d6', metres)
+  air.opacity = .8
+  air.update()
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
+      draught: make('Draught', 58, 58), lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+  })
+  const kits = new Map<string, Promise<Kit>>()
+  /** Give a driver another car, on the spot. */
+  async function setCar(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
@@ -297,30 +314,26 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
-    painted.forEach(material => material.destroy())
-    painted = [...copies.values()]
-    shone.fill(0)
-    body?.destroy()
-    car.addChild(body = next)
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.shone.fill(0)
+    car.node.addChild(car.body = next)
   }
-  await setCar(chosen)
-  // A car that the fan carries: a ring of air on the ground right below it shows where it is and how high, whatever it flies over.
-  const { material: air, make } = soft(app, 'glow', '#7fb4d6', metres), draught = make('Draught', 58, 58)
-  air.opacity = .8
-  air.update()
+  await Promise.all(chosen.map((model, i) => setCar(i, model)))
 
-  let markHeight = 0
-  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
-
-  const paint = paintTracks(app, () => [1, 1, 1], support, metres, 1)
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
+  const paint = paintTracks(app, () => [1, 1, 1], support, metres, cars.length)
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3(), iceSize = new Vec3()
-  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'kitchen'
 
-  function draw(view: View, pose: GarageCar, props: LooseProp[]) {
+  /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  function draw(view: View, poses: (KitchenPose | undefined)[], props: Props, scene: KitchenDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -329,64 +342,82 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       width = w
       height = h
     }
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
-    if (pose.wreck) {
-      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
-      car.setRotation(over.mul(car.getRotation()))
-    }
-    car.enabled = (pose.wreck?.fade ?? 1) > .3
-    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
-    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
-    const under = car.enabled && pose.phase === 'jump' && pose.launchKind === 'fan' ? support(pose.x, pose.y, pose.z) : undefined
-    draught.enabled = !!under
-    if (under) {
-      const high = Math.min(1, (pose.z - under.height) / 130), bob = high * Math.sin(performance.now() / 170)
-      foot.enabled = true
-      place(foot, pose.x, pose.y, under.height + 1.2, pose.heading)
-      place(draught, pose.x, pose.y, under.height + .9)
-      draught.setLocalScale(.6 + .5 * high, 1, .6 + .5 * high)
-      place(car, pose.x, pose.y, pose.z + 2 * bob, pose.heading, pose.pitch * .5 + .05 * bob, pose.roll + .11 * bob)
-    }
-    // The car takes the soft light of wherever it is: bright under the hood's lamps, dim beneath the table.
-    const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
-    const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
-    lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * .08 })
-    if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
-      lit.forEach((now, k) => { shone[k] = now })
-      for (const material of painted) {
-        material.ambient = new Color(...shone as [number, number, number])
-        material.update()
+    const { mine, shared, identify, effect } = scene, { clock } = session.hazards
+    const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    for (const [i, car] of cars.entries()) {
+      const pose = poses[i], { node, foot, draught, lit, shone } = car
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      const under = node.enabled && carried(kitchen.hazards, clock, pose!) ? support(pose!.x, pose!.y, pose!.z) : undefined
+      draught.enabled = !!under
+      if (!pose) {
+        car.fresh = true
+        continue
+      }
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
+      place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+      if (under) {
+        const high = Math.min(1, (pose.z - under.height) / 130), bob = high * Math.sin(performance.now() / 170 + i * 1.9)
+        foot.enabled = true
+        place(foot, pose.x, pose.y, under.height + 1.2, pose.heading)
+        place(draught, pose.x, pose.y, under.height + .9)
+        draught.setLocalScale(.6 + .5 * high, 1, .6 + .5 * high)
+        place(node, pose.x, pose.y, pose.z + 2 * bob, pose.heading, pose.pitch * .5 + .05 * bob, pose.roll + .11 * bob)
+      }
+      // Cars take the soft light of wherever they are: bright under the hood's lamps, dim beneath the table.
+      const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
+      const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+      lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * (car.fresh ? 1 : .08) })
+      car.fresh = false
+      if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+        lit.forEach((now, k) => { shone[k] = now })
+        for (const material of car.painted) {
+          material.ambient = new Color(...shone as [number, number, number])
+          material.update()
+        }
       }
     }
-    markHeight = pose.z
-    marks([pose])
-    paint([pose], 1)
-    fadeWhatHides(pose)
-    effects.draw(session.hazards.clock, pose)
+    paint(poses, 1)
+    fadeWhatHides(watched)
+    effects.draw(clock, watched)
+    // In a shared view things on a faded table go when any car is far below them.
+    const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
       // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && item.z0 > -50 && !(item.z0 > pose.z + 60 && hidden.size > 0)
+      node.enabled = !item.fallen && item.z0 > -50 && !(item.z0 > lowest + 60 && hidden.size > 0)
       if (!node.enabled) continue
       place(node, item.x, item.y, item.z0, item.heading)
-      if (item.name.startsWith('Ice.')) node.setLocalScale(iceSize.set(1, 1, 1).mulScalar(effects.iceSize(session.hazards.clock)))
+      if (item.name.startsWith('Ice.')) node.setLocalScale(iceSize.set(1, 1, 1).mulScalar(effects.iceSize(clock)))
     }
 
-    camera.camera!.fov = trackFov(w, h, false)
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     app.render()
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
   }
   /** Milliseconds a picture takes with the graphics chip made to finish each one, in the slowest state of every place. */
-  function measure(view: View, pose: GarageCar, props: LooseProp[], times = 90) {
+  function measure(view: View, pose: KitchenPose, props: Props, times = 90) {
     const { gl } = device as unknown as { gl: WebGL2RenderingContext }, pixel = new Uint8Array(4), took: number[] = []
     for (let i = 0; i < times; i++) {
       const from = performance.now()
-      draw(view, pose, props)
+      draw(view, [pose], props)
       // From the canvas itself: the engine's own picture has several samples a dot, which cannot be read, so nothing would wait.
       const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)

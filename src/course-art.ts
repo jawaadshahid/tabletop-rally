@@ -35,6 +35,12 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
       ctx.fillStyle='#ff8a2b';ctx.beginPath();ctx.ellipse(r*.92,-r*.4,r*.3,r*.13,0,0,Math.PI*2);ctx.fill()
       disk(ctx,r*.4,-r*.45,r*.44,'#ffd23f');disk(ctx,r*.55,-r*.55,r*.09,'#22242c')
       break
+    case 'pan':
+      ctx.fillStyle='#8a5a3c';ctx.fillRect(r*.8,-r*.14,r*.95,r*.28)
+      disk(ctx,0,0,r,'#1c1e24');disk(ctx,0,0,r*.86,'#3a3d46')
+      ctx.fillStyle='#fbf6ea';ctx.beginPath();ctx.ellipse(-r*.08,r*.02,r*.6,r*.48,.5,0,Math.PI*2);ctx.fill()
+      disk(ctx,-r*.02,-r*.02,r*.24,accent)
+      break
   }
   ctx.restore()
 }

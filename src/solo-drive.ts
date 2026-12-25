@@ -130,6 +130,37 @@ const adapters = {
       },
     }
   },
+  async kitchen(canvas: HTMLCanvasElement) {
+    const { kitchenSession } = await import('./kitchen/kitchen-course.ts')
+    const { kitchenRenderer } = await import('./kitchen/kitchen-render.ts')
+    const { kitchenBetween, packKitchen } = await import('./kitchen/kitchen-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = kitchenSession(), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const now = () => packKitchen(session.hazards.clock)
+    let was = now()
+    const hazards = { clock: kitchenBetween(was) }
+    const { draw, setCar } = await kitchenRenderer(canvas, [savedCar()], { world: session.world, hazards })
+    return {
+      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        hazards.clock = kitchenBetween(was, now(), part)
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+      },
+    }
+  },
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {

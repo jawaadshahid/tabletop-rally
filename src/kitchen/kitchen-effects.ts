@@ -121,7 +121,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   place(slots, toaster.x, toaster.y, toaster.z + .5)
   const lever = model('lever'), slices = [model('toast'), model('toast')]
 
-  // Two small lights without shadows, for what moves; the room's own light is baked. Only the one near the car is ever on.
+  // Two small lights without shadows, for what moves; the room's own light is baked. Only those near a car in view are ever on.
   const lightOf = (name: string, c: [number, number, number], x: number, y: number, z: number, range: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'omni', color: new Color(...c), intensity: 0, range: range * metres, castShadows: false })
@@ -136,7 +136,8 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const [fridge] = kitchen.clears, cold = lightOf('Fridge light', [.55, .8, 1], fridge.x, -1190, 930, 520)
 
   let ran = 0
-  function draw(clock: KitchenClock, car: { x: number; y: number; z: number }) {
+  /** `cars`: those whose view this is. */
+  function draw(clock: KitchenClock, cars: { x: number; y: number }[]) {
     const { time } = clock, tick = time * 60
     ran++
     let fire = 0
@@ -145,7 +146,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       fire = Math.max(fire, now.flame)
       fires(i, now, time)
     }
-    const near = (x: number, y: number, r: number) => Math.hypot(car.x - x, car.y - y) < r
+    const near = (x: number, y: number, r: number) => cars.some(car => Math.hypot(car.x - x, car.y - y) < r)
     hobLight.enabled = near(middle.x, middle.y, 900)
     hobLight.light!.intensity = 1.6 * fire
     cold.enabled = near(fridge.x, fridge.y, 900)

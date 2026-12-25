@@ -1,5 +1,5 @@
 // The page behind kitchen.html, for work on the Kitchen: solo, with ?at= to start part of the way round. It is not
-// part of the build, and nothing in the game leads to it.
+// part of the build; the game itself has the track in solo-drive.ts and kitchen-room-render.ts.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -44,8 +44,8 @@ async function start() {
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('time')) || 0
   if (asked.has('squirt')) Object.assign(session.hazards.clock, { squirted: Number(asked.get('squirt')), aim: Number(asked.get('aim')) })
-  const { draw, setCar, measure } = await kitchenRenderer(canvas, chosen, session)
-  const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar, measure } = await kitchenRenderer(canvas, [chosen], session)
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -98,7 +98,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props)
+    draw(view, [shown], session.props)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

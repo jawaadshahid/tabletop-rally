@@ -135,6 +135,10 @@ function shove(car: GarageCar, thing: Patch & { high: number; vx: number; vy: nu
   car.vy -= 1.15 * speed * hit.ny
   return true
 }
+/** Is the fan holding this car up? */
+export const carried = ({ hood }: KitchenHazards, { time }: KitchenClock, car: Spot & Pick<GarageCar, 'phase'>) =>
+  car.phase === 'jump' && hoodAt(time) > 0 && car.z > hood.z - 6 && Math.abs(car.x - hood.x) < hood.halfX && Math.abs(car.y - hood.y) < hood.halfY
+export const restingClock = (): KitchenClock => ({ time: 0, squirted: soapAgain, aim: 0, wet: [] })
 /** How slippery the puddles that come and go make this spot: the share of their grip tyres keep. */
 export function wetAt(spec: KitchenHazards, { time, squirted, aim, wet }: KitchenClock, { x, y, z }: Spot) {
   const puddle = spec.bottle.slicks[aim], soap = soapAt(squirted), water = iceAt(time).wet
@@ -145,7 +149,7 @@ export function wetAt(spec: KitchenHazards, { time, squirted, aim, wet }: Kitche
 
 /** Steps the hazards, once the cars and the loose things have been stepped. */
 export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 'support'>, props: LooseProp[]) {
-  const clock: KitchenClock = { time: 0, squirted: soapAgain, aim: 0, wet: [] }, cubes = props.filter(isIce)
+  const clock = restingClock(), cubes = props.filter(isIce), bagged = cubes.map(({ x, y, heading, cos, sin }) => ({ x, y, heading, cos, sin }))
   const home = new Map(props.filter(p => !isIce(p)).map(p => [p, { x: p.x, y: p.y, z0: p.z0, z1: p.z1, heading: p.heading, cos: p.cos, sin: p.sin }]))
   const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), soaped = new WeakMap<GarageCar, number>(), alone = new Map<LooseProp, number>()
   let spilt = false, squirter: GarageCar | undefined
@@ -163,7 +167,7 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     if (!ice.out && spilt) {
       spilt = false
       clock.wet = cubes.filter(c => Math.abs(c.z0 - spec.ice.z) < 6).map(c => [Math.round(c.x), Math.round(c.y)])
-      for (const cube of cubes) Object.assign(cube, { z0: hidden, z1: hidden + cube.top, vx: 0, vy: 0, vz: 0, spin: 0, fallen: false })
+      for (const [i, cube] of cubes.entries()) Object.assign(cube, bagged[i], { z0: hidden, z1: hidden + cube.top, vx: 0, vy: 0, vz: 0, spin: 0, fallen: false })
     }
     if (spilt) for (const cube of cubes) if (!cube.vz) {
       cube.vx *= iceSlide
@@ -304,7 +308,12 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     car.vy = (aim.y - car.y) / time
     car.heading += Math.atan2(Math.sin(-Math.PI / 2 - car.heading), Math.cos(-Math.PI / 2 - car.heading)) * .8
   }
-  return { clock, step, soaped: (car: GarageCar) => (soaped.get(car) ?? 0) > 0 }
+  /** As a new round finds it: the bottle is full, and its puddle has gone. */
+  function settle() {
+    clock.squirted = soapAgain
+    squirter = undefined
+  }
+  return { clock, step, settle, soaped: (car: GarageCar) => (soaped.get(car) ?? 0) > 0 }
 }
 
 /** Is a car standing here out of reach of everything? For where a round starts again. */

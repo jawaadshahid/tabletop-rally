@@ -43,11 +43,12 @@ function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wil
   return { session, state, time, crashes }
 }
 
-test('the Kitchen is only a preview: nothing in the game or the build leads to it', () => {
-  assert.ok(!Object.values(courses).some(course => /kitchen/i.test(course.name)))
-  for (const file of ['vite.config.ts', 'index.html', 'src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /kitchen/i, file)
-  }
+test('the game knows the Kitchen by the same road, and its lab page stays out of the build', () => {
+  const { kitchen: course } = courses
+  assert.equal(course.points.length, n)
+  assert.ok(course.points.every((p, i) => Math.hypot(p.x - points[i][0], p.y - points[i][1]) < 1e-6))
+  assert.ok([0, 100.5, n - 1].every(at => course.widthAt(at) === kitchen.edges[Math.floor(at)]))
+  assert.doesNotMatch(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'), /kitchen\.html/)
 })
 
 test('the Kitchen track file is what its generator writes', () => {
