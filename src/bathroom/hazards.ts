@@ -58,7 +58,9 @@ const swell = (t: number, end: number, rise = .3) => t < 0 || t > end ? 0 : Math
 /** How far the handle is down (0 to 1), and how hard the water pulls. */
 export function flushAt(time: number) {
   const t = time % flushEvery
-  return { warning: t < flushWarn, handle: swell(t, flushWarn + .5, .25), pull: swell(t - flushWarn, flushPull, .45) }
+  // How the water stands, to look at only: it rises as the flush comes in (1), is drawn down (-1) and slowly fills up again (0).
+  const run = t - flushWarn, ease = (from: number, to: number) => { const k = Math.min(1, Math.max(0, (run - from) / (to - from))); return k * k * (3 - 2 * k) }
+  return { warning: t < flushWarn, handle: swell(t, flushWarn + .5, .25), pull: swell(run, flushPull, .45), level: ease(0, .7) - 2 * ease(1.2, flushPull) + ease(flushPull + .2, flushPull + 3) }
 }
 /** The tap: the drip falling now (0 to 1), how hard the water runs, and how wet the basin is. */
 export function tapAt(time: number) {

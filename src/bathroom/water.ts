@@ -52,7 +52,6 @@ uniform float uRain;
 uniform vec2 uSize;
 uniform vec4 uRings[4];
 uniform vec4 uJump;
-uniform vec2 uHole;
 uniform float uFroth;
 uniform float uBead;
 uniform float uShine;
@@ -90,7 +89,7 @@ void main(void) {
   float edge = round_ + uBlob * (.12 + .88 * wander);
   // How far in from the edge, in metres or near enough.
   float inside = (1.0 - edge) * min(uSize.x, uSize.y);
-  if (inside <= 0.0 || (uHole.x > 0.0 && length(at / uHole) < 1.0)) discard;
+  if (inside <= 0.0) discard;
   float e = .003, h = high(at);
   vec2 slope = vec2(high(at + vec2(e, 0.0)) - h, high(at + vec2(0.0, e)) - h) / e * .010;
   // The bead round the edge: its outward slope adds to the ripples'.
@@ -109,10 +108,16 @@ void main(void) {
   float mirror = uShine * smoothstep(.004, .008, abs(pane.x)) * smoothstep(.004, .009, abs(pane.y)) * smoothstep(.066, .058, abs(pane.x)) * smoothstep(.130, .118, abs(pane.y)) * smoothstep(.002, .010, inside);
   float white = clamp(glint + mirror + .07 * smoothstep(.45, .8, sheen) * smoothstep(.0, .01, inside), 0.0, 1.0);
   if (uSwirl > 0.0) {
-    // A flush: arms of froth wind in to the middle, torn at their edges, and the whole pool pales.
-    float r = length(at / uSize), arm = sin(atan(at.y, at.x) * 3.0 + r * 10.0 - uTime * 10.0) * .5 + .5;
-    float froth = smoothstep(.28, .98, arm + .7 * (soft(at * 55.0 + uTime * 2.0) - .5) + .35 * (soft(at * 140.0 - uTime * 3.0) - .5) + .25 * (1.0 - r)) * smoothstep(.0, .25, r);
-    white = clamp(white + uFroth * uSwirl * (.25 + .75 * froth), 0.0, 1.0);
+    // A flush: threads of froth wind in to a dark hole in the middle, drawn out along the way they run.
+    float r = length(at / uSize), turn = 4.2 * log(r + .10) + uTime * 6.5, c = cos(turn), s = sin(turn);
+    vec2 w2 = mat2(c, s, -s, c) * (at / uSize);
+    float arm = sin(atan(w2.y, w2.x) * 2.0) * .5 + .5;
+    float froth = smoothstep(.50, 1.0, .50 * arm + .62 * soft(w2 * 5.0 + 3.0) + .34 * (soft(w2 * 17.0) - .5)) * smoothstep(.10, .34, r);
+    froth = max(froth, .8 * smoothstep(.86, 1.0, r + .16 * (soft(at * 90.0 + uTime * 3.0) - .5)));
+    float hole = uSwirl * smoothstep(.24, .06, r);
+    dark = max(dark, .85 * hole);
+    white *= 1.0 - hole;
+    white = clamp(white + uFroth * uSwirl * froth, 0.0, 1.0);
   }
   float alpha = clamp(body + dark, 0.0, 1.0);
   vec3 colour = mix(tint.rgb * (1.0 - dark * .6), vec3(1.0), white);
@@ -167,7 +172,7 @@ void main(void) {
 }`
 
 /** A flat sheet of water in this outline (game units, x and y on the plan). */
-export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, film = false, blob = 0, square = 2, froth = 0, bead = 1, shine = 0, hole = undefined as readonly [number, number] | undefined, dry = [] as readonly { x: number; y: number; halfX?: number; halfY?: number; radius?: number }[] } = {}) {
+export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, film = false, blob = 0, square = 2, froth = 0, bead = 1, shine = 0, dry = [] as readonly { x: number; y: number; halfX?: number; halfY?: number; radius?: number }[] } = {}) {
   const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2
   const mesh = new Mesh(app.graphicsDevice), n = outline.length
   mesh.setPositions([0, 0, 0, ...outline.flatMap(p => [(p[0] - x) * scale, 0, (p[1] - y) * scale])])
@@ -195,7 +200,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
     node.enabled = strength > .01
   }
   material.setParameter('uFoam', foam)
-  if (film) { material.setParameter('uBlob', blob); material.setParameter('uSquare', square); material.setParameter('uFroth', froth); material.setParameter('uBead', bead); material.setParameter('uShine', shine); material.setParameter('uHole', hole ? [hole[0] * scale, hole[1] * scale] : [0, 0]) }
+  if (film) { material.setParameter('uBlob', blob); material.setParameter('uSquare', square); material.setParameter('uFroth', froth); material.setParameter('uBead', bead); material.setParameter('uShine', shine) }
   if (dry.length) material.setParameter('uDry[0]', new Float32Array(Array.from({ length: bathDry }, (_, i) => dry[i] ?? dry[0]).flatMap(d => [(d.x - x) * scale, (d.y - y) * scale, (d.halfX ?? 0) * scale, (d.halfY ?? d.radius ?? 0) * scale])))
   material.setParameter('uSize', [(Math.max(...xs) - x) * scale, (Math.max(...ys) - y) * scale])
   const node = new Entity(name, app)
@@ -203,6 +208,54 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
   node.setPosition(x * scale, z * scale, y * scale)
   app.root.addChild(node)
   set(0)
+  return { node, set }
+}
+
+// Water running down the inside of something round. across: once round, 0 to 1. down: from the top, 0, to the bottom, 1.
+const curtainFragment = `
+precision highp float;
+varying vec2 at; varying vec4 tint;
+uniform float uTime;
+uniform float uStrength;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Comes round to where it began after round_ steps.
+float soft(vec2 p, float round_) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = mod(i.x, round_), b = mod(i.x + 1.0, round_);
+  return mix(mix(hash(vec2(a, i.y)), hash(vec2(b, i.y)), f.x), mix(hash(vec2(a, i.y + 1.0)), hash(vec2(b, i.y + 1.0)), f.x), f.y); }
+void main(void) {
+  // It starts down with the way the pool turns, and pulls out into threads as it speeds up.
+  float u = at.x - .06 * at.y * at.y, v = at.y;
+  float sheet = soft(vec2(u * 26.0, v * 1.4 - uTime * 3.2), 26.0), thread = soft(vec2(u * 74.0, v * 2.2 - uTime * 6.0), 74.0), fine = soft(vec2(u * 190.0, v * 5.0 - uTime * 11.0), 190.0);
+  // The first of it runs down as a ragged front, and the last trickles in fewer and fewer threads.
+  float front = smoothstep(v - .04, v + .12, uStrength * 1.35 - .25 * sheet);
+  float body = smoothstep(.62 - .62 * uStrength, 1.0 - .55 * uStrength, .6 * sheet + .4 * thread);
+  float lit = smoothstep(.62, .90, .55 * thread + .45 * fine) + .45 * smoothstep(.72, 1.0, v) * smoothstep(.35, .7, fine) + .55 * smoothstep(.05, .0, v);
+  float shade = smoothstep(.45, .15, thread);
+  vec3 colour = mix(tint.rgb * (1.0 - .25 * shade), vec3(1.0), clamp(lit, 0.0, 1.0));
+  gl_FragColor = vec4(colour, front * body * clamp(tint.a + .22 * shade + .6 * lit, 0.0, 1.0));
+}`
+
+/** Water down the inside of a bowl: `rings` from the top to the bottom, each half as wide, half as deep, and how high (game units). */
+export function curtain(app: AppBase, name: string, x: number, y: number, rings: readonly (readonly [number, number, number])[], scale: number, colour: Color, alpha = .34) {
+  const round = 64, mesh = new Mesh(app.graphicsDevice), spots = rings.flatMap((ring, k) => Array.from({ length: round + 1 }, (_, i) => ({ ring, part: k / (rings.length - 1), i, a: i / round * Math.PI * 2 })))
+  mesh.setPositions(spots.flatMap(({ ring, a }) => [Math.cos(a) * ring[0] * scale, ring[2] * scale, Math.sin(a) * ring[1] * scale]))
+  mesh.setUvs(0, spots.flatMap(({ part, i }) => [i / round, part]))
+  mesh.setColors32(spots.flatMap(() => [colour.r * 255, colour.g * 255, colour.b * 255, alpha * 255]))
+  mesh.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: round }, (_, i) => { const p = k * (round + 1) + i, q = p + round + 1; return [p, q, p + 1, p + 1, q, q + 1] }).flat()))
+  mesh.update()
+  const material = new ShaderMaterial({ uniqueName: 'BathroomCurtain', vertexGLSL: vertex, fragmentGLSL: curtainFragment, attributes: { vertex_position: SEMANTIC_POSITION, vertex_color: SEMANTIC_COLOR, vertex_texCoord0: SEMANTIC_TEXCOORD0 } })
+  material.blendType = BLEND_NORMAL
+  material.cull = CULLFACE_NONE
+  material.depthWrite = false
+  const node = new Entity(name, app)
+  node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false, receiveShadows: false })
+  node.setPosition(x * scale, 0, y * scale)
+  app.root.addChild(node)
+  const set = (time: number, strength: number) => {
+    material.setParameter('uTime', time)
+    material.setParameter('uStrength', strength)
+    node.enabled = strength > .01
+  }
+  set(0, 0)
   return { node, set }
 }
 

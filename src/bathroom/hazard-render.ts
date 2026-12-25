@@ -5,7 +5,7 @@ import type { AppBase, Entity } from 'playcanvas'
 import { bathroom } from './bathroom-course.ts'
 import { brushAt, flushAt, gelAt, shaverAt, showerAtTime, tapAt, waveAt } from './hazards.ts'
 import type { bathroomHazards } from './hazards.ts'
-import { droplets, pool } from './water.ts'
+import { curtain, droplets, pool } from './water.ts'
 
 type Place = (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
 
@@ -29,9 +29,9 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   // The puddles lie a hair over the tiles.
   for (const s of bathroom.shapes) if (s.k === 'sheet' && s.n === 'Puddle') still.push(pool(app, 'Puddle', s.p.map(([x, y]) => [x, y] as const), 1.6, scale, damp, .20, { film: true, blob: .22, shine: .72 }))
   // ---- water that comes and goes
-  // A flush throws spray over the seat: wet, it lets slow cars slide in. The sheet shows how far.
-  const hole = bathroom.loo.hole.map(v => v * metre + 4) as [number, number]
-  const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .86, flush.reachY * .86), flush.z + 1.4, scale, wet, .07, { film: true, blob: .16, bead: .3, hole })
+  // A flush: water comes out under the rim all the way round and runs down the china. All of it stays in the bowl.
+  const [[holeX, holeY], [poolX, poolY]] = [bathroom.loo.hole, bathroom.loo.pool].map(v => v.map(n => n * metre)), low = pools.find(p => p.n === 'toilet')!.p[0][2]
+  const rimWater = curtain(app, 'Flush', flush.x, flush.y, [[holeX + 3.5, holeY + 3.5, flush.z - 21], [holeX + 3.5, holeY + 3.5, flush.z - 26], [poolX + 9.5, poolY + 13.5, low + 10], [poolX + 1, poolY + 1.5, low + 2], [poolX * .84, poolY * .82, low - 12]], scale, bowl)
   const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX - 8, (shower.dry - shower.y + shower.halfY) / 2 - 8, .35), shower.z + 1.4, scale, wet, .07, { film: true, square: 2 / .35 })
   // What stands in the bottom of the basin while the tap runs.
   const basin = pool(app, 'Basin water', oval(sink.x, sink.y, sink.rx * .34, sink.ry * .34), sink.z + 9, scale, wet, .06, { film: true, blob: .16, bead: .18 })
@@ -62,31 +62,27 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   return (now: number, cars: { x: number; y: number; z: number; vx?: number; vy?: number }[], under = false) => {
     const { clock, splashes } = state, { time } = clock
     const f = flushAt(time), tap = tapAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
-    // The water in the bowl whirls while it flushes; the sheet over the seat only shows how far that pulls.
-    still.forEach((p, i) => p.set(now, { splashes, swirl: pools[i]?.n === 'toilet' ? f.pull : 0 }))
-    flushed.set(now, { strength: Math.min(1, f.pull * 1.4), rain: f.pull })
+    // The water in the bowl rises, whirls and is drawn down. The china narrows below it and widens above.
+    still.forEach((p, i) => {
+      if (pools[i]?.n !== 'toilet') return p.set(now, { splashes })
+      p.set(now, { splashes, swirl: f.pull })
+      const wide = 1 + f.level * (f.level > 0 ? .13 : .12)
+      p.node.setLocalScale(wide, 1, wide)
+      p.node.setPosition(flush.x * scale, (low + f.level * (f.level > 0 ? 7 : 11)) * scale, flush.y * scale)
+    })
+    rimWater.set(now, f.pull)
     tray.set(now, { strength: rain.wet, rain: rain.spray, splashes })
 
     place(handle, (2.33 - 3.2) * metre, (.372 - 2.6) * metre, .526 * metre, 0, -.55 * f.handle)
     // Bubbles gurgle up in the bowl while the handle is down.
-    const [poolX, poolY] = bathroom.loo.pool.map(v => v * metre), low = pools.find(p => p.n === 'toilet')!.p[0][2]
     if (f.warning) for (let i = 0; i < 16; i++) {
       const age = (time * 2.2 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28, r = Math.sqrt(hash(i, 3)) * .8
       drops.put(flush.x + Math.cos(a) * r * poolX, flush.y + Math.sin(a) * r * poolY, low + 1 + 6 * age, 2 + 5 * age, 230 * (1 - age))
     }
-    if (f.pull > 0) {
-      // Water sheets down the china from under the rim, winding the way the pool turns,
-      for (let i = 0; i < 26; i++) {
-        const a = i / 26 * 6.283 + .3 * Math.sin(time * 3 + i), run = (time * 1.9 + hash(i, 50)) % 1, twist = .5
-        const spot = (part: number) => { const b = a + twist * part, rx = hole[0] + (poolX - hole[0]) * part, ry = hole[1] + (poolY - hole[1]) * part; return [flush.x + Math.cos(b) * rx, flush.y + Math.sin(b) * ry, flush.z - 16 + (low - flush.z + 16) * part] as const }
-        drops.line(...spot(Math.max(0, run - .35)), ...spot(Math.min(1, run + .35)), 5, 150 * f.pull, 255, 255, 255)
-      }
-      // and drops leap out of the bowl on to the seat.
-      for (let i = 0; i < 28; i++) {
-        const age = (time * 1.7 + hash(i, 51)) % 1, a = hash(i, 52) * 6.283, reach = .55 + .45 * hash(i, 53)
-        const rx = hole[0] * .7 + (flush.reachX * .8 * reach - hole[0] * .7) * age, ry = hole[1] * .7 + (flush.reachY * .8 * reach - hole[1] * .7) * age
-        drops.put(flush.x + Math.cos(a) * rx, flush.y + Math.sin(a) * ry, flush.z + 2 + 70 * age * (1 - age), 2 + 2.5 * hash(i, 54), 235 * f.pull * Math.min(1, (1 - age) * 3))
-      }
+    // Where the water from the rim meets the pool it spits a little, well below the seat.
+    if (f.pull > 0) for (let i = 0; i < 30; i++) {
+      const age = (time * 2.6 + hash(i, 51)) % 1, a = hash(i, 52) * 6.283 + age * .5, r = 1 - .35 * age * hash(i, 53)
+      drops.put(flush.x + Math.cos(a) * r * poolX, flush.y + Math.sin(a) * r * poolY, low + 5 + 26 * age * (1 - age), 1.4 + 1.8 * hash(i, 54), 210 * f.pull * (1 - age))
     }
 
     // Drips, then a stream that splashes up and out where it lands.
