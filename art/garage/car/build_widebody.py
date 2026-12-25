@@ -1,4 +1,4 @@
-"""The red wide-body muscle car with twin black stripes: widebody.blend, garage-car-widebody.glb and its menu picture.
+"""The black wide-body muscle car with twin yellow stripes: widebody.blend, garage-car-widebody.glb and its menu picture.
 
 An original design with no maker's badges. sculpt.py explains how to build, export and change it.
 """
@@ -36,15 +36,15 @@ class Widebody(Shape):
 
 
 def build_car(col):
-    b = Builder(Widebody(), col, materials(paint=colour(0xe3101c), paint_rough=.3, rim=(.06, .06, .065), extra={
-        "ink": ("Black trim", 0x101113, .4, 0, 0), "satin": ("Satin stripe", 0x1c1d20, .42, 0, 0)}))
+    b = Builder(Widebody(), col, materials(paint=colour(0x0d0e10), paint_rough=.3, rim=(.06, .06, .065), extra={
+        "ink": ("Black trim", 0x101113, .4, 0, 0), "yellow": ("Yellow stripe", 0xffc400, .3, 0, 1)}))
     b.body()
     b.wheels()
     b.underside()
 
     for name, low, high in (("Stripe left", .35, 2.55), ("Stripe right", -2.55, -.35)):
         for part, start, end in (("bonnet", 5.4, MOUTH - .05), ("nose", MOUTH + .15, 15.6), ("roof and boot", -17.6, -1.8)):
-            b.band(f"{name}, {part}", "satin", lambda x, v=low: v, lambda x, v=high: v, start, end, lift=.07)
+            b.band(f"{name}, {part}", "yellow", lambda x, v=low: v, lambda x, v=high: v, start, end, lift=.07)
 
     front = [(-1.9, -6.0), (-1.5, 0), (-1.9, 6.0), (4.0, 7.2), (5.0, 5.4), (5.6, 0), (5.0, -5.4), (4.0, -7.2)]
     rear = [(-12.6, -5.5), (-12.4, 0), (-12.6, 5.5), (-14.6, 5.1), (-15.1, 3.6), (-15.3, 0), (-15.1, -3.6), (-14.6, -5.1)]
@@ -71,7 +71,7 @@ def build_car(col):
     lip = b.car.skin(MOUTH + .2, 0)
     b.boxes("Scoop mouth", "gap", [(MOUTH - .3, MOUTH + .16, -2.6, 2.6, lip + .05, lip + .68)], .05)
 
-    # A flat square face: a full-width slot with round lamps set into it, over a red bumper and a black chin.
+    # A flat square face: a full-width slot with round lamps set into it, over a painted bumper and a black chin.
     b.boxes("Nose", "paint", [(16.6, 18.3, -7.6, 7.6, 2.8, 6.2)], .3)
     b.boxes("Grille", "gap", [(17.6, 18.5, -7.2, 7.2, 4.5, 5.75)], .15)
     b.boxes("Grille bar", "mesh", [(18.4, 18.56, -3.8, 3.8, 5.05, 5.2)], 0)
@@ -86,9 +86,9 @@ def build_car(col):
     b.boxes("Door handles", "paint", both(-4.8, -3.2, 8.5, 9.02, 5.6, 5.95), .08)
 
     # The tail: a broad black spoiler over a full-width lamp bar.
-    b.sheet("Spoiler", "satin", [[(-19, -3.0), (-18.9, -6.4), (-18.4, -7.5), (-17.0, -7.5), (-17.2, 0), (-17.0, 7.5), (-18.4, 7.5),
+    b.sheet("Spoiler", "ink", [[(-19, -3.0), (-18.9, -6.4), (-18.4, -7.5), (-17.0, -7.5), (-17.2, 0), (-17.0, 7.5), (-18.4, 7.5),
                                   (-18.9, 6.4), (-19, 3.0)]], 8.95, .5)
-    b.boxes("Spoiler feet", "satin", [(-18.3, -17.3, y - .4, y + .4, 7.6, 9.1) for y in (-6.6, 0, 6.6)], .1)
+    b.boxes("Spoiler feet", "ink", [(-18.3, -17.3, y - .4, y + .4, 7.6, 9.1) for y in (-6.6, 0, 6.6)], .1)
     b.boxes("Tail panel", "ink", [(-18.6, -17.4, -7.4, 7.4, 5.2, 7.6)], .2)
     b.boxes("Tail lamps", "tail", both(-18.8, -18.4, .5, 6.9, 5.9, 7.0), .15)
     b.boxes("Rear bumper", "paint", [(-18.8, -16.4, -8.0, 8.0, 3.3, 5.2)], .35)
