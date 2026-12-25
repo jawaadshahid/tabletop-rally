@@ -46,7 +46,7 @@ function drive(session, laps, seconds) {
 
 test('Home Office uses the desk ID in solo play and rooms', () => {
   assert.equal(courses.desk.id, 'desk')
-  assert.equal(courses.desk.name, 'Home Office')
+  assert.equal(courses.desk.name, 'Study')
   assert.equal(courses.desk.points.length, office.track.points.length)
   assert.equal(courses.desk.gateSamples.length, office.track.gates.length)
 })

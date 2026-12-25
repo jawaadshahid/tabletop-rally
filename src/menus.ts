@@ -19,9 +19,9 @@ const setIcon = (button: HTMLElement, icon: string) => button.querySelector('use
 /** Is a menu covering the game? */
 export const menuOpen = () => !!document.querySelector('dialog[open]')
 
-/** One car from the picture sheet, two across and four down in the order of garageCars. */
+/** The car as it looks on the track: its picture is made from the same model. */
 export function showCar(picture: HTMLElement, index: number) {
-  picture.style.backgroundPosition = index % 2 * 100 + '% ' + Math.floor(index / 2) * 100 / 3 + '%'
+  picture.style.backgroundImage = `url("${garageCars[index].picture}")`
 }
 
 export function showCarCard(card: HTMLElement, index: number) {
@@ -65,9 +65,8 @@ const trackCards = Object.values(courses).map((course, i) => {
   card.className = 'track-card'
   card.dataset.track = course.id
   card.innerHTML = `<i class="room-art" data-track="${course.id}"></i><span class="kicker-line">${String(i + 1).padStart(2, '0')}</span>
-    <strong></strong><small></small>${courseOutline(course)}<b class="tick"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></b>`
+    <strong></strong>${courseOutline(course)}<b class="tick"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></b>`
   card.querySelector('strong')!.textContent = course.name
-  card.querySelector('small')!.textContent = course.setting
   card.addEventListener('click', () => markTrack(course.id))
   return card
 })

@@ -1,3 +1,4 @@
+import type { SteeringTiming } from './steering-timing.ts'
 import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
 import type { SharedView } from './track-camera.ts'
@@ -5,6 +6,7 @@ import type { CarState, Controls } from './driving.ts'
 import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 import type { GardenMotion } from './garden/garden-motion.ts'
+import type { KitchenMotion } from './kitchen/kitchen-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -124,6 +126,8 @@ export type GarageMotion = {
   bathroom?: BathroomMotion
   /** Only in the Garden. */
   garden?: GardenMotion
+  /** Only in the Kitchen. */
+  kitchen?: KitchenMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }
@@ -147,6 +151,7 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
 export interface WireSnapshot {
+  timings?: Record<number, SteeringTiming>
   roundVictory?: RoundVictory
   track?: CourseId
   lobbyReturn?: number
