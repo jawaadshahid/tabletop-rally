@@ -51,7 +51,7 @@ def clear(name, tint):
 class Cuts:
     """Holes, as outlines, and gaps, as (points, width). `front` ones are (y, z), `side` ones (x, z) and `top` ones (x, y);
     y counts from the middle of the car, so each is cut on both sides."""
-    views = {'front': ((-1, 10), (1, 9), 100), 'side': ((-8.5, 6.6), (2, 9), 70), 'top': ((-16, 17), (-1, 10), 60)}
+    views = {'front': ((-1, 10), (1, 9), 100), 'side': ((-8.5, 6.6), (2, 10), 70), 'top': ((-16, 17), (-1, 10), 60)}
 
     def __init__(self, **views):
         self.images = {view: self.draw(view, *views.get(view, ((), ()))) for view in self.views}
@@ -86,8 +86,8 @@ class Cuts:
         image.pack()
         return image
 
-    def cut(self, mat):
-        """A copy of a material that is clear inside the cuts, and black on its inner side."""
+    def cut(self, mat, lined=True):
+        """A copy of a material that is clear inside the cuts, and black on its inner side if `lined`."""
         mat = mat.copy()
         tree = mat.node_tree
         nodes, link = tree.nodes, tree.links.new
@@ -129,7 +129,9 @@ class Cuts:
         dark, hole = nodes.new('ShaderNodeBsdfDiffuse'), nodes.new('ShaderNodeBsdfTransparent')
         dark.inputs[0].default_value = (.006, .006, .007, 1)
         faces, holes = nodes.new('ShaderNodeMixShader'), nodes.new('ShaderNodeMixShader')
-        link(nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], faces.inputs[0])
+        faces.inputs[0].default_value = 0
+        if lined:
+            link(nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], faces.inputs[0])
         link(surface.outputs[0], faces.inputs[1])
         link(dark.outputs[0], faces.inputs[2])
         link(math_node('GREATER_THAN', distance, 0), holes.inputs[0])
@@ -172,7 +174,7 @@ class Parts:
         """How far forward the front of the car reaches here, folding back over the bonnet above its edge."""
         key = round(y, 3), round(z, 3)
         if key not in self.known:
-            x = front = min(18.0, 18.3 - .035 * y ** 2)
+            x = front = self.car.nose(y)
             if self.car.skin(x, y) < z:
                 low, high = front - 4, front
                 if self.car.skin(low, y) < z:

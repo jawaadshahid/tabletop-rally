@@ -72,6 +72,7 @@ class Shape:
     cabin_width = cabin_top = ()            # half width at the cabin's foot, height of its roof line
     square, cabin_square = 3.0, 3.0         # how boxy the body and the cabin are across
     cuts = ()                               # extra places along the car where the body needs a clean edge
+    chin = 0                                # how far the front bumper reaches below the sills
     folds = ()                              # sharp ridges, or grooves if the height is negative: x0, y0, x1, y1 (both sides), height, width
 
     def inside(self, x, y):
@@ -206,7 +207,8 @@ class Builder:
         """Height of the body's lower edge: the sills, rising into an arch over each wheel."""
         from_axle = min(abs(x - a) for a in kit.AXLES)
         arch = TYRE_R + math.sqrt(max(0, 16.8 - from_axle ** 2)) if from_axle < 4.1 else 0
-        return min(max(2.3 + max(0, (x - 17) * .3), arch), smooth(self.car.waist, x) - .15)
+        low = 2.3 + max(0, (x - 17) * .3) - self.car.chin * max(0, min(1, (x - 14.5) / 1.5))
+        return min(max(low, arch), smooth(self.car.waist, x) - .15)
 
     def body(self):
         car = self.car
