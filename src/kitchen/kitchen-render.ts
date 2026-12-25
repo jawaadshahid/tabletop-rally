@@ -1,5 +1,5 @@
-// Draws the Kitchen: the baked room from art/kitchen/build_kitchen_art.py, and everything that moves in it. The hob and the worktop
-// beside it are finished; the rest is still plain shapes, some of them in that file and the hazards in kitchen-effects.ts.
+// Draws the Kitchen: the baked room from art/kitchen/build_kitchen_art.py, and everything that moves in it, whose models are from
+// build_kitchen_things.py. kitchen-effects.ts moves them with the hazards.
 // The camera is the shared one (desk-drop-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
@@ -11,6 +11,7 @@ import envUrl from '../assets/kitchen/kitchen-env.webp?url&no-inline'
 import lightUrl from '../assets/kitchen/kitchen-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
+import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -43,7 +44,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
-  const [room, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Kitchen', roomUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Kitchen', roomUrl), loadKit(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -256,13 +257,23 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     return node
   }
-  const plain = { x: 0, y: 0, heading: 0 }
+  // Each model is taken out of the file once and copied for as many as there are.
+  const models = new Map((things.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances!]))
+  function model(name: string) {
+    const from = models.get(name)
+    if (!from) throw new Error('No model called ' + name)
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: from.map(one => new MeshInstance(one.mesh!, one.material as StandardMaterial)), castShadows: true })
+    app.root.addChild(node)
+    return node
+  }
+  const kinds: Record<string, (i: number) => string> = { Teaspoon: () => 'teaspoon', Pea: i => i % 3 ? 'pea' : 'pea_pale', Grape: () => 'grape', Ice: () => 'ice' }
   const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
+    const [kind, i] = item.name.split('.')
+    return [item.name, model(kinds[kind](Number(i)))]
   }))
 
-  const effects = kitchenEffects(app, kitchen.hazards, shapes, thing, place)
+  const effects = kitchenEffects(app, kitchen.hazards, shapes, { thing, model, place })
 
   // ---------------------------------------------------------------- the car
   const car = new Entity('Car', app)

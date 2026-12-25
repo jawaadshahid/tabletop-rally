@@ -1,7 +1,8 @@
-// What moves in the Kitchen preview, in plain shapes: fire, steam and puddles are a few see-through solids that grow and shrink
-// with the hazards' clock (hazards.ts). Nothing here is simulated, and nothing here touches a car.
-import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, StandardMaterial, Vec3 } from 'playcanvas'
+// What moves in the Kitchen: models from art/kitchen/build_kitchen_things.py, and fire, steam and puddles, which are a few pictures and
+// see-through shapes that grow and shrink with the hazards' clock (hazards.ts). Nothing here is simulated, and nothing touches a car.
+import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
+import { cameraPitch } from '../isometric.ts'
 import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, pinAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { hobFire, soft } from './fire.ts'
@@ -14,7 +15,8 @@ type Place = (entity: Entity, x: number, y: number, z: number, heading?: number,
 /** Shapes in the track file that shake, so they are drawn here and not with the rest. */
 export const movingShapes = ['Kettle', 'Shopping bag']
 const metres = 1 / kitchen.track.unitsPerMetre
-const none = { x: 0, y: 0, heading: 0 }
+/** Turns what lies flat to face the camera. */
+const facing = new Quat().setFromDirections(Vec3.UP, new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.SQRT1_2))
 
 /** Something that shines by itself, or is see-through. */
 function shine(c: string, opacity = 1, adds = false) {
@@ -36,11 +38,33 @@ function fade(material: StandardMaterial, opacity: number) {
   material.update()
 }
 
-export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: KitchenShape[], thing: Thing, place: Place) {
+/** Something wet: whatever is round it shines in it. */
+function wet(c: string, opacity: number) {
+  const material = new StandardMaterial()
+  material.diffuse = new Color().fromString(c)
+  material.useMetalness = true
+  material.metalness = 0
+  material.gloss = .94
+  material.opacity = opacity
+  material.blendType = BLEND_NORMAL
+  material.depthWrite = false
+  material.update()
+  return material
+}
+/** A spill's outline, one unit across: round, but never quite. */
+const spilt = (s: Sketch, seed: number, r = 100) => {
+  const at = (i: number): [number, number, number] => {
+    const a = i * Math.PI / 24, q = r * (1 + .07 * Math.sin(3 * a + seed) + .04 * Math.sin(5 * a + 2 * seed))
+    return [q * Math.cos(a), q * Math.sin(a), .5]
+  }
+  for (let i = 0; i < 48; i++) s.face([0, 0, .5], at(i), at(i + 1))
+}
+
+export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: KitchenShape[], { thing, model, place }: { thing: Thing; model: (name: string) => Entity; place: Place }) {
   const { hood, bottle, ice, susan, pin, kettle, toaster } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
 
-  // The hob: sparks, then low blue gas that lights up as far as the fire will reach, then the flare (fire.ts).
+  // The hob: sparks, then blue gas with a dim red glow round it, which turns bright when it burns (fire.ts).
   const top = shapes.find(s => s.n === 'Hob')
   if (top?.k !== 'box') throw new Error('There is no hob')
   const fires = hobFire(app, spec.burners, metres, top.y + top.halfY + 11)
@@ -50,27 +74,18 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const { material: air, make: streak } = soft(app, 'streak', '#7fa9c4', metres), streaks = Array.from({ length: 12 }, (_, i) => streak('Air ' + i, 6, 62))
 
   // The bottle on its side: soft, so it goes flat when it is driven over, and fills out again.
-  const soap = thing('Washing-up liquid', undefined, ['#37b46b', s => s.box({ ...none, z0: 0, z1: 14, halfX: bottle.halfX, halfY: bottle.halfY * .8 })],
-    ['#f4f1e6', s => s.box({ x: 0, y: bottle.halfY * .95, heading: 0, z0: 3, z1: 11, halfX: 8, halfY: 9 })])
+  const soap = model('washing-up')
   place(soap, bottle.x, bottle.y, bottle.z)
-  const spill = thing('Soap puddle', undefined, [shine('#58d58c', .7), s => s.can(0, 0, 0, .5, 100, 32)])
+  const spill = thing('Soap puddle', undefined, [wet('#46c47c', .74), s => spilt(s, 1)])
   place(spill, bottle.puddle.x, bottle.puddle.y, bottle.puddle.z + .9)
 
   const boxes = (name: string) => shapes.filter(s => s.n === name).flatMap(s => s.k === 'sheet' ? [] : [s])
   const [bag] = boxes('Shopping bag'), [pot] = boxes('Kettle')
-  const bagNode = thing('Shopping bag', undefined, [bag.c, s => s.box({ ...bag, x: 0, y: 0, z0: 0, z1: bag.z1 - bag.z0 })])
-  const potNode = thing('Kettle', undefined, [pot.c, s => s.can(0, 0, 0, pot.z1 - pot.z0, pot.halfX)], ['#30343c', s => s.box({ x: pot.halfX, y: 0, heading: 0, z0: 62, z1: 76, halfX: 12, halfY: 8 })])
-  const lid = thing('Kettle lid', undefined, ['#30343c', s => s.can(0, 0, 0, 10, pot.halfX * .6)])
-  const wets = Array.from({ length: 5 }, (_, i) => thing('Melted ice ' + i, undefined, [shine('#7fc4e8', .55), s => s.can(0, 0, 0, .5, ice.wet, 24)]))
+  const bagNode = model('bag'), potNode = model('kettle'), lid = model('kettle_lid')
+  const wets = Array.from({ length: 5 }, (_, i) => thing('Melted ice ' + i, undefined, [wet('#8fc7de', .5), s => spilt(s, i, ice.wet)]))
 
-  // Slices of two colours show which way it turns; so do two arrows that flash first.
-  const slice = (s: Sketch, odd: number) => {
-    for (let i = odd; i < 12; i += 2) for (let k = 0; k < 3; k++) {
-      const at = (j: number): [number, number, number] => [susan.radius * Math.cos((i + j / 3) * Math.PI / 6), susan.radius * Math.sin((i + j / 3) * Math.PI / 6), 1]
-      s.face([0, 0, 1], at(k), at(k + 1))
-    }
-  }
-  const table = thing('Lazy Susan', undefined, ['#d9a566', s => slice(s, 0)], ['#a86f3c', s => slice(s, 1)])
+  // Its two woods show which way it turns; so do two arrows that flash first.
+  const table = model('turntable')
   const arrowGlow = shine('#fff4d0', .9), arrows = [1, -1].map(way => {
     const node = thing('Turning arrows', undefined, [arrowGlow, s => {
       for (const side of [1, -1]) {
@@ -83,17 +98,13 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     place(node, susan.x, susan.y, susan.z)
     return node
   })
-  const roller = thing('Rolling pin', undefined, ['#c98d4f', s => s.can(0, 0, -pin.half * .78, pin.half * .78, pin.radius, 16)], ['#8d5b2e', s => {
-    s.can(0, 0, -pin.half, -pin.half * .78, pin.radius * .5, 10)
-    s.can(0, 0, pin.half * .78, pin.half, pin.radius * .5, 10)
-    s.box({ x: pin.radius * .9, y: 0, heading: 0, z0: -pin.half * .7, z1: pin.half * .7, halfX: 2, halfY: 2 })
-  }])
+  const roller = model('rolling_pin')
 
-  const steam = shine('#b9d3e2', .45), puffs = Array.from({ length: 12 }, (_, i) => thing('Steam ' + i, undefined, [steam, s => s.ball(10)]))
+  // Steam: soft white puffs that face the camera, which never turns.
+  const { material: steam, make: puff } = soft(app, 'puff', '#d3e2ec', metres), puffs = Array.from({ length: 16 }, (_, i) => puff('Steam ' + i, 17, 17))
   const slotGlow = shine('#ff6a1c', .02), slots = thing('Toaster slots', undefined, [slotGlow, s => { for (const x of [-22, 22]) s.box({ x, y: 0, heading: 0, z0: 0, z1: .7, halfX: 9, halfY: toaster.halfY * .8 }) }])
   place(slots, toaster.x, toaster.y, toaster.z + .5)
-  const lever = thing('Toaster lever', undefined, ['#f4f1e6', s => s.box({ ...none, z0: 0, z1: 9, halfX: 14, halfY: 8 })])
-  const slices = [-1, 1].map(side => thing('Toast', undefined, ['#c98a45', s => s.box({ x: side * 22, y: 0, heading: 0, z0: -58, z1: 0, halfX: 6, halfY: toaster.halfY * .74 })]))
+  const lever = model('lever'), slices = [model('toast'), model('toast')]
 
   // Two small lights without shadows, for what moves; the room's own light is baked. Only the one near the car is ever on.
   const lightOf = (name: string, c: [number, number, number], x: number, y: number, z: number, range: number) => {
@@ -103,7 +114,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     node.setPosition(x * metres, z * metres, y * metres)
     return node
   }
-  const [, middle] = spec.burners, hobLight = lightOf('Fire light', [1, .42, .1], middle.x, middle.y + 60, middle.z + 130, 420)
+  const [, middle] = spec.burners, hobLight = lightOf('Fire light', [1, .30, .1], middle.x, middle.y + 60, middle.z + 130, 420)
   const [fridge] = kitchen.clears, cold = lightOf('Fridge light', [.55, .8, 1], fridge.x, -1190, 930, 520)
 
   let ran = 0
@@ -118,7 +129,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     }
     const near = (x: number, y: number, r: number) => Math.hypot(car.x - x, car.y - y) < r
     hobLight.enabled = near(middle.x, middle.y, 900)
-    hobLight.light!.intensity = 3 * fire
+    hobLight.light!.intensity = 1.6 * fire
     cold.enabled = near(fridge.x, fridge.y, 900)
     cold.light!.intensity = 1.6
 
@@ -129,7 +140,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     for (const [i, node] of streaks.entries()) {
       const on = (time * 1.7 + i * .37) % 1
       node.enabled = pull > .05
-// Up off the worktop and together, as the air goes; from above, what rises comes nearer.
+      // Up off the worktop and together, as the air goes; from above, what rises comes nearer.
       const aside = 1 - .45 * on
       place(node, hood.x + ((i * 5 % 12) / 5.5 - 1) * hood.halfX * .85 * aside, hood.y + ((i * 7 % 12) / 5.5 - 1) * hood.halfY * .8 * aside, hood.z + 6 + 260 * on * on)
       grow(node, 1, .45 + .9 * on, 1)
@@ -162,21 +173,23 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     const { rumble, jet, angle } = kettleAt(time), cos = Math.cos(angle), sin = Math.sin(angle), shake = rumble * 2.4
     place(potNode, pot.x + shake * Math.sin(tick * 1.3), pot.y + shake * Math.cos(tick * 1.7), pot.z0, angle)
     place(lid, pot.x, pot.y, pot.z1 + rumble * 9 * Math.abs(Math.sin(tick * .8)) + jet * 6, 0, rumble * .2 * Math.sin(tick))
-    fade(steam, Math.max(.01, .5 * Math.max(jet, rumble * .6)))
+    fade(steam, Math.max(.01, .95 * Math.max(jet, rumble * .6)))
     for (const [i, node] of puffs.entries()) {
       const on = (time * 2.1 + i / puffs.length) % 1, far = jet > .05
       node.enabled = far || rumble > .25 && i % 3 === 0
       const out = far ? 8 + on * kettle.long : 48 + 16 * on, aside = far ? (i % 3 - 1) * kettle.half * .6 * on : 0
-      place(node, (far ? kettle.x : pot.x) + out * cos - aside * sin, kettle.y + out * sin + aside * cos, pot.z0 + (far ? 66 - 52 * on : 72 + 60 * on))
-      grow(node, far ? .7 + 1.7 * on : .4 + .5 * on)
+      node.setPosition(((far ? kettle.x : pot.x) + out * cos - aside * sin) * metres, (pot.z0 + (far ? 66 - 40 * on : 72 + 60 * on)) * metres, (kettle.y + out * sin + aside * cos) * metres)
+      node.setRotation(facing)
+      node.rotateLocal(0, i * 77 + 40 * on, 0)
+      grow(node, (far ? .55 + 1.9 * on : .4 + .7 * on) * Math.min(1, 4 * (1 - on)))
     }
 
     const { glow, up } = toastAt(time)
     fade(slotGlow, .02 + .95 * glow)
     place(lever, toaster.x + toaster.halfX * .3, toaster.y + toaster.halfY + 8, toaster.z - (glow > 0 ? 62 : 26))
-    for (const node of slices) {
+    for (const [i, node] of slices.entries()) {
       node.enabled = up > 0
-      place(node, toaster.x, toaster.y, toaster.z + 46 * up)
+      place(node, toaster.x + (i ? 22 : -22), toaster.y, toaster.z + 46 * up)
     }
   }
   return { draw, iceSize: ({ time }: KitchenClock) => iceAt(time).size, cycle: kitchenCycle, get pictures() { return ran } }

@@ -1,7 +1,7 @@
 # Kitchen (in progress)
 
-An extra track. The full lap drives, with collisions, recovery and hazards, for one player. The hob, its hood and the worktop
-beside it are finished; the rest is still plain shapes. It has its own preview page and nothing in the game leads to it.
+An extra track. The full lap drives, with collisions, recovery and hazards, for one player, and its artwork is finished. It has
+no rooms or sounds of its own yet. It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/kitchen.html`. `?at=0.5` starts half way round the lap, `?time=3` sets the
 hazards' clock, `?hold` stops everything to look at it, and `?speed` measures how long pictures take. The page is not part of the
@@ -19,10 +19,12 @@ production build.
   seconds and throws whoever is on the toaster; a car that waits for it loses the time it would have saved.
 - `build_kitchen_art.py` makes what the kitchen looks like from that layout, with its light baked in, as Games Room's script does. Run
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
-  layout, with `-- --quick` for a draft. Shapes without a model in it stay plain. `make_textures.py` paints the stone and the tiles, and
-  `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
-- The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The steel rim round each burner shows how far its
-  fire will reach; the iron grates are solid. Nothing that stands out from a pan may hang over the road below a car's height.
+  layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it) and
+  `kitchen_rest.py` (everything else); it lists any shape or flat face that has none. `build_kitchen_things.py`, run the same way, makes
+  what moves: the kettle, bag, bottle, turntable, rolling pin, toast and the loose spoons, peas, grapes and ice.
+- `make_textures.py` paints the stone, tiles, floor and frost, and `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
+- The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The steel rim round each burner shows how far
+  it burns, and so does the red glow; the iron grates are solid. Nothing that stands out from a pan may hang over the road below a car's height.
 - `src/kitchen/kitchen-render.ts` draws the room with the shared camera and cars, and Games Room's way with baked light. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
 - `src/kitchen/hazards.ts` has the rules, and `hazards` in the script their places. One clock of 24 seconds runs all of them, except
@@ -30,7 +32,7 @@ production build.
 
 | Hazard | Warning | What it does | The way past |
 | --- | --- | --- | --- |
-| Three burners | Clicks and sparks, then low blue gas that lights the hob as far as the fire will reach, 1.3 s | Flames crash a car | The far side of the road; they light in the order cars pass them |
+| Three burners | Clicks and sparks, then low blue gas and a dim red glow, 1.3 s | The glow turns bright: cars in it crash | The far side of the road; they light in the order cars pass them |
 | Extractor fan | Lamp flashes, then it winds up | Lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
 | Washing-up bottle | Always lies there | Squirts a slippery puddle for 5 s | Do not drive over it |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |

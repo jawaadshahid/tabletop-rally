@@ -33,7 +33,7 @@ const burnerEvery = 6, burnerSparks = .45, burnerWarn = 1.3, burnerOn = 1.5
 /** The burners go one after the other, the way the cars drive. `glow` is the warning, 0 to 1, and `flame` how far the fire is out. */
 export function burnerAt(i: number, time: number) {
   const t = part(time, burnerEvery, i * 2)
-  // It clicks and sparks, the gas catches low and blue, and then it flares. `glow` is its light, over all that the fire will reach.
+  // It clicks and sparks, the gas catches low and blue, and then it burns. `glow` is its light, over all that it burns.
   return { spark: t < burnerSparks, gas: Math.min(rise(t, burnerSparks, burnerSparks + .2), 1 - rise(t, burnerWarn + burnerOn, burnerWarn + burnerOn + .3)),
     glow: t < burnerWarn + burnerOn ? clamp(t / .25) : clamp(1 - (t - burnerWarn - burnerOn) / .6),
     flame: Math.min(rise(t, burnerWarn, burnerWarn + .15), 1 - rise(t, burnerWarn + burnerOn - .2, burnerWarn + burnerOn)) }

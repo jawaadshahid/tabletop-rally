@@ -1,5 +1,5 @@
-// The hob's gas fire: pictures of flames that stand round a pan and always face the camera, which never turns, and the light they
-// throw on the hob. Two pictures of four flames, low blue gas and the flare, are drawn here when the track loads; nothing is simulated.
+// The hob's gas: pictures of small blue flames that stand round a pan and always face the camera, which never turns, and a red glow on
+// the hob as far as it burns. One picture of four flames is drawn here when the track loads; nothing is simulated.
 import {
   ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_ADDITIVEALPHA, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, Mesh, MeshInstance, PIXELFORMAT_RGBA8,
   StandardMaterial, Texture, Vec3,
@@ -21,18 +21,17 @@ function painted(app: AppBase, name: string, width: number, height: number, repe
     addressU: repeat ? ADDRESS_REPEAT : ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, levels: [pixels] })
 }
 
-/** Four flames side by side, each a moment after the last. A flare is blue at the burner, then yellow with an orange edge. */
-const flamePicture = (app: AppBase, gas = false) => painted(app, 'Flames', 64 * frames, 128, true, (u, v) => {
+/** Four blue flames side by side, each a moment after the last. */
+const flamePicture = (app: AppBase) => painted(app, 'Flames', 64 * frames, 128, true, (u, v) => {
   const k = Math.floor(u * frames), across = u * frames - k - .5, up = v, turn = k * Math.PI / 2
   const lean = .11 * up * Math.sin(5.2 * up - turn) + .05 * up * Math.sin(11 * up - 2 * turn + 1)
   const tall = .93 - .07 * Math.cos(turn), h = up / tall
   const half = h >= 1 ? 0 : .33 * Math.sqrt(Math.min(1, h * 5 + .12)) * (1 - h) ** .72 * (1 + .16 * Math.sin(9 * h - turn))
   const inside = half ? 1 - Math.abs(across - lean) / half : 0
-  const body = smooth(0, .42, inside), core = smooth(.28, .95, inside) * (1 - smooth(.45, .85, h)), blue = 1 - smooth(.02, .20, h)
-  if (gas) return [.05 + .30 * core, .26 + .50 * core, 1, body * (.95 - .5 * smooth(.35, 1, h))]
-  return [(1 - .80 * blue), (.24 + .52 * core) * (1 - .25 * blue), .015 + .13 * core + .80 * blue, body * (1 - .35 * blue) * (1 - .25 * smooth(.6, 1, h))]
+  const body = smooth(0, .42, inside), core = smooth(.28, .95, inside) * (1 - smooth(.45, .85, h))
+  return [.05 + .30 * core, .26 + .50 * core, 1, body * (.95 - .5 * smooth(.35, 1, h))]
 })
-/** Its light on the hob: brightest by the pan, with an edge as far as the fire will reach. The edge of the picture is 1.5 times as far. */
+/** The glow on the hob: brightest by the pan, with an edge as far as it burns. The edge of the picture is 1.5 times as far. */
 const glowPicture = (app: AppBase) => painted(app, 'Glow', 128, 128, false, (u, v) => {
   const r = Math.hypot(u - .5, v - .5) * 3
   return [1, 1, 1, (1 - .62 * smooth(.42, .92, r) + .22 * smooth(.86, .97, r)) * (1 - smooth(.94, 1.04, r)) + .22 * (1 - smooth(.94, 1.5, r)) * smooth(.94, 1.04, r)]
@@ -42,8 +41,8 @@ const glowPicture = (app: AppBase) => painted(app, 'Glow', 128, 128, false, (u, 
 const streakPicture = (app: AppBase) => painted(app, 'Streak', 32, 128, false, (u, v) => [1, 1, 1, smooth(1, 0, Math.abs(u - .5) * 2) * smooth(0, .22, v) * smooth(1, .3, v)])
 const softPicture = (app: AppBase) => painted(app, 'Soft', 64, 64, false, (u, v) => [1, 1, 1, smooth(1, 0, Math.hypot(u - .5, v - .5) * 2)])
 /** Something flat, lying where it is put, that has no hard edge: streaks of air, and a lamp's glow. Give it its own `opacity`. */
-export function soft(app: AppBase, kind: 'streak' | 'glow', colour: string, metres: number) {
-  const material = lit(kind === 'streak' ? streakPicture(app) : softPicture(app), new Color().fromString(colour), kind === 'streak' ? BLEND_NORMAL : BLEND_ADDITIVEALPHA)
+export function soft(app: AppBase, kind: 'streak' | 'glow' | 'puff', colour: string, metres: number) {
+  const material = lit(kind === 'streak' ? streakPicture(app) : softPicture(app), new Color().fromString(colour), kind === 'glow' ? BLEND_ADDITIVEALPHA : BLEND_NORMAL)
   material.update()
   return { material, make(name: string, halfX: number, halfY: number) {
     const mesh = new Mesh(app.graphicsDevice), x = halfX * metres, y = halfY * metres, node = new Entity(name, app)
@@ -70,9 +69,9 @@ function lit(texture: Texture, colour: Color, blend: number) {
   return material
 }
 
-/** `edge`: how far towards the player there is anything for the fire to stand on. */
+/** `edge`: how far towards the player there is anything for the flames to stand on. */
 export function hobFire(app: AppBase, burners: readonly Burner[], metres: number, edge: number) {
-  const flames = flamePicture(app), glow = glowPicture(app)
+  const gas = flamePicture(app), glow = glowPicture(app)
   const shown = (name: string, positions: number[], uvs: number[], material: StandardMaterial, b: Burner, up: number) => {
     const mesh = new Mesh(app.graphicsDevice), n = positions.length / 12
     mesh.setPositions(positions)
@@ -85,7 +84,7 @@ export function hobFire(app: AppBase, burners: readonly Burner[], metres: number
     app.root.addChild(node)
     return node
   }
-  const gas = flamePicture(app, true), { material: sparkle, make: spark } = soft(app, 'glow', '#cfe4ff', metres)
+  const { material: sparkle, make: spark } = soft(app, 'glow', '#cfe4ff', metres)
   /** Flames standing round a pan, from the far side to the near one, so that one in front is drawn over one behind. */
   function round(name: string, b: Burner, material: StandardMaterial, count: number, size: (k: number) => { r: number; wide: number; high: number }) {
     const at: number[] = [], uvs: number[] = []
@@ -100,44 +99,37 @@ export function hobFire(app: AppBase, burners: readonly Burner[], metres: number
     }
     return shown(name, at, uvs, material, b, 2)
   }
-  const blueLight = new Color(.07, .30, .80), fireLight = new Color(.80, .20, .03)
   const all = burners.map((b, i) => {
-    const hot = lit(flames, new Color(1, 1, 1), BLEND_NORMAL), low = lit(gas, new Color(1, 1, 1), BLEND_NORMAL), light = lit(glow, blueLight.clone(), BLEND_ADDITIVEALPHA)
-    const room = b.reach - b.pan
-    const fire = round('Flames ' + i, b, hot, Math.round(b.reach / 4.2), k => ({ r: b.pan + room * (.22 + .42 * (k * 7 % 3) / 2), wide: 19 + 5 * (k * 5 % 3), high: 54 + 13 * (k * 3 % 4) }))
-    const pilot = round('Gas ' + i, b, low, Math.round(b.pan * .52), k => ({ r: b.pan + 6, wide: 9, high: 24 + 4 * (k % 2) }))
+    const blue = lit(gas, new Color(1, 1, 1), BLEND_NORMAL), light = lit(glow, new Color(.80, .13, .02), BLEND_ADDITIVEALPHA)
+    const flames = round('Gas ' + i, b, blue, Math.round(b.pan * .52), k => ({ r: b.pan + 6, wide: 9, high: 24 + 4 * (k % 2) }))
     const size = 1.5 * b.reach * metres, near = Math.min(size, (edge - b.y) * metres), cut = (near + size) / (2 * size)
-    const ring = shown('Firelight ' + i, [-size, 0, -size, size, 0, -size, size, 0, near, -size, 0, near], [0, 0, 1, 0, 1, cut, 0, cut], light, b, 1.6)
+    const ring = shown('Red glow ' + i, [-size, 0, -size, size, 0, -size, size, 0, near, -size, 0, near], [0, 0, 1, 0, 1, cut, 0, cut], light, b, 1.6)
     const sparks = [.35, 1.25].map(a => {
       const node = spark('Spark ' + i, 26, 26)
       node.setPosition((b.x + (b.pan + 14) * Math.cos(a)) * metres, (b.z + 16) * metres, (b.y + (b.pan + 14) * Math.sin(a)) * metres)
       return node
     })
-    let was = -1, dim = -1, colour = -1
+    let was = -1, dim = -1
     return ({ glow: warm, flame, spark: clicking, gas: burning }: ReturnType<typeof burnerAt>, time: number) => {
       for (const [k, node] of sparks.entries()) node.enabled = clicking && (time * 6 + k * .5) % 1 < .3
-      // Its light grows steadily: flashing it would be hard on the eyes.
-      const bright = warm * (clicking ? .35 : flame ? 1 + .08 * Math.sin(time * 23 + i) : .75), orange = Math.max(flame, burning > 0 && burning < 1 && !clicking && warm < 1 ? 1 : 0)
+      // Dim while it warns, bright when it burns. It never flashes: that would be hard on the eyes.
+      const bright = warm * (clicking ? .12 : .30 + flame * (.70 + .04 * Math.sin(time * 9 + i)))
       ring.enabled = warm > 0
-      if (ring.enabled && (Math.abs(bright - dim) > .01 || Math.abs(orange - colour) > .02)) {
+      if (ring.enabled && Math.abs(bright - dim) > .01) {
         light.opacity = dim = Math.max(.01, bright)
-        light.emissive = light.emissive.lerp(blueLight, fireLight, colour = orange)
         light.update()
       }
-      pilot.enabled = burning > 0
-      fire.enabled = flame > 0
-      if (!pilot.enabled) return
+      flames.enabled = burning > 0
+      if (!flames.enabled) return
       const step = Math.floor(time * 13 + i) % frames
       if (step !== was) {
         was = step
-        for (const material of fire.enabled ? [hot, low] : [low]) {
-          material.emissiveMapOffset.set(step / frames, 0)
-          material.opacityMapOffset.set(step / frames, 0)
-          material.update()
-        }
+        blue.emissiveMapOffset.set(step / frames, 0)
+        blue.opacityMapOffset.set(step / frames, 0)
+        blue.update()
       }
-      pilot.setLocalScale(1, burning * (1 + .06 * Math.sin(time * 31 + i)), 1)
-      if (flame) fire.setLocalScale(.8 + .2 * flame, flame * (1 + .10 * Math.sin(time * 17 + 2 * i)), .8 + .2 * flame)
+      // Low at first, and turned up when it burns.
+      flames.setLocalScale(1, burning * (.75 + .55 * flame) * (1 + .06 * Math.sin(time * 31 + i)), 1)
     }
   })
   sparkle.opacity = 1
