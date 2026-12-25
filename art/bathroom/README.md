@@ -1,6 +1,6 @@
-# Bathroom (preview in plain shapes)
+# Bathroom (preview)
 
-A new track in plain shapes, to agree the layout before any artwork. Nothing in the game leads to it.
+A new track. The bathtub is finished, to agree the look; the rest is still in plain shapes. Nothing in the game leads to it.
 
 To see it, run `npm run dev` and open `/bathroom.html`. `?at=0.5` starts half way round the lap. The page is not part of the
 production build.
@@ -12,6 +12,10 @@ production build.
 - Driving, crashes and recovery are the Garage Shed's, and the camera and stuck-car rule are the home office's, unchanged.
 - `src/bathroom/hazards.ts` holds every hazard, with its timing and strength at the top. They share one clock of 19.2 seconds,
   so a room could later show everyone the same thing. The layout script says where each one is.
+- `make_textures.py` paints the wall tiles, floor tiles, towelling and bath foam into `textures/`.
+- `build_bathroom_art.py` models the finished area, bakes its light and exports it. It uses the home office's modelling, light and
+  export code as it stands. How to run both is at the top of each. Run it again after every layout change; `-- --quick` makes a
+  rough draft. What it has finished is listed in `done`: `src/bathroom/bathroom-art.ts` draws that, and the other shapes stay plain.
 - `src/bathroom/water.ts` draws the water: flat sheets with moving patterns, and one mesh of drops. Nothing is simulated.
 - To look at one hazard, add `&clock=` to start its cycle that many seconds in. `?speed` shows how fast the page draws, and
   `?water=off` leaves the water and hazards undrawn, to compare. They still act on the car.

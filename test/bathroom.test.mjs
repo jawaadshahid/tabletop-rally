@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -253,4 +254,13 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
     assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap(bodyOf(car), s)), 'car ' + i)
     assert.ok(cars.every((other, j) => i === j || !boxOverlap(bodyOf(car), bodyOf(other))), 'cars apart')
   }
+})
+
+test('the bathtub in Blender was built from this layout', () => {
+  // The same mark as layout_mark in art/bathroom/build_bathroom_art.py: if this fails, run that script again.
+  const read = name => JSON.parse(readFileSync(new URL(`../src/assets/bathroom/${name}.json`, import.meta.url), 'utf8'))
+  const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v
+  const { shapes, hazards } = read('bathroom-track'), { layout, done } = read('bathroom-art')
+  assert.equal(layout, createHash('sha256').update(JSON.stringify(sorted([shapes, hazards]))).digest('hex').slice(0, 16))
+  for (const name of done) assert.ok(shapes.some(s => s.n === name), name + ' is still in the layout')
 })

@@ -35,8 +35,54 @@ void main(void) {
   gl_FragColor = vec4(mix(tint.rgb, vec3(1.0), white), tint.a * uStrength + white * .35 * uStrength);
 }`
 
+// The bath: clear water over white enamel. Ripples bend the light into a net on the bottom and catch the window; the boards and
+// rafts shade it, and suds gather round them and along the sides. uDry: the middle and half size of each of them, in metres.
+export const bathDry = 9
+const bathFragment = `
+precision highp float;
+varying vec2 at; varying vec4 tint;
+uniform float uTime;
+uniform vec2 uSize;
+uniform vec4 uRings[4];
+uniform vec4 uDry[${bathDry}];
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float high(vec2 p) {
+  float h = soft(p * 13.0 + vec2(uTime * .55, uTime * .35)) + .55 * soft(p * 27.0 - vec2(uTime * .6, uTime * .9)) + .22 * soft(p * 61.0 + uTime * 1.3);
+  for (int i = 0; i < 4; i++) { vec4 k = uRings[i]; float d = length(p - k.xy) - k.z; h += k.w * 1.6 * exp(-d * d * 1400.0) * cos(d * 150.0); }
+  return h;
+}
+float net(vec2 p) { vec2 q = p + vec2(sin(p.y * 1.7 + uTime * .9), cos(p.x * 1.5 - uTime * .7)) * .55; return abs(sin(q.x * 2.1) + sin(q.y * 2.3 + q.x * .6)); }
+float outside(vec2 p, vec4 r) { vec2 d = abs(p - r.xy) - r.zw; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+void main(void) {
+  float e = .004, h = high(at);
+  vec2 slope = vec2(high(at + vec2(e, 0.0)) - h, high(at + vec2(0.0, e)) - h) / e * .011;
+  vec2 side = uSize - abs(at);
+  float near = min(side.x, side.y), shaded = 1.0;
+  for (int i = 0; i < ${bathDry}; i++) {
+    near = min(near, outside(at, uDry[i]));
+    shaded = min(shaded, smoothstep(-.012, .014, outside(at - vec2(-.030, .100), uDry[i])));
+  }
+  shaded = min(shaded, smoothstep(.060, .085, at.y + uSize.y));
+  vec2 p = (at + slope * .10) * 22.0;
+  float light = pow(max(0.0, 1.0 - net(p) * .8), 3.0) + .6 * pow(max(0.0, 1.0 - net(p * 1.7 + 4.0) * .8), 3.0);
+  vec3 water = mix(vec3(.07, .45, .56), vec3(.22, .70, .78), .35 + .65 * shaded) + vec3(.55, .62, .55) * light * (.12 + .50 * shaded);
+  // Ripples that lean towards the window mirror it; the rest mirror the pale ceiling a little.
+  float leans = dot(slope, vec2(.35, .94));
+  float glint = smoothstep(.17, .34, leans);
+  water = mix(water, vec3(.86, .95, .97), .10 + .22 * clamp(leans * 2.0 + .3, 0.0, 1.0));
+  // Suds: bubbles in a lacy edge, and loose islands that drift.
+  float cell = soft(at * 85.0 + slope * 2.0) * .6 + soft(at * 190.0) * .4;
+  float drift = soft(at * 7.0 + vec2(uTime * .035, -uTime * .02)) * .65 + soft(at * 19.0 - uTime * .03) * .35;
+  float suds = max(smoothstep(.013, .001, near + .020 * (cell - .5) - .007 * drift), smoothstep(.66, .80, drift + .22 * (cell - .5)));
+  suds *= .62 + .38 * smoothstep(.30, .55, cell);
+  vec3 colour = mix(water, mix(vec3(.80, .89, .91), vec3(1.0), .35 + .65 * shaded), clamp(suds, 0.0, 1.0));
+  gl_FragColor = vec4(min(vec3(1.0), colour + glint * .85), mix(.72, .96, clamp(suds + glint + light * .3, 0.0, 1.0)));
+}`
+
 /** A flat sheet of water in this outline (game units, x and y on the plan). */
-export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0 } = {}) {
+export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, dry = [] as readonly { x: number; y: number; halfX: number; halfY: number }[] } = {}) {
   const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2
   const mesh = new Mesh(app.graphicsDevice), n = outline.length
   mesh.setPositions([0, 0, 0, ...outline.flatMap(p => [(p[0] - x) * scale, 0, (p[1] - y) * scale])])
@@ -44,7 +90,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
   mesh.setColors32(Array.from({ length: n + 1 }, () => [colour.r * 255, colour.g * 255, colour.b * 255, alpha * 255]).flat())
   mesh.setIndices(outline.flatMap((_, i) => [0, 1 + (i + 1) % n, 1 + i]))
   mesh.update()
-  const material = new ShaderMaterial({ uniqueName: 'BathroomWater', vertexGLSL: vertex, fragmentGLSL: fragment,
+  const material = new ShaderMaterial({ uniqueName: dry.length ? 'BathroomBath' : 'BathroomWater', vertexGLSL: vertex, fragmentGLSL: dry.length ? bathFragment : fragment,
     attributes: { vertex_position: SEMANTIC_POSITION, vertex_color: SEMANTIC_COLOR, vertex_texCoord0: SEMANTIC_TEXCOORD0 } })
   material.blendType = BLEND_NORMAL
   material.cull = CULLFACE_NONE
@@ -60,6 +106,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
     node.enabled = strength > .01
   }
   material.setParameter('uFoam', foam)
+  if (dry.length) material.setParameter('uDry[0]', new Float32Array(Array.from({ length: bathDry }, (_, i) => dry[i] ?? dry[0]).flatMap(d => [(d.x - x) * scale, (d.y - y) * scale, d.halfX * scale, d.halfY * scale])))
   material.setParameter('uSize', [(Math.max(...xs) - x) * scale, (Math.max(...ys) - y) * scale])
   const node = new Entity(name, app)
   node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false, receiveShadows: false })

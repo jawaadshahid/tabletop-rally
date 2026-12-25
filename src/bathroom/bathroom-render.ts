@@ -5,7 +5,7 @@ import {
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
-import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
@@ -13,6 +13,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
+import { finishedPart } from './bathroom-art.ts'
 import { hazardRenderer } from './hazard-render.ts'
 
 type View = { x: number; y: number; z: number }
@@ -74,6 +75,8 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
   app.root.addChild(camera)
 
+  const art = await finishedPart(app, sun)
+
   // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
   const groups = new Map<string, { sketch: Sketch; g: string; c: string }>()
   const sketchFor = (c: string, g = '') => {
@@ -82,6 +85,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     return groups.get(key)!.sketch
   }
   for (const shape of shapes) {
+    if (art.done.includes(shape.n)) continue
     const sketch = sketchFor(shape.c, shape.g)
     if (shape.k === 'box') sketch.box(shape)
     else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
@@ -184,7 +188,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
   }))
 
-  const showHazards = water ? hazardRenderer(app, thing, place, session.hazards) : undefined
+  const showHazards = water ? hazardRenderer(app, thing, place, session.hazards, art.things) : undefined
 
   // ---------------------------------------------------------------- the car
   const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
@@ -192,6 +196,11 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   panorama.setSource(picture)
   const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
   lighting.destroy()
+  // The finished part shines with the same room as the cars. What floats takes its soft light from it too.
+  for (const thing of [art.still, ...art.things.values()]) for (const render of thing.findComponents('render') as RenderComponent[]) for (const { material } of render.meshInstances ?? []) {
+    (material as StandardMaterial).envAtlas = reflections
+    material?.update()
+  }
   panorama.destroy()
   const car = new Entity('Car', app)
   app.root.addChild(car)

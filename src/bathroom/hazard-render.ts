@@ -18,12 +18,13 @@ const oval = (x: number, y: number, rx: number, ry: number, square = 1): [number
   return [x + rx * Math.sign(c) * Math.abs(c) ** square, y + ry * Math.sign(s) * Math.abs(s) ** square]
 })
 
-export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: ReturnType<typeof bathroomHazards>) {
+export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: ReturnType<typeof bathroomHazards>, models: ReadonlyMap<string, Entity>) {
   const scale = 1 / metre, { flush, sink, brush, shaver, scales, shower, paste } = spec, box = { heading: 0, x: 0, y: 0 }
   const part = (name: string, c: string, g: string | undefined, make: (s: Sketch) => void) => thing(name, g, [c, make])
 
   // ---- water that is always there
-  const still = pools.map(p => pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { foam: p.n === 'bath' ? 1 : 0 }))
+  const dry = [...bathroom.shapes.flatMap(s => s.k === 'box' && ['Bath deck', 'Bath tray', 'Bath end'].includes(s.n) ? [s] : []), ...spec.floats]
+  const still = pools.map(p => pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { dry: p.n === 'bath' ? dry : [] }))
   // ---- water that comes and goes
   const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .82, flush.reachY * .82), flush.z + 1.4, scale, clear, .62)
   const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX, (shower.dry - shower.y + shower.halfY) / 2, .35), shower.z + 1.4, scale, clear, .6)
@@ -56,7 +57,9 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
   const heads = [-1, 0, 1].map(k => ({ k, node: thing('Shaver head ' + k, undefined, [amber, s => { s.box({ ...box, z0: 40, z1: 45, halfX: 10, halfY: 3 }); s.box({ ...box, z0: 40, z1: 45, halfX: 3, halfY: 10 }) }]) }))
 
   // ---- what floats
-  const floats = spec.floats.map((f, i) => ({ f, node: thing('Float ' + i, undefined, [f.c, s => s.box({ ...box, z0: f.quick ? -16 : -9, z1: 0, halfX: f.halfX, halfY: f.halfY })], ...f.quick ? [] : [[white, (s: Sketch) => { for (const k of [-.6, 0, .6]) s.box({ ...box, x: k * f.halfX, z0: 0, z1: .5, halfX: 5, halfY: f.halfY * .86 }) }] as [string, (s: Sketch) => void]]) }))
+  const floats = spec.floats.map((f, i) => ({ f, node: models.get('Float ' + i) ?? thing('Float ' + i, undefined, [f.c, s => s.box({ ...box, z0: f.quick ? -16 : -9, z1: 0, halfX: f.halfX, halfY: f.halfY })], ...f.quick ? [] : [[white, (s: Sketch) => { for (const k of [-.6, 0, .6]) s.box({ ...box, x: k * f.halfX, z0: 0, z1: .5, halfX: 5, halfY: f.halfY * .86 }) }] as [string, (s: Sketch) => void]]) }))
+
+  const duck = models.get('Duck'), duckAt = { x: (1.585 - 3.2) * metre, y: (.952 - 2.6) * metre, z: pools[0].p[0][2] + 2 }
 
   // ---- the scales, their needle, and the tube of toothpaste
   const plate = thing('Scales', undefined, ['#d9e2e4', s => s.box({ ...box, z0: -4, z1: 0, halfX: scales.halfX, halfY: scales.halfY })], ['#2f7f8c', s => { for (const k of [-1, 1]) s.box({ ...box, y: k * scales.halfY * .55, z0: 0, z1: .6, halfX: scales.halfX * .85, halfY: 5 }) }])
@@ -120,6 +123,8 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
       place(node, raft.x, raft.y, raft.z - down * 8 + Math.min(0, bob), 0, raft.quick ? Math.atan2(9.8, raft.halfX * 2) : 0)
     })
 
+    if (duck) place(duck, duckAt.x + 3 * Math.sin(now * .5), duckAt.y, duckAt.z + 1.5 * Math.sin(now * 1.9), 2.5 + .35 * Math.sin(now * .37), .05 * Math.sin(now * 1.7), .08 * Math.sin(now * 1.3))
+
     place(plate, scales.x, scales.y, scales.z - 2 * clock.pressed)
     place(dial, scales.x - scales.halfX * .35, scales.y, scales.z + .2 - 2 * clock.pressed)
     place(needle, scales.x - scales.halfX * .35, scales.y, scales.z - 2 * clock.pressed, -2.4 + 4 * Math.max(clock.pressed, Math.exp(-clock.sprung * 4)) + .2 * Math.sin(now * 22) * Math.exp(-clock.sprung * 2))
@@ -161,6 +166,13 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
     for (let i = 0; i < 9; i++) {
       const age = (now * .12 + i / 9) % 1
       drops.put(bath.x - 330 + 480 * hash(i, 12) + 20 * Math.sin(now * .4 + i), bath.y - 175 - 30 * age, bath.z + 20 + 120 * age, 26 + 34 * age, 46 * Math.sin(age * Math.PI))
+    }
+    // A few soap bubbles drift up out of the foam at the back.
+    for (let i = 0; i < 6; i++) {
+      const age = (now * .09 + hash(i, 20)) % 1, wide = 5 + 5 * hash(i, 21), n = Math.floor(now * .09 + hash(i, 20))
+      const x = bath.x - 330 + 420 * hash(i + n * 7, 22) + 14 * Math.sin(now * .8 + i), y = bath.y - 165 + 10 * Math.sin(now * .6 + i * 2), z = bath.z + 10 + 150 * age, seen = Math.min(1, age * 8, (1 - age) * 14)
+      for (let k = 0; k < 12; k++) drops.put(x + Math.cos(k * .524) * wide, y + Math.sin(k * .524) * wide, z, 2.4, 150 * seen, 2.4, 190 + 50 * Math.sin(k * 1.05), 205, 250)
+      drops.put(x - wide * .4, y - wide * .4, z + 1, 2.6, 235 * seen)
     }
     drops.show()
   }
