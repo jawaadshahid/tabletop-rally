@@ -316,7 +316,7 @@ def rest(garden):
         if not garden.clear(x, y, z, .165) or not (.05 < x + WIDE / 2 and y < Y(.05)):
             continue
         clumps += 1
-        garden.leaves(x, y, z, 42)
+        garden.leaves(x, y, z, 37)
     print("Clumps of leaves:", clumps)
     # Reeds and irises by the water, ferns and broad leaves in the shade of the tree, and a few flowers along the fences.
     for x, y, kind in ((2.52, 1.72, "reed"), (2.60, 1.60, "reed"), (4.15, 2.55, "reed"), (4.20, 2.72, "reed"), (4.02, 3.10, "reed"), (3.92, 3.22, "iris"), (4.24, 2.38, "iris"), (2.72, 1.55, "iris"), (3.62, 3.46, "iris"), (3.40, 3.52, "reed"),
@@ -331,7 +331,7 @@ def rest(garden):
     made = 0
     for _ in range(1500):
         x, y = pick.uniform(X(.1), X(8.65)), pick.uniform(Y(6.7), Y(.08))
-        if made < 180 and pick.random() < .6 and free(x, y, .03):
+        if made < 90 and pick.random() < .6 and free(x, y, .03):
             made += 1
             (garden.dandelion if pick.random() < .16 else garden.lawn_daisy)(x, y)
 

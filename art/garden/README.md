@@ -37,7 +37,7 @@ hazards at that second and `?hold` keeps everything still.
 - Very small things (pebbles, the rings of a sawn log) are marked `lies` and take the light of what they lie on. With too many separate
   pieces the light picture has no room left, and everything bakes black. Wide strips such as the road must not be: they would take their
   light from several pieces of lawn, and show squares where those meet.
-- `src/garden/garden-sound.ts` makes every sound from hiss and tones while you play; there are no sound files.
+- `make_sounds.py` cuts `garden-sounds.m4a` out of 18 Creative Commons 0 recordings from freesound.org; its header says how to run it, and `art/asset-register.csv` names each recording and its maker. `src/garden/garden-sound.ts` decides when each is heard and how loud.
 
 ## Hazards and grounds
 
