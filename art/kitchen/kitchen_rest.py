@@ -315,7 +315,7 @@ def step_stool(m, s, w, d, h):
 
 # ------------------------------------------------------------------ ramps
 @sheet(("ramp", "rack", "#b98a5a"), ("ramp", "table", "#b98a5a"), ("ramp", "board", "#e0b87c"), ("ramp", "leaf", "#c08a4e"), ("ramp", "entry", "#d8a868"),
-       ("ramp", "ironing", "#7fa3c7"), ("ramp", "", "#f2c24c"), ("ramp", "shelf", "#f2c24c"), ("ramp", "middle", "#f2c24c"), ("ramp", "forks", "#b4bcc3"))
+       ("ramp", "ironing", "#7fa3c7"), ("ramp", "", "#f2c24c"), ("ramp", "middle", "#f2c24c"), ("ramp", "forks", "#b4bcc3"))
 def ramps(name, g, faces):
     for face in faces:
         RAMPS[g](g, *slope("Ramp " + (g or "cheese"), g, face))
@@ -395,7 +395,7 @@ def forks(g, m, long, wide):
 
 RAMPS = {
     "rack": plank("plastic", "#cfe6d2", "#7fae8a", .010, scars="#a9cdb0"), "table": plank("walnut", "#ffe9cf", "#6b4022"), "board": plank("walnut", "#fff0d8", "#7c4d28", .016),
-    "leaf": table_leaf, "entry": plank("staves", "#eac38c", "#a9743c", .018, scars="#b98a55"), "ironing": ironing, "": cheese, "shelf": cheese, "middle": cheese, "forks": forks,
+    "leaf": table_leaf, "entry": plank("staves", "#eac38c", "#a9743c", .018, scars="#b98a55"), "ironing": ironing, "": cheese, "middle": cheese, "forks": forks,
 }
 
 
@@ -649,20 +649,31 @@ def fridge_door(m, s, w, d, h):
                 door_bottle(m, kind, -.396 + k * .072, z + .006)
 
 
-@sheet(("spill", "shelf", "#dff1fb"), ("spill", "middle", "#c5e4f5"))
+@sheet(("spill", "middle", "#c5e4f5"))
 def frosty(name, g, faces):
-    """Above, thick greenish glass, cold and wet; below, the freezer's floor, white with frost."""
+    """The shelf with the road on it, white with frost that nobody can see through. Outside the tape snow has gathered in low drifts, so
+    that the road looks swept: a car goes over them."""
     m = Maker("Frost", g)
     for x, y, z, w, d in spans(faces):
-        if g == "middle":
-            m.box("frost", "#f2f9fe", (w, d, .004), (x, y, z - .004), 0)
-            continue
-        m.box("shelfglass", "#9fc9c6", (w, d, .004), (x, y, z - .004), 0)
+        m.box("frost", "#dcedf8", (w, d, .004), (x, y, z - .004), 0)
+    z = 1.09
+    def drift(x0, y0, x1, y1, n, wide):
+        for k in range(n):
+            t, r = (k + m.random.uniform(.2, .8)) / n, m.random.uniform(.8, 1.25)
+            x, y = x0 + (x1 - x0) * t - 4.1, 2.5 - (y0 + (y1 - y0) * t)
+            m.pebble("frost", "#fbfeff", (wide * r * 3, wide * r, .013 * r), (x, y, z - .0035), .05, (0, 0, math.atan2(y0 - y1, x1 - x0) + m.random.uniform(-.10, .10)), 4)
+    drift(.158, .70, .158, .16, 15, .030)
+    drift(1.074, .40, 1.074, .17, 6, .024)
+    for x0, x1 in ((.15, .25), (1.08, .98)):               # deepest in its two back corners
+        drift(x0, .12, x1, .08, 6, .024)
+    drift(.547, .73, .547, 1.05, 9, .024)
 
 
-@model("Top shelf", "Pulled-out tray", "Middle shelf")
+@model("Top shelf", "Middle shelf", "Shelf front")
 def shelf(m, s, w, d, h):
-    """The white rim round the glass; and beneath the middle shelf, the salad drawer."""
+    """The white rim round a shelf, glass for the one along the back; and beneath the road's, the salad drawer."""
+    if s["n"] == "Top shelf":
+        m.box("shelfglass", "#9fc9c6", (w, d, .004), (0, 0, .006), 0)
     for sy in (-1, 1):
         m.box("satin", "#ffffff", (w, .016, .017), (0, sy * (d / 2 - .008), -.008), .004, steps=2)
         m.box("alloy", "#dfe5e8", (w, .003, .0022), (0, sy * (d / 2 - .0145), .0092), 0)
@@ -682,7 +693,7 @@ def shelf(m, s, w, d, h):
             m.box("satin", "#f4fafc", (wide, .010, .010), (0, 0, .145), .003)
 
 
-@model("Shelf edge", "Tray edge")
+@model("Shelf edge")
 def shelf_edge(m, s, w, d, h):
     m.box("clear", "#9fd0ea", (w, d, h), soft=.003, steps=2)
     m.box("satin", "#ffffff", (w + .003, d + .003, .010), (0, 0, h - .010), .004, steps=2)
@@ -871,12 +882,6 @@ def pasta_jar(m, s, w, d, h):
         m.rod("food", ("#f4d88f", "#dcb257")[k % 2], (r * .875 * math.cos(a), r * .875 * math.sin(a), z), (r * .875 * math.cos(a + .35), r * .875 * math.sin(a + .35), z + .014), .0038, 6)
     m.turned("clear", "#dbeaf0", [(r * .94, 0), (r, .005), (r, h * .80), (r * .92, h * .86)], sides=32)
     m.turned("timber", "#b07a48", [(r * .90, h * .85), (r * .96, h * .87), (r * .96, h * .98), (r * .92, h), (0, h)], sides=32)
-
-
-@model("Butter")
-def butter_pack(m, s, w, d, h):
-    with m.moved((0, 0, 0), RIGHT_SIDE):
-        packet("butter", "#f4e3a0", "#ead58c", .004)(m, d, w, h)
 
 
 @model("Milk")

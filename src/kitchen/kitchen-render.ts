@@ -25,7 +25,6 @@ import { changeShader } from '../garage/room-light.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
-import { soft } from './fire.ts'
 import { carried, wetAt } from './hazards.ts'
 import type { KitchenClock } from './hazards.ts'
 import { kitchen } from './kitchen-course.ts'
@@ -285,15 +284,10 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const effects = kitchenEffects(app, kitchen.hazards, shapes, { thing, model, place })
 
   // ---------------------------------------------------------------- the cars
-  // A car that the fan carries: a ring of air on the ground right below it shows where it is and how high, whatever it flies over.
-  const { material: air, make } = soft(app, 'glow', '#7fb4d6', metres)
-  air.opacity = .8
-  air.update()
   const cars = chosen.map((_, i) => {
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
-    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
-      draught: make('Draught', 58, 58), lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -356,13 +350,12 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const { mine, shared, identify, effect } = scene, { clock } = session.hazards
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
     for (const [i, car] of cars.entries()) {
-      const pose = poses[i], { node, foot, draught, lit, shone } = car
+      const pose = poses[i], { node, foot, lit, shone } = car
       node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
       foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
       if (pose) heights[i] = pose.z
       trails[i]([pose])
       const under = node.enabled && carried(kitchen.hazards, clock, pose!) ? support(pose!.x, pose!.y, pose!.z) : undefined
-      draught.enabled = !!under
       if (!pose) {
         car.fresh = true
         continue
@@ -374,11 +367,10 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       }
       place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
       if (under) {
+        // One that the fan carries keeps its shadow right below it, which shows where it will come down.
         const high = Math.min(1, (pose.z - under.height) / 130), bob = high * Math.sin(performance.now() / 170 + i * 1.9)
         foot.enabled = true
         place(foot, pose.x, pose.y, under.height + 1.2, pose.heading)
-        place(draught, pose.x, pose.y, under.height + .9)
-        draught.setLocalScale(.6 + .5 * high, 1, .6 + .5 * high)
         place(node, pose.x, pose.y, pose.z + 2 * bob, pose.heading, pose.pitch * .5 + .05 * bob, pose.roll + .11 * bob)
       }
       // Cars take the soft light of wherever they are: bright under the hood's lamps, dim beneath the table.

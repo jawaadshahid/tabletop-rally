@@ -59,7 +59,7 @@ async function start() {
 
   if (asked.has('speed')) {
     const lines = [], { clock } = session.hazards
-    for (const [name, part, time] of [['straight', .02, 0], ['hob', .09, 1.8], ['hob and fan', .11, 5], ['floor', .4, 0], ['fridge', .9, 0], ['fridge, lower', .93, 0]] as const) {
+    for (const [name, part, time] of [['straight', .02, 0], ['hob', .09, 1.8], ['hob and fan', .11, 5], ['floor', .4, 0], ['fridge', .93, 0]] as const) {
       session.startAt(part)
       clock.time = time
       const { x, y, z } = car

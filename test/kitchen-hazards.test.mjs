@@ -409,5 +409,5 @@ test('the start is clear of everything, and no more than a third of the lap is s
   assert.ok(!hazardFree(spec, spec.toaster) && !hazardFree(spec, spec.burners[0]))
   const slick = points.filter(([x, y, z]) => (world.support(x, y, z + 3)?.grip ?? 1) < 1).length, wet = (2 * back.ry + 10 * spec.ice.wet) / 21.8
   assert.ok((slick + wet) / n < 1 / 3, `${((slick + wet) / n * 100).toFixed(0)}% of the lap`)
-  assert.ok(slick > 60, 'the shelves are frosty')
+  assert.ok(slick > 30, 'the fridge is frosty')
 })

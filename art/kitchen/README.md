@@ -13,16 +13,17 @@ production build.
 - The edge of the road is always one of three things: tape, objects or a drop (at the hob, its flames). `route` says which, and
   `taped` swaps objects for tape. The worktops are wide enough to be the road by themselves: the wall behind, a drop in front, tape round the bends,
   and objects only at the jump, the sink, the ramps and where `leftOut` puts a few against the wall.
-- Tape and arrows are Home Office's, in torn strips: green on stone and tiles, cream on wood, tomato red for arrows. None in the fridge: nothing sticks to frost.
+- Tape and arrows are Home Office's, in torn strips: green on stone and tiles, cream on wood, tomato red for arrows. In the fridge they stand closer together, one before each turn, up the bread board and down the cheese too.
 - On the floor, cars can cross the tape but not the objects: the script plugs any hole between them. A car that cuts across to a later
   stretch is put back where it left; both are tested.
-- The fridge is a spiral: in along the top shelf, down to the middle one, then under the top shelf and out to the trolley. No blocks are put
-  in it, since they would hide the shelf below. Its shell turns clear while the car is still on the ramp (`clears` in the script).
+- The fridge is one turn on one shelf: in on the left, round the milk, and down the cheese to the trolley, so the way out is in sight from the
+  way in. Its road never runs over or under itself, and a test keeps it so. (It was once two loops, one above the other, and drivers saw both
+  through the glass.) The shelf is solid white, with frost outside the tape. What a fridge keeps stands on a narrow shelf along the back, which hides no road. Its shell turns clear while the car is still on the ramp (`clears` in the script).
 - Every ramp is solid from above and from its sides: `propped` draws what holds one up, and `filled` is what cars hit, as wide as the ramp. A new ramp needs one of them.
 - The fridge's back, left side and door always stay in sight, so that a car is plainly inside one; its right side and roof turn to glass (`clears`).
-- The `shortcut` goes up the cheese on to the toaster and over the forks to the far side of the fridge's shelves, and saves about two
-  seconds. Keep checkpoints off the stretch of road it leaves out. The toast pops every three
-  seconds and throws whoever is on the toaster; a car that waits for it loses the time it would have saved.
+- The `shortcut` goes up the cheese on to the toaster and down the forks to the trolley, past the whole fridge. The toast pops every
+  six seconds and throws whoever is on the toaster. Whoever drives up and waits saves about two seconds on average: nearly five if it pops at once, and
+  a car that has just missed it loses about one. Keep checkpoints off the stretch of road it leaves out.
 - `build_kitchen_art.py` makes what the kitchen looks like from that layout, with its light baked in, as Games Room's script does. Run
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
   layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it),
@@ -41,15 +42,15 @@ production build.
 | Hazard | Warning | What it does | The way past |
 | --- | --- | --- | --- |
 | Three burners | Clicks and sparks, then low blue gas and a dim red glow, 1.3 s | The glow turns bright: cars in it crash | The far side of the road; they light in the order cars pass them |
-| Extractor fan | Lamp flashes, then it winds up | Once it pulls hard, lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
+| Extractor fan | Lamp flashes, dried herbs and onion skins tremble, then they and the steam are drawn up into it | Once it pulls hard, lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
 | Washing-up bottle | Always lies there, in the middle of the road | Squirts soap that is slippery for 5 s: back up the road, or to the side the car is turning to as it drives over it. It knocks aside whoever else it hits, and they slide for 1.6 s; the car that sent it is safe | Pass it on either side, or use it on whoever is behind or beside you |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |
 | Spinner (a wind-up toy on the floor) | Jerks, and arrows flash which way, 1.2 s | One half speeds cars up, the other holds them back; it turns the other way each time | Pick the half that goes your way |
 | Rolling pin | A car knocks it | Lies across the outer half of the dough. It rolls away, slows where the dough is thicker, rolls back and settles | The inner half of the road |
 | Kettle | Shakes, lid hops, 1.4 s | Steam shoves cars across the road, then the kettle swings round and it blows them along | Be late rather than early, by the wall |
-| Toaster | Slots glow brighter, 1.9 s | Throws cars up to the forks, and sets them down facing along them | The road |
+| Toaster | Slots glow brighter, 2.4 s | Throws cars high over the forks, and sets them down facing along them | The road |
 | Kitchen knife | Lifts by its handle and shakes, with a red line where it will fall, 1.4 s | Chops every 4 s: a car under it crashes, and rounds of carrot fly across the road. Lying on the board it is a low wall | The inner half of the board is always free |
 
-The fridge's cold glass and its freezer's ice, soap and melted ice are slippery, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes and rounds of carrot are soft: a car knocks them away and keeps nearly all its speed.
+The fridge's frosty shelf, soap and melted ice are slippery, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes and rounds of carrot are soft: a car knocks them away and keeps nearly all its speed.
 The sink's sides are solid under the worktop, so a car that falls in crashes there.
 `test/kitchen-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.

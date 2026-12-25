@@ -38,12 +38,17 @@ const glowPicture = (app: AppBase) => painted(app, 'Glow', 128, 128, false, (u, 
   return [1, 1, 1, .92 * a * (.35 + .65 * a)]
 })
 
-/** A soft streak, for moving air: nothing at its edges, and longest behind. */
-const streakPicture = (app: AppBase) => painted(app, 'Streak', 32, 128, false, (u, v) => [1, 1, 1, smooth(1, 0, Math.abs(u - .5) * 2) * smooth(0, .22, v) * smooth(1, .3, v)])
+/** A wisp of steam that is being drawn out: a soft plume, wide at its foot, with a few broad folds that curl in it, and nothing at its edges. */
+const wispPicture = (app: AppBase) => painted(app, 'Wisp', 96, 192, false, (u, v) => {
+  const x = (u - .5) * 2 / (1 - .45 * v), thread = (at: number, bend: number, turn: number, wide: number) => Math.exp(-(((x - at * (1 - .5 * v) - bend * Math.sin(5.5 * v + turn) - .04 * Math.sin(12 * v + 2 * turn)) / (wide * (1.15 - .6 * v))) ** 2))
+  const threads = .55 * thread(-.2, .22, .4, .34) + .6 * thread(.26, .2, 2.3, .28), haze = .35 * (1 - smooth(0, .95, Math.abs(x)))
+  const broken = .72 + .28 * Math.sin(9 * v + 4 * x) * Math.sin(13 * v - 5 * x + 1)
+  return [1, 1, 1, (threads * broken + haze) * (1 - smooth(.4, 1, Math.abs(x))) * smooth(0, .4, v) * (1 - smooth(.45, 1, v))]
+})
 const softPicture = (app: AppBase) => painted(app, 'Soft', 64, 64, false, (u, v) => [1, 1, 1, smooth(1, 0, Math.hypot(u - .5, v - .5) * 2)])
-/** Something flat, lying where it is put, that has no hard edge: streaks of air, and a lamp's glow. Give it its own `opacity`. */
-export function soft(app: AppBase, kind: 'streak' | 'glow' | 'puff', colour: string, metres: number) {
-  const material = lit(kind === 'streak' ? streakPicture(app) : softPicture(app), new Color().fromString(colour), kind === 'glow' ? BLEND_ADDITIVEALPHA : BLEND_NORMAL)
+/** Something flat, lying where it is put, that has no hard edge: wisps of steam, and a lamp's glow. Give it its own `opacity`. */
+export function soft(app: AppBase, kind: 'wisp' | 'glow' | 'puff', colour: string, metres: number) {
+  const material = lit(kind === 'wisp' ? wispPicture(app) : softPicture(app), new Color().fromString(colour), kind === 'glow' ? BLEND_ADDITIVEALPHA : BLEND_NORMAL)
   material.update()
   return { material, make(name: string, halfX: number, halfY: number) {
     const mesh = new Mesh(app.graphicsDevice), x = halfX * metres, y = halfY * metres, node = new Entity(name, app)

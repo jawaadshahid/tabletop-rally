@@ -15,7 +15,7 @@ export type KitchenHazards = {
   susan: Spot & { radius: number }
   pin: Spot & { from: number; to: number; radius: number; half: number }
   kettle: Spot & { long: number; half: number }
-  toaster: Patch & { aim: Spot }
+  toaster: Patch & { aim: Spot; way: number }
   knife: Patch & { high: number }
 }
 /** `squirted` is how long ago the bottle was driven over, `aim` which of its slicks it made, `pin` how far the
@@ -62,8 +62,8 @@ export function susanTurn(time: number) {
   const { way } = susanAt(time), whole = susanSpin * 3.85
   return way > 0 ? susanSpin * far : whole - susanSpin * far
 }
-export const toastEvery = 3
-const toastGlow = 1.9
+export const toastEvery = 6
+const toastGlow = 2.4, toastHigh = 150          // seconds, and how far over the forks it throws a car
 /** The lever goes down and the slots glow brighter and brighter; then the toast pops, and stands up for a moment. */
 export function toastAt(time: number) {
   const t = part(time, toastEvery), pop = toastEvery - t
@@ -111,7 +111,6 @@ const hidden = -218
 const gives: Record<string, number> = { Pea: .9, Grape: .75, Slice: .8 }
 const sliceFlies = 190
 
-const forksWay = -1.4536                        // radians: the way the forks lie from the toaster
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const within = (car: Spot, p: Patch, more = 0) => Math.abs(car.z - p.z) < 6 && Math.abs(car.x - p.x) < p.halfX + more && Math.abs(car.y - p.y) < p.halfY + more
 const isIce = (item: LooseProp) => item.name.startsWith('Ice.')
@@ -356,13 +355,13 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
       return
     }
     // As high as it takes to come down on the forks from above, whatever the speed it came with.
-    const top = aim.z - car.z + 34, down = Math.sqrt(2 * 34 / gravity)
+    const top = aim.z - car.z + toastHigh, down = Math.sqrt(2 * toastHigh / gravity)
     car.vz = Math.sqrt(2 * gravity * top)
     const time = car.vz / gravity + down
     car.vx = (aim.x - car.x) / time
     car.vy = (aim.y - car.y) / time
     // Set down facing along the forks, so that it only has to drive on.
-    car.heading = forksWay
+    car.heading = toaster.way
   }
   /** As a new round finds it: the bottle is full, its puddle has gone, and the pin lies still. */
   function settle() {
