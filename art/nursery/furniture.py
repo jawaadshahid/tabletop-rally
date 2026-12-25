@@ -11,11 +11,11 @@ from pieces import BEECH, MODELS, OAK, WHITE, data, grid, mixed, model, on, plan
 
 CORAL, BUTTER, SKY, SAGE, CREAM, LILAC, PINK = "#d9745f", "#e6b655", "#6f9fc2", "#86ab86", "#efe5cf", "#9d8cc0", "#dd9aa0"
 skip = lambda *_: None
-MODELS.update({"Brick ramp": skip, "Climb": skip, "Hump": skip, "Bouncer": skip, "Railway": skip, "bench": skip})   # what cars hit under a top that has a model
+MODELS.update({"Brick ramp": skip, "Climb": skip, "Hump": skip, "Brick corner": skip, "Bouncer": skip, "Railway": skip, "bench": skip})   # what cars hit under a top that has a model
 
 
 # ------------------------------------------------------------------ bricks of our own: round-shouldered, with wide flat studs
-def studs(m, colour, corner, along, across, pitch=.05, r=.0155, high=.0042, sides=9):
+def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, sides=8):
     """Studs all over a flat piece, from one corner along its two edges."""
     along, across, corner = Vector(along), Vector(across), Vector(corner)
     a, b, up = along.length, across.length, along.cross(across).normalized()
@@ -48,8 +48,34 @@ def brickwork(m, w, d, h, paints, courses):
                 m.box("gloss", toned(m.random.choice(paints), m.random.uniform(.95, 1.04)), (sw, sd, high - .0012), at, .0028, steps=2)
 
 
+def bend():
+    """The deck where the road turns in along the front of the crib: a plate cut to the bend, on bricks."""
+    s = next(s for s in data["shapes"] if s["n"] == "bench" and len(s["p"]) == 6)
+    top = [Vector(on(x * U + 4.1, y * U + 3.15, z * U)) for x, y, z in s["p"]]
+    m = plan("Brick bend")
+    for c, paint in enumerate((CORAL, CREAM, BUTTER)):                  # three courses, each its own colour
+        solid(m, "gloss", paint, [Vector((v.x, v.y, .046 * (c + 1) - .001)) for v in top], .046 * c)
+    solid(m, "gloss", "#86ab86", top, .138)
+    plate, inside = [(v.x, v.y) for v in top], []
+    for i in range(12):
+        for k in range(11):
+            x, y = 4.754 + i * .0667, -2.025 - k * .0667
+            within, far = False, 1
+            for (ax, ay), (bx, by) in zip(plate, plate[1:] + plate[:1]):
+                if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                    within = not within
+                t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / math.dist((ax, ay), (bx, by)) ** 2))
+                far = min(far, math.dist((x, y), (ax + (bx - ax) * t, ay + (by - ay) * t)))
+            if within and far > .022:
+                inside.append((x, y))
+    for x, y in inside:
+        studs(m, toned("#86ab86", 1.05), (x - .033, y - .033, top[0].z), (.0667, 0, 0), (0, .0667, 0))
+
+
 @model("Brick deck", "Brick bridge")
 def brick_deck(m, s, w, d, h):
+    if s["n"] == "Brick deck" and s["y"] * U + 3.15 > 1.9 and 4.6 < s["x"] * U + 4.1 < 5.3:
+        return bend()
     bridge = s["n"] == "Brick bridge"
     paints, plate = ([CREAM, SKY, "#5b87ab", "#7fb0d0"], "#dd806a") if bridge else ([BUTTER, "#efc877", CORAL, CREAM], "#86ab86")
     brickwork(m, w, d, h - .012, paints, 2 if bridge else 3)
@@ -75,8 +101,8 @@ def ramp(s):
     """Each sloping road, by where it is."""
     p = [(x * U + 4.1, y * U + 3.15, z * U) for x, y, z in s["p"]]
     x, y, top = min(q[0] for q in p), min(q[1] for q in p), [Vector(on(*q)) for q in p]
-    if x > 6 or 1.7 < x < 2:                                            # bricks: a sloping plate with studs
-        m, bridge = plan("Brick slope"), x < 6
+    if x > 1 and not (x > 4.2 and y > 3.6):                                         # bricks: a sloping plate with studs
+        m, bridge = plan("Brick slope"), x < 3
         colour = BUTTER
         solid(m, "gloss", "#7fb0d0" if bridge else CORAL, top, lift=.012)
         up = max(range(4), key=lambda i: (top[i].z + top[(i + 1) % 4].z, -i))
@@ -601,14 +627,6 @@ def on_walls():
     m.turned("satin", "#e4e0d4", [(0, .002), (.024, .002), (.026, 0)], (-1.05, -.010, .234), FRONT, sides=22)
 
 
-def night_lights():
-    """A cream rim round each of the lights along the road before the monitor: nursery-render.ts lights what is in them."""
-    m, spec = plan("Night-light"), data["hazards"]["monitor"]
-    for i in range(5):
-        x, y = (spec["x"] + (i - 5.6) * 150) * U + 4.1, (spec["y"] + 78) * U + 3.15
-        m.turned("satin", "#f4ead6", [(.0315, 0), (.0305, .0030), (.0275, .0042), (.0238, .0030), (.0238, 0)], on(x, y, 0), sides=24)
-
-
 def lamps():
     """A light in each of the doll's rooms: with the roof on it would be dark in there, and cars must be easy to see."""
     import bpy
@@ -641,6 +659,8 @@ def pouffe(m, s, w, d, h):
 
 @model("Laundry basket")
 def laundry(m, s, w, d, h):
+    m.at = m.at @ Matrix.Diagonal((w / .5, d / .4, h / .32, 1))           # woven for a bigger basket
+    w, d, h = .5, .4, .32
     path = lambda f, z: [Vector((sx * (w / 2 * f - .07) + .062 * math.cos(a), sy * (d / 2 * f - .07) + .062 * math.sin(a), z)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for a in (math.radians(a0 + 22.5 * k) for k in range(5))]
     n = 13
     for i in range(n):

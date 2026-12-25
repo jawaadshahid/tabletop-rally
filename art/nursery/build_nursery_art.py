@@ -8,6 +8,7 @@
 It reads src/assets/nursery/nursery-track.json, so what you see always stands where the cars hit it. Every named shape there
 becomes a model (MODELS below) or, until it has one, stays a plain shape with softened edges. It writes, into src/assets/nursery:
   nursery-room.glb       everything that stands still, one mesh for each group that fades together
+  nursery-baby.bin       the baby, with its joints (art/nursery/baby.py, src/nursery/baby-model.ts)
   nursery-things.glb     what moves and has a model: each hangs from a node of its own name
   nursery-lightmap.webp  soft daylight and light bounced off things, and nursery-shade.webp, how much of the sun reaches each spot
   nursery-env.webp       the room all round, for reflections
@@ -31,6 +32,7 @@ from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pieces import ARGS, BEECH, HERE, MODELS, OAK, OUT, SUN_COLOUR, WHITE, WORK, data, grid, making, model, on, plan, room_kit, wrapped  # noqa: E402
+import baby                                                              # noqa: E402
 import moving                                                            # noqa: E402
 import furniture                                                         # noqa: E402  (its models add themselves to MODELS)
 import edges                                                             # noqa: E402,F401
@@ -105,7 +107,7 @@ def chains(pieces):
 
 
 def near_crib(x, y):
-    return 3.3 < x < 3.9 and 1.1 < y < 2.5
+    return 3.2 < x < 3.8 and .9 < y < 2.75
 
 
 def low_walls():
@@ -114,7 +116,7 @@ def low_walls():
     kinds = {"table": [], "slide": [], "climb": [], "bricks": [], "rest": []}
     for s in pieces:
         x, y = where(s)
-        kinds["table" if x < 2.16 and y < .84 and s["z1"] * U > .8 else "slide" if near_crib(x, y) else "climb" if x < 1 else "bricks" if x > 5.2 or x < 3.2 else "rest"].append(s)
+        kinds["table" if x < 2.16 and y < .84 and s["z1"] * U > .8 else "slide" if near_crib(x, y) else "climb" if x < 1 else "bricks" if y < 3.4 or x < 3 else "rest"].append(s)
     for kind, mine in kinds.items():
         for line in chains(mine):
             m = Maker("Low wall", "")
@@ -143,7 +145,7 @@ def low_walls():
                 bm.faces.new(row)
             obj = m.add(bm, finish, colour, own_uv=finish == "timber")
             if kind == "bricks":                                        # long thin bricks end to end, by turns
-                tint, paints = obj.data.color_attributes["Tint"].data, ["#d9745f", "#efe5cf", "#e6b655", "#efe5cf"] if line[0][0] * U + 4.1 > 4 else ["#6f9fc2", "#efe5cf"]
+                tint, paints = obj.data.color_attributes["Tint"].data, ["#d9745f", "#efe5cf", "#e6b655", "#efe5cf"] if line[0][0] * U + 4.1 > 3.2 else ["#6f9fc2", "#efe5cf"]
                 for n, p in enumerate(obj.data.polygons):
                     for c in p.loop_indices:
                         tint[c].color = (*linear(paints[int(ribs[min(n // 6, len(ribs) - 1)] / .16) % len(paints)]), 1)
@@ -151,17 +153,19 @@ def low_walls():
 
 
 # ------------------------------------------------------------------ the crib
-COT = dict(x0=2.37, y0=.10, x1=3.97, y1=1.12, z=.46)
+COT = dict(x0=3.29, y0=.98, x1=5.06, y1=1.93, z=.30)
+BED = dict(x0=2.37, y0=.10, x1=3.72, y1=.95, z=.46)
 skip = lambda *_: None
 MODELS.update({"Low wall": skip, "Crib bar": skip})
 
 
-@model("Mattress")
+@model("Mattress", "Daybed mattress")
 def mattress(m, s, w, d, h):
     """A fitted sheet pulled over it: flat where cars drive, gathered round the edge."""
-    m = plan("Mattress", "crib")
-    x0, y0, x1, y1, z = (COT[k] for k in ("x0", "y0", "x1", "y1", "z"))
-    nx, ny, soft = 66, 44, .022
+    mine, cot = (COT, True) if s["n"] == "Mattress" else (BED, False)
+    m = plan("Mattress", s["g"])
+    x0, y0, x1, y1, z = (mine[k] for k in ("x0", "y0", "x1", "y1", "z"))
+    nx, ny, soft = 46, 32, .022
     spread = lambda n, size: [size * (.5 - .5 * math.cos(math.pi * (i / n))) * .35 + size * i / n * .65 for i in range(n + 1)]
     xs, ys, rows = spread(nx, x1 - x0), spread(ny, y1 - y0), []
 
@@ -173,32 +177,32 @@ def mattress(m, s, w, d, h):
         return z - .0006 + min(0, crease) - drop
     for y in ys:
         rows.append([(on(x0 + x, y0 + y, high(x, y)), (x, -y)) for x in xs])
-    grid(m, "sheet", "#ffffff", rows, flip=True)
+    grid(m, "sheet", "#ffffff" if cot else "#f3e3cb", rows, flip=True)
     # Its side, with the gathers an elastic makes.
     walls = []
     corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
     for (ax, ay), (bx, by) in zip(corners, corners[1:]):
         long = math.dist((ax, ay), (bx, by))
         out = ((by - ay) / long, -(bx - ax) / long)
-        for i in range(int(long / .012)):
-            t = i * .012 / long
-            walls.append((ax + (bx - ax) * t, ay + (by - ay) * t, out, len(walls) * .012))
-    walls.append((*walls[0][:3], len(walls) * .012))
+        for i in range(int(long / .016)):
+            t = i * .016 / long
+            walls.append((ax + (bx - ax) * t, ay + (by - ay) * t, out, len(walls) * .016))
+    walls.append((*walls[0][:3], len(walls) * .016))
     rows = []
     for k, dz in enumerate((.0215, .035, .060, .084, .096)):
         rows.append([(on(x + o[0] * .0022 * math.sin(u * 95 + 3 * math.sin(u * 7)) * k / 4 * .9, y + o[1] * .0022 * math.sin(u * 95 + 3 * math.sin(u * 7)) * k / 4 * .9, z - dz), (u, dz)) for x, y, o, u in walls])
-    grid(m, "sheet", "#f4f1ea", rows, flip=True)
+    grid(m, "sheet", "#f4f1ea" if cot else "#e9d6ba", rows, flip=True)
     # The bed it lies in: a beech frame.
     for a, b, c, e in ((x0, y0, x1, y0 + .024), (x0, y1 - .024, x1, y1), (x0, y0, x0 + .024, y1), (x1 - .024, y0, x1, y1)):
-        m.box("timber", BEECH, (c - a + .012, e - b + .012, .075), on((a + c) / 2, (b + e) / 2, .292), .006, steps=2)
-    m.box("timber", BEECH, (x1 - x0 - .03, y1 - y0 - .03, .014), on((x0 + x1) / 2, (y0 + y1) / 2, .345), .003)
+        m.box("timber", BEECH, (c - a + .012, e - b + .012, .075), on((a + c) / 2, (b + e) / 2, z - .168), .006, steps=2)
+    m.box("timber", BEECH, (x1 - x0 - .03, y1 - y0 - .03, .014), on((x0 + x1) / 2, (y0 + y1) / 2, z - .115), .003)
 
 
 @model("Crib post")
 def crib_post(m, s, w, d, h):
     m.box("timber", BEECH, (w, d, h - .028), (0, 0, 0), .009, steps=3)
     m.turned("timber", BEECH, [(0, h - .030), (.017, h - .028), (.013, h - .020), (.021, h - .010), (.0245, h + .004), (.021, h + .018), (.011, h + .027), (0, h + .029)], sides=24)
-    for z in (.40, .715):                                               # wooden plugs over its bolts
+    for z in (.17, h - .055):                                             # wooden plugs over its bolts
         m.rod("timber", toned(OAK, .8), (w / 2 - .002, 0, z), (w / 2 + .0015, 0, z), .008, 14)
         m.rod("timber", toned(OAK, .8), (0, -d / 2 + .002, z), (0, -d / 2 - .0015, z), .008, 14)
 
@@ -210,9 +214,9 @@ def crib_rail(m, s, w, d, h):
     m.box("timber", BEECH, (w if along else .032, .032 if along else d, h + .004), (0, 0, 0), .0105, steps=4)
     n, z0 = round(long / .075), s["z0"] * U
     for i in range(n + 1):
-        t = -long / 2 + .008 + (long - .016) * i / n
+        t = -long / 2 + long * i / n
         x, y = (t, 0) if along else (0, t)
-        m.turned("timber", BEECH, [(.0072, .355 - z0), (.0072, .47 - z0), (.0088, .56 - z0), (.0088, .62 - z0), (.0070, .004)], (x, y, 0), sides=10)
+        m.turned("timber", BEECH, [(.0072, .20 - z0), (.0072, .31 - z0), (.0086, .39 - z0), (.0086, .46 - z0), (.0070, .004)], (x, y, 0), sides=10)
 
 
 @model("Rabbit")
@@ -249,31 +253,11 @@ def rabbit(m, s, w, d, h):
     m.box("knit", "#5f8f98", (.006, .022, .050), (.045, .016, .058), .0025, (0, -.12, 0), steps=2)
 
 
-@model("Star cushion")
-def star_cushion(m, s, w, d, h):
-    """Five soft points, sewn round the edge."""
-    n, rings, rows = 60, 9, []
-    def edge(a):
-        t = abs((a / (2 * math.pi / 5)) % 1 - .5) * 2                   # 1 at a tip, 0 between two
-        return .049 + .031 * (3 * t * t - 2 * t ** 3)
-    for up in (1, -1):
-        rows = []
-        for i in range(rings + 1):
-            f = i / rings
-            z = .030 + up * .028 * (1 - f ** 2.4) ** .62
-            rows.append([((edge(a) * f * math.cos(a), edge(a) * f * math.sin(a), z), (edge(a) * f * math.cos(a), edge(a) * f * math.sin(a))) for a in (k * 2 * math.pi / n + .4 for k in range(n + 1))])
-        grid(m, "felt", "#e6b451", rows, flip=up < 0)
-    m.hose("satin", "#b9823a", [(edge(a) * 1.005 * math.cos(a), edge(a) * 1.005 * math.sin(a), .030) for a in (k * 2 * math.pi / n + .4 for k in range(n))], .0017, sides=6, closed=True)
-    for k in (-1, 1):                                                   # asleep
-        m.hose("satin", "#6b4a2a", [(.016 + .004 * math.sin(a) * 1.0, k * .016 + .0075 * math.cos(a), .0578 - .0004 * abs(k)) for a in (i * math.pi / 6 for i in range(7))], .0011, sides=5)
-    m.hose("satin", "#6b4a2a", [(.028 + .003 * math.sin(a), .006 * math.cos(a), .0563) for a in (i * math.pi / 6 for i in range(7))], .0010, sides=5)
-
-
 def blanket():
-    """A striped knitted blanket thrown over the crib's back rail."""
+    """A striped knitted blanket thrown over the rail at the crib's end."""
     m = plan("Blanket", "crib bars")
-    x0, wide, top, middle = 2.60, .40, .737, .1125
-    path = [Vector((0, middle + .025, .492)), Vector((0, middle + .024, .60)), Vector((0, middle + .021, .70)), Vector((0, middle + .013, top - .002)), Vector((0, middle, top + .003)), Vector((0, middle - .015, top - .003)), Vector((0, middle - .024, .70)), Vector((0, middle - .027, .60))]
+    y0, wide, top, middle, down = 1.24, .40, .594, 3.3025, .143
+    path = [Vector((0, middle + .025, .492 - down)), Vector((0, middle + .024, .60 - down)), Vector((0, middle + .021, .70 - down)), Vector((0, middle + .013, top - .002)), Vector((0, middle, top + .003)), Vector((0, middle - .015, top - .003)), Vector((0, middle - .024, .70 - down)), Vector((0, middle - .027, .60 - down))]
     line, rows, tints, run = making.curved(path, 7), [], [], 0
     bands = ["#efe4cf"] * 5 + ["#d99a5b"] * 3 + ["#efe4cf"] * 3 + ["#c46d55"] * 5 + ["#efe4cf"] * 3 + ["#6f96a0"] * 3
     for i, p in enumerate(line):
@@ -284,38 +268,75 @@ def blanket():
             x = k / 40 * wide
             fold = math.sin(x * 48 + .8 * math.sin(x * 13)) * .0062 * hang + .003 * hang * math.sin(x * 21)
             sign = 1 if p.y > middle else -1
-            row.append((on(x0 + x * (1 - .05 * hang) + .010 * hang, p.y + fold * sign + sign * .004 * hang, p.z + .003 * math.sin(x * 9 + 1) * hang), (x, run)))
+            row.append((on(p.y + fold * sign + sign * .004 * hang, y0 + x * (1 - .05 * hang) + .010 * hang, p.z + .003 * math.sin(x * 9 + 1) * hang), (x, run)))
         rows.append(row)
         tints.append(bands[i % len(bands)])
-    grid(m, "knit", "#ffffff", rows, tints=tints)
+    grid(m, "knit", "#ffffff", rows, tints=tints, flip=True)
     for k in range(14):                                                 # tassels along the end that shows
         x, y, z = rows[0][round(k * 40 / 13)][0]
-        m.turned("knit", "#efe4cf", [(.0055, -.026), (.0045, -.010), (.0022, -.006), (.0030, .001)], (x, y - .001, z), sides=8)
+        m.turned("knit", "#efe4cf", [(.0055, -.026), (.0045, -.010), (.0022, -.006), (.0030, .001)], (x + .001, y, z), sides=8)
 
 
 def mobile_arm():
-    """The wooden arm that holds the mobile, clamped to the back rail."""
-    m, hub = plan("Mobile arm", "crib"), data["hazards"]["mobile"]
+    """The wooden arm that holds the mobile, clamped to the daybed's back rail."""
+    m, hub = plan("Mobile arm", "daybed"), data["hazards"]["mobile"]
     x, y, z = hub["x"] * U + 4.1, hub["y"] * U + 3.15, (hub["z"] + 175) * U
-    m.box("satin", WHITE, (.046, .054, .052), on(x, .1125, .700), .008, steps=3)
-    m.turned("satin", "#d9835f", [(.0115, 0), (.0125, .004), (.0115, .016), (0, .018)], on(x, .1405, .726), (math.pi / 2, 0, 0), sides=18)
-    line = making.curved([Vector(on(x, .1125, .745)), Vector(on(x, .1125, .90)), Vector(on(x, .165, 1.02)), Vector(on(x, .33, 1.055)), Vector(on(x, y - .06, 1.00)), Vector(on(x, y, z + .10))], 6)
+    m.box("satin", WHITE, (.046, .054, .052), on(x, .1150, .535), .008, steps=3)
+    m.turned("satin", "#d9835f", [(.0115, 0), (.0125, .004), (.0115, .016), (0, .018)], on(x, .1430, .561), (math.pi / 2, 0, 0), sides=18)
+    line = making.curved([Vector(on(x, .1150, .580)), Vector(on(x, .1150, .85)), Vector(on(x, .165, 1.02)), Vector(on(x, .33, 1.055)), Vector(on(x, y - .06, 1.00)), Vector(on(x, y, z + .10))], 6)
     m.hose("timber", BEECH, line, [.0115 - .0045 * i / (len(line) - 1) for i in range(len(line))], sides=12)
     m.turned("satin", "#d9835f", [(0, .058), (.016, .062), (.019, .076), (.012, .092), (0, .098)], on(x, y, z), sides=20)
     m.rod("satin", "#efe6d2", on(x, y, z + .004), on(x, y, z + .06), .0014, 6)
 
 
+@model("Daybed rail")
+def bed_rail(m, s, w, d, h):
+    m.box("timber", BEECH, (w, d, h + .09), (0, 0, -.09), .010, steps=4)
+
+
+@model("Daybed post")
+def bed_post(m, s, w, d, h):
+    m.box("timber", BEECH, (w, d, h - .02), (0, 0, 0), .009, steps=3)
+    m.pebble("satin", "#6f96a0", (.052, .052, .046), (0, 0, h - .024), square=0, cuts=6)
+
+
+@model("Bolster")
+def crib_bolster(m, s, w, d, h):
+    """A long stuffed roll across the mattress: this side of it is the road's, that side the baby's."""
+    bands, n = ["#a9c2b0", "#f1e8d6", "#dba487", "#f1e8d6"], 12
+    for i in range(n):
+        a, b = -d / 2 + d * i / n, -d / 2 + d * (i + 1) / n
+        ends = (i == 0, i == n - 1)
+        shape = [(.30 if ends[0] and k == 0 else .30 if ends[1] and k == 4 else (.90, .985, 1, .985, .90)[k]) for k in range(5)]
+        m.hose("knit", bands[i % 4], [(0, a + (b - a) * k / 4, h * .5) for k in range(5)], [h * .54 * f for f in shape], sides=16)
+
+
+def wedge(s):
+    """A soft step down from the daybed, sewn over."""
+    top = [Vector(on(x * U + 4.1, y * U + 3.15, z * U)) for x, y, z in s["p"]]
+    m = plan("Wedge", "crib")
+    furniture.solid(m, "cloth", "#c98a70", top, .30, .0015)
+    foot, head = sorted(top, key=lambda q: q.z)[:2], sorted(top, key=lambda q: q.z)[2:]
+    foot, head = sorted(foot, key=lambda q: q.x), sorted(head, key=lambda q: q.x)
+    spot = lambda u, v, lift=0: head[0].lerp(head[1], u).lerp(foot[0].lerp(foot[1], u), v) + Vector((0, 0, lift))
+    n = 10
+    for i in range(n):
+        m.sheet("cloth", ("#dd9a7c", "#f1e2c9")[i % 2], [spot(0, i / n), spot(1, i / n), spot(1, (i + 1) / n), spot(0, (i + 1) / n)][::-1])
+    for u in (0, 1):
+        m.hose("cloth", "#b9745b", [spot(u, k / 8, .001) for k in range(9)], .0045, sides=6)
+
+
 def slide_body(s):
     """What stands under the slide, on both sides, and its ribs."""
     m = plan("Slide body")
-    y0, y1, top = 1.12, 2.45, .456
-    for x, way in ((3.403, -1), (3.797, 1)):
+    y0, y1, top = 1.93, 2.66, .296
+    for x, way in ((3.303, -1), (3.697, 1)):
         m.sheet("gloss", "#7fb0cb", [on(x, y0, 0), on(x, y1, 0), on(x, y0, top)])
         side = m.made[-1].data
         if side.polygons[0].normal.x * way < 0:
             side.flip_normals()
-        for k in range(1, 6):
-            y = y0 + (y1 - y0) * k / 6.6
+        for k in range(1, 4):
+            y = y0 + (y1 - y0) * k / 4.6
             high = top * (1 - (y - y0) / (y1 - y0))
             m.box("gloss", "#86b7d2", (.010, .020, max(.01, high - .03)), on(x + way * .004, y, 0), .004, steps=2)
         m.rod("gloss", "#86b7d2", on(x + way * .004, y0, .012), on(x + way * .004, y1 - .05, .012), .012, 12)
@@ -531,7 +552,9 @@ def road_marks():
 def shrink_pictures():
     """Half size is plenty for these: cars see them from well above, and it keeps the download within Home Office's."""
     for image in bpy.data.images:
-        size = {"rug": 512, "rug-nrm": 256, "knit-nrm": 256}.get(os.path.splitext(os.path.basename(image.filepath))[0])
+        size = {"rug": 512, "rug-nrm": 256, "knit-nrm": 256}.get(name := os.path.splitext(os.path.basename(image.filepath))[0])
+        if name in ("planks-orm", "painted-orm"):                       # how they shine
+            size = image.size[0] // 2
         if size and image.size[0] > size:
             image.scale(size, size)
 
@@ -629,16 +652,19 @@ def build():
         size = (2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U) if "halfX" in s else (0, 0, 0)
         if s["k"] == "sheet":
             x, y = s["p"][0][0] * U + 4.1, s["p"][0][1] * U + 3.15
-            if s["n"] == "bench" and (s.get("g") == "crib" or y < .2 and x < .3):
+            if s["n"] == "bench" and (s.get("g") in ("crib", "daybed") or y < .2 and x < .3):
                 continue                                                # the mattress and the changing table have tops of their own
-            if s["n"] == "ramp" and 3.3 < x < 3.9 and y < 1.2:
+            if s["n"] == "ramp" and s.get("g") == "crib":
+                wedge(s)
+                continue
+            if s["n"] == "ramp" and 3.2 < x < 3.8 and 1.8 < y < 2.8:
                 flat_sheet(s, "gloss", "#93c3dc")
                 slide_body(s)
                 continue
             if s["n"] == "ramp":
                 furniture.ramp(s)
                 continue
-        if s["n"] == "Slide":
+        if s["n"] in ("Slide", "Wedge"):
             continue                                                    # steps, for cars to hit: slide_body is what is seen
         make = MODELS.get(s["n"])
         if not make:
@@ -650,12 +676,27 @@ def build():
     changing_mat()
     furniture.rugs()
     furniture.on_walls()
-    furniture.night_lights()
     furniture.railway()
     road_marks()
     print("Still plain:", ", ".join(sorted(waiting)))
 
 
+def no_undersides(room):
+    """The camera is always above, so what faces the floor is never seen. The light has been baked with it."""
+    gone = 0
+    for o in room:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        under = [f for f in bm.faces if (o.matrix_world.to_3x3() @ f.normal).z < -.7]
+        gone += len(under)
+        bmesh.ops.delete(bm, geom=under, context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+    print("Undersides left out:", gone)
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+baby.save(os.path.join(OUT, "nursery-baby.bin"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 export_things(moving.everything())
 build()
@@ -683,6 +724,7 @@ room_kit.data["laptop"] = None                            # layout_mark counts t
 along = {"layout": room_kit.layout_mark(), "every": 4, "light": room_kit.light_along(room, light)}
 json.dump(along, open(os.path.join(OUT, "nursery-light.json"), "w"), separators=(",", ":"))
 shrink_pictures()
+no_undersides(room)
 room_kit.export(room)
 weld(os.path.join(WORK, "office-room.glb"))
 for name in os.listdir(WORK):

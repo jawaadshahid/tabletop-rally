@@ -4,7 +4,8 @@ An extra track, a baby's room. The lap, collisions, recovery, hazards and artwor
 and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
-`&off=40` moves the car to the right of the middle, in game units, and `&awake` wakes the baby. The page is not part of the
+`&off=40` moves the car to the right of the middle, in game units. `&seed=1` gives the baby the same day every time, `&look=4.5,1.4`
+keeps the camera on one spot, in metres on the plan, and `&slow=.2` runs everything at a fifth of the speed. The page is not part of the
 production build.
 
 - `build-nursery.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
@@ -14,7 +15,7 @@ production build.
 - Each corner in `route` says what makes the road's edges up to the next one: `H` objects on the floor, `W` a low wall, `D` a drop,
   `O` open. The script fills open `H` edges with blocks, and `edges.py` turns those
   into toys and books.
-- The shortcut goes straight on from the foot of the slide, over the bouncer. It is worth a bit under two seconds to a fast car; a slow one
+- The shortcut goes straight on from the foot of the slide, over the bouncer. It is worth about two seconds to a fast car; a slow one
   lands in the soft toys behind it and loses more than that. Keep checkpoints off the stretch of road it leaves out, and that lane
   nearer to the hump than to the last bends, or the game takes a car in it to be further round the lap.
 - The feet of the doll's house walls never fade, so that they can always be seen; the rest of the house does when a car is inside.
@@ -30,24 +31,23 @@ production build.
   run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `MODELS` says which
   named shapes have a model; the rest stay plain, and are listed when it runs.
 - The models are in `furniture.py` (bricks, foam, the doll's house, the railway, rugs, walls), `edges.py` (the toys along the road, with
-  `ZONES` saying which stretch gets which) and `moving.py` (the baby, horse, train and whatever else moves). `pieces.py` has what they share.
+  `ZONES` saying which stretch gets which) and `moving.py` (the horse, train and whatever else moves) and `baby.py`. `pieces.py` has what they share.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
 - `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
 - `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
   that hang from the mobile must stand out from it.
-- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The baby's arm, the bubbles and the monitor's lights are drawn there.
+- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The bubbles and the monitor's lights are drawn there.
 
 ## Hazards
 
-`build-nursery.mjs` says where they are, `src/nursery/hazards.ts` what they do. Everything that moves runs off one clock that repeats every
-24 seconds, so every period must divide 24. Cars change three more things: how loud it is by the monitor, how long the baby stays awake, and
-which bubbles have popped (`NurseryClock`). A room will have to send those, and the time. Nothing hits the same car again within 1.2 seconds.
+`build-nursery.mjs` says where they are, `src/nursery/hazards.ts` what they do. Everything that moves runs off one clock that counts up from
+the start, and what the baby does off that and one number, its seed. Cars change one more thing: which bubbles have popped. The time, the
+seed and those are all a room will have to send (`NurseryClock`). Nothing hits the same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| Baby monitor, long straight | It listens. Five lights climb from green to red with the noise, on the monitor and along the road before it | Boost or drift near it for most of a second and the baby wakes, for everyone, for 45 s | The pedal alone never wakes it, nor does a short boost that stops before red |
-| Baby in the crib, at the top of the slide | Its hand comes out through the bars, open, over a red ring for 1.7 s, every 4 s, only while it is awake | Lifts a car, wobbles it and sets it down further on 1.3 s later | The far half of the slide, always, or between grabs |
+| The baby, in the crib in the middle of the room | Its hand comes out between the bars, open, over a red ring, 1.65 s before it can take anybody. The monitor on the long straight shows what it is up to: one light for a nap, two sitting, three crawling, four or five reaching | Lifts a car, holds it a second or so and sets it down further on, rolling the right way | It only ever reaches the half of the road next to the crib. Take the far half, or go between two reaches |
 | Ball pit | Seen well ahead | Drifts of balls lie across the whole road: they drag a car down and jostle it, but never stop it | Aim from one empty pocket to the next, or save boost to plough through |
 | Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
 | Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
@@ -55,11 +55,28 @@ which bubbles have popped (`NurseryClock`). A room will have to send those, and 
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
 | Toy train, level crossing | Lamps flash for 1.8 s and a barrier comes down, every 8 s | Throws a car clear of the line | Be early, or wait |
 
-Brick studs also rattle a car, and the mattress bounces one that lands on it hard. The baby gives softly if a car drives into it. The mobile
-over the crib is only to look at, and hangs higher than any car bounces.
+Brick studs also rattle a car, and the mattress bounces one that lands on it hard. The mobile
+over the daybed is only to look at, and hangs higher than any car bounces.
 
 The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
 if its driver presses Recover.
 
 The balls (`src/nursery/balls.ts`) are only for show. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
+
+## The baby
+
+It lives in the crib and the road goes round it: along the front on a ledge of bricks, underneath, along the back, and last over the end of
+the mattress, on the far side of a knitted bolster. It is never woken and never waits for anybody. It sits and plays, naps, crawls about and
+lies down by the bars to reach out, in an order that is new every time, on whichever side it fancies.
+
+- `src/nursery/baby.ts` decides its day: `babyLife(spec, seed)` says what it is doing at any time, and `handAt` where its hand is. That is
+  all the race needs, and it does not depend on what any car does.
+- `src/nursery/baby-rig.ts` turns that into a pose. Its bones never change length, so its arm reaches as far as an arm does and no further;
+  the places where it can reach (`reaches` in `build-nursery.mjs`) are chosen to suit. Hands and knees stay where they are put while it
+  crawls. It looks at the car that is being watched. The test drives it for four minutes and fails if a bone stretches, a joint jumps, or it
+  goes through the mattress or the bars.
+- `src/nursery/baby-model.ts` draws it, as one skin over 27 bones. `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
+  `src/nursery/baby-bones.json` says where the joints are, for both.
+- Keep the crib empty: it crawls over all of it.
+- To watch it, open `/nursery.html?seed=1&look=4.5,1.4&slow=.2`.

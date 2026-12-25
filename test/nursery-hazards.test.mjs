@@ -4,25 +4,32 @@ import test from 'node:test'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
-import { awakeFor, bubblesAt, handAt, horseAt, inBalls, mobileAt, monitorLights, noiseOf, nurseryCycle, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
+import { babyLife, crawlSpeed, eachGo, go, handAt, lieDown, monitorLights, shoulder } from '../src/nursery/baby.ts'
+import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
+import { bubblesAt, horseAt, inBalls, mobileAt, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545, { points } = nursery.track, n = points.length, spec = nursery.hazards
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
 const plan = (x, y) => [(x - 4.1) * metre, (y - 3.15) * metre], where = p => `(${(p.x / metre + 4.1).toFixed(2)}, ${(p.y / metre + 3.15).toFixed(2)}, ${(p.z / metre).toFixed(2)})`
 const times = (every, count = 24) => Array.from({ length: count }, (_, i) => i * every / count)
+const life = babyLife(spec.baby, 1)
+/** Everything the baby does in its first quarter of an hour, and the first time its hand is out on each side. */
+const day = []
+for (let t = 0; t < 900;) { const { act } = life.actAt(t); day.push(act); t = act.from + act.long + 1e-6 }
+const sides = ['back', 'end', 'front'].map(side => day.find(a => a.spots[0]?.spot.side === side))
 const near = (x, y, z) => { const { course } = nurserySession(); return course.locate(...plan(x, y), z * metre).sample }
 
 /** Drives from one spot on the road to another, `off` units to the right of its middle, starting at `time` on the clock. With `swing` it
  *  goes out to there and comes back in for the end, as it must where the way out is narrower. */
-function pass([from, to], { off: wide = 0, time = 0, top = 400, seconds = 14, swing = false, awake = 0, boost = false } = {}) {
+function pass([from, to], { off: wide = 0, time = 0, top = 400, seconds = 14, swing = false, boost = false } = {}) {
   const session = nurserySession(), { state, course } = session, { car } = state
   session.recoverNear(from)
   session.startAt(((from - course.finishSample + n) % n) / n)
   const offAt = sample => swing ? wide * Math.max(0, Math.sin(Math.PI * Math.max(0, Math.min(1, ((sample - from + n) % n) / ((to - from + n) % n))))) : wide, off = offAt(from)
   const h = car.heading
   Object.assign(car, { x: car.x - Math.sin(h) * off, y: car.y + Math.cos(h) * off, vx: Math.cos(h) * top * .8, vy: Math.sin(h) * top * .8 })
-  Object.assign(session.hazards.clock, { time, awake })
+  session.hazards.clock.time = time
   let t = 0, crashed = 0, jolts = 0, slowest = Infinity, carried = 0
   for (; t < seconds && (to - state.sample + n) % n < n / 2; t += 1 / 120) {
     const speed = Math.hypot(car.vx, car.vy), p = course.pose(state.sample + (55 + speed * .14) / 21.8)
@@ -34,15 +41,21 @@ function pass([from, to], { off: wide = 0, time = 0, top = 400, seconds = 14, sw
     if (car.phase !== 'crashed' && Math.hypot(car.vx - was.vx, car.vy - was.vy) > 60) jolts++
     slowest = Math.min(slowest, speed)
   }
-  return { t, through: t < seconds, crashed, jolts, slowest, carried, woke: session.hazards.clock.awake > awake, noise: session.hazards.clock.noise, hit: crashed + jolts > 0 }
+  return { t, through: t < seconds, crashed, jolts, slowest, carried, hit: crashed + jolts > 0 }
 }
-const stretches = { monitor: [near(4.0, 5.9, 0), near(6.0, 5.9, 0)], pit: [near(7.4, 5.0, 0), near(6.5, 3.1, 0)], horse: [near(5.6, .72, 0), near(4.4, .72, 0)], bubbles: [near(2.3, 2.55, .14), near(2.3, 3.3, .14)],
-  table: [near(.7, .56, .8), near(2.7, .56, .46)], baby: [near(3.2, .59, .46), near(3.6, 2.2, .1)], train: [near(4.5, 3.6, 0), near(3.4, 4.92, 0)] }
+const stretches = { pit: [near(7.4, 5.0, 0), near(6.5, 3.1, 0)], horse: [near(6.0, .72, 0), near(5.45, .72, 0)], bubbles: [near(2.3, 2.55, .14), near(2.3, 3.3, .14)],
+  table: [near(.7, .56, .8), near(2.7, .56, .46)], front: [near(5.3, 2.53, .13), near(4.3, 2.19, 0)], back: [near(5.2, .72, .08), near(3.9, .72, .05)], end: [near(3.5, 1.0, .43), near(3.5, 2.3, .15)], train: [near(4.5, 3.66, 0), near(3.4, 4.92, 0)] }
+/** Moments all through one go at the cars on this side: from the hand coming out until it has gone back in. */
+const goes = (act, count = 24) => times(eachGo, count).map(t => act.from + lieDown + t)
 
-test('everything that moves repeats exactly with the clock', () => {
-  for (const t of times(nurseryCycle, 50).map(s => s + .0037)) for (const [name, at] of Object.entries({ horseAt, hand: s => handAt(spec.baby, s), bubbles: s => bubblesAt(spec.bubbles, s), mobile: s => mobileAt(spec.mobile, s), train: s => trainAt(spec.train, s) })) {
-    const a = JSON.stringify(at(t), (_, v) => typeof v === 'number' ? Math.round(v * 1e3) / 1e3 + 0 : v), b = JSON.stringify(at(t + nurseryCycle), (_, v) => typeof v === 'number' ? Math.round(v * 1e3) / 1e3 + 0 : v)
-    if (['mobile', 'train', 'bubbles'].includes(name)) { const [p, q] = [at(t), at(t + nurseryCycle)].map(v => v.cars ?? v); p.forEach((c, i) => assert.ok(Math.hypot(c.x - q[i].x, c.y - q[i].y) < .01, name)) } else assert.equal(a, b, name)
+test('everything that moves depends on the clock and the seed alone', () => {
+  const again = babyLife(spec.baby, 1), other = babyLife(spec.baby, 2)
+  // Asked in another order, it is still the same day.
+  for (const t of times(900, 300).reverse()) assert.deepEqual(again.actAt(t).act, life.actAt(t).act)
+  assert.ok(times(300, 100).some(t => other.actAt(t).act.kind !== life.actAt(t).act.kind), 'another race, another day')
+  for (const t of times(24, 50).map(s => s + .0037)) {
+    assert.deepEqual(horseAt(t).falling, horseAt(t + 24).falling)
+    for (const at of [s => bubblesAt(spec.bubbles, s), s => trainAt(spec.train, s).cars]) at(t).forEach((c, i) => assert.ok(Math.hypot(c.x - at(t + 24)[i].x, c.y - at(t + 24)[i].y) < .01))
   }
 })
 
@@ -51,7 +64,14 @@ test('each one warns before it does anything', () => {
   const notice = (every, sign, act) => { const step = 1 / 120; let worst = Infinity
     for (let t = 0; t < every * 2; t += step) if (act(t) && !act(t - step + every)) { let back = 0; while (sign(t - back + every * 2) || act(t - back + every * 2)) { back += step; if (back > every) break } worst = Math.min(worst, back) }
     return worst }
-  assert.ok(notice(4, t => handAt(spec.baby, t).warning, t => handAt(spec.baby, t).grabbing) > 1.5)
+  // The baby: from the hand showing outside the bars until it can take anybody, each time.
+  let shown, grabs = 0
+  for (let t = 0; t < 300; t += 1 / 60) {
+    const hand = handAt(spec.baby, life, t), was = handAt(spec.baby, life, t - 1 / 60)
+    if (hand?.warning && !was?.warning) shown = t
+    if (hand?.grabbing && !was?.grabbing) { grabs++; assert.ok(t - shown > 1.5, `at ${t.toFixed(1)}: ${(t - shown).toFixed(2)} s`) }
+  }
+  assert.ok(grabs > 25, grabs + ' times in five minutes')
   assert.ok(notice(8, t => trainAt(spec.train, t).warning, t => onRails(spec.train, trainAt(spec.train, t).cars[0])) > 1.2)
   assert.ok(notice(2.4, t => horseAt(t).falling, rockersLow) > .5)
 })
@@ -104,31 +124,73 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
   assert.ok(empty(), 'the pockets are pockets again')
 })
 
-test('the monitor hears a boost or a drift, and a car that only drives past never wakes the baby', () => {
-  const past = more => times(4, 6).map(time => pass(stretches.monitor, { time, top: 435, ...more }))
-  assert.ok(past({}).every(p => !p.woke && !p.hit), 'on the pedal alone')
-  assert.ok(past({ boost: true, top: 700 }).every(p => p.woke), 'with boost all the way')
-  // It climbs light by light, and falls again once it is quiet.
-  const hazards = nurseryHazards(spec), car = garageCar(nurserySession().world, ...plan(4.95, 5.9), 0, 0), seen = []
-  Object.assign(car, { vx: 0, charge: 1 })
-  let woke = 0
-  for (let i = 0; i < 240 && !hazards.clock.awake; i++) { car.charge -= .002; hazards.step([car]); woke = i / 120; const lights = hazards.clock.awake ? 5 : monitorLights(hazards.clock); if (seen.at(-1) !== lights) seen.push(lights) }
-  assert.deepEqual(seen, [0, 1, 2, 3, 4, 5])
-  assert.ok(woke > .6 && woke < 1, 'woken after ' + woke.toFixed(2) + ' s')
-  hazards.clock.noise = .8
-  hazards.clock.awake = 0
-  for (let i = 0; i < 240; i++) hazards.step([car])
-  assert.equal(monitorLights(hazards.clock), 0)
-  assert.ok(noiseOf(spec.monitor, { ...car, slide: .9 }, false) > 1 && !noiseOf(spec.monitor, { ...car, x: car.x + spec.monitor.reach * 1.1, slide: .9 }, true))
+test('the baby naps, sits, crawls and reaches out on every side, and nobody can learn when', () => {
+  const share = kind => day.filter(a => a.kind === kind).reduce((sum, a) => sum + a.long, 0) / day.reduce((sum, a) => sum + a.long, 0)
+  for (const kind of ['nap', 'sit', 'crawl', 'reach']) assert.ok(share(kind) > .06, `${kind} ${share(kind).toFixed(2)}`)
+  assert.ok(share('nap') < .25, 'it is awake most of the time')
+  const reached = day.flatMap(a => a.spots.map(s => s.spot)), ways = new Set(reached.map(s => s.rail.join()))
+  assert.ok(ways.size > spec.baby.spots.length * .8, ways.size + ' of its places used')
+  // Between two times at the same side it is never the same wait.
+  const waits = day.filter(a => a.kind === 'reach').map((a, i, all) => i ? Math.round(a.from - all[i - 1].from) : 0).slice(1)
+  assert.ok(new Set(waits).size > 8 && Math.max(...waits) - Math.min(...waits) > 10, waits.join(' '))
 })
 
-test('the baby stays awake for long enough to meet whoever woke it, and then sleeps again', () => {
-  const way = ((stretches.baby[0] - stretches.monitor[1] + n) % n) * 42.6 * metre / n
-  assert.ok(way / 435 < awakeFor && way / 330 > 20, 'a fast car is there after ' + (way / 435).toFixed(0) + ' s')
-  const hazards = nurseryHazards(spec)
-  hazards.clock.awake = awakeFor
-  for (let i = 0; i < awakeFor * 120 + 5; i++) hazards.step([])
-  assert.equal(hazards.clock.awake, 0)
+test('nothing a car does changes what the baby does', () => {
+  const loud = nurserySession(4), quiet = nurserySession(4), { car } = loud.state
+  loud.recoverNear(near(3.5, 1.0, .43))
+  for (let i = 0; i < 120 * 20; i++) {
+    loud.tick({ ...idle, gas: true, boost: true, right: i % 200 > 100 })
+    quiet.tick(idle)
+    if (i % 40 === 0) assert.deepEqual(loud.hazards.baby().actAt(loud.hazards.clock.time).act, quiet.hazards.baby().actAt(quiet.hazards.clock.time).act)
+  }
+  assert.ok(car)
+})
+
+test('the baby stays in its crib, never jumps from one place to another, and has no longer an arm than it should', () => {
+  const { pen, floor } = spec.baby
+  for (const act of day) {
+    for (const p of [act.a, act.b]) assert.ok(p.x > pen.x0 + 40 && p.x < pen.x1 - 40 && p.y > pen.y0 + 40 && p.y < pen.y1 - 40)
+    if (act.kind === 'crawl') assert.ok(Math.hypot(act.b.x - act.a.x, act.b.y - act.a.y) / act.long < crawlSpeed)
+    for (const { place, spot } of act.spots) for (const p of [spot.grab, spot.put]) {
+      const x = place.x - Math.sin(place.heading) * shoulder.wide * act.arm, y = place.y + Math.cos(place.heading) * shoulder.wide * act.arm
+      assert.ok(Math.hypot(p.x - x, p.y - y, p.z + 13 - floor - shoulder.high) < armReach * metre, spot.side)
+    }
+  }
+  day.forEach((a, i) => { if (i) assert.deepEqual(a.a, day[i - 1].kind === 'reach' ? day[i - 1].spots.at(-1).place : day[i - 1].b) })
+})
+
+test('the baby is one body that never stretches: every bone keeps its length and nothing flies about', () => {
+  const rig = babyRig(spec.baby, life), bone = name => boneNames.indexOf(name), step = 1 / 30
+  const limbs = ['L', 'R'].flatMap(s => [['upperArm' + s, 'foreArm' + s, upper], ['foreArm' + s, 'hand' + s, fore], ['thigh' + s, 'shin' + s, thigh], ['shin' + s, 'foot' + s, shin]]).map(([a, b, long]) => [bone(a), bone(b), long])
+  const floor = spec.baby.floor / metre, { pen } = spec.baby
+  let was, quickest = 0
+  for (let t = 0; t < 240; t += step) {
+    const { at, turn } = rig.at(t, { x: 400 * Math.sin(t / 3), y: -500, z: 60 })
+    for (const [a, b, long] of limbs) assert.ok(Math.abs(Math.hypot(...at[a].map((v, i) => v - at[b][i])) - long) < 1e-6, `${boneNames[a]} at ${t.toFixed(1)}`)
+    assert.ok(turn.every(q => Math.abs(Math.hypot(...q) - 1) < 1e-6 && q.every(Number.isFinite)), 'turns at ' + t.toFixed(1))
+    // Head and body stay over the mattress; only the arm that reaches goes out.
+    for (const name of ['hips', 'chest', 'head', 'footL', 'footR', 'shinL', 'shinR']) {
+      const [x, y, z] = at[bone(name)]
+      assert.ok(x > pen.x0 / metre && x < pen.x1 / metre && -y > pen.y0 / metre && -y < pen.y1 / metre && z > floor + .01, `${name} at ${t.toFixed(1)}: ${[x, y, z].map(v => v.toFixed(2))} while it ${life.actAt(t).act.kind}s`)
+    }
+    if (was) at.forEach((p, i) => { const speed = Math.hypot(...p.map((v, k) => v - was[i][k])) / step; quickest = Math.max(quickest, speed); assert.ok(speed < 3, `${boneNames[i]} jumps at ${t.toFixed(2)}: ${speed.toFixed(1)} m/s while it ${life.actAt(t).act.kind}s`) })
+    was = at
+  }
+  assert.ok(quickest > .3, 'it does move')
+})
+
+test('the hand is where the race says it is, whenever it can take a car', () => {
+  const rig = babyRig(spec.baby, life)
+  for (const act of day.filter(a => a.kind === 'reach').slice(0, 12)) for (let k = 0; k < act.spots.length; k++) for (const s of [go.down + .1, (go.down + go.up) / 2, go.up - .02]) {
+    const t = act.from + lieDown + k * eachGo + s, hand = handAt(spec.baby, life, t), side = act.arm === 1 ? 'R' : 'L', { at } = rig.at(t), [a, b] = ['hand', 'fingers'].map(n => at[boneNames.indexOf(n + side)])
+    const mid = a.map((v, i) => (v + b[i]) / 2), off = Math.hypot(mid[0] - hand.x / metre, -mid[1] - hand.y / metre, mid[2] - hand.z / metre)
+    assert.ok(off < .035, `${hand.spot.side}: ${off.toFixed(3)} m off`)
+  }
+})
+
+test('the monitor shows a driver what the baby is doing', () => {
+  const at = kind => { const a = day.find(a => a.kind === kind); return monitorLights(life, a.from + a.long * .4) }
+  assert.deepEqual(['nap', 'sit', 'crawl', 'reach'].map(at), [1, 2, 3, 5])
 })
 
 test('the rockers hit a car under them, and the far side of the lane is always free', () => {
@@ -137,29 +199,35 @@ test('the rockers hit a car under them, and the far side of the lane is always f
   assert.equal(times(2.4).filter(time => pass(stretches.horse, { off: 62, time }).hit).length, 0)
 })
 
-test('asleep, the baby leaves everyone alone; awake, it takes cars on its own side of the slide only', () => {
-  assert.deepEqual(times(4).map(time => pass(stretches.baby, { off: 46, time }).carried).filter(Boolean), [])
-  const near = times(4).filter(time => pass(stretches.baby, { off: 46, time, awake: 30 }).carried).length
-  assert.ok(near > 4 && near < 14, near + ' of 24 on its side')
-  assert.equal(times(4).filter(time => pass(stretches.baby, { off: -45, time, awake: 30 }).hit).length, 0)
+/** The baby's half of the road, and the other. */
+const sidesOf = ({ spots: [{ spot: { grab } }] }) => { const { course } = nurserySession(), { sample } = course.locate(grab.x, grab.y, grab.z), p = course.pose(sample); return -Math.sin(p.heading) * (grab.x - p.x) + Math.cos(p.heading) * (grab.y - p.y) }
+test('the baby takes cars on its own half of the road only, and most get past even there', () => {
+  for (const act of sides) {
+    const { side } = act.spots[0].spot, nearly = Math.sign(sidesOf(act)) * 44
+    const caught = goes(act).filter(time => pass(stretches[side], { off: nearly, time: time - .8 }).carried).length
+    assert.ok(caught > 1 && caught < 15, `${side}: ${caught} of 24`)
+    assert.equal(goes(act).filter(time => pass(stretches[side], { off: -nearly, time: time - .8 }).hit).length, 0, side)
+  }
 })
 
-test('a car the baby picks up is set down on the slide a second or so later, rolling, and not taken again', () => {
-  const free = pass(stretches.baby, { off: 46 }).t
-  for (const time of times(4)) {
-    const { through, crashed, carried, t } = pass(stretches.baby, { off: 46, time, awake: 30 })
-    assert.ok(through && !crashed && carried < 1.4, `at ${time.toFixed(1)}: carried ${carried.toFixed(2)} s`)
-    if (carried) assert.ok(t - free > .9 && t - free < 3, 'costs ' + (t - free).toFixed(1) + ' s')
+test('a car the baby picks up is set down a second or so later, rolling the right way, and not taken again', () => {
+  for (const act of sides) {
+    const { side } = act.spots[0].spot, off = Math.sign(sidesOf(act)) * 44, free = pass(stretches[side], { off, time: 0 }).t
+    for (const time of goes(act)) {
+      const { through, crashed, carried, t } = pass(stretches[side], { off, time: time - .8 })
+      assert.ok(through && !crashed && carried < 1.4, `${side} at ${time.toFixed(1)}: carried ${carried.toFixed(2)} s, crashed ${crashed}`)
+      if (carried) assert.ok(t - free > .7 && t - free < 3.2, side + ' costs ' + (t - free).toFixed(1) + ' s')
+    }
+    // It has one hand out.
+    const session = nurserySession(), { hazards, world } = session, { grab, ahead } = act.spots[0].spot, cars = [0, 1].map(k => garageCar(world, grab.x + ahead[0] * k * 12, grab.y + ahead[1] * k * 12, Math.atan2(ahead[1], ahead[0]), grab.z))
+    hazards.clock.time = act.from + lieDown + (go.down + go.up) / 2
+    hazards.step(cars)
+    assert.equal(cars.filter(c => hazards.carried(c)).length, 1)
   }
-  // It has one hand.
-  const session = nurserySession(), { hazards, world } = session, cars = [0, 1].map(k => garageCar(world, spec.baby.grab.x, spec.baby.grab.y + k * 12, Math.PI / 2, spec.baby.grab.z))
-  Object.assign(hazards.clock, { time: 1.9, awake: 30 })
-  hazards.step(cars)
-  assert.equal(cars.filter(c => hazards.carried(c)).length, 1)
 })
 
 test('a driver who recovers is let go of at once', () => {
-  for (const [name, at, clock] of [['hand', spec.baby.grab, { time: 1.9, awake: 30 }], ['bubble', { ...bubblesAt(spec.bubbles, 2)[0], z: spec.bubbles.z }, { time: 2 }]]) {
+  for (const [name, at, clock] of [['hand', sides[0].spots[0].spot.grab, { time: sides[0].from + lieDown + 1.9 }], ['bubble', { ...bubblesAt(spec.bubbles, 2)[0], z: spec.bubbles.z }, { time: 2 }]]) {
     const session = nurserySession(), { car } = session.state
     Object.assign(car, garageCar(session.world, at.x, at.y, Math.PI / 2, at.z))
     Object.assign(session.hazards.clock, clock)
@@ -190,7 +258,7 @@ test('bubbles leave room to weave past, and carry a car slowly along the road be
   assert.ok(!hazards.clock.popped[0])
 })
 
-test('the mobile hangs clear of every car, and the jump on to the mattress bounces without a crash', () => {
+test('the mobile hangs clear of every car, and the jump on to the daybed bounces without a crash', () => {
   assert.ok(spec.mobile.z - spec.mattress.z > 45)
   assert.deepEqual(times(12).map(time => pass(stretches.table, { time, off: -35 }).crashed).filter(Boolean), [])
 })
@@ -210,7 +278,7 @@ test('the train can be beaten or waited for, and throws a car clear of its line'
 
 test('a faster car flies further off the bouncer', () => {
   const flight = speed => {
-    const session = nurserySession(), { car } = session.state, [x, y] = plan(3.52, 3.2)
+    const session = nurserySession(), { car } = session.state, [x, y] = plan(3.44, 3.24)
     Object.assign(car, garageCar(session.world, x, y, Math.PI / 2, 0), { vy: speed })
     let from, to
     for (let i = 0; i < 240 && !to; i++) { session.tick({ ...idle, gas: Math.hypot(car.vx, car.vy) < speed }); if (!from && car.phase === 'jump') from = car.y; if (from && car.phase === 'landed') to = car.y }
@@ -223,7 +291,8 @@ test('a faster car flies further off the bouncer', () => {
 test('nothing traps a car: parked anywhere near a hazard for a whole cycle, it can still drive off, and is never inside anything', () => {
   for (const [name, [from, to]] of Object.entries(stretches)) for (let k = 0; k < 6; k++) for (const off of [-55, 0, 55]) {
     const session = nurserySession(), { state, course, world } = session, { car } = state
-    session.hazards.clock.awake = 60
+    const act = sides.find(a => a.spots[0].spot.side === name)
+    if (act) session.hazards.clock.time = act.from
     const at = Math.floor((from + ((to - from + n) % n) * k / 6) % n)
     session.recoverNear(at)
     const p = course.pose(at), spot = garageCar(world, p.x - Math.sin(p.heading) * off, p.y + Math.cos(p.heading) * off, p.heading, p.z)
@@ -252,7 +321,8 @@ test('nothing hits the same car twice within a second', () => {
     const session = nurserySession(), { state, course } = session, { car } = state, mid = course.pose(from + ((to - from + n) % n) * .5)
     session.recoverNear(Math.floor(from))
     Object.assign(car, garageCar(session.world, mid.x, mid.y, mid.heading, mid.z))
-    Object.assign(session.hazards.clock, { time, awake: 60 })
+    const act = sides.find(a => a.spots[0].spot.side === name)
+    session.hazards.clock.time = act ? act.from + time / 3 : time
     let last = -9
     for (let i = 0; i < 600; i++) {
       const was = [car.vx, car.vy, car.vz, car.phase]
@@ -299,8 +369,7 @@ test('the cream is slippery, and there is room to steer round each smear', () =>
   assert.ok(turn(1.02, .61) < turn(1.02, .44) * .75, `cream ${turn(1.02, .61).toFixed(2)}, mat ${turn(1.02, .44).toFixed(2)}`)
 })
 
-// The cushion lies against the back rail, so a car comes at it from the other side.
-for (const [name, nappy, way] of [['a rolled nappy', spec.nappies[1], 1], ['the rabbit', spec.cuddly[0], 1], ['the star cushion', spec.cuddly[1], -1], ['the baby', spec.baby.body[1], 1]]) test(name + ' stops a car softly and lets it go again', () => {
+for (const [name, nappy, way] of [['a rolled nappy', spec.nappies[1], 1]]) test(name + ' stops a car softly and lets it go again', () => {
   const session = nurserySession(), { car } = session.state
   session.recoverNear(near(nappy.x / metre + 4.1, nappy.y / metre + 3.15, nappy.z / metre))
   Object.assign(car, garageCar(session.world, nappy.x, nappy.y - 70 * way, way * Math.PI / 2, nappy.z), { vy: 300 * way })

@@ -1,0 +1,22 @@
+{
+  "about": "The baby's joints as it is modelled, in metres: x the way it faces, y to its left, z up, from between its hips. Left-hand ones only; the right are their mirror. `to` is where a bone ends, `r` how thick the body is round it, for sharing the skin out between bones. Read by art/nursery/baby.py and baby-rig.ts.",
+  "middle": [
+    { "name": "hips", "parent": null, "at": [0, 0, 0], "to": [0, 0, 0.055], "r": 0.085 },
+    { "name": "spine", "parent": "hips", "at": [0, 0, 0.0715], "to": [0, 0, 0.15], "r": 0.085 },
+    { "name": "chest", "parent": "spine", "at": [0, 0, 0.1625], "to": [0, 0, 0.225], "r": 0.085 },
+    { "name": "neck", "parent": "chest", "at": [0.004, 0, 0.255], "to": [0.01, 0, 0.283], "r": 0.045 },
+    { "name": "head", "parent": "neck", "at": [0.012, 0, 0.289], "to": [0.028, 0, 0.41], "r": 0.1 }
+  ],
+  "sides": [
+    { "name": "upperArm", "parent": "chest", "at": [0, 0.082, 0.231], "to": [0.054, 0.2054, 0.157], "r": 0.036 },
+    { "name": "foreArm", "parent": "upperArm", "at": [0.054, 0.2054, 0.157], "to": [0.132, 0.2899, 0.0972], "r": 0.03 },
+    { "name": "hand", "parent": "foreArm", "at": [0.132, 0.2899, 0.0972], "to": [0.162, 0.3224, 0.0742], "r": 0.026 },
+    { "name": "fingers", "parent": "hand", "at": [0.162, 0.3224, 0.0742], "to": [0.1773, 0.339, 0.0624], "r": 0.02 },
+    { "name": "tips", "parent": "fingers", "at": [0.1773, 0.339, 0.0624], "to": [0.195, 0.358, 0.0488], "r": 0.02 },
+    { "name": "thumb", "parent": "hand", "at": [0.1495, 0.2925, 0.0905], "to": [0.18, 0.296, 0.073], "r": 0.012 },
+    { "name": "thigh", "parent": "hips", "at": [0, 0.055, -0.0156], "to": [0.1158, 0.1179, -0.1149], "r": 0.055 },
+    { "name": "shin", "parent": "thigh", "at": [0.1158, 0.1179, -0.1149], "to": [0.1533, 0.1359, -0.2589], "r": 0.042 },
+    { "name": "foot", "parent": "shin", "at": [0.1533, 0.1359, -0.2589], "to": [0.2258, 0.1479, -0.2874], "r": 0.034 }
+  ],
+  "eye": { "at": [0.0880, 0.0325, 0.3795], "r": 0.0170 }
+}

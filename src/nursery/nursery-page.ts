@@ -10,7 +10,6 @@ import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { nursery, nurserySession } from './nursery-course.ts'
-import { awakeFor } from './hazards.ts'
 import { nurseryRenderer } from './nursery-render.ts'
 
 const clock = (seconds: number) => {
@@ -39,16 +38,17 @@ const write = (element: Element, text: string) => { if (element.textContent !== 
 
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?time= sets the hazards' clock, in seconds;
-  // ?off= moves the car this many units to the right of the middle; ?awake wakes the baby.
+  // ?off= moves the car this many units to the right of the middle; ?seed= gives the baby's day, which is otherwise a new one each time;
+  // ?look=4.4,1.4 keeps the camera on one spot, in metres on the plan, and ?slow=.2 runs everything slower.
   const at = Number(new URLSearchParams(location.search).get('at'))
-  const session = nurserySession(), { car } = session.state, chosen = savedCar()
+  const look = new URLSearchParams(location.search).get('look')?.split(',').map(Number), pace = Number(new URLSearchParams(location.search).get('slow')) || 1
+  const seed = Number(new URLSearchParams(location.search).get('seed')) || 1 + Math.floor(Math.random() * 1e9)
+  const session = nurserySession(seed), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   const off = Number(new URLSearchParams(location.search).get('off'))
   if (off) Object.assign(car, { x: car.x - Math.sin(car.heading) * off, y: car.y + Math.cos(car.heading) * off })
   const from = Number(new URLSearchParams(location.search).get('time'))
   if (from > 0) session.hazards.clock.time = from
-  const awake = new URLSearchParams(location.search).has('awake'), { clock: hazardClock } = session.hazards
-  if (awake) hazardClock.awake = awakeFor
   const { draw, setCar } = await nurseryRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
@@ -73,7 +73,7 @@ async function start() {
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
     if (controls.gas || controls.brake) shell.classList.add('keyboard-help-faded')
-    if (!menu.open) carry += delta / 1000
+    if (!menu.open) carry += delta / 1000 * pace
     while (carry >= fixedStep) {
       Object.assign(before, car)
       session.tick(controls)
@@ -88,7 +88,7 @@ async function start() {
       shown.z = before.z + (car.z - before.z) * part
       shown.heading = before.heading + (car.heading - before.heading) * part
     }
-    follow(view, shown, delta)
+    follow(view, look ? { ...shown, x: (look[0] - 4.1) * 545, y: (look[1] - 3.15) * 545, z: 200, vx: 0, vy: 0, phase: 'surface' } : shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
     draw(view, shown, session.props, session.hazards.clock)
     showPlace([car], 0)
@@ -98,7 +98,6 @@ async function start() {
     write(find('#best-lap'), best === undefined ? '' : 'Best ' + clock(best))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
       : session.skipped.missed ? 'You skipped ' + session.skipped.missed + ', so you’re back where you left the road.'
-      : hazardClock.awake > awakeFor - 3 && !awake ? 'You woke the baby! Watch for its hand by the slide.'
       : missed ? 'Lap didn’t count. Missed ' + missed + '.'
       : lost ? 'Off the course. Use Recover to get back on.' : lap !== undefined && time < 2.5 ? 'Lap complete · ' + clock(lap) : '')
   }

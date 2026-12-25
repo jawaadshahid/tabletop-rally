@@ -26,7 +26,8 @@ test('everything that fades has a mesh of its own, and the mobile has all its pa
 test('everything the game looks for by name has been modelled', () => {
   const parts = glb('nursery-things.glb').nodes.map(node => node.name), source = readFileSync(new URL('../src/nursery/nursery-render.ts', import.meta.url), 'utf8')
   const wanted = [...source.matchAll(/part\('([^']+)'\)/g)].map(([, name]) => name)
-  assert.ok(wanted.length > 10)
+  // The baby is a file of its own, and is not looked for here.
+  assert.ok(wanted.length >= 5)
   for (const name of [...wanted, 'Engine', 'Wagon 1', 'Wagon 2', 'Letter block.0', 'Letter block.5']) assert.ok(parts.includes(name), name)
 })
 

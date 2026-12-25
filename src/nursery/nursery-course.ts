@@ -19,8 +19,9 @@ export type NurseryShape = { n: string; c: string; g?: string; roof?: boolean } 
 export const nursery = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: NurseryShape[]
   shortcut: { path: [number, number][]; half: number }; hazards: NurseryHazards }
 
-export function nurserySession() {
-  const session = garageSession(nursery.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards)
+/** `seed` is what the baby's day comes from. */
+export function nurserySession(seed = 1) {
+  const session = garageSession(nursery.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)

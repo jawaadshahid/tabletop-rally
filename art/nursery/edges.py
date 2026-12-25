@@ -30,10 +30,10 @@ def crayon(m, w, d, h):
     """A fat wax one, as thick as the box is deep."""
     r, c = min(d, h) / 2 - .001, m.random.choice(["#d25a4a", "#e2a23c", "#4f8fb8", "#6aa36d", "#8b76b8", "#dd7f94", "#4b9c9a"])
     a, b = -w / 2, w / 2
-    m.turned("satin", c, [(0, 0), (r, 0), (r, w * .86), (r * .62, w * .87), (r * .34, w - .002), (0, w)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=14)
-    m.turned("card", toned(c, 1.12, .25), [(r + .0006, w * .10), (r + .0006, w * .74)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=14)
+    m.turned("satin", c, [(0, 0), (r, 0), (r, w * .86), (r * .62, w * .87), (r * .34, w - .002), (0, w)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=11)
+    m.turned("card", toned(c, 1.12, .25), [(r + .0006, w * .10), (r + .0006, w * .74)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=11)
     for t in (.14, .70):
-        m.turned("satin", "#35302c", [(r + .0010, w * t - .003), (r + .0010, w * t + .003)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=14)
+        m.turned("satin", "#35302c", [(r + .0010, w * t - .003), (r + .0010, w * t + .003)], (a, 0, r + .0005), (0, math.pi / 2, 0), sides=11)
     del b
 
 
@@ -65,7 +65,7 @@ def toy_bricks(m, w, d, h):
     for i in range(n):
         c, long = m.random.choice([CORAL, BUTTER, SKY, SAGE, CREAM]), w / n
         m.box("gloss", c, (long - .0014, d, h - .006), (left + long / 2, 0, 0), .003, steps=2)
-        studs(m, toned(c, 1.05), (left + .002, -d / 2, h - .006), (long - .004, 0, 0), (0, d, 0), pitch=.0275, r=.0088, high=.006, sides=7)
+        studs(m, toned(c, 1.05), (left + .002, -d / 2, h - .006), (long - .004, 0, 0), (0, d, 0), pitch=.0275, r=.0088, high=.006, sides=6)
         left += long
 
 
@@ -104,9 +104,9 @@ def chimes(m, w, d, h):
 def bolster(m, w, d, h):
     """A long knitted sausage of a snake, or its middle."""
     r, c = min(d, h) / 2, m.random.choice(["#8fb0a0", "#d99a7c", "#8fa9c6", "#d9b45e"])
-    m.hose("knit", c, [(-w / 2 + r * .15, 0, r), (-w / 2 + r * .5, 0, r), *[(-w / 2 + w * t, 0, r) for t in (.2, .4, .6, .8)], (w / 2 - r * .5, 0, r), (w / 2 - r * .15, 0, r)], [r * .45, r * .85, r, r, r, r, r * .85, r * .45], sides=14)
+    m.hose("knit", c, [(-w / 2 + r * .15, 0, r), (-w / 2 + r * .5, 0, r), *[(-w / 2 + w * t, 0, r) for t in (.2, .4, .6, .8)], (w / 2 - r * .5, 0, r), (w / 2 - r * .15, 0, r)], [r * .45, r * .85, r, r, r, r, r * .85, r * .45], sides=11)
     for t in (-.28, 0, .28):
-        m.turned("knit", CREAM, [(r * 1.015, -.008), (r * 1.015, .008)], (w * t, 0, r), (0, math.pi / 2, 0), sides=14)
+        m.turned("knit", CREAM, [(r * 1.015, -.008), (r * 1.015, .008)], (w * t, 0, r), (0, math.pi / 2, 0), sides=11)
 
 
 # ---- small ones, about as long as they are deep
@@ -127,16 +127,16 @@ def painted_cube(m, w, d, h):
 
 def drum(m, w, d, h):
     r, c = min(w, d) / 2, m.random.choice([CORAL, SKY, SAGE, LILAC])
-    m.turned("satin", c, [(r * .94, .004), (r * .94, h - .006)], sides=16)
-    m.turned("satin", CREAM, [(r, 0), (r, .008), (r * .94, .009)], sides=16)
-    m.turned("satin", CREAM, [(r * .94, h - .012), (r, h - .011), (r, h - .002), (r * .92, h), (r * .90, h - .003), (0, h - .003)], sides=16)
+    m.turned("satin", c, [(r * .94, .004), (r * .94, h - .006)], sides=12)
+    m.turned("satin", CREAM, [(r, 0), (r, .008), (r * .94, .009)], sides=12)
+    m.turned("satin", CREAM, [(r * .94, h - .012), (r, h - .011), (r, h - .002), (r * .92, h), (r * .90, h - .003), (0, h - .003)], sides=12)
 
 
 def cup(m, w, d, h):
     """A stacking cup, upside down."""
     r, c = min(w, d) / 2, m.random.choice(["#d9745f", "#e6b655", "#6f9fc2", "#86ab86", "#9d8cc0", "#5fa6a0"])
-    m.turned("plastic", c, [(r, 0), (r, .005), (r * .94, .006), (r * .80, h - .004), (r * .74, h), (0, h)], sides=18)
-    m.turned("plastic", toned(c, 1.12), [(r * .5, h + .0008), (0, h + .0008)], sides=18)
+    m.turned("plastic", c, [(r, 0), (r, .005), (r * .94, .006), (r * .80, h - .004), (r * .74, h), (0, h)], sides=14)
+    m.turned("plastic", toned(c, 1.12), [(r * .5, h + .0008), (0, h + .0008)], sides=14)
 
 
 def wool(m, w, d, h):
@@ -145,14 +145,14 @@ def wool(m, w, d, h):
     for k in range(3):
         a = k * 1.05
         q = r * .98
-        m.hose("knit", toned(c, 1.1), [(q * math.cos(t) * math.cos(a), q * math.cos(t) * math.sin(a), min(h, 2 * r) * .5 + min(h, 2 * r) * .5 * math.sin(t)) for t in (math.pi * j / 10 for j in range(7))], .0022, sides=3)
+        m.hose("knit", toned(c, 1.1), [(q * math.cos(t) * math.cos(a), q * math.cos(t) * math.sin(a), min(h, 2 * r) * .5 + min(h, 2 * r) * .5 * math.sin(t)) for t in (math.pi * j / 8 for j in range(6))], .0022, sides=3)
 
 
 def tree(m, w, d, h):
     r = min(w, d) / 2
-    m.turned("timber", OAK, [(0, 0), (r * .55, 0), (r * .55, .006), (.006, .008), (.006, h * .4)], sides=14)
+    m.turned("timber", OAK, [(0, 0), (r * .55, 0), (r * .55, .006), (.006, .008), (.006, h * .4)], sides=11)
     c = m.random.choice(["#6d9160", "#86a873", "#5a8a6c"])
-    m.turned("satin", c, [(r, h * .24), (r * .95, h * .30), (r * .5, h * .72), (r * .1, h * 1.08), (0, h * 1.09)], sides=18)
+    m.turned("satin", c, [(r, h * .24), (r * .95, h * .30), (r * .5, h * .72), (r * .1, h * 1.08), (0, h * 1.09)], sides=14)
 
 
 def pebble_toy(m, w, d, h):

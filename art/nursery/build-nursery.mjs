@@ -9,8 +9,8 @@ const r2 = v => Math.round(v * 100) / 100, r4 = v => Math.round(v * 1e4) / 1e4
 const X = x => (x - room.x / 2) * metre, Y = y => (y - room.y / 2) * metre, Z = z => z * metre
 const at = (x, y) => [r2(X(x)), r2(Y(y))]
 
-/** Heights: the changing table, the crib's mattress, the toy chest, the doll's house, the brick bridge and the hump over the railway. */
-const table = .8, crib = .46, chest = .4, house = .2, bridge = .14, hump = .12
+/** Heights: the changing table, the daybed, the crib's mattress, the bricks beside the crib, the toy chest, the doll's house, the brick bridge and the hump over the railway. */
+const table = .8, bed = .46, crib = .3, ledge = .15, chest = .4, house = .2, bridge = .14, hump = .12
 const half = .17, broad = .22, open = .2
 
 // ---------------------------------------------------------------- the lap
@@ -23,27 +23,31 @@ const half = .17, broad = .22, open = .2
 // `w` is the road's half width from there on.
 const route = [
   // 1 The long straight, along the front of the room. 2 The ball pit.
-  [.6, 5.9, 0, 'HH', broad, .42], [7.4, 5.9, 0, 'HH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'HH', half, .55], [5.65, 3.05, 0, 'HH', half, .4],
+  [.6, 5.9, 0, 'HH', broad, .42], [7.4, 5.9, 0, 'HH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'HH', half, .55], [5.72, 2.95, 0, 'HH', half, .4],
+  // Up on bricks along the front of the crib, then back underneath it.
+  [5.6, 2.83, 0, 'WW', half], [5.24, 2.47, ledge, 'WW', half], [4.96, 2.19, ledge, 'WW', half, .4], [4.72, 2.19, ledge, 'WW', half], [4.36, 2.19, 0, 'HH', half], [4.08, 2.19, 0, 'HH', half, .24],
+  [4.08, 1.54, 0, 'HH', half, .3], [5.16, 1.6, 0, 'HH', half, .4],
   // 3 Up the bricks. 4 Through the doll's house, and off the step at its side door.
-  [5.75, 2.12, 0, 'HH', half, .35], [6.3, 2.12, 0, 'WW', half], [6.9, 2.12, house, 'WW', half], [7.4, 2.12, house, 'WD', half, .3],
+  [5.9, 2.12, 0, 'HH', half, .4], [6.3, 2.12, 0, 'WW', half], [6.9, 2.12, house, 'WW', half], [7.4, 2.12, house, 'WD', half, .3],
   [7.4, 1.3, house, 'OO', half], [7.4, .72, house, 'OO', half, .28], [6.2, .72, house, 'HH', half], [6.0, .72, 0, 'HH', half],
-  // 5 Past the rocking horse, under the crib and out at its front.
+  // 5 Past the rocking horse, up on bricks along the back of the crib, under the daybed and out at its front.
+  [5.42, .72, 0, 'WW', half], [4.98, .72, ledge, 'WW', half], [4.2, .72, ledge, 'WW', half], [3.76, .72, 0, 'HH', half],
   [2.85, .72, 0, 'HH', half, .3], [2.8, 1.8, 0, 'HH', half, .3],
   // 6 Between brick walls and over their bridge.
   [1.4, 1.65, 0, 'HH', half, .3], [1.4, 2.55, 0, 'HH', half, .3], [1.75, 2.55, 0, 'WW', half], [2.15, 2.55, bridge, 'WW', half], [2.75, 2.55, bridge, 'WW', half, .27],
   [2.75, 3.3, bridge, 'WW', half, .27], [2.3, 3.3, bridge, 'WW', half], [1.9, 3.3, 0, 'HH', half], [1.4, 3.3, 0, 'HH', half, .25], [1.4, 4.2, 0, 'HH', half, .3], [.5, 4.2, 0, 'HH', half, .35],
   // 7 The climb: a ramp, the toy chest, a second ramp.
   [.5, 3.75, 0, 'WW', half], [.5, 2.5, chest, 'WO', half], [.5, 2.0, chest, 'WD', half], [.5, .82, table, 'WO', half],
-  // 8 The changing table, and the jump on to the mattress. 9 The slide.
-  [.5, .56, table, 'WO', half, .25], [.95, .56, table, 'WD', half], [2.12, .56, table, 'OO', half], [2.4, .56, crib, 'OO', half], [3.6, .6, crib, 'OO', half, .3],
-  [3.6, 1.12, crib, 'WW', half], [3.6, 2.45, 0, 'HH', half],
+  // 8 The changing table, and the jump on to the daybed. 9 Down into the crib, across the end of its mattress, and out by the slide.
+  [.5, .56, table, 'WO', half, .25], [.95, .56, table, 'WD', half], [2.12, .56, table, 'OO', half], [2.4, .56, bed, 'OO', half], [3.5, .58, bed, 'OO', half, .28],
+  [3.5, .92, bed, 'OO', half], [3.5, 1.32, crib, 'OO', half], [3.5, 1.93, crib, 'WW', half], [3.5, 2.66, 0, 'HH', half],
   // 10 Round the long way, over the railway and across it, while the bouncer goes straight on. 11 The sweeps home.
-  [3.6, 2.75, 0, 'HH', open, .6], [4.5, 3.2, 0, 'HH', open, .6], [4.5, 3.7, 0, 'WW', half], [4.5, 3.98, hump, 'WW', half], [4.5, 4.35, 0, 'HH', open], [4.45, 4.9, 0, 'HH', open, .4],
+  [3.5, 2.86, 0, 'HH', open, .6], [4.5, 3.26, 0, 'HH', open, .6], [4.5, 3.7, 0, 'WW', half], [4.5, 3.98, hump, 'WW', half], [4.5, 4.35, 0, 'HH', open], [4.45, 4.9, 0, 'HH', open, .4],
   [2.85, 4.95, 0, 'HH', open, .5], [2.5, 3.85, 0, 'HH', open, .35], [1.92, 3.85, 0, 'HH', open, .35], [1.65, 4.95, 0, 'HH', open, .5], [.6, 4.95, 0, 'HH', open, .42],
 ]
 /** The shortcut: over the bouncer from the foot of the slide to the far side of the railway. `half` is half the width that is kept free. */
-const shortcut = { half: .11, path: [[3.52, 2.9], [3.52, 3.3], [3.52, 3.62], [3.52, 4.2], [3.56, 4.85]] }
-const bouncer = { x: shortcut.path[1][0], y0: 3.3, y1: 3.64, wide: .17, high: .15 }
+const shortcut = { half: .11, path: [[3.44, 3.0], [3.44, 3.34], [3.44, 3.62], [3.44, 4.2], [3.5, 4.85]] }
+const bouncer = { x: shortcut.path[1][0], y0: 3.34, y1: 3.68, wide: .17, high: .15 }
 
 // ---------------------------------------------------------------- what cars drive on
 const surfaces = [], shapes = [], colliders = [], loose = [], tops = new Set()
@@ -89,24 +93,32 @@ const knick = (name, x, y, z, w, d, h, c, heading = 0) =>
 const wood = '#d9b78c', white = '#f2efe8', cream = '#efe6d2', pink = '#eeb7b9', sage = '#9dbf9a', sky = '#9cc3dd', butter = '#f0cf7e', coral = '#e58a72', lilac = '#b9a6d3', grey = '#a9a7a2'
 
 // ---------------------------------------------------------------- what moves or gets in the way (src/nursery/hazards.ts)
-/** The baby monitor on the straight, which hears cars this near to it, and a picture book propped up beside it. */
-const monitor = { x: 4.95, y: 5.6, reach: .9 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
+/** The baby monitor on the straight, whose lights show what the baby is up to, and a picture book propped up beside it. */
+const monitor = { x: 4.95, y: 5.6 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
 /** The rocking horse stands across the lane's edge: the ends of its two rockers come down on the near part of it. */
-const horse = { x: 5.02, y0: .69, y1: .93, apart: .13 }
+const horse = { x: 5.69, y0: .69, y1: .93, apart: .13 }
 /** The bubble machine beside the bridge: its bubbles cross to the inner wall, at these places along it. */
 const bubbles = { x: 3.07, y: 2.92, to: 2.6, rows: [2.72, 3.14, 2.93], radius: .05 }
-/** Hangs over the mattress, higher than any car bounces. */
-const mobile = { x: 3.2, y: .6, z: .11, arm: .33, radius: .05 }
-/** The baby lies along the front rail, its head by the slide, and reaches out through the bars there. `body` is what gives when a car
- *  drives into it. `grab` and `put` are on the slide: where the hand comes down, and where it leaves a car. */
-const baby = { body: [[2.76, .98, .075], [2.88, .975, .09], [3.0, .97, .095], [3.12, .97, .09], [3.24, .985, .072]], shoulder: [3.17, 1.03, .06], bars: [3.325, 1.11, .075], rest: [3.28, 1.055, .03], grab: [3.515, 1.27], put: [3.58, 1.40], radius: .055 }
+/** Hangs over the daybed, higher than any car bounces. */
+const mobile = { x: 3.05, y: .6, z: .11, arm: .33, radius: .05 }
+/** The crib stands in the middle of the room. */
+const cot = { x0: 3.29, y0: .98, x1: 5.06, y1: 1.93 }
+/** The road crosses the left end of its mattress. A stuffed bolster keeps cars out of the rest, which is the baby's. */
+const bolster = { x0: 3.685, x1: 3.765 }
+/** The baby lies down against the bars and reaches out between them, or over the bolster. An arm goes through the middle of a gap. Where its hand can come down on a car: the middle of the near half
+ *  of the road, on three sides of the crib. `out` is which way that is, and `ahead` which way the cars go. */
+const reaches = [
+  ...[4.793, 4.716, 4.64, 4.564, 4.487, 4.411, 4.334, 4.258].map(x => ({ side: 'back', rail: [x, cot.y0], out: [0, -1], ahead: [-1, 0], far: .17 })),
+  ...[1.36, 1.44, 1.51, 1.58, 1.65].map(y => ({ side: 'end', rail: [bolster.x1, y], out: [-1, 0], ahead: [0, 1], far: .19 })),
+  ...[4.869, 4.793, 4.716].map(x => ({ side: 'front', rail: [x, cot.y1], out: [0, 1], ahead: [-1, 0], far: .17 })),
+]
 /** The railway is a circle: under the hump, then over the road between two tunnels. */
 const railway = { x: 4.6, y: 4.65, r: .62 }
 const smears = [{ x: 1.14, y: .615, rx: .15, ry: .085 }, { x: 1.68, y: .47, rx: .09, ry: .07 }]
 const nappies = [1.3, 1.41, 1.52, 1.86, 1.97].map(x => ({ x, y: .775, radius: .046 }))
 
-/** Soft toys in two corners of the crib. They give, as the nappies do. */
-const cuddly = [{ n: 'Rabbit', x: 2.53, y: .96, radius: .07 }, { n: 'Star cushion', x: 3.83, y: .235, radius: .075 }]
+/** A soft toy that has been dropped over the crib's side. The crib itself is bare: the baby goes everywhere in it. */
+const rabbit = { x: 4.3, y: 2.65, radius: .07 }
 
 // The room.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], '#d8c3a2')
@@ -164,22 +176,45 @@ box('Picture book', book.x, book.y, 0, book.long, .03, .2, lilac, { heading: boo
 
 // ---- 5: the rocking horse beside the lane, and the crib over it. The horse itself rocks, so the game draws it; its stand is solid.
 span('Rocking horse stand', horse.x - .17, .955, horse.x + .17, 1.55, 0, .09, wood)
-const cot = { x0: 2.37, y0: .1, x1: 3.97, y1: 1.12 }, gateway = [3.4, 3.8]
+/** Bars or a rail along one side of a bed. `hit` is how high its solid part stands. */
+function railing(name, x0, y0, x1, y1, z, high, g, bars) {
+  const long = Math.max(x1 - x0, y1 - y0), n = Math.max(1, Math.round(long / .075)), across = x1 - x0 > y1 - y0
+  if (bars) for (let i = 0; i <= n; i++) box('Crib bar', across ? x0 + long * i / n : (x0 + x1) / 2, across ? (y0 + y1) / 2 : y0 + long * i / n, z, .013, .013, high, wood, { g, solid: false })
+  span(name, x0, y0, x1, y1, bars ? z + high : z, bars ? .03 : high, wood, { g, roof: true, solid: false })
+  const [px, py] = at((x0 + x1) / 2, (y0 + y1) / 2)
+  colliders.push({ name: 'Bed rail', x: px, y: py, z0: r2(Z(z - .08)), z1: r2(Z(z + Math.max(high, .2))), halfX: r2((x1 - x0) * metre / 2), halfY: r2((y1 - y0) * metre / 2), heading: 0 })
+}
+const posts = (name, { x0, y0, x1, y1 }, h) => { for (const [x, y] of [[x0 + .025, y0 + .025], [x1 - .025, y0 + .025], [x0 + .025, y1 - .025], [x1 - .025, y1 - .025]]) span(name, x - .025, y - .025, x + .025, y + .025, 0, h, wood) }
 {
-  const g = 'crib', rail = .24, t = .025
-  surface('bench', [flat(cot.x0, cot.y0, cot.x1, cot.y1, crib)], white, { g })
-  span('Mattress', cot.x0, cot.y0, cot.x1, cot.y1, crib - .1, .098, white, { g, roof: true, solid: false })
-  const bars = (x0, y0, x1, y1) => {
-    const long = Math.max(x1 - x0, y1 - y0), n = Math.max(1, Math.round(long / .075)), across = x1 - x0 > y1 - y0
-    for (let i = 0; i <= n; i++) box('Crib bar', across ? x0 + long * i / n : (x0 + x1) / 2, across ? (y0 + y1) / 2 : y0 + long * i / n, crib, .013, .013, rail, wood, { g: 'crib bars', solid: false })
-    span('Crib rail', x0, y0, x1, y1, crib + rail, .03, wood, { g: 'crib bars', roof: true, solid: false })
-    const [px, py] = at((x0 + x1) / 2, (y0 + y1) / 2)
-    colliders.push({ name: 'Crib bars', x: px, y: py, z0: r2(Z(crib - .1)), z1: r2(Z(crib + rail)), halfX: r2((x1 - x0) * metre / 2), halfY: r2((y1 - y0) * metre / 2), heading: 0 })
-  }
-  bars(cot.x0, cot.y0, cot.x1, cot.y0 + t); bars(cot.x1 - t, cot.y0, cot.x1, cot.y1)
-  bars(cot.x0, cot.y1 - t, gateway[0], cot.y1); bars(gateway[1], cot.y1 - t, cot.x1, cot.y1)
-  // Its end panel is off, so that cars can fly in from the changing table.
-  for (const [x, y] of [[cot.x0 + .03, cot.y0 + .03], [cot.x1 - .03, cot.y0 + .03], [cot.x0 + .03, cot.y1 - .03], [cot.x1 - .03, cot.y1 - .03]]) span('Crib post', x - .025, y - .025, x + .025, y + .025, 0, crib + rail + .05, wood)
+  const g = 'crib', t = .025, sides = 'crib bars'
+  surface('bench', [flat(cot.x0, .92, 3.71, cot.y1, crib)], white, { g })
+  surface('bench', [flat(3.71, cot.y0, cot.x1, cot.y1, crib)], white, { g, noRecover: true })
+  span('Mattress', cot.x0, cot.y0, cot.x1, cot.y1, crib - .08, .078, white, { g, roof: true, top: true })
+  // Its corner by the road is open at the back and the front.
+  railing('Crib rail', bolster.x0, cot.y0, cot.x1, cot.y0 + t, crib, .26, sides, true); railing('Crib rail', bolster.x0, cot.y1 - t, cot.x1, cot.y1, crib, .26, sides, true)
+  railing('Crib rail', cot.x0, cot.y0, cot.x0 + t, cot.y1, crib, .26, sides, true); railing('Crib rail', cot.x1 - t, cot.y0, cot.x1, cot.y1, crib, .26, sides, true)
+  span('Bolster', bolster.x0, cot.y0 + t, bolster.x1, cot.y1 - t, crib, .062, sage, { g })
+  ramp('Wedge', [3.5, .92, bed], [3.5, 1.32, crib], .4, coral, { g })
+  posts('Crib post', cot, crib + .31)
+  // The bricks that lift the road to within the baby's reach, on two sides.
+  ramp('Brick ramp', [5.42, .72, 0], [4.98, .72, ledge], .4, sky)
+  surface('bench', [flat(4.2, .52, 4.98, .92, ledge)], butter)
+  span('Brick deck', 4.2, .52, 4.98, .92, 0, ledge - .004, butter, { top: true })
+  ramp('Brick ramp', [3.76, .72, 0], [4.2, .72, ledge], .4, sage)
+  ramp('Brick ramp', [5.6, 2.83, 0], [5.24, 2.47, ledge], .4, coral)
+  surface('bench', [[[4.72, 1.99, ledge], [5.02, 1.99, ledge], [5.4, 2.32, ledge], [5.1, 2.62, ledge], [4.82, 2.39, ledge], [4.72, 2.39, ledge]]], sky)
+  span('Brick deck', 4.72, 1.99, 5.04, 2.39, 0, ledge - .004, sky, { top: true })
+  box('Brick corner', 5.12, 2.35, 0, .34, .4, ledge - .004, sky, { heading: -3 * Math.PI / 4, top: true })
+  ramp('Brick ramp', [4.36, 2.19, 0], [4.72, 2.19, ledge], .4, butter)
+}
+// The daybed under the changing table's end: cars land on it, and drive underneath.
+const daybed = { x0: 2.37, y0: .1, x1: 3.72, y1: .95 }
+{
+  const g = 'daybed', t = .03, { x0, y0, x1, y1 } = daybed, gateway = [3.29]
+  surface('bench', [flat(x0, y0, x1, y1, bed)], white, { g })
+  span('Daybed mattress', x0, y0, x1, y1, bed - .1, .098, white, { g, roof: true, solid: false })
+  railing('Daybed rail', x0, y0, x1, y0 + t, bed, .11, 'daybed'); railing('Daybed rail', x1 - t, y0, x1, y1, bed, .11, 'daybed'); railing('Daybed rail', x0, y1 - t, gateway[0], y1, bed, .11, 'daybed')
+  posts('Daybed post', daybed, bed + .14)
 }
 
 // ---- 6: the brick bridge.
@@ -203,7 +238,7 @@ span('Changing table', dresser.x0, dresser.y0, dresser.x1, dresser.y1, 0, table 
 span('Nappy stack', .9, .12, 1.5, .27, table, .16, white); span('Wipes box', 1.62, .12, 1.88, .26, table, .1, sky)
 can('Cream tub', .7, .24, table, .042, .06, white); span('Muslins', 1.93, .12, 2.08, .3, table, .07, cream)
 for (const n of nappies) can('Nappy', n.x, n.y, table, n.radius, .095, white, { solid: false })
-for (const c of cuddly) can(c.n, c.x, c.y, crib, c.radius, .1, cream, { solid: false, g: 'crib' })
+can('Rabbit', rabbit.x, rabbit.y, 0, rabbit.radius, .1, cream)
 
 for (const c of smears) {
   const edge = Array.from({ length: 20 }, (_, i) => { const a = i * Math.PI / 10, w = 1 + .12 * Math.sin(3 * a + c.x * 9); return [c.x + c.rx * w * Math.cos(a), c.y + c.ry * w * Math.sin(a), table + .0004] })
@@ -211,10 +246,10 @@ for (const c of smears) {
 }
 
 // ---- 9: the slide.
-ramp('Slide', [3.6, 1.12, crib], [3.6, 2.45, 0], .4, sky)
-for (const x of [3.27, 3.93]) box('Slide foot', x, 2.46, 0, .22, .1, .1, sky)
-span('Slide foot', 3.2, 2.5, 3.385, 3.26, 0, .1, sky)
-can('Shortcut post', 3.71, 3.2, 0, .065, .16, coral)
+ramp('Slide', [3.5, cot.y1, crib], [3.5, 2.66, 0], .4, sky)
+for (const x of [3.17, 3.75]) box('Slide foot', x, 2.67, 0, x < 3.5 ? .22 : .1, .1, .1, sky)
+span('Slide foot', 3.12, 2.71, 3.305, 3.37, 0, .1, sky)
+can('Shortcut post', 3.63, 3.28, 0, .065, .16, coral)
 
 // ---- 10: the bouncer, soft toys behind it, and the hump over the railway.
 ramp('Bouncer', [bouncer.x, bouncer.y0, 0], [bouncer.x, bouncer.y1, bouncer.high], bouncer.wide, lilac, { kind: 'bouncer' })
@@ -238,7 +273,7 @@ for (const [k, a] of [crossing[0] + .13, crossing[1] - .13].entries()) {
 
 // ---- Big things in the middles of the bends, so that nobody sees straight through to the road beyond.
 can('Pouffe', 5.7, 4.2, 0, .3, .26, sage)
-box('Laundry basket', 5.0, 1.9, 0, .5, .4, .32, butter, { heading: .3 })
+box('Laundry basket', 2.06, 2.05, 0, .3, .24, .26, butter, { heading: .1 })
 can('Stacking rings', 2.22, 4.6, 0, .16, .3, coral)
 box('Alphabet block', 1.1, 5.42, 0, .18, .18, .18, pink, { heading: .2 })
 box('Big book', 3.6, 5.43, 0, .5, .22, .06, lilac)
@@ -362,7 +397,7 @@ const place = p => `(${(p[0] / metre + room.x / 2).toFixed(2)}, ${(p[1] / metre 
     block(x, y, long, deep, [24, 34, 28][made % 3], Math.atan2(dy, dx))
   }
   // The shortcut is a lane of its own: both its sides are closed as well.
-  for (const s of [-1, 1]) for (let y = 3.24; y < 4.8; y += .055) {
+  for (const s of [-1, 1]) for (let y = 3.32; y < 4.8; y += .055) {
     const [x, py] = at(shortcut.path[1][0] + s * (shortcut.half + .03), y)
     if (!solidNear(x, py, 0, 11) && !points.some((p, i) => p[2] < 40 && Math.hypot(p[0] - x, p[1] - py) < edges[i] + 14)) block(x, py, 28, 26, 30, Math.PI / 2)
   }
@@ -402,12 +437,12 @@ const track = {
   id: 'nursery', name: 'Nursery', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.4)), y: r2(Y(5.9)), z: 0, heading: 0 },
   // None of them lies on the road that the shortcut leaves out.
-  gates: [gate('the ball pit', 7.18, 4, 0, pit.r * metre), gate("the doll's house", 7.4, 1.1, house), gate('the crib', 3.4, .72, 0), gate('the brick bridge', 2.75, 2.92, bridge), gate('the toy chest', .5, 2.25, chest),
-    gate('the changing table', 1.3, .56, table), gate('the slide', 3.6, 1.7, crib / 2), gate('the last bends', 2.21, 3.85, 0)],
+  gates: [gate('the ball pit', 7.18, 4, 0, pit.r * metre), gate("the doll's house", 7.4, 1.1, house), gate('the crib', 4.7, 1.5, 0), gate('the daybed', 3.2, .72, 0), gate('the brick bridge', 2.75, 2.92, bridge), gate('the toy chest', .5, 2.25, chest),
+    gate('the changing table', 1.3, .56, table), gate('the slide', 3.5, 2.2, crib * .6), gate('the last bends', 2.21, 3.85, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // A car that missed the jump to the crib needs a run-up for its next try.
   noRecover: [zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Bubbles', 2.75, bubbles.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1),
-    zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Mattress landing', 2.45, .56, .4, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
+    zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Daybed landing', 2.45, .56, .4, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
@@ -417,18 +452,21 @@ const barrier = wrap(points.reduce((best, p, i) => Math.hypot(p[0] - X(4.34), p[
 const hazards = {
   // Pockets without a ball, from the pit's middle: some on the road and some off it, never two that join into a lane.
   pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, pockets: [[.25, .43, .17], [-.01, -.11, .16], [-.27, -.53, .13], [.56, .10, .17], [-.43, .22, .19], [.33, -.46, .19], [-.14, .62, .14], [-.62, -.19, .12]].map(([x, y, r]) => [X(pit.x + x), Y(pit.y + y), u(r)].map(r2)) },
-  monitor: { ...spot(monitor, 0), reach: u(monitor.reach) },
-  baby: { body: baby.body.map(([x, y, r]) => ({ ...spot({ x, y }, crib), radius: u(r) })), ...Object.fromEntries(['shoulder', 'bars', 'rest'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib + baby[k][2])])),
-    ...Object.fromEntries(['grab', 'put'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib * (2.45 - baby[k][1]) / 1.33)])), radius: u(baby.radius) },
+  monitor: spot(monitor, 0),
+  baby: { floor: r2(Z(crib)), pen: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)) }, radius: u(.045),
+    spots: reaches.map(({ side, rail, out, ahead, far }) => {
+      const on = (a, f) => { const [x, y] = [rail[0] + out[0] * f + ahead[0] * a, rail[1] + out[1] * f + ahead[1] * a], z = Math.max(...heights(X(x), Y(y)).filter(h => h < Z(bed))); return { x: r2(X(x)), y: r2(Y(y)), z: r2(z) } }
+      return { side, rail: at(...rail), out, ahead, grab: on(-.04, far), put: on(.07, far + .005) }
+    }) },
   horse: { ...spot({ x: horse.x, y: horse.y0 }, 0), y1: r2(Y(horse.y1)), apart: u(horse.apart), radius: 13 },
   // `path` is the road a floating car is carried along.
   bubbles: { ...spot(bubbles, bridge), to: r2(X(bubbles.to)), rows: bubbles.rows.map(y => r2(Y(y))), radius: u(bubbles.radius), path: points.slice(floatFrom, floatFrom + 60) },
-  mobile: { ...spot(mobile, crib + mobile.z), arm: u(mobile.arm), radius: u(mobile.radius) },
-  mattress: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)), z: r2(Z(crib)) },
+  mobile: { ...spot(mobile, bed + mobile.z), arm: u(mobile.arm), radius: u(mobile.radius) },
+  mattress: { x0: r2(X(daybed.x0)), y0: r2(Y(daybed.y0)), x1: r2(X(daybed.x1)), y1: r2(Y(daybed.y1)), z: r2(Z(bed)) },
   nappies: nappies.map(n => ({ ...spot(n, table), radius: u(n.radius) })),
-  cuddly: cuddly.map(c => ({ ...spot(c, crib), radius: u(c.radius) })),
   train: { ...spot(railway, 0), r: u(railway.r), from: r4(crossing[0]), to: r4(crossing[1]), half: u(trackHalf), barrier: { ...spot({ x: 0, y: 0 }, 0), x: points[barrier][0], y: points[barrier][1], heading: r4(Math.atan2(along(barrier)[1], along(barrier)[0])), half: edges[barrier] } },
-  studs: [{ x0: r2(X(6.3)), y0: r2(Y(1.9)), x1: r2(X(7.66)), y1: r2(Y(2.36)) }, { x0: r2(X(1.75)), y0: r2(Y(2.35)), x1: r2(X(2.95)), y1: r2(Y(3.5)) }],
+  studs: [{ x0: r2(X(6.3)), y0: r2(Y(1.9)), x1: r2(X(7.66)), y1: r2(Y(2.36)) }, { x0: r2(X(1.75)), y0: r2(Y(2.35)), x1: r2(X(2.95)), y1: r2(Y(3.5)) },
+    { x0: r2(X(3.76)), y0: r2(Y(.52)), x1: r2(X(5.42)), y1: r2(Y(.92)) }, { x0: r2(X(4.36)), y0: r2(Y(1.99)), x1: r2(X(5.6)), y1: r2(Y(2.83)) }],
 }
 writeFileSync(new URL('../../src/assets/nursery/nursery-track.json', import.meta.url), JSON.stringify({ track, edges, kinds,
   shortcut: { path: shortcut.path.map(p => at(...p)), half: r2(shortcut.half * metre) }, hazards, shapes }) + '\n')

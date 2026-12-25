@@ -8,8 +8,12 @@ import {
 } from 'playcanvas'
 import type { GraphNode, RenderComponent } from 'playcanvas'
 import { ballPit, ballStep } from './balls.ts'
-import { bubblesAt, handAt, horseAt, mobileAt, monitorLights as lightsOf, trainAt } from './hazards.ts'
+import { handAt, monitorLights as lightsOf } from './baby.ts'
+import type { BabyLife } from './baby.ts'
+import { babyModel } from './baby-model.ts'
+import { bubblesAt, horseAt, mobileAt, trainAt } from './hazards.ts'
 import type { NurseryClock } from './hazards.ts'
+import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
 import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
 import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
 import roadLight from '../assets/nursery/nursery-light.json' with { type: 'json' }
@@ -121,7 +125,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), fetch(babyUrl).then(answer => answer.arrayBuffer())])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -376,10 +380,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return add('Lamp', s, lamps.off, parent)
   }
   const light = (node: Entity, material: StandardMaterial) => { const [instance] = node.render!.meshInstances; if (instance.material !== material) instance.material = material }
-  // The monitor's five lights.
+  // The monitor's five lights: how lively the baby is. One while it naps, all of them while its hand is out.
   const monitorLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 6, 3); place(node, spec.monitor.x + (i - 2) * 16, spec.monitor.y - 16, 109); return node })
-  // The same five again as night-lights along the road before it: at speed on a phone, the monitor itself comes into view too late.
-  const nightLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 13, 1.2); node.render!.castShadows = false; place(node, spec.monitor.x + (i - 5.6) * 150, spec.monitor.y + 78, 0); return node })
   // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
   const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y, horseGlass = new Map<StandardMaterial, StandardMaterial>()
   for (const render of horse.findComponents('render') as RenderComponent[]) fades('horse', render, render.meshInstances.map(instance => {
@@ -389,57 +391,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }))
   // Where its ends will land.
   const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, materialFor('#6e6152')); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
-  // The baby, asleep on its front along the crib's rail, its face to the room. What lies on the mattress goes with the crib when that
-  // fades; the arm that reaches out does not.
-  const { baby } = spec, head = baby.body.at(-1)!, babySize = 1.08, handSize = 1.55
-  const asleep = part('Baby body'), face = part('Baby head'), shut = part('Baby asleep'), open = part('Baby awake'), hands = [part('Hand grip'), part('Hand half'), part('Hand open')]
-  place(asleep, head.x - .165 * babySize / metres, head.y, head.z)
-  for (const node of [asleep, face, shut, open]) node.setLocalScale(babySize, babySize, babySize)
-  for (const node of hands) node.setLocalScale(handSize, handSize, handSize)
-  /** A soft tube through points that change: a sleeve, a forearm. Cloth goes round it once every `tile` units. */
-  function tube(name: string, look: string, c: string, tile: number, rings: number, sides = 14) {
-    const mesh = new Mesh(device), at = new Float32Array(rings * (sides + 1) * 3), out = new Float32Array(at.length), uvs: number[] = [], colours: number[] = [], order: number[] = [], paint = new Color().fromString(c)
-    const plain = [paint.r, paint.g, paint.b].map(v => Math.round(255 * v))
-    for (let i = 0; i < rings; i++) for (let k = 0; k <= sides; k++) {
-      uvs.push(k / sides * Math.round(120 / tile), i * 5 / tile)
-      colours.push(plain[0], plain[1], plain[2], 255)
-      if (i + 1 < rings && k < sides) { const a = i * (sides + 1) + k, b = a + sides + 1; order.push(a, a + 1, b, b, a + 1, b + 1) }
-    }
-    const node = new Entity(name, app), material = kitLooks.get(look)!.clone()
-    // The kit's own pictures are laid by its file's numbers, not by these.
-    for (const map of ['diffuse', 'normal', 'metalness', 'gloss'] as const) { material[`${map}MapTiling`].set(1, 1); material[`${map}MapOffset`].set(0, 0) }
-    material.update()
-    app.root.addChild(node)
-    type Spot = { x: number; y: number; z: number; r: number }
-    function draw(spots: Spot[]) {
-      let sx = 0, sy = 0, sz = 1
-      spots.forEach((p, i) => {
-        const a = spots[Math.max(0, i - 1)], b = spots[Math.min(rings - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1, dx = (b.x - a.x) / l, dy = (b.y - a.y) / l, dz = (b.z - a.z) / l
-        const along = sx * dx + sy * dy + sz * dz
-        sx -= along * dx; sy -= along * dy; sz -= along * dz
-        const s = Math.hypot(sx, sy, sz) || 1
-        sx /= s; sy /= s; sz /= s
-        const tx = dy * sz - dz * sy, ty = dz * sx - dx * sz, tz = dx * sy - dy * sx
-        for (let k = 0; k <= sides; k++) {
-          const turn = k * 2 * Math.PI / sides, c = Math.cos(turn), d = Math.sin(turn), nx = sx * c + tx * d, ny = sy * c + ty * d, nz = sz * c + tz * d, o = (i * (sides + 1) + k) * 3
-          at[o] = (p.x + nx * p.r) * metres; at[o + 1] = (p.z + nz * p.r) * metres; at[o + 2] = (p.y + ny * p.r) * metres
-          out[o] = nx; out[o + 1] = nz; out[o + 2] = ny
-        }
-      })
-      mesh.setPositions(at)
-      mesh.setNormals(out)
-      mesh.update()
-    }
-    mesh.setUvs(0, uvs)
-    mesh.setColors32(colours)
-    mesh.setIndices(order)
-    draw(Array.from({ length: rings }, (_, i) => ({ x: i, y: 0, z: 0, r: 1 })))
-    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: true })
-    node.render!.meshInstances[0].cull = false
-    return { node, draw, rings }
-  }
-  const sleeve = tube('Sleeve', 'knit', '#a9c3b4', 46, 12), cuff = tube('Cuff', 'knit', '#f0e8d8', 46, 4), forearm = tube('Forearm', 'satin', '#efc0a2', 46, 18)
-  // Where the hand will come down, on the slope of the slide.
+  const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, knitted, seeThrough)
+  // Where the hand will come down.
   const landing = (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]; s.face(at(a, .8), at(a, 1), at(b, 1), at(b, .8)) } const node = add('Landing', s, glowing('#e8604a')); node.render!.castShadows = false; return node })()
 
   // The bubble machine blows from a hoop on its side.
@@ -464,7 +417,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     for (const [sketch, look] of [[ball, film], [edge, rim], [spark, shine]] as const) add('Film', sketch, look, node).render!.castShadows = false
     return node
   })
-  // The mobile: a cross of wood and four felt shapes, over the mattress. It goes with the crib when that fades.
+  // The mobile: a cross of wood and four felt shapes, over the daybed. It goes with that when it fades.
   const mobileTop = spec.mobile.z + 175, cross = part('Mobile'), felt = [0, 1, 2, 3].map(i => part('Felt ' + i))
   // The train, its lamps and its barrier.
   const wagons = ['Engine', 'Wagon 1', 'Wagon 2'].map(part)
@@ -506,38 +459,25 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
   }
   const tip = new Quat()
-  const reaching = { x: baby.rest.x, y: baby.rest.y, z: baby.rest.z, open: 0, stir: 0 }
+  /** Whether the baby is between this car and the camera. */
+  function coversCar(life: BabyLife, time: number, car: View) {
+    const { act, t } = life.actAt(time), k = Math.min(1, t / act.long), x = act.a.x + (act.b.x - act.a.x) * k, y = act.a.y + (act.b.y - act.a.y) * k, high = act.kind === 'sit' ? 260 : 130
+    return hides({ x, y, z0: baby.floor, z1: baby.floor + high, halfX: 60, halfY: 60, heading: 0 } as Box, car)
+  }
+  const reaching = { x: 0, y: 0, z: 0, held: 0 }
   function drawHazards(clock: NurseryClock, pose: GarageCar, seconds: number) {
-    const { time } = clock, lights = lightsOf(clock), ride = session.hazards.carried(session.state.car)
-    for (const row of [monitorLights, nightLights]) row.forEach((node, i) => light(node, i >= lights ? lamps.off : clock.awake ? lamps.red : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
-    // It holds a car from behind, by its fingertips, or its driver would lose sight of it.
-    // The baby stirs as the noise climbs, lifts its head when it wakes, and reaches. The hand glides, whatever it is told to do next.
-    const awake = clock.awake > 0, holding = ride?.by === 'hand', back = Math.atan2(pose.y - baby.bars.y, pose.x - baby.bars.x), to = holding ? { x: pose.x - 44 * Math.cos(back), y: pose.y - 44 * Math.sin(back), z: pose.z + 13, open: .75 } : awake ? handAt(baby, time) : { ...baby.rest, open: 0 }
-    const keep = holding ? 0 : Math.exp(-seconds * 22), breath = Math.sin(time * Math.PI / 2)
-    for (const k of ['x', 'y', 'z', 'open'] as const) reaching[k] = to[k] + (reaching[k] - to[k]) * keep
-    reaching.stir += ((awake ? 1 : 0) - reaching.stir) * (1 - Math.exp(-seconds * 5))
-    asleep.enabled = face.enabled = !isHidden('crib')
-    asleep.setLocalScale(babySize, babySize * (1 + .006 * breath), babySize)
-    for (const node of [face, shut, open]) place(node, head.x, head.y, head.z + 40 + 20 * reaching.stir, -.8 + .15 * Math.sin(time * 1.3) * reaching.stir, .06 * Math.sin(time * .9) * reaching.stir, .1 * reaching.stir)
-    shut.enabled = face.enabled && !awake
-    open.enabled = face.enabled && awake
-    const { shoulder, bars } = baby, inBars = Math.hypot(reaching.x - baby.rest.x, reaching.y - baby.rest.y) < 30 ? 0 : 1
-    const bent = { x: (shoulder.x + reaching.x) / 2 + (bars.x - (shoulder.x + reaching.x) / 2) * inBars, y: (shoulder.y + reaching.y) / 2 + (bars.y - (shoulder.y + reaching.y) / 2) * inBars, z: Math.max(bars.z, reaching.z) * inBars + shoulder.z * (1 - inBars) }
-    const curve = (a: number, b: number, c: number, k: number) => (1 - k) ** 2 * a + 2 * k * (1 - k) * b + k * k * c
-    const armAt = (k: number, r: number) => ({ x: curve(shoulder.x, bent.x, reaching.x, k), y: curve(shoulder.y, bent.y, reaching.y, k), z: curve(shoulder.z, bent.z, reaching.z, k), r })
-    // A sleeve pushed up in soft folds, a knitted cuff, and a plump forearm with a crease before the wrist.
-    sleeve.draw(Array.from({ length: sleeve.rings }, (_, i) => { const k = i / (sleeve.rings - 1); return armAt(k * .40, 23 - 3 * k + 1.1 * Math.sin(i * 1.9)) }))
-    cuff.draw([0, 1, 2, 3].map(i => armAt(.385 + .018 * i, [19.5, 21.5, 21.5, 18][i])))
-    forearm.draw(Array.from({ length: forearm.rings }, (_, i) => { const k = i / (forearm.rings - 1); return armAt(.40 + .60 * k, 15 + 4 * Math.sin(Math.PI * Math.min(1, k * 1.25)) ** 1.5 - 2.6 * Math.exp(-(((k - .84) / .05) ** 2))) }))
-    sleeve.node.enabled = cuff.node.enabled = !isHidden('crib')
-    forearm.node.enabled = !isHidden('crib') || awake
-    const grip = reaching.open > .7 ? 2 : reaching.open > .35 ? 1 : 0
-    hands.forEach((node, i) => { node.enabled = i === grip && (asleep.enabled || awake); place(node, reaching.x, reaching.y, reaching.z, Math.atan2(reaching.y - bars.y, reaching.x - bars.x)) })
-    const about = awake && !holding ? handAt(baby, time) : undefined
-    landing.enabled = !!about && (about.warning || about.grabbing)
+    const { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), ride = session.hazards.carried(session.state.car)
+    monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
+    // It holds a car from behind, by its fingertips, or its driver would lose sight of it. The hand glides from one job to the next.
+    const about = handAt(baby, life, time), holding = ride?.by === 'hand' && ride.spot
+    if (holding) Object.assign(reaching, { x: pose.x - holding.out[0] * 27, y: pose.y - holding.out[1] * 27, z: pose.z + 17 })
+    reaching.held = holding ? 1 : Math.max(0, reaching.held - seconds * 4)
+    const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide } : undefined
+    doll.draw(baby, life, time, pose, hand, isHidden('crib') ? 1 : coversCar(life, time, pose) ? .72 : 0)
+    landing.enabled = !!about && !holding && (about.warning || about.grabbing)
     if (landing.enabled) {
-      const size = baby.radius * (about!.grabbing ? 1.1 : 1.9 - .8 * Math.min(1, about!.open))
-      place(landing, baby.grab.x, baby.grab.y, baby.grab.z + 2, Math.PI / 2, -Math.atan((baby.grab.z - baby.put.z) / (baby.put.y - baby.grab.y)))
+      const size = baby.radius * (about!.grabbing ? 1.1 : 1.9 - .8 * Math.min(1, about!.open)), { grab, put, ahead } = about!.spot
+      place(landing, grab.x, grab.y, grab.z + 2, Math.atan2(ahead[1], ahead[0]), Math.atan((put.z - grab.z) / Math.hypot(put.x - grab.x, put.y - grab.y)))
       landing.setLocalScale(size, 1, size)
     }
 
@@ -556,7 +496,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     footprints.forEach(node => { node.enabled = falling && up < .8 })
     const hung = mobileAt(spec.mobile, time)
     hung.forEach((shape, i) => place(felt[i], shape.x, shape.y, spec.mobile.z, time * .7 + i))
-    for (const node of [cross, ...felt]) node.enabled = !isHidden('crib')
+    for (const node of [cross, ...felt]) node.enabled = !isHidden('daybed')
     place(cross, spec.mobile.x, spec.mobile.y, mobileTop, Math.atan2(hung[0].y - spec.mobile.y, hung[0].x - spec.mobile.x))
     const rail = trainAt(spec.train, time)
     rail.cars.forEach((c, i) => place(wagons[i], c.x, c.y, 0, c.heading))

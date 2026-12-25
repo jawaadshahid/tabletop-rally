@@ -59,7 +59,7 @@ test('the Nursery track file is what its generator writes', () => {
 test('the lap is 40 to 53 metres, on several levels', () => {
   const length = points.reduce((sum, p, i) => sum + Math.hypot(p[0] - points[(i + 1) % n][0], p[1] - points[(i + 1) % n][1]), 0) / metre
   assert.ok(length > 40 && length < 53, length + ' m')
-  for (const level of [0, .14, .2, .4, .46, .8]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 3).length > 10, 'level ' + level)
+  for (const level of [0, .14, .15, .2, .3, .4, .46, .8]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 3).length > 10, 'level ' + level)
 })
 
 test('laps count down the middle, along both edges, slowly and on boost, without a crash', () => {
@@ -109,7 +109,7 @@ test('a car that drives off anything high crashes and comes back up there, no fu
   assert.ok(falls > 12, falls + ' falls')
 })
 
-test('a car that misses the jump to the crib gets a long enough run-up to make it next time', () => {
+test('a car that misses the jump to the daybed gets a long enough run-up to make it next time', () => {
   const session = nurserySession(), { state, course } = session, { car } = state
   for (let x = 1.1; x < 2.4; x += .1) {
     assert.ok(session.recoverNear(course.locate(...plan(x, .56), .8 * metre).sample))
@@ -151,14 +151,14 @@ test('no gap beside the road on the floor lets a car out: no short cuts, and now
   assert.equal(outside.size, 0, [...outside].slice(0, 8).join(' '))
 })
 
-/** From the crib to where the shortcut has joined the road again: seconds, and crashes. */
+/** From the daybed to where the shortcut has joined the road again: seconds, and crashes. */
 function bends(cut, top = 435, boost = false) {
   const session = nurserySession(), { state, course } = session, { car } = state
-  const from = course.locate(...plan(3.6, 1.0), .46 * metre).sample, to = course.locate(...plan(2.6, 4.15), 0).sample, end = course.pose(to)
+  const from = course.locate(...plan(3.5, .88), .46 * metre).sample, to = course.locate(...plan(2.6, 4.15), 0).sample, end = course.pose(to)
   session.startAt((from - course.finishSample + n) % n / n)
   Object.assign(car, { vx: Math.cos(car.heading) * 200, vy: Math.sin(car.heading) * 200 })
   state.nextGate = course.gates.findIndex(gate => gate.label === 'the slide')
-  const line = [plan(3.56, 2.4), ...nursery.shortcut.path]
+  const line = [plan(3.46, 2.6), ...nursery.shortcut.path]
   let time = 0, k = 0, crashed = false, joined = false
   for (; time < 15 && !crashed && !(state.sample >= to && state.sample < to + 60 && Math.hypot(car.x - end.x, car.y - end.y) < 130); time += 1 / 120) {
     const speed = Math.hypot(car.vx, car.vy)

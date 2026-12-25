@@ -89,103 +89,6 @@ def mobile_parts():
         m.pebble("satin", ("#6f96a0", "#d9835f", "#e6b451", "#a5bd97")[i], (.013, .013, .013), (0, 0, .150), square=0, cuts=3)
 
 
-# ------------------------------------------------------------------ the baby
-def baby():
-    """It lies on its front, head to the right along x, its face turned to the room. Everything hangs from the middle of its head, but
-    the body, which stands on the mattress .165 behind that. A hand hangs from its wrist, its fingers along x."""
-    m = start("Baby body")
-    # A sleepsuit: a round back, a padded bottom, knees tucked under.
-    suit = [((.045, 0, .056), (.068, .060, .050)), ((-.03, 0, .060), (.080, .062, .054)), ((-.115, 0, .066), (.074, .068, .062)), ((.105, 0, .054), (.040, .046, .040))]
-    for k in (-1, 1):
-        suit += [((.075, k * .056, .040), (.038, .025, .026)), ((-.135, k * .048, .034), (.052, .030, .031), (0, 0, k * .2)), ((-.195, k * .040, .024), (.036, .020, .021))]
-    sculpt(m, "knit", suit, .0045, "#a9c3b4", faces=4200, tile=.085)
-    m.hose("knit", "#f0e8d8", [(.128 + .004 * math.cos(a), .036 * math.cos(a), .056 + .034 * math.sin(a)) for a in (i * math.pi / 12 for i in range(24))], .0075, sides=8, closed=True)
-    for x in (.070, .034, -.002):                                       # buttons down its back
-        m.turned("satin", "#e6b451", [(0, 0), (.0066, 0), (.0066, .0016), (.0052, .0030), (0, .0024)], (x, 0, .1052 + .012 * (.070 - x) / .1), sides=14)
-    # A striped blanket, tucked round it: at each place along it, half an oval a little bigger than what is under it.
-    shape = [(-.035, .070, .121), (-.075, .080, .134), (-.115, .084, .139), (-.150, .085, .126), (-.185, .080, .092), (-.215, .074, .060), (-.238, .066, .046), (-.250, .058, .030), (-.254, .050, .004)]
-    line = making.curved([Vector(p) for p in shape], 4)
-    rows, tints, run = [], [], 0
-    bands = ["#f3ead8"] * 3 + ["#dd9a7c"] * 2 + ["#f3ead8"] * 2 + ["#e8bf72"] * 2
-    for i, p in enumerate(line):
-        run += (p - line[i - 1]).length if i else 0
-        row = []
-        for j in range(41):
-            a = math.pi * j / 40
-            fold = 1 + .035 * math.sin(a * 9 + 40 * p.x) * abs(math.cos(a)) + .018 * math.sin(a * 4 + p.x * 90)
-            y, z = -p.y * math.cos(a) * fold, p.z * math.sin(a) ** .8 * fold
-            if j in (0, 40):
-                y, z = y * 1.10, .001                                   # its edge lies out on the sheet
-            row.append((Vector((p.x + .005 * math.sin(a * 5), y, max(.001, z))), (a * .085, run)))
-        rows.append(row)
-        tints.append(bands[i % len(bands)])
-    grid(m, "knit", "#ffffff", rows, tints=tints)
-    m.hose("knit", "#f3ead8", [p for p, _ in rows[0]], .0060, sides=8)
-
-    # The head, its face to the player and turned up a little.
-    def held(name):
-        m = start(name)
-        m.at = m.at @ Matrix.Rotation(-.62, 4, "X")
-        return m
-    m = held("Baby head")
-    skull = [((0, .010, .010), (.065, .066, .061)), ((0, -.020, -.014), (.054, .043, .040)), ((0, -.036, .020), (.046, .024, .028)), ((0, -.043, -.040), (.017, .014, .012))]
-    for k in (-1, 1):
-        skull += [((k * .031, -.041, -.021), (.0215, .0195, .0195)), ((k * .064, .006, -.004), (.007, .013, .017), (0, 0, k * .4)), ((k * .069, .009, .002), (.0045, .010, .011))]
-    skull += [((0, -.0655, -.0085), (.0070, .0065, .0058)), ((0, -.0595, -.0285), (.0105, .0050, .0036)), ((0, -.0580, -.0345), (.0085, .0050, .0036))]
-
-    def blush(p):
-        cheek = sum(math.exp(-((p.x - k * .036) ** 2 + (p.y + .056) ** 2 + (p.z + .020) ** 2) / .00022) for k in (-1, 1))
-        lips = math.exp(-(p.x / .0105) ** 4 - ((p.z + .0315) / .0058) ** 4) * (p.y < -.055)
-        tip = math.exp(-(p.x ** 2 + (p.y + .070) ** 2 + (p.z + .0085) ** 2) / .00005)
-        ears = max(0, abs(p.x) - .066) / .010
-        return mixed(mixed(SKIN, ROSY, .50 * cheek + .25 * tip + .35 * min(1, ears)), "#cf7467", .8 * lips)
-    sculpt(m, "satin", skull, .0025, SKIN, smooth=3, faces=6000, paint=blush)
-    # Fine hair, brushed round from a crown, and one curl that will not lie down.
-    hair = [((0, .019, .017), (.0655, .0640, .0600)), ((0, .044, .004), (.056, .040, .052)), ((.012, -.026, .058), (.026, .020, .012), (.45, 0, .5)), ((-.008, -.036, .052), (.016, .012, .009), (.6, 0, .2))]
-    sculpt(m, "hair", hair, .0032, "#8a5b3c", smooth=3, faces=2400, paint=lambda p: mixed("#7b4f33", "#a87450", .5 + .5 * math.sin(math.atan2(p.x, p.y - .01) * 17 + 30 * math.hypot(p.x, p.y))))
-    curl = making.curved([Vector((.004, -.012, .070)), Vector((.008, -.022, .082)), Vector((.018, -.024, .088)), Vector((.024, -.014, .086)), Vector((.018, -.008, .082))], 5)
-    m.hose("hair", "#8a5b3c", curl, [.0058 - .0044 * i / (len(curl) - 1) for i in range(len(curl))], sides=8)
-    for k in (-1, 1):                                                   # brows, hardly there: raised in the middle, never cross
-        m.hose("hair", "#b07d58", [(k * (.0150 + .0145 * t), -.0590 + .0080 * t * t, .0250 - .0045 * t * t) for t in (i / 5 for i in range(6))], .0011, sides=5)
-
-    m = held("Baby awake")
-    for k in (-1, 1):
-        way = Vector((k * .28, -1, .02)).normalized()
-        spot = Vector((k * .0235, -.0530, .0045))
-        tilt = way.to_track_quat("Z", "Y").to_euler()
-        m.pebble("gloss", "#fbf8f2", (.0230, .0230, .0125), spot, square=0, turn=tilt, cuts=6)
-        face = spot + way * .0112
-        m.turned("gloss", "#5f86a0", [(0, .0014), (.0056, .0010), (.0084, -.0006)], face, tilt, sides=22)
-        m.turned("gloss", "#17120f", [(0, .0019), (.0052, .0014)], face, tilt, sides=18)
-        m.pebble("lit", "#ffffff", (.0034, .0034, .0018), face + way * .0014 + Vector((-.0024, 0, .0032)), square=0, turn=tilt, cuts=2)
-        m.hose("hair", "#6d4630", [spot + Vector((k * .0126 * math.cos(a), 0, .0120 * math.sin(a) + .0006)) + way * (.0075 - .0035 * abs(math.cos(a))) for a in (math.pi * (i / 10) for i in range(11))], .0010, sides=5)
-    m = held("Baby asleep")
-    for k in (-1, 1):
-        spot, way = Vector((k * .0235, -.0530, .0025)), Vector((k * .28, -1, .02)).normalized()
-        m.pebble("satin", toned(SKIN, .985), (.0225, .0225, .0105), spot, square=0, turn=way.to_track_quat("Z", "Y").to_euler(), cuts=6)
-        lash = [spot + Vector((k * .0118 * math.cos(a), 0, -.0050 * math.sin(a) - .0008)) + way * (.0104 - .0046 * abs(math.cos(a))) for a in (math.pi * i / 10 for i in range(11))]
-        m.hose("hair", "#6d4630", lash, .0012, sides=5)
-
-    for name, curl, spread in (("Hand open", .10, 1.0), ("Hand half", .55, .55), ("Hand grip", 1.05, .25)):
-        # Palm down: short fingers, tapering, with dimples where the knuckles are.
-        m = start(name)
-        blobs = [((.014, 0, 0), (.022, .021, .0125)), ((.027, .004, -.001), (.015, .021, .0115)), ((-.006, 0, 0), (.018, .0140, .0125))]
-        for i, y in enumerate((-.0165, -.0055, .0058, .0165)):
-            aim, bend, p = (i - 1.5) * .17 * spread, 0, Vector((.034 - .0035 * abs(i - 1.4), y, 0))
-            for j, (long, thick) in enumerate(((.0115, .0068), (.0100, .0062), (.0080, .0055))):
-                bend += curl * (.55, .9, .7)[j]
-                way = Vector((math.cos(aim) * math.cos(bend), math.sin(aim) * math.cos(bend), -math.sin(bend)))
-                blobs += [(p + way * long * t, thick) for t in (.25, .75)]
-                p = p + way * long
-        p = Vector((.004, -.017, -.002))
-        for j, (long, thick) in enumerate(((.012, .0080), (.011, .0068), (.008, .0058))):
-            a = -1.05 * (.45 + .55 * spread) + .42 * j * curl
-            way = Vector((math.cos(a), math.sin(a), -.35 * curl)).normalized()
-            blobs += [(p + way * long * t, thick) for t in (.25, .75)]
-            p = p + way * long
-        sculpt(m, "satin", blobs, .0019, SKIN, smooth=2, faces=2600, paint=lambda p: mixed(SKIN, ROSY, .42 * max(0, min(1, (p.x - .030) / .035))))
-
-
 # ------------------------------------------------------------------ shapes these share
 def beam(m, material, colour, line, wide, high, up=Vector((0, 0, 1)), soft=.25):
     """A bar with rounded edges along a line: `wide` across it, `high` towards `up`."""
@@ -359,7 +262,7 @@ def small():
 
 def everything():
     mobile_parts()
-    baby()
+
     horse()
     train()
     small()
