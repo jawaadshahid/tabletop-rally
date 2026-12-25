@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { courses } from '../src/courses.ts'
+import { restartCar } from '../server/laps.ts'
+import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
+import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
+
+const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
+const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
+/** Metres on the plan, as art/bathroom/build-bathroom.mjs has them. */
+const plan = (x, y) => [(x - 3.2) * metre, (y - 2.6) * metre]
+const { points } = bathroom.track, n = points.length
+const bodyOf = car => ({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: Math.cos(car.heading), sin: Math.sin(car.heading) })
+/** How far round the lap a spot on the road is, 0 to 1, for startAt. */
+const partOf = (course, sample) => ((sample - course.finishSample + n) % n) / n
+
+/** Drives laps along a line `off` units to one side of the middle, kept inside the road. `wild` drivers wander, boost at random and back out when stopped. */
+function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1 } = {}) {
+  let r = seed * 7919 + 13
+  const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const session = bathroomSession(), { state, course } = session, { car } = state, crashes = []
+  let time = 0, aside = off, wish = off, eager = boost, back = 0, slow = 0, steer = 0, was = car.phase
+  for (let k = 0; state.laps < laps && time < seconds; k++, time += 1 / 120) {
+    if (wild && k % 60 === 0) { wish = (random() * 2 - 1) * wild; eager = random() < .6 }
+    aside += (wish - aside) * .02
+    const speed = Math.hypot(car.vx, car.vy), at = state.sample + (70 + speed * .16) / 21.8, p = course.pose(at)
+    const most = wild || bathroom.edges[Math.floor(at) % n] - 16, side = Math.max(-most, Math.min(most, aside))
+    const turn = turned(Math.atan2(p.y + Math.cos(p.heading) * side - car.y, p.x - Math.sin(p.heading) * side - car.x) - car.heading)
+    const sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading))
+    const [tight, bend, easy] = wild ? [270, 340, 400] : [230, 300, 380], limitSpeed = Math.min(top, sharp > 1.5 ? tight : sharp > 1 ? bend : sharp > .6 ? easy : top)
+    slow = wild && speed < 25 && car.phase !== 'crashed' ? slow + 1 : 0
+    if (slow > 100) { back = 70; slow = 0; steer = random() * 2 - 1 }
+    session.tick(back-- > 0 ? { ...idle, brake: true, steering: steer }
+      : { ...idle, steering: limit(turn * 2.6), gas: speed < limitSpeed, brake: speed > limitSpeed + 60, boost: eager && sharp < .3 && speed < 600 })
+    if (car.phase === 'crashed' && was !== 'crashed') crashes.push([car.x / metre + 3.2, car.y / metre + 2.6, car.z / metre].map(v => +v.toFixed(2)))
+    was = car.phase
+  }
+  return { session, state, time, crashes }
+}
+
+test('the Bathroom is only a preview: nothing in the game or the build leads to it', () => {
+  assert.ok(!Object.values(courses).some(course => /bathroom/i.test(course.name)))
+  for (const file of ['vite.config.ts', 'index.html', 'src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts']) {
+    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /bathroom/i, file)
+  }
+})
+
+test('the Bathroom track file is what its generator writes', () => {
+  const file = new URL('../src/assets/bathroom/bathroom-track.json', import.meta.url), before = readFileSync(file, 'utf8')
+  execFileSync(process.execPath, [fileURLToPath(new URL('../art/bathroom/build-bathroom.mjs', import.meta.url))])
+  assert.equal(readFileSync(file, 'utf8'), before)
+})
+
+test('the lap is 40 to 53 m long, on five levels', () => {
+  const length = points.reduce((sum, p, i) => sum + Math.hypot(p[0] - points[(i + 1) % n][0], p[1] - points[(i + 1) % n][1]), 0) / metre
+  assert.ok(length > 40 && length < 53, length + ' m')
+  for (const level of [0, .42, .52, .78, .88]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 4).length > 8, 'level ' + level)
+})
+
+test('laps count down the middle, along both edges, slowly and on boost, without a crash', () => {
+  for (const how of [{ laps: 2, seconds: 200 }, { off: 55 }, { off: -55 }, { top: 300 }, { boost: true }]) {
+    const { session, state, crashes, time } = drive(how)
+    assert.equal(state.laps, how.laps ?? 1, `${JSON.stringify(how)}: ${state.missed ?? state.nextGate} after ${time.toFixed(0)} s, ${JSON.stringify(crashes)}`)
+    assert.deepEqual(crashes, [], JSON.stringify(how))
+    assert.equal(session.skipped.count, 0, 'nothing taken for a cut')
+    if (how.laps) assert.ok(state.last > 50 && state.last < 95, 'lap of ' + state.last)
+  }
+})
+
+test('careless drivers who wander over the edges, crash and back out still get round', () => {
+  let crashes = 0
+  for (let seed = 1; seed <= 16; seed++) {
+    const run = drive({ wild: 130, seed, seconds: 240 })
+    crashes += run.crashes.length
+    assert.equal(run.state.laps, 1, `driver ${seed}: ${run.state.missed ?? run.state.nextGate}, ${JSON.stringify(run.crashes)}`)
+  }
+  assert.ok(crashes > 3, 'they are careless enough to crash')
+})
+
+/** Puts a car down here, going this way, and waits until it is back on the road. */
+function fall(session, from, place) {
+  const { state, course } = session, { car } = state
+  assert.ok(session.recoverNear(from))
+  const placed = state.sample
+  Object.assign(car, place)
+  let crashed = false, time = 0
+  for (; time < 8 && !(crashed && car.phase === 'surface'); time += 1 / 120) {
+    session.tick(idle)
+    crashed ||= car.phase === 'crashed'
+  }
+  return { crashed, time, placed }
+}
+
+test('a car in the bath water is back on the near side within three seconds, and gains nothing', () => {
+  const session = bathroomSession(), { state, course } = session, { car } = state, [nearSide] = plan(1.72, 0)
+  for (const [x, y] of [[1.5, .12], [1.5, .7], [1.4, .95], [.95, .12], [.95, .7], [.85, .95]]) {
+    const [px, py] = plan(x, y), run = fall(session, course.locate(...plan(1.9, .4), .52 * metre).sample, { x: px, y: py, z: .53 * metre, vx: 0, vy: 0, phase: 'fall' })
+    assert.ok(run.crashed && car.phase === 'surface', `${x}, ${y}: ${car.phase}`)
+    assert.ok(run.time < 3, `${x}, ${y} takes ${run.time.toFixed(1)} s`)
+    assert.ok(car.x > nearSide && car.z > .5 * metre, `${x}, ${y}: back at ${(car.x / metre + 3.2).toFixed(2)}`)
+  }
+})
+
+test('both sides of the toilet seat are a way round, and the bowl gives a car back before it', () => {
+  for (const side of [-1, 1]) {
+    const session = bathroomSession(), { state, course } = session, { car } = state
+    session.startAt(partOf(course, course.locate(...plan(2.55, 1.5), .3 * metre).sample))
+    state.nextGate = course.gates.findIndex(g => g.label === 'the toilet')
+    const line = [[2.55, 1.2], [2.55 + side * .13, 1.09], [2.55 + side * .175, .87], [2.55 + side * .13, .66], [2.72, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
+    for (let i = 0, k = 0; i < 1200 && k < line.length; i++) {
+      const [x, y] = line[k], speed = Math.hypot(car.vx, car.vy)
+      if (Math.hypot(x - car.x, y - car.y) < 22) { k++; continue }
+      session.tick({ ...idle, steering: limit(turned(Math.atan2(y - car.y, x - car.x) - car.heading) * 3), gas: speed < 170, brake: speed > 220 })
+      assert.notEqual(car.phase, 'crashed', `side ${side} at ${(car.x / metre + 3.2).toFixed(2)}, ${(car.y / metre + 2.6).toFixed(2)}`)
+    }
+    assert.ok(Math.abs(car.z - .78 * metre) < 8, `side ${side} reaches the vanity: ${car.z}`)
+    assert.equal(course.gates[state.nextGate].label, 'the sink', 'and it counts')
+  }
+  const session = bathroomSession(), { state, course } = session, { car } = state, [x, y] = plan(2.55, .87)
+  const run = fall(session, course.locate(...plan(2.55, 1.3), .4 * metre).sample, { x, y, z: .42 * metre, vx: 0, vy: 0, phase: 'fall' })
+  assert.ok(run.crashed && run.time < 3 && car.phase === 'surface')
+  assert.ok(turned((state.sample - run.placed) * 2 * Math.PI / n) <= .01 && car.z > .2 * metre, 'back just before the bowl')
+})
+
+test('a car that stops anywhere in the basin can drive out', () => {
+  for (const [x, y] of [[4.84, .78], [4.6, .78], [5.05, .78], [4.84, .6], [4.84, .96]]) for (const heading of [0, 1.5, 3, -1.5]) {
+    const session = bathroomSession(), { car } = session.state, [px, py] = plan(x, y)
+    session.recoverNear(session.course.locate(...plan(4.3, .78), .78 * metre).sample)
+    Object.assign(car, { x: px, y: py, z: session.world.support(px, py, .78 * metre).height, heading, vx: 0, vy: 0 })
+    let i = 0, slow = 0, back = 0
+    for (; i < 1200 && car.phase === 'surface' && car.x < plan(5.4, 0)[0]; i++) {
+      const [ax, ay] = plan(5.6, .78)
+      const steering = limit(turned(Math.atan2(ay - car.y, ax - car.x) - car.heading) * 3)
+      // Nose against the wall: back off, as a driver would.
+      slow = Math.hypot(car.vx, car.vy) < 20 && back <= 0 ? slow + 1 : 0
+      if (slow > 60) back = 80
+      session.tick(back-- > 0 ? { ...idle, brake: true, steering: -steering } : { ...idle, steering, gas: true })
+    }
+    assert.ok(car.x >= plan(5.4, 0)[0], `from ${x}, ${y} facing ${heading}: ${car.phase} at ${(car.x / metre + 3.2).toFixed(2)}, ${(car.y / metre + 2.6).toFixed(2)}`)
+  }
+})
+
+test('a car that drives off any edge crashes and comes back up there, no further on', () => {
+  const session = bathroomSession(), { state, course, world } = session, { car } = state
+  let falls = 0
+  for (let i = 0; i < n; i += 4) {
+    if (points[i][2] < 120) continue
+    for (const side of [-1, 1]) {
+      const p = course.pose(i), heading = p.heading + side * 1.2
+      session.startAt(partOf(course, i))
+      Object.assign(car, { heading, vx: 300 * Math.cos(heading), vy: 300 * Math.sin(heading) })
+      let crashed = false
+      for (let k = 0; k < 120 * 6 && !(crashed && car.phase === 'surface'); k++) {
+        session.tick({ ...idle, gas: !crashed && k < 150 })
+        crashed ||= car.phase === 'crashed'
+      }
+      if (!crashed) continue
+      falls++
+      const where = `off point ${i}, side ${side}`
+      assert.ok(car.phase === 'surface' && car.z > 40, `${where}: ${car.phase} at height ${car.z}`)
+      assert.ok(turned((state.sample - i) * 2 * Math.PI / n) < .2, `${where}: put on from ${i} to ${state.sample}`)
+      assert.ok(Math.abs((world.support(car.x, car.y, car.z)?.height ?? -99) - car.z) < 2, where)
+    }
+  }
+  assert.ok(falls > 25, falls + ' falls')
+})
+
+test('Recover finds a safe spot close behind from anywhere on the lap', () => {
+  const session = bathroomSession(), { state, course, world } = session
+  for (let i = 0; i < n; i += 5) {
+    assert.ok(session.recoverNear(i), 'nowhere from ' + i)
+    const back = ((i - state.sample) % n + n) % n, { car } = state
+    assert.ok(back < 60, `from ${i} back ${back}`)
+    assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap(bodyOf(car), s)), 'inside something at ' + course.pose(i).x)
+  }
+})
+
+test('no gap beside the road on the floor lets a car out: no accidental short cuts, and nowhere to get lost', () => {
+  const { world } = bathroomSession(), step = 7, seen = new Set(), outside = new Set()
+  const low = points.map((p, i) => [...p, bathroom.edges[i]]).filter(p => p[2] < 20), next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)])
+  const [[ax, ay], [bx]] = bathroom.shortcut.path
+  while (next.length) {
+    const [i, j] = next.pop(), key = i + ',' + j, x = i * step, y = j * step
+    if (seen.has(key)) continue
+    seen.add(key)
+    // Something a car wide, whichever way it points.
+    if (Math.abs(world.support(x, y, 3)?.height ?? -99) > 7 || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
+    if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10, halfY: 10, cos: 1, sin: 0 }, s))) continue
+    const cut = Math.hypot(Math.max(0, ax - x, x - bx), y - ay) < bathroom.shortcut.half + 40
+    if (!cut && low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 60)) outside.add(`${(x / metre + 3.2).toFixed(2)},${(y / metre + 2.6).toFixed(2)}`)
+    next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
+  }
+  assert.ok(seen.size > 5000, 'the search went round the road')
+  assert.equal(outside.size, 0, [...outside].filter((_, i) => i % 40 === 0).slice(0, 12).join(' '))
+})
+
+/** From the foot of the bath mat to past the loop, over the scales or round: seconds. */
+function loop(cut, top = 435) {
+  const session = bathroomSession(), { state, course } = session, { car } = state
+  session.startAt(partOf(course, course.locate(...plan(.4, 2.3), 5).sample))
+  Object.assign(car, { vx: Math.cos(car.heading) * 200, vy: Math.sin(car.heading) * 200 })
+  state.nextGate = course.gates.findIndex(gate => gate.label === 'the shower')
+  const to = course.locate(...plan(1.8, 3.4), 0).sample, line = [plan(.42, 2.5), plan(.62, 2.65), plan(1.2, 2.65), plan(1.6, 2.65), plan(1.8, 2.95), plan(1.8, 3.6)]
+  let time = 0, k = 0, hits = 0
+  for (; time < 15 && !(state.sample >= to && state.sample < to + 60 && car.phase === 'surface'); time += 1 / 120) {
+    const speed = Math.hypot(car.vx, car.vy)
+    let aim = course.pose(state.sample + (70 + speed * .16) / 21.8), most = top
+    if (cut) {
+      while (k < line.length - 1 && Math.hypot(line[k][0] - car.x, line[k][1] - car.y) < 45) k++
+      aim = { x: line[k][0], y: line[k][1] }
+      if (k < 2) most = Math.min(top, 260)
+    } else {
+      const sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading))
+      most = sharp > 1.5 ? 230 : sharp > 1 ? 300 : sharp > .6 ? 380 : 435
+    }
+    session.world.hits.length = 0
+    session.tick({ ...idle, steering: limit(turned(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading) * 3), gas: speed < most, brake: speed > most + 50 })
+    hits += session.world.hits.some(hit => hit.name === 'Toilet rolls')
+  }
+  return { time, hits, missed: session.skipped.count, crashed: car.phase === 'crashed' }
+}
+
+test('the scales shortcut saves about two seconds driven cleanly, and a slow car meets the rolls', () => {
+  const road = loop(false), bold = loop(true), slow = loop(true, 150)
+  assert.ok(!road.crashed && !bold.crashed && bold.hits === 0, JSON.stringify(bold))
+  assert.equal(bold.missed, 0, 'the game does not take it for a cut')
+  assert.ok(road.time - bold.time > 1.5 && road.time - bold.time < 2.7, `saves ${(road.time - bold.time).toFixed(2)} s`)
+  assert.ok(slow.hits > 0, 'too slow and it hits the rolls')
+})
+
+test('there is one long straight, wide enough to pass on, and four cars fit on the grid', () => {
+  const straight = points.map((p, i) => [p, bathroom.edges[i]]).filter(([p, edge]) => p[1] > plan(0, 4.79)[1] && edge > 110)
+  assert.ok(straight.length * 21.8 > 4 * metre, straight.length * 21.8 / metre + ' m')
+  const { world } = bathroomSession(), cars = [0, 1, 2, 3].map(i => { const { x, y, heading } = restartCar(bathroom.track.start, i); return garageCar(world, x, y, heading, 0) })
+  for (const [i, car] of cars.entries()) {
+    assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap(bodyOf(car), s)), 'car ' + i)
+    assert.ok(cars.every((other, j) => i === j || !boxOverlap(bodyOf(car), bodyOf(other))), 'cars apart')
+  }
+})
