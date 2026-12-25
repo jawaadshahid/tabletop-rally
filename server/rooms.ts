@@ -15,7 +15,7 @@ import { negotiateSharedView, parseViewport } from '../src/desk-drop-camera.ts'
 import type { SharedView } from '../src/desk-drop-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
-import { checkmateRace } from '../src/checkmate-race.ts'
+import { gamesRace } from './games-race.ts'
 import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
@@ -34,7 +34,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { garage: garageRace, desk: officeRace, games: checkmateRace } satisfies Record<Course['id'], typeof checkmateRace | typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
