@@ -4,9 +4,10 @@ camera and lights. Needs no .blend open:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P art/garage/car/make_showroom.py
 
-About ten minutes for all of them. Name some to make only those: `-- table dome`. Run it for a car after changing how it
+About fifteen minutes for all of them. Name some to make only those: `-- table dome`. Run it for a car after changing how it
 looks, and add new cars to NAMES. The table, dice and pawns are made here, so edit them in this script.
 """
+import importlib
 import math
 import os
 import sys
@@ -97,6 +98,17 @@ sc.view_settings.exposure=.45
 sc.render.resolution_x,sc.render.resolution_y=WIDTH,round(WIDTH*9/16)
 sc.render.image_settings.file_format='WEBP'; sc.render.image_settings.quality=82
 
+def load(name):
+    """The car from its own .blend, or rebuilt in finer detail if it has a show_<name>.py."""
+    if os.path.exists(os.path.join(HERE, f'show_{name}.py')):
+        car = bpy.data.collections.new(name.capitalize())
+        importlib.import_module('show_' + name).build(car)
+        return car
+    with bpy.data.libraries.load(os.path.join(HERE, name + '.blend')) as (_, wanted):
+        wanted.collections = [name.capitalize()]
+    return wanted.collections[0]
+
+
 def shoot(name):
     sc.render.filepath = os.path.join(OUT, name + '.webp')
     bpy.ops.render.render(write_still=True)
@@ -118,9 +130,7 @@ sc.render.image_settings.color_mode = 'RGBA'
 for name in names:
     if name == 'table':
         continue
-    with bpy.data.libraries.load(os.path.join(HERE, name + '.blend')) as (_, wanted):
-        wanted.collections = [name.capitalize()]
-    car = wanted.collections[0]
+    car = load(name)
     sc.collection.children.link(car)
     bpy.context.view_layer.update()
     show_wheels.fit(car, name)

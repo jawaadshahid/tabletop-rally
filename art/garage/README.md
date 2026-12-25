@@ -312,6 +312,8 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
   they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
   The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the game's models keep
   their simple ones.
+  A car with a `car/show_<name>.py` is rebuilt for its picture from its build script, with modelled lamps, grille, vents, panel
+  gaps and cabin: High Roller is the first. `car/show_parts.py` has the tools. Hand edits in that car's `.blend` do not show there.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.
