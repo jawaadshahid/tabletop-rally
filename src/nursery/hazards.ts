@@ -5,8 +5,8 @@ import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
-import { laneAt } from './balls.ts'
 import type { Pit } from './balls.ts'
+import { inPocket } from './balls.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
@@ -91,7 +91,8 @@ export function trainAt({ x, y, r, from, to, half }: NurseryHazards['train'], ti
 }
 
 // ---------------------------------------------------------------- what they do to cars
-const pitDrag = 2.6, pitCrawl = 150, pitDeep = 45, pitJostle = 1.1    // 1/s of speed lost in the balls, down to these units/s; units in from the lane to the full of it; rad/s
+const pocketEdge = 25                             // units in from a pocket's rim that a car is out of the balls
+const pitDrag = 2.3, pitCrawl = 165, pitDeep = 70, pitJostle = .9, pitBoost = .45    // 1/s of speed lost in the balls, down to these units/s; units in from the rim to the full of it; rad/s; share of the drag that is left with boost
 // How loud the monitor gets, of the 1 that wakes the baby: at top speed on the pedal alone, with boost, and in a drift. It climbs and falls by so much a second.
 const plainNoise = .5, boostNoise = 1.3, driftNoise = 1.25, topSpeed = 435, louder = 1.35, quieter = .45
 export const awakeFor = 45                        // s: long enough for whoever woke it to get round to the crib
@@ -116,10 +117,9 @@ export function noiseOf({ x, y, z, reach }: NurseryHazards['monitor'], car: Gara
   if (Math.hypot(car.x - x, car.y - y) > reach || Math.abs(car.z - z) > 40) return 0
   return Math.max(plainNoise * Math.min(1, Math.hypot(car.vx, car.vy) / topSpeed), boosting ? boostNoise : 0, (car.slide ?? 0) > .35 ? driftNoise * car.slide! : 0)
 }
-/** How deep in the balls a car is, 0 on the lane to 1. */
+/** How deep in the balls a car is: from 0 at the rim or in a pocket to 1. They drift over the road as well, so everyone has to push through. */
 export function inBalls(pit: NurseryHazards['pit'], car: Spot) {
-  if (car.z > 20 || Math.hypot(car.x - pit.x, car.y - pit.y) > pit.radius) return 0
-  return clamp((laneAt(pit, car.x, car.y).away - pit.half) / pitDeep)
+  return car.z > 20 ? 0 : clamp((pit.radius - Math.hypot(car.x - pit.x, car.y - pit.y)) / pitDeep) * clamp((pocketEdge - inPocket(pit, car.x, car.y)) / 45)
 }
 
 export function nurseryHazards(spec: NurseryHazards) {
@@ -185,9 +185,11 @@ export function nurseryHazards(spec: NurseryHazards) {
     const { time } = clock, { pit, monitor, horse, baby, mattress, nappies, train, studs } = spec
     const rocker = horseAt(time), hand = handAt(baby, time), bubbles = bubblesAt(spec.bubbles, time), rail = trainAt(train, time)
     let loudest = 0
+    const boosting = new Set<GarageCar>()
     for (const car of cars) {
       const charge = car.charge ?? 1
-      loudest = Math.max(loudest, noiseOf(monitor, car, charge < (charges.get(car) ?? charge)))
+      if (charge < (charges.get(car) ?? charge)) boosting.add(car)
+      loudest = Math.max(loudest, noiseOf(monitor, car, boosting.has(car)))
       charges.set(car, charge)
     }
     clock.noise = loudest > clock.noise ? Math.min(1, loudest, clock.noise + louder * fixedStep) : Math.max(loudest, clock.noise - quieter * fixedStep)
@@ -199,10 +201,10 @@ export function nurseryHazards(spec: NurseryHazards) {
       if (carry(car) || car.phase === 'crashed') continue
       const ground = onGround(car), speed = Math.hypot(car.vx, car.vy)
 
-      // The ball pit: a drag that never quite stops a car, and a nudge this way and that.
+      // The ball pit: a drag that never quite stops a car, and a nudge this way and that. Boost ploughs through.
       const deep = ground ? inBalls(pit, car) : 0
       if (deep) {
-        const keep = speed > pitCrawl ? Math.max(pitCrawl / speed, Math.exp(-pitDrag * deep * fixedStep)) : 1
+        const keep = speed > pitCrawl ? Math.max(pitCrawl / speed, Math.exp(-pitDrag * (boosting.has(car) ? pitBoost : 1) * deep * fixedStep)) : 1
         car.vx *= keep
         car.vy *= keep
         car.heading += pitJostle * deep * Math.min(1, speed / 300) * Math.sin(car.x * .09 + car.y * .05) * Math.cos(car.y * .11) * fixedStep

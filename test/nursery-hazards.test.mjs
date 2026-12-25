@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
-import { ballPit, ballStep } from '../src/nursery/balls.ts'
+import { ballPit, inPocket } from '../src/nursery/balls.ts'
 import { awakeFor, bubblesAt, handAt, horseAt, inBalls, mobileAt, monitorLights, noiseOf, nurseryCycle, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 
@@ -56,14 +56,27 @@ test('each one warns before it does anything', () => {
   assert.ok(notice(2.4, t => horseAt(t).falling, rockersLow) > .5)
 })
 
-test('the ball pit is slow going off the lane, clear on it, and never stops a car', () => {
-  const lane = pass(stretches.pit), deep = pass(stretches.pit, { off: -230, swing: true })
-  assert.ok(lane.through && lane.slowest > 200, 'on the lane ' + lane.slowest)
-  console.log('  pit: lane ' + lane.t.toFixed(2) + ' s, balls ' + deep.t.toFixed(2) + ' s, slowest ' + deep.slowest.toFixed(0))
-  assert.ok(deep.through && deep.slowest > 40 && deep.t > lane.t * 1.35, `lane ${lane.t.toFixed(2)} s, balls ${deep.t.toFixed(2)} s`)
+const pitRoad = course => { const [from, to] = stretches.pit.map(Math.round); return Array.from({ length: (to - from + n) % n }, (_, i) => course.pose((from + i) % n)) }
+
+test('no line through the pit is clear of balls: every one has to push through, and none is stopped', () => {
+  const { course } = nurserySession(), clear = 3.15                  // s it takes from end to end without a ball in the way
+  for (const off of [-120, -60, 0, 60, 120]) {
+    const p = pass(stretches.pit, { off, swing: true })
+    assert.ok(p.through && !p.crashed && p.slowest > 40, `${off}: slowest ${p.slowest.toFixed(0)}`)
+    assert.ok(p.t > clear * 1.2 && p.t < clear * 2.6, `${off}: ${p.t.toFixed(2)} s`)
+  }
+  const plain = pass(stretches.pit), boosted = pass(stretches.pit, { boost: true, top: 600 })
+  console.log('  pit: ' + plain.t.toFixed(2) + ' s, on boost ' + boosted.t.toFixed(2) + ' s')
+  assert.ok(boosted.through && boosted.t < plain.t - .5, 'boost ploughs through')
+  // There are pockets to breathe in on the road, and no way from one side to the other that stays in them.
+  for (let off = -140; off <= 140; off += 20) {
+    const deep = pitRoad(course).filter(p => Math.hypot(p.x - spec.pit.x, p.y - spec.pit.y) < spec.pit.radius).map(p => inBalls(spec.pit, { x: p.x - Math.sin(p.heading) * off, y: p.y + Math.cos(p.heading) * off, z: 0 })), share = deep.reduce((a, b) => a + b, 0) / deep.length
+    assert.ok(share > .35, `${off}: ${(share * 100).toFixed(0)}% balls`)
+    if (!off) assert.ok(share < .75 && Math.min(...deep.slice(4, -4)) === 0, `the middle: ${(share * 100).toFixed(0)}% balls`)
+  }
   for (const turn of [0, 1.5, 3, 4.5]) {
     const session = nurserySession(), { car } = session.state
-    Object.assign(car, garageCar(session.world, ...plan(6.5, 4.3), turn, 0))
+    Object.assign(car, garageCar(session.world, ...plan(6.6, 3.55), turn, 0))
     assert.ok(inBalls(spec.pit, car) > .9)
     const from = { ...car }
     for (let i = 0; i < 100; i++) session.tick({ ...idle, gas: true })
@@ -71,15 +84,24 @@ test('the ball pit is slow going off the lane, clear on it, and never stops a ca
   }
 })
 
-test('the rolling balls stay in the pit, clear the lane and come to rest', () => {
-  const balls = ballPit(spec.pit), car = { x: spec.pit.x - 250, y: spec.pit.y, z: 0, heading: 0, vx: 400, vy: 0 }
-  for (let i = 0; i < 75; i++) { car.x += car.vx * ballStep; balls.step([car]) }
-  assert.ok(balls.awake)
+test('the balls lie in drifts over the road, part for a car, stay in the pit and close in again behind it', () => {
+  const balls = ballPit(spec.pit), { course } = nurserySession(), r = spec.pit.ball
+  const road = []
+  for (const p of pitRoad(course)) { if (Math.hypot(p.x - spec.pit.x, p.y - spec.pit.y) < spec.pit.radius - 40 && inPocket(spec.pit, p.x, p.y) < -r) road.push(p) }
+  const empty = () => spec.pit.pockets.every(([px, py, pr]) => Array.from(balls.x).filter((x, i) => Math.hypot(x - px, balls.y[i] - py) < pr - 25).length < 3)
+  assert.ok(balls.count < 460 && empty(), balls.count + ' balls, pockets clear')
+  /** The barest spot on the road where a drift lies: how far it is from the nearest ball. */
+  const barest = () => Math.max(...road.map(p => Math.min(...Array.from(balls.x, (x, i) => Math.hypot(x - p.x, balls.y[i] - p.y)))))
+  assert.ok(road.length > 12 && barest() < 1.7 * r, 'covered ' + barest().toFixed(0))
+  for (const p of road) for (let k = 0; k < 7; k++) balls.step([{ ...p, vx: 200 * Math.cos(p.heading), vy: 200 * Math.sin(p.heading) }])
+  const { x, y } = road.at(-3)
+  assert.ok(Array.from(balls.x).every((bx, i) => Math.hypot(bx - x, balls.y[i] - y) > r * .9), 'parted')
   let steps = 0
   while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
+  assert.ok(steps < 60 * 20, 'at rest after ' + (steps / 60).toFixed(0) + ' s')
   for (let i = 0; i < balls.count; i++) assert.ok(Math.hypot(balls.x[i] - spec.pit.x, balls.y[i] - spec.pit.y) <= spec.pit.radius)
-  const onLane = Array.from(balls.x).filter((x, i) => !inBalls({ ...spec.pit, half: spec.pit.half - 20 }, { x, y: balls.y[i], z: 0 })).length
-  assert.ok(onLane < 8, onLane + ' balls left on the lane')
+  assert.ok(barest() < 2 * r, 'covered again ' + barest().toFixed(0))
+  assert.ok(empty(), 'the pockets are pockets again')
 })
 
 test('the monitor hears a boost or a drift, and a car that only drives past never wakes the baby', () => {

@@ -41,9 +41,9 @@ which bubbles have popped (`NurseryClock`). A room will have to send those, and 
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| Baby monitor, long straight | It listens. Five lights climb from green to red with the noise, on the monitor and along the road before it, and rings run in to it | Boost or drift near it for most of a second and the baby wakes, for everyone, for 45 s | The pedal alone never wakes it, nor does a short boost that stops before red |
+| Baby monitor, long straight | It listens. Five lights climb from green to red with the noise, on the monitor and along the road before it | Boost or drift near it for most of a second and the baby wakes, for everyone, for 45 s | The pedal alone never wakes it, nor does a short boost that stops before red |
 | Baby in the crib, at the top of the slide | Its hand comes out through the bars, open, over a red ring for 1.7 s, every 4 s, only while it is awake | Lifts a car, wobbles it and sets it down further on 1.3 s later | The far half of the slide, always, or between grabs |
-| Ball pit | Seen well ahead | Balls drag a car down and jostle it, but never stop it | The firm curved lane |
+| Ball pit | Seen well ahead | Drifts of balls lie across the whole road: they drag a car down and jostle it, but never stop it | Aim from one empty pocket to the next, or save boost to plough through |
 | Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
 | Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
 | Spilt cream, changing table | A shiny white smear | No grip. Rolled nappies are a soft cushion | Steer round it |

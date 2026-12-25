@@ -357,20 +357,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return add('Lamp', s, lamps.off, parent)
   }
   const light = (node: Entity, material: StandardMaterial) => { const [instance] = node.render!.meshInstances; if (instance.material !== material) instance.material = material }
-  // The monitor's five lights, and three rings of sound on the floor that run in to it.
+  // The monitor's five lights.
   const monitorLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 6, 3); place(node, spec.monitor.x + (i - 2) * 16, spec.monitor.y - 16, 109); return node })
   // The same five again as night-lights along the road before it: at speed on a phone, the monitor itself comes into view too late.
   const nightLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 13, 1.2); node.render!.castShadows = false; place(node, spec.monitor.x + (i - 5.6) * 150, spec.monitor.y + 78, 0); return node })
-  const rings = Array.from({ length: 3 }, () => {
-    const s = new Sketch()
-    for (let i = 0; i < 20; i++) {
-      const [a, b] = [i, i + 1].map(k => .25 + k * (Math.PI - .5) / 20), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]
-      s.face(at(a, .96), at(a, 1), at(b, 1), at(b, .96))
-    }
-    const node = add('Sound', s, lamps.green)
-    node.render!.castShadows = false
-    return node
-  })
   // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
   const horse = new Entity('Rocking horse', app), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y
   app.root.addChild(horse)
@@ -489,17 +479,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const tip = new Quat()
   const reaching = { x: baby.rest.x, y: baby.rest.y, z: baby.rest.z, open: 0, stir: 0 }
   function drawHazards(clock: NurseryClock, pose: GarageCar, seconds: number) {
-    const { time } = clock, { monitor } = spec, lights = lightsOf(clock), ride = session.hazards.carried(session.state.car)
+    const { time } = clock, lights = lightsOf(clock), ride = session.hazards.carried(session.state.car)
     for (const row of [monitorLights, nightLights]) row.forEach((node, i) => light(node, i >= lights ? lamps.off : clock.awake ? lamps.red : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
-    rings.forEach((node, i) => {
-      node.enabled = clock.noise > .12
-      if (!node.enabled) return
-      const size = monitor.reach * (1 - .85 * ((time * 1.5 + i / 3) % 1))
-      light(node, clock.noise < .5 ? lamps.green : clock.noise < .8 ? lamps.amber : lamps.red)
-      place(node, monitor.x, monitor.y, 1 + i * .3)
-      node.setLocalScale(size, 1, size)
-    })
-
     // It holds a car from behind, by its fingertips, or its driver would lose sight of it.
     // The baby stirs as the noise climbs, lifts its head when it wakes, and reaches. The hand glides, whatever it is told to do next.
     const awake = clock.awake > 0, holding = ride?.by === 'hand', back = Math.atan2(pose.y - baby.bars.y, pose.x - baby.bars.x), to = holding ? { x: pose.x - 44 * Math.cos(back), y: pose.y - 44 * Math.sin(back), z: pose.z + 13, open: .75 } : awake ? handAt(baby, time) : { ...baby.rest, open: 0 }

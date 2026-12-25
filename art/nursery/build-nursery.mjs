@@ -415,7 +415,8 @@ const spot = ({ x, y }, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), u = v
 const floatFrom = points.findIndex(p => Math.abs(p[2] - Z(bridge)) < 1 && p[0] > X(2.6) && p[0] < X(2.9) && p[1] < Y(2.7))
 const barrier = wrap(points.reduce((best, p, i) => Math.hypot(p[0] - X(4.34), p[1] - Y(4.86)) < Math.hypot(points[best][0] - X(4.34), points[best][1] - Y(4.86)) ? i : best, 0))
 const hazards = {
-  pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, half: u(half), lane: points.filter(p => p[2] < 2 && Math.hypot(p[0] - X(pit.x), p[1] - Y(pit.y)) < u(pit.r) + 60).map(p => [p[0], p[1]]) },
+  // Pockets without a ball, from the pit's middle: some on the road and some off it, never two that join into a lane.
+  pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, pockets: [[.25, .43, .17], [-.01, -.11, .16], [-.27, -.53, .13], [.56, .10, .17], [-.43, .22, .19], [.33, -.46, .19], [-.14, .62, .14], [-.62, -.19, .12]].map(([x, y, r]) => [X(pit.x + x), Y(pit.y + y), u(r)].map(r2)) },
   monitor: { ...spot(monitor, 0), reach: u(monitor.reach) },
   baby: { body: baby.body.map(([x, y, r]) => ({ ...spot({ x, y }, crib), radius: u(r) })), ...Object.fromEntries(['shoulder', 'bars', 'rest'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib + baby[k][2])])),
     ...Object.fromEntries(['grab', 'put'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib * (2.45 - baby[k][1]) / 1.33)])), radius: u(baby.radius) },

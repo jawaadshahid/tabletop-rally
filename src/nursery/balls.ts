@@ -3,50 +3,48 @@
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 
 export type Pit = { x: number; y: number; radius: number; ball: number
-  /** The firm lane: its middle, and half its width. Balls roll back off it. */
-  lane: [number, number][]; half: number }
+  /** Where no ball lies: a middle and how far out. */
+  pockets: number[][] }
 type Car = { x: number; y: number; z: number; heading: number; vx: number; vy: number }
 
 export const ballStep = 1 / 60
 const settle = 1.9, still = 2.5                   // 1/s they slow down by, and the units/s below which one stops
-const shove = 1.08, rollBack = 420               // share of a car's speed a ball takes, and units/s² off the lane
+const shove = .8                                 // share of a car's speed a ball takes
+const back = 1.6, backTop = 95, home = 14        // how a ball rolls back to where it lay: 1/s of the way, units/s at most, and near enough
+const tidy = 9                                   // s after the last car that they go on doing it, then lie where they are
 
-/** How far this spot is from the middle of the lane, and which way is out. */
-export function laneAt({ lane }: Pit, x: number, y: number) {
-  let best = Infinity, ox = 0, oy = 0
-  for (let i = 0; i + 1 < lane.length; i++) {
-    const [ax, ay] = lane[i], ex = lane[i + 1][0] - ax, ey = lane[i + 1][1] - ay
-    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey))), dx = x - ax - ex * t, dy = y - ay - ey * t, d = Math.hypot(dx, dy)
-    if (d < best) { best = d; ox = dx / (d || 1); oy = dy / (d || 1) }
-  }
-  return { away: best, ox, oy }
-}
+/** How far inside a pocket this spot is; below 0 outside them all. */
+export const inPocket = (pit: Pit, x: number, y: number) => Math.max(...pit.pockets.map(([px, py, r]) => r - Math.hypot(x - px, y - py)))
 
-export function ballPit(pit: Pit, count = 320) {
+/** Drifts of balls over road and all, with pockets between them. `packed`: how many would fill the pit from rim to rim. */
+export function ballPit(pit: Pit, packed = 580) {
+  const homes = Array.from({ length: packed }, (_, i) => { const a = i * 2.39996, d = Math.sqrt((i + .5) / packed) * (pit.radius - pit.ball); return [pit.x + d * Math.cos(a), pit.y + d * Math.sin(a)] }).filter(([hx, hy]) => inPocket(pit, hx, hy) < pit.ball * .4), count = homes.length
   const { ball: r, radius } = pit, x = new Float32Array(count), y = new Float32Array(count), vx = new Float32Array(count), vy = new Float32Array(count)
   const size = 2 * r, across = Math.ceil(2 * radius / size) + 3, first = new Int32Array(across * across), next = new Int32Array(count)
-  // Scattered as a sunflower's seeds are, then left to roll off the lane.
-  let made = 0
-  for (let i = 0; made < count && i < count * 4; i++) {
-    const a = i * 2.39996, d = Math.sqrt((i + .5) / (count * 1.32)) * (radius - r), px = pit.x + d * Math.cos(a), py = pit.y + d * Math.sin(a)
-    if (d > radius - r) { x[made] = pit.x + (radius - r) * .8 * Math.cos(a); y[made++] = pit.y + (radius - r) * .8 * Math.sin(a); continue }
-    if (laneAt(pit, px, py).away > pit.half + r * .6) { x[made] = px; y[made++] = py }
-  }
+  // Scattered as a sunflower's seeds are.
+  homes.forEach(([hx, hy], i) => { x[i] = hx; y[i] = hy })
+  // Behind a car they roll in again, so that the drifts and the pockets keep their shape.
+  const hx = x.slice(), hy = y.slice()
   const cellOf = (i: number) => (Math.floor((y[i] - pit.y + radius) / size) + 1) * across + Math.floor((x[i] - pit.x + radius) / size) + 1
-  let awake = true
+  let awake = true, left = 0
   /** One step of `ballStep` seconds. */
   function step(cars: readonly Car[]) {
     const near = cars.filter(car => car.z < 2 * r && Math.hypot(car.x - pit.x, car.y - pit.y) < radius + 30)
     if (!near.length && !awake) return
     awake = false
+    left = near.length ? tidy : Math.max(0, left - ballStep)
     const slow = Math.exp(-settle * ballStep)
     first.fill(-1)
     for (let i = 0; i < count; i++) {
       const speed = Math.hypot(vx[i], vy[i])
       if (speed > still) { x[i] += vx[i] * ballStep; y[i] += vy[i] * ballStep; vx[i] *= slow; vy[i] *= slow; awake = true }
       else vx[i] = vy[i] = 0
-      const lane = laneAt(pit, x[i], y[i])
-      if (lane.away < pit.half + r * .5) { vx[i] += lane.ox * rollBack * ballStep; vy[i] += lane.oy * rollBack * ballStep; awake = true }
+      const tx = hx[i] - x[i], ty = hy[i] - y[i], far = Math.hypot(tx, ty)
+      if (left && far > home) {
+        const want = Math.min(backTop, far * back) / far, k = 3 * ballStep
+        vx[i] += (tx * want - vx[i]) * k; vy[i] += (ty * want - vy[i]) * k
+        awake = true
+      }
       const dx = x[i] - pit.x, dy = y[i] - pit.y, d = Math.hypot(dx, dy), most = radius - r
       if (d > most) {
         x[i] = pit.x + dx / d * most; y[i] = pit.y + dy / d * most
