@@ -75,8 +75,11 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
   assert.deepEqual(players.map(p => p.laps), [3, 3, 3, 3])
   assert.deepEqual([...room.order].sort(), [0, 1, 2, 3])
   const before = room.desk
-  for (const { slot } of players) handleRoomAction(room, tick, slot, { action: 'ready', ready: true, revision: room.setup.revision })
-  startRace(room, 0, 'laps')
+  for (const { slot } of players) {
+    assert.equal(room.phase, 'finished', 'waiting for everyone')
+    handleRoomAction(room, tick, slot, { action: 'rematch', revision: room.setup.revision })
+  }
+  assert.equal(room.phase, 'countdown')
   assert.notEqual(room.desk, before)
   assert.deepEqual(players.map(p => p.laps), [0, 0, 0, 0])
   assert.deepEqual(room.order, [])
