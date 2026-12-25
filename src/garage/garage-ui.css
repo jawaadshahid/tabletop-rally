@@ -4,19 +4,14 @@
   src: url('../assets/garage/font/archivo-italic.woff2') format('woff2');
 }
 main {
-  --amber: #ffa914; --ink: #17130a; --glass: #20252acc; --edge: 18px;
-  --display: italic 800 1rem/1 Archivo, system-ui, sans-serif;
+  --ink: #0c111c; --glass: #0c111cd9; --edge: 18px;
+  --display: italic 900 1rem/1 Archivo, Arial, sans-serif;
 }
 @media (max-width: 560px), (max-height: 480px) { main { --edge: 12px; } }
 .solo-active #game-title {
   background: none; padding: 0; border: 0; box-shadow: none; color: #fff;
 }
 .solo-active header { top: var(--edge); left: var(--edge); right: var(--edge); }
-.solo-active #room-controls { left: auto; right: var(--edge); top: calc(var(--edge) + 50px); z-index: 2; }
-.solo-active #create-room, .solo-active #solo-track-picker {
-  background: var(--glass); color: #fff; border: 1px solid #ffffff40; border-radius: 22px; box-shadow: none;
-  font: 650 13px system-ui; text-transform: none; letter-spacing: normal;
-}
 .solo-active header:has(#car-menu:not([hidden])) { z-index: 4; }
 .game-menu[hidden], .round[hidden], .room-panel-open .course-map, .spectating .course-map { display: none; }
 .room-active .course-map { top: auto; bottom: 20px; }
@@ -38,7 +33,7 @@ main {
 @media (max-width: 700px) { .solo-active::after { display: none; } }
 /* The lap, top left: no box, just the numbers. */
 .lap { text-shadow: 0 1px 6px #000a; white-space: nowrap; }
-.lap h1, #lap-number { font: 650 11px/1.3 system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
+.lap h1, #lap-number { font: 650 11px/1.3 Arial, Helvetica, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
 .lap h1 { color: var(--amber); }
 #lap-time { display: block; margin: 3px 0 4px; font: var(--display); font-size: clamp(27px, 7.4vw, 38px); font-stretch: 118%; font-variant-numeric: tabular-nums; }
 #best-lap { font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -59,7 +54,7 @@ main {
 .course-map { position: absolute; z-index: 2; pointer-events: none; }
 .course-map {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 92px); left: max(var(--edge), env(safe-area-inset-left));
-  width: 104px; height: 104px; padding: 13px; border-radius: 50%; background: #20252a99; border: 1px solid var(--line);
+  width: 104px; height: 104px; padding: 13px; border-radius: 12px; background: #080d16c2;
 }
 .course-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .course-map path { fill: none; stroke: #ffffffd9; stroke-width: 5; stroke-linejoin: round; }
@@ -116,7 +111,7 @@ main {
 .pedals svg > g, .pedals svg > .charge-arc { opacity: 1; }
 .pedals .gas, .pedals .brake, .pedals .boost { color: #fff; }
 .pedals svg > g > circle { fill: #20252a99; stroke: #ffffff4d; stroke-width: 1.2; }
-.pedals text { stroke: none; font: 700 9.5px system-ui, sans-serif; letter-spacing: .05em; }
+.pedals text { stroke: none; font: 700 9.5px Arial, Helvetica, sans-serif; letter-spacing: .05em; }
 .pedals .gas text { font-size: 11px; }
 .pedals .brake text { font-size: 15px; font-weight: 800; }
 .pedals .charge-arc path { stroke: #ffffff2e; stroke-width: 4; stroke-linecap: round; }
@@ -125,11 +120,8 @@ main {
 .pedals[data-held="gas"] .gas, .pedals[data-held="brake"] .brake, .pedals[data-held="boost"] .boost { color: var(--ink); }
 .pedals[data-held="gas"] .gas text, .pedals[data-held="brake"] .brake text, .pedals[data-held="boost"] .boost text { fill: var(--ink); }
 
-.room-active #car-menu { position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%); }
-.room-active #car-toggle { width: 36px; height: 36px; min-height: 36px; padding: 0; }
 @media (max-width: 355px) {
   .game-menu { gap: 3px; }
-  .solo-active #solo-track-picker { font-size: 11px; padding: 0 6px; }
   .solo-active header { left: 7px; right: 7px; gap: 3px; }
   .lap h1 { font-size: 10px; }
 }

@@ -126,7 +126,7 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
     session.startAt(partOf(course, course.locate(...plan(2.55, 1.5), .3 * metre).sample))
     state.nextGate = course.gates.findIndex(g => g.label === 'the toilet')
     session.hazards.clock.time = 4.8       // between flushes; bathroom-hazards.test.mjs has the rest
-    const line = [[2.55, 1.2], [2.59 + side * .19, 1.05], [2.59 + side * .22, .86], [2.59 + side * .17, .62], [2.76, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
+    const line = [[2.55, 1.2], [2.59 + side * .24, 1.05], [2.59 + side * .27, .86], [2.59 + side * .24, .62], [2.84, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
     for (let i = 0, k = 0; i < 1200 && k < line.length; i++) {
       const [x, y] = line[k], speed = Math.hypot(car.vx, car.vy)
       if (Math.hypot(x - car.x, y - car.y) < 22) { k++; continue }
@@ -207,10 +207,64 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
   }
 })
 
-test('no gap beside the road on the floor lets a car out: no accidental short cuts, and nowhere to get lost', () => {
-  const { world } = bathroomSession(), step = 7, seen = new Set(), outside = new Set()
+test('every edge of the road is what the track says: tape or the bath mat on open floor, hard objects or a drop', () => {
+  const rug = bathroom.shapes.find(s => s.n === 'Runner').p
+  const { world } = bathroomSession(), { kinds, edges } = bathroom, floor = { T: 0, H: 0 }, wrong = { T: 0, H: 0, D: 0 }, drops = kinds.join('').split('D').length - 1
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = points[i], a = points[(i + n - 1) % n], b = points[(i + 1) % n], length = Math.hypot(b[0] - a[0], b[1] - a[1])
+    for (const side of [0, 1]) {
+      const mat = kinds[i][side] === 'R', kind = mat ? 'T' : kinds[i][side], way = side ? 1 : -1, spot = off => [x - (b[1] - a[1]) / length * way * off, y + (b[0] - a[0]) / length * way * off]
+      const near = (off, reach) => { const [px, py] = spot(off); return world.solids.some(s => s.z1 >= z + 8 && s.z0 <= z + 10 && boxOverlap({ x: px, y: py, z0: s.z0, z1: s.z1, halfX: reach, halfY: reach, cos: 1, sin: 0 }, s)) }
+      assert.ok('THDO'.includes(kind), kind)
+      if (mat) assert.ok(inside(rug, x, y), 'the mat is there to follow')
+      if (z < 2 && kind in floor) floor[kind]++
+      if (kind === 'H' && !near(edges[i] + 12, 50)) wrong.H++
+      // Tape lies flat on the floor, with nothing standing on it.
+      if (kind === 'T' && (z > 2 || Math.abs((world.support(...spot(edges[i]), z)?.height ?? -99) - z) > 4 || near(edges[i] - 4, 3))) wrong.T++
+      if (kind === 'D' && [40, 75, 105].every(off => (world.support(...spot(edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
+    }
+  }
+  assert.ok(floor.T > .4 * (floor.T + floor.H) && floor.H > .25 * (floor.T + floor.H), JSON.stringify(floor))
+  assert.ok(wrong.H < .1 * floor.H && wrong.D < .15 * drops && wrong.T === 0, JSON.stringify({ wrong, floor, drops }))
+})
+
+test('nobody gains by crossing the tape: a car that cuts to a later piece of road goes back, or saves next to nothing', () => {
+  const { kinds, edges, shortcut: { path: [[ax, ay], [bx]], half } } = bathroom, gains = []
+  let tried = 0, back = 0
+  for (const side of [0, 1]) for (let i = side; i < n; i += 4) if ('TR'.includes(kinds[i][side])) for (const lean of [-.7, 0, .7]) {
+    const session = bathroomSession(), { state, course, skipped, world } = session, { car } = state, p = course.pose(i), way = p.heading + (side ? 1 : -1) * (Math.PI / 2 - lean)
+    Object.assign(car, garageCar(world, p.x, p.y, p.heading, points[i][2]))
+    state.sample = i
+    const next = course.gates.map((g, k) => [(g.sample - i + n) % n, k]).sort((a, b) => a[0] - b[0])[0][1]
+    state.nextGate = next
+    session.tick(idle)
+    // Straight over the tape until it is on another piece of road, or something is in the way.
+    let far = 0, there = false
+    for (let off = 10; off < 900 && !there; off += 10) {
+      const x = p.x + Math.cos(way) * off, y = p.y + Math.sin(way) * off, body = { x, y, z0: 2, z1: 12, halfX: 19, halfY: 10, cos: Math.cos(way), sin: Math.sin(way) }
+      if (Math.abs(world.support(x, y, 3)?.height ?? -99) > 7 || world.solidsNear(x, y).some(s => boxOverlap(body, s))) break
+      if (Math.hypot(Math.max(0, ax - x, x - bx), y - ay) < half + 30) break       // the way over the scales is meant to be found
+      Object.assign(car, { x, y, z: 0, vx: 0, vy: 0, heading: way, phase: 'surface' })
+      session.tick(idle)
+      if (skipped.count) break
+      far = off
+      const at = course.locate(x, y, 0), ahead = (at.sample - i + n) % n
+      there = off > edges[i] && ahead > 12 && ahead < n / 2 && at.score < edges[Math.floor(at.sample) % n] * .5 && Math.abs(at.dz) < 8
+    }
+    if (!there && !skipped.count) continue
+    for (let k = 0; k < 90 && !skipped.count; k++) session.tick(idle)
+    tried++
+    if (skipped.count) { back++; assert.equal(state.nextGate, next, 'and its lap still counts'); continue }
+    gains.push([((state.sample - i + n) % n) * 21.8 / metre - far / metre, (p.x / metre + 3.2).toFixed(2), (p.y / metre + 2.6).toFixed(2)])
+  }
+  assert.ok(tried > 25 && back > 10, `${tried} cuts, ${back} put back`)
+  gains.sort((a, b) => b[0] - a[0])
+  assert.ok(!gains.length || gains[0][0] < 1.6, 'saves metres: ' + JSON.stringify(gains.slice(0, 8)))
+})
+
+test('nowhere to get lost beyond the tape: from anywhere a car can reach on the floor, Recover has it back on the road', () => {
+  const session = bathroomSession(), { world, state, course } = session, { car } = state, step = 7, seen = new Set(), outside = []
   const low = points.map((p, i) => [...p, bathroom.edges[i]]).filter(p => p[2] < 20), next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)])
-  const [[ax, ay], [bx]] = bathroom.shortcut.path
   while (next.length) {
     const [i, j] = next.pop(), key = i + ',' + j, x = i * step, y = j * step
     if (seen.has(key)) continue
@@ -218,12 +272,18 @@ test('no gap beside the road on the floor lets a car out: no accidental short cu
     // Something a car wide, whichever way it points.
     if (Math.abs(world.support(x, y, 3)?.height ?? -99) > 7 || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
     if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10, halfY: 10, cos: 1, sin: 0 }, s))) continue
-    const cut = Math.hypot(Math.max(0, ax - x, x - bx), y - ay) < bathroom.shortcut.half + 40
-    if (!cut && low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 60)) outside.add(`${(x / metre + 3.2).toFixed(2)},${(y / metre + 2.6).toFixed(2)}`)
+    if (low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 30)) outside.push([x, y])
     next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
   }
-  assert.ok(seen.size > 5000, 'the search went round the road')
-  assert.equal(outside.size, 0, [...outside].filter((_, i) => i % 40 === 0).slice(0, 12).join(' '))
+  assert.ok(seen.size > 5000 && outside.length > 1000, 'the search went round the road and beyond')
+  for (let k = 0; k < outside.length; k += 97) {
+    const [x, y] = outside[k], spot = `${(x / metre + 3.2).toFixed(2)}, ${(y / metre + 2.6).toFixed(2)}`
+    Object.assign(car, garageCar(world, x, y, k, 0))
+    session.tick(idle)
+    assert.ok(session.recoverNear(course.locate(x, y, 0).sample), 'from ' + spot)
+    const at = course.locate(car.x, car.y, car.z)
+    assert.ok(at.score < bathroom.edges[Math.floor(at.sample) % n], 'back on the road from ' + spot)
+  }
 })
 
 /** From the foot of the bath mat to past the loop, over the scales or round: seconds. */
