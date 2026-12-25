@@ -826,33 +826,59 @@ def marks():
         shape = [tip, tip - way * .055 + side * .055, tip - way * .085 + side * .055, tip - way * .030, tip - way * .085 - side * .055, tip - way * .055 - side * .055]
         g = "vanity" if z > 390 else None
         for half in (shape[:4], [shape[3], *shape[4:], shape[0]]):
-            lies(maker("Marks", g), "satin", "#f2643f" if z < 5 or g else "#fdfdfb", [tuple(p) for p in half], z * U + (.0018 if z < 5 else .0006))
+            lies(maker("Marks", g), "satin", "#f2643f" if z < 5 or g or abs(z * U - .42) < .004 else "#fdfdfb", [tuple(p) for p in half], z * U + (.0018 if z < 5 else .0006))
 
 
 # ------------------------------------------------------------------ the toilet
 def toilet():
+    """White china: a foot, a bowl that swells up to its rim, the seat on top, and the cistern behind. The seat's outline is the
+    one cars drive on, from the layout."""
     m = maker("Toilet")
-    seat = .42
-    hole = [at(2.55 + .10 * math.cos(a), .87 - .145 * math.sin(a))[:2] for a in (i * 2 * math.pi / 36 for i in range(36))]
-    outline = rounded(outlined([(2.23, .42), (2.92, .42), (2.92, .70), (2.98, .70), (2.98, 1.21), (2.23, 1.21)]), .045)
-    holed(m, "gloss", "#f9d978", outline, hole, seat, .030, .006)
-    # The pan: from its foot up to the seat, and the bowl inside.
-    ring = lambda x0, y0, x1, y1, r, z: loop(x0, y0, x1, y1, r, z)
-    lofted(m, "enamel", "#f3f5f2", [ring(2.36, .46, 2.74, 1.02, .12, 0), ring(2.37, .47, 2.73, 1.02, .12, .03), ring(2.40, .48, 2.70, 1.00, .12, .10), ring(2.37, .46, 2.73, 1.07, .13, .22), ring(2.31, .44, 2.80, 1.15, .14, .32),
-                                    ring(2.29, .43, 2.86, 1.17, .14, .375), ring(2.29, .43, 2.86, 1.17, .14, .391)])
-    oval = lambda rx, ry, z: [at(2.55 + rx * math.cos(a), .87 - ry * math.sin(a), z) for a in (i * 2 * math.pi / 36 for i in range(36))]
-    lofted(m, "enamel", "#f3f5f2", [oval(.125, .17, .391), oval(.128, .172, .375), oval(.115, .155, .34), oval(.08, .105, .29), oval(.045, .055, .26)], close=True)
-    for x in (2.40, 2.70):                                                # its hinges
-        m.turned("chrome", "#e4e8ea", [(0, 0), (.016, 0), (.016, .004), (.012, .006), (0, .006)], at(x, .455, seat), sides=16)
-    # Boxed in behind, under the towel.
-    m.box("tiles", "#8fcfd0", (.70, .41, .487), at(2.60, .205, 0), .003)
-    m.box("teak", TEAK, (.72, .42, .013), at(2.60, .20, .487), .004, steps=2)
-    m.turned("chrome", "#e4e8ea", [(0, 0), (.016, 0), (.013, .008), (.010, .030), (0, .030)], at(2.33, .400, .497), sides=16)
+    seat, loo = .42, data["loo"]
+    cx, cy, (hx, hy), (px, py, pz) = loo["x"], loo["y"], loo["hole"], loo["pool"]
+    china, plastic, n = "#e9eeee", "#f7f7f3", 48
+    turns = [i * 2 * math.pi / n for i in range(n)]
+    oval = lambda rx, ry, z, dy=0: [at(cx + rx * math.cos(a), cy + dy - ry * math.sin(a), z) for a in turns]
+    outer = [Vector(at(*q)[:2]) for q in data["seat"]][::-1]               # anticlockwise from above
+    start = min(range(len(outer)), key=lambda k: abs(math.atan2(outer[k].y - at(cx, cy)[1], outer[k].x - at(cx, cy)[0])))
+    outer = outer[start:] + outer[:start]
+    middle = Vector(at(cx, cy)[:2])
+    # The same number of spots all round, evenly by angle, so that the rings of the seat join up.
+    def edge(a):
+        way, best = Vector((math.cos(a), math.sin(a))), .3
+        for k, p in enumerate(outer):
+            q = outer[(k + 1) % len(outer)]
+            d = q - p
+            det = way.x * -d.y + way.y * d.x
+            if abs(det) < 1e-9:
+                continue
+            r = p - middle
+            t, u = (r.x * -d.y + r.y * d.x) / det, (way.x * r.y - way.y * r.x) / det
+            if t > 0 and -1e-6 <= u <= 1 + 1e-6:
+                best = t
+        return best
+    reach = [edge(a) for a in turns]
+    ring = lambda inset, z: [(*(middle + Vector((math.cos(a), math.sin(a))) * (r - inset)), z) for a, r in zip(turns, reach)]
+    # The seat: a fat ring, rolled over on both sides, with a hollow line round it where the lid's rim would rest.
+    lofted(m, "gloss", plastic, [ring(.012, seat - .030), ring(.002, seat - .024), ring(0, seat - .013), ring(.005, seat - .003), ring(.016, seat), ring(.030, seat + .0002),
+                                 oval(hx + .020, hy + .020, seat), oval(hx + .007, hy + .007, seat - .003), oval(hx, hy, seat - .012), oval(hx + .004, hy + .004, seat - .024), oval(hx + .014, hy + .014, seat - .030)])
+    # A dark gap, then the china rim and the bowl under it, right down to the water and past it.
+    lofted(m, "enamel", china, [ring(.030, seat - .031), ring(.022, seat - .040), ring(.024, seat - .062), ring(.050, seat - .085), ring(.105, .26), ring(.160, .16), ring(.175, .08), ring(.150, .02), ring(.146, 0)][::-1])
+    lofted(m, "enamel", china, [ring(.030, seat - .031), oval(hx + .018, hy + .018, seat - .031), oval(hx + .010, hy + .010, seat - .038), oval(hx + .012, hy + .012, seat - .046),
+                                oval(px + .022, py + .030, pz + .016), oval(px + .006, py + .008, pz + .002), oval(px * .86, py * .84, pz - .025), oval(px * .60, py * .55, pz - .060, -.015)])
+    lofted(m, "matte", "#5f7f8c", [oval(px * .60, py * .55, pz - .060, -.015), oval(px * .42, py * .36, pz - .085, -.03)], close=True)
+    # Its hinges: two chrome caps and the bar between them.
+    for x in (cx - .15, cx + .15):
+        m.turned("chrome", "#e4e8ea", [(0, 0), (.019, 0), (.019, .004), (.015, .007), (0, .007)], at(x, .465, seat), sides=20)
+    # The cistern, and its lid with a lip all round.
+    m.box("enamel", china, (.74, .385, .452), at(cx, .2175, 0), .010, steps=2, corner=.035)
+    m.box("enamel", "#f3f6f5", (.765, .405, .034), at(cx, .2075, .452), .012, steps=3, corner=.042)
+    m.turned("chrome", "#e4e8ea", [(0, 0), (.022, 0), (.020, .006), (.013, .012), (.011, .034), (0, .034)], at(2.33, .372, .486), sides=20)
 
 
 def paper_ramp():
     m = maker("Paper ramp")
-    towel(m, [(2.55, 2.36, .0015), (2.55, 1.2, .42)], (1, 0), .16, "#fbfaf6", tuple((k / 10 - .0035, k / 10 + .0035) for k in range(1, 10)), "#c9d6d8", flat=.004, material="quilt")
+    towel(m, [(2.55, 2.36, .0015), (2.55, 1.25, .4215), (2.55, 1.085, .4215)], (1, 0), .16, "#fbfaf6", tuple((k / 10 - .0035, k / 10 + .0035) for k in range(1, 10)), "#c9d6d8", flat=.004, material="quilt")
 
 
 def plank():
@@ -870,15 +896,36 @@ def plank():
 # ------------------------------------------------------------------ the basin and the shelf
 def vanity():
     m = maker("Vanity", "vanity")
-    hole = [at(4.84 + .37 * math.cos(a), .78 - .26 * math.sin(a))[:2] for a in (i * 2 * math.pi / 64 for i in range(64))]
+    deep, n = data["basin"]["deep"], 72
+    oval = lambda rx, ry, z: [at(4.84 + rx * math.cos(a), .78 - ry * math.sin(a), z) for a in (i * 2 * math.pi / n for i in range(n))]
+    hole = [p[:2] for p in oval(.37, .26, 0)]
     holed(m, "terrazzo", "#ffffff", outlined([(3.90, .42), (5.30, .42), (5.30, 1.13), (3.90, 1.13)]), hole, .78, .045, .006)
-    wave = lambda part: [at(4.84 + .37 * part * math.cos(a), .78 - .26 * part * math.sin(a), .78 - .07 * (1 + math.cos(math.pi * part)) / 2) for a in (i * 2 * math.pi / 64 for i in range(64))]
-    lofted(m, "enamel", "#eef5f7", [wave(p) for p in (1, .97, .92, .85, .76, .66, .55, .44, .33, .22, .12, .05)], close=True)
-    lofted(m, "chrome", "#e4e8ea", [[Vector(p) + Vector((0, 0, .0005)) for p in wave(q)] for q in (1.012, .992)])
-    m.turned("chrome", "#d5dbde", [(.034, 0), (.034, .0012), (.024, .0012), (.021, -.001)], at(4.84, .78, .7105), sides=24)
-    m.turned("matte", "#39474f", [(0, 0), (.022, 0)], at(4.84, .78, .7109), sides=20)
+    # The basin is set in from below: the cut edge of the stone, a dark joint, and then white china all the way down.
+    wave = lambda part, more=0: oval(.37 * part, .26 * part, .78 - deep * (1 + math.cos(math.pi * part)) / 2 + more)
+    lofted(m, "matte", "#8d989c", [oval(.373, .263, .7795), oval(.3685, .2585, .7770)])
+    china = lofted(m, "enamel", "#eef3f4", [wave(p) for p in (.996, .985, .965, .94, .90, .85, .79, .72, .64, .55, .46, .37, .28, .20, .13)] + [oval(.040, .040, .78 - deep - .0002)], close=True)
+    # White on white shows no shape from above: its sides are a shade darker, most of all the one the window is behind.
+    tint = china.data.color_attributes["Tint"].data
+    for corner in china.data.loops:
+        p = china.matrix_world @ china.data.vertices[corner.vertex_index].co
+        x, y = (p.x - at(4.84, 0)[0]) / .37, (p.y - at(0, .78)[1]) / .26
+        part = min(1, math.hypot(x, y))
+        shade = .90 - .20 * (1 - part) - math.sin(math.pi * part) ** 1.5 * (.26 + .24 * y / max(part, .01) - .10 * x / max(part, .01))
+        tint[corner.index].color = (*(c * shade for c in tint[corner.index].color[:3]), 1)
+    # The waste: a chrome dish with a cross in it, over the dark.
+    low = .78 - deep
+    m.turned("matte", "#1f282d", [(0, 0), (.030, 0)], at(4.84, .78, low + .0004), sides=28)
+    m.turned("chrome", "#dfe5e7", [(.043, .0002), (.041, .0022), (.034, .0022), (.029, .0006)], at(4.84, .78, low), sides=32)
+    for k in range(3):
+        m.box("chrome", "#dfe5e7", (.060, .0050, .0016), at(4.84, .78, low + .0004), 0, turn=(0, 0, k * math.pi / 3))
+    # The overflow, high on the wall at the back.
+    part = .84
+    with m.moved(at(4.84, .78 - .26 * part, .78 - deep * (1 + math.cos(math.pi * part)) / 2 + .0012), 0, 0):
+        tilt = -math.atan(deep * math.pi / 2 * math.sin(math.pi * part) / .26)
+        m.turned("chrome", "#dfe5e7", [(.019, 0), (.018, .0022), (.012, .0022), (.0115, .0004)], turn=(tilt, 0, 0), sides=24)
+        m.turned("matte", "#1f282d", [(0, .0004), (.0120, .0004)], turn=(tilt, 0, 0), sides=20)
     # What the top rests on.
-    m.box("paintwork", "#5b8fb9", (.86, .62, .10), at(4.85, .775, .635), .004)
+    m.box("paintwork", "#5b8fb9", (.86, .62, .06), at(4.85, .775, .620), .004)
     for x, y in ((3.96, 1.07), (6.14, 1.07)):
         m.turned("paintwork", "#5b8fb9", [(0, 0), (.016, 0), (.026, .10), (.026, .70), (0, .70)], at(x, y, 0), sides=16)
     # The way up to the shelf: seven boards.
@@ -905,16 +952,21 @@ def shelf():
 def basin_tap():
     """It comes out of the front of the shelf, over the basin: nothing of it stands where cars drive."""
     m = maker("Tap", "vanity")
-    line = making.curved([Vector(at(4.84, *p)) for p in ((.41, .846), (.46, .860), (.54, .905), (.64, .938), (.72, .940), (.765, .925), (.772, .900))], 4)
-    m.hose("chrome", "#e8ecee", line, .013, 16)
-    m.turned("chrome", "#e8ecee", [(0, 0), (.026, 0), (.022, .008), (0, .008)], at(4.84, .419, .846), making.FRONT, 24)
-    for side, dot in ((-1, "#d9483f"), (1, "#3b78c9")):
-        x = 4.84 + side * .12
-        m.turned("chrome", "#e8ecee", [(0, 0), (.020, 0), (.016, .010), (.011, .020), (.011, .026), (0, .026)], at(x, .419, .835), making.FRONT, 20)
-        for k in range(2):
+    steel = "#f1f4f5"
+    line = making.curved([Vector(at(4.84, *p)) for p in ((.41, .846), (.47, .856), (.55, .905), (.63, .936), (.70, .940), (.755, .926), (.772, .900))], 5)
+    m.hose("chrome", steel, line, .0165, 20)
+    m.turned("chrome", steel, [(.0165, .012), (.0195, .012), (.0195, 0), (.0150, 0), (.0140, .004)], at(4.84, .7735, .888), sides=24)   # where the water comes out
+    m.turned("matte", "#2b3439", [(0, 0), (.0150, 0)], at(4.84, .7735, .8905), (math.pi, 0, 0), sides=20)
+    m.turned("chrome", steel, [(0, 0), (.036, 0), (.035, .005), (.026, .010), (.019, .020), (0, .020)], at(4.84, .419, .846), making.FRONT, 32)
+    for side, dot in ((-1, "#d9483f"), (1, "#3b78c9")):                   # cross-head taps, hot and cold
+        x = 4.84 + side * .15
+        m.turned("chrome", steel, [(0, 0), (.030, 0), (.029, .005), (.020, .010), (.013, .018), (.013, .034), (.017, .038), (.017, .050), (.012, .055), (0, .055)], at(x, .419, .838), making.FRONT, 28)
+        for k in range(4):
             t = k * math.pi / 2 + .5
-            m.rod("chrome", "#e8ecee", at(x - .024 * math.cos(t), .441, .835 - .024 * math.sin(t)), at(x + .024 * math.cos(t), .441, .835 + .024 * math.sin(t)), .005, 8)
-        m.turned("gloss", dot, [(0, 0), (.008, 0), (.006, .003), (0, .003)], at(x, .445, .835), making.FRONT, 12)
+            tip = at(x + .038 * math.cos(t), .462, .838 + .038 * math.sin(t))
+            m.rod("chrome", steel, at(x, .462, .838), tip, .0060, 10)
+            m.pebble("chrome", steel, (.017, .017, .017), (tip[0], tip[1], tip[2] - .0085), 0, cuts=3)
+        m.turned("gloss", dot, [(0, 0), (.0095, 0), (.0080, .0030), (0, .0035)], at(x, .474, .838), making.FRONT, 16)
 
 
 # ------------------------------------------------------------------ the shower

@@ -30,7 +30,7 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
   // The puddles lie a hair over the tiles.
   for (const s of bathroom.shapes) if (s.k === 'sheet' && s.n === 'Puddle') still.push(pool(app, 'Puddle', s.p.map(([x, y]) => [x, y] as const), 1.6, scale, puddle, .5, { foam: .55 }))
   // ---- water that comes and goes
-  const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .82, flush.reachY * .82), flush.z + 1.4, scale, clear, .62)
+  const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .82, flush.reachY * .82), flush.z + 1.4, scale, clear, .34)
   const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX, (shower.dry - shower.y + shower.halfY) / 2, .35), shower.z + 1.4, scale, clear, .6)
   const drops = droplets(app, scale)
 
@@ -82,11 +82,12 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
   return (now: number, pose: { x: number; y: number; z: number; vx?: number; vy?: number }, under = false) => {
     const { clock, splashes } = state, { time } = clock
     const f = flushAt(time), soap = bubbleAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
-    still.forEach(p => p.set(now, { splashes }))
+    // The water in the bowl whirls while it flushes; the sheet over the seat only shows how far that pulls.
+    still.forEach((p, i) => p.set(now, { splashes, swirl: pools[i]?.n === 'toilet' ? f.pull : 0 }))
     flushed.set(now, { swirl: Math.max(.01, f.pull), strength: f.pull, splashes })
     tray.set(now, { strength: rain.wet * .9 })
 
-    place(handle, (2.33 - 3.2) * metre, (.40 - 2.6) * metre, .535 * metre, 0, -.55 * f.handle)
+    place(handle, (2.33 - 3.2) * metre, (.372 - 2.6) * metre, .526 * metre, 0, -.55 * f.handle)
     // Bubbles gurgle up in the bowl while the handle is down.
     if (f.warning) for (let i = 0; i < 16; i++) {
       const age = (time * 2.2 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28, r = hash(i, 3) * 60

@@ -125,7 +125,7 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
     session.startAt(partOf(course, course.locate(...plan(2.55, 1.5), .3 * metre).sample))
     state.nextGate = course.gates.findIndex(g => g.label === 'the toilet')
     session.hazards.clock.time = 4.8       // between flushes; bathroom-hazards.test.mjs has the rest
-    const line = [[2.55, 1.2], [2.55 + side * .13, 1.09], [2.55 + side * .175, .87], [2.55 + side * .13, .66], [2.72, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
+    const line = [[2.55, 1.2], [2.59 + side * .19, 1.05], [2.59 + side * .22, .86], [2.59 + side * .17, .62], [2.76, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
     for (let i = 0, k = 0; i < 1200 && k < line.length; i++) {
       const [x, y] = line[k], speed = Math.hypot(car.vx, car.vy)
       if (Math.hypot(x - car.x, y - car.y) < 22) { k++; continue }
@@ -135,7 +135,7 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
     assert.ok(Math.abs(car.z - .78 * metre) < 8, `side ${side} reaches the vanity: ${car.z}`)
     assert.equal(course.gates[state.nextGate].label, 'the sink', 'and it counts')
   }
-  const session = bathroomSession(), { state, course } = session, { car } = state, [x, y] = plan(2.55, .87)
+  const session = bathroomSession(), { state, course } = session, { car } = state, [x, y] = plan(2.59, .86)
   const run = fall(session, course.locate(...plan(2.55, 1.3), .4 * metre).sample, { x, y, z: .42 * metre, vx: 0, vy: 0, phase: 'fall' })
   assert.ok(run.crashed && run.time < 3 && car.phase === 'surface')
   assert.ok(turned((state.sample - run.placed) * 2 * Math.PI / n) <= .01 && car.z > .2 * metre, 'back just before the bowl')
