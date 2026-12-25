@@ -977,11 +977,14 @@ def edge_block(m, s, w, d, h):
         make(m, w, d, h)
 
 
+RUG = .55, 3.9, 3.78, 5.56                              # m: from x to x and y to y
+
+
 # ------------------------------------------------------------------ what the layout does not know about: nothing a car can hit
 def around():
     m = Maker("Around", None)
     # A rug under the television corner and the sweeps.
-    x0, x1, y0, y1 = .55, 3.9, 3.78, 5.56
+    x0, x1, y0, y1 = RUG
     for inset, colour in ((0, "#22384a"), (.05, "#d9c79c"), (.066, "#22384a"), (.15, "#a8483a"), (.162, "#2d4a5e")):
         a, b = at(x0 + inset, y1 - inset), at(x1 - inset, y0 + inset)
         z = {0: .0004, .05: .0009, .066: .0014, .15: .0019, .162: .0024}[inset]

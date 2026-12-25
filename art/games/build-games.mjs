@@ -17,24 +17,24 @@ const half = .17, broad = .22, thin = .15
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
 // next, on a driver's left and then right: H hard objects (rows of blocks fill what the furniture leaves open), D a drop,
-// O open: more of the same table to drive on. `w` is the road's half width from there on.
+// T tape: cross it and you are off the road, with more table there or, on the floor, a little room before the things that close it. `w` is the road's half width from there on.
 const route = [
   // 1 Shuffleboard, and the jump on to the pool table.
-  [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'OO'],
+  [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'TT'],
   // 2 Pool table: round the rack, and out over the far cushion.
-  [5.0, .72, high, 'OO', half, .3], [5.35, .43, high, 'OO', half, .3], [6.15, .43, high, 'OO', half, .3], [6.5, .75, high, 'OO', half, .3], [6.5, 1.1, high, 'OO'], [6.5, 1.32, .82, 'DD'],
+  [5.0, .72, high, 'TT', half, .3], [5.35, .43, high, 'TT', half, .3], [6.15, .43, high, 'TT', half, .3], [6.5, .75, high, 'TT', half, .3], [6.5, 1.1, high, 'TT'], [6.5, 1.32, .82, 'DD'],
   // 3 Second jump, on to the property game: round its board, past the corner where the dice are thrown.
   [6.5, 1.94, .62, 'DH'], [6.5, 2.2, property, 'DH'], [6.5, 3.21, property, 'DH', half, .17], [5.55, 3.21, property, 'DH', half, .17], [5.55, 2.2, property, 'DD', half, .17],
   // 4 The block bridge. 5 The chessboards, each a step down.
-  [5.2, 2.2, property, 'DD', thin], [3.65, 2.2, property, 'OO', half], [3.25, 2.2, boards[0], 'OO', half, .2], [3.03, 2.5, boards[0], 'OO', half, .2], [2.98, 2.84, boards[1], 'OO', half, .2], [2.62, 2.84, boards[1], 'OO', half, .2],
-  [2.5, 2.5, boards[1], 'OO', half, .2], [2.2, 2.32, boards[2], 'OO', half, .2],
+  [5.2, 2.2, property, 'DD', thin], [3.65, 2.2, property, 'TT', half], [3.25, 2.2, boards[0], 'TT', half, .2], [3.03, 2.5, boards[0], 'TT', half, .2], [2.98, 2.84, boards[1], 'TT', half, .2], [2.62, 2.84, boards[1], 'TT', half, .2],
+  [2.5, 2.5, boards[1], 'TT', half, .2], [2.2, 2.32, boards[2], 'TT', half, .2],
   // 6 Down towards the television, and past it over the arcade controller.
   [1.75, 2.32, boards[2], 'DD', half, .1], [.85, 2.32, 0, 'HH', half, .1], [.62, 2.32, 0, 'HH', half, .2], [.62, 5.3, 0, 'HH', broad, .45],
   // 7 The big sweeps.
-  [1.95, 5.3, 0, 'HH', broad, .6], [2.75, 3.6, 0, 'HH', broad, .5], [3.75, 3.6, 0, 'HH', broad, .5], [4.15, 5.3, 0, 'HH', broad, .5],
+  [1.95, 5.3, 0, 'TT', broad, .6], [2.75, 3.6, 0, 'TT', broad, .5], [3.75, 3.6, 0, 'TT', broad, .5], [4.15, 5.3, 0, 'TT', broad, .5],
   // 8 Air hockey. 9 The marble maze.
-  [5.05, 5.3, 0, 'OO', broad], [5.2, 5.3, hockey, 'OO', broad], [6.3, 5.3, hockey, 'OO', broad], [6.45, 5.3, 0, 'HH', half], [7.22, 5.3, 0, 'HH', half, .3], [7.22, 4.12, 0, 'HH', half, .15], [7.08, 4.12, 0, 'DD', thin],
-  [6.75, 4.12, maze, 'OO', thin], [6.45, 4.12, maze, 'OO', thin, .14], [6.4, 4.58, maze, 'OO', thin, .14], [5.95, 4.58, maze, 'OO', thin, .14], [5.88, 3.97, maze, 'OO', thin, .14], [5.25, 3.97, maze, 'DD', thin], [4.98, 3.97, 0, 'HH', half],
+  [5.05, 5.3, 0, 'TT', broad], [5.2, 5.3, hockey, 'TT', broad], [6.3, 5.3, hockey, 'TT', broad], [6.45, 5.3, 0, 'HH', half], [7.22, 5.3, 0, 'HH', half, .3], [7.22, 4.12, 0, 'HH', half, .15], [7.08, 4.12, 0, 'DD', thin],
+  [6.75, 4.12, maze, 'TT', thin], [6.45, 4.12, maze, 'TT', thin, .14], [6.4, 4.58, maze, 'TT', thin, .14], [5.95, 4.58, maze, 'TT', thin, .14], [5.88, 3.97, maze, 'TT', thin, .14], [5.25, 3.97, maze, 'DD', thin], [4.98, 3.97, 0, 'HH', half],
   // 10 Under the tables.
   [4.8, 3.97, 0, 'HH', half, .17], [4.8, 2.85, 0, 'HH', half, .2], [6.02, 2.85, 0, 'HH', half, .2], [6.02, 2.3, 0, 'HH', half, .2], [7.22, 2.3, 0, 'HH', half, .2], [7.22, .55, 0, 'HH', half, .25],
   [5.9, .55, 0, 'HH', half, .2], [5.9, 1.0, 0, 'HH', half, .2], [4.8, 1.0, 0, 'HH', half, .3],
@@ -370,19 +370,26 @@ const solidNear = (x, y, z, near) => colliders.some(c => {
 })
 const segment = (x, y, a, b) => { const [ax, ay, bx, by] = [...at(...a), ...at(...b)], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) }
 const inChute = (x, y) => chute.path.slice(7).some((b, i) => segment(x, y, chute.path[i + 6], b) < (b[3] ?? chute.half) * metre + 6)
+/** On the floor things stand this far behind the tape. */
+const runOff = .055 * metre
+/** What closes the floor on this side. Beside the arcade controller it stands taller, to stop a car on top of it too. */
+const closed = (i, k) => kinds[i][k] === 'H' || kinds[i][k] === 'T' && points[i][2] < 5
+const back = [0, 1].map(k => kinds.map((kind, i) => kind[k] === 'T' && points[i][2] < 5 ? runOff : 0))
+for (const set of back) for (const way of [1, -1]) for (let n = 0; n < 2 * count; n++) { const i = (way * n + 2 * count) % count; set[i] = Math.min(set[i], set[(i - way + count) % count] + 5) }
+const edgeOf = (i, k) => edges[i] + back[k][i]
 const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < edges[i]) || z < 5 && inChute(x, y)
 {
   const paints = ['#c8483c', '#e8b83a', '#3f7fbf', '#4f9a63', '#e9e2d3', '#8a5fb0']
   let made = 0
   for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
     const k = s < 0 ? 0 : 1
-    if (kinds[i][k] !== 'H') continue
+    if (!closed(i, k)) continue
     for (const long of [110, 84, 56, 30]) {
-      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edges[wrap(i2)] + deep / 2 + 3), z = points[wrap(i2)][2], [dx, dy] = along(i2)
-      if (kinds[wrap(i2)][k] !== 'H' || z > 30) continue
+      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edgeOf(wrap(i2), k) + deep / 2 + 3), z = points[wrap(i2)][2], [dx, dy] = along(i2)
+      if (!closed(wrap(i2), k) || z > 30) continue
       const spots = [-1, -.5, 0, .5, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * long / 2 - dy * b * deep / 2, y + dy * a * long / 2 + dx * b * deep / 2]))
       if (spots.some(([px, py]) => !stands(px, py, 0) || onRoad(px, py, z) || solidNear(px, py, 0, 4))) continue
-      const item = { x: r2(x), y: r2(y), z0: 0, z1: [26, 38, 32, 46][made % 4], halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
+      const item = { x: r2(x), y: r2(y), z0: 0, z1: Math.max([26, 38, 32, 46][made % 4], z > 5 ? 38 : 0), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
       shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
       colliders.push({ name: 'Edge block', ...item })
       break
@@ -391,24 +398,30 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   // Close whatever a car could still slip through with smaller ones, pushed up against their neighbours.
   for (const reach of [0, 14, 28]) for (const s of [-1, 1]) for (let i = 0; i < count * 2; i++) {
     const a = wrap(Math.floor(i / 2)), k = s < 0 ? 0 : 1, z = points[a][2]
-    if (kinds[a][k] !== 'H' || z > 30) continue
-    const deep = 26, [x, y] = i % 2 ? [0, 1].map(d => (beside(a, s, edges[a] + deep / 2 + 3 + reach)[d] + beside(a + 1, s, edges[a] + deep / 2 + 3 + reach)[d]) / 2) : beside(a, s, edges[a] + deep / 2 + 3 + reach)
+    if (!closed(a, k) || z > 30) continue
+    const deep = 26, [x, y] = i % 2 ? [0, 1].map(d => (beside(a, s, edgeOf(a, k) + deep / 2 + 3 + reach)[d] + beside(a + 1, s, edgeOf(a, k) + deep / 2 + 3 + reach)[d]) / 2) : beside(a, s, edgeOf(a, k) + deep / 2 + 3 + reach)
     if (solidNear(x, y, 0, 12.5) || !stands(x, y, 0)) continue
     const [dx, dy] = along(a), long = 26
     if ([-1, 0, 1].some(p => [-1, 0, 1].some(q => onRoad(x + dx * p * long / 2 - dy * q * deep / 2, y + dy * p * long / 2 + dx * q * deep / 2, 0)))) continue
-    const item = { x: r2(x), y: r2(y), z0: 0, z1: [24, 34, 28][made % 3], halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
+    const item = { x: r2(x), y: r2(y), z0: 0, z1: Math.max([24, 34, 28][made % 3], z > 5 ? 34 : 0), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
     shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
     colliders.push({ name: 'Edge block', ...item })
   }
   console.log(made, 'edge blocks')
-  const lengths = { O: 0, H: 0, D: 0 }
+  // Tape needs something flat to stick to: not a hole, a cushion or the edge of the table.
+  const holed = (x, y, z) => [...pockets.map(h => [...h, high]), ...holes.map(h => [...h, maze])].some(([hx, hy, r, hz]) => Math.abs(Z(hz) - z) < 8 && Math.hypot(X(hx) - x, Y(hy) - y) < r * metre + 6)
+  for (let i = 0; i < count; i++) for (const s of [-1, 1]) {
+    const k = s < 0 ? 0 : 1, z = points[i][2], [x, y] = beside(i, s, edges[i] - 3)
+    if (kinds[i][k] === 'T' && (!heights(x, y).some(h => Math.abs(h - z) < 2) || holed(x, y, z) || solidNear(x, y, z, 4))) kinds[i] = k ? kinds[i][0] + 'O' : 'O' + kinds[i][1]
+  }
+  const lengths = { T: 0, O: 0, H: 0, D: 0 }
   for (const s of [-1, 1]) {
     let open = 0, safe = 0
     for (let i = 0; i <= count; i++) {
       const here = wrap(i), kind = kinds[here][s < 0 ? 0 : 1], z = points[here][2], name = `${s < 0 ? 'left' : 'right'} at (${(points[here][0] / metre + room.x / 2).toFixed(2)}, ${(points[here][1] / metre + room.y / 2).toFixed(2)})`
       if (i < count) lengths[kind]++
       // A gap between two solids counts from half a car's width either side of a spot just off the road.
-      if (kind === 'H' && !solidNear(...beside(here, s, edges[here] + 14), z, 24)) open++
+      if (closed(here, s < 0 ? 0 : 1) && !solidNear(...beside(here, s, edgeOf(here, s < 0 ? 0 : 1) + 14), z, 24)) open++
       else { if (open > 1) console.log(`  hard edge open for ${Math.round(open * gap)} units, ending ${name}`); open = 0 }
       if (kind === 'D' && [40, 75, 105].every(off => stands(...beside(here, s, edges[here] + off), z))) safe++
       else { if (safe > 5) console.log(`  no drop for ${Math.round(safe * gap)} units, ending ${name}`); safe = 0 }

@@ -9,7 +9,11 @@ the lap, and is not part of the production build. Start `npm run dev` again afte
   `src/assets/games/games-track.json`. Run `node art/games/build-games.mjs` after every change. It prints the lap length, hard
   edges with a gap in them, drops that are not drops, and solids near the middle of the road.
 - What is drawn is what cars drive on: `surface()` makes both from the same faces.
-- On the floor the road is closed on both sides; the script fills open edges with blocks. `test/games-room.test.mjs` looks for a way out.
+- Each corner in `route` says what makes the track up to the next one, left then right, as in the home office: `H` hard objects, `T` tape,
+  `D` a drop. Tape goes wherever a table carries on past the road, and round the sweeps on the floor. It is brass yellow, red on the pale
+  chessboards and the maze, with turquoise arrows; `TAPE`, `TAPE_PALE` and `ARROW` in `build_games_art.py` change that.
+- On the floor the road is closed on both sides; the script fills open edges with blocks, 5.5 cm behind the tape where there is tape.
+  `test/games-room.test.mjs` looks for a way out.
 - Only the air hockey table has less than full grip: any surface below 1 also slows cars down.
 - Holes have a tray under the whole table, not just under the hole, because a car that drops in is still moving sideways.
 - The pink marble run is the only `chute`, a shortcut worth about two seconds. Keep checkpoints off the stretch of road it leaves out.

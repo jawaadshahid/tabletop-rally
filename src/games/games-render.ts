@@ -155,8 +155,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         solid.push(spot.x, spot.y, spot.z)
         if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
       }
-      // What is printed or painted on a table goes altogether with it: its squares and arrows would lie over the road underneath.
-      parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'mark'].includes(material.name) ? 0 : faded })
+      // What is printed or painted on a table goes altogether with it: its squares, tape and arrows would lie over the road underneath.
+      parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'tape'].includes(material.name) ? 0 : faded })
     }
     if (g) fades(g, render, parts)
   }

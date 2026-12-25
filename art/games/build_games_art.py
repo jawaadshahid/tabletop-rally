@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -52,7 +53,6 @@ FINISHES.update({
     "leather": dict(tex="plastic", tile=.12, uv="vary", relief=1, shine=.9),
     "bag": dict(rough=1, shiny=0),
     "chalk": dict(rough=.95, shiny=.1, clear=.8),
-    "mark": dict(rough=.42),
     "dust": dict(rough=.95, shiny=.1, clear=.13),
 })
 theirs = making.picture
@@ -69,6 +69,8 @@ def picture(name, plain=False):
 
 
 making.picture = picture
+# The road's tape: brass yellow, red where the table under it is pale, and turquoise for the arrows.
+TAPE, TAPE_PALE, ARROW = "#eab83a", "#cf3a34", "#27c4c6"
 FELT, POLISH, BRASS, IVORY = "#17794b", "#ffffff", "#b8903f", "#f1ead6"
 MODELS, laid = dict(room_models.MODELS), room_models.laid
 
@@ -372,7 +374,7 @@ def sheets():
 
 
 def road_marks():
-    """The start line, and an arrow every so often: chalked on the cloth, painted elsewhere."""
+    """The start line, tape wherever the track says its edge is tape, and a tape arrow every so often."""
     points, start, n = track["points"], track["start"], len(track["points"])
     makers = {}
     sheet = lambda g, *a, **k: makers.setdefault(g, Maker("Track mark", g)).sheet(*a, **k)
@@ -390,27 +392,93 @@ def road_marks():
         a, b = points[(i - 1) % n], points[(i + 1) % n]
         long = math.hypot(b[0] - a[0], b[1] - a[1])
         return (x - (b[1] - a[1]) / long * side, y + (b[0] - a[0]) / long * side, z + up)
-    for i in range(13, n, 26):
-        here = points[i]
-        if any(abs(points[(i + k) % n][2] - here[2]) > .5 for k in (-2, -1, 1, 2)):
-            continue
-        g = next((r["g"] for r in roofs if abs(r["x"] - here[0]) < r["halfX"] and abs(r["y"] - here[1]) < r["halfY"] and abs(r["z1"] - here[2]) < 45), None)
-        if g != "pool":
-            # Orange with a pale edge, which shows on brown wood as well as on a pale board.
-            for side in (-26, 26):
-                sheet(g, "mark", "#f6ecd6", [metres(p) for p in (place(i - 2, side * 1.42, 0, .35), place(i + 3, 0, .2, .35), place(i, 0, -.6, .35))])["lies"] = True
-                sheet(g, "mark", "#e8641f", [metres(p) for p in (place(i - 1, side), place(i + 2, 0), place(i, 0))])["lies"] = True
-            continue
-        # Three strokes of chalk: a shaft and a head, a little uneven, as a hand would.
-        m = makers.setdefault("chalk", Maker("Chalk mark", g))
-        tail, tip = Vector(metres(place(i - 1, 0, 0))), Vector(metres(place(i + 2, 0)))
-        left, right = Vector(metres(place(i, -24, .4))), Vector(metres(place(i, 24, .4)))
-        for a, b in ((tail, tip), (left, tip), (right, tip)):
+    top = lambda p: next((r["g"] for r in roofs if abs(r["x"] - p[0]) < r["halfX"] and abs(r["y"] - p[1]) < r["halfY"] and abs(r["z1"] - p[2]) < 45), None)
+    pick, strips = random.Random(5), {}
+    (rx0, ry1), (rx1, ry0) = room_models.at(room_models.RUG[0], room_models.RUG[3]), room_models.at(room_models.RUG[1], room_models.RUG[2])
+    # The rug is thicker than the tape is.
+    on_rug = lambda p: p[2] < .01 and rx0 < p[0] < rx1 and min(ry0, ry1) < p[1] < max(ry0, ry1)
+
+    def tape(g, colour, a, b, wide, up):
+        """One length pulled off the roll, pressed down and torn off, as in the home office: straight, with ragged ends."""
+        a, b = Vector(a), Vector(b)
+        way, along = (b - a).normalized(), pick.random()
+        side, teeth, slant, rim = Vector((-way.y, way.x, 0)), 7, pick.uniform(-.0022, .0022), []
+        for end, sign in ((a, -1), (b, 1)):
+            for k in range(teeth + 1):
+                t = (k / teeth - .5) * -sign
+                rim.append(end + side * wide * t + way * sign * (slant * t * 2 + pick.uniform(-.0007, .0009) * (1.6 if k % 2 else 1)) + Vector((0, 0, up + (.0040 if on_rug(end) else 0))))
+        if g not in strips:
+            bm = bmesh.new()
+            strips[g] = bm, bm.loops.layers.uv.new("UVMap"), []
+        bm, layer, tints = strips[g]
+        f = bm.faces.new([bm.verts.new(p) for p in rim])
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+        for loop in f.loops:
+            p = loop.vert.co - a
+            loop[layer].uv = (along + p.dot(way) / .3, (p.dot(side) + wide / 2) / .3 + along)
+        tints.append([c * pick.uniform(.93, 1.02) for c in office.linear(colour)])
+
+    def lay(g, colour, line):
+        """Tape does not bend: round a corner it goes down in short lengths, each lapping over the last."""
+        kept = [line[0]]
+        for p in line[1:]:
+            if (p - kept[-1]).length > .012:
+                kept.append(p)
+        if max((a - b).length for a in kept for b in kept) < .06:
+            return
+        for _ in range(2):
+            soft = [kept[0]]
+            for a, b, c in zip(kept, kept[1:], kept[2:]):
+                soft += [b.lerp(a, .25), b.lerp(c, .25)] if (b - a).angle(c - b, 0) < 1.05 else [b]
+            kept = soft + [kept[-1]]
+        start, k = 0, 0
+        while start < len(kept) - 1:
+            stop = start + 1
+            while stop + 1 < len(kept):
+                a, b = kept[start], kept[stop + 1]
+                chord = (b - a).normalized()
+                if (b - a).length > .34 or on_rug(a) != on_rug(b) or max(((p - a) - chord * (p - a).dot(chord)).length for p in kept[start:stop + 2]) > .0011:
+                    break
+                stop += 1
+            a, b = kept[start], kept[stop]
             way = (b - a).normalized()
-            side, bits = Vector((-way.y, way.x, 0)), 9
-            rows = [(a + (b - a) * k / bits, .0052 * m.random.uniform(.78, 1.15), m.random.uniform(-.0011, .0011)) for k in range(bits + 1)]
-            rim = [p + side * (r + off) for p, r, off in rows] + [p - side * (r - off) for p, r, off in reversed(rows)]
-            m.sheet("chalk", "#eef4ee", rim)["lies"] = True
+            jog = Vector((-way.y, way.x, 0)) * pick.uniform(-.0007, .0007)
+            tape(g, colour, a - way * .007 + jog, b + way * .007 - jog, 6.5 * U, (.0003, .0006)[k % 2])
+            start, k = stop, k + 1
+
+    flat = lambda i, far=1: all(abs(points[(i + k) % n][2] - points[i % n][2]) < .5 for k in range(-far, far + 1))
+    for side, at in ((-1, 0), (1, 1)):
+        i = 0
+        while i < n:
+            stuck = lambda k: data["kinds"][k % n][at] == "T" and flat(k)
+            if not stuck(i):
+                i += 1
+                continue
+            run = [i]
+            while run[-1] + 1 < n and stuck(run[-1] + 1) and abs(points[run[-1] + 1][2] - points[i][2]) < .5:
+                run.append(run[-1] + 1)
+            i, g, z = run[-1] + 1, top(points[run[0]]), points[run[0]][2]
+            lay(g, TAPE_PALE if g not in (None, "pool") else TAPE, [Vector(metres(place(k, side * (data["edges"][k % n] - 3.25), 0, .3))) for k in run])
+    for i in range(13, n, 26):
+        if not flat(i, 2):
+            continue
+        # An arrow in three strips of tape, the size and shape of those in the garage and the home office.
+        g, (x0, y0, z0), (x1, y1, _) = top(points[i]), place(i - 1, 0, 0, .3), place(i + 2, 0, 0, .3)
+        way = Vector((x1 - x0, y1 - y0, 0)).normalized()
+        across, tip = Vector((-way.y, way.x, 0)), Vector((x1, y1, z0))
+        point = lambda back, aside: Vector(metres(tip - way * back + across * aside))
+        tape(g, ARROW, point(58, 0), point(5, 0), 8.5 * U, .0004)
+        for k, aside in enumerate((-1, 1)):
+            tape(g, ARROW, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0007 + .0003 * k)
+    for g, (bm, _, tints) in strips.items():
+        obj = Maker("Road tape", g).add(bm, "tape", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
+        obj["lies"] = True
+        tint = obj.data.color_attributes["Tint"].data
+        for p, c in zip(obj.data.polygons, tints):
+            for k in p.loop_indices:
+                tint[k].color = (*c, 1)
 
 
 def build():
