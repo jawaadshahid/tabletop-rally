@@ -382,6 +382,12 @@ function pushProp(item: LooseProp, contact: Contact, speed: number) {
   item.spin = Math.max(-12, Math.min(12, item.spin + impulse * arm / inertia))
 }
 
+// Suppress repeated kicks when leaning on a wall. At racing speed leave
+// enough room to turn away even if the driver keeps the accelerator down.
+function rebound(speed: number) {
+  return Math.min(220, Math.max(0, speed - 50) * .78)
+}
+
 function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
   const body = carBody(car)
   const near = world.solidsNear(car.x, car.y)
@@ -401,11 +407,13 @@ function collideCar(world: GarageWorld, car: GarageCar, loose: LooseProp[]) {
     noteHit(world, o.name, -speed)
     if (item && speed < 0) {
       pushProp(item, contact, .7 * speed)
-      car.vx -= .62 * speed * nx
-      car.vy -= .62 * speed * ny
+      const shove = -.62 * speed + rebound(-speed - 130)
+      car.vx += shove * nx
+      car.vy += shove * ny
     } else {
-      car.vx -= 1.15 * speed * nx
-      car.vy -= 1.15 * speed * ny
+      const shove = rebound(-speed) - speed
+      car.vx += shove * nx
+      car.vy += shove * ny
     }
   }
   // Wedged between two things a car never quite stops, and the brake only turns into reverse once it has.
@@ -622,15 +630,15 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     // The side of a ramp stops the car like a wall; it may still slide along it.
     if (!noHeadroom(world, car.x, fromY, car.z)) {
       car.y = fromY
-      car.vy *= -.15
+      car.vy = -Math.sign(car.vy) * rebound(Math.abs(car.vy))
     } else if (!noHeadroom(world, fromX, car.y, car.z)) {
       car.x = fromX
-      car.vx *= -.15
+      car.vx = -Math.sign(car.vx) * rebound(Math.abs(car.vx))
     } else {
       car.x = fromX
       car.y = fromY
-      car.vx *= -.15
-      car.vy *= -.15
+      car.vx = -Math.sign(car.vx) * rebound(Math.abs(car.vx))
+      car.vy = -Math.sign(car.vy) * rebound(Math.abs(car.vy))
     }
   }
   const after = world.support(car.x, car.y, car.z)

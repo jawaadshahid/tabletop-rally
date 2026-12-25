@@ -47,5 +47,13 @@ test('a fast side hit delivers a stronger capped shove in the impact direction',
   }
   assert.equal(impact(35), 35 * 1.18 / 2)
   assert.ok(impact(170) > 170 * 1.18 / 2)
-  assert.ok(Math.abs(impact(435) - (435 * 1.18 / 2 + 38)) < 1e-9)
+  assert.ok(Math.abs(impact(435) - 435 * .91) < 1e-9)
+})
+
+test('a wall rebound can knock back a following driver without adding momentum', () => {
+  const rear = { ...createCar(), vx: 180 }
+  const front = { ...createCar(), x: 36, vx: -200 }
+  resolveCarContact(rear, front)
+  assert.ok(rear.vx < -150 && front.vx > 130)
+  assert.equal(rear.vx + front.vx, -20)
 })
