@@ -10,7 +10,7 @@ import { droplets, pool } from './water.ts'
 type Place = (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
 
 const { hazards: spec, pools, track } = bathroom, { unitsPerMetre: metre } = track
-const blue = new Color(.36, .72, .86), clear = new Color(.34, .7, .87), puddle = new Color(.30, .62, .82)
+const blue = new Color(.36, .72, .86), clear = new Color(.34, .7, .87), wet = new Color(.10, .33, .46), damp = new Color(.16, .30, .36), bowl = new Color(.30, .62, .74)
 const hash = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
 const oval = (x: number, y: number, rx: number, ry: number, square = 1): [number, number][] => Array.from({ length: 32 }, (_, i) => {
   const c = Math.cos(i * Math.PI / 16), s = Math.sin(i * Math.PI / 16)
@@ -23,20 +23,24 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
 
   // ---- water that is always there
   const dry = [...bathroom.shapes.flatMap(s => s.k === 'box' && ['Bath deck', 'Bath end'].includes(s.n) ? [s] : []), ...spec.pads]
-  const still = pools.map(p => pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { dry: p.n === 'bath' ? dry : [] }))
+  // The bowl's water is clear, with a little blue from the block in the cistern.
+  const still = pools.map(p => p.n === 'bath' ? pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { dry })
+    : pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, bowl, .30, { film: true, froth: .75 }))
   // The puddles lie a hair over the tiles.
-  for (const s of bathroom.shapes) if (s.k === 'sheet' && s.n === 'Puddle') still.push(pool(app, 'Puddle', s.p.map(([x, y]) => [x, y] as const), 1.6, scale, puddle, .5, { foam: .55 }))
+  for (const s of bathroom.shapes) if (s.k === 'sheet' && s.n === 'Puddle') still.push(pool(app, 'Puddle', s.p.map(([x, y]) => [x, y] as const), 1.6, scale, damp, .20, { film: true, blob: .22, shine: .72 }))
   // ---- water that comes and goes
-  const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .82, flush.reachY * .82), flush.z + 1.4, scale, clear, .34)
-  const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX, (shower.dry - shower.y + shower.halfY) / 2, .35), shower.z + 1.4, scale, clear, .6)
+  // A flush throws spray over the seat: wet, it lets slow cars slide in. The sheet shows how far.
+  const hole = bathroom.loo.hole.map(v => v * metre + 4) as [number, number]
+  const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .86, flush.reachY * .86), flush.z + 1.4, scale, wet, .07, { film: true, blob: .16, bead: .3, hole })
+  const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX - 8, (shower.dry - shower.y + shower.halfY) / 2 - 8, .35), shower.z + 1.4, scale, wet, .07, { film: true, square: 2 / .35 })
   // What stands in the bottom of the basin while the tap runs.
-  const basin = pool(app, 'Basin water', oval(sink.x, sink.y, sink.rx * .34, sink.ry * .34), sink.z + 9, scale, clear, .5, { foam: .5 })
+  const basin = pool(app, 'Basin water', oval(sink.x, sink.y, sink.rx * .34, sink.ry * .34), sink.z + 9, scale, wet, .06, { film: true, blob: .16, bead: .18 })
   const drops = droplets(app, scale)
 
   const handle = model('Flush handle')
   const toothbrush = model('Toothbrush'), stream = model('Tap water')
   const body = model('Shaver'), first = model('Shaver head')
-  const heads = [-1, 0, 1].map(k => {
+  const heads = [0, 1, 2].map(k => {
     const node = k ? first.clone() as Entity : first
     if (k) app.root.addChild(node)
     return { k, node }
@@ -60,33 +64,47 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
     const f = flushAt(time), tap = tapAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
     // The water in the bowl whirls while it flushes; the sheet over the seat only shows how far that pulls.
     still.forEach((p, i) => p.set(now, { splashes, swirl: pools[i]?.n === 'toilet' ? f.pull : 0 }))
-    flushed.set(now, { swirl: Math.max(.01, f.pull), strength: f.pull, splashes })
-    tray.set(now, { strength: rain.wet * .9 })
+    flushed.set(now, { strength: Math.min(1, f.pull * 1.4), rain: f.pull })
+    tray.set(now, { strength: rain.wet, rain: rain.spray, splashes })
 
     place(handle, (2.33 - 3.2) * metre, (.372 - 2.6) * metre, .526 * metre, 0, -.55 * f.handle)
     // Bubbles gurgle up in the bowl while the handle is down.
+    const [poolX, poolY] = bathroom.loo.pool.map(v => v * metre), low = pools.find(p => p.n === 'toilet')!.p[0][2]
     if (f.warning) for (let i = 0; i < 16; i++) {
-      const age = (time * 2.2 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28, r = hash(i, 3) * 60
-      drops.put(flush.x + Math.cos(a) * r, flush.y + Math.sin(a) * r * 1.25, flush.z + 2 + 10 * age, 4 + 9 * age, 240 * (1 - age))
+      const age = (time * 2.2 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28, r = Math.sqrt(hash(i, 3)) * .8
+      drops.put(flush.x + Math.cos(a) * r * poolX, flush.y + Math.sin(a) * r * poolY, low + 1 + 6 * age, 2 + 5 * age, 230 * (1 - age))
+    }
+    if (f.pull > 0) {
+      // Water sheets down the china from under the rim, winding the way the pool turns,
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * 6.283 + .3 * Math.sin(time * 3 + i), run = (time * 1.9 + hash(i, 50)) % 1, twist = .5
+        const spot = (part: number) => { const b = a + twist * part, rx = hole[0] + (poolX - hole[0]) * part, ry = hole[1] + (poolY - hole[1]) * part; return [flush.x + Math.cos(b) * rx, flush.y + Math.sin(b) * ry, flush.z - 16 + (low - flush.z + 16) * part] as const }
+        drops.line(...spot(Math.max(0, run - .35)), ...spot(Math.min(1, run + .35)), 5, 150 * f.pull, 255, 255, 255)
+      }
+      // and drops leap out of the bowl on to the seat.
+      for (let i = 0; i < 28; i++) {
+        const age = (time * 1.7 + hash(i, 51)) % 1, a = hash(i, 52) * 6.283, reach = .55 + .45 * hash(i, 53)
+        const rx = hole[0] * .7 + (flush.reachX * .8 * reach - hole[0] * .7) * age, ry = hole[1] * .7 + (flush.reachY * .8 * reach - hole[1] * .7) * age
+        drops.put(flush.x + Math.cos(a) * rx, flush.y + Math.sin(a) * ry, flush.z + 2 + 70 * age * (1 - age), 2 + 2.5 * hash(i, 54), 235 * f.pull * Math.min(1, (1 - age) * 3))
+      }
     }
 
     // Drips, then a stream that splashes up and out where it lands.
-    const spout = { x: sink.x, y: (.7735 - 2.6) * metre, z: .888 * metre }, low = sink.z + 8, fall = spout.z - low
-    basin.set(now, { strength: under ? 0 : tap.wet, swirl: .25 * tap.wet, splashes })
+    const spout = { x: sink.x, y: (.7735 - 2.6) * metre, z: .888 * metre }, basinLow = sink.z + 8, fall = spout.z - basinLow
+    basin.set(now, { strength: under ? 0 : tap.wet, splashes, jump: { x: sink.x, y: (.7735 - 2.6) * metre, radius: sink.stream * .42, strength: tap.run } })
     if (tap.drip > 0 && !under) drops.put(spout.x, spout.y, spout.z - fall * tap.drip ** 2, 6, 235)
-    stream.enabled = tap.run > 0 && !under
-    if (stream.enabled) {
-      const wide = tap.run * (1 + .04 * Math.sin(time * 40))
-      stream.setLocalScale(wide, 1, wide)
-      place(stream, spout.x, spout.y, spout.z, time * 5)
+    stream.enabled = false
+    if (tap.run > 0 && !under) {
+      // The stream: clear, so mostly the light it catches. It narrows as it falls and never hangs quite still.
+      // Each piece fades out at both ends, so they overlap by half.
+      for (let k = -1; k < 8; k++) {
+        const a = Math.max(0, k / 8), b = Math.min(1, (k + 2) / 8), sway = (part: number) => 1.6 * part * Math.sin(time * 23 + part * 9)
+        drops.line(spout.x + sway(a), spout.y, spout.z - fall * a, spout.x + sway(b), spout.y, spout.z - fall * b, 8 * tap.run * (1 - .25 * a), 150, 120, 164, 190)
+        drops.line(spout.x + sway(a) - 1.2, spout.y, spout.z - fall * a, spout.x + sway(b) - 1.2, spout.y, spout.z - fall * b, 3.4 * tap.run, 235, 255, 255, 255)
+      }
       for (let i = 0; i < 44; i++) {
         const age = (time * 2.4 + hash(i, 40)) % 1, a = hash(i, 41) * 6.28, r = sink.stream * (.12 + .85 * age * (.6 + .4 * hash(i, 42)))
-        drops.put(spout.x + Math.cos(a) * r, spout.y + Math.sin(a) * r, low + 90 * age * (1 - age) * hash(i, 43) + r * r * .004, 4 + 4 * hash(i, 44), 245 * tap.run * (1 - age), 4 + 4 * hash(i, 44), ...(i % 3 ? [96, 176, 224] as const : [255, 255, 255] as const))
-      }
-      // Rings run out from it.
-      for (let i = 0; i < 40; i++) {
-        const age = (time * 1.6 + (i % 2) / 2) % 1, a = i / 40 * 6.28, r = 8 + sink.stream * .8 * age
-        drops.put(spout.x + Math.cos(a) * r, spout.y + Math.sin(a) * r, low + r * r * .004, 8, 190 * tap.run * (1 - age), 8, 255, 255, 255)
+        drops.put(spout.x + Math.cos(a) * r, spout.y + Math.sin(a) * r, basinLow + 90 * age * (1 - age) * hash(i, 43) + r * r * .004, 2.5 + 3 * hash(i, 44), 235 * tap.run * (1 - age), 2.5 + 3 * hash(i, 44), 240, 248, 255)
       }
     }
 
@@ -104,8 +122,13 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
       }
     }
 
-    place(body, s.x, s.y, shaver.z)
-    for (const { k, node } of heads) place(node, s.x + k * shaver.radius * .55, s.y, shaver.z, now * 14 * (k ? k : 1))
+    // Left switched on, it buzzes itself along: it shivers as it goes. Its cutters sit in a triangle (the models' y runs the other way).
+    const jx = s.x + .7 * Math.sin(now * 71), jy = s.y + .7 * Math.sin(now * 83 + 1), yaw = .05 * Math.sin(now * 47)
+    place(body, jx, jy, shaver.z, yaw)
+    for (const { k, node } of heads) {
+      const a = -Math.PI / 2 - k * 2 * Math.PI / 3 + yaw, r = shaver.radius * .44
+      place(node, jx + Math.cos(a) * r, jy + Math.sin(a) * r, shaver.z, now * (k === 1 ? -14 : 14))
+    }
 
     const ease = 1 - Math.exp(-Math.min(.1, now - before) / .09)
     before = now
@@ -123,6 +146,7 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
       }
     }
 
+    duck?.setLocalScale(1.35, 1.35, 1.35)
     if (duck) place(duck, duckAt.x + 3 * Math.sin(now * .5), duckAt.y, duckAt.z + 1.5 * Math.sin(now * 1.9), 2.5 + .35 * Math.sin(now * .37), .05 * Math.sin(now * 1.7), .08 * Math.sin(now * 1.3))
 
     place(plate, scales.x, scales.y, scales.z - 2 * clock.pressed)
@@ -141,19 +165,20 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
       const fall = (time * 1.6 + hash(i, 5)) % 1
       drops.put(roseAt.x + (hash(i, 6) - .5) * 60, roseAt.y + 60 * fall, roseAt.z * (1 - fall ** 2), 5, 235, 8)
     }
-    // Jets leave the head at a slant, along the tray, and gravity bends them down.
-    if (rain.spray > 0) for (let jet = 0; jet < 30; jet++) {
+    // Jets leave the head at a slant, along the tray, and gravity bends them down: fine bright threads, with beads running down them.
+    if (rain.spray > 0) for (let jet = 0; jet < 46; jet++) {
       const x = (hash(jet, 8) - .5) * 2, y = (hash(jet, 9) - .5) * 2, lean = Math.sin(time * 5.5 + jet) * 6
       const floorX = shower.x + x * shower.halfX * .92 - 12, floorY = (shower.y - shower.halfY + shower.dry) / 2 + y * (shower.dry - shower.y + shower.halfY) * .46 + lean
-      for (let k = 0; k < 9; k++) {
-        const fall = (k + (time * 9 + hash(jet, 7)) % 1) / 9
-        drops.put(roseAt.x + x * 24 * (1 - fall) + (floorX - roseAt.x) * fall, roseAt.y + y * 20 * (1 - fall) + (floorY - roseAt.y) * fall, 3 + roseAt.z * (1 - fall * (.5 + .5 * fall)), 4.6, 210 * rain.spray, 4.6, ...(k % 3 ? [112, 182, 226] as const : [255, 255, 255] as const))
+      const along = (fall: number) => [roseAt.x + x * 24 * (1 - fall) + (floorX - roseAt.x) * fall, roseAt.y + y * 20 * (1 - fall) + (floorY - roseAt.y) * fall, 3 + roseAt.z * (1 - fall * (.5 + .5 * fall))] as const
+      for (let k = -1; k < 5; k++) drops.line(...along(Math.max(0, k / 5)), ...along(Math.min(1, (k + 2) / 5)), 3.6, (150 + 80 * hash(jet, 3)) * rain.spray, 128, 170, 198)
+      for (let k = 0; k < 4; k++) {
+        const fall = (k / 4 + time * 2.6 + hash(jet, 7)) % 1
+        drops.line(...along(fall), ...along(Math.min(1, fall + .07)), 3.6, 240 * rain.spray, 255, 255, 255)
       }
-      // Where one lands it jumps up again, and on.
+      // Where one lands it jumps up again in a little crown.
       const age = (time * 3 + hash(jet, 6)) % 1
-      drops.put(floorX - 18 * age, floorY, 3 + 14 * age * (1 - age), 4 + 13 * age, 220 * rain.spray * (1 - age))
+      for (let k = 0; k < 3; k++) drops.put(floorX - 12 * age + (k - 1) * 16 * age, floorY + (k % 2 ? -10 : 7) * age, 3 + 44 * age * (1 - age) * (.5 + .5 * hash(jet, 60 + k)), 2.4 + 2 * age, 235 * rain.spray * (1 - age), 2.4 + 2 * age, 205, 226, 240)
     }
-
     for (const splash of splashes) for (let i = 0; i < 22; i++) {
       const a = i / 22 * 6.28, v = 60 + 90 * hash(i, 10), t = splash.age
       const up = 260 * (.6 + .4 * hash(i, 11)) * t - 420 * t * t

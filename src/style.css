@@ -1,37 +1,34 @@
 @import './touch-controls.css';
-:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #171c1d; color: #fff3de; }
+:root {
+  color-scheme: dark; font-family: Arial, Helvetica, sans-serif;
+  --navy: #0c111c; --tile: #171f2e; --well: #080d16; --rim: #343e50; --muted: #aab3c4;
+  --cream: #fff8eb; --amber: #ff9809; --panel: #171f2ef7; --line: #343e50; --coral: #ff846e; --mint: #69d7b0;
+  background: var(--navy); color: var(--cream);
+}
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
 #driver-name { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #171c1d; }
+main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: var(--navy); }
 main:fullscreen { width: 100%; height: 100%; }
-#game { position: absolute; inset: 0; overflow: hidden; background: #171c1d; touch-action: none; }
+#game { position: absolute; inset: 0; overflow: hidden; background: var(--navy); touch-action: none; }
 #game canvas { display: block; touch-action: none; }
 #game .desk-room-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #game .desk-room-canvas[hidden] { display: none; }
-header, #room-controls, footer { position: absolute; z-index: 1; }
+header, footer { position: absolute; z-index: 1; }
 header, footer { pointer-events: none; }
 header { z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; }
-header > div, #room-controls { background: #171c1deb; border: 1px solid #ffffff26; border-radius: 10px; padding: 6px 9px; }
 h1, p { margin: 0; }
 h1 { font-size: clamp(1.1rem, 3vw, 1.5rem); line-height: 1.1; }
-header p { color: #dfcfbb; font-size: .75rem; }
-button, select, input { font: inherit; color: inherit; background: #293234; border: 1px solid #596260; border-radius: 8px; }
+header p { font-size: .75rem; }
+button, select, input { font: inherit; color: inherit; background: var(--tile); border: 1px solid var(--rim); border-radius: 7px; }
 button { cursor: pointer; font-weight: 750; }
-button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid #fff3de; outline-offset: 2px; }
-#room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 57px); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); width: fit-content; max-width: calc(100% - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: .8rem; }
-#room-controls button { padding: 5px 8px; }
-a { color: #ffda99; }
-#share-options { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+a { color: var(--amber); }
 footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: 56%; transform: translateY(-50%); }
 .controls { display: flex; justify-content: space-between; }
 .local-car-marker { position: absolute; z-index: 1; pointer-events: none; transform: translate(-50%, -100%); padding: 2px 5px; background: #172020; color: #fff; border: 1px solid #fff; border-radius: 4px; font: 800 11px system-ui; }
 .local-car-marker::after { content: ''; position: absolute; left: calc(50% - 4px); top: 100%; border: 4px solid transparent; border-top-color: #fff; }
-
-.icon-button { display: inline-grid; place-items: center; min-width: 42px; min-height: 42px; padding: 5px; }
-.icon-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.icon-button:disabled { opacity: .45; }
 
 #room-hud {
   position: absolute;
@@ -44,7 +41,6 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
   font-weight: 750;
   text-shadow: 0 1px 3px #000, 0 0 4px #000, 0 0 9px #000;
 }
-main:not(.room-active) #room-hud { top: calc(max(8px, env(safe-area-inset-top)) + 105px); }
 #drivers { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
 #drivers li { display: flex; align-items: center; gap: 5px; }
 .driver-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -54,40 +50,6 @@ main:not(.room-active) #room-hud { top: calc(max(8px, env(safe-area-inset-top)) 
 .driver-number { color: var(--driver-colour); font-size: .75em; font-weight: 800; }
 #room-status:not(:empty) { display: block; margin-bottom: 5px; }
 
-dialog {
-  color: inherit;
-  background: #1d2628;
-  border: 1px solid #60706d;
-  border-radius: 14px;
-  width: min(26rem, calc(100% - 32px));
-  padding: 16px;
-  max-height: calc(100% - 32px);
-}
-dialog::backdrop { background: #0008; }
-dialog h2 { font-size: 1.2rem; margin: 0; }
-dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px; }
-.dialog-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-#driver-form { display: grid; gap: 12px; }
-#driver-form:focus { outline: none; }
-#driver-name { width: 100%; font-size: 16px; }
-.lobby-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-@media (pointer: coarse) {
-  #driver-prompt { margin-top: max(12px, env(safe-area-inset-top)); }
-}
-
-#race-setup { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-#room-hud button, #race-mode {
-  pointer-events: auto;
-  flex: none;
-  min-height: 32px;
-  padding: 3px 8px;
-  font-size: .78rem;
-}
-#confirm-ready[aria-pressed="true"] { border-color: #a8c9a6; }
-#start-race:disabled { opacity: .65; }
-.driver-ready-status { margin-left: 3px; font-size: .78rem; }
-.driver-life-select { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; font-size: .78rem; color: var(--amber); }
-.driver-life-select select { min-width: 54px; padding: 4px; font-size: 16px; color: var(--cream); }
 #elimination-frame {
   position: absolute;
   pointer-events: none;
@@ -107,14 +69,14 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
     max-width: 100%;
     margin-inline: auto;
     padding: 10px 16px;
-    border: 1px solid #e4c79780;
+    border: 1px solid var(--rim);
     border-radius: 8px;
-    background: #171c1df5;
-    color: #dfcfbb;
+    background: #0c111cf2;
+    color: var(--muted);
     font-size: .9rem;
     transition: opacity 450ms ease, visibility 450ms;
   }
-  .keyboard-help strong { color: #fff3de; }
+  .keyboard-help strong { color: var(--cream); }
   .keyboard-help-faded .keyboard-help { opacity: 0; visibility: hidden; }
   @media (max-width: 1250px) {
     .keyboard-help { margin-bottom: 76px; }
@@ -167,71 +129,12 @@ dialog button, dialog select, dialog input { min-height: 42px; padding: 6px 10px
 }
 
 
-/* Workshop HUD: actions sit on enamel panels while race information floats over the track. */
-:root { --cream: #fff1cf; --amber: #ffc16b; --panel: #222829f5; --line: #807765; color: var(--cream); }
-#game-title, .pit-panel, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 3px 0 #17171780; }
-#game-title { padding: 7px 12px; border-left: 4px solid var(--amber); }
-h1, dialog h2, .results #room-status { font-family: Rockwell, Georgia, serif; font-weight: 900; }
-h1 { text-transform: uppercase; letter-spacing: -.04em; line-height: 1; }
-button, select, input { border-radius: 5px; }
-#room-controls { top: calc(max(8px, env(safe-area-inset-top)) + 45px); background: transparent; padding: 0; border: 0; }
-#create-room, #submit-driver-name, #lobby-invite button, #confirm-ready[aria-pressed="false"], #start-race:enabled {
-  background: var(--amber); border-color: #ecb060; color: #26221c; font-weight: 800;
-  box-shadow: 0 2px 0 #49351e;
-}
-#room-controls #create-room { min-height: 40px; padding: 6px 13px; }
-.pit-panel { padding: 8px 10px; text-shadow: none !important; }
 #room-hud { max-width: min(28rem, calc(100% - 76px)); }
-#room-hud.pit-panel { width: max-content; }
-#room-status, #setup-note { overflow-wrap: anywhere; }
-#setup-note { margin-top: 5px; color: #e9dbc2; font-weight: 550; font-size: .78rem; }
-#lobby-invite:not(:empty) { margin: 5px 0 7px; }
+#room-status { overflow-wrap: anywhere; }
 #drivers li { min-width: 0; }
-.you { color: #ffdc9a; font-size: .7rem; font-weight: 650; }
-.place { font-variant-numeric: tabular-nums; min-width: 1ch; }
-#start-race:disabled { opacity: 1; color: #aaa89f; background: #373a37; }
-.results #room-status { color: var(--cream); font-size: 1.15rem; }
-#race-setup { border-top: 1px solid #625f55; padding-top: 6px; }
-#room-hud button, #race-mode { min-height: 36px; }
-@media (orientation: landscape) and (max-height: 430px) {
-  #room-hud.pit-panel:has(#race-setup:not([hidden])) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; }
-  .pit-panel #drivers { grid-column: 1; }
-  .pit-panel #race-setup { grid-column: 2; grid-row: 1 / span 4; align-self: center; flex-direction: column; align-items: stretch; margin: 0; padding: 0 0 0 8px; border: 0; border-left: 1px solid #625f55; }
-  .pit-panel #lobby-invite:empty, .pit-panel #room-status:empty { display: none; }
-  .pit-panel #setup-note { grid-column: 1; margin: 0; }
-}
-
+.you { color: var(--amber); font-size: .7rem; font-weight: 700; }
 .lives { letter-spacing: .08em; color: var(--amber); font-size: .83em; }
-
-/* Panels own the viewport during setup and after a match. */
-.room-panel-open footer { display: none; }
-.room-panel-open #game { filter: brightness(.48); }
-#room-hud.pit-panel, #room-hud.pit-panel:has(#race-setup:not([hidden])) {
-  --panel-gutter: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
-  inset: max(12px, env(safe-area-inset-top)) var(--panel-gutter) max(12px, env(safe-area-inset-bottom));
-  width: auto; max-width: none; overflow: auto; display: flex; flex-direction: column;
-  align-items: stretch; justify-content: safe center; padding: clamp(12px,3vh,36px) max(16px,calc((100% - 560px)/2));
-  gap: 7px; border-top: 3px solid var(--amber); pointer-events: auto;
-}
-#panel-title { margin: 0; font: italic 900 clamp(22px,5vh,38px)/1.1 Georgia,serif; color: var(--cream); }
-.pit-panel #drivers li { padding: 5px 0; border-bottom: 1px solid #ffffff26; }
-.pit-panel #drivers button { margin-left: auto; }
-.pit-panel #race-setup { display: flex; flex-flow: row wrap; justify-content: start; align-items: center;
-  align-self: stretch; border: 0; margin: 0; padding: 0; }
-#mode-rule { flex-basis: 100%; font-weight: 500; }
-#race-mode { order: -1; }
-#room-hud #back-lobby, #room-hud #leave-room { align-self: flex-start; }
-#room-hud button, #room-hud select { min-height: 42px; }
-#share-options { padding-block: 8px; }
-.with-playtest-metrics.room-panel-open #room-hud.pit-panel {
-  grid-area: 1 / 1 / 2 / 2;
-  bottom: 6px;
-}
-
 .metrics-reset { pointer-events: auto; min-height: 36px; padding: 5px 8px; font-size: .7rem; }
-
-#result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#metrics-feedback { font-size: .78rem; }
 
 .spectating footer { display: none; }
 .spectating:not(.room-panel-open) #room-status {
@@ -239,45 +142,6 @@ button, select, input { border-radius: 5px; }
   border-left: 3px solid var(--amber); border-radius: 5px; background: var(--panel);
 }
 .driver-out { opacity: .7; }
-
-:root { --cream:#fff3dd; --amber:#ffd078; --panel:#121c30f7; --line:#555f79; --coral:#ff846e; --mint:#6ce2cb; --lilac:#c2b0ff; }
-body, main { background:#101728; }
-#game-title, .pit-panel, dialog { background:var(--panel); }
-#room-hud.pit-panel, #room-hud.pit-panel:has(#race-setup:not([hidden])) {
-  border-top-color:var(--coral);
-  background:radial-gradient(ellipse at 90% 0%,#383251 0%,transparent 57%), linear-gradient(140deg,#18263d,#10182a);
-  padding-inline:max(14px,calc((100% - 690px)/2));
-}
-#panel-title { font-family:system-ui,sans-serif; font-weight:900; letter-spacing:-.045em; }
-#setup-stages { width:100%; display:grid; gap:8px; }
-.setup-step { font-size:.78rem; color:var(--lilac); font-weight:800; }
-.choice-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-#track-cards { grid-template-columns:repeat(auto-fit,minmax(min(136px,45%),1fr)); max-height:min(44dvh,420px); overflow:auto; padding:2px; }
-#room-hud .choice-card { display:grid; text-align:left; padding:7px; align-content:start; gap:3px; min-width:0;
-  color:var(--cream); background:#202b42; border:1px solid #596780; }
-#room-hud .choice-card[aria-pressed="true"] { background:#35304b; border-color:var(--mint); box-shadow:inset 0 0 0 1px var(--mint); }
-.choice-card canvas { width:100%; border-radius:4px; }
-.choice-card strong { font-size:.88rem; white-space:normal; }
-.choice-card small { color:#d7cee9; font-weight:560; white-space:normal; }
-.mode-symbol { color:var(--mint); font-size:2rem; line-height:1; }
-.choice-card[data-mode="elimination"] .mode-symbol { color:var(--lilac); }
-#room-hud .stage-actions { display:flex; gap:8px; justify-content:space-between; }
-#room-hud #setup-next, #room-hud #start-race:enabled { background:var(--coral); border-color:var(--coral); color:#182039; }
-#room-hud .setup-grid-hidden { display:none; }
-#confirm-ready[aria-pressed="true"] { color:var(--mint); border-color:var(--mint); }
-#room-hud #mode-rule { color:var(--amber); font-weight:800; }
-@media (min-width:700px) and (max-height:470px) { #track-cards { grid-template-columns:repeat(4,minmax(0,1fr)); } }
-
-#grid-track-art { width:min(100%,260px); }
-#grid-track-art canvas { width:100%; height:60px; object-fit:cover; border-radius:5px; display:block; }
-.mode-symbol { display:flex; width:100%; min-height:64px; align-items:center; justify-content:center; position:relative;
-  background:linear-gradient(135deg,#26314b,#1c233a); border-radius:5px; }
-.lap-symbol i { width:64px; height:37px; display:block; border:4px double currentColor; border-radius:14px; }
-.lap-symbol i::after { content:''; position:absolute; width:4px; height:12px; background:currentColor; top:12px; left:50%; }
-.elimination-symbol::before { content:''; position:absolute; width:72px; height:42px; border:2px dashed currentColor; border-radius:5px; }
-.elimination-symbol i { width:11px; height:17px; background:currentColor; border-radius:3px; transform:rotate(-35deg); margin:0 3px; }
-.elimination-symbol i:nth-child(2) { margin-top:11px; opacity:.72; }
-.elimination-symbol i:nth-child(3) { margin-top:-8px; opacity:.84; }
 
 #race-tools {
   display: flex; gap: 6px; align-items: center;
@@ -293,25 +157,6 @@ body, main { background:#101728; }
   border-color: var(--line);
   font-size: .8rem;
 }
-.room-panel-open #race-tools { position: static; }
-.lobby-heading #race-tools { margin-left: auto; }
-#voice-dialog p { margin: 8px 0; }
-#voice-listeners { margin: 0; padding: 0; list-style: none; }
-#voice-listeners li { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
-#leave-race-prompt p { margin: 8px 0 16px; }
-#leave-race-prompt button[value="leave"] { background: var(--coral); color: #182039; border-color: var(--coral); }
-
-#solo-track-picker {
-  pointer-events: auto;
-  min-height: 44px;
-  padding: 0 10px;
-  font-size: .8rem;
-  background: var(--panel);
-}
-#solo-track-prompt { width: min(42rem, calc(100% - 32px)); }
-#solo-track-cards { margin: 12px 0; grid-template-columns: repeat(auto-fit, minmax(min(132px, 45%), 1fr)); }
-#solo-track-cards .choice-card { display: grid; gap: 3px; text-align: left; padding: 7px; }
-#solo-track-cards .choice-card[aria-pressed="true"] { border-color: var(--mint); }
 #race-celebration {
   position: fixed;
   inset: 0;
@@ -330,11 +175,11 @@ body, main { background:#101728; }
   padding: .32em .68em .42em;
   transform: translateX(-50%);
   overflow-wrap: anywhere;
-  border: 1px solid #f3c87a;
-  border-radius: .35em;
-  background: #202a28;
-  color: #fff3d9;
-  font: 700 clamp(1.5rem, 5vw, 3.3rem) Georgia, serif;
+  border: 1px solid var(--amber);
+  border-radius: .2em;
+  background: var(--navy);
+  color: var(--cream);
+  font: italic 900 clamp(1.5rem, 5vw, 3.3rem) Archivo, Arial, sans-serif;
   line-height: 1;
   text-align: center;
   box-shadow: 0 6px 28px #10151488;
@@ -358,35 +203,15 @@ body, main { background:#101728; }
 .celebrating-win #room-hud.results { visibility: hidden; }
 .celebrating-win .room-panel-open #game { filter: none; }
 #game.loading-desk::after {
-  content: "Loading Home Office…";
+  content: "Loading track…";
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: #171c1d;
-  color: #fff4df;
+  background: var(--navy);
+  color: var(--cream);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
-
-#settings-open { pointer-events: auto; }
-#settings { overflow: auto; touch-action: pan-y; overscroll-behavior: contain; }
-#settings section { display: grid; gap: 6px; margin: 12px 0; }
-#settings section label { display: grid; grid-template-columns: 44% 56%; align-items: center; }
-#settings input, #settings select { min-width: 0; width: 100%; font-size: 16px; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
-#settings input[type=range] { touch-action: none; padding: 0; accent-color: var(--amber); margin: 0; }
-#settings output { color: var(--amber); }
-#settings label:has(output) { position: relative; display: flex; gap: 4px; }
-#settings label:has(output) input { width: 56%; margin-left: auto; }
-#settings h3 { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 12px; }
-#settings p, #settings label, #settings details { font-size: .88rem; line-height: 1.4; }
-#settings summary { padding: 10px 0; cursor: pointer; }
-#settings input[type=password], #registration input { margin: 8px 0; }
-#save-profile, #leave-race-prompt [value=lobby] { background: var(--amber); color: var(--ink); }
-#profile-status, #voice-mix { color: var(--amber); }
-
-#delete-profile { margin-top: 10px; color: var(--coral); }
-#confirm-delete { background: var(--coral); color: var(--ink); }
-#privacy-contact { overflow-wrap: anywhere; }

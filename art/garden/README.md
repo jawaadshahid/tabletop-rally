@@ -1,0 +1,66 @@
+# Garden
+
+One of the game's tracks, ID `garden`: solo, Lap Race and Elimination. Open `/?track=garden` or pick it from Choose track. Not to be
+mixed up with the Garage Shed (`garage`).
+
+For work on it, run `npm run dev` and open `/garden.html`, which is not part of the build. `?at=0.5` starts half way round the lap,
+`?clock=2` starts the hazards at that second and `?hold` keeps everything still. `?race=laps` and `?race=elimination` race three computer
+drivers, on the server's own race.
+
+In rooms `server/garden-race.ts` runs the hazards and `src/garden/garden-motion.ts` packs where they are; `garden-room-render.ts` only
+draws that. The recordings follow the game's sound settings; engines, slides and knocks are the game's own (`src/garage/impacts.ts` says
+what each solid here is made of).
+
+- `build-garden.mjs` holds the whole layout, in metres, with the lawn at height 0. It writes `src/assets/garden/garden-track.json`, which the game loads, and `garden-layout.json`, only for the art scripts. Run
+  `node art/garden/build-garden.mjs` after every change. It prints the lap length, hard edges with a gap in them, drops that are not
+  drops, jumps, and solids near the middle of the road. The one open edge it reports, at (2.65, 3.45), is the way on to the shortcut.
+- The lawn has holes where the road goes underground and where the pond is. The turf over the ants' nest is only drawn, and fades while
+  a car is below it. Whatever is of the kind `pit` (the pond, the bushes inside the climb) puts a car back on the road.
+- The edges are of three sorts: solid things (`H`, `W`), a painted line (`L`), and drops (`D`). A line is Garden's answer to the tape in
+  Home Office: pitch paint on grass and gravel, chalk on the patio. It only marks; some 7 cm of ground lie behind it before anything solid.
+- On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Low ramps have an edge up to about 17 cm:
+  a car that falls less than that is not taken to have crashed, and would be left outside the road.
+- The shortcut is on to the seesaw as the pigeon lands, through the air and along a bough. A mistimed car tips the seesaw over and comes
+  down in the `pocket`, which leads back to the road. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
+  Keep checkpoints off the stretch of road it leaves out.
+- The camera looks almost straight down: tall things belong at the back and on the left, and no sky is ever in the picture.
+- Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`), unchanged; the camera and the
+  help for stuck cars are Home Office's.
+
+## Artwork
+
+- `build_garden_art.py` makes what it looks like, the way the Games Room's script does: from the layout file, with the office's `making.py`, light
+  and export. Run it after every change to the layout or a model; a test fails until you do. It takes some minutes; `-- --quick` is a
+  draft and `-- --count` only builds and counts triangles. Commands are at the top of the file.
+- `garden_models.py` has the models, `garden_plan.py` where the road runs and how to get from the plan to Blender. `build_garden_things.py`
+  makes what moves (`garden-things.glb`), which the game lights live; run it after changing one of those.
+- Everything still is cut into squares of 2.2 m, plants into .7 m, so that the game draws only what is in the picture. The turf over the
+  nest is a group of its own (`nest`), since it fades.
+- `plants.py` grows the flowers. Each corner of a petal or leaf carries its own light, baked, so in the game plants need no lighting. `clear()`
+  leaves out any bloom or leaf that would hide the road from the camera.
+- `make_textures.py` makes the grass, soil, path, gravel, hedge and bark: thousands of modelled blades and crumbs, looked at from above.
+- `garden-grass.json` says where tufts stand and how much sun each gets; `src/garden/garden-look.ts` grows the blades from that.
+- The sun's strength and colour stand both in `build_garden_art.py` and in `garden-look.ts`, and must match.
+- Very small things (pebbles, the rings of a sawn log) are marked `lies` and take the light of what they lie on. With too many separate
+  pieces the light picture has no room left, and everything bakes black. Wide strips such as the road must not be: they would take their
+  light from several pieces of lawn, and show squares where those meet.
+- `make_sounds.py` cuts `garden-sounds.m4a` out of 18 Creative Commons 0 recordings from freesound.org; its header says how to run it, and `art/asset-register.csv` names each recording and its maker. `src/garden/garden-sound.ts` decides when each is heard and how loud.
+
+## Hazards and grounds
+
+`build-garden.mjs` says where they are, `src/garden/hazards.ts` what they do, `src/garden/garden-things.ts` how they look and `garden-water.ts` how the sprinkler's water does. All but the bees,
+seesaw and trampoline run off one clock of 24 s. What cars change is a few plain numbers in the same `clock`, for a room's server to own.
+
+| | Every | Warning | What it does | Way past |
+| --- | --- | --- | --- | --- |
+| Sprinkler | 8 s | the jet comes round | shoves outwards, leaves the ground slippery for 2.4 s | drive behind the jet |
+| Football | 8 s | the jet strikes it | knocks a car aside; can be nudged into the little goal | either side of it |
+| Mole | 4 s, three spots in turn | soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s | the other half of the road |
+| Ants | 4 s, two lines | they wave their leaf, 1 s | slow a car while it is among them, and scatter | between two bands |
+| Frog | 6 s | throat puffs, a ring shows where it lands, 1.3 s | cars bounce off | the other half of the boards |
+| Pigeon and seesaw | 4 s | its shadow runs up the plank, 1.6 s | throws whoever is on the near end to the bough | stay on the road |
+| Trampoline | always | | bounces every car on to the picnic table | |
+| Bees | when a car comes by | hive shakes, 1.3 s | chase to the end of the beds; slow a car for up to 1.2 s, once | stay fast, or go under the netting |
+
+Mown grass, the nest's floor, gravel and wet ground slide more and more. Long grass at the road's edges and the flower bed's soil slow a
+car down.
