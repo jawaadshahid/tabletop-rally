@@ -507,7 +507,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         matrices[m] = 1 - 2 * (y * y + z * z); matrices[m + 1] = 2 * (x * y + z * w); matrices[m + 2] = 2 * (x * z - y * w)
         matrices[m + 4] = 2 * (x * y - z * w); matrices[m + 5] = 1 - 2 * (x * x + z * z); matrices[m + 6] = 2 * (y * z + x * w)
         matrices[m + 8] = 2 * (x * z + y * w); matrices[m + 9] = 2 * (y * z - x * w); matrices[m + 10] = 1 - 2 * (x * x + y * y)
-        matrices[m + 12] = balls.x[ballAt] * metres; matrices[m + 13] = ball * metres; matrices[m + 14] = balls.y[ballAt] * metres
+        matrices[m + 12] = balls.x[ballAt] * metres; matrices[m + 13] = balls.z[ballAt] * metres; matrices[m + 14] = balls.y[ballAt] * metres
       })
       buffer.setData(matrices.buffer as ArrayBuffer)
     }

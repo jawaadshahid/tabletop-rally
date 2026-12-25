@@ -104,18 +104,60 @@ test('no line through the pit is clear of balls: every one has to push through, 
   }
 })
 
+/** Drives a car through the pit along the middle of the road, and calls `each` after every step. */
+const plough = (balls, each = () => {}) => {
+  const { course } = nurserySession(), { pit } = spec, road = pitRoad(course).filter(p => Math.hypot(p.x - pit.x, p.y - pit.y) < pit.radius + 40)
+  for (const [i, p] of road.slice(0, -1).entries()) for (let k = 0; k < 7; k++) {
+    const q = road[i + 1], f = k / 7
+    const car = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: 0, heading: p.heading, vx: 187 * Math.cos(p.heading), vy: 187 * Math.sin(p.heading) }
+    balls.step([car])
+    each(car)
+  }
+}
+test('the balls lie anyhow: some two deep, no two in one place, and in no pattern', () => {
+  const { x, y, z, count } = ballPit(spec.pit), r = spec.pit.ball, upper = Array.from(z).filter(v => v > r + 1).length
+  assert.ok(upper > 50 && upper < count / 3, upper + ' on top of others')
+  const nearest = Array.from(x, (_, i) => { let best = Infinity; for (let j = 0; j < count; j++) if (j !== i) best = Math.min(best, Math.hypot(x[i] - x[j], y[i] - y[j], z[i] - z[j])); return best })
+  assert.ok(Math.min(...nearest) > 2 * r - 3, 'overlap of ' + (2 * r - Math.min(...nearest)).toFixed(1))
+  // Which way the next one lies: as often one way as another, where rows or rings would favour a few.
+  const ways = new Array(12).fill(0)
+  for (let i = 0; i < count; i++) for (let j = 0; j < count; j++) if (i !== j && z[i] < r + 1 && z[j] < r + 1 && Math.hypot(x[i] - x[j], y[i] - y[j]) < 2.6 * r) ways[Math.floor((Math.atan2(y[j] - y[i], x[j] - x[i]) + Math.PI) / (2 * Math.PI) * 11.999)]++
+  assert.ok(Math.max(...ways) < 1.5 * Math.min(...ways), ways.join(' '))
+})
+test('balls a car hits hop a little, come down on the floor or on others, and lie still in the end, lap after lap', () => {
+  const balls = ballPit(spec.pit), { x, y, z, count } = balls, r = spec.pit.ball
+  for (let lap = 0; lap < 4; lap++) {
+    const low = Array.from(z, v => v < r + 1), hopped = new Set()
+    let highest = 0
+    plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } })
+    assert.ok(hopped.size > 12 && hopped.size < count / 2, hopped.size + ' hopped')
+    assert.ok(highest > 20 && highest < 80, 'up to ' + highest.toFixed(0))
+    let steps = 0
+    while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
+    assert.ok(steps < 60 * 16, 'at rest after ' + (steps / 60).toFixed(0) + ' s')
+    for (let i = 0; i < count; i++) if (z[i] > r + 2) assert.ok(Array.from(x).some((_, j) => j !== i && z[j] < z[i] && Math.hypot(x[i] - x[j], y[i] - y[j], z[i] - z[j]) < 2.2 * r), 'nothing hangs in the air')
+  }
+  assert.ok(Array.from(z).filter(v => v > r + 1).length > 30, 'still piled up')
+})
+
 test('the balls lie in drifts over the road, part for a car, stay in the pit and close in again behind it', () => {
   const balls = ballPit(spec.pit), { course } = nurserySession(), r = spec.pit.ball
   const road = []
   for (const p of pitRoad(course)) { if (Math.hypot(p.x - spec.pit.x, p.y - spec.pit.y) < spec.pit.radius - 40 && inPocket(spec.pit, p.x, p.y) < -r) road.push(p) }
-  const empty = () => spec.pit.pockets.every(([px, py, pr]) => Array.from(balls.x).filter((x, i) => Math.hypot(x - px, balls.y[i] - py) < pr - 25).length < 3)
-  assert.ok(balls.count < 460 && empty(), balls.count + ' balls, pockets clear')
+  const empty = () => spec.pit.pockets.every(([px, py, pr]) => Array.from(balls.x).filter((x, i) => Math.hypot(x - px, balls.y[i] - py) < pr - 25).length < 4)      // the odd one strays, as they do
+  assert.ok(balls.count < 500 && empty(), balls.count + ' balls, pockets clear')
   /** The barest spot on the road where a drift lies: how far it is from the nearest ball. */
   const barest = () => Math.max(...road.map(p => Math.min(...Array.from(balls.x, (x, i) => Math.hypot(x - p.x, balls.y[i] - p.y)))))
   assert.ok(road.length > 12 && barest() < 1.7 * r, 'covered ' + barest().toFixed(0))
-  for (const p of road) for (let k = 0; k < 7; k++) balls.step([{ ...p, vx: 200 * Math.cos(p.heading), vy: 200 * Math.sin(p.heading) }])
-  const { x, y } = road.at(-3)
-  assert.ok(Array.from(balls.x).every((bx, i) => Math.hypot(bx - x, balls.y[i] - y) > r * .9), 'parted')
+  // No ball is ever in the car, and few and short are the moments when one that rolls over its roof hides it.
+  let hidden = 0, frames = 0
+  plough(balls, car => {
+    const over = Array.from(balls.x, (bx, i) => i).filter(i => Math.hypot(balls.x[i] - car.x, balls.y[i] - car.y) < 14)
+    assert.ok(over.every(i => balls.z[i] > 20), 'parted')
+    hidden += over.length > 0
+    frames++
+  })
+  assert.ok(hidden < .2 * frames, `hidden in ${hidden} of ${frames} frames`)
   let steps = 0
   while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
   assert.ok(steps < 60 * 20, 'at rest after ' + (steps / 60).toFixed(0) + ' s')

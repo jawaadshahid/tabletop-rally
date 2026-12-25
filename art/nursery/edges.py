@@ -37,11 +37,24 @@ def crayon(m, w, d, h):
     del b
 
 
+def inlaid(m, w, d, h, over):
+    """What is painted along the top of a plain bar, seen from above: stars, spots, moons or stripes."""
+    kind, n = m.random.randrange(4), max(2, round(w / (d * 1.5)))
+    for i in range(n):
+        x, r = -w / 2 + (i + .5) * w / n, d * .27
+        circle = [(r * math.cos(a), r * math.sin(a)) for a in (k * math.pi / 7 for k in range(14))]
+        moon = [(r * math.cos(a), r * math.sin(a)) for a in (.7 + k * 4.9 / 9 for k in range(10))] + [(r * .42 + r * .72 * math.cos(a), r * .72 * math.sin(a)) for a in (5.1 - k * 3.9 / 6 for k in range(7))]
+        shape = star_shape(r * 1.15) if kind == 0 else circle if kind == 1 else moon if kind == 2 else [(-r * .3, -d * .42), (r * .3, -d * .42), (r * .3, d * .42), (-r * .3, d * .42)]
+        m.flat("satin", over, shape, (x, 0, h + .0006), (0, 0, m.random.uniform(-.2, .2) if kind == 0 else 0))
+
+
 def plank_block(m, w, d, h):
     c = m.random.choice(PAINTS)
     m.box("timber", m.random.choice(WOODS), (w, d, h), soft=.004, steps=2)
     if m.random.random() < .6:
         m.box("satin", c, (w * .30, d + .0012, h + .0008), (m.random.choice((-1, 0, 1)) * w * .30, 0, 0), .004, steps=2)
+    else:
+        inlaid(m, w, d, h, c)
 
 
 def arches(m, w, d, h):
@@ -53,11 +66,13 @@ def arches(m, w, d, h):
         q = min(r, w / n * .38)
         outline += [(x - q * math.cos(a), q * math.sin(a)) for a in (math.pi * k / 10 for k in range(11))]
     m.cut("satin", c, outline, d, (0, d / 2, 0), FRONT)
+    inlaid(m, w, d, h, CREAM if c != CREAM else CORAL)
 
 
 def foam_bar(m, w, d, h):
     c = m.random.choice(["#7fa9c9", "#8fb7a4", "#e6b655", "#d98a76", "#a797cf"])
     m.box("plastic", c, (w, d, h), soft=.012, steps=3)
+    inlaid(m, w, d, h, CREAM)
 
 
 def toy_bricks(m, w, d, h):
@@ -306,14 +321,18 @@ ZONES = [
     (lambda x, y: x < 2.7 and y < 5.0, [chimes, crayon, bolster, hairbrush, abacus, muslin], [cup, wool, drum, bootee, sippy, soft_ball]),
     (lambda x, y: True, [lying_book, plank_block, arches, bottle, rattle, ring_row], [cube, painted_cube, drum, spinning_top, duck, dummy]),
 ]
-last = {}                                                  # what the last long one and the last small one were: never two alike in a row
+LONG, SMALL = ([*dict.fromkeys(f for zone in ZONES for f in zone[k])] for k in (1, 2))
+placed = []                                                # what stands where already
 
 
 @model("Edge block")
 def edge(m, s, w, d, h):
+    """What belongs here, if there is none like it within a metre; or else whatever is furthest from its like."""
     x, y = s["x"] * U + 4.1, s["y"] * U + 3.15
-    long, small = next((a, b) for where, a, b in ZONES if where(x, y))
-    pool = long if w > 1.45 * d else small
-    make = m.random.choice([f for f in pool if f is not last.get(pool is long)] or pool)
-    last[pool is long], m.chosen = make, make.__name__
+    is_long = w > 1.45 * d
+    away = lambda f: min((math.hypot(x - a, y - b) for a, b, g in placed if g is f), default=9)
+    fits = [f for f in next((a, b) for where, a, b in ZONES if where(x, y))[not is_long] if away(f) > 1]
+    make = m.random.choice(fits) if fits else max(LONG if is_long else SMALL, key=away)
+    placed.append((x, y, make))
+    m.chosen = make.__name__
     make(m, w, d, h)

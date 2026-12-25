@@ -131,8 +131,30 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
   }
 })
 
-test('no gap beside the road on the floor lets a car out: no short cuts, and nowhere to get lost', () => {
-  const { world } = nurserySession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, nursery.edges[i]]).filter(p => p[2] < 20)
+/** A spot beside the road, `off` units from its middle: `side` 0 is a driver's left and 1 the right. */
+const beside = (i, side, off) => {
+  const [x, y] = points[i], a = points[(i + n - 1) % n], b = points[(i + 1) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1]), way = side ? off : -off
+  return [x - (b[1] - a[1]) / long * way, y + (b[0] - a[0]) / long * way]
+}
+test('every edge of the road is what the track says: tape, objects or a drop, and plenty of each of the first two', () => {
+  const { world } = nurserySession(), share = { T: 0, H: 0, W: 0, D: 0, O: 0 }, wrong = { T: 0, solid: 0, D: 0 }
+  points.forEach(([, , z], i) => [0, 1].forEach(side => {
+    const kind = nursery.kinds[i][side], near = (off, reach) => { const [x, y] = beside(i, side, off); return world.solids.some(s => s.z1 >= z + 8 && s.z0 <= z + 10 && boxOverlap({ x, y, z0: s.z0, z1: s.z1, halfX: reach, halfY: reach, cos: 1, sin: 0 }, s)) }
+    share[kind]++
+    if (kind === 'T' && near(nursery.edges[i] - 4, 3)) wrong.T++
+    if ('HW'.includes(kind) && !near(nursery.edges[i] + 12, 40)) wrong.solid++
+    if (kind === 'D' && [40, 75, 105].every(off => (world.support(...beside(i, side, nursery.edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
+  }))
+  assert.ok(share.T > .3 * 2 * n, 'tape: ' + share.T)
+  assert.ok(share.H + share.W > .3 * 2 * n, 'objects: ' + (share.H + share.W))
+  // The ends of a stretch, where one kind of edge gives way to another, may be loose.
+  assert.ok(wrong.T < .03 * share.T, wrong.T + ' lengths of tape have something standing on them')
+  assert.ok(wrong.solid < .05 * (share.H + share.W), wrong.solid + ' edges have nothing beside them')
+  assert.ok(wrong.D < .15 * share.D, wrong.D + ' drops are not drops')
+})
+
+test('where objects line the road no gap between them lets a car out', () => {
+  const { world } = nurserySession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, nursery.edges[i], i]).filter(p => p[2] < 20)
   const next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)]), outside = new Set(), { shortcut } = nursery, { pit } = nursery.hazards
   const line = shortcut.path.flatMap(([x, y], i) => i ? [0, .25, .5, .75].map(t => [x + (shortcut.path[i - 1][0] - x) * t, y + (shortcut.path[i - 1][1] - y) * t]) : [[x, y]])
   while (next.length && outside.size < 40) {
@@ -142,11 +164,73 @@ test('no gap beside the road on the floor lets a car out: no short cuts, and now
     // Something a car wide, whichever way it points.
     if (Math.abs((world.support(x, y, 3)?.height ?? -99)) > 7 || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
     if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s))) continue
-    if (Math.hypot(x - pit.x, y - pit.y) > pit.radius && low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 75) && line.every(p => Math.hypot(p[0] - x, p[1] - y) > 100)) outside.add(where([x, y, 0]))
+    if (Math.hypot(x - pit.x, y - pit.y) > pit.radius && line.every(p => Math.hypot(p[0] - x, p[1] - y) > 100)) {
+      const near = low.reduce((best, p) => { const d = Math.hypot(p[0] - x, p[1] - y); return d < best[0] ? [d, p] : best }, [Infinity])
+      if (near[0] > near[1][3]) {
+        // Over tape a car may go, and is off the road: that is not what is looked for here. Tape's last stretch opens on to what is beside it.
+        const at = near[1][4], a = points[(at + n - 1) % n], b = points[(at + 1) % n], side = (b[0] - a[0]) * (y - points[at][1]) - (b[1] - a[1]) * (x - points[at][0]) > 0 ? 1 : 0
+        if (Array.from({ length: 13 }, (_, k) => nursery.kinds[(at + k - 6 + n) % n][side]).includes('T')) continue
+        if (near[0] > near[1][3] + 75) outside.add(where([x, y, 0]))
+      }
+    }
     next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
   }
   assert.ok(seen.size > 5000, 'the search went round the road')
   assert.equal(outside.size, 0, [...outside].slice(0, 8).join(' '))
+})
+
+test('a car that crosses the tape can drive on, or recover, close to where it left', () => {
+  const steps = points.map((_, i) => i).filter(i => i % 9 === 0 && points[i][2] < 5)
+  let tried = 0
+  for (const i of steps) for (const side of [0, 1]) {
+    if (nursery.kinds[i][side] !== 'T') continue
+    const session = nurserySession(), { state, course } = session, { car } = state, [x, y] = beside(i, side, nursery.edges[i] - 20), [ox, oy] = beside(i, side, nursery.edges[i] + 60)
+    session.startAt(((i - course.finishSample + n) % n) / n)
+    Object.assign(car, { x, y, heading: Math.atan2(oy - y, ox - x), vx: (ox - x) * 3, vy: (oy - y) * 3 })
+    state.sample = i
+    for (let k = 0; k < 110; k++) session.tick({ ...idle, gas: k < 60 })
+    if (!session.recoverNear(i, 40)) session.recoverNear(i)
+    for (let k = 0; k < 5; k++) session.tick(idle)
+    const back = (i - state.sample + n) % n
+    assert.ok(car.phase !== 'crashed' && (back < 70 || back > n - 30), `left at ${where(points[i])}, came back at ${where(points[Math.floor(state.sample) % n])}`)
+    tried++
+  }
+  assert.ok(tried > 50, tried + ' places')
+})
+
+test('running wide over the tape at a checkpoint still counts', () => {
+  const { course } = nurserySession()
+  let tried = 0
+  for (const [k, gate] of course.gates.entries()) for (const side of [0, 1]) {
+    const at = Math.round(gate.sample) % n
+    if (nursery.kinds[at][side] !== 'T' || points[at][2] > 5) continue
+    const session = nurserySession(), { state } = session, { car } = state, [x, y] = beside((at - 5 + n) % n, side, nursery.edges[at] + 50), { heading } = course.pose(at - 5)
+    session.startAt(((at - 5 - course.finishSample + n) % n) / n)
+    Object.assign(car, { x, y, heading, vx: Math.cos(heading) * 250, vy: Math.sin(heading) * 250 })
+    Object.assign(state, { sample: at - 5, nextGate: k })
+    for (let i = 0; i < 90 && state.nextGate === k; i++) session.tick({ ...idle, gas: true })
+    assert.equal(state.nextGate, k + 1, gate.label)
+    tried++
+  }
+  assert.ok(tried > 2, tried + ' tried')
+})
+
+test('no dash over the open floor saves anything worth having without the game taking it back', () => {
+  const { world, course } = nurserySession(), marks = [...course.gates, { sample: course.finishSample }], ahead = (a, b) => ((b - a) % n + n) % n, known = new Map()
+  const free = (i, j) => {
+    const key = i + ',' + j, x = i * 7, y = j * 7
+    if (!known.has(key)) known.set(key, (world.support(x, y, 0, 14)?.height ?? 0) < 6 && !world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s)))
+    return known.get(key)
+  }
+  for (let i = 0; i < n; i += 3) for (let far = 18; points[i][2] < 5 && far < n / 2; far += 3) {
+    const [ax, ay] = points[i], j = (i + far) % n, [bx, by, bz] = points[j]
+    // Past a checkpoint the car is put back: see routeRecovery.
+    if (marks.some(gate => ahead(i, gate.sample) < far)) break
+    const long = Math.hypot(bx - ax, by - ay), saved = (far * 21.8 - long) / metre
+    if (bz > 5 || saved < .5) continue
+    const clear = Array.from({ length: Math.ceil(long / 7) }, (_, k) => k * 7 / long).every(t => free(Math.round((ax + (bx - ax) * t) / 7), Math.round((ay + (by - ay) * t) / 7)))
+    assert.ok(!clear, `from ${where(points[i])} to ${where(points[j])} saves ${saved.toFixed(1)} m`)
+  }
 })
 
 /** From the daybed to where the shortcut has joined the road again: seconds, and crashes. */

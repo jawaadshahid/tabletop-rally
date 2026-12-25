@@ -16,34 +16,35 @@ const half = .17, broad = .22, open = .2
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
 // next, on a driver's left and then right:
+//   T  tape on the floor: cross it and you are off the road, but nothing stops you
 //   H  hard objects on the floor; rows of blocks fill what the furniture leaves open
 //   W  a low wall that follows the road, at any height
 //   D  a drop
-//   O  open: more of the same thing to drive on, or walls placed by hand
+//   O  open, no tape: more of the same thing to drive on, or walls placed by hand
 // `w` is the road's half width from there on.
 const route = [
   // 1 The long straight, along the front of the room. 2 The ball pit.
-  [.6, 5.9, 0, 'HH', broad, .42], [7.4, 5.9, 0, 'HH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'HH', half, .55], [5.72, 2.95, 0, 'HH', half, .4],
+  [.6, 5.9, 0, 'HT', broad, .42], [1.75, 5.9, 0, 'TT', broad], [4.0, 5.9, 0, 'HT', broad], [4.55, 5.9, 0, 'TH', broad], [5.5, 5.9, 0, 'TT', broad], [7.4, 5.9, 0, 'TH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'TH', half, .55], [5.72, 2.95, 0, 'TH', half, .4],
   // Up on bricks along the front of the crib, then back underneath it.
   [5.6, 2.83, 0, 'WW', half], [5.24, 2.47, ledge, 'WW', half], [4.96, 2.19, ledge, 'WW', half, .4], [4.72, 2.19, ledge, 'WW', half], [4.36, 2.19, 0, 'HH', half], [4.08, 2.19, 0, 'HH', half, .24],
-  [4.08, 1.54, 0, 'HH', half, .3], [5.16, 1.6, 0, 'HH', half, .4],
+  [4.08, 1.54, 0, 'TH', half, .3], [5.16, 1.6, 0, 'TH', half, .4],
   // 3 Up the bricks. 4 Through the doll's house, and off the step at its side door.
-  [5.9, 2.12, 0, 'HH', half, .4], [6.3, 2.12, 0, 'WW', half], [6.9, 2.12, house, 'WW', half], [7.4, 2.12, house, 'WD', half, .3],
+  [5.9, 2.12, 0, 'HT', half, .4], [6.3, 2.12, 0, 'WW', half], [6.9, 2.12, house, 'WW', half], [7.4, 2.12, house, 'WD', half, .3],
   [7.4, 1.3, house, 'OO', half], [7.4, .72, house, 'OO', half, .28], [6.2, .72, house, 'HH', half], [6.0, .72, 0, 'HH', half],
   // 5 Past the rocking horse, up on bricks along the back of the crib, under the daybed and out at its front.
-  [5.42, .72, 0, 'WW', half], [4.98, .72, ledge, 'WW', half], [4.2, .72, ledge, 'WW', half], [3.76, .72, 0, 'HH', half],
-  [2.85, .72, 0, 'HH', half, .3], [2.8, 1.8, 0, 'HH', half, .3],
+  [5.42, .72, 0, 'WW', half], [4.98, .72, ledge, 'WW', half], [4.2, .72, ledge, 'WW', half], [3.76, .72, 0, 'TH', half],
+  [2.85, .72, 0, 'TT', half, .3], [2.8, 1.8, 0, 'TH', half, .3],
   // 6 Between brick walls and over their bridge.
-  [1.4, 1.65, 0, 'HH', half, .3], [1.4, 2.55, 0, 'HH', half, .3], [1.75, 2.55, 0, 'WW', half], [2.15, 2.55, bridge, 'WW', half], [2.75, 2.55, bridge, 'WW', half, .27],
-  [2.75, 3.3, bridge, 'WW', half, .27], [2.3, 3.3, bridge, 'WW', half], [1.9, 3.3, 0, 'HH', half], [1.4, 3.3, 0, 'HH', half, .25], [1.4, 4.2, 0, 'HH', half, .3], [.5, 4.2, 0, 'HH', half, .35],
+  [1.4, 1.65, 0, 'HT', half, .3], [1.4, 2.55, 0, 'HH', half, .3], [1.75, 2.55, 0, 'WW', half], [2.15, 2.55, bridge, 'WW', half], [2.75, 2.55, bridge, 'WW', half, .27],
+  [2.75, 3.3, bridge, 'WW', half, .27], [2.3, 3.3, bridge, 'WW', half], [1.9, 3.3, 0, 'HH', half], [1.4, 3.3, 0, 'HT', half, .25], [1.4, 4.2, 0, 'HT', half, .3], [.5, 4.2, 0, 'HH', half, .35],
   // 7 The climb: a ramp, the toy chest, a second ramp.
-  [.5, 3.75, 0, 'WW', half], [.5, 2.5, chest, 'WO', half], [.5, 2.0, chest, 'WD', half], [.5, .82, table, 'WO', half],
+  [.5, 3.75, 0, 'WW', half], [.5, 2.5, chest, 'WT', half], [.5, 2.0, chest, 'WD', half], [.5, .82, table, 'WO', half],
   // 8 The changing table, and the jump on to the daybed. 9 Down into the crib, across the end of its mattress, and out by the slide.
   [.5, .56, table, 'WO', half, .25], [.95, .56, table, 'WD', half], [2.12, .56, table, 'OO', half], [2.4, .56, bed, 'OO', half], [3.5, .58, bed, 'OO', half, .28],
   [3.5, .92, bed, 'OO', half], [3.5, 1.32, crib, 'OO', half], [3.5, 1.93, crib, 'WW', half], [3.5, 2.66, 0, 'HH', half],
   // 10 Round the long way, over the railway and across it, while the bouncer goes straight on. 11 The sweeps home.
-  [3.5, 2.86, 0, 'HH', open, .6], [4.5, 3.26, 0, 'HH', open, .6], [4.5, 3.7, 0, 'WW', half], [4.5, 3.98, hump, 'WW', half], [4.5, 4.35, 0, 'HH', open], [4.45, 4.9, 0, 'HH', open, .4],
-  [2.85, 4.95, 0, 'HH', open, .5], [2.5, 3.85, 0, 'HH', open, .35], [1.92, 3.85, 0, 'HH', open, .35], [1.65, 4.95, 0, 'HH', open, .5], [.6, 4.95, 0, 'HH', open, .42],
+  [3.5, 2.86, 0, 'TH', open, .6], [4.5, 3.26, 0, 'TH', open, .6], [4.5, 3.7, 0, 'WW', half], [4.5, 3.98, hump, 'WW', half], [4.5, 4.35, 0, 'TH', open], [4.45, 4.9, 0, 'TH', open, .4],
+  [2.85, 4.95, 0, 'TT', open, .5], [2.5, 3.85, 0, 'TT', open, .35], [1.92, 3.85, 0, 'TH', open, .35], [1.65, 4.95, 0, 'TT', open, .5], [.6, 4.95, 0, 'HT', open, .42],
 ]
 /** The shortcut: over the bouncer from the foot of the slide to the far side of the railway. `half` is half the width that is kept free. */
 const shortcut = { half: .11, path: [[3.44, 3.0], [3.44, 3.34], [3.44, 3.62], [3.44, 4.2], [3.5, 4.85]] }
@@ -341,6 +342,9 @@ for (const way of [1, -1]) for (let k = 0; k < 2 * count; k++) {
 
 // ---------------------------------------------------------------- the edges of the road
 const wrap = i => (i % count + count) % count
+// Tape never runs straight into the end of a wall: the last of it is objects, so that a car just over the tape is not led in behind the wall.
+for (const k of [0, 1]) for (const i of kinds.map((kind, i) => kind[k] === 'T' && points[i][2] < 5 && kinds[wrap(i + 1)][k] === 'W' ? i : -1).filter(i => i >= 0))
+  for (let back = 0; back < 9 && kinds[wrap(i - back)][k] === 'T'; back++) { const both = [...kinds[wrap(i - back)]]; both[k] = 'H'; kinds[wrap(i - back)] = both.join('') }
 const along = i => { const a = points[wrap(i - 1)], b = points[wrap(i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
 const beside = (i, s, off) => { const [dx, dy] = along(i), p = points[wrap(i)]; return [p[0] - dy * s * off, p[1] + dx * s * off] }
 const stands = (x, y, z) => heights(x, y).some(h => h < z + 6 && h > z - 14)
@@ -402,7 +406,7 @@ const place = p => `(${(p[0] / metre + room.x / 2).toFixed(2)}, ${(p[1] / metre 
     if (!solidNear(x, py, 0, 11) && !points.some((p, i) => p[2] < 40 && Math.hypot(p[0] - x, p[1] - py) < edges[i] + 14)) block(x, py, 28, 26, 30, Math.PI / 2)
   }
   console.log(made, 'edge blocks')
-  const lengths = { O: 0, H: 0, W: 0, D: 0 }
+  const lengths = { T: 0, O: 0, H: 0, W: 0, D: 0 }
   for (const s of [-1, 1]) {
     let holes = 0, safe = 0
     for (let i = 0; i <= count; i++) {
@@ -436,9 +440,9 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'nursery', name: 'Nursery', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.4)), y: r2(Y(5.9)), z: 0, heading: 0 },
-  // None of them lies on the road that the shortcut leaves out.
-  gates: [gate('the ball pit', 7.18, 4, 0, pit.r * metre), gate("the doll's house", 7.4, 1.1, house), gate('the crib', 4.7, 1.5, 0), gate('the daybed', 3.2, .72, 0), gate('the brick bridge', 2.75, 2.92, bridge), gate('the toy chest', .5, 2.25, chest),
-    gate('the changing table', 1.3, .56, table), gate('the slide', 3.5, 2.2, crib * .6), gate('the last bends', 2.21, 3.85, 0)],
+  // None of them lies on the road that the shortcut leaves out. Those with tape beside them are wide: running over it does not cost a lap.
+  gates: [gate('the ball pit', 7.18, 4, 0, pit.r * metre), gate("the doll's house", 7.4, 1.1, house), gate('the crib', 4.7, 1.5, 0, 330), gate('the daybed', 3.2, .72, 0, 240), gate('the brick bridge', 2.75, 2.92, bridge), gate('the toy chest', .5, 2.25, chest),
+    gate('the changing table', 1.3, .56, table), gate('the slide', 3.5, 2.2, crib * .6), gate('the last bends', 2.21, 3.85, 0, 240)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // A car that missed the jump to the crib needs a run-up for its next try.
   noRecover: [zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Bubbles', 2.75, bubbles.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1),

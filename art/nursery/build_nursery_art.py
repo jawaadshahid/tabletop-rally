@@ -36,6 +36,7 @@ import baby                                                              # noqa:
 import moving                                                            # noqa: E402
 import furniture                                                         # noqa: E402  (its models add themselves to MODELS)
 import edges                                                             # noqa: E402,F401
+import tape                                                              # noqa: E402
 from making import FRONT, U, Maker, linear, ring, toned                 # noqa: E402
 
 # ------------------------------------------------------------------ plain for now
@@ -529,9 +530,9 @@ def muslins(m, s, w, d, h):
 
 # ------------------------------------------------------------------ marks on the road
 def road_marks():
-    """The start line, and an arrow every so often: felt on the sheet, paint elsewhere. They lie flat, and are lit as what is under them is."""
-    points, start = data["track"]["points"], data["track"]["start"]
-    n, line, square = len(points), start["x"] + .25 / U, 17
+    """The start line, and the tape and arrows (tape.py). They lie flat, and are lit as what is under them is."""
+    start = data["track"]["start"]
+    line, square = start["x"] + .25 / U, 17
     roofs = [s for s in data["shapes"] if s.get("roof") and s["k"] == "box"]
 
     def lay(m, material, colour, corners):
@@ -541,19 +542,7 @@ def road_marks():
         for k in range(-7, 7):
             x, y, z = line + row * square, start["y"] + k * square, start.get("z", 0) + .7
             lay(m, "satin", "#22242a" if (row + k) % 2 else "#f7f4ec", [(x, y, z), (x + square, y, z), (x + square, y + square, z), (x, y + square, z)])
-    for i in range(13, n, 26):
-        if any(abs(points[(i + d) % n][2] - points[i][2]) > .5 for d in (-2, -1, 1, 2)):
-            continue
-
-        def spot(j, side, rise=.6):
-            (x, y, z), (ax, ay, _), (bx, by, _) = points[j % n], points[(j - 1) % n], points[(j + 1) % n]
-            l = math.hypot(bx - ax, by - ay)
-            return x - (by - ay) / l * side, y + (bx - ax) / l * side, z + rise
-        x, y, z = points[i]
-        g = next((r["g"] for r in roofs if r.get("g") and abs(r["x"] - x) < r["halfX"] and abs(r["y"] - y) < r["halfY"] and abs(r["z1"] - z) < 30), "")
-        m = Maker("Arrow", g)
-        for side in (-26, 26):
-            lay(m, "satin", "#dd6a3c", [spot(i - 1, side), spot(i + 2, 0), spot(i, 0)])
+    tape.lay(data, lambda x, y, z: next((r["g"] for r in roofs if r.get("g") and abs(r["x"] - x) < r["halfX"] and abs(r["y"] - y) < r["halfY"] and abs(r["z1"] - z) < 30), ""))
 
 
 def shrink_pictures():

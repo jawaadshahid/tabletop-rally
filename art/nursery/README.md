@@ -12,9 +12,12 @@ production build.
   `src/assets/nursery/nursery-track.json`. Run `node art/nursery/build-nursery.mjs` after every change. It prints the lap length, hard
   edges with a gap in them, drops that are not drops, and solids standing in the road. The gaps it reports now are meant: the two ends
   of the shortcut, and where the road goes in and out of the ball pit.
-- Each corner in `route` says what makes the road's edges up to the next one: `H` objects on the floor, `W` a low wall, `D` a drop,
-  `O` open. The script fills open `H` edges with blocks, and `edges.py` turns those
-  into toys and books.
+- Each corner in `route` says what makes the road's edges up to the next one: `T` tape, `H` objects on the floor, `W` a low wall, `D` a
+  drop, `O` open. The track is made of three things: objects, tape and hazards. A car may cross tape, and is off the road; the game puts it
+  back if it cuts past a checkpoint. Keep `H` where two pieces of road run close together. The script fills open `H` edges with blocks, and
+  `edges.py` turns those into toys and books, with none like another within a metre where it can.
+- `tape.py` lays the tape and the arrows as Home Office's are, torn and lapped, in this room's colours: raspberry and teal on the floor,
+  cream and yellow on the furniture.
 - The shortcut goes straight on from the foot of the slide, over the bouncer. It is worth about two seconds to a fast car; a slow one
   lands in the soft toys behind it and loses more than that. Keep checkpoints off the stretch of road it leaves out, and that lane
   nearer to the hump than to the last bends, or the game takes a car in it to be further round the lap.
@@ -65,7 +68,9 @@ In a room the server runs them (`server/nursery-race.ts`) and sends the time, th
 (`src/nursery/nursery-motion.ts`), under 80 characters in all; every phone works out the rest. Each race gets a new seed, so a rematch has a
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
-The balls (`src/nursery/balls.ts`) are only for show: scattered as dropped ones lie, glossy, each with the seam of its two halves, which shows it rolling. What the pit does to a car depends on where the car is, not on any ball, so they
+The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.
+They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and most hop a little, now and then one well up; they bounce, knock on their
+neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. A few seconds later they roll back in behind it, never quite as they were. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 
 ## The baby
