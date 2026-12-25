@@ -49,6 +49,7 @@ SUN, SUN_COLOUR = 1.75, (1, .93, .83)                 # the game's sun: office-r
 SUN_WIDE = math.radians(2.4)                          # how far across the sun is, as in the Garage Shed: the further a shadow falls, the softer
 SHADE_SIZE, SHADE_SAMPLES = (2048, 16) if QUICK else (4096, 48)
 SKY, SKY_COLOUR = .86, (.76, .88, 1)
+LAMPS = []                                            # more lights to bake with the sky: this room has none, the games room does
 
 # ------------------------------------------------------------------ the models
 MODELS = {}
@@ -2414,6 +2415,8 @@ def bake(objects):
     for name, sky, sun_on, passes in (("sky", SKY, False, {"DIRECT", "INDIRECT"}), ("bounced sun", 0, True, {"INDIRECT"})):
         background.inputs[1].default_value = sky
         sun.hide_render, window.hide_render = not sun_on, sun_on
+        for o in LAMPS:
+            o.hide_render = sun_on
         undo = glass_wall({mat for _, _, _, mat in added}) if sun_on else None
         print(f"Baking {name}: {SIZE}px, {SAMPLES} samples, {time.perf_counter() - began:.0f} s in", flush=True)
         bpy.ops.object.bake(type="DIFFUSE", pass_filter=passes, uv_layer="Lightmap")
@@ -2701,32 +2704,33 @@ def note_backs():
     print(len(things.BACKS), "things reach back behind their edge blocks. If backs.json has changed, run: node art/office/build-office.mjs")
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-if "--backs" in ARGS:
-    for s in things.EDGES:
-        things.stand(None, s)
+if __name__ == "__main__":                                   # art/games/build_games_art.py borrows the functions above
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if "--backs" in ARGS:
+        for s in things.EDGES:
+            things.stand(None, s)
+        note_backs()
+        sys.exit()
+    build()
     note_backs()
-    sys.exit()
-build()
-note_backs()
-if "--save" in ARGS:
-    bpy.ops.file.make_paths_relative()
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "office.blend"), compress=True)
-room, lying = join()
-for o in lying:
-    o.hide_render = True
-pack_light(room)
-if "--keep-light" in ARGS:
-    bpy.context.scene.render.engine = "CYCLES"
-    light = kit.load_light(os.path.join(OUT, "office-lightmap.webp"))[::-1]
-    SIZE = light.shape[0]
-else:
-    light, shadows = bake(room)
-    save_shade(shadows)
-    light = np.maximum(light, .06)                      # nowhere is quite black: what stands over the road fades to let a car be seen
-    kit.save_light(os.path.join(OUT, "office-lightmap.webp"), light)
-lay_down(room, lying)
-if not QUICK:                                                # a draft keeps the reflections it has
-    render_env()
-json.dump({"layout": layout_mark(), "every": 4, "light": light_along(room, light)}, open(os.path.join(OUT, "office-light.json"), "w"), separators=(",", ":"))
-export(room)
+    if "--save" in ARGS:
+        bpy.ops.file.make_paths_relative()
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "office.blend"), compress=True)
+    room, lying = join()
+    for o in lying:
+        o.hide_render = True
+    pack_light(room)
+    if "--keep-light" in ARGS:
+        bpy.context.scene.render.engine = "CYCLES"
+        light = kit.load_light(os.path.join(OUT, "office-lightmap.webp"))[::-1]
+        SIZE = light.shape[0]
+    else:
+        light, shadows = bake(room)
+        save_shade(shadows)
+        light = np.maximum(light, .06)                      # nowhere is quite black: what stands over the road fades to let a car be seen
+        kit.save_light(os.path.join(OUT, "office-lightmap.webp"), light)
+    lay_down(room, lying)
+    if not QUICK:                                                # a draft keeps the reflections it has
+        render_env()
+    json.dump({"layout": layout_mark(), "every": 4, "light": light_along(room, light)}, open(os.path.join(OUT, "office-light.json"), "w"), separators=(",", ":"))
+    export(room)
