@@ -695,6 +695,43 @@ def no_undersides(room):
     print("Undersides left out:", gone)
 
 
+def card(at, across, up, turn, height, tilt, path, samples=96):
+    """The picture of this room in the track menu (src/menus.css), as seen from close above the toys by the start line.
+    `at` is what shows `across` and `up` from the middle, in metres. The menu shows the upper third, with its words on the left."""
+    scene = bpy.context.scene
+    scene.world = bpy.data.worlds.new("Sky")
+    scene.world.use_nodes = True
+    sky = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
+    sky.inputs["Color"].default_value, sky.inputs["Strength"].default_value = (.62, .66, .80, 1), .32
+    lamp = bpy.data.lights.new("Sun", "SUN")
+    lamp.energy, lamp.color, lamp.angle = 5.2, SUN_COLOUR, math.radians(2)
+    sun = bpy.data.objects.new("Sun", lamp)
+    way = Matrix.Rotation(turn, 4, "Z")
+    sun.rotation_mode = "QUATERNION"
+    sun.rotation_quaternion = Vector((-.76, -.09, -.72)).to_track_quat("-Z", "Y")
+    lens = bpy.data.cameras.new("Card")
+    lens.lens, lens.sensor_fit, lens.sensor_height, lens.clip_start = 50, "VERTICAL", 36, .01
+    eye = bpy.data.objects.new("Card", lens)
+    aim = Vector((*at, .02)) - way @ Vector((across, up, 0))
+    eye.location = aim + way @ Vector((0, -math.sin(tilt), math.cos(tilt))) * height
+    eye.rotation_euler = (way @ Matrix.Rotation(tilt, 4, "X")).to_euler()
+    for o in (sun, eye):
+        scene.collection.objects.link(o)
+    scene.camera = eye
+    r = scene.render
+    r.engine, r.resolution_x, r.resolution_y, r.resolution_percentage, r.filepath = "CYCLES", 470, 836, 100, path
+    r.image_settings.file_format, r.image_settings.quality = "WEBP", 88
+    scene.cycles.samples, scene.cycles.use_denoising = samples, True
+    scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
+    bpy.ops.render.render(write_still=True)
+
+
+if "--card" in ARGS:                                                    # only the menu's picture; nothing else is written
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    build()
+    card((-1635 * U, -1237 * U), .1, .25, 1.1, 1.3, .3, os.path.join(OUT, "..", "brand", "room-nursery.webp"))
+    sys.exit()
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 baby.save(os.path.join(OUT, "nursery-baby.bin"))
 bpy.ops.wm.read_factory_settings(use_empty=True)

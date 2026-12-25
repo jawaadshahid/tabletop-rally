@@ -31,7 +31,7 @@ production build.
 ## Artwork
 
 - `build_nursery_art.py` puts the room together, from `nursery-track.json`, and bakes the light. **After any layout change,
-  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `MODELS` says which
+  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `--card` only renders the picture in the track menu, `src/assets/brand/room-nursery.webp`. `MODELS` says which
   named shapes have a model; the rest stay plain, and are listed when it runs.
 - The models are in `furniture.py` (bricks, foam, the doll's house, the railway, rugs, walls), `edges.py` (the toys along the road, with
   `ZONES` saying which stretch gets which) and `moving.py` (the horse, train and whatever else moves) and `baby.py`. `pieces.py` has what they share.

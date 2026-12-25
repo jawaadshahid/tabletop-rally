@@ -3,125 +3,229 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#171c1d">
-  <title>Tabletop Rally</title>
+  <meta name="theme-color" content="#0c111c">
+  <title>Ledge GP</title>
+  <link rel="icon" type="image/png" href="/src/assets/brand/ledge-gp-icon.png">
+  <link rel="apple-touch-icon" href="/src/assets/brand/ledge-gp-icon.png">
   <style>
-    body{margin:0;background:#171c1d}
-    #game-loading{position:fixed;inset:0;z-index:99;display:grid;place-content:center;gap:.55rem;text-align:center;background:#171c1d;color:#fff4df;font:600 1rem system-ui}
-    #game-loading strong{font:700 clamp(2rem,8vw,4rem) Georgia,serif;color:#f3c87a}
+    body{margin:0;background:#0c111c}
+    #game-loading{position:fixed;inset:0;z-index:99;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:#0c111c;color:#fff8eb;font:700 11px/1 Arial,Helvetica,sans-serif;letter-spacing:.15em;text-transform:uppercase}
     #game-loading[hidden]{display:none}
+    .splash-track{position:absolute;left:50%;top:47%;width:max(150vw,120vh);transform:translate(-50%,-50%) rotate(-22deg);fill:none;stroke-linejoin:round;opacity:.55;-webkit-mask:radial-gradient(closest-side,#0004 30%,#000 60%,#0000);mask:radial-gradient(closest-side,#0004 30%,#000 60%,#0000)}
+    .splash-brand{position:absolute;inset:0 24px;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center}
+    .splash-brand svg{width:min(84vw,460px);height:auto}
+    .splash-brand p{margin:0}
+    .splash-progress{--done:0%;position:absolute;left:max(25px,calc(50% - 280px));right:max(25px,calc(50% - 280px));bottom:max(34px,env(safe-area-inset-bottom))}
+    .splash-flag{position:absolute;right:-2px;bottom:62px;width:30px;height:8px;transform:skewX(-15deg);background:repeating-conic-gradient(#aab3c4 0 25%,#0000 0 50%) 0 0/8px 8px}
+    .splash-car{position:absolute;left:calc(var(--done)*.84);bottom:29px;width:54px;color:#ff9809;transition:left .3s ease-out}
+    .splash-bar{height:5px;background:#343e50}
+    .splash-bar i{display:block;height:100%;width:var(--done);background:#ff9809;transition:width .3s ease-out}
+    .splash-progress p{display:flex;justify-content:space-between;align-items:center;height:24px;margin:0}
+    #loading-percent{color:#ff9809;font-size:15px;font-style:italic;letter-spacing:0}
+    @media(prefers-reduced-motion:reduce){.splash-car,.splash-bar i{transition:none}}
   </style>
 </head>
 <body>
-  <div id="game-loading" role="status"><strong>Tabletop Rally</strong><span>Loading circuit…</span></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="ledge-gp" viewBox="0 0 1680 292"><g fill="#FF9300">
+ <path d="M750 43 1061 41 1061 51ZM662 63 1060 60 1064 70Z"/>
+</g>
+<g transform="translate(1070 20)"><g fill="#FF9300" fill-rule="evenodd">
+  <path d="M0 9h19l10 8L49 4Q54 0 63 0h35q6 0 11 4l18 14 36 6q6 1 6 6v8h4l-2 8-11 3h-1a18 18 0 0 0-36 0H66a18 18 0 0 0-36 0L10 46 6 41v-6h4V23ZM42 17l12-10q2-2 6-2h15v14H42ZM79 5v14h37L103 7q-2-2-6-2Z"/>
+  <path d="M34 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M127 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0"/>
+</g></g>
+<g fill="#FFF8EB" fill-rule="evenodd">
+ <path d="M108 92h80l-60 123h112l-28 57H20Z"/>
+ <path d="M312 92h198l-23 47H370l-10 20h103l-21 43H339l-11 22h121l-24 48H224Z"/>
+ <path d="M525 92h154c42 0 58 22 41 57l-33 68q-27 55-84 55H437Zm54 50-38 78h53q11 0 16-11l27-55q6-12-7-12Z"/>
+ <path d="M808 92h164l-24 50H818q-10 0-15 10l-29 60q-4 8 6 8h59l10-20h-41l19-38h111l-43 88q-11 22-35 22H728q-56 0-33-48l39-80q25-52 74-52Z"/>
+ <path d="M986 92h198l-23 47h-117l-10 20h103l-21 43H1013l-11 22h121l-24 48H898Z"/>
+</g>
+<g fill="#FF9300" fill-rule="evenodd">
+ <path d="M1276 92h164l-24 50h-130q-10 0-15 10l-29 60q-4 8 6 8h59l10-20h-41l19-38h111l-43 88q-11 22-35 22h-132q-56 0-33-48l39-80q25-52 74-52Z"/>
+ <path d="M1454 92h156q67 0 43 50l-13 27q-23 48-73 48h-91l-27 55h-83Zm56 48-14 29h58q10 0 14-8l6-13q4-8-6-8Z"/>
+</g></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4M11 5L4 12 11 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-go" viewBox="0 0 24 24"><path d="M4 12H20M13 5L20 12 13 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5L16 12 9 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12L10 18 20 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 1 0 0 9M4 21v-1q0-5 8-5t8 5v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M9 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 1 0 0 9M2 21v-1q0-5 7-5t7 5v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 6H8M12 6H21M3 12H13M17 12H21M3 18H6M10 18H21M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 11L6 5H18L21 11V19H18V17H6V19H3ZM3 11H21M6 14H8M16 14H18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V3Q8 0 13 3T21 3V14Q17 17 12 14T4 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 1 0-7l3-3a5 5 0 1 1 7 7l-2 2M14 10a5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7-7l2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 16L16 4 20 8 8 20 3 21ZM13 7L17 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3L20 12 6 21Z" fill="currentColor"/></symbol>
+  </svg>
+  <div id="game-loading" role="status" popover="manual">
+    <svg class="splash-track" viewBox="0 0 132 100" aria-hidden="true"><path d="M10 14H83L92 8H117V36H95V54H104V67H113V57H122V85H76L65 53H51L37 85H13V36H44L51 44L58 36H103V17H94L85 23H10Z" stroke="#1b2538" stroke-width="7"/><path d="M10 14H83L92 8H117V36H95V54H104V67H113V57H122V85H76L65 53H51L37 85H13V36H44L51 44L58 36H103V17H94L85 23H10Z" stroke="#30415a" stroke-width=".5"/></svg>
+    <div class="splash-brand"><svg class="" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg><p>No racing indoors.</p></div>
+    <div class="splash-progress">
+      <span class="splash-flag"></span>
+      <svg class="splash-car" viewBox="0 0 173 64" aria-hidden="true"><g fill="currentColor" fill-rule="evenodd">
+  <path d="M0 9h19l10 8L49 4Q54 0 63 0h35q6 0 11 4l18 14 36 6q6 1 6 6v8h4l-2 8-11 3h-1a18 18 0 0 0-36 0H66a18 18 0 0 0-36 0L10 46 6 41v-6h4V23ZM42 17l12-10q2-2 6-2h15v14H42ZM79 5v14h37L103 7q-2-2-6-2Z"/>
+  <path d="M34 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M127 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0"/>
+</g></svg>
+      <div class="splash-bar"><i></i></div>
+      <p><span id="loading-what">Loading</span><span id="loading-percent" aria-hidden="true">0%</span></p>
+    </div>
+  </div>
   <main>
+    <section id="main-menu" aria-label="Main menu" hidden>
+      <div class="home-art"></div>
+      <div class="home-panel">
+        <h1><svg class="home-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></h1>
+        <p class="home-line">No racing indoors.</p>
+        <p id="menu-note" role="status"></p>
+        <div class="home-actions">
+          <button type="button" class="cta" id="menu-solo"><span>Solo drive</span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button type="button" class="cta quiet" id="create-room" hidden><span>Play with friends</span><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></button>
+          <button type="button" class="tile" id="menu-garage"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>Garage</button>
+          <button type="button" class="tile" data-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
+        </div>
+      </div>
+    </section>
     <header>
       <section class="lap" id="game-title" aria-label="Lap timing">
-        <h1>Tabletop Rally</h1>
+        <h1>Ledge GP</h1>
         <span id="lap-time">0:00.0</span>
         <p><span id="lap-number">Lap 1</span> <span id="best-lap"></span></p>
       </section>
       <nav class="game-menu" aria-label="Driving menu" hidden>
-        <button type="button" class="round" id="car-toggle" aria-label="Choose your car" title="Choose your car" aria-expanded="false" aria-controls="car-menu" hidden disabled>
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M6.6 5h10.8c.8 0 1.5.5 1.8 1.2l1.6 4.2c.7.4 1.2 1.200 1.200 2.100v5.300c0 .7-.5 1.200-1.200 1.200h-1.600c-.7 0-1.200-.5-1.200-1.200V17H6v.8c0 .7-.5 1.200-1.200 1.200H3.200c-.7 0-1.200-.5-1.200-1.200v-5.300c0-.9.5-1.700 1.200-2.100l1.600-4.200C5.100 5.500 5.800 5 6.600 5Zm.3 2-1.100 3h12.400l-1.100-3H6.900ZM6 12a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3Zm12 0a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3Z"/></svg>
-          </button>
         <button type="button" class="round" id="solo-recover" aria-label="Put the car back on the track" title="Put the car back on the track (R)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.200-5.100L4.500 9.500M4.500 4v5.500H10"/></svg>
           </button>
-        <button id="solo-track-picker" type="button" hidden>Choose track</button>
-        <section class="panel" id="car-menu" aria-label="Choose your car" hidden>
-            <h2>Choose your car</h2>
-            <section class="car-list"></section>
-            <p class="car-note" role="status"></p>
-        </section>
+        <button type="button" class="round" id="pause-open" aria-label="Pause" title="Pause (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg></button>
       </nav>
     </header>
-    <div id="room-controls" hidden>
-      <button type="button" id="create-room">Play with friends</button>
-      <button id="share-room" type="button" hidden>Invite a friend</button>
-      <div id="share-options" hidden>
-        <button id="copy-invite" type="button">Copy link</button>
-        <a id="whatsapp-invite" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-        <a id="email-invite">Email</a>
-        <span id="share-feedback" role="status"></span>
-      </div>
-      <a id="leave-room" hidden>Leave room · Solo drive</a>
-    </div>
     <aside id="room-hud" aria-label="Race information">
       <div class="lobby-heading" hidden>
-        <h2 id="panel-title">Race lobby</h2>
-        <button id="edit-driver-name" type="button" hidden>Edit name</button>
+        <div class="screen-top"><a id="leave-room" class="back" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Leave room</a><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
+        <p class="kicker">Multiplayer</p>
+        <div id="lobby-tools"><h2 id="panel-title">Race lobby</h2></div>
       </div>
       <span id="room-status" role="status"></span>
-      <div id="lobby-invite"></div>
-      <ul id="drivers" aria-label="Drivers" hidden></ul>
-      <button id="confirm-ready" type="button" aria-pressed="false" hidden>Ready up</button>
-      <div id="setup-note" role="status" hidden></div>
       <section id="race-setup" hidden aria-label="Race setup">
-        <div id="setup-stages" hidden>
-          <p id="setup-step" class="setup-step"></p>
-          <div id="mode-cards" class="choice-grid">
-            <button type="button" class="choice-card" data-mode="laps"><span class="mode-symbol lap-symbol" aria-hidden="true"><i></i></span><strong>Lap Race</strong><small>Three laps · Individual camera</small></button>
-            <button type="button" class="choice-card" data-mode="elimination"><span class="mode-symbol elimination-symbol" aria-hidden="true"><i></i><i></i><i></i></span><strong>Elimination</strong><small>Set driver lives · Shared camera</small></button>
-          </div>
-          <div id="track-cards" class="choice-grid" hidden></div>
-          <div id="grid-track-art" hidden></div>
-          <p id="mode-rule"></p>
-          <div class="stage-actions">
-            <button type="button" id="setup-back" hidden>Back</button>
-            <button type="button" id="setup-next">Choose track</button>
+        <button type="button" id="lobby-track" class="track-card">
+          <i class="room-art"></i>
+          <span class="kicker-line" id="lobby-mode-name"></span>
+          <strong id="lobby-track-name"></strong>
+          <small id="lobby-track-hint">Change track</small>
+          <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+        </button>
+        <div id="lobby-modes" class="segments" role="group" aria-label="Race mode">
+          <button type="button" data-mode="laps" aria-pressed="true">Lap Race</button>
+          <button type="button" data-mode="elimination" aria-pressed="false">Elimination</button>
+        </div>
+        <p id="mode-rule"></p>
+      </section>
+      <p id="drivers-heading" class="label" hidden><span>Drivers</span><b id="driver-count"></b></p>
+      <ul id="drivers" aria-label="Drivers" hidden></ul>
+      <div id="setup-note" role="status" hidden></div>
+      <div id="lobby-actions" hidden>
+        <div id="lobby-invite">
+          <button type="button" class="cta quiet" id="share-room" hidden><span>Invite a friend</span><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg></button>
+          <div id="share-options" hidden>
+            <button id="copy-invite" type="button">Copy link</button>
+            <a id="whatsapp-invite" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <a id="email-invite">Email</a>
+            <span id="share-feedback" role="status"></span>
           </div>
         </div>
-        <button id="start-race" type="button" disabled>Start race</button>
-      </section>
-      <div id="result-actions" hidden>
-        <button id="back-lobby" type="button">Back to lobby</button>
-        <button id="share-metrics" type="button" hidden>Share metrics</button>
+        <button type="button" class="cta" id="confirm-ready" aria-pressed="false" hidden><span>Ready up</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button type="button" class="cta" id="start-race" disabled><span>Start race</span><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg></button>
+        <div id="result-actions" hidden>
+          <button id="back-lobby" type="button">Back to lobby</button>
+          <button id="share-metrics" type="button" hidden>Share metrics</button>
+        </div>
       </div>
       <span id="metrics-feedback" role="status" hidden></span>
     </aside>
     <div id="race-tools">
-      <button class="round" id="settings-open" aria-label="Driver profile and audio" title="Driver profile and audio">
+      <button class="round" id="settings-open" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
       </button>
       <button id="voice-open" type="button" hidden>Voice chat</button>
       <button id="leave-race" type="button" hidden>Leave race</button>
     </div>
-    <dialog id="settings" aria-labelledby="settings-title">
-      <form method="dialog" class="dialog-actions"><h2 id="settings-title">Driver settings</h2><button>Done</button></form>
-      <p id="voice-mix" hidden>Voice chat is on. Music is muted and effects play at 8% of your setting.</p>
-      <section aria-label="Audio">
+    <dialog id="track-screen" class="screen" aria-labelledby="track-screen-title">
+      <div class="screen-head">
+        <div class="screen-top"><button type="button" class="back" data-close aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
+        <p class="kicker">Solo drive</p>
+        <div class="title-row"><h2 id="track-screen-title">Choose track</h2></div>
+      </div>
+      <div class="screen-body track-list"></div>
+      <div class="screen-foot"><button type="button" class="cta" data-next><span>Choose car</span><svg class="icon" aria-hidden="true"><use href="#i-go"/></svg></button></div>
+    </dialog>
+    <dialog id="garage-screen" class="screen" aria-labelledby="garage-screen-title">
+      <div class="screen-head">
+        <div class="screen-top"><button type="button" class="back" data-close aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
+        <p class="kicker">Garage</p>
+        <div class="title-row"><h2 id="garage-screen-title">Choose car</h2><span class="car-count"></span></div>
+      </div>
+      <div class="screen-body car-grid"></div>
+      <div class="screen-foot"><p class="screen-note" role="status"></p><button type="button" class="cta" data-next><span>Confirm car</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></div>
+    </dialog>
+    <dialog id="pause-screen" aria-labelledby="pause-title">
+      <svg class="pause-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg>
+      <h2 id="pause-title">Paused</h2>
+      <button type="button" class="cta" data-close autofocus><span>Resume</span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+      <button type="button" class="cta quiet" id="pause-track"><span>Change track</span><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg></button>
+      <button type="button" class="cta quiet" id="pause-garage"><span>Garage</span><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg></button>
+      <button type="button" class="cta quiet" data-settings><span>Settings</span><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+      <button type="button" class="cta quiet" id="pause-menu"><span>Main menu</span><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+    </dialog>
+    <dialog id="settings" class="screen" aria-labelledby="settings-title">
+      <div class="screen-head">
+        <div class="screen-top"><button type="button" class="back" data-close aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
+        <p class="kicker">Driver</p>
+        <div class="title-row"><h2 id="settings-title">Settings</h2></div>
+        <div id="settings-tabs" class="segments" role="group" aria-label="Settings section">
+          <button type="button" data-tab="audio" aria-pressed="true">Audio</button>
+          <button type="button" data-tab="profile" aria-pressed="false">Profile</button>
+        </div>
+      </div>
+      <div class="screen-body" id="settings-audio">
+        <p id="voice-mix" hidden>Voice chat is on. Music is muted and effects play at 8% of your setting.</p>
         <label>Sound effects<select id="sound"><option value="full">All sounds</option><option value="hazards">Hazards only</option></select></label>
-        <label>Effects <output id="effects-value"></output><input type="range" id="effects" min="0" max="100"></label>
+        <label>Effects volume <output id="effects-value"></output><input type="range" id="effects" min="0" max="100"></label>
         <label>First song<select id="song"></select></label>
         <small id="playing" hidden></small>
-        <label>Music <output id="music-value"></output><input type="range" id="music" min="0" max="100"></label>
-      </section>
-      <h3>Driver profile</h3>
-      <p id="profile-notice"></p>
-      <details id="profile-privacy">
+        <label>Music volume <output id="music-value"></output><input type="range" id="music" min="0" max="100"></label>
+        <p class="hint">Voice chat lowers game audio automatically.</p>
+      </div>
+      <div class="screen-body" id="settings-profile" hidden>
+        <label>Display name<input id="profile-name" maxlength="24" autocomplete="nickname" aria-describedby="profile-notice"></label>
+        <p class="label">Default car</p>
+        <button type="button" class="car-card" id="profile-car"><i class="car-art"></i><span><b class="kicker-line">Your car</b><strong></strong></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <select id="profile-model" hidden aria-hidden="true"></select>
+        <p id="profile-notice"></p>
+        <details id="profile-privacy">
         <summary>How we use your data</summary>
         <p id="profile-retention"></p>
         <p id="host-privacy" hidden>Room data goes to our host, Render. Registered server profiles are also hosted there. Render and its providers may process data in the US. <a href="https://render.com/dpa" target="_blank" rel="noopener noreferrer">Render’s data terms</a></p>
         <p>Guest audio and car choices stay in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
         <p id="privacy-contact" hidden></p>
       </details>
-      <section aria-label="Profile">
-        <label>Display name<input id="profile-name" maxlength="24" autocomplete="nickname" aria-describedby="profile-notice"></label>
-        <label>Default car<select id="profile-model"></select></label>
-      </section>
-      <div class="dialog-actions"><button id="save-profile" aria-describedby="profile-notice">Register profile</button><button id="logout" hidden>Sign out</button></div>
-      <button id="delete-profile" hidden>Delete profile</button>
+        <button id="logout" hidden>Sign out</button>
+        <button id="delete-profile" hidden>Delete profile</button>
       <div id="delete-prompt" hidden>
         <p id="delete-impact"></p>
         <div class="dialog-actions"><button id="keep-profile">Cancel</button><button id="confirm-delete" aria-describedby="delete-impact">Delete permanently</button></div>
       </div>
-      <p role="status" id="profile-status"></p>
       <label id="registration" hidden>Keep this private sign-in code safe. It’s shown only once and gives full access to your profile.<input readonly id="private-key"></label>
       <details id="login"><summary>Already registered? Sign in</summary>
         <input id="login-code" type="password" placeholder="Private sign-in code" aria-label="Private sign-in code" autocomplete="current-password">
         <button id="sign-in" aria-describedby="profile-notice">Sign in</button>
       </details>
+      </div>
+      <div class="screen-foot">
+        <p role="status" id="profile-status" class="screen-note"></p>
+        <button type="button" class="cta" id="settings-done" data-close><span>Done</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button type="button" class="cta" id="save-profile" aria-describedby="profile-notice" hidden><span>Register profile</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+      </div>
     </dialog>
     <dialog id="voice-dialog" aria-labelledby="voice-title">
       <h2 id="voice-title">Room voice chat</h2>
@@ -141,30 +245,38 @@
       <form method="dialog" class="dialog-actions">
         <button type="submit" value="stay" autofocus>Keep racing</button>
         <button type="submit" value="lobby">Back to lobby</button>
-        <button type="submit" value="leave">Leave room · Solo drive</button>
+        <button type="submit" value="leave">Leave room</button>
       </form>
     </dialog>
-    <dialog id="solo-track-prompt" aria-labelledby="solo-track-title">
-      <h2 id="solo-track-title">Choose a solo track</h2>
-      <div id="solo-track-cards" class="choice-grid"></div>
-      <form method="dialog"><button type="submit">Back to driving</button></form>
-    </dialog>
-    <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
+    <dialog id="driver-prompt" class="screen" aria-labelledby="driver-prompt-title">
       <form id="driver-form" tabindex="-1" autofocus>
-        <h2 id="driver-prompt-title">Join the race</h2>
-        <button id="join-settings" type="button">Sign in or register</button>
-        <small id="room-privacy">Use a nickname. Everyone in this room sees your name and car. This tab remembers your room details so you can reconnect.</small>
-        <label for="driver-name">Your display name</label>
-        <input id="driver-name" aria-describedby="room-privacy" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
-        <div class="dialog-actions">
-          <button id="submit-driver-name" type="submit">Join room</button>
-          <button id="skip-driver-name" type="button">Join as guest</button>
-          <button id="cancel-driver-edit" type="button" hidden>Cancel</button>
-          <a id="cancel-join">Solo drive</a>
+        <div class="screen-head">
+          <div class="screen-top"><a id="cancel-join" class="back" aria-label="Main menu"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></a><button id="cancel-driver-edit" class="back" type="button" aria-label="Cancel" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
+          <p class="kicker">Multiplayer</p>
+          <div class="title-row"><h2 id="driver-prompt-title">Join race</h2></div>
+        </div>
+        <div class="screen-body">
+          <label for="driver-name">Display name</label>
+          <input id="driver-name" aria-describedby="room-privacy" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
+          <small id="room-privacy">Use a nickname. Everyone in this room sees your name and car. This tab remembers your room details so you can reconnect.</small>
+          <button id="join-settings" type="button">Sign in or register</button>
+          <div id="join-car"><button type="button" class="car-card" id="join-car-card"><i class="car-art"></i><span><b class="kicker-line">Your car</b><strong></strong></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+          <div id="create-mode" hidden>
+            <p class="label">Race mode</p>
+            <div id="create-modes" class="segments" role="group" aria-label="Race mode">
+              <button type="button" data-mode="laps" aria-pressed="true">Lap Race</button>
+              <button type="button" data-mode="elimination" aria-pressed="false">Elimination</button>
+            </div>
+            <p id="create-rule"></p>
+          </div>
+        </div>
+        <div class="screen-foot">
+          <button id="submit-driver-name" class="cta" type="submit"><span>Join room</span><svg class="icon" aria-hidden="true"><use href="#i-go"/></svg></button>
+          <button type="button" class="cta quiet" id="skip-driver-name"><span>Join as guest</span><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg></button>
         </div>
       </form>
     </dialog>
-    <section id="game" aria-label="Tabletop Rally circuit"></section>
+    <section id="game" aria-label="Ledge GP circuit"></section>
     <div id="elimination-frame" aria-hidden="true" hidden></div>
     <section class="course-map" aria-hidden="true" hidden></section>
     <p id="status" role="status"></p>
