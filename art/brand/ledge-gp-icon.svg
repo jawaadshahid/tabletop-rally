@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+<title id="title">Ledge GP icon</title>
+<rect width="256" height="256" rx="52" fill="#10151E"/>
+<path fill="#FFF8EB" d="M0 153H186L171 183H0Z"/>
+<path fill="#FF9300" d="M0 103L58 101 58 110 0 108ZM0 118L59 117 63 126 0 123Z"/>
+<g transform="translate(66 83)"><g id="rally-car" fill="#FF9300" fill-rule="evenodd">
+  <path d="M0 9h19l10 8L49 4Q54 0 63 0h35q6 0 11 4l18 14 36 6q6 1 6 6v8h4l-2 8-11 3h-1a18 18 0 0 0-36 0H66a18 18 0 0 0-36 0L10 46 6 41v-6h4V23ZM42 17l12-10q2-2 6-2h15v14H42ZM79 5v14h37L103 7q-2-2-6-2Z"/>
+  <path d="M34 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M127 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0"/>
+</g></g></svg>

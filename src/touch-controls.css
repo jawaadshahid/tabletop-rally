@@ -69,7 +69,7 @@ button.drive-slider {
   }
   .boost-meter::after {
     content: ''; display: block; height: 8px; margin-top: 6px; border-radius: 4px;
-    background: linear-gradient(90deg, #ffa914 var(--remaining, 100%), #20252acc var(--remaining, 100%));
+    background: linear-gradient(90deg, #ff9809 var(--remaining, 100%), #20252acc var(--remaining, 100%));
   }
 }
 main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
