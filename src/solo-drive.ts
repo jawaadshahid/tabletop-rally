@@ -94,7 +94,7 @@ const adapters = {
         draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
-        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
         return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
@@ -125,7 +125,7 @@ const adapters = {
         draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
-        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
         return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
