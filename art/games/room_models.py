@@ -60,13 +60,16 @@ def ball(m, material, colour, r, spot, rows=6, sides=14):
     return m.turned(material, colour, [(r * math.sin(k * math.pi / rows), -r * math.cos(k * math.pi / rows)) for k in range(rows + 1)], spot, sides=sides)
 
 
-def die(m, size, spot, colour="#b3261e", dots="#f6f1e4", turn=0.0):
-    """Rounded, its pips on the faces that show: five on top, three and one on the sides."""
+TOPS = (((-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)), ((0, 0),), ((-1, -1), (1, 1)), ((-1, -1), (0, 0), (1, 1)), ((-1, -1), (1, -1), (-1, 1), (1, 1)), ((-1, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (1, 1)))
+
+
+def die(m, size, spot, colour="#b3261e", dots="#f6f1e4", turn=0.0, face=0):
+    """Rounded, its pips on the faces that show: `face` picks the number on top (five unless told), three and one on the sides."""
     with m.moved(spot, turn):
         m.box("gloss", colour, (size, size, size), soft=size * .1, steps=2)
         q, r, e = size * .25, size * .085, size / 2 + .0003
-        for x, y in ((-q, -q), (q, -q), (0, 0), (-q, q), (q, q)):
-            m.flat("satin", dots, ring(r, 1, 9), (x, y, size + .0003))
+        for a, b in TOPS[face]:
+            m.flat("satin", dots, ring(r, 1, 9), (a * q, b * q, size + .0003))
         for x in (-q, 0, q):
             m.flat("satin", dots, ring(r, 1, 9), (x, -e, size / 2 + x), FRONT)
         m.flat("satin", dots, ring(r * 1.2, 1, 9), (e, 0, size / 2), RIGHT)
@@ -88,7 +91,10 @@ def game(m, k, w, d, h, spot=(0, 0, 0), turn=0.0, front=True, lid=None):
 # ------------------------------------------------------------------ the room
 @model("Skirting")
 def skirting(m, s, w, d, h):
-    m.box("painted", "#24413a", (w, d, h), soft=.004)
+    """A wall cut off low: green panelling and its skirting board inside, and the pale plaster of the cut on top."""
+    m.box("painted", "#24413a", (w, d, h - .004), soft=.002)
+    m.box("painted", "#2b4a40", (w + .012, d + .012, .05), soft=.004, steps=2)
+    m.box("wall", "#a89c86", (w - .026, d - .026, .006), (0, 0, h - .005), .0015)
 
 
 @model("Shuffleboard")
@@ -401,8 +407,10 @@ def chessboards(g, colour, faces):
 
 @model("Chessboard")
 def board_edge(m, s, w, d, h):
+    """Its frame stands out round the squares, a little below them, with a line of brass let in: each step down shows from above."""
     m.box("mahogany", "#a08a80", (w, d, h - .002), soft=.004, steps=2)
-    m.box("alloy", BRASS, (w + .0012, d + .0012, .0025), (0, 0, h * .55), 0)
+    m.box("mahogany", "#5a3a2c", (w + .026, d + .026, h - .004), soft=.004, steps=2)
+    m.box("alloy", BRASS, (w + .012, d + .012, .002), (0, 0, h - .0052), 0)
 
 
 @model("Chess table")
@@ -669,6 +677,12 @@ def hockey_side(m, s, w, d, h):
         m.box("satin", "#22252b", (.05, d + .002, h * .8), (e * (w / 2 - .026), 0, 0), .010, steps=2)
 
 
+@model("Air hockey lip")
+def hockey_lip(m, s, w, d, h):
+    """The soft strip at each end of the table that keeps the puck on it: low enough to drive over."""
+    m.box("matte", "#2a2d34", (w, d, h), soft=.0018, steps=2)
+
+
 # ------------------------------------------------------------------ the marble maze
 def maze_holes(faces):
     """Where the holes are and how wide: the layout ends with 32 small faces round each, which start on its rim."""
@@ -865,7 +879,7 @@ def dice_row(m, w, d, h):
     n = max(1, int(w / size))
     c = m.random.randrange(3)
     for j in range(n):
-        die(m, size - .002, (((j + .5) / n - .5) * w, 0, 0), ("#b3261e", "#f1ead6", "#1f4f86")[c], ("#f6f1e4", "#1b1c20", "#f6f1e4")[c], m.random.uniform(-.06, .06) + math.pi * m.random.randrange(2))
+        die(m, size - .002, (((j + .5) / n - .5) * w, 0, 0), ("#b3261e", "#f1ead6", "#1f4f86")[c], ("#f6f1e4", "#1b1c20", "#f6f1e4")[c], m.random.uniform(-.09, .09) + math.pi / 2 * m.random.randrange(4), face=m.random.randrange(6))
 
 
 def draughts(m, w, d, h):
@@ -963,11 +977,14 @@ def edge_block(m, s, w, d, h):
         make(m, w, d, h)
 
 
+RUG = .55, 3.9, 3.78, 5.56                              # m: from x to x and y to y
+
+
 # ------------------------------------------------------------------ what the layout does not know about: nothing a car can hit
 def around():
     m = Maker("Around", None)
     # A rug under the television corner and the sweeps.
-    x0, x1, y0, y1 = .55, 3.9, 3.78, 5.56
+    x0, x1, y0, y1 = RUG
     for inset, colour in ((0, "#22384a"), (.05, "#d9c79c"), (.066, "#22384a"), (.15, "#a8483a"), (.162, "#2d4a5e")):
         a, b = at(x0 + inset, y1 - inset), at(x1 - inset, y0 + inset)
         z = {0: .0004, .05: .0009, .066: .0014, .15: .0019, .162: .0024}[inset]
@@ -978,10 +995,16 @@ def around():
             for r, colour in ((.13, "#d9c79c"), (.115, "#a8483a"), (.06, "#d9c79c")):
                 lies(m.flat("rug", colour, [(0, r), (r, 0), (0, -r), (-r, 0)], (x, y, {.13: .0029, .115: .0034, .06: .0039}[r])))
     # Fringe at its two ends.
+    # Knotted tassels, no two lying quite alike, and a bound edge standing a little proud all the way round.
     for x, e in ((x0, -1), (x1, 1)):
-        for k in range(60):
-            px, py = at(x, y0 + (k + .5) * (y1 - y0) / 60)
-            lies(m.flat("rug", "#d9c79c", [(0, -.004), (e * .035, -.003), (e * .035, .003), (0, .004)], (px, py, .0003)))
+        for k in range(150):
+            px, py = at(x, y0 + (k + .5 + m.random.uniform(-.3, .3)) * (y1 - y0) / 150)
+            long, lean, wide = m.random.uniform(.026, .040), m.random.gauss(0, .16), m.random.uniform(.0018, .0030)
+            tip = (e * long * math.cos(lean), long * math.sin(lean))
+            lies(m.flat("rug", toned("#d9c79c", m.random.uniform(.86, 1.04)), [(0, -wide), (tip[0], tip[1] - wide * 1.6), (tip[0], tip[1] + wide * 1.6), (0, wide)], (px, py, .0003 + k % 3 * .0001)))
+            lies(m.flat("rug", "#b9a57c", ring(.0034, 1, 6), (px + e * .003, py, .0008)))
+    a, b = at(x0, y1), at(x1, y0)
+    m.hose("rug", "#1a2c3a", [(a[0], a[1], .0018), (b[0], a[1], .0018), (b[0], b[1], .0018), (a[0], b[1], .0018)], .0042, 8, closed=True, flat=.6)
 
     # The console's two pads on the stand, and the lead to the big arcade controller, taped down where the road crosses it.
     for (x, y), turn in ((at(.23, 2.92), -1.3), (at(.22, 3.14), -1.75)):
@@ -995,10 +1018,7 @@ def around():
             line.append(.5 * (2 * p[1] + (p[2] - p[0]) * t + (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3]) * t * t + (3 * p[1] - p[0] - 3 * p[2] + p[3]) * t ** 3))
     m.hose("satin", "#1c1d21", line, .0032, 6)
 
-    # Collars round the arcade controller's buttons, and the slot the puck slides in.
+    # Collars round the pop-up game's buttons.
     for b in data["hazards"]["buttons"]:
         x, y, z = b["x"] * U, -b["y"] * U, b["z"] * U
         lies(m.flat("satin", "#0d0e11", ring(b["radius"] * U + .008, 1, 32), (x, y, z + .0008)))
-    p = data["hazards"]["puck"]
-    long, r = (p["swing"] + p["radius"]) * U, .004
-    lies(m.flat("satin", "#2f64ad", [(-r, -long), (r, -long), (r, long), (-r, long)], (p["x"] * U, -p["y"] * U, p["z"] * U + .0008)))

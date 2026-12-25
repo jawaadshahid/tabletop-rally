@@ -21,9 +21,9 @@ INK, PAPER, LEAF, GOLD = "#22332d", "#efe8d2", "#a9cbb0", "#d2a24a"
 # ------------------------------------------------------------------ the property game: Haven Row
 # The road runs round its outer ring, so that is where the squares are. In print the way round is clockwise from the top right.
 W, H, RING = 1000, 970, 182
-c = Cell("haven", W, H, "#bcd8bd")
-c.rect(RING, RING, W - RING, H - RING, "#9cc4a6")
-c.rect(RING + 10, RING + 10, W - RING - 10, H - RING - 10, "#aed0b4")
+c = Cell("haven", W, H, "#a9c9ac")
+c.rect(RING, RING, W - RING, H - RING, "#7fae8c")
+c.rect(RING + 10, RING + 10, W - RING - 10, H - RING - 10, "#93bd9d")
 
 
 def turned(side):
@@ -154,7 +154,7 @@ for i in range(12):
 c.rect(343, 12, 357, 254, "#3a2417")
 
 # ------------------------------------------------------------------ air hockey
-c = Cell("hockey", 770, 420, "#eef4f6")
+c = Cell("hockey", 770, 420, "#d3dde2")
 for i in range(1, 38):
     for j in range(1, 21):
         c.shape([(i * 20 + 5 + 1.7 * math.cos(t), j * 20 + 1.7 * math.sin(t)) for t in (k * math.pi / 3 for k in range(6))], "#9fb2bc")

@@ -15,7 +15,7 @@ export type GamesShape = { n: string; c: string; g?: string; roof?: boolean } & 
   | { k: 'can' } & Box
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
- *  H hard objects, D a drop, O open. `chute` is the marble run, the shortcut. */
+ *  H hard objects, T tape, D a drop, O a table that carries on. `chute` is the marble run, the shortcut. */
 export const games = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: GamesShape[]; hazards: GamesHazards
   chute: { path: [number, number, number][]; half: number }; holes: { x: number; y: number; z: number; radius: number }[] }
 

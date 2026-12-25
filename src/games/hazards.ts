@@ -11,14 +11,16 @@ type Pad = Spot & { halfX: number; halfY: number }
 export type GamesHazards = {
   /** Each ball's spots after the break, one `every` seconds; `sunk` ones end in a pocket. `aim` is the way the cue points, `back` where the ball return puts a car. `triangle` is the first ball in the wooden rack, `r` half the way from one to the next. */
   pool: { z: number; radius: number; every: number; balls: { sunk: boolean; path: [number, number][] }[]; aim: number; bed: Pad; back: Spot; triangle: { x: number; y: number; r: number } }
-  jail: Spot & { half: number; high: number }
-  /** Two side by side. */
-  cards: Pad[]
-  knight: { z: number; radius: number; high: number; square: number; squares: [number, number][] }
+  /** Somebody keeps throwing two dice across the corner of the property game: each lands at `from` and rolls to `to`. One throw after another, round and round. `half` is half a die's side. */
+  dice: { z: number; half: number; throws: { from: [number, number]; to: [number, number] }[][] }
+  /** A spinning top on the first chessboard. It wanders in loops `loop` wide round a ring `sweep` from the middle. */
+  top: Spot & { radius: number; high: number; sweep: number; loop: number }
+  /** In the order they are played; `set` is the side, and the player, each belongs to. */
   buttons: (Spot & { radius: number; set: number })[]
   /** `heading` is the way each one falls. */
   dominoes: { trigger: Pad; half: number; high: number; thick: number; row: { x: number; y: number; heading: number }[] }
-  puck: Spot & { radius: number; swing: number }
+  /** The air hockey table, `halfX` by `halfY`, and how far its puck gets from the middle. */
+  puck: Spot & { radius: number; swingX: number; swingY: number; halfX: number; halfY: number }
   /** Rows of blocks along x from x0. `loose` are the pairs of rows of which one half block is loose. */
   bridge: { x0: number; y0: number; y1: number; z: number; cell: number; loose: [number, number][] }
 }
@@ -45,37 +47,70 @@ export function poolAt({ balls, every }: GamesHazards['pool'], time: number) {
       return { x: ax + (bx - ax) * (at - i), y: ay + (by - ay) * (at - i), vx: (bx - ax) * moving, vy: (by - ay) * moving }
     }) }
 }
-const jailEvery = 8, jailWarn = 1.6, jailDrop = .16, jailStay = 1.2, jailRise = .5
-/** How dark the shadow is on the corner, and how far up the cage is: 1 out of reach, 0 on the board. */
-export function jailAt(time: number) {
-  const t = time % jailEvery - 4
-  return { shadow: t < 0 ? 0 : clamp(t / jailWarn) * (1 - clamp((t - jailWarn - jailDrop - jailStay) / jailRise)),
-    up: t < jailWarn ? 1 : t < jailWarn + jailDrop ? 1 - (t - jailWarn) / jailDrop : smooth((t - jailWarn - jailDrop - jailStay) / jailRise) }
+const diceEvery = 8, diceShake = .6, diceThrow = 2.4, diceFall = .26, diceRoll = 1.15, diceLift = 5.4, diceGone = 5.8
+export type Die = { x: number; y: number; vx: number; vy: number; /** 0 on the board, 1 up in the cup. */ up: number; /** Still in the cup, out of sight. */ held: boolean; /** How far it has tumbled, in quarter turns, and the way it rolls. */ turns: number; way: number; solid: boolean }
+/** The two dice: shaken in their cup over the board (`shaking`), thrown, lying where they stopped for a moment, and picked up again. None while the hand is away.
+ *  The cup comes down into sight, tips (`tip`, 0 to 1) towards `way`, and goes again. */
+export function diceAt({ throws, half }: GamesHazards['dice'], time: number): { shaking: boolean; landed: boolean; dice: Die[]; cup?: { x: number; y: number; up: number; tip: number; way: number } } {
+  const n = Math.floor(time / diceEvery) % throws.length, t = time % diceEvery
+  const since = t - diceThrow, rolled = clamp((since - diceFall) / diceRoll), hand = (k: 0 | 1) => throws[n].reduce((sum, { from, to }) => sum + from[k] - (to[k] - from[k]) * .35, 0) / throws[n].length
+  // The cup reaches in over the edge of the table from where the thrower sits, and goes back the same way.
+  const [first] = throws[n], way = Math.atan2(first.to[1] - first.from[1], first.to[0] - first.from[0]), away = 560 * (1 - smooth(t / diceShake) + smooth((since - .45) / .6))
+  const cup = since > 1.1 ? undefined : { x: hand(0) - Math.cos(way) * away, y: hand(1) - Math.sin(way) * away, up: 1 + .25 * smooth((since - .45) / .6), tip: smooth((since + .12) / .2), way }
+  if (t < diceShake || t >= diceGone) return { shaking: false, landed: false, dice: [], cup }
+  return { shaking: since < 0, landed: since >= diceFall && since < diceFall + .12, cup, dice: throws[n].map(({ from, to }, i) => {
+    const dx = to[0] - from[0], dy = to[1] - from[1], all = Math.max(2, Math.round(Math.hypot(dx, dy) / (half * Math.PI / 2))), way = Math.atan2(dy, dx)
+    // In the hand it hangs back from where it will land, and comes down along the throw.
+    if (since < diceFall) {
+      const fall = clamp(since / diceFall), back = .35 * (1 - fall)
+      return { x: from[0] - dx * back, y: from[1] - dy * back, vx: 0, vy: 0, up: 1 - fall * fall, held: since < 0, turns: -3 * (1 - fall), way, solid: false }
+    }
+    // Rolling it slows evenly to a stop, with two little bounces on the way. It always ends flat on a face: a whole number of quarter turns.
+    if (rolled < 1) {
+      const gone = 1 - (1 - rolled) * (1 - rolled), speed = 2 * (1 - rolled) / diceRoll
+      return { x: from[0] + dx * gone, y: from[1] + dy * gone, vx: dx * speed, vy: dy * speed, up: Math.abs(Math.sin(rolled * Math.PI * 2.5)) * (1 - rolled) * (1 - rolled) * .1, held: false, turns: all * gone, way, solid: true }
+    }
+    const up = smooth((t - diceLift) / (diceGone - diceLift))
+    return { x: to[0], y: to[1], vx: 0, vy: 0, up, held: false, turns: all, way, solid: up < .04 }
+  }) }
 }
-const cardsEvery = 4, flipping = .7
-/** Which card is the good one, and how far they are through turning over (0 to 1; undefined while they lie still, and only then do they count). */
-export function cardsAt(time: number) {
-  const t = time % cardsEvery
-  return { good: Math.floor(time / cardsEvery) % 2, turn: t > cardsEvery - flipping ? (t - cardsEvery + flipping) / flipping : undefined }
+const topRound = 12, topLoops = 5
+/** The top: where it is, how fast it drifts, and the way it leans (as a turn round the room). */
+export function topAt({ x, y, sweep, loop }: GamesHazards['top'], time: number) {
+  const rate = 2 * Math.PI / topRound, a = time * rate, b = -a * topLoops
+  return { x: x + sweep * Math.cos(a) + loop * Math.cos(b), y: y + sweep * Math.sin(a) + loop * Math.sin(b),
+    vx: -sweep * Math.sin(a) * rate + loop * Math.sin(b) * rate * topLoops, vy: sweep * Math.cos(a) * rate - loop * Math.cos(b) * rate * topLoops, lean: b }
 }
-const knightEvery = 3, knightWarn = 1.1, knightJump = .45
-/** The knight's spot, how high it is, and the square it goes to next once that has lit up. */
-export function knightAt({ squares }: GamesHazards['knight'], time: number) {
-  const n = Math.floor(time / knightEvery) % squares.length, t = time % knightEvery, from = squares[n], to = squares[(n + 1) % squares.length]
-  const part = clamp((t - knightEvery + knightJump) / knightJump), s = smooth(part)
-  return { x: from[0] + (to[0] - from[0]) * s, y: from[1] + (to[1] - from[1]) * s, up: 4 * part * (1 - part), next: t > knightEvery - knightJump - knightWarn ? to : undefined }
+const buttonsEvery = 1.5, buttonLit = .2, handOver = .45, handPress = .72, handLets = 1, buttonUp = .3
+/** Two people play the arcade controller, one at each side: its buttons light up in turn, one side and then the other, and whoever's it is reaches in and slaps it down.
+ *  Let go, it springs back up, and a car on it is thrown. `up` is how far it stands: -1 pressed in, 0 at rest, 1 sprung. */
+export function buttonAt(i: number, time: number) {
+  const mine = Math.floor(time / buttonsEvery) % 4 === i, t = time % buttonsEvery - handLets
+  if (!mine) return { lit: false, up: 0, pressed: false }
+  const pressed = t >= handPress + .06 - handLets && t < 0
+  return { lit: t > buttonLit - handLets && t < buttonUp, up: t < 0 ? -smooth((t + handLets - handPress) / .08) : 2 * smooth(t / .06) - 1 - smooth((t - buttonUp) / .12), pressed }
 }
-const buttonsEvery = 1.5, buttonsLit = .8, buttonsUp = .3
-/** One set of buttons and then the other: whether it is lit, and how far up it stands. */
-export function buttonAt(set: number, time: number) {
-  const mine = Math.floor(time / buttonsEvery) % 2 === set, t = time % buttonsEvery
-  return { lit: mine && t > .2, up: mine ? smooth((t - .2 - buttonsLit) / .06) * (1 - smooth((t - .2 - buttonsLit - buttonsUp) / .12)) : 0 }
+/** The hand of the player at side `set`: where its fingertips are (`reach` 0 waits beside the controller, 1 is over the button), and how `high` over it, 0 to 1. */
+export function playerAt(buttons: GamesHazards['buttons'], set: number, time: number) {
+  const round = 4 * buttonsEvery, own = (time - set * buttonsEvery + round) % round, half = round / 2, turn = own < half ? 0 : 1, t = own % half
+  const now = buttons[set + 2 * turn], next = buttons[set + 2 * (1 - turn)], over = smooth((t - buttonsEvery) / 1.1)
+  return { x: now.x + (next.x - now.x) * over, y: now.y + (next.y - now.y) * over, z: now.z,
+    reach: smooth(t / handOver) - smooth((t - handLets - .05) / .4), high: 1 - smooth((t - handPress) / .08) + smooth((t - handLets) / .12) }
 }
-const puckEvery = 2.4
-export function puckAt({ x, y, swing }: GamesHazards['puck'], time: number) {
-  const t = time % puckEvery / puckEvery, out = t < .5 ? 4 * t - 1 : 3 - 4 * t
-  return { x, y: y + swing * out, vx: 0, vy: (t < .5 ? 4 : -4) * swing / puckEvery }
+const puckLong = 6, puckWide = 24 / 7          // seconds there and back, along the table and across it: together they come round every 24
+/** Back and forth at one speed between -1 and 1, and whether it has just turned round. */
+function between(time: number, every: number, ahead = 0) {
+  const t = (time / every + ahead) % 1
+  return { at: t < .5 ? 4 * t - 1 : 3 - 4 * t, way: t < .5 ? 1 : -1, turned: t % .5 * every < .1 }
 }
+/** The puck, loose on the air: it runs straight until it meets a side or an end, and comes off as a ball does off a cushion. */
+export function puckAt({ x, y, swingX, swingY }: GamesHazards['puck'], time: number) {
+  const along = between(time, puckLong), across = between(time, puckWide, .17)
+  return { x: x + swingX * along.at, y: y + swingY * across.at, vx: along.way * 4 * swingX / puckLong, vy: across.way * 4 * swingY / puckWide, bounced: along.turned || across.turned }
+}
+/** Is this over the air hockey table's holes? */
+export const onAir = ({ x, y, z, halfX, halfY }: GamesHazards['puck'], at: { x: number; y: number; z: number }) =>
+  Math.abs(at.x - x) < halfX && Math.abs(at.y - y) < halfY && Math.abs(at.z - z) < 8
 const toppleWait = .5, toppleNext = .085, toppleTime = .28, toppleLie = 2.6, toppleRise = .6
 export const toppleAgain = 6.5
 /** How far over domino `i` is: 0 standing, 1 flat; and whether it is on its way down. */
@@ -102,22 +137,24 @@ export function looseBlocks({ loose }: GamesHazards['bridge'], seed: number) {
 }
 
 // ---------------------------------------------------------------- what they do to cars
-const ballKnock = 260, knightKnock = 170, puckKnock = 170      // units/s: the most each throws a car at
+const ballKnock = 260, diceKnock = 210, topKnock = 150, topFlick = 120, puckKnock = 170      // units/s: the most each throws a car at
 const puckOn = 190, puckTurn = .35               // units/s it leaves a car going on along the table, and how far it slews it round
-const cardPush = 130, cardTop = 520, cardSlow = .6, cardHop = 130
-const buttonHop = 185, buttonShove = 70
+const airGlide = 1.2, airSway = 60, airFast = 420   // how much of the drag the air takes away (1/s), how hard its jets push (units/s²), and the speed from which it no longer helps
+const buttonHop = 185, buttonShove = 70, handKnock = 90, handWide = 16
 const fallShove = 170, fallHop = 90, lieDrag = 2.6, lieCrawl = 170
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const on = (car: GarageCar, p: Pad) => Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY && Math.abs(car.z - p.z) < 8
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again: nobody should be hit before they have moved. */
 export function hazardFree(spec: GamesHazards, { x, y, z }: Spot) {
-  const { pool, jail, cards, knight, buttons, dominoes, puck, bridge } = spec, body = 24
+  const { pool, dice, top, buttons, dominoes, puck, bridge } = spec, body = 24
   const level = (at: { z: number }) => Math.abs(z - at.z) < 40, near = (px: number, py: number, reach: number) => Math.hypot(x - px, y - py) < reach + body
   const inside = (p: Pad) => level(p) && Math.abs(x - p.x) < p.halfX + body && Math.abs(y - p.y) < p.halfY + body
   if (level(pool) && pool.balls.some(({ path }) => path.some(([px, py]) => near(px, py, pool.radius)))) return false
-  if (inside({ ...jail, halfX: jail.half, halfY: jail.half }) || cards.some(inside) || inside({ ...puck, halfX: puck.radius, halfY: puck.swing + puck.radius })) return false
-  if (level(knight) && knight.squares.some(([px, py]) => near(px, py, knight.radius)) || buttons.some(b => level(b) && near(b.x, b.y, b.radius + 8))) return false
+  if (inside(puck)) return false
+  // Anywhere along a throw of the dice, and anywhere the top gets to.
+  if (level(dice) && dice.throws.flat().some(({ from, to }) => Array.from({ length: 9 }, (_, i) => i / 8).some(part => near(from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part, dice.half * 1.5)))) return false
+  if (level(top) && near(top.x, top.y, top.sweep + top.loop + top.radius) || buttons.some(b => level(b) && near(b.x, b.y, b.radius + 8))) return false
   if (level(bridge) && y > bridge.y0 - body && y < bridge.y1 + body && bridge.loose.flat().some(row => Math.abs(x - bridge.x0 - (row + .5) * bridge.cell) < bridge.cell / 2 + body)) return false
   return z > 40 || !dominoes.row.some(d => {
     const cos = Math.cos(d.heading), sin = Math.sin(d.heading), dx = x - d.x, dy = y - d.y, out = dx * cos + dy * sin
@@ -125,13 +162,13 @@ export function hazardFree(spec: GamesHazards, { x, y, z }: Spot) {
   })
 }
 
-/** `world` is the track's own: loose blocks and fallen dominoes become something to drive on, the cage and the standing dominoes something to hit. */
+/** `world` is the track's own: loose blocks and fallen dominoes become something to drive on, the standing dominoes something to hit. */
 export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
   const clock: GamesClock = { time: 0, toppled: toppleAgain, shaken: spec.bridge.loose.map(() => 99), seed }
   const blocks = () => looseBlocks(spec.bridge, clock.seed)
-  /** Cards, buttons and falling dominoes count once each time: which of them each car has just had. */
+  /** Buttons and falling dominoes count once each time: which of them each car has just had. */
   const had = new WeakMap<GarageCar, Map<string, number>>()
-  const { bridge, jail, dominoes, knight, pool, puck } = spec
+  const { bridge, dice, dominoes, top, pool, puck } = spec
   const ground = world.support, solids = world.solidsNear
   const looseRows = new Set(bridge.loose.flat()), middle = (bridge.y0 + bridge.y1) / 2
   /** Which block of the rows the game lays is at this spot. */
@@ -162,15 +199,10 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
   type Solid = ReturnType<typeof solids>[number]
   const box = (name: string, x: number, y: number, halfX: number, halfY: number, heading: number, z0: number, z1: number): Solid =>
     ({ name, x, y, halfX, halfY, cos: Math.cos(heading), sin: Math.sin(heading), z0, z1 })
-  const cage = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => box('Jail', jail.x + x * jail.half, jail.y + y * jail.half, x ? 3 : jail.half, y ? 3 : jail.half, 0, jail.z, jail.z + jail.high))
   const standing = dominoes.row.map(d => box('Domino', d.x - 4 * Math.cos(d.heading), d.y - 4 * Math.sin(d.heading), 4, dominoes.half, d.heading, 0, dominoes.high))
   const [first, last] = [dominoes.row[0], dominoes.row.at(-1)!]
   world.solidsNear = (x, y) => {
     const near = solids(x, y)
-    if (Math.hypot(x - jail.x, y - jail.y) < 160) {
-      const lift = jailAt(clock.time).up * 90
-      if (lift < 14) return [...near, ...cage.map(wall => ({ ...wall, z0: jail.z + lift, z1: jail.z + lift + jail.high }))]
-    }
     if (Math.min(Math.hypot(x - first.x, y - first.y), Math.hypot(x - last.x, y - last.y)) < 420) return [...near, ...standing.filter((_, i) => dominoAt(i, clock.toppled).over < .05)]
     return near
   }
@@ -183,6 +215,12 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
     mine.set(what, again)
     return true
   }
+  /** Held up by the air: hardly anything slows a car, and the jets push it gently one way and then the other. */
+  function float(car: GarageCar, time: number) {
+    const glide = Math.hypot(car.vx, car.vy) < airFast ? Math.exp(airGlide * fixedStep) : 1
+    car.vx = car.vx * glide + airSway * .4 * Math.sin(time * Math.PI / 2 + car.y * .02) * fixedStep
+    car.vy = car.vy * glide + airSway * Math.sin(time * Math.PI * 2 / 3 + car.x * .012) * fixedStep
+  }
   /** The puck flicks a car aside and on its way, and then leaves it alone: there is little grip here to get out of its path with. */
   function flick(car: GarageCar, disc: ReturnType<typeof puckAt>) {
     const dx = car.x - disc.x, dy = car.y - disc.y, cos = Math.cos(car.heading), sin = Math.sin(car.heading)
@@ -190,38 +228,35 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
     if (near >= puck.radius || !once(car, 'puck', 1.4)) return
     clearDrift(car)
     car.vx = Math.max(puckOn, car.vx * .6)
-    car.vy = Math.sign(disc.vy) * puckKnock
-    car.heading += Math.sign(disc.vy) * puckTurn
+    // Away from it, or the way it is going if it came from straight ahead.
+    const side = Math.sign(Math.abs(dy) > 6 ? dy : disc.vy)
+    car.vy = side * puckKnock
+    car.heading += side * puckTurn
   }
   function step(cars: GarageCar[]) {
     clock.time = (clock.time + fixedStep) % gamesCycle
     clock.toppled = Math.min(toppleAgain, clock.toppled + fixedStep)
     clock.shaken.forEach((t, i) => { clock.shaken[i] = Math.min(99, t + fixedStep) })
-    const { time } = clock, table = poolAt(pool, time), horse = knightAt(knight, time), disc = puckAt(puck, time), cards = cardsAt(time)
+    const { time } = clock, table = poolAt(pool, time), thrown = diceAt(dice, time), spinning = topAt(top, time), disc = puckAt(puck, time)
     for (const car of cars) {
       const mine = had.get(car)
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
       if (car.phase === 'crashed') continue
       if (Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) shove(car, { ...ball, radius: pool.radius }, ballKnock)
-      if (Math.abs(car.z - knight.z) < 20 && horse.up < .3) shove(car, { ...horse, vx: 0, vy: 0, radius: knight.radius }, knightKnock)
-      if (Math.abs(car.z - puck.z) < 20) flick(car, disc)
-      if (!onGround(car)) continue
-      const speed = Math.hypot(car.vx, car.vy), forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
-      for (const [i, card] of spec.cards.entries()) {
-        if (cards.turn !== undefined || !on(car, card) || !once(car, 'card')) continue
-        if (i === cards.good) {
-          const faster = Math.max(speed, Math.min(cardTop, speed + cardPush)) / Math.max(1, speed)
-          car.vx *= faster
-          car.vy *= faster
-          car.charge = 1
-        } else {
-          car.vx *= cardSlow
-          car.vy *= cardSlow
-          hop(car, cardHop)
-        }
+      if (Math.abs(car.z - dice.z) < 20) for (const die of thrown.dice) if (die.solid) shove(car, { ...die, radius: dice.half * 1.2 }, diceKnock)
+      // The top throws a car off the way it is spinning, as well as away from itself.
+      if (Math.abs(car.z - top.z) < 20) {
+        const struck = shove(car, { ...spinning, radius: top.radius }, topKnock)
+        if (struck && once(car, 'top', .6)) { car.vx -= struck.ny * topFlick; car.vy += struck.nx * topFlick }
       }
+      if (Math.abs(car.z - puck.z) < 20) flick(car, disc)
+      // A hand holding a button down is in the way of a car, for the moment it is there.
+      for (const [i, { x, y, z }] of spec.buttons.entries()) if (Math.abs(car.z - z) < 12 && buttonAt(i, time).pressed) shove(car, { x, y, vx: 0, vy: 0, radius: handWide }, handKnock)
+      if (!onGround(car)) continue
+      if (onAir(puck, car)) float(car, time)
+      const speed = Math.hypot(car.vx, car.vy), forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
       for (const [i, button] of spec.buttons.entries()) {
-        if (Math.abs(car.z - button.z) > 6 || Math.hypot(car.x - button.x, car.y - button.y) > button.radius + 8 || buttonAt(button.set, time).up < .3 || !once(car, 'button' + i)) continue
+        if (Math.abs(car.z - button.z) > 6 || Math.hypot(car.x - button.x, car.y - button.y) > button.radius + 8 || buttonAt(i, time).up < .3 || !once(car, 'button' + i)) continue
         // Up, and a little towards the other side: never back the way it came.
         car.vx += (button.set ? -1 : 1) * buttonShove
         hop(car, buttonHop)
@@ -261,4 +296,5 @@ function shove(car: GarageCar, thing: Parameters<typeof knockOff>[1], most: numb
   const aside = Math.min(6, struck.depth)
   car.x += struck.nx * aside
   car.y += struck.ny * aside
+  return struck
 }

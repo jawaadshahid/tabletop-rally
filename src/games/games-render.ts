@@ -1,4 +1,4 @@
-import { blockAt, buttonAt, cardsAt, dominoAt, jailAt, knightAt, puckAt } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, onAir, puckAt, topAt } from './hazards.ts'
 import { hazardSounds } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
@@ -38,7 +38,7 @@ export type GamesPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 
 export type GamesDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<GamesShape, { k: 'box' | 'can' }>
 const { track, shapes } = games
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .07
 const route = garageCourse(track)
 /** Cars never get darker than this, so that nobody loses theirs under a table. */
 const carLeast = .8
@@ -155,7 +155,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         solid.push(spot.x, spot.y, spot.z)
         if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
       }
-      parts.push({ instance, solid: material, glass: looks.get(material)!, least: faded })
+      // What is printed or painted on a table goes altogether with it: its squares, tape and arrows would lie over the road underneath.
+      parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'tape'].includes(material.name) ? 0 : faded })
     }
     if (g) fades(g, render, parts)
   }
@@ -229,12 +230,22 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   // Each model is taken out of the file once and copied for as many as there are.
   const models = new Map((things.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances!]))
   const clear = new Map<StandardMaterial, StandardMaterial>()
-  function model(name: string, g?: string) {
+  /** `seen`: how solid it is drawn, for a sleeve that fades away up the arm. */
+  function model(name: string, g?: string, seen = 1) {
     const from = models.get(name)
     if (!from) throw new Error('No model called ' + name)
     const node = new Entity(name, app)
     node.addComponent('render', { meshInstances: from.map(one => new MeshInstance(one.mesh!, one.material as StandardMaterial)), castShadows: true })
     app.root.addChild(node)
+    if (seen < 1) for (const instance of node.render!.meshInstances!) {
+      const faint = (instance.material as StandardMaterial).clone()
+      faint.opacity = seen
+      faint.blendType = BLEND_NORMAL
+      faint.depthWrite = false
+      faint.update()
+      instance.material = faint
+      instance.castShadow = false
+    }
     if (g) fades(g, node.render!, node.render!.meshInstances!.map(instance => {
       const solid = instance.material as StandardMaterial
       if (!clear.has(solid)) clear.set(solid, seeThrough(solid))
@@ -243,7 +254,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     return node
   }
   // Buttons that would throw a car up shine.
-  for (const [name, colour] of [['button.0.lit', new Color(.10, .55, .95)], ['button.1.lit', new Color(.95, .22, .08)]] as const) {
+  for (const [name, colour] of [['button.0.lit', new Color(.03, .30, .62)], ['button.1.lit', new Color(.62, .09, .03)]] as const) {
     const [one] = models.get(name)!, material = (one.material as StandardMaterial).clone()
     material.emissive = colour
     material.update()
@@ -264,7 +275,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
     return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
-      lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+      lit: [1, 1, 1], shone: [0, 0, 0], fresh: true, float: 0 }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -327,7 +338,11 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         car.fresh = true
         continue
       }
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // On the air hockey table the air holds a car up a little, and it rides there unsteadily.
+      const afloat = pose.phase === 'surface' && !pose.wreck && onAir(games.hazards.puck, pose) ? 1 : 0, now = session.hazards.clock.time * 2 * Math.PI + i
+      car.float = car.fresh ? afloat : car.float + (afloat - car.float) * .12
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + car.float * (4.2 + 1.1 * Math.sin(now * .75)), pose.heading,
+        pose.pitch + car.float * .035 * Math.sin(now * .625), pose.roll + car.float * .05 * Math.sin(now * .5 + 1))
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
@@ -352,13 +367,22 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const spec = games.hazards
     sound('break', time % 12 >= 3 && time % 12 < 3.25, view, spec.pool.triangle, 940, 310, .11)
     sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, spec.pool.triangle, 3300, 640, .32, true)
-    sound('jail', jailAt(time).up < .04, view, spec.jail, 260, 42, .36)
-    sound('cards', cardsAt(time).turn !== undefined, view, spec.cards[0], 900, 3800, .32, true)
-    const knight = knightAt(spec.knight, time)
-    sound('knight', knight.up === 0, view, knight, 360, 92, .19)
-    for (const button of spec.buttons) sound('button' + button.set, buttonAt(button.set, time).up > .4, view, button, 640, 1120, .12)
+    // Dice rattle in the hand, clack as they land; the top hums.
+    const dice = diceAt(spec.dice, time), [die] = dice.dice
+    if (die) {
+      sound('rattle', dice.shaking && time % .17 < .05, view, die, 2900, 1700, .1, true)
+      sound('dice', dice.landed, view, die, 1500, 420, .3, true)
+    }
+    sound('top', time % .5 < .25, view, topAt(spec.top, time), 210, 205, .05)
+    spec.buttons.forEach((button, i) => {
+      const { up, pressed } = buttonAt(i, time)
+      sound('slap' + i, pressed, view, button, 900, 260, .07, true)
+      sound('button' + i, up > .4, view, button, 640, 1120, .12)
+    })
     const puck = puckAt(spec.puck, time)
-    sound('puck', time % 1.2 < .18, view, puck, 1320, 390, .11)
+    sound('puck', puck.bounced, view, puck, 1320, 390, .11)
+    // The hiss of the table's air, while the car being followed is on it.
+    sound('air', onAir(spec.puck, view) && time % .3 < .15, view, view, 5200, 4600, .32, true)
     if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>
       sound('tile' + i, dominoAt(i, toppled).falling, view, tile, 560 + i % 3 * 80, 170, .08))
     shaken.forEach((age, i) => sound('block' + i, blockAt(age).shaking, view,
