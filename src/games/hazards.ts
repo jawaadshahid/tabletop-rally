@@ -1,6 +1,6 @@
 // What gets in the way in the Games Room. art/games/build-games.mjs places it all. Most of it runs off one clock that repeats every
 // `gamesCycle` seconds; only the dominoes and the loose bridge blocks wait for a car. All of that is in `clock`, a few plain
-// numbers, so that a room's server can later decide it for everyone.
+// numbers, so that a room's server decides it for everyone (games-motion.ts).
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
@@ -92,7 +92,13 @@ export function blockAt(shaken: number) {
 export function looseBlocks({ loose }: GamesHazards['bridge'], seed: number) {
   let r = seed >>> 0
   const random = () => { r = Math.imul(r ^ r >>> 15, 2246822519) + 0x9e3779b9 >>> 0; r = Math.imul(r ^ r >>> 13, 3266489917) >>> 0; return r >>> 8 }
-  return loose.map(pair => ({ row: pair[random() % 2], half: random() % 2 }))
+  let before: { row: number; half: number } | undefined
+  return loose.map(pair => {
+    const row = pair[random() % 2], half = random() % 2
+    // Close behind the last one it is on the same side: nobody could swerve between two holes that near each other at speed.
+    before = { row, half: before && Math.abs(before.row - row) < 4 ? before.half : half }
+    return before
+  })
 }
 
 // ---------------------------------------------------------------- what they do to cars
@@ -103,6 +109,21 @@ const buttonHop = 185, buttonShove = 70
 const fallShove = 170, fallHop = 90, lieDrag = 2.6, lieCrawl = 170
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const on = (car: GarageCar, p: Pad) => Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY && Math.abs(car.z - p.z) < 8
+
+/** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again: nobody should be hit before they have moved. */
+export function hazardFree(spec: GamesHazards, { x, y, z }: Spot) {
+  const { pool, jail, cards, knight, buttons, dominoes, puck, bridge } = spec, body = 24
+  const level = (at: { z: number }) => Math.abs(z - at.z) < 40, near = (px: number, py: number, reach: number) => Math.hypot(x - px, y - py) < reach + body
+  const inside = (p: Pad) => level(p) && Math.abs(x - p.x) < p.halfX + body && Math.abs(y - p.y) < p.halfY + body
+  if (level(pool) && pool.balls.some(({ path }) => path.some(([px, py]) => near(px, py, pool.radius)))) return false
+  if (inside({ ...jail, halfX: jail.half, halfY: jail.half }) || cards.some(inside) || inside({ ...puck, halfX: puck.radius, halfY: puck.swing + puck.radius })) return false
+  if (level(knight) && knight.squares.some(([px, py]) => near(px, py, knight.radius)) || buttons.some(b => level(b) && near(b.x, b.y, b.radius + 8))) return false
+  if (level(bridge) && y > bridge.y0 - body && y < bridge.y1 + body && bridge.loose.flat().some(row => Math.abs(x - bridge.x0 - (row + .5) * bridge.cell) < bridge.cell / 2 + body)) return false
+  return z > 40 || !dominoes.row.some(d => {
+    const cos = Math.cos(d.heading), sin = Math.sin(d.heading), dx = x - d.x, dy = y - d.y, out = dx * cos + dy * sin
+    return out > -body && out < dominoes.high + body && Math.abs(dy * cos - dx * sin) < dominoes.half + body
+  })
+}
 
 /** `world` is the track's own: loose blocks and fallen dominoes become something to drive on, the cage and the standing dominoes something to hit. */
 export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {

@@ -19,23 +19,27 @@ export type GamesShape = { n: string; c: string; g?: string; roof?: boolean } & 
 export const games = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: GamesShape[]; hazards: GamesHazards
   chute: { path: [number, number, number][]; half: number }; holes: { x: number; y: number; z: number; radius: number }[] }
 
+/** A car that goes down a pocket rolls out of the ball return: back at the start of the pool table. Call it after every step. */
+export function ballReturn({ state: { car }, course, recoverNear }: ReturnType<typeof garageSession>) {
+  const { z, bed, back } = games.hazards.pool
+  let sunk = false
+  return () => {
+    if (car.phase === 'crashed') sunk ||= car.z < z - 10 && car.z > z - 80 && Math.abs(car.x - bed.x) < bed.halfX && Math.abs(car.y - bed.y) < bed.halfY
+    else if (sunk) {
+      sunk = false
+      recoverNear(course.locate(back.x, back.y, back.z).sample)
+    }
+  }
+}
+
 /** `seed` picks which of the bridge's blocks are loose. */
 export function gamesSession(seed = 1) {
   const session = garageSession(games.track), hazards = gamesHazards(games.hazards, session.world, seed), unstick = officeUnstick(session), skips = routeRecovery(session, sample => games.edges[sample])
-  const { car } = session.state, { pool } = games.hazards
-  let sunk = false
-  /** A car that goes down a pocket rolls out of the ball return: back at the start of the pool table. */
-  function ballReturn() {
-    if (car.phase === 'crashed') sunk ||= car.z < pool.z - 10 && car.z > pool.z - 80 && Math.abs(car.x - pool.bed.x) < pool.bed.halfX && Math.abs(car.y - pool.bed.y) < pool.bed.halfY
-    else if (sunk) {
-      sunk = false
-      session.recoverNear(session.course.locate(pool.back.x, pool.back.y, pool.back.z).sample)
-    }
-  }
+  const { car } = session.state, sink = ballReturn(session)
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
     hazards.step([car])
-    ballReturn()
+    sink()
     unstick.step(controls)
     skips.step()
     return fraction

@@ -14,6 +14,7 @@ import roomUrl from '../assets/games/games-room.glb?url'
 import thingsUrl from '../assets/games/games-things.glb?url'
 import roadLight from '../assets/games/games-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import type { SharedView } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
@@ -29,7 +30,10 @@ import { roomLines, shadeLift } from './room-look.ts'
 import { television } from './television.ts'
 
 type View = { x: number; y: number; z: number }
-type Session = ReturnType<typeof gamesSession>
+type Session = Pick<ReturnType<typeof gamesSession>, 'world' | 'hazards'>
+export type GamesPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'> & Partial<Pick<GarageCar, 'lift' | 'slide' | 'vx' | 'vy'>> & { wreck?: { towards: number; angle: number; fade: number } }
+/** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type GamesDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<GamesShape, { k: 'box' | 'can' }>
 const { track, shapes } = games
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
@@ -37,7 +41,7 @@ const route = garageCourse(track)
 /** Cars never get darker than this, so that nobody loses theirs under a table. */
 const carLeast = .8
 
-export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
@@ -192,8 +196,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
   const fadedBy = new Map<string, number>(), fadeTime = 200
   let fadedAt = -Infinity
-  function fadeWhatHides(car: View) {
-    hidden = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
+  function fadeWhatHides(watched: View[]) {
+    hidden = new Set(hiding.filter(r => r.g && watched.some(car => hides(r, car))).map(r => r.g!))
     const now = performance.now(), step = (now - fadedAt) / fadeTime
     fadedAt = now
     for (const [g, parts] of fading) {
@@ -253,13 +257,19 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const hazards = hazardShapes(games.hazards, session.hazards, { model, place, pool: poolThings({ app, metres, show }),
     shadow: (name, radius) => contactShadow(app, name, { halfX: radius, halfY: radius, round: radius }, metres) })
 
-  // ---------------------------------------------------------------- the car
-  const car = new Entity('Car', app)
-  app.root.addChild(car)
-  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit = [1, 1, 1], shone = [0, 0, 0]
-  let body: Entity | undefined, painted: StandardMaterial[] = []
-  async function setCar(model: GarageCarModel) {
-    const next = (await loadKit(app, model.name, model.model)).instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
+  // ---------------------------------------------------------------- the cars
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
+      lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+  })
+  const kits = new Map<string, Promise<Kit>>()
+  /** Give a driver another car, on the spot. */
+  async function setCar(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
@@ -275,24 +285,25 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
-    painted.forEach(material => material.destroy())
-    painted = [...copies.values()]
-    shone.fill(0)
-    body?.destroy()
-    car.addChild(body = next)
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.shone.fill(0)
+    car.node.addChild(car.body = next)
   }
-  await setCar(chosen)
+  await Promise.all(chosen.map((model, i) => setCar(i, model)))
 
-  let markHeight = 0
-  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
-  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'games-room'
 
-  function draw(view: View, pose: GarageCar, props: LooseProp[]) {
+  /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  function draw(view: View, poses: (GamesPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: GamesDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -301,45 +312,63 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       width = w
       height = h
     }
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
-    if (pose.wreck) {
-      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
-      car.setRotation(over.mul(car.getRotation()))
-    }
-    car.enabled = (pose.wreck?.fade ?? 1) > .3
-    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
-    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
-    // The car takes the soft light of wherever it is: bright under the table's lamp, dim beneath the table.
-    const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
-    const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
-    lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * .08 })
-    if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
-      lit.forEach((now, k) => { shone[k] = now })
-      for (const material of painted) {
-        material.ambient = new Color(...shone as [number, number, number])
-        material.update()
+    const { mine, shared, identify, effect } = scene
+    const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    for (const [i, car] of cars.entries()) {
+      const pose = poses[i], { node, foot, lit, shone } = car
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      if (!pose) {
+        car.fresh = true
+        continue
+      }
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
+      place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+      // Cars take the soft light of wherever they are: bright under the table's lamp, dim beneath the table.
+      const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
+      const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+      lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * (car.fresh ? 1 : .08) })
+      car.fresh = false
+      if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+        lit.forEach((now, k) => { shone[k] = now })
+        for (const material of car.painted) {
+          material.ambient = new Color(...shone as [number, number, number])
+          material.update()
+        }
       }
     }
-    markHeight = pose.z
-    marks([pose])
-    fadeWhatHides(pose)
+    fadeWhatHides(watched)
     hazards.draw(isHidden)
-    screen.draw(session.hazards.clock.time, pose)
+    // In a shared view things on a faded table go when any car is far below them.
+    const lowest = Math.min(...watched.map(pose => pose.z))
+    screen.draw(session.hazards.clock.time, view)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
       // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 60 && hidden.size > 0)
+      node.enabled = !item.fallen && !(item.z0 > lowest + 60 && hidden.size > 0)
       if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
     }
 
-    camera.camera!.fov = trackFov(w, h, false)
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     app.render()
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
   }
   // Building a shader stops the game for a moment on a phone, so everything is drawn once before the first lap, solid and faded.
   {

@@ -41,8 +41,8 @@ async function start() {
   const at = Number(new URLSearchParams(location.search).get('at'))
   const session = gamesSession(Math.floor(Math.random() * 1e9)), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
-  const { draw, setCar } = await gamesRenderer(canvas, chosen, session)
-  const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar } = await gamesRenderer(canvas, [chosen], session)
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -82,7 +82,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props)
+    draw(view, [shown], session.props)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

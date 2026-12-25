@@ -1,10 +1,14 @@
 # Games Room (in progress)
 
-A new track, meant to replace Checkmate Chase later. It has a full lap, collisions, recovery, hazards and finished artwork. It is for one player so far.
+A new track, meant to replace Checkmate Chase later. It has a full lap, collisions, recovery, hazards and finished artwork. It has rooms, Lap Race and Elimination too, in the preview only.
 It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/games-room.html`. `?at=0.5` starts half way round the lap. The page is not part of the
 production build.
+
+To play it with others, run `node art/games/play-rooms.mjs` and open the address it prints. That is the real game, lobby and all, with this
+track in Checkmate Chase's place; `src/games/preview/swap.mjs` does the swapping while it runs, so none of the game's own files change. Only
+your own computer can open it unless you add `--network`. Start it again after a change to anything the server runs.
 
 - `build-games.mjs` holds the whole layout, in metres: the route, furniture, holes, collisions and checkpoints. It writes
   `src/assets/games/games-track.json`. Run `node art/games/build-games.mjs` after every change. It prints the lap length, hard
@@ -28,6 +32,17 @@ production build.
 - `src/games/games-render.ts` draws all of it with the shared camera and cars. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
 
+## Rooms
+
+`server/games-race.ts` is the Garage Shed's race (`trackRace`) with this track's hazards. The server runs them and tells everyone their clock
+and which bridge blocks are loose (`games-motion.ts`), so all drivers see the same. A new round of Elimination starts out of every hazard's reach
+(`hazardFree`) and well short of the bridge, with the bridge whole again. `test/games-race.test.mjs` plays whole races through the game's
+own room code.
+
+When the track takes Checkmate Chase's place: `courses.games` becomes `gamesRoomCourse`, the `games` entries in `server/rooms.ts` and
+`src/main.ts` become `gamesRace` and `gamesRoomRenderer`, solo play gets the same treatment in `src/solo-drive.ts`, and `src/games/preview/`
+and `play-rooms.mjs` go.
+
 ## Hazards
 
 `build-games.mjs` places them, `src/games/hazards.ts` has their timing and what they do to cars, `src/games/hazard-shapes.ts` draws them.
@@ -43,7 +58,7 @@ Apart from the dominoes and the bridge they run off one clock that repeats every
 | Arcade controller | One side's buttons light up before they pop | The other side |
 | Dominoes | A black and yellow mat across the road sets them off half a second later | The right half of the road; they fall behind a quick car |
 | Air hockey puck | A steady beat along a line | A car's width along both sides |
-| Loose bridge blocks, others each race | Bare, cracked wood among painted blocks; they shake before they drop | The other half of the row, or cross at speed |
+| Loose bridge blocks, others each race | Bare, cracked wood among painted blocks; they shake before they drop | The other half of the row, or cross at speed. Two loose blocks close together are on the same side |
 
 `pool-break.mjs` rolls the balls once, when the track is built, so that they go the same way for everyone. After moving anything on the
 pool table, check that they still stop clear of the road (`test/games-hazards.test.mjs` does).

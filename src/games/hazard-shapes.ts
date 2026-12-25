@@ -42,11 +42,11 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
   const disc = model('puck')
 
   // Two rows at a time have one half that drops, a different one each race: bare, cracked wood among painted blocks.
-  const middle = (bridge.y0 + bridge.y1) / 2, halfWide = (bridge.y1 - bridge.y0) / 4, loose = blocks()
-  const laid = bridge.loose.flat().flatMap(at => [0, 1].map(half => {
-    const n = loose.findIndex(b => b.row === at && b.half === half)
-    return { n, x: bridge.x0 + (at + .5) * bridge.cell, y: middle + (half ? 1 : -1) * halfWide, entity: model(n < 0 ? `block.${at}.${half}` : 'block.loose', 'bridge') }
-  }))
+  const middle = (bridge.y0 + bridge.y1) / 2, halfWide = (bridge.y1 - bridge.y0) / 4
+  const painted = bridge.loose.flat().flatMap(row => [0, 1].map(half => ({ row, half, entity: model(`block.${row}.${half}`, 'bridge') }))), dropping = bridge.loose.map(() => model('block.loose', 'bridge'))
+  const lay = (entity: Entity, { row, half }: { row: number; half: number }, down = 0, lean = 0) =>
+    place(entity, bridge.x0 + (row + .5) * bridge.cell, middle + (half ? 1 : -1) * halfWide, bridge.z - down, 0, 0, lean)
+  for (const block of painted) lay(block.entity, block)
 
   function draw(faded: (g: string) => boolean) {
     const { time } = clock, now = poolAt(pool, time)
@@ -104,11 +104,13 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     const slid = puckAt(puck, time)
     place(disc, slid.x, slid.y, puck.z)
 
-    for (const { n, x, y, entity } of laid) {
-      const { shaking, down, holds } = n < 0 ? { shaking: false, down: 0, holds: true } : blockAt(clock.shaken[n])
+    const loose = blocks()
+    for (const { row, half, entity } of painted) show(entity, !loose.some(b => b.row === row && b.half === half))
+    loose.forEach((block, i) => {
+      const { shaking, down, holds } = blockAt(clock.shaken[i]), entity = dropping[i]
       show(entity, holds || down < .98)
-      if (entity.enabled) place(entity, x, y, bridge.z - down * 200 + (shaking ? Math.sin(time * 90) * 1.2 : 0), 0, 0, down * .8 + (shaking ? Math.sin(time * 70) * .05 : 0))
-    }
+      if (entity.enabled) lay(entity, block, down * 200 - (shaking ? Math.sin(time * 90) * 1.2 : 0), down * .8 + (shaking ? Math.sin(time * 70) * .05 : 0))
+    })
   }
   return { draw }
 }

@@ -19,7 +19,7 @@ export type Extras = (scene: Scene) => {
   /** May a round start again with a car here? */
   clear(car: GarageCar): boolean
   readonly moving: boolean
-  state(): Pick<GarageMotion, 'office'>
+  state(): Pick<GarageMotion, 'office' | 'games'>
 }
 
 export const garageRace = () => trackRace(shed)
