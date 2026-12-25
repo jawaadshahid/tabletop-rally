@@ -298,7 +298,7 @@ Five more are modelled but are not in the game yet. They have no ground shadow a
 | White and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp` |
 | Purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp` |
 | Yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp` |
-| White coupe with a domed bonnet | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp` |
+| White race coupe with three-colour stripes and a 50 on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp` |
 | Black wide-body muscle car with yellow stripes | `car/widebody.blend` | `car/build_widebody.py` | `garage-car-widebody.glb`, `-picture.webp` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
