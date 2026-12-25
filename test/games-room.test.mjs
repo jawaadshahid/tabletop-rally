@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -208,4 +209,25 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
     assert.ok(Math.abs(car.z - start.z) < 1)
     assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: 1, sin: 0 }, s)))
   }
+})
+
+test('the artwork was built from this layout, and its light covers the lap', () => {
+  const { layout, every, light } = JSON.parse(readFileSync(new URL('../src/assets/games/games-light.json', import.meta.url), 'utf8'))
+  const data = JSON.parse(readFileSync(new URL('../src/assets/games/games-track.json', import.meta.url), 'utf8'))
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
+  const mark = createHash('sha256').update(JSON.stringify(sorted(['shapes', 'kinds', 'edges'].map(key => data[key])))).digest('hex').slice(0, 16)
+  assert.equal(layout, mark, 'run art/games/build_games_art.py')
+  assert.equal(light.length, Math.ceil(n / every))
+  assert.ok(light.flat().every(v => v > .02 && v < 6))
+})
+
+test('the wooden rack is solid where it is seen: a triangle, not the box round it', () => {
+  const { world } = gamesSession(1)
+  const hits = (x, y) => {
+    const [px, py] = plan(x, y), body = { x: px, y: py, z0: 427, z1: 437, halfX: 19, halfY: 10, cos: 1, sin: 0 }
+    return world.solidsNear(px, py).some(solid => boxOverlap(body, solid))
+  }
+  assert.ok(hits(5.62, .85), 'its middle is solid')
+  assert.ok(hits(5.52, .9), 'and its corner')
+  assert.ok(!hits(5.50, .69) && !hits(5.74, .69), 'beside its point there is room')
 })

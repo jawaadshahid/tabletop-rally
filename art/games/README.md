@@ -1,6 +1,7 @@
 # Games Room (in progress)
 
-A new track, meant to replace Checkmate Chase later. For now it is a grey-box: plain shapes, a full lap, collisions, recovery and hazards.
+A new track, meant to replace Checkmate Chase later. It has a full lap, collisions, recovery and hazards. The pool table and what is round it look
+finished; the rest is still plain shapes in the room's real light.
 It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/games-room.html`. `?at=0.5` starts half way round the lap. The page is not part of the
@@ -14,7 +15,14 @@ production build.
 - Only the air hockey table has less than full grip: any surface below 1 also slows cars down.
 - Holes have a tray under the whole table, not just under the hole, because a car that drops in is still moving sideways.
 - The pink marble run is the only `chute`, a shortcut worth about two seconds. Keep checkpoints off the stretch of road it leaves out.
-- `src/games/games-render.ts` draws the grey-box with the shared camera and cars. Driving, crashes and recovery are the Garage
+- `build_games_art.py` makes what it looks like, with the home office's light, export and `making.py` (`art/office/`). Shapes with a model
+  in `MODELS` get it, the rest stay plain boxes. **After any layout change run it too** (commands at the top of the file; `--quick`
+  is a draft in half a minute): a test fails until you do. Three lamps over the pool table are baked in; they hang out of the picture.
+- `make_textures.py` paints the baize, mahogany and parquet, `make_print.py` prints the cards, boxes and wall pictures. All names
+  on them are made up.
+- The pool table's cushions, corners and rack must stay where the layout has them solid: the wood and the cloth are half each of a cushion.
+- `src/games/pool-things.ts` paints the sixteen balls and turns them as they roll, and makes the cue. `room-look.ts` is how the room takes its light.
+- `src/games/games-render.ts` draws all of it with the shared camera and cars. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
 
 ## Hazards

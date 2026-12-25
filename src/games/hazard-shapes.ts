@@ -10,22 +10,33 @@ type Pen = { face(...p: Point[]): void; box(b: Block): void; can(x: number, y: n
 type Tools = {
   /** Makes one thing of coloured parts, fading with group `g`. */
   thing: (name: string, g: string | undefined, ...parts: [string, (pen: Pen) => void][]) => Entity
+  pool: { ball(n: number, radius: number): { node: Entity; roll(x: number, y: number): void }; cue(): Entity; glow(radius: number): Entity }
+  /** The dark line where something round meets what it stands on. */
+  shadow: (name: string, radius: number) => Entity
   place: (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
 }
-const amber = '#ffb21a', balls = ['#f7f4ea', '#f2c21d', '#1f4fb5', '#d5321f', '#6a2f8f', '#ee7a1c', '#1c7a45']
+const amber = '#ffb21a'
 const block = (halfX: number, halfY: number, z0: number, z1: number, x = 0, y = 0): Block => ({ x, y, z0, z1, halfX, halfY, heading: 0 })
 /** A face to be seen from below. */
 const under = (s: Pen, halfX: number, halfY: number, y: number, z: number) => s.face([-halfX, y + halfY, z], [halfX, y + halfY, z], [halfX, y - halfY, z], [-halfX, y - halfY, z])
 
-export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<typeof gamesHazards>, { thing, place }: Tools) {
+export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<typeof gamesHazards>, { thing, place, pool: table, shadow: shadowOf }: Tools) {
   const { pool, jail, cards, knight, buttons, dominoes, puck, bridge } = spec
   const show = (entity: Entity, on: boolean) => { if (entity.enabled !== on) entity.enabled = on }
 
-  const rolling = balls.slice(0, pool.balls.length).map(c => thing('Ball', 'pool', [c, s => s.ball(pool.radius)]))
-  const cue = thing('Cue', 'pool', ['#d9a55a', s => s.box(block(190, 4.5, -4.5, 4.5, -200))], ['#4a90d9', s => s.box(block(5, 4.5, -4.5, 4.5, -5))])
+  const rolling = pool.balls.map((_, n) => ({ ...table.ball(n, pool.radius), foot: shadowOf('Ball', pool.radius * .5) })), cue = table.cue()
+  { // The other nine wait in the wooden triangle, in rows of one to four with the last place empty.
+    const { x, y, r } = pool.triangle
+    ;[11, 14, 7, 9, 8, 12, 15, 10, 13].forEach((n, i) => {
+      const row = i < 1 ? 0 : i < 3 ? 1 : i < 6 ? 2 : 3, along = i - row * (row + 1) / 2
+      const { node } = table.ball(n, pool.radius), at: [number, number] = [x + (along - row / 2) * 2 * r, y + row * 1.732 * r]
+      place(node, ...at, pool.z + pool.radius)
+      place(shadowOf('Ball', pool.radius * .5), ...at, pool.z + .4)
+    })
+  }
   const [[cueX, cueY]] = pool.balls[0].path
   // A mark round the balls lights up while the cue is drawn back.
-  const ready = thing('Break warning', 'pool', [amber, s => s.can(0, 0, 0, .8, 62, 32)])
+  const ready = table.glow(70)
   const rackX = pool.balls.slice(1).reduce((sum, b) => sum + b.path[0][0], 0) / (pool.balls.length - 1), rackY = pool.balls.slice(1).reduce((sum, b) => sum + b.path[0][1], 0) / (pool.balls.length - 1)
 
   const h = jail.half, bars = [-1, -.5, 0, .5, 1]
@@ -71,18 +82,22 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
   }))
 
   function draw(faded: (g: string) => boolean) {
-    const { time } = clock, table = poolAt(pool, time)
-    rolling.forEach((entity, i) => {
-      const ball = table.balls[i], solid = !!ball && table.size > .02
-      show(entity, solid)
+    const { time } = clock, now = poolAt(pool, time)
+    rolling.forEach(({ node, roll, foot }, i) => {
+      const ball = now.balls[i], solid = !!ball && now.size > .02
+      show(node, solid)
+      show(foot, solid && !faded('pool'))
       if (!ball || !solid) return
-      entity.setLocalScale(table.size, table.size, table.size)
-      place(entity, ball.x, ball.y, pool.z + pool.radius * table.size)
+      node.setLocalScale(now.size, now.size, now.size)
+      place(node, ball.x, ball.y, pool.z + pool.radius * now.size)
+      roll(ball.x, ball.y)
+      foot.setLocalScale(now.size, 1, now.size)
+      place(foot, ball.x, ball.y, pool.z + .4)
     })
-    const back = pool.radius + 4 + table.pull * 75
-    place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + table.pull * 9, pool.aim, -.12)
-    show(ready, table.warning && Math.sin(time * 18) > -.4)
-    if (ready.enabled) place(ready, rackX, rackY, pool.z)
+    const back = pool.radius + 4 + now.pull * 75
+    place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + now.pull * 9, pool.aim, -.12)
+    show(ready, now.warning && !faded('pool') && Math.sin(time * 18) > -.4)
+    if (ready.enabled) place(ready, rackX, rackY, pool.z + .8)
 
     const drop = jailAt(time)
     show(cage, drop.up < 1 && !faded('estate'))
@@ -116,8 +131,8 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
       place(row[i], d.x, d.y, over * 5, d.heading, -over * Math.PI / 2 + (wait ? Math.sin(clock.toppled * 60 + i) * .05 : 0))
     })
     show(strip, clock.toppled >= toppleAgain)
-    const now = puckAt(puck, time)
-    place(disc, now.x, now.y, puck.z)
+    const slid = puckAt(puck, time)
+    place(disc, slid.x, slid.y, puck.z)
 
     for (const { n, x, y, entity } of laid) {
       const { shaking, down, holds } = n < 0 ? { shaking: false, down: 0, holds: true } : blockAt(clock.shaken[n])

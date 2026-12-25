@@ -9,8 +9,8 @@ import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 type Spot = { x: number; y: number; z: number }
 type Pad = Spot & { halfX: number; halfY: number }
 export type GamesHazards = {
-  /** Each ball's spots after the break, one `every` seconds; `sunk` ones end in a pocket. `aim` is the way the cue points, `back` where the ball return puts a car. */
-  pool: { z: number; radius: number; every: number; balls: { sunk: boolean; path: [number, number][] }[]; aim: number; bed: Pad; back: Spot }
+  /** Each ball's spots after the break, one `every` seconds; `sunk` ones end in a pocket. `aim` is the way the cue points, `back` where the ball return puts a car. `triangle` is the first ball in the wooden rack, `r` half the way from one to the next. */
+  pool: { z: number; radius: number; every: number; balls: { sunk: boolean; path: [number, number][] }[]; aim: number; bed: Pad; back: Spot; triangle: { x: number; y: number; r: number } }
   jail: Spot & { half: number; high: number }
   /** Two side by side. */
   cards: Pad[]

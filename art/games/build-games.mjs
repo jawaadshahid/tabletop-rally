@@ -158,7 +158,11 @@ surface('pit', [flat(pool.x0, pool.y0, pool.x1, pool.y1, high - .068)], black, {
   for (const [x, y] of pockets.slice(4)) box('Pocket corner', x, y + (y < .7 ? -.08 : .08), high, .16, .04, .035, '#4b2d1a', onPool)
 }
 // The rack and the ball box close the straight way across; the road goes round behind them.
-box('Triangle rack', 5.62, .8, high, .3, .28, .05, '#c98b3d', onPool)
+box('Triangle rack', 5.62, .81, high, .3, .26, .05, '#c98b3d', { ...onPool, solid: false })
+{ // Cars hit its three sides and its rounded corners, not the box round it.
+  const { k, n, c, g, ...rack } = shapes.at(-1)
+  colliders.push({ name: n, ...rack, outline: [[.118, .13], [-.118, .13], [-.15, .112], [-.148, .092], [-.016, -.13], [.016, -.13], [.148, .092], [.15, .112]].map(([x, y]) => [r2(x * metre), r2(y * metre)]) })
+}
 box('Ball box', 5.62, 1.12, high, .22, .3, .09, blue, onPool)
 box('Chalk', 5.62, .635, high, .03, .03, .03, '#4fb0e0', onPool)
 for (const [x, y] of [[4.85, .2], [6.72, .2], [4.97, 1.34], [6.72, 1.34]]) box('Pool table leg', x, y, 0, .1, .1, high - .1, '#4b2d1a', onPool)
@@ -437,7 +441,7 @@ const dominoes = Array.from({ length: 13 }, (_, k) => {
 })
 const hazards = {
   pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
-    bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high) },
+    bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high), triangle: { x: r2(X(5.62)), y: r2(Y(.7355)), r: r2(.0289 * metre) } },
   jail: { ...spot(6.5, 3.21, property), half: u(.12), high: u(.15) },
   cards: [pad(5.468, 2.72, property, .15, .24), pad(5.632, 2.72, property, .15, .24)],
   knight: { z: r2(Z(boards[0])), radius: u(.036), high: u(.13), square: u(side / 8), squares: [knightAt(4, 3), knightAt(2, 4), knightAt(3, 6), knightAt(5, 5)] },
