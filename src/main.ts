@@ -456,6 +456,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       leavePrompt.showModal()
     })
     leavePrompt.addEventListener('close', () => {
+      if (leavePrompt.returnValue === 'lobby') return backLobby.click()
       if (leavePrompt.returnValue !== 'leave') return
       room?.leave()
       navigateTo(leaveRoom.href)

@@ -28,7 +28,7 @@ npm run preview
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
 2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
-3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. After the match, everyone can agree to a rematch, or any driver can return the room to the lobby.
+3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to solo. After the match, everyone can agree to a rematch or return to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 

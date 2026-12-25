@@ -59,7 +59,7 @@ interface Room {
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
   const trackBefore = room.setup.track
-  if (room.phase === 'finished' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
+  if (room.phase !== 'practice' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
     resetReadiness(room.setup)
     room.setup.returnedBy = slot
     room.phase = 'practice'
