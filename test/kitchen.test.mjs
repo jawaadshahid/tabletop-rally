@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
@@ -238,4 +239,16 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
     assert.ok(Math.abs(car.z - start.z) < 1)
     assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: 1, sin: 0 }, s)))
   }
+})
+
+test('the artwork was built from this layout, its light covers the lap, and the files stay lighter than Home Office\'s', () => {
+  const folder = new URL('../src/assets/kitchen/', import.meta.url), read = name => JSON.parse(readFileSync(new URL(name, folder), 'utf8'))
+  const { layout, every, light } = read('kitchen-light.json'), data = read('kitchen-track.json')
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
+  const mark = createHash('sha256').update(JSON.stringify(sorted(['shapes', 'kinds', 'edges'].map(key => data[key])))).digest('hex').slice(0, 16)
+  assert.equal(layout, mark, 'run art/kitchen/build_kitchen_art.py')
+  assert.equal(light.length, Math.ceil(n / every))
+  assert.ok(light.flat().every(v => v > .02 && v < 6))
+  const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
+  assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
 })

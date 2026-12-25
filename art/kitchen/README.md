@@ -1,7 +1,7 @@
 # Kitchen (in progress)
 
-An extra track. So far it is a grey-box: a full lap in plain shapes with collisions, recovery and hazards, for one player and without
-artwork. It has its own preview page and nothing in the game leads to it.
+An extra track. The full lap drives, with collisions, recovery and hazards, for one player. The hob, its hood and the worktop
+beside it are finished; the rest is still plain shapes. It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/kitchen.html`. `?at=0.5` starts half way round the lap, `?time=3` sets the
 hazards' clock, `?hold` stops everything to look at it, and `?speed` measures how long pictures take. The page is not part of the
@@ -17,7 +17,13 @@ production build.
 - The `shortcut` goes up the cheese on to the toaster and over the forks to the far side of the fridge's shelves, and saves about two
   seconds. Keep checkpoints off the stretch of road it leaves out. The toast pops every three
   seconds and throws whoever is on the toaster; a car that waits for it loses the time it would have saved.
-- `src/kitchen/kitchen-render.ts` draws plain colours with the shared camera and cars. Driving, crashes and recovery are the Garage
+- `build_kitchen_art.py` makes what the kitchen looks like from that layout, with its light baked in, as Games Room's script does. Run
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
+  layout, with `-- --quick` for a draft. Shapes without a model in it stay plain. `make_textures.py` paints the stone and the tiles, and
+  `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
+- The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The thin red ring on the glass shows how far each
+  fire will reach. Nothing that stands out from a pan may hang over the road below a car's height.
+- `src/kitchen/kitchen-render.ts` draws the room with the shared camera and cars, and Games Room's way with baked light. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
 - `src/kitchen/hazards.ts` has the rules, and `hazards` in the script their places. One clock of 24 seconds runs all of them, except
   that the washing-up bottle waits for a car. Loose things go home once nobody is near them.

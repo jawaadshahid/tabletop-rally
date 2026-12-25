@@ -115,7 +115,7 @@ can('Frying pan', 6.24, .61, top, .075, .05, '#3a3a40')
 span('Extractor hood', 5.7, 0, 7, .5, 1.6, .16, steel, { g: 'hood', roof: true, solid: false })
 span('Extractor duct', 6.2, 0, 6.45, .22, 1.76, .3, steel, { g: 'hood', solid: false })
 ramp([6.48, .35, top], [6.73, .35, .985], .38, wood)
-propped('Wooden spoon', [6.48, .35, top], [6.73, .35, .985], .38, top, '#94683c')
+propped('Serving board', [6.48, .35, top], [6.73, .35, .985], .38, top, '#94683c')
 surface('plates', [flat(6.76, .1, 7.04, .6, top + .004)], '#8d959e', { noRecover: true })
 for (const [y0, y1] of [[.08, .1], [.6, .62]]) span('Roasting tin', 6.75, y0, 7.05, y1, top, .045, steel)
 

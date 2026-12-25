@@ -46,12 +46,4 @@ export class Sketch {
       else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
     }
   }
-  /** A pointed flame, standing at x, y. */
-  flame(x: number, y: number, r: number, high: number, sides = 6) {
-    const at = (i: number): Point => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides), high * .22]
-    for (let i = 0; i < sides; i++) {
-      this.face(at(i), at(i + 1), [x, y, high])
-      this.face(at(i + 1), at(i), [x, y, 0])
-    }
-  }
 }

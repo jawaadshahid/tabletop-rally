@@ -4,6 +4,7 @@ import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, StandardMaterial, Vec
 import type { AppBase } from 'playcanvas'
 import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, pinAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
+import { hobFire, soft } from './fire.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { KitchenShape } from './kitchen-course.ts'
 import type { Sketch } from './sketch.ts'
@@ -39,27 +40,14 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const { hood, bottle, ice, susan, pin, kettle, toaster } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
 
-  // The hob: a ring as wide as the fire will reach glows first; then the flames stand up inside it.
-  const burners = spec.burners.map((b, i) => {
-    const glow = shine('#ff4a12', .01), hot = shine('#ff7a1a', .8, true), core = shine('#ffd65a', .85, true)
-    const ring = thing('Burner glow ' + i, undefined, [glow, s => s.can(0, 0, 0, .6, b.reach, 40)])
-    place(ring, b.x, b.y, b.z + 1)
-    const flames = [0, 1].map(k => {
-      const node = thing('Flames ' + i, undefined, [hot, s => {
-        for (let j = k; j < 18; j += 2) { const a = j * Math.PI / 9, r = b.pan + (b.reach - b.pan) * (j % 4 < 2 ? .72 : .38); s.flame(r * Math.cos(a), r * Math.sin(a), 13, 50 + 12 * (j % 3)) }
-      }], [core, s => {
-        for (let j = k; j < 18; j += 2) { const a = j * Math.PI / 9, r = b.pan + (b.reach - b.pan) * (j % 4 < 2 ? .72 : .38); s.flame(r * Math.cos(a), r * Math.sin(a), 7, 28 + 6 * (j % 3)) }
-      }])
-      place(node, b.x, b.y, b.z + 1)
-      return node
-    })
-    return { ring, glow, flames }
-  })
+  // The hob: a red ring as wide as the fire will reach glows first; then the flames stand up inside it (fire.ts).
+  const top = shapes.find(s => s.n === 'Hob')
+  if (top?.k !== 'box') throw new Error('There is no hob')
+  const fires = hobFire(app, spec.burners, metres, top.y + top.halfY + 11)
 
   // The hood: its lamp warns, and streaks of air run up into it.
-  const lampGlow = shine('#ffe2a0', .05), lamp = thing('Hood lamp', undefined, [lampGlow, s => s.box({ ...none, z0: 0, z1: 2, halfX: 120, halfY: 18 })])
-  place(lamp, hood.x, 40, 0)
-  const air = shine('#5f93b5', .3), streaks = Array.from({ length: 9 }, (_, i) => thing('Air ' + i, undefined, [air, s => s.box({ ...none, z0: 0, z1: 2, halfX: 2.2, halfY: 34 })]))
+  const { material: lampGlow, make: glowing } = soft(app, 'glow', '#ffcf80', metres), lamp = glowing('Hood lamp', 250, 90)
+  const { material: air, make: streak } = soft(app, 'streak', '#7fa9c4', metres), streaks = Array.from({ length: 12 }, (_, i) => streak('Air ' + i, 6, 62))
 
   // The bottle on its side: soft, so it goes flat when it is driven over, and fills out again.
   const soap = thing('Washing-up liquid', undefined, ['#37b46b', s => s.box({ ...none, z0: 0, z1: 14, halfX: bottle.halfX, halfY: bottle.halfY * .8 })],
@@ -107,7 +95,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const lever = thing('Toaster lever', undefined, ['#f4f1e6', s => s.box({ ...none, z0: 0, z1: 9, halfX: 14, halfY: 8 })])
   const slices = [-1, 1].map(side => thing('Toast', undefined, ['#c98a45', s => s.box({ x: side * 22, y: 0, heading: 0, z0: -58, z1: 0, halfX: 6, halfY: toaster.halfY * .74 })]))
 
-  // Two small lights without shadows, and only the one that is near the car is ever on.
+  // Two small lights without shadows, for what moves; the room's own light is baked. Only the one near the car is ever on.
   const lightOf = (name: string, c: [number, number, number], x: number, y: number, z: number, range: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'omni', color: new Color(...c), intensity: 0, range: range * metres, castShadows: false })
@@ -123,15 +111,10 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     const { time } = clock, tick = time * 60
     ran++
     let fire = 0
-    for (const [i, { ring, glow, flames }] of burners.entries()) {
-      const { glow: warm, flame } = burnerAt(i, time), clicking = warm > 0 && flame === 0
-      fade(glow, warm ? (clicking && time * 9 % 1 < .4 ? .35 : .75) * warm : .01)
-      ring.enabled = warm > 0
+    for (const i of spec.burners.keys()) {
+      const { glow: warm, flame } = burnerAt(i, time)
       fire = Math.max(fire, flame + .35 * warm)
-      for (const [k, node] of flames.entries()) {
-        node.enabled = flame > 0
-        grow(node, 1, 1, flame * (1 + .24 * Math.sin(tick * (.5 + .13 * k) + 2 * k + i)))
-      }
+      fires(i, warm, flame, warm > 0 && flame === 0, time)
     }
     const near = (x: number, y: number, r: number) => Math.hypot(car.x - x, car.y - y) < r
     hobLight.enabled = near(middle.x, middle.y, 900)
@@ -142,11 +125,11 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     const pull = hoodAt(time)
     fade(lampGlow, .05 + .9 * Math.max(pull, time % 8 > 2 && time % 8 < 3.6 && time * 5 % 1 < .5 ? .6 : 0))
     place(lamp, hood.x, hood.y - hood.halfY + 40, 1.6 * kitchen.track.unitsPerMetre - 4)
-    fade(air, .6 * pull)
+    fade(air, Math.max(.01, .75 * pull))
     for (const [i, node] of streaks.entries()) {
-      const on = (time * 1.7 + i * .29) % 1
+      const on = (time * 1.7 + i * .37) % 1
       node.enabled = pull > .05
-      place(node, hood.x + (i % 5 - 2) * hood.halfX * .4, hood.y + hood.halfY * (.9 - 1.6 * on), hood.z + 8 + 60 * on * on)
+      place(node, hood.x + ((i * 5 % 12) / 5.5 - 1) * hood.halfX * .85, hood.y + hood.halfY * (.9 - 1.6 * on), hood.z + 8 + 60 * on * on)
     }
 
     const flat = clock.squirted < 7 ? Math.min(1, clock.squirted / soapWarn) : Math.max(0, 1 - (clock.squirted - 7) / 2), puddle = soapAt(clock.squirted)
