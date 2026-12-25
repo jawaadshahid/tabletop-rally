@@ -1,3 +1,4 @@
+import { driver, settings } from './profile.ts'
 import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
@@ -520,7 +521,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     const nameKey = `rally-name:${roomCode}`
     let saved: string | null = null
     try { saved = sessionStorage.getItem(nameKey) } catch { /* Storage can be unavailable. */ }
-    let driverName = parseDriverName(saved) ?? ''
+    let driverName = parseDriverName(saved) ?? (saved === null ? driver?.name : '') ?? ''
     const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
     const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
     const submit = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
@@ -602,7 +603,7 @@ if (!roomCode) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open || voiceDialog.open) return
+  if (event.isComposing || settingsPanel.open || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open || voiceDialog.open) return
   if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
     event.preventDefault()
     leaveRace.click()
@@ -787,6 +788,8 @@ class RaceView {
   }
 }
 
+const settingsPanel = settings(clearControls, garageCars, () => garageCars.indexOf(savedCar()), () => {})
+if (!roomCode) createRoom.before(document.querySelector('#settings-open')!)
 const raceView = new RaceView()
 let previous = performance.now()
 function animate(now: number) {

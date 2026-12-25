@@ -367,3 +367,24 @@ body, main { background:#101728; }
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
+
+#settings-open { pointer-events: auto; }
+.room-active #settings-open {
+  position: absolute; z-index: 3; top: max(8px, env(safe-area-inset-top));
+  right: calc(max(10px, env(safe-area-inset-right)) + 203px);
+}
+.room-panel-open #settings-open { right: calc(max(19px, env(safe-area-inset-right)) + 100px); }
+#settings { overflow: auto; touch-action: pan-y; overscroll-behavior: contain; }
+#settings section { display: grid; gap: 6px; margin: 12px 0; }
+#settings section label { display: grid; grid-template-columns: 44% 56%; align-items: center; }
+#settings input, #settings select { min-width: 0; width: 100%; font-size: 16px; user-select: text; -webkit-user-select: text; }
+#settings input[type=range] { touch-action: none; padding: 0; accent-color: var(--amber); margin: 0; }
+#settings output { grid-column: 1; grid-row: 1; text-align: right; padding-right: 8px; color: var(--amber); }
+#settings label:has(output) { position: relative; display: flex; gap: 4px; }
+#settings label:has(output) input { width: 56%; margin-left: auto; }
+#settings h3 { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 12px; }
+#settings p, #settings label, #settings details { font-size: .88rem; line-height: 1.4; }
+#settings summary { padding: 10px 0; cursor: pointer; }
+#settings input[type=password], #registration input { margin: 8px 0; }
+#save-profile, #leave-race-prompt [value=lobby] { background: var(--amber); color: var(--ink); }
+#profile-status, #voice-mix { color: var(--amber); }
