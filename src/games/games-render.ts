@@ -262,6 +262,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   }
   const reds = ['#c8483c'], kinds: Record<string, (c: string) => string> = {
     Pawn: c => 'pawn.' + (c === '#f0e2c0' ? 'pale' : 'dark'), Domino: c => 'small_domino.' + (c === '#f5f0e2' ? 'pale' : 'dark'),
+    Chalk: () => 'chalk', House: () => 'house', Hotel: () => 'hotel',
     Checker: c => 'checker.' + (reds.includes(c) ? 'red' : 'black'), Die: c => 'die.' + (reds.includes(c) ? 'red' : 'pale'),
   }
   const loose = new Map(track.loose.map(item => [item.name, model(kinds[item.name.split('.')[0]]((item as typeof item & { c: string }).c))]))
@@ -365,8 +366,9 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     hazards.draw(isHidden)
     const { time, toppled, shaken } = session.hazards.clock
     const spec = games.hazards
-    sound('break', time % 12 >= 3 && time % 12 < 3.25, view, spec.pool.triangle, 940, 310, .11)
-    sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, spec.pool.triangle, 3300, 640, .32, true)
+    const [rackX, rackY] = spec.pool.balls[1].path[0], rack = { x: rackX, y: rackY }
+    sound('break', time % 12 >= 3 && time % 12 < 3.25, view, rack, 940, 310, .11)
+    sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, rack, 3300, 640, .32, true)
     // Dice rattle in the hand, clack as they land; the top hums.
     const dice = diceAt(spec.dice, time), [die] = dice.dice
     if (die) {

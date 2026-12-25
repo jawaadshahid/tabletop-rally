@@ -33,7 +33,7 @@ test('the pool break is announced, sends balls across the road, and leaves none 
   const { balls } = spec.pool
   assert.ok(poolAt(spec.pool, 2).warning && !poolAt(spec.pool, 2).rolling)
   assert.ok(balls.filter(({ path }) => path.some(([x, y]) => roadGap(x, y, spec.pool.z) < 60)).length >= 3)
-  for (const { path, sunk } of balls) assert.ok(sunk || roadGap(...path.at(-1), spec.pool.z) > 85, 'a ball comes to rest ' + roadGap(...path.at(-1), spec.pool.z) + ' from the middle')
+  for (const { path, sunk } of balls) assert.ok(sunk || roadGap(...path.at(-1), spec.pool.z) > games.track.halfWidth + spec.pool.radius, 'a ball comes to rest ' + roadGap(...path.at(-1), spec.pool.z) + ' from the middle')
   // Where the ball return puts a car, no ball ever comes.
   assert.ok(balls.every(({ path }) => path.every(([x, y]) => Math.hypot(x - spec.pool.back.x, y - spec.pool.back.y) > 100)))
   // A car standing in the way of one is knocked aside, not wrecked.
@@ -233,13 +233,42 @@ test('a car left standing anywhere on the lap is never wrecked, except where the
   }
 })
 
-test('chalk keeps a car that runs wide out of the pocket beside the road', () => {
-  const [hole] = games.holes.filter(h => h.z > 400).sort((a, b) => roadGap(a.x, a.y, a.z) - roadGap(b.x, b.y, b.z))
-  for (const speed of [250, 400]) for (const from of [-110, -60, -20]) for (const angle of [-.2, -.45, -.7]) {
-    const { car, run } = put(4, hole.x + from, hole.y + 90, hole.z, angle, speed)
-    let fell = false
-    run(1, gas, session => { fell ||= session.state.car.phase === 'crashed' || session.state.car.z < hole.z - 12 })
-    assert.ok(!fell, `fell in at ${speed}, from ${from}, heading ${angle}`)
-    assert.ok(car.y > hole.y, 'stopped short of the pocket')
+test('chalk and the little houses skid away, and cost a car only a little of its speed', () => {
+  for (const [kind, least] of [['Chalk', .82], ['House', .75], ['Hotel', .7]]) for (const speed of [200, 420]) for (const angle of [0, .8, 2]) {
+    const { session, car, run } = put(kind === 'Chalk' ? .5 : 6.5, 0, 0, 0), item = session.props.find(p => p.name.startsWith(kind))
+    // The others out of the way, and this one somewhere with room round it.
+    const [x, y] = kind === 'Chalk' ? [(5.9 - 3.8) * 545, (.75 - 2.95) * 545] : [(6.45 - 3.8) * 545, (2.75 - 2.95) * 545]
+    for (const other of session.props) if (other !== item) other.fallen = true
+    Object.assign(item, { x, y })
+    const free = ahead => {
+      Object.assign(car, garageCar(session.world, x - Math.cos(angle) * 60, y - Math.sin(angle) * 60, angle, item.z0), { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed })
+      item.fallen = !ahead
+      run(.3, gas)
+      return Math.hypot(car.vx, car.vy)
+    }
+    const alone = free(false), met = free(true), what = `${kind} at ${speed}, ${angle}: ${met.toFixed(0)} of ${alone.toFixed(0)}`
+    assert.ok(Math.hypot(item.x - x, item.y - y) > 15 && item.z0 > 200, what + ', and it stayed')
+    assert.ok(met > alone * least && met < alone, what)
+    assert.equal(car.phase, 'surface', what)
   }
+})
+
+test('chalk with a cushion behind it does not let a car through, or hold it', () => {
+  const { session, car, run } = put(.5, 0, 0, 0), item = session.props.find(p => p.name.startsWith('Chalk')), y = (.5 - 2.95) * 545, x = (6.82 - 3.8) * 545 - item.halfX
+  for (const other of session.props) if (other !== item) other.fallen = true
+  Object.assign(item, { x, y, heading: 0, cos: 1, sin: 0 })
+  Object.assign(car, garageCar(session.world, x - 90, y, 0, item.z0), { vx: 380, vy: 0 })
+  run(1.2, gas)
+  assert.ok(car.x < x, 'it is not through the cushion')
+  const at = car.x
+  run(1, { ...idle, brake: true })
+  assert.ok(at - car.x > 25, 'it backs out')
+})
+
+test('a ball that meets chalk sends it off', () => {
+  const { session, run } = put(2.9, 0, 0, 0), { balls } = spec.pool, item = session.props.find(p => p.name.startsWith('Chalk'))
+  const [x, y] = balls[0].path[8]
+  Object.assign(item, { x, y })
+  run(2)
+  assert.ok(Math.hypot(item.x - x, item.y - y) > 20)
 })

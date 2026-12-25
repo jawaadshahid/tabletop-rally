@@ -253,6 +253,32 @@ i = size("Checker")
 for red_ in (0, 1):
     m, r, h = thing(f"checker.{'red' if red_ else 'black'}"), i["halfX"] * U, i["top"] * U
     m.turned("gloss", "#a8281f" if red_ else "#201d1d", [(0, 0), (r, 0), (r, h * .85), (r * .92, h), (r * .80, h), (r * .74, h * .76), (r * .58, h * .76), (r * .54, h * .92), (r * .30, h * .92), (0, h * .80)], sides=32)
+i = size("Chalk")
+m, w, h = thing("chalk"), i["halfX"] * U * 2, i["top"] * U                 # a cube in its blue paper, its top worn hollow by cues
+m.box("matte", "#2d6ea3", (w, w, h - .001), soft=.0012)
+m.flat("matte", "#6fb4dc", [(-w * .46, -w * .46), (w * .46, -w * .46), (w * .46, w * .46), (-w * .46, w * .46)], (0, 0, h - .0006))
+m.flat("matte", "#4a93c0", ring(w * .34, 1, 18), (0, 0, h - .0003))
+m.flat("matte", "#3a7fae", ring(w * .20, 1, 14), (.0004, -.0003, h))
+for face, at in ((FRONT, (0, -w / 2 - .0002, h * .34)), (BACK, (0, w / 2 + .0002, h * .34)), ((math.pi / 2, 0, math.pi / 2), (w / 2 + .0002, 0, h * .34))):
+    m.flat("matte", "#e7e2d2", [(-w * .36, -h * .13), (w * .36, -h * .13), (w * .36, h * .13), (-w * .36, h * .13)], at, face)
+for kind, colour, dark in (("House", "#3f8a55", "#285f39"), ("Hotel", "#b23a2c", "#7e241b")):
+    i = size(kind)                                         # little wooden ones: a pitched roof along x, eaves, a chimney, the door and windows cut in the paint
+    m, (w, d, h) = thing(kind.lower()), (i["halfX"] * U * 2, i["halfY"] * U * 2, i["top"] * U)
+    wall, eave = h * .60, h * .56
+    m.box("satin", colour, (w - .003, d - .003, wall), soft=.0008)
+    bm = bmesh.new()
+    rows = [[bm.verts.new((x, y, z)) for y, z in ((-d / 2, eave), (d / 2, eave), (d / 2, eave + .002), (0, h), (-d / 2, eave + .002))] for x in (-w / 2, w / 2)]
+    for k in range(5):
+        bm.faces.new((rows[0][k], rows[0][(k + 1) % 5], rows[1][(k + 1) % 5], rows[1][k]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[1])
+    m.add(bm, "satin", toned(colour, .84), smooth=False)
+    m.box("satin", dark, (.005, .005, h * .30), (w * .27, d * .14, h * .72), .0004)
+    n = 2 if kind == "House" else 4
+    for face, y in ((FRONT, -d / 2 + .0013), (BACK, d / 2 - .0013)):
+        for k in range(n):
+            door, x, tall = k == n // 2, (k - (n - 1) / 2) * (w - .006) / n, wall * (.62 if k == n // 2 else .34)
+            m.flat("satin", dark if door else "#efe5c8", [(-.0024, 0), (.0024, 0), (.0024, tall), (-.0024, tall)], (x, y, .0006 if door else wall * .42), face)
 i = size("Die")
 for red_ in (0, 1):
     room.die(thing(f"die.{'red' if red_ else 'pale'}"), i["halfX"] * U * 2, (0, 0, 0), "#b3261e" if red_ else "#f1ead6", "#f6f1e4" if red_ else "#1b1c20")

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { parseDriverName } from '../src/room-protocol.ts'
 import { validMix } from '../src/preferences.ts'
+import { isCarIndex } from '../src/car-bounds.ts'
 
 const digest = (key: string) => createHash('sha256').update(key).digest('hex')
 const secret = () => randomBytes(24).toString('base64url')
@@ -111,8 +112,7 @@ export function profiles(path = profilePath(process.env), clock = Date.now) {
     let driver = current, code
     if (action === 'register' || action === 'save') {
       const name = parseDriverName(profile?.name)
-      if (!name || !validMix(profile) || !('model' in profile) || typeof profile.model !== 'number' ||
-          !Number.isInteger(profile.model) || profile.model < 0 || profile.model >= 8) return send(400)
+      if (!name || !validMix(profile) || !('model' in profile) || !isCarIndex(profile.model)) return send(400)
       const { model, music, effects, song, sound } = profile
       const settings = JSON.stringify({ name, model, music, effects, song, sound })
       if (action === 'register') {

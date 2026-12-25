@@ -4,13 +4,14 @@
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
-import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
+import { boxOverlap, carBody } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Pad = Spot & { halfX: number; halfY: number }
 export type GamesHazards = {
-  /** Each ball's spots after the break, one `every` seconds; `sunk` ones end in a pocket. `aim` is the way the cue points, `back` where the ball return puts a car. `triangle` is the first ball in the wooden rack, `r` half the way from one to the next. */
-  pool: { z: number; radius: number; every: number; balls: { sunk: boolean; path: [number, number][] }[]; aim: number; bed: Pad; back: Spot; triangle: { x: number; y: number; r: number } }
+  /** Each ball's spots after the break, one `every` seconds; `sunk` ones end in a pocket. `aim` is the way the cue points, `back` where the ball return puts a car. */
+  pool: { z: number; radius: number; every: number; balls: { sunk: boolean; path: [number, number][] }[]; aim: number; bed: Pad; back: Spot }
   /** Somebody keeps throwing two dice across the corner of the property game: each lands at `from` and rolls to `to`. One throw after another, round and round. `half` is half a die's side. */
   dice: { z: number; half: number; throws: { from: [number, number]; to: [number, number] }[][] }
   /** A spinning top on the first chessboard. It wanders in loops `loop` wide round a ring `sweep` from the middle. */
@@ -137,6 +138,8 @@ export function looseBlocks({ loose }: GamesHazards['bridge'], seed: number) {
 }
 
 // ---------------------------------------------------------------- what they do to cars
+/** What meeting one costs a car, as a share of its speed, and how fast it skids off, as shares of the car's: ahead and to the side. */
+const lightCost: Record<string, number> = { Chalk: .06, House: .1, Hotel: .14 }, lightAhead = 1.15, lightAside = .75
 const ballKnock = 260, diceKnock = 210, topKnock = 150, topFlick = 120, puckKnock = 170      // units/s: the most each throws a car at
 const puckOn = 190, puckTurn = .35               // units/s it leaves a car going on along the table, and how far it slews it round
 const airGlide = 1.2, airSway = 60, airFast = 420   // how much of the drag the air takes away (1/s), how hard its jets push (units/s²), and the speed from which it no longer helps
@@ -163,7 +166,7 @@ export function hazardFree(spec: GamesHazards, { x, y, z }: Spot) {
 }
 
 /** `world` is the track's own: loose blocks and fallen dominoes become something to drive on, the standing dominoes something to hit. */
-export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
+export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, loose: LooseProp[] = []) {
   const clock: GamesClock = { time: 0, toppled: toppleAgain, shaken: spec.bridge.loose.map(() => 99), seed }
   const blocks = () => looseBlocks(spec.bridge, clock.seed)
   /** Buttons and falling dominoes count once each time: which of them each car has just had. */
@@ -215,6 +218,24 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
     mine.set(what, again)
     return true
   }
+  /** Chalk and the little houses weigh next to nothing. The Garage Shed's loose things take most of a car's speed; here, when a car first meets
+   *  one, it gets back all but a little of that, and the thing skids off ahead and to the side it was hit on. */
+  const light = loose.flatMap(item => { const cost = lightCost[item.name.split('.')[0]]; return cost ? [{ item, cost }] : [] })
+  const before = new WeakMap<GarageCar, { x: number; y: number; vx: number; vy: number }>()
+  function brushAside(car: GarageCar) {
+    const was = before.get(car), speed = was ? Math.hypot(was.vx, was.vy) : 0
+    if (!was || speed < 40 || Math.hypot(car.x - was.x, car.y - was.y) > 20 || speed - Math.hypot(car.vx, car.vy) < 9) return
+    const body = carBody(car)
+    body.halfX += 2
+    body.halfY += 2
+    const hit = light.find(({ item }) => !item.fallen && Math.abs(item.x - car.x) < 60 && Math.abs(item.y - car.y) < 60 && boxOverlap(body, item))
+    if (!hit || !once(car, hit.item.name)) return
+    const { item, cost } = hit, side = was.vx * (item.y - car.y) - was.vy * (item.x - car.x) < 0 ? -1 : 1
+    car.vx = was.vx * (1 - cost)
+    car.vy = was.vy * (1 - cost)
+    item.vx = was.vx * lightAhead - was.vy * lightAside * side
+    item.vy = was.vy * lightAhead + was.vx * lightAside * side
+  }
   /** Held up by the air: hardly anything slows a car, and the jets push it gently one way and then the other. */
   function float(car: GarageCar, time: number) {
     const glide = Math.hypot(car.vx, car.vy) < airFast ? Math.exp(airGlide * fixedStep) : 1
@@ -238,10 +259,18 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
     clock.toppled = Math.min(toppleAgain, clock.toppled + fixedStep)
     clock.shaken.forEach((t, i) => { clock.shaken[i] = Math.min(99, t + fixedStep) })
     const { time } = clock, table = poolAt(pool, time), thrown = diceAt(dice, time), spinning = topAt(top, time), disc = puckAt(puck, time)
+    // A ball that meets a cube of chalk sends it off.
+    if (table.rolling) for (const { item } of light) if (!item.fallen && Math.abs(item.z0 - pool.z) < 4) for (const ball of table.balls) {
+      if (!ball || !(ball.vx || ball.vy) || Math.hypot(item.x - ball.x, item.y - ball.y) > pool.radius + item.halfX) continue
+      const dx = item.x - ball.x, dy = item.y - ball.y, away = Math.hypot(dx, dy) || 1, push = Math.hypot(ball.vx, ball.vy) * 1.1
+      item.vx = dx / away * push
+      item.vy = dy / away * push
+    }
     for (const car of cars) {
       const mine = had.get(car)
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
-      if (car.phase === 'crashed') continue
+      if (car.phase === 'crashed') { before.delete(car); continue }
+      brushAside(car)
       if (Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) shove(car, { ...ball, radius: pool.radius }, ballKnock)
       if (Math.abs(car.z - dice.z) < 20) for (const die of thrown.dice) if (die.solid) shove(car, { ...die, radius: dice.half * 1.2 }, diceKnock)
       // The top throws a car off the way it is spinning, as well as away from itself.
@@ -280,6 +309,7 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1) {
       const block = blockUnder(car.x, car.y), i = block && Math.abs(car.z - bridge.z) < 4 ? isLoose(block) : -1
       if (i >= 0 && clock.shaken[i] >= blockGone + blockBack) clock.shaken[i] = 0
     }
+    for (const car of cars) if (car.phase !== 'crashed') before.set(car, { x: car.x, y: car.y, vx: car.vx, vy: car.vy })
   }
   return { clock, step, blocks }
 }

@@ -1,6 +1,6 @@
 # Garage Shed: Blender track pipeline
 
-Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Home Office and Games Room.
+Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and thirteen car models with Home Office and Games Room.
 
 ![Overview](renders/overview.png)
 
@@ -278,7 +278,7 @@ export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigg
 
 ## The Garage Shed cars
 
-All three tracks share these eight Blender cars. The browser remembers the driver’s selection. Each model includes a floor, wheel wells and running gear for crash flips. See the underside method in `car/sculpt.py`.
+All the Blender-built tracks share these thirteen cars. The browser remembers the driver’s selection. Each model includes a floor, wheel wells and running gear for crash flips. See the underside method in `car/sculpt.py`.
 
 | Car | Blender file | Script | Files in `src/assets/garage/` |
 | --- | --- | --- | --- |
@@ -290,9 +290,15 @@ All three tracks share these eight Blender cars. The browser remembers the drive
 | Redline: red classic | `car/classic.blend` | `car/build_classic.py` | `garage-car-classic.glb`, `-picture.webp`, `-shadow.png` |
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
+| Backfire: white and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp`, `-shadow.png` |
+| Nightshade: purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp`, `-shadow.png` |
+| Dust Devil: yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp`, `-shadow.png` |
+| High Roller: green race coupe with 67 on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp`, `-shadow.png` |
+| Yellowjacket: black wide-body with yellow stripes | `car/widebody.blend` | `car/build_widebody.py` | `garage-car-widebody.glb`, `-picture.webp`, `-shadow.png` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
-  build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
+  build script, run it, bake its shadow and add it to the end of that list. Raise `carCount` in `src/car-bounds.ts` to match:
+  rooms and profiles refuse a car beyond it. `car/sculpt.py` is the modelling
   kit the scripts share, and its top comment lists the commands.
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing
   (`-- --force` rebuilds). After editing one, export with
@@ -301,6 +307,17 @@ All three tracks share these eight Blender cars. The browser remembers the drive
   art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
   car's shape. `SUN_STRENGTH` against `SKY_STRENGTH` sets how deep it is: keep it as deep as the shadows baked into the room.
   The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
+- The garage's showroom has its own picture of each car, in `src/assets/showroom/`:
+  `blender -b -P art/garage/car/make_showroom.py -- dome` makes one, and no name makes them all, with the table
+  they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
+  The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the track
+  models have a light version of the same.
+  Every car has a `car/show_<name>.py`, which describes their lamps, grille, vents, panel gaps and cabin once.
+  `car/show_parts.py` makes those in full for the picture (`Show`) and in a light version for the track (`Game`), so the two
+  match. After changing one, run the car's build script with `-- --force`, bake its shadow and make its picture again. Hand
+  edits in that car's `.blend` do not reach the picture.
+- A car is exported as one mesh with a piece for each material, because the game draws every piece on its own. The `.blend`
+  keeps the parts separate.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.

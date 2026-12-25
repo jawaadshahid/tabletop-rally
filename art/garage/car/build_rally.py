@@ -1,0 +1,63 @@
+"""The white and orange rally car: rally.blend, garage-car-rally.glb and its menu picture.
+
+An original design with no maker's badges. sculpt.py explains how to build, export and change it.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
+
+
+class Rally(Shape):
+    # An upright box with a flat nose, square blistered arches and a short sloping tail.
+    square = 7.0
+    outline = [(-17.9, 8.3), (-16.6, 8.5), (-15.7, 9.5), (-15.0, 9.8), (-8.3, 9.8), (-7.4, 9.6), (-6.4, 8.7), (5.6, 8.6),
+               (6.5, 9.4), (7.2, 9.75), (14.8, 9.75), (15.6, 9.4), (16.4, 8.9), (17.9, 8.7)]
+    deck = [(-17.9, 8.7), (-10, 8.8), (5, 8.4), (8, 8.2), (17.9, 6.8)]
+    waist = [(-17.9, 7.2), (-14.6, 7.9), (-8.6, 7.9), (-6.4, 6.9), (5.6, 6.7), (7.4, 7.6), (14.6, 7.0), (17.9, 5.9)]
+    cabin_width = [(-15.6, 6.9), (-9, 7.4), (-3, 7.7), (4, 7.8), (7.8, 7.7)]
+    belt = [(-9, 8.7), (5, 8.3)]
+    lean = .3
+    roofline = [(-15.6, 8.3), (-8.6, 12.5), (0.6, 12.7), (7.6, 8.0)]
+    cuts = (-16.1, -7.0, 6.0, 16.0)
+
+
+def build_car(col):
+    b = Builder(Rally(), col, materials(paint=colour(0xf1ebdc), paint_rough=.3, rim=(.05, .05, .055), extra={
+        "orange": ("Orange stripe", 0xf0500f, .3, 0, 1), "amber": ("Amber lamp", 0xff7a0a, .2, 0, 1),
+        "ink": ("Black trim", 0x101113, .4, 0, 0)}))
+    b.body()
+    b.wheels()
+    b.underside()
+
+    # Two orange stripes with a thin white line between them, from nose to tail and down the bumper.
+    for name, low, high in (("Stripe left", .22, 2.5), ("Stripe right", -2.5, -.22)):
+        b.band(name, "orange", lambda x, v=low: v, lambda x, v=high: v, -17.8, 17.8, lift=.07)
+    b.windows((-3.0, 99, 0.1), (-10.2, -3.4, 1.4), surround='ink')
+
+    # The flat face: a black panel with four round lamps, over a deep square bumper.
+    both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
+    b.boxes("Nose", "paint", [(16.6, 18.05, -8.65, 8.65, 4.0, 6.75)], .2)
+    b.boxes("Front bumper", "paint", [(15.7, 18.6, -9.2, 9.2, 2.1, 4.5)], .3)
+    b.boxes("Bumper stripes", "orange", both(18.5, 18.66, .22, 2.5, 3.65, 4.25), 0)
+    b.boxes("Splitter", "ink", [(15.7, 19, -9.4, 9.4, 1.65, 2.1)], .1)
+
+    # Behind the doors: a black air intake in the front of each rear arch. Door lines and handles.
+    b.boxes("Sills", "paint", both(-7.2, 6.6, 8.2, 9.35, 2.0, 3.1), .2)
+
+    # The tail, and a wing as high as the roof.
+    b.boxes("Tail panel", "ink", [(-18.2, -17.4, -7.9, 7.9, 5.4, 7.6)], .1)
+    b.boxes("Tail lamps", "tail", both(-18.4, -18.0, 4.0, 7.6, 5.8, 7.2), .08)
+    b.boxes("Rear bumper", "paint", [(-18.6, -16.2, -8.9, 8.9, 2.4, 5.0)], .3)
+    b.boxes("Diffuser", "ink", [(-18.8, -16.4, -6.4, 6.4, 1.8, 2.7)], .1)
+    b.discs("Tailpipes", "silver", [(-18.95, -17, 3.2, 3.2, .55)])
+    b.boxes("Wing posts", "paint", both(-17.6, -14.9, 5.6, 6.2, 8.4, 12.2), .1)
+    b.boxes("Wing", "paint", [(-18.8, -14.9, -8.9, 8.9, 12.0, 12.55, 6)], .2)
+    b.boxes("Wing stripes", "orange", [(-18.6, -15.1, *y, 12.5, 12.6, 6) for y in ((.22, 2.5), (-2.5, -.22))], 0)
+    b.boxes("Wing ends", "paint", both(-18.95, -14.6, 8.8, 9.2, 10.7, 13.0), .1)
+    b.mirrors(5.0, 7.3, 9.0, 9.1, "ink")
+
+
+if __name__ == "__main__":
+    run("garage-car-rally", "Rally", build_car)

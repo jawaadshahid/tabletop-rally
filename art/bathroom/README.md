@@ -24,7 +24,7 @@ production build.
 
 | Hazard | Warning | Way past |
 | --- | --- | --- |
-| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl. The flush foams round the bowl and throws spray over the seat: a slow car on the wet ring slides in |
+| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl. Water runs down from under the rim, whirls and drains, all inside the bowl. The pull reaches out over the seat: a slow car slides in |
 | Toothpaste | The tube lies along the back of the lane | The front of the lane; the stripe dries in five seconds |
 | Tap | It drips | The front strip. Running water pushes cars out from where it lands and leaves the basin wet for a moment |
 | Electric toothbrush, lying on its side | Its light blinks amber, then red | The front of the lane. It buzzes out over the counter and back, shoves cars forwards and makes their steering tremble |

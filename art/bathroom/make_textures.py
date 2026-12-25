@@ -38,9 +38,10 @@ def tiles():
 
 
 def floor():
-    """Small hexagons underfoot, matt enough to grip, with a sheen: 40 cm across."""
-    b = Brush("bathroom floor", 1024)
-    across, up = 8, 10                                                   # a hexagon's rows are .866 of its width apart
+    """Porcelain hexagons, 12 cm wide, matt and stone-like, in three close shades of warm grey that drift from one to the
+    next, with thin joints. 1.2 m across, so that it takes a while to come round again."""
+    b = Brush("bathroom floor, porcelain", 2048)
+    across, up = 10, 12                                                  # a hexagon's rows are .866 of its width apart
     first, second, own = np.full((b.s, b.s), 9.), np.full((b.s, b.s), 9.), np.zeros((b.s, b.s), int)
     for row in range(up):
         for col in range(across):
@@ -49,13 +50,25 @@ def floor():
             near = d < first
             second = np.where(near, first, np.minimum(second, d))
             own, first = np.where(near, row * across + col, own), np.where(near, d, first)
-    gap = second - first
-    joint = 1 - step(.003, .0062, gap + .0006 * b.noise(80))
-    g = .83 + b.rng.uniform(-.035, .03, across * up)[own] + .02 * b.noise(30) + .012 * b.noise(240, rough=.4)
-    c = np.stack([g * .985, g * .995, g], -1)
-    c = lay(c, (.60, .60, .585), joint)
-    c = lay(c, (.55, .55, .53), step(.2, 1.1, b.noise(6)) * .07)
-    save("floor", c, .30 + .05 * b.noise(40) + .5 * joint, None, step(.002, .014, gap) + .05 * b.noise(120), 3.2)
+    n, gap = across * up, second - first
+    joint = 1 - step(.0016, .0034, gap + .0003 * b.noise(120))
+    # Which shade each one is: neighbours lean the same way, with a few strays.
+    drift = b.noise(3)
+    spots = [((c + .5 * (r % 2) + .25) / across % 1, (r + .5) / up) for r in range(up) for c in range(across)]
+    lean = np.array([drift[int(v * b.s), int(u * b.s)] for u, v in spots]) + b.rng.uniform(-.55, .55, n)
+    rank = lean.argsort().argsort() / n
+    shade = np.select([rank < .16, rank < .46], [.775, .865], .94) + b.rng.uniform(-.012, .012, n)
+    warm = b.rng.uniform(-.003, .007, n)
+    # Each is cut from another part of the stone: soft clouds, a fine grain and a few pale flecks.
+    cloud, dx, dy = .6 * b.noise(9) + .4 * b.noise(26), b.rng.integers(0, b.s, n)[own], b.rng.integers(0, b.s, n)[own]
+    rows, cols = np.mgrid[0:b.s, 0:b.s]
+    cloud = cloud[(rows + dy) % b.s, (cols + dx) % b.s]
+    grain = b.noise(420, rough=.25)
+    g = shade[own] * (.93 + .032 * cloud + .012 * grain + .03 * step(.75, 1.1, grain))
+    g = g * (1 - .035 * (1 - step(.002, .009, gap)))
+    c = np.stack([g * (1 + warm[own]), g, g * (.985 - warm[own])], -1)
+    c = lay(c, (.60, .59, .57), joint)
+    save("floor", c, .46 + .05 * cloud + .4 * joint, None, step(.0012, .006, gap) + .03 * grain, 3.0, size=1024)
 
 
 def terry():

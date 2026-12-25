@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
 import { decodeSnapshot } from '../src/room-protocol.ts'
+import { carCount } from '../src/car-bounds.ts'
 import { attachRooms } from '../server/rooms.ts'
 
 function nextMessage(socket, matches) {
@@ -89,14 +90,15 @@ for (const track of ['desk', 'garage']) test(track + ' four room clients race an
   const selected = nextMessage(host, msg => msg.deskProps !== undefined && (msg.race.setup.track ?? 'desk') === track)
   send(host, { action: 'track', track, revision: lobby.race.setup.revision })
   const { race: { setup: { revision } } } = await selected
-  send(guest, { model: 5 })
+  send(guest, { model: carCount - 1 })
+  send(guest, { model: carCount })       // past the end of the list: refused
   const everyoneReady = nextMessage(host, msg => msg.race?.setup.ready.length === 3)
   for (const peer of peers.slice(1)) send(peer, { action: 'ready', ready: true, revision })
   await everyoneReady
   const racing = nextMessage(host, msg => msg.race?.phase === 'racing')
   send(host, { action: 'start', revision })
   const opening = await racing
-  assert.equal(opening.players.find(p => p.slot === 1).model, 5)
+  assert.equal(opening.players.find(p => p.slot === 1).model, carCount - 1)
   assert.ok(opening.players.every(player => (track === 'garage' ? player.car.z === 0 : player.car.z > 0) && player.desk.phase === 'surface'))
   assert.deepEqual(opening.deskProps, [])
   const moving = msg => msg.players?.some(({ slot, car }) => slot === 0 && Math.hypot(car.vx, car.vy) > 10)
@@ -113,7 +115,7 @@ for (const track of ['desk', 'garage']) test(track + ' four room clients race an
   assert.equal((await nextMessage(resumed, msg => 'slot' in msg)).slot, 1)
   const rejoined = await nextMessage(resumed, msg => msg.race?.phase === 'racing')
   assert.equal(rejoined.round, opening.round)
-  assert.equal(rejoined.players.find(p => p.slot === 1).model, 5)
+  assert.equal(rejoined.players.find(p => p.slot === 1).model, carCount - 1)
   assert.deepEqual(rejoined.deskProps, [])
 })
 

@@ -20,19 +20,9 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
 
   // The players are out of the picture: of each a hand, and a sleeve that fades away up the arm.
   const arm = (name: string) => Array.from({ length: 12 }, (_, k) => model(`${name}.${k}`, undefined, Math.min(1, 1.12 - k / 11)))
-  const rolling = pool.balls.map((_, n) => ({ ...table.ball(n, pool.radius), foot: shadowOf('Ball', pool.radius * .5) })), cue = table.cue()
-  const racked: Entity[] = []
-  { // The other nine wait in the wooden triangle, in rows of one to four with the last place empty.
-    const { x, y, r } = pool.triangle
-    ;[11, 14, 7, 9, 8, 12, 15, 10, 13].forEach((n, i) => {
-      const row = i < 1 ? 0 : i < 3 ? 1 : i < 6 ? 2 : 3, along = i - row * (row + 1) / 2
-      const { node } = table.ball(n, pool.radius), at: [number, number] = [x + (along - row / 2) * 2 * r, y + row * 1.732 * r]
-      place(node, ...at, pool.z + pool.radius)
-      const foot = shadowOf('Ball', pool.radius * .5)
-      place(foot, ...at, pool.z + .4)
-      racked.push(foot)
-    })
-  }
+  // The cue ball, then the rack from its front: one at the point, the eight in the middle, a plain and a striped one at the back corners.
+  const numbers = [0, 1, 9, 2, 10, 8, 3, 11, 7, 14, 4, 5, 13, 15, 6, 12]
+  const rolling = pool.balls.map((_, n) => ({ ...table.ball(numbers[n], pool.radius), foot: shadowOf('Ball', pool.radius * .5) })), cue = table.cue()
   const [[cueX, cueY]] = pool.balls[0].path
   // One hand holds the butt and goes with the cue; the other lies on the rail behind the cue ball.
   const grip = [model('cue_grip'), ...arm('grip_arm')], rest = [model('cue_bridge'), ...arm('bridge_arm')], railHigh = 19, gripBack = .66, restBack = 84
@@ -78,7 +68,6 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
       place(foot, ball.x, ball.y, pool.z + .4)
     })
     const under = faded('pool')
-    for (const foot of racked) show(foot, !under)
     for (const part of [...grip, ...rest]) show(part, !under)
     const back = pool.radius + 4 + now.pull * 75
     place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + now.pull * 9, pool.aim, -.12)

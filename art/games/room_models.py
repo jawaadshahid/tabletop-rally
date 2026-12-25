@@ -336,29 +336,23 @@ def bank(m, s, w, d, h):
         m.printed("banknote", (d - .034, .074), (x, 0, .0104 + high), (0, 0, math.pi / 2 + .02 * (k % 3 - 1)), colour)
 
 
-@model("House", "Hotel")
-def house(m, s, w, d, h):
-    """Little wooden ones, big enough to steer round: a pitched roof, a door and windows cut in the paint."""
-    hotel = s["n"] == "Hotel"
-    colour, dark = ("#b23a2c", "#7e241b") if hotel else ("#3f8a55", "#285f39")
-    wall = h * (.68 if hotel else .56)
-    m.box("painted", colour, (w - .010, d - .010, wall), soft=.0015)
-    half, eave = d / 2, wall - .003
-    bm = bmesh.new()
-    rows = [[bm.verts.new((x, y, z)) for y, z in ((-half, eave), (half, eave), (half, eave + .006), (0, h), (-half, eave + .006))] for x in (-w / 2, w / 2)]
-    for k in range(5):
-        bm.faces.new((rows[0][k], rows[0][(k + 1) % 5], rows[1][(k + 1) % 5], rows[1][k]))
-    bm.faces.new(rows[0])
-    bm.faces.new(rows[1])
-    m.add(bm, "painted", toned(colour, .86), smooth=False)
-    m.box("painted", dark, (.014, .014, h * .30), (w * .27, d * .12, h * .72), .001)
-    n = max(2, round(w / .038))
-    for k in range(n):
-        x = (k - (n - 1) / 2) * (w - .014) / n
-        door = k == n // 2
-        m.flat("satin", "#efe5c8" if not door else dark, [(a * .0085, b) for a, b in ((-1, 0), (1, 0), (1, .030 if door else .018), (-1, .030 if door else .018))], (x, -d / 2 + .0047, .001 if door else wall * .42), FRONT)
-    for y in (-d * .2, d * .2):
-        m.flat("satin", "#efe5c8", [(a * .0085, b) for a, b in ((-1, 0), (1, 0), (1, .018), (-1, .018))], (w / 2 - .0047, y, wall * .42), RIGHT)
+@model("Deed tray")
+def deeds(m, s, w, d, h):
+    """The cards of the property game, at the size of real ones: a pile for each street, its colour along the top."""
+    m.box("plastic", "#e3dccb", (w, d, .010), soft=.002)
+    for e in (-1, 1):
+        m.box("plastic", "#e3dccb", (w, .006, h), (0, e * (d / 2 - .003), 0), .002)
+    n = 7
+    for k in range(n + 1):
+        m.box("plastic", "#e3dccb", (.006, d, h), (-w / 2 + .003 + k * (w - .006) / n, 0, 0), .002)
+    for k, colour in enumerate(("#8a5a3b", "#7fb8d8", "#c8478a", "#e0862c", "#c22f2a", "#e8c534", "#2f7d4a")):
+        for row, y in enumerate((-.047, .047)):
+            x, high, turn = -w / 2 + (k + .5) * w / n, .008 + .003 * ((k * 3 + row * 2) % 5), .03 * ((k + row) % 3 - 1)
+            with m.moved((x, y, .010), turn):
+                m.box("pages", "#f4efe2", (.057, .087, high), (0, 0, 0), 0)
+                m.flat("matte", colour, [(-.025, .020), (.025, .020), (.025, .039), (-.025, .039)], (0, 0, high + .0003))
+                for j in range(4):
+                    m.flat("matte", "#8b867a", [(-.018, .008 - j * .010), (.018, .008 - j * .010), (.018, .0095 - j * .010), (-.018, .0095 - j * .010)], (0, 0, high + .0003))
 
 
 # ------------------------------------------------------------------ the bridge and the chessboards
@@ -516,6 +510,34 @@ def slopes(g, colour, faces):
             q, r = a.lerp(b, t), e.lerp(c, t)
             n = (b - a).normalized() * .004
             m.sheet("satin", toned(tone, .62), [q - n + Vector((0, 0, .0005)), r - n + Vector((0, 0, .0005)), r + n + Vector((0, 0, .0005)), q + n + Vector((0, 0, .0005))])
+
+
+@sheet("ramp||#d6a868", "ramp|pool|#d6a868", "ramp|ramps|#d6a868")
+def boarded(g, colour, faces):
+    """The ramps round the pool table: planks laid side by side up the slope, with thin strips across them for grip."""
+    thick, planks = .013, 5
+    for n, f in enumerate(faces):
+        m, p = Maker("Ramp", g), [Vector((x * U, -y * U, z * U)) for x, y, z in f]
+        a, b, c, e = p                                     # a-b and e-c run up or down it, a-e and b-c across
+        down = Vector((0, 0, thick))
+        for k in range(planks):
+            t0, t1 = k / planks, (k + 1) / planks
+            wide = (e - a).length
+            t0, t1 = t0 + (.0011 / wide if k else 0), t1 - (.0011 / wide if k < planks - 1 else 0)
+            q = [a.lerp(e, t0), b.lerp(c, t0), b.lerp(c, t1), a.lerp(e, t1)]
+            tone = toned("#d9ab6b", (.97, 1.03, .94, 1.05, 1.0)[(k + n) % 5])
+            m.sheet("timber", tone, q)
+            for u, v in zip(q, [*q[1:], q[0]]):
+                m.sheet("timber", toned(tone, .86), [v, u, u - down, v - down])
+        # Something dark to see between the planks.
+        m.sheet("matte", "#3a2a1a", [v - Vector((0, 0, .004)) for v in p])
+        long = (b - a).length
+        strips = max(1, round(long / .09))
+        for k in range(strips):
+            t = (k + .5) / strips
+            q, r, half = a.lerp(b, t), e.lerp(c, t), (b - a).normalized() * .004
+            q, r, up = q.lerp(r, .03), r.lerp(q, .03), Vector((0, 0, .0006))
+            m.sheet("satin", "#6f4a28", [q - half + up, q + half + up, r + half + up, r - half + up])
 
 
 # ------------------------------------------------------------------ the marble run

@@ -160,12 +160,22 @@
       <div class="screen-foot"><button type="button" class="cta" data-next><span>Choose car</span><svg class="icon" aria-hidden="true"><use href="#i-go"/></svg></button></div>
     </dialog>
     <dialog id="garage-screen" class="screen" aria-labelledby="garage-screen-title">
+      <div class="stage"></div>
       <div class="screen-head">
         <div class="screen-top"><button type="button" class="back" data-close aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><svg class="mark" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></div>
         <p class="kicker">Garage</p>
-        <div class="title-row"><h2 id="garage-screen-title">Choose car</h2><span class="car-count"></span></div>
+        <h2 id="garage-screen-title">Choose car</h2>
       </div>
-      <div class="screen-body car-grid"></div>
+      <section class="car-info" aria-label="Chosen car" aria-live="polite">
+        <p class="kicker-line"><span class="car-kind"></span><b class="car-new" hidden>New</b></p>
+        <h3 class="car-name"></h3>
+        <dl><dt>Engine</dt><dd class="car-engine"></dd><dt>Top revs</dt><dd class="car-revs"></dd><dt>Car</dt><dd class="car-place"></dd></dl>
+      </section>
+      <nav class="car-pager" aria-label="Choose car">
+        <button type="button" id="car-back" aria-label="Previous car"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <div class="dots"></div>
+        <button type="button" id="car-next" aria-label="Next car"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      </nav>
       <div class="screen-foot"><p class="screen-note" role="status"></p><button type="button" class="cta" data-next><span>Confirm car</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></div>
     </dialog>
     <dialog id="pause-screen" aria-labelledby="pause-title">

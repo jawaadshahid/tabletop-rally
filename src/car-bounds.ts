@@ -2,6 +2,11 @@ import type { CarState } from './driving.ts'
 
 type CarPose = Pick<CarState, 'x' | 'y' | 'heading'>
 
+/** How many cars there are to pick from: the length of `garageCars` in src/garage/cars.ts, which the server cannot load. */
+export const carCount = 13
+export const isCarIndex = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < carCount
+
 export const carHalfLength = 19
 export const carHalfWidth = 10
 export function carOverlap(a: CarPose, b: CarPose, halfLength = carHalfLength, halfWidth = carHalfWidth) {
