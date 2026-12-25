@@ -19,11 +19,15 @@ import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
-import { practiceRtt } from './solo-network.ts'
+import { applyPracticeDefaults, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
+if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
+  applyPracticeDefaults(pageUrl)
+  if (pageUrl.href !== location.href) history.replaceState(history.state, '', pageUrl)
+}
 const roomCode = pageUrl.searchParams.get('room')
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
@@ -614,7 +618,8 @@ if (!roomCode) {
       const next = new URL('./?track=' + track, pageUrl)
       if (rtt !== undefined) {
         next.searchParams.set('rtt', String(rtt))
-        if (pageUrl.searchParams.get('metrics') === '1') next.searchParams.set('metrics', '1')
+        const metrics = pageUrl.searchParams.get('metrics')
+        if (metrics !== null) next.searchParams.set('metrics', metrics)
       }
       navigateTo(next)
     })

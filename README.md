@@ -24,7 +24,15 @@ npm run build
 npm run preview
 ```
 
+### Start a network driving test
+
+Run `npm run dev:network` on a trusted network. Vite opens the game locally. On a phone connected to the same Wi-Fi, open the **Network** address printed in the terminal. Both addresses default to `/?rtt=80&metrics=1`. Look for **80 ms** under the track name and the **Reset metrics** button. Turn and release the steering to collect samples.
+
+Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the panel. Room invites keep their own settings. With ordinary `npm run dev`, `?metrics=1` alone leaves you in offline solo. Include `rtt` to start network practice.
+
 ### Solo network practice
+
+For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.
 
 Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite address. This starts a one-driver practice room automatically. The number on the HUD is added round-trip time in milliseconds. Each control and recovery travels for half that delay, and each incoming snapshot travels for the other half. The local server runs the usual physics, snapshot schedule and playback buffer. The car keeps moving while menus are open. Practice replaces the solo lap timer.
 
@@ -97,7 +105,7 @@ All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server r
 
 [Standard track additions](CONTRIBUTING.md#choose-the-scope) need no separate maintainer decision. Choose an unused ID and keep existing tracks intact.
 
-Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Test lap order, restarts, camera bounds and four-car grids.
+Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Run the [track driveability check](CONTRIBUTING.md#track-driveability-check) and test lap order, restarts, camera bounds and four-car grids.
 
 ## Hosted playtest
 
