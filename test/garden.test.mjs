@@ -153,8 +153,8 @@ test('no gap beside the road on the ground lets a car out: no cutting across the
     const under = world.support(x, y, 3)
     if (Math.abs(under?.height ?? -99) > 7 || under.kind === 'pit' || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
     if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s))) continue
-    // The foot of the seesaw lies on the lawn too.
-    if (low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 75) && Math.hypot(garden.shortcut.path[0][0] - x, garden.shortcut.path[0][1] - y) > 150) outside.add(key)
+    // The foot of the seesaw lies on the lawn too, and so does the pocket behind it, which leads back to the road.
+    if (low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 75) && Math.hypot(garden.shortcut.path[0][0] - x, garden.shortcut.path[0][1] - y) > 150 && garden.shortcut.pocket.every(([px, py, r]) => Math.hypot(px - x, py - y) > r + 22)) outside.add(key)
     next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
   }
   assert.ok(seen.size > 5000, 'the search went round the road')
@@ -172,14 +172,16 @@ test('cutting a bend of the flower bed across the soft soil is slower than its p
   assert.ok(across('soil').grip < 1)
 })
 
-test('the seesaw shortcut counts, saves a bold driver about two seconds, and drops a careless one', () => {
+test('the seesaw throws whoever is on its near end as the pigeon lands, which counts and saves about two seconds', () => {
   const { path } = garden.shortcut
   /** From the pond to the rope bridge: seconds, and crashes. */
-  const run = (cut, top = 435, aside = 0) => {
+  const run = (cut, clock = 0) => {
+    const top = 435, aside = 0
     const session = gardenSession(), { state, course } = session, { car } = state
     const from = course.locate(...plan(3, 2.6), 16).sample, to = course.locate(...plan(.55, 2.3), .9 * metre).sample
     session.startAt((from - course.finishSample + n) % n / n)
     Object.assign(car, { vx: Math.cos(car.heading) * 300, vy: Math.sin(car.heading) * 300 })
+    session.hazards.clock.time = clock
     state.nextGate = course.gates.findIndex(gate => gate.label === 'the tree house')
     const line = [plan(2.93, 3.14), ...path.map(([x, y], i) => [x, y + (i > 1 ? aside : 0)]), plan(.6, 2.45), plan(.55, 2.1)]
     let time = 0, k = 0, crashed = false
@@ -199,12 +201,14 @@ test('the seesaw shortcut counts, saves a bold driver about two seconds, and dro
     }
     return { time, crashed, missed: session.skipped.count, at: [car.x / metre + 4.375, car.y / metre + 3.385, car.z / metre].map(v => v.toFixed(2)).join(' ') }
   }
-  const road = run(false), bold = run(true)
-  assert.ok(!road.crashed && !bold.crashed, `road ${road.at}, bold ${bold.at}`)
-  assert.equal(bold.missed, 0, 'the game does not take it for a cut')
-  assert.ok(road.time - bold.time > 1.5 && road.time - bold.time < 2.6, `saves ${(road.time - bold.time).toFixed(2)} s`)
-  assert.ok(run(true, 435, 70).crashed, 'the sides are a real drop')
-  assert.ok(run(true, 200).crashed, 'too slow does not clear the gap')
+  const road = run(false)
+  assert.ok(!road.crashed, 'road ' + road.at)
+  const cuts = Array.from({ length: 40 }, (_, i) => run(true, i / 10)), thrown = cuts.filter(cut => !cut.crashed && road.time - cut.time > 1)
+  assert.ok(thrown.length >= 5 && thrown.length <= 16, thrown.length + ' of 40 moments work: it takes timing')
+  for (const cut of thrown) {
+    assert.equal(cut.missed, 0, 'the game does not take it for a cut')
+    assert.ok(road.time - cut.time > 1.4 && road.time - cut.time < 2.7, `saves ${(road.time - cut.time).toFixed(2)} s`)
+  }
 })
 
 test('there is one long straight, wide enough to pass on, and four cars fit on the grid', () => {

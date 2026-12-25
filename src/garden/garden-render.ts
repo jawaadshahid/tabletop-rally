@@ -13,58 +13,18 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
 import type { gardenSession, GardenShape } from './garden-course.ts'
+import { gardenThings } from './garden-things.ts'
+import type { GardenClock } from './hazards.ts'
+import { Sketch } from './sketch.ts'
+import type { Point } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
-type Point = readonly [number, number, number]
 type Session = ReturnType<typeof gardenSession>
 type Box = Extract<GardenShape, { k: 'box' | 'can' }>
 const { track, shapes } = garden
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
 
 const colourOf = (hex: string) => new Color().fromString(hex)
-
-/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
-class Sketch {
-  positions: number[] = []
-  normals: number[] = []
-  face(...p: Point[]) {
-    const [a, b, c] = p
-    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
-    for (let i = 1; i + 1 < p.length; i++) {
-      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
-      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
-        this.positions.push(x * metres, z * metres, y * metres)
-        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
-      }
-    }
-  }
-  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
-  prism(outline: [number, number][], z0: number, z1: number) {
-    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
-    outline.forEach(([x, y], i) => {
-      const [nx, ny] = outline[(i + 1) % outline.length]
-      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
-    })
-  }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
-    const cos = Math.cos(heading), sin = Math.sin(heading)
-    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
-  }
-  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
-    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
-  }
-  ball(r: number) {
-    const at = (i: number, j: number): Point => {
-      const up = Math.PI * i / 12, round = Math.PI * j / 12
-      return [r * Math.sin(up) * Math.cos(round), r * Math.sin(up) * Math.sin(round), r * Math.cos(up)]
-    }
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 24; j++) {
-      if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
-      else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
-    }
-  }
-}
 
 export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
@@ -191,6 +151,17 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
   }))
 
+  const things = gardenThings({ app, thing, place, seeThrough: (node, opacity) => {
+    for (const render of node.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
+      const glass = seeThrough(instance.material as StandardMaterial)
+      glass.opacity = opacity
+      glass.depthWrite = false
+      glass.update()
+      instance.material = glass
+      instance.castShadow = false
+    }
+  } })
+
   // ---------------------------------------------------------------- the car
   const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -236,7 +207,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let width = 0, height = 0
   canvas.dataset.course = 'garden'
 
-  function draw(view: View, pose: GarageCar, props: LooseProp[]) {
+  function draw(view: View, pose: GarageCar, props: LooseProp[], clock: GardenClock) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -254,6 +225,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     markHeight = pose.z
     marks([pose])
     fadeWhatHides(pose)
+    things(clock, pose)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue

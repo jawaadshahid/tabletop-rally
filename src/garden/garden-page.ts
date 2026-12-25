@@ -37,10 +37,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
-  const at = Number(new URLSearchParams(location.search).get('at'))
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?clock=<0 to 24> starts the hazards at that second,
+  // and ?hold keeps everything still there.
+  const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), hold = asked.has('hold')
   const session = gardenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
+  session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
   const { draw, setCar } = await gardenRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
@@ -65,7 +67,7 @@ async function start() {
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
     if (controls.gas || controls.brake) shell.classList.add('keyboard-help-faded')
-    if (!menu.open) carry += delta / 1000
+    if (!menu.open && !hold) carry += delta / 1000
     while (carry >= fixedStep) {
       Object.assign(before, car)
       session.tick(controls)
@@ -82,7 +84,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props)
+    draw(view, shown, session.props, session.hazards.clock)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

@@ -1,9 +1,10 @@
 # Garden
 
-A new track, still a grey-box in plain shapes: the layout, collisions, checkpoints and recovery, without hazards or artwork. Nothing
-in the game leads to it. Not to be mixed up with the Garage Shed (`garage`).
+A new track, still a grey-box in plain shapes: the layout, collisions, recovery, hazards and grounds, without artwork or sound.
+Nothing in the game leads to it. Not to be mixed up with the Garage Shed (`garage`).
 
-To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half way round the lap.
+To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half way round the lap, `?clock=2` starts the
+hazards at that second, `?hold` keeps everything still and `?bare` leaves out the grass and leaves.
 
 - `build-garden.mjs` holds the whole layout, in metres, with the lawn at height 0. It writes `src/assets/garden/garden-track.json`. Run
   `node art/garden/build-garden.mjs` after every change. It prints the lap length, hard edges with a gap in them, drops that are not
@@ -12,9 +13,28 @@ To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half wa
   a car is below it. Whatever is of the kind `pit` (the pond, the bushes inside the climb) puts a car back on the road.
 - On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Low ramps have an edge up to about 17 cm:
   a car that falls less than that is not taken to have crashed, and would be left outside the road.
-- The shortcut is up the seesaw, over a gap and along a bough. The seesaw is a plain ramp, and the trampoline only a platform, until they
-  get their hazards. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
+- The shortcut is on to the seesaw as the pigeon lands, through the air and along a bough. A mistimed car tips the seesaw over and comes
+  down in the `pocket`, which leads back to the road. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
   Keep checkpoints off the stretch of road it leaves out.
 - The camera looks almost straight down: tall things belong at the back and on the left, and no sky is ever in the picture.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`), unchanged; the camera and the
   help for stuck cars are Home Office's.
+
+## Hazards and grounds
+
+`build-garden.mjs` says where they are, `src/garden/hazards.ts` what they do, `src/garden/garden-things.ts` how they look. All but the bees,
+seesaw and trampoline run off one clock of 24 s. What cars change is a few plain numbers in the same `clock`, for a room's server to own.
+
+| | Every | Warning | What it does | Way past |
+| --- | --- | --- | --- | --- |
+| Sprinkler | 8 s | the jet comes round | shoves outwards, leaves the ground slippery for 2.4 s | drive behind the jet |
+| Football | 8 s | the jet strikes it | knocks a car aside; can be nudged into the little goal | either side of it |
+| Mole | 4 s, three spots in turn | soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s | the other half of the road |
+| Ants | 4 s, two lines | they wave their leaf, 1 s | slow a car while it is among them, and scatter | between two bands |
+| Frog | 6 s | throat puffs, a ring shows where it lands, 1.3 s | cars bounce off | the other half of the boards |
+| Pigeon and seesaw | 4 s | its shadow runs up the plank, 1.6 s | throws whoever is on the near end to the bough | stay on the road |
+| Trampoline | always | | bounces every car on to the picnic table | |
+| Bees | when a car comes by | hive shakes, 1.3 s | chase to the end of the beds; slow a car for up to 1.2 s, once | stay fast, or go under the netting |
+
+Mown grass, the nest's floor, gravel and wet ground slide more and more. Long grass at the road's edges and the flower bed's soil slow a
+car down.
