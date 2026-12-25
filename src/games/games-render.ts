@@ -230,12 +230,22 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   // Each model is taken out of the file once and copied for as many as there are.
   const models = new Map((things.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances!]))
   const clear = new Map<StandardMaterial, StandardMaterial>()
-  function model(name: string, g?: string) {
+  /** `seen`: how solid it is drawn, for a sleeve that fades away up the arm. */
+  function model(name: string, g?: string, seen = 1) {
     const from = models.get(name)
     if (!from) throw new Error('No model called ' + name)
     const node = new Entity(name, app)
     node.addComponent('render', { meshInstances: from.map(one => new MeshInstance(one.mesh!, one.material as StandardMaterial)), castShadows: true })
     app.root.addChild(node)
+    if (seen < 1) for (const instance of node.render!.meshInstances!) {
+      const faint = (instance.material as StandardMaterial).clone()
+      faint.opacity = seen
+      faint.blendType = BLEND_NORMAL
+      faint.depthWrite = false
+      faint.update()
+      instance.material = faint
+      instance.castShadow = false
+    }
     if (g) fades(g, node.render!, node.render!.meshInstances!.map(instance => {
       const solid = instance.material as StandardMaterial
       if (!clear.has(solid)) clear.set(solid, seeThrough(solid))

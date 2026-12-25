@@ -216,7 +216,7 @@ def pool_table(m, s, w, d, h):
             row = []
             for back, z in profile:
                 # Cut back towards the pocket behind the nose, and rounded over at the very end.
-                more = .010 * min(1, -back / face) * (1 - 2 * t)
+                more = .026 * min(1, -back / face) * (1 - 2 * t)
                 drop = .003 if t in (0, 1) else 0
                 row.append(bm.verts.new(a + (b - a) * t - way * more + inward * (back - drop * (back > -.02)) + Vector((0, 0, z - drop * (z > top - .01)))))
             rows.append(row)

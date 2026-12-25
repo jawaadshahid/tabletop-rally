@@ -7,7 +7,7 @@ import type { gamesHazards, GamesHazards } from './hazards.ts'
 
 type Tools = {
   /** One of the models, fading with group `g`. */
-  model: (name: string, g?: string) => Entity
+  model: (name: string, g?: string, seen?: number) => Entity
   pool: { ball(n: number, radius: number): { node: Entity; roll(x: number, y: number): void }; cue(): Entity }
   /** The dark line where something round meets what it stands on. */
   shadow: (name: string, radius: number) => Entity
@@ -18,22 +18,35 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
   const { pool, dice, top, buttons, dominoes, puck, bridge } = spec
   const show = (entity: Entity, on: boolean) => { if (entity.enabled !== on) entity.enabled = on }
 
+  // The players are out of the picture: of each a hand, and a sleeve that fades away up the arm.
+  const arm = (name: string) => Array.from({ length: 12 }, (_, k) => model(`${name}.${k}`, undefined, Math.min(1, 1.12 - k / 11)))
   const rolling = pool.balls.map((_, n) => ({ ...table.ball(n, pool.radius), foot: shadowOf('Ball', pool.radius * .5) })), cue = table.cue()
+  const racked: Entity[] = []
   { // The other nine wait in the wooden triangle, in rows of one to four with the last place empty.
     const { x, y, r } = pool.triangle
     ;[11, 14, 7, 9, 8, 12, 15, 10, 13].forEach((n, i) => {
       const row = i < 1 ? 0 : i < 3 ? 1 : i < 6 ? 2 : 3, along = i - row * (row + 1) / 2
       const { node } = table.ball(n, pool.radius), at: [number, number] = [x + (along - row / 2) * 2 * r, y + row * 1.732 * r]
       place(node, ...at, pool.z + pool.radius)
-      place(shadowOf('Ball', pool.radius * .5), ...at, pool.z + .4)
+      const foot = shadowOf('Ball', pool.radius * .5)
+      place(foot, ...at, pool.z + .4)
+      racked.push(foot)
     })
   }
   const [[cueX, cueY]] = pool.balls[0].path
+  // One hand holds the butt and goes with the cue; the other lies on the rail behind the cue ball.
+  const grip = [model('cue_grip'), ...arm('grip_arm')], rest = [model('cue_bridge'), ...arm('bridge_arm')], railHigh = 19, gripBack = .66, restBack = 84
+  for (const part of grip) {
+    part.reparent(cue)
+    part.setLocalPosition(-gripBack, 0, 0)
+    part.setLocalEulerAngles(0, 0, 0)
+  }
+  for (const part of rest) place(part, cueX - Math.cos(pool.aim) * restBack, cueY - Math.sin(pool.aim) * restBack, pool.z + railHigh, pool.aim)
 
   const thrown = [0, 1].map(n => ({ die: model(`thrown_die.${n}`, 'estate'), under: shadowOf('Die', dice.half * 1.5) }))
-  const cup = model('dice_cup', 'estate'), dark = shadowOf('Cup', 2)
+  const cup = model('dice_cup', 'estate'), dark = shadowOf('Cup', 2), thrower = arm('dice_arm'), wrist = new Vec3(), turned = new Quat()
   const spinner = model('top', 'chess'), spot = shadowOf('Top', top.radius * .7)
-  const spin = new Quat(), over = new Quat(), axis = new Vec3()
+  const spin = new Quat(), over = new Quat(), axis = new Vec3(), wristBack = .12
   const pads = buttons.map(b => ['dark', 'lit'].map(how => model(`button.${b.set}.${how}`)))
   const row = dominoes.row.map((_, i) => model(`domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`))
   const { trigger } = dominoes, strip = model('trigger')
@@ -60,18 +73,27 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
       foot.setLocalScale(now.size, 1, now.size)
       place(foot, ball.x, ball.y, pool.z + .4)
     })
+    const under = faded('pool')
+    for (const foot of racked) show(foot, !under)
+    for (const part of [...grip, ...rest]) show(part, !under)
     const back = pool.radius + 4 + now.pull * 75
     place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + now.pull * 9, pool.aim, -.12)
 
     // The dice: shaken in their cup over the board, its shadow under it, then thrown, tumbling until they lie flat.
     const roll = diceAt(dice, time), reach = 210, held = roll.cup && !faded('estate') ? roll.cup : undefined
     show(cup, !!held)
+    for (const part of thrower) show(part, !!held)
     show(dark, !!held && roll.dice.length > 0 && held.up < 1.05)
     if (held) {
       const shake = roll.shaking ? 7 : 0, x = held.x + Math.sin(time * 37) * shake, y = held.y + Math.cos(time * 29) * shake
       place(cup, x, y, dice.z + dice.half * 3 + held.up * reach)
       axis.set(Math.sin(held.way), 0, -Math.cos(held.way))
-      cup.setRotation(spin.setFromAxisAngle(axis, -held.tip * 115 + (roll.shaking ? Math.sin(time * 43) * 14 : 0)))
+      // The hand is behind the cup, where it came from; the arm runs from the wrist back to an elbow that hardly moves.
+      cup.setRotation(spin.setFromAxisAngle(axis, -held.tip * 115 + (roll.shaking ? Math.sin(time * 43) * 14 : 0)).mul(turned.setFromAxisAngle(Vec3.UP, -held.way * 180 / Math.PI)))
+      spin.transformVector(wrist.set(-wristBack, 0, 0), wrist)
+      const wx = x + wrist.x * 545, wy = y + wrist.z * 545, wz = dice.z + dice.half * 3 + held.up * reach + wrist.y * 545
+      const ex = held.x - Math.cos(held.way) * 215, ey = held.y - Math.sin(held.way) * 215, ez = dice.z + dice.half * 3 + held.up * reach + 75
+      for (const part of thrower) place(part, wx, wy, wz, Math.atan2(ey - wy, ex - wx), Math.atan2(ez - wz, Math.hypot(ex - wx, ey - wy)))
       // The nearer the cup, the smaller and sharper its shadow.
       // Its shadow is soft: the cup is well above the board.
       const spread = dice.half * .42 * (.8 + .3 * Math.min(1.6, held.up))

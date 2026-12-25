@@ -39,6 +39,9 @@ own room code.
 `build-games.mjs` places them, `src/games/hazards.ts` has their timing and what they do to cars, `src/games/hazard-shapes.ts` draws them.
 Apart from the dominoes and the bridge they run off one clock that repeats every 24 seconds; every period in the file has to fit into that.
 
+The players are out of the picture. Of the one at the pool table and the one throwing dice there is a hand, and a sleeve that
+fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup` and the `*_arm` lengths in `build_games_things.py`). Cars pass through them.
+
 | Hazard | Warning | Way past |
 | --- | --- | --- |
 | Pool break, every 12 s | The cue is drawn back for nearly two seconds, and the strike is heard | Wait, or hug the cushion; all balls stop clear of the road |

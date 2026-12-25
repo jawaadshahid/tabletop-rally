@@ -986,10 +986,16 @@ def around():
             for r, colour in ((.13, "#d9c79c"), (.115, "#a8483a"), (.06, "#d9c79c")):
                 lies(m.flat("rug", colour, [(0, r), (r, 0), (0, -r), (-r, 0)], (x, y, {.13: .0029, .115: .0034, .06: .0039}[r])))
     # Fringe at its two ends.
+    # Knotted tassels, no two lying quite alike, and a bound edge standing a little proud all the way round.
     for x, e in ((x0, -1), (x1, 1)):
-        for k in range(60):
-            px, py = at(x, y0 + (k + .5) * (y1 - y0) / 60)
-            lies(m.flat("rug", "#d9c79c", [(0, -.004), (e * .035, -.003), (e * .035, .003), (0, .004)], (px, py, .0003)))
+        for k in range(150):
+            px, py = at(x, y0 + (k + .5 + m.random.uniform(-.3, .3)) * (y1 - y0) / 150)
+            long, lean, wide = m.random.uniform(.026, .040), m.random.gauss(0, .16), m.random.uniform(.0018, .0030)
+            tip = (e * long * math.cos(lean), long * math.sin(lean))
+            lies(m.flat("rug", toned("#d9c79c", m.random.uniform(.86, 1.04)), [(0, -wide), (tip[0], tip[1] - wide * 1.6), (tip[0], tip[1] + wide * 1.6), (0, wide)], (px, py, .0003 + k % 3 * .0001)))
+            lies(m.flat("rug", "#b9a57c", ring(.0034, 1, 6), (px + e * .003, py, .0008)))
+    a, b = at(x0, y1), at(x1, y0)
+    m.hose("rug", "#1a2c3a", [(a[0], a[1], .0018), (b[0], a[1], .0018), (b[0], b[1], .0018), (a[0], b[1], .0018)], .0042, 8, closed=True, flat=.6)
 
     # The console's two pads on the stand, and the lead to the big arcade controller, taped down where the road crosses it.
     for (x, y), turn in ((at(.23, 2.92), -1.3), (at(.22, 3.14), -1.75)):

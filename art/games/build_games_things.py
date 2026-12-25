@@ -12,7 +12,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
 import build_office_art as office                                       # noqa: E402
+import bmesh                                                            # noqa: E402
 import bpy                                                              # noqa: E402
+from mathutils import Vector                                            # noqa: E402
 import room_models as room                                              # noqa: E402
 from making import FINISHES, FRONT, Maker, U, ring, toned               # noqa: E402
 
@@ -58,6 +60,92 @@ m.turned("satin", "#6b3a22", [(0, -cup * .6), (cup * .42, -cup * .6), (cup * .46
 m.turned("matte", "#24130c", [(0, -cup * .49), (cup * .41, -cup * .49), (cup * .47, cup * .5)], sides=28)
 for h in (cup * .44, -cup * .5):
     m.turned("satin", "#d9b98a", [(cup * (.52 if h > 0 else .465) + .0004, h), (cup * (.52 if h > 0 else .465) + .0004, h + cup * .03)], sides=28)
+
+
+# ---------------------------------------------------------------- whoever is playing
+# The players are out of the picture. Of each there is a hand, and a sleeve which the game draws fainter up the arm.
+SKIN, SLEEVE = "#c58c6a", 12
+
+
+def tube(m, material, colour, points, radii, sides=14, flat=1.0):
+    """Like Maker.hose but open at both ends, so that lengths drawn faintly show no discs where they meet."""
+    points, bm, rings, side = [Vector(p) for p in points], bmesh.new(), [], None
+    for i, (p, r) in enumerate(zip(points, radii)):
+        ahead = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        if side is None:
+            side = ahead.cross(Vector((0, 0, 1))) if abs(ahead.z) < .9 else ahead.cross(Vector((0, 1, 0)))
+        side = (side - ahead * side.dot(ahead)).normalized()
+        up = side.cross(ahead)
+        rings.append([bm.verts.new(p + (side * math.cos(a) + up * math.sin(a) * flat) * r) for a in (k * 2 * math.pi / sides for k in range(sides))])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(sides):
+            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    return m.add(bm, material, colour)
+
+
+def finger(m, joints, r):
+    """Along its joints: it thins a little and ends round."""
+    joints = [Vector(p) for p in joints]
+    on = (joints[-1] - joints[-2]).normalized()
+    radii = [r * (1 - .14 * i / (len(joints) - 1)) for i in range(len(joints))]
+    m.hose("satin", SKIN, [*joints, joints[-1] + on * r * .5, joints[-1] + on * r * .85], [*radii, radii[-1] * .82, radii[-1] * .35], sides=10)
+
+
+def sleeve(name, start, way, colour, long=.36, wide=.034):
+    """A knitted sleeve from the wrist up the arm: a ribbed cuff, then lengths called name.1, name.2 and so on."""
+    start, way = Vector(start), Vector(way).normalized()
+    cuff = .052
+    m = thing(f"{name}.0")
+    ribs = [(cuff * k / 12, wide * (1.02 if k % 2 else 1.10)) for k in range(13)]
+    m.hose("matte", toned(colour, .8), [start + way * (a - .004) for a, _ in ribs], [r for _, r in ribs], sides=16)
+    for k in range(1, SLEEVE):
+        a, b = (cuff + (long - cuff) * (k - 1 + t) / (SLEEVE - 1) for t in (0, 1))
+        cuts = [a + (b - a) * i / 3 for i in range(4)]
+        tube(thing(f"{name}.{k}"), "matte", colour, [start + way * c for c in cuts], [wide * (1.14 + .5 * c / long) for c in cuts], 16)
+
+
+def cup_hand(m, R):
+    """A right hand round the cup, from behind (-x): the fingers round one side, the thumb round the other."""
+    f = .0086
+    for z, long in ((.030, 1.55), (.011, 1.72), (-.008, 1.6), (-.026, 1.3)):
+        r = R + f * .85 + z * .12
+        finger(m, [(r * math.cos(a), r * math.sin(a), z) for a in (math.pi + .42 + long * i / 6 for i in range(7))], f if z > -.02 else f * .88)
+    r = R + .009 + .022 * .12
+    finger(m, [(r * math.cos(a), r * math.sin(a), .020 + .008 * i / 5) for i, a in enumerate(math.pi - .5 - 1.05 * i / 5 for i in range(6))], .0105)
+    m.box("satin", SKIN, (.034, .078, .090), (-(R + .015), 0, -.047), soft=.014, steps=3)
+    m.hose("satin", SKIN, [(-(R + .026), 0, -.002), (-(R + .060), 0, -.002), (-(R + .090), 0, -.002)], [.033, .029, .027], sides=14, flat=1.2)
+    return R + .078
+
+
+def cue_grip(m, R):
+    """A right hand hanging round the butt of the cue, which lies along x: knuckles outside, the fingers under and up the near side."""
+    f, r = .0086, R + .0075
+    for x, long in ((-.030, 3.3), (-.010, 3.5), (.010, 3.4), (.029, 3.0)):
+        finger(m, [(x, -r * math.sin(t), r * math.cos(t)) for t in (.75 + long * i / 9 for i in range(10))], f if x > -.02 else f * .88)
+    finger(m, [(.012, .004, .034), (.030, .016, .026), (.044, .022, .012)], .0105)
+    m.box("satin", SKIN, (.088, .050, .040), (0, -.012, .006), soft=.015, steps=3)
+    m.hose("satin", SKIN, [(-.002, -.014, .030), (-.012, -.030, .058), (-.026, -.052, .086)], [.032, .029, .027], sides=14)
+    return (-.022, -.040, .080), (-.88, -.42, .36)
+
+
+def cue_bridge(m):
+    """A left hand flat on the rail, fingers spread, the cue running in the fork of thumb and first finger."""
+    for joints, r in ((((-.004, .016, .013), (.030, .019, .017), (.052, .021, .013), (.068, .022, .007)), .0098), (((.000, .036, .014), (.036, .042, .018), (.060, .046, .014), (.078, .048, .007)), .0100),
+                      (((-.004, .055, .013), (.030, .064, .016), (.052, .070, .013), (.068, .073, .007)), .0095), (((-.012, .072, .012), (.014, .083, .013), (.032, .090, .011), (.046, .094, .006)), .0084)):
+        finger(m, joints, r)
+    finger(m, [(-.056, .016, .014), (-.030, .010, .021), (-.008, .0095, .026), (.008, .0095, .027)], .0115)
+    # The back of the hand: broad at the knuckles, narrowing to the wrist.
+    m.hose("satin", SKIN, [(-.088, .050, .012), (-.060, .047, .014), (-.028, .045, .015), (-.002, .044, .013), (.006, .044, .011)], [.031, .036, .041, .041, .034], sides=16, flat=.36)
+    m.hose("satin", SKIN, [(-.070, .046, .014), (-.105, .056, .024), (-.140, .068, .036)], [.034, .030, .027], sides=14, flat=.72)
+    return (-.128, .064, .032), (-.84, .40, .34)
+
+
+cup_hand(next(t for t in things if t.name == "dice cup"), cup * .5)        # its wrist is .12 behind the cup: wristBack in hazard-shapes.ts
+sleeve("dice arm", (0, 0, 0), (1, 0, 0), "#8c2f39")
+m = thing("cue grip")
+sleeve("grip arm", *cue_grip(m, .0146), "#c9962e")
+m = thing("cue bridge")
+sleeve("bridge arm", *cue_bridge(m), "#c9962e")
 
 # The spinning top on the chessboard: turned wood on a steel point, painted in quarters and bands so that its spinning shows from
 # above, and a stalk to spin it by. It stands on its point.
