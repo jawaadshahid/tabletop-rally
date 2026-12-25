@@ -24,6 +24,12 @@ npm run build
 npm run preview
 ```
 
+### Start a network driving test
+
+Run `npm run dev:network` on a trusted network. Vite opens the game locally. On a phone connected to the same Wi-Fi, open the **Network** address printed in the terminal. Both addresses default to `/?rtt=80&metrics=1`. Look for **80 ms** under the track name and the **Reset metrics** button. Turn and release the steering to collect samples.
+
+Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the panel. Room invites keep their own settings. With ordinary `npm run dev`, `?metrics=1` alone leaves you in offline solo. Include `rtt` to start network practice.
+
 ### Solo network practice
 
 Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite address. This starts a one-driver practice room automatically. The number on the HUD is added round-trip time in milliseconds. Each control and recovery travels for half that delay, and each incoming snapshot travels for the other half. The local server runs the usual physics, snapshot schedule and playback buffer. The car keeps moving while menus are open. Practice replaces the solo lap timer.

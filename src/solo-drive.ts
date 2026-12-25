@@ -94,7 +94,7 @@ const adapters = {
         draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
-        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
         return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
@@ -112,7 +112,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await bathroomRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -125,7 +125,7 @@ const adapters = {
         draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
-        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
         return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
