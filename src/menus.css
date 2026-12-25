@@ -87,7 +87,7 @@ dialog::backdrop { background: #040812b8; }
 .screen-note { color: var(--amber); font-size: 14px; line-height: 1.4; }
 .screen-note:empty { display: none; }
 
-/* Pictures: four rooms in one sheet and the Garden, the Kitchen and the Nursery by themselves, eight cars in another sheet. */
+/* Pictures: four rooms in one sheet and the Garden, the Kitchen and the Nursery by themselves. Each car has its own. */
 .room-art { position: absolute; z-index: -1; left: -1%; top: -1%; width: 102%; aspect-ratio: 941 / 1672; transform: translateY(-3%); pointer-events: none; background: url('./assets/brand/rooms.webp') 0 0 / 200% 200%; }
 .room-art[data-track="games"] { background-position: 100% 0; }
 .room-art[data-track="garage"] { background-position: 0 100%; }
@@ -95,7 +95,7 @@ dialog::backdrop { background: #040812b8; }
 .room-art[data-track="garden"] { background: url('./assets/garden/garden-card.webp') 0 0 / 100% 100%; }
 .room-art[data-track="kitchen"] { background: url('./assets/brand/kitchen.webp') 0 0 / 100% 100%; }
 .room-art[data-track="nursery"] { background: url('./assets/brand/room-nursery.webp') 0 0 / 100% 100%; }
-.car-art { display: block; aspect-ratio: 1122 / 701; pointer-events: none; background: url('./assets/brand/cars.webp') 0 0 / 200% 400%; clip-path: inset(0 0 2.5%); }
+.car-art { display: block; aspect-ratio: 384 / 240; pointer-events: none; background: center / contain no-repeat; }
 .tick { display: none; position: absolute; top: 5px; right: 5px; width: 23px; height: 23px; place-items: center; background: var(--amber); color: var(--ink); }
 .tick .icon { width: 16px; height: 16px; }
 [aria-pressed="true"] > .tick { display: grid; }

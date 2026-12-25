@@ -41,3 +41,32 @@ test('network launch enables the recommended delay and metrics without changing 
   assert.equal(launch('/?metrics=0'), '/?metrics=0&rtt=80')
   assert.equal(launch('/?room=abc#create'), '/?room=abc#create')
 })
+
+import { inboundTransit, practiceJitter } from '../src/solo-network.ts'
+
+test('jitter requires a development practice room and a bounded integer', () => {
+  const parse = (query, dev = true) => practiceJitter(new URL('http://localhost/?' + query), dev)
+  assert.equal(parse('rtt=0&jitter=250'), 250)
+  assert.equal(parse('rtt=80&jitter=30', false), 0)
+  for (const query of ['jitter=30', 'rtt=0&room=x&jitter=30', 'rtt=0&jitter=251', 'rtt=0&jitter=-1'])
+    assert.equal(parse(query), 0)
+})
+
+test('jitter delays snapshot 20, preserves order across a burst and drops stale traffic', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const socket = { readyState: 1 }, seen = []
+  const receive = inboundTransit(socket, 80, 95)
+  receive(false, () => seen.push('slot'))
+  for (let i = 1; i <= 20; i++) receive(true, () => seen.push(i))
+  t.mock.timers.tick(50)
+  assert.equal(seen.at(-1), 19)
+  receive(true, () => seen.push(21))
+  t.mock.timers.tick(84)
+  assert.equal(seen.at(-1), 19)
+  t.mock.timers.tick(1)
+  assert.deepEqual(seen.slice(-2), [20, 21])
+  receive(true, () => seen.push(22))
+  socket.readyState = 3
+  t.mock.timers.tick(100)
+  assert.equal(seen.at(-1), 21)
+})

@@ -777,6 +777,14 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
 export function garageCourse(track: GarageTrack) {
   const points = track.points.map(([x, y, z]) => ({ x, y, z }))
   const n = points.length
+  // Each group includes its final endpoint, including the closing segment to point zero.
+  const groupSize = 16
+  const bounds = Array.from({ length: Math.ceil(n / groupSize) }, (_, i) => {
+    const end = Math.min(n, (i + 1) * groupSize)
+    const group = points.slice(i * groupSize, end).concat(points[end % n])
+    const xs = group.map(p => p.x), ys = group.map(p => p.y)
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  })
   /** Nearest point on the centreline, weighing height so the run under the bench
    *  and the bench top above it stay apart. Searches a window around `around`. */
   function locate(x: number, y: number, z: number, around?: number, window = 16) {
@@ -784,6 +792,16 @@ export function garageCourse(track: GarageTrack) {
     const from = around === undefined ? 0 : Math.floor(around) - window + n
     const to = around === undefined ? n - 1 : Math.floor(around) + window + n
     for (let k = from; k <= to; k++) {
+      // Horizontal distance alone bounds the height-weighted score from below.
+      // Keep ties in course order and leave the short, wrapping window search alone.
+      if (around === undefined && k % groupSize === 0) {
+        const box = bounds[k / groupSize]
+        const radius = best + 1e-6
+        if (x < box.left - radius || x > box.right + radius || y < box.top - radius || y > box.bottom + radius) {
+          k += groupSize - 1
+          continue
+        }
+      }
       const a = points[k % n], b = points[(k + 1) % n]
       const ex = b.x - a.x, ey = b.y - a.y
       const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)))
