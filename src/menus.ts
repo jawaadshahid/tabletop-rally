@@ -5,6 +5,7 @@ import { courseOutline } from './course-outline.ts'
 import { garageCars } from './garage/cars.ts'
 import type { GarageCarModel } from './garage/cars.ts'
 import { showroom } from './showroom.ts'
+import hero from './assets/brand/menu-hero.webp?url&no-inline'
 
 const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 
@@ -96,27 +97,17 @@ let picked = 0
 const garage = find<HTMLDialogElement>('#garage-screen')
 const garageNote = garage.querySelector('.screen-note')!
 const garageNext = garage.querySelector<HTMLButtonElement>('[data-next]')!
-const carCards = garageCars.map((car, i) => {
-  const card = document.createElement('button')
-  card.type = 'button'
-  card.className = 'car-choice'
-  card.innerHTML = '<i class="car-art"></i><strong></strong><b class="tick"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></b>'
-  showCar(card.querySelector<HTMLElement>('.car-art')!, i)
-  card.querySelector('strong')!.textContent = car.name
-  card.addEventListener('click', () => markCar(i))
-  return card
-})
-garage.querySelector('.car-grid')!.append(...carCards)
+// Made the first time the garage opens, so that nobody downloads its pictures before then.
+let cars: ReturnType<typeof showroom> | undefined
 function markCar(index: number) {
   picked = index
   garageNote.textContent = ''
-  carCards.forEach((card, i) => card.setAttribute('aria-pressed', String(i === index)))
-  garage.querySelector('.car-count')!.textContent = `${String(index + 1).padStart(2, '0')} / ${String(garageCars.length).padStart(2, '0')}`
 }
 garageNext.addEventListener('click', async () => {
   const choice = carChoice, index = picked
   if (!choice || garageNext.disabled) return
-  for (const button of [...carCards, garageNext]) button.disabled = true
+  garageNext.disabled = true
+  cars?.hold(true)
   const slow = setTimeout(() => { garageNote.textContent = 'Loading ' + garageCars[index].name + '…' }, 250)
   try {
     await choice.pick(garageCars[index], index)
@@ -127,7 +118,8 @@ garageNext.addEventListener('click', async () => {
     garageNote.textContent = 'That car didn’t load. Check your connection and try again.'
   } finally {
     clearTimeout(slow)
-    for (const button of [...carCards, garageNext]) button.disabled = false
+    garageNext.disabled = false
+    cars?.hold(false)
   }
 })
 
@@ -137,22 +129,25 @@ export function chooseCar(choice: CarChoice) {
   setIcon(garageNext, choice.icon)
   markCar(choice.current)
   if (!garage.open) garage.showModal()
-  carCards[choice.current].focus()
+  cars ??= showroom(garage, markCar)
+  cars.show(choice.current)
+  garageNext.focus()
 }
 
-/** Shows the main menu once its pictures and lettering are ready, so that it does not appear in pieces. */
-export async function mainMenu(car: number, pick: (car: GarageCarModel) => void, note = '') {
+/** Shows the main menu once its picture and lettering are ready, so that it does not appear in pieces. */
+export async function mainMenu(note = '') {
   const menu = find('#main-menu')
+  menu.querySelector<HTMLElement>('.home-art')!.style.backgroundImage = `url("${hero}")`
   find('#menu-note').textContent = note
   find('main').classList.add('at-menu')
   menu.hidden = false
-  const cars = showroom(menu.querySelector<HTMLElement>('.showroom')!, car, pick)
+  const picture = new Image()
+  picture.src = hero
   // Someone arriving from outside the game sees the title for a moment. Coming back from a drive does not wait.
   const returning = document.referrer.startsWith(location.origin)
   await Promise.race([
-    Promise.allSettled([cars.ready(), document.fonts.load('italic 900 20px Archivo'),
+    Promise.allSettled([picture.decode(), document.fonts.load('italic 900 20px Archivo'),
       new Promise(done => setTimeout(done, returning ? 0 : Math.max(0, 1100 - performance.now())))]),
     new Promise(done => setTimeout(done, 6000)),
   ])
-  return cars
 }
