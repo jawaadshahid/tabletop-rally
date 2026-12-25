@@ -310,9 +310,9 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 - The main menu's showroom has its own picture of each car, in `src/assets/showroom/`:
   `blender -b -P art/garage/car/make_showroom.py -- dome` makes one, and no name makes them all, with the table
   they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
-  The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the game's models keep
-  their simple ones.
-  The five newest cars have a `car/show_<name>.py`, which describes their lamps, grille, vents, panel gaps and cabin once.
+  The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the track
+  models have a light version of the same.
+  Every car has a `car/show_<name>.py`, which describes their lamps, grille, vents, panel gaps and cabin once.
   `car/show_parts.py` makes those in full for the picture (`Show`) and in a light version for the track (`Game`), so the two
   match. After changing one, run the car's build script with `-- --force`, bake its shadow and make its picture again. Hand
   edits in that car's `.blend` do not reach the picture.

@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sculpt import Builder, Shape, colour, materials, rounded, run  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
 
 MOUTH = 13.9        # where the bonnet scoop ends in an opening that faces forwards
 
@@ -18,15 +18,18 @@ def ease(t):
 
 class Widebody(Shape):
     # A long square-shouldered body with bolted-on arches, a broad flat roof and a short boot.
-    square, cabin_square = 4.6, 4.4
+    square = 4.6
     outline = [(-18.4, 7.6), (-17, 8.3), (-15.6, 8.7), (-14.8, 9.5), (-13.4, 9.85), (-9.4, 9.85), (-7.8, 9.4), (-6.8, 8.85), (0, 8.75),
                (6.4, 8.8), (7.2, 9.4), (8.6, 9.85), (13.2, 9.85), (14.8, 9.5), (15.6, 8.8), (17, 8.4), (18.0, 7.7)]
     deck = [(-18.4, 8.5), (-14, 8.7), (-6, 8.1), (3, 7.9), (10, 7.6), (15, 7.1), (18.0, 6.3)]
     waist = [(-18.4, 6.8), (-14.8, 7.5), (-8.6, 7.5), (-6, 6.5), (4, 6.2), (7.4, 7.0), (14.4, 6.8), (18.0, 5.5)]
     bumps = [(-10.8, 7.6, .5, 5, 1.4)]
     folds = [(5.4, 6.9, 13.4, 5.8, .35, 1.1)]
-    cabin_width = [(-15.6, 6.1), (-11, 6.7), (-5, 7.4), (0, 7.8), (5.9, 7.9)]
-    cabin_top = [(-15.6, 8.7), (-12.8, 10.9), (-10, 11.6), (-4, 11.9), (-2, 11.6), (5.9, 7.9)]
+    cabin_width = [(-15.6, 6.3), (-11, 7.0), (-5, 7.7), (0, 8.0), (5.9, 7.9)]
+    belt = [(-9, 8.1), (4, 7.6)]
+    lean = .38
+    ease = 1.6
+    roofline = [(-16.0, 8.2), (-9.4, 11.9), (-2.6, 12.2), (5.9, 7.7)]
     cuts = (MOUTH - .02, MOUTH + .12, -15.2, 7.8)
 
     def hull(self, x, y):
@@ -46,19 +49,7 @@ def build_car(col):
         for part, start, end in (("bonnet", 5.4, MOUTH - .05), ("nose", MOUTH + .15, 15.6), ("roof and boot", -17.6, -1.8)):
             b.band(f"{name}, {part}", "yellow", lambda x, v=low: v, lambda x, v=high: v, start, end, lift=.07)
 
-    front = [(-1.9, -6.0), (-1.5, 0), (-1.9, 6.0), (4.0, 7.2), (5.0, 5.4), (5.6, 0), (5.0, -5.4), (4.0, -7.2)]
-    rear = [(-12.6, -5.5), (-12.4, 0), (-12.6, 5.5), (-14.6, 5.1), (-15.1, 3.6), (-15.3, 0), (-15.1, -3.6), (-14.6, -5.1)]
-
-    def inset(points, by):
-        middle = (min(p[0] for p in points) + max(p[0] for p in points)) / 2
-        return [(p[0] - (by if p[0] > middle else -by), p[1] * (1 - by / 6)) for p in points]
-    b.patch("Window surround", [front, rear], "ink", mirror=False, lift=.13, reach=1.8)
-    b.patch("Windscreen", [inset(front, .26)], "glass", mirror=False, lift=.19, reach=2)
-    b.patch("Rear glass", [inset(rear, .24)], "glass", mirror=False, lift=.19, reach=1.4)
-    b.patch("Window seals", [rounded([(2.0, 7.65), (-1, 6.95), (-5, 6.4), (-9, 6.1), (-10.6, 6.25), (-9, 6.7), (-5, 7.15), (-1, 7.6)], 3)],
-            "ink", lift=.10)
-    b.patch("Side glass", [[(1.2, 7.48), (-1, 7.08), (-5.4, 6.52), (-5.4, 7.0), (-1, 7.48)],
-                           [(-5.9, 6.94), (-5.9, 6.48), (-9, 6.25), (-9.9, 6.32), (-9, 6.58)]], "glass", lift=.16)
+    b.windows((-5.0, 99, 0.2), (-10.4, -5.3, 1.6), surround='ink')
 
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
 

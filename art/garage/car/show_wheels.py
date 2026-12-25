@@ -1,6 +1,6 @@
 """Detailed wheels for the main menu's pictures of the cars (make_showroom.py). The wheels in each car's own .blend are a
 few flat shapes, as in a race they are a few pixels across. These take their place in the pictures: treaded tyres,
-deep rims with shaped spokes, wheel nuts, and drilled brake discs with calipers. Cars with a show_<name>.py race on `light` ones of the same design.
+deep rims with shaped spokes, wheel nuts, and drilled brake discs with calipers. The cars race on `light` ones of the same design.
 
 A wheel is made with its axle along Y and its outer face towards +Y, then turned to face out of the car.
 """
@@ -19,6 +19,14 @@ TAU = math.tau
 # spokes' half width, how far the hub sits behind the lip, the colour and roughness of the metal, and of the caliper.
 PLAIN = dict(spokes=5, spread=.16, half=.017, dish=.035, metal=(.62, .64, .67), rough=.24, caliper=(.8, .02, .015))
 STYLES = {
+    'coupe': dict(spokes=5, spread=.2, half=.015, dish=.045, metal=(.68, .69, .72), rough=.2, caliper=(.9, .5, .02)),
+    'hyper': dict(spokes=10, spread=0, half=.015, dish=.045, metal=(.13, .13, .14), rough=.22, caliper=(.02, .25, .9)),
+    'endurance': dict(spokes=6, spread=0, half=.034, dish=.05, metal=(.72, .46, .16), rough=.22, caliper=(.9, .28, .01)),
+    'wedge': dict(spokes=10, spread=.1, half=.011, dish=.05, metal=(.6, .61, .63), rough=.22, caliper=(.02, .06, .5)),
+    'stealth': dict(spokes=5, spread=.13, half=.02, dish=.04, metal=(.09, .09, .1), rough=.3, caliper=(.85, .02, .02)),
+    'classic': dict(spokes=5, spread=0, half=.042, dish=.05, metal=(.74, .74, .75), rough=.14, caliper=(.02, .02, .022)),
+    'speedster': dict(spokes=7, spread=0, half=.024, dish=.045, metal=(.66, .67, .7), rough=.18, caliper=(.95, .35, .02)),
+    'fin': dict(spokes=9, spread=.08, half=.012, dish=.035, metal=(.16, .16, .17), rough=.22, caliper=(.85, .02, .02)),
     'dome': dict(spokes=5, spread=.19, half=.016, dish=.045, metal=(.62, .64, .67), rough=.2, caliper=(.95, .5, .03)),
     'widebody': dict(spokes=7, spread=.13, half=.014, dish=.05, metal=(.2, .19, .17), rough=.25, caliper=(1, .55, 0)),
     'muscle': dict(spokes=5, spread=0, half=.036, dish=.05, metal=(.7, .71, .73), rough=.12, caliper=(.02, .02, .022)),

@@ -11,14 +11,16 @@ from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
 
 class Muscle(Shape):
     # A long bonnet, a cabin set well back, a fastback roof and heavy hips.
-    square, cabin_square = 4.6, 4.2
+    square = 4.6
     outline = [(-18.2, 8.2), (-16.4, 9.0), (-13.4, 9.75), (-9, 9.75), (-5.6, 9.0), (-2, 8.7), (5, 8.8), (8, 9.4), (14, 9.45),
                (16.6, 9.1), (18.2, 8.6)]
     deck = [(-18.2, 7.9), (-12, 8.3), (-4, 7.8), (2, 7.6), (10, 7.5), (18.2, 6.6)]
     waist = [(-18.2, 6.2), (-14.8, 7.5), (-9, 7.5), (-5, 6.2), (2, 5.8), (7.4, 7.0), (14.4, 6.9), (18.2, 5.5)]
     bumps = [(-10.8, 8.0, .9, 5.2, 1.6), (12, 7.6, .5, 6, 1.4), (10, 0, .45, 7, 2.6)]
-    cabin_width = [(-17, 5.4), (-11, 6.2), (-5, 6.8), (0, 7.0), (3.4, 6.9)]
-    cabin_top = [(-17, 8.0), (-10, 10.4), (-5.4, 11.5), (-2.6, 11.5), (-1.4, 11.0), (3.4, 7.7)]
+    cabin_width = [(-17, 5.8), (-11, 6.6), (-5, 7.3), (0, 7.5), (3.4, 7.4)]
+    belt = [(-9, 7.9), (2, 7.5)]
+    lean = .38
+    roofline = [(-17, 7.7), (-6.4, 11.8), (-2.4, 11.9), (3.8, 7.4)]
 
 
 def build_car(col):
@@ -29,10 +31,7 @@ def build_car(col):
     b.underside()
     for name, low, high in (("Stripe left", 1.0, 3.6), ("Stripe right", -3.6, -1.0)):
         b.band(name, "ink", lambda x, v=low: v, lambda x, v=high: v, -18, 18, lift=.07)
-    b.patch("Windscreen", [[(-1.2, -5.3), (-1.0, 0), (-1.2, 5.3), (2.7, 6.1), (3.1, 0), (2.7, -6.1)]], "glass", mirror=False,
-            lift=.14, reach=1.8)
-    b.patch("Rear glass", [[(-6.4, -4.7), (-6.4, 4.7), (-12.8, 4.2), (-12.8, -4.2)]], "glass", mirror=False, lift=.14, reach=1.8)
-    b.patch("Side glass", [[(1.6, 6.7), (-1.0, 5.95), (-5.2, 5.7), (-9.4, 5.75), (-6.6, 6.35), (-2, 6.65)]], "glass", lift=.12)
+    b.windows((-5.2, 99, 0.2), (-9.6, -5.5, 1.6), surround='gap')
 
     # The engine breathes through a scoop that stands up out of the bonnet.
     b.boxes("Scoop", "ink", [(6.6, 11.6, -2.5, 2.5, 7.2, 9.5, 3)], .4)

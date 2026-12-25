@@ -604,16 +604,15 @@ test('every car on offer fits the footprint the game drives and collides with', 
   const { carCount } = await import('../src/car-bounds.ts')
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const models = [...list.matchAll(/garage\/([\w-]+\.glb)/g)].map(match => match[1])
-  const joined = new Set(['dome', 'widebody', 'muscle', 'rally', 'truck'].map(id => `garage-car-${id}.glb`))
   assert.equal(models.length, carCount, 'rooms and profiles accept every car in the list, and no more')
   for (const model of models) {
     const file = await readFile(new URL('../src/assets/garage/' + model, import.meta.url))
     const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString())
     assert.ok(gltf.materials.some(material => material.name === 'Paint'), model + ' can be painted')
     assert.ok(gltf.nodes.every(node => !node.translation && !node.rotation && !node.scale), model + ' is exported in place')
-    // Every piece is drawn on its own. Cars exported since the parts were joined have one for each material.
+    // Every piece is drawn on its own, so a car has one for each material.
     const pieces = gltf.meshes.reduce((sum, mesh) => sum + mesh.primitives.length, 0)
-    if (joined.has(model)) assert.ok(pieces <= 18, `${model} is drawn in ${pieces} pieces`)
+    assert.ok(pieces <= 18, `${model} is drawn in ${pieces} pieces`)
     const boxes = gltf.meshes.flatMap(mesh => mesh.primitives.map(part => gltf.accessors[part.attributes.POSITION]))
     // 1 m = 10 units: a 38 x 20 unit car, tyres on the floor.
     const least = [0, 1, 2].map(k => Math.min(...boxes.map(box => box.min[k])) * 10)

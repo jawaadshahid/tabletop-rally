@@ -11,13 +11,15 @@ from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
 
 class Rally(Shape):
     # An upright box with a flat nose, square blistered arches and a short sloping tail.
-    square, cabin_square = 7.0, 6.0
+    square = 7.0
     outline = [(-17.9, 8.3), (-16.6, 8.5), (-15.7, 9.5), (-15.0, 9.8), (-8.3, 9.8), (-7.4, 9.6), (-6.4, 8.7), (5.6, 8.6),
                (6.5, 9.4), (7.2, 9.75), (14.8, 9.75), (15.6, 9.4), (16.4, 8.9), (17.9, 8.7)]
     deck = [(-17.9, 8.7), (-10, 8.8), (5, 8.4), (8, 8.2), (17.9, 6.8)]
     waist = [(-17.9, 7.2), (-14.6, 7.9), (-8.6, 7.9), (-6.4, 6.9), (5.6, 6.7), (7.4, 7.6), (14.6, 7.0), (17.9, 5.9)]
-    cabin_width = [(-15.6, 6.7), (-9, 7.1), (-3, 7.4), (4, 7.6), (7.8, 7.6)]
-    cabin_top = [(-15.6, 8.6), (-9.4, 11.8), (-7.6, 12.2), (-3, 12.4), (.6, 12.3), (1.7, 11.9), (7.8, 8.1)]
+    cabin_width = [(-15.6, 6.9), (-9, 7.4), (-3, 7.7), (4, 7.8), (7.8, 7.7)]
+    belt = [(-9, 8.7), (5, 8.3)]
+    lean = .3
+    roofline = [(-15.6, 8.3), (-8.6, 12.5), (0.6, 12.7), (7.6, 8.0)]
     cuts = (-16.1, -7.0, 6.0, 16.0)
 
 
@@ -32,12 +34,7 @@ def build_car(col):
     # Two orange stripes with a thin white line between them, from nose to tail and down the bumper.
     for name, low, high in (("Stripe left", .22, 2.5), ("Stripe right", -2.5, -.22)):
         b.band(name, "orange", lambda x, v=low: v, lambda x, v=high: v, -17.8, 17.8, lift=.07)
-    b.patch("Window seals", [[(1.5, -6.3), (1.5, 6.3), (7.5, 7.0), (7.5, -7.0)],
-                             [(-9.3, -5.9), (-9.3, 5.9), (-14.6, 5.9), (-14.6, -5.9)]], "ink", mirror=False, lift=.12, reach=1.5)
-    b.patch("Windscreen", [[(1.9, -5.9), (1.9, 5.9), (7.0, 6.6), (7.0, -6.6)]], "glass", mirror=False, lift=.18, reach=2)
-    b.patch("Rear glass", [[(-9.8, -5.4), (-9.8, 5.4), (-14.1, 5.4), (-14.1, -5.4)]], "glass", mirror=False, lift=.18, reach=1.5)
-    b.patch("Side glass", [[(5.6, 7.38), (2.2, 6.5), (-3.2, 6.3), (-3.2, 7.15), (2, 7.3)],
-                           [(-3.9, 7.12), (-3.9, 6.28), (-8.2, 6.05), (-11.6, 6.6), (-10, 6.82)]], "glass", lift=.12)
+    b.windows((-3.0, 99, 0.1), (-10.2, -3.4, 1.4), surround='ink')
 
     # The flat face: a black panel with four round lamps, over a deep square bumper.
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731

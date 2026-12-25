@@ -57,7 +57,7 @@ def clear(name, tint, shine=1):
 class Cuts:
     """Holes, as outlines, and gaps, as (points, width). `front` ones are (y, z), `side` ones (x, z) and `top` ones (x, y);
     y counts from the middle of the car, so each is cut on both sides."""
-    views = {'front': ((-1, 10), (1, 9), 100), 'side': ((-8.5, 6.6), (2, 10), 70), 'top': ((-16, 17), (-1, 10), 60)}
+    views = {'front': ((-1, 10), (1, 9), 100), 'side': ((-8.5, 6.6), (2, 10), 70), 'top': ((-19, 19), (-1, 10), 60)}
 
     def __init__(self, **views):
         self.images = {view: self.draw(view, *views.get(view, ((), ()))) for view in self.views}
@@ -200,6 +200,8 @@ class Parts:
                 if isinstance(v, bmesh.types.BMVert):
                     v.co.y *= -1
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if mat is getattr(self, 'cover', None):     # From its wrong side, clear glass is a dark mirror.
+            bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.x + f.normal.z < 0])
         ob = kit.finish('Show ' + name, bm, self.col, {'m': mat}, lambda *_: 'm', bevel=bevel)
         ob.data.polygons.foreach_set('use_smooth', [True] * len(ob.data.polygons))
         if not bevel:
@@ -334,12 +336,17 @@ class Show(Parts):
         super().__init__(shape, col)
         self.laid = script.Builder.laid
         self.things = {o.name.split('.')[0]: o for o in col.objects}
-        self.paint, self.ink, self.carbon = bpy.data.materials['Paint'], next(m for m in bpy.data.materials if m.name.startswith('Black')), bpy.data.materials['Carbon']
+        self.paint, self.ink, self.carbon = bpy.data.materials['Paint'], self.trim(), bpy.data.materials['Carbon']
         # Carbon only along the very bottom of the sides.
         for f in self.things['Body'].data.polygons:
             if f.material_index == 1 and (f.center.x > 1.45 or f.center.z > .3):
                 f.material_index = 0
         self.looks()
+
+    @staticmethod
+    def trim():
+        """The car's own black, or a plain one."""
+        return next((m for m in bpy.data.materials if m.name.startswith('Black')), None) or kit.material('Black trim', (.005, .0055, .0065), .4)
 
     def looks(self):
         self.chrome = glossy('chrome', (.8, .81, .83), .08, 1)
@@ -352,6 +359,7 @@ class Show(Parts):
         self.steel = glossy('cage', (.75, .72, .64), .35)
         self.cloth = glossy('seat', (.11, .115, .125), .8)
         self.cover, self.glass = clear('lamp cover', (.93, .95, .96)), clear('glass', (.68, .72, .72))
+        self.pane = clear('side glass', (.6, .64, .65), .06)    # flat, so it would mirror a whole lamp
         # The carbon weave is drawn for the game's distance: finer here.
         tree = self.carbon.node_tree
         texture = next(n for n in tree.nodes if n.type == 'TEX_IMAGE')
@@ -367,7 +375,7 @@ class Show(Parts):
         """Places things on an upright face this far forward."""
         return lambda y, z, lift=0.: Vector((x + lift, y, z))
 
-    def between(self, name, low, high, place, mat, lift=0., steps=60, rows=14):
+    def between(self, name, low, high, place, mat, lift=0., steps=60, rows=14, mirror=True):
         """A sheet from one line to another, such as a stripe that widens."""
         bm = bmesh.new()
         ends = [Parts.path(line, .1) for line in (low, high)]
@@ -376,7 +384,7 @@ class Show(Parts):
         for a, b in zip(grid, grid[1:]):
             for k in range(rows):
                 bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
-        self.add(name, bm, mat)
+        self.add(name, bm, mat, mirror)
 
     def side(self, x, z, lift=0.):
         """A point on the car's upright side, below its shoulder."""
@@ -388,7 +396,7 @@ class Show(Parts):
         for name in ('Windscreen', 'Rear glass', 'Side glass'):
             if name in self.laid:
                 top = [*top, *(within(q, .97 if name == 'Side glass' else .985) for q in self.laid[name])]
-                self.things[name].data.materials[0] = self.glass
+                self.things[name].data.materials[0] = self.pane if name == 'Side glass' else self.glass
         self.cuts = Cuts(front=(front, ()), side=(side, [(q, .075) for q in doors]), top=(top, [(q, .075) for q in lines]))
         for name, ob in self.things.items():
             if name in ('Body', 'Window surround', 'Window seals', *also) or name.startswith('Stripe'):
@@ -431,7 +439,12 @@ class Show(Parts):
         self.turned('pin', [(.09, 0), (.09, .16), (.06, .2), (.001, .2)], spot, up, self.smoke, 20)
 
     def wipers(self, *lines):
-        """Each line is where a blade lies, from the end nearest its arm's pivot."""
+        """Each line is where a blade lies, from the end nearest its arm's pivot. Without any, two lie along the foot of the
+        windscreen."""
+        if not lines:
+            glass = [q for q in self.laid['Windscreen'][0]]
+            foot = max(q[0] for q in glass) - .35
+            lines = [((foot - self.car.bow * (a / 7) ** 2, a), (foot - .25 - self.car.bow * (b / 7) ** 2, b)) for a, b in ((.5, 5.0), (-4.7, -.3))]
         arms = [((a[0] + .6, a[1] - .2), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) for a, b in lines]
         for name, radius, lift, ends in (('wiper blades', .05, .1, lines), ('wiper arms', .07, .17, arms)):
             bm = bmesh.new()
@@ -442,6 +455,7 @@ class Show(Parts):
     def cabin(self, belt, dx=0., dz=0., dash=(4.9, 7.6), wide=5.7, front=4.1):
         """A dashboard, two seats with belts, a steering wheel on the right and a roll cage. `dx` and `dz` move the seats,
         `wide` is where the cage meets the sides and `front` how far forward it runs under the roof."""
+        wide = min(wide, self.car.edge(-4.3 + dx) - .15)
         trim = FineBuilder(self.car, self.col, {'cloth': self.cloth, 'gloss': self.gloss, 'belt': belt})
         trim.pads('Dashboard top', 'cloth', [(dash[0], 0, dash[1], 1.2, wide, .75, 0)])
         trim.pads('Seats', 'cloth', [(x + dx, y + off, z + dz, *rest) for y in (-2.8, 2.8) for x, off, z, *rest in (
@@ -479,6 +493,43 @@ class Show(Parts):
             tall = math.sqrt(size ** 2 - off ** 2) * .94
             self.sweep(ribs, [centre + Vector((.02 + size * .2 * math.sqrt(max(0, 1 - (off ** 2 + h ** 2) / size ** 2)), off, h)) for h in (tall * i / 6 for i in range(-6, 7))], .012, sides=5)
         self.add('lamp ribs', ribs, self.cover)
+
+    def facing(self, x, y, ahead):
+        """Which way a lamp set in a wing looks: away from the body, and further forwards with more `ahead`."""
+        return ((self.top(x, y, 1) - self.top(x, y)).normalized() + Vector((ahead, 0, 0))).normalized()
+
+    def pod(self, outline, lenses, guides=(), glow=None, bowl=None, place=None):
+        """A lamp set in a wing behind a clear cover, seen from above: `lenses` as (x, y, size), `guides` as bright lines."""
+        place = place or self.top
+        self.well('lamp', outline, place, .75, bowl or self.gloss)
+        self.edge('lamp seal', outline, place, .06, self.ink)
+        self.plate('lamp cover', outline, place, self.cover, .015, .2)
+        for x, y, size in lenses:
+            self.projector(self.top(x, y, -.4), self.facing(x, y, .8), size)
+        for guide in guides:
+            self.edge('light guide', guide, place, .075, glow, -.14, False)
+
+    def socket(self, x, y, size, ahead=.35):
+        """The hole to cut, seen from above, for a `lantern`."""
+        turn = Vector((0, 0, 1)).rotation_difference(self.facing(x, y, ahead))
+        ring = (turn @ Vector((math.cos(a), math.sin(a), 0)) * size * 1.08 for a in (math.tau * k / 40 for k in range(40)))
+        return [(x + q.x, y + q.y) for q in ring]
+
+    def lantern(self, x, y, size, light, rim=None, ahead=.35):
+        """A round lamp in the end of a wing, under a domed glass."""
+        centre, out = self.top(x, y), self.facing(x, y, ahead)
+        self.turned('lamp rim', [(size * 1.16, -.9), (size * 1.16, .06), (size * 1.1, .13), (size * 1.0, .12), (size * .97, .02), (size * .97, -.1)], centre, out, rim or self.chrome, 64)
+        self.turned('lamp bowl', [(size, 0), (size * .92, -.2), (size * .7, -.42), (size * .34, -.55), (.001, -.58)], centre, out, self.chrome, 64)
+        self.projector(centre - out * .3, out, size * .42)
+        self.turned('lamp halo', [(size * .86, -.16), (size * .86, -.06), (size * .78, -.06), (size * .78, -.2)], centre, out, light, 64)
+        self.turned('lamp glass', [(size * math.cos(a), .04 + size * .3 * math.sin(a)) for a in (math.pi / 2 * k / 8 for k in range(8))] + [(.001, .04 + size * .3)], centre, out, self.cover, 64)
+
+    def scoop(self, name, outline, lines, place, mat=None, thick=.09):
+        """An opening with a few thin blades across it."""
+        self.well(name, outline, place, .6, self.black)
+        self.edge(name + ' edge', outline, place, .06, self.ink)
+        for q in lines:
+            self.edge(name + ' blade', q, place, thick, mat or self.gloss, -.12, False)
 
     def grille(self, name, outline, place, cell=.19, frame=None, depth=.7, thick=.06):
         """An opening filled with honeycomb, in a frame. An outline that starts at the middle of the car is left open there."""
@@ -533,7 +584,7 @@ class Game(Show):
         self.black, self.wire = mats['Gap'], mats['Mesh']
         self.gloss = self.smoke = self.bulb = self.ink
         self.halo = mats['Lamp']
-        self.cover = self.glass = self.cloth = None
+        self.cover = self.glass = self.pane = self.cloth = None
 
     def light(self, name, colour, strength):
         mat = kit.material(name.capitalize(), colour, .3)
@@ -593,8 +644,8 @@ class Game(Show):
     def turned(self, name, profile, centre, axis, mat, steps=40, mirror=True):
         super().turned(name, [(r, h if h > 0 else h * .1) for r, h in profile], centre, axis, mat, 14, mirror)
 
-    def between(self, name, low, high, place, mat, lift=0., steps=14, rows=5):
-        super().between(name, low, high, place, mat, lift, steps, rows)
+    def between(self, name, low, high, place, mat, lift=0., steps=14, rows=5, mirror=True):
+        super().between(name, low, high, place, mat, lift, steps, rows, mirror)
 
     def line(self, name, points, place, width=.12):
         """A thin dark line that lies on the body."""
@@ -636,6 +687,16 @@ class Game(Show):
         centre, ahead = self.flat(x)(y, z), Vector((1, 0, 0))
         self.turned('lamp rim', [(size * 1.2, 0), (size * 1.2, .1), (size * .95, .1), (size * .95, 0)], centre, ahead, rim or self.chrome)
         self.turned('lamp glass', [(size * .95, .07), (size * .5, .12), (.001, .14)], centre, ahead, light)
+
+    def facing(self, x, y, ahead):
+        return super().facing(x, y, 0)
+
+    def lantern(self, x, y, size, light, rim=None, ahead=.35):
+        centre, out = self.top(x, y), self.facing(x, y, 0)
+        self.turned('lamp rim', [(size * 1.2, -.2), (size * 1.2, .16), (size, .2), (size * .95, .1)], centre, out, rim or self.chrome)
+        self.turned('lamp bowl', [(size, .14), (.001, .16)], centre, out, self.gloss)
+        self.turned('lamp halo', [(size * .85, .17), (size * .62, .19)], centre, out, light)
+        self.turned('lamp lens', [(size * .42, .17), (size * .3, .22), (.001, .25)], centre, out, self.halo)
 
     def cabin(self, *args, **kwargs):
         """The windows are dark glass in the game."""

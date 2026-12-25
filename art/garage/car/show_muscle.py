@@ -52,7 +52,7 @@ def build(col, kind=Show):
 
     p.pins(15.4, 5.2)
     p.handle(-4.4, 4.85, p.chrome, high=.55)
-    p.wipers(((3.0, .4), (2.1, 4.6)), ((3.0, -4.6), (2.6, -.4)))
+    p.wipers()
     p.cabin(bpy.data.materials['Amber lamp'], -2.7, -1.1, (2.0, 6.7), 4.9, 1.4)
     p.soften(('Ducktail', .05), ('Scoop', .05), ('Front bumper', .05), ('Chin', .05))
     # Heat has cut slots into the side pipes' covers.

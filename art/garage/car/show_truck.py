@@ -75,7 +75,7 @@ def build(col, kind=Show):
     p.vent(VENT, [11.0 + .43 * k for k in range(7)], 1.15, 3.45, p.ink)
     p.pins(15.5, 6.0)
     p.handle(-3.5, 6.2, p.ink)
-    p.wipers(((6.1, .6), (4.9, 5.2)), ((6.1, -5.1), (5.1, -.4)))
+    p.wipers()
     p.cabin(bpy.data.materials['Strap'], .7, .5, (4.6, 8.0), 5.6, 2.6)
     p.soften(('Front bumper', .05), ('Hoop', .05), ('Steps', .05), ('Bed rails', .04))
     p.done()

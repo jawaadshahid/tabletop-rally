@@ -16,14 +16,16 @@ BED = (-16.6, -5.4, 6.4, 5.6)       # the open load bed: tail end, cab end, half
 
 class Truck(Shape):
     # A short tall cab in the middle, a square bonnet and an open bed.
-    square, cabin_square = 7.0, 6.5
+    square = 7.0
     outline = [(-18, 8.6), (-16.6, 8.7), (-15.6, 9.6), (-15, 9.8), (-8.3, 9.8), (-7.4, 9.5), (-6.5, 8.7), (5.6, 8.7), (6.6, 9.5),
                (7.4, 9.8), (14.7, 9.8), (15.6, 9.3), (16.5, 8.5), (17.8, 8.3)]
     deck = [(-18, 8.8), (-4, 8.8), (6, 8.8), (17.8, 7.9)]
     waist = [(-18, 7.8), (-14.6, 8.1), (-8.6, 8.1), (-6.4, 7.5), (5.6, 7.5), (7.6, 8.0), (14.6, 7.7), (17.8, 6.8)]
     bumps = [(12, 0, .5, 6, 3.6)]
-    cabin_width = [(-5.0, 6.4), (-3, 7.3), (2, 7.5), (6.4, 7.6)]
-    cabin_top = [(-5.0, 8.8), (-4.5, 12.6), (-3.4, 13.1), (1.2, 13.1), (2.4, 12.6), (6.4, 8.6)]
+    cabin_width = [(-5.0, 7.2), (-3, 7.6), (2, 7.8), (6.4, 7.8)]
+    belt = [(-4, 8.9), (5, 8.7)]
+    lean = .3
+    roofline = [(-5.0, 8.5), (-4.5, 13.1), (1.0, 13.3), (6.4, 8.5)]
     cuts = (BED[0] - .05, BED[0] + .05, BED[1] - .05, BED[1] + .05, -4.9, -4.7, -4.5, -4.2)
 
     def inside(self, x, y):
@@ -53,8 +55,7 @@ def build_car(col):
     b.underside()
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
 
-    b.patch("Windscreen", [[(2.6, -5.9), (2.6, 5.9), (5.8, 6.7), (5.8, -6.7)]], "glass", mirror=False, lift=.14, reach=1.2)
-    b.patch("Side glass", [[(4.4, 7.4), (2.2, 6.5), (-3.0, 6.3), (-3.0, 7.05), (1, 7.28)]], "glass", lift=.12)
+    b.windows((-3.4, 99, 0), rear=False, surround='gap')
     b.boxes("Rear window", "glass", [(-5.05, -4.6, -4.9, 4.9, 9.7, 12.0)], .1)
     b.patch("Bonnet panel", [[(15.6, -4.2), (15.6, 4.2), (8.2, 5.0), (8.2, -5.0)]], "ink", mirror=False, lift=.08)
 

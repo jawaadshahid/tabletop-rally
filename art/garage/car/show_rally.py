@@ -58,7 +58,7 @@ def build(col, kind=Show):
     p.vent(VENT, [9.9 + .4 * k for k in range(6)], 3.55, 6.35, p.ink)
     p.pins(15.5, 5.6)
     p.handle(-4.1, 5.7, p.ink)
-    p.wipers(((7.3, .6), (6.4, 5.3)), ((7.3, -5.1), (6.6, -.4)))
+    p.wipers()
     p.cabin(orange, .6, -.2, (6.0, 7.4), 5.7, 5.4)
     for name in ('Splitter', 'Diffuser'):
         p.things[name].data.materials[0] = p.carbon
