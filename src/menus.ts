@@ -19,9 +19,9 @@ const setIcon = (button: HTMLElement, icon: string) => button.querySelector('use
 /** Is a menu covering the game? */
 export const menuOpen = () => !!document.querySelector('dialog[open]')
 
-/** One car from the picture sheet, two across and four down in the order of garageCars. */
+/** The car as it looks on the track: its picture is made from the same model. */
 export function showCar(picture: HTMLElement, index: number) {
-  picture.style.backgroundPosition = index % 2 * 100 + '% ' + Math.floor(index / 2) * 100 / 3 + '%'
+  picture.style.backgroundImage = `url("${garageCars[index].picture}")`
 }
 
 export function showCarCard(card: HTMLElement, index: number) {
