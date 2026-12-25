@@ -291,13 +291,14 @@ All three tracks share these eight Blender cars. The browser remembers the drive
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
 
-Three more are modelled but are not in the game yet. They have no ground shadow and are not listed in `cars.ts`:
+Four more are modelled but are not in the game yet. They have no ground shadow and are not listed in `cars.ts`:
 
 | Car | Blender file | Script | Files in `src/assets/garage/` |
 | --- | --- | --- | --- |
 | White and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp` |
 | Purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp` |
 | Yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp` |
+| White touring coupe with a black roof | `car/touring.blend` | `car/build_touring.py` | `garage-car-touring.glb`, `-picture.webp` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
   build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
