@@ -1,6 +1,6 @@
 # Garage Shed: Blender track pipeline
 
-Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Desk Drop and Checkmate Chase.
+Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Desk Drop and Games Room.
 
 ![Overview](renders/overview.png)
 

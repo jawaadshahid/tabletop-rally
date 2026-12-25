@@ -633,7 +633,7 @@ document.addEventListener('visibilitychange', () => {
 const renderers = {
   garage: async () => (await import('./garage/garage-room-render.ts')).garageRoomRenderer,
   desk: async () => (await import('./office/office-room-render.ts')).officeRoomRenderer,
-  games: async () => (await import('./checkmate-render.ts')).checkmateRoomRenderer,
+  games: async () => (await import('./games/games-room-render.ts')).gamesRoomRenderer,
 }
 
 function clock(seconds: number) {

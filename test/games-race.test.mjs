@@ -1,10 +1,8 @@
 // The Games Room in rooms: Lap Race, Elimination and rematch, with its hazards run by the server. Everything here goes through the
-// game's own room code, with this track in Checkmate Chase's place as in the room preview.
+// game's own room code.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { swapInNode } from '../src/games/preview/swap.mjs'
 
-swapInNode()
 const { startRace, stepRoom, handleRoomAction } = await import('../server/rooms.ts')
 const { gamesRace } = await import('../server/games-race.ts')
 const { stepElimination } = await import('../server/elimination.ts')
@@ -62,7 +60,7 @@ function roomOf(size, mode, { seed = 1, lives, rough = 25, top = 435 } = {}) {
   return { room, step, players: [...room.players.values()], get tick() { return tick } }
 }
 
-test('the preview has the Games Room in Checkmate Chase’s place, and four cars line up on it clear of each other', () => {
+test('the Games Room is one of the game’s tracks, and four cars line up on it clear of each other', () => {
   assert.equal(course.name, 'Games Room')
   const race = gamesRace(1), cars = [0, 1, 2, 3].map(slot => race.join(slot).car)
   for (const [i, car] of cars.entries()) {

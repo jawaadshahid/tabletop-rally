@@ -1,5 +1,4 @@
 asset_id,file_path,source_type,source_url_or_prompt,license,attribution,derivatives,verified
-checkmate-rebuild,src/assets/checkmate-rebuild.glb,Original procedural model,art/build-checkmate.mjs,Project original,AI-assisted original,Assembled tabletop course,Loaded in PlayCanvas
 garage-shed,art/garage/garage-shed.blend,Original Blender scene,art/garage/build_garage_blend.py,Project original,AI-assisted original,Baked GLB lightmap env and track JSON in src/assets/garage,Loaded in PlayCanvas
 garage-car,art/garage/car/coupe.blend,Original Blender model,art/garage/car/build_coupe.py,Project original,AI-assisted original,White winged coupe exported to src/assets/garage/garage-car.glb,Loaded in PlayCanvas
 garage-car-shadow,src/assets/garage/garage-car-shadow.png,Original Cycles bake,art/garage/car/make_shadow.py,Project original,AI-assisted original,36 headings of the car's sun shadow,Loaded in PlayCanvas

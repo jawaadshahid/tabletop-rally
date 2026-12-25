@@ -8,8 +8,9 @@ import { fixedStep } from '../src/driving.ts'
 import { deskSharedView as sharedView } from '../src/desk-drop-camera.ts'
 import { courses } from '../src/courses.ts'
 import { eliminationGrace, startingLivesFor } from '../src/room-protocol.ts'
+import { flatCourse } from './flat-course.mjs'
 
-const stepElimination = (camera, drivers) => step(camera, drivers, courses.games)
+const stepElimination = (camera, drivers) => step(camera, drivers, flatCourse)
 
 test('a race needs independent confirmations from both slots', () => {
   const setup = { mode: 'laps', revision: 0, ready: [] }
@@ -116,12 +117,20 @@ test('four drivers have clear grid positions and all must finish to end a lap ra
   for (const [i, driver] of drivers.entries()) {
     for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
   }
+  // The track itself says who crosses the line, one driver at a time on their last lap; games-race.test.mjs drives whole races.
+  const { desk } = room, laps = [2, 2, 2, 2]
+  let crossing
+  room.desk = Object.create(desk, {
+    driver: { value: slot => Object.create(desk.driver(slot), { laps: { get: () => laps[slot] } }) },
+    step: { value: (inputs, ...rest) => {
+      desk.step(inputs, ...rest)
+      assert.ok(inputs.some(({ slot }) => slot === crossing), 'still racing')
+      laps[crossing]++
+      return [{ slot: crossing, fraction: .5 }]
+    } },
+  })
   for (const [i, slot] of [2, 0, 3, 1].entries()) {
-    const run = room.desk.driver(slot)
-    const { x, y, heading } = courses.games.finish
-    const dx = Math.cos(heading), dy = Math.sin(heading)
-    Object.assign(run, { laps: 2, gate: courses.games.gateSamples.length })
-    Object.assign(run.car, { x: x-dx, y: y-dy, heading, vx: 240*dx, vy: 240*dy })
+    crossing = slot
     stepRoom(room, room.startTick + i)
     assert.equal(room.phase, i === 3 ? 'finished' : 'racing')
   }

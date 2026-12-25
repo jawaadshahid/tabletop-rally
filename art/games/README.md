@@ -1,14 +1,9 @@
-# Games Room (in progress)
+# Games Room
 
-A new track, meant to replace Checkmate Chase later. It has a full lap, collisions, recovery, hazards and finished artwork. It has rooms, Lap Race and Elimination too, in the preview only.
-It has its own preview page and nothing in the game leads to it.
+The track with the ID `games`, in solo play and in rooms. It took Checkmate Chase's place.
 
-To drive it, run `npm run dev` and open `/games-room.html`. `?at=0.5` starts half way round the lap. The page is not part of the
-production build.
-
-To play it with others, run `node art/games/play-rooms.mjs` and open the address it prints. That is the real game, lobby and all, with this
-track in Checkmate Chase's place; `src/games/preview/swap.mjs` does the swapping while it runs, so none of the game's own files change. Only
-your own computer can open it unless you add `--network`. Start it again after a change to anything the server runs.
+To drive it, run `npm run dev` and open `/?track=games`. `/games-room.html?at=0.5` is a page for working on it: it starts half way round
+the lap, and is not part of the production build. Start `npm run dev` again after a change to anything the server runs.
 
 - `build-games.mjs` holds the whole layout, in metres: the route, furniture, holes, collisions and checkpoints. It writes
   `src/assets/games/games-track.json`. Run `node art/games/build-games.mjs` after every change. It prints the lap length, hard
@@ -38,10 +33,6 @@ your own computer can open it unless you add `--network`. Start it again after a
 and which bridge blocks are loose (`games-motion.ts`), so all drivers see the same. A new round of Elimination starts out of every hazard's reach
 (`hazardFree`) and well short of the bridge, with the bridge whole again. `test/games-race.test.mjs` plays whole races through the game's
 own room code.
-
-When the track takes Checkmate Chase's place: `courses.games` becomes `gamesRoomCourse`, the `games` entries in `server/rooms.ts` and
-`src/main.ts` become `gamesRace` and `gamesRoomRenderer`, solo play gets the same treatment in `src/solo-drive.ts`, and `src/games/preview/`
-and `play-rooms.mjs` go.
 
 ## Hazards
 

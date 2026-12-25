@@ -3,8 +3,14 @@ import test from 'node:test'
 import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { courses } from '../src/courses.ts'
 const nearestRoad = courses.games.locate
-const anchorPoint = { ...courses.games.points[6], z:courses.games.heightAt(6) }
-const distantPoint = { x: 275*5.45, y: 45*5.45, z:0 }
+/** A car standing on the road at this sample. Whoever is further along the road leads. */
+const roadAt = sample => {
+  const at = (sample + courses.games.points.length) % courses.games.points.length
+  return { ...courses.games.pose(at), z: courses.games.heightAt(at), vx: 0, vy: 0, phase: 'surface' }
+}
+const anchorPoint = roadAt(26)
+// Behind the start, well outside the shared view.
+const distantPoint = roadAt(-34)
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
 import { negotiateSharedView } from '../src/desk-drop-camera.ts'
@@ -22,7 +28,6 @@ test('three losses end the match; earlier losses regrid both cars near the winne
     const anchor = anchorPoint
     Object.assign(leader.car, anchor)
     Object.assign(follower.car, distantPoint)
-    room.desk.driver(0).laps = 1
     Object.assign(room.elimination, anchor)
     for (let i = 1; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, tick++)
     assert.equal(room.phase, 'racing')
@@ -39,7 +44,7 @@ test('three losses end the match; earlier losses regrid both cars near the winne
       assert.ok(Math.abs(Math.hypot(leader.car.x - follower.car.x, leader.car.y - follower.car.y) - 32) < 0.001)
       for (const { car } of room.players.values()) {
         assert.ok(Math.hypot(car.x - anchor.x, car.y - anchor.y) < 60)
-        assert.ok(nearestRoad(car.x, car.y).distance < 20)
+        assert.ok(nearestRoad(car.x, car.y, car.z).distance < 20)
         assert.equal(car.vx, 0)
         assert.equal(car.vy, 0)
       }
@@ -70,9 +75,8 @@ test('drivers sit out after losing a life and only eligible drivers rejoin the n
   const grace = Math.round(eliminationGrace / fixedStep)
   function placeField() {
     Object.assign(leader.car, anchor)
-    room.desk.driver(0).laps = 1
-    Object.assign(second.car, { x: anchor.x - 55, y: anchor.y })
-    Object.assign(third.car, { x: anchor.x + 55, y: anchor.y })
+    Object.assign(second.car, roadAt(23.5))
+    Object.assign(third.car, roadAt(21))
     Object.assign(room.elimination, anchor)
   }
   function stepGrace() {
@@ -108,7 +112,6 @@ test('drivers sit out after losing a life and only eligible drivers rejoin the n
 
   tick = room.startTick
   Object.assign(leader.car, anchor)
-  room.desk.driver(0).laps = 1
   Object.assign(second.car, far)
   Object.assign(room.elimination, anchor)
   stepGrace()
@@ -123,9 +126,8 @@ test('a simultaneous loss restarts four eligible drivers on a clear grid', () =>
   startRace(room, 0, 'elimination')
   const anchor = anchorPoint
   Object.assign(drivers[0].car, anchor)
-  room.desk.driver(0).laps = 1
   for (const [index, driver] of drivers.slice(1).entries()) {
-    Object.assign(driver.car, { ...distantPoint, x:distantPoint.x-index*55 })
+    Object.assign(driver.car, roadAt(-34 - index * 3))
   }
   Object.assign(room.elimination, anchor)
   for (let offset = 0; offset < Math.round(eliminationGrace / fixedStep); offset++) {
@@ -137,7 +139,7 @@ test('a simultaneous loss restarts four eligible drivers on a clear grid', () =>
   for (const [i, driver] of drivers.entries()) {
     assert.equal(driver.nextGate, drivers[0].nextGate)
     assert.ok(Math.hypot(driver.car.x - anchor.x, driver.car.y - anchor.y) < 100)
-    assert.ok(nearestRoad(driver.car.x, driver.car.y).distance < 72)
+    assert.ok(nearestRoad(driver.car.x, driver.car.y, driver.car.z).distance < 72)
     for (const other of drivers.slice(i + 1)) assert.equal(carOverlap(driver.car, other.car), undefined)
   }
 })
@@ -158,7 +160,6 @@ test('viewport changes are considered next round and eliminated drivers cannot i
   Object.assign(drivers[0].car, anchorPoint)
   Object.assign(drivers[1].car, distantPoint)
   Object.assign(drivers[2].car, distantPoint)
-  room.desk.driver(0).laps = 1
   Object.assign(room.elimination, anchorPoint)
   for (let i = 0; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, room.startTick + i)
   assert.equal(room.phase, 'countdown')
@@ -178,7 +179,6 @@ test('custom lives are match-local, rematches refill each allocation, and Lap Ra
   assert.deepEqual(room.setup.startingLivesBySlot, { 0: 5, 3: 1 })
   Object.assign(leader.car, anchorPoint)
   Object.assign(follower.car, distantPoint)
-  room.desk.driver(0).laps = 1
   Object.assign(room.elimination, anchorPoint)
   for (let i = 0; i < Math.round(eliminationGrace / fixedStep); i++) stepRoom(room, room.startTick + i)
   assert.equal(room.phase, 'finished')

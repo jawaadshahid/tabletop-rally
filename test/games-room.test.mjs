@@ -44,11 +44,11 @@ function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wil
   return { session, state, time, crashes }
 }
 
-test('the Games Room is only a preview: nothing in the game or the build leads to it, and Checkmate Chase is still there', () => {
-  assert.ok(!Object.values(courses).some(course => /games room/i.test(course.name)))
-  assert.equal(courses.games.name, 'Checkmate Chase')
-  for (const file of ['vite.config.ts', 'index.html', 'src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /games-room|games\/games-/, file)
+test('the Games Room has Checkmate Chase’s place in the game, and its ID', () => {
+  assert.equal(courses.games.name, 'Games Room')
+  assert.equal(courses.games.id, 'games')
+  for (const file of ['src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts', 'server/elimination.ts']) {
+    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /checkmate/i, file)
   }
 })
 

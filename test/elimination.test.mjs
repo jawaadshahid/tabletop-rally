@@ -7,8 +7,9 @@ import { deskSharedView as sharedView, deskCameraDistance, insideDeskView, negot
 import { courses } from '../src/courses.ts'
 import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
+import { flatCourse } from './flat-course.mjs'
 
-const stepElimination = (camera, drivers) => step(camera, drivers, courses.games)
+const stepElimination = (camera, drivers) => step(camera, drivers, flatCourse)
 
 // Move along the screen's horizontal axis in world coordinates.
 function horizontalOffset(centre, distance) {
@@ -82,7 +83,7 @@ test('multiple off-screen drivers have independent recovery clocks', () => {
 test('leader tolerance increases to three car lengths beyond the road edge', () => {
   const roadWidth = 40
   // A straight road isolates the exact lateral threshold from real-track hairpins.
-  const road = { ...courses.games, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
+  const road = { ...flatCourse, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
   const other = driver(1, 800)
   const limit = roadWidth + 6 * carHalfLength
   for (const [offset, expected] of [[roadWidth + 4 * carHalfLength + 1, 0], [limit, 0], [limit + 1, 1]]) {
@@ -95,7 +96,7 @@ test('leader tolerance increases to three car lengths beyond the road edge', () 
 
 test('an incumbent leader has half a second of continuous off-track grace', () => {
   const roadWidth = 40
-  const road = { ...courses.games, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
+  const road = { ...flatCourse, widthAt: () => roadWidth, locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }) }
   const leader = { ...driver(0, 800), laps: 1 }
   const other = driver(1, 800)
   const camera = { x: 800, y: 285, outsideTicks: [] }
@@ -125,7 +126,7 @@ test('an incumbent leader has half a second of continuous off-track grace', () =
 })
 
 test('authored course boundaries may keep a wide but legal driver eligible to lead', () => {
-  const road = { ...courses.games, widthAt: () => 40,
+  const road = { ...flatCourse, widthAt: () => 40,
     locate: (x, y) => ({ sample: 0, distance: Math.abs(y - 285) }),
     allows: car => car.y < 500 }
   const leader = { ...driver(0, 800, 490), laps: 1 }
@@ -141,8 +142,9 @@ test('authored course boundaries may keep a wide but legal driver eligible to le
 for (const id of Object.keys(courses)) {
   test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
     const course = courses[id]
-    // The start of Desk Drop has road on every side, so there it is a stretch with open floor beside it.
-    const from = id === 'desk' ? 930 : .2
+    // The start of Desk Drop has road on every side, so there it is a stretch with open floor beside it. The Games Room's
+    // finish is in a bend, where a spot beside the road can be further round the lap.
+    const from = { desk: 930, games: 10 }[id] ?? .2
     const p = course.pose(from)
     const car = { x: p.x, y: p.y, z: course.heightAt(from), phase: 'surface' }
     const leader = { slot: 0, car: { ...car }, laps: 1, nextGate: 0 }
