@@ -28,6 +28,7 @@ production build.
   layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it),
   `kitchen_rest.py` (everything else) and `kitchen_bits.py` (toys, cleaning things and baking that line the road); it lists any shape or flat face that has none. `build_kitchen_things.py`, run the same way, makes
   what moves: the kettle, bag, bottle, spinner, rolling pin, knife, toast and the loose spoons, peas, grapes, carrot and ice.
+- `build_menu_picture.py`, run the same way, makes the Kitchen's card for the menus, `src/assets/brand/kitchen.webp`, from the same models.
 - `make_textures.py` paints the stone, tiles, floor and frost, and `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
 - The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The steel rim round each burner shows how far
   it burns, and so does the red glow; the iron grates are solid. Nothing that stands out from a pan may hang over the road below a car's height.

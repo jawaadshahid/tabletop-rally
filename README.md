@@ -1,12 +1,14 @@
 # Tabletop Rally
 
-Launch on a random track, or pick a specific one with **Choose track**. **Play with friends** opens a new room on the current track.
+The game appears to drivers as **Ledge GP**.
+
+The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with a random track suggested first. **Play with friends** opens a new room. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
 
 Drive Home Office, Games Room, Garage Shed, Bathroom or Kitchen solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Garage Shed
 
-Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars from the car button on every track. Solo play pauses during selection. In rooms, choose in the lobby before the race. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
+Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars in the garage, from the main menu or while paused. In rooms, choose before joining or press your car’s picture in the lobby. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
 
 ## Contributing
 
@@ -44,7 +46,7 @@ Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
 2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
-3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to solo. After the match, everyone can agree to a rematch or return to the lobby.
+3. The host picks a mode when creating the room, and can change the mode and track in the lobby. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to the main menu. After the match, everyone can agree to a rematch or return to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
@@ -153,7 +155,7 @@ The script prints UTC start and end times and separate totals for active and idl
 
 ## Driver settings and audio
 
-Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. On Render by default, choose **Save in this browser** for a profile on this device. Where server accounts are enabled, choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
+Open **Settings** from the main menu or the pause menu in solo, or with the sliders button in the lobby or a race. Audio and Profile are separate tabs. Guests can keep playing without an account. Guest audio settings stay in this browser. On Render by default, choose **Save profile** for a profile on this device. Where server accounts are enabled, choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
 
 **Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The nine-song Garage Shed playlist starts muted by default. Raise Music to hear the selected first song. The jukebox then plays through the full list and wraps around. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
 

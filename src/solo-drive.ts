@@ -1,8 +1,9 @@
-import { savedCar, carMenu } from './garage/car-menu.ts'
+import { savedCar } from './garage/car-menu.ts'
+import type { GarageCarModel } from './garage/cars.ts'
 import { fixedStep } from './driving.ts'
 import { skippedWords } from './room-protocol.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
-import { finishLoading } from './loading-screen.ts'
+import { finishLoading, loadingStage } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
 import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
@@ -164,16 +165,12 @@ const adapters = {
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
+  loadingStage(20)
   const adapter = await adapters[track](canvas)
+  loadingStage(90)
   const { driver, tick, render, timing, setCar } = adapter
   const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar
-  const chosen = savedCar()
-  let engine = chosen.engine
-  const menu = carMenu(chosen, async model => {
-    await setCar(0, model)
-    engine = model.engine
-  })
-  document.querySelector<HTMLButtonElement>('#car-toggle')!.hidden = false
+  let engine = savedCar().engine
   const license = document.createElement('link')
   license.rel = 'license'
   license.href = playCanvasLicense
@@ -185,7 +182,6 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let recovery = adapter.recovery
   const view = { x: followedCar.x, y: followedCar.y, z: followedCar.z }
   function frame(input: Controls, delta: number) {
-    if (menu.open) delta = 0
     carry += Math.min(50, delta) / 1000
     while (carry >= fixedStep) {
       tick(input)
@@ -202,7 +198,13 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       finishLoading()
     }
 
-    return { car, engine, world: adapter.world, paused: menu.open, laps: driver.laps, missed: driver.missed, ...timing() }
+    return { car, engine, world: adapter.world, laps: driver.laps, missed: driver.missed, ...timing() }
   }
-  return { reset: () => driver.recover(), frame }
+  return {
+    reset: () => driver.recover(), frame,
+    async setCar(model: GarageCarModel) {
+      await setCar(0, model)
+      engine = model.engine
+    },
+  }
 }
