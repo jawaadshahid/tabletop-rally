@@ -379,7 +379,10 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       if (done !== car.done) cook(car, car.done = done)
       if (done) cooked.push({ x: pose.x, y: pose.y, z: pose.z, done })
       const feel = pose.wreck ? undefined : feelUnder(kitchen.hazards, support, pose), shake = feel && sway(feel, pose)
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + (shake?.up ?? 0), pose.heading, pose.pitch + (shake?.pitch ?? 0), pose.roll + (shake?.roll ?? 0))
+      if (shake) {
+        const { up, side, yaw } = shake
+        place(node, pose.x - side * Math.sin(pose.heading), pose.y + side * Math.cos(pose.heading), pose.z + (pose.lift ?? 0) + up, pose.heading + yaw, pose.pitch + shake.pitch, pose.roll + shake.roll)
+      } else place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))

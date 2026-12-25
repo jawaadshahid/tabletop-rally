@@ -41,9 +41,15 @@ test('each moves the body enough to be seen and never wildly, and a car that sta
     const seen = Array.from({ length: 120 }, (_, k) => sway(name, { x: 40 + 5.3 * k, y: 1000 + 1.1 * k, heading: .2 }))
     const range = part => Math.max(...seen.map(s => s[part])) - Math.min(...seen.map(s => s[part]))
     travel[name] = range('up')
-    assert.ok(range('up') > .12 && range('up') < 2.2, `${name} up ${range('up')}`)
-    assert.ok(range('pitch') > .008 && range('pitch') <= .1501 && range('roll') <= .1501, `${name} pitch ${range('pitch')} roll ${range('roll')}`)
+    assert.ok(range('up') > .24 && range('up') < 6, `${name} up ${range('up')}`)
+    assert.ok(range('pitch') > .008 && range('pitch') <= .2401 && range('roll') <= .2401, `${name} pitch ${range('pitch')} roll ${range('roll')}`)
     assert.deepEqual(sway(name, on('wood')), sway(name, on('wood')))
+  }
+  // The bars shake it far enough to be seen from the camera, where a unit is about a pixel, from one picture to the next at 320 units/s.
+  for (const name of ['steel', 'wire']) {
+    const { along } = feels[name].rattle, shown = Array.from({ length: 20 }, (_, k) => sway(name, { x: 0, y: 0, heading: 0, [along]: k * 320 / 60 }))
+    const steps = part => shown.slice(1).map((s, k) => Math.abs(s[part] - shown[k][part])).sort((a, b) => a - b)[10]
+    assert.ok(steps('up') > .8 && steps('side') > .8, `${name}: ${steps('up')} and ${steps('side')}`)
   }
   assert.ok(travel.steel > 1.5 * travel.wood && travel.dough > 1.5 * travel.frost, JSON.stringify(travel))
 })

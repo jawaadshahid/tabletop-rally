@@ -7,8 +7,9 @@ type Car = Spot & { heading: number; phase: string }
 /** How wheels sound on it: one sound every so many units, from one pitch to another, for how long, how loud (0 to 1), and whether it is
  *  noise or a note. `wild` is how much each differs from the last. */
 type Voice = { every: number; hz: number; end: number; seconds: number; loud: number; noise?: boolean; wild?: number }
-/** `bumps`: how high it is at a spot, in units, under one wheel. It may be below 0 where wheels sink in. `tilt`: how much of that leans the car. */
-type Feel = { bumps(x: number, y: number): number; tilt: number; voices: Voice[] }
+/** `bumps`: how high it is at a spot, in units, under one wheel. It may be below 0 where wheels sink in. `tilt`: how much of that leans the car.
+ *  `rattle`: bars that shake the whole car, `far` units up and to both sides, one after another along the road. */
+type Feel = { bumps(x: number, y: number): number; tilt: number; voices: Voice[]; rattle?: { along: 'x' | 'y'; far: number } }
 
 const fract = (v: number) => v - Math.floor(v)
 const speck = (i: number, j: number) => fract(Math.sin(i * 127.1 + j * 311.7) * 43758.5453)
@@ -25,9 +26,9 @@ export const tile = 109
 const joint = (v: number) => Math.max(0, 1 - Math.abs(v - Math.round(v / tile) * tile) / 9)
 
 export const feels = {
-  steel: { bumps: (x, y) => .9 * ridges(y, 17) + .5 * ridges(y + .2 * x, 11), tilt: .7, voices: [
+  steel: { bumps: (x, y) => .9 * ridges(y, 17) + .5 * ridges(y + .2 * x, 11), tilt: .7, rattle: { along: 'y', far: 2.6 }, voices: [
     { every: 14.7, hz: 2350, end: 2200, seconds: .11, loud: 1, wild: .3 }, { every: 14.7, hz: 4200, end: 2600, seconds: .035, loud: 1, noise: true }] },
-  wire: { bumps: (x, y) => 1.1 * ridges(x, 21) + .5 * ridges(x + .3 * y, 13), tilt: .7, voices: [
+  wire: { bumps: (x, y) => 1.1 * ridges(x, 21) + .5 * ridges(x + .3 * y, 13), tilt: .7, rattle: { along: 'x', far: 2.6 }, voices: [
     { every: 14, hz: 980, end: 920, seconds: .06, loud: 1, wild: .3 }, { every: 14, hz: 1500, end: 520, seconds: .035, loud: 1, noise: true }] },
   // Two small thumps as the front wheels and then the back ones cross a joint; kitchenSounds times these by the joints themselves.
   tiles: { bumps: (x, y) => -.8 * Math.max(joint(x), joint(y)), tilt: .8, voices: [{ every: 0, hz: 430, end: 190, seconds: .055, loud: .45 }] },
@@ -67,15 +68,23 @@ export function feelUnder({ feels: places }: Pick<KitchenHazards, 'feels'>, supp
   return places.find(p => p.kind === under.kind && Math.abs(car.z - p.z) < p.high && Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY)?.feel ?? kinds[under.kind]
 }
 
-const wheelX = 11.3, wheelY = 8.2, most = .075
+const wheelX = 11.3, wheelY = 8.2, most = .12
+/** From the camera, high over the road, one unit is about a pixel: the lumps are drawn this many times as high as they are, to be seen. */
+const seen = 2
 const within = (v: number) => Math.max(-most, Math.min(most, v))
-/** How it moves the car's body: up in units, and pitch and roll in radians, from how high it is under each wheel. It goes by where the car
+/** How it moves the car's body: up and to its right in units, and pitch, roll and yaw in radians, from how high it is under each wheel. It goes by where the car
  *  is, so it quickens with the car and is still when the car is. */
 export function sway(name: FeelName, { x, y, heading }: Pick<Car, 'x' | 'y' | 'heading'>) {
-  const { bumps, tilt } = feels[name], cos = Math.cos(heading), sin = Math.sin(heading)
+  const { bumps, tilt, rattle } = feels[name], cos = Math.cos(heading), sin = Math.sin(heading)
   const at = (along: number, across: number) => bumps(x + along * cos - across * sin, y + along * sin + across * cos)
   const [fr, fl, br, bl] = [at(wheelX, wheelY), at(wheelX, -wheelY), at(-wheelX, wheelY), at(-wheelX, -wheelY)]
-  return { up: (fr + fl + br + bl) / 4, pitch: within(tilt * (fr + fl - br - bl) / 2 / (2 * wheelX)), roll: within(tilt * (fl + bl - fr - br) / 2 / (2 * wheelY)) }
+  // A jolt spans two or three bars: each single one would be too quick for a screen. The three swings differ, so that no two jolts are alike.
+  const p = rattle ? (rattle.along === 'x' ? x : y) / 4.4 : 0, far = rattle?.far ?? 0
+  return {
+    up: seen * (fr + fl + br + bl) / 4 + far * Math.abs(Math.sin(p)), side: .6 * far * Math.sin(1.37 * p + 1),
+    pitch: within(seen * tilt * (fr + fl - br - bl) / 2 / (2 * wheelX) + .030 * far * Math.sin(p + .8)),
+    roll: within(seen * tilt * (fl + bl - fr - br) / 2 / (2 * wheelY) + .036 * far * Math.sin(1.37 * p)), yaw: .024 * far * Math.sin(.83 * p + 2),
+  }
 }
 /** Which tiles the front and the back wheels are on: when either changes, they have crossed a joint. */
 export const tilesUnder = ({ x, y, heading }: Pick<Car, 'x' | 'y' | 'heading'>) => [1, -1].map(end => {
