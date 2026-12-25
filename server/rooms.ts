@@ -18,6 +18,7 @@ import type { LapProgress } from './laps.ts'
 import { bathroomRace } from './bathroom-race.ts'
 import { gardenRace } from './garden-race.ts'
 import { gamesRace } from './games-race.ts'
+import { kitchenRace } from './kitchen-race.ts'
 import { nurseryRace } from './nursery-race.ts'
 import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
@@ -37,7 +38,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number

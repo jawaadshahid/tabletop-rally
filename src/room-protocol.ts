@@ -5,6 +5,7 @@ import type { CarState, Controls } from './driving.ts'
 import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 import type { GardenMotion } from './garden/garden-motion.ts'
+import type { KitchenMotion } from './kitchen/kitchen-motion.ts'
 import type { NurseryMotion } from './nursery/nursery-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
@@ -125,6 +126,8 @@ export type GarageMotion = {
   bathroom?: BathroomMotion
   /** Only in the Garden. */
   garden?: GardenMotion
+  /** Only in the Kitchen. */
+  kitchen?: KitchenMotion
   /** Only in the Nursery. */
   nursery?: NurseryMotion
   /** What each driver who has just been put back had skipped. */
