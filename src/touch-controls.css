@@ -143,3 +143,7 @@ main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
     transform: none;
   }
 }
+
+main.following .controls, main.following .keyboard-help, main.following .boost-meter { display: none; }
+#solo-track-prompt label:has(#follow-finger) { display: flex; gap: .55rem; align-items: center; min-height: 44px; }
+#follow-finger { width: 20px; height: 20px; accent-color: var(--mint); }

@@ -1,3 +1,4 @@
+import type { ObserveDrive } from './follow-finger.ts'
 import { savedCar, carMenu } from './garage/car-menu.ts'
 import { fixedStep } from './driving.ts'
 import { skippedWords } from './room-protocol.ts'
@@ -118,7 +119,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let followedCar = driver.car
   let recovery = adapter.recovery
   const view = { x: followedCar.x, y: followedCar.y, z: followedCar.z }
-  function frame(input: Controls, delta: number) {
+  function frame(input: Controls, delta: number, observe?: ObserveDrive) {
     if (menu.open) delta = 0
     carry += Math.min(50, delta) / 1000
     while (carry >= fixedStep) {
@@ -130,6 +131,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
     followCar(view, adapter.shown(part), delta, car !== followedCar || recovery !== adapter.recovery)
     recovery = adapter.recovery
     followedCar = car
+    observe?.(menu.open || car.phase === 'crashed' ? undefined : { view, car: adapter.shown(part), shared: false })
     render(view, delta, part)
     if (firstFrame) {
       firstFrame = false

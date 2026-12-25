@@ -1,3 +1,4 @@
+import type { ObserveDrive } from './follow-finger.ts'
 import type { RoomPlayback } from './room-playback.ts'
 import { victoryCamera } from './race-celebration.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
@@ -24,9 +25,9 @@ export function roomCamera(draw: Draw, options: {
   const view = { x: 0, y: 0, z: 0 }
   let round: number | undefined
   let recovery: number | undefined
-  return (frame: Frame, slot: number, delta: number, identify = false) => {
+  return (frame: Frame, slot: number, delta: number, identify = false, observe?: ObserveDrive) => {
     const desk = frame.desk
-    if (!desk) return
+    if (!desk) { observe?.(); return }
     const cars = frame.cars.map((car, i) => {
       const motion = desk.cars[i]
       if (motion && car?.z !== undefined) return { ...car, ...motion, z: car.z }
@@ -39,7 +40,7 @@ export function roomCamera(draw: Draw, options: {
       view.y = camera.y
       view.z = camera.z!
     } else {
-      if (!local) return
+      if (!local) { observe?.(); return }
       const reset = round !== desk.round || recovery !== local.recovery
       if (options.followGarageAirborne) {
         (options.follow ?? followGarageCar)(view, local, delta, reset)
@@ -54,6 +55,7 @@ export function roomCamera(draw: Draw, options: {
     round = desk.round
     recovery = local?.recovery
     const effect = victoryCamera()
+    observe?.(!effect && local && local.phase !== 'crashed' ? { view, car: local, shared } : undefined)
     const winner = effect && (effect.pose?.desk && effect.pose.car.z !== undefined
       ? { ...effect.pose.car, ...effect.pose.desk, z: effect.pose.car.z } : cars[effect.slot])
     if (effect && winner) {

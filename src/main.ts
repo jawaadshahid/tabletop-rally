@@ -1,3 +1,4 @@
+import { bindFollow } from './follow-finger.ts'
 import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
@@ -426,11 +427,27 @@ const keyActions = new Map<string, DigitalControl>([
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons()
+const follow = document.querySelector<HTMLInputElement>('#follow-finger')!
+follow.checked = pageUrl.searchParams.get('controls') === 'follow'
+const finger = bindFollow(gameArea, () => follow.checked && !gridLocked && !document.querySelector('dialog[open]'))
+gameShell.classList.toggle('following', follow.checked)
+follow.addEventListener('change', () => {
+  clearControls()
+  gameShell.classList.toggle('following', follow.checked)
+  const url = new URL(location.href)
+  if (follow.checked) url.searchParams.set('controls', 'follow')
+  else url.searchParams.delete('controls')
+  history.replaceState(null, '', url)
+})
 let resetRequested = false
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
   roomControls.hidden = false
-  createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse)))
+  createRoom.addEventListener('click', () => {
+    const next = newRoomUrl(pageUrl, soloCourse)
+    if (follow.checked) next.searchParams.set('controls', 'follow')
+    navigateTo(next)
+  })
   if (roomCode !== null && roomCodePattern.test(roomCode)) {
     createRoom.hidden = true
     const creating = pageUrl.hash === '#create'
@@ -439,7 +456,9 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     pageUrl.searchParams.delete('track')
     pageUrl.hash = ''
     history.replaceState(null, '', pageUrl)
-    configureSharing(pageUrl.href)
+    const invite = new URL(pageUrl)
+    invite.searchParams.delete('controls')
+    configureSharing(invite.href)
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
@@ -595,6 +614,7 @@ if (!roomCode) {
       const track = card.dataset.track
       if (!isCourseId(track)) return
       const next = new URL('./?track=' + track, pageUrl)
+      if (follow.checked) next.searchParams.set('controls', 'follow')
       if (rtt !== undefined) {
         next.searchParams.set('rtt', String(rtt))
         if (pageUrl.searchParams.get('metrics') === '1') next.searchParams.set('metrics', '1')
@@ -628,6 +648,7 @@ function clearControls() {
   resetRequested = false
   keys.clear()
   driveButtons.clear()
+  finger.clear()
   room?.releaseControls()
 }
 window.addEventListener('blur', clearControls)
@@ -751,13 +772,15 @@ class RaceView {
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
-    driveButtons.apply(controls, !gridLocked)
+    if (resetRequested) finger.clear()
+    if (follow.checked) finger.apply(controls)
+    else driveButtons.apply(controls, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const snapshot = lastRoomUpdate.snapshot
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta)
+      const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta, follow.checked ? finger.observe : undefined)
       this.showPlace?.([car], 0)
       driveButtons.meter(car.charge)
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
@@ -793,7 +816,7 @@ class RaceView {
       }
       if (frame && slot !== undefined && this.draw) {
         this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
-        const marker = this.draw(frame, slot, delta, identify)
+        const marker = this.draw(frame, slot, delta, identify, follow.checked ? finger.observe : undefined)
         if (this.marker && this.canvas) {
           this.marker.hidden = !marker
           if (marker) {
