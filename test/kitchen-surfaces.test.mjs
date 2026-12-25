@@ -46,12 +46,14 @@ test('each moves the body enough to be seen and never wildly, and a car that sta
     assert.deepEqual(sway(name, on('wood')), sway(name, on('wood')))
   }
   // The bars shake it far enough to be seen from the camera, where a unit is about a pixel, from one picture to the next at 320 units/s.
+  const jolts = {}
   for (const name of ['steel', 'wire']) {
     const { along } = feels[name].rattle, shown = Array.from({ length: 20 }, (_, k) => sway(name, { x: 0, y: 0, heading: 0, [along]: k * 320 / 60 }))
     const steps = part => shown.slice(1).map((s, k) => Math.abs(s[part] - shown[k][part])).sort((a, b) => a - b)[10]
-    assert.ok(steps('up') > .8 && steps('side') > .8, `${name}: ${steps('up')} and ${steps('side')}`)
+    jolts[name] = [steps('up'), steps('side')]
   }
-  assert.ok(travel.steel > 1.5 * travel.wood && travel.dough > 1.5 * travel.frost, JSON.stringify(travel))
+  assert.ok(jolts.wire.every(v => v > .8) && jolts.steel.every((v, i) => v > .35 && v < .75 * jolts.wire[i]), 'gentler over the sink, where the bars lie closer: ' + JSON.stringify(jolts))
+  assert.ok(travel.wire > 1.5 * travel.steel && travel.steel > 1.5 * travel.wood && travel.dough > 1.5 * travel.frost, JSON.stringify(travel))
 })
 
 test('wheels sound on each, faster at speed, and are quiet in the air, on stone and standing still', () => {
