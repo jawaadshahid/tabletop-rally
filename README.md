@@ -4,7 +4,7 @@ The game appears to drivers as **Ledge GP**.
 
 The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with a random track suggested first. **Play with friends** opens a new room. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
 
-Drive Study, Games Room, Garage Shed, Bathroom or Garden solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
+Drive Study, Games Room, Garage Shed, Bathroom, Garden or Kitchen solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
 
 ## Garage Shed
 
