@@ -88,9 +88,9 @@ and grip, the same jumps, falls and recovery.
 Laps count only through all twelve gates: the lawn mower (on the blade itself, so the
 mower cannot be driven round), past the handlebars, the slalom, the bicycle, the scooter, the paint tins, the drawer,
 the far end of the bench, the shop vacuum, the jump, under the bench and the garage door.
-On the floor a gate counts anywhere inside the tape, not only on the road, unless another lane is nearer. Between gates,
+On the floor a gate counts at any distance from the road, unless another lane is nearer. Between gates,
 the car with the least road left to the next one is ahead in Lap Race positions. In Elimination, the camera follows the
-car furthest along the valid route branch, independent of recorded lap gates and tape. Grounded cars use height-aware projection;
+car furthest along the valid route branch, independent of recorded lap gates. Grounded cars use height-aware projection;
 during jumps and drops, progress follows horizontal movement near the previous route sample, so the height of the
 flight does not give or remove the lead. Genuine overtakes still count. A drop is not a crash until physics confirms it.
 Solo and Lap Race cameras follow the interpolated car position and height even when airborne; on confirmation of a
@@ -99,7 +99,7 @@ Physical obstacles and drops are the primary way to control shortcuts. Both Gara
 share `src/garage/route-recovery.ts`: it prefers continuous route projection, keeps lap credit separate, and
 rejects a large forward jump to a different branch across a route landmark (gate position or start line, not
 whether a gate was collected). It returns the car to a nearby safe position after 0.2 s of confirmed re-entry,
-with a message. No recovery for simply leaving the tape, missing a gate while driving continuously, or
+with a message. No recovery for simply driving wide, missing a gate while driving continuously, or
 taking a same-sector shortcut such as the tyre. A car that swings wide beside another lane
 keeps its place in its own until it has settled on the other road for 0.2 s. The shared camera stays near the validated branch if the
 leader is making a suspect transition; jumps remain tracked. Only a crash or sustained exit from the moving
@@ -107,20 +107,17 @@ Elimination boundary costs a life. Regrids use the same validated route progress
 The guard is a fallback, not a substitute for physical separators: cuts within a sector may still work.
 Validate layout changes, both intentional shortcuts, wide approaches, and recovery using the actual car.
 
-**The floor has no rails, and few markings.** What keeps a driver on the road is the clutter around it: ladders, tyres,
-crates, cones, bundles of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`.
-Hazard tape marks the edge of the track only where no object does (`FLOOR_TAPE`), and taped arrows stand only
-where the way on is not plain to see (`FLOOR_ARROWS`). Both are laid as a person would: short straight pieces, a little
-out of line. The bench keeps its masking tape along both edges. After moving anything, run
-`node art/garage/check-shortcuts.mjs`: it measures how much a car could save by cutting across the
-open floor and fails if any cut saves more than 0.35 m (the tyre shortcut is allowed).
+**The floor has no rails and no tape.** What keeps a driver on the road is solid: ladders, tyres, crates, cones, bundles
+of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`. Arrows of masking tape stand
+where the way on is not plain to see (`FLOOR_ARROWS`), and only guide. All the floor a car can reach is on the track. The bench
+keeps its masking tape along both edges, where the drop is the limit.
 
-**Within the track** is all the floor between the tape and the solid objects. The exporter finds it by filling the floor
-outwards from the road until it meets either (`track_area`) and saves it as `area` in `garage-track.json`. Solo play shows
-its "off the course" hint only past that edge. If you move tape or clutter and leave a gap, the area leaks through it: a test fails.
+So a gap between two objects is a way through. After moving anything, run `node art/garage/check-shortcuts.mjs`: it measures
+how much a car could save by cutting across the open floor. It fails if any cut saves more than 0.35 m, or more than 2.6 m past
+a gate, which would put a driver ahead in Elimination (the tyre shortcut is allowed).
 
-**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand outside the
-tape there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
+**Lamps on the floor.** The room's own lights leave the front of the shed dim, so two work lights stand off the
+road there, aimed at the start and the tyre hairpin. A torch lights the turn under the workbench. They are listed in `FLOOR_LAMPS` in
 `build_garage_blend.py`: where each stands, the point on the floor it lights, its power and the width of its beam. They
 are solid. Changing one needs a full bake.
 

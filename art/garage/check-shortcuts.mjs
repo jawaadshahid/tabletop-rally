@@ -7,12 +7,16 @@
 // distance along the route with the shortest path across the open floor (around the
 // colliders, with room for the car). A shortcut that saves more than `limit` metres is
 // reported. Ramps and the bench are not checked: the gates already force them.
+//
+// Cuts past a gate are checked too, for up to half a lap: the lap would not count, but in Elimination whoever is
+// further round leads. There the limit is `skipLimit`, about what the tyre shortcut saves.
 import { readFile, writeFile } from 'node:fs/promises'
 
 const track = JSON.parse(await readFile(new URL('../../src/assets/garage/garage-track.json', import.meta.url)))
 const mapOut = process.argv.includes('--map') ? process.argv[process.argv.indexOf('--map') + 1] : null
 const metre = track.unitsPerMetre
 const limit = Number(process.env.LIMIT ?? .35) * metre      // metres a shortcut may save
+const skipLimit = Number(process.env.SKIP ?? 2.6) * metre  // the same, past a gate
 const carRadius = 12                                         // game units kept clear around obstacles
 const cell = 10
 const floorTop = 3                                           // route points this low are on the floor
@@ -116,11 +120,12 @@ const found = []
 for (const a of floor) {
   const dist = distances(cellOf(points[a]))
   for (const b of floor) {
-    if (segmentOf(a) !== segmentOf(b) || order(b) <= order(a)) continue
+    const past = segmentOf(a) !== segmentOf(b) || order(b) <= order(a)
+    if (a === b || past && (b - a + n) % n > n / 2) continue
     const along = (arc[b] - arc[a] + arc[n]) % arc[n], direct = dist[cellOf(points[b])]
     if (intended(a, b) && along - direct < 2.6 * metre) continue
     // Only count it if the route between the two is not mostly off the floor (ramps, bench).
-    if (along - direct > limit) found.push({ a, b, saves: (along - direct) / metre, along: along / metre, direct: direct / metre })
+    if (along - direct > (past ? skipLimit : limit)) found.push({ a, b, saves: (along - direct) / metre, along: along / metre, direct: direct / metre })
   }
 }
 // Report the worst per start region.
@@ -131,7 +136,7 @@ for (const f of found) {
   shown.push(f)
 }
 const at = i => '(' + (points[i][0] / metre).toFixed(2) + ', ' + (-points[i][1] / metre).toFixed(2) + ')'
-console.log(shown.length ? 'Shortcuts over ' + (limit / metre) + ' m (coordinates are Blender x, y in metres):' : 'No shortcut saves more than ' + (limit / metre) + ' m.')
+console.log(shown.length ? 'Shortcuts over ' + (limit / metre) + ' m, or ' + (skipLimit / metre) + ' m past a gate (coordinates are Blender x, y in metres):' : 'No shortcut saves more than ' + (limit / metre) + ' m, or ' + (skipLimit / metre) + ' m past a gate.')
 for (const f of shown.slice(0, 14)) {
   console.log(`  ${at(f.a)} -> ${at(f.b)}: route ${f.along.toFixed(2)} m, across the floor ${f.direct.toFixed(2)} m, saves ${f.saves.toFixed(2)} m`)
 }

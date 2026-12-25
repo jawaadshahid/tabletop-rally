@@ -157,7 +157,7 @@ for (const id of Object.keys(courses)) {
         const candidate = { ...car, x: car.x + dx, y: car.y + dy }
         const l = course.locate(candidate.x, candidate.y, candidate.z)
         if (l.distance > course.widthAt(l.sample) + 6 * carHalfLength &&
-            !course.allows?.(candidate) && insideDeskView(camera, candidate)) outsideTrack = candidate
+            (course.levels || !course.allows?.(candidate)) && insideDeskView(camera, candidate)) outsideTrack = candidate
       }
     }
     assert.ok(outsideTrack, 'a test point beyond the track limit but still on screen')

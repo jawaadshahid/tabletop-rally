@@ -856,10 +856,17 @@ CLUTTER = [
     ("plate", .505, .775, 0, .075, "red"), ("plate", .505, .62, 40, .075, "yellow"), ("plate", .505, .465, 80, .075, "scooter"),
     ("cone", .5, 1.33, 6), ("cone", .235, -.385, 5), ("cone", .25, -.6, -4),
     ("step", .627, .699, 96.7, .34, .045, .045), ("step", 1.033, .747, 96.7, .34, .16, .07),   # both sides of the jump
+    # What keeps the gym apart from the lanes round it, so that nobody can cut across and skip part of the lap. A row of ladders
+    # on its east side, end to end, with the rubber block beside the jump standing in the row;
+    ("ladder", 1.06, -1.00, 90, 1.668), ("ladder", 1.06, .197, 90, .72),
+    ("ladder", 1.06, 1.218, 90, .566), ("ladder", 1.06, 2.34, 90, 1.668),
+    ("roller", -1.84, -.97, -25, .86),          # a foam roller at its west end
+    ("timber", -.54, -2.08, 0, .70),            # timber between the mower's ramp and its front wheel
+    ("cone", .32, -1.95, 0),                    # and a cone between its back wheel and the grass bag
 ]
 
 
-# Lamps left on the floor where the room's own lights don't reach, outside the tape: name, kind, x, y, and the point on the
+# Lamps left on the floor where the room's own lights don't reach, off the road: name, kind, x, y, and the point on the
 # floor each is aimed at, then its power and the width of its beam in degrees.
 FLOOR_LAMPS = [
     ("WorkLight.start", "work", -3.66, -2.84, (-2.45, -2.30), 150, 90) ,      # the last corner and the start line
@@ -868,47 +875,6 @@ FLOOR_LAMPS = [
 ]
 
 
-# Hazard tape on the floor. Each strip runs from one object to the next, so that tape and objects together close the track in:
-# whatever lies between them is within the track (the exporter works that area out, see track_area in export_garage.py).
-# Name, then the corners of the strip. Where the objects show the way by themselves there is no tape.
-FLOOR_TAPE = [
-    ("door.north", [(-4.00, -1.24), (-4.00, -1.56)]),
-    ("shelf", [(-4.02, -1.61), (-4.03, -1.93), (-3.75, -2.71)]),
-    ("start", [(-3.56, -2.98), (-3.42, -2.98), (-3.16, -3.05), (-2.91, -3.03), (-2.71, -2.98), (-2.43, -3.06),
-        (-2.21, -3.06), (-1.90, -3.00), (-1.56, -2.97), (-1.52, -2.98), (-1.46, -3.05)]),
-    ("straight", [(-1.50, -3.05), (-0.26, -3.05), (-0.05, -2.99), (0.13, -2.99), (0.71, -3.05), (1.62, -3.06), (2.08, -2.98)]),
-    ("landing", [(2.08, -2.99), (2.83, -2.99), (3.05, -2.96), (3.36, -2.87), (3.50, -2.87), (3.67, -2.80)]),
-    ("drum", [(4.01, -2.59), (4.14, -2.23), (4.16, -2.04), (4.14, -1.45), (4.11, -1.12), (4.08, -1.00)]),
-    ("chest", [(4.07, -0.98), (3.93, -0.83), (3.71, -0.53)]),
-    ("slalom", [(3.36, 1.06), (3.44, 1.02), (3.56, 0.90), (3.60, 0.83), (3.65, 0.64), (3.68, 0.47), (3.68, 0.29),
-        (3.59, 0.04)]),
-    ("bicycle", [(3.32, 1.64), (3.46, 1.91), (3.56, 2.24), (3.53, 2.60), (3.48, 2.77)]),
-    ("bench.end", [(1.88, 2.99), (1.67, 2.72), (1.55, 2.49), (1.50, 2.37), (1.46, 2.03)]),
-    ("bench.under", [(1.45, 2.03), (1.44, 1.02), (1.40, 0.68), (1.44, 0.56), (1.47, 0.53), (1.51, 0.51), (1.60, 0.51)]),
-    ("scooter.crate", [(1.64, -0.01), (1.64, -0.44), (1.70, -0.56), (1.72, -0.64)]),
-    ("bicycle.wall", [(3.49, 2.77), (3.38, 2.90), (3.33, 3.01)]),
-    ("plank.foot", [(1.90, 2.98), (2.00, 2.98)]),
-    ("dark", [(-3.65, 3.06), (-3.84, 3.04), (-3.91, 2.98), (-4.01, 2.85), (-4.04, 2.77), (-4.06, 2.56)]),
-    ("dark.door", [(-4.05, 2.55), (-4.09, 2.29), (-4.11, 1.61)]),
-    ("dark.inner", [(-3.75, 2.96), (-3.92, 2.67), (-3.96, 2.54), (-4.07, 1.98), (-4.07, 1.69)]),
-    ("bucket", [(-4.09, 1.68), (-4.09, 1.36), (-4.03, 1.25), (-4.02, 1.21)]),
-    ("jerry", [(-3.99, 0.17), (-3.99, -0.13)]),
-    ("washer", [(-3.98, -0.56), (-3.98, -0.94)]),
-    ("scooter", [(1.31, -0.74), (1.24, -0.78), (1.19, -0.84), (1.08, -1.08), (1.09, -1.29), (1.17, -1.38)]),
-    ("scooter.bend", [(1.16, -1.38), (1.21, -1.45), (1.32, -1.52), (1.52, -1.53)]),
-    ("scooter.back", [(1.47, -1.53), (1.64, -1.55), (1.93, -1.40)]),
-    ("scooter.cone", [(1.90, -1.42), (1.97, -1.38), (2.06, -1.29)]),
-    ("kettlebell.tray", [(-0.45, -0.20), (-0.20, 0.25), (-0.08, 0.57)]),
-    ("vacuum.left", [(-0.05, 1.41), (-0.02, 1.65), (0.16, 1.90), (0.40, 2.02)]),
-    ("vacuum.right", [(0.70, 2.02), (0.90, 1.88), (1.08, 1.60), (1.15, 0.56)]),
-    ("jump", [(1.08, -1.32), (0.98, -1.42), (0.86, -1.50)]),
-    ("hose.gap", [(0.47, -1.90), (0.30, -1.88)]),
-    ("mower.gap", [(-0.83, -1.87), (-0.17, -1.87)]),
-    ("weave.gap", [(-1.72, -0.37), (-1.40, -0.30), (-1.06, -0.28)]),
-    ("roller.end", [(0.23, -0.28), (0.22, -0.42), (0.24, -0.52)]),
-    ("barbell", [(-1.46, -1.23), (-1.90, -1.10), (-2.24, -0.85)]),
-    ("crates.gap", [(-2.10, 0.02), (-2.24, 0.00)]),
-]
 # Taped arrows, where the way on is not plain to see.
 FLOOR_ARROWS = [
     (2.72, -2.36), (3.44, -1.33),       # the hairpin, and out of it into the slalom
@@ -2182,7 +2148,6 @@ def build():
     m = {
         "concrete": material("Concrete floor", tex["concrete"], roughness=.82, tile=2.1),
         "epoxy": material("Track epoxy", tex["epoxy"], roughness=.35, tile=.8),
-        "hazard": material("Hazard tape", None, roughness=.5),
         "masking": material("Masking tape", None, roughness=.7),
         "aluminium": material("Aluminium", None, (.70, .71, .72), roughness=.42, metallic=1),
         "chequer": material("Start chequer", None, roughness=.5),
@@ -2693,10 +2658,7 @@ def build():
     centre = catmull_rom(CONTROL)
     snap_route(centre)
     fr = frames(centre)
-    # On the floor the clutter shows the way (see CLUTTER), with tape across the gaps in it.
-    for k, (name, corners) in enumerate(FLOOR_TAPE):
-        # Where two lines meet, one lies on the other.
-        hand_tape(f"Track.tape.{name}", corners, m["hazard"], visual, z=.0007 + .0005 * (k % 3))
+    # On the floor the clutter keeps cars on the road (see CLUTTER), and arrows show the way.
     for k, near in enumerate(FLOOR_ARROWS):
         tape_arrow(f"Track.arrow.{k}", centre, fr, near, m["masking"], visual)
     # The tape stops at the drawer and its entry ramp.
@@ -2840,7 +2802,7 @@ def build():
     solid_scenery(collide)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.file.make_paths_relative()
-    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH, compress=True)
     print("Saved", BLEND_PATH)
 
 
