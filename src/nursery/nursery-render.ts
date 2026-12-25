@@ -1,0 +1,752 @@
+// Draws the Nursery, for its preview page and for rooms. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
+// the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
+// (office-render.ts). The bubbles, the balls and the monitor's lights are made here.
+import {
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
+  TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, VertexBuffer, VertexFormat, createGraphicsDevice,
+} from 'playcanvas'
+import type { GraphNode, RenderComponent } from 'playcanvas'
+import { ballPit, ballStep } from './balls.ts'
+import { handAt, monitorLights as lightsOf } from './baby.ts'
+import type { BabyLife } from './baby.ts'
+import { babyModel } from './baby-model.ts'
+import { hazardSounds } from '../audio.ts'
+import { bubblesAt, horseAt, inBalls, mobileAt, trainAt } from './hazards.ts'
+import type { nurseryHazards, NurseryRide } from './hazards.ts'
+import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
+import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
+import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
+import roadLight from '../assets/nursery/nursery-light.json' with { type: 'json' }
+import roomUrl from '../assets/nursery/nursery-room.glb?url'
+import shadeUrl from '../assets/nursery/nursery-shade.webp?url&no-inline'
+import thingsUrl from '../assets/nursery/nursery-things.glb?url'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
+import { driftEffects } from '../drift-effects.ts'
+import type { GarageCarModel } from '../garage/cars.ts'
+import { contactShadow } from '../garage/contact-shadow.ts'
+import { garageCourse } from '../garage/garage-physics.ts'
+import type { GarageCar, garageWorld, LooseProp } from '../garage/garage-physics.ts'
+import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
+import { cameraPitch } from '../isometric.ts'
+import { nursery, shownAs } from './nursery-course.ts'
+import type { NurseryShape } from './nursery-course.ts'
+
+type View = { x: number; y: number; z: number }
+type Point = readonly [number, number, number]
+/** `hazards` says what the time is and what the baby does with it. In a room that is what the server says. */
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'> }
+export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
+  & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
+/** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
+const { track, shapes, hazards: spec } = nursery
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
+/** Cars never get darker than this, so that nobody loses theirs under the crib. */
+const carLeast = .8
+
+const colourOf = (hex: string) => new Color().fromString(hex)
+
+/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
+class Sketch {
+  positions: number[] = []
+  normals: number[] = []
+  face(...p: Point[]) {
+    const [a, b, c] = p
+    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
+    for (let i = 1; i + 1 < p.length; i++) {
+      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
+      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
+        this.positions.push(x * metres, z * metres, y * metres)
+        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
+      }
+    }
+  }
+  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
+  prism(outline: [number, number][], z0: number, z1: number) {
+    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
+    outline.forEach(([x, y], i) => {
+      const [nx, ny] = outline[(i + 1) % outline.length]
+      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
+    })
+  }
+  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
+    const cos = Math.cos(heading), sin = Math.sin(heading)
+    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
+  }
+  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
+    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
+  }
+  /** A smooth round thing, longer one way than another. */
+  blob(x: number, y: number, z: number, rx: number, ry = rx, rz = rx, sides = 16) {
+    const rings = sides / 2, at = (i: number, j: number) => { const up = Math.PI * i / rings, turn = 2 * Math.PI * j / sides; return [Math.sin(up) * Math.cos(turn), Math.sin(up) * Math.sin(turn), Math.cos(up)] }
+    for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+      const corners = i === 0 ? [at(0, 0), at(1, j), at(1, j + 1)] : i === rings - 1 ? [at(i, j), at(rings, 0), at(i, j + 1)] : [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+      this.face(...corners.map(([a, b, c]): Point => [x + a * rx, y + b * ry, z + c * rz]))
+      this.normals.splice(-9 * (corners.length - 2))
+      for (let k = 1; k + 1 < corners.length; k++) for (const [a, b, c] of [corners[0], corners[k + 1], corners[k]]) { const l = Math.hypot(a / rx, b / ry, c / rz); this.normals.push(a / rx / l, c / rz / l, b / ry / l) }
+    }
+  }
+}
+
+const shadeLift = 1.6
+/** Engine lines the baked room swaps: it reads the lightmap's compact brightness scale (save_light in
+ *  art/garage/export_garage.py), and shines less where little light arrives. */
+const roomLines = [
+  { chunk: 'lightmapPS', from: 'void getLightMap() {', to: `
+    vec3 storedLight(vec3 stored) { return (exp2(stored * ${Math.log2(1 + lightTop * lightLevels).toFixed(6)}) - 1.0) / ${lightLevels.toFixed(1)}; }
+    uniform sampler2D nurseryShade;
+    float lightArriving = 1.0;
+    float sunArriving = 1.0;
+    void getLightMap() {` },
+  { chunk: 'lightmapPS', from: 'dLightmap *= {STD_LIGHT_TEXTURE_DECODE}(', to: 'dLightmap *= (' },
+  { chunk: 'lightmapPS', from: '#ifdef STD_LIGHT_VERTEX', to: `
+      dLightmap = storedLight(dLightmap);
+      sunArriving = texture2D(nurseryShade, {STD_LIGHT_TEXTURE_UV}).r;
+      // An eye gets used to the shade under a desk: lift it, and leave the open room as it is.
+      dLightmap *= 1.0 + ${shadeLift.toFixed(2)} * exp(-dot(dLightmap, vec3(.3, .6, .1)) / .35);
+      lightArriving = dot(dLightmap, vec3(.3, .6, .1));
+      #ifdef STD_LIGHT_VERTEX` },
+  { chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
+    to: 'dReflection += vec4(calcReflection(reflDir, gloss) * clamp(.06 + lightArriving * 1.3, 0.0, 1.0), material_reflectivity);' },
+  // The sun's only light on the room: past everything that stands still, as baked, and then past what moves, live.
+  { chunk: 'lightDiffuseLambertPS', from: 'return max(dot(worldNormal, -lightDirNorm), 0.0);', to: 'return max(dot(worldNormal, -lightDirNorm), 0.0) * sunArriving;' },
+] as const
+
+type Kit = { instantiateRenderEntity(): Entity }
+function loadKit(app: Application, name: string, url: string) {
+  const asset = new Asset(name, 'container', { url })
+  app.assets.add(asset)
+  return new Promise<Kit>((resolve, reject) => {
+    asset.once('load', () => resolve(asset.resource as unknown as Kit))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+}
+/** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
+const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+
+export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
+  const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
+  const app = new Application(canvas, { graphicsDevice: device })
+  const { support } = session.world, route = garageCourse(track)
+  const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), fetch(babyUrl).then(answer => answer.arrayBuffer())])
+
+  // The room all round lights what moves, and everything reflects it.
+  const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(envPicture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
+  lighting.destroy()
+  panorama.destroy()
+  app.scene.ambientLight = Color.BLACK
+
+  // The sun: as strong and as warm as SUN and SUN_COLOUR in art/nursery/build_nursery_art.py, whose bounced light is baked. It shines twice.
+  // On what moves, past everything. And on the room, past only what moves: the still things' soft shadows are baked.
+  const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
+    const node = new Entity(name, app)
+    node.addComponent('light', { type: 'directional', color: new Color(1, .946, .867), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
+      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+    node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
+    app.root.addChild(node)
+    return node.light!
+  }
+  // What only throws a shadow has a layer of its own, which the first light sees and the camera does not.
+  const shade = new Layer({ name: 'Shadows only' })
+  app.scene.layers.push(shade)
+  const sun = sunshine('Sun on what moves', MASK_AFFECT_DYNAMIC, .05, .010)
+  sun.layers = [...sun.layers, shade.id]
+  // A car is low: its shadow only shows when the picture it is taken from is fine. So that is kept to what is in view.
+  const sunOnRoom = sunshine('Sun on the room', MASK_AFFECT_LIGHTMAPPED, 0, 0), inView = new BoundingBox(new Vec3(), new Vec3(1, .4, 1))
+  sunOnRoom.shadowBounds = inView                          // from the start: set later, every shader would be built again on the road
+
+  /** Shapes that throw shadows and are never seen, from corners in metres. In pieces by where they stand, so that each
+   *  frame only deals with those near the car, and in one go for each: far cheaper than a thing and a material at a time. */
+  const unseen = new StandardMaterial()
+  unseen.update()
+  function shadesOf(name: string, corners: ArrayLike<number>, piece = 1.1) {
+    const cells = new Map<string, number[]>()
+    for (let i = 0; i < corners.length; i += 9) {
+      const key = [0, 2].map(k => Math.floor((corners[i + k] + corners[i + 3 + k] + corners[i + 6 + k]) / 3 / piece)).join()
+      const cell = cells.get(key) ?? []
+      if (!cell.length) cells.set(key, cell)
+      for (let k = 0; k < 9; k++) cell.push(corners[i + k])
+    }
+    const node = new Entity(name, app)
+    node.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: [...cells.values()].map(cell => {
+      const mesh = new Mesh(device)
+      mesh.setPositions(cell)
+      mesh.update()
+      return new MeshInstance(mesh, unseen)
+    }) })
+    app.root.addChild(node)
+  }
+
+  const camera = new Entity('Camera', app)
+  camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
+  camera.camera!.layers = camera.camera!.layers.filter(id => id !== LAYERID_SKYBOX)      // the panorama is for reflections only
+  app.root.addChild(camera)
+
+  const materialFor = (c: string) => {
+    const material = new StandardMaterial()
+    material.diffuse = colourOf(c)
+    material.useMetalness = true
+    material.metalness = 0
+    material.gloss = .55
+    material.update()
+    return material
+  }
+  const seeThrough = (solid: StandardMaterial) => {
+    const glass = solid.clone()
+    glass.opacity = faded
+    glass.blendType = BLEND_NORMAL
+    glass.update()
+    return glass
+  }
+  const meshOf = (sketch: Sketch) => {
+    const mesh = new Mesh(device)
+    mesh.setPositions(sketch.positions)
+    mesh.setNormals(sketch.normals)
+    mesh.update()
+    return mesh
+  }
+  // Something faded is drawn as one clean pane: first only how near it is, then its colour, so that of all its layers
+  // just the nearest shows.
+  const nearest = new StandardMaterial()
+  nearest.redWrite = nearest.greenWrite = nearest.blueWrite = nearest.alphaWrite = false
+  nearest.blendType = BLEND_NORMAL
+  nearest.depthWrite = true
+  nearest.update()
+  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial; front: MeshInstance }
+  const fading = new Map<string, Part[]>()
+  function fades(g: string, render: RenderComponent, parts: Omit<Part, 'front'>[]) {
+    const whole = parts.map(part => {
+      const front = new MeshInstance(part.instance.mesh!, nearest, part.instance.node)
+      front.drawBucket = 101
+      return { ...part, front }
+    })
+    const node = new Entity('Nearest of ' + render.entity.name, app)
+    node.addComponent('render', { meshInstances: whole.map(part => part.front), castShadows: false })
+    render.entity.addChild(node)
+    for (const { front } of whole) front.visible = false
+    fading.set(g, [...fading.get(g) ?? [], ...whole])
+  }
+  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
+    const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
+    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+    parent.addChild(node)
+    if (g) fades(g, node.render!, [{ instance, solid: material, glass: seeThrough(material) }])
+    return node
+  }
+
+  // ---------------------------------------------------------------- the room
+  const lightmap = new Texture(device, { name: 'Nursery light', width: lightPicture.width, height: lightPicture.height, format: PIXELFORMAT_RGBA8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  lightmap.setSource(lightPicture)
+  // How much of the sun reaches each spot: bake in build_nursery_art.py.
+  const shadows = new Texture(device, { name: 'Nursery shadows', width: shadePicture.width, height: shadePicture.height, format: PIXELFORMAT_R8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  shadows.setSource(shadePicture)
+  const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
+  app.root.addChild(still)
+  // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
+  const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
+  const solid: number[] = [], spot = new Vec3()
+  for (const render of still.findComponents('render') as RenderComponent[]) {
+    // Each mesh is called "room." and the group it fades with.
+    const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
+    for (const instance of render.meshInstances ?? []) {
+      const material = instance.material as StandardMaterial
+      if (!looks.has(material)) {
+        material.lightMap = lightmap
+        material.lightMapUv = 1
+        material.vertexColorGamma = true
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        changeShader(device, material, roomLines)
+        material.setParameter('nurseryShade', shadows)
+        material.update()
+        const glass = seeThrough(material)
+        glass.setParameter('nurseryShade', shadows)
+        looks.set(material, glass)
+      }
+      // The room stands still: its shadows are baked, and for what moves all of it throws its shade together.
+      instance.castShadows = false
+      instance.mask = MASK_AFFECT_LIGHTMAPPED
+      const at: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
+      instance.mesh!.getPositions(at)
+      // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_nursery_art.py).
+      const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
+      instance.mesh!.getIndices(order)
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k]
+        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
+        solid.push(spot.x, spot.y, spot.z)
+        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      }
+      parts.push({ instance, solid: material, glass: looks.get(material)! })
+    }
+    if (g) fades(g, render, parts)
+  }
+  shadesOf('Room shadows', solid)
+
+  // ---------------------------------------------------------------- what hides the car fades
+  const hiding = [...roofs(), { x: spec.horse.x, y: spec.horse.y1 + 60, z0: 90, z1: 290, halfX: 45, halfY: 160, heading: 0, g: 'horse' }] as (Box & { g?: string })[]
+  const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
+  function hides(b: Box, car: View) {
+    const cos = Math.cos(b.heading), sin = Math.sin(b.heading), dx = car.x - b.x, dy = car.y - b.y
+    const from = [dx * cos + dy * sin, dy * cos - dx * sin, car.z + 14 - (b.z0 + b.z1) / 2]
+    const way = [toCamera[0] * cos + toCamera[1] * sin, toCamera[1] * cos - toCamera[0] * sin, toCamera[2]]
+    const size = [b.halfX + 16, b.halfY + 16, (b.z1 - b.z0) / 2]
+    let near = 0, far = Infinity
+    for (let i = 0; i < 3; i++) {
+      const a = (-size[i] - from[i]) / way[i], c = (size[i] - from[i]) / way[i]
+      near = Math.max(near, Math.min(a, c))
+      far = Math.min(far, Math.max(a, c))
+    }
+    return near < far
+  }
+  let hidden = new Set<string>()
+  const isHidden = (g: string) => hidden.has(g)
+  function fadeWhatHides(cars: View[]) {
+    hidden = new Set(hiding.filter(r => r.g && cars.some(car => hides(r, car))).map(r => r.g!))
+    fadeAll()
+  }
+  /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
+  const fadedBy = new Map<string, number>(), fadeTime = 200
+  let fadedAt = -Infinity
+  function fadeAll() {
+    const now = performance.now(), step = (now - fadedAt) / fadeTime
+    fadedAt = now
+    for (const [g, parts] of fading) {
+      const goal = isHidden(g) ? 1 : 0, was = fadedBy.get(g) ?? 0
+      if (goal === was && (goal === 0 || step < 100)) continue
+      const by = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step), opacity = 1 - (1 - faded) * by * by * (3 - 2 * by)
+      fadedBy.set(g, by)
+      for (const { instance, solid, glass, front } of parts) {
+        instance.material = by ? glass : solid
+        instance.drawBucket = by ? 100 : 127
+        front.visible = by > 0
+        if (by) instance.setParameter('material_opacity', opacity)
+        else instance.deleteParameter('material_opacity')
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- loose things and the car
+  // What moves and has a model hangs from a node of its own (art/nursery/moving.py).
+  const parts = things.instantiateRenderEntity(), kitLooks = new Map<string, StandardMaterial>()
+  for (const render of parts.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
+    const from = instance.material as StandardMaterial
+    if (!kitLooks.has(from.name)) {
+      const material = from.clone()
+      material.name = from.name
+      if (material.diffuseMap) material.diffuseMap.anisotropy = 8
+      material.vertexColorGamma = true
+      material.update()
+      kitLooks.set(from.name, material)
+    }
+    instance.material = kitLooks.get(from.name)!
+    instance.castShadows = true
+  }
+  const part = (name: string) => {
+    const node = parts.findByName(name.replaceAll('.', '_')) ?? parts.findByName(name)
+    if (!node) throw new Error('No model for ' + name)
+    const own = new Entity(name, app)
+    app.root.addChild(own)
+    own.addChild(node)
+    return own
+  }
+  const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
+  function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
+    entity.setPosition(x * metres, z * metres, y * metres)
+    yaw.setFromAxisAngle(Vec3.UP, -heading * deg)
+    pitch.setFromAxisAngle(Vec3.FORWARD, -tilt * deg)
+    roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
+    entity.setRotation(yaw.mul(pitch).mul(roll))
+  }
+  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+    const node = new Entity(name, app)
+    app.root.addChild(node)
+    for (const [c, make] of parts) {
+      const sketch = new Sketch()
+      make(sketch)
+      add(name, sketch, materialFor(c), node, g)
+    }
+    return node
+  }
+  const loose = new Map(track.loose.map(item => [item.name, part(shownAs(item.name))]))
+
+  // ---------------------------------------------------------------- what moves
+  const own = { x: 0, y: 0, heading: 0 }
+  const glowing = (c: string) => { const material = materialFor(c); material.emissive = colourOf(c); material.update(); return material }
+  const lamps = { off: materialFor('#a9b3ae'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d') }
+  const lamp = (parent: Entity, radius: number, thick: number) => {
+    const s = new Sketch()
+    s.can(0, 0, 0, thick, radius, 14)
+    return add('Lamp', s, lamps.off, parent)
+  }
+  const light = (node: Entity, material: StandardMaterial) => { const [instance] = node.render!.meshInstances; if (instance.material !== material) instance.material = material }
+  // The monitor's five lights: how lively the baby is. One while it naps, all of them while its hand is out.
+  const monitorLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 6, 3); place(node, spec.monitor.x + (i - 2) * 16, spec.monitor.y - 16, 109); return node })
+  // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
+  const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y, horseGlass = new Map<StandardMaterial, StandardMaterial>()
+  for (const render of horse.findComponents('render') as RenderComponent[]) fades('horse', render, render.meshInstances.map(instance => {
+    const solid = instance.material as StandardMaterial
+    if (!horseGlass.has(solid)) horseGlass.set(solid, seeThrough(solid))
+    return { instance, solid, glass: horseGlass.get(solid)! }
+  }))
+  // Where its ends will land.
+  // Where the rockers come down: a soft dark stripe that the floor shows through, not a painted one.
+  const shadowy = seeThrough(materialFor('#3d3128'))
+  shadowy.opacity = .42
+  shadowy.depthWrite = false
+  shadowy.update()
+  const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, shadowy); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
+  const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, knitted, seeThrough)
+  // Where the hand will come down.
+  const landing = (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]; s.face(at(a, .8), at(a, 1), at(b, 1), at(b, .8)) } const node = add('Landing', s, glowing('#e8604a')); node.render!.castShadows = false; return node })()
+
+  // The bubble machine blows from a hoop on its side.
+  const hoop = part('Hoop')
+  place(hoop, spec.bubbles.x - 36, spec.bubbles.y, spec.bubbles.z + 26)
+  const film = materialFor('#bfe6f5')
+  // Soap film: almost nothing to see but what it reflects, in the colours a thin film gives.
+  Object.assign(film, { opacity: .16, blendType: BLEND_NORMAL, depthWrite: false, gloss: .98, useIridescence: true, iridescence: 1, iridescenceRefractionIndex: 1.33, iridescenceThicknessMin: 250, iridescenceThicknessMax: 650, opacityFadesSpecular: false })
+  film.update()
+  const shine = glowing('#ffffff'), rim = materialFor('#ffffff')
+  Object.assign(rim, { opacity: .5, blendType: BLEND_NORMAL, depthWrite: false })
+  rim.update()
+  // Inside the edge, the pink and the blue-green a soap film shows where it is seen edge on.
+  const tints = ['#ff8fd0', '#7fe6f2'].map((c, k) => { const tint = materialFor(c); Object.assign(tint, { opacity: k ? .16 : .22, blendType: BLEND_NORMAL, depthWrite: false }); tint.update(); return tint })
+  // One for each row and one for each car, for when it floats. The ring faces the camera, so that its edge is always clear to see.
+  const bubbles = Array.from({ length: spec.bubbles.rows.length + chosen.length }, () => {
+    const node = new Entity('Bubble', app), ball = new Sketch(), edge = new Sketch(), spark = new Sketch(), [cx, cy, cz] = toCamera
+    app.root.addChild(node)
+    ball.blob(0, 0, 0, 1, 1, 1, 20)
+    // Two directions square to the camera's.
+    const flat = Math.hypot(cx, cy), u = [-cy / flat, cx / flat, 0], v = [-cz * cx / flat, -cz * cy / flat, flat], on = (a: number, d: number): Point => [0, 1, 2].map(k => d * (Math.cos(a) * u[k] + Math.sin(a) * v[k])) as unknown as Point
+    for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 16); edge.face(on(a, .955), on(a, 1), on(b, 1), on(b, .955)) }
+    const rings = tints.map((_, k) => { const ring = new Sketch(), inner = .895 - k * .07, outer = .955 - k * .06; for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(n => n * Math.PI / 16); ring.face(on(a, inner), on(a, outer), on(b, outer), on(b, inner)) } return ring })
+    const [sx, sy, sz] = on(2.2, .6)
+    spark.blob(sx + cx * .55, sy + cy * .55, sz + cz * .55, .13, .075, .075, 10)       // the window, bent round it
+    const [tx, ty, tz] = on(5.4, .62)
+    spark.blob(tx + cx * .5, ty + cy * .5, tz + cz * .5, .05, .05, .05, 8)              // and the far side of the room, fainter
+    for (const [sketch, look] of [[ball, film], [rings[0], tints[0]], [rings[1], tints[1]], [edge, rim], [spark, shine]] as const) add('Film', sketch, look, node).render!.castShadows = false
+    return node
+  })
+  // The mobile: a cross of wood and four felt shapes, over the daybed. It goes with that when it fades.
+  const mobileTop = spec.mobile.z + 175, cross = part('Mobile'), felt = [0, 1, 2, 3].map(i => part('Felt ' + i))
+  // The train, its lamps and its barrier.
+  const wagons = ['Engine', 'Wagon 1', 'Wagon 2'].map(part)
+  const { barrier } = spec.train, off = (u: number, v: number) => [barrier.x + u * Math.cos(barrier.heading) - v * Math.sin(barrier.heading), barrier.y + u * Math.sin(barrier.heading) + v * Math.cos(barrier.heading)] as const
+  const arm = part('Barrier'), posts = [off(0, -barrier.half - 8), off(0, barrier.half + 8)], [postX, postY] = posts[0]
+  const post = part('Crossing post'), secondPost = post.clone() as Entity
+  app.root.addChild(secondPost)
+  const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 6.6, 3); place(node, x + (k ? 9 : -9), y, 60.5); return node }) })
+
+  // The balls: one mesh for each colour, drawn once for all of them.
+  const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
+  // A ball is round to look at, with the seam where its halves were joined: a fine darker line that shows it rolling.
+  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 16
+  const corners: number[] = [], turned: number[] = [], shades: number[] = []
+  const corner = (i: number, j: number) => {
+    const up = lats[i], turn = 2 * Math.PI * j / lons, n = [Math.sin(up) * Math.cos(turn), Math.cos(up), Math.sin(up) * Math.sin(turn)]
+    corners.push(...n.map(v => v * ball * metres)); turned.push(...n); shades.push(tones[i], tones[i], tones[i], 255)
+  }
+  for (let i = 0; i + 1 < lats.length; i++) for (let j = 0; j < lons; j++) {
+    if (i) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j + 1]]) corner(a, b)
+    if (i + 2 < lats.length) for (const [a, b] of [[i, j], [i + 1, j + 1], [i + 1, j]]) corner(a, b)
+  }
+  const roundMesh = new Mesh(device)
+  roundMesh.setPositions(corners)
+  roundMesh.setNormals(turned)
+  roundMesh.setColors32(shades)
+  roundMesh.update()
+  const format = VertexFormat.getDefaultInstancingFormat(device)
+  // Each lies as it fell: a turn of its own to begin with, kept as it rolls.
+  const turns = new Float32Array(balls.count * 4), wasX = balls.x.slice(), wasY = balls.y.slice()
+  for (let i = 0, seed = 11; i < balls.count; i++) {
+    const q = [0, 0, 0, 0].map(() => (seed = seed * 16807 % 2147483647) / 2147483647 - .5), l = Math.hypot(...q) || 1
+    q.forEach((v, k) => { turns[i * 4 + k] = v / l })
+  }
+  const piles = paints.map((c, k) => {
+    const mine = Array.from({ length: balls.count }, (_, i) => i).filter(i => (i * 7 + (i >> 3)) % paints.length === k), matrices = new Float32Array(mine.length * 16)
+    const material = materialFor(c)
+    material.gloss = .9                                     // blown plastic, shiny
+    material.diffuseVertexColor = true
+    material.update()
+    const node = new Entity('Balls ' + c, app), instance = new MeshInstance(roundMesh, material)
+    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+    app.root.addChild(node)
+    mine.forEach((_, i) => { matrices[i * 16 + 15] = 1 })
+    const buffer = new VertexBuffer(device, format, mine.length, { usage: BUFFER_DYNAMIC, data: matrices.buffer as ArrayBuffer })
+    instance.setInstancing(buffer)
+    instance.cull = false
+    return { mine, matrices, buffer }
+  })
+  let rolled = 0, drawnBalls = false
+  function rollBalls(cars: readonly NurseryPose[], seconds: number) {
+    rolled = Math.min(rolled + seconds, 3 * ballStep)
+    while (rolled >= ballStep) { balls.step(cars); rolled -= ballStep }
+    if (drawnBalls && !balls.awake) return
+    drawnBalls = true
+    for (const { mine, matrices, buffer } of piles) {
+      mine.forEach((ballAt, i) => {
+        const t = ballAt * 4, dx = balls.x[ballAt] - wasX[ballAt], dy = balls.y[ballAt] - wasY[ballAt], went = Math.hypot(dx, dy)
+        let x = turns[t], y = turns[t + 1], z = turns[t + 2], w = turns[t + 3]
+        if (went > .01) {
+          // Rolling, not sliding: it turns about the line across its way, by how far it went over how big it is.
+          const half = went / ball / 2, k = Math.sin(half) / went, ax = dy * k, az = -dx * k, aw = Math.cos(half)
+          const nx = aw * x + ax * w - az * y, ny = aw * y + az * x - ax * z, nz = aw * z + az * w + ax * y, nw = aw * w - ax * x - az * z, l = Math.hypot(nx, ny, nz, nw)
+          x = turns[t] = nx / l; y = turns[t + 1] = ny / l; z = turns[t + 2] = nz / l; w = turns[t + 3] = nw / l
+          wasX[ballAt] = balls.x[ballAt]; wasY[ballAt] = balls.y[ballAt]
+        }
+        const m = i * 16
+        matrices[m] = 1 - 2 * (y * y + z * z); matrices[m + 1] = 2 * (x * y + z * w); matrices[m + 2] = 2 * (x * z - y * w)
+        matrices[m + 4] = 2 * (x * y - z * w); matrices[m + 5] = 1 - 2 * (x * x + z * z); matrices[m + 6] = 2 * (y * z + x * w)
+        matrices[m + 8] = 2 * (x * z + y * w); matrices[m + 9] = 2 * (y * z - x * w); matrices[m + 10] = 1 - 2 * (x * x + y * y)
+        matrices[m + 12] = balls.x[ballAt] * metres; matrices[m + 13] = balls.z[ballAt] * metres; matrices[m + 14] = balls.y[ballAt] * metres
+      })
+      buffer.setData(matrices.buffer as ArrayBuffer)
+    }
+  }
+  const tip = new Quat()
+  /** Whether the baby is between this car and the camera. */
+  function coversCar(life: BabyLife, time: number, car: View) {
+    const { act, t } = life.actAt(time), k = Math.min(1, t / act.long), x = act.a.x + (act.b.x - act.a.x) * k, y = act.a.y + (act.b.y - act.a.y) * k, high = act.kind === 'sit' ? 260 : 130
+    return hides({ x, y, z0: baby.floor, z1: baby.floor + high, halfX: 60, halfY: 60, heading: 0 } as Box, car)
+  }
+  const reaching = { x: 0, y: 0, z: 0, held: 0 }
+  /** `watched`: whose view this is; the baby looks at the first of them. */
+  const sound = hazardSounds()
+  function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
+    const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
+    monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
+    // It holds a car from behind, by its fingertips, or its driver would lose sight of it. The hand glides from one job to the next.
+    const about = handAt(baby, life, time), holding = taken?.ride?.spot
+    if (taken && holding) Object.assign(reaching, { x: taken.x - holding.out[0] * 27, y: taken.y - holding.out[1] * 27, z: taken.z + 17 })
+    reaching.held = holding ? 1 : Math.max(0, reaching.held - seconds * 4)
+    const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide } : undefined
+    const looksAt = taken ?? watched[0] ?? spec.monitor
+    doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
+    landing.enabled = !!about && !holding && (about.warning || about.grabbing)
+    if (landing.enabled) {
+      const size = baby.radius * (about!.grabbing ? 1.1 : 1.9 - .8 * Math.min(1, about!.open)), { grab, put, ahead } = about!.spot
+      place(landing, grab.x, grab.y, grab.z + 2, Math.atan2(ahead[1], ahead[0]), Math.atan((put.z - grab.z) / Math.hypot(put.x - grab.x, put.y - grab.y)))
+      landing.setLocalScale(size, 1, size)
+    }
+
+    const blown = bubblesAt(spec.bubbles, time)
+    bubbles.forEach((node, i) => {
+      const b = blown[i], rider = b ? undefined : poses[i - blown.length], floating = rider?.ride?.by === 'bubble' ? rider : undefined, at = b ?? floating
+      node.enabled = b ? !b.gone && !clock.popped[i] : !!floating
+      if (!node.enabled || !at) return
+      const size = Math.max(.02, (b ? b.size : 1.12) * spec.bubbles.radius * (1 + .03 * Math.sin(time * 5 + i)))
+      place(node, at.x, at.y, b ? b.z : at.z + 7)
+      node.setLocalScale(size, size, size)
+    })
+    const { up, falling } = horseAt(time)
+    place(horse, spec.horse.x, spec.horse.y1, 0)
+    horse.setRotation(tip.setFromAxisAngle(Vec3.RIGHT, up * 33))
+    footprints.forEach(node => { node.enabled = falling && up < .8 })
+    const hung = mobileAt(spec.mobile, time)
+    hung.forEach((shape, i) => place(felt[i], shape.x, shape.y, spec.mobile.z, time * .7 + i))
+    for (const node of [cross, ...felt]) node.enabled = !isHidden('daybed')
+    place(cross, spec.mobile.x, spec.mobile.y, mobileTop, Math.atan2(hung[0].y - spec.mobile.y, hung[0].x - spec.mobile.x))
+    const rail = trainAt(spec.train, time)
+    rail.cars.forEach((c, i) => place(wagons[i], c.x, c.y, 0, c.heading))
+    place(arm, postX, postY, 34, barrier.heading)
+    arm.rotateLocal(-78 * (1 - rail.down), 0, 0)
+    flashers.forEach(pair => pair.forEach((node, k) => light(node, rail.warning && Math.floor(time * 4) % 2 === k ? lamps.red : lamps.off)))
+
+    // What each of them sounds like, to whoever is near enough to hear.
+    const ear = watched[0] ?? spec.monitor, flash = Math.floor(time * 4) % 2
+    sound('bell0', rail.warning && flash === 0, ear, barrier, 1320, 1250, .13)
+    sound('bell1', rail.warning && flash === 1, ear, barrier, 1110, 1050, .13)
+    sound('train', Math.hypot(rail.cars[0].x - barrier.x, rail.cars[0].y - barrier.y) < 130, ear, barrier, 380, 150, .5, true)
+    sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
+    sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
+    blown.forEach((b, i) => {
+      sound('puff' + i, !b.gone && b.age < .3, ear, spec.bubbles, 700, 1500, .22, true)
+      sound('pop' + i, clock.popped[i] && !b.gone, ear, b, 1700, 420, .05)
+    })
+    sound('float', poses.some(pose => pose?.ride?.by === 'bubble'), ear, spec.bubbles, 520, 900, .3)
+    if (about) {
+      sound('coo', about.warning, ear, about, 420, 650, .34)
+      sound('squeal', about.grabbing || !!holding, ear, about, 720, 1080, .24)
+    } else { sound('coo', false, ear, ear, 0, 0, 0); sound('squeal', !!holding, ear, ear, 720, 1080, .24) }
+    watched.forEach((pose, i) => {
+      const fast = Math.hypot(pose.vx, pose.vy)
+      sound('balls' + i + Math.floor(time * 8) % 2, fast > 50 && inBalls(spec.pit, pose) > .25, ear, pose, 2300 + 500 * Math.sin(time * 31), 1300, .04, true)
+    })
+  }
+
+  // ---------------------------------------------------------------- the cars
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
+  })
+  const kits = new Map<string, Promise<Kit>>()
+  /** Give a driver another car, on the spot. */
+  async function setCar(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
+    next.setLocalScale(carScale, carScale, carScale)
+    for (const render of next.findComponents('render') as RenderComponent[]) {
+      for (const instance of render.meshInstances ?? []) {
+        const from = instance.material as StandardMaterial, material = copies.get(from) ?? from.clone()
+        if (!copies.has(from)) {
+          copies.set(from, material)
+          if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          material.envAtlas = reflections
+          material.update()
+        }
+        instance.material = material
+        // Lamps, slats and what is underneath add nothing to its shadow, and each costs a call for either sun.
+        instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
+      }
+    }
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.shone.fill(0)
+    car.node.addChild(car.body = next)
+  }
+  await Promise.all(chosen.map((model, i) => setCar(i, model)))
+
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
+
+  app.autoRender = false
+  const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
+  let width = 0, height = 0
+  canvas.dataset.course = 'nursery'
+
+  let drawnAt = 0
+  /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  function draw(view: View, poses: (NurseryPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: NurseryDrawing = {}) {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    if (!w || !h) return
+    if (w !== width || h !== height) {
+      const ratio = Math.min(devicePixelRatio || 1, 2)
+      device.resizeCanvas(Math.ceil(w * ratio), Math.ceil(h * ratio))
+      width = w
+      height = h
+    }
+    const { mine, shared, identify, effect } = scene
+    const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    for (const [i, car] of cars.entries()) {
+      const pose = poses[i], { node, foot, lit, shone } = car
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      if (!pose) {
+        car.fresh = true
+        continue
+      }
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
+      place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+      // Cars take the soft light of wherever they are: bright on the tables, dim beneath the crib.
+      const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length], lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+      lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * (car.fresh ? 1 : .08) })
+      car.fresh = false
+      if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+        lit.forEach((now, k) => { shone[k] = now })
+        for (const material of car.painted) {
+          material.ambient = new Color(shone[0], shone[1], shone[2])
+          material.update()
+        }
+      }
+    }
+    const shown = performance.now()
+    const seconds = Math.min(.05, (shown - drawnAt) / 1000)
+    rollBalls(seen, seconds)
+    drawnAt = shown
+    drawHazards(poses, watched, seconds)
+    fadeWhatHides(watched)
+    // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.
+    const lowest = Math.min(...watched.map(pose => pose.z))
+    for (const item of props) {
+      const node = loose.get(item.name)
+      if (!node) continue
+      node.enabled = !item.fallen && !(item.z0 > lowest + 60 && hidden.size > 0)
+      if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
+    }
+
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
+    focus.set(view.x * metres, view.z * metres, view.y * metres)
+    camera.setPosition(eye.add2(focus, offset))
+    inView.center.set(focus.x, focus.y - .3, focus.z)
+    sunOnRoom.shadowBounds = inView
+    camera.lookAt(focus)
+    app.render()
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
+  }
+  // Building a shader stops the game for a tenth of a second on a phone. So before the first lap everything is drawn once,
+  // wherever it is, solid and then see-through: whatever comes into view later is ready.
+  function warm() {
+    // Only what is switched off itself: a part of something hidden says it is off too, and would stay so afterwards.
+    const off = app.root.find((e: GraphNode) => e instanceof Entity && !e.enabled && !!e.parent?.enabled) as Entity[]
+    const all = (app.root.findComponents('render') as RenderComponent[]).flatMap(c => c.meshInstances ?? []), culled = all.map(i => i.cull)
+    for (const node of off) node.enabled = true
+    for (const instance of all) instance.cull = false
+    app.render()
+    for (const { instance, glass, front } of [...fading.values()].flat()) {
+      instance.material = glass
+      instance.drawBucket = 100
+      instance.setParameter('material_opacity', .5)
+      front.visible = true
+    }
+    app.render()
+    // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
+    // (the engine never clears it). So each is made both ways, or some would be built again on the road.
+    const bothWays = () => {
+      const glowing = new Set(all.map(i => i.material).filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
+      for (const reached of [0, 1]) {
+        for (const material of glowing) {
+          material.onUpdateShader = options => {
+            options.litOptions.lightMaskDynamic = reached
+            return options
+          }
+          material.clearVariants()
+        }
+        app.render()
+      }
+    }
+    bothWays()
+    for (const { instance, solid, front } of [...fading.values()].flat()) {
+      instance.material = solid
+      instance.drawBucket = 127
+      instance.deleteParameter('material_opacity')
+      front.visible = false
+    }
+    bothWays()
+    all.forEach((instance, i) => { instance.cull = culled[i] })
+    for (const node of off) node.enabled = false
+    // Everything is solid again: whatever hides the car now has to fade anew.
+    fadedBy.clear()
+    fadedAt = -Infinity
+  }
+  // Everything has to be somewhere first: the camera, and what hangs from the clock.
+  const { x, y, z, heading } = track.start, atStart: NurseryPose = { x, y, z: z ?? 0, heading, pitch: 0, roll: 0, vx: 0, vy: 0, phase: 'surface' }
+  draw(atStart, cars.map(() => atStart), track.loose.map(({ name, x, y, z, heading }) => ({ name, x, y, z0: z, heading, fallen: false })))
+  warm()
+  return { draw, setCar }
+}
+
+const roofs = () => shapes.filter((s): s is Box & NurseryShape => !!s.roof && s.k === 'box')
