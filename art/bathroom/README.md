@@ -24,13 +24,13 @@ production build.
 | Hazard | Warning | Way past |
 | --- | --- | --- |
 | Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl |
-| Toothpaste | The tube lies across the back of the lane | The front of the lane; the stripe dries in five seconds |
-| Soap bubble in the sink | It swells over the plughole | The front strip. It carries one car over the basin, then pops |
-| Electric toothbrush | Its light blinks amber, then red | Keep wide of the head, or your steering trembles |
+| Toothpaste | The tube lies along the back of the lane | The front of the lane; the stripe dries in five seconds |
+| Tap | It drips | The front strip. Running water pushes cars out from where it lands and leaves the basin wet for a moment |
+| Electric toothbrush, lying on its side | Its light blinks amber, then red | The front of the lane. It buzzes out over the counter and back, shoves cars forwards and makes their steering tremble |
 | Shaver | It never stops, and keeps the same pace | Its open side. Its heads sling a car round and past it |
-| Bath run: sponges, foam letters, air beds, lily pads, fish | They tip and splash under a car | Any line, at speed. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
+| Four lily pads across the bath | They dip under a car | Arrive with speed and steer for the next: each throws the car on, with a little help with the aim. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
 | Scales (short cut) | The needle | Speed throws a car over the little soaps |
-| Shower | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
+| Shower, aimed along the tray | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
 
 Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
 

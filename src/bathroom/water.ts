@@ -36,8 +36,9 @@ void main(void) {
 }`
 
 // The bath: clear water over white enamel. Ripples bend the light into a net on the bottom and catch the window; the boards and
-// rafts shade it, and suds gather round them and along the sides. uDry: the middle and half size of each of them, in metres.
-export const bathDry = 28
+// rafts shade it, and suds gather round them and along the sides. uDry: the middle and half size of each of them, in metres; a round
+// one has its radius last, and nothing before it.
+export const bathDry = 6
 const bathFragment = `
 precision highp float;
 varying vec2 at; varying vec4 tint;
@@ -54,7 +55,7 @@ float high(vec2 p) {
   return h;
 }
 float net(vec2 p) { vec2 q = p + vec2(sin(p.y * 1.7 + uTime * .9), cos(p.x * 1.5 - uTime * .7)) * .55; return abs(sin(q.x * 2.1) + sin(q.y * 2.3 + q.x * .6)); }
-float outside(vec2 p, vec4 r) { vec2 d = abs(p - r.xy) - r.zw; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float outside(vec2 p, vec4 r) { if (r.z == 0.0) return length(p - r.xy) - r.w; vec2 d = abs(p - r.xy) - r.zw; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 void main(void) {
   float e = .004, h = high(at);
   vec2 slope = vec2(high(at + vec2(e, 0.0)) - h, high(at + vec2(0.0, e)) - h) / e * .011;
@@ -82,7 +83,7 @@ void main(void) {
 }`
 
 /** A flat sheet of water in this outline (game units, x and y on the plan). */
-export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, dry = [] as readonly { x: number; y: number; halfX: number; halfY: number }[] } = {}) {
+export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, dry = [] as readonly { x: number; y: number; halfX?: number; halfY?: number; radius?: number }[] } = {}) {
   const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2
   const mesh = new Mesh(app.graphicsDevice), n = outline.length
   mesh.setPositions([0, 0, 0, ...outline.flatMap(p => [(p[0] - x) * scale, 0, (p[1] - y) * scale])])
@@ -106,7 +107,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
     node.enabled = strength > .01
   }
   material.setParameter('uFoam', foam)
-  if (dry.length) material.setParameter('uDry[0]', new Float32Array(Array.from({ length: bathDry }, (_, i) => dry[i] ?? dry[0]).flatMap(d => [(d.x - x) * scale, (d.y - y) * scale, d.halfX * scale, d.halfY * scale])))
+  if (dry.length) material.setParameter('uDry[0]', new Float32Array(Array.from({ length: bathDry }, (_, i) => dry[i] ?? dry[0]).flatMap(d => [(d.x - x) * scale, (d.y - y) * scale, (d.halfX ?? 0) * scale, (d.halfY ?? d.radius ?? 0) * scale])))
   material.setParameter('uSize', [(Math.max(...xs) - x) * scale, (Math.max(...ys) - y) * scale])
   const node = new Entity(name, app)
   node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false, receiveShadows: false })
@@ -117,7 +118,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
 }
 
 /** Every drop, bubble and puff of steam. `put` adds one for this frame: where (game units), how big, how white and how solid. */
-export function droplets(app: AppBase, scale: number, most = 420) {
+export function droplets(app: AppBase, scale: number, most = 640) {
   const mesh = new Mesh(app.graphicsDevice), positions = new Float32Array(most * 18), colours = new Uint8Array(most * 24)
   mesh.clear(true, false, most * 6)
   mesh.setPositions(positions)
@@ -130,6 +131,7 @@ export function droplets(app: AppBase, scale: number, most = 420) {
   material.update()
   const instance = new MeshInstance(mesh, material), node = new Entity('Bathroom drops', app)
   instance.cull = false
+  instance.drawBucket = 90       // after every sheet of water, whatever lies nearer
   node.addComponent('render', { meshInstances: [instance], castShadows: false })
   app.root.addChild(node)
   const corners = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]

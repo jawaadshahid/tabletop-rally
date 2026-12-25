@@ -353,7 +353,7 @@ def flannels():
 # ------------------------------------------------------------------ bath foam
 def foam():
     """Heaps of it along the walls and in the corners, thinner towards the middle. It stops short of everything a car drives on."""
-    dry = [(1.83, .03, 2.20, .90), (.08, .08, .63, 1.07)] + [(f["x"] * U + 3.2 - f["halfX"] * U, f["y"] * U + 2.6 - f["halfY"] * U, f["x"] * U + 3.2 + f["halfX"] * U, f["y"] * U + 2.6 + f["halfY"] * U) for f in data["hazards"]["floats"]]
+    dry = [(1.83, .03, 2.20, .90), (.08, .08, .63, 1.07)] + [(f["x"] * U + 3.2 - f["radius"] * U, f["y"] * U + 2.6 - f["radius"] * U, f["x"] * U + 3.2 + f["radius"] * U, f["y"] * U + 2.6 + f["radius"] * U) for f in data["hazards"]["pads"]]
     clear = lambda x, y: min(math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1)) for x0, y0, x1, y1 in dry)
     holder = bpy.data.metaballs.new("Foam")
     holder.resolution, holder.threshold = (.012 if office.QUICK else .0075), .12
@@ -361,7 +361,7 @@ def foam():
     for _ in range(16000):
         x, y = chance.uniform(.10, 2.12), chance.uniform(.075, 1.005)
         wall = min(y - .07, 1.01 - y, 9)
-        if math.hypot(x - 1.66, y - .962) < .085:                       # the duck's own water
+        if math.hypot(x - 1.25, y - .80) < .085:                       # the duck's own water
             continue
         room, heap = clear(x, y), .5 + .5 * noise.noise(Vector((x * 5.5, y * 5.5, 3)))
         if room < .012 or heap < .34 + wall * 3.2:
@@ -968,14 +968,16 @@ def shower():
     m.turned("chrome", "#d5dbde", [(.036, .0016), (.034, .0022), (0, .0022)], at(1.11, 3.87, 0), sides=24)
     for k in range(3):
         slab(m, "teak", making.toned(TEAK, .94 + .08 * k), x0, 4.02 + k * .0372, x1, 4.02 + k * .0372 + .0335, .006, .006, .0012)
-    # A shower on a stand, behind the tray: a valve, a rail, and an arm that hangs its head over the edge.
-    m.turned("chrome", "#e4e8ea", [(0, 0), (.070, 0), (.066, .010), (.020, .016), (0, .016)], at(1.11, 3.50, 0), sides=28)
-    m.hose("chrome", "#e8ecee", making.curved([Vector(at(1.11, *p)) for p in ((3.50, .01), (3.50, .20), (3.50, .42), (3.515, .50), (3.56, .535), (3.62, .53), (3.68, .505), (3.709, .482))], 4), .0115, 14)
-    m.box("chrome", "#e8ecee", (.10, .036, .040), at(1.11, 3.50, .10), .010, steps=2)
+    # A shower on a stand, behind the tray: a valve, a rail, and an arm that hangs its head over the edge,
+    # aimed along the tray: that is the way its water washes cars.
+    m.turned("chrome", "#e4e8ea", [(0, 0), (.070, 0), (.066, .010), (.020, .016), (0, .016)], at(1.44, 3.50, 0), sides=28)
+    m.hose("chrome", "#e8ecee", making.curved([Vector(at(*p)) for p in ((1.44, 3.50, .01), (1.44, 3.50, .20), (1.44, 3.50, .42), (1.439, 3.515, .50), (1.434, 3.56, .535), (1.424, 3.62, .525), (1.408, 3.67, .495), (1.392, 3.692, .466))], 4), .0115, 14)
+    m.box("chrome", "#e8ecee", (.10, .036, .040), at(1.44, 3.50, .10), .010, steps=2)
     for s, c in ((-1, "#d9483f"), (1, "#3b78c9")):
-        m.rod("chrome", "#e8ecee", at(1.11 + s * .05, 3.50, .12), at(1.11 + s * .085, 3.50, .12), .015, 16)
-        m.rod("gloss", c, at(1.11 + s * .085, 3.50, .12), at(1.11 + s * .089, 3.50, .12), .010, 12)
-    m.turned("chrome", "#e8ecee", [(.056, 0), (.063, .003), (.063, .009), (.050, .015), (.018, .022), (.014, .030), (0, .030)], at(1.11, 3.709, .459), sides=32)
+        m.rod("chrome", "#e8ecee", at(1.44 + s * .05, 3.50, .12), at(1.44 + s * .085, 3.50, .12), .015, 16)
+        m.rod("gloss", c, at(1.44 + s * .085, 3.50, .12), at(1.44 + s * .089, 3.50, .12), .010, 12)
+    aim = Vector((.62, .22, .75)).to_track_quat("Z", "Y").to_euler()       # its back; the water leaves the other way
+    m.turned("chrome", "#e8ecee", [(.056, 0), (.063, .003), (.063, .009), (.050, .015), (.018, .022), (.014, .030), (0, .030)], at(1.37, 3.70, .435), aim, sides=32)
 
 
 # ------------------------------------------------------------------ round the edge of the room
@@ -1030,51 +1032,35 @@ def scenery():
 
 # ------------------------------------------------------------------ what floats, each round its own middle
 def floats():
-    """The crowd in the bath: sponges, foam letters, little rafts, lily pads and flat fish. Each fills its own place but for a
-    finger of water all round. The game bobs, tips and sinks them, so they are not in the bake."""
-    out, seen = [], {}
-    for i, f in enumerate(data["hazards"]["floats"]):
-        m, kind = Maker(f"Float {i}", None), f["kind"]
-        n = seen[kind] = seen.get(kind, -1) + 1
-        w, d = 2 * f["halfX"] * U - .016, 2 * f["halfY"] * U - .014
-        if kind == "sponge":
-            m.box("sponge", ("#ff9d7e", "#a9e07a", "#ffd95e", "#f7a8c4", "#8fd6ee")[n % 5], (w, d, .036), (0, 0, -.036), .008, steps=3, corner=.022)
-        elif kind == "letter":                                            # the foam letters that stick to wet tiles, on their square
-            body = ("#ff8f7a", "#74d0ee", "#b9a2ea", "#8fd98a", "#ffd95e")[n % 5]
-            m.box("raft", body, (w, d, .024), (0, 0, -.024), .004, steps=2, corner=.014)
-            m.text("raft", "#ffffff", "SPLASH"[n % 6], min(w, d) * .66, (0, 0, .0006), turn=(0, 0, 3 * math.pi / 4), wide=min(w, d) * .62)
-        elif kind == "raft":                                              # three fat tubes side by side, like an air bed
-            a, b = (("#62bfe0", "#ffffff"), ("#ffb84d", "#fff3cf"), ("#ff8fa8", "#ffffff"), ("#5fc9b4", "#f3fff9"))[n % 4]
-            for k in range(5):
-                m.box("satin", b if k % 2 else a, (w, d / 5 * 1.02, .024), (0, (k - 2) * d / 5, -.024), .007, steps=3, corner=.012)
-        elif kind == "lily":
-            r = min(w, d) / 2
-            outline = [(w / 2 * math.cos(t) * k, d / 2 * math.sin(t) * k) for t in (.42 + (2 * math.pi - .5) * q / 34 for q in range(35)) for k in (1 / max(abs(math.cos(t)) ** 5 + abs(math.sin(t)) ** 5, .5) ** .2,)]
-            m.cut("raft", "#6cc070" if n % 2 else "#86cf62", [*outline, (w * .10, d * .03)], .022, (0, 0, -.022), soft=.004)
-            for q in range(7):
-                t = .9 + q * .80
-                bm = bmesh.new()
-                tip = Vector((w * .40 * math.cos(t), d * .40 * math.sin(t), .0006))
-                side = Vector((-math.sin(t), math.cos(t), 0)) * .0022
-                foot = Vector((.012 * math.cos(t), .012 * math.sin(t), .0006))
-                bm.faces.new([bm.verts.new(p) for p in (foot - side, tip - side * .4, tip + side * .4, foot + side)])
-                bm.normal_update()
-                if bm.faces[:][0].normal.z < 0:
-                    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-                m.add(bm, "raft", "#c6eda6", as_drawn=True)
-        else:                                                             # a flat fish on a wave-blue mat, its tail to the back
-            m.box("raft", "#3f9fd0" if n % 2 else "#4fc3c0", (w, d, .024), (0, 0, -.024), .005, steps=2, corner=.030)
-            s = min(w, d)
-            with m.moved((0, 0, .0006), 3 * math.pi / 4):
-                body = [(s * .30 * math.cos(t) + s * .05, s * .19 * math.sin(t)) for t in (q * math.pi / 14 for q in range(28))]
-                m.flat("raft", "#ffd95e" if n % 2 else "#ff9d7e", body)
-                m.flat("raft", "#ffd95e" if n % 2 else "#ff9d7e", [(-s * .20, 0), (-s * .40, -s * .18), (-s * .34, 0), (-s * .40, s * .18)][::-1])
-                m.flat("satin", "#20242c", [(s * .22 + s * .024 * math.cos(t), s * .05 + s * .024 * math.sin(t)) for t in (q * math.pi / 6 for q in range(12))], (0, 0, .0004))
-                for x in (-.06, .06):
-                    m.flat("raft", "#ffffff", [(s * x + a, b) for a, b in ((-s * .014, -s * .13), (s * .014, -s * .13), (s * .014, s * .13), (-s * .014, s * .13))], (0, 0, .0004))
+    """The lily pads: thick foam bath toys with an upturned rim, a notch, ribs and a flower or two. The game bobs, tips and sinks
+    them, so they are not in the bake."""
+    out = []
+    for i, f in enumerate(data["hazards"]["pads"]):
+        m, r = Maker(f"Lily pad {i}", None), f["radius"] * U
+        green, light, dark = (("#6cbf5f", "#a9e08a", "#4c9a4b"), ("#86cc58", "#c0ea8e", "#5fa342"))[i % 2]
+        notch, half = (1.9, -1.8, 1.5, -2.1)[i], .17                      # beside the way across, so that no wheel meets it
+        turn = [notch + half + (2 * math.pi - 2 * half) * q / 56 for q in range(57)]
+        ring = lambda k, z: [(k * r * (1 + .012 * math.sin(t * 9 + i)) * math.cos(t), k * r * (1 + .012 * math.sin(t * 9 + i)) * math.sin(t), z) for t in turn]
+        tip = (.16 * r * math.cos(notch), .16 * r * math.sin(notch))
+        m.cut("raft", green, [*[(x, y) for x, y, _ in ring(.97, 0)], tip], .020, (0, 0, -.020), soft=.005)
+        rim = [Vector(p) for p in ring(.955, .0015)]
+        m.hose("raft", dark, rim, .0062, 10)                              # a fat round rim
+        for q in range(11):                                               # ribs from the middle to the rim
+            t = notch + (q + 1) * 2 * math.pi / 12
+            a, b = Vector((.10 * r * math.cos(t), .10 * r * math.sin(t), -.0002)), Vector((.86 * r * math.cos(t), .86 * r * math.sin(t), -.0006))
+            m.hose("raft", light, [a, a.lerp(b, .5), b], .0024 if q % 2 else .0030, 6)
+        m.turned("raft", light, [(0, -.001), (.013, -.001), (.012, .0008), (0, .0012)], (0, 0, 0), sides=20)
+        if i in (1, 3):                                                   # a flower on the far side of the rim, clear of the cars
+            t = (-.9, 0, 0, 0)[0] if i == 1 else 1.2
+            fx, fy = .80 * r * math.cos(t), .80 * r * math.sin(t)
+            for layer, (n, long, up, paint) in enumerate(((8, .021, .30, "#f59ab8"), (6, .015, .75, "#ffd3e0"))):
+                for q in range(n):
+                    a = 2 * math.pi * (q + layer * .5) / n
+                    m.pebble("satin", paint, (long, .0095, .0035), (fx + long * .5 * math.cos(a), fy + long * .5 * math.sin(a), .0035 + layer * .003), .1, turn=(0, -up, a), cuts=1)
+            m.pebble("satin", "#ffcf4a", (.010, .010, .008), (fx, fy, .007), .2, cuts=3)
         out.append(m)
     m = Maker("Duck", None)                                               # its middle is where the water comes up to
-    duck(m, (0, 0, -.012))
+    duck(m, (0, 0, -.012), cuts=5)
     out.append(m)
     return out
 
@@ -1088,19 +1074,40 @@ def moving():
         out.append(m)
         return m
     m = new("Flush handle")                                               # its pivot is where it turns
-    m.pebble("chrome", "#e8ecee", (.030, .030, .020), (0, 0, -.010), .3)
+    m.pebble("chrome", "#e8ecee", (.030, .030, .020), (0, 0, -.010), .3, cuts=4)
     m.rod("chrome", "#e8ecee", (0, 0, 0), (.075, 0, 0), .0065, 12)
-    m.pebble("gloss", "#e5402f", (.040, .024, .020), (.088, 0, -.010), .2)
+    m.pebble("gloss", "#e5402f", (.040, .024, .020), (.088, 0, -.010), .2, cuts=4)
 
-    m = new("Toothbrush")                                                 # stands in its charger; the top is what trembles
-    m.turned("satin", "#fbfbf8", [(0, 0), (.0165, 0), (.0175, .02), (.0155, .10), (.0120, .145), (.0055, .160), (.0045, .205), (0, .205)], sides=24)
-    m.turned("satin", "#3aa7d8", [(.0180, .004), (.0180, .030), (.0172, .060)], sides=24)
-    m.turned("satin", "#3aa7d8", [(.0122, .1455), (.0126, .149), (.0085, .156)], sides=20)
-    m.pebble("satin", "#fbfbf8", (.024, .016, .034), (0, -.002, .196), .4)
-    for i in range(4):
-        for k in range(5):
-            m.rod("satin", "#3aa7d8" if (i + k) % 2 else "#ffffff", ((i - 1.5) * .0050, -.008, .202 + k * .0052), ((i - 1.5) * .0050, -.021, .202 + k * .0052), .0021, 5)
-    m.pebble("gloss", "#2b8bb8", (.012, .006, .018), (0, -.0145, .075), .4, cuts=4)
+    # Water from the tap: it hangs from its own top, twisted a little, and spreads where it lands. The game turns it.
+    m = new("Tap water")
+    drop = .888 - (.78 - .07) - .010
+    rings = []
+    for k in range(17):
+        d = k / 16
+        r = .0125 - .0035 * d ** .5 + .013 * max(0, d - .90) / .10
+        rings.append([(r * (1 + .16 * math.cos(3 * a + d * 5)) * math.cos(a), r * (1 + .16 * math.cos(3 * a + d * 5)) * math.sin(a), -drop * d) for a in (2 * math.pi * q / 18 for q in range(18))])
+    lofted(m, "gloss", "#7cc4e8", rings[::-1])
+    for k in range(3):                                                    # light running down its folds
+        m.hose("gloss", "#f4fbff", [Vector((.0118 * (1 - .28 * d) * math.cos(k * 2.09 - d * 1.67), .0118 * (1 - .28 * d) * math.sin(k * 2.09 - d * 1.67), -drop * d)) for d in (q / 10 * .9 for q in range(11))], .0022, 5)
+
+    # The toothbrush lies on its side, its head to the left, where cars come from. Its middle is where it touches the counter.
+    b = spec["brush"]
+    long, fat = b["half"] * U, b["radius"] * U
+    m = new("Toothbrush")
+    lay = (0, -math.pi / 2, 0)                                            # what is turned upright points to the left
+    with m.moved((long, 0, fat), 0):
+        m.turned("satin", "#fbfbf8", [(0, 0), (fat * .80, .001), (fat * .97, .006), (fat, .020), (fat * .95, .070), (fat * .80, .098), (fat * .42, .112), (.0052, .120), (.0044, .146), (0, .147)], (0, 0, 0), lay, sides=28)
+        m.turned("satin", "#3aa7d8", [(fat * .99, .0035), (fat * 1.015, .008), (fat * 1.02, .018), (fat * .99, .0185)], (0, 0, 0), lay, sides=28)
+        m.turned("chrome", "#dfe5e8", [(fat * .74, .1005), (fat * .72, .1035), (fat * .60, .1050)], (0, 0, 0), lay, sides=28)
+    m.pebble("raft", "#3aa7d8", (.052, .013, .006), (long - .050, 0, 2 * fat - .0030), .3, cuts=4)    # the soft grip and its button
+    m.pebble("gloss", "#f4f7f8", (.013, .009, .005), (long - .062, 0, 2 * fat - .0002), .3, cuts=3)
+    head = -long + .010
+    m.pebble("satin", "#fbfbf8", (.034, .015, .010), (head, 0, fat - .005), .35, cuts=4)
+    for i in range(7):
+        for k in range(4):                                                # its bristles point to the front of the counter
+            paint = "#3aa7d8" if i in (0, 6) else "#8fe0c8" if (i + k) % 2 else "#ffffff"
+            x, z = head + (i - 3) * .0042, fat + (k - 1.5) * .0030
+            m.rod("satin", paint, (x, -.005, z), (x, -.0195 - .0012 * (i % 2), z), .0018, 4)
 
     r = spec["shaver"]["radius"] * U
     m = new("Shaver")
@@ -1129,17 +1136,63 @@ def moving():
     m.cut("satin", "#e5402f", [(-.008, -.0022), (.034, -.0006), (.034, .0006), (-.008, .0022)], .0010, (0, 0, .0014))
     m.turned("satin", "#e5402f", [(0, 0), (.0045, 0), (.0040, .0022), (0, .0024)], (0, 0, .0012), sides=14)
 
-    s = spec["paste"]["pad"]
-    w, d = 2 * s["halfX"] * U, 2 * s["halfY"] * U
-    m = new("Toothpaste tube")                                             # nearly flat, for cars drive over it; crimped at the back
-    line = [(-w / 2, -d / 2), (-w * .42, -d / 2), (w * .30, -d * .43), (w * .46, -d * .16), (w * .5, -d * .15), (w * .5, d * .15), (w * .46, d * .16), (w * .30, d * .43), (-w * .42, d / 2), (-w / 2, d / 2)]
-    m.cut("satin", "#2f9fc4", line, .0032, soft=.0012)
-    m.box("satin", "#dfe6e8", (w * .06, d, .0012), (-w * .47, 0, .0030), 0)
-    m.cut("satin", "#ffffff", [(x, y * .93) for x, y in ((-w * .36, -d * .5), (w * .26, -d * .44), (w * .26, -d * .17), (-w * .36, -d * .23))], .0004, (0, 0, .0031))
-    m.cut("satin", "#ff7f66", [(x, y * .93) for x, y in ((-w * .36, d * .23), (w * .26, d * .17), (w * .26, d * .44), (-w * .36, d * .5))], .0004, (0, 0, .0031))
-    m.text("satin", "#ffffff", "MINT", .020, (-w * .04, 0, .0034), turn=(0, 0, math.pi / 2))
-    m = new("Toothpaste cap")
-    m.turned("satin", "#ff7f66", [(0, 0), (.0185, 0), (.0185, .012), (.0165, .0145), (0, .0145)], sides=20)
+    # The toothpaste: a half-used tube, flat where it is crimped and fat at its shoulder. The game's road over it has the same shape.
+    s, high = spec["paste"]["pad"], spec["paste"]["high"] * U
+    w = 2 * s["halfX"] * U
+    m = new("Toothpaste tube")
+    def skin(u, v):
+        """A spot on its upper side: u from the crimp to the shoulder, v across."""
+        half = (.070 + (.052 - .070) * u)
+        dent = .0011 * noise.noise(Vector((u * 5, v * 1.6, 2))) * math.sin(math.pi * min(1, u * 1.1)) + .0006 * max(0, math.sin(u * 21 + v * 1.2)) * max(0, 1 - u * 1.8)
+        return Vector((w * (u - .5), v * half, .0006 + (.0016 + (high - .0016) * u ** .8) * max(0, 1 - abs(v) ** 2.6) ** .5 + dent * (1 - v * v)))
+    def patch(material, colour, u0, u1, v0, v1, lift=0.0, n=20, k=16):
+        bm = bmesh.new()
+        grid = [[bm.verts.new(skin(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * q / k) + Vector((0, 0, lift))) for q in range(k + 1)] for i in range(n + 1)]
+        for i in range(n):
+            for q in range(k):
+                bm.faces.new((grid[i][q], grid[i + 1][q], grid[i + 1][q + 1], grid[i][q + 1]))
+        bm.normal_update()
+        for face in bm.faces:
+            face.smooth = True
+        m.add(bm, material, colour, as_drawn=True)
+    patch("gloss", "#1a9aa6", 0, 1, -1, 1)
+    patch("gloss", "#fdfefd", .16, .97, -.40, .62, .00025, 20, 8)        # its print: a white band with a name, and two stripes
+    patch("gloss", "#e5484d", .16, .97, -.62, -.47, .00025, 20, 1)
+    patch("gloss", "#8fe0d6", .16, .97, .69, .78, .00025, 20, 1)
+    m.box("satin", "#e9eff0", (.014, .140, .0030), (-w / 2 + .003, 0, .0002), .0008)          # the crimp, with its ridges
+    for q in range(5):
+        m.box("satin", "#c5d0d3", (.0010, .138, .0006), (-w / 2 - .0016 + q * .0024, 0, .0031), 0)
+    top = skin(.56, .11)
+    m.text("gloss", "#17a398", "MINT", .046, (top.x, top.y, top.z + .0012), turn=(0, -.028, 0), wide=.100)
+    shoulder = []                                                         # it closes in a cone, with a threaded neck
+    for part, x, thick in ((1, .5, high), (.86, .515, high * .98), (.50, .545, .0105), (.24, .56, .0100)):
+        shoulder.append([Vector((w * x, part * .052 * math.cos(a), max(.0004, thick * (.5 + .5 * math.sin(a))))) for a in (2 * math.pi * q / 28 for q in range(28))])
+    lofted(m, "gloss", "#167f8a", shoulder, close=True)
+    m.rod("satin", "#f3f6f6", (w * .555, 0, .0056), (w * .555 + .016, 0, .0056), .0052, 18)
+    for q in range(3):
+        m.rod("satin", "#dbe3e5", (w * .555 + .004 + q * .004, 0, .0056), (w * .555 + .0054 + q * .004, 0, .0056), .0058, 18)
+    m = new("Toothpaste cap")                                              # stands where somebody left it, ribbed all round
+    m.turned("satin", "#17a398", [(0, 0), (.0150, 0), (.0150, .002), (.0132, .019), (.0118, .0205), (0, .0205)], sides=24)
+    for q in range(16):
+        a = q * math.pi / 8
+        m.rod("satin", "#128a80", (.0147 * math.cos(a), .0147 * math.sin(a), .003), (.0133 * math.cos(a), .0133 * math.sin(a), .0175), .0010, 5)
+    g = spec["paste"]["gel"]
+    m = new("Toothpaste")                                                  # a squiggle from the nozzle, striped all along
+    reach, side = 2 * g["halfX"] * U, g["halfY"] * U
+    line = []
+    for q in range(49):
+        u = q / 48
+        line.append(Vector((.004 + (reach - .02) * u, (side - .014) * min(1, u * 3.2) * math.sin(u * 5 * math.pi), .0062)))
+    m.hose("gloss", "#5fcfe0", line, .0100, 10)
+    for paint, start in (("#ffffff", .75), ("#e5484d", 2.4)):
+        strand = []
+        for q, p in enumerate(line):
+            ahead = (line[min(48, q + 1)] - line[max(0, q - 1)]).normalized()
+            aside, a = Vector((-ahead.y, ahead.x, 0)), start + .35 * math.sin(q * .45)
+            strand.append(p + aside * (.0078 * math.cos(a)) + Vector((0, 0, .0078 * math.sin(a))))
+        m.hose("gloss", paint, strand, .0032, 5)
+    for p in (line[0], line[-1]):
+        m.pebble("gloss", "#5fcfe0", (.020, .020, .017), (p.x, p.y, -.0022), .1, cuts=4)
 
     for name, paint in (("Ear bud", "#f0607f"), ("Ear bud blue", "#2f9fd6")):
         m = new(name)

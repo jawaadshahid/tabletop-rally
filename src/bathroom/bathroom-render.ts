@@ -1,7 +1,7 @@
 // Draws the Bathroom preview: the room from Blender (bathroom-art.ts), its water and hazards, and the car. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
-  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+  Application, Asset, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, PIXELFORMAT_RGBA8,
+  Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
@@ -16,46 +16,10 @@ import { bathroomArt } from './bathroom-art.ts'
 import { hazardRenderer } from './hazard-render.ts'
 
 type View = { x: number; y: number; z: number }
-type Point = readonly [number, number, number]
 type Session = ReturnType<typeof bathroomSession>
 type Box = Extract<BathroomShape, { k: 'box' | 'can' }>
 const { track, shapes } = bathroom
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres
-
-const colourOf = (hex: string) => new Color().fromString(hex)
-
-/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
-class Sketch {
-  positions: number[] = []
-  normals: number[] = []
-  face(...p: Point[]) {
-    const [a, b, c] = p
-    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
-    for (let i = 1; i + 1 < p.length; i++) {
-      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
-      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
-        this.positions.push(x * metres, z * metres, y * metres)
-        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
-      }
-    }
-  }
-  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
-  prism(outline: [number, number][], z0: number, z1: number) {
-    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
-    outline.forEach(([x, y], i) => {
-      const [nx, ny] = outline[(i + 1) % outline.length]
-      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
-    })
-  }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
-    const cos = Math.cos(heading), sin = Math.sin(heading)
-    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
-  }
-  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
-    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
-  }
-}
 
 export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session, water = true) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
@@ -83,28 +47,6 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   panorama.destroy()
   const art = await bathroomArt(app, sun, reflections)
 
-  const materialFor = (c: string) => {
-    const material = new StandardMaterial()
-    material.diffuse = colourOf(c)
-    material.useSkybox = false
-    material.gloss = .3
-    material.specular = new Color(.04, .04, .04)
-    material.update()
-    return material
-  }
-  const meshOf = (sketch: Sketch) => {
-    const mesh = new Mesh(device)
-    mesh.setPositions(sketch.positions)
-    mesh.setNormals(sketch.normals)
-    mesh.update()
-    return mesh
-  }
-  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity) {
-    const node = new Entity(name, app)
-    node.addComponent('render', { meshInstances: [new MeshInstance(meshOf(sketch), material)], castShadows: true })
-    parent.addChild(node)
-  }
-
   // ---------------------------------------------------------------- what hides the car fades
   const hiding = roofs()
   const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
@@ -130,16 +72,6 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const thing = (name: string, ...parts: [string, (sketch: Sketch) => void][]) => {
-    const node = new Entity(name, app)
-    app.root.addChild(node)
-    for (const [c, make] of parts) {
-      const sketch = new Sketch()
-      make(sketch)
-      add(name, sketch, materialFor(c), node)
-    }
-    return node
-  }
   const loose = new Map(track.loose.map((item, i) => {
     const node = art.things.get(i % 3 ? 'Ear bud' : 'Ear bud blue')!.clone()
     app.root.addChild(node)
@@ -147,7 +79,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   }))
   for (const name of ['Ear bud', 'Ear bud blue']) art.things.get(name)!.enabled = false
 
-  const showHazards = water ? hazardRenderer(app, thing, place, session.hazards, art.things) : undefined
+  const showHazards = water ? hazardRenderer(app, place, session.hazards, art.things) : undefined
 
   // ---------------------------------------------------------------- the car
   const car = new Entity('Car', app)

@@ -16,6 +16,8 @@ const seat = .42, bath = .52, vanity = .78, shelf = .88, water = .44
 // `edges` is what makes the track up to the next corner, on a driver's left and then right: H solid things (rows of blocks
 // fill whatever the furniture leaves open), D a drop, O open: more to drive on.
 const round = .25, wide = .17, broad = .22
+/** The lily pads in the bath: a gentle S, with open water between them. */
+const pads = [[1.74, .42], [1.427, .49], [1.113, .43], [.80, .38]], padRadius = .12
 const route = [
   // Long straight along the front of the room, a sweep, and up the right-hand side under the vanity.
   [.45, 4.8, 0, 'HH', .3, broad], [5.9, 4.8, 0, 'HH', .5, wide], [5.9, .72, 0, 'HH'], [4.3, .72, 0, 'HH'],
@@ -26,8 +28,8 @@ const route = [
   [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.84, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
   [3.95, .57, vanity, 'OD', .15, .13], [4.3, .78, vanity, 'OD', .2], [5.3, .78, vanity, 'OD', 0, wide], [5.68, .78, shelf, 'OD', 0], [5.95, .78, shelf, 'HO', .2], [5.95, .21, shelf, 'DH', .2],
-  // Down the towel to the bath, at speed over everything that floats there, and down the bath mat.
-  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.88, .42, bath, 'DD', .15], [.4, .42, bath, 'DD', .2], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
+  // Down the towel to the bath, hopping from lily pad to lily pad, and down the bath mat.
+  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.92, .42, bath, 'DD', .15, .1], ...pads.map(([x, y]) => [x, y, bath, 'DD', .1]), [.4, .42, bath, 'DD', .2, wide], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
   // The loop, the shower, and back to the straight.
   [.4, 2.65, 0, 'HH', .2], [1.1, 2.65, 0, 'HH', .25], [1.1, 1.7, 0, 'HH', .27], [1.8, 1.7, 0, 'HH', .27], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'HH', .3],
 ]
@@ -193,30 +195,26 @@ const top = { x0: 3.9, x1: 5.3, y0: .42, y1: 1.13 }, basin = { x: 4.84, y: .78, 
 box('Tile ledge', 4.0, .025, shelf, 2.0, .05, .03, teal, { g: 'vanity' })
 slab('Shelf', 'bench', 2.95, 0, 6.2, .42, shelf, .06, sand, { g: 'vanity', roof: true })
 under('Shelf front', 3.9, .34, 5.3, .42, vanity - .02, shelf, '#cdb892', 'vanity')
-can('Toothbrush head', 5.48, .55, vanity + .03, .03, .06, white, onVanity)
+// The toothpaste tube, half used: low enough to drive over from any side, thickest at its shoulder.
+const tube = { x0: 3.98, x1: 4.21, y: .71, back: .07, front: .052, high: .0105 }
+{
+  const across = [-1, -.6, 0, .6, 1], up = v => v ? Math.abs(v) < 1 ? .8 : 0 : 1
+  const rib = (x, half, high) => across.map(v => [x, tube.y + v * half, vanity + .0004 + high * up(v)]), a = rib(tube.x0, tube.back, .002), b = rib(tube.x1, tube.front, tube.high)
+  for (let i = 0; i < 4; i++) surface('bench', [a[i], b[i], b[i + 1], a[i + 1]].map(at3), { noRecover: true })
+}
 box('Basket', 6.17, .56, shelf, .05, 1.1, .1, teal, onVanity)
 
-// The bath: a towel down to it, a deck at each end, and between them a crowd of floating things.
+// The bath: a towel down to it, a deck at each end, and lily pads between them.
 ramp('Towel', [2.97, .21, shelf], [2.12, .21, bath], .36, coral)
 const tub = { x0: .05, x1: 2.2, y0: .03, y1: 1.05 }, noRest = { noRecover: true }, tray = '#a8713f'
 slab('Bath deck', 'bench', 1.83, tub.y0, tub.x1, .9, bath, .03, tray)
 slab('Bath end', 'bench', .08, .08, .63, tub.y1 + .02, bath, .03, tray)
-/** What floats, in columns across the way, like bricks: they bear a car that comes at speed, and sink under a slow one (hazards.ts).
- *  They lie so close that a wheel never finds the water between two of them: only slowing down puts a car in. */
-const crowd = [
-  [1.63, 1.83, [.09, 'sponge', .28, 'letter', .47, 'raft', .68, 'sponge', .87]],
-  [1.43, 1.63, [.10, 'raft', .32, 'lily', .52, 'fish', .72, 'letter', .89]],
-  [1.23, 1.43, [.09, 'letter', .28, 'sponge', .48, 'fish', .69, 'lily', .89]],
-  [1.03, 1.23, [.14, 'lily', .34, 'raft', .55, 'sponge', .74, 'letter', .92]],
-  [.83, 1.03, [.09, 'fish', .30, 'letter', .49, 'lily', .69, 'raft', .90]],
-  [.63, .83, [.12, 'sponge', .30, 'raft', .50, 'letter', .69, 'sponge', .87]],
-]
-const floats = crowd.flatMap(([x0, x1, row]) => row.flatMap((kind, i) => {
-  if (i % 2 === 0) return []
-  const y0 = row[i - 1], y1 = row[i + 1], z = bath - .003
-  surface('float', flat(x0, y0, x1, y1, z).map(at3), noRest)
-  return [{ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre), kind }]
-}))
+/** The pads throw a car that comes at speed on to the next, and sink under a slow one (hazards.ts). The first is tucked under the deck. */
+const floats = pads.map(([x, y]) => {
+  const z = bath - .008
+  surface('float', oval(x, y, padRadius, padRadius, z).map(at3), noRest)
+  return { x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), radius: r2(padRadius * metre) }
+})
 surface('pit', flat(tub.x0, tub.y0, tub.x1, tub.y1, water).map(at3), noRest)
 // The enamel: its rim stands a little above the water, and below what cars drive on.
 under('Bath side', tub.x0, tub.y1 - .06, tub.x1, tub.y1, 0, bath - .02, white)
@@ -358,12 +356,15 @@ const patch = (x0, y0, x1, y1, z) => ({ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), size = v => r2(v * metre)
 const hazards = {
   flush: { ...spot(loo.x, loo.y, seat), reachX: size(.31), reachY: size(.36) },
-  // The tube lies along the back of the lane, its cap towards the basin: the front of the lane is the way past.
-  paste: { pad: patch(4.1, .6, 4.27, .84, vanity), gel: patch(4.29, .58, 4.5, .92, vanity) },
-  sink: { ...spot(basin.x, basin.y, vanity - basin.deep), rx: size(basin.rx), ry: size(basin.ry), plug: size(.045), bubble: size(.075), rim: r2(Z(vanity)) },
-  brush: { ...spot(5.48, .55, vanity + .05), radius: size(.03), reach: size(.38) },
+  // The tube lies along the back of the lane, its nozzle towards the basin: the front of the lane is the way past.
+  paste: { pad: patch(tube.x0, tube.y - .06, tube.x1, tube.y + .06, vanity), gel: patch(4.25, tube.y - .095, 4.49, tube.y + .095, vanity), high: size(tube.high) },
+  sink: { ...spot(basin.x, basin.y, vanity - basin.deep), rx: size(basin.rx), ry: size(basin.ry), plug: size(.045), stream: size(.12), rim: r2(Z(vanity)) },
+  // It lies on the slope up to the raised end, across the back of the lane, and creeps out into it.
+  brush: { ...spot(5.49, .5, vanity + .05), heading: .35, half: size(.085), radius: size(.017), creep: size(.21), slope: r2((shelf - vanity) / (5.68 - top.x1)) },
   shaver: { x0: r2(X(3.35)), x1: r2(X(4.75)), y: r2(Y(.13)), z: r2(Z(shelf)), radius: size(.07) },
-  floats,
+  pads: floats,
+  // Where the last pad throws a car.
+  ashore: spot(.5, .42, bath),
   scales: { ...patch(scale.x0, 2.65 - shortcut.half, scale.x1, 2.65 + shortcut.half, scale.z), spring: r2(X(scale.spring)) },
   shower: { ...patch(showerTray.x0, showerTray.y0, showerTray.x1, showerTray.y1, 0), dry: r2(Y(showerTray.dry)) },
 }
@@ -380,7 +381,7 @@ const track = {
     gate('the towel', 2.55, .21, .7), gate('the bath', 1.16, .42, bath, .5), gate('the bath mat', .4, 1.7, .26), gate('the shower', 1.1, 3.95, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // Nobody is put back where something would have them again before they can drive off.
-  noRecover: [['Bowl', loo.x, loo.y, .72, .74, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.31, .75, .44, .5, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
+  noRecover: [['Bowl', loo.x, loo.y, .72, .82, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.24, .72, .56, .34, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Lily pads', 1.94, .46, .24, .94, .5, .54], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
     .map(([name, x, y, w, d, z0, z1]) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: size(w / 2), halfY: size(d / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })),
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
