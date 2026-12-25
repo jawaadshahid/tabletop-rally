@@ -91,8 +91,11 @@ def road_marks():
         long = math.hypot(b[0] - a[0], b[1] - a[1])
         dx, dy = (b[0] - a[0]) / long, (b[1] - a[1]) / long
         return [metres((x + dx * along - dy * out, y + dy * along + dx * out, z + .5)) for along, out in ((-20, side), (44, 0), (0, 0))]
+    bottle = data["hazards"]["bottle"]
     for i in range(13, n, 26):
         here = points[i]
+        if math.hypot(here[0] - bottle["x"], here[1] - bottle["y"]) < bottle["halfY"] + 60:      # none under the bottle
+            continue
         if any(abs(points[(i + k) % n][2] - here[2]) > .5 for k in (-2, -1, 1, 2)):
             continue
         g = next((r.get("g") for r in roofs if abs(r["x"] - here[0]) < r["halfX"] and abs(r["y"] - here[1]) < r["halfY"] and abs(r["z1"] - here[2]) < 30), None)
@@ -133,9 +136,9 @@ def lamps():
         lamp("Hood lamp", "SPOT", (x, .30, 1.59), 3.4, warm, .03, 118)
     for x, y in ((2.6, 1.5), (4.1, 2.9), (6.4, 2.9), (1.2, 4.2), (4.6, 4.3)):
         lamp("Pendant", "SPOT", (x, y, 2.35), 32, warm, .10, 124)
-    fridge = data["clears"][0]
-    lamp("Fridge light", "AREA", (fridge["x"] * U + 4.1, fridge["y"] * U + 2.5, 1.86), 17, (.70, .88, 1), (.5, .4))
-    lamp("Shelf light", "AREA", (.60, .52, 1.27), 3.2, (.70, .88, 1), (.62, .50))              # under the top shelf, for the road below it
+    cold = (.72, .89, 1)
+    lamp("Fridge light", "AREA", (.62, .48, 1.845), 9.5, cold, (.7, .5))
+    lamp("Shelf light", "AREA", (.60, .34, 1.27), 5, (.60, .84, 1), (.80, .72))             # under the top shelf, for the freezer below it
 
 
 def layout_mark():

@@ -17,7 +17,7 @@ from kitchen_models import BRASS, FINISHES, FRONT, RIGHT, STEEL, Maker, U, bmesh
 
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "kitchen", "kitchen-things.glb")
 hazards, loose = data["hazards"], {i["name"]: i for i in data["track"]["loose"]}
-FINISHES.update({"paper": dict(rough=.8), "wood": dict(rough=.5), "ice": dict(rough=.06, shiny=.7), "crumb": dict(rough=.85)})
+FINISHES.update({"paper": dict(rough=.8), "wood": dict(rough=.5), "ice": dict(rough=.06, shiny=.7), "crumb": dict(rough=.85), "bottle": dict(rough=.05, shiny=.7, clear=.30), "soap": dict(rough=.08, shiny=.6), "foam": dict(rough=.12, shiny=.7, clear=.72)})
 bpy.ops.wm.read_factory_settings(use_empty=True)
 things = []
 
@@ -85,15 +85,114 @@ for front, turn, size in ((d / 2 + .0075, FRONT, .085), (w / 2 + .0075, RIGHT, .
     m.flat("paper", "#4f7a4a", pear, (*at, h * .46), turn)
     m.flat("paper", "#4f7a4a", [(.004, size * 1.0), (.040, size * 1.22), (.062, size * 1.52), (.024, size * 1.42)], (*at, h * .46), turn)
 
-# Washing-up liquid, lying on its side: soft clear plastic with a red cap, its foot away from the player.
+# Washing-up liquid, lying on its side with its cap towards whoever drives up to it: a squeezy bottle of clear green plastic with a
+# waist to hold it by, the soap and a little air inside, a label that goes round it, and a flip-top cap that has come open.
 b, m = hazards["bottle"], thing("washing-up")
-w, d, high = b["halfX"] * U * 2, b["halfY"] * U * 2, 14 * U
-m.pebble("gloss", "#3aa35f", (w * .86, d * .90, high), (0, d * .06, 0), .62, cuts=8)
-m.pebble("satin", "#f6f2e4", (w * .52, d * .44, .002), (0, d * .08, high * .985), .75, cuts=4)
-m.pebble("satin", "#e8b83a", (w * .22, w * .22, .001), (0, d * .12, high * 1.045), .1, cuts=4)
-m.box("satin", "#2f7a48", (w * .34, .005, .001), (0, -.004, high * 1.05), 0)
-m.rod("satin", "#d9482b", (0, -d * .36, high * .48), (0, -d * .50, high * .48), high * .44, 18)
-m.rod("satin", "#f6f2e4", (0, -d * .50, high * .48), (0, -d * .58, high * .48), high * .26, 14)
+wide, long, high = b["halfX"] * U * 2, b["halfY"] * U * 2, b["high"] * U
+OUTLINE = [(0, .70), (.012, .86), (.05, .97), (.12, 1), (.26, .985), (.36, .92), (.45, .83), (.53, .80), (.61, .83), (.69, .90), (.76, .90), (.82, .80), (.87, .62), (.905, .42), (.92, .32), (.955, .30)]
+FOOT, BODY = -long * .5, long * .80
+
+
+def across(t):
+    """How far the bottle bulges, `t` of the way from its foot to its neck."""
+    for (a, p), (b_, q) in zip(OUTLINE, OUTLINE[1:]):
+        if t <= b_:
+            return p + (q - p) * (.5 - .5 * math.cos(math.pi * (t - a) / (b_ - a)))
+    return OUTLINE[-1][1]
+
+
+def skin(t, a, out=0.0, size=1.0):
+    """A point on it: `a` goes round from its right-hand side over the top."""
+    k, square = across(t) * size, lambda v: math.copysign(abs(v) ** .82, v)
+    return (square(math.cos(a)) * (k * wide / 2 + out), FOOT + t * BODY, high / 2 + square(math.sin(a)) * (min(1, k * 1.04) * high / 2 * (1 if size == 1 else .94) + out))
+
+
+def wrap(material, colour, t0, t1, a0, a1, out=0.0, rows=8, sides=20, size=1.0, level=9.0, ends=False):
+    bm = bmesh.new()
+    whole = a1 - a0 > 6.2
+    grid = []
+    for i in range(rows + 1):
+        ring = [skin(t0 + (t1 - t0) * i / rows, a0 + (a1 - a0) * k / sides, out, size) for k in range(sides + (not whole))]
+        grid.append([bm.verts.new((x, y, min(z, level))) for x, y, z in ring])
+    for low, up in zip(grid, grid[1:]):
+        for k in range(sides):
+            n = (k + 1) % len(low)
+            bm.faces.new((low[k], low[n], up[n], up[k]))
+    if ends:
+        bm.faces.new(grid[0][::-1])
+        bm.faces.new(grid[-1])
+    bm.normal_update()
+    if not whole and sum(f.normal.z for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return m.add(bm, material, colour, as_drawn=not whole)
+
+
+def laid(material, colour, outline, t, x=0.0, out=.0007):
+    """A flat shape stuck on top of the bottle, following its bulge: its outline is (along, across), towards the cap and the left."""
+    bm = bmesh.new()
+    ring = []
+    for along, side in outline:
+        y, sx = FOOT + t * BODY + along, x - side
+        k = across((y - FOOT) / BODY)
+        rise = max(0, 1 - min(1, abs(sx) / (k * wide / 2)) ** 2.4) ** .42
+        ring.append(bm.verts.new((sx, y, high / 2 + rise * min(1, k * 1.04) * high / 2 + out)))
+    f = bm.faces.new(ring)
+    f.normal_update()
+    if f.normal.z < 0:
+        f.normal_flip()
+    return m.add(bm, material, colour, smooth=False, as_drawn=True)
+
+
+def disc(r, n=20, at=(0, 0), squash=1.0):
+    return [(at[0] + r * math.cos(k * 2 * math.pi / n), at[1] + r * squash * math.sin(k * 2 * math.pi / n)) for k in range(n)]
+
+
+wrap("soap", "#1f9d4c", .015, .93, 0, 2 * math.pi, rows=26, sides=28, size=.90, level=high * .80, ends=True)       # the soap, level where the air begins
+wrap("bottle", "#9fe3b0", 0, .955, 0, 2 * math.pi, rows=34, sides=32, ends=True)
+for k, (x, t, r) in enumerate(((-.22, .72, .0022), (-.16, .75, .0014), (.20, .66, .0017), (.10, .80, .0013), (-.05, .845, .0018), (.26, .73, .0012))):
+    m.pebble("satin", "#d8f7df", (2 * r, 2 * r, r), (x * wide, FOOT + t * BODY, high * .80), .05, cuts=2)              # bubbles on it
+# The label: cream paper with a green foot and a yellow band; a lemon, a leaf, and the name along the bottle.
+wrap("satin", "#fbf8ea", .085, .435, .42, math.pi - .42, .0003, rows=9, sides=18)
+wrap("satin", "#2c8a4b", .085, .135, .42, math.pi - .42, .0006, rows=2, sides=18)
+wrap("satin", "#f2c21f", .135, .152, .42, math.pi - .42, .0006, rows=1, sides=18)
+wrap("satin", "#f2c21f", .425, .435, .42, math.pi - .42, .0006, rows=1, sides=18)
+
+
+def words(colour, text, tall, t, x, most):
+    o = m.text("satin", colour, text, tall, (x, FOOT + t * BODY, high + .0010), (0, 0, math.pi / 2), wide=most)
+    return o
+
+
+words("#1d6b3a", "PLINK", .0165, .292, .0005, .062)
+words("#c8791a", "lemon & lime", .0052, .292, .0155, .055)
+words("#1d6b3a", "washing-up liquid", .0042, .292, -.0150, .055)
+laid("satin", "#e9b414", disc(.0088, at=(0, 0)), .182, -.0155)
+laid("satin", "#fdf0a8", disc(.0074, at=(0, 0)), .182, -.0155, .0010)
+for k in range(8):
+    a = k * math.pi / 4 + .2
+    laid("satin", "#f3cf3a", [(.0012 * math.cos(a), .0012 * math.sin(a)), (.0064 * math.cos(a - .30), .0064 * math.sin(a - .30)), (.0068 * math.cos(a), .0068 * math.sin(a)), (.0064 * math.cos(a + .30), .0064 * math.sin(a + .30))], .182, -.0155, .0013)
+laid("satin", "#4e9d3c", [(0, 0), (.004, .0035), (.010, .0035), (.014, 0), (.010, -.003), (.004, -.003)], .172, -.002, .0010)
+# Light caught along its shoulder and its side, as clear plastic has.
+for t0, t1, a in ((.46, .80, 1.98), (.04, .40, 2.86), (.62, .84, 1.20)):
+    wrap("satin", "#f2fff4", t0, t1, a - .045, a + .045, .0005, rows=8, sides=2)
+# The cap: a white collar with ribs to grip, a spout, and its red lid folded back.
+neck, ahead = FOOT + .945 * BODY, (-math.pi / 2, 0, 0)
+r, z = wide * .20, high * .5
+m.turned("satin", "#f4f3ee", [(r * .9, 0), (r, .0015), (r, .0150), (r * .90, .0175), (r * .52, .0185), (r * .42, .0230), (r * .34, .0300), (r * .20, .0310), (0, .0305)], (0, neck, z), ahead, 30)
+for k in range(22):
+    a = k * 2 * math.pi / 22
+    m.box("satin", "#dcdbd4", (.0011, .0118, .0009), (r * math.sin(a), neck + .0082, z + r * math.cos(a)), 0, (0, a, 0))
+m.turned("satin", "#1d6b3a", [(r * .17, .0312), (0, .0312)], (0, neck, z), ahead, 14)
+m.box("satin", "#d8392b", (.006, .006, .0015), (0, neck + .0175, z + r * .98), .0004)
+m.turned("satin", "#d8392b", [(0, 0), (r * .86, 0), (r * .95, .0012), (r * .95, .0075), (r * .85, .0078), (r * .82, .0025), (0, .0025)], (0, neck + .0195, z + r * .95 + r * .80), (math.pi / 2 - .35, 0, 0), 26)
+
+# A drop of the soap in the air, and a cluster of its bubbles.
+m = thing("soap drop")
+m.turned("soap", "#2fb85e", [(0, -.0075), (.0042, -.0055), (.0062, 0), (.0046, .0050), (.0016, .0095), (0, .0110)], sides=14)
+m = thing("bubbles")
+for k in range(11):
+    a, far, r = k * 2.4, .0055 * math.sqrt(k), .0050 - .00028 * k
+    m.pebble("foam", ("#f4fbff", "#dff4ea", "#eaf3ff")[k % 3], (2 * r, 2 * r, 1.6 * r), (far * math.cos(a), far * math.sin(a), 0), .02, cuts=3)
 
 # The turntable: two woods in slices, so that its turning shows, an inlaid ring and a rim.
 r, m = hazards["susan"]["radius"] * U, thing("turntable")

@@ -201,4 +201,32 @@ for k in range(14):
 for y in (14, 54, 94):
     c.rect(0, y, 420, y + 10, "#2f5f86")
 
+# What the fridge and its freezer keep.
+c = Cell("peas", 460, 400, "#2f8f4e")
+c.big = 0.56
+c.shape([(0, 0), (460, 0), (460, 150), (230, 205), (0, 150)], "#f4f9f4")
+c.text("FROSTY LANE", 230, 310, 50, "black", "#ffffff", wide=410)
+c.text("garden peas", 230, 244, 36, "italic", "#e4f6c9", wide=300)
+for k in range(17):
+    x, y = 44 + (k % 9) * 46 + 20 * (k // 9), 104 - 52 * (k // 9)
+    c.disc(x, y, 24, ("#5fae3c", "#79c04c", "#4e9a34")[k % 3])
+    c.disc(x - 7, y + 8, 7, "#b5e08a")
+c = Cell("vanilla", 420, 420, "#f7ecd0")
+c.big = 0.56
+c.disc(210, 210, 200, "#7a3b5e")
+c.disc(210, 210, 182, "#f7ecd0")
+c.text("PENGUIN PARADE", 210, 262, 38, "rock", "#7a3b5e", wide=310)
+c.text("vanilla ice cream", 210, 214, 28, "italic", "#7a3b5e", wide=260)
+for x, y, colour in ((168, 128, "#f3d27a"), (252, 128, "#e58aa2"), (210, 158, "#fff8e4")):
+    c.disc(x, y, 42, colour)
+c = Cell("juice", 300, 420, "#f08a1d")
+c.big = 0.56
+c.disc(150, 130, 108, "#ffd166")
+c.disc(150, 130, 92, "#f9a52b")
+for k in range(9):
+    a = k * 2 * math.pi / 9
+    c.stroke([(150, 130), (150 + 90 * math.cos(a), 130 + 90 * math.sin(a))], 5, "#ffd166")
+c.text("SUNNY GATE", 150, 336, 44, "black", "#ffffff", wide=264)
+c.text("orange juice", 150, 280, 32, "italic", "#7a3606", wide=230)
+
 photograph("kitchen-print")

@@ -14,6 +14,8 @@ production build.
   `test/kitchen.test.mjs` looks for a way out.
 - The fridge is a spiral: in along the top shelf, down to the middle one, then under the top shelf and out to the trolley. No blocks are put
   in it, since they would hide the shelf below. Its shell turns clear while the car is still on the ramp (`clears` in the script).
+- Every ramp is solid from above and from its sides: `propped` draws what holds one up, and `filled` is what cars hit, as wide as the ramp. A new ramp needs one of them.
+- The fridge's back, left side and door always stay in sight, so that a car is plainly inside one; its right side and roof turn to glass (`clears`).
 - The `shortcut` goes up the cheese on to the toaster and over the forks to the far side of the fridge's shelves, and saves about two
   seconds. Keep checkpoints off the stretch of road it leaves out. The toast pops every three
   seconds and throws whoever is on the toaster; a car that waits for it loses the time it would have saved.
@@ -33,13 +35,13 @@ production build.
 | Hazard | Warning | What it does | The way past |
 | --- | --- | --- | --- |
 | Three burners | Clicks and sparks, then low blue gas and a dim red glow, 1.3 s | The glow turns bright: cars in it crash | The far side of the road; they light in the order cars pass them |
-| Extractor fan | Lamp flashes, then it winds up | Lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
-| Washing-up bottle | Always lies there | Squirts a slippery puddle for 5 s | Do not drive over it |
+| Extractor fan | Lamp flashes, then it winds up | Once it pulls hard, lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
+| Washing-up bottle | Always lies there, in the middle of the road | Squirts soap that is slippery for 5 s: back up the road, or to the side the car is turning to as it drives over it. It knocks aside whoever else it hits, and they slide for 1.6 s; the car that sent it is safe | Pass it on either side, or use it on whoever is behind or beside you |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |
 | Turntable (a lazy Susan) | Jerks, and arrows flash which way, 1.2 s | One half speeds cars up, the other holds them back; it turns the other way each time | Pick the half that goes your way |
 | Rolling pin | Always rolling | Pushes cars along the back of the table | The inner half of the road |
 | Kettle | Shakes, lid hops, 1.4 s | Steam shoves cars across the road, then the kettle swings round and it blows them along | Be late rather than early, by the wall |
 | Toaster | Slots glow brighter, 1.9 s | Throws cars up to the forks | The road |
 
-Frost in the fridge, soap and melted ice are slippery, honey slows (there are biscuits over half of it), and flour leaves tyre tracks.
+The fridge's cold glass and its freezer's ice, soap and melted ice are slippery, honey slows (there are biscuits over half of it), and flour leaves tyre tracks.
 `test/kitchen-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.

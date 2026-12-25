@@ -2,7 +2,7 @@
 the trolley, the shopping on the floor and all that lines the road. Each thing fills the space that a car hits."""
 import kitchen_models
 from kitchen_models import *                                            # noqa: F403
-from kitchen_models import MODELS, Vector, bmesh, curved, data, door, jar, jars, leaf, making, math, model, one_jar, packet, stock_cubes, toned
+from kitchen_models import MODELS, SPICES, Vector, bmesh, curved, data, door, jar, jars, leaf, making, math, model, one_jar, packet, stock_cubes, toned
 
 WHITE, OAK, PINE, CHEESE = "#eef0ee", "#c89658", "#dcb27a", "#eeb23a"
 FINISHES.update({
@@ -11,6 +11,8 @@ FINISHES.update({
     "staves": dict(tex="ply", tile=.6, uv="grain", relief=.5, long=1.4, boards=7),       # pale boards, glued side by side
     "dust": dict(rough=.95, shiny=0, clear=.32),
     "clear": dict(rough=.06, shiny=.45, clear=.34),
+    "icy": dict(rough=.05, shiny=.8),
+    "shelfglass": dict(rough=.06, shiny=.8),
     "honey": dict(rough=.06, shiny=.6, clear=.86),
 })
 SHEETS = {}
@@ -450,13 +452,56 @@ def fridge(m, s, w, d, h):
     m.text("satin", "#7c878e", "NORDLYS", .020, (0, -d / 2 - .0006, .79), FRONT)
 
 
+def rime(m, along, deep, z, n, size=1.0, material="frost"):
+    """Ice that has grown on something: lumps of every size run together along x, from -along/2 to along/2."""
+    for k in range(n):
+        x = -along / 2 + along * (k + m.random.uniform(.2, .8)) / n
+        w, h = m.random.uniform(.05, .11) * size, m.random.uniform(.018, .046) * size
+        m.pebble(material, m.random.choice(("#ffffff", "#eaf6fd", "#d9eefa")), (w, deep * m.random.uniform(.8, 1.25), h), (x, m.random.uniform(-.1, .1) * deep, z), .12, (0, 0, m.random.uniform(-.3, .3)), 3)
+
+
+LIT = {"4": "bcfg", "1": "bc", "8": "abcdefg", "-": "g", "*": "abfg"}
+
+
+def digits(m, words, high, at):
+    """A lit display, facing the driver: each figure from its seven strips, and * for a degree sign."""
+    wide, thick, step = high * .5, high * .13, high * .74
+    for k, one in enumerate(words):
+        x, size = at[0] + (k - (len(words) - 1) / 2) * step, .45 if one == "*" else 1
+        w, h, low = wide * size * (1.5 if one == "*" else 1), high * size * (1.35 if one == "*" else 1), at[2] + (high - high * size * 1.35 if one == "*" else 0)
+        for bar in LIT[one]:
+            flat = bar in "adg"
+            bx = 0 if flat else w / 2 * (1 if bar in "bc" else -1)
+            bz = {"a": h, "g": h / 2, "d": 0, "b": h * .5, "f": h * .5, "c": 0, "e": 0}[bar]
+            m.box("ember", "#9be7ff", (w - thick if flat else thick, .0012, thick if flat else h / 2), (x + bx, at[1], low + bz - (thick / 2 if flat else 0)), 0)
+
+
+def icicles(m, along, z, n, longest):
+    """Hanging in a row along x: each a bent cone of clear ice."""
+    for k in range(n):
+        x, long, r = -along / 2 + along * (k + m.random.uniform(.15, .85)) / n, longest * m.random.uniform(.3, 1), m.random.uniform(.0045, .0085)
+        m.hose("icy", m.random.choice(("#d8f0fc", "#eefaff", "#c3e6f8")), [(x, 0, z), (x + .001, 0, z - long * .35), (x, -.001, z - long * .75), (x + .001, 0, z - long)], [r * 1.25, r * .8, r * .42, r * .08], 6)
+
+
 @model("Fridge side")
 def fridge_side(m, s, w, d, h):
+    """Its thick white walls. Inside, the moulded liner: ledges for the shelves, and frost where the freezer is."""
     m.box("enamel", WHITE, (w, d, h), soft=.005, steps=2)
     inner = -1 if s["x"] * U + 4.1 > .6 else 1
-    m.box("satin", "#d9eef8", (.001, d - .06, h - .05), (inner * w / 2, 0, .02), 0)
+    with m.moved((inner * w / 2, 0, 0), RIGHT_SIDE if inner > 0 else -RIGHT_SIDE):
+        m.box("satin", "#f1f8fb", (d - .012, .002, h - .43), (0, -.001, .42), 0)
+        m.box("satin", "#cfe8f6", (d - .012, .002, .40), (0, -.001, .01), 0)
+        for z in (.425, .60, .69, .78, .87):                  # ledges, that a shelf slides in on
+            m.box("satin", "#ffffff", (d - .09, .010, .014), (-.02, -.005, z), .004, steps=2)
+            m.box("satin", "#b7cdd8", (d - .09, .008, .003), (-.02, -.004, z - .003), 0)
+        m.box("satin", "#ffffff", (.016, .012, h - .02), (d / 2 - .012, -.006, .01), .004, steps=2)       # the lip round the opening
+        m.box("satin", "#8fa3ae", (.006, .014, h - .02), (d / 2 - .001, -.006, .01), 0)
+        with m.moved((0, -.004, 0)):
+            rime(m, d - .10, .022, .235, 9)
+            rime(m, d - .16, .018, .34, 6, .8)
+            icicles(m, d - .20, .42, 9, .085)
     if inner < 0:                                          # its outside: what a family sticks there
-        with m.moved((w / 2, 0, 0), RIGHT_SIDE):
+        with m.moved((w / 2, .08, 0), RIGHT_SIDE):
             for name, size, at, lean in (("shopping list", (.115, .150), (-.20, .62), .05), ("drawing", (.20, .150), (.05, .68), -.04), ("calendar", (.14, .172), (.24, .50), .02)):
                 m.printed(name, size, (at[0], -.0012, at[1]), (math.pi / 2, lean, 0))
                 m.turned("gloss", {"drawing": "#d9482b", "calendar": "#e8b83a"}.get(name, "#3f7fbf"), [(.013, 0), (.012, .006), (.006, .009), (0, .0095)], (at[0], -.001, at[1] + size[1] / 2 - .015), FRONT, 20)
@@ -466,10 +511,52 @@ def fridge_side(m, s, w, d, h):
 
 @model("Fridge back")
 def fridge_back(m, s, w, d, h):
-    m.box("satin", "#d9eef8", (w, d, h), soft=0)
+    """What a driver faces all the way through: above, a ribbed white liner with strips of light, the cold air's grille and the
+    dial; below a thick shelf of insulation, the freezer's cooling plate, buried in ice."""
+    y = -d / 2
+    m.box("satin", "#f3f9fc", (w, d, h), soft=0)
+    for k in range(23):
+        x = -w * .455 + k * w * .91 / 22
+        if abs(x) > .135 and abs(abs(x) - .375) > .028:
+            m.box("satin", "#ffffff", (.013, .006, .50), (x, y - .003, .475), .003, steps=2)
+            m.box("satin", "#c3d6e0", (.004, .001, .50), (x + .0095, y - .0006, .475), 0)
+    for x in (-.375, .375):                                # the light: two tall strips
+        m.box("satin", "#ffffff", (.052, .008, .52), (x, y - .004, .465), .004, steps=2)
+        m.box("ember", "#eefaff", (.036, .003, .50), (x, y - .0085, .475), .001)
+    m.box("satin", "#fbfdfe", (.236, .016, .52), (0, y - .008, .465), .008, steps=3)
+    m.turned("satin", "#dbe6ec", [(.074, 0), (.072, .006), (.064, .007), (.062, .002)], (0, y - .016, .84), FRONT, 40)
+    m.turned("satin", "#33434d", [(.063, .001), (0, .001)], (0, y - .016, .84), FRONT, 36)
     for k in range(5):
-        m.box("satin", "#bfdceb", (w - .10, .002, .010), (0, -d / 2 - .001, .55 + k * .035), .001)
-    m.box("ember", "#eafaff", (.16, .012, .055), (0, -d / 2 - .006, .88), .004)
+        a = k * 2 * math.pi / 5
+        m.pebble("satin", "#6d808c", (.052, .026, .004), (.030 * math.cos(a), y - .0165, .84 + .030 * math.sin(a)), .2, (FRONT[0], -a + .4, 0), 3)
+    for k in (.020, .034, .048):
+        m.turned("alloy", "#dfe5e8", [(k + .0010, .006), (k + .0010, .0075), (k - .0010, .0075), (k - .0010, .006)], (0, y - .016, .84), FRONT, 32)
+    for k in range(5):
+        m.box("satin", "#33434d", (.17, .001, .007), (0, y - .0165, .665 + k * .017), 0)
+    m.box("gloss", "#14202a", (.150, .004, .060), (0, y - .018, .545), .004, steps=2)
+    digits(m, "4*", .034, (-.026, y - .0206, .558))
+    for k in range(3):                                     # a snowflake beside it
+        a = k * math.pi / 3
+        m.rod("ember", "#8fe3ff", (.046 - .014 * math.cos(a), y - .0226, .575 - .014 * math.sin(a)), (.046 + .014 * math.cos(a), y - .0226, .575 + .014 * math.sin(a)), .0014, 5)
+    # The floor between fridge and freezer.
+    m.box("satin", "#ffffff", (w, .030, .030), (0, y - .015, .405), .006, steps=3)
+    # The freezer: a blue plate with its pipe going to and fro, and the ice of years on it.
+    m.box("satin", "#a9d3ea", (w, .004, .40), (0, y - .002, .004), 0)
+    pipe = []
+    for k in range(5):
+        z, side = .265 + k * .028, 1 if k % 2 else -1
+        pipe += [(-side * .42, y - .010, z), (side * .42, y - .010, z)]
+    m.hose("alloy", "#cfe0ea", pipe, .0055, 8)
+    with m.moved((0, y - .006, 0)):
+        rime(m, w - .02, .046, .225, 15, 1.15)
+        rime(m, w - .06, .034, .262, 11, .9)
+        rime(m, w - .06, .026, .335, 9, .75)
+        rime(m, w - .02, .034, .372, 13, .8)
+    with m.moved((0, y - .022, 0)):
+        icicles(m, w - .05, .408, 26, .125)
+    m.box("satin", "#ffffff", (.150, .062, .062), (.24, y - .031, .292), .006, steps=2)
+    m.box("gloss", "#14202a", (.134, .004, .048), (.24, y - .063, .299), .004, steps=2)
+    digits(m, "-18*", .030, (.24, y - .0654, .308))
 
 
 @model("Fridge roof")
@@ -479,41 +566,81 @@ def fridge_roof(m, s, w, d, h):
     m.turned("timber", "#b98a55", [(.11, 0), (.15, .075), (.155, .08), (.147, .08), (.105, .008), (0, .008)], (.22, .05, h), sides=32)
 
 
+def door_bottle(m, kind, x, z):
+    """What stands in the door, by its shape."""
+    y = -.036
+    if kind == "milk":
+        m.turned("gloss", "#f7f8f6", [(.024, 0), (.027, .004), (.027, .105), (.023, .130), (.015, .150), (.0145, .172)], (x, y, z), sides=22)
+        m.turned("satin", "#2f6fae", [(.0165, .166), (.0165, .181), (0, .181)], (x, y, z), sides=18)
+        m.turned("satin", "#5fa3d6", [(.0274, .040), (.0274, .085)], (x, y, z), sides=22)
+    elif kind in ("ketchup", "mustard", "mayo"):
+        body, top = {"ketchup": ("#c0261c", "#f4f1e6"), "mustard": ("#e6ad1e", "#b8322a"), "mayo": ("#f4efdc", "#2f6fae")}[kind]
+        m.turned("gloss", body, [(.021, .020), (.026, .026), (.027, .060), (.024, .095), (.027, .120), (.018, .148)], (x, y, z), sides=22)
+        m.turned("satin", top, [(.021, 0), (.022, .003), (.021, .021), (0, .021)], (x, y, z), sides=20)
+        m.turned("satin", "#fbf8ee", [(.0274, .046), (.0262, .080)], (x, y, z), sides=22)
+        m.turned("gloss", body, [(.018, .148), (.010, .152), (0, .152)], (x, y, z), sides=16)
+    elif kind in ("juice", "water", "tonic"):
+        body, top = {"juice": ("#e8892a", "#4f9a3c"), "water": ("#a8d5ea", "#2f6fae"), "tonic": ("#3f8a56", "#e8b83a")}[kind]
+        m.turned("glass", body, [(.024, 0), (.026, .004), (.026, .110), (.021, .140), (.011, .165), (.0105, .190)], (x, y, z), sides=22)
+        m.turned("satin", top, [(.0125, .186), (.0125, .202), (0, .202)], (x, y, z), sides=16)
+        m.turned("satin", "#fdfcf5", [(.0264, .050), (.0264, .092)], (x, y, z), sides=22)
+        m.turned("satin", top, [(.0267, .062), (.0267, .080)], (x, y, z), sides=22)
+    elif kind == "jam":
+        m.turned("gloss", "#8f1f33", [(.024, 0), (.026, .003), (.026, .055), (.022, .064)], (x, y, z), sides=22)
+        m.turned("satin", "#e9d9b0", [(.024, .063), (.024, .078), (0, .078)], (x, y, z), sides=20)
+        m.turned("satin", "#fdfcf5", [(.0264, .016), (.0264, .046)], (x, y, z), sides=22)
+    else:                                                  # an egg in its hollow
+        m.turned("matte", ("#e2b48c", "#efd3b4")[kind == "pale egg"], [(.010, .004), (.0185, .018), (.0195, .028), (.015, .042), (.007, .051), (0, .053)], (x, y, z), sides=18)
+
+
 @model("Fridge door")
 def fridge_door(m, s, w, d, h):
-    """Open against the wall, so its inside is seen: bottles and jars in its racks, high over the road."""
+    """Open against the wall, so its inside is seen: a soft grey seal all round, a moulded liner, and bottles, jars and eggs in its racks, high over the road."""
     m.box("enamel", WHITE, (w - .012, d, h), (-.006, 0, 0), .008, steps=3)
     with m.moved((w / 2, 0, 0), RIGHT_SIDE):
-        m.box("satin", "#9fb0ba", (d - .02, .004, h - .02), (0, -.000, .01), 0)
-        m.box("satin", "#e3f2f9", (d - .06, .004, h - .06), (0, -.003, .03), .001)
-        for z in (1.32, .02 + .26):
-            m.box("clear", "#cfe8f4", (d - .10, .004, .060), (0, -.062, z), .001)
-            m.box("satin", "#e3f2f9", (d - .10, .060, .005), (0, -.033, z), .001)
-            m.box("satin", "#f4fafc", (d - .10, .006, .006), (0, -.062, z + .058), .002)
-            for k in range(7):
-                x, colour = -.38 + k * .127, ("#4f7a3a", "#d9482b", "#e8c34a", "#6a2f45", "#e9e4d6", "#3f6f4a", "#c9762b")[(k * 3 + (z > 1) * 2) % 7]
-                r, tall = .026 - .003 * (k % 2), (.17, .12, .20)[k % 3]
-                m.turned("gloss", colour, [(r - .003, 0), (r, .004), (r, tall * .60), (r * .42, tall * .80), (r * .40, tall * .93)], (x, -.032, z + .005), sides=18)
-                m.turned("satin", ("#f4f1e6", "#2b2e33", "#b8322a")[k % 3], [(r * .48, tall * .92), (r * .48, tall), (0, tall)], (x, -.032, z + .005), sides=14)
-                m.turned("satin", "#f6eedc", [(r + .0004, tall * .18), (r + .0004, tall * .46)], (x, -.032, z + .005), sides=18)
+        for x, wide, z, high in ((-d / 2 + .018, .022, .012, h - .024), (d / 2 - .018, .022, .012, h - .024), (0, d - .03, .012, .022), (0, d - .03, h - .034, .022)):
+            m.box("satin", "#8d9ca6", (wide, .010, high), (x, .003, z), .003, steps=2)
+            m.box("satin", "#5f6e78", (wide * .35 if wide < .1 else wide - .02, .001, high if wide < .1 else high * .35), (x, -.0025, z if wide < .1 else z + .007), 0)
+        m.box("satin", "#f6fafc", (d - .085, .010, h - .09), (0, .001, .045), .006, steps=3)
+        for z in (.66, 1.20):
+            m.box("satin", "#dbe7ee", (d - .16, .001, .30 if z < 1 else .07), (0, -.0045, z), .0)
+        racks = ((1.315, ("milk", "ketchup", "juice", "milk", "mustard", "water", "mayo", "tonic", "juice", "ketchup", "milk", "water")),
+                 (1.555, ("egg", "pale egg", "egg", "egg", "pale egg", "egg", "jam", "jam", "mustard", "jam", "mayo", "jam")),
+                 (.28, ("juice", "tonic", "water", "milk", "tonic", "juice", "water", "tonic", "milk", "juice", "water", "tonic")))
+        for z, row in racks:
+            m.box("satin", "#ffffff", (d - .10, .070, .006), (0, -.038, z), .002)
+            m.box("clear", "#bfe3f4", (d - .10, .004, .058), (0, -.071, z), .001)
+            m.box("satin", "#ffffff", (d - .10, .009, .009), (0, -.071, z + .056), .003, steps=2)
+            m.box("alloy", "#dfe5e8", (d - .10, .0095, .0022), (0, -.0712, z + .0595), 0)
+            for x in (-1, 1):
+                m.box("satin", "#ffffff", (.006, .070, .064), (x * (d / 2 - .052), -.038, z), .002)
+            for k, kind in enumerate(row):
+                door_bottle(m, kind, -.396 + k * .072, z + .006)
 
 
 @sheet(("spill", "shelf", "#dff1fb"), ("spill", "middle", "#c5e4f5"))
 def frosty(name, g, faces):
+    """Above, thick greenish glass, cold and wet; below, the freezer's floor, white with frost."""
     m = Maker("Frost", g)
     for x, y, z, w, d in spans(faces):
-        m.box("frost", "#ffffff" if g == "shelf" else "#e3f1fa", (w, d, .004), (x, y, z - .004), 0)
+        if g == "middle":
+            m.box("frost", "#f2f9fe", (w, d, .004), (x, y, z - .004), 0)
+            continue
+        m.box("shelfglass", "#86adb9", (w, d, .004), (x, y, z - .004), 0)
 
 
 @model("Top shelf", "Pulled-out tray", "Middle shelf")
 def shelf(m, s, w, d, h):
-    """The plastic rim under the ice; and beneath the middle shelf, the salad drawer."""
+    """The white rim round the glass; and beneath the middle shelf, the salad drawer."""
     for sy in (-1, 1):
-        m.box("gloss", "#cfe3ee", (w, .012, .014), (0, sy * (d / 2 - .006), -.007), .002)
+        m.box("satin", "#ffffff", (w, .016, .017), (0, sy * (d / 2 - .008), -.008), .004, steps=2)
+        m.box("alloy", "#dfe5e8", (w, .003, .0022), (0, sy * (d / 2 - .0145), .0092), 0)
     for sx in (-1, 1):
-        m.box("gloss", "#cfe3ee", (.012, d, .014), (sx * (w / 2 - .006), 0, -.007), .002)
+        m.box("satin", "#ffffff", (.014, d, .017), (sx * (w / 2 - .007), 0, -.008), .004, steps=2)
     if s["n"] != "Middle shelf":
         return
+    with m.moved((0, -d / 2 + .004, 0)):                      # ice hangs from its front edge
+        icicles(m, w - .06, -.004, 11, .06)
     floor, x, y = -(s["z0"] * U - .862), -.03, .13
     for k in range(9):
         r = (.042, .034, .05)[k % 3]
@@ -527,7 +654,192 @@ def shelf(m, s, w, d, h):
 @model("Shelf edge", "Tray edge")
 def shelf_edge(m, s, w, d, h):
     m.box("clear", "#9fd0ea", (w, d, h), soft=.003, steps=2)
-    m.box("gloss", "#e6f4fb", (w + .001, d + .001, .007), (0, 0, h - .007), .003, steps=2)
+    m.box("satin", "#ffffff", (w + .003, d + .003, .010), (0, 0, h - .010), .004, steps=2)
+    m.box("satin", "#ffffff", (w + .002, d + .002, .008), (0, 0, 0), .003, steps=2)
+
+
+@model("Juice")
+def juice(m, s, w, d, h):
+    """Two tall cartons with a screw cap in their sloping tops."""
+    for k, x in enumerate((0,)):
+        body = h * .78
+        m.box("card", "#f08a1d", (w, d, body), (x, 0, 0), .002)
+        m.printed("juice", (w - .006, min(body - .006, (w - .006) * 1.4)), (x, -d / 2 - .0005, body * .5), FRONT)
+        with m.moved((x, 0, 0), RIGHT_SIDE):
+            m.printed("juice", (d - .006, min(body - .006, (d - .006) * 1.4)), (0, -w / 2 - .0005, body * .5), FRONT)
+        bm = bmesh.new()
+        low = [bm.verts.new((sx * w / 2, sy * d / 2, body)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        high = [bm.verts.new((sx * w / 2, sy * .002, h - .020)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for j in range(4):
+            bm.faces.new((low[j], low[(j + 1) % 4], high[(j + 1) % 4], high[j]))
+        bm.faces.new(high)
+        m.add(bm, "card", "#f6a544", smooth=False)
+        m.box("card", "#e07a12", (w, .005, .020), (x, 0, h - .020), .0008)
+        m.turned("satin", "#4f9a3c", [(.013, 0), (.013, .012), (.011, .014), (0, .014)], (x, -d * .25, body + (h - .02 - body) * .5 - .002), (math.radians(35), 0, 0), 20)
+
+
+@model("Leftovers")
+def leftovers(m, s, w, d, h):
+    """Last night's pasta in a glass box, under a blue lid that clips on."""
+    m.box("food", "#d9702b", (w - .012, d - .012, h * .62), (0, 0, .003), .010, steps=2)
+    for k in range(16):
+        a = k * 2.1
+        m.rod("food", ("#f2d487", "#eac46c")[k % 2], (-w * .36 + (k % 5) * w * .18, -d * .34 + (k // 5) * d * .2, h * .62), (-w * .36 + (k % 5) * w * .18 + .024 * math.cos(a), -d * .34 + (k // 5) * d * .2 + .024 * math.sin(a), h * .66), .0055, 8)
+    m.box("clear", "#cfe8f4", (w, d, h - .010), (0, 0, 0), .006, steps=2, corner=.016)
+    m.box("satin", "#3f86c4", (w + .004, d + .004, .010), (0, 0, h - .010), .004, steps=2, corner=.018)
+    m.box("satin", "#6aa8dc", (w - .030, d - .030, .0025), (0, 0, h), .001, corner=.012)
+    for y in (-1, 1):
+        m.box("satin", "#2f6fae", (w * .42, .006, .020), (0, y * (d / 2 + .003), h - .018), .002)
+
+
+@model("Pickles")
+def pickles(m, s, w, d, h):
+    r = min(w, d) / 2
+    for k in range(6):
+        a = k * math.pi / 3
+        x, y = r * .56 * math.cos(a), r * .56 * math.sin(a)
+        m.hose("food", ("#7f9a3c", "#6b8a30")[k % 2], [(x, y, .008), (x * 1.05, y * 1.05, h * .35), (x, y, h * .70)], [r * .20, r * .30, r * .16], 10)
+    m.turned("clear", "#d5e6a4", [(r * .92, 0), (r, .005), (r, h * .74), (r * .80, h * .85)], sides=30)
+    m.turned("satin", "#fbf8ea", [(r * 1.006, h * .20), (r * 1.006, h * .52)], sides=30)
+    m.turned("satin", "#5f8a34", [(r * 1.012, h * .27), (r * 1.012, h * .33)], sides=30)
+    m.turned("alloy", BRASS, [(r * .86, h * .84), (r * .90, h * .86), (r * .90, h * .98), (r * .84, h), (0, h)], sides=30)
+
+
+@model("Strawberries")
+def strawberries(m, s, w, d, h):
+    for k in range(17):
+        x, y = -w * .36 + (k % 5) * w * .18, -d * .34 + (k // 5) * d * .21
+        with m.moved((x, y, h * .40 + .006 * (k % 3)), k * 1.9, .5 * math.sin(k)):
+            m.turned("food", ("#d3202b", "#e23a34", "#c2182a")[k % 3], [(0, 0), (.010, .006), (.0185, .022), (.0175, .031), (.009, .036), (0, .036)], sides=14)
+            for j in range(5):
+                a = j * 1.257
+                m.flat("satin", "#4f9a3c", [(0, 0), (.009 * math.cos(a - .35), .009 * math.sin(a - .35)), (.016 * math.cos(a), .016 * math.sin(a)), (.009 * math.cos(a + .35), .009 * math.sin(a + .35))], (0, 0, .0368 + .0001 * j))
+    m.box("food", "#a81722", (w - .02, d - .02, h * .45), (0, 0, .003), .010)
+    m.box("clear", "#e2f2f8", (w, d, h * .82), (0, 0, 0), .005, steps=2, corner=.014)
+    m.box("satin", "#fdfcf5", (w * .55, .0012, h * .42), (0, -d / 2 - .0006, h * .20), 0)
+    m.box("satin", "#d3202b", (w * .55, .0014, h * .13), (0, -d / 2 - .0008, h * .34), 0)
+
+
+@model("Jam")
+def jam(m, s, w, d, h):
+    """Homemade, a red checked cloth tied over its lid."""
+    r = min(w, d) / 2
+    m.turned("gloss", "#7d1428", [(r * .88, 0), (r * .96, .005), (r * .96, h * .70), (r * .8, h * .78)], sides=28)
+    m.turned("satin", "#fdfcf5", [(r * .966, h * .16), (r * .966, h * .52)], sides=28)
+    m.turned("cloth", "#d9423a", [(r * 1.04, h * .70), (r * .84, h * .80), (r * .88, h * .97), (r * .76, h), (0, h)], sides=24)
+    for k in range(-2, 3):
+        long = 2 * math.sqrt(max(0, (r * .74) ** 2 - (k * r * .30) ** 2))
+        m.box("cloth", "#fbf3ec", (long, r * .12, .0006), (0, k * r * .30, h), 0)
+        m.box("cloth", "#fbf3ec", (r * .12, long, .0005), (k * r * .30, 0, h), 0)
+    m.turned("cloth", "#e8dcc0", [(r * .87, h * .785), (r * .90, h * .80), (r * .87, h * .815)], sides=24)
+
+
+@model("Blue bowl")
+def blue_bowl(m, s, w, d, h):
+    """Grapes in an enamel bowl."""
+    r = min(w, d) / 2
+    m.turned("enamel", "#2f6fae", [(r * .45, 0), (r * .50, .003), (r * .84, h * .42), (r, h * .74), (r * .97, h * .75), (r * .80, h * .44), (0, h * .16)], sides=36)
+    m.turned("enamel", "#ffffff", [(r * 1.004, h * .715), (r * 1.004, h * .755), (r * .965, h * .755)], sides=36)
+    for k in range(34):
+        a, far, up = k * 2.4, r * .80 * math.sqrt((k % 22 + .5) / 22), 1 if k > 21 else 0
+        far = far if not up else far * .62
+        m.pebble("food", ("#7fae3e", "#93bf4e", "#6d9c34")[k % 3], (.026, .026, .025), (far * math.cos(a), far * math.sin(a), h * .50 + up * .017), .02, cuts=3)
+    m.hose("matte", "#7a6a3a", [(0, 0, h * .85), (.012, .006, h * .98), (.030, .008, h * .99)], .0018, 6)
+
+
+@model("Fish fingers")
+def fish_fingers(m, s, w, d, h):
+    """Two boxes, one on the other, with ice on top."""
+    packet("fish", "#2b6f95", "#24607f", .002)(m, w, d, h * .5)
+    with m.moved((0, 0, h * .5), .07):
+        packet("fish", "#2b6f95", "#24607f", .002)(m, w * .96, d * .94, h * .5)
+    with m.moved((-w * .30, d * .22, 0)):
+        rime(m, w * .4, .06, h - .004, 3, .6)
+
+
+@model("Frozen peas")
+def frozen_peas(m, s, w, d, h):
+    """A plump bag, crimped at both ends, stiff with frost."""
+    m.pebble("satin", "#2f8f4e", (w * .97, d * .84, h * .92), (0, 0, 0), .60, cuts=9)
+    for y in (-1, 1):
+        m.box("satin", "#dff2e2", (w * .84, d * .10, .004), (0, y * d * .44, h * .30), .001)
+        for k in range(9):
+            m.box("satin", "#a9d6b4", (.003, d * .10, .0046), (-w * .38 + k * w * .095, y * d * .44, h * .30), 0)
+    with m.moved((0, 0, h * .925)):
+        with upright(m):
+            wide = min(w, d * 1.15) * .66
+            m.bent("peas", (wide, wide * .87), lambda u: .003 - .011 * (2 * u - 1) ** 2 + .0012)
+    with m.moved((w * .33, d * .27, 0)):
+        rime(m, .05, .04, h * .60, 2, .55)
+
+
+@model("Ice cream")
+def ice_cream(m, s, w, d, h):
+    r = min(w, d) / 2
+    m.turned("card", "#f7ecd0", [(r * .80, 0), (r * .82, .003), (r * .95, h * .84)], sides=40)
+    m.turned("satin", "#7a3b5e", [(r * .845, h * .16), (r * .885, h * .42)], sides=40)
+    m.turned("satin", "#e58aa2", [(r * .890, h * .46), (r * .905, h * .54)], sides=40)
+    m.turned("card", "#7a3b5e", [(r * .985, h * .80), (r, h * .82), (r, h * .97), (r * .97, h)], sides=40)
+    m.turned("card", "#f7ecd0", [(r * .97, h), (0, h)], sides=40)
+    with upright(m):
+        m.printed("vanilla", (r * 1.36, r * 1.36), (0, 0, h + .0006))
+    for k in range(9):
+        a = 2.4 + k * .27
+        m.pebble("frost", ("#ffffff", "#e6f5fd")[k % 2], (.022, .022, .009), (r * .93 * math.cos(a), r * .93 * math.sin(a), h - .003), .1, cuts=3)
+
+
+@model("Ice tray")
+def ice_tray(m, s, w, d, h):
+    """Blue rubber, with its cubes in; two have been pushed out."""
+    m.box("satin", "#2f86c9", (w, d, h * .80), (0, 0, 0), .006, steps=2, corner=.010)
+    for i in range(4):
+        for j in range(3):
+            x, y, a = (i - 1.5) * w * .232, (j - 1) * d * .30, .0
+            out = (i, j) in ((3, 0), (1, 2))
+            m.box("satin", "#1f6aa6", (w * .205, d * .265, .001), (x, y, h * .80), 0)
+            m.box("icy", "#e4f6ff", (w * .185, d * .235, h * .34), (x, y, h * .72 if not out else h * .84), .004, turn=(0, 0, .35 if out else 0), steps=2)
+
+
+@model("Cutlery basket")
+def cutlery_basket(m, s, w, d, h):
+    m.box("satin", "#8d99a2", (w, d, h), (0, 0, 0), .006, steps=2)
+    for sy in (-1, 1):
+        for k in range(8):
+            for z in range(3):
+                m.box("satin", "#4d5860", (w * .075, .001, h * .20), (-w * .42 + k * w * .12, sy * (d / 2 + .0004), h * (.10 + .29 * z)), 0)
+
+
+@model("Bread board wedge")
+def bread_wedge(m, s, w, d, h):
+    m.box("timber", "#b98544", (w, d, h), (0, 0, 0), .001)
+
+
+@model("Spice rack")
+def spice_rack(m, s, w, d, h):
+    """A low wooden rack against the tiles, full of little jars."""
+    rows = 2 if d > .1 else 1
+    m.box("timber", "#a9713f", (w, d, .010), (0, 0, 0), .002)
+    n, names = max(2, round(w / .058)), list(SPICES)
+    for j in range(rows):
+        y = ((j + .5) / rows - .5) * (d - .012)
+        r = min(w / n / 2 - .001, (d - .014) / rows / 2 - .001)
+        for k in range(n):
+            jar(m, names[(k * 3 + j * 5) % len(names)], r, h - .012 - .003 * ((k + j) % 2), (-w / 2 + (k + .5) * w / n, y, .010))
+    for y in (-1, 1):
+        m.box("timber", "#b98148", (w, .007, .024), (0, y * (d / 2 - .0035), .006), .002, steps=2)
+    for x in (-1, 1):
+        m.box("timber", "#b98148", (.009, d, h * .72), (x * (w / 2 - .0045), 0, 0), .003, steps=2)
+
+
+@model("Pasta jar")
+def pasta_jar(m, s, w, d, h):
+    r = w / 2
+    m.turned("food", "#ecc877", [(r * .86, .004), (r * .86, h * .66), (0, h * .67)], sides=26)
+    for k in range(int(r * 520)):
+        a, z = k * 2.4, .01 + (k * 7 % 20) / 20 * h * .60
+        m.rod("food", ("#f4d88f", "#dcb257")[k % 2], (r * .875 * math.cos(a), r * .875 * math.sin(a), z), (r * .875 * math.cos(a + .35), r * .875 * math.sin(a + .35), z + .014), .0038, 6)
+    m.turned("clear", "#dbeaf0", [(r * .94, 0), (r, .005), (r, h * .80), (r * .92, h * .86)], sides=32)
+    m.turned("timber", "#b07a48", [(r * .90, h * .85), (r * .96, h * .87), (r * .96, h * .98), (r * .92, h), (0, h)], sides=32)
 
 
 @model("Butter")

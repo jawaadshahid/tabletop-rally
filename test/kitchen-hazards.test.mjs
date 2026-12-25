@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { boxOverlap, carBody } from '../src/garage/garage-physics.ts'
-import { burnerAt, hazardFree, hoodAt, iceAt, kettleAt, kitchenCycle, pinAt, soapAt, soapStays, susanAt, susanTurn, toastAt, wetAt } from '../src/kitchen/hazards.ts'
+import { boxOverlap, carBody, garageCar, stepGarageCar } from '../src/garage/garage-physics.ts'
+import { burnerAt, hazardFree, hoodAt, iceAt, kettleAt, kitchenCycle, kitchenHazards, pinAt, soapAt, soapStays, susanAt, susanTurn, toastAt, wetAt } from '../src/kitchen/hazards.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545, spec = kitchen.hazards
@@ -142,25 +142,116 @@ test('cars that reach the fan crooked, slow or as it winds up and down still com
   }
 })
 
-test('the washing-up bottle squirts when it is driven over, is slippery for a while, and dries', () => {
-  const run = at(7.85, 2.15, .9, { off: -48, speed: 250 }), { session, clock, car } = run, { puddle } = spec.bottle
-  assert.equal(soapAt(clock.squirted), 0)
-  follow(run, { seconds: 1.5, off: -48, top: 260, done: () => clock.squirted < 1 })
-  assert.ok(clock.squirted < 1, 'it went off')
-  for (let k = 0; k < 120; k++) session.tick(idle)
-  assert.ok(wetAt(spec, clock, puddle) < .4)
-  assert.equal(wetAt(spec, clock, { ...puddle, x: puddle.x - puddle.rx - 20 }), 1, 'dry beside it')
-  /** How far round a car gets in half a second of full lock. */
+test('every ramp is solid: no car gets inside one, whatever it does at it and however hard the fan pulls', () => {
+  const { world } = kitchenSession(), slopes = kitchen.track.surfaces.filter(s => s.kind === 'ramp').flatMap(s => Array.from({ length: s.tris.length / 9 }, (_, i) => s.tris.slice(i * 9, i * 9 + 9)))
+  /** How far below a slope a car is, where 6 units is what one climbs by itself: a road that passes well beneath one does not count. */
+  const inside = car => {
+    const over = world.support(car.x, car.y, car.z, 40)
+    return over?.kind === 'ramp' && car.phase !== 'crashed' ? over.height - car.z : 0
+  }
+  let tried = 0
+  const send = (x, y, z, heading, speed, time, pedals, seconds) => {
+    const { session, car, clock } = at(x / metre + 4.1, y / metre + 2.5, z / metre, { time })
+    Object.assign(car, { x, y, z, heading, vx: speed * Math.cos(heading), vy: speed * Math.sin(heading) })
+    clock.time = time
+    tried++
+    for (let k = 0; k < seconds * 120; k++) {
+      session.tick({ ...idle, ...pedals })
+      assert.ok(inside(car) < 6, `${inside(car).toFixed(0)} units inside a ramp at ${(car.x / metre + 4.1).toFixed(2)}, ${(car.y / metre + 2.5).toFixed(2)}: ${speed} units/s at ${time.toFixed(1)}`)
+    }
+  }
+  // Up the board under the fan, at every moment that it winds up and down.
+  for (let time = 1.8; time < 8; time += .3) for (const speed of [130, 240, 430]) for (const off of [-.14, .14]) send(...plan(6.42, .35 + off), .9 * metre, 0, speed, time, { gas: speed > 200 }, 1.2)
+  // At the sides and ends of every ramp, wherever there is something to drive on there.
+  for (const t of slopes) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) for (const part of [.15, .4, .65, .9]) {
+    const x = t[a] + (t[b] - t[a]) * part, y = t[a + 1] + (t[b + 1] - t[a + 1]) * part, mx = (t[0] + t[3] + t[6]) / 3, my = (t[1] + t[4] + t[7]) / 3
+    const long = Math.hypot(t[b] - t[a], t[b + 1] - t[a + 1]), side = Math.sign((x - mx) * (t[b + 1] - t[a + 1]) - (y - my) * (t[b] - t[a])), ox = side * (t[b + 1] - t[a + 1]) / long, oy = -side * (t[b] - t[a]) / long
+    const px = x + ox * 34, py = y + oy * 34, z = t[a + 2] + (t[b + 2] - t[a + 2]) * part
+    // The line between a ramp's two halves is no side; and nothing starts inside something else.
+    if (world.support(x + ox * 2, y + oy * 2, z, 40)?.kind === 'ramp') continue
+    const ground = world.support(px, py, z)
+    if (!ground || z - ground.height > 60 || world.solids.some(c => boxOverlap(carBody({ x: px, y: py, z: ground.height, heading: Math.atan2(-oy, -ox) }), c))) continue
+    for (const turn of [0, .6]) for (const back of [0, Math.PI]) send(px, py, ground.height, Math.atan2(my - y, mx - x) + turn + back, back ? -160 : 160, 0, back ? { brake: true } : { gas: true }, .8)
+  }
+  assert.ok(tried > 200, tried + ' tries')
+})
+
+test('a car that comes to rest anywhere round the board and the roasting tin drives out again without help', () => {
+  for (const [x, y] of [[6.39, .35], [6.6, .35], [6.745, .35], [6.9, .35], [6.9, .2], [6.9, .5], [6.6, .64], [6.9, .65]]) for (let a = 0; a < 8; a++) {
+    const run = at(x, .35, .9), { session, state, course, car } = run, [px, py] = plan(x, y)
+    Object.assign(car, { x: px, y: py, heading: a * Math.PI / 4, vx: 0, vy: 0 })
+    let time = 0, back = 0, still = 0, fell = false
+    for (; time < 9 && car.x < plan(7.3, 0)[0]; time += 1 / 120) {
+      // As anyone would: forwards, turning to the way on; and when that gets nowhere, back a little.
+      const p = course.pose(state.sample + 6), turn = turned(Math.atan2(p.y - car.y, p.x - car.x) - car.heading)
+      still = Math.hypot(car.vx, car.vy) < 14 ? still + 1 : 0
+      if (still > 30 && !back) back = 75
+      if (back) back--
+      session.tick(back ? { ...idle, brake: true, steering: -limit(turn * 2) } : { ...idle, gas: true, steering: limit(turn * 2) })
+      // One that faces the front of the worktop may drive off it, like anywhere: that is no trap.
+      if (car.phase === 'crashed') fell = true
+      if (fell) break
+    }
+    assert.ok(fell || time < 9 && !state.recoveries, `from ${x}, ${y}, facing ${a * 45}: ${(car.x / metre + 4.1).toFixed(2)}, ${(car.y / metre + 2.5).toFixed(2)}`)
+  }
+})
+
+const [back, left, right] = spec.bottle.slicks
+test('the washing-up bottle squirts back up the road, or to the side a car is turning to, and never in front of it', () => {
+  for (const [steering, slick, name] of [[0, back, 'back'], [-1, left, 'left'], [1, right, 'right']]) {
+    const run = at(7.85, 2.5, .9, { speed: 260 }), { session, clock, car } = run
+    assert.equal(soapAt(clock.squirted), 0)
+    if (steering) Object.assign(car, { x: spec.bottle.x + steering * 12 })
+    for (let k = 0; k < 120 && clock.squirted > 1; k++) session.tick({ ...idle, gas: true, steering: k > 4 ? steering * .8 : 0 })
+    assert.ok(clock.squirted < 1, 'it went off')
+    assert.equal(spec.bottle.slicks[clock.aim], slick, name)
+    for (let k = 0; k < 110; k++) session.tick({ ...idle, brake: k < 40 })
+    assert.ok(wetAt(spec, clock, slick) < .4)
+    assert.equal(wetAt(spec, clock, { ...slick, x: slick.x - Math.sign(slick.x - spec.bottle.x || 1) * (slick.rx + 20) }), 1, 'dry beside it')
+    assert.equal(wetAt(spec, clock, { ...slick, y: spec.bottle.y + spec.bottle.halfY + 40 }), 1, 'dry in front')
+    assert.notEqual(car.phase, 'crashed')
+  }
+  assert.equal(soapAt(soapStays + 1.3), 0)
+  // Wherever it lands, a lane wider than a car stays dry.
+  const { course } = kitchenSession()
+  for (const slick of [back, left, right]) for (let i = 0; i < n; i++) {
+    const p = course.pose(i)
+    if (Math.abs(p.z - slick.z) > 5 || Math.abs(p.y - slick.y) > slick.ry || Math.abs(p.x - slick.x) > 120) continue
+    const sides = [slick.x - slick.rx - (p.x - kitchen.edges[i]), p.x + kitchen.edges[i] - slick.x - slick.rx]
+    assert.ok(Math.max(...sides) > 30, `${Math.max(...sides).toFixed(0)} units free`)
+  }
+})
+
+test('the squirt catches the car behind or beside: it is knocked aside and slides, and the car that sent it does not', () => {
+  for (const [aim, turn, slick] of [[0, 0, back], [1, -1, left], [2, 1, right]]) {
+    const { world, props } = kitchenSession(true), hazards = kitchenHazards(spec, world, props), up = Math.PI / 2
+    const mine = garageCar(world, spec.bottle.x, spec.bottle.y - spec.bottle.halfY - 45, up, spec.bottle.z), theirs = garageCar(world, slick.x + 4, slick.y - 20, up, slick.z), dry = garageCar(world, slick.x + 4, slick.y - 20, up, slick.z)
+    Object.assign(mine, { vy: 300 })
+    for (const car of [theirs, dry]) Object.assign(car, { vy: aim ? 60 : 200 })
+    let soaped = false
+    for (let k = 0; k < 90; k++) {
+      stepGarageCar(world, mine, { ...idle, gas: true, steering: k > 4 && k < 40 ? turn * .8 : 0 })
+      for (const car of [theirs, dry]) stepGarageCar(world, car, { ...idle, gas: true, left: true })
+      hazards.step([mine, theirs])
+      soaped ||= hazards.soaped(theirs)
+      assert.ok(!hazards.soaped(mine))
+    }
+    assert.equal(hazards.clock.aim, aim)
+    assert.ok(soaped, 'hit')
+    assert.ok(Math.abs(turned(Math.atan2(theirs.vy, theirs.vx) - up)) < .85 * Math.abs(turned(Math.atan2(dry.vy, dry.vx) - up)), 'it steers worse')
+  }
+})
+
+test('soap on the road makes a car slide', () => {
+  /** How far round a car gets in a third of a second of full lock. */
   const steers = soapy => {
-    const { session, car, clock } = at(7.85, 2.5, .9, { speed: 330 })
-    Object.assign(car, { x: puddle.x })
+    const { session, car, clock } = at(7.85, 2.2, .9, { speed: 330 })
+    Object.assign(car, { x: back.x })
     if (soapy) clock.squirted = 1
     for (let k = 0; k < 40; k++) session.tick({ ...idle, gas: true, right: true })
     return Math.atan2(car.vx, car.vy)
   }
   assert.ok(Math.abs(steers(true)) < Math.abs(steers(false)) * .7, `${steers(true)} and ${steers(false)}`)
-  assert.equal(soapAt(soapStays + 1.3), 0)
-  assert.ok(car.phase !== 'crashed')
 })
 
 test('ice cubes spill over the road, slide when hit, melt into puddles, and are gone', () => {
@@ -268,7 +359,7 @@ test('the start is clear of everything, and no more than a third of the lap is s
   const { start } = kitchen.track, { world } = kitchenSession()
   for (const back of [-120, 0, 60, 120]) for (const side of [-45, 45]) assert.ok(hazardFree(spec, { x: start.x - back, y: start.y + side, z: start.z }))
   assert.ok(!hazardFree(spec, spec.toaster) && !hazardFree(spec, spec.burners[0]))
-  const slick = points.filter(([x, y, z]) => (world.support(x, y, z + 3)?.grip ?? 1) < 1).length, wet = (2 * spec.bottle.puddle.ry + 10 * spec.ice.wet) / 21.8
+  const slick = points.filter(([x, y, z]) => (world.support(x, y, z + 3)?.grip ?? 1) < 1).length, wet = (2 * back.ry + 10 * spec.ice.wet) / 21.8
   assert.ok((slick + wet) / n < 1 / 3, `${((slick + wet) / n * 100).toFixed(0)}% of the lap`)
   assert.ok(slick > 60, 'the shelves are frosty')
 })

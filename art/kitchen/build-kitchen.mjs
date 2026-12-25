@@ -10,8 +10,8 @@ const X = x => (x - room.x / 2) * metre, Y = y => (y - room.y / 2) * metre, Z = 
 
 /** Heights: worktops and trolley, the table, its drawer, the dishwasher's rack, and the fridge's shelves. */
 const top = .9, table = .74, drawer = .62, rack = .6, shelf = 1.3, step = 1.17, middle = 1.09
-/** How much of their grip tyres find on a frosty shelf. */
-const frost = .6
+/** How much of their grip tyres find on the fridge's cold glass, and on the ice of the freezer below it. */
+const chilled = .62, frozen = .5
 const half = .17, broad = .22, thin = .15
 
 // ---------------------------------------------------------------- the lap
@@ -91,15 +91,29 @@ function propped(name, from, to, wide, base, c, more) {
   for (let i = 0; i < slices; i++) {
     const a = on(i / slices), b = on((i + 1) / slices), low = Math.min(a[2], b[2]) - .004
     if (low - base > .014) box(name, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, base, Math.hypot(b[0] - a[0], b[1] - a[1]) + .002, wide - .01, low - base, c,
-      { heading: Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 1e4) / 1e4, top: true, ...more })
+      { heading: Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 1e4) / 1e4, solid: false, ...more })
   }
+  filled(name, from, to, more?.wide ?? wide, base)
+}
+/** What cars hit under a ramp, as wide as the ramp itself. */
+function filled(name, from, to, wide, base) {
+  // It is cut much finer than what is drawn, and reaches as close under the slope as the nose of a car on it allows: a side with a hole at
+  // its low end lets one in beneath. Lower than 14 units the slope itself stops a car (noHeadroom in garage-physics.ts).
+  const on = t => from.map((v, i) => v + (to[i] - v) * t), long = Math.hypot(to[0] - from[0], to[1] - from[1]), fine = Math.ceil(long / .02), under = 23 * Math.abs(to[2] - from[2]) / long
+  for (let i = 0; i < fine; i++) {
+    const a = on(i / fine), b = on((i + 1) / fine), z1 = Z(Math.min(a[2], b[2])) - under
+    if (z1 - Z(base) > 2) colliders.push({ name, x: r2(X((a[0] + b[0]) / 2)), y: r2(Y((a[1] + b[1]) / 2)), z0: r2(Z(base)), z1: r2(z1), halfX: r2((long / fine + .002) * metre / 2), halfY: r2((wide - .002) * metre / 2),
+      heading: Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 1e4) / 1e4 })
+  }
+  driveOver.add(name)
 }
 
 const cream = '#efe6d2', wood = '#b98a5a', dark = '#2b2f38', steel = '#b4bcc3', red = '#c8483c', green = '#4f9a63', blue = '#3f7fbf', yellow = '#e8b83a', stone = '#d9d3c7', cabinet = '#6f8b87', ice = '#dff1fb', cheese = '#f2c24c'
 
 // The room.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], '#b9a68d')
-box('Wall.back', room.x / 2, -.03, 0, room.x + .2, .06, 1.5, '#d8d4c6')
+// The fridge stands in a niche in the back wall.
+span('Wall.back', 1.15, -.06, room.x + .1, 0, 0, 1.5, '#d8d4c6')
 box('Wall.left', -.03, room.y / 2, 0, .06, room.y + .2, 1.5, '#cdc9ba')
 colliders.push({ name: 'Wall.right', x: X(room.x) + 16, y: 0, halfX: 16, halfY: 1700, heading: 0, z0: 0, z1: 900 }, { name: 'Wall.front', x: 0, y: Y(room.y) + 16, halfX: 2300, halfY: 16, heading: 0, z0: 0, z1: 900 })
 box('Skirting', room.x + .02, room.y / 2, 0, .04, room.y, .06, cream, { solid: false })
@@ -119,8 +133,14 @@ span('Extractor hood', 5.7, 0, 7, .5, 1.6, .16, steel, { g: 'hood', roof: true, 
 span('Extractor duct', 6.2, 0, 6.45, .22, 1.76, .3, steel, { g: 'hood', solid: false })
 ramp([6.48, .35, top], [6.73, .35, .985], .38, wood)
 propped('Serving board', [6.48, .35, top], [6.73, .35, .985], .38, top, '#94683c')
-surface('plates', [flat(6.76, .1, 7.04, .6, top + .004)], '#8d959e', { noRecover: true })
-for (const [y0, y1] of [[.08, .1], [.6, .62]]) span('Roasting tin', 6.75, y0, 7.05, y1, top, .045, steel)
+// Between the board, the tin and the wall there was just room to get wedged.
+span('Spice rack', 6.44, .004, 6.73, .156, top, .1, wood)
+span('Spice rack', 6.732, .004, 7.05, .078, top, .1, wood)
+// Round jars at its ends, for a car to slide off.
+can('Pasta jar', 6.44, .08, top, .076, .2, cream)
+can('Pasta jar', 7.05, .041, top, .037, .12, cream)
+surface('plates', [flat(6.73, .1, 7.04, .6, top + .004)], '#8d959e', { noRecover: true })
+for (const [y0, y1] of [[.08, .1], [.6, .62]]) span('Roasting tin', 6.73, y0, 7.05, y1, top, .045, steel)
 
 // ---- Along the right wall: the corner, the sink, and the dishwasher at the end.
 const sink = { x0: 7.57, x1: 8.13, y0: 1.15, y1: 1.95 }, right = { g: 'right' }
@@ -135,10 +155,13 @@ box('Tap', 8.165, 1.55, top, .05, .05, .25, steel, right)
 surface('bench', [flat(6.8, 3.2, 7.5, 3.8, rack)], '#c3cad0', { g: 'rack' })
 span('Dishwasher rack', 6.8, 3.2, 7.5, 3.8, rack - .1, .096, '#9aa4ac', { g: 'rack', top: true, roof: true })
 span('Dishwasher door', 6.7, 3.2, 7.5, 3.8, .1, .04, steel, { g: 'rack' })
-for (const [y0, y1] of [[3.2, 3.3], [3.7, 3.8]]) span('Plates', 7.02, y0, 7.5, y1, rack, .17, cream, { g: 'rack' })
+for (const [y0, y1] of [[3.2, 3.3], [3.7, 3.8]]) span('Plates', 7.02, y0, 7.25, y1, rack, .17, cream, { g: 'rack' })
+// Dinner plates stand close beside the ramp, as high as it: nothing fits in between.
+for (const [y0, y1] of [[3.2, 3.308], [3.692, 3.8]]) span('Plates', 7.26, y0, 7.5, y1, rack, .285, cream, { g: 'rack' })
 ramp([7.52, 3.5, top], [7.26, 3.5, .8], .38, wood, { g: 'rack' })
+span('Cutlery basket', 7.275, 3.315, 7.5, 3.685, rack, .16, '#8d99a2', { g: 'rack' })
 ramp([6.92, 3.484, rack + .002], [5.7, 4.45, 0], .38, '#7fa3c7', { g: 'ironing' })
-propped('Ironing board', [6.35, 3.935, .32], [5.7, 4.45, 0], .3, 0, '#5d7f9f', { g: 'ironing' })
+propped('Ironing board', [6.35, 3.935, .32], [5.7, 4.45, 0], .3, 0, '#5d7f9f', { g: 'ironing', wide: .38 })
 span('Chair', 6.35, 3.7, 6.6, 3.95, 0, .3, wood, { g: 'ironing', heading: 0 })
 
 // ---- The table, with its cutlery drawer pulled out and a table leaf leaning up to it.
@@ -150,8 +173,9 @@ surface('drawer', [flat(t.x1 - .02, 2.45, 4.3, 3.05, drawer)], '#e3c591', onTabl
 span('Drawer', t.x1, 2.45, 4.3, 3.05, drawer - .04, .036, '#c9a572', { ...onTable, roof: true, top: true })
 for (const [y0, y1] of [[2.43, 2.56], [2.94, 3.07]]) span('Cutlery tray', t.x1 + .01, y0, 4.3, y1, drawer, .07, '#d8b98c', onTable)
 ramp([4.06, 2.75, drawer], [3.79, 2.75, table + .001], .38, wood, onTable)
+filled('Drawer ramp', [4.06, 2.75, drawer], [3.79, 2.75, table], .38, drawer)
 ramp([6.85, 2.75, 0], [4.27, 2.75, drawer + .002], .36, '#c08a4e', { g: 'leaf', noRecover: false })
-propped('Table leaf', [6.85, 2.75, 0], [5.3, 2.75, .372], .3, 0, '#94683c', { g: 'leaf' })
+propped('Table leaf', [6.85, 2.75, 0], [5.3, 2.75, .372], .3, 0, '#94683c', { g: 'leaf', wide: .36 })
 
 // ---- The board bridge, and the worktop along the left wall.
 ramp([1.8, 3.24, table + .002], [1.28, 3.28, top], .38, '#e0b87c', { g: 'board' })
@@ -172,25 +196,32 @@ span('Toaster', .65, 2.4, .85, 2.7, top, .176, '#8e2f2a', { top: true })
   box('Forks', .81, 1.61, 1.23, .14, 1.05, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
 }
 
-// ---- The fridge. Its shell and shelves are clear glass from before a car goes in.
-const shell = { g: 'fridge' }, upper = { g: 'shelf' }, lower = { g: 'middle' }
-span('Fridge', .08, 0, 1.15, .72, 0, .86, '#eceff0')
-span('Fridge side', .08, 0, .14, .72, .86, 1.04, '#eceff0', shell)
-span('Fridge side', 1.09, 0, 1.15, .72, .86, 1.04, '#eceff0', shell)
-span('Fridge back', .14, 0, 1.09, .05, .86, 1.04, ice, shell)
-span('Fridge roof', .08, 0, 1.15, .72, 1.86, .04, '#eceff0', { ...shell, roof: true })
-span('Fridge door', .04, .72, .11, 1.72, .1, 1.76, '#eceff0', shell)
+// ---- The fridge. What is behind a car stays in sight, so that it always looks like the inside of one: its back, its left side and
+// the open door. Only its right side and roof turn to clear glass, from before a car goes in.
+const shell = { g: 'fridge' }, upper = { g: 'shelf' }, lower = { g: 'middle' }, deep = -.2
+span('Fridge', .08, deep, 1.15, .72, 0, .86, '#eceff0')
+span('Fridge side', .08, deep, .14, .72, .86, 1.04, '#eceff0')
+span('Fridge side', 1.09, deep, 1.15, .72, .86, 1.04, '#eceff0', shell)
+span('Fridge back', .14, deep, 1.09, deep + .05, .86, 1.04, ice)
+span('Fridge roof', .08, deep, 1.15, .72, 1.86, .04, '#eceff0', { ...shell, roof: true })
+span('Fridge door', .04, .72, .11, 1.72, .1, 1.76, '#eceff0')
+// Two rows of food stand along the back, on a car's left: what the fridge keeps, and below it what the freezer does.
+for (const [name, x0, x1, y1, h] of [['Juice', .15, .255, .06, .2], ['Leftovers', .27, .45, .07, .075], ['Pickles', .465, .545, .05, .125], ['Strawberries', .56, .73, .07, .07], ['Jam', .745, .825, .05, .1], ['Blue bowl', .84, 1.005, .07, .08], ['Pickles', 1.012, 1.085, .05, .125]])
+  span(name, x0, y1 - Math.min(.17, x1 - x0), x1, y1, shelf, h, '#d8e4e8', upper)
+for (const [name, x0, x1, y1, h] of [['Fish fingers', .15, .33, .06, .12], ['Frozen peas', .345, .515, .07, .085], ['Ice cream', .53, .69, .07, .11], ['Ice tray', .705, .885, .07, .045], ['Frozen peas', .9, 1.075, .07, .085]])
+  span(name, x0, y1 - .16, x1, y1, middle, h, '#d3e6f0', lower)
 ramp([.3, 2.15, top], [.36, 1.08, shelf], .38, '#d8a868', { g: 'entry' })
+propped('Bread board wedge', [.3, 2.15, top], [.311, 1.955, top + .0729], .37, top, '#b98544', { g: 'entry' })
 {
   // The bread board has a raised edge on its right: the trolley stands just below that side.
   const on = v => [.3 + .06 * v + .19 + .012, 2.15 - 1.07 * v, top + (shelf - top) * v]
   for (let i = 4; i < 12; i++) { const a = on(i / 12), b = on((i + 1) / 12); box('Bread board edge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2] - .02, .02, .092, .1, '#b98544', { g: 'entry', heading: -.056 }) }
 }
-surface('spill', [flat(.14, .05, 1.09, .44, shelf), flat(.1, .72, .57, 1.09, shelf), flat(.14, .44, .57, .72, shelf)], ice, { ...upper, grip: frost })
+surface('spill', [flat(.14, deep + .05, 1.09, .44, shelf), flat(.1, .72, .57, 1.09, shelf), flat(.14, .44, .57, .72, shelf)], ice, { ...upper, grip: chilled, paint: [.86, .93, .96] })
 ramp([.88, .44, shelf], [.88, .7, step], .42, cheese, upper)
-surface('spill', [flat(.67, .69, 1.09, 1.04, step)], ice, { ...upper, grip: frost })
+surface('spill', [flat(.67, .69, 1.09, 1.04, step)], ice, { ...upper, grip: chilled, paint: [.86, .93, .96] })
 ramp([.7, .865, step], [.5, .865, middle], .35, cheese, upper)
-span('Top shelf', .14, .05, 1.09, .44, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
+span('Top shelf', .14, deep + .05, 1.09, .44, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
 span('Top shelf', .14, .44, .57, 1.09, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
 span('Pulled-out tray', .67, .44, 1.09, 1.04, step - .012, .01, ice, { ...upper, roof: true, solid: false })
 span('Butter', .575, .45, .665, .68, shelf, .08, yellow, upper)
@@ -198,8 +229,8 @@ span('Shelf edge', .57, .68, .59, 1.09, shelf, .07, '#a9cbe0', upper)
 span('Tray edge', 1.09, .72, 1.11, 1.06, step - .04, .11, '#a9cbe0', upper)
 for (const [x0, x1] of [[.12, .79], [.95, 1.11]]) span('Tray edge', x0, 1.04, x1, 1.06, middle, x0 > .5 ? .15 : .14, '#a9cbe0', upper)
 span('Tray edge', .11, .72, .13, 1.06, middle, .14, '#a9cbe0', upper)
-surface('spill', [flat(.14, .05, 1.09, .44, middle), flat(.14, .44, .5, .69, middle), flat(.5, .44, .66, .69, middle), flat(.14, .69, .5, 1.04, middle)], '#c5e4f5', { ...lower, grip: frost })
-span('Middle shelf', .14, .05, .66, .69, middle - .012, .01, '#c5e4f5', { ...lower, roof: true, solid: false })
+surface('spill', [flat(.14, deep + .05, 1.09, .44, middle), flat(.14, .44, .5, .69, middle), flat(.5, .44, .66, .69, middle), flat(.14, .69, .5, 1.04, middle)], '#c5e4f5', { ...lower, grip: frozen, paint: [.93, .97, 1] })
+span('Middle shelf', .14, deep + .05, .66, .69, middle - .012, .01, '#c5e4f5', { ...lower, roof: true, solid: false })
 can('Yoghurt', .62, .415, shelf, .035, .07, '#f3d9e4', upper)
 can('Lemon', .62, .418, middle, .032, .05, yellow, lower)
 span('Milk', .575, .45, .665, .68, .9, .32, '#f5f7f8', lower)
@@ -246,8 +277,9 @@ const hazards = {
   // The fan draws cars towards the back wall and takes weight off those in the air.
   // The fan lifts cars between the board's foot and its lip, and lets them down again from `down` on.
   hood: { ...patch(6.35, 0, 7.35, .7, top), foot: patch(6.48, 0, 6.48, 0, top).x, lip: patch(6.76, 0, 6.76, 0, top).x, down: patch(6.95, 0, 6.95, 0, top).x },
-  // Drive over the bottle and it squirts `puddle` ahead of you, on its own side of the road.
-  bottle: { ...patch(7.88, 2.24, 8.02, 2.42, top), puddle: { ...spot(7.93, 2.72, top), rx: m(.1), ry: m(.2) } },
+  // The bottle lies in the middle of the road, its cap towards whoever comes next. Driven over straight, it squirts back up the road; by
+  // a car that is turning, to the side it turns to. `slicks` are where that lands: back, a driver's left, and right.
+  bottle: { ...patch(7.80, 2.675, 7.90, 2.925, top), high: 18, slicks: [[7.85, 2.38, .1, .24], [7.965, 2.76, .1, .21], [7.735, 2.76, .1, .21]].map(([x, y, rx, ry]) => ({ ...spot(x, y, top), rx: m(rx), ry: m(ry) })) },
   // They tumble out of the top of the bag, over whatever stands beside the road.
   ice: { ...spot(bag[0], 3.88, 0), from: spot(bag[0], bag[1], .33), wet: m(.06) },
   // A turntable lying in the aisle: one half of it carries cars forwards and the other back, and it turns the other way each time.
@@ -428,7 +460,7 @@ const track = {
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 /** Where a car makes something clear before it gets there, so that nothing in front of it goes dark or pops. */
-const clears = [{ g: 'fridge', ...zone('Fridge', 0, 0, 1.25, 2.3, .85, 2) }, { g: 'hood', ...zone('Hob', 4.8, 0, 6.7, .7, .85, 1.5) }]
+const clears = [{ g: 'fridge', ...zone('Fridge', 0, deep, 1.25, 2.3, .85, 2) }, { g: 'hood', ...zone('Hob', 4.8, 0, 6.7, .7, .85, 1.5) }]
 writeFileSync(new URL('../../src/assets/kitchen/kitchen-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, clears, hazards,
   shortcut: { path: shortcut.path.map(([x, y, z]) => [r2(X(x)), r2(Y(y)), r2(Z(z))]), half: r2(shortcut.half * metre) }, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)

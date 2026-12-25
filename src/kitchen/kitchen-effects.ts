@@ -73,11 +73,26 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   const { material: lampGlow, make: glowing } = soft(app, 'glow', '#ffcf80', metres), lamp = glowing('Hood lamp', 250, 90)
   const { material: air, make: streak } = soft(app, 'streak', '#7fa9c4', metres), streaks = Array.from({ length: 12 }, (_, i) => streak('Air ' + i, 6, 62))
 
-  // The bottle on its side: soft, so it goes flat when it is driven over, and fills out again.
+  // The bottle on its side: soft, so it goes flat when it is driven over, turns to where it squirts, and fills out again.
   const soap = model('washing-up')
-  place(soap, bottle.x, bottle.y, bottle.z)
-  const spill = thing('Soap puddle', undefined, [wet('#46c47c', .74), s => spilt(s, 1)])
-  place(spill, bottle.puddle.x, bottle.puddle.y, bottle.puddle.z + .9)
+  /** A splash, about 100 units each way: drops that ran together, seen as one outline, and a few that landed apart. */
+  const splashed = (s: Sketch) => {
+    const run = [[0, 0, 70, 78], [-24, -46, 46, 46], [28, -34, 44, 52], [-36, 28, 46, 46], [38, 36, 48, 44], [4, 62, 44, 36]]
+    const apart = [[-8, -104, 9, 11], [88, -6, 8, 11], [-92, -12, 7, 10], [72, -74, 10, 9], [-72, 80, 10, 9], [66, 92, 7, 7]]
+    const rim = (a: number) => Math.max(...run.map(([x, y, rx, ry]) => {
+      // Where a line from the middle at this angle leaves the drop.
+      const ux = Math.cos(a) / rx, uy = Math.sin(a) / ry, px = x / rx, py = y / ry, q = ux * ux + uy * uy, h = ux * px + uy * py, d = h * h - q * (px * px + py * py - 1)
+      return d > 0 ? (h + Math.sqrt(d)) / q : 0
+    }))
+    const round = (x: number, y: number, far: (a: number) => [number, number], n: number) => {
+      const at = (i: number): [number, number, number] => { const a = i * 2 * Math.PI / n, [rx, ry] = far(a); return [x + rx * Math.cos(a), y + ry * Math.sin(a), .5] }
+      for (let i = 0; i < n; i++) s.face([x, y, .5], at(i), at(i + 1))
+    }
+    round(0, 0, a => [rim(a), rim(a)], 72)
+    for (const [x, y, rx, ry] of apart) round(x, y, () => [rx, ry], 12)
+  }
+  const spill = thing('Soap puddle', undefined, [wet('#1f9d4c', .74), splashed])
+  const drops = Array.from({ length: 22 }, () => model('soap_drop')), froth = Array.from({ length: 9 }, () => model('bubbles'))
 
   const boxes = (name: string) => shapes.filter(s => s.n === name).flatMap(s => s.k === 'sheet' ? [] : [s])
   const [bag] = boxes('Shopping bag'), [pot] = boxes('Kettle')
@@ -115,6 +130,9 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     return node
   }
   const [, middle] = spec.burners, hobLight = lightOf('Fire light', [1, .30, .1], middle.x, middle.y + 60, middle.z + 130, 420)
+  const { material: chill, make: cool } = soft(app, 'puff', '#d6ecf7', metres), mist = Array.from({ length: 9 }, (_, i) => cool('Cold air ' + i, 26, 26))
+  chill.opacity = .26
+  chill.update()
   const [fridge] = kitchen.clears, cold = lightOf('Fridge light', [.55, .8, 1], fridge.x, -1190, 930, 520)
 
   let ran = 0
@@ -131,7 +149,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     hobLight.enabled = near(middle.x, middle.y, 900)
     hobLight.light!.intensity = 1.6 * fire
     cold.enabled = near(fridge.x, fridge.y, 900)
-    cold.light!.intensity = 1.6
+    cold.light!.intensity = 1.1
 
     const pull = hoodAt(time)
     fade(lampGlow, .05 + .9 * Math.max(pull, time % 8 > 2 && time % 8 < 3.6 && time * 5 % 1 < .5 ? .6 : 0))
@@ -146,10 +164,42 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       grow(node, 1, .45 + .9 * on, 1)
     }
 
-    const flat = clock.squirted < 7 ? Math.min(1, clock.squirted / soapWarn) : Math.max(0, 1 - (clock.squirted - 7) / 2), puddle = soapAt(clock.squirted)
-    grow(soap, 1 + .15 * flat, 1, 1 - .65 * flat)
+    const since = clock.squirted, flat = since < 7 ? Math.min(1, since / soapWarn) : Math.max(0, 1 - (since - 7) / 2), puddle = soapAt(since)
+    const slick = bottle.slicks[clock.aim], cap = bottle.halfY * .98
+    // Its cap points back up the road, plan -y, until a car turns it: `swing` is the way to where it squirts.
+    const swing = Math.max(-1.25, Math.min(1.25, Math.atan2(slick.x - bottle.x, bottle.y - slick.y))) * Math.min(1, flat * 1.4)
+    place(soap, bottle.x, bottle.y, bottle.z, swing)
+    grow(soap, 1 + .16 * flat, 1, 1 - .62 * flat)
     spill.enabled = puddle > .02
-    grow(spill, puddle * bottle.puddle.rx / 100, puddle * bottle.puddle.ry / 100, 1)
+    place(spill, slick.x, slick.y, slick.z + .9)
+    grow(spill, puddle * slick.rx / 88, puddle * slick.ry / 98, 1)
+    // The jet: drops one after the other from the cap to all over the puddle.
+    const from = [bottle.x + Math.sin(swing) * cap, bottle.y - Math.cos(swing) * cap]
+    for (const [i, node] of drops.entries()) {
+      const fly = (since - .06 - i * .016) / .34, a = i * 2.4, out = Math.sqrt((i + .5) / drops.length) * .85
+      node.enabled = fly > 0 && fly < 1
+      if (!node.enabled) continue
+      const to = [slick.x + slick.rx * out * Math.cos(a), slick.y + slick.ry * out * Math.sin(a)]
+      place(node, from[0] + (to[0] - from[0]) * fly, from[1] + (to[1] - from[1]) * fly, bottle.z + 9 + (54 + 14 * (i % 4)) * 4 * fly * (1 - fly) * .5, Math.atan2(to[1] - from[1], to[0] - from[0]), 1.2 - 2.4 * fly)
+      grow(node, 1 + .5 * (i % 3) / 2)
+    }
+    for (const [i, node] of froth.entries()) {
+      const a = i * 2.4 + 1, out = Math.sqrt((i + .5) / froth.length) * .8, bob = .85 + .15 * Math.sin(tick * .05 + i * 2)
+      node.enabled = puddle > .3
+      place(node, slick.x + slick.rx * out * Math.cos(a), slick.y + slick.ry * out * Math.sin(a), slick.z + 1.2, i)
+      grow(node, puddle * bob * (.7 + .5 * (i % 3) / 2))
+    }
+    // Cold air lies along the back of the fridge and rolls off its lowest shelf: thin, low, and never over the road ahead.
+    for (const [i, node] of mist.entries()) {
+      node.enabled = cold.enabled
+      if (!node.enabled) continue
+      const on = (time / 6 + i * .137) % 1, roll = i % 3 === 0
+      const x = roll ? .56 + .05 * (i % 2) : .2 + .84 * ((i * .37 + on * .1) % 1), y = roll ? 1.05 + .10 * on : .02 + .05 * on, z = roll ? 1.09 - .16 * on * on : 1.12 + .03 * on
+      node.setPosition((x - 4.1), z, (y - 2.5))
+      node.setRotation(facing)
+      node.rotateLocal(0, i * 77 + 25 * on, 0)
+      grow(node, (.9 + .9 * on) * Math.min(1, 5 * on, 3 * (1 - on)), (.6 + .5 * on) * Math.min(1, 5 * on, 3 * (1 - on)))
+    }
 
     const melt = iceAt(time)
     place(bagNode, bag.x, bag.y, bag.z0, melt.shaking ? .05 * Math.sin(tick * 1.1) : 0, 0, melt.shaking ? .05 * Math.sin(tick * .9) : 0)

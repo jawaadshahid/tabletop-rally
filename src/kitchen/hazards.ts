@@ -10,15 +10,15 @@ type Patch = Spot & { halfX: number; halfY: number }
 export type KitchenHazards = {
   burners: (Spot & { pan: number; reach: number })[]
   hood: Patch & { foot: number; lip: number; down: number }
-  bottle: Patch & { puddle: Spot & { rx: number; ry: number } }
+  bottle: Patch & { high: number; slicks: (Spot & { rx: number; ry: number })[] }
   ice: Spot & { from: Spot; wet: number }
   susan: Spot & { radius: number }
   pin: Spot & { from: number; to: number; radius: number; half: number }
   kettle: Spot & { long: number; half: number }
   toaster: Patch & { aim: Spot }
 }
-/** `squirted` is how long ago the bottle was driven over, and `wet` where the ice cubes melted last. */
-export type KitchenClock = { time: number; squirted: number; wet: [number, number][] }
+/** `squirted` is how long ago the bottle was driven over, `aim` which of its slicks it made, and `wet` where the ice cubes melted last. */
+export type KitchenClock = { time: number; squirted: number; aim: number; wet: [number, number][] }
 
 /** Everything on the clock fits into this many seconds a whole number of times. */
 export const kitchenCycle = 24
@@ -90,6 +90,9 @@ const hoodLift = 42, boardRises = .34, hoodLifts = .86, hoodSettles = 1.5, hoodM
 const steamSwing = 1.25, steamPush = 1500, steamTop = 560   // radians, units/s², and the fastest it blows a car along
 const susanTurns = .45                          // of its turning that a car takes on: tyres scrub
 const wetGrip = .35, soapGrip = .28
+const soapTurn = .4, soapHop = 150              // rad/s: turning faster than this aims the bottle to that side
+const soapedFor = 1.6, soapedGrip = .5, soapShove = 90   // a car that the jet itself hits is knocked aside, and has soap on its tyres
+const floats = .8                               // the fan carries cars once it pulls this hard: with less they would sink into the board
 const honeyDrag = 3.4, honeyCrawl = 95          // 1/s, down to this speed: a slow car is never held
 const iceSlide = 1.013                          // of its speed a step: ice keeps going where other loose things stop
 const iceWay = [[-.5, -1], [-.22, -1.12], [0, -.92], [.24, -1.1], [.52, -.98]], iceSpeed = 370
@@ -133,8 +136,8 @@ function shove(car: GarageCar, thing: Patch & { high: number; vx: number; vy: nu
   return true
 }
 /** How slippery the puddles that come and go make this spot: the share of their grip tyres keep. */
-export function wetAt(spec: KitchenHazards, { time, squirted, wet }: KitchenClock, { x, y, z }: Spot) {
-  const { puddle } = spec.bottle, soap = soapAt(squirted), water = iceAt(time).wet
+export function wetAt(spec: KitchenHazards, { time, squirted, aim, wet }: KitchenClock, { x, y, z }: Spot) {
+  const puddle = spec.bottle.slicks[aim], soap = soapAt(squirted), water = iceAt(time).wet
   if (soap > .1 && Math.abs(z - puddle.z) < 6 && Math.hypot((x - puddle.x) / puddle.rx, (y - puddle.y) / puddle.ry) < soap) return soapGrip
   if (water > .1 && Math.abs(z - spec.ice.z) < 6 && wet.some(([wx, wy]) => Math.hypot(x - wx, y - wy) < spec.ice.wet)) return wetGrip
   return 1
@@ -142,10 +145,10 @@ export function wetAt(spec: KitchenHazards, { time, squirted, wet }: KitchenCloc
 
 /** Steps the hazards, once the cars and the loose things have been stepped. */
 export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 'support'>, props: LooseProp[]) {
-  const clock: KitchenClock = { time: 0, squirted: soapAgain, wet: [] }, cubes = props.filter(isIce)
+  const clock: KitchenClock = { time: 0, squirted: soapAgain, aim: 0, wet: [] }, cubes = props.filter(isIce)
   const home = new Map(props.filter(p => !isIce(p)).map(p => [p, { x: p.x, y: p.y, z0: p.z0, z1: p.z1, heading: p.heading, cos: p.cos, sin: p.sin }]))
-  const last = new WeakMap<GarageCar, { x: number; y: number; vx: number; vy: number }>(), alone = new Map<LooseProp, number>()
-  let spilt = false
+  const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), soaped = new WeakMap<GarageCar, number>(), alone = new Map<LooseProp, number>()
+  let spilt = false, squirter: GarageCar | undefined
 
   function stepIce() {
     const ice = iceAt(clock.time)
@@ -186,19 +189,21 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     const { spin } = susanAt(clock.time), pin = pinAt(spec.pin, clock.time)
     stepIce()
     tidy(cars)
+    squirt(cars)
     for (const car of cars) {
       const was = last.get(car)
       if (car.phase !== 'crashed') act(car, was)
-      last.set(car, { x: car.x, y: car.y, vx: car.vx, vy: car.vy })
+      last.set(car, { x: car.x, y: car.y, z: car.z, vx: car.vx, vy: car.vy })
     }
-    function act(car: GarageCar, was?: { x: number; y: number; vx: number; vy: number }) {
+    function act(car: GarageCar, was?: { x: number; y: number; z: number; vx: number; vy: number }) {
+      if (was && !onGround(car)) holdUp(car, was)
       const burnt = spec.burners.find((b, i) => burnerAt(i, clock.time).flame > .5 && car.z - b.z > -4 && car.z - b.z < 45 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + touch)
       if (burnt) return burn(car, burnt)
 
       const { hood } = spec
       if (pull && car.z > hood.z - 6 && Math.abs(car.x - hood.x) < hood.halfX && Math.abs(car.y - hood.y) < hood.halfY) {
         // Only a car that is on its way through is lifted, and once: it lands past the place where that happens.
-        if (onGround(car) && pull > .3 && car.x > hood.foot && car.x < hood.lip && car.vx > 120) hop(car, boardRises * car.vx + hoodLift, 'fan')
+        if (onGround(car) && pull > floats && car.x > hood.foot && car.x < hood.lip && car.vx > 120) hop(car, boardRises * car.vx + hoodLift, 'fan')
         else if (!onGround(car)) {
           // Weightless until it is over the board's lip, then as light as on the moon, and set down again before the corner. Its speed is its own.
           const light = car.x < hood.lip ? 1 : hoodLifts - hoodSettles * rise(car.x, hood.down, hood.x + hood.halfX)
@@ -213,7 +218,9 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
       if (popped && within(car, spec.toaster, 8)) return pop(car)
       if (clock.squirted >= soapAgain && within(car, spec.bottle, 6)) {
         clock.squirted = 0
-        hop(car, 85, 'bottle')
+        clock.aim = Math.abs(car.turn) < soapTurn ? 0 : car.turn < 0 ? 1 : 2
+        squirter = car
+        hop(car, soapHop, 'bottle')
         return
       }
 
@@ -244,7 +251,8 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
         car.vx *= keep
         car.vy *= keep
       }
-      const grip = wetAt(spec, clock, car)
+      const left = soaped.get(car) ?? 0, grip = Math.min(wetAt(spec, clock, car), left > 0 ? soapedGrip : 1)
+      if (left > 0) soaped.set(car, left - fixedStep)
       if (grip < 1 && was && Math.hypot(car.x - was.x, car.y - was.y) < 20) {
         // Slippery: only part of what the tyres did in this step.
         const vx = was.vx + (car.vx - was.vx) * grip, vy = was.vy + (car.vy - was.vy) * grip
@@ -253,6 +261,28 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
         car.vx = vx
         car.vy = vy
       }
+    }
+  }
+
+  /** Ramps are solid from above, whichever way a car comes down on one: one that drops slower than the slope rises lands on it. */
+  function holdUp(car: GarageCar, was: Spot) {
+    const slope = world.support(car.x, car.y, car.z, 40)
+    if (slope?.kind !== 'ramp' || slope.height <= car.z) return
+    const before = slope.height - slope.gx * (car.x - was.x) - slope.gy * (car.y - was.y)
+    if (was.z < before - .5 || Math.hypot(car.x - was.x, car.y - was.y) > 20) return
+    clearDrift(car)
+    Object.assign(car, { z: slope.height, vz: 0, phase: 'landed', peak: slope.height })
+  }
+  /** While the soap is in the air it hits whoever is in its way, once: all but the car that sent it. */
+  function squirt(cars: GarageCar[]) {
+    const { squirted } = clock, { x, y, z } = spec.bottle, slick = spec.bottle.slicks[clock.aim]
+    if (squirted < soapWarn || squirted > soapWarn + .55) return
+    for (const car of cars) {
+      if (car === squirter || car.phase === 'crashed' || (soaped.get(car) ?? 0) > 0 || Math.abs(car.z - z) > 20) continue
+      if (Math.hypot((car.x - slick.x) / (slick.rx + 10), (car.y - slick.y) / (slick.ry + 10)) > 1) continue
+      const far = Math.hypot(car.x - x, car.y - y) || 1
+      soaped.set(car, soapedFor)
+      push(car, soapShove * (car.x - x) / far, soapShove * (car.y - y) / far)
     }
   }
 
@@ -274,14 +304,14 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     car.vy = (aim.y - car.y) / time
     car.heading += Math.atan2(Math.sin(-Math.PI / 2 - car.heading), Math.cos(-Math.PI / 2 - car.heading)) * .8
   }
-  return { clock, step }
+  return { clock, step, soaped: (car: GarageCar) => (soaped.get(car) ?? 0) > 0 }
 }
 
 /** Is a car standing here out of reach of everything? For where a round starts again. */
 export function hazardFree({ burners, hood, bottle, ice, susan, pin, kettle, toaster }: KitchenHazards, car: Spot) {
   const by = 24, near = (p: Patch) => within(car, p, by) || Math.abs(car.z - p.z) < 60 && Math.abs(car.x - p.x) < p.halfX + by && Math.abs(car.y - p.y) < p.halfY + by
   return !(burners.some(b => Math.abs(car.z - b.z) < 60 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + by) || near(hood) || near(toaster) ||
-    near({ ...bottle.puddle, halfX: bottle.puddle.rx, halfY: bottle.puddle.ry }) || near(bottle) ||
+    bottle.slicks.some(s => near({ ...s, halfX: s.rx, halfY: s.ry })) || near(bottle) ||
     near({ ...ice, halfX: 180, halfY: 140 }) ||
     near({ ...susan, halfX: susan.radius, halfY: susan.radius }) ||
     near({ ...pin, x: (pin.from + pin.to) / 2, halfX: (pin.to - pin.from) / 2 + pin.radius, halfY: pin.half }) ||
