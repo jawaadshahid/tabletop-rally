@@ -1,4 +1,4 @@
-import { initialMix, type Mix } from './preferences.ts'
+import { initialMix, levels, type Mix } from './preferences.ts'
 import type { Controls } from './driving.ts'
 import type { GarageWorld } from './garage/garage-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
@@ -51,6 +51,9 @@ export function driveAudio(world: GarageWorld, car: HeardCar, engine: Engine, co
   if (mix.sound === 'full' && controls.boost && !boosted) audio?.effect(300, 3000, .45, .35, true)
   boosted = !!controls.boost
 }
+
+/** For a track with recordings of its own: how loud they may be now (0 to 1, and 0 when nobody is driving), and whether cars are heard. */
+export const trackMix = () => ({ level: driving ? levels(mix, voice).effects : 0, cars: mix.sound === 'full' })
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
 let previous: NonNullable<Frame['desk']>['garage']

@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { garageCourse } from '../src/garage/garage-physics.ts'
 import { track } from '../src/garage/garage-course.ts'
+import { garden } from '../src/garden/garden-course.ts'
+import { kitchen } from '../src/kitchen/kitchen-course.ts'
 import { games } from '../src/games/games-course.ts'
 import { office } from '../src/office/office-course.ts'
 import { bathroom } from '../src/bathroom/bathroom-course.ts'
 
-for (const data of [track, games.track, office.track, bathroom.track]) {
+for (const data of [track, games.track, office.track, bathroom.track, garden.track, kitchen.track]) {
   const { n, points, locate } = garageCourse(data)
   test(`bounded search matches an exhaustive window across ${n} route segments`, () => {
     // A window centred on zero starting at -n wraps. Instead start at index n

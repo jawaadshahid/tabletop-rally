@@ -11,6 +11,7 @@ const garage = await readFile(new URL('garage-shed.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
+  '.m4a': 'audio/mp4',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
