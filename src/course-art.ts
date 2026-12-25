@@ -35,6 +35,10 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
       ctx.fillStyle='#ff8a2b';ctx.beginPath();ctx.ellipse(r*.92,-r*.4,r*.3,r*.13,0,0,Math.PI*2);ctx.fill()
       disk(ctx,r*.4,-r*.45,r*.44,'#ffd23f');disk(ctx,r*.55,-r*.55,r*.09,'#22242c')
       break
+    case 'flower':
+      for(let i=0;i<8;i++){ctx.save();ctx.rotate(i*Math.PI/4);ctx.fillStyle=i%2?'#f4f1e6':'#ffffff';ctx.beginPath();ctx.ellipse(0,-r*.62,r*.25,r*.42,0,0,Math.PI*2);ctx.fill();ctx.restore()}
+      disk(ctx,0,0,r*.36,'#f2b632')
+      break
   }
   ctx.restore()
 }

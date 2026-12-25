@@ -41,11 +41,11 @@ function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wil
   return { session, state, time, crashes }
 }
 
-test('the Garden is only a preview: nothing in the game or the build leads to it', () => {
-  assert.ok(!Object.keys(courses).includes('garden'))
-  for (const file of ['vite.config.ts', 'index.html', 'src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /garden/i, file)
-  }
+test('the Garden is one of the game’s tracks, and its preview page stays out of the build', () => {
+  const { garden: course } = courses
+  assert.equal(course.name, 'Garden')
+  assert.ok(course.levels && course.points.length === n)
+  assert.doesNotMatch(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'), /garden/i)
 })
 
 test('the Garden track file is what its generator writes', () => {

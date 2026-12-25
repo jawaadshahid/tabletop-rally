@@ -2,7 +2,6 @@
 import { fixedStep } from '../src/driving.ts'
 import { garden } from '../src/garden/garden-course.ts'
 import { packGarden } from '../src/garden/garden-motion.ts'
-import type { GardenReport } from '../src/garden/garden-motion.ts'
 import { gardenHazards, hazardFree } from '../src/garden/hazards.ts'
 import { officeUnstick } from '../src/office/unstick.ts'
 import { trackRace } from './garage-race.ts'
@@ -28,6 +27,6 @@ export const gardenRace = () => trackRace(garden.track, ({ world, course }) => {
       return spot.score < garden.edges[Math.floor(spot.sample)] - 12 && hazardFree(garden.hazards, course, car)
     },
     get moving() { return left > 0 },
-    state: () => ({ garden: packGarden(hazards.clock) }) as Partial<GardenReport> as object,
+    state: () => ({ garden: packGarden(hazards.clock) }),
   }
 }, sample => garden.edges[sample])

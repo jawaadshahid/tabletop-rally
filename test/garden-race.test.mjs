@@ -1,32 +1,20 @@
-// The Garden in rooms: Lap Race, Elimination and rematch, with its hazards run by the server. Everything here goes through the game's own
-// room code. The Garden is not one of the game's tracks yet, so it is put among them here, for these tests alone.
+// The Garden in rooms: Lap Race, Elimination and rematch, with its hazards run by the server.
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
 import test from 'node:test'
 
-const racers = 'bathroom: bathroomRace }'
-registerHooks({ load(url, context, next) {
-  const loaded = next(url, context)
-  if (!url.endsWith('/server/rooms.ts')) return loaded
-  const source = String(loaded.source)
-  assert.equal(source.split(racers).length, 2, 'where rooms.ts lists its races')
-  return { ...loaded, source: `import { gardenRace } from './garden-race.ts'\n` + source.replace(racers, 'bathroom: bathroomRace, garden: gardenRace }') }
-} })
-const { courses } = await import('../src/courses.ts')
-const { gardenRoomCourse: course } = await import('../src/garden/garden-room-course.ts')
-courses.garden = course
-const { startRace, stepRoom, handleRoomAction } = await import('../server/rooms.ts')
-const { gardenRace } = await import('../server/garden-race.ts')
-const { carOverlap } = await import('../src/car-bounds.ts')
-const { fixedStep } = await import('../src/driving.ts')
-const { garageCourse } = await import('../src/garage/garage-physics.ts')
-const { garden } = await import('../src/garden/garden-course.ts')
-const { gardenDriver } = await import('../src/garden/garden-drivers.ts')
-const { gardenBetween, packGarden } = await import('../src/garden/garden-motion.ts')
-const { gardenCycle, hazardFree, newClock, pigeonAt, plankOf } = await import('../src/garden/hazards.ts')
-const { decodeSnapshot, encodeSnapshot, idleControls } = await import('../src/room-protocol.ts')
+import { startRace, stepRoom, handleRoomAction } from '../server/rooms.ts'
+import { courses } from '../src/courses.ts'
+import { gardenRace } from '../server/garden-race.ts'
+import { carOverlap } from '../src/car-bounds.ts'
+import { fixedStep } from '../src/driving.ts'
+import { garageCourse } from '../src/garage/garage-physics.ts'
+import { garden } from '../src/garden/garden-course.ts'
+import { gardenDriver } from '../src/garden/garden-drivers.ts'
+import { gardenBetween, packGarden } from '../src/garden/garden-motion.ts'
+import { gardenCycle, hazardFree, newClock, pigeonAt, plankOf } from '../src/garden/hazards.ts'
+import { decodeSnapshot, encodeSnapshot, idleControls } from '../src/room-protocol.ts'
 
-const n = course.points.length, route = garageCourse(garden.track), { hazards: spec } = garden
+const { garden: course } = courses, n = course.points.length, route = garageCourse(garden.track), { hazards: spec } = garden
 const free = car => hazardFree(spec, route, car)
 const gas = { ...idleControls, gas: true }
 

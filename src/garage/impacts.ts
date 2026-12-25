@@ -41,6 +41,10 @@ const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
   [/Bucket|bottle|shampoo|^PressureWasher|^CableReel|Junk\.case|WasherTrap|RampBags\.pot|\.mug|\.jar|\.tape|Clutter\.driver/, 'plastic'],
   [/^Wall/, 'wall'],
   [/^Timber|crate|^Crate|^Cupboard|^BenchLeg|^Wedge|Shelf|TyreRamp|plane|batten|^Broom|Gutter\.post/i, 'wood'],
+  // The Garden's: its edging is logs, bricks and stones, which all knock dully.
+  [/^(Garden edge|Log pile|Bed log|Pocket log|Slide edge|Climb post|Railing|Table leg|Vegetable bed|Fence |Tree trunk|Hive post|Bench seat|Flower (row|bed))/, 'wood'],
+  [/^(Patio (kerb|step)|Pond kerb|Bed (kerb|stone)|Nest stone)/, 'wall'], [/^(Nest wall|Goal net|Flower stem)/, 'soft'],
+  [/^(Goal post|Little goal|Plant label|Sprinkler)/, 'plastic'],
 ]
 export const materialOf = (name: string): MaterialName =>
   madeOf.find(([pattern]) => pattern.test(name.replace(/^Collide\./, '')))?.[1] ?? 'steel'

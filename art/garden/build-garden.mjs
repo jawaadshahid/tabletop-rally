@@ -335,7 +335,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     if (spots.some(([px, py]) => !stands(px, py, base) || onRoad(px, py, base))) return
     const item = { x: r2(x), y: r2(y), z0: r2(base), z1: r2(base + high), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
     shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
-    colliders.push({ name: 'Edge block', ...item })
+    colliders.push({ name: 'Garden edge', ...item })
     return true
   }
   const wants = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'H' && points[wrap(i)][2] < 50 && points[wrap(i)][2] > -8

@@ -6,21 +6,20 @@ import { officeFollower } from '../office/office-camera.ts'
 import { roomCamera } from '../room-camera.ts'
 import { garden } from './garden-course.ts'
 import { gardenBetween } from './garden-motion.ts'
-import type { GardenReport } from './garden-motion.ts'
 import { gardenRenderer } from './garden-render.ts'
 import { gardenSound } from './garden-sound.ts'
 import { gardenHazards } from './hazards.ts'
 
 const { track } = garden
 
-export async function gardenRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
+export async function gardenRoomRenderer(canvas: HTMLCanvasElement, colours: number[], preview = false) {
   // Its clock is only ever set from the server's, never stepped here. It is there so that the seesaw is where it is seen to be.
   const world = garageWorld(track), { clock } = gardenHazards(garden.hazards, world, garageCourse(track), garden.edges)
   const { draw, setCar } = await gardenRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world })
-  const hear = gardenSound({ world })
+  const hear = gardenSound({ world }, preview)
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
-    const state = desk.garage as GardenReport | undefined, next = desk.nextGarage as GardenReport | undefined
+    const state = desk.garage, next = desk.nextGarage
     if (!state?.garden) return
     Object.assign(clock, gardenBetween(state.garden, next?.garden, desk.progress))
     const mix = (a: number, b = a) => a + (b - a) * desk.progress

@@ -1,13 +1,10 @@
 // Where the Garden's hazards are, as the server tells it to everyone in a room.
-import type { GarageMotion } from '../room-protocol.ts'
 import { gardenCycle } from './hazards.ts'
 import type { BeeMood, GardenClock } from './hazards.ts'
 
 /** The time; the ball's place off its path, its speed and how long ago it went in; the seesaw's tilt; the bees' place, mood, how long
  *  they have been in it and how far along the road they are. */
 export type GardenMotion = number[]
-/** What a room's report holds on this track. Once the Garden is one of the game's tracks, `garden` belongs in GarageMotion itself. */
-export type GardenReport = GarageMotion & { garden?: GardenMotion }
 
 const moods: BeeMood[] = ['home', 'warn', 'chase', 'sting', 'return']
 export const packGarden = ({ time, ball, tilt, bees }: GardenClock): GardenMotion =>

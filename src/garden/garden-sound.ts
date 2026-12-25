@@ -1,5 +1,6 @@
 // What the Garden sounds like: real recordings, cut and packed by art/garden/make_sounds.py. Each hazard is heard before it strikes, from
 // where it is and louder as a car comes near. Sound starts at the first key or touch, since browsers allow none before.
+import { trackMix } from '../audio.ts'
 import table from '../assets/garden/garden-sounds.json' with { type: 'json' }
 import soundsUrl from '../assets/garden/garden-sounds.m4a?url'
 import { garden } from './garden-course.ts'
@@ -18,37 +19,44 @@ const tyres: Record<string, [number, number, number, number]> = { mown: [.45, 0,
 const onWood: [number, number, number, number] = [.6, 0, 0, .85]
 const wooden = new Set(['boards', 'climb', 'planks', 'table', 'bough', 'seesaw'])
 
-export function gardenSound({ world }: Session) {
-  let sound: ReturnType<typeof instruments> | undefined, muted = false
-  try { muted = localStorage.getItem(kept) === 'off' } catch { /* private browsing */ }
+// One set for the whole visit: a room may leave this track and come back to it.
+let sound: ReturnType<typeof instruments> | undefined, resting: ReturnType<typeof setTimeout> | undefined
 
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.id = 'garden-sound'
-  const label = () => {
-    button.textContent = muted ? 'Sound off' : 'Sound on'
-    button.setAttribute('aria-pressed', String(!muted))
-  }
-  Object.assign(button.style, { position: 'fixed', right: '14px', top: '78px', zIndex: '6', padding: '9px 13px', border: '0', borderRadius: '18px', background: 'rgba(20,24,30,.78)', color: '#fff', font: '600 12px/1 inherit' })
-  label()
-  button.addEventListener('click', () => {
-    muted = !muted
-    label()
-    button.blur()
-    sound?.volume(muted ? 0 : 1)
-    try { localStorage.setItem(kept, muted ? 'off' : 'on') } catch { /* private browsing */ }
-  })
-  document.body.append(button)
-
+/** In the game it follows the player's sound settings, and leaves the cars' engines, slides and knocks to the game. The `preview` page
+ *  has none of those: there it has a button and a toy car's rolling of its own. */
+export function gardenSound({ world }: Session, preview = false) {
   const wake = () => {
     if (!sound) {
       try { sound = instruments() } catch { return }
-      sound.volume(muted ? 0 : 1)
+      if (preview) sound.volume(muted ? 0 : .9)
     }
     if (sound.context.state !== 'running' && !document.hidden) void sound.context.resume()
   }
+  let muted = false
   for (const event of ['keydown', 'pointerdown', 'touchend']) addEventListener(event, wake, { passive: true })
   document.addEventListener('visibilitychange', () => { if (document.hidden) void sound?.context.suspend(); else if (sound) void sound.context.resume() })
+  if (preview) soundButton()
+  function soundButton() {
+    try { muted = localStorage.getItem(kept) === 'off' } catch { /* private browsing */ }
+
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.id = 'garden-sound'
+    const label = () => {
+      button.textContent = muted ? 'Sound off' : 'Sound on'
+      button.setAttribute('aria-pressed', String(!muted))
+    }
+    Object.assign(button.style, { position: 'fixed', right: '14px', top: '78px', zIndex: '6', padding: '9px 13px', border: '0', borderRadius: '18px', background: 'rgba(20,24,30,.78)', color: '#fff', font: '600 12px/1 inherit' })
+    label()
+    button.addEventListener('click', () => {
+      muted = !muted
+      label()
+      button.blur()
+      sound?.volume(muted ? 0 : .9)
+      try { localStorage.setItem(kept, muted ? 'off' : 'on') } catch { /* private browsing */ }
+    })
+    document.body.append(button)
+  }
 
   let was: ReturnType<typeof state> | undefined, travelled = 0, sinceFlap = 9
   function state(clock: GardenClock, car: Listener) {
@@ -59,8 +67,17 @@ export function gardenSound({ world }: Session) {
   /** To be called for each frame. */
   return (clock: GardenClock, car: Listener, still: boolean) => {
     if (!sound || sound.context.state !== 'running') return
-    const now = state(clock, car), before = was ?? now, { play, loops } = sound
+    const now = state(clock, car), before = was ?? now, { play, loops, volume } = sound
     was = now
+    let cars = true
+    if (!preview) {
+      const mix = trackMix()
+      volume(1.5 * mix.level)
+      cars = mix.cars
+      // Another track, or none: nothing calls this any more, so it has to fall silent by itself.
+      clearTimeout(resting)
+      resting = setTimeout(() => volume(0), 300)
+    }
     const passed = now.time - before.time
     /** How loud something there is, 0 to 1, and from which side it comes. */
     const from = ({ x, y }: Place, reach = 760) => {
@@ -83,9 +100,9 @@ export function gardenSound({ world }: Session) {
     loops.digging(1.8 * digging.loud, digging.side)
     const speed = Math.hypot(car.vx, car.vy), down = car.phase === 'surface' || car.phase === 'landed', kind = down ? world.support(car.x, car.y, car.z)?.kind ?? 'grass' : '', fast = Math.min(1, speed / 380)
     const [toy, stones, blades, pace] = !down ? [0, 0, 0, 1] : tyres[kind] ?? onWood
-    loops.toy(toy * fast, 0, .75 + .45 * fast)
-    loops.gravel(stones * fast, 0, pace * (.75 + .3 * fast))
-    loops.grass(blades * fast, 0, pace * (.75 + .35 * fast))
+    loops.toy(preview ? toy * fast : 0, 0, .75 + .45 * fast)
+    loops.gravel(cars ? stones * fast : 0, 0, pace * (.75 + .3 * fast))
+    loops.grass(cars ? blades * fast : 0, 0, pace * (.75 + .35 * fast))
     if (passed <= 0 || passed > .3) return
 
     // ---- What sounds once.
@@ -121,8 +138,8 @@ export function gardenSound({ world }: Session) {
       if (from === 'mat') play('boing', { loud: .9 })
       else if (from === 'seesaw') play('board3', { loud: .8, pace: .5 })
     }
-    if (!flying && (before.phase === 'jump' || before.phase === 'fall') && car.phase !== 'crashed') play(wooden.has(kind) ? 'board1' : 'bounce', { loud: .55, pace: .75 })
-    if (down && wooden.has(kind)) {
+    if (!flying && (before.phase === 'jump' || before.phase === 'fall') && car.phase !== 'crashed' && (preview || cars && wooden.has(kind))) play(wooden.has(kind) ? 'board1' : 'bounce', { loud: .55, pace: .75 })
+    if (cars && down && wooden.has(kind)) {
       travelled += Math.min(60, Math.hypot(now.x - before.x, now.y - before.y))
       if (travelled > 21.8) { travelled %= 21.8; play((['board1', 'board2', 'board3'] as const)[Math.floor(3 * Math.random())], { loud: .22 * Math.min(1, speed / 260), pace: 1.1 + .4 * Math.random() }) }
     }
@@ -189,5 +206,5 @@ function instruments() {
       for (const start of arrived) start()
     } catch { /* no sound, and the game goes on */ }
   })()
-  return { context, play, loops, volume: (to: number) => ease(master.gain, to * .9, .03) }
+  return { context, play, loops, volume: (to: number) => ease(master.gain, to, .03) }
 }

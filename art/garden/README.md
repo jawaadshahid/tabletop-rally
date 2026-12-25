@@ -1,10 +1,15 @@
 # Garden
 
-A new track in the making. Its layout, hazards, artwork and sounds are there; rooms and Elimination are not. Nothing in the game leads
-to it. Not to be mixed up with the Garage Shed (`garage`).
+One of the game's tracks, ID `garden`: solo, Lap Race and Elimination. Open `/?track=garden` or pick it from Choose track. Not to be
+mixed up with the Garage Shed (`garage`).
 
-To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half way round the lap, `?clock=2` starts the
-hazards at that second and `?hold` keeps everything still.
+For work on it, run `npm run dev` and open `/garden.html`, which is not part of the build. `?at=0.5` starts half way round the lap,
+`?clock=2` starts the hazards at that second and `?hold` keeps everything still. `?race=laps` and `?race=elimination` race three computer
+drivers, on the server's own race.
+
+In rooms `server/garden-race.ts` runs the hazards and `src/garden/garden-motion.ts` packs where they are; `garden-room-render.ts` only
+draws that. The recordings follow the game's sound settings; engines, slides and knocks are the game's own (`src/garage/impacts.ts` says
+what each solid here is made of).
 
 - `build-garden.mjs` holds the whole layout, in metres, with the lawn at height 0. It writes `src/assets/garden/garden-track.json`, which the game loads, and `garden-layout.json`, only for the art scripts. Run
   `node art/garden/build-garden.mjs` after every change. It prints the lap length, hard edges with a gap in them, drops that are not

@@ -1,6 +1,6 @@
 // The page behind garden.html, for work on the Garden: solo, with ?at= to start part of the way round, or against
 // computer drivers with ?race=laps or ?race=elimination. It is not
-// part of the build, and nothing in the game leads to it.
+// part of the build; the game itself has the track in solo-drive.ts and garden-room-render.ts.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -45,7 +45,7 @@ async function start() {
   const session = gardenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
-  const hear = gardenSound(session)
+  const hear = gardenSound(session, true)
   const { draw, setCar } = await gardenRenderer(canvas, [chosen], session)
   const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false

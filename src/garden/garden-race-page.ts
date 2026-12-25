@@ -24,7 +24,7 @@ export async function race(canvas: HTMLCanvasElement, mode: RaceMode, keys: Set<
   const status = document.querySelector<HTMLElement>('#status')!, lap = document.querySelector<HTMLElement>('#lap-number')!, time = document.querySelector<HTMLElement>('#lap-time')!
   const edge = document.querySelector<HTMLElement>('#elimination-frame')!
   document.querySelector<HTMLElement>('.game-menu')!.hidden = true          // no Recover in a race: a car is put back by itself
-  const render = await gardenRoomRenderer(canvas, tints), showPlace = courseMap(course.points, tints.map(t => '#' + t.toString(16).padStart(6, '0'))), playback = new RoomPlayback()
+  const render = await gardenRoomRenderer(canvas, tints, true), showPlace = courseMap(course.points, tints.map(t => '#' + t.toString(16).padStart(6, '0'))), playback = new RoomPlayback()
   const setup: RaceSetup = { mode, revision: 0, ready: [] }, model = Math.max(0, garageCars.findIndex(car => car.id === savedCar().id))
   let phase: RacePhase, round = 0, tick = 0, startTick = 0, desk: ReturnType<typeof gardenRace>, minds: ReturnType<typeof gardenDriver>[], camera: EliminationState | undefined
   let lives: number[] | undefined, outOfRound: number[] | undefined, order: number[], roundWinner: number | undefined, endedAt = 0, seed = 1
