@@ -1,8 +1,7 @@
 # Kitchen
 
 One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=kitchen`. Its ID is
-`kitchen`. In rooms the server runs the hazards (`server/kitchen-race.ts`) and every phone draws what it says. The hazards have no
-sounds of their own yet.
+`kitchen`. In rooms the server runs the hazards (`server/kitchen-race.ts`) and every phone draws what it says.
 
 To work on it, run `npm run dev` and open `/kitchen.html`. `?at=0.5` starts half way round the lap, `?time=3` sets the
 hazards' clock, `?hold` stops everything to look at it, and `?speed` measures how long pictures take. The page is not part of the
@@ -30,6 +29,7 @@ production build.
   it burns, and so does the red glow; the iron grates are solid. Nothing that stands out from a pan may hang over the road below a car's height.
 - `src/kitchen/kitchen-render.ts` draws the room with the shared camera and cars, and Games Room's way with baked light. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
+- `src/kitchen/kitchen-sounds.ts` makes the hazards' sounds from the same clock, through the shared audio (`src/audio.ts`). The preview page is silent.
 - `src/kitchen/hazards.ts` has the rules, and `hazards` in the script their places. One clock of 24 seconds runs all of them, except
   that the washing-up bottle waits for a car. Loose things go home once nobody is near them.
 

@@ -166,3 +166,27 @@ test('only the host may set an occupied driver’s integer lives during Eliminat
   set(0, 1, 5)
   assert.equal(setup.startingLivesBySlot, undefined)
 })
+
+test('returning mid-race keeps the group and rejects stale lobby requests', () => {
+  for (const mode of ['laps', 'elimination']) for (const phase of ['countdown', 'racing']) {
+    const players = new Map([0, 1, 2, 3].map(slot => [slot, { slot, voice: [], model: slot }]))
+    const room = { players, round: 0, setup: { mode, track: 'games', revision: 0, ready: [] } }
+    startRace(room, 0, mode)
+    room.phase = phase
+    const revision = room.setup.revision
+    const back = revision => handleRoomAction(room, 1, 2, { action: 'lobby', revision })
+    back(revision - 1)
+    assert.equal(room.phase, phase)
+    back(revision)
+    assert.equal(room.phase, 'practice')
+    assert.equal(room.elimination, undefined)
+    assert.equal(room.lives, undefined)
+    assert.equal(room.players, players)
+    assert.equal(room.setup.returnedBy, 2)
+    assert.ok([...players.values()].every(p => p.voice && p.slot === p.model))
+    back(revision + 1)
+    assert.equal(room.setup.revision, revision + 1)
+    handleRoomAction(room, 2, 0, { action: 'track', track: 'garage', revision: revision + 1 })
+    assert.equal(room.setup.track, 'garage')
+  }
+})

@@ -109,6 +109,8 @@ type WireDeskCar = [slot: number, pitch: number, roll: number, phase: GarageCar[
 
 export type GarageMotion = {
   blade: number
+  bladeSpeed?: number
+  hits?: [slot: number, material: import('./garage/impacts.ts').MaterialName, speed: number][]
   water: { clock: number; fired: number; pressed: boolean }
   gym: number
   flips?: Record<number, [towards: number, angle: number]>

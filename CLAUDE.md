@@ -2,6 +2,8 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md](README.md) first. Follow the contributor's brief. Explain effects in terms a driver or designer can check in the game.
 
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
+
 ## Before editing
 
 - Check the current branch, working tree and existing changes. Preserve other people's work. Identify the source files and any generated outputs before editing.

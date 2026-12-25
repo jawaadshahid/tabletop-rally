@@ -1,3 +1,4 @@
+import { activeModel, chooseModel } from '../profile.ts'
 // The car button beside "Back to the game", and the menu it opens. The choice is remembered in this browser.
 import { garageCars } from './cars.ts'
 import type { GarageCarModel } from './cars.ts'
@@ -7,6 +8,7 @@ const stored = 'tabletop-rally:garage-car'
 
 /** The car picked last time, or the first in the list. */
 export function savedCar(): GarageCarModel {
+  if (activeModel !== undefined) return garageCars[activeModel] ?? garageCars[0]
   let id: string | null = null
   try { id = localStorage.getItem(stored) } catch { /* storage is blocked: start with the first car */ }
   return garageCars.find(car => car.id === id) ?? garageCars[0]
@@ -46,7 +48,8 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
       await pick(car)
       current = car
       mark()
-      try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
+      if (activeModel !== undefined) chooseModel(garageCars.indexOf(car))
+      else try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
       open(false)
     } catch (error) {
       console.error(error)

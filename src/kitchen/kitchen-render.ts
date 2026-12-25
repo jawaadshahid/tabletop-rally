@@ -13,6 +13,7 @@ import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
+import { hazardSounds } from '../audio.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -30,6 +31,7 @@ import type { KitchenClock } from './hazards.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
 import { kitchenEffects } from './kitchen-effects.ts'
+import { kitchenSounds } from './kitchen-sounds.ts'
 import { Sketch } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
@@ -331,6 +333,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'kitchen'
+  const sounds = kitchenSounds(kitchen.hazards, hazardSounds())
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (KitchenPose | undefined)[], props: Props, scene: KitchenDrawing = {}) {
@@ -386,6 +389,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     paint(poses, 1)
     fadeWhatHides(watched)
     effects.draw(clock, watched)
+    sounds(clock, view, poses.map(pose => pose?.phase === 'crashed' ? pose : undefined))
     // In a shared view things on a faded table go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {
