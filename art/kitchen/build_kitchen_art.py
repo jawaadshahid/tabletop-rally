@@ -176,14 +176,18 @@ def road_marks():
             if here:
                 run, on = [*run, i], here
     bottle = data["hazards"]["bottle"]
-    for i in range(13, n, 26):
+    # Through the fridge an arrow stands wherever a driver has to turn next, up the board and down the cheese as well.
+    spot = lambda x, y, z: min(range(n), key=lambda i: math.dist(points[i], ((x - 4.1) / U, (y - 2.5) / U, z / U)))
+    fridge = [spot(*at) for at in ((.33, 1.62, .99), (.36, .84, 1.09), (.41, .36, 1.09), (.66, .28, 1.09), (.87, .68, .98))]
+    first, last = spot(.3, 2.2, .9), spot(.87, 1.0, .9)
+    for i in (*(i for i in range(13, n, 26) if not first <= i <= last), *fridge):
         here = points[i]
-        if math.hypot(here[0] - bottle["x"], here[1] - bottle["y"]) < bottle["halfY"] + 60 or not (level(i - 1) and level(i) and level(i + 1)):      # none under the bottle
+        if math.hypot(here[0] - bottle["x"], here[1] - bottle["y"]) < bottle["halfY"] + 60 or i not in fridge and not (level(i - 1) and level(i) and level(i + 1)):      # none under the bottle
             continue
         # An arrow in three strips of the same tape.
-        (x0, y0, z0), (x1, y1, _) = place(i - 1, 0), place(i + 2, 0)
-        way = Vector((x1 - x0, y1 - y0, 0)).normalized()
-        across, tip = Vector((-way.y, way.x, 0)), Vector((x1, y1, z0))
+        (x0, y0, z0), (x1, y1, z1) = place(i - 1, 0), place(i + 2, 0)
+        way = Vector((x1 - x0, y1 - y0, z1 - z0 if i in fridge else 0)).normalized()
+        across, tip = Vector((-way.y, way.x, 0)).normalized(), Vector((x1, y1, z1 if i in fridge else z0))
         point = lambda back, aside: metres(tip - way * back + across * aside)
         g = under(*here)[0]
         tape(g, TOMATO, point(58, 0), point(5, 0), 8.5 * U, .0004, pick.random())
@@ -231,9 +235,9 @@ def lamps():
         lamp("Hood lamp", "SPOT", (x, .30, 1.59), 3.4, warm, .03, 118)
     for x, y in ((2.6, 1.5), (4.1, 2.9), (6.4, 2.9), (1.2, 4.2), (4.6, 4.3)):
         lamp("Pendant", "SPOT", (x, y, 2.35), 32, warm, .10, 124)
-    cold = (.72, .89, 1)
-    lamp("Fridge light", "AREA", (.62, .48, 1.845), 9.5, cold, (.7, .5))
-    lamp("Shelf light", "AREA", (.60, .34, 1.27), 5, (.60, .84, 1), (.80, .72))             # under the top shelf, for the freezer below it
+    cold = (.86, .95, 1)                                    # white enough for food to keep its colours
+    lamp("Fridge light", "AREA", (.50, .56, 1.845), 7.0, cold, (.34, .24))
+    lamp("Shelf light", "AREA", (.62, -.02, 1.27), .8, (.74, .90, 1), (.85, .10))          # under the top shelf, for what lies below it
 
 
 def layout_mark():

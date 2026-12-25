@@ -8,7 +8,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
@@ -31,7 +31,8 @@ FINISHES.update({
     "tiles": dict(tex="tiles", tile=.6, uv="", relief=1),
     "iron": dict(rough=.62, metal=.3),
     "enamel": dict(rough=.12),
-    "food": dict(rough=.30),
+    "food": dict(tex="skin", tile=.09, uv="vary", relief=.6),              # fruit, vegetables, cheese: mottled, never one flat colour
+    "crumb": dict(tex="crumb", tile=.075, uv="vary", relief=.9),           # anything baked
     "ember": dict(rough=.5, shiny=0),
 })
 theirs = making.picture
@@ -50,6 +51,71 @@ def picture(name, plain=False):
 making.picture = picture
 GREEN, STEEL, BRASS, CREAM = "#6b8a80", "#c6cacd", "#b8924a", "#f3ead8"
 MODELS = {}
+
+
+# ------------------------------------------------------------------ what makes a thing look grown or baked, and not cut from plastic
+def lumps(p, size, seed=0.0):
+    """Soft noise, about -1 to 1, with lumps this many metres across."""
+    return 1.6 * noise.noise(Vector((p[0] / size + 7.3 * seed, p[1] / size - 3.1 * seed, p[2] / size + 1.7 * seed)))
+
+
+def tinted(obj, colour_at):
+    """Colours it spot by spot: `colour_at(x, y, z)` gives a colour, or how many times lighter than it is."""
+    mesh = obj.data
+    layer, known = mesh.color_attributes["Tint"].data, {}
+    for loop in mesh.loops:
+        k = loop.vertex_index
+        if k not in known:
+            c = colour_at(*mesh.vertices[k].co)
+            known[k] = [v * c for v in layer[loop.index].color[:3]] if isinstance(c, float) else making.linear(c)
+        layer[loop.index].color = (*known[k], 1)
+    return obj
+
+
+def dented(obj, out_at):
+    """Moves its skin out or in: `out_at(x, y, z)`, in metres."""
+    mesh = obj.data
+    moves = [v.co + v.normal * out_at(*v.co) for v in mesh.vertices]
+    for v, co in zip(mesh.vertices, moves):
+        v.co = co
+    mesh.update()
+    return obj
+
+
+def mixed(a, b, share):
+    """Between two colours."""
+    a, b, t = toned(a) if isinstance(a, str) else a, toned(b) if isinstance(b, str) else b, max(0, min(1, share))
+    return [p + (q - p) * t for p, q in zip(a, b)]
+
+
+def spread(m, material, colour, line, z, high_at, rings=12, tint=None):
+    """Something soft lying flat, from its outline: `high_at(p, rim)` is how high it stands at a spot `rim` metres in from its edge."""
+    mid, bm, rows = sum(line, Vector()) / len(line), bmesh.new(), []
+    for k in range(rings):
+        s = 1 - (k / rings) ** 1.7                          # closer together near the edge, where it curves
+        rows.append([bm.verts.new((p.x + (mid.x - p.x) * (1 - s), p.y + (mid.y - p.y) * (1 - s), z + high_at(p + (mid - p) * (1 - s), (p - mid).length * (1 - s)))) for p in line])
+    middle = bm.verts.new((mid.x, mid.y, z + high_at(mid, 1)))
+    n = len(line)
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    for i in range(n):
+        bm.faces.new((rows[-1][i], rows[-1][(i + 1) % n], middle))
+    bm.normal_update()
+    if sum(f.normal.z for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    obj = m.add(bm, material, colour, as_drawn=True)
+    return tinted(obj, tint) if tint else obj
+
+
+def specks(m, material, colour, spots):
+    """Crumbs and flour, all in one mesh: (x, y, z, radius) for each, none quite round."""
+    bm = bmesh.new()
+    for x, y, z, r in spots:
+        a0, n = m.random.uniform(0, 6), 5 if r > .002 else 4
+        rim = [bm.verts.new((x + r * m.random.uniform(.7, 1.2) * math.cos(a0 + k * 2 * math.pi / n), y + r * m.random.uniform(.7, 1.2) * math.sin(a0 + k * 2 * math.pi / n), z + .0004)) for k in range(n)]
+        bm.faces.new(rim)
+    return m.add(bm, material, colour, as_drawn=True)
 
 
 def model(*names):

@@ -8,10 +8,11 @@ const metre = 545, room = { x: 8.2, y: 5 }
 const r2 = v => Math.round(v * 100) / 100
 const X = x => (x - room.x / 2) * metre, Y = y => (y - room.y / 2) * metre, Z = z => z * metre
 
-/** Heights: worktops and trolley, the table, its drawer, the dishwasher's rack, and the fridge's shelves. */
-const top = .9, table = .74, drawer = .62, rack = .6, shelf = 1.3, step = 1.17, middle = 1.09
-/** How much of their grip tyres find on the fridge's cold glass, and on the ice of the freezer below it. */
-const chilled = .62, frozen = .5
+/** Heights: worktops and trolley, the table, its drawer, the dishwasher's rack, and in the fridge the shelf with the road on it and the one
+ *  along its back. */
+const top = .9, table = .74, drawer = .62, rack = .6, middle = 1.09, shelf = 1.3
+/** How much of their grip tyres find on the fridge's frosty shelf. */
+const frozen = .5
 const half = .17, broad = .22, thin = .15
 
 // ---------------------------------------------------------------- the lap
@@ -35,9 +36,8 @@ const route = [
   // 9 The table: there, back and there again. 10 The board bridge to the left worktop.
   [3.55, 2.75, table, 'HD', half, .16], [3.55, 2.28, table, 'HD', half, .19], [2.0, 2.28, table, 'OD', half, .19], [2.0, 2.75, table, 'HH', half, .19], [3.1, 2.75, table, 'HO', half, .19], [3.1, 3.22, table, 'DH', half, .19],
   [1.8, 3.24, table, 'DD'], [1.28, 3.28, top, 'HD'], [.3, 3.28, top, 'HH', half, .25], [.3, 2.45, top, 'HO'],
-  // 11 Up the bread board into the fridge: round the top shelf, down to the middle one, and under the top one out to the trolley.
-  [.3, 2.15, top, 'DD'], [.36, 1.08, shelf, 'HH'], [.36, .28, shelf, 'HO', half, .2], [.87, .28, shelf, 'HO', half, .2], [.87, .44, shelf, 'HO'], [.87, .7, step, 'HO'], [.87, .86, step, 'HO', half, .16],
-  [.7, .86, step, 'HO'], [.5, .86, middle, 'HO'], [.36, .86, middle, 'HO', half, .14], [.36, .28, middle, 'HO', half, .2], [.87, .28, middle, 'HO', half, .2], [.87, .44, middle, 'OH'], [.87, .88, top, 'OO'],
+  // 11 Up the bread board into the fridge: once round the milk, and down the cheese to the trolley. The way out is in sight from the way in.
+  [.3, 2.15, top, 'DD'], [.36, 1.08, middle, 'OO'], [.36, .28, middle, 'OO', half, .24], [.87, .28, middle, 'OO', half, .24], [.87, .44, middle, 'OH'], [.87, .88, top, 'OO'],
   // 12 Round the trolley and back on to the worktop.
   [.87, 1.1, top, 'OD', half, .19], [1.46, 1.07, top, 'OD', half, .28], [1.76, .35, top, 'HD', half, .28],
 ]
@@ -53,13 +53,15 @@ const taped = [
   [1, [3.35, 4.16, 0], [2.35, 3.98, 0]], [1, [1.51, 3.55, 0], [2.4, 1.72, 0]], [1, [5.1, 1.5, 0], [6.6, 1.62, 0]],
 ]
 /** The worktops are wide enough to be the road by themselves: along these there is only the wall behind, or whatever else is
- *  there: the toaster beside the bread board, and the fridge's doorway. */
+ *  there: the toaster beside the bread board, the fridge's doorway, and the lemon at the end of the milk. */
 const walled = [[-1, [1.6, .75, top], [4.95, .35, top]], [-1, [7.3, .35, top], [7.85, 1.05, top]], [-1, [7.85, 2.05, top], [7.85, 3.3, top]], [-1, [1.1, 3.28, top], [.3, 2.5, top]],
-  [1, [.3, 2.45, top], [.3, 2.17, top]], [-1, [.87, .5, 1.06], [.96, 1.11, top]]]
+  [1, [.3, 2.45, top], [.3, 2.17, top]], [-1, [.87, .5, 1.06], [.96, 1.11, top]], [1, [.66, .28, middle], [.87, .43, middle]]]
 /** A few things left out on the worktops, pushed back against the wall: middle, how long, and whether they stand along the right wall. */
 const leftOut = [[2.62, .045, 110], [2.80, .045, 30], [4.22, .045, 84], [7.86, .045, 84], [8.155, .3, 56, true], [8.155, 2.42, 84, true], [8.155, 3.3, 56, true]]
-/** The toast shortcut: up a cheese ramp on to the toaster, and over two forks to the far side of the fridge's shelves. */
-const shortcut = { half: .09, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], [.75, 2.1, 1.28], [.87, 1.12, 1.24], [.87, .98, step]] }
+/** The toast shortcut: up a cheese ramp on to the toaster, and down two forks to the trolley, past the fridge. The forks point the way the
+ *  road goes there, so that whoever comes off them is already on it. */
+const forks = [[.8833, 2.15, 1.28], [1.2, 1.2, .98]]
+const shortcut = { half: .09, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], ...forks, [1.36, .72, top]] }
 
 // ---------------------------------------------------------------- what cars drive on
 const driveOver = new Set()
@@ -212,9 +214,9 @@ propped('Cheese', [.75, 3.12, top], [.75, 2.7, 1.08], .2, top, '#d9a934')
 surface('bench', [flat(.65, 2.4, .85, 2.7, 1.08)], steel, { noRecover: true })
 span('Toaster', .65, 2.4, .85, 2.7, top, .176, '#8e2f2a', { top: true })
 {
-  const [a, b] = [[.744, 2.15, 1.28], [.87, 1.08, 1.24]]
+  const [a, b] = forks, long = Math.hypot(b[0] - a[0], b[1] - a[1])
   ramp(a, b, shortcut.half * 2, steel, { g: 'forks' })
-  box('Forks', .81, 1.61, 1.23, .18, 1.05, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
+  box('Forks', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - .02, .18, long, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: Math.round(Math.atan2(b[0] - a[0], a[1] - b[1]) * 1e4) / 1e4 })
 }
 
 // ---- The fridge. What is behind a car stays in sight, so that it always looks like the inside of one: its back, its left side and
@@ -226,33 +228,28 @@ span('Fridge side', 1.09, deep, 1.15, .72, .86, 1.04, '#eceff0', shell)
 span('Fridge back', .14, deep, 1.09, deep + .05, .86, 1.04, ice)
 span('Fridge roof', .08, deep, 1.15, .72, 1.86, .04, '#eceff0', { ...shell, roof: true })
 span('Fridge door', .04, .72, .11, 1.72, .1, 1.76, '#eceff0')
-// Two rows of food stand along the back, on a car's left: what the fridge keeps, and below it what the freezer does.
-for (const [name, x0, x1, y1, h] of [['Juice', .15, .255, .06, .2], ['Leftovers', .27, .45, .07, .075], ['Pickles', .465, .545, .05, .125], ['Strawberries', .56, .73, .07, .07], ['Jam', .745, .825, .05, .1], ['Blue bowl', .84, 1.005, .07, .08], ['Pickles', 1.012, 1.085, .05, .125]])
-  span(name, x0, y1 - Math.min(.17, x1 - x0), x1, y1, shelf, h, '#d8e4e8', upper)
+// Food stands along the back, on a car's left: frozen things on the road's own shelf, and what a fridge keeps on a narrow one above it, which
+// hides none of the road.
+for (const [name, x0, x1, h] of [['Juice', .16, .265, .2], ['Leftovers', .28, .45, .075], ['Pickles', .465, .545, .125], ['Strawberries', .56, .73, .07], ['Jam', .745, .825, .1], ['Blue bowl', .84, .97, .07], ['Yoghurt', .99, 1.07, .07]])
+  span(name, x0, -.03 - Math.min(.115, x1 - x0), x1, -.03, shelf, h, '#d8e4e8', { ...upper, solid: false })
+span('Top shelf', .14, deep + .05, 1.09, -.02, shelf - .012, .01, ice, { ...upper, solid: false })
 for (const [name, x0, x1, y1, h] of [['Fish fingers', .15, .33, .06, .12], ['Frozen peas', .345, .515, .07, .085], ['Ice cream', .53, .69, .07, .11], ['Ice tray', .705, .885, .07, .045], ['Frozen peas', .9, 1.075, .07, .085]])
   span(name, x0, y1 - .16, x1, y1, middle, h, '#d3e6f0', lower)
-ramp([.3, 2.15, top], [.36, 1.08, shelf], .38, '#d8a868', { g: 'entry' })
-propped('Bread board wedge', [.3, 2.15, top], [.311, 1.955, top + .0729], .37, top, '#b98544', { g: 'entry' })
+ramp([.3, 2.15, top], [.36, 1.08, middle], .38, '#d8a868', { g: 'entry' })
+propped('Bread board wedge', [.3, 2.15, top], [.311, 1.955, top + .0346], .37, top, '#b98544', { g: 'entry' })
+// Past the worktop's end the board is still low enough to creep in under from the side.
+filled('Bread board wedge', [.311, 1.955, top + .0346], [.3225, 1.75, top + .071], .37, top)
 {
   // The bread board has a raised edge on its right: the trolley stands just below that side.
-  const on = v => [.3 + .06 * v + .19 + .012, 2.15 - 1.07 * v, top + (shelf - top) * v]
+  const on = v => [.3 + .06 * v + .19 + .012, 2.15 - 1.07 * v, top + (middle - top) * v]
   for (let i = 4; i < 12; i++) { const a = on(i / 12), b = on((i + 1) / 12); box('Bread board edge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2] - .02, .02, .092, .1, '#b98544', { g: 'entry', heading: -.056 }) }
 }
-surface('spill', [flat(.14, deep + .05, 1.09, .44, shelf), flat(.1, .72, .57, 1.09, shelf), flat(.14, .44, .57, .72, shelf)], ice, { ...upper, grip: chilled, paint: [.86, .93, .96] })
-ramp([.88, .44, shelf], [.88, .7, step], .42, cheese, upper)
-surface('spill', [flat(.67, .69, 1.09, 1.04, step)], ice, { ...upper, grip: chilled, paint: [.86, .93, .96] })
-ramp([.7, .865, step], [.5, .865, middle], .35, cheese, upper)
-span('Top shelf', .14, deep + .05, 1.09, .44, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
-span('Top shelf', .14, .44, .57, 1.09, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
-span('Pulled-out tray', .67, .44, 1.09, 1.04, step - .012, .01, ice, { ...upper, roof: true, solid: false })
-span('Butter', .575, .45, .665, .68, shelf, .08, yellow, upper)
-span('Shelf edge', .57, .68, .59, 1.09, shelf, .07, '#a9cbe0', upper)
-span('Tray edge', 1.09, .72, 1.11, 1.06, step - .04, .11, '#a9cbe0', upper)
-for (const [x0, x1] of [[.12, .79], [.95, 1.11]]) span('Tray edge', x0, 1.04, x1, 1.06, middle, x0 > .5 ? .15 : .14, '#a9cbe0', upper)
-span('Tray edge', .11, .72, .13, 1.06, middle, .14, '#a9cbe0', upper)
-surface('spill', [flat(.14, deep + .05, 1.09, .44, middle), flat(.14, .44, .5, .69, middle), flat(.5, .44, .66, .69, middle), flat(.14, .69, .5, 1.04, middle)], '#c5e4f5', { ...lower, grip: frozen, paint: [.93, .97, 1] })
-span('Middle shelf', .14, deep + .05, .66, .69, middle - .012, .01, '#c5e4f5', { ...lower, roof: true, solid: false })
-can('Yoghurt', .62, .415, shelf, .035, .07, '#f3d9e4', upper)
+// One shelf, nothing under it to see and nothing over it: in on the left, round the milk, and out on the right.
+surface('spill', [flat(.14, deep + .05, 1.09, .44, middle), flat(.14, .44, .57, .72, middle), flat(.1, .72, .57, 1.09, middle), flat(.57, .44, .66, .69, middle)], '#c5e4f5', { ...lower, grip: frozen, paint: [.93, .97, 1] })
+span('Middle shelf', .14, deep + .05, 1.09, .44, middle - .012, .01, '#c5e4f5', { ...lower, solid: false })
+span('Shelf front', .1, .44, .57, 1.09, middle - .012, .01, '#c5e4f5', { ...lower, solid: false })
+span('Shelf edge', .57, .68, .59, 1.09, middle, .07, '#a9cbe0', lower)
+span('Shelf edge', .11, .72, .13, 1.06, middle, .07, '#a9cbe0', lower)
 can('Lemon', .62, .418, middle, .032, .05, yellow, lower)
 span('Milk', .575, .45, .665, .68, .9, .32, '#f5f7f8', lower)
 ramp([.88, .44, middle], [.88, .88, top], .42, cheese, lower)
@@ -271,24 +268,25 @@ surface('bench', [flat(2.2, 2.6, 2.9, 2.75, table + .009)], '#c98d4f', { ...onTa
 for (let i = 0; i < 18; i++) can('Biscuit', 2.24 + (i >> 1) * .078 + (i % 2) * .012, i % 2 ? 2.713 : 2.639, table, .0385, .008, '#b87b3e', { ...onTable, solid: false })
 surface('bench', [flat(1.92, 3.06, 2.86, 3.41, table + .009)], '#d9b27c', onTable)
 // The knife chops by itself (hazards.ts): what it is cutting lies beside it, in its half of the road.
-box('Carrot', 2.5, 3.352, table + .009, .17, .032, .028, '#e87722', onTable)
 for (const [x, y, c] of [[2.68, 3.14, '#e87722'], [2.12, 3.15, '#d8433a']]) can('Vegetable', x, y, table + .009, .03, .035, c, onTable)
 
 // ---- Big things on the floor.
 span('Shopping bag', 2.55, 4.4, 2.98, 4.75, 0, .32, '#b9905c')
 span('Egg box', 1.05, 4.24, 1.45, 4.36, 0, .07, '#9aa58d')
 
-// ---- A paper cup on its side with its base pushed out: a tunnel down the middle of the aisle, with room to pass on both sides.
-const cup = { g: 'cup' }
-for (const y of [1.546, 1.654]) span('Paper cup', 6.15, y - .004, 6.31, y + .004, 0, .075, '#e7ddc8', cup)
-span('Paper cup', 6.15, 1.55, 6.31, 1.65, .075, .01, '#d9694a', { ...cup, roof: true, solid: false })
+// ---- What has run out of the washing-up bottle: a slippery pool all round it, widest at its cap. src/kitchen/soap.ts paints it.
+puddle('soap', 7.85, 2.75, top, .12, .21, '#35b45c', { grip: .28, paint: [.2, .66, .34], noRecover: true })
+
+// ---- An egg dropped in the aisle: its white is slippery, and there is a dry lane on both sides. Three that did not break lie round it.
+puddle('egg', 4.3, 1.2, 0, .125, .1, '#f2ecd2', { grip: .4, paint: [.96, .93, .78] })
 
 // ---- Loose things. The ice cubes wait inside the bag, out of sight, until they spill.
-for (const [i, [x, y, h]] of [[4.2, 2.64, .1], [4.14, 2.86, 2.9], [4.22, 2.78, .4]].entries()) knick('Teaspoon.' + i, x, y, drawer, .06, .014, .008, i % 2 ? '#c9ced3' : steel, h)
+for (const [i, [x, y, h]] of [[4.17, 2.635, .35], [4.25, 2.865, 2.8], [4.10, 2.80, 1.1]].entries()) knick('Teaspoon.' + i, x, y, drawer, .14, .031, .012, i % 2 ? '#c9ced3' : steel, h)
 for (const [i, [x, y]] of [[3.42, 4.3], [3.5, 4.42], [3.36, 4.18], [3.55, 4.62], [3.3, 4.06], [3.44, 4.52], [3.62, 4.44], [3.28, 4.2]].entries()) knick('Pea.' + i, x, y, 0, .018, .018, .016, i % 3 ? '#63a83e' : '#7dbb52', i)
+for (const [i, [x, y]] of [[4.09, 1.31], [4.49, 1.08], [4.52, 1.33]].entries()) knick('Egg.' + i, x, y, 0, .056, .043, .043, '#d9a67a', i * 2.1 + .4)
 knick('Grape.0', 5.0, 1.42, 0, .026, .024, .022, '#7a4a8c', .3)
 knick('Grape.1', 5.6, 1.5, 0, .026, .024, .022, '#7a4a8c', 1.1)
-for (const [i, [x, y]] of [[2.362, 3.31], [2.338, 3.352], [2.366, 3.39]].entries()) knick('Slice.' + i, x, y, table + .009, .03, .03, .007, '#e87d28', i)
+for (const [i, [x, y]] of [[2.362, 3.31], [2.338, 3.352], [2.366, 3.39]].entries()) knick('Slice.' + i, x, y, table + .009, .036, .036, .012, '#e87d28', i)
 const bag = [2.76, 4.38]
 for (let i = 0; i < 5; i++) knick('Ice.' + i, bag[0] + (i - 2) * .06, bag[1], -.4, .034, .034, .03, '#d6f0fb', i * .3)
 
@@ -301,20 +299,26 @@ const hazards = {
   // The fan draws cars towards the back wall and takes weight off those in the air.
   // The fan lifts cars between the board's foot and its lip, and lets them down again from `down` on.
   hood: { ...patch(6.35, 0, 7.35, .7, top), foot: patch(6.48, 0, 6.48, 0, top).x, lip: patch(6.76, 0, 6.76, 0, top).x, down: patch(6.95, 0, 6.95, 0, top).x },
-  // The bottle lies in the middle of the road, its cap towards whoever comes next. Driven over straight, it squirts back up the road; by
-  // a car that is turning, to the side it turns to. `slicks` are where that lands: back, a driver's left, and right.
-  bottle: { ...patch(7.80, 2.675, 7.90, 2.925, top), high: 18, slicks: [[7.85, 2.38, .1, .24], [7.965, 2.76, .1, .21], [7.735, 2.76, .1, .21]].map(([x, y, rx, ry]) => ({ ...spot(x, y, top), rx: m(rx), ry: m(ry) })) },
+  // The bottle lies in the middle of the road, solid and as high as a car, in the pool that has run out of it. Nothing moves it.
+  bottle: { ...patch(7.815, 2.655, 7.885, 2.905, top), high: m(.056) },
+  // Where a surface feels unlike others of its kind (src/kitchen/surfaces.ts), and how far from its height that goes, for ramps.
+  feels: [
+    ['wire', 'bench', 6.8, 3.2, 7.5, 3.8, rack], ['biscuit', 'bench', 2.2, 2.6, 2.9, 2.75, table + .009], ['scored', 'bench', 1.92, 3.06, 2.86, 3.41, table + .009],
+    ['wood', 'bench', .64, .7, 2.02, 1.36, top], ['wood', 'bench', t.x0, t.y0, t.x1, t.y1, table], ['padding', 'ramp', 5.5, 3.1, 6.95, 4.75, rack / 2, .35],
+    ['cheese', 'ramp', .6, 2.69, .9, 3.14, 1, .15], ['cheese', 'ramp', .66, .43, 1.1, .89, 1, .15], ['prongs', 'ramp', .8, .6, 1.5, 2.3, 1.1, .3],
+  ].map(([feel, kind, x0, y0, x1, y1, z, high = .008]) => ({ feel, kind, ...patch(x0, y0, x1, y1, z), high: m(high) })),
   // They tumble out of the top of the bag, over whatever stands beside the road.
   ice: { ...spot(bag[0], 3.88, 0), from: spot(bag[0], bag[1], .33), wet: m(.06) },
-  // A turntable lying in the aisle: one half of it carries cars forwards and the other back, and it turns the other way each time.
-  susan: { ...spot(4.3, 1.2, 0), radius: m(.2) },
-  // It lies across the outer half of the road, and rolls between two spots when a car knocks it; the inner half is free.
+  // It rolls to and fro over the dough on the outer half of the road, between two spots; the inner half is free.
   pin: { ...spot(2.8, 2.145, table), from: r2(X(2.35)), to: r2(X(3.2)), radius: m(.026), half: m(.105) },
   // It swings round on its base as it blows: the jet starts across the road and ends along the wall, the way the cars drive.
   kettle: { ...spot(.13, 2.78, top), long: m(.5), half: m(.06) },
-  toaster: { ...patch(.65, 2.4, .85, 2.7, 1.08), aim: spot(.75, 1.9, 1.28) },
+  // `aim` is where on the forks it throws cars, and `way` the heading they lie along.
+  toaster: { ...patch(.65, 2.4, .85, 2.7, 1.08), aim: spot(.9667, 1.9, 1.201), way: Math.round(Math.atan2(forks[1][1] - forks[0][1], forks[1][0] - forks[0][0]) * 1e4) / 1e4 },
   // It lies across the outer half of the board, lifts, and chops: the inner half is always free.
   knife: { ...patch(2.389, 3.285, 2.411, 3.41, table + .009), high: m(.045) },
+  // What it cuts lies along the board with its cut end against the blade, and gets one `slice` shorter with every chop.
+  carrot: { ...spot(2.4125, 3.35, table + .009), long: m(.2), half: m(.018), slice: m(.017) },
 }
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
@@ -371,10 +375,10 @@ for (let i = 0, run = 0; i < fine.length && points.length < count; i++) {
   const nearest = ([x, y, z]) => points.reduce((best, p, i) => { const d = Math.hypot(p[0] - X(x), p[1] - Y(y), 3 * (p[2] - Z(z))); return d < best[0] ? [d, i] : best }, [Infinity, 0])[1]
   const edge = (i, s, kind) => { kinds[i] = s < 0 ? kind + kinds[i][1] : kinds[i][0] + kind }
   for (const [kind, list] of [['W', walled], ['T', taped]]) for (const [s, from, to] of list) for (let i = nearest(from), last = nearest(to); ; i = (i + 1) % count) { edge(i, s, kind); if (i === last) break }
-  // The hob's open sides are where its flames reach, and nothing sticks to a frosty shelf. All other open sides get tape.
+  // The hob's open sides are where its flames reach, and the cheese down out of the fridge has its walls. All other open sides get tape.
   for (const [i, [x, y, z]] of points.entries()) for (const s of [-1, 1]) {
     if (kinds[i][s < 0 ? 0 : 1] !== 'O' || x > X(4.9) && y < Y(.7)) continue
-    edge(i, s, x < X(1.1) && y < Y(1.1) && z > Z(.95) ? 'W' : 'T')
+    edge(i, s, x < X(1.1) && y < Y(1.1) && z > Z(.95) && z < Z(middle) - 2 ? 'W' : 'T')
   }
 }
 // The road widens and narrows little by little.
@@ -498,8 +502,8 @@ const track = {
   gates: [gate('the hob', 5.85, .45, top), gate('the sink', 7.85, 1.55, top), gate('the dishwasher', 7, 3.5, rack), gate('the shopping', 2.8, 3.88, 0, 300), gate('the board bridge', 1.51, 2.9, 0, 300), gate('under the table', 3.05, 2.75, 0, 300),
     gate('the aisle', 4.2, 1.2, 0, 300), gate('the cutlery drawer', 4.15, 2.75, drawer), gate('the back of the table', 2.8, 2.28, table), gate('the middle of the table', 2.5, 2.75, table), gate('the front of the table', 2.4, 3.23, table),
     // Those of 300 are beside tape: running over it does not cost a lap.
-    // None from here to where the toast shortcut joins the road again: either way counts.
-    gate('the left worktop', 1.05, 3.28, top), gate('the fridge', .62, .28, middle), gate('the trolley', 1.25, 1.08, top)],
+    // None from here to where the toast shortcut joins the road again: either way counts, and the forks come down before the trolley's.
+    gate('the left worktop', 1.05, 3.28, top), gate('the trolley', 1.6, .73, top)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Spoon landing', 6.45, 0, 7.3, .7, .8, 1.1), zone('Dishwasher landing', 7.02, 3.2, 7.55, 3.8, .5, .95)],
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },

@@ -14,11 +14,11 @@ export const kitchenRace = () => trackRace(kitchen.track, ({ world, props, cours
   let left = 0
   return {
     step(cars, busy) {
-      left = busy || hazards.rolling ? lingers : Math.max(0, left - fixedStep)
+      left = busy ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },
     driver(session) {
-      // Everyone joins again for each round, and finds the bottle full and its puddle gone.
+      // Everyone joins again for each round, and finds the rolling pin back in the middle.
       hazards.settle()
       return officeUnstick(session)
     },

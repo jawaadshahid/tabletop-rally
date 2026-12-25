@@ -49,7 +49,7 @@ def tiles():
     grit = b.noise(180, (1, 1), .3)
     rgb = lay(rgb, np.array([.70, .67, .61]), joint) * (1 + joint * .05 * grit)[..., None]
     height = step(1.0, 5.5, side) * .8 + .05 * pool + .10 * (lean - .5) * (x / 150 - .5) + .10 * (sway - .5) * (y / 75 - .5)
-    save("tiles", rgb, .13 + .03 * each + .65 * joint, None, height, 3.2, size=1024)
+    save("tiles", rgb, .13 + .03 * each + .65 * joint, None, height, 3.2, size=512)
 
 
 def checks():
@@ -79,10 +79,53 @@ def frost():
     t = np.clip(.90 + .05 * cloud + .05 * crisp, 0, 1)
     rgb = np.stack([t * .86, t * .955, t * 1.03], -1)
     rgb = lay(rgb, np.array([.95, .98, 1]), np.clip(needles, 0, 1) * .75)
-    save("frost", np.clip(rgb, 0, 1), .16 + .30 * np.clip(needles, 0, 1) + .05 * cloud, None, .5 + .25 * needles + .05 * crisp, .8, size=512)
+    save("frost", np.clip(rgb, 0, 1), .16 + .30 * np.clip(needles, 0, 1) + .05 * cloud, None, .5 + .25 * needles + .05 * crisp, .8, size=256)
 
 
-ALL = (stone, tiles, checks, frost)
+def dough():
+    """Rolled-out dough: soft lumps, the pin's faint strokes, small bubbles and pits, flecks of butter, and flour that has stuck in patches."""
+    b = Brush("dough 1", 768)
+    cloud, lump, fine = b.noise(5), b.noise(17, (1, 1), .5), b.noise(120, (1, 1), .3)
+    strokes, drift, grain = b.noise(9, (1, 7), .4), b.noise(6, (1, 2), .6), b.noise(75, (1, 1), .5)
+    t = 1 + .030 * cloud + .035 * lump + .022 * strokes + .018 * fine
+    rgb = np.stack([t * .905, t * .815, t * .625], -1)
+    butter, pit, bubble = b.noise(38, (1, 1), .3), b.noise(52, (1, 1), .3), b.noise(34, (1, 1), .3)
+    spots = lambda n, much: step(*np.quantile(n, (1 - much, 1 - much * .35)), n)
+    rgb = lay(rgb, (.93, .77, .44), spots(butter, .05) * .55)
+    rgb = lay(rgb, (.70, .56, .36), spots(pit, .035) * .60)
+    flour = step(.15, 1.1, drift + .55 * grain)
+    rgb = lay(rgb, (.965, .95, .905), flour * .80)
+    height = .5 + .14 * lump + .10 * strokes + .05 * fine + .20 * spots(bubble, .05) - .35 * spots(pit, .035) + .10 * flour * grain
+    save("dough", np.clip(rgb, 0, 1), .62 + .25 * flour, None, height, 3.0, size=256)
+
+
+def skin():
+    """Over the colour of any fruit, vegetable or cheese: it is nowhere quite the same, with paler freckles and small bruises, and faint streaks."""
+    b = Brush("skin 1", 384)
+    cloud, blotch, streak, fine = b.noise(4), b.noise(11, (1, 1), .5), b.noise(10, (1, 6), .5), b.noise(70, (1, 1), .4)
+    t = .87 + .045 * cloud + .055 * blotch + .045 * streak + .02 * fine
+    rgb = np.stack([t, t * (.985 + .02 * cloud), t * (.96 + .03 * blotch)], -1)
+    spots = lambda n, much: step(*np.quantile(n, (1 - much, 1 - much * .4)), n)
+    freckle, bruise = spots(b.noise(44, (1, 1), .3), .05), spots(b.noise(15, (1, 1), .4), .06)
+    rgb = lay(rgb, (.99, .97, .88), freckle * .45)
+    rgb = lay(rgb, rgb * .74, bruise * .55)
+    save("skin", np.clip(rgb, 0, 1), .30 + .07 * blotch + .10 * bruise + .04 * fine, None, .5 + .12 * blotch + .06 * fine - .10 * bruise, 1.2, size=256)
+
+
+def crumb():
+    """Anything baked: browned in patches, with an open, crumbly top that catches the light."""
+    b = Brush("crumb 1", 384)
+    cloud, brown, grain, fine = b.noise(5), b.noise(13, (1, 1), .6), b.noise(46, (1, 1), .5), b.noise(130, (1, 1), .4)
+    t = .88 + .05 * cloud + .05 * grain + .035 * fine
+    rgb = np.stack([t, t * .985, t * .955], -1)
+    spots = lambda n, much: step(*np.quantile(n, (1 - much, 1 - much * .4)), n)
+    toast, pore = step(.2, 1.7, brown), spots(b.noise(40, (1, 1), .3), .10)
+    rgb = lay(rgb, rgb * np.array([.80, .68, .52]), toast * .75)
+    rgb = lay(rgb, rgb * np.array([.66, .56, .46]), pore * .75)
+    save("crumb", np.clip(rgb, 0, 1), .74 + .08 * fine, None, .5 + .16 * grain + .08 * fine - .32 * pore, 2.6, size=256)
+
+
+ALL = (stone, tiles, checks, frost, dough, skin, crumb)
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for paint in ALL:

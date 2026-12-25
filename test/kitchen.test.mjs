@@ -60,7 +60,7 @@ test('the Kitchen track file is what its generator writes', () => {
 test('the lap is longer than Home Office and shorter than Garage Shed, on several levels', () => {
   const length = points.reduce((sum, p, i) => sum + Math.hypot(p[0] - points[(i + 1) % n][0], p[1] - points[(i + 1) % n][1]), 0) / metre
   assert.ok(length > 40 && length < 53, length + ' m')
-  for (const level of [0, .74, .9, 1.09, 1.3]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 3).length > 12, 'level ' + level)
+  for (const level of [0, .74, .9, 1.09]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 3).length > 12, 'level ' + level)
 })
 
 // The layout by itself. test/kitchen-hazards.test.mjs has laps down the middle with the hazards, at every point of their cycle.
@@ -214,25 +214,27 @@ test('a car may cross the tape and come back, but one that cuts over the floor t
   }
 })
 
-test('the fridge: in at the top, round and down twice, and out on the trolley, along every line and on boost', () => {
+test('the fridge: up the board, once round the milk, and out on the trolley, along every line and on boost', () => {
   const session = kitchenSession(), { course } = session, inside = points.filter(p => p[0] < plan(1.09, 0)[0] && p[1] < plan(0, 1.05)[1] && p[2] > .89 * metre)
-  assert.ok(inside.length * 21.8 / metre > 3, 'more than three metres of it')
+  assert.ok(inside.length * 21.8 / metre > 1.8, 'nearly two metres of it')
+  // Its road never crosses itself or runs over another part of itself, so there is only ever one way to see.
+  for (const [i, p] of inside.entries()) for (const q of inside.slice(i + 22)) assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) > 200, `${p} and ${q}`)
   // Whatever is overhead leaves room for a car.
   for (const [x, y, z] of inside) assert.ok((session.world.support(x, y, z + 7, 48)?.height ?? z) < z + 7, `${x}, ${y}, ${z} has headroom`)
   const last = course.locate(...plan(1.25, 1.08), .9 * metre).sample
   for (const how of [{}, { off: 40 }, { off: -40 }, { boost: true }]) assert.deepEqual(drive({ ...how, from: course.locate(...plan(.9, 3.28), .9 * metre).sample, until: last }).crashes, [], JSON.stringify(how))
 })
 
-test('the toast shortcut counts, saves two seconds when it is timed right, still works after a wait, and gains nothing over the side', () => {
-  /** From the left worktop to the trolley: seconds, and whether it crashed. `at` is where the hazards' clock starts. */
+test('the toast shortcut counts, saves about two seconds for whoever just waits for the toast and more when it is timed right, and gains nothing over the side', () => {
+  /** From the left worktop to where the trolley ends: seconds, and whether it crashed. `at` is where the hazards' clock starts. */
   const run = (cut, { at = 0, wait = false } = {}) => {
     const session = kitchenSession(), { state, course } = session, { car } = state
-    const from = course.locate(...plan(1.15, 3.28), .9 * metre).sample, to = course.locate(...plan(1.1, 1.1), .9 * metre).sample
+    const from = course.locate(...plan(1.15, 3.28), .9 * metre).sample, to = course.locate(...plan(1.72, .46), .9 * metre).sample
     session.startAt((from - course.finishSample + n) % n / n)
     session.hazards.clock.time = at
     Object.assign(car, { vx: Math.cos(car.heading) * 250, vy: Math.sin(car.heading) * 250 })
     state.nextGate = course.gates.findIndex(gate => gate.label === 'the left worktop')
-    const up = [plan(.86, 3.27), plan(.75, 3.12), plan(.75, 2.7), plan(.75, 2.5)], on = [plan(.8, 1.75), plan(.87, 1.12), plan(.8, .88), plan(.55, .86)]
+    const up = [plan(.86, 3.27), plan(.75, 3.12), plan(.75, 2.7), plan(.75, 2.5)], on = [plan(1.05, 1.65), plan(1.17, 1.29), plan(1.36, .74)]
     let time = 0, k = cut ? 0 : 9, j = 0, thrown = false, crashed = false
     for (; time < 20 && !crashed && !(state.sample >= to && state.sample < to + 60); time += 1 / 120) {
       const speed = Math.hypot(car.vx, car.vy), sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading))
@@ -247,29 +249,33 @@ test('the toast shortcut counts, saves two seconds when it is timed right, still
           most = left < 14 ? 0 : Math.min(200, left * 3)
           over = 10
         }
-      } else if (thrown && j < 4) {
-        while (j < 4 && car.phase !== 'jump' && Math.hypot(on[j][0] - car.x, on[j][1] - car.y) < 34) j++
-        if (j < 4) aim = { x: on[j][0], y: on[j][1] }
-        most = j < 3 ? 400 : 200
+      } else if (thrown && j < 3) {
+        while (j < 3 && car.phase !== 'jump' && Math.hypot(on[j][0] - car.x, on[j][1] - car.y) < 34) j++
+        if (j < 3) aim = { x: on[j][0], y: on[j][1] }
+        most = 400
       }
       session.tick({ ...idle, steering: speed > 15 ? limit(turned(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading) * 3) : 0, gas: speed < most, brake: speed > most + over })
       crashed = car.phase === 'crashed'
     }
     return { time, crashed, thrown, missed: session.skipped.count, gate: state.nextGate }
   }
-  const road = run(false), timed = Array.from({ length: 12 }, (_, i) => run(true, { at: i / 4 })).filter(r => r.thrown && !r.crashed)
+  const road = run(false), timed = Array.from({ length: 24 }, (_, i) => run(true, { at: i / 4 })).filter(r => r.thrown && !r.crashed)
   assert.ok(!road.crashed && !road.thrown)
-  assert.ok(timed.length > 0 && timed.length < 6, timed.length + ' of 12 moments are right')
+  assert.ok(timed.length > 0 && timed.length < 6, timed.length + ' of 24 moments are right')
   const best = Math.min(...timed.map(r => r.time))
-  assert.ok(road.time - best > 1.5 && road.time - best < 2.8, `saves ${(road.time - best).toFixed(2)} s`)
-  for (let at = 0; at < 3; at += .25) {
+  assert.ok(road.time - best > 1.5 && road.time - best < 5, `saves ${(road.time - best).toFixed(2)} s`)
+  const waited = []
+  for (let at = 0; at < 6; at += .25) {
     const patient = run(true, { at, wait: true })
-    assert.ok(patient.thrown && !patient.crashed && patient.time < road.time + .8, `waiting from ${at}: ${JSON.stringify(patient)}`)
+    assert.ok(patient.thrown && !patient.crashed && patient.time < road.time + 1.2, `waiting from ${at}: ${JSON.stringify(patient)}`)
     timed.push(patient)
+    waited.push(road.time - patient.time)
   }
+  const usual = waited.reduce((sum, v) => sum + v) / waited.length
+  assert.ok(usual > 1.4 && usual < 2.6, `whoever waits saves ${usual.toFixed(2)} s on average`)
   for (const r of timed) assert.deepEqual([r.missed, r.gate], [0, road.gate], 'the same checkpoints, and the game does not take it for a cut')
-  // Over the side it is down to the floor, or on to the trolley, from where the game puts it back.
-  for (const [x, y] of [[.82, 1.9], [.84, 1.75], [.85, 1.5], [.86, 1.3]]) for (const side of [-1, 1]) {
+  // Over the side it is down to the floor, from where the game puts it back. (Their last bit is over the trolley, where they end.)
+  for (const [x, y] of [[.967, 1.9], [1.017, 1.75], [1.067, 1.6]]) for (const side of [-1, 1]) {
     const session = kitchenSession(), { state, course, world } = session, { car } = state, [px, py] = plan(x, y)
     const from = course.locate(...plan(.3, 2.6), .9 * metre).sample
     session.startAt((from - course.finishSample + n) % n / n)
@@ -316,7 +322,7 @@ test('the artwork was built from this layout, its light covers the lap, and the 
 test('a car that falls into the sink crashes there and comes back, and the knife only catches a car in its own half of the board', () => {
   for (const steering of [-1, 1]) {
     const session = kitchenSession(), { car } = session.state
-    session.startAt(.125)
+    session.startAt((session.course.locate(...plan(7.85, 1.08), .9 * metre).sample - session.course.finishSample + n) % n / n)
     let lowest = Infinity, crashed = false, back = false
     for (let k = 0; k < 120 * 6; k++) {
       session.tick({ ...idle, gas: true, steering: k > 40 ? steering : 0 })
