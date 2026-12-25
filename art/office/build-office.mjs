@@ -14,8 +14,7 @@ const r2 = v => Math.round(v * 100) / 100
 const desk = .74, tray = .60, gaming = .70, box1 = .42, cabinet = .42
 
 // ---------------------------------------------------------------- the lap
-// Corners of the road: [x, y in plan units, z in metres, edges, w]. Each corner is rounded to `round`, about as tight as
-// Desk Drop's: a car flat out runs wide.
+// Corners of the road: [x, y in plan units, z in metres, edges, w]. Each corner is rounded to `round`. At full speed a car runs wide.
 //
 // `edges` is what makes the track from that corner to the next, on the left and then the right of a driver:
 //   T  tape: a painted line. Cross it and you are off the road, but nothing stops you.

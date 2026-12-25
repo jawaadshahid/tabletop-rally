@@ -13,7 +13,7 @@ const anchorPoint = roadAt(26)
 const distantPoint = roadAt(-34)
 import { fixedStep } from '../src/driving.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
-import { negotiateSharedView } from '../src/desk-drop-camera.ts'
+import { negotiateSharedView } from '../src/track-camera.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 
 test('three losses end the match; earlier losses regrid both cars near the winner', () => {

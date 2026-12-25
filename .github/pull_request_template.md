@@ -14,7 +14,7 @@
 
 ## Shared-system impact and decisions
 
-<!-- Handling, controls, cameras, rendering, rooms/server, dependencies, downloads and deployment; note conflicts and decisions still needed. -->
+<!-- Handling, controls, cameras, rendering, rooms/server, dependencies, downloads and deployment; note conflicts and decisions still needed. For new tracks, state the ID and whether this is a preview or integration. Standard additions need no maintainer decision (CONTRIBUTING.md#choose-the-scope). -->
 
 ## Validation
 

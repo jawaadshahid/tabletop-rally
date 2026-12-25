@@ -1,0 +1,1294 @@
+"""Build, light and export what the Bathroom looks like, from its layout. Run headless after build-bathroom.mjs:
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/bathroom/build_bathroom_art.py
+    ... -- --quick      a small, grainy light bake, to look at shapes and materials
+    ... -- --save       also write bathroom.blend beside this script, to look round in Blender
+
+Every solid thing fills the box the layout gives it, so that cars hit what they see. The models are made with
+art/office/making.py, and the light, packing and export are art/office/build_office_art.py's. It writes, into
+src/assets/bathroom: bathroom-room.glb, bathroom-lightmap.webp, bathroom-shade.webp, bathroom-env.webp, bathroom-things.glb
+(whatever the game moves) and bathroom-art.json (which layout it was built from)."""
+import hashlib
+import json
+import math
+import os
+import random
+import shutil
+import sys
+import tempfile
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector, noise
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "office"), os.path.join(HERE, "..", "garage")]
+import making                                                           # noqa: E402
+from making import FINISHES, RIGHT, Maker                               # noqa: E402
+import build_office_art as office                                       # noqa: E402  its tools; it builds nothing when borrowed
+
+OUT, DRAFT = os.path.join(HERE, "..", "..", "src", "assets", "bathroom"), tempfile.mkdtemp()
+data = json.load(open(os.path.join(OUT, "bathroom-track.json")))
+track, shapes = data["track"], data["shapes"]
+U = 1 / track["unitsPerMetre"]
+office.OUT, office.track, office.shapes = DRAFT, track, shapes
+office.SKY, office.SKY_COLOUR = .74, (.84, .93, 1)                       # a bright room, white all round
+
+FINISHES.update({
+    "tiles": dict(tex="tiles", tile=.60, uv="", relief=.8),
+    "hexagons": dict(tex="floor", tile=.40, uv="", relief=.7),
+    "terry": dict(tex="terry", tile=.16, uv="vary", relief=1),
+    "froth": dict(tex="froth", tile=.19, uv="", relief=.85),
+    "bubble": dict(rough=.04, shiny=1, clear=.34),
+    "sponge": dict(tex="sponge", tile=.13, uv="vary", relief=1),
+    "raft": dict(tex="foam", tile=.20, uv="vary", relief=.7),
+    "enamel": dict(rough=.12),
+    "terrazzo": dict(tex="terrazzo", tile=.40, uv="", relief=.3),
+    "quilt": dict(tex="quilt", tile=.12, uv="vary", relief=.8),
+    "plaster": dict(tex="roller", tile=.35, uv="", relief=.4),
+    "paintwork": dict(tex="painted", tile=.6, uv="grain", relief=.5, long=1.4, shine=.7),
+    "mirror": dict(rough=.03, metal=1),
+    "fern": dict(rough=.5),
+    "teak": dict(tex="planks", tile=1.24, uv="grain", relief=.9, long=2.097, boards=8),
+    "frosted": dict(rough=.5),
+})
+theirs = making.picture
+
+
+def picture(name, plain=False):
+    path = os.path.join(HERE, "textures", name + ".png")
+    if not os.path.exists(path):
+        return theirs(name, plain)
+    image = bpy.data.images.load(path, check_existing=True)
+    if plain:
+        image.colorspace_settings.name = "Non-Color"
+    return image
+
+
+making.picture = picture
+WHITE, TEAK, CORAL, TEAL, SUN, LEAF = "#eceeea", "#f6d9b4", "#ee7a62", "#3f97a3", "#f6c445", "#7fb87a"
+WATER, BATH, SHELF = .44, .52, .88
+chance = random.Random(4)
+
+
+# Everything below is in the layout's own metres: x to the right, y towards the player, z up.
+def at(x, y, z=0.0):
+    return x - 3.2, 2.6 - y, z
+
+
+def maker(name, group=None):
+    return Maker(name, group)
+
+
+def own(s):
+    """A maker in the space of one of the layout's boxes, from the middle of its foot, and the box's width, depth and height."""
+    return Maker(s["n"], s.get("g"), s["x"], s["y"], s["z0"], s["heading"]), 2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U
+
+
+def named(name):
+    return [s for s in shapes if s["n"] == name]
+
+
+def outlined(points):
+    """Places in the layout as an outline that runs anticlockwise in Blender's space."""
+    out = [at(*p)[:2] for p in points]
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(out, [*out[1:], out[0]]))
+    return out if area > 0 else out[::-1]
+
+
+def rounded(points, r, n=4):
+    out = []
+    for i, p in enumerate(points):
+        a, p, b = Vector(points[i - 1]), Vector(p), Vector(points[(i + 1) % len(points)])
+        reach = min(r, (a - p).length * .48, (b - p).length * .48)
+        a, b = p + (a - p).normalized() * reach, p + (b - p).normalized() * reach
+        out += [tuple(a * (1 - t) ** 2 + p * 2 * t * (1 - t) + b * t * t) for t in (k / n for k in range(n + 1))]
+    return out
+
+
+def holed(m, material, colour, outline, hole, top, thick, soft=.004):
+    """A slab with this outline and a hole in it (both anticlockwise)."""
+    bm = bmesh.new()
+    rims = [[bm.verts.new((x, y, top)) for x, y in line] for line in (outline, hole)]
+    edges = [bm.edges.new((line[i], line[(i + 1) % len(line)])) for line in rims for i in range(len(line))]
+    bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges, normal=(0, 0, 1))
+    bm.normal_update()
+    bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0])
+    for line, way in zip(rims, (1, -1)):
+        low = [bm.verts.new(v.co - Vector((0, 0, thick))) for v in line]
+        for i in range(len(line)):
+            k = (i + 1) % len(line)
+            f = (low[i], low[k], line[k], line[i])
+            bm.faces.new(f if way > 0 else f[::-1])
+    bmesh.ops.bevel(bm, geom=edges[:len(outline)], offset=soft, segments=2, profile=.5, affect="EDGES")
+    bm.normal_update()
+    return m.add(bm, material, colour, as_drawn=True)
+
+
+def lies(m, material, colour, points, z, group_z=None):
+    """Something flat and thin, from places in the layout: it takes its light from what is under it."""
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new((*p, z)) for p in outlined(points)])
+    bm.normal_update()
+    m.add(bm, material, colour, smooth=False, as_drawn=True)["lies"] = True
+
+
+def slab(m, material, colour, x0, y0, x1, y1, top, thick, soft=.003, **more):
+    return m.box(material, colour, (x1 - x0, y1 - y0, thick), at((x0 + x1) / 2, (y0 + y1) / 2, top - thick), soft, **more)
+
+
+def loop(x0, y0, x1, y1, r, z, n=7):
+    """A rectangle with round corners, anticlockwise from above in Blender's space."""
+    out = []
+    for cx, cy, a0 in ((x1 - r, y0 + r, 0), (x0 + r, y0 + r, 90), (x0 + r, y1 - r, 180), (x1 - r, y1 - r, 270)):
+        for i in range(n + 1):
+            a = math.radians(a0 + 90 * i / n)
+            out.append(at(cx + r * math.cos(a), cy - r * math.sin(a), z))
+    return out
+
+
+def lofted(m, material, colour, rings, close=False):
+    bm = bmesh.new()
+    rows = [[bm.verts.new(p) for p in ring] for ring in rings]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(a)):
+            k = (i + 1) % len(a)
+            bm.faces.new((a[i], a[k], b[k], b[i]))
+    if close:
+        bm.faces.new(rows[-1])
+    return m.add(bm, material, colour, as_drawn=True)
+
+
+# ------------------------------------------------------------------ the room itself
+WIDE, DEEP, TILED, HIGH = 8.0, 6.9, 1.25, 2.3                                   # it goes on past the track, to the right and in front
+
+
+def walls():
+    m = maker("Walls")
+    m.sheet("tiles", "#b9e0d8", [at(0, .001, 0), at(WIDE, .001, 0), at(WIDE, .001, TILED), at(0, .001, TILED)])
+    m.sheet("tiles", "#b9e0d8", [at(.001, DEEP, 0), at(.001, 0, 0), at(.001, 0, TILED), at(.001, DEEP, TILED)])
+    m.sheet("plaster", "#f8ead6", [at(0, .001, TILED), at(WIDE, .001, TILED), at(WIDE, .001, HIGH), at(0, .001, HIGH)])
+    m.sheet("plaster", "#f8ead6", [at(.001, DEEP, TILED), at(.001, 0, TILED), at(.001, 0, HIGH), at(.001, DEEP, HIGH)])
+    # One course in coral, between the same joints, and a rounded one along the top.
+    low, high = 1.05, 1.125
+    m.sheet("tiles", "#f5a48c", [at(0, .002, low), at(WIDE, .002, low), at(WIDE, .002, high), at(0, .002, high)])
+    m.sheet("tiles", "#f5a48c", [at(.002, DEEP, low), at(.002, 0, low), at(.002, 0, high), at(.002, DEEP, high)])
+    for a, b in ((at(0, .006, TILED), at(WIDE, .006, TILED)), (at(.006, 0, TILED), at(.006, DEEP, TILED))):
+        m.rod("enamel", TEAL, a, b, .013, 10)
+
+
+def ground():
+    m = maker("Floor")
+    m.sheet("hexagons", "#dfeaea", [at(0, DEEP), at(WIDE, DEEP), at(WIDE, 0), at(0, 0)])
+    # Flowers of coloured tiles, each in its place among the others: the picture has 8 across and 10 up in 40 cm.
+    size, squash = .05 / math.sqrt(3), .8 / .866
+    centre = lambda col, row: ((col + .5 * (1 - row % 2) + .25) * .05, (row + .5) * .04)
+    for a in range(-6, 8):
+        for b in range(-8, 8):
+            row = b * 11 + (5 if a % 2 else 0)
+            col = a * 13 + 3 * (b % 3)
+            petals = ("#7fc9c8", "#f4a48e", "#8fb9e0")[(a + 2 * b) % 3]
+            for k in range(7):
+                step = ((0, 0), (1, 0), (-1, 0), (0, 1), (-1, 1), (0, -1), (-1, -1))[k]
+                shift = 1 if step[1] and row % 2 == 0 else 0
+                x, y = centre(col + step[0] + shift, row + step[1])
+                if not (-3.1 < x < WIDE - 3.4 and 2.7 - DEEP < y < 2.5):
+                    continue
+                bm = bmesh.new()
+                bm.faces.new([bm.verts.new((x + size * math.cos(t), y + size * math.sin(t) * squash, .0004)) for t in (math.radians(30 + 60 * n) for n in range(6))])
+                bm.normal_update()
+                m.add(bm, "hexagons", petals if k else "#f8d568", smooth=False, as_drawn=True)["lies"] = True
+
+
+def window():
+    """Frosted, over the bath, where the morning comes in. A sill along it holds what a family leaves there."""
+    m = maker("Window")
+    x0, x1, z0, z1 = .50, 1.74, .70, 1.80
+    for x in (x0, (x0 + x1) / 2, x1):
+        m.box("satin", WHITE, (.045, .034, z1 - z0), at(x, .017, z0), .004)
+    for z in (z0, 1.27, z1 - .04):
+        m.box("satin", WHITE, (x1 - x0, .03, .04), at((x0 + x1) / 2, .015, z), .004)
+    m.sheet("frosted", "#f2f9ff", [at(x0, .004, z0), at(x1, .004, z0), at(x1, .004, z1), at(x0, .004, z1)])
+    m.box("enamel", WHITE, (x1 - x0 + .10, .085, .022), at((x0 + x1) / 2, .042, z0 - .022), .006, steps=2)
+
+
+def bottle(m, spot, colour, cap, r, h, label="#ffffff", sides=24):
+    m.turned("gloss", colour, [(0, 0), (r * .92, 0), (r, r * .12), (r, h * .74), (r * .82, h * .84), (r * .42, h * .90), (r * .42, h * .93), (0, h * .93)], spot, sides=sides)
+    m.turned("satin", cap, [(0, h * .92), (r * .52, h * .92), (r * .52, h * 1.10), (r * .40, h * 1.13), (0, h * 1.13)], spot, sides=min(sides, 18))
+    m.turned("matte", label, [(r * 1.012, h * .22), (r * 1.012, h * .60)], spot, sides=sides)
+
+
+def sill():
+    m = maker("Sill")
+    for x, colour, cap, r, h, label in ((.60, "#49a7a0", "#f4f5f1", .026, .15, "#f7f3df"), (.665, "#f08c78", "#f4f5f1", .022, .12, "#fff4ec"), (.98, "#f3c958", "#7b5a36", .025, .13, "#fffaf0"),
+                                         (1.29, "#8fb7dc", "#28536f", .029, .11, "#f4f8fb")):
+        bottle(m, at(x, .045, .70), colour, cap, r, h, label)
+    # A pot with a small leafy plant.
+    m.turned("matte", "#d9825f", [(0, 0), (.022, 0), (.032, .046), (.036, .046), (.036, .058), (.029, .058), (.029, .050)], at(1.55, .046, .70))
+    m.turned("matte", "#4a3426", [(0, .050), (.029, .050)], at(1.55, .046, .70))
+    x, y, z = at(1.55, .046, .752)
+    for i in range(22):
+        a, lean = i * 2.4, .25 + .55 * chance.random()
+        making.leaf(m, ("#5d9a58", "#79b56b", "#4b8650")[i % 3], (x, y, z), a, lean, .055 + .035 * chance.random(), .020)
+
+
+def bath():
+    m = maker("Bath")
+    # The tiled panels it is built in with, on the sides the player sees.
+    slab(m, "tiles", "#8fcfd0", .03, 1.035, 2.215, 1.075, .478, .478, .002)
+    slab(m, "tiles", "#8fcfd0", 2.18, .0, 2.215, 1.075, .478, .478, .002)
+    # Enamel: a broad rolled rim, then down inside to a flat bottom.
+    outer = dict(x0=.012, y0=.004, x1=2.226, y1=1.086)
+
+    def ring(inset, z, r):
+        return loop(outer["x0"] + inset, outer["y0"] + inset, outer["x1"] - inset, outer["y1"] - inset, r, z)
+    lofted(m, "enamel", "#eff1ee", [ring(.004, .474, .026), ring(0, .482, .03), ring(.002, .494, .03), ring(.008, .500, .034), ring(.044, .501, .06), ring(.056, .499, .07), ring(.064, .492, .078), ring(.070, .478, .085),
+                                    ring(.080, .40, .10), ring(.10, .25, .13), ring(.13, .17, .15), ring(.18, .135, .16), ring(.24, .125, .16)], close=True)
+    m.turned("chrome", "#e4e8ea", [(0, .006), (.026, .006), (.032, 0)], at(1.16, .55, .126))
+
+
+def taps():
+    """A wall mixer over the end of the bath, high enough to drive under."""
+    m, z = maker("Taps"), .70
+    for y in (.44, .60):
+        m.rod("chrome", "#e8ecee", at(0, y, z), at(.050, y, z), .026, 24)
+        m.rod("chrome", "#e8ecee", at(.045, y, z), at(.095, y, z), .015, 20)
+        for a in range(3):
+            turn = a * math.pi / 3 + .3
+            m.rod("chrome", "#e8ecee", at(.085, y - .032 * math.cos(turn), z - .032 * math.sin(turn)), at(.085, y + .032 * math.cos(turn), z + .032 * math.sin(turn)), .0052, 10)
+        m.rod("gloss", "#d9483f" if y < .5 else "#3b78c9", at(.090, y, z), at(.101, y, z), .010, 16)
+    m.rod("chrome", "#e8ecee", at(.058, .42, z), at(.058, .62, z), .0185, 24)
+    m.hose("chrome", "#e8ecee", [at(.058, .52, z), at(.10, .52, z + .012), at(.135, .52, z + .010), at(.162, .52, z - .008), at(.170, .52, z - .034)], [.017, .017, .0165, .016, .016], 18)
+
+
+# ------------------------------------------------------------------ what cars drive on
+def boards(m, x0, y0, x1, y1, count):
+    """Teak slats across the bath, a finger's breadth of nothing between them, on two rails."""
+    gap = .004
+    wide = (x1 - x0 + gap) / count
+    for i in range(count):
+        shade = making.toned(TEAK, .90 + .16 * chance.random())
+        slab(m, "teak", shade, x0 + i * wide, y0, x0 + (i + 1) * wide - gap, y1, BATH, .022, .0035, steps=2)
+    for y in (y0 + .09, y1 - .09):
+        slab(m, "teak", making.toned(TEAK, .72), x0 + .004, y - .02, x1 - .004, y + .02, BATH - .0215, .012, .002)
+
+
+def decks():
+    m = maker("Boards")
+    boards(m, 1.83, .03, 2.20, .90, 5)
+    boards(m, .08, .08, .63, 1.07, 7)
+    for y in (.06, .87):                                                # brass pins at its corners
+        for x in (1.865, 2.165):
+            m.turned("alloy", "#c9a45a", [(.005, 0), (.0045, .0006), (0, .0008)], at(x, y, BATH), sides=14)
+
+
+def towel(m, line, across, half, colour, stripes, stripe, flat=.010, material="terry"):
+    """Towelling laid over a board along `line` (places in the layout). It has a rolled edge, and bands woven in by its ends."""
+    points = [Vector(at(*p)) for p in line]
+    lengths = [0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + (b - a).length)
+    total, n, wide = lengths[-1], max(24, round(lengths[-1] / .012)), 14
+    side = Vector((across[0], -across[1], 0))
+
+    def spot(d):
+        k = max(i for i in range(len(points) - 1) if lengths[i] <= d + 1e-9)
+        return points[k].lerp(points[k + 1], (d - lengths[k]) / (lengths[k + 1] - lengths[k]))
+    plain, banded = bmesh.new(), bmesh.new()
+    for bm, bands in ((plain, False), (banded, True)):
+        grid = {}
+        for i in range(n):
+            t = (i + .5) / n
+            if any(a <= t <= b for a, b in stripes) != bands:
+                continue
+            for j in range(wide):
+                corners = []
+                for u, v in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)):
+                    if (u, v) not in grid:
+                        s = v / wide * 2 - 1
+                        edge = max(0, abs(s) - .86) / .14
+                        p = spot(total * u / n) + side * (half * s) + Vector((0, 0, .0012 - flat * edge ** 2.2))
+                        p += side * (.004 * noise.noise(Vector((u * .12, s * 3, 1))) * edge)
+                        grid[u, v] = bm.verts.new(p)
+                    corners.append(grid[u, v])
+                bm.faces.new(corners)
+        bm.normal_update()
+        if bm.faces and sum(f.normal.z for f in bm.faces) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        m.add(bm, material, stripe if bands else colour, as_drawn=True)
+    # The board it lies on, seen only along its edge.
+    for a, b in zip(points, points[1:]):
+        if (b - a).length > .3:
+            bm = bmesh.new()
+            low = Vector((0, 0, -.018))
+            tops = [a - side * (half - .012), b - side * (half - .012), b + side * (half - .012), a + side * (half - .012)]
+            up, down = [bm.verts.new(p + low * .25) for p in tops], [bm.verts.new(p + low) for p in tops]
+            bm.faces.new(up)
+            for i in range(4):
+                bm.faces.new((up[i], up[(i + 1) % 4], down[(i + 1) % 4], down[i]))
+            m.add(bm, "teak", making.toned(TEAK, .8), smooth=False)
+
+
+def ramps():
+    m = maker("Towels")
+    towel(m, [(2.97, .21, SHELF), (2.12, .21, BATH)], (0, 1), .18, CORAL, ((.08, .11), (.13, .19), (.21, .24), (.78, .81), (.83, .89)), "#fbe9dc")
+    towel(m, [(.40, 1.06, BATH), (.40, 2.35, .003)], (1, 0), .17, TEAL, tuple((k / 13 + .028, k / 13 + .046) for k in range(13)), "#8ccbd0")
+
+
+def flannels():
+    """The steps of folded flannels on either side of the bath mat."""
+    m = maker("Flannels")
+    for s in shapes:
+        if s["n"] != "Folded flannels":
+            continue
+        x, y = s["x"] * U + 3.2, s["y"] * U + 2.6
+        w, d, h = 2 * s["halfX"] * U, 2 * s["halfY"] * U, s["z1"] * U
+        n = max(3, round(h / .023))
+        for i in range(n):
+            tint = (WHITE, "#f0a08d", "#a9d6d3", "#f7e2a4")[(i + round(y * 7)) % 4]
+            m.box("terry", tint, (w - .002 * chance.random(), d - .004 * chance.random(), h / n * .97), at(x + .001 * chance.uniform(-1, 1), y + .002 * chance.uniform(-1, 1), i * h / n), h / n * .42, steps=2)
+
+
+# ------------------------------------------------------------------ bath foam
+def foam():
+    """Heaps of it along the walls and in the corners, thinner towards the middle. It stops short of everything a car drives on."""
+    dry = [(1.83, .03, 2.20, .90), (.08, .08, .63, 1.07)] + [(f["x"] * U + 3.2 - f["radius"] * U, f["y"] * U + 2.6 - f["radius"] * U, f["x"] * U + 3.2 + f["radius"] * U, f["y"] * U + 2.6 + f["radius"] * U) for f in data["hazards"]["pads"]]
+    clear = lambda x, y: min(math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1)) for x0, y0, x1, y1 in dry)
+    holder = bpy.data.metaballs.new("Foam")
+    holder.resolution, holder.threshold = (.012 if office.QUICK else .0075), .12
+    placed = 0
+    for _ in range(16000):
+        x, y = chance.uniform(.10, 2.12), chance.uniform(.075, 1.005)
+        wall = min(y - .07, 1.01 - y, 9)
+        if math.hypot(x - 1.25, y - .80) < .085:                       # the duck's own water
+            continue
+        room, heap = clear(x, y), .5 + .5 * noise.noise(Vector((x * 5.5, y * 5.5, 3)))
+        if room < .012 or heap < .34 + wall * 3.2:
+            continue
+        r = min(room * .92, chance.uniform(.007, .021)) * (.6 + .7 * heap)
+        ball = holder.elements.new()
+        ball.co, ball.radius = at(x, y, WATER + (r * .35 + (.040 * heap * chance.random() if y < .17 else .012 * chance.random()))), r * 1.55
+        placed += 1
+        if placed > 900:
+            break
+    ghost = bpy.data.objects.new("Foam", holder)
+    bpy.context.scene.collection.objects.link(ghost)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(ghost.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(ghost)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < WATER - .006], context="VERTS")
+    bm.normal_update()
+    for v in bm.verts:                                                   # small bubbles, so that its outline is never smooth
+        v.co += v.normal * .0014 * noise.noise(v.co * 130)
+    # Bubbles big enough to see one by one sit on the heaps, thickest where they are highest.
+    tops = [f for f in bm.faces if f.normal.z > .35]
+    glass = maker("Bubbles")
+    for _ in range(110 if office.QUICK else 240):
+        f = chance.choice(tops)
+        c, radius = f.calc_center_median(), .0028 + .0075 * chance.random() ** 2.2
+        n = f.normal
+        rings = [(radius * math.sin(a), radius * (.25 - math.cos(a))) for a in (math.pi / 2 + .02, 2.05, 2.55, 2.95)]
+        glass.turned("bubble", chance.choice(("#ffffff", "#f3e4ff", "#dff6ff", "#fff0f6")), [*rings, (0, radius * 1.25)], c, n.to_track_quat("Z", "Y").to_euler(), sides=8)
+    print("Foam:", placed, "heaps,", len(bm.faces), "faces")
+    maker("Foam").add(bm, "froth", "#fdfeff", as_drawn=True)
+
+
+# ------------------------------------------------------------------ small things that many models share
+PAINTS = ("#3f9fab", "#ee7a62", "#f6c445", "#f3f1ea", "#3b5f8a", "#7fb87a", "#b39ad8", "#f4b3bd", "#62bfe0")
+
+
+def duck(m, spot, size=1.0, colour="#ffd23f", turn=0.0, cuts=7):
+    with m.moved(spot, turn):
+        for paint, box, place, square, way in ((colour, (.074, .054, .044), (0, 0, 0), .25, 0), (colour, (.036, .030, .020), (-.034, 0, .020), .1, .5), (colour, (.042, .040, .042), (.018, 0, .034), .05, 0),
+                                               ("#f5822b", (.020, .020, .007), (.041, 0, .048), .3, 0)):
+            m.pebble("satin", paint, [v * size for v in box], [v * size for v in place], square, turn=(0, way, 0), cuts=cuts)
+        for s in (-1, 1):
+            m.pebble("gloss", "#1d1f24", [v * size for v in (.006, .006, .007)], [v * size for v in (.032, s * .013, .058)], .1, cuts=1)
+            m.pebble("satin", making.toned(colour, .95), [v * size for v in (.040, .012, .020)], [v * size for v in (-.008, s * .024, .020)], .2, turn=(0, .2, 0), cuts=min(cuts, 3))
+
+
+def paper_roll(m, spot, r, h, paper="#fbfaf6", turn=(0, 0, 0), sides=16):
+    m.turned("quilt", paper, [(r * .96, 0), (r, h * .03), (r, h * .97), (r * .96, h), (r * .40, h)], spot, turn, sides)
+    m.turned("board", "#d8b98c", [(r * .40, h), (r * .36, h * .998), (r * .36, h * .45)], spot, turn, 14)
+    m.turned("matte", "#6a5238", [(0, h * .45), (r * .36, h * .45)], spot, turn, 14)
+
+
+def rolled(m, middle, r, long, colour, along=(1, 0, 0), sides=18):
+    """Towelling rolled up: its ends show how it winds."""
+    a = Vector(middle) - Vector(along) * long / 2
+    way = Vector(along).to_track_quat("Z", "Y").to_euler()
+    end = [(r * f, long - e) for f, e in ((1, .004), (.95, 0), (.80, 0), (.76, .004), (.72, 0), (.56, 0), (.52, .004), (.48, 0), (.32, 0), (.28, .004), (.24, 0), (0, 0))]
+    m.turned("terry", colour, [(0, 0), (r * .95, 0), (r, .004), *end], a, way, sides)
+
+
+def folded(m, x, y, z, w, d, h, colours, loose=.004):
+    """A pile of folded towels: their fronts are folds, rounder than their sides."""
+    n = len(colours)
+    for i, colour in enumerate(colours):
+        m.box("terry", colour, (w - loose * chance.random(), d - loose * chance.random(), h / n * .97), (x + loose / 2 * chance.uniform(-1, 1), y + loose / 2 * chance.uniform(-1, 1), z + i * h / n), h / n * .42, steps=2)
+
+
+def wicker(m, w, d, h, colour, spot=(0, 0, 0), rows=None, corner=.05):
+    """A basket woven in rows round upright canes."""
+    rows = rows or max(4, round(h / .016))
+    ring = [(sx * (w / 2 - min(corner, w * .45, d * .45)) + min(corner, w * .45, d * .45) * math.cos(a), sy * (d / 2 - min(corner, w * .45, d * .45)) + min(corner, w * .45, d * .45) * math.sin(a))
+            for sx, sy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for a in (math.radians(a0 + 30 * k) for k in range(4))]
+    line = []
+    for i, p in enumerate(ring):
+        a, b = Vector(p), Vector(ring[(i + 1) % len(ring)])
+        n = max(1, round((b - a).length / .028))
+        line += [a.lerp(b, k / n) for k in range(n)]
+    with m.moved(spot):
+        for k in range(rows):
+            z = (k + .5) * h / rows
+            out = lambda i: .0025 * (1 if (i + k) % 2 else -1)
+            m.hose("cloth", making.toned(colour, .92 + .14 * chance.random()), [(*(p * (1 - (.006 + (0 if k < rows - 1 else -.002)) / max(p.length, .02) + out(i) / max(p.length, .02))), z) for i, p in enumerate(line)], h / rows * .56, 5, closed=True)
+        m.box("cloth", making.toned(colour, .55), (w - .014, d - .014, h * .55), (0, 0, 0), .002)
+
+
+def carton(m, w, d, h, colour, accent, spot=(0, 0, 0)):
+    with m.moved(spot):
+        m.box("card", colour, (w, d, h), soft=.0012)
+        m.box("card", accent, (w + .0008, d + .0008, h * .26), (0, 0, h * .30), 0)
+        for k in range(max(2, round(w / .035))):                          # bubbles printed on the lid
+            r = min(.013, d * .28) * chance.uniform(.45, 1)
+            m.turned("matte", accent if k % 2 else "#ffffff", [(0, h + .0004), (r, h + .0004)], (chance.uniform(-.5, .5) * (w - 2.6 * r), chance.uniform(-.5, .5) * (d - 2.6 * r), 0), sides=12)
+
+
+# ------------------------------------------------------------------ what lines the lanes
+def some(n):
+    return chance.sample(PAINTS, n)
+
+
+def bottles(m, w, d, h):
+    n = max(1, round(w / d))
+    each = w / n
+    for k in range(n):
+        a, b = some(2)
+        tall = h * chance.uniform(.74, .88)
+        bottle(m, ((k + .5) * each - w / 2, 0, 0), a, "#ffffff" if a != "#f3f1ea" else b, min(each, d) * .48, tall, b if k % 2 else "#fbf8ef", 11)
+
+
+def jars(m, w, d, h):
+    n = max(1, round(w / d))
+    each = w / n
+    for k in range(n):
+        spot, r, tall = ((k + .5) * each - w / 2, 0, 0), min(each, d) * .485, h * chance.uniform(.84, 1)
+        inside = chance.choice(("#f7a6b4", "#a5d8e8", "#f7dc8a", "#ffffff", "#c9b3e6", "#a8d5a0"))
+        m.turned("gloss", inside, [(0, 0), (r * .94, 0), (r, r * .14), (r, tall * .72), (r * .82, tall * .80), (r * .82, tall * .82), (0, tall * .82)], spot, sides=14)
+        lid = chance.choice((("alloy", "#dfe4e6"), ("alloy", "#d9b26a"), ("board", "#d9a874")))
+        m.turned(*lid, [(0, tall * .80), (r * .88, tall * .80), (r * .88, tall * .97), (r * .80, tall), (0, tall)], spot, sides=14)
+
+
+def soaps(m, w, d, h):
+    m.box("teak", making.toned(TEAK, .95), (w, d, h * .24), soft=.002)
+    n = max(1, round(w / (d * 1.5)))
+    for k in range(n):
+        m.pebble("satin", chance.choice(("#f9c6cf", "#cfe8c4", "#fdeab4", "#d9ccf2", "#bfe3ee", "#fff6ea")), (w / n * .86, d * .84, h * .74), ((k + .5) * w / n - w / 2, 0, h * .24), .82, cuts=3)
+
+
+def cloths(m, w, d, h):
+    folded(m, 0, 0, 0, w, d, h, some(max(2, round(h / .019))), .002)
+
+
+def roll_up(m, w, d, h):
+    r = min(d, h) / 2
+    n = max(1, round(h / (2 * r) - .2))
+    for k in range(n):
+        rolled(m, (0, 0, r + k * (h - 2 * r)), r, w * .98, chance.choice(PAINTS), sides=12)
+
+
+def nailbrush(m, w, d, h):
+    m.box("terry", "#f6efdc", (w * .93, d * .86, h * .5), soft=.002)
+    m.box("teak", TEAK, (w, d, h * .34), (0, 0, h * .48), .007, corner=.018)
+    m.box("teak", making.toned(TEAK, .9), (w * .62, d * .42, h * .18), (0, 0, h * .81), .004)
+
+
+def cartons(m, w, d, h):
+    n = max(1, round(w / .078))
+    for k in range(n):
+        a, b = some(2)
+        carton(m, w / n * .985, d, h * (1 if k % 2 == 0 else .9), a, b, ((k + .5) * w / n - w / 2, 0, 0))
+
+
+def sponge(m, w, d, h):
+    n = max(1, round(w / .08))
+    for k in range(n):
+        m.box("sponge", chance.choice(("#ff9d7e", "#a9e07a", "#ffe07a", "#8fd6ee", "#f7a8c4")), (w / n * .97, d, h * chance.uniform(.86, 1)), ((k + .5) * w / n - w / 2, 0, 0), .006, corner=.010)
+
+
+def bath_bombs(m, w, d, h):
+    n, r = max(1, round(w / d)), min(d, h) * .49
+    m.box("card", "#fbf3e2", (w, d, h * .30), soft=.001)
+    for k in range(n):
+        a = chance.choice(("#f6a7bd", "#a6dbe9", "#fbd976", "#c6b0ea", "#a9d9a2"))
+        m.turned("matte", a, [(0, 0)] + [(r * math.sin(t), r - r * math.cos(t)) for t in (math.pi * q / 8 for q in range(1, 8))] + [(0, 2 * r)], ((k + .5) * w / n - w / 2, 0, h - 2 * r), sides=14)
+
+
+def tin(m, w, d, h):
+    a, b = some(2)
+    m.box("gloss", a, (w, d, h * .72), soft=.002, corner=.014)
+    m.box("gloss", b, (w, d, h * .28), (0, 0, h * .72), .004, corner=.014)
+    m.box("gloss", "#fbf8ef", (w * .5, d * .46, .0012), (0, 0, h), .0004, corner=.008)
+
+
+def ducks(m, w, d, h):
+    n = max(1, round(w / .062))
+    for k in range(n):
+        size = min(d / .056, h / .078, w / n / .080)
+        duck(m, ((k + .5) * w / n - w / 2, 0, 0), size, ("#ffd23f", "#ff9ab0", "#8fd6ee")[k % 3], 0, cuts=2)
+
+
+def varnish(m, r, h):
+    m.turned("gloss", chance.choice(("#e5486a", "#8b5fc0", "#ee7a62", "#2f8f9d", "#f29bb2", "#f6c445")), [(0, 0), (r * .92, 0), (r, r * .2), (r, h * .46), (r * .5, h * .56), (0, h * .56)], sides=12)
+    m.turned("satin", chance.choice(("#24262c", "#fbf8ef", "#d9b26a")), [(0, h * .56), (r * .52, h * .56), (r * .44, h), (0, h)], sides=10)
+
+
+def pot(m, r, h):
+    m.turned("enamel", chance.choice(PAINTS), [(0, 0), (r * .86, 0), (r, h * .16), (r, h * .62), (0, h * .62)], sides=12)
+    m.turned("board", "#d9a874", [(0, h * .62), (r * .84, h * .62), (r * .9, h * .96), (r * .8, h), (0, h)], sides=12)
+
+
+def candle(m, r, h):
+    m.turned("alloy", chance.choice(("#dfe4e6", "#d9b26a")), [(0, 0), (r, 0), (r, h * .62), (r * .92, h * .62), (r * .92, h * .56)], sides=14)
+    m.turned("satin", chance.choice(("#fff3dc", "#f9c6cf", "#d9ccf2")), [(0, h * .56), (r * .92, h * .56)], sides=14)
+    m.turned("matte", "#3b342d", [(0, h * .56), (.0012, h * .56), (.0012, h * .82), (0, h * .82)], sides=5)
+
+
+def flask(m, r, h):
+    a, b = some(2)
+    bottle(m, (0, 0, 0), a, b if b != a else "#ffffff", r, h * .88, "#fbf8ef", 10)
+
+
+def edges():
+    """Everything in the rows of blocks. Each is picked for its size, and never the same as the last few."""
+    low, middling, high = (soaps, roll_up, nailbrush, tin, sponge), (cloths, roll_up, bath_bombs, tin, jars, sponge, nailbrush, cartons), (bottles, cloths, cartons, jars, bottles, ducks)
+    recent, row = [], [s for s in shapes if s["n"] == "Edge block"]
+    for s in row:
+        m, w, d, h = own(s)
+        kinds = (varnish, pot, candle, flask, varnish, flask) if s["k"] == "can" else low if h < .045 else middling if h < .07 else high
+        make = chance.choice([k for k in kinds if k not in recent[-(3 if s["k"] == "can" else 4):]] or kinds)
+        recent.append(make)
+        make(m, w / 2, h) if s["k"] == "can" else make(m, w, d, h)
+        for o in m.made:
+            o["group"] = s.get("g") or ""
+
+
+# ------------------------------------------------------------------ the big things between the lanes
+def towel_stack(m, w, d, h):
+    for k, colours in enumerate(((CORAL, "#fbe9dc", TEAL, "#f7d98a", CORAL), ("#8fb7dc", WHITE, "#f4b3bd", WHITE, "#8fb7dc"), ("#f7d98a", TEAL, "#fbe9dc", CORAL))):
+        folded(m, 0, d / 2 - (k + .5) * d / 3, 0, w, d / 3 * .97, h * (1 - .05 * k), colours)
+
+
+def spare_rolls(m, w, d, h):
+    n = round(d / (w / 2))
+    for i in range(n):
+        for k in (-1, 1):
+            paper_roll(m, (k * w / 4, (i + .5) * d / n - d / 2, 0), w / 4 * .985, h * .97, ("#fbfaf6", "#fbfaf6", "#fbd9d2", "#d5ecec")[(i * 2 + (k > 0) + i // 3) % 4])
+
+
+def radiator(m, w, d, h):
+    n = round(d / .048)
+    for i in range(n):
+        m.box("enamel", "#f4f2ec", (w, d / n * .74, h * .93), (0, (i + .5) * d / n - d / 2, h * .07), .012, steps=2, corner=.015)
+    for x in (-w * .28, w * .28):
+        for z in (h * .24, h * .80):
+            m.rod("enamel", "#f4f2ec", (x, -d / 2 + .02, z), (x, d / 2 - .02, z), .014, 10)
+    m.turned("chrome", "#e4e8ea", [(0, 0), (.012, 0), (.012, .05), (.018, .052), (.018, .078), (0, .082)], (0, -d / 2 + .012, h * .55), sides=14)
+    # A flannel left to dry over it.
+    for x in (-1, 1):
+        m.box("terry", "#f6c445", (.006, .17, h * .56), (x * (w / 2 + .001), d * .18, h * .46), .002)
+    m.box("terry", "#f6c445", (w + .008, .17, .007), (0, d * .18, h - .003), .003)
+
+
+def rolled_towels(m, w, d, h):
+    n = round(d / h)
+    paints = (TEAL, WHITE, CORAL, "#a9d6d3", "#f7d98a", WHITE, "#8fb7dc")
+    for i in range(n):
+        rolled(m, (0, (i + .5) * d / n - d / 2, h * .49), min(h, d / n) * .49, w * (.97 + .03 * chance.random()), paints[i % 7], sides=20)
+
+
+def toy_crates(m, w, d, h):
+    for side, body in ((-1, "#f6c445"), (1, "#62bfe0")):
+        long = d / 2 * .985
+        with m.moved((0, side * d / 4, 0)):
+            for x in (-1, 1):                                             # slatted sides, on posts
+                for z in (.02, .39, .76):
+                    m.box("plastic", body, (.008, long, h * .23), (x * (w / 2 - .004), 0, h * z), .002)
+                    m.box("plastic", body, (w, .008, h * .23), (0, x * (long / 2 - .004), h * z), .002)
+                for y in (-1, 0, 1):
+                    m.box("plastic", making.toned(body, .92), (.012, .03, h * .98), (x * (w / 2 - .008), y * (long / 2 - .017), 0), .002)
+            m.box("plastic", making.toned(body, .6), (w - .02, long - .02, h * .3), soft=0)
+            z = h * .30
+            if side < 0:
+                duck(m, (-.02, .20, z), 1.35, turn=.6, cuts=5)
+                duck(m, (.03, -.02, z), 1.1, "#ff9ab0", 2.2, 5)
+                boat(m, (0, -.20, z), 1.0, 1.2)
+                paints = ("#ee7a62", "#7fb87a", "#b39ad8")
+            else:
+                boat(m, (-.01, .17, z), 1.15, -1.0)
+                # Beakers that stack.
+                for k, c in enumerate(("#ee7a62", "#f6c445", "#7fb87a")):
+                    m.turned("plastic", c, [(0, 0), (.030 - .004 * k, 0), (.036 - .004 * k, .045), (.033 - .004 * k, .045), (.028 - .004 * k, .006), (0, .006)], (.02, -.05, z + .010 * k), sides=20)
+                duck(m, (-.02, -.20, z), 1.2, turn=-.8, cuts=5)
+                paints = ("#f4b3bd", "#f6c445", "#ee7a62")
+            for c, x, y in zip(paints, (.06, -.07, .06), (.10, .07, -.12)):
+                m.turned("satin", c, [(0, 0)] + [(.03 * math.sin(t), .03 - .03 * math.cos(t)) for t in (math.pi * q / 10 for q in range(1, 10))] + [(0, .06)], (x, y, z), sides=18)
+
+
+def boat(m, spot, size, turn):
+    with m.moved(spot, turn):
+        hull = [(-.060, -.020), (.020, -.024), (.050, -.012), (.064, 0), (.050, .012), (.020, .024), (-.060, .020)]
+        m.cut("satin", "#e5533f", [(x * size, y * size) for x, y in hull], .024 * size, soft=.003)
+        m.cut("satin", "#ffffff", [(x * .9 * size, y * .82 * size) for x, y in hull], .004 * size, (0, 0, .023 * size), soft=.001)
+        m.box("satin", "#3b5f8a", (.044 * size, .026 * size, .022 * size), (-.016 * size, 0, .026 * size), .003)
+        m.turned("satin", "#f6c445", [(0, 0), (.009 * size, 0), (.009 * size, .026 * size), (.005 * size, .026 * size)], (-.018 * size, 0, .046 * size), sides=14)
+
+
+def storage_boxes(m, w, d, h):
+    for k in range(3):
+        long, y = d / 3 * .97, d / 2 - (k + .5) * d / 3
+        colour = ("#3b5f8a", "#4f7fa6", "#3b5f8a")[k]
+        m.box("cloth", colour, (w * .97, long * .97, h * .72), (0, y, 0), .006)
+        if k == 1:                                                        # open: balls of cotton wool
+            for x in (-1, 1):
+                m.box("cloth", colour, (.012, long * .97, h * .22), (x * (w * .485 - .006), y, h * .72), .004)
+                m.box("cloth", colour, (w * .97, .012, h * .22), (0, y + x * (long * .485 - .006), h * .72), .004)
+            for i in range(34):
+                a, b = (i % 5 - 2) * .046, (i // 5 - 3) * .054
+                m.pebble("terry", chance.choice(("#ffffff", "#ffffff", "#fbd9d2", "#d5ecec")), (.054, .054, .046), (a + .012 * chance.uniform(-1, 1), y + b + .01 * chance.uniform(-1, 1), h * .60 + .012 * chance.random()), 0, cuts=3)
+        else:
+            m.box("cloth", making.toned(colour, 1.12), (w, long, h * .28), (0, y, h * .72), .006)
+            m.box("cloth", "#e8d9bd", (.03, long + .002, .002), (0, y, h - .001), 0)
+        m.box("alloy", "#d9b26a", (.003, .07, .035), (w * .486, y, h * .28), .001)
+        m.box("card", "#fbf8ef", (.004, .058, .024), (w * .486, y, h * .28 + .006), 0)
+
+
+def step_stool(m, w, d, h):
+    n = 7
+    for i in range(n):
+        m.box("teak", making.toned(TEAK, .90 + .16 * chance.random()), (w, d / n - .008, .026), (0, (i + .5) * d / n - d / 2, h - .026), .005, steps=2)
+    for x in (-1, 1):
+        m.box("teak", making.toned(TEAK, .82), (.05, d * .96, .03), (x * w * .40, 0, h - .056), .003)
+        for y in (-1, 1):
+            m.box("teak", making.toned(TEAK, .86), (.06, .06, h - .05), (x * (w / 2 - .035), y * (d / 2 - .035), 0), .004)
+        m.box("teak", making.toned(TEAK, .80), (.03, d * .9, .03), (x * (w / 2 - .035), 0, .05), .003)
+    # What somebody left on it: a towel, a book for the bath, and a mug.
+    folded(m, -.16, .12, h, .34, .26, .055, ("#8fb7dc", WHITE, "#8fb7dc"))
+    m.box("card", "#ee7a62", (.13, .19, .018), (.17, .16, h), .001, turn=(0, 0, .35))
+    m.box("pages", "#fbf6ea", (.127, .184, .013), (.172, .16, h + .0025), 0, turn=(0, 0, .35))
+    m.turned("enamel", "#62bfe0", [(0, 0), (.030, 0), (.036, .012), (.036, .078), (.032, .078), (.031, .066)], (.20, -.16, h), sides=24)
+    m.turned("liquid", "#6b3d22", [(0, .066), (.031, .066)], (.20, -.16, h), sides=24)
+    m.hose("enamel", "#62bfe0", [(.234, -.16, h + .062), (.258, -.16, h + .058), (.264, -.16, h + .040), (.254, -.16, h + .022), (.234, -.16, h + .018)], .0055, 8)
+    duck(m, (-.05, -.17, h), 1.5, turn=-.9)
+
+
+def laundry(m, w, d, h):
+    wicker(m, w, d, h, "#e2c08c", corner=.06)
+    for i, c in enumerate((WHITE, "#8fb7dc", CORAL, "#f7d98a", WHITE)):
+        m.pebble("terry", c, (.13, .15, .07), ((i % 2 - .5) * .09, (i / 4 - .5) * d * .62, h - .045), .3, turn=(0, 0, i * .9), cuts=4)
+
+
+def fern(m, x, y, z, n, long, spread=(.2, 1.1), colours=("#5d9a58", "#79b56b", "#4b8650")):
+    for i in range(n):
+        making.blade(m, colours[i % 3], (x, y, z), i * 2.4 + chance.random() * .3, chance.uniform(*spread), long * chance.uniform(.65, 1), long * .20, .7, 5, "fern")
+
+
+def tall_plant(m, w, d, h):
+    m.box("enamel", "#f08c78", (w, d, h * .58), soft=.008, steps=2, corner=.03)
+    m.box("matte", "#4a3426", (w - .02, d - .02, .003), (0, 0, h * .58), 0)
+    for k in (-1, 0, 1):
+        fern(m, 0, k * d * .30, h * .56, 13, .15)
+
+
+def boxes_of_bubbles(m, w, d, h):
+    n = round(w / .105)
+    for k in range(n):
+        carton(m, w / n * .985, d, h * (1, .93, .97)[k % 3], (CORAL, "#62bfe0", "#f6c445", "#7fb87a", "#b39ad8")[k % 5], "#ffffff" if k % 2 else "#fdf1d6", ((k + .5) * w / n - w / 2, 0, 0))
+
+
+def roll_stacks(m, w, d, h):
+    if h < .05:                                                           # the row behind the scales: little soaps, for a car that comes too slowly
+        for k in range(5):
+            m.pebble("satin", ("#f9c6cf", "#cfe8c4", "#fdeab4", "#d9ccf2", "#bfe3ee")[k], (w, d / 5 * .96, h), (0, (k + .5) * d / 5 - d / 2, 0), .85, cuts=4)
+        return
+    n = max(1, round(h / .068))
+    for i in range(n):
+        for k in (-1, 1):
+            paper_roll(m, (0, k * d / 4, i * h / n), min(w, d / 2) * .49, h / n * .985, ("#fbfaf6", "#fbd9d2", "#d5ecec", "#fdeab4")[(i + (k > 0) + round(h * 40)) % 4])
+
+
+def boxed_pipes(m, w, d, h):
+    m.box("tiles", "#8fcfd0", (w, d * .7, h), (0, d * .15, 0), .002)
+    for x in (-w * .32, w * .05):
+        m.hose("chrome", "#e4e8ea", making.curved([Vector((x, -d * .22, h)), Vector((x, -d * .22, h * .72)), Vector((x + .03, -d * .30, h * .60)), Vector((x + .08, -d * .24, h * .66)), Vector((x + .10, -d * .05, h * .70))], 4), .020, 12)
+    m.rod("enamel", "#f4f2ec", (-w / 2 + .02, -d * .32, .06), (w / 2 - .02, -d * .32, .06), .014, 10)
+
+
+def drawers(m, w, d, h):
+    m.box("paintwork", "#5b8fb9", (w, d, h), soft=.004)
+    for i in range(3):
+        for k in range(3):
+            wide, high = w / 3, h / 3
+            x, z = (i + .5) * wide - w / 2, k * high + .012
+            m.box("paintwork", "#6ba3cd", (wide - .024, .010, high - .024), (x, -d / 2 - .002, z), .003)
+            m.turned("alloy", "#d9b26a", [(0, 0), (.007, 0), (.007, .012), (.015, .016), (.015, .024), (.010, .028), (0, .028)], (x, -d / 2 - .006, z + high * .45), making.FRONT, 16)
+
+
+def row_basket(m, w, d, h):
+    wicker(m, w, d, h, "#58aab2", corner=.02)
+    n = round(d / .11)
+    for i in range(n):
+        rolled(m, (0, (i + .5) * d / n - d / 2, h * .92), w * .42, d / n * .9, (WHITE, CORAL, "#f7d98a", "#8fb7dc")[i % 4], (0, 1, 0), 12)
+
+
+ISLANDS = {"Towel stack": towel_stack, "Spare rolls": spare_rolls, "Radiator": radiator, "Rolled towels": rolled_towels, "Toy crate": toy_crates, "Storage boxes": storage_boxes, "Step stool": step_stool,
+           "Laundry basket": laundry, "Tall plant": tall_plant, "Bubble-bath box": boxes_of_bubbles, "Toilet rolls": roll_stacks, "Pipes": boxed_pipes, "Vanity drawers": drawers, "Basket": row_basket}
+
+
+# ------------------------------------------------------------------ the floor's own things
+def runner():
+    """A long striped cotton mat under the start and the straight, its fringe combed out at both ends."""
+    m = maker("Runner")
+    x, k, x1 = .55, 0, 5.30
+    wide = (.34, .05, .05, .05, .12, .05, .05, .05)
+    paint = ("#4f9fb4", "#f8efdc", "#ee7a62", "#f8efdc", "#f6c445", "#f8efdc", "#ee7a62", "#f8efdc")
+    while x < x1 - 1e-6:
+        to = min(x1, x + wide[k % 8])
+        m.sheet("cloth", paint[k % 8], [at(x, 4.6, .0012), at(to, 4.6, .0012), at(to, 5.0, .0012), at(x, 5.0, .0012)])
+        x, k = to, k + 1
+    for end, way in ((.55, -1), (x1, 1)):
+        for i in range(27):
+            y = 4.608 + i * .0148
+            lies(m, "cloth", "#f8efdc", [(end, y - .003), (end + way * .034, y - .002 + .003 * chance.uniform(-1, 1)), (end + way * .034, y + .002), (end, y + .003)], .0011)
+
+
+def hairbrush():
+    """A broad brush without a handle, face down: cars drive up its back. Its bristles show under the high end."""
+    m = maker("Hairbrush")
+    x0, x1, y0, y1, top = 5.08, 5.42, 2.55, 2.85, .055
+    outline = rounded([at(x0, y1)[:2], at(x1, y1)[:2], at(x1, y0)[:2], at(x0, y0)[:2]], .02)
+    bm = bmesh.new()
+    high = lambda y: (y - (2.6 - y0)) * -top / (y1 - y0)
+    rows = [[bm.verts.new((x, y, max(0, high(y) - down))) for x, y in outline] for down in (.012, .0008)]
+    bm.faces.new(rows[1])
+    for i in range(len(outline)):
+        k = (i + 1) % len(outline)
+        bm.faces.new((rows[0][i], rows[0][k], rows[1][k], rows[1][i]))
+    m.add(bm, "satin", "#ee7a62", as_drawn=True)
+    # A paler panel along its back, and rubber ribs to grip.
+    for i in range(5):
+        y = y0 + .055 + i * .045
+        z = lambda v: top * (v - y0) / (y1 - y0) + .0004
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(at(*p)) for p in ((x0 + .05, y + .018, z(y + .018)), (x1 - .05, y + .018, z(y + .018)), (x1 - .05, y, z(y)), (x0 + .05, y, z(y)))])
+        m.add(bm, "satin", "#fbd3c4", smooth=False, as_drawn=True)
+    for i in range(24):
+        for k in range(2):
+            x = x0 + .016 + i * (x1 - x0 - .032) / 23
+            m.rod("satin", "#3a3f4a", at(x, y1 - .008 - .02 * k, 0), at(x, y1 - .008 - .02 * k, .040 - .003 * k), .0022, 5)
+
+
+def marks():
+    """The start line, laid in tiles, and a chevron every so often: stickers of the kind that stop you slipping in the bath."""
+    points, start, floating = track["points"], track["start"], [(.66, 1.72)]
+    m, square, n = maker("Marks"), 17 * U, len(points)
+    sx, sy = start["x"] * U + 3.2 + .25, start["y"] * U + 2.6
+    for row in range(3):
+        for k in range(-7, 7):
+            x, y = sx + row * square, sy + k * square
+            lies(m, "satin", "#20242c" if (row + k) % 2 else "#fdfdfb", [(x, y), (x + square, y), (x + square, y + square), (x, y + square)], .0018)
+    for i in range(13, n, 26):
+        x, y, z = points[i]
+        if any(abs(points[(i + d) % n][2] - z) > .5 for d in (-2, -1, 1, 2)):
+            continue
+        lx, ly = x * U + 3.2, y * U + 2.6
+        if .66 < lx < 1.72 and 200 < z < 300 or .70 < lx < 1.52 and 3.65 < ly < 4.2 or math.hypot((lx - 4.84) / .4, (ly - .78) / .3) < 1:
+            continue
+        a, b = points[(i - 1) % n], points[(i + 1) % n]
+        way = Vector((b[0] - a[0], b[1] - a[1])).normalized()
+        side, tip = Vector((-way.y, way.x)), Vector((lx, ly)) + way * .03
+        shape = [tip, tip - way * .055 + side * .055, tip - way * .085 + side * .055, tip - way * .030, tip - way * .085 - side * .055, tip - way * .055 - side * .055]
+        g = "vanity" if z > 390 else None
+        for half in (shape[:4], [shape[3], *shape[4:], shape[0]]):
+            lies(maker("Marks", g), "satin", "#f2643f" if z < 5 or g or abs(z * U - .42) < .004 else "#fdfdfb", [tuple(p) for p in half], z * U + (.0018 if z < 5 else .0006))
+
+
+# ------------------------------------------------------------------ the toilet
+def toilet():
+    """White china: a foot, a bowl that swells up to its rim, the seat on top, and the cistern behind. The seat's outline is the
+    one cars drive on, from the layout."""
+    m = maker("Toilet")
+    seat, loo = .42, data["loo"]
+    cx, cy, (hx, hy), (px, py, pz) = loo["x"], loo["y"], loo["hole"], loo["pool"]
+    china, plastic, n = "#e9eeee", "#f7f7f3", 48
+    turns = [i * 2 * math.pi / n for i in range(n)]
+    oval = lambda rx, ry, z, dy=0: [at(cx + rx * math.cos(a), cy + dy - ry * math.sin(a), z) for a in turns]
+    outer = [Vector(at(*q)[:2]) for q in data["seat"]][::-1]               # anticlockwise from above
+    start = min(range(len(outer)), key=lambda k: abs(math.atan2(outer[k].y - at(cx, cy)[1], outer[k].x - at(cx, cy)[0])))
+    outer = outer[start:] + outer[:start]
+    middle = Vector(at(cx, cy)[:2])
+    # The same number of spots all round, evenly by angle, so that the rings of the seat join up.
+    def edge(a):
+        way, best = Vector((math.cos(a), math.sin(a))), .3
+        for k, p in enumerate(outer):
+            q = outer[(k + 1) % len(outer)]
+            d = q - p
+            det = way.x * -d.y + way.y * d.x
+            if abs(det) < 1e-9:
+                continue
+            r = p - middle
+            t, u = (r.x * -d.y + r.y * d.x) / det, (way.x * r.y - way.y * r.x) / det
+            if t > 0 and -1e-6 <= u <= 1 + 1e-6:
+                best = t
+        return best
+    reach = [edge(a) for a in turns]
+    ring = lambda inset, z: [(*(middle + Vector((math.cos(a), math.sin(a))) * (r - inset)), z) for a, r in zip(turns, reach)]
+    # The seat: a fat ring, rolled over on both sides, with a hollow line round it where the lid's rim would rest.
+    lofted(m, "gloss", plastic, [ring(.012, seat - .030), ring(.002, seat - .024), ring(0, seat - .013), ring(.005, seat - .003), ring(.016, seat), ring(.030, seat + .0002),
+                                 oval(hx + .020, hy + .020, seat), oval(hx + .007, hy + .007, seat - .003), oval(hx, hy, seat - .012), oval(hx + .004, hy + .004, seat - .024), oval(hx + .014, hy + .014, seat - .030)])
+    # A dark gap, then the china rim and the bowl under it, right down to the water and past it.
+    lofted(m, "enamel", china, [ring(.030, seat - .031), ring(.022, seat - .040), ring(.024, seat - .062), ring(.050, seat - .085), ring(.105, .26), ring(.160, .16), ring(.175, .08), ring(.150, .02), ring(.146, 0)][::-1])
+    lofted(m, "enamel", china, [ring(.030, seat - .031), oval(hx + .018, hy + .018, seat - .031), oval(hx + .010, hy + .010, seat - .038), oval(hx + .012, hy + .012, seat - .046),
+                                oval(px + .022, py + .030, pz + .016), oval(px + .006, py + .008, pz + .002), oval(px * .86, py * .84, pz - .025), oval(px * .60, py * .55, pz - .060, -.015)])
+    lofted(m, "matte", "#5f7f8c", [oval(px * .60, py * .55, pz - .060, -.015), oval(px * .42, py * .36, pz - .085, -.03)], close=True)
+    # Its hinges: two chrome caps and the bar between them.
+    for x in (cx - .15, cx + .15):
+        m.turned("chrome", "#e4e8ea", [(0, 0), (.019, 0), (.019, .004), (.015, .007), (0, .007)], at(x, .465, seat), sides=20)
+    # The cistern, and its lid with a lip all round.
+    m.box("enamel", china, (.74, .385, .452), at(cx, .2175, 0), .010, steps=2, corner=.035)
+    m.box("enamel", "#f3f6f5", (.765, .405, .034), at(cx, .2075, .452), .012, steps=3, corner=.042)
+    m.turned("chrome", "#e4e8ea", [(0, 0), (.022, 0), (.020, .006), (.013, .012), (.011, .034), (0, .034)], at(2.33, .372, .486), sides=20)
+
+
+def paper_ramp():
+    m = maker("Paper ramp")
+    towel(m, [(2.55, 2.36, .0015), (2.55, 1.25, .4215), (2.55, 1.085, .4215)], (1, 0), .16, "#fbfaf6", tuple((k / 10 - .0035, k / 10 + .0035) for k in range(1, 10)), "#c9d6d8", flat=.004, material="quilt")
+
+
+def plank():
+    """Three boards from the seat up to the basin."""
+    m = maker("Plank")
+    a, b = Vector(at(2.89, .57, .42)), Vector(at(3.93, .57, .78))
+    run = b - a
+    with m.moved((a + b) / 2, 0, math.atan2(run.z, run.x)):
+        for k in (-1, 0, 1):
+            m.box("teak", making.toned(TEAK, 1 + .05 * k), (run.length, .097, .022), (0, k * .1015, -.022), .004, steps=2)
+        for x in (-.36, 0, .36):
+            m.box("teak", making.toned(TEAK, .75), (.05, .27, .016), (x, 0, -.038), .003)
+
+
+# ------------------------------------------------------------------ the basin and the shelf
+def vanity():
+    m = maker("Vanity", "vanity")
+    deep, n = data["basin"]["deep"], 72
+    oval = lambda rx, ry, z: [at(4.84 + rx * math.cos(a), .78 - ry * math.sin(a), z) for a in (i * 2 * math.pi / n for i in range(n))]
+    hole = [p[:2] for p in oval(.37, .26, 0)]
+    holed(m, "terrazzo", "#ffffff", outlined([(3.90, .42), (5.30, .42), (5.30, 1.13), (3.90, 1.13)]), hole, .78, .045, .006)
+    # The basin is set in from below: the cut edge of the stone, a dark joint, and then white china all the way down.
+    wave = lambda part, more=0: oval(.37 * part, .26 * part, .78 - deep * (1 + math.cos(math.pi * part)) / 2 + more)
+    lofted(m, "matte", "#8d989c", [oval(.373, .263, .7795), oval(.3685, .2585, .7770)])
+    china = lofted(m, "enamel", "#eef3f4", [wave(p) for p in (.996, .985, .965, .94, .90, .85, .79, .72, .64, .55, .46, .37, .28, .20, .13)] + [oval(.040, .040, .78 - deep - .0002)], close=True)
+    # White on white shows no shape from above: its sides are a shade darker, most of all the one the window is behind.
+    tint = china.data.color_attributes["Tint"].data
+    for corner in china.data.loops:
+        p = china.matrix_world @ china.data.vertices[corner.vertex_index].co
+        x, y = (p.x - at(4.84, 0)[0]) / .37, (p.y - at(0, .78)[1]) / .26
+        part = min(1, math.hypot(x, y))
+        shade = .90 - .20 * (1 - part) - math.sin(math.pi * part) ** 1.5 * (.26 + .24 * y / max(part, .01) - .10 * x / max(part, .01))
+        tint[corner.index].color = (*(c * shade for c in tint[corner.index].color[:3]), 1)
+    # The waste: a chrome dish with a cross in it, over the dark.
+    low = .78 - deep
+    m.turned("matte", "#1f282d", [(0, 0), (.030, 0)], at(4.84, .78, low + .0004), sides=28)
+    m.turned("chrome", "#dfe5e7", [(.043, .0002), (.041, .0022), (.034, .0022), (.029, .0006)], at(4.84, .78, low), sides=32)
+    for k in range(3):
+        m.box("chrome", "#dfe5e7", (.060, .0050, .0016), at(4.84, .78, low + .0004), 0, turn=(0, 0, k * math.pi / 3))
+    # The overflow, high on the wall at the back.
+    part = .84
+    with m.moved(at(4.84, .78 - .26 * part, .78 - deep * (1 + math.cos(math.pi * part)) / 2 + .0012), 0, 0):
+        tilt = -math.atan(deep * math.pi / 2 * math.sin(math.pi * part) / .26)
+        m.turned("chrome", "#dfe5e7", [(.019, 0), (.018, .0022), (.012, .0022), (.0115, .0004)], turn=(tilt, 0, 0), sides=24)
+        m.turned("matte", "#1f282d", [(0, .0004), (.0120, .0004)], turn=(tilt, 0, 0), sides=20)
+    # What the top rests on.
+    m.box("paintwork", "#5b8fb9", (.86, .62, .06), at(4.85, .775, .620), .004)
+    for x, y in ((3.96, 1.07), (6.14, 1.07)):
+        m.turned("paintwork", "#5b8fb9", [(0, 0), (.016, 0), (.026, .10), (.026, .70), (0, .70)], at(x, y, 0), sides=16)
+    # The way up to the shelf: seven boards.
+    a, b = Vector(at(5.30, .775, .78)), Vector(at(5.68, .775, .88))
+    run = b - a
+    with m.moved((a + b) / 2, 0, math.atan2(run.z, run.x)):
+        for k in range(7):
+            m.box("teak", making.toned(TEAK, .92 + .14 * chance.random()), (run.length + .004, .0975, .020), (0, (k - 3) * .1014, -.020), .003, steps=2)
+
+
+def shelf():
+    m = maker("Shelf", "vanity")
+    for k in range(3):                                                    # three long painted boards, and the end where they turn
+        slab(m, "paintwork", ("#cfe6ea", "#d8ecee", "#c8e1e7")[k], 2.95, k * .14 + (.001 if k else 0), 6.20, (k + 1) * .14 - .001, SHELF, .05, .003, steps=2)
+    for k in range(5):
+        slab(m, "paintwork", ("#d8ecee", "#c8e1e7")[k % 2], 5.68 + k * .104 + .001, .421, 5.68 + (k + 1) * .104 - .001, 1.13, SHELF, .05, .003, steps=2)
+    slab(m, "paintwork", "#a9cfd6", 3.90, .34, 5.30, .419, .864, .105, .003)
+    slab(m, "tiles", "#4fa9b3", 3.0, .0, 5.0, .05, .91, .03, .006, steps=2)
+    # The mirror over it.
+    slab(m, "teak", TEAK, 3.62, .002, 5.62, .022, 1.94, .90, .006, steps=2)
+    m.sheet("mirror", "#dcebee", [at(3.66, .0235, 1.08), at(5.58, .0235, 1.08), at(5.58, .0235, 1.90), at(3.66, .0235, 1.90)])
+
+
+def basin_tap():
+    """It comes out of the front of the shelf, over the basin: nothing of it stands where cars drive."""
+    m = maker("Tap", "vanity")
+    steel = "#f1f4f5"
+    line = making.curved([Vector(at(4.84, *p)) for p in ((.41, .846), (.47, .856), (.55, .905), (.63, .936), (.70, .940), (.755, .926), (.772, .900))], 5)
+    m.hose("chrome", steel, line, .0165, 20)
+    m.turned("chrome", steel, [(.0165, .012), (.0195, .012), (.0195, 0), (.0150, 0), (.0140, .004)], at(4.84, .7735, .888), sides=24)   # where the water comes out
+    m.turned("matte", "#2b3439", [(0, 0), (.0150, 0)], at(4.84, .7735, .8905), (math.pi, 0, 0), sides=20)
+    m.turned("chrome", steel, [(0, 0), (.036, 0), (.035, .005), (.026, .010), (.019, .020), (0, .020)], at(4.84, .419, .846), making.FRONT, 32)
+    for side, dot in ((-1, "#d9483f"), (1, "#3b78c9")):                   # cross-head taps, hot and cold
+        x = 4.84 + side * .15
+        m.turned("chrome", steel, [(0, 0), (.030, 0), (.029, .005), (.020, .010), (.013, .018), (.013, .034), (.017, .038), (.017, .050), (.012, .055), (0, .055)], at(x, .419, .838), making.FRONT, 28)
+        for k in range(4):
+            t = k * math.pi / 2 + .5
+            tip = at(x + .038 * math.cos(t), .462, .838 + .038 * math.sin(t))
+            m.rod("chrome", steel, at(x, .462, .838), tip, .0060, 10)
+            m.pebble("chrome", steel, (.017, .017, .017), (tip[0], tip[1], tip[2] - .0085), 0, cuts=3)
+        m.turned("gloss", dot, [(0, 0), (.0095, 0), (.0080, .0030), (0, .0035)], at(x, .474, .838), making.FRONT, 16)
+
+
+# ------------------------------------------------------------------ the shower
+def shower():
+    m = maker("Shower")
+    x0, y0, x1, y1 = .78, 3.72, 1.44, 4.02
+    m.sheet("enamel", "#eaf1f3", [at(x0, y0, .0014), at(x1, y0, .0014), at(x1, y1, .0014), at(x0, y1, .0014)])
+    for k in range(9):                                                    # grooves that lead to the drain
+        y = y0 + .03 + k * .03
+        lies(m, "satin", "#b9cdd3", [(x0 + .03, y - .0022), (x1 - .03, y - .0022), (x1 - .03, y + .0022), (x0 + .03, y + .0022)], .0018)
+    m.turned("chrome", "#d5dbde", [(.036, .0016), (.034, .0022), (0, .0022)], at(1.11, 3.87, 0), sides=24)
+    for k in range(3):
+        slab(m, "teak", making.toned(TEAK, .94 + .08 * k), x0, 4.02 + k * .0372, x1, 4.02 + k * .0372 + .0335, .006, .006, .0012)
+    # A shower on a stand, behind the tray: a valve, a rail, and an arm that hangs its head over the edge,
+    # aimed along the tray: that is the way its water washes cars.
+    m.turned("chrome", "#e4e8ea", [(0, 0), (.070, 0), (.066, .010), (.020, .016), (0, .016)], at(1.44, 3.50, 0), sides=28)
+    m.hose("chrome", "#e8ecee", making.curved([Vector(at(*p)) for p in ((1.44, 3.50, .01), (1.44, 3.50, .20), (1.44, 3.50, .42), (1.439, 3.515, .50), (1.434, 3.56, .535), (1.424, 3.62, .525), (1.408, 3.67, .495), (1.392, 3.692, .466))], 4), .0115, 14)
+    m.box("chrome", "#e8ecee", (.10, .036, .040), at(1.44, 3.50, .10), .010, steps=2)
+    for s, c in ((-1, "#d9483f"), (1, "#3b78c9")):
+        m.rod("chrome", "#e8ecee", at(1.44 + s * .05, 3.50, .12), at(1.44 + s * .085, 3.50, .12), .015, 16)
+        m.rod("gloss", c, at(1.44 + s * .085, 3.50, .12), at(1.44 + s * .089, 3.50, .12), .010, 12)
+    aim = Vector((.62, .22, .75)).to_track_quat("Z", "Y").to_euler()       # its back; the water leaves the other way
+    m.turned("chrome", "#e8ecee", [(.056, 0), (.063, .003), (.063, .009), (.050, .015), (.018, .022), (.014, .030), (0, .030)], at(1.37, 3.70, .435), aim, sides=32)
+
+
+# ------------------------------------------------------------------ round the edge of the room
+def slipper(m, spot, turn, colour):
+    with m.moved(spot, turn):
+        sole = [(.125 * math.cos(t) * (1 + .06 * math.cos(t)), .047 * math.sin(t) * (1 + .22 * math.cos(t))) for t in (k * math.pi / 14 for k in range(28))]
+        m.cut("terry", "#fbe9dc", sole, .020, soft=.004)
+        m.pebble("terry", colour, (.135, .100, .062), (.055, 0, .012), .35, cuts=6)
+
+
+def left_wall():
+    m = maker("Rail")
+    # A rail with two towels over it.
+    for y in (3.05, 4.05):
+        m.rod("chrome", "#e8ecee", at(0, y, .62), at(.070, y, .62), .012, 14)
+    m.rod("chrome", "#e8ecee", at(.066, 3.0, .62), at(.066, 4.1, .62), .010, 14)
+    for y, wide, colour, low in ((3.30, .34, "#8fb7dc", .20), (3.77, .32, "#f7d98a", .28)):
+        m.box("terry", colour, (.012, wide, .62 - low), at(.082, y, low), .005)
+        m.box("terry", colour, (.012, wide, .30), at(.050, y, .33), .005)
+        m.box("terry", colour, (.046, wide, .014), at(.066, y, .622), .006, steps=2)
+        m.box("terry", WHITE, (.0125, wide + .001, .03), at(.0825, y, low + .05), .005)
+    # Hooks, a back brush and a robe's belt.
+    for y in (4.45, 4.62, 4.79):
+        m.turned("chrome", "#e8ecee", [(0, 0), (.020, 0), (.018, .006), (.007, .010), (.007, .034), (.013, .038), (0, .044)], at(0, y, .80), making.RIGHT, 16)
+    m.rod("teak", TEAK, at(.036, 4.62, .42), at(.036, 4.62, .79), .010, 12)
+    m.pebble("teak", TEAK, (.05, .08, .13), at(.036, 4.62, .30), .4)
+    m.box("terry", "#f4b3bd", (.05, .20, .52), at(.045, 4.80, .27), .02, steps=2)
+
+
+def scenery():
+    """Beyond the track, to the right and in front: what a car never reaches, so that the room does not just stop."""
+    m = maker("Scenery")
+    with m.moved(at(6.86, 1.15, 0)):
+        wicker(m, .56, .56, .34, "#e2c08c", corner=.25)
+        for i, c in enumerate((WHITE, CORAL, "#8fb7dc", "#f7d98a", TEAL, WHITE, "#f4b3bd")):
+            m.pebble("terry", c, (.26, .22, .12), (.13 * math.cos(i * 2.4), .13 * math.sin(i * 2.4), .27), .3, turn=(0, 0, i * 1.1), cuts=3)
+    slipper(m, at(6.72, 2.30, 0), 1.9, "#ee7a62")
+    slipper(m, at(6.92, 2.36, 0), 1.6, "#ee7a62")
+    for x, y, size in ((6.85, 3.25, 1.0), (6.95, 4.62, 1.2)):
+        m.turned("enamel", TEAL if size > 1.1 else "#f6c445", [(0, 0), (.085 * size, 0), (.115 * size, .15 * size), (.125 * size, .15 * size), (.125 * size, .175 * size), (.108 * size, .175 * size), (.108 * size, .155 * size)], at(x, y, 0), sides=32)
+        m.turned("matte", "#4a3426", [(0, .158 * size), (.108 * size, .158 * size)], at(x, y, 0), sides=24)
+        fern(m, *at(x, y, .155 * size), 26, .34 * size)
+    # A broad rug in front, a stool-high pile of towels and a ball.
+    for k, c in enumerate(("#f4b3bd", "#fbf3e2", "#8fb7dc", "#fbf3e2", "#f7d98a", "#fbf3e2", "#a9d6d3", "#fbf3e2", "#f4b3bd")):
+        slab(m, "terry", c, 1.75 + k * .20, 5.48, 1.95 + k * .20, 6.35, .012, .012, .004)
+    folded(m, *at(4.45, 5.72, 0), .46, .34, .20, (CORAL, WHITE, TEAL, "#f7d98a", WHITE))
+    m.turned("satin", "#ee7a62", [(0, 0)] + [(.12 * math.sin(t), .12 - .12 * math.cos(t)) for t in (math.pi * q / 12 for q in range(1, 12))] + [(0, .24)], at(5.35, 5.78, 0), sides=28)
+    m.turned("satin", "#fdfdfb", [(.1205 * math.sin(t), .12 - .1205 * math.cos(t)) for t in (1.25, 1.42, 1.72, 1.89)], at(5.35, 5.78, 0), sides=28)
+    folded(m, *at(.85, 5.75, 0), .40, .40, .15, ("#8fb7dc", WHITE, "#8fb7dc", CORAL))
+    duck(m, at(1.32, 5.62, 0), 2.1, turn=.8)
+
+
+# ------------------------------------------------------------------ what floats, each round its own middle
+def floats():
+    """The lily pads: thick foam bath toys with an upturned rim, a notch, ribs and a flower or two. The game bobs, tips and sinks
+    them, so they are not in the bake."""
+    out = []
+    for i, f in enumerate(data["hazards"]["pads"]):
+        m, r = Maker(f"Lily pad {i}", None), f["radius"] * U
+        green, light, dark = (("#6cbf5f", "#a9e08a", "#4c9a4b"), ("#86cc58", "#c0ea8e", "#5fa342"))[i % 2]
+        notch, half = (1.9, -1.8, 1.5, -2.1)[i], .17                      # beside the way across, so that no wheel meets it
+        turn = [notch + half + (2 * math.pi - 2 * half) * q / 56 for q in range(57)]
+        ring = lambda k, z: [(k * r * (1 + .012 * math.sin(t * 9 + i)) * math.cos(t), k * r * (1 + .012 * math.sin(t * 9 + i)) * math.sin(t), z) for t in turn]
+        tip = (.16 * r * math.cos(notch), .16 * r * math.sin(notch))
+        m.cut("raft", green, [*[(x, y) for x, y, _ in ring(.97, 0)], tip], .020, (0, 0, -.020), soft=.005)
+        rim = [Vector(p) for p in ring(.955, .0015)]
+        m.hose("raft", dark, rim, .0062, 10)                              # a fat round rim
+        for q in range(11):                                               # ribs from the middle to the rim
+            t = notch + (q + 1) * 2 * math.pi / 12
+            a, b = Vector((.10 * r * math.cos(t), .10 * r * math.sin(t), -.0002)), Vector((.86 * r * math.cos(t), .86 * r * math.sin(t), -.0006))
+            m.hose("raft", light, [a, a.lerp(b, .5), b], .0024 if q % 2 else .0030, 6)
+        m.turned("raft", light, [(0, -.001), (.013, -.001), (.012, .0008), (0, .0012)], (0, 0, 0), sides=20)
+        if i in (1, 3):                                                   # a flower on the far side of the rim, clear of the cars
+            t = (-.9, 0, 0, 0)[0] if i == 1 else 1.2
+            fx, fy = .80 * r * math.cos(t), .80 * r * math.sin(t)
+            for layer, (n, long, up, paint) in enumerate(((8, .021, .30, "#f59ab8"), (6, .015, .75, "#ffd3e0"))):
+                for q in range(n):
+                    a = 2 * math.pi * (q + layer * .5) / n
+                    m.pebble("satin", paint, (long, .0095, .0035), (fx + long * .5 * math.cos(a), fy + long * .5 * math.sin(a), .0035 + layer * .003), .1, turn=(0, -up, a), cuts=1)
+            m.pebble("satin", "#ffcf4a", (.010, .010, .008), (fx, fy, .007), .2, cuts=3)
+        out.append(m)
+    m = Maker("Duck", None)                                               # its middle is where the water comes up to
+    duck(m, (0, 0, -.012), cuts=5)
+    out.append(m)
+    return out
+
+
+def moving():
+    """What the hazards move, each in its own space: src/bathroom/hazard-render.ts says where its middle goes."""
+    spec, out = data["hazards"], []
+
+    def new(name):
+        m = Maker(name, None)
+        out.append(m)
+        return m
+    m = new("Flush handle")                                               # its pivot is where it turns
+    m.pebble("chrome", "#e8ecee", (.030, .030, .020), (0, 0, -.010), .3, cuts=4)
+    m.rod("chrome", "#e8ecee", (0, 0, 0), (.075, 0, 0), .0065, 12)
+    m.pebble("gloss", "#e5402f", (.040, .024, .020), (.088, 0, -.010), .2, cuts=4)
+
+    # Water from the tap: it hangs from its own top, twisted a little, and spreads where it lands. The game turns it.
+    m = new("Tap water")
+    drop = .888 - (.78 - .07) - .010
+    rings = []
+    for k in range(17):
+        d = k / 16
+        r = .0125 - .0035 * d ** .5 + .013 * max(0, d - .90) / .10
+        rings.append([(r * (1 + .16 * math.cos(3 * a + d * 5)) * math.cos(a), r * (1 + .16 * math.cos(3 * a + d * 5)) * math.sin(a), -drop * d) for a in (2 * math.pi * q / 18 for q in range(18))])
+    lofted(m, "gloss", "#7cc4e8", rings[::-1])
+    for k in range(3):                                                    # light running down its folds
+        m.hose("gloss", "#f4fbff", [Vector((.0118 * (1 - .28 * d) * math.cos(k * 2.09 - d * 1.67), .0118 * (1 - .28 * d) * math.sin(k * 2.09 - d * 1.67), -drop * d)) for d in (q / 10 * .9 for q in range(11))], .0022, 5)
+
+    # The toothbrush lies on its side, its head to the left, where cars come from. Its middle is where it touches the counter.
+    b = spec["brush"]
+    long, fat = b["half"] * U, b["radius"] * U
+    m = new("Toothbrush")
+    lay = (0, -math.pi / 2, 0)                                            # what is turned upright points to the left
+    with m.moved((long, 0, fat), 0):
+        m.turned("satin", "#fbfbf8", [(0, 0), (fat * .80, .001), (fat * .97, .006), (fat, .020), (fat * .95, .070), (fat * .80, .098), (fat * .42, .112), (.0052, .120), (.0044, .146), (0, .147)], (0, 0, 0), lay, sides=28)
+        m.turned("satin", "#3aa7d8", [(fat * .99, .0035), (fat * 1.015, .008), (fat * 1.02, .018), (fat * .99, .0185)], (0, 0, 0), lay, sides=28)
+        m.turned("chrome", "#dfe5e8", [(fat * .74, .1005), (fat * .72, .1035), (fat * .60, .1050)], (0, 0, 0), lay, sides=28)
+    m.pebble("raft", "#3aa7d8", (.052, .013, .006), (long - .050, 0, 2 * fat - .0030), .3, cuts=4)    # the soft grip and its button
+    m.pebble("gloss", "#f4f7f8", (.013, .009, .005), (long - .062, 0, 2 * fat - .0002), .3, cuts=3)
+    head = -long + .010
+    m.pebble("satin", "#fbfbf8", (.034, .015, .010), (head, 0, fat - .005), .35, cuts=4)
+    for i in range(7):
+        for k in range(4):                                                # its bristles point to the front of the counter
+            paint = "#3aa7d8" if i in (0, 6) else "#8fe0c8" if (i + k) % 2 else "#ffffff"
+            x, z = head + (i - 3) * .0042, fat + (k - 1.5) * .0030
+            m.rod("satin", paint, (x, -.005, z), (x, -.0195 - .0012 * (i % 2), z), .0018, 4)
+
+    r = spec["shaver"]["radius"] * U
+    m = new("Shaver")
+    m.box("satin", "#2d4a63", (r * 1.86, r * 1.62, .058), (0, -r * .06, 0), .020, steps=3, corner=r * .7)
+    m.box("satin", "#ff8b5e", (r * 1.88, r * 1.64, .007), (0, -r * .06, .030), .002, corner=r * .7)
+    m.box("chrome", "#e4e8ea", (r * 1.70, r * 1.22, .010), (0, 0, .057), .004, steps=2, corner=r * .55)
+    for k in (-1, 0, 1):
+        m.turned("steel", "#c8d0d4", [(0, 0), (r * .27, 0), (r * .27, .006), (r * .23, .008), (0, .008)], (k * r * .55, 0, .066), sides=24)
+    m = new("Shaver head")
+    m.turned("alloy", "#dfe4e6", [(r * .20, 0), (r * .20, .0045), (r * .16, .0060), (0, .0060)], (0, 0, .0735), sides=20)
+    for k in range(3):
+        m.box("satin", "#ffb224", (r * .34, .0065, .0022), (0, 0, .0785), 0, turn=(0, 0, k * math.pi / 3))
+
+    s = spec["scales"]
+    w, d = 2 * s["halfX"] * U, 2 * s["halfY"] * U
+    m = new("Scales")                                                     # its middle is its top
+    m.box("gloss", "#5fc3cc", (w, d, .0073), (0, 0, -.0073), .002, steps=2, corner=.02)
+    for k in (-1, 1):
+        m.box("raft", "#f8efdc", (w * .86, d * .22, .0006), (0, k * d * .30, 0), 0)
+    m.turned("chrome", "#e4e8ea", [(.050, 0), (.049, .0008), (.045, .0008)], (-w * .175, 0, 0), sides=32)
+    m.turned("satin", "#fffdf6", [(0, .0005), (.045, .0005)], (-w * .175, 0, 0), sides=32)
+    for k in range(20):
+        a = k * math.pi / 10
+        m.box("matte", "#33383f", (.0075 if k % 5 == 0 else .0045, .0012, .0004), (-w * .175 + .038 * math.cos(a), .038 * math.sin(a), .0007), 0, turn=(0, 0, a))
+    m = new("Needle")
+    m.cut("satin", "#e5402f", [(-.008, -.0022), (.034, -.0006), (.034, .0006), (-.008, .0022)], .0010, (0, 0, .0014))
+    m.turned("satin", "#e5402f", [(0, 0), (.0045, 0), (.0040, .0022), (0, .0024)], (0, 0, .0012), sides=14)
+
+    # The toothpaste: a half-used tube, flat where it is crimped and fat at its shoulder. The game's road over it has the same shape.
+    s, high = spec["paste"]["pad"], spec["paste"]["high"] * U
+    w = 2 * s["halfX"] * U
+    m = new("Toothpaste tube")
+    def skin(u, v):
+        """A spot on its upper side: u from the crimp to the shoulder, v across."""
+        half = (.070 + (.052 - .070) * u)
+        dent = .0011 * noise.noise(Vector((u * 5, v * 1.6, 2))) * math.sin(math.pi * min(1, u * 1.1)) + .0006 * max(0, math.sin(u * 21 + v * 1.2)) * max(0, 1 - u * 1.8)
+        return Vector((w * (u - .5), v * half, .0006 + (.0016 + (high - .0016) * u ** .8) * max(0, 1 - abs(v) ** 2.6) ** .5 + dent * (1 - v * v)))
+    def patch(material, colour, u0, u1, v0, v1, lift=0.0, n=20, k=16):
+        bm = bmesh.new()
+        grid = [[bm.verts.new(skin(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * q / k) + Vector((0, 0, lift))) for q in range(k + 1)] for i in range(n + 1)]
+        for i in range(n):
+            for q in range(k):
+                bm.faces.new((grid[i][q], grid[i + 1][q], grid[i + 1][q + 1], grid[i][q + 1]))
+        bm.normal_update()
+        for face in bm.faces:
+            face.smooth = True
+        m.add(bm, material, colour, as_drawn=True)
+    patch("gloss", "#1a9aa6", 0, 1, -1, 1)
+    patch("gloss", "#fdfefd", .16, .97, -.40, .62, .00025, 20, 8)        # its print: a white band with a name, and two stripes
+    patch("gloss", "#e5484d", .16, .97, -.62, -.47, .00025, 20, 1)
+    patch("gloss", "#8fe0d6", .16, .97, .69, .78, .00025, 20, 1)
+    m.box("satin", "#e9eff0", (.014, .140, .0030), (-w / 2 + .003, 0, .0002), .0008)          # the crimp, with its ridges
+    for q in range(5):
+        m.box("satin", "#c5d0d3", (.0010, .138, .0006), (-w / 2 - .0016 + q * .0024, 0, .0031), 0)
+    top = skin(.56, .11)
+    m.text("gloss", "#17a398", "MINT", .046, (top.x, top.y, top.z + .0012), turn=(0, -.028, 0), wide=.100)
+    shoulder = []                                                         # it closes in a cone, with a threaded neck
+    for part, x, thick in ((1, .5, high), (.86, .515, high * .98), (.50, .545, .0105), (.24, .56, .0100)):
+        shoulder.append([Vector((w * x, part * .052 * math.cos(a), max(.0004, thick * (.5 + .5 * math.sin(a))))) for a in (2 * math.pi * q / 28 for q in range(28))])
+    lofted(m, "gloss", "#167f8a", shoulder, close=True)
+    m.rod("satin", "#f3f6f6", (w * .555, 0, .0056), (w * .555 + .016, 0, .0056), .0052, 18)
+    for q in range(3):
+        m.rod("satin", "#dbe3e5", (w * .555 + .004 + q * .004, 0, .0056), (w * .555 + .0054 + q * .004, 0, .0056), .0058, 18)
+    m = new("Toothpaste cap")                                              # stands where somebody left it, ribbed all round
+    m.turned("satin", "#17a398", [(0, 0), (.0150, 0), (.0150, .002), (.0132, .019), (.0118, .0205), (0, .0205)], sides=24)
+    for q in range(16):
+        a = q * math.pi / 8
+        m.rod("satin", "#128a80", (.0147 * math.cos(a), .0147 * math.sin(a), .003), (.0133 * math.cos(a), .0133 * math.sin(a), .0175), .0010, 5)
+    g = spec["paste"]["gel"]
+    m = new("Toothpaste")                                                  # a squiggle from the nozzle, striped all along
+    reach, side = 2 * g["halfX"] * U, g["halfY"] * U
+    line = []
+    for q in range(49):
+        u = q / 48
+        line.append(Vector((.004 + (reach - .02) * u, (side - .014) * min(1, u * 3.2) * math.sin(u * 5 * math.pi), .0062)))
+    m.hose("gloss", "#5fcfe0", line, .0100, 10)
+    for paint, start in (("#ffffff", .75), ("#e5484d", 2.4)):
+        strand = []
+        for q, p in enumerate(line):
+            ahead = (line[min(48, q + 1)] - line[max(0, q - 1)]).normalized()
+            aside, a = Vector((-ahead.y, ahead.x, 0)), start + .35 * math.sin(q * .45)
+            strand.append(p + aside * (.0078 * math.cos(a)) + Vector((0, 0, .0078 * math.sin(a))))
+        m.hose("gloss", paint, strand, .0032, 5)
+    for p in (line[0], line[-1]):
+        m.pebble("gloss", "#5fcfe0", (.020, .020, .017), (p.x, p.y, -.0022), .1, cuts=4)
+
+    for name, paint in (("Ear bud", "#f0607f"), ("Ear bud blue", "#2f9fd6")):
+        m = new(name)
+        m.rod("matte", paint, (-.030, 0, .0021), (.030, 0, .0021), .0019, 6)
+        for k in (-1, 1):
+            m.pebble("matte", "#ffffff", (.017, .0060, .0052), (k * .028, 0, 0), .15, cuts=3)
+    return out
+
+
+def export_things(makers):
+    names = []
+    for m in makers:
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in m.made:
+            office.kit.box_project(o)
+            if "tex" not in FINISHES[o.data.materials[0].name] and o.data.uv_layers.get("UVMap") is None:
+                o.data.uv_layers.new(name="UVMap")
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = m.made[0]
+        bpy.ops.object.join()
+        o = bpy.context.view_layer.objects.active
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        o.name = o.data.name = m.name
+        names.append(o)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in names:
+        o.select_set(True)
+    path = os.path.join(OUT, "bathroom-things.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
+                              export_materials="EXPORT", export_vertex_color="MATERIAL", export_image_format="WEBP", export_image_quality=82, export_lights=False, export_cameras=False)
+    print(f"Things that float: {os.path.getsize(path) / 1e6:.2f} MB")
+    for o in names:
+        bpy.data.objects.remove(o)
+
+
+# ------------------------------------------------------------------ build
+def layout_mark():
+    """Which layout the art was built from: test/bathroom.test.mjs compares it with the track file."""
+    return hashlib.sha256(json.dumps([data[k] for k in ("shapes", "hazards")], separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+export_things([*floats(), *moving()])
+if "--things" in office.ARGS:                                             # only what moves: no bake
+    sys.exit()
+for make in (walls, ground, window, sill, bath, taps, decks, ramps, flannels, foam, runner, hairbrush, toilet, paper_ramp, plank, vanity, basin_tap, shelf, shower, scenery, left_wall, edges, marks):
+    make()
+for name, make in ISLANDS.items():
+    for s in named(name):
+        make(*own(s))
+drawn = {"Floor", "Wall.back", "Wall.left", "Runner", "Puddle", "Shower tray", "Duckboard", "Hairbrush", "Hairbrush back", "Toilet-roll ramp", "Toilet front", "Toilet seat", "Toilet back", "Cistern panel",
+         "Toilet base", "Plank", "Vanity top", "Basin", "Vanity", "Vanity ramp", "Raised end", "Tile ledge", "Shelf", "Shelf front", "Toothbrush head", "Towel", "Bath deck", "Bath end",
+         "Bath side", "Bath mat", "Folded flannels", "Edge block", *ISLANDS}
+assert not {s["n"] for s in shapes} - drawn, "not drawn: " + ", ".join({s["n"] for s in shapes} - drawn)
+if "--save" in office.ARGS:
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "bathroom.blend"), compress=True)
+# Undersides that rest on the floor under the vanity would keep the light below from reaching it. Nobody sees them.
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.get("group") == "vanity":
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        turn = o.matrix_world.to_3x3()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if (turn @ f.normal).z < -.9 and all((o.matrix_world @ v.co).z < .006 for v in f.verts)], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+room, lying = office.join()
+for o in lying:
+    o.hide_render = True
+print("Faces:", sum(len(o.data.polygons) for o in room + lying), flush=True)
+office.pack_light(room)
+# Two warm strips of light under the vanity, where the road goes through.
+for x, z, size in ((5.74, .70, .80), (4.85, .60, .95)):
+    strip = bpy.data.lights.new("Strip", "AREA")
+    strip.shape, strip.size, strip.size_y, strip.energy, strip.color = "RECTANGLE", size, .55, 5, (1, .93, .82)
+    under = bpy.data.objects.new("Strip", strip)
+    under.location = at(x, .80, z)
+    bpy.context.scene.collection.objects.link(under)
+# And one inside each tall box under the vanity: once that fades, the floor it stands on is in view and must not look like a hole.
+for s in shapes:
+    if s["k"] == "box" and s.get("g") == "vanity" and s["z0"] < 1 and s["z1"] * U > .5:
+        strip = bpy.data.lights.new("Inside", "AREA")
+        strip.shape, strip.size, strip.size_y, strip.energy = "RECTANGLE", 2 * s["halfX"] * U * .85, 2 * s["halfY"] * U * .7, 1.2
+        inside = bpy.data.objects.new("Inside", strip)
+        inside.location = at(s["x"] * U + 3.2, s["y"] * U + 2.6, .40)
+        bpy.context.scene.collection.objects.link(inside)
+light, shadows = office.bake(room)
+office.save_shade(shadows)
+office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .06))
+office.lay_down(room, lying)
+# The room all round, for reflections, seen from over the bath.
+office.data = {**office.data, "hazards": {"cradle": {"x": (1.16 - 3.2) / U - .35 / U, "y": (.55 - 2.6) / U, "z": .62 / U}}}
+if not office.QUICK or not os.path.exists(os.path.join(OUT, "bathroom-env.webp")):
+    office.render_env()
+office.export(room)
+for name in ("room.glb", "lightmap.webp", "shade.webp", "env.webp"):
+    if os.path.exists(os.path.join(DRAFT, "office-" + name)):
+        shutil.copy(os.path.join(DRAFT, "office-" + name), os.path.join(OUT, "bathroom-" + name))
+json.dump({"layout": layout_mark()}, open(os.path.join(OUT, "bathroom-art.json"), "w"), separators=(",", ":"))
+print("Done:", ", ".join(sorted(os.listdir(OUT))))

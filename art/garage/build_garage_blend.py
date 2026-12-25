@@ -55,7 +55,7 @@ TEX_DIR = os.path.join(HERE, "textures")
 BLEND_PATH = os.path.join(HERE, "garage-shed.blend")
 PROPS_PATH = os.path.join(HERE, "props.blend")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ROAD_HALF_WIDTH = 0.17      # metres from centreline to rail face (93 game units, as Desk Drop)
+ROAD_HALF_WIDTH = 0.17      # metres from centreline to rail face (93 game units)
 RAIL_W, RAIL_H = 0.028, 0.022
 random.seed(7)
 rng = np.random.default_rng(7)
