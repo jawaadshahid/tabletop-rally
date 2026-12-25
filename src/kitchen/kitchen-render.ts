@@ -25,7 +25,8 @@ import { changeShader } from '../garage/room-light.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
-import { carried, wetAt } from './hazards.ts'
+import { carried, toasted } from './hazards.ts'
+import { feelUnder, sway } from './surfaces.ts'
 import type { KitchenClock } from './hazards.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
@@ -275,7 +276,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     app.root.addChild(node)
     return node
   }
-  const kinds: Record<string, (i: number) => string> = { Teaspoon: () => 'teaspoon', Pea: i => i % 3 ? 'pea' : 'pea_pale', Grape: () => 'grape', Ice: () => 'ice', Slice: () => 'slice' }
+  const kinds: Record<string, (i: number) => string> = { Teaspoon: () => 'teaspoon', Pea: i => i % 3 ? 'pea' : 'pea_pale', Grape: () => 'grape', Ice: () => 'ice', Slice: () => 'slice', Egg: i => 'egg_' + i }
   const loose = new Map(track.loose.map(item => {
     const [kind, i] = item.name.split('.')
     return [item.name, model(kinds[kind](Number(i)))]
@@ -287,7 +288,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const cars = chosen.map((_, i) => {
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
-    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], colours: [] as Color[], done: 0, at: 0, foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -313,10 +314,22 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     car.body?.destroy()
     car.painted.forEach(material => material.destroy())
     car.painted = [...copies.values()]
+    car.colours = car.painted.map(material => material.diffuse.clone())
     car.shone.fill(0)
     car.node.addChild(car.body = next)
   }
   await Promise.all(chosen.map((model, i) => setCar(i, model)))
+  /** Toasts a car's paint, 0 to 1: golden, brown, then burnt, though never so black that it is lost on the black hob. Whatever else it is made of only darkens. */
+  function cook({ painted, colours }: typeof cars[number], done: number) {
+    const brown = Math.min(1, done / .35), black = Math.max(0, (done - .55) / .45), dim = 1 - .45 * brown * (1 - black) - .7 * black
+    for (const [k, material] of painted.entries()) {
+      const was = colours[k], paint = material.name === 'Paint'
+      const tone = (from: number, crust: number, soot: number) => paint ? (from + (crust - from) * brown) * (1 - black) + soot * black : from * dim
+      material.diffuse = new Color(tone(was.r, .86, .27), tone(was.g, .52, .15), tone(was.b, .20, .085))
+      material.reflectivity = 1 - .75 * done                       // soot does not shine
+      material.update()
+    }
+  }
 
   // Each car's tyre marks lie on the level that car is on.
   const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
@@ -325,8 +338,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const floury: typeof support = (x, y, z, reach) => {
     const under = support(x, y, z, reach)
     if (under?.kind === 'flour') return { ...under, paint: [.93, .9, .82] }
-    // Washing-up liquid comes off on the tyres too, and leaves green lines.
-    return under && wetAt(kitchen.hazards, session.hazards.clock, { x, y, z: under.height }) < .3 ? { ...under, paint: [.2, .66, .34] } : under
+    return under
   }
   const paint = paintTracks(app, () => [1, 1, 1], floury, metres, cars.length)
 
@@ -335,7 +347,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'kitchen'
-  const sounds = kitchenSounds(kitchen.hazards, hazardSounds())
+  const sounds = kitchenSounds(kitchen.hazards, hazardSounds(), support)
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (KitchenPose | undefined)[], props: Props, scene: KitchenDrawing = {}) {
@@ -348,6 +360,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       height = h
     }
     const { mine, shared, identify, effect } = scene, { clock } = session.hazards
+    const cooked: { x: number; y: number; z: number; done: number }[] = []
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
     for (const [i, car] of cars.entries()) {
       const pose = poses[i], { node, foot, lit, shone } = car
@@ -360,7 +373,13 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         car.fresh = true
         continue
       }
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // Toasting takes about a second, and whoever is put back on the road is clean again.
+      const passed = Math.min(.1, Math.max(0, clock.time - car.at)), done = toasted(kitchen.hazards, pose) ? Math.min(1, car.done + passed / 1.15) : 0
+      car.at = clock.time
+      if (done !== car.done) cook(car, car.done = done)
+      if (done) cooked.push({ x: pose.x, y: pose.y, z: pose.z, done })
+      const feel = pose.wreck ? undefined : feelUnder(kitchen.hazards, support, pose), shake = feel && sway(feel, pose)
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + (shake?.up ?? 0), pose.heading, pose.pitch + (shake?.pitch ?? 0), pose.roll + (shake?.roll ?? 0))
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
@@ -388,8 +407,8 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     paint(poses, 1)
     fadeWhatHides(watched)
-    effects.draw(clock, watched)
-    sounds(clock, view, poses.map(pose => pose?.phase === 'crashed' ? pose : undefined))
+    effects.draw(clock, watched, cooked)
+    sounds(clock, view, poses)
     // In a shared view things on a faded table go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {

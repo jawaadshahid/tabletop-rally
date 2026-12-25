@@ -28,29 +28,31 @@ production build.
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
   layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it),
   `kitchen_rest.py` (everything else) and `kitchen_bits.py` (toys, cleaning things and baking that line the road); it lists any shape or flat face that has none. `build_kitchen_things.py`, run the same way, makes
-  what moves: the kettle, bag, bottle, spinner, rolling pin, knife, toast and the loose spoons, peas, grapes, carrot and ice.
+  what moves: the kettle, bag, bottle, rolling pin, knife and its carrot, toast and the loose spoons, eggs, peas, grapes and ice.
 - `build_menu_picture.py`, run the same way, makes the Kitchen's card for the menus, `src/assets/brand/kitchen.webp`, from the same models.
-- `make_textures.py` paints the stone, tiles, floor and frost, and `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
+- What has grown or been baked is never one flat colour or a smooth shape: `lumps`, `dented`, `tinted` and `spread` in `kitchen_models.py` see to that, over the `food`, `crumb` and `dough` finishes. The pool of soap is a picture, painted by `src/kitchen/soap.ts` when the track loads.
+- `make_textures.py` paints the stone, tiles, floor, frost, dough, skins and crumb, and `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
 - The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The steel rim round each burner shows how far
   it burns, and so does the red glow; the iron grates are solid. Nothing that stands out from a pan may hang over the road below a car's height.
 - `src/kitchen/kitchen-render.ts` draws the room with the shared camera and cars, and Games Room's way with baked light. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
 - `src/kitchen/kitchen-sounds.ts` makes the hazards' sounds from the same clock, through the shared audio (`src/audio.ts`). The preview page is silent.
+- `src/kitchen/surfaces.ts` gives each surface its own movement of the car's body and sound of its wheels: steel bars, coated wire, tiles, wood, the scored chopping board, dough, honey, biscuits, the padded ironing board, cheese, frost, forks, china, the drawer, and soap and egg. It changes only the picture and the sound, never the driving. Polished stone is smooth. A new surface needs a line in its table.
 - `src/kitchen/hazards.ts` has the rules, and `hazards` in the script their places. One clock of 24 seconds runs all of them, except
-  that the washing-up bottle waits for a car. Loose things go home once nobody is near them.
+  that a car can knock the rolling pin. Loose things go home once nobody is near them.
 
 | Hazard | Warning | What it does | The way past |
 | --- | --- | --- | --- |
-| Three burners | Clicks and sparks, then low blue gas and a dim red glow, 1.3 s | The glow turns bright: cars in it crash | The far side of the road; they light in the order cars pass them |
+| Three burners | Clicks and sparks, then low blue gas and a dim red glow, 1.3 s | The glow turns bright: cars in it are toasted. They roll to a stop on their wheels, brown, blacken and smoke, and come back clean | The far side of the road; they light in the order cars pass them |
 | Extractor fan | Lamp flashes, dried herbs and onion skins tremble, then they and the steam are drawn up into it | Once it pulls hard, lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
-| Washing-up bottle | Always lies there, in the middle of the road | Squirts soap that is slippery for 5 s: back up the road, or to the side the car is turning to as it drives over it. It knocks aside whoever else it hits, and they slide for 1.6 s; the car that sent it is safe | Pass it on either side, or use it on whoever is behind or beside you |
+| Washing-up bottle | Always lies there, in the middle of the road, in its own pool | It is solid, and never moves. The pool of washing-up liquid round it is always there, and slippery | Pass wide on either side: the worktop is dry there |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |
-| Spinner (a wind-up toy on the floor) | Jerks, and arrows flash which way, 1.2 s | One half speeds cars up, the other holds them back; it turns the other way each time | Pick the half that goes your way |
-| Rolling pin | A car knocks it | Lies across the outer half of the dough. It rolls away, slows where the dough is thicker, rolls back and settles | The inner half of the road |
+| Dropped egg | Always lies there, in the aisle | Its white is slippery. Three whole eggs lie round it, and roll away when a car hits them | A dry lane on both sides |
+| Rolling pin | Never stops | Rolls to and fro over the outer half of the dough, in the dip it has pressed into it. A knock speeds it up or stops it, and it soon finds its pace again | The inner half of the road |
 | Kettle | Shakes, lid hops, 1.4 s | Steam shoves cars across the road, then the kettle swings round and it blows them along | Be late rather than early, by the wall |
 | Toaster | Slots glow brighter, 2.4 s | Throws cars high over the forks, and sets them down facing along them | The road |
-| Kitchen knife | Lifts by its handle and shakes, with a red line where it will fall, 1.4 s | Chops every 4 s: a car under it crashes, and rounds of carrot fly across the road. Lying on the board it is a low wall | The inner half of the board is always free |
+| Kitchen knife | Lifts by its handle and shakes, with a red line where it will fall, 1.4 s; the carrot is pushed on under it | Chops every 4 s: a car under it crashes, the carrot gets a round shorter, and rounds fly across the road. After six chops a new carrot rolls up. Lying on the board the knife is a low wall, and so is the carrot | The inner half of the board is always free |
 
-The fridge's frosty shelf, soap and melted ice are slippery, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes and rounds of carrot are soft: a car knocks them away and keeps nearly all its speed.
+The fridge's frosty shelf, soap, egg white and melted ice are slippery, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes, eggs and rounds of carrot give way: a car knocks them away and keeps nearly all its speed.
 The sink's sides are solid under the worktop, so a car that falls in crashes there.
 `test/kitchen-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.

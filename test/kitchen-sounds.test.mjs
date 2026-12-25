@@ -1,13 +1,13 @@
 // The Kitchen's hazards are heard before they strike, and each sound stays where it belongs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, restingClock, soapWarn, toastAt } from '../src/kitchen/hazards.ts'
-import { kitchen } from '../src/kitchen/kitchen-course.ts'
+import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, restingClock, toastAt } from '../src/kitchen/hazards.ts'
+import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { kitchenSounds } from '../src/kitchen/kitchen-sounds.ts'
 
 /** What starts to sound, and when, as hazardSounds in audio.ts tells it. */
 function listen() {
-  const active = new Set(), heard = []
+  const active = new Set(), heard = [], { support } = kitchenSession().world
   let now = 0
   const play = kitchenSounds(kitchen.hazards, (id, on, view, source, hz, end, seconds) => {
     assert.ok(hz > 40 && end > 40 && seconds > 0, id)
@@ -15,8 +15,8 @@ function listen() {
     if (!on) return void active.delete(id)
     if (!active.has(id)) heard.push([id, now])
     active.add(id)
-  })
-  return { heard, at(time, clock = {}, crashed = []) { now = time; play({ ...restingClock(), time: time % kitchenCycle, ...clock }, { x: 0, y: 0 }, crashed) } }
+  }, support)
+  return { heard, at(time, clock = {}, cars = []) { now = time; play({ ...restingClock(), time: time % kitchenCycle, ...clock }, { x: 0, y: 0 }, cars) } }
 }
 
 test('each hazard can be heard before it strikes, and nothing drones on', () => {
@@ -42,11 +42,12 @@ test('each hazard can be heard before it strikes, and nothing drones on', () => 
   for (const [id, times] of Object.entries(last)) assert.ok(times.length < 2 * kitchenCycle * 5, id + ' started ' + times.length + ' times')
 })
 
-test('the bottle and a burnt car each sound once, and a crash elsewhere is not a burn', () => {
+test('a burnt car sounds once, and a crash elsewhere is not a burn', () => {
   const { heard, at } = listen(), [burner] = kitchen.hazards.burners
   const count = id => heard.filter(([one]) => one === id).length
-  for (let k = 0; k < 120; k++) at(5, { squirted: soapWarn + k / 120 }, [{ x: burner.x, y: burner.y }, undefined, { x: burner.x, y: burner.y + 2000 }])
-  assert.equal(count('squirt'), 1)
+  for (let k = 0; k < 120; k++) at(5, {}, [{ ...burner, phase: 'crashed', wreck: { angle: 0 } }, undefined, { ...burner, y: burner.y + 2000, phase: 'crashed', wreck: { angle: 0 } }, { ...burner, phase: 'surface' }])
   assert.equal(count('burnt0'), 1)
+  assert.equal(count('sizzle2'), 0)
   assert.equal(count('burnt2'), 0)
+  assert.equal(count('burnt3'), 0, 'one that drives past')
 })

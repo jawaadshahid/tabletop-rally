@@ -235,9 +235,9 @@ def lamps():
         lamp("Hood lamp", "SPOT", (x, .30, 1.59), 3.4, warm, .03, 118)
     for x, y in ((2.6, 1.5), (4.1, 2.9), (6.4, 2.9), (1.2, 4.2), (4.6, 4.3)):
         lamp("Pendant", "SPOT", (x, y, 2.35), 32, warm, .10, 124)
-    cold = (.72, .89, 1)
-    lamp("Fridge light", "AREA", (.62, .48, 1.845), 9.5, cold, (.7, .5))
-    lamp("Shelf light", "AREA", (.62, -.02, 1.27), 1.6, (.60, .84, 1), (.85, .10))          # under the top shelf, for what lies below it
+    cold = (.86, .95, 1)                                    # white enough for food to keep its colours
+    lamp("Fridge light", "AREA", (.50, .56, 1.845), 7.0, cold, (.34, .24))
+    lamp("Shelf light", "AREA", (.62, -.02, 1.27), .8, (.74, .90, 1), (.85, .10))          # under the top shelf, for what lies below it
 
 
 def layout_mark():

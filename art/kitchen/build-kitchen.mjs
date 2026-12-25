@@ -268,24 +268,25 @@ surface('bench', [flat(2.2, 2.6, 2.9, 2.75, table + .009)], '#c98d4f', { ...onTa
 for (let i = 0; i < 18; i++) can('Biscuit', 2.24 + (i >> 1) * .078 + (i % 2) * .012, i % 2 ? 2.713 : 2.639, table, .0385, .008, '#b87b3e', { ...onTable, solid: false })
 surface('bench', [flat(1.92, 3.06, 2.86, 3.41, table + .009)], '#d9b27c', onTable)
 // The knife chops by itself (hazards.ts): what it is cutting lies beside it, in its half of the road.
-box('Carrot', 2.5, 3.352, table + .009, .17, .032, .028, '#e87722', onTable)
 for (const [x, y, c] of [[2.68, 3.14, '#e87722'], [2.12, 3.15, '#d8433a']]) can('Vegetable', x, y, table + .009, .03, .035, c, onTable)
 
 // ---- Big things on the floor.
 span('Shopping bag', 2.55, 4.4, 2.98, 4.75, 0, .32, '#b9905c')
 span('Egg box', 1.05, 4.24, 1.45, 4.36, 0, .07, '#9aa58d')
 
-// ---- A paper cup on its side with its base pushed out: a tunnel down the middle of the aisle, with room to pass on both sides.
-const cup = { g: 'cup' }
-for (const y of [1.546, 1.654]) span('Paper cup', 6.15, y - .004, 6.31, y + .004, 0, .075, '#e7ddc8', cup)
-span('Paper cup', 6.15, 1.55, 6.31, 1.65, .075, .01, '#d9694a', { ...cup, roof: true, solid: false })
+// ---- What has run out of the washing-up bottle: a slippery pool all round it, widest at its cap. src/kitchen/soap.ts paints it.
+puddle('soap', 7.85, 2.75, top, .12, .21, '#35b45c', { grip: .28, paint: [.2, .66, .34], noRecover: true })
+
+// ---- An egg dropped in the aisle: its white is slippery, and there is a dry lane on both sides. Three that did not break lie round it.
+puddle('egg', 4.3, 1.2, 0, .125, .1, '#f2ecd2', { grip: .4, paint: [.96, .93, .78] })
 
 // ---- Loose things. The ice cubes wait inside the bag, out of sight, until they spill.
-for (const [i, [x, y, h]] of [[4.2, 2.64, .1], [4.14, 2.86, 2.9], [4.22, 2.78, .4]].entries()) knick('Teaspoon.' + i, x, y, drawer, .06, .014, .008, i % 2 ? '#c9ced3' : steel, h)
+for (const [i, [x, y, h]] of [[4.17, 2.635, .35], [4.25, 2.865, 2.8], [4.10, 2.80, 1.1]].entries()) knick('Teaspoon.' + i, x, y, drawer, .14, .031, .012, i % 2 ? '#c9ced3' : steel, h)
 for (const [i, [x, y]] of [[3.42, 4.3], [3.5, 4.42], [3.36, 4.18], [3.55, 4.62], [3.3, 4.06], [3.44, 4.52], [3.62, 4.44], [3.28, 4.2]].entries()) knick('Pea.' + i, x, y, 0, .018, .018, .016, i % 3 ? '#63a83e' : '#7dbb52', i)
+for (const [i, [x, y]] of [[4.09, 1.31], [4.49, 1.08], [4.52, 1.33]].entries()) knick('Egg.' + i, x, y, 0, .056, .043, .043, '#d9a67a', i * 2.1 + .4)
 knick('Grape.0', 5.0, 1.42, 0, .026, .024, .022, '#7a4a8c', .3)
 knick('Grape.1', 5.6, 1.5, 0, .026, .024, .022, '#7a4a8c', 1.1)
-for (const [i, [x, y]] of [[2.362, 3.31], [2.338, 3.352], [2.366, 3.39]].entries()) knick('Slice.' + i, x, y, table + .009, .03, .03, .007, '#e87d28', i)
+for (const [i, [x, y]] of [[2.362, 3.31], [2.338, 3.352], [2.366, 3.39]].entries()) knick('Slice.' + i, x, y, table + .009, .036, .036, .012, '#e87d28', i)
 const bag = [2.76, 4.38]
 for (let i = 0; i < 5; i++) knick('Ice.' + i, bag[0] + (i - 2) * .06, bag[1], -.4, .034, .034, .03, '#d6f0fb', i * .3)
 
@@ -298,14 +299,17 @@ const hazards = {
   // The fan draws cars towards the back wall and takes weight off those in the air.
   // The fan lifts cars between the board's foot and its lip, and lets them down again from `down` on.
   hood: { ...patch(6.35, 0, 7.35, .7, top), foot: patch(6.48, 0, 6.48, 0, top).x, lip: patch(6.76, 0, 6.76, 0, top).x, down: patch(6.95, 0, 6.95, 0, top).x },
-  // The bottle lies in the middle of the road, its cap towards whoever comes next. Driven over straight, it squirts back up the road; by
-  // a car that is turning, to the side it turns to. `slicks` are where that lands: back, a driver's left, and right.
-  bottle: { ...patch(7.80, 2.675, 7.90, 2.925, top), high: 18, slicks: [[7.85, 2.38, .1, .24], [7.965, 2.76, .1, .21], [7.735, 2.76, .1, .21]].map(([x, y, rx, ry]) => ({ ...spot(x, y, top), rx: m(rx), ry: m(ry) })) },
+  // The bottle lies in the middle of the road, solid and as high as a car, in the pool that has run out of it. Nothing moves it.
+  bottle: { ...patch(7.815, 2.655, 7.885, 2.905, top), high: m(.056) },
+  // Where a surface feels unlike others of its kind (src/kitchen/surfaces.ts), and how far from its height that goes, for ramps.
+  feels: [
+    ['wire', 'bench', 6.8, 3.2, 7.5, 3.8, rack], ['biscuit', 'bench', 2.2, 2.6, 2.9, 2.75, table + .009], ['scored', 'bench', 1.92, 3.06, 2.86, 3.41, table + .009],
+    ['wood', 'bench', .64, .7, 2.02, 1.36, top], ['wood', 'bench', t.x0, t.y0, t.x1, t.y1, table], ['padding', 'ramp', 5.5, 3.1, 6.95, 4.75, rack / 2, .35],
+    ['cheese', 'ramp', .6, 2.69, .9, 3.14, 1, .15], ['cheese', 'ramp', .66, .43, 1.1, .89, 1, .15], ['prongs', 'ramp', .8, .6, 1.5, 2.3, 1.1, .3],
+  ].map(([feel, kind, x0, y0, x1, y1, z, high = .008]) => ({ feel, kind, ...patch(x0, y0, x1, y1, z), high: m(high) })),
   // They tumble out of the top of the bag, over whatever stands beside the road.
   ice: { ...spot(bag[0], 3.88, 0), from: spot(bag[0], bag[1], .33), wet: m(.06) },
-  // A turntable lying in the aisle: one half of it carries cars forwards and the other back, and it turns the other way each time.
-  susan: { ...spot(4.3, 1.2, 0), radius: m(.2) },
-  // It lies across the outer half of the road, and rolls between two spots when a car knocks it; the inner half is free.
+  // It rolls to and fro over the dough on the outer half of the road, between two spots; the inner half is free.
   pin: { ...spot(2.8, 2.145, table), from: r2(X(2.35)), to: r2(X(3.2)), radius: m(.026), half: m(.105) },
   // It swings round on its base as it blows: the jet starts across the road and ends along the wall, the way the cars drive.
   kettle: { ...spot(.13, 2.78, top), long: m(.5), half: m(.06) },
@@ -313,6 +317,8 @@ const hazards = {
   toaster: { ...patch(.65, 2.4, .85, 2.7, 1.08), aim: spot(.9667, 1.9, 1.201), way: Math.round(Math.atan2(forks[1][1] - forks[0][1], forks[1][0] - forks[0][0]) * 1e4) / 1e4 },
   // It lies across the outer half of the board, lifts, and chops: the inner half is always free.
   knife: { ...patch(2.389, 3.285, 2.411, 3.41, table + .009), high: m(.045) },
+  // What it cuts lies along the board with its cut end against the blade, and gets one `slice` shorter with every chop.
+  carrot: { ...spot(2.4125, 3.35, table + .009), long: m(.2), half: m(.018), slice: m(.017) },
 }
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm

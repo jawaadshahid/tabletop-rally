@@ -3,9 +3,10 @@
 import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Mat4, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
+import { burnerAt, carrotAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { hobFire, soft } from './fire.ts'
+import { soapPool } from './soap.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { KitchenShape } from './kitchen-course.ts'
 import type { Sketch } from './sketch.ts'
@@ -66,7 +67,7 @@ const spilt = (s: Sketch, seed: number, r = 100) => {
 }
 
 export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: KitchenShape[], { thing, model, place }: { thing: Thing; model: (name: string) => Entity; place: Place }) {
-  const { hood, bottle, ice, susan, pin, kettle, toaster, knife } = spec
+  const { hood, bottle, ice, pin, kettle, toaster, knife, carrot } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
 
   // The hob: sparks, then blue gas with a dim red glow round it, which turns bright when it burns (fire.ts).
@@ -100,37 +101,14 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     return { node, x, y, z: hood.z + boardAt(x) + .8, turn: scattered(i, 5) * 6.28, late: scattered(i, 6) * .9, takes: 1.15 + .5 * scattered(i, 7) }
   })
 
-  // The bottle on its side: soft, so it goes flat when it is driven over, turns to where it squirts, and fills out again.
-  const soap = model('washing-up')
-  /** A splash, about 100 units each way: drops that ran together, seen as one outline, and a few that landed apart. */
-  const splashed = (size: number, z: number, loose = true) => (s: Sketch) => {
-    const run = [[0, 0, 70, 78], [-24, -46, 46, 46], [28, -34, 44, 52], [-36, 28, 46, 46], [38, 36, 48, 44], [4, 62, 44, 36]]
-    const apart = [[-8, -104, 9, 11], [88, -6, 8, 11], [-92, -12, 7, 10], [72, -74, 10, 9], [-72, 80, 10, 9], [66, 92, 7, 7]]
-    const rim = (a: number) => Math.max(...run.map(([x, y, rx, ry]) => {
-      // Where a line from the middle at this angle leaves the drop.
-      const ux = Math.cos(a) / rx, uy = Math.sin(a) / ry, px = x / rx, py = y / ry, q = ux * ux + uy * uy, h = ux * px + uy * py, d = h * h - q * (px * px + py * py - 1)
-      return d > 0 ? (h + Math.sqrt(d)) / q : 0
-    }))
-    const round = (x: number, y: number, far: (a: number) => [number, number], n: number) => {
-      const at = (i: number): [number, number, number] => { const a = i * 2 * Math.PI / n, [rx, ry] = far(a); return [(x + rx * Math.cos(a)) * size, (y + ry * Math.sin(a)) * size, z] }
-      for (let i = 0; i < n; i++) s.face([x * size, y * size, z], at(i), at(i + 1))
-    }
-    round(0, 0, a => [rim(a), rim(a)], 72)
-    if (loose) for (const [x, y, rx, ry] of apart) round(x, y, () => [rx, ry], 12)
+  // The bottle on its side, in the pool that has run out of it. Neither ever moves.
+  place(model('washing-up'), bottle.x, bottle.y, bottle.z)
+  soapPool(app, metres, bottle)
+  for (let i = 0; i < 9; i++) {                     // bubbles, along the edge of the pool
+    const a = i * 2.4 + 1, node = model('bubbles')
+    place(node, bottle.x + 50 * Math.cos(a), bottle.y - 16 + 92 * Math.sin(a), bottle.z + 1.2, i)
+    grow(node, .4 + .3 * (i % 3) / 2)
   }
-  // Thick liquid, like the Garage Shed's spilt paint: dark where it stands deepest at its rim, lighter and clearer in the middle, and
-  // the window shining in it.
-  const glint = (s: Sketch) => {
-    for (const [x, y, long, wide, turn] of [[-22, -30, 56, 7, .5], [-40, 6, 26, 5, .5], [30, 34, 40, 6, .62], [48, -20, 18, 4, .62]]) {
-      const cos = Math.cos(turn), sin = Math.sin(turn), at = (i: number): [number, number, number] => {
-        const a = i * Math.PI / 8, u = long / 2 * Math.cos(a), v = wide * Math.sin(a) + .3 * long * Math.cos(a) ** 2 / 4
-        return [x + u * cos - v * sin, y + u * sin + v * cos, 1.1]
-      }
-      for (let i = 0; i < 16; i++) s.face([x, y, 1.1], at(i), at(i + 1))
-    }
-  }
-  const spill = thing('Soap puddle', undefined, [wet('#0d6b33', .86), splashed(1, .5)], [wet('#27b257', .62), splashed(.9, .7, false)], [wet('#6fe08f', .34), splashed(.62, .9, false)], [shine('#f2fff4', .5, true), glint])
-  const drops = Array.from({ length: 22 }, () => model('soap_drop')), froth = Array.from({ length: 9 }, () => model('bubbles'))
 
   const boxes = (name: string) => shapes.filter(s => s.n === name).flatMap(s => s.k === 'sheet' ? [] : [s])
   const [bag] = boxes('Shopping bag'), [pot] = boxes('Kettle')
@@ -140,20 +118,8 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   // The knife, and where it will come down: a red line across its half of the board while it is up.
   const blade = model('knife'), cutGlow = shine('#ff5a3c', .4), cutMark = thing('Where the knife falls', 'table', [cutGlow, s => s.face([-knife.halfX - 1, -knife.halfY, 0], [knife.halfX + 1, -knife.halfY, 0], [knife.halfX + 1, knife.halfY, 0], [-knife.halfX - 1, knife.halfY, 0])])
 
-  // Its two woods show which way it turns; so do two arrows that flash first.
-  const table = model('turntable')
-  const arrowGlow = shine('#fff4d0', .9), arrows = [1, -1].map(way => {
-    const node = thing('Turning arrows', undefined, [arrowGlow, s => {
-      for (const side of [1, -1]) {
-        const x = side * susan.radius * .62, up = side * way
-        const tip: [number, number, number] = [x, up * 34, 1.6], a: [number, number, number] = [x - 20, -up * 6, 1.6], b: [number, number, number] = [x + 20, -up * 6, 1.6]
-        if (up > 0) s.face(a, b, tip)
-        else s.face(b, a, tip)
-      }
-    }])
-    place(node, susan.x, susan.y, susan.z)
-    return node
-  })
+  // The carrot, whole and after each chop.
+  const stumps = Array.from({ length: 7 }, (_, i) => model('carrot_' + i))
   const roller = model('rolling_pin')
 
   // Steam: soft white puffs that face the camera, which never turns.
@@ -171,14 +137,15 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     return node
   }
   const [, middle] = spec.burners, hobLight = lightOf('Fire light', [1, .30, .1], middle.x, middle.y + 60, middle.z + 130, 420)
+  const { make: smoky } = soft(app, 'puff', '#aaa39b', metres), smoke = Array.from({ length: 14 }, (_, i) => smoky('Smoke ' + i, 17, 17))
   const { material: chill, make: cool } = soft(app, 'puff', '#d6ecf7', metres), mist = Array.from({ length: 9 }, (_, i) => cool('Cold air ' + i, 26, 26))
   chill.opacity = .26
   chill.update()
   const [fridge] = kitchen.clears, cold = lightOf('Fridge light', [.55, .8, 1], fridge.x, -1190, 930, 520)
 
   let ran = 0
-  /** `cars`: those whose view this is. */
-  function draw(clock: KitchenClock, cars: { x: number; y: number }[]) {
+  /** `cars`: those whose view this is. `cooked`: those that are being toasted, and how far, 0 to 1. */
+  function draw(clock: KitchenClock, cars: { x: number; y: number }[], cooked: { x: number; y: number; z: number; done: number }[] = []) {
     const { time } = clock, tick = time * 60
     ran++
     let fire = 0
@@ -191,7 +158,20 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     hobLight.enabled = near(middle.x, middle.y, 900)
     hobLight.light!.intensity = 1.6 * fire
     cold.enabled = near(fridge.x, fridge.y, 900)
-    cold.light!.intensity = 1.1
+    cold.light!.intensity = .45
+
+    // Smoke, as off burnt toast, curls up off each car that is toasted, thicker the blacker it gets.
+    for (const [i, node] of smoke.entries()) {
+      const car = cooked.length ? cooked[i % cooked.length] : undefined, on = (time * .95 + i / smoke.length) % 1
+      node.enabled = !!car && car.done > .12
+      if (!car || !node.enabled) continue
+      const a = i * 2.4, out = 9 * scattered(i, 3)
+      node.setPosition((car.x + out * Math.cos(a) + 16 * on * Math.sin(4 * on + time * 1.3 + i * .4)) * metres, (car.z + 14 + 130 * on) * metres, (car.y + out * Math.sin(a)) * metres)
+      node.setRotation(facing)
+      node.rotateLocal(0, i * 71 + 90 * on, 0)
+      grow(node, .3 + 1.2 * on)
+      node.render!.meshInstances[0].setParameter('material_opacity', .34 * Math.min(1, 1.6 * car.done) * Math.min(1, 6 * on, 1.5 * (1 - on)))
+    }
 
     const pull = hoodAt(time)
     fade(lampGlow, .05 + .9 * Math.max(pull, time % 8 > 2 && time % 8 < 3.6 && time * 5 % 1 < .5 ? .6 : 0))
@@ -234,31 +214,6 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       place(node, at[0] + 7 * on * Math.sin(7 * on + turn), at[1] + 7 * on * Math.cos(6 * on + turn), z * (1 - on) + hood.z * on + at[2], turn + 7 * on, 9 * on * Math.sin(turn + 1), 11 * on)
     }
 
-    const since = clock.squirted, flat = since < 7 ? Math.min(1, since / soapWarn) : Math.max(0, 1 - (since - 7) / 2), puddle = soapAt(since)
-    const slick = bottle.slicks[clock.aim], cap = bottle.halfY * .98
-    // Its cap points back up the road, plan -y, until a car turns it: `swing` is the way to where it squirts.
-    const swing = Math.max(-1.25, Math.min(1.25, Math.atan2(slick.x - bottle.x, bottle.y - slick.y))) * Math.min(1, flat * 1.4)
-    place(soap, bottle.x, bottle.y, bottle.z, swing)
-    grow(soap, 1 + .16 * flat, 1, 1 - .62 * flat)
-    spill.enabled = puddle > .02
-    place(spill, slick.x, slick.y, slick.z + .9)
-    grow(spill, puddle * slick.rx / 88, puddle * slick.ry / 98, 1)
-    // The jet: drops one after the other from the cap to all over the puddle.
-    const from = [bottle.x + Math.sin(swing) * cap, bottle.y - Math.cos(swing) * cap]
-    for (const [i, node] of drops.entries()) {
-      const fly = (since - .06 - i * .016) / .34, a = i * 2.4, out = Math.sqrt((i + .5) / drops.length) * .85
-      node.enabled = fly > 0 && fly < 1
-      if (!node.enabled) continue
-      const to = [slick.x + slick.rx * out * Math.cos(a), slick.y + slick.ry * out * Math.sin(a)]
-      place(node, from[0] + (to[0] - from[0]) * fly, from[1] + (to[1] - from[1]) * fly, bottle.z + 9 + (54 + 14 * (i % 4)) * 4 * fly * (1 - fly) * .5, Math.atan2(to[1] - from[1], to[0] - from[0]), 1.2 - 2.4 * fly)
-      grow(node, 1 + .5 * (i % 3) / 2)
-    }
-    for (const [i, node] of froth.entries()) {
-      const a = i * 2.4 + 1, out = Math.sqrt((i + .5) / froth.length) * .8, bob = .85 + .15 * Math.sin(tick * .05 + i * 2)
-      node.enabled = puddle > .3
-      place(node, slick.x + slick.rx * out * Math.cos(a), slick.y + slick.ry * out * Math.sin(a), slick.z + 1.2, i)
-      grow(node, puddle * bob * (.7 + .5 * (i % 3) / 2))
-    }
     // Cold air lies along the back of the fridge and rolls off its lowest shelf: thin, low, and never over the road ahead.
     for (const [i, node] of mist.entries()) {
       node.enabled = cold.enabled
@@ -281,9 +236,6 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       grow(node, .6 + .4 * melt.wet, .6 + .4 * melt.wet, 1)
     }
 
-    const { warning, way } = susanAt(time)
-    place(table, susan.x, susan.y, susan.z, susanTurn(time) + (warning ? .06 * Math.sin(tick * .8) : 0))
-    for (const [i, node] of arrows.entries()) node.enabled = warning && way === (i ? -1 : 1) && time * 4 % 1 < .65
     const x = pin.x + clock.pin
     // Lying along the plan's y, and turned as far as it has rolled.
     roller.setPosition(x * metres, (pin.z + pin.radius) * metres, pin.y * metres)
@@ -307,6 +259,10 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     // The knife pivots on its point, which stays on the board: its handle lifts, it shakes, and it comes down.
     const chop = knifeAt(time)
     place(blade, knife.x, knife.y - knife.halfY, knife.z, Math.PI / 2 + (chop.warning ? .03 * Math.sin(tick * 1.3) * chop.up : 0), .42 * chop.up)
+    // The carrot is pushed on a slice while the knife is up, and what the knife cuts off flies.
+    const left = carrotAt(time)
+    for (const [i, node] of stumps.entries()) node.enabled = i === left.cuts
+    place(stumps[left.cuts], carrot.x - left.feed * carrot.slice, carrot.y + 70 * (1 - left.here), carrot.z, 0, 0, 4 * (1 - left.here))
     cutMark.enabled = chop.up > .02
     place(cutMark, knife.x, knife.y, knife.z + .6)
     fade(cutGlow, .12 + .5 * chop.up * (chop.warning ? .6 + .4 * Math.sin(tick * .5) : 1))

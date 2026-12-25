@@ -2,7 +2,7 @@
 cleaning near the dishwasher, and the baking on the table. Each maker fills a box `w` long, `d` deep and `h` high from the middle
 of its foot, as those in kitchen_rest.py do."""
 from kitchen_models import *                                            # noqa: F403
-from kitchen_models import Vector, curved, leaf, math, toned
+from kitchen_models import Vector, curved, dented, leaf, lumps, math, mixed, tinted, toned
 
 TOY = ("#d2473d", "#e9b637", "#3f86c4", "#55a064", "#e8853a", "#f1ead8")
 BEECH = "#e3c79c"
@@ -239,7 +239,7 @@ def biscuits(m, w, d, h):
         many = max(1, min(int(h / .0085), 2 + (k * 3 + round(w * 61)) % 4))
         for i in range(many):
             ox, oy = m.random.uniform(-.003, .003), m.random.uniform(-.003, .003)
-            m.turned("matte", toned("#cf9550", m.random.uniform(.9, 1.06)), [(r * .9, 0), (r, .0025), (r * .97, .0062), (r * .7, .0082), (0, .0085)], (x + ox, oy, i * .0080), sides=14)
+            m.turned("crumb", toned("#d9a05a", m.random.uniform(.9, 1.06)), [(r * .9, 0), (r, .0025), (r * .97, .0062), (r * .7, .0082), (r * .35, .0085), (0, .0085)], (x + ox, oy, i * .0080), sides=18)
             if i == many - 1:
                 for c in range(5):
                     a, far = m.random.uniform(0, 6.28), r * m.random.uniform(.1, .72)
@@ -263,7 +263,9 @@ def cutters(m, w, d, h):
 
 def walnut(m, w, d, h):
     r = min(w, d) / 2 - .004
-    m.pebble("matte", "#a87c50", (r * 2, r * 1.7, min(h, r * 1.6)), (0, 0, 0), .12, (0, 0, m.random.uniform(0, 3)), 4)
+    shell = m.pebble("food", "#b08558", (r * 2, r * 1.7, min(h, r * 1.6)), (0, 0, 0), .12, (0, 0, m.random.uniform(0, 3)), 9)
+    dented(shell, lambda x, y, z: .0016 * lumps((x, y * 2.4, z * 2.4), .012, 3))
+    tinted(shell, lambda x, y, z: mixed("#c39a68", "#7c5630", .4 + .5 * lumps((x, y * 2.4, z * 2.4), .012, 3)))
     m.hose("matte", "#8a6238", [(r * .98 * math.cos(a), 0, min(h, r * 1.6) * (.5 + .5 * math.sin(a))) for a in (i * math.pi / 8 for i in range(9))], .0011, 4)
 
 
@@ -309,8 +311,13 @@ def bananas(m, w, d, h):
     for k in range(3):
         y = (k - 1) * .013
         line = [(-w * .44, y * .3 + .004, .014), (-w * .25, y - .010, .013), (0, y - .016, .013), (w * .25, y - .010, .013), (w * .42, y * .6 + .002, .015)]
-        m.hose("food", ("#e9c53a", "#efd04a", "#e2bb30")[k], line, [.0045, .0115, .0125, .0110, .0050], 7)
-        m.pebble("matte", "#4a3a1c", (.006, .006, .006), (w * .42, y * .6 + .002, .012), .3, cuts=1)
+        a = [Vector(p) for p in line]
+        fine = [a[i].lerp(a[i + 1], t) for i in range(4) for t in (0, .34, .67)] + [a[4]]
+        fat = [.0042, .0072, .0100, .0116, .0123, .0126, .0127, .0126, .0122, .0114, .0100, .0076, .0046]
+        fruit = m.hose("food", "#e9c53a", fine, fat, 10)
+        # Five flat sides with a darker line where they meet, green towards the ends, and brown where it has been knocked.
+        tinted(fruit, lambda x, y, z: mixed(mixed("#f2cf45", "#b9b03a", (abs(x) / w - .30) * 4), "#6b4a1c", .9 * max(0, lumps((x, y, z), .010, k + 2) - .62) * 2.4 + max(0, abs(x) / w - .415) * 14))
+        m.pebble("matte", "#4a3a1c", (.007, .007, .007), (w * .42, y * .6 + .002, .012), .3, cuts=2)
     m.pebble("matte", "#6b5a26", (.016, .020, .014), (-w * .45, .004, .006), .4, cuts=2)
 
 
@@ -328,17 +335,19 @@ def sausages(m, w, d, h):
     n = max(2, round(w / .05))
     for k in range(n):
         x = (k - (n - 1) / 2) * w / n
-        m.hose("food", ("#b5563c", "#a84c36")[k % 2], [(x - w / n * .42, 0, .013), (x - w / n * .2, .002, .0135), (x + w / n * .2, -.002, .0135), (x + w / n * .42, 0, .013)], [.006, .0125, .0125, .006], 8)
+        skin = m.hose("gloss", ("#b5563c", "#a84c36")[k % 2], [(x - w / n * .42, 0, .013), (x - w / n * .2, .002, .0135), (x + w / n * .2, -.002, .0135), (x + w / n * .42, 0, .013)], [.006, .0125, .0125, .006], 12)
+        tinted(skin, lambda x, y, z: mixed("#c4674a", "#7c3322", .35 + .5 * lumps((x, y, z), .012, k)))
     m.hose("matte", "#e9dcc0", [(-w * .5, 0, .013), (-w * .46, .004, .013)], .0012, 4)
 
 
 def corn(m, w, d, h):
     r = min(d, h) * .34
     with m.moved((-w * .40, 0, r), tip=-math.pi / 2):
-        m.turned("food", "#f0c93a", [(0, 0), (r * .8, .004), (r, w * .12), (r * .95, w * .55), (r * .55, w * .76), (0, w * .80)], sides=14)
-        for k in range(7):
-            q = .06 + .1 * k
-            m.turned("food", "#d9ab22", [(r * (1 - .25 * max(0, q - .5)) + .0003, w * q), (r * (1 - .25 * max(0, q - .5)) + .0003, w * q + .001)], sides=14)
+        size = lambda t: r * min(1, .82 + 2 * t) * (1 - max(0, (t - .45) / .36) ** 2.2 * .75)
+        ear = m.turned("gloss", "#f0c93a", [(0, 0)] + [(size(.8 * k / 30), w * (.004 + .79 * k / 30)) for k in range(31)] + [(0, w * .80)], sides=32)
+        kernel = lambda x, y, z: abs(math.cos(8 * math.atan2(y, x))) ** .5 * abs(math.sin(math.pi * z / (w * .79 / 15))) ** .5
+        dented(ear, lambda x, y, z: .0016 * (kernel(x, y, z) - .6))
+        tinted(ear, lambda x, y, z: mixed("#b9821a", "#f8dc62", kernel(x, y, z) + .15 * lumps((x, y, z), .012, 1)))
     for side in (-1, 1):
         m.hose("food", "#7fa84a", [(-w * .46, 0, r), (-w * .30, side * r * .9, r * .8), (-w * .05, side * r * 1.15, r * .5), (w * .12, side * r * 1.5, .002)], [r * .5, r * .8, r * .6, r * .1], 5, flat=.3)
 
@@ -386,8 +395,9 @@ def rolls(m, w, d, h):
     for k in range(n):
         x = (k - (n - 1) / 2) * w / n
         with m.moved((x, 0, 0), k * .8 + .3):
-            m.pebble("matte", ("#c98f4e", "#d39a57", "#bf8443")[k % 3], (min(w / n, .058) * .95, min(d, .05), min(h, .034)), square=.15, cuts=4)
-            m.box("matte", "#ecd3a0", (.022, .003, .0006), (0, 0, min(h, .034) - .0008), 0)
+            high, seed = min(h, .034), m.random.uniform(0, 50)
+            bun = dented(m.pebble("crumb", "#d39a57", (min(w / n, .058) * .95, min(d, .05), high), square=.15, cuts=10), lambda x, y, z: .0009 * lumps((x, y, z), .018, seed) - .0030 * math.exp(-(y / .0032) ** 2) * (z > high * .6) * (abs(x) < .017))
+            tinted(bun, lambda x, y, z: mixed(mixed("#e8c288", "#b06a2a", z / high * 1.15 - .1 + .25 * lumps((x, y, z), .014, seed)), "#f5e2b6", math.exp(-(y / .0036) ** 2) * (z > high * .6) * (abs(x) < .019)))
 
 
 def grater(m, w, d, h):
@@ -410,7 +420,7 @@ def cupcake(m, w, d, h):
 def egg(m, w, d, h):
     r = min(w, d, h) * .36
     with m.moved((0, 0, r * .92), m.random.uniform(0, 3), tip=-math.pi / 2):
-        m.turned("matte", m.random.choice(("#e3c3a0", "#d9b48c", "#f1e4d2")), [(0, -r * 1.25), (r * .62, -r * .95), (r * .97, -r * .3), (r, .1 * r), (r * .8, r * .7), (r * .42, r * 1.1), (0, r * 1.25)], sides=12)
+        m.turned("food", m.random.choice(("#e9c9a8", "#dfb891", "#f7ead8")), [(0, -r * 1.25), (r * .62, -r * .95), (r * .97, -r * .3), (r, .1 * r), (r * .8, r * .7), (r * .42, r * 1.1), (0, r * 1.25)], sides=20)
 
 
 def bell(m, w, d, h):

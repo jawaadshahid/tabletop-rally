@@ -12,10 +12,10 @@ const { fixedStep } = await import('../src/driving.ts')
 const { garageCourse } = await import('../src/garage/garage-physics.ts')
 const { kitchen } = await import('../src/kitchen/kitchen-course.ts')
 const { kitchenBetween, packKitchen } = await import('../src/kitchen/kitchen-motion.ts')
-const { hazardFree, kitchenCycle, restingClock, soapAgain } = await import('../src/kitchen/hazards.ts')
+const { hazardFree, kitchenCycle, restingClock } = await import('../src/kitchen/hazards.ts')
 const { decodeSnapshot, encodeSnapshot, idleControls } = await import('../src/room-protocol.ts')
 
-const course = courses.kitchen, n = course.points.length, route = garageCourse(kitchen.track), { bottle, burners } = kitchen.hazards
+const course = courses.kitchen, n = course.points.length, route = garageCourse(kitchen.track), { burners } = kitchen.hazards
 const gas = { ...idleControls, gas: true }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
 
@@ -148,25 +148,6 @@ test('two cars in the flames both crash: put back clear of each other in a Lap R
   assert.equal(room.phase, 'countdown')
 })
 
-test('the bottle squirts at an opponent in a room, everyone is told, and the next round finds it full', () => {
-  const race = kitchenRace(), sender = race.join(0), other = race.join(1), [behind] = bottle.slicks
-  // Along the road, from where the bottle's cap points to the bottle.
-  const heading = Math.atan2(bottle.y - behind.y, bottle.x - behind.x)
-  put(sender.car, bottle.x, bottle.y, bottle.z, heading, 200)
-  // Side on, as one that is sliding: nose on, tyres roll with the jet and it does little.
-  put(other.car, behind.x, behind.y, behind.z, heading + Math.PI / 2)
-  const inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
-  let knocked = 0
-  for (let i = 0; i < 1 / fixedStep; i++) {
-    race.step(inputs, true, true)
-    knocked = Math.max(knocked, Math.hypot(other.car.vx, other.car.vy))
-  }
-  assert.ok(knocked > 40, 'knocked aside at ' + knocked.toFixed())
-  assert.ok(race.garageState().kitchen[1] < 1.1)
-  race.join(0)
-  assert.equal(race.garageState().kitchen[1], soapAgain)
-})
-
 test('cutting across to a later piece of road never takes the lead, and the driver is put back and told', () => {
   const low = i => Math.abs(route.pose(route.gates[i].sample).z) < 5, first = route.gates.findIndex((_, i) => low(i)), last = route.gates.findLastIndex((_, i) => low(i))
   assert.ok(last > first)
@@ -213,7 +194,7 @@ test('everyone is told where the hazards and the ice are, and nothing runs backw
   for (let i = 0; i < 14 / fixedStep; i++) {
     stepRoom(room, room.startTick + i)
     ice = Math.max(ice, room.desk.propChanges().length)
-    puddles = Math.max(puddles, (room.desk.garageState().kitchen.length - 4) / 2)
+    puddles = Math.max(puddles, (room.desk.garageState().kitchen.length - 2) / 2)
   }
   assert.ok(ice >= 5 && puddles >= 3, ice + ' cubes, ' + puddles + ' puddles')
   assert.deepEqual(room.desk.propChanges(), [], 'nothing to tell once the ice is gone')
@@ -224,9 +205,7 @@ test('everyone is told where the hazards and the ice are, and nothing runs backw
   assert.deepEqual(got.garage.kitchen, room.desk.garageState().kitchen)
   assert.ok(JSON.stringify(got.garage).length < 400)
   assert.deepEqual(packKitchen(kitchenBetween(got.garage.kitchen)), got.garage.kitchen)
-  const half = kitchenBetween([kitchenCycle - .02, 1, 2, -30, 10, 20], [.03, 1.05, 2, -40, 10, 20], .5)
+  const half = kitchenBetween([kitchenCycle - .02, -30, 10, 20], [.03, -40, 10, 20], .5)
   assert.ok(Math.abs(half.time - .005) < .002, 'over the end of its cycle')
-  assert.ok(Math.abs(half.squirted - 1.025) < .001)
-  assert.deepEqual([half.aim, half.pin, half.wet], [2, -35, [[10, 20]]])
-  assert.equal(kitchenBetween([5, 9, 0, 0], [5.05, .02, 1, 0], .5).squirted, 9, 'squirted again in between')
+  assert.deepEqual([half.pin, half.wet], [-35, [[10, 20]]])
 })

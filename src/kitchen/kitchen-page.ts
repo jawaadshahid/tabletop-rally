@@ -37,13 +37,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place. ?time= sets the hazards' clock, in seconds,
-  // ?squirt=<seconds ago>&aim=<0 to 2> has the bottle go off, ?hold stops everything there, and ?speed measures how long pictures take in a few places instead of driving.
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place, ?off= that many units to a driver's right. ?time= sets the hazards' clock, in seconds,
+  // ?hold stops everything there, and ?speed measures how long pictures take in a few places instead of driving.
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at'))
   const session = kitchenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
+  if (asked.has('off')) {
+    car.x -= Math.sin(car.heading) * Number(asked.get('off'))
+    car.y += Math.cos(car.heading) * Number(asked.get('off'))
+  }
   session.hazards.clock.time = Number(asked.get('time')) || 0
-  if (asked.has('squirt')) Object.assign(session.hazards.clock, { squirted: Number(asked.get('squirt')), aim: Number(asked.get('aim')) })
   const { draw, setCar, measure } = await kitchenRenderer(canvas, [chosen], session)
   const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false

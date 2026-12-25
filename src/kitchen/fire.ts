@@ -14,7 +14,7 @@ const frames = 4, right = new Vec3(Math.SQRT1_2, 0, -Math.SQRT1_2)
 const rise = new Vec3(-Math.SQRT1_2 * Math.sin(cameraPitch) * .45, .85 + Math.cos(cameraPitch) * .45, -Math.SQRT1_2 * Math.sin(cameraPitch) * .45)
 const clamp = (v: number) => Math.min(1, Math.max(0, v)), smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t) }
 
-function painted(app: AppBase, name: string, width: number, height: number, repeat: boolean, dot: (u: number, v: number) => [number, number, number, number]) {
+export function painted(app: AppBase, name: string, width: number, height: number, repeat: boolean, dot: (u: number, v: number) => [number, number, number, number]) {
   const pixels = new Uint8Array(width * height * 4)
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) pixels.set(dot((i + .5) / width, (j + .5) / height).map(c => Math.round(255 * clamp(c))), (j * width + i) * 4)
   return new Texture(app.graphicsDevice, { name, width, height, format: PIXELFORMAT_RGBA8, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
@@ -62,7 +62,7 @@ export function soft(app: AppBase, kind: 'wisp' | 'glow' | 'puff', colour: strin
   } }
 }
 
-function lit(texture: Texture, colour: Color, blend: number) {
+export function lit(texture: Texture, colour: Color, blend: number) {
   const material = new StandardMaterial()
   material.diffuse = new Color(0, 0, 0)
   material.emissive = colour

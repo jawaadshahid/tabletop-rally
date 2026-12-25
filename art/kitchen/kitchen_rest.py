@@ -16,6 +16,10 @@ FINISHES.update({
     "shelfglass": dict(rough=.05, shiny=.9, clear=.66),
     "honey": dict(rough=.06, shiny=.6, clear=.86),
     "dishwater": dict(rough=.07, shiny=.5, clear=.80),
+    "eggwhite": dict(rough=.05, shiny=.8, clear=.46),
+    "yolk": dict(rough=.09, shiny=.7),
+    "dough": dict(tex="dough", tile=.26, uv="", relief=1.0),
+    "snow": dict(tex="frost", tile=.12, uv="vary", relief=1.4),
     "scorch": dict(rough=.9, shiny=0, clear=.62),
     "foam": dict(rough=.45, shiny=.3),
 })
@@ -655,18 +659,34 @@ def frosty(name, g, faces):
     that the road looks swept: a car goes over them."""
     m = Maker("Frost", g)
     for x, y, z, w, d in spans(faces):
-        m.box("frost", "#dcedf8", (w, d, .004), (x, y, z - .004), 0)
+        m.box("frost", "#d3e8f6", (w, d, .0004), (x, y, z - .0004), 0)
     z = 1.09
-    def drift(x0, y0, x1, y1, n, wide):
-        for k in range(n):
-            t, r = (k + m.random.uniform(.2, .8)) / n, m.random.uniform(.8, 1.25)
-            x, y = x0 + (x1 - x0) * t - 4.1, 2.5 - (y0 + (y1 - y0) * t)
-            m.pebble("frost", "#fbfeff", (wide * r * 3, wide * r, .013 * r), (x, y, z - .0035), .05, (0, 0, math.atan2(y0 - y1, x1 - x0) + m.random.uniform(-.10, .10)), 4)
-    drift(.158, .70, .158, .16, 15, .030)
-    drift(1.074, .40, 1.074, .17, 6, .024)
-    for x0, x1 in ((.15, .25), (1.08, .98)):               # deepest in its two back corners
-        drift(x0, .12, x1, .08, 6, .024)
-    drift(.547, .73, .547, 1.05, 9, .024)
+    def drift(x0, y0, x1, y1, wide, high=.015):
+        """Snow in one long low bank, blown together: its edge wanders, and it comes and goes."""
+        a, b = Vector((x0 - 4.1, 2.5 - y0, z - .0012)), Vector((x1 - 4.1, 2.5 - y1, z - .0012))
+        n, way = max(6, round((b - a).length / .011)), (b - a).normalized()
+        side, bm, rows = Vector((-way.y, way.x, 0)), bmesh.new(), []
+        for k in range(n + 1):
+            p, end = a + (b - a) * k / n, min(1, 6 * k / n, 6 * (n - k) / n) ** .5
+            wander, broad, tall = .35 * wide * lumps(p, .05, 1), wide * end * (1 + .45 * lumps(p, .035, 2)), high * end * (.75 + .5 * lumps(p, .04, 3))
+            row = []
+            for j in range(9):
+                u = j / 4 - 1
+                q = p + side * (wander + u * broad)
+                row.append(bm.verts.new(q + Vector((0, 0, max(0, tall * (1 - u * u) ** .8 * (1 + .30 * lumps(q, .012, 4)))))))
+            rows.append(row)
+        for p, q in zip(rows, rows[1:]):
+            for j in range(8):
+                bm.faces.new((p[j], q[j], q[j + 1], p[j + 1]))
+        bm.normal_update()
+        if sum(f.normal.z for f in bm.faces) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        tinted(m.add(bm, "snow", "#ffffff", as_drawn=True), lambda x, y, up: mixed("#cfe3f0", "#ffffff", (up - z) / high * 1.6 + .25))
+    drift(.160, .71, .160, .13, .020)
+    drift(1.072, .41, 1.072, .13, .017)
+    drift(.15, .105, .29, .080, .022, .018)                # deepest in its two back corners
+    drift(1.08, .105, .96, .080, .022, .018)
+    drift(.545, .72, .545, 1.06, .014, .011)
 
 
 @model("Top shelf", "Middle shelf", "Shelf front")
@@ -752,7 +772,8 @@ def strawberries(m, s, w, d, h):
     for k in range(17):
         x, y = -w * .36 + (k % 5) * w * .18, -d * .34 + (k // 5) * d * .21
         with m.moved((x, y, h * .40 + .006 * (k % 3)), k * 1.9, .5 * math.sin(k)):
-            m.turned("food", ("#d3202b", "#e23a34", "#c2182a")[k % 3], [(0, 0), (.010, .006), (.0185, .022), (.0175, .031), (.009, .036), (0, .036)], sides=14)
+            berry = m.turned("gloss", "#d3202b", [(0, 0), (.006, .0025), (.010, .006), (.0150, .014), (.0185, .022), (.0190, .027), (.0175, .031), (.0140, .0345), (.009, .036), (0, .036)], sides=20)
+            tinted(berry, lambda x, y, z: mixed("#e8352f" if (int(9 * math.atan2(y, x) / math.pi) + int(z * 260)) % 2 else "#a5121f", "#f3b08a", max(0, z - .031) * 130))
             for j in range(5):
                 a = j * 1.257
                 m.flat("satin", "#4f9a3c", [(0, 0), (.009 * math.cos(a - .35), .009 * math.sin(a - .35)), (.016 * math.cos(a), .016 * math.sin(a)), (.009 * math.cos(a + .35), .009 * math.sin(a + .35))], (0, 0, .0368 + .0001 * j))
@@ -785,7 +806,8 @@ def blue_bowl(m, s, w, d, h):
     for k in range(34):
         a, far, up = k * 2.4, r * .80 * math.sqrt((k % 22 + .5) / 22), 1 if k > 21 else 0
         far = far if not up else far * .62
-        m.pebble("food", ("#7fae3e", "#93bf4e", "#6d9c34")[k % 3], (.026, .026, .025), (far * math.cos(a), far * math.sin(a), h * .50 + up * .017), .02, cuts=3)
+        grape = m.pebble("gloss", ("#7fae3e", "#93bf4e", "#6d9c34")[k % 3], (.025, .025, .026), (far * math.cos(a), far * math.sin(a), h * .50 + up * .017), .02, cuts=4)
+        tinted(grape, lambda x, y, z: mixed("#5f8f2c", "#c2d982", z / .026 * .6 + .35 * lumps((x, y, z), .012, k)))
     m.hose("matte", "#7a6a3a", [(0, 0, h * .85), (.012, .006, h * .98), (.030, .008, h * .99)], .0018, 6)
 
 
@@ -802,7 +824,12 @@ def fish_fingers(m, s, w, d, h):
 @model("Frozen peas")
 def frozen_peas(m, s, w, d, h):
     """A plump bag, crimped at both ends, stiff with frost."""
-    m.pebble("satin", "#2f8f4e", (w * .97, d * .84, h * .92), (0, 0, 0), .60, cuts=9)
+    seed = m.random.uniform(0, 50)
+    film = m.pebble("gloss", "#2f8f4e", (w * .97, d * .84, h * .92), (0, 0, 0), .60, cuts=15)
+    # Full of peas, which show through it, and pulled into creases towards its two seams.
+    crease = lambda x, y: math.sin(150 * x + 9 * lumps((x, y, 0), .05, seed)) * max(0, abs(y) / (d * .42) - .45) * 1.8
+    dented(film, lambda x, y, z: .0016 * lumps((x, y, z), .011, seed) + .0022 * crease(x, y) * (z > .004))
+    tinted(film, lambda x, y, z: mixed("#2c8a4a", "#8fd0a0", .10 + .45 * max(0, lumps((x, y, z), .012, seed)) * .6 + .35 * max(0, crease(x, y))))
     for y in (-1, 1):
         m.box("satin", "#dff2e2", (w * .84, d * .10, .004), (0, y * d * .44, h * .30), .001)
         for k in range(9):
@@ -984,7 +1011,7 @@ def cutlery_tray(m, s, w, d, h):
 
 
 def cutlery(m, kind, long):
-    metal = ("alloy", "#c9ced2")
+    metal = ("alloy", "#dfe2e4")
     m.hose(*metal, [(-long / 2, 0, 0), (-long * .30, 0, .001), (long * .16, 0, .002)], [.0062, .0048, .0032], 7, flat=.35)
     if kind == "spoon":
         m.pebble(*metal, (long * .32, .034, .007), (long * .32, 0, 0), .05, cuts=4)
@@ -1018,52 +1045,123 @@ def flour(name, g, faces):
     dusted, with the rounds the cutter has pressed and two it has taken out."""
     m, z, line = Maker("Flour", g), faces[0][0][2] * U, smooth_edge(faces[0])
     mid = sum(line, Vector()) / len(line)
-    for k, scale in enumerate((1.07, 1.04, 1.01, .98)):
-        sheet_edges(m, "dust", "#f7f2e6", line, z + .0001 * k, scale)
-    for k in range(120):
-        p = line[m.random.randrange(len(line))]
-        out, r = m.random.uniform(1.0, 1.30), m.random.uniform(.0012, .0048)
-        m.turned("matte", "#f7f2e6", [(r, .0003), (0, .0004)], (mid.x + (p.x - mid.x) * out, mid.y + (p.y - mid.y) * out, z), sides=7)
-    wavy = [(mid.x + (p.x - mid.x) * .90 * (1 + .025 * math.sin(i * 1.9)), mid.y + (p.y - mid.y) * .86 * (1 + .04 * math.sin(i * 1.3 + 1))) for i, p in enumerate(line)]
-    m.cut("matte", "#ead9ae", wavy, .0030, (0, 0, z), soft=.0016, smooth=True)
-    top = z + .0031
-    m.flat("matte", "#f0e2bc", [(mid.x + (x - mid.x) * .93, mid.y + (y - mid.y) * .88) for x, y in wavy], (0, 0, top))
-    for dx, dy, long, wide, turn in ((-.30, .02, .16, .05, .2), (.02, -.04, .22, .045, -.1), (.27, .03, .15, .05, .3), (-.10, .05, .12, .03, .0)):   # flour dusted on
-        m.flat("dust", "#fbf7ec", [(long * math.cos(a) * (1 + .12 * math.sin(3 * a)), wide * math.sin(a) * (1 + .15 * math.cos(2 * a))) for a in (k * math.pi / 9 for k in range(18))], (mid.x + dx, mid.y + dy, top + .0002), (0, 0, turn))
-    for k, (dx, dy, out) in enumerate(((-.36, -.01, False), (-.25, .035, True), (-.14, -.03, False), (.12, .04, False), (.23, -.025, True), (.35, .02, False))):
-        r = .040
-        if out:                                            # taken out: the table shows, floury
-            m.turned("matte", "#8c6238", [(r, top + .0003), (0, top + .0003)], (mid.x + dx, mid.y + dy, 0), sides=22)
-            m.turned("dust", "#f7f2e6", [(r * .9, top + .0005), (0, top + .0005)], (mid.x + dx, mid.y + dy, 0), sides=16)
-        m.turned("matte", "#cdb98a", [(r + .0016, top + .0006), (r - .0006, top + .0006)], (mid.x + dx, mid.y + dy, 0), sides=26)
+    # The sheet of dough: longer than wide, its edge split and pulled about by the pin, thicker there, and dimpled all over.
+    n, edge = 132, []
+    for i in range(n):
+        t = i * len(line) / n
+        p = line[int(t)].lerp(line[(int(t) + 1) % len(line)], t % 1)
+        a = i * 2 * math.pi / n
+        split = max(0, math.sin(a * 9 + 2 * math.sin(3 * a))) ** 10 * .055
+        s = .90 + .035 * lumps((math.cos(a), math.sin(a), 0), .45, 5) + .014 * lumps((math.cos(a), math.sin(a), 0), .10, 6) - split
+        edge.append(Vector((mid.x + (p.x - mid.x) * s, mid.y + (p.y - mid.y) * s * .97, 0)))
+    def high(p, rim):
+        up = .0040 * (1 - (1 - min(1, rim / .0065)) ** 2) ** .5
+        roll = .0013 * math.exp(-((rim - .009) / .006) ** 2)
+        return up + roll + .0007 * lumps(p, .035, 1) * min(1, rim / .02) + .0004 * lumps(p, .012, 2) * min(1, rim / .01)
+    def hue(x, y, up):
+        wash = lumps((x, y, 0), .09, 8)
+        return mixed("#dcc692" if up - z < .0022 else "#fff4d6", "#fffdf4", .4 + .5 * wash)
+    spread(m, "dough", "#f4e6c2", edge, z, high, 18, hue)
+    # Flour thrown over the table: thick near the dough and thinner further out, and a heap that is still to be used.
+    fine = []
+    for k in range(1500):
+        p, out = edge[m.random.randrange(n)], abs(m.random.gauss(0, 1)) * .13 + (.6 if k % 9 == 0 else 0) * m.random.random() ** 2 * .5
+        fine.append((mid.x + (p.x - mid.x) * (1 + out) + m.random.gauss(0, .004), mid.y + (p.y - mid.y) * (1 + out * 1.2) + m.random.gauss(0, .004), z, m.random.uniform(.0006, .0016 if k % 6 else .0030)))
+    specks(m, "matte", "#fbf7ec", fine)
+    specks(m, "matte", "#fffdf6", [(mid.x + m.random.uniform(-.42, .42), mid.y + m.random.gauss(0, .045), z + .0042, m.random.uniform(.0006, .0018)) for k in range(170)])
+    # What the cutter has done: rings pressed in, and two rounds taken out, with the floured table at the bottom of the hole.
+    for dx, dy, out in ((-.35, -.004, False), (-.245, .030, True), (-.14, -.030, False), (.12, .034, False), (.23, -.022, True), (.345, .014, False)):
+        r, at = .036, (mid.x + dx, mid.y + dy, z + .0040)
+        if out:
+            tinted(m.turned("timber", "#7a5535", [(r - .0012, .00055), (0, .00055)], at, sides=34), lambda x, y, up: 1.0 + .35 * lumps((x, y, 0), .012, dx))
+            m.turned("dough", "#b9a06c", [(r + .0002, .0009), (r - .0030, .0006)], at, sides=34)      # the cut edge, in shade
+            m.turned("dough", "#fbf0d2", [(r + .0050, -.0003), (r + .0028, .0011), (r + .0006, .0012), (r - .0002, .0006)], at, sides=34)
+            specks(m, "matte", "#fbf7ec", [(at[0] + r * .8 * m.random.uniform(-1, 1) * .7, at[1] + r * .8 * m.random.uniform(-1, 1) * .7, at[2] + .0006, m.random.uniform(.0006, .0016)) for _ in range(46)])
+        else:
+            m.turned("dough", "#d2bd8c", [(r + .0010, .0008), (r - .0010, .0008)], at, sides=34)
+            m.turned("dough", "#fbf0d2", [(r + .0040, -.0003), (r + .0020, .0011), (r + .0009, .0008)], at, sides=34)
+    # Offcuts, curled up on the table.
+    for k, (dx, dy, long, turn) in enumerate(((-.47, .075, .050, .5), (.44, -.085, .060, -.4), (.49, .050, .034, 1.2))):
+        with m.moved((mid.x + dx, mid.y + dy, z), turn):
+            strip = m.hose("dough", "#efdfb6", [(-long / 2, 0, .0022), (-long * .2, .006, .0028), (long * .15, .003, .0024), (long * .4, -.006, .0030), (long / 2, -.002, .0052)], [.0024, .0052, .0056, .0044, .0014], 10, flat=.45)
+            dented(strip, lambda x, y, up: .0006 * lumps((x, y, up), .010, k))
 
 
 @sheet(("honey", "table", "#e09a1c"))
 def honey(name, g, faces):
     m, z, line = Maker("Honey", g), faces[0][0][2] * U, smooth_edge(faces[0])
-    sheet_edges(m, "honey", "#b86a0c", line, z)
-    sheet_edges(m, "honey", "#e39b1e", line, z + .0003, .955)
-    sheet_edges(m, "honey", "#f3b63a", line, z + .0005, .60, (-.03, .02))
+    full = [a.lerp(b, t) for a, b in zip(line, line[1:] + line[:1]) for t in (0, .5)]
+    # Thick and slow: it stands up at its edge, and folds where it ran down off the spoon.
+    def high(p, rim):
+        fold = math.sin(26 * (p - Vector((.02, .02, 0))).length / .30 + 1.5 * lumps(p, .10, 2))
+        return .0042 * (1 - (1 - min(1, rim / .014)) ** 2) ** .5 + .0005 * fold * min(1, rim / .03) + .0008 * lumps(p, .06, 3) * min(1, rim / .02)
+    spread(m, "honey", "#d98a14", full, z, high, 16,
+           lambda x, y, up: mixed(mixed("#5f2a02", "#cf7a10", (up - z) / .0040), "#ffd668", min(1, (up - z) / .004) * (.10 + .55 * max(0, math.sin(26 * math.hypot(x - .02, y - .02) / .30 + 1.5 * lumps((x, y, z), .10, 2))) ** 3)))
+
+
+@sheet(("soap", "", "#35b45c"))
+def soap(name, g, faces):
+    """Nothing: src/kitchen/soap.ts paints the pool round the bottle."""
+
+
+@sheet(("egg", "", "#f2ecd2"))
+def dropped_egg(name, g, faces):
+    """An egg that fell on the floor and broke: clear white run out wide, thicker round the yolk, and the shell in pieces."""
+    m, z, line = Maker("Dropped egg", g), faces[0][0][2] * U, smooth_edge(faces[0])
     mid = sum(line, Vector()) / len(line)
-    for dx, dy, long, wide, turn in ((-.10, .05, .11, .012, .5), (-.04, .085, .06, .008, .35), (.10, -.03, .08, .010, .6), (-.16, -.01, .04, .007, .9)):   # the window in it
-        curve = [(long / 2 * math.cos(a), wide * math.sin(a) + .25 * long * math.cos(a) ** 2) for a in (k * math.pi / 8 for k in range(16))]
-        m.flat("glint", "#fff6da", curve, (mid.x + dx, mid.y + dy, z + .0008), (0, 0, turn))
+    full = [a.lerp(b, t) for a, b in zip(line, line[1:] + line[:1]) for t in (0, .5)]
+    run = [mid + (p - mid) * (.97 + .09 * lumps(p - mid, .05, 1) + .035 * lumps(p - mid, .02, 2)) for p in full]
+    round_ = lambda deep, wide: lambda p, rim: deep * (1 - (1 - min(1, rim / wide)) ** 2) ** .5
+    edge, thickest = round_(.0024, .007), round_(.0040, .016)
+    spread(m, "eggwhite", "#f4efd8", run, z, lambda p, rim: edge(p, rim) + .0003 * lumps(p, .02, 3), 10)
+    heart = mid + Vector((.010, -.004, 0))
+    spread(m, "eggwhite", "#fbf5dc", [heart + (p - mid) * (.52 + .10 * lumps(p - mid, .05, 4)) for p in full], z + .0014, thickest, 9)
+    yolk = m.turned("yolk", "#f2a010", [(.0245, 0), (.0262, .0030), (.0252, .0070), (.0215, .0108), (.0150, .0134), (.0075, .0146), (0, .0150)], (heart.x, heart.y, z + .002), sides=36)
+    tinted(yolk, lambda x, y, up: mixed("#dd7a06", "#fbb924", up / .015 * 1.2))
+    m.hose("yolk", "#f0a11a", [(heart.x + .022, heart.y - .008, z + .0044), (heart.x + .046, heart.y - .020, z + .0040), (heart.x + .068, heart.y - .022, z + .0030)], [.0060, .0042, .0010], 8, flat=.45)
+    # Two halves of the shell, broken unevenly, one on its side; and splinters.
+    def half_shell(at, turn, tip, colour, tall):
+        n, r = 26, .0235
+        with m.moved(at, turn, tip):
+            for inside in (0, 1):
+                bm, rows, q = bmesh.new(), [], r - .0007 * inside
+                for k in range(9):
+                    a = k / 8 * math.pi / 2
+                    ring = []
+                    for j in range(n):
+                        b = j * 2 * math.pi / n
+                        jag = 1 + (.16 * (1 if j % 2 else -1) * (.4 + abs(lumps((math.cos(b), math.sin(b), 0), .3, 3))) if k == 8 else 0)
+                        ring.append(bm.verts.new((q * math.sin(a) * math.cos(b), q * math.sin(a) * math.sin(b), r - q * math.cos(a) + (tall * (k / 8) ** 3) * jag)))
+                    rows.append(ring)
+                for p, o in zip(rows, rows[1:]):
+                    for j in range(n):
+                        f = (p[j], p[(j + 1) % n], o[(j + 1) % n], o[j])
+                        bm.faces.new(f[::-1] if inside else f)
+                bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+                m.add(bm, "matte", "#fbf5ea" if inside else colour, as_drawn=True)
+    half_shell((mid.x - .072, mid.y + .036, z + .001), .8, .30, "#cf9866", .004)
+    half_shell((mid.x + .070, mid.y + .046, z + .006), 2.2, .75, "#cf9866", .004)
+    for k in range(13):
+        a, far = k * 2.4, m.random.uniform(.045, .105)
+        x, y, r = mid.x + far * 1.1 * math.cos(a), mid.y + far * .85 * math.sin(a), m.random.uniform(.0022, .0058)
+        m.cut("matte", ("#cf9866", "#fbf5ea")[k % 3 == 0], [(r * m.random.uniform(.6, 1.2) * math.cos(t), r * m.random.uniform(.6, 1.2) * math.sin(t)) for t in (0, 1.4, 2.7, 4.2, 5.3)], .0008, (x, y, z + .0026), (m.random.uniform(-.3, .3), m.random.uniform(-.3, .3), a))
 
 
 @model("Biscuit")
 def biscuit(m, s, w, d, h):
     """A chocolate chip cookie: never quite round, cracked on top, browner at its edge. Cars drive over them."""
-    r, spin = w / 2, m.random.uniform(0, 6.28)
+    r, spin, seed = w / 2, m.random.uniform(0, 6.28), m.random.uniform(0, 50)
     with m.moved((m.random.uniform(-.002, .002), m.random.uniform(-.002, .002), 0), spin):
-        m.turned("matte", "#b9793a", [(r * .93, 0), (r, h * .45), (r * .97, h * .85), (r * .86, h + .0012), (0, h + .0016)], sides=18)
-        m.turned("matte", "#d9a35e", [(r * .80, h + .0014), (r * .45, h + .0020), (0, h + .0022)], sides=14)
-        for k in range(4):                                 # cracks
-            a, far = k * 1.7 + m.random.uniform(0, .6), r * m.random.uniform(.25, .6)
-            m.box("matte", "#a8692e", (r * m.random.uniform(.3, .5), .0011, .0002), (far * math.cos(a), far * math.sin(a), h + .0021), 0, (0, 0, a + 1.2))
-        for k in range(7):                                 # chips
-            a, far = k * 2.4 + .4, r * (.18 + .62 * ((k * .37) % 1))
-            size = r * m.random.uniform(.10, .15)
-            m.turned("satin", "#3b2114", [(size, h + .0012), (size * .7, h + .0034), (0, h + .0040)], (far * math.cos(a), far * math.sin(a), 0), sides=6)
+        top = m.turned("crumb", "#d79c55", [(r * .93, 0), (r, h * .40), (r * .985, h * .75), (r * .90, h + .0008), (r * .72, h + .0014), (r * .48, h + .0022), (r * .24, h + .0024), (0, h + .0026)], sides=26)
+        dented(top, lambda x, y, z: .0011 * lumps((x, y, 0), .016, seed) + .0006 * lumps((x, y, 0), .007, seed))
+        tinted(top, lambda x, y, z: mixed("#e9bd78", "#a8662c", (math.hypot(x, y) / r - .55) * 1.9 + .30 * lumps((x, y, 0), .014, seed)))
+        for k in range(5):                                 # cracks, open and paler inside
+            a, far, long = k * 1.3 + m.random.uniform(0, .6), r * m.random.uniform(.2, .62), r * m.random.uniform(.30, .55)
+            m.hose("crumb", "#8a5426", [(far * math.cos(a) + q * long * math.cos(a + 1.2 + q), far * math.sin(a) + q * long * math.sin(a + 1.2 + q), h + .0019) for q in (-.5, 0, .5)], [.0003, .0011, .0003], 4, flat=.6)
+        for k in range(8):                                 # chips, half sunk and never the same
+            a, far, size = k * 2.4 + .4, r * (.14 + .64 * ((k * .37) % 1)), r * m.random.uniform(.11, .18)
+            chip = m.pebble("satin", ("#3b2114", "#4a2a18")[k % 2], (2 * size, 1.6 * size, .0042), (far * math.cos(a), far * math.sin(a), h + .0004), .3, (0, 0, a * 3), 1)
+            dented(chip, lambda x, y, z: .12 * size * lumps((x, y, z), .004, k))
 
 
 @sheet(("bench", "table", "#d9b27c"))
@@ -1084,18 +1182,6 @@ def chopping_board(name, g, faces):
             m.turned("food", "#ea8b34", [(r, .0008), (0, .0008)], (px, py, 0), sides=12)
         else:
             m.flat("satin", ("#4f8a3a", "#6fa04a")[k % 2], [(r * (1 + .4 * math.sin(3 * a)) * math.cos(a), r * (1 + .4 * math.sin(3 * a)) * math.sin(a)) for a in (j * math.pi / 6 for j in range(12))], (px, py, .0006))
-
-
-@model("Carrot")
-def carrot(m, s, w, d, h):
-    """Being cut into rounds: its cut end to the knife, its point away, a few lines round it."""
-    r = d / 2
-    with m.moved((-w / 2, 0, r), tip=-math.pi / 2):
-        m.turned("food", "#e87d28", [(0, 0), (r * .96, 0), (r, .004), (r * .93, w * .45), (r * .62, w * .82), (r * .28, w * .97), (0, w)], sides=18)
-        m.turned("food", "#f4a650", [(r * .55, -.0003), (0, -.0003)], sides=12)
-        for k in range(6):
-            q = .12 + .14 * k
-            m.turned("food", "#cf6a1c", [(r * (1 - .42 * q) + .0003, w * q), (r * (1 - .42 * q) + .0003, w * q + .0012)], sides=14)
 
 
 @model("Vegetable")
@@ -1160,32 +1246,6 @@ def trolley_leg(m, s, w, d, h):
     m.turned("alloy", "#8d959c", [(.011, .0085), (0, .0085)], (0, 0, .0245), FRONT, 14)
 
 
-# ------------------------------------------------------------------ the tunnel in the aisle
-@model("Paper cup")
-def paper_cup(m, s, w, d, h):
-    """A cup on its side with its bottom pushed out. One of its three parts in the layout draws it all."""
-    if h > .02:
-        return
-    r, z, long, foot = .0575, .030, w, -s["z0"] * U
-    down = -math.asin(z / r)
-    for inside in (0, 1):
-        q = r - .0022 * inside
-        for a0, a1, colour in ((0, .16, "#c8482f"), (.16, .22, "#f3ead8"), (.22, .34, "#c8482f"), (.34, 1, "#f3ead8")) if not inside else ((0, 1, "#f7f2e6"),):
-            bm = bmesh.new()
-            rows = [[bm.verts.new((-long / 2 + long * t, q * math.cos(a), foot + z + q * math.sin(a))) for t in (a0, a1)] for a in (down + k * (math.pi - 2 * down) / 28 for k in range(29))]
-            for p, n in zip(rows, rows[1:]):
-                bm.faces.new((p[0], n[0], n[1], p[1])[::1 if inside else -1])
-            for f in bm.faces:
-                f.normal_update()
-                c = f.calc_center_median()
-                if (f.normal.y * c.y + f.normal.z * (c.z - foot - z) < 0) != bool(inside):
-                    f.normal_flip()
-            m.add(bm, "card", colour, as_drawn=True)
-    for x in (-long / 2, long / 2):                        # its rolled lip, and the edge its bottom left
-        thick = .0030 if x < 0 else .0014
-        m.hose("card", "#fbf7ec", [(x, r * math.cos(a), foot + z + r * math.sin(a)) for a in (down + k * (math.pi - 2 * down) / 28 for k in range(29))], thick, 8)
-
-
 # ------------------------------------------------------------------ what lines the road
 def tin(m, name, colour, r, h, at=(0, 0, 0)):
     with m.moved(at):
@@ -1210,27 +1270,42 @@ def row_of_tins(first):
 
 def loaf(m, w, d, h):
     """A baguette, slashed along its top."""
-    m.pebble("matte", "#c98a45", (w, d, h), (0, 0, 0), .45, cuts=6)
-    n = max(2, round(w / .045))
-    for k in range(n):
-        x = -w * .36 + k * w * .72 / (n - 1)
-        m.pebble("matte", "#efd3a0", (.030, d * .30, .004), (x, 0, h * .955), .2, (0, 0, .7), 2)
+    seed = m.random.uniform(0, 50)
+    crust = m.pebble("crumb", "#c98a45", (w, d, h), (0, 0, 0), .42, cuts=11)
+    dented(crust, lambda x, y, z: .0014 * lumps((x, y, z), .030, seed))
+    tinted(crust, lambda x, y, z: mixed(mixed("#e2b472", "#b8702e", z / h * 1.1 + .28 * lumps((x, y, z), .025, seed)), "#8a4a1c", (abs(x) / w - .40) * 7))
+    n = max(2, round(w / .042))
+    for k in range(n):                                     # each slash has opened: pale inside, one lip lifted and burnt
+        x, long = -w * .36 + k * w * .72 / (n - 1), min(.042, w / n * 1.05)
+        with m.moved((x, 0, h * .93), .62):
+            open_ = m.pebble("crumb", "#f1dcae", (long, d * .34, .0062), (0, 0, 0), .12, cuts=5)
+            tinted(open_, lambda x, y, z: mixed("#f6e4ba", "#cf9850", abs(y) / (d * .17) * 1.1 + .3 * lumps((x, y, z), .008, k)))
+            m.hose("crumb", "#9c5a24", [(-long * .45, d * .10, .0020), (0, d * .185, .0058), (long * .45, d * .10, .0020)], [.0005, .0017, .0005], 6)
 
 
 def cucumber(m, w, d, h):
     r = min(d, h) / 2
     ends = [(-w / 2, .35), (-w * .47, .75), (-w * .38, .97), (-w * .1, 1), (w * .2, .98), (w * .42, .9), (w * .485, .6), (w / 2, .25)]
-    m.hose("satin", "#3f6b2c", [(x, .003 * math.sin(x * 14), r) for x, _ in ends], [r * k for _, k in ends], 14)
+    skin = m.hose("food", "#3f6b2c", [(x, .003 * math.sin(x * 14), r) for x, _ in ends], [r * k for _, k in ends], 16)
+    tinted(skin, lambda x, y, z: mixed("#3a6629", "#86a656", .30 + .5 * math.cos(9 * math.atan2(z - r, y)) * .6 + max(0, x / w - .30) * 2))
     for k in range(9):
         a = m.random.uniform(.2, 2.9)
         m.hose("satin", "#5d8a42", [(-w * .40, r * .97 * math.cos(a), r + r * .97 * math.sin(a)), (w * .38, r * .92 * math.cos(a), r + r * .92 * math.sin(a))], .0009, 4)
+
+
+def ringed(root, w, seed):
+    """The rings round a carrot, and its colour, which is never even."""
+    dented(root, lambda x, y, z: -.0009 * max(0, math.sin(x / w * 95 + 2 * lumps((x, 0, 0), .03, seed))) ** 8 + .0005 * lumps((x, y, z), .015, seed))
+    tinted(root, lambda x, y, z: mixed("#ef8a30", "#c65a16", .30 + .30 * lumps((x, y, z), .018, seed) + .55 * max(0, math.sin(x / w * 95 + 2 * lumps((x, 0, 0), .03, seed))) ** 8))
 
 
 def carrots(m, w, d, h):
     """A bunch, their leaves cut short."""
     for k, (y, z) in enumerate(((-.27, .26), (.27, .26), (0, .68))):
         r, y, z = min(d * .25, h * .27), y * d, z * h
-        m.hose("food", toned("#e87d28", 1 - .05 * k), [(-w * .30, y, z), (-w * .26, y, z), (0, y * .9, z * .97), (w * .3, y * .7, z * .92), (w * .49, y * .5, z * .85)], [r * .5, r, r * .86, r * .5, r * .12], 12)
+        along = [-.30, -.285, -.26, -.18, -.08, .02, .12, .22, .32, .41, .49]
+        root = m.hose("food", "#e87d28", [(w * t, y * (1 - .6 * (t + .3)), z * (1 - .19 * (t + .3))) for t in along], [r * max(.12, (.62 if j == 0 else .92 if j == 1 else 1) * (1 - 1.05 * max(0, t + .24)) ** .8) for j, t in enumerate(along)], 14)
+        ringed(root, w, k)
         m.hose("satin", "#6c9a45", [(-w * .29, y, z), (-w * .40, y * 1.1, z * 1.02), (-w * .49, y * 1.2, z * 1.1)], [r * .3, r * .2, r * .3], 6)
 
 
@@ -1244,7 +1319,7 @@ def courgettes(m, w, d, h):
 
 def salami(m, w, d, h):
     r = min(d, h) / 2 - .0006
-    m.hose("matte", "#8a3d30", [(-w * .485, 0, r), (-w * .455, 0, r), (w * .455, 0, r), (w * .485, 0, r)], [r * .5, r, r, r * .5], 16)
+    m.hose("food", "#8f4234", [(-w * .485, 0, r), (-w * .455, 0, r), (w * .455, 0, r), (w * .485, 0, r)], [r * .5, r, r, r * .5], 18)
     for k in range(9):
         x = -w * .44 + k * w * .11
         m.hose("cloth", "#e9dcc4", [(x + .010 * math.cos(a), (r + .0004) * math.sin(a), r + (r + .0004) * math.cos(a)) for a in (j * math.pi / 8 for j in range(16))], .0009, 4, closed=True)
@@ -1314,11 +1389,22 @@ def fruit(colour, kind="apple"):
         if kind == "citrus":
             return citrus(m, r, h, colour)
         if kind == "potato":
-            return m.pebble("matte", colour, (w, d * .92, h), (0, 0, 0), .15, (0, 0, m.random.uniform(0, 3)), 4)
+            seed = m.random.uniform(0, 50)
+            whole = dented(m.pebble("food", colour, (w * .96, d * .86, h * .96), (0, 0, 0), .15, (0, 0, m.random.uniform(0, 3)), 8), lambda x, y, z: .0022 * lumps((x, y, z), .022, seed) - .0016 * max(0, lumps((x, y, z), .010, seed + 3) - .7) * 3)
+            return tinted(whole, lambda x, y, z: mixed("#d3ae76", "#8d6536", .32 + .38 * lumps((x, y, z), .014, seed) + max(0, lumps((x, y, z), .010, seed + 3) - .7) * 2))
         shape = {"apple": [(0, h * .05), (r * .45, 0), (r * .88, h * .26), (r, h * .56), (r * .80, h * .86), (r * .36, h * .97), (0, h * .86)],
                  "onion": [(0, 0), (r * .5, h * .04), (r * .95, h * .28), (r, h * .44), (r * .78, h * .66), (r * .30, h * .84), (r * .12, h * .95), (r * .10, h), (0, h)],
                  "tomato": [(0, 0), (r * .6, h * .05), (r * .97, h * .33), (r, h * .55), (r * .80, h * .86), (r * .35, h * .96), (0, h * .92)]}[kind]
-        m.turned("matte" if kind == "onion" else "gloss", colour, shape, sides=14)
+        seed, body = m.random.uniform(0, 50), m.turned("food", colour, [q for a, b in zip(shape, shape[1:]) for q in (a, ((a[0] + b[0]) / 2 * (1.015 if a[0] and b[0] else 1), (a[1] + b[1]) / 2))] + [shape[-1]], sides=24)
+        turn = lambda x, y: math.atan2(y, x)
+        if kind == "tomato":
+            dented(body, lambda x, y, z: .0016 * math.cos(5 * turn(x, y)) * (z / h) ** 2)
+            tinted(body, lambda x, y, z: mixed("#c62a1a", "#e8742c", max(0, z / h - .82) * 2.6 + .18 * lumps((x, y, z), .02, seed)))
+        elif kind == "onion":
+            tinted(body, lambda x, y, z: mixed("#d79a52", "#94562a", .30 + .45 * math.sin(11 * turn(x, y) + 2 * lumps((x, y, z), .03, seed)) ** 6 + max(0, z / h - .8) * 2 + .15 * lumps((x, y, z), .02, seed)))
+        else:                                              # streaked, and yellower round its stalk and on the side away from the sun
+            pale = "#e3c15a" if colour == "#b8301f" else "#c9c766"
+            tinted(body, lambda x, y, z: mixed(colour, pale, .16 + .40 * math.cos(turn(x, y) + seed) * .5 + .28 * lumps((8 * math.cos(turn(x, y)), 8 * math.sin(turn(x, y)), z * 20), 1.1, seed) + max(0, z / h - .84) * 4))
         if kind == "apple":
             m.hose("satin", "#5a3a20", [(0, 0, h * .86), (.002, .001, h * .97), (.004, .002, h * 1.06)], .0013, 5)
             leaf(m, "#5a8a3c", (.002, .001, h * .97), .6, 1.0, .022, .011, .5, 3)
@@ -1335,8 +1421,8 @@ def fruit(colour, kind="apple"):
 
 def mushroom(m, w, d, h):
     r = min(w, d) / 2
-    m.turned("matte", "#efe3d0", [(r * .42, 0), (r * .36, h * .3), (r * .40, h * .5)], sides=14)
-    m.turned("matte", "#e2cdb0", [(r * .4, h * .42), (r * .95, h * .40), (r, h * .5), (r * .86, h * .78), (r * .45, h * .97), (0, h)], sides=20)
+    m.turned("food", "#efe3d0", [(r * .42, 0), (r * .36, h * .3), (r * .40, h * .5)], sides=14)
+    m.turned("food", "#e2cdb0", [(r * .4, h * .42), (r * .95, h * .40), (r, h * .5), (r * .86, h * .78), (r * .45, h * .97), (0, h)], sides=20)
 
 
 def one_tin(k):
