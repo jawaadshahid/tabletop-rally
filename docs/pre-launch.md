@@ -1,0 +1,17 @@
+# Public launch review
+
+Review this checklist when preparing a public release. Record decisions, owners, dates and test evidence in the release PR. These are planning notes for launch and leave current playtest access unchanged.
+
+## Who can use voice chat?
+
+**Proposal for maintainer review** — Keep racing available to guests. Restrict joining voice, including listening, to signed-in drivers aged 18 or older. Decide whether to adopt this policy before enabling public voice. If safeguards are unfinished, consider launching with voice disabled.
+
+- [ ] Decide how to establish age eligibility and handle unknown age, failed checks and appeals. Registration, a private sign-in code and a browser profile do not establish age. Review the intended audience, access by children and applicable privacy and safety requirements. Minimise data retained and assess any verification provider.
+- [ ] If adopted, configure persistent accounts and enforce eligibility on the server for voice admission, signalling and TURN credentials. Explain restrictions before requesting microphone access. Keep room invitations and race controls independent of voice.
+- [ ] Test guests, local profiles, signed-out drivers, under-18s, unknown ages and eligible adults. Check direct requests, invite links, reconnects and returning to the lobby. Verify sign-out, deletion, expiry and revoked eligibility close existing audio connections and release the microphone while racing continues.
+- [ ] Review mute, block, reporting, moderation and incident handling. Test on real phones with direct and relayed connections. Check what peers and voice providers receive and explain it before joining.
+
+## Privacy and hosting
+
+- [ ] Follow the [profile and privacy guide](driver-profiles.md). Set the operator and monitored contact, publish the full notice and verify it in the deployed game. Check account retention, deletion, backup recovery, provider terms and international transfers.
+- [ ] Record the final voice policy, any age checks, data flows and retention in the notice. Confirm the deployed configuration matches the decision using disposable test accounts.

@@ -5,7 +5,7 @@ Use browser storage for the current Frankfurt playtest. It needs no disk, databa
 ## Keep the current plan
 
 1. Open the [Render dashboard](https://dashboard.render.com/) and select the existing Tabletop Rally web service. Confirm the region is Frankfurt. Leave the instance type and Disks unchanged.
-2. Under **Environment**, check for `RALLY_PROFILE_DB`. If absent, leave it absent. Render supplies `RENDER=true` automatically. To explicitly select browser storage, set `RALLY_PROFILE_DB` to `browser`. If a real database is already configured, check for accounts and plan the transition before changing anything.
+2. Under **Environment**, check for `RALLY_PROFILE_DB`. An empty value works the same as an absent variable on Render. Leave the field blank or omit it. Render supplies `RENDER=true` automatically. To explicitly select browser storage, set `RALLY_PROFILE_DB` to `browser`. If a real database is already configured, check for accounts and plan the transition before changing anything.
 3. If nothing changed, no configuration deployment is needed. If changing variables before the approved code release, use **Save only** and include the changes in that release. Once the code is running, use **Save and deploy** for later changes.
 4. On the deployed site, open the sliders, enter a nickname, choose a car and song, raise the music volume and select **Save in this browser**. Reload, then start solo or open a new room. Verify the saved defaults. A second browser should start independently.
 5. Open settings and try **Delete profile**. Cancel first, then confirm. Reload to verify removal. Use a fresh tab without a room invite to avoid testing reconnection instead.
@@ -20,7 +20,7 @@ Switching to server accounts later does not upload or erase existing browser pro
 
 1. Complete the privacy checks below. Use one HTTPS web service with one instance. Under **Settings → Instance Type**, check the price and select a paid instance only when authorised.
 2. In **Disks → Add Disk**, choose the smallest appropriate size and mount at `/var/data`. Confirm the quoted cost. Adding the disk triggers a deploy. Wait until it is live. Disks cannot be shrunk and prevent zero-downtime deployments. See [Render disk instructions](https://render.com/docs/disks).
-3. In **Environment**, add or update the following public configuration. Enter each value without quotes. Set the last two for either storage mode once chosen. Omit unset fields. Never enter sample identities or secrets.
+3. In **Environment**, add or update the following public configuration. Enter each value without quotes. Set the last two for either storage mode once chosen. Blank operator and email fields stay hidden. Fill both before public launch. Never enter sample identities or secrets.
 
 | Key | Value |
 | --- | --- |
@@ -44,6 +44,8 @@ npm run dev -- --host
 Stop the server, run `Remove-Item Env:RALLY_PROFILE_DB` and restart to return to the default. For a custom SQLite file use an existing writable parent outside the web root. Run `npm test` to exercise both modes, expiry, migration and session revocation.
 
 ## Privacy and operations before launch
+
+Review the [public launch checklist](pre-launch.md) for the proposed 18+ voice policy.
 
 - Publish the actual operator and contact, purposes, lawful basis for each purpose, recipients, retention, transfer safeguards, rights and complaint route including the ICO where applicable. Review device storage rules, voice providers, logs and whether children are likely to play. The short in-game disclosure is only a summary.
 - Confirm the contracting entity and keep the applicable [Render DPA](https://render.com/dpa). Check section 6 and the UK Addendum in Exhibit D against actual transfers. Review [Render's provider list and certifications](https://render.com/security) and verify coverage for UK data. Frankfurt identifies the web service region. US processing and access remain possible. Document the applicable transfer mechanism and any assessment needed. Review EU scope based on establishment, targeting and monitoring.

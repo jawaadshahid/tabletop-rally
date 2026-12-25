@@ -2,6 +2,8 @@
 
 Start with the change you want a driver to notice. A sketch, annotated screenshot or short recording is enough to propose an idea. You can contribute a design without writing code.
 
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
+
 ## Choose the scope
 
 | If you want to… | A useful first contribution |

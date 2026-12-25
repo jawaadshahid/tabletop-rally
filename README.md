@@ -50,6 +50,8 @@ Before each round, the server selects one common boundary shape from the active 
 
 ### Room voice chat
 
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
+
 Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
 
 Voice requires HTTPS on phones. When no coturn server is configured, joining voice uses [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) for public address discovery. The discovery service sees the user's IP address and does not carry audio. Set `RALLY_STUN_URLS` to a comma-separated list to override this default or an empty string to disable STUN. Configuring coturn disables the default STUN service.
