@@ -14,6 +14,12 @@ export function savedCar(): GarageCarModel {
   return garageCars.find(car => car.id === id) ?? garageCars[0]
 }
 
+/** Remembers the car. A saved profile keeps its own default, so with one the choice lasts for this tab. */
+export function saveCar(car: GarageCarModel) {
+  if (activeModel !== undefined) chooseModel(garageCars.indexOf(car))
+  else try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
+}
+
 /** `pick` swaps the car on the track, and fails if the new one could not be loaded. */
 export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Promise<void>) {
   const toggle = document.querySelector<HTMLButtonElement>('#car-toggle')!
@@ -48,8 +54,7 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
       await pick(car)
       current = car
       mark()
-      if (activeModel !== undefined) chooseModel(garageCars.indexOf(car))
-      else try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
+      saveCar(car)
       open(false)
     } catch (error) {
       console.error(error)

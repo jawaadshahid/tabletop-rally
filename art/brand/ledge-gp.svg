@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="292" viewBox="0 0 1680 292" role="img" aria-labelledby="title">
+<title id="title">Ledge GP</title>
+<g id="speed" fill="#FF9300">
+ <path d="M750 43 1061 41 1061 51ZM662 63 1060 60 1064 70Z"/>
+</g>
+<g transform="translate(1070 20)"><g id="rally-car" fill="#FF9300" fill-rule="evenodd">
+  <path d="M0 9h19l10 8L49 4Q54 0 63 0h35q6 0 11 4l18 14 36 6q6 1 6 6v8h4l-2 8-11 3h-1a18 18 0 0 0-36 0H66a18 18 0 0 0-36 0L10 46 6 41v-6h4V23ZM42 17l12-10q2-2 6-2h15v14H42ZM79 5v14h37L103 7q-2-2-6-2Z"/>
+  <path d="M34 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M127 49a14 14 0 1 1 28 0 14 14 0 1 1-28 0m5 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0"/>
+</g></g>
+<g id="ledge" fill="#FFF8EB" fill-rule="evenodd">
+ <path id="L" d="M108 92h80l-60 123h112l-28 57H20Z"/>
+ <path id="E" d="M312 92h198l-23 47H370l-10 20h103l-21 43H339l-11 22h121l-24 48H224Z"/>
+ <path id="D" d="M525 92h154c42 0 58 22 41 57l-33 68q-27 55-84 55H437Zm54 50-38 78h53q11 0 16-11l27-55q6-12-7-12Z"/>
+ <path id="G" d="M808 92h164l-24 50H818q-10 0-15 10l-29 60q-4 8 6 8h59l10-20h-41l19-38h111l-43 88q-11 22-35 22H728q-56 0-33-48l39-80q25-52 74-52Z"/>
+ <path id="last-E" d="M986 92h198l-23 47h-117l-10 20h103l-21 43H1013l-11 22h121l-24 48H898Z"/>
+</g>
+<g id="gp" fill="#FF9300" fill-rule="evenodd">
+ <path id="Grand" d="M1276 92h164l-24 50h-130q-10 0-15 10l-29 60q-4 8 6 8h59l10-20h-41l19-38h111l-43 88q-11 22-35 22h-132q-56 0-33-48l39-80q25-52 74-52Z"/>
+ <path id="Prix" d="M1454 92h156q67 0 43 50l-13 27q-23 48-73 48h-91l-27 55h-83Zm56 48-14 29h58q10 0 14-8l6-13q4-8-6-8Z"/>
+</g>
+</svg>

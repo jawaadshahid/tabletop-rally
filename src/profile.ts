@@ -6,7 +6,18 @@ import type { Profile, Mix } from './preferences.ts'
 export let driver: Profile | undefined
 export let mix = initialMix
 export let activeModel: number | undefined
-export function chooseModel(index: number) { activeModel = index }
+// Changing track reloads the page. Keep a car picked since the profile was loaded.
+const tabCar = 'rally-tab-car'
+export function chooseModel(index: number) {
+  activeModel = index
+  try { sessionStorage.setItem(tabCar, String(index)) } catch { /* Lasts until the next page. */ }
+}
+function pickedCar() {
+  try {
+    const saved = sessionStorage.getItem(tabCar)
+    if (saved && /^[0-7]$/.test(saved)) return Number(saved)
+  } catch { /* Use the profile's car. */ }
+}
 
 const localKey = 'rally-browser-profile'
 let browserOnly = false
@@ -32,6 +43,10 @@ function guestMix(): Mix {
   return initialMix
 }
 
+function forgetPick() {
+  try { sessionStorage.removeItem(tabCar) } catch { /* Nothing was kept. */ }
+}
+
 async function request(action: string, profile?: Profile, code?: string) {
   const res = await fetch('/api/profile', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -51,11 +66,12 @@ export async function restore() {
     tag = result.tag
     driver = browserOnly ? browserProfile() : result.profile ?? undefined
   } catch { /* Keep guest play available. */ }
-  activeModel = driver?.model
+  activeModel = driver && (pickedCar() ?? driver.model)
   mix = driver ?? guestMix()
 }
 
-export function settings(clear: () => void, cars: readonly { name: string }[], current: () => number, update: (mix: Mix) => void) {
+export function settings(clear: () => void, cars: readonly { name: string }[], current: () => number, update: (mix: Mix) => void,
+  shown: (model: number) => void) {
   const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
   const panel = element<HTMLDialogElement>('settings')
   const name = element<HTMLInputElement>('profile-name')
@@ -89,16 +105,18 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
     mix = { effects: +effects.value, music: +music.value, song: song.value, sound: sound.value as Mix['sound'] }
     element('effects-value').textContent = effects.value + '%'
     element('music-value').textContent = music.value + '%'
+    for (const slider of [effects, music]) slider.style.setProperty('--value', slider.value)
     update(mix)
   }
   function fill() {
     name.value = driver?.name ?? ''
     model.selectedIndex = driver?.model ?? current()
+    shown(model.selectedIndex)
     song.value = songs.some(s => s.name === mix.song) ? mix.song : songs[0].name
     sound.value = mix.sound
     effects.value = String(mix.effects)
     music.value = String(mix.music)
-    save.textContent = browserOnly ? 'Save in this browser' : driver ? 'Save defaults' : 'Register profile'
+    save.querySelector('span')!.textContent = browserOnly ? 'Save profile' : driver ? 'Save defaults' : 'Register profile'
     remove.hidden = !driver
     prompt.hidden = true
     element('login').hidden = browserOnly || !!driver
@@ -133,6 +151,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
       const profile = action === 'register' || action === 'save'
         ? { ...mix, name: name.value, model: model.selectedIndex } : undefined
       if (browserOnly) {
+        forgetPick()
         if (action === 'delete') {
           localStorage.removeItem(localKey)
           activeModel = undefined
@@ -151,6 +170,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
         return
       }
       const result = await request(action, profile, action === 'login' ? code.value.trim() : undefined)
+      forgetPick()
       tag = result.tag
       if (!result.profile) activeModel = undefined
       driver = result.profile
