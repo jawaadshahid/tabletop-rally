@@ -6,17 +6,13 @@ import { eliminationGrace } from '../src/room-protocol.ts'
 import type { PlayerState, Recovery, SharedCamera } from '../src/room-protocol.ts'
 import { compareTrackProgress } from './laps.ts'
 import type { LapProgress } from './laps.ts'
-import { insideDeskView } from '../src/desk-drop-camera.ts'
-import { circuit, soloSurface } from '../src/desk-drop-solo-physics.ts'
-import type { LabCar } from '../src/desk-drop-lab-physics.ts'
-import { advanceDeskLead, deskRouteDistance } from './desk-drop-progress.ts'
-import type { DeskLeadProgress } from './desk-drop-progress.ts'
+import { insideDeskView } from '../src/track-camera.ts'
+import type { GarageCar } from '../src/garage/garage-physics.ts'
 
 export interface EliminationState extends SharedCamera {
   outsideTicks: number[]
   leaderSlot?: number
   leaderFarTicks?: number
-  deskProgress?: DeskLeadProgress[]
   /** Unwrapped route samples, independent of Garage lap checkpoints. Reset each round. */
   garageProgress?: number[]
 }
@@ -30,11 +26,10 @@ const follow = 1 - Math.exp(-fixedStep / 0.15)
 
 export function stepElimination(camera: EliminationState, drivers: Driver[], course = courses[defaultCourse]) {
   if (drivers.length < 2) return
-  const desk = course === circuit
   // Garage Shed and the home office: the road has levels, and being ahead is purely route progress.
   const garage = !!course.levels
   const positions = new Map(drivers.map(driver => {
-    const car = driver.car as LabCar
+    const car = driver.car as GarageCar
     if (garage && driver.blockedBranch && driver.leadSample !== undefined) return [driver.slot, { sample: driver.leadSample, distance: 0 }] as const
     if (garage && (car.phase === 'jump' || car.phase === 'fall')) {
       // While airborne, height is not a measure of progress: the mower's blade
@@ -62,24 +57,20 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   const leaderFarTicks = incumbent && far(incumbent) ? (camera.leaderFarTicks ?? 0) + 1 : 0
   const withinLeaderTolerance = (driver: Driver) => !far(driver) ||
     (driver === incumbent && leaderFarTicks < leaderGraceTicks)
-  const hasFallen = (driver:Driver) => (driver.car as LabCar).phase === 'crashed'
-  const ranking = desk ? updateDeskProgress(camera, drivers, far) : undefined
+  const hasFallen = (driver:Driver) => (driver.car as GarageCar).phase === 'crashed'
   const garageRanking = garage ? updateGarageProgress(camera, drivers, positions, course) : undefined
-  const bypassed = (driver: Driver) => ranking?.[driver.slot].bypassed === true
   const ranked = [...drivers].sort((a, b) =>
-    (garageRanking ? garageRanking[b.slot] - garageRanking[a.slot] : ranking ? ranking[b.slot].distance - ranking[a.slot].distance : compareTrackProgress(a, b, course)) || a.slot - b.slot)
+    (garageRanking ? garageRanking[b.slot] - garageRanking[a.slot] : compareTrackProgress(a, b, course)) || a.slot - b.slot)
   const remaining = ranked.filter(driver=>!hasFallen(driver))
   const eligible = remaining.length ? remaining : ranked
-  const allBypassed = desk && eligible.every(bypassed)
   // On Garage, being ahead is purely route progress, even outside the markings or
   // on a valid route branch. Airborne cars remain eligible until a confirmed crash.
   const leader = garage
     ? eligible[0]
-    : eligible.find(driver => withinLeaderTolerance(driver) && !bypassed(driver) &&
-    (driver.car as LabCar).phase !== 'fall') ??
-    eligible.filter(driver => (driver.car as LabCar).phase !== 'fall' && !bypassed(driver)).reduce<Driver | undefined>(
+    : eligible.find(driver => withinLeaderTolerance(driver) &&
+    (driver.car as GarageCar).phase !== 'fall') ??
+    eligible.filter(driver => (driver.car as GarageCar).phase !== 'fall').reduce<Driver | undefined>(
       (best, driver) => !best || positions.get(driver.slot)!.distance < positions.get(best.slot)!.distance ? driver : best, undefined) ??
-    (allBypassed ? eligible[0] : undefined) ??
     eligible.reduce((best,driver)=>(positions.get(driver.slot)?.distance ?? 0) < (positions.get(best.slot)?.distance ?? 0) ? driver : best)
   camera.leaderSlot = leader.slot
   camera.leaderFarTicks = leader === incumbent ? leaderFarTicks : far(leader) ? leaderGraceTicks : 0
@@ -88,13 +79,11 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   // near its last valid route position instead of dragging other cars across.
   const blocked = garage && leader.blockedBranch
   const target = blocked ? { ...course.pose(positions.get(leader.slot)!.sample), z: course.heightAt(positions.get(leader.slot)!.sample) } : leader.car
-  if (!allBypassed) {
-    camera.x += (target.x - camera.x) * follow
-    camera.y += (target.y - camera.y) * follow
-    const height = camera.z ?? leader.car.z ?? 0
-    const support = garage ? { height: target.z } : desk ? soloSurface(leader.car.x, leader.car.y) : { height: course.heightAt(positions.get(leader.slot)!.sample) }
-    camera.z = height + ((support?.height ?? height) - height) * follow
-  }
+  camera.x += (target.x - camera.x) * follow
+  camera.y += (target.y - camera.y) * follow
+  const height = camera.z ?? leader.car.z ?? 0
+  const support = garage ? { height: target.z } : { height: course.heightAt(positions.get(leader.slot)!.sample) }
+  camera.z = height + ((support?.height ?? height) - height) * follow
   camera.outsideTicks[leader.slot] = 0
 
   const recoveries: Recovery[] = []
@@ -112,20 +101,6 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   }
   camera.recoveries = recoveries
   if (losers.length) return { winner: leader, losers }
-}
-
-function updateDeskProgress(camera: EliminationState, drivers: Driver[], far: (driver: Driver) => boolean) {
-  const progress = camera.deskProgress ??= []
-  let roundStart: number | undefined
-  for (const driver of drivers) {
-    const previous = progress[driver.slot]
-    const outside = far(driver)
-    const reference = previous?.distance ?? (roundStart ??= deskRouteDistance(circuit.locate(camera.x, camera.y).sample))
-    const car = driver.car as LabCar
-    const grounded = car.phase !== 'fall' && car.phase !== 'crashed'
-    progress[driver.slot] = advanceDeskLead(car, reference, outside, grounded, previous)
-  }
-  return progress
 }
 
 // Project each car onto the Garage route (height-aware on the ground,

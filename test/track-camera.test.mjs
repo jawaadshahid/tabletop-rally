@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deskCameraDistance, deskSharedView, fitSharedView, negotiateSharedView, parseViewport, trackFov } from '../src/desk-drop-camera.ts'
+import { deskCameraDistance, deskSharedView, fitSharedView, negotiateSharedView, parseViewport, trackFov } from '../src/track-camera.ts'
 
 function visibleHeight(width, height, shared = false, zoom = 1) {
   const angle = trackFov(width, height, shared, zoom)
   return 2 * deskCameraDistance * Math.tan(angle * Math.PI / 360)
 }
 
-test('portrait cameras keep the original Desk Drop zoom on tall phones', () => {
+test('portrait cameras keep the original zoom on tall phones', () => {
   for (const [w, h] of [[360, 618], [360, 800], [608, 1043]]) {
     assert.ok(Math.abs(visibleHeight(w, h) - 650 / .75) < 1e-6)
   }

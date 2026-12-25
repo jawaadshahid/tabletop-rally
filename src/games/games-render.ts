@@ -2,7 +2,7 @@ import { blockAt, buttonAt, cardsAt, dominoAt, jailAt, knightAt, puckAt } from '
 import { hazardSounds } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
-// The camera is the shared one (desk-drop-camera.ts), and light and fading work as in the home office (office-render.ts).
+// The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
@@ -15,8 +15,8 @@ import shadeUrl from '../assets/games/games-shade.webp?url&no-inline'
 import roomUrl from '../assets/games/games-room.glb?url'
 import thingsUrl from '../assets/games/games-things.glb?url'
 import roadLight from '../assets/games/games-light.json' with { type: 'json' }
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
-import type { SharedView } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
