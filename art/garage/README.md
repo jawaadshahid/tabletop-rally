@@ -1,6 +1,6 @@
 # Garage Shed: Blender track pipeline
 
-Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Home Office and Games Room.
+Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and thirteen car models with Home Office and Games Room.
 
 ![Overview](renders/overview.png)
 
@@ -278,7 +278,7 @@ export gives each its own strip of it (`wrap_thin_parts`). Rims and lips of bigg
 
 ## The Garage Shed cars
 
-All three tracks share these eight Blender cars. The browser remembers the driver’s selection. Each model includes a floor, wheel wells and running gear for crash flips. See the underside method in `car/sculpt.py`.
+All the Blender-built tracks share these thirteen cars. The browser remembers the driver’s selection. Each model includes a floor, wheel wells and running gear for crash flips. See the underside method in `car/sculpt.py`.
 
 | Car | Blender file | Script | Files in `src/assets/garage/` |
 | --- | --- | --- | --- |
@@ -290,19 +290,15 @@ All three tracks share these eight Blender cars. The browser remembers the drive
 | Redline: red classic | `car/classic.blend` | `car/build_classic.py` | `garage-car-classic.glb`, `-picture.webp`, `-shadow.png` |
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
-
-Five more are modelled but are not in the game yet. They have no ground shadow and are not listed in `cars.ts`:
-
-| Car | Blender file | Script | Files in `src/assets/garage/` |
-| --- | --- | --- | --- |
-| White and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp` |
-| Purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp` |
-| Yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp` |
-| Green race coupe with cream and gold stripes and a dice face on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp` |
-| Black wide-body muscle car with yellow stripes | `car/widebody.blend` | `car/build_widebody.py` | `garage-car-widebody.glb`, `-picture.webp` |
+| Backfire: white and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp`, `-shadow.png` |
+| Nightshade: purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp`, `-shadow.png` |
+| Dust Devil: yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp`, `-shadow.png` |
+| High Roller: green race coupe with a dice face on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp`, `-shadow.png` |
+| Yellowjacket: black wide-body with yellow stripes | `car/widebody.blend` | `car/build_widebody.py` | `garage-car-widebody.glb`, `-picture.webp`, `-shadow.png` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
-  build script, run it, bake its shadow and add it to that list. `car/sculpt.py` is the modelling
+  build script, run it, bake its shadow and add it to the end of that list. Raise `carCount` in `src/car-bounds.ts` to match:
+  rooms and profiles refuse a car beyond it. `car/sculpt.py` is the modelling
   kit the scripts share, and its top comment lists the commands.
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing
   (`-- --force` rebuilds). After editing one, export with

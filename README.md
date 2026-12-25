@@ -8,7 +8,7 @@ Drive Study, Games Room, Garage Shed, Bathroom, Garden or Kitchen solo, or race 
 
 ## Garage Shed
 
-Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars in the garage, from the main menu or while paused. In rooms, choose before joining or press your car’s picture in the lobby. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
+Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the thirteen Blender cars in the garage, from the main menu or while paused. In rooms, choose before joining or press your car’s picture in the lobby. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
 
 ## Contributing
 

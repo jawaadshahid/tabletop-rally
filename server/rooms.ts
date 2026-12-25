@@ -7,6 +7,7 @@ import type { Course } from '../src/courses.ts'
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
+import { isCarIndex } from '../src/car-bounds.ts'
 import { fixedStep } from '../src/driving.ts'
 import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
@@ -398,7 +399,7 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs && typeof inputs === 'object' && 'model' in inputs) {
           const index = inputs.model
-          if (room.phase === 'practice' && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < 8) {
+          if (room.phase === 'practice' && isCarIndex(index)) {
             player.model = index
             room.snapshotDirty = true
           }

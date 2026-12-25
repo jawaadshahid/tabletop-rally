@@ -1,4 +1,5 @@
 import { parseDriverName } from './room-protocol.ts'
+import { isCarIndex } from './car-bounds.ts'
 import { songs } from './garage/music.ts'
 import { initialMix, validMix } from './preferences.ts'
 import type { Profile, Mix } from './preferences.ts'
@@ -15,7 +16,7 @@ export function chooseModel(index: number) {
 function pickedCar() {
   try {
     const saved = sessionStorage.getItem(tabCar)
-    if (saved && /^[0-7]$/.test(saved)) return Number(saved)
+    if (saved && /^\d+$/.test(saved) && isCarIndex(Number(saved))) return Number(saved)
   } catch { /* Use the profile's car. */ }
 }
 
@@ -28,7 +29,7 @@ let notice: Notice = {}
 function browserProfile(): Profile | undefined {
   const profile = JSON.parse(localStorage.getItem(localKey) ?? 'null')
   const name = parseDriverName(profile?.name), model = profile?.model
-  if (name && Number.isInteger(model) && model >= 0 && model < 8 && validMix(profile)) {
+  if (name && isCarIndex(model) && validMix(profile)) {
     const { effects, music, song, sound } = profile
     return { name, model, effects, music, song, sound }
   }

@@ -590,9 +590,10 @@ test('a car knows how bright the ground under it is', () => {
 })
 
 test('every car on offer fits the footprint the game drives and collides with', async () => {
+  const { carCount } = await import('../src/car-bounds.ts')
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const models = [...list.matchAll(/garage\/([\w-]+\.glb)/g)].map(match => match[1])
-  assert.ok(models.length >= 2)
+  assert.equal(models.length, carCount, 'rooms and profiles accept every car in the list, and no more')
   for (const model of models) {
     const file = await readFile(new URL('../src/assets/garage/' + model, import.meta.url))
     const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString())

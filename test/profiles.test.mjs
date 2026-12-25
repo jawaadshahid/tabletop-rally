@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { profiles, profilePath } from '../server/profiles.ts'
+import { carCount } from '../src/car-bounds.ts'
 import { initialMix, levels } from '../src/preferences.ts'
 
 async function start(t, api = profiles(':memory:')) {
@@ -20,7 +21,7 @@ async function start(t, api = profiles(':memory:')) {
 
 test('profile registration, cross-device defaults, validation and sign-out', async t => {
   const call = await start(t)
-  const profile = { ...initialMix, name: 'Driver', model: 4, music: 35, song: 'Acid Drop' }
+  const profile = { ...initialMix, name: 'Driver', model: carCount - 1, music: 35, song: 'Acid Drop' }
   assert.equal((await call('save', { profile })).status, 401)
   assert.equal((await call('register', { profile }, '', 'https://example.org')).status, 403)
   const registered = await call('register', { profile })
@@ -34,6 +35,7 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
   const { tag } = signed
   assert.equal((await call('save', { tag, profile: { ...profile, music: 101 } }, other)).status, 400)
   assert.equal((await call('save', { tag, profile: { ...profile, song: 'unknown' } }, other)).status, 400)
+  assert.equal((await call('save', { tag, profile: { ...profile, model: carCount } }, other)).status, 400)
   profile.music = 70
   await call('save', { profile, tag }, other)
   assert.deepEqual((await (await call('read', {}, cookie)).json()).profile, profile)

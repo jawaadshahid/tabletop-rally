@@ -24,12 +24,28 @@ import finShadow from '../assets/garage/garage-car-fin-shadow.png?url&no-inline'
 import speedsterModel from '../assets/garage/garage-car-speedster.glb?url&no-inline'
 import speedsterPicture from '../assets/garage/garage-car-speedster-picture.webp?url&no-inline'
 import speedsterShadow from '../assets/garage/garage-car-speedster-shadow.png?url&no-inline'
+import rallyModel from '../assets/garage/garage-car-rally.glb?url&no-inline'
+import rallyPicture from '../assets/garage/garage-car-rally-picture.webp?url&no-inline'
+import rallyShadow from '../assets/garage/garage-car-rally-shadow.png?url&no-inline'
+import muscleModel from '../assets/garage/garage-car-muscle.glb?url&no-inline'
+import musclePicture from '../assets/garage/garage-car-muscle-picture.webp?url&no-inline'
+import muscleShadow from '../assets/garage/garage-car-muscle-shadow.png?url&no-inline'
+import truckModel from '../assets/garage/garage-car-truck.glb?url&no-inline'
+import truckPicture from '../assets/garage/garage-car-truck-picture.webp?url&no-inline'
+import truckShadow from '../assets/garage/garage-car-truck-shadow.png?url&no-inline'
+import domeModel from '../assets/garage/garage-car-dome.glb?url&no-inline'
+import domePicture from '../assets/garage/garage-car-dome-picture.webp?url&no-inline'
+import domeShadow from '../assets/garage/garage-car-dome-shadow.png?url&no-inline'
+import widebodyModel from '../assets/garage/garage-car-widebody.glb?url&no-inline'
+import widebodyPicture from '../assets/garage/garage-car-widebody-picture.webp?url&no-inline'
+import widebodyShadow from '../assets/garage/garage-car-widebody-shadow.png?url&no-inline'
 import type { Engine } from './engine-sound.ts'
 
 /** `satin` paint has a thin, dull lacquer: light spreads over it instead of drawing sharp lines. */
 export type GarageCarModel = { id: string; name: string; tint: number; satin?: boolean; engine: Engine; model: string; shadow: string; picture: string }
 
-/** The first is what a new driver gets. */
+/** The first is what a new driver gets. Rooms and profiles keep a car by its place here, so add new ones at the end and raise
+    `carCount` in src/car-bounds.ts. */
 export const garageCars: readonly GarageCarModel[] = [
   { id: 'coupe', name: 'Whiteout', tint: 0xced2d8,
     engine: { cylinders: 6, idle: 850, top: 4300, lope: .14, pipes: [105, 260], rasp: .4, bright: 900 }, model: coupeModel, shadow: coupeShadow, picture: coupePicture },
@@ -47,4 +63,14 @@ export const garageCars: readonly GarageCarModel[] = [
     engine: { cylinders: 4, idle: 900, top: 5000, lope: .24, pipes: [115, 300], rasp: .38, bright: 800 }, model: speedsterModel, shadow: speedsterShadow, picture: speedsterPicture },
   { id: 'fin', name: 'Quicksilver', tint: 0xb2b8c0,
     engine: { cylinders: 8, idle: 850, top: 4200, lope: .05, pipes: [90, 320], rasp: .32, bright: 1050 }, model: finModel, shadow: finShadow, picture: finPicture },
+  { id: 'rally', name: 'Backfire', tint: 0xf1ebdc,
+    engine: { cylinders: 5, idle: 900, top: 4700, lope: .3, pipes: [100, 275], rasp: .5, bright: 900, whistle: .8 }, model: rallyModel, shadow: rallyShadow, picture: rallyPicture },
+  { id: 'muscle', name: 'Nightshade', tint: 0x6a22b8,
+    engine: { cylinders: 8, idle: 650, top: 3300, lope: .8, pipes: [62, 150], rasp: .48, bright: 700 }, model: muscleModel, shadow: muscleShadow, picture: musclePicture },
+  { id: 'truck', name: 'Dust Devil', tint: 0xf5b400,
+    engine: { cylinders: 6, idle: 700, top: 3400, lope: .35, pipes: [70, 175], rasp: .55, bright: 600 }, model: truckModel, shadow: truckShadow, picture: truckPicture },
+  { id: 'dome', name: 'High Roller', tint: 0x0b5a36,
+    engine: { cylinders: 6, idle: 900, top: 4600, lope: .08, pipes: [110, 290], rasp: .36, bright: 1000 }, model: domeModel, shadow: domeShadow, picture: domePicture },
+  { id: 'widebody', name: 'Yellowjacket', tint: 0x0d0e10,
+    engine: { cylinders: 8, idle: 720, top: 3600, lope: .6, pipes: [76, 200], rasp: .44, bright: 780, whistle: .5 }, model: widebodyModel, shadow: widebodyShadow, picture: widebodyPicture },
 ]
