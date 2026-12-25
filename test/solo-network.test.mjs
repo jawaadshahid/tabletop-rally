@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterTransit, practiceRtt } from '../src/solo-network.ts'
+import { afterTransit, applyPracticeDefaults, practiceRtt } from '../src/solo-network.ts'
 
 test('network practice requires explicit valid development solo settings', () => {
   const parse = (value, dev = true) => practiceRtt(new URL('http://localhost/?' + value), dev)
@@ -28,4 +28,16 @@ test('two ordered legs add one RTT and disconnect drops queued traffic', t => {
   socket.readyState = 3
   t.mock.timers.tick(40)
   assert.equal(seen.at(-1), 'snapshot')
+})
+
+test('network launch enables the recommended delay and metrics without changing invites or overrides', () => {
+  const launch = (path) => {
+    const url = new URL(path, 'http://localhost')
+    applyPracticeDefaults(url)
+    return url.pathname + url.search + url.hash
+  }
+  assert.equal(launch('/'), '/?rtt=80&metrics=1')
+  assert.equal(launch('/?track=games&rtt=0'), '/?track=games&rtt=0&metrics=1')
+  assert.equal(launch('/?metrics=0'), '/?metrics=0&rtt=80')
+  assert.equal(launch('/?room=abc#create'), '/?room=abc#create')
 })
