@@ -49,6 +49,8 @@ const taped = [
   [-1, [1.6, .75, top], [2.2, .35, top]], [-1, [7.45, .35, top], [7.85, 1, top]], [-1, [.62, 3.28, top], [.3, 2.85, top]],
   [-1, [5.35, 4.46, 0], [3.7, 4.55, 0]], [1, [5.2, 4.47, 0], [3.95, 4.54, 0]], [-1, [1.75, 4.6, 0], [.85, 3.98, 0]], [-1, [1.52, 1.9, 0], [2.5, 1.75, 0]],
   [1, [2.85, 2.75, 0], [3.47, 1.8, 0]], [-1, [3.75, 1.2, 0], [6.9, 1.62, 0]],
+  // Where there is only open floor beyond: round the top of the shopping, inside the long run by the board, and along the aisle.
+  [1, [3.35, 4.16, 0], [2.35, 3.98, 0]], [1, [1.51, 3.55, 0], [2.4, 1.72, 0]], [1, [5.1, 1.5, 0], [6.6, 1.62, 0]],
 ]
 /** The worktops are wide enough to be the road by themselves: along these there is only the wall behind, or whatever else is
  *  there: the toaster beside the bread board, and the fridge's doorway. */
@@ -493,9 +495,9 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'kitchen', name: 'Kitchen', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(2.35)), y: r2(Y(.35)), z: r2(Z(top)), heading: 0 },
-  gates: [gate('the hob', 5.85, .45, top), gate('the sink', 7.85, 1.55, top), gate('the dishwasher', 7, 3.5, rack), gate('the shopping', 2.8, 3.88, 0), gate('the board bridge', 1.51, 2.9, 0), gate('under the table', 3.05, 2.75, 0, 300),
+  gates: [gate('the hob', 5.85, .45, top), gate('the sink', 7.85, 1.55, top), gate('the dishwasher', 7, 3.5, rack), gate('the shopping', 2.8, 3.88, 0, 300), gate('the board bridge', 1.51, 2.9, 0, 300), gate('under the table', 3.05, 2.75, 0, 300),
     gate('the aisle', 4.2, 1.2, 0, 300), gate('the cutlery drawer', 4.15, 2.75, drawer), gate('the back of the table', 2.8, 2.28, table), gate('the middle of the table', 2.5, 2.75, table), gate('the front of the table', 2.4, 3.23, table),
-    // The two of 300 are beside tape: running over it does not cost a lap.
+    // Those of 300 are beside tape: running over it does not cost a lap.
     // None from here to where the toast shortcut joins the road again: either way counts.
     gate('the left worktop', 1.05, 3.28, top), gate('the fridge', .62, .28, middle), gate('the trolley', 1.25, 1.08, top)],
   surfaces, colliders, loose, shade: [], overhead: [],

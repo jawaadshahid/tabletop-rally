@@ -166,7 +166,7 @@ test('the only way off the road on the floor is over the tape: no gap between th
 
 test('the road is made of tape, objects, drops and, along the worktops, the wall', () => {
   const sides = kitchen.kinds.join(''), share = kind => sides.split(kind).length / sides.length
-  assert.ok(share('T') > .15 && share('T') < .4 && share('H') < .55 && share('D') > .2 && share('W') < .15, ['T', 'H', 'D', 'W', 'O'].map(share).join(' '))
+  assert.ok(share('T') > .2 && share('T') < .4 && share('H') < .45 && share('D') > .2 && share('W') < .15, ['T', 'H', 'D', 'W', 'O'].map(share).join(' '))
   assert.ok(share('O') < .02, 'only the hob is open, where the flames are')
   // Tape is laid flat: nothing solid stands on it or just inside it.
   const { world } = kitchenSession()
@@ -201,7 +201,8 @@ test('a car may cross the tape and come back, but one that cuts over the floor t
   assert.equal(out.skipped + out.recoveries, 0)
   assert.ok(Math.abs(out.sample - at(3.8, 4.55)) < 8, 'it is on its way again: ' + out.sample)
   // Past a checkpoint out beyond the tape: it still counts.
-  for (const [label, from, ...aims] of [['the aisle', at(3.9, 1.2), plan(4.05, .85), plan(4.5, .82), plan(5, 1.38)], ['under the table', at(2.65, 2.6), plan(2.9, 3), plan(3.15, 3.08), plan(3.47, 2.6)]]) {
+  for (const [label, from, ...aims] of [['the aisle', at(3.9, 1.2), plan(4.05, .85), plan(4.5, .82), plan(5, 1.38)], ['under the table', at(2.65, 2.6), plan(2.9, 3), plan(3.15, 3.08), plan(3.47, 2.6)],
+    ['the shopping', at(3.3, 4.1), plan(3.1, 3.55), plan(2.5, 3.55), plan(2.25, 4.1)], ['the board bridge', at(1.51, 3.5), plan(1.95, 3.1), plan(1.95, 2.5), plan(1.51, 2.1)]]) {
     const wide = go(from, ...aims)
     assert.deepEqual([wide.skipped, wide.recoveries, wide.passed.includes(label)], [0, 0, true], label)
   }

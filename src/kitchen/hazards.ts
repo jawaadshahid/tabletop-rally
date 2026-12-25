@@ -105,7 +105,7 @@ const pinSlips = 200                            // units/s: how fast a car that 
 const floats = .8                               // the fan carries cars once it pulls this hard: with less they would sink into the board
 const honeyDrag = 3.4, honeyCrawl = 95          // 1/s, down to this speed: a slow car is never held
 const iceSlide = 1.013                          // of its speed a step: ice keeps going where other loose things stop
-const iceWay = [[-.5, -1], [-.22, -1.12], [0, -.92], [.24, -1.1], [.52, -.98]], iceSpeed = 370
+const iceWay = [[-.5, -1], [-.22, -1.12], [0, -.92], [.24, -1.1], [.52, -.98]], iceSpeed = 290
 const hidden = -218
 // Peas and grapes give: a car keeps this share of the speed that hitting one would have cost it. So do the rounds of carrot.
 const gives: Record<string, number> = { Pea: .9, Grape: .75, Slice: .8 }
