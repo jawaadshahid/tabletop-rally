@@ -20,6 +20,7 @@ import json
 import math
 import os
 import shutil
+import struct
 import sys
 import tempfile
 
@@ -28,106 +29,12 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector, noise
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OFFICE, OUT = os.path.join(HERE, "..", "office"), os.path.join(HERE, "..", "..", "src", "assets", "nursery")
-sys.path[:0] = [OFFICE, os.path.join(HERE, "..", "garage")]
-ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-data = json.load(open(os.path.join(OUT, "nursery-track.json")))
-
-import making                                                           # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pieces import ARGS, BEECH, HERE, MODELS, OAK, OUT, SUN_COLOUR, WHITE, WORK, data, grid, making, model, on, plan, room_kit, wrapped  # noqa: E402
+import moving                                                            # noqa: E402
+import furniture                                                         # noqa: E402  (its models add themselves to MODELS)
+import edges                                                             # noqa: E402,F401
 from making import FRONT, U, Maker, linear, ring, toned                 # noqa: E402
-
-import build_office_art as room_kit                                     # noqa: E402
-
-SUN_COLOUR = (1, .885, .73)                              # a morning sun: the same in nursery-render.ts, as sRGB there
-WORK = tempfile.mkdtemp()
-at_eye = data["hazards"]["mobile"]
-room_kit.__dict__.update(data={**data, "hazards": {"cradle": dict(at_eye, x=at_eye["x"] - 60)}}, track=data["track"], shapes=data["shapes"], OUT=WORK, SUN_COLOUR=SUN_COLOUR)
-
-# ------------------------------------------------------------------ finishes of its own
-MINE = os.path.join(HERE, "textures")
-office_picture = making.picture
-
-
-def picture(name, plain=False):
-    path = os.path.join(MINE, name + ".png")
-    if not os.path.exists(path):
-        return office_picture(name, plain)
-    image = bpy.data.images.load(path, check_existing=True)
-    if plain:
-        image.colorspace_settings.name = "Non-Color"
-    return image
-
-
-making.picture = picture
-making.FINISHES.update({
-    "sheet": dict(tex="sheet", tile=.62, uv="own", relief=.55, rough=.86),
-    "mat": dict(tex="mat", tile=.30, uv="own", relief=.8, rough=.34),
-    "knit": dict(tex="knit", tile=.13, uv="own", relief=1, rough=.9),
-    "felt": dict(tex="felt", tile=.10, uv="own", relief=.6, rough=.92),
-    "balm": dict(rough=.2),
-})
-MODELS = {}
-
-
-def model(*names):
-    def keep(make):
-        MODELS.update(dict.fromkeys(names, make))
-        return make
-    return keep
-
-
-BEECH, OAK, WHITE = "#ecd3ac", "#d8b27c", "#f3efe6"
-
-
-def plan(name, group=""):
-    """A Maker whose x and y are the plan's metres, y turned over: see `on`."""
-    m = Maker(name, group)
-    m.at = Matrix.Translation((-4.1, 3.15, 0))
-    return m
-
-
-def on(x, y, z=0.0):
-    return x, -y, z
-
-
-def grid(m, material, colour, rows, tile=None, tints=None, flip=False):
-    """A cloth from rows of (point, (u, v) in metres); tints: a colour for each row."""
-    bm = bmesh.new()
-    layer, size = bm.loops.layers.uv.new("UVMap"), tile or making.FINISHES[material]["tile"]
-    verts = [[bm.verts.new(p) for p, _ in row] for row in rows]
-    for i in range(len(rows) - 1):
-        for k in range(len(rows[0]) - 1):
-            spots = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)]
-            f = bm.faces.new([verts[a][b] for a, b in (spots[::-1] if flip else spots)])
-            for loop, (a, b) in zip(f.loops, spots[::-1] if flip else spots):
-                u, v = rows[a][b][1]
-                loop[layer].uv = u / size, v / size
-    obj = m.add(bm, material, colour, own_uv=True, as_drawn=True)
-    if tints:
-        tint, per = obj.data.color_attributes["Tint"].data, len(rows[0]) - 1
-        for n, p in enumerate(obj.data.polygons):
-            for i in p.loop_indices:
-                tint[i].color = (*linear(tints[n // per]), 1)
-    return obj
-
-
-def wrapped(m, material, colour, centre, radii, square=0.0, turn=(0, 0, 0), n=18, tile=None):
-    """A stuffed shape, its cloth going round it: an egg, squarer with `square`."""
-    rows = []
-    for i in range(n + 1):
-        a = -math.pi / 2 + math.pi * i / n
-        row = []
-        for k in range(n * 2 + 1):
-            b = 2 * math.pi * k / (n * 2)
-            c = Vector((math.cos(a) * math.cos(b), math.cos(a) * math.sin(b), math.sin(a)))
-            c /= max(1e-6, sum(abs(v) ** (2 + 4 * square) for v in c)) ** (1 / (2 + 4 * square))
-            row.append((Vector([c[j] * radii[j] for j in range(3)]), (b * max(radii[0], radii[1]), a * radii[2])))
-        rows.append(row)
-    obj = grid(m, material, colour, rows, tile)
-    obj.matrix_world = m.at @ Matrix.Translation(centre) @ Matrix.Rotation(turn[2], 4, "Z") @ Matrix.Rotation(turn[1], 4, "Y") @ Matrix.Rotation(turn[0], 4, "X")
-    return obj
-
 
 # ------------------------------------------------------------------ plain for now
 def plain(m, s, w, d, h):
@@ -204,10 +111,10 @@ def near_crib(x, y):
 def low_walls():
     pieces = [s for s in data["shapes"] if s["n"] == "Low wall"]
     where = lambda s: (s["x"] * U + 4.1, s["y"] * U + 3.15)
-    kinds = {"table": [], "slide": [], "rest": []}
+    kinds = {"table": [], "slide": [], "climb": [], "bricks": [], "rest": []}
     for s in pieces:
         x, y = where(s)
-        kinds["table" if x < 2.16 and y < .84 and s["z1"] * U > .8 else "slide" if near_crib(x, y) else "rest"].append(s)
+        kinds["table" if x < 2.16 and y < .84 and s["z1"] * U > .8 else "slide" if near_crib(x, y) else "climb" if x < 1 else "bricks" if x > 5.2 or x < 3.2 else "rest"].append(s)
     for kind, mine in kinds.items():
         for line in chains(mine):
             m = Maker("Low wall", "")
@@ -215,7 +122,7 @@ def low_walls():
             tops = [p[2]["z1"] * U for p in line]
             tops = [sum(tops[max(0, i - 1):i + 2]) / len(tops[max(0, i - 1):i + 2]) for i in range(len(tops))]
             deep = [t - level if kind == "table" else .075 for t in tops]
-            finish, colour = {"table": ("timber", OAK), "slide": ("gloss", "#86b7d2"), "rest": ("satin", toned("#e0a18c", .97, .1))}[kind]
+            finish, colour = {"table": ("timber", OAK), "slide": ("gloss", "#86b7d2"), "climb": ("timber", OAK), "bricks": ("gloss", "#efe5cf"), "rest": ("satin", "#7f9f97")}[kind]
             section = lambda t, d: [(-half, t - d), (-half, t - .006), (-half * .72, t - .0015), (0, t), (half * .72, t - .0015), (half, t - .006), (half, t - d)]
             bm, rows, ribs, run = bmesh.new(), [], [], 0
             layer = bm.loops.layers.uv.new("UVMap")
@@ -226,7 +133,7 @@ def low_walls():
                 run += math.hypot(x - line[i - 1][0], y - line[i - 1][1]) * U if i else 0
                 ribs.append(run)
                 # On the rest the sides go all the way down, as what cars hit does.
-                rows.append([bm.verts.new(((x * U + nx * o), -(y * U + ny * o), max(z, 0) if kind != "rest" or k not in (0, 6) else 0)) for k, (o, z) in enumerate(section(tops[i], deep[i]))])
+                rows.append([bm.verts.new(((x * U + nx * o), -(y * U + ny * o), max(z, 0) if kind in ("table", "slide") or k not in (0, 6) else 0)) for k, (o, z) in enumerate(section(tops[i], deep[i]))])
             for i in range(len(rows) - 1):
                 for k in range(6):
                     f = bm.faces.new((rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]))
@@ -235,6 +142,11 @@ def low_walls():
             for row in (rows[0], rows[-1]):
                 bm.faces.new(row)
             obj = m.add(bm, finish, colour, own_uv=finish == "timber")
+            if kind == "bricks":                                        # long thin bricks end to end, by turns
+                tint, paints = obj.data.color_attributes["Tint"].data, ["#d9745f", "#efe5cf", "#e6b655", "#efe5cf"] if line[0][0] * U + 4.1 > 4 else ["#6f9fc2", "#efe5cf"]
+                for n, p in enumerate(obj.data.polygons):
+                    for c in p.loop_indices:
+                        tint[c].color = (*linear(paints[int(ribs[min(n // 6, len(ribs) - 1)] / .16) % len(paints)]), 1)
             obj.data.polygons[-1].use_smooth = obj.data.polygons[-2].use_smooth = False
 
 
@@ -249,7 +161,7 @@ def mattress(m, s, w, d, h):
     """A fitted sheet pulled over it: flat where cars drive, gathered round the edge."""
     m = plan("Mattress", "crib")
     x0, y0, x1, y1, z = (COT[k] for k in ("x0", "y0", "x1", "y1", "z"))
-    nx, ny, soft = 96, 64, .022
+    nx, ny, soft = 66, 44, .022
     spread = lambda n, size: [size * (.5 - .5 * math.cos(math.pi * (i / n))) * .35 + size * i / n * .65 for i in range(n + 1)]
     xs, ys, rows = spread(nx, x1 - x0), spread(ny, y1 - y0), []
 
@@ -300,7 +212,7 @@ def crib_rail(m, s, w, d, h):
     for i in range(n + 1):
         t = -long / 2 + .008 + (long - .016) * i / n
         x, y = (t, 0) if along else (0, t)
-        m.turned("timber", BEECH, [(.0072, .355 - z0), (.0072, .47 - z0), (.0088, .56 - z0), (.0088, .62 - z0), (.0070, .004)], (x, y, 0), sides=14)
+        m.turned("timber", BEECH, [(.0072, .355 - z0), (.0072, .47 - z0), (.0088, .56 - z0), (.0088, .62 - z0), (.0070, .004)], (x, y, 0), sides=10)
 
 
 @model("Rabbit")
@@ -488,11 +400,11 @@ def nappy(m, s, w, d, h):
     r, turns, pick = w / 2, 3.6, m.random
     a0, colour = pick.uniform(0, 6.28), ("#fbfaf6", "#f3f6f6")[pick.random() < .5]
     line = []
-    for i in range(73):
-        t = i / 72
+    for i in range(49):
+        t = i / 48
         line.append((a0 + turns * 2 * math.pi * t, .004 + (r - .009) * t))
     for lift, thick in ((h, .0044),):
-        m.hose("cloth", colour, [Vector((q * math.cos(a), q * math.sin(a), lift - .004 + .0015 * math.sin(a * 3))) for a, q in line], thick, sides=8)
+        m.hose("cloth", colour, [Vector((q * math.cos(a), q * math.sin(a), lift - .004 + .0015 * math.sin(a * 3))) for a, q in line], thick, sides=6)
     m.turned("cloth", colour, [(r * .93, 0), (r * .99, .006), (r, h * .30), (r * .955, h * .48), (r, h * .68), (r * .985, h - .010), (r * .90, h - .0035)], sides=30)
     m.turned("cloth", toned(colour, .86), [(r * .92, h - .010), (0, h - .010)], sides=24)
     band = ("#7fa9b8", "#e0a45c", "#c97f6b")[int(pick.random() * 3)]
@@ -616,82 +528,12 @@ def road_marks():
             lay(m, "satin", "#dd6a3c", [spot(i - 1, side), spot(i + 2, 0), spot(i, 0)])
 
 
-# ------------------------------------------------------------------ what moves: the mobile
-def mobile_parts():
-    """Each hangs from its own middle: the shapes from the mattress up, the cross from where it turns."""
-    hub, made = data["hazards"]["mobile"], {}
-
-    def start(name):
-        m = Maker(name, "")
-        made[name] = m
-        return m
-    m = start("Mobile")
-    arm = hub["arm"] * U
-    for turn in (0, math.pi / 2):
-        a = Vector((math.cos(turn), math.sin(turn), 0))
-        m.rod("timber", BEECH, -a * (arm + .008), a * (arm + .008), .0048, 12)
-        for e in (-1, 1):
-            m.pebble("satin", ("#d9835f", "#6f96a0")[turn > 0], (.018, .018, .018), a * e * (arm + .010) - Vector((0, 0, .009)), square=0, cuts=4)
-    m.turned("satin", "#e6b451", [(0, -.010), (.016, -.008), (.019, 0), (.016, .008), (0, .010)], sides=20)
-    r = hub["radius"] * U * .96
-
-    def outline_of(kind):
-        n, out = 72, []
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            if kind == "star":
-                t = abs((a / (2 * math.pi / 5)) % 1 - .5) * 2
-                q = r * (.60 + .40 * (3 * t * t - 2 * t ** 3))
-                out.append((q * math.cos(a), q * math.sin(a)))
-            elif kind == "cloud":
-                blobs = ((-.52, -.14, .40), (-.05, .16, .56), (.50, -.08, .43), (0, -.24, .36))
-                q = max((r * (bx * math.cos(a) + by * math.sin(a) + math.sqrt(max(0, br ** 2 - (bx * math.sin(a) - by * math.cos(a)) ** 2))) if br ** 2 > (bx * math.sin(a) - by * math.cos(a)) ** 2 else 0) for bx, by, br in blobs)
-                out.append((q * math.cos(a), max(q * math.sin(a), -.50 * r)))
-            elif kind == "moon":
-                half = n // 2
-                if k < half:
-                    b = math.radians(50) + math.radians(260) * k / half
-                    out.append((r * math.cos(b), r * math.sin(b)))
-                else:
-                    b = math.radians(-66) - math.radians(228) * (k - half) / half
-                    out.append((r * (.36 + .72 * math.cos(b)), r * .80 * math.sin(b)))
-            else:                                                       # a heart
-                x, y = 16 * math.sin(a) ** 3, 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
-                out.append((x / 17.5 * r, (y + 2) / 17.5 * r))
-        return out
-    for i, (kind, colour, thread) in enumerate((("star", "#e6b451", "#fff3d6"), ("cloud", "#8db3c6", "#ffffff"), ("heart", "#d9785f", "#ffe3d6"), ("moon", "#f0e6cf", "#c79f62"))):
-        m, thick, low = start(f"Felt {i}"), .022, 4 * U
-        outline = outline_of(kind)
-        cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
-        if kind == "moon":
-            cx = -.55 * r
-        shrink = lambda f: [(cx + (x - cx) * f, cy + (y - cy) * f) for x, y in outline]
-        if kind == "moon":                                              # too bent to shrink towards a point
-            shrink = lambda f: [(x - (x - .64 * r * math.cos(math.atan2(y, x)) * 1.0) * (1 - f), y - (y - .80 * r * math.sin(math.atan2(y, x))) * (1 - f)) for x, y in outline]
-        steps = [(.90, 0), (.975, .12), (1, .5), (.975, .88), (.90, 1), (.55, 1.13)]
-        bm = bmesh.new()
-        layer = bm.loops.layers.uv.new("UVMap")
-        rims = [[bm.verts.new((x, y, low + thick * h)) for x, y in shrink(f)] for f, h in steps]
-        for a, b in zip(rims, rims[1:]):
-            for k in range(len(a)):
-                bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
-        bm.faces.new(rims[0])
-        bmesh.ops.triangulate(bm, faces=[bm.faces.new(rims[-1])])
-        bm.normal_update()
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        for f in bm.faces:
-            for loop in f.loops:
-                loop[layer].uv = (loop.vert.co.x + loop.vert.co.z) / .1, (loop.vert.co.y + loop.vert.co.z) / .1
-        m.add(bm, "felt", colour, own_uv=True)
-        stitch = shrink(.82)
-        for k in range(0, len(stitch), 3):                              # running stitch round the edge
-            (ax, ay), (bx, by) = stitch[k], stitch[(k + 2) % len(stitch)]
-            if math.dist((ax, ay), (bx, by)) < r * .5:
-                m.rod("satin", thread, (ax, ay, low + thick * 1.05), (bx, by, low + thick * 1.05), .0011, 5)
-        px, py = (-.72 * r, 0) if kind == "moon" else (0, 0)
-        m.rod("satin", "#f3ecdc", (px, py, low + thick), (0, 0, 175 * U), .0009, 5)
-        m.pebble("satin", ("#6f96a0", "#d9835f", "#e6b451", "#a5bd97")[i], (.013, .013, .013), (0, 0, .150), square=0, cuts=3)
-    return made
+def shrink_pictures():
+    """Half size is plenty for these: cars see them from well above, and it keeps the download within Home Office's."""
+    for image in bpy.data.images:
+        size = {"rug": 512, "rug-nrm": 256, "knit-nrm": 256}.get(os.path.splitext(os.path.basename(image.filepath))[0])
+        if size and image.size[0] > size:
+            image.scale(size, size)
 
 
 def export_things(made):
@@ -717,11 +559,66 @@ def export_things(made):
     for o in tops:
         o.select_set(True)
     path = os.path.join(OUT, "nursery-things.glb")
+    shrink_pictures()
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
                               export_materials="EXPORT", export_vertex_color="MATERIAL", export_image_format="WEBP", export_image_quality=80, export_lights=False, export_cameras=False)
+    # Packed as the room is, but whole: these turn, so any side may show.
+    drop, room_kit.kit.drop_unseen = room_kit.kit.drop_unseen, lambda *_: None
+    room_kit.tighten(path)
+    room_kit.kit.drop_unseen = drop
+    weld(path)
     print(f"Things: {os.path.getsize(path) / 1e6:.2f} MB, {sum(len(o.data.polygons) for o in tops)} faces")
     for o in tops:
         bpy.data.objects.remove(o)
+
+
+def weld(path):
+    """Corners that are the same in every way are kept once. Many were apart only for where a picture lies, in finishes that have none."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    length = struct.unpack_from("<I", raw, 12)[0]
+    doc, blob = json.loads(raw[20:20 + length]), raw[28 + length:]
+    views = [bytes(blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]) for v in doc["bufferViews"]]
+    wide, before, after = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5126: 4}, 0, 0
+    users = [a for m in doc["meshes"] for p in m["primitives"] for a in (p["indices"], *p["attributes"].values())]
+    assert len(users) == len(set(users)) and len({doc["accessors"][a]["bufferView"] for a in users}) == len(users), "each has lists of its own"
+    for prim in (p for m in doc["meshes"] for p in m["primitives"]):
+        mine = [doc["accessors"][a] for a in prim["attributes"].values()]
+        n = mine[0]["count"]
+        rows = []
+        for a in mine:
+            view = doc["bufferViews"][a["bufferView"]]
+            step = view.get("byteStride") or wide[a["componentType"]] * int(a["type"][-1])
+            rows.append(np.frombuffer(views[a["bufferView"]], "u1")[:n * step].reshape(n, step))
+        table = np.concatenate(rows, 1)
+        _, first, where = np.unique(np.ascontiguousarray(table).view(np.dtype((np.void, table.shape[1]))).ravel(), return_index=True, return_inverse=True)
+        order = np.argsort(first)                                       # still in the order they are first used
+        rank = np.empty(len(order), np.int64)
+        rank[order] = np.arange(len(order))
+        keep = first[order]
+        for a, r in zip(mine, rows):
+            views[a["bufferView"]] = r[keep].tobytes()
+            a["count"] = len(keep)
+        index = doc["accessors"][prim["indices"]]
+        was = np.frombuffer(views[index["bufferView"]], {5121: "u1", 5123: "<u2", 5125: "<u4"}[index["componentType"]])[:index["count"]]
+        small = len(keep) < 65535
+        views[index["bufferView"]] = rank[where.ravel()[was]].astype("<u2" if small else "<u4").tobytes()
+        index["componentType"] = 5123 if small else 5125
+        index.pop("min", None)
+        index.pop("max", None)
+        before, after = before + n, after + len(keep)
+    out = bytearray()
+    for view, part in zip(doc["bufferViews"], views):
+        out += b"\0" * (-len(out) % 4)
+        view["byteOffset"], view["byteLength"] = len(out), len(part)
+        out += part
+    out += b"\0" * (-len(out) % 4)
+    doc["buffers"][0]["byteLength"] = len(out)
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(out)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(out), b"BIN\0") + bytes(out))
+    print(f"Welded {os.path.basename(path)}: {before} corners to {after}, {os.path.getsize(path) / 1e6:.2f} MB")
 
 
 # ------------------------------------------------------------------ all of it
@@ -738,6 +635,9 @@ def build():
                 flat_sheet(s, "gloss", "#93c3dc")
                 slide_body(s)
                 continue
+            if s["n"] == "ramp":
+                furniture.ramp(s)
+                continue
         if s["n"] == "Slide":
             continue                                                    # steps, for cars to hit: slide_body is what is seen
         make = MODELS.get(s["n"])
@@ -748,12 +648,16 @@ def build():
     blanket()
     mobile_arm()
     changing_mat()
+    furniture.rugs()
+    furniture.on_walls()
+    furniture.night_lights()
+    furniture.railway()
     road_marks()
     print("Still plain:", ", ".join(sorted(waiting)))
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-export_things(mobile_parts())
+export_things(moving.everything())
 build()
 if "--save" in ARGS:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "nursery.blend"), compress=True)
@@ -762,6 +666,7 @@ room, lying = room_kit.join()
 for o in lying:
     o.hide_render = True
 room_kit.pack_light(room)
+room_kit.LAMPS[:] = furniture.lamps()
 if "--keep-light" in ARGS:
     bpy.context.scene.render.engine = "CYCLES"
     light = kit.load_light(os.path.join(OUT, "nursery-lightmap.webp"))[::-1]
@@ -777,7 +682,9 @@ if "--quick" not in ARGS or not os.path.exists(os.path.join(OUT, "nursery-env.we
 room_kit.data["laptop"] = None                            # layout_mark counts the office's laptop in: there is none here
 along = {"layout": room_kit.layout_mark(), "every": 4, "light": room_kit.light_along(room, light)}
 json.dump(along, open(os.path.join(OUT, "nursery-light.json"), "w"), separators=(",", ":"))
+shrink_pictures()
 room_kit.export(room)
+weld(os.path.join(WORK, "office-room.glb"))
 for name in os.listdir(WORK):
     shutil.move(os.path.join(WORK, name), os.path.join(OUT, name.replace("office-", "nursery-")))
 print("Total:", round(sum(os.path.getsize(os.path.join(OUT, n)) for n in os.listdir(OUT)) / 1e6, 2), "MB")

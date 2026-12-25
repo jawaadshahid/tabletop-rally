@@ -92,7 +92,7 @@ def sheet(n=1024):
             rgb = rgb * (1 - cover) + ink * cover
     weave = cotton(n)
     save("sheet", rgb * (.965 + .035 * weave[:, :, None]) * (.985 + .015 * noise(n, 7, 3)[:, :, None]))
-    save("sheet-nrm", relief(weave * .35 + noise(n, 9, 5) * 5 + noise(n, 21, 6) * 2, 1), True)
+    save("sheet-nrm", relief(weave * .35 + noise(n, 9, 5) * 5 + noise(n, 21, 6) * 2, 1)[::2, ::2], True)
 
 
 def mat(n=512):
@@ -131,7 +131,6 @@ def knit(n=512, stitches=16):
 def felt(n=512):
     fuzz = sum(noise(n, c, 20 + c) * w for c, w in ((31, .25), (90, .3), (200, .45)))
     save("felt", np.repeat((.86 + .14 * fuzz)[:, :, None], 3, 2))
-    save("felt-nrm", relief(fuzz * 5, 1), True)
 
 
 os.makedirs(OUT, exist_ok=True)

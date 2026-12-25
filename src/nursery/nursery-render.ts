@@ -323,6 +323,29 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }
 
   // ---------------------------------------------------------------- loose things and the car
+  // What moves and has a model hangs from a node of its own (art/nursery/moving.py).
+  const parts = things.instantiateRenderEntity(), kitLooks = new Map<string, StandardMaterial>()
+  for (const render of parts.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
+    const from = instance.material as StandardMaterial
+    if (!kitLooks.has(from.name)) {
+      const material = from.clone()
+      material.name = from.name
+      if (material.diffuseMap) material.diffuseMap.anisotropy = 8
+      material.vertexColorGamma = true
+      material.update()
+      kitLooks.set(from.name, material)
+    }
+    instance.material = kitLooks.get(from.name)!
+    instance.castShadows = true
+  }
+  const part = (name: string) => {
+    const node = parts.findByName(name.replaceAll('.', '_')) ?? parts.findByName(name)
+    if (!node) throw new Error('No model for ' + name)
+    const own = new Entity(name, app)
+    app.root.addChild(own)
+    own.addChild(node)
+    return own
+  }
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
     entity.setPosition(x * metres, z * metres, y * metres)
@@ -341,16 +364,12 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     return node
   }
-  const plain = { x: 0, y: 0, heading: 0 }
-  const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
-  }))
+  const loose = new Map(track.loose.map(item => [item.name, part(item.name)]))
 
   // ---------------------------------------------------------------- what moves
   const own = { x: 0, y: 0, heading: 0 }
   const glowing = (c: string) => { const material = materialFor(c); material.emissive = colourOf(c); material.update(); return material }
-  const lamps = { off: materialFor('#4a4f52'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d') }
+  const lamps = { off: materialFor('#a9b3ae'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d') }
   const lamp = (parent: Entity, radius: number, thick: number) => {
     const s = new Sketch()
     s.can(0, 0, 0, thick, radius, 14)
@@ -362,45 +381,69 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   // The same five again as night-lights along the road before it: at speed on a phone, the monitor itself comes into view too late.
   const nightLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 13, 1.2); node.render!.castShadows = false; place(node, spec.monitor.x + (i - 5.6) * 150, spec.monitor.y + 78, 0); return node })
   // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
-  const horse = new Entity('Rocking horse', app), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y
-  app.root.addChild(horse)
-  for (const [c, make] of [
-    ['#c99a62', s => { for (const side of [-1, 1]) for (let i = 0; i < 9; i++) s.box({ ...own, x: side * apart, y: -length + 14 + i * 42, z0: 4 + (i - 3.5) ** 2 * .9 * (i > 3.5 ? 1 : 0), z1: 16 + (i - 3.5) ** 2 * .9 * (i > 3.5 ? 1 : 0), halfX: 6, halfY: 22 }) }],
-    ['#e58a72', s => { s.box({ ...own, y: 160, z0: 120, z1: 200, halfX: 42, halfY: 95 }); s.box({ ...own, y: 60, z0: 180, z1: 280, halfX: 26, halfY: 30 }); s.box({ ...own, y: 25, z0: 235, z1: 285, halfX: 22, halfY: 40 }) }],
-    ['#f2efe8', s => { for (const side of [-1, 1]) for (const y of [90, 230]) s.box({ ...own, x: side * 50, y, z0: 12, z1: 130, halfX: 9, halfY: 9 }) }],
-  ] as [string, (s: Sketch) => void][]) { const s = new Sketch(); make(s); add(c, s, materialFor(c), horse, 'horse') }
+  const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y, horseGlass = new Map<StandardMaterial, StandardMaterial>()
+  for (const render of horse.findComponents('render') as RenderComponent[]) fades('horse', render, render.meshInstances.map(instance => {
+    const solid = instance.material as StandardMaterial
+    if (!horseGlass.has(solid)) horseGlass.set(solid, seeThrough(solid))
+    return { instance, solid, glass: horseGlass.get(solid)! }
+  }))
   // Where its ends will land.
   const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, materialFor('#6e6152')); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
   // The baby, asleep on its front along the crib's rail, its face to the room. What lies on the mattress goes with the crib when that
   // fades; the arm that reaches out does not.
-  const { baby } = spec, skin = '#efbf9f', suit = '#8fb7a6', head = baby.body.at(-1)!, asleep = new Entity('Baby', app), face = new Entity('Head', app)
-  app.root.addChild(asleep)
-  app.root.addChild(face)
-  const bit = (parent: Entity, c: string, make: (s: Sketch) => void) => { const s = new Sketch(); make(s); return add('Baby', s, materialFor(c), parent) }
-  const [seat, , chest] = baby.body
-  bit(asleep, suit, s => { s.blob(seat.x + 22, seat.y, seat.z + 42, 62, 46, 46); s.blob(chest.x + 8, chest.y, chest.z + 34, 82, 46, 36); s.blob(seat.x - 6, seat.y + 32, seat.z + 18, 46, 20, 18); s.blob(seat.x - 2, seat.y - 32, seat.z + 18, 46, 20, 18) })
-  bit(asleep, '#f4efe4', s => { for (const y of [32, -32]) s.blob(seat.x - 48, seat.y + y, seat.z + 14, 14, 15, 14) })
-  bit(face, skin, s => { s.blob(0, 0, 0, 39, 37, 36); s.blob(-4, -36, 2, 9, 5, 10); s.blob(6, 34, 8, 7, 6, 6) })
-  bit(face, '#8a5a3c', s => { s.blob(-9, -9, 12, 34, 31, 28); s.blob(-14, 4, 42, 7, 5, 9) })
-  bit(face, '#e79a86', s => { s.blob(-13, 30, 14, 8, 6, 7); s.blob(24, 25, 14, 8, 6, 7) })
-  const shut = bit(face, '#5b3a2a', s => { for (const x of [-7, 20]) s.blob(x, 30, 24, 8, 5, 2.6) }), open = bit(face, '#2c211c', s => { for (const x of [-7, 20]) s.blob(x, 30, 25, 6.5, 6, 7) })
-  // Its arm is a string of soft rolls from the shoulder to the hand, wherever that is.
-  const rolls = Array.from({ length: 26 }, (_, i) => bit(app.root as Entity, i < 9 ? suit : skin, s => s.blob(0, 0, 0, (i < 9 ? 22 : 19.5) - i * .27 + (i === 8 ? 1.5 : 0) + 1.6 * Math.sin(i * .9), undefined, undefined, 12)))
-  const hand = new Entity('Hand', app)
-  app.root.addChild(hand)
-  bit(hand, skin, s => s.blob(8, 0, 0, 20, 19, 11))
-  const fingers = [-13, -4.5, 4.5, 13, -19].map((y, i) => {
-    const node = new Entity('Finger', app)
-    hand.addChild(node)
-    node.setLocalPosition((i === 4 ? 2 : 23) * metres, 0, y * metres)
-    bit(node, skin, s => { for (const k of [0, 1, 2]) s.blob(k * 7, 0, 0, 6.4 - k * .5, 6.2 - k * .5, 6.2 - k * .5, 12) })
-    return node
-  })
+  const { baby } = spec, head = baby.body.at(-1)!, babySize = 1.08, handSize = 1.55
+  const asleep = part('Baby body'), face = part('Baby head'), shut = part('Baby asleep'), open = part('Baby awake'), hands = [part('Hand grip'), part('Hand half'), part('Hand open')]
+  place(asleep, head.x - .165 * babySize / metres, head.y, head.z)
+  for (const node of [asleep, face, shut, open]) node.setLocalScale(babySize, babySize, babySize)
+  for (const node of hands) node.setLocalScale(handSize, handSize, handSize)
+  /** A soft tube through points that change: a sleeve, a forearm. Cloth goes round it once every `tile` units. */
+  function tube(name: string, look: string, c: string, tile: number, rings: number, sides = 14) {
+    const mesh = new Mesh(device), at = new Float32Array(rings * (sides + 1) * 3), out = new Float32Array(at.length), uvs: number[] = [], colours: number[] = [], order: number[] = [], paint = new Color().fromString(c)
+    const plain = [paint.r, paint.g, paint.b].map(v => Math.round(255 * v))
+    for (let i = 0; i < rings; i++) for (let k = 0; k <= sides; k++) {
+      uvs.push(k / sides * Math.round(120 / tile), i * 5 / tile)
+      colours.push(plain[0], plain[1], plain[2], 255)
+      if (i + 1 < rings && k < sides) { const a = i * (sides + 1) + k, b = a + sides + 1; order.push(a, a + 1, b, b, a + 1, b + 1) }
+    }
+    const node = new Entity(name, app), material = kitLooks.get(look)!.clone()
+    // The kit's own pictures are laid by its file's numbers, not by these.
+    for (const map of ['diffuse', 'normal', 'metalness', 'gloss'] as const) { material[`${map}MapTiling`].set(1, 1); material[`${map}MapOffset`].set(0, 0) }
+    material.update()
+    app.root.addChild(node)
+    type Spot = { x: number; y: number; z: number; r: number }
+    function draw(spots: Spot[]) {
+      let sx = 0, sy = 0, sz = 1
+      spots.forEach((p, i) => {
+        const a = spots[Math.max(0, i - 1)], b = spots[Math.min(rings - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1, dx = (b.x - a.x) / l, dy = (b.y - a.y) / l, dz = (b.z - a.z) / l
+        const along = sx * dx + sy * dy + sz * dz
+        sx -= along * dx; sy -= along * dy; sz -= along * dz
+        const s = Math.hypot(sx, sy, sz) || 1
+        sx /= s; sy /= s; sz /= s
+        const tx = dy * sz - dz * sy, ty = dz * sx - dx * sz, tz = dx * sy - dy * sx
+        for (let k = 0; k <= sides; k++) {
+          const turn = k * 2 * Math.PI / sides, c = Math.cos(turn), d = Math.sin(turn), nx = sx * c + tx * d, ny = sy * c + ty * d, nz = sz * c + tz * d, o = (i * (sides + 1) + k) * 3
+          at[o] = (p.x + nx * p.r) * metres; at[o + 1] = (p.z + nz * p.r) * metres; at[o + 2] = (p.y + ny * p.r) * metres
+          out[o] = nx; out[o + 1] = nz; out[o + 2] = ny
+        }
+      })
+      mesh.setPositions(at)
+      mesh.setNormals(out)
+      mesh.update()
+    }
+    mesh.setUvs(0, uvs)
+    mesh.setColors32(colours)
+    mesh.setIndices(order)
+    draw(Array.from({ length: rings }, (_, i) => ({ x: i, y: 0, z: 0, r: 1 })))
+    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: true })
+    node.render!.meshInstances[0].cull = false
+    return { node, draw, rings }
+  }
+  const sleeve = tube('Sleeve', 'knit', '#a9c3b4', 46, 12), cuff = tube('Cuff', 'knit', '#f0e8d8', 46, 4), forearm = tube('Forearm', 'satin', '#efc0a2', 46, 18)
   // Where the hand will come down, on the slope of the slide.
   const landing = (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]; s.face(at(a, .8), at(a, 1), at(b, 1), at(b, .8)) } const node = add('Landing', s, glowing('#e8604a')); node.render!.castShadows = false; return node })()
 
   // The bubble machine blows from a hoop on its side.
-  const hoop = thing('Hoop', undefined, ['#f0c24b', s => { for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; s.blob(0, 24 * Math.cos(a), 24 * Math.sin(a), 5, 5, 5, 8) } s.box({ ...own, x: 20, z0: -3, z1: 3, halfX: 20, halfY: 3 }) }])
+  const hoop = part('Hoop')
   place(hoop, spec.bubbles.x - 36, spec.bubbles.y, spec.bubbles.z + 26)
   const film = materialFor('#bfe6f5')
   Object.assign(film, { opacity: .3, blendType: BLEND_NORMAL, depthWrite: false, gloss: .95 })
@@ -422,28 +465,14 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return node
   })
   // The mobile: a cross of wood and four felt shapes, over the mattress. It goes with the crib when that fades.
-  const parts = things.instantiateRenderEntity(), kitLooks = new Map<StandardMaterial, StandardMaterial>()
-  for (const render of parts.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
-    const from = instance.material as StandardMaterial
-    if (!kitLooks.has(from)) {
-      const material = from.clone()
-      if (material.diffuseMap) material.diffuseMap.anisotropy = 8
-      material.update()
-      kitLooks.set(from, material)
-    }
-    instance.material = kitLooks.get(from)!
-    instance.castShadows = true
-  }
-  app.root.addChild(parts)
-  const part = (name: string) => parts.findByName(name) as Entity
   const mobileTop = spec.mobile.z + 175, cross = part('Mobile'), felt = [0, 1, 2, 3].map(i => part('Felt ' + i))
   // The train, its lamps and its barrier.
-  const wagons = ['#d9483c', '#3f7fbf', '#f0c24b'].map((c, i) => thing('Wagon ' + i, undefined, [c, s => { s.box({ ...own, z0: 9, z1: i ? 34 : 30, halfX: 32, halfY: 20 }); if (!i) s.box({ ...own, x: -16, z0: 30, z1: 48, halfX: 15, halfY: 18 }) }],
-    ['#2e3136', s => { s.box({ ...own, z0: 2, z1: 10, halfX: 26, halfY: 22 }); if (!i) s.can(16, 0, 30, 46, 7) }]))
+  const wagons = ['Engine', 'Wagon 1', 'Wagon 2'].map(part)
   const { barrier } = spec.train, off = (u: number, v: number) => [barrier.x + u * Math.cos(barrier.heading) - v * Math.sin(barrier.heading), barrier.y + u * Math.sin(barrier.heading) + v * Math.cos(barrier.heading)] as const
-  const [postX, postY] = off(0, -barrier.half - 8), arm = thing('Barrier', undefined, ['#ffffff', s => { for (const k of [0, 2, 4]) s.box({ ...own, y: 12 + k * 21, z0: -3, z1: 3, halfX: 3.5, halfY: 10.5 }) }], ['#d9483c', s => { for (const k of [1, 3, 5]) s.box({ ...own, y: 12 + k * 21, z0: -3, z1: 3, halfX: 3.5, halfY: 10.5 }) }])
-  place(thing('Barrier post', undefined, ['#f2efe8', s => s.can(0, 0, 0, 60, 6)]), postX, postY, 0)
-  const flashers = [off(-4, -barrier.half - 8), off(-4, barrier.half + 8)].map(([x, y]) => [0, 1].map(k => { const node = lamp(app.root as Entity, 9, 5); place(node, x + (k ? 11 : -11), y, 62); return node }))
+  const arm = part('Barrier'), posts = [off(0, -barrier.half - 8), off(0, barrier.half + 8)], [postX, postY] = posts[0]
+  const post = part('Crossing post'), secondPost = post.clone() as Entity
+  app.root.addChild(secondPost)
+  const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 8.5, 3); place(node, x + (k ? 11 : -11), y, 61.5); return node }) })
 
   // The balls: one mesh for each colour, drawn once for all of them.
   const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
@@ -488,20 +517,22 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     for (const k of ['x', 'y', 'z', 'open'] as const) reaching[k] = to[k] + (reaching[k] - to[k]) * keep
     reaching.stir += ((awake ? 1 : 0) - reaching.stir) * (1 - Math.exp(-seconds * 5))
     asleep.enabled = face.enabled = !isHidden('crib')
-    asleep.setLocalScale(1, 1 + .004 * breath, 1)
-    place(face, head.x, head.y, head.z + 36 + 24 * reaching.stir, -.8 + .15 * Math.sin(time * 1.3) * reaching.stir, .1 * reaching.stir, .25 * reaching.stir)
-    shut.enabled = !awake
-    open.enabled = awake
+    asleep.setLocalScale(babySize, babySize * (1 + .006 * breath), babySize)
+    for (const node of [face, shut, open]) place(node, head.x, head.y, head.z + 40 + 20 * reaching.stir, -.8 + .15 * Math.sin(time * 1.3) * reaching.stir, .06 * Math.sin(time * .9) * reaching.stir, .1 * reaching.stir)
+    shut.enabled = face.enabled && !awake
+    open.enabled = face.enabled && awake
     const { shoulder, bars } = baby, inBars = Math.hypot(reaching.x - baby.rest.x, reaching.y - baby.rest.y) < 30 ? 0 : 1
-    rolls.forEach((node, i) => {
-      const k = (i + .5) / rolls.length, bent = { x: (shoulder.x + reaching.x) / 2 + (bars.x - (shoulder.x + reaching.x) / 2) * inBars, y: (shoulder.y + reaching.y) / 2 + (bars.y - (shoulder.y + reaching.y) / 2) * inBars, z: Math.max(bars.z, reaching.z) * inBars + shoulder.z * (1 - inBars) }
-      const along = (a: number, b: number, c: number) => (1 - k) ** 2 * a + 2 * k * (1 - k) * b + k * k * c
-      place(node, along(shoulder.x, bent.x, reaching.x), along(shoulder.y, bent.y, reaching.y), along(shoulder.z, bent.z, reaching.z))
-      node.enabled = !isHidden('crib') || node.getPosition().z / metres > bars.y
-    })
-    place(hand, reaching.x, reaching.y, reaching.z, Math.atan2(reaching.y - bars.y, reaching.x - bars.x))
-    hand.enabled = asleep.enabled || awake
-    fingers.forEach((node, i) => node.setLocalEulerAngles(0, i === 4 ? 55 : (1.5 - i) * -11 * reaching.open, -78 * (1 - reaching.open)))
+    const bent = { x: (shoulder.x + reaching.x) / 2 + (bars.x - (shoulder.x + reaching.x) / 2) * inBars, y: (shoulder.y + reaching.y) / 2 + (bars.y - (shoulder.y + reaching.y) / 2) * inBars, z: Math.max(bars.z, reaching.z) * inBars + shoulder.z * (1 - inBars) }
+    const curve = (a: number, b: number, c: number, k: number) => (1 - k) ** 2 * a + 2 * k * (1 - k) * b + k * k * c
+    const armAt = (k: number, r: number) => ({ x: curve(shoulder.x, bent.x, reaching.x, k), y: curve(shoulder.y, bent.y, reaching.y, k), z: curve(shoulder.z, bent.z, reaching.z, k), r })
+    // A sleeve pushed up in soft folds, a knitted cuff, and a plump forearm with a crease before the wrist.
+    sleeve.draw(Array.from({ length: sleeve.rings }, (_, i) => { const k = i / (sleeve.rings - 1); return armAt(k * .40, 23 - 3 * k + 1.1 * Math.sin(i * 1.9)) }))
+    cuff.draw([0, 1, 2, 3].map(i => armAt(.385 + .018 * i, [19.5, 21.5, 21.5, 18][i])))
+    forearm.draw(Array.from({ length: forearm.rings }, (_, i) => { const k = i / (forearm.rings - 1); return armAt(.40 + .60 * k, 15 + 4 * Math.sin(Math.PI * Math.min(1, k * 1.25)) ** 1.5 - 2.6 * Math.exp(-(((k - .84) / .05) ** 2))) }))
+    sleeve.node.enabled = cuff.node.enabled = !isHidden('crib')
+    forearm.node.enabled = !isHidden('crib') || awake
+    const grip = reaching.open > .7 ? 2 : reaching.open > .35 ? 1 : 0
+    hands.forEach((node, i) => { node.enabled = i === grip && (asleep.enabled || awake); place(node, reaching.x, reaching.y, reaching.z, Math.atan2(reaching.y - bars.y, reaching.x - bars.x)) })
     const about = awake && !holding ? handAt(baby, time) : undefined
     landing.enabled = !!about && (about.warning || about.grabbing)
     if (landing.enabled) {

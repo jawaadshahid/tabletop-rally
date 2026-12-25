@@ -1,7 +1,7 @@
 # Nursery (in progress)
 
-An extra track, a baby's room. The lap, collisions, recovery and hazards are done. The crib, the changing table and the slide have their finished look; everything
-else is still a plain shape. The rest of the artwork and rooms are still to come. It has its own preview page and nothing in the game leads to it.
+An extra track, a baby's room. The lap, collisions, recovery, hazards and artwork are done; rooms are still to come. It has its own preview page
+and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
 `&off=40` moves the car to the right of the middle, in game units, and `&awake` wakes the baby. The page is not part of the
@@ -12,7 +12,8 @@ production build.
   edges with a gap in them, drops that are not drops, and solids standing in the road. The gaps it reports now are meant: the two ends
   of the shortcut, and where the road goes in and out of the ball pit.
 - Each corner in `route` says what makes the road's edges up to the next one: `H` objects on the floor, `W` a low wall, `D` a drop,
-  `O` open. The script fills open `H` edges with blocks, which will become toys and books.
+  `O` open. The script fills open `H` edges with blocks, and `edges.py` turns those
+  into toys and books.
 - The shortcut goes straight on from the foot of the slide, over the bouncer. It is worth a bit under two seconds to a fast car; a slow one
   lands in the soft toys behind it and loses more than that. Keep checkpoints off the stretch of road it leaves out, and that lane
   nearer to the hump than to the last bends, or the game takes a car in it to be further round the lap.
@@ -25,13 +26,17 @@ production build.
 
 ## Artwork
 
-- `build_nursery_art.py` makes what stands still and the mobile, from `nursery-track.json`, and bakes the light. **After any layout change,
+- `build_nursery_art.py` puts the room together, from `nursery-track.json`, and bakes the light. **After any layout change,
   run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `MODELS` says which
-  named shapes have a model; the rest stay plain.
+  named shapes have a model; the rest stay plain, and are listed when it runs.
+- The models are in `furniture.py` (bricks, foam, the doll's house, the railway, rugs, walls), `edges.py` (the toys along the road, with
+  `ZONES` saying which stretch gets which) and `moving.py` (the baby, horse, train and whatever else moves). `pieces.py` has what they share.
+- Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
+- `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
 - `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
   that hang from the mobile must stand out from it.
-- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. Moving things that have no model yet are drawn there.
+- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The baby's arm, the bubbles and the monitor's lights are drawn there.
 
 ## Hazards
 
@@ -54,7 +59,7 @@ Brick studs also rattle a car, and the mattress bounces one that lands on it har
 over the crib is only to look at, and hangs higher than any car bounces.
 
 The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
-if its driver presses Recover. The baby, the bubbles and the machine are plain shapes drawn by `nursery-render.ts` for now.
+if its driver presses Recover.
 
 The balls (`src/nursery/balls.ts`) are only for show. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.

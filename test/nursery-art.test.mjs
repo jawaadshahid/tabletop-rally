@@ -23,6 +23,13 @@ test('everything that fades has a mesh of its own, and the mobile has all its pa
   for (const name of ['Mobile', 'Felt 0', 'Felt 1', 'Felt 2', 'Felt 3']) assert.ok(parts.includes(name), name)
 })
 
+test('everything the game looks for by name has been modelled', () => {
+  const parts = glb('nursery-things.glb').nodes.map(node => node.name), source = readFileSync(new URL('../src/nursery/nursery-render.ts', import.meta.url), 'utf8')
+  const wanted = [...source.matchAll(/part\('([^']+)'\)/g)].map(([, name]) => name)
+  assert.ok(wanted.length > 10)
+  for (const name of [...wanted, 'Engine', 'Wagon 1', 'Wagon 2', 'Letter block.0', 'Letter block.5']) assert.ok(parts.includes(name), name)
+})
+
 test('the Nursery is no bigger to download than the home office', () => {
   const size = name => { const at = new URL('../src/assets/' + name + '/', import.meta.url); return readdirSync(at).reduce((sum, file) => sum + statSync(new URL(file, at)).size, 0) }
   assert.ok(size('nursery') <= size('office'), (size('nursery') / 1e6).toFixed(1) + ' MB')
