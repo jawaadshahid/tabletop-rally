@@ -4,6 +4,7 @@ import type { SharedView } from './track-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
+import type { GardenMotion } from './garden/garden-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -121,6 +122,8 @@ export type GarageMotion = {
   games?: number[]
   /** Only in the Bathroom. */
   bathroom?: BathroomMotion
+  /** Only in the Garden. */
+  garden?: GardenMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }
