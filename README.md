@@ -81,7 +81,7 @@ Drifting requires a brake tap even at full steering lock under boost. Braking at
 
 ## Implementation
 
-Both tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
+All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
 
 ## Adding tracks
 

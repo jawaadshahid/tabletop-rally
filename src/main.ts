@@ -14,8 +14,8 @@ import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesF
 import './style.css'
 import './garage/garage-ui.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
-import { deskSharedView, fitSharedView } from './desk-drop-camera.ts'
-import type { SharedView } from './desk-drop-camera.ts'
+import { deskSharedView, fitSharedView } from './track-camera.ts'
+import type { SharedView } from './track-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
 import { presentWin } from './race-celebration.ts'
 

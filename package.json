@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "playcanvas": "2.24.3",
-    "sync-ammo": "0.1.2",
     "ws": "^8.23.0"
   },
   "devDependencies": {

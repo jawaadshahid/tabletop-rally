@@ -342,7 +342,7 @@ In game (`src/garage/`):
   the ground: `ground-light.ts` looks up how much of the baked sun reaches the spot, so a car goes dark as it drives into the shade of a
   tyre, its own shadow fades there, and its tyre tracks take the colour of the light they lie in. Their shadows cannot be in the bake,
   so `contact-shadow.ts` gives each one a dark line where it stands and its outline swept along the floor away from the sun.
-- **Camera**: Home Office's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
+- **Camera**: Home Office's (`track-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), then contrast and richness (`car-colour.ts`), light bloom, vignette and a little vibrance. Add MSAA except on low quality, and SSAO on high.
 - **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Home Office's jump, fall and
