@@ -2,7 +2,7 @@
 import { Color } from 'playcanvas'
 import type { AppBase, Entity } from 'playcanvas'
 import { bathroom } from './bathroom-course.ts'
-import { brushAt, flushAt, gelAt, shaverAt, showerAtTime, sinkAt } from './hazards.ts'
+import { brushAt, bubbleAt, flushAt, gelAt, shaverAt, showerAtTime, waveAt } from './hazards.ts'
 import type { bathroomHazards } from './hazards.ts'
 import { droplets, pool } from './water.ts'
 
@@ -26,7 +26,6 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
   const still = pools.map(p => pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { foam: p.n === 'bath' ? 1 : 0 }))
   // ---- water that comes and goes
   const flushed = pool(app, 'Flush', oval(flush.x, flush.y, flush.reachX * .82, flush.reachY * .82), flush.z + 1.4, scale, clear, .62)
-  const basin = pool(app, 'Whirlpool', oval(sink.x, sink.y, sink.rx * .8, sink.ry * .8), sink.z + 9, scale, clear, .7)
   const tray = pool(app, 'Wet tray', oval(shower.x, (shower.y - shower.halfY + shower.dry) / 2, shower.halfX, (shower.dry - shower.y + shower.halfY) / 2, .35), shower.z + 1.4, scale, clear, .6)
   const drops = droplets(app, scale)
   place(part('Plughole', '#39474f', undefined, s => s.can(0, 0, 0, 1, sink.plug)), sink.x, sink.y, sink.z + .6)
@@ -70,12 +69,11 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
   const rose = thing('Shower head', undefined, [chrome, s => { s.can(0, 0, 0, 12, 34); s.box({ ...box, y: -40, z0: 12, z1: 20, halfX: 6, halfY: 44 }) }])
   const roseAt = { x: shower.x, y: shower.y - shower.halfY - 6, z: 250 }
 
-  return (now: number) => {
+  return (now: number, pose: { x: number; y: number; z: number }) => {
     const { clock, splashes } = state, { time } = clock
-    const f = flushAt(time), tapNow = sinkAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
+    const f = flushAt(time), soap = bubbleAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
     still.forEach(p => p.set(now, { splashes }))
     flushed.set(now, { swirl: Math.max(.01, f.pull), strength: f.pull, splashes })
-    basin.set(now, { swirl: Math.max(.01, tapNow.swirl), strength: tapNow.swirl, splashes })
     tray.set(now, { strength: rain.wet * .9 })
 
     place(handle, flush.x - 118, flush.y - .165 * metre, flush.z + .2 * metre, 0, -.7 * f.handle)
@@ -85,13 +83,24 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
       drops.put(flush.x + Math.cos(a) * r, flush.y + Math.sin(a) * r * 1.25, flush.z + 2 + 10 * age, 4 + 9 * age, 240 * (1 - age))
     }
 
-    // Drips that come faster, then the gush.
-    const spoutZ = sink.z + .07 * metre + 80
-    if (tapNow.drip > 0) drops.put(sink.x, sink.y - 8, spoutZ - 78 * tapNow.drip ** 2, 6, 235)
-    if (tapNow.drip > .8) drops.put(sink.x, sink.y - 8, sink.z + 8, 26 * (tapNow.drip - .5), 150)
-    for (let i = 0; i < 26 && tapNow.gush > 0; i++) {
-      const fall = (time * 4 + i / 26) % 1
-      drops.put(sink.x + (hash(i, 4) - .5) * 9, sink.y - 8, spoutZ - 88 * fall, 7, 170 * tapNow.gush, 9)
+    // Drips, and the soap bubble that swells over the plughole. Once it has a car it goes with it, and pops.
+    const spoutZ = sink.z + .07 * metre + 80, riding = clock.caught < 1, size = riding ? 1 : clock.caught < 2.8 ? 0 : soap.size
+    if (soap.drip > 0) drops.put(sink.x, sink.y - 8, spoutZ - 78 * soap.drip ** 2, 6, 235)
+    if (size > 0) {
+      const at = riding ? pose : { x: sink.x, y: sink.y, z: sink.z + 6 }, wide = sink.bubble * size * (1 + .03 * Math.sin(now * 7)), z = at.z + (riding ? 30 : 40 * size)
+      drops.put(at.x, at.y, z, wide * 1.5, 105, wide * 1.5, 70, 165, 235)
+      // Its rim, in soapy colours, and the light on it.
+      for (let i = 0; i < 60; i++) {
+        const a = i / 60 * 2 * Math.PI, tint = Math.sin(a * 2 + now * 2)
+        drops.put(at.x + Math.cos(a) * wide, at.y + Math.sin(a) * wide, z, 10, 215, 10, 150 + 90 * tint, 120 - 40 * tint + 30 * Math.cos(a * 3), 235)
+      }
+      drops.put(at.x - wide * .45, at.y - wide * .3, z + 4, 17, 255, 17, 255, 255, 255)
+    }
+    // The pop, and the suds it leaves in the basin.
+    const popped = clock.caught - 1
+    if (popped > 0 && popped < .35) for (let i = 0; i < 26; i++) {
+      const a = i / 26 * 2 * Math.PI, out = sink.bubble * (1 + popped * 3)
+      drops.put(pose.x + Math.cos(a) * out, pose.y + Math.sin(a) * out, pose.z + 20, 6, 240 * (1 - popped / .35))
     }
 
     const shake = b.shake * b.buzz * 5
@@ -140,6 +149,12 @@ export function hazardRenderer(app: AppBase, thing: Thing, place: Place, state: 
       const a = i / 22 * 6.28, v = 60 + 90 * hash(i, 10), t = splash.age
       const up = 260 * (.6 + .4 * hash(i, 11)) * t - 420 * t * t
       if (up > 0) drops.put(splash.x + Math.cos(a) * v * t, splash.y + Math.sin(a) * v * t, splash.z + 50 + up, 11, 250 * (1 - t))
+    }
+    // Waves of foam along the tray, the way cars drive.
+    if (wave.strength) for (let i = 0; i < 40; i++) {
+      const y = shower.y - shower.halfY + (shower.dry - shower.y + shower.halfY) * ((i % 20 + .5) / 20), row = i < 20 ? 0 : 1
+      const x = shower.x + shower.halfX * (1 - 2 * wave.along) + 10 * Math.sin(y * .06 + now * 5) + row * 22
+      if (Math.abs(x - shower.x) < shower.halfX) drops.put(x, y, 5 - row, 17 - 4 * row, (row ? 150 : 245) * wave.strength, 13)
     }
     // Steam stands over the far corner of the bath, behind the crossing.
     const bath = spec.floats[0]

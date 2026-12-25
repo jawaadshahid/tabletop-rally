@@ -20,12 +20,12 @@ production build.
 | --- | --- | --- |
 | Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl |
 | Toothpaste | The tube lies across the back of the lane | The front of the lane; the stripe dries in five seconds |
-| Tap and plughole | Drips come faster | Keep some speed, or take the front strip |
-| Electric toothbrush | Its light blinks amber, then red | Keep wide of the head |
-| Shaver | It never stops, and keeps the same pace | Its open side |
+| Soap bubble in the sink | It swells over the plughole | The front strip. It carries one car over the basin, then pops |
+| Electric toothbrush | Its light blinks amber, then red | Keep wide of the head, or your steering trembles |
+| Shaver | It never stops, and keeps the same pace | Its open side. Its heads sling a car round and past it |
 | Bath mats and sponges | They dip under a car | Do not stop; the sponges need speed |
 | Scales (short cut) | The needle | Speed throws a car over the rolls |
-| Shower | Drips | The wooden strip, which stays dry |
+| Shower | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
 
 Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
 

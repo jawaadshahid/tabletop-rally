@@ -1,8 +1,8 @@
 // What gets in the way in the bathroom, and where the floor is slippery. Everything that moves by itself runs off one clock
-// that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The toothpaste, the scales and
-// the floating mats answer to cars. art/bathroom/build-bathroom.mjs places them all.
+// that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The toothpaste, the scales,
+// the bubble and the floating mats answer to cars. art/bathroom/build-bathroom.mjs places them all.
 import { clearDrift, fixedStep } from '../driving.ts'
-import { gymCycle, knockOff } from '../garage/gym.ts'
+import { gymCycle } from '../garage/gym.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
@@ -13,9 +13,9 @@ export type BathroomHazards = {
   flush: Spot & { reachX: number; reachY: number }
   /** A tube of toothpaste: drive over its belly and it squirts the patch in front of it. */
   paste: { pad: Patch; gel: Patch }
-  /** The basin; z is its bottom. */
-  sink: Spot & { rx: number; ry: number; plug: number }
-  /** The electric toothbrush: where its head is, and how far off a car is shaken. */
+  /** The basin; z is its bottom. A soap bubble this big grows over the plughole, `rim` is the top of the basin. */
+  sink: Spot & { rx: number; ry: number; plug: number; bubble: number; rim: number }
+  /** The electric toothbrush: where its head is, and how far off a car's steering trembles. */
   brush: Spot & { radius: number; reach: number }
   /** The shaver goes from x0 to x1 and back along y. */
   shaver: { x0: number; x1: number; y: number; z: number; radius: number }
@@ -29,19 +29,18 @@ export type BathroomHazards = {
 export const cycle = gymCycle                    // 19.2 s, and a whole number of everything below
 const flushEvery = 9.6, flushWarn = 1.3, flushPull = 2.8
 const flushForce = 1050, flushSwirl = 450        // units/s² towards the bowl and round it, next to the water
-const sinkEvery = 6.4, sinkWarn = 1.8, sinkGush = 2.2, sinkSpin = .9    // s: drips, gush, and how long the whirlpool takes to die down
-const sinkForce = 1050, sinkSwirl = 480, sinkSlow = 85                 // ...and the plughole swallows only a car slower than this
-const brushEvery = 4.8, brushWarn = .7, brushBuzz = 1.9, brushForce = 15000, brushBeat = 4.5   // units/s², shakes a second
-const shaverKnock = 170                          // units/s: the most it throws a car sideways
-const shaverRoll = 260                           // ...and how fast its heads roll one off towards the open side
-const shaverTurn = 2.5                           // radians/s: and turns its nose that way
-const showerEvery = 9.6, showerAt = 4, showerWarn = 1.6, showerSpray = 2.6, showerDry = 2.6, showerForce = 1300
+const bubbleEvery = 6.4, bubbleGrows = 1.6, bubbleStays = 2.8              // s: it swells, then waits for a car until it pops
+const bubbleCarries = 1, bubbleSpeed = 250, bubbleHigh = 45                // s, units/s and units above the rim
+const brushEvery = 4.8, brushWarn = .7, brushBuzz = 1.9, brushWaggle = 26, brushForce = 13000, brushBeat = 4.5   // radians/s and units/s², waggles a second
+const whip = 270, whipTurn = 9                   // units/s its spinning heads sling a car round it at, and radians/s they turn it
+const showerEvery = 9.6, showerAt = 4, showerWarn = 1.6, showerSpray = 2.6, showerDry = 2.6
+const waves = 3, surf = 480, surfPush = 1500, waveHalf = 45      // to a shower; the speed they carry a car up to, how hard, and how deep they are
 const pasteWait = .15, pasteSquirt = .35, pasteStays = 4.5, pasteAgain = 7
 const slow = 60                                  // units/s: slower than this is as good as standing on a float
 export const matHolds = 1.5, spongeHolds = .7    // s a float bears a car that stands on it
 const springUp = 230, springNeeds = 250          // units/s it throws a car up at, and the speed that takes
 const budReach = 21, budGrip = .55, budKick = .75   // ear buds: how near a car's middle they get under its wheels, the grip left on them, and how fast they roll off
-const wetGrip = .3, gelGrip = .22, swirlGrip = .6, wetDrag = .5
+const wetGrip = .3, gelGrip = .22, wetDrag = .5
 const through = 20                               // units
 const jolt = 30                                  // units/s in one step: a knock, which wet tyres do not soften
 
@@ -56,13 +55,10 @@ export function flushAt(time: number) {
   const t = time % flushEvery
   return { warning: t < flushWarn, handle: swell(t, flushWarn + .5, .25), pull: swell(t - flushWarn, flushPull, .45) }
 }
-/** The tap: when the last drip fell (0 to 1 through the one falling now), the gush, and the whirlpool it feeds. */
-export function sinkAt(time: number) {
-  const t = time % sinkEvery, quiet = sinkEvery - sinkWarn - sinkGush - sinkSpin
-  // Slow drips, then faster ones just before it gushes.
-  const drip = t < quiet ? t / (quiet / 2) % 1 : t < quiet + sinkWarn ? (t - quiet) / .3 % 1 : 0
-  const on = t - quiet - sinkWarn
-  return { drip, warning: t >= quiet && on < 0, gush: swell(on, sinkGush, .15), swirl: on < 0 ? 0 : Math.min(1, on / .5, share((sinkGush + sinkSpin - on) / sinkSpin)) }
+/** The tap and the soap: the drip falling now (0 to 1), and how big the bubble is. Nobody can ride it before it is full. */
+export function bubbleAt(time: number) {
+  const t = time % bubbleEvery, end = bubbleGrows + bubbleStays
+  return { drip: t < bubbleGrows ? t / .4 % 1 : 0, warning: t < bubbleGrows, size: t < bubbleGrows ? Math.sqrt(t / bubbleGrows) : t < end ? 1 : 0, ready: t >= bubbleGrows && t < end ? 1 : 0 }
 }
 export function brushAt(time: number) {
   const t = time % brushEvery
@@ -79,16 +75,22 @@ export function showerAtTime(time: number) {
   const t = (time + cycle - showerAt) % showerEvery, on = t - showerWarn
   return { warning: t < showerWarn, spray: swell(on, showerSpray, .3), wet: on < 0 ? 0 : Math.min(1, on / .3, share((showerSpray + showerDry - on) / showerDry)) }
 }
+/** The wave now rolling along the tray: how far it has come (0 to 1) and how strong it is. */
+export function waveAt(time: number) {
+  const t = (time + cycle - showerAt) % showerEvery - showerWarn, each = showerSpray / waves
+  return t < 0 || t >= showerSpray ? { along: 0, strength: 0 } : { along: t / each % 1, strength: Math.min(1, t % each / .12) }
+}
 /** Seconds since the tube was squeezed: how much of the stripe is out, and how slippery it still is. */
 export const gelAt = (since: number) => ({ out: share((since - pasteWait) / pasteSquirt), slip: since < pasteWait ? 0 : Math.min(share((since - pasteWait) / pasteSquirt), share((pasteWait + pasteSquirt + pasteStays - since) / 1.2)) })
 
-export type BathroomClock = { time: number; squeezed: number; sprung: number; pressed: number; dips: number[]; under: number[] }
+export type BathroomClock = { time: number; squeezed: number; sprung: number; pressed: number; caught: number; dips: number[]; under: number[] }
 /** Water thrown up where a car went in. */
 export type Splash = Spot & { age: number }
 
 export function bathroomHazards(spec: BathroomHazards) {
-  const clock: BathroomClock = { time: 0, squeezed: pasteAgain, sprung: 9, pressed: 0, dips: spec.floats.map(() => 0), under: spec.floats.map(() => 0) }
+  const clock: BathroomClock = { time: 0, squeezed: pasteAgain, sprung: 9, pressed: 0, caught: 9, dips: spec.floats.map(() => 0), under: spec.floats.map(() => 0) }
   const splashes: Splash[] = [], last = new WeakMap<GarageCar, { vx: number; vy: number; crashed: boolean }>()
+  let rider: GarageCar | undefined
   const onBuds = new Set<GarageCar>()
   const holds = (f: Float) => f.quick ? spongeHolds : matHolds
 
@@ -97,8 +99,6 @@ export function bathroomHazards(spec: BathroomHazards) {
     const near = (p: Patch) => Math.abs(z - p.z) < 8 && ((x - p.x) / p.halfX) ** 4 + ((y - p.y) / p.halfY) ** 4 < 1
     if (near(spec.paste.gel)) return 1 - (1 - gelGrip) * gelAt(clock.squeezed).slip
     if (near(spec.shower) && y < spec.shower.dry) return 1 - (1 - wetGrip) * showerAtTime(clock.time).wet
-    const { sink } = spec
-    if (z > sink.z - 4 && z < sink.z + 40 && ((x - sink.x) / sink.rx) ** 2 + ((y - sink.y) / sink.ry) ** 2 < .8) return 1 - (1 - swirlGrip) * sinkAt(clock.time).swirl
     return 1
   }
   /** On a wet patch the tyres find only part of the grip they just used: the same rule as the Garage Shed's soaked floor. */
@@ -155,14 +155,39 @@ export function bathroomHazards(spec: BathroomHazards) {
     const near = Math.min(1, (1 - far) * 1.7) * pull * fixedStep / Math.max(1, Math.hypot(dx, dy))
     push(car, (dx * flushForce - dy * flushSwirl) * near, (dy * flushForce + dx * flushSwirl) * near)
   }
-  function whirlpool(car: GarageCar, time: number) {
-    const { sink: bowl } = spec, { swirl } = sinkAt(time)
-    if (!swirl || car.z < bowl.z - 4 || car.z > bowl.z + 40) return
-    const dx = bowl.x - car.x, dy = bowl.y - car.y, part = Math.hypot(dx / bowl.rx, dy / bowl.ry), far = Math.hypot(dx, dy)
-    if (part >= 1) return
-    if (far < bowl.plug && swirl > .5 && Math.hypot(car.vx, car.vy) < sinkSlow) return sink(car)
-    const near = swirl * (1 - part * part) ** .5 * fixedStep / Math.max(1, far)
-    push(car, (dx * sinkForce - dy * sinkSwirl) * near, (dy * sinkForce + dx * sinkSwirl) * near)
+  /** The bubble picks up the first car to touch it, floats it over the basin and pops. Nobody can steer in a bubble. */
+  function ride(cars: GarageCar[], time: number) {
+    const { sink: bowl } = spec
+    if (!rider && clock.caught > bubbleStays && bubbleAt(time).ready) {
+      rider = cars.find(car => grounded(car) && Math.abs(car.z - bowl.z) < 25 && Math.hypot(car.x - bowl.x, car.y - bowl.y) < bowl.bubble)
+      if (rider) {
+        clearDrift(rider)
+        clock.caught = 0
+        Object.assign(rider, { phase: 'jump', vz: 0, pitchAtTakeoff: 0, airborneFor: 0, launchKind: 'floor', peak: rider.z })
+      }
+    }
+    if (!rider) return
+    if (rider.phase !== 'jump' || clock.caught > bubbleCarries || !cars.includes(rider)) { rider = undefined; return }
+    // It eases to the bubble's pace, along the middle of the lane.
+    const ease = 1 - Math.exp(-fixedStep / .12)
+    rider.vx += (bubbleSpeed - rider.vx) * ease
+    rider.vy += ((bowl.y - rider.y) * 1.5 - rider.vy) * ease
+    rider.vz = Math.max(-150, Math.min(190, (bowl.rim + bubbleHigh - rider.z) * 6))
+  }
+  /** The shaver's heads turn like a turnstile: they sling a car round the open side and on past, and never towards the wall. */
+  function sling(car: GarageCar, shaver: ReturnType<typeof shaverAt>) {
+    const dx = car.x - shaver.x, dy = car.y - shaver.y, far = Math.hypot(dx, dy) || 1, reach = spec.shaver.radius + 21
+    if (Math.abs(car.z - spec.shaver.z) > 25 || far > reach) return
+    const nx = dx / far, ny = dy / far, past = nx < -.1 && ny > -.8 || nx < -.5
+    const wayX = past ? -1 : -ny * .95 + nx * .25, wayY = past ? 0 : nx * .95 + ny * .25
+    // Behind it, against the wall, the only way is out along the shelf.
+    const ease = 1 - Math.exp(-fixedStep / .05)
+    car.vx += (wayX * whip + shaver.vx - car.vx) * ease
+    car.vy += (wayY * whip - car.vy) * ease
+    car.x += nx * Math.min(3, reach - far)
+    car.y += Math.max(0, ny) * Math.min(3, reach - far)
+    const off = Math.atan2(car.vy, car.vx) - car.heading
+    car.heading += Math.max(-whipTurn, Math.min(whipTurn, Math.atan2(Math.sin(off), Math.cos(off)) * 12)) * fixedStep
   }
   function float(cars: GarageCar[]) {
     spec.floats.forEach((f, i) => {
@@ -180,11 +205,12 @@ export function bathroomHazards(spec: BathroomHazards) {
     clock.time = (clock.time + fixedStep) % cycle
     clock.squeezed = Math.min(pasteAgain, clock.squeezed + fixedStep)
     clock.sprung = Math.min(9, clock.sprung + fixedStep)
+    clock.caught = Math.min(9, clock.caught + fixedStep)
     for (const splash of splashes) splash.age += fixedStep
     while (splashes[0]?.age > 1.2) splashes.shift()
     if (clock.squeezed >= pasteAgain && cars.some(car => grounded(car) && within(car, spec.paste.pad))) clock.squeezed = 0
     scatter(cars, props)
-    const { time } = clock, brush = brushAt(time), shaver = shaverAt(spec.shaver, time), shower = showerAtTime(time)
+    const { time } = clock, brush = brushAt(time), shaver = shaverAt(spec.shaver, time), wave = waveAt(time)
     const weighed = cars.some(car => grounded(car) && within(car, spec.scales))
     clock.pressed += (Number(weighed) - clock.pressed) * (1 - Math.exp(-fixedStep / .05))
 
@@ -196,28 +222,23 @@ export function bathroomHazards(spec: BathroomHazards) {
         continue
       }
       slip(car)
-      if (Math.abs(car.z - spec.shaver.z) < 25) {
-        const { heading } = car, struck = knockOff(car, { ...shaver, radius: spec.shaver.radius })
-        if (struck) {
-          car.x += struck.nx * Math.min(6, struck.depth)
-          // Its spinning heads roll a car off towards the open side, so it never pins one against the wall.
-          car.y += struck.ny * Math.min(6, struck.depth) + shaverRoll * fixedStep
-          car.vy = Math.max(-shaverKnock, Math.min(shaverKnock, car.vy))
-          // They turn its nose that way too. A knock alone turns it to face the wall, where it would lean on the shaver.
-          const out = Math.atan2(1, Math.cos(heading) < 0 ? -1 : 1) - heading
-          car.heading = heading + Math.max(-shaverTurn, Math.min(shaverTurn, Math.atan2(Math.sin(out), Math.cos(out)))) * fixedStep
-        }
-      }
       if (grounded(car)) {
         current(car, time)
-        whirlpool(car, time)
+        sling(car, shaver)
         if (brush.buzz && Math.abs(car.z - spec.brush.z) < 45) {
           const far = Math.hypot(car.x - spec.brush.x, car.y - spec.brush.y)
-          if (far < spec.brush.reach) shakeAside(car, brush.shake * brush.buzz * brushForce * (1 - far / spec.brush.reach) * fixedStep)
+          if (far < spec.brush.reach) {
+            // The nose trembles from side to side, whichever way the driver steers.
+            const near = brush.shake * brush.buzz * (1 - far / spec.brush.reach) * fixedStep
+            car.heading += brushWaggle * near
+            shakeAside(car, brushForce * near)
+          }
         }
-        if (shower.spray && within(car, spec.shower) && car.y < spec.shower.dry) {
-          // Gusts that lean one way and then the other, with the water running back to the drain behind.
-          push(car, 0, showerForce * shower.spray * (Math.sin(time * 5.5) * .7 - .45) * fixedStep)
+        const { shower } = spec
+        if (wave.strength && within(car, shower) && car.y < shower.dry) {
+          // On the front of a wave a car surfs; the wave leaves a faster one behind and washes a slow one along.
+          const deep = 1 - Math.abs(car.x - (shower.x + shower.halfX * (1 - 2 * wave.along))) / waveHalf
+          if (deep > 0 && car.vx > -surf) car.vx -= surfPush * Math.min(1, deep * 2) * wave.strength * fixedStep
         }
         const { scales } = spec, ahead = car.vx
         if (within(car, scales) && ahead > 120 && car.x >= scales.spring && car.x - ahead * fixedStep < scales.spring) {
@@ -228,10 +249,11 @@ export function bathroomHazards(spec: BathroomHazards) {
       }
       last.set(car, { vx: car.vx, vy: car.vy, crashed: false })
     }
+    ride(cars, time)
     float(cars.filter(car => car.phase !== 'crashed'))
   }
   const inWater = (car: GarageCar) => spec.floats.some(f => Math.abs(car.x - f.x) < 420 && Math.abs(car.y - f.y) < 260 && car.z > f.z - 60 && car.z < f.z - 20) ||
-    Math.hypot(car.x - spec.flush.x, car.y - spec.flush.y) < 100 && Math.abs(car.z - spec.flush.z + 27) < 15 || Math.hypot(car.x - spec.sink.x, car.y - spec.sink.y) < 40 && car.z < spec.sink.z
+    Math.hypot(car.x - spec.flush.x, car.y - spec.flush.y) < 100 && Math.abs(car.z - spec.flush.z + 27) < 15
 
   /** How far the float under this car has gone down, 0 to 1. */
   function dipAt(car: Pick<GarageCar, 'x' | 'y' | 'z'>) {

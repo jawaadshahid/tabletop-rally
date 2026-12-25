@@ -240,7 +240,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
       width = w
       height = h
     }
-    showHazards?.(performance.now() / 1000)
+    showHazards?.(performance.now() / 1000, pose)
     // A float gives under the car.
     place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0) - session.hazards.dipAt(pose) * 8, pose.heading, pose.pitch, pose.roll)
     if (pose.wreck) {
