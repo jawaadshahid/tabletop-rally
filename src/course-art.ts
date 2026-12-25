@@ -29,6 +29,12 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
       ctx.fillStyle='#3d314d';ctx.fillRect(-r,-r,r,r);ctx.fillRect(0,0,r,r)
       disk(ctx,4,-8,r*.6,accent);disk(ctx,4,-13,r*.34,'#edede3')
       break
+    case 'duck':
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(0,r*.62,r*1.15,r*.3,0,0,Math.PI*2);ctx.fill()
+      ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.ellipse(-r*.1,r*.25,r*.85,r*.5,0,0,Math.PI*2);ctx.fill()
+      ctx.fillStyle='#ff8a2b';ctx.beginPath();ctx.ellipse(r*.92,-r*.4,r*.3,r*.13,0,0,Math.PI*2);ctx.fill()
+      disk(ctx,r*.4,-r*.45,r*.44,'#ffd23f');disk(ctx,r*.55,-r*.55,r*.09,'#22242c')
+      break
   }
   ctx.restore()
 }
