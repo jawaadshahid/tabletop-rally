@@ -444,7 +444,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const arm = part('Barrier'), posts = [off(0, -barrier.half - 8), off(0, barrier.half + 8)], [postX, postY] = posts[0]
   const post = part('Crossing post'), secondPost = post.clone() as Entity
   app.root.addChild(secondPost)
-  const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 8.5, 3); place(node, x + (k ? 11 : -11), y, 61.5); return node }) })
+  const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 6.6, 3); place(node, x + (k ? 9 : -9), y, 60.5); return node }) })
 
   // The balls: one mesh for each colour, drawn once for all of them.
   const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']

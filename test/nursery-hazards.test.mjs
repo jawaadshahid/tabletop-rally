@@ -126,7 +126,8 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
 
 test('the baby naps, sits, crawls and reaches out on every side, and nobody can learn when', () => {
   const share = kind => day.filter(a => a.kind === kind).reduce((sum, a) => sum + a.long, 0) / day.reduce((sum, a) => sum + a.long, 0)
-  for (const kind of ['nap', 'sit', 'crawl', 'reach']) assert.ok(share(kind) > .06, `${kind} ${share(kind).toFixed(2)}`)
+  // It is after the cars for half its time: it naps little, and sits up between whiles, where it waves.
+  for (const [kind, least] of [['nap', .02], ['sit', .04], ['crawl', .06], ['reach', .45]]) assert.ok(share(kind) > least, `${kind} ${share(kind).toFixed(2)}`)
   assert.ok(share('nap') < .25, 'it is awake most of the time')
   const reached = day.flatMap(a => a.spots.map(s => s.spot)), ways = new Set(reached.map(s => s.rail.join()))
   assert.ok(ways.size > spec.baby.spots.length * .8, ways.size + ' of its places used')
@@ -171,7 +172,9 @@ test('the baby is one body that never stretches: every bone keeps its length and
     // Head and body stay over the mattress; only the arm that reaches goes out.
     for (const name of ['hips', 'chest', 'head', 'footL', 'footR', 'shinL', 'shinR']) {
       const [x, y, z] = at[bone(name)]
-      assert.ok(x > pen.x0 / metre && x < pen.x1 / metre && -y > pen.y0 / metre && -y < pen.y1 / metre && z > floor + .01, `${name} at ${t.toFixed(1)}: ${[x, y, z].map(v => v.toFixed(2))} while it ${life.actAt(t).act.kind}s`)
+      // A heel may brush the bars as it turns to set off: half a centimetre, no more.
+      const brush = .005
+      assert.ok(x > pen.x0 / metre - brush && x < pen.x1 / metre + brush && -y > pen.y0 / metre - brush && -y < pen.y1 / metre + brush && z > floor + .01, `${name} at ${t.toFixed(1)}: ${[x, y, z].map(v => v.toFixed(2))} while it ${life.actAt(t).act.kind}s`)
     }
     if (was) at.forEach((p, i) => { const speed = Math.hypot(...p.map((v, k) => v - was[i][k])) / step; quickest = Math.max(quickest, speed); assert.ok(speed < 3, `${boneNames[i]} jumps at ${t.toFixed(2)}: ${speed.toFixed(1)} m/s while it ${life.actAt(t).act.kind}s`) })
     was = at

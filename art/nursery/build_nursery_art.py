@@ -234,7 +234,7 @@ def rabbit(m, s, w, d, h):
         wrapped(m, "knit", oat, (.052, k * .038, .020), (.040, .021, .020), n=12)
         wrapped(m, "felt", pink, (.0895, k * .038, .021), (.0035, .013, .013), n=8)
         wrapped(m, "knit", oat, (.030, k * .052, .078), (.017, .016, .038), turn=(k * .35, -.55, 0), n=12)
-        m.pebble("gloss", dark, (.009, .009, .009), (.0405, k * .021, .152), square=0, cuts=3)
+        m.pebble("gloss", dark, (.009, .009, .009), (.0405, k * .021, .152), square=0, cuts=2)
         # An ear: up, over and down, its end thicker.
         line = [Vector((-.004, k * .020, .180)), Vector((-.010, k * .034, .205)), Vector((-.008, k * .056, .203)), Vector((0, k * .070, .176)), Vector((.006, k * .074, .140)), Vector((.006, k * .073, .116))]
         line = making.curved(line, 4)
@@ -399,8 +399,8 @@ def smear(m, s, *_):
     cx, cy, z = sum(p[0] for p in spots) / len(spots), sum(p[1] for p in spots) / len(spots), s["p"][0][2] * U
     outline = making.curved([Vector((*p, 0)) for p in [*spots, spots[0]]], 4)[:-1]
     bm, rings = bmesh.new(), []
-    for i in range(20):
-        f = 1 - i / 20
+    for i in range(15):
+        f = 1 - i / 15
         ring_now = []
         for p in outline:
             x, y = cx + (p.x - cx) * f, cy + (p.y - cy) * f
@@ -653,7 +653,12 @@ def weld(path):
 
 # ------------------------------------------------------------------ all of it
 def build():
-    waiting = set()
+    waiting, corners, tally = set(), lambda: sum(len(me.vertices) for me in bpy.data.meshes), {}
+    def counted(name, make, *more):
+        before = corners()
+        make(*more)
+        name += " " + getattr(more[0], "chosen", "") if more and name == "Edge block" else ""
+        tally[name] = tally.get(name, 0) + corners() - before
     for s in data["shapes"]:
         m = Maker(s["n"], s.get("g"), s.get("x", 0), s.get("y", 0), s.get("z0", 0), s.get("heading", 0))
         size = (2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U) if "halfX" in s else (0, 0, 0)
@@ -669,22 +674,21 @@ def build():
                 slide_body(s)
                 continue
             if s["n"] == "ramp":
-                furniture.ramp(s)
+                counted("ramp", furniture.ramp, s)
                 continue
         if s["n"] in ("Slide", "Wedge"):
             continue                                                    # steps, for cars to hit: slide_body is what is seen
         make = MODELS.get(s["n"])
         if not make:
             waiting.add(s["n"])
-        (make or plain)(m, s, *size)
-    low_walls()
-    blanket()
-    mobile_arm()
-    changing_mat()
-    furniture.rugs()
-    furniture.on_walls()
-    furniture.railway()
-    road_marks()
+        counted(s["n"], make or plain, m, s, *size)
+    for make in (low_walls, blanket, mobile_arm, changing_mat, furniture.rugs, furniture.on_walls, furniture.railway, road_marks):
+        counted(make.__name__, make)
+    if "--tally" in ARGS:                                               # where the download goes, before any light is baked
+        for name, n in sorted(tally.items(), key=lambda t: -t[1]):
+            print(f"TALLY {n:7d} {name}")
+        print("TALLY", corners(), "in all")
+        sys.exit()
     print("Still plain:", ", ".join(sorted(waiting)))
 
 

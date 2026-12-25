@@ -15,7 +15,7 @@ MODELS.update({"Brick ramp": skip, "Climb": skip, "Hump": skip, "Brick corner": 
 
 
 # ------------------------------------------------------------------ bricks of our own: round-shouldered, with wide flat studs
-def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, sides=8):
+def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, sides=12):
     """Studs all over a flat piece, from one corner along its two edges."""
     along, across, corner = Vector(along), Vector(across), Vector(corner)
     a, b, up = along.length, across.length, along.cross(across).normalized()
@@ -665,7 +665,7 @@ def laundry(m, s, w, d, h):
     n = 13
     for i in range(n):
         f = .93 + .07 * i / n
-        m.hose("cloth", ("#cfa66c", "#dcb87f")[i % 2] if i not in (9, 10) else "#f3ead6", path(f, .012 + i * (h - .045) / n), .0135, sides=7, closed=True)
+        m.hose("cloth", ("#cfa66c", "#dcb87f")[i % 2] if i not in (9, 10) else "#f3ead6", path(f, .012 + i * (h - .045) / n), .0135, sides=6, closed=True)
     m.hose("cloth", "#b98a50", path(1.0, h - .034), .015, sides=8, closed=True)
     m.box("cloth", "#8c7450", (w - .07, d - .07, .004), (0, 0, h - .10), 0)
     lumps = [(-.12, .06, "#f4efe4", .12, .10, .055), (.05, .08, "#9fbccb", .13, .09, .060), (.14, -.03, "#e6b9a2", .10, .10, .060), (-.02, -.06, "#f1d592", .13, .09, .065), (-.14, -.06, "#a9c2ae", .10, .09, .055), (.03, .01, "#f4efe4", .10, .09, .075)]

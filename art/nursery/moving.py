@@ -133,8 +133,9 @@ def horse():
     body = [((0, -.30, .285), (.062, .145, .068)), ((0, -.41, .290), (.064, .070, .070)), ((0, -.18, .292), (.060, .070, .070))]
     for t in range(6):
         f = t / 5
-        body.append(((0, -.155 + .080 * f, .335 + .115 * f), (.044 - .012 * f, .062 - .018 * f, .046 - .006 * f)))
-    body += [((0, -.055, .470), (.034, .044, .038)), ((0, -.020, .452), (.028, .042, .029)), ((0, .022, .430), (.024, .030, .024)), ((0, .040, .424), (.023, .020, .021))]
+        body.append(((0, -.155 + .085 * f, .335 + .105 * f), (.050 - .012 * f, .070 - .020 * f, .052 - .008 * f)))
+    # A long face with a broad jaw and a square muzzle: a horse's, not a llama's.
+    body += [((0, -.052, .468), (.036, .046, .040)), ((0, -.014, .450), (.032, .046, .034)), ((0, .022, .428), (.027, .036, .028)), ((0, .052, .406), (.026, .026, .024)), ((0, .066, .398), (.027, .016, .022))]
     legs = []
     for k in (-1, 1):
         for y0, y1 in ((-.18, -.05), (-.41, -.50 + .26)):
@@ -150,16 +151,16 @@ def horse():
     for p in legs:
         m.turned("satin", "#4a3a30", [(0, -.026), (.023, -.026), (.021, -.004), (.017, .004), (0, .004)], p, sides=16)
     for k in (-1, 1):
-        wrapped(m, "felt", coat, (k * .021, -.075, .512), (.008, .013, .026), turn=(.25, k * .25, 0), n=8)
+        wrapped(m, "felt", coat, (k * .023, -.072, .508), (.007, .011, .020), turn=(.25, k * .25, 0), n=8)
         m.pebble("gloss", "#221a16", (.013, .013, .012), (k * .0305, -.030, .462), square=0, cuts=3)
-        m.pebble("satin", "#6d4a3c", (.006, .007, .006), (k * .0165, .052, .432), square=0, cuts=2)
+        m.pebble("satin", "#6d4a3c", (.007, .008, .006), (k * .0150, .078, .404), square=0, cuts=2)
     # Mane, forelock and tail in thick wool.
     for i in range(17):
         f = i / 16
         root = Vector((0, -.195 + .125 * f, .372 + .128 * f))
         for k in (-1, 1):
-            out = [root, root + Vector((k * .028, -.016, .008)), root + Vector((k * (.047 - .008 * f), -.026, -.022)), root + Vector((k * (.050 - .010 * f), -.030 + .006 * math.sin(i * 2), -.056 - .008 * math.sin(i * 3)))]
-            m.hose("knit", toned(mane, .92 + .16 * ((i * 7 + (k > 0)) % 5) / 4), making.curved(out, 2), .0060, sides=5)
+            out = [root, root + Vector((k * .028, -.016, .008)), root + Vector((k * (.047 - .008 * f), -.026, -.022)), root + Vector((k * (.050 - .010 * f), -.030 + .006 * math.sin(i * 2), -.050 - .016 * math.sin(i * 3 + k)))]
+            m.hose("knit", toned(mane, .86 + .28 * ((i * 7 + (k > 0)) % 5) / 4), making.curved(out, 2), .0044, sides=5)
     for i in range(6):
         a = -.5 + i * .2
         m.hose("knit", toned(mane, 1.05), making.curved([Vector((0, -.075, .505)), Vector((.02 * math.sin(a * 3), -.045, .512)), Vector((.030 * math.sin(a * 3), -.018, .492)), Vector((.032 * math.sin(a * 3), -.004, .474))], 3), .0050, sides=6)
@@ -232,7 +233,7 @@ def train():
     m.turned("timber", BEECH, [(0, 0), (13 * u, 0), (13 * u, 3 * u), (10 * u, 5 * u), (0, 5 * u)], sides=28)
     m.turned("satin", "#f7f2e6", [(5 * u, 4 * u), (5 * u, 57 * u), (0, 57 * u)], sides=18)
     m.turned("satin", "#cf4a3d", [(5.3 * u, 14 * u), (5.3 * u, 23 * u)], sides=18)
-    m.box("satin", "#2f3338", (46 * u, 24 * u, 5 * u), (0, 0, 56.5 * u), .002, steps=2, corner=11.5 * u)
+    m.box("satin", "#3d4248", (38 * u, 19 * u, 4 * u), (0, 0, 56.5 * u), .002, steps=2, corner=9 * u)
     del half
 
 

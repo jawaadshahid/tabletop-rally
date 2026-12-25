@@ -72,7 +72,8 @@ are never sent to a room and each player's balls roll a little differently.
 
 It lives in the crib and the road goes round it: along the front on a ledge of bricks, underneath, along the back, and last over the end of
 the mattress, on the far side of a knitted bolster. It is never woken and never waits for anybody. It sits and plays, naps, crawls about and
-lies down by the bars to reach out, in an order that is new every time, on whichever side it fancies.
+lies down by the bars to reach out, in an order that is new every time, on whichever side it fancies. It is after the cars for about half of
+its time: up to five grabs at each side, then across the mattress to another, with a short sit (where it waves) or, seldom, a nap between.
 
 - `src/nursery/baby.ts` decides its day: `babyLife(spec, seed)` says what it is doing at any time, and `handAt` where its hand is. That is
   all the race needs, and it does not depend on what any car does.

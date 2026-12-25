@@ -18,8 +18,8 @@ export const crawlSpeed = .34 * metre
 /** s it takes to get on to its hands and knees and to settle again, half at each end of a crawl. */
 export const crawlRests = 1.5
 /** Reaching: s to lie down, for each go at a car, and to get up again. Within a go: hand out, hanging open over the road, down, up. */
-export const lieDown = .9, eachGo = 4, getUp = .5
-export const go = { out: .55, down: 1.65, up: 2.4, in: 3.1, along: 3.6 }
+export const lieDown = .9, eachGo = 4.5, getUp = .5
+export const go = { out: .55, down: 1.65, up: 3.2, in: 3.85, along: 4.25 }
 /** Its shoulders, lying on its front: how far inside the bars, over the mattress, and to either side of its chest. */
 export const shoulder = { inside: 24, high: 41, wide: 42 }
 
@@ -65,10 +65,10 @@ export function babyLife(spec: BabySpec, seed: number) {
   let at: BabyPlace = { ...middle(), heading: Math.PI / 2 }, side = '', since = 0
   const add = (kind: BabyAct['kind'], long: number, to = at, more: Partial<BabyAct> = {}) => { acts.push({ kind, from: seconds(acts), long, a: at, b: to, spots: [], arm: 1, ...more }); at = to }
   const crawl = (to: BabyPlace) => add('crawl', crawlRests + crossing(at, to).all, to)
-  add('sit', between(2.5, 4))
+  add('sit', between(1.5, 2.5))
   function more() {
     side = sides.filter(s => s !== side)[Math.floor(random() * (sides.length - (side ? 1 : 0)))]
-    const here = spots.filter(s => s.side === side), goes = random() < .4 ? 3 : 2
+    const here = spots.filter(s => s.side === side), goes = random() < .5 ? 5 : 4
     let i = Math.floor(random() * here.length)
     const visit = Array.from({ length: goes }, () => { const spot = here[i], { place, arm } = lying(pen, spot, at.heading); i = clamp(i + (random() < .5 ? -1 : 1), 0, here.length - 1); return { spot, place, arm } })
     // It lies the same way round for all of them.
@@ -77,7 +77,8 @@ export function babyLife(spec: BabySpec, seed: number) {
     add('reach', lieDown + stay.length * eachGo + getUp, stay.at(-1)!.place, { spots: stay, arm })
     since++
     const next = random()
-    if (since > 4 || since > 1 && next < .25) { crawl(middle()); add('nap', between(8, 11)); since = 0 } else if (next < .85) { crawl(middle()); add('sit', between(4, 7)) }
+    // Mostly it goes straight to the next side. Now and then it sits up for a moment, and seldom it naps.
+    if (since > 5 || since > 2 && next < .15) { crawl(middle()); add('nap', between(6, 8)); since = 0 } else { crawl(middle()); if (next < .6) add('sit', between(2.2, 3.6)) }       // by way of the middle, or its feet would go through the bars
   }
   function actAt(time: number) {
     while (seconds(acts) <= time) more()

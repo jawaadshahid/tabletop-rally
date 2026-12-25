@@ -275,7 +275,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
   /** How far its head and its eyes are turned to what it watches. A head takes a moment to come round; eyes are quicker. */
   const turnedTo = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0, at: -9 }
   function at(time: number, watching?: Holding, holding?: Holding) {
-    const { act, before, t } = life.actAt(time), turnInto = act.kind === 'crawl' ? 1 : act.kind === 'reach' ? lieDown : 1
+    const { act, before, t } = life.actAt(time), turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
     let pose = alone(act, t, time)
     if (before && t < turnInto) pose = blend(alone(before, before.long - 1e-4, time), pose, smooth(t / turnInto), floor)
     // A foot that comes round by the bars stays on its own side of them.
