@@ -37,7 +37,7 @@ office.SKY, office.SKY_COLOUR = .74, (.84, .93, 1)                       # a bri
 
 FINISHES.update({
     "tiles": dict(tex="tiles", tile=.60, uv="", relief=.8),
-    "hexagons": dict(tex="floor", tile=.40, uv="", relief=.7),
+    "hexagons": dict(tex="floor", tile=1.20, uv="", relief=.7),
     "terry": dict(tex="terry", tile=.16, uv="vary", relief=1),
     "froth": dict(tex="froth", tile=.19, uv="", relief=.85),
     "bubble": dict(rough=.04, shiny=1, clear=.34),
@@ -180,25 +180,7 @@ def walls():
 
 def ground():
     m = maker("Floor")
-    m.sheet("hexagons", "#dfeaea", [at(0, DEEP), at(WIDE, DEEP), at(WIDE, 0), at(0, 0)])
-    # Flowers of coloured tiles, each in its place among the others: the picture has 8 across and 10 up in 40 cm.
-    size, squash = .05 / math.sqrt(3), .8 / .866
-    centre = lambda col, row: ((col + .5 * (1 - row % 2) + .25) * .05, (row + .5) * .04)
-    for a in range(-6, 8):
-        for b in range(-8, 8):
-            row = b * 11 + (5 if a % 2 else 0)
-            col = a * 13 + 3 * (b % 3)
-            petals = ("#7fc9c8", "#f4a48e", "#8fb9e0")[(a + 2 * b) % 3]
-            for k in range(7):
-                step = ((0, 0), (1, 0), (-1, 0), (0, 1), (-1, 1), (0, -1), (-1, -1))[k]
-                shift = 1 if step[1] and row % 2 == 0 else 0
-                x, y = centre(col + step[0] + shift, row + step[1])
-                if not (-3.1 < x < WIDE - 3.4 and 2.7 - DEEP < y < 2.5):
-                    continue
-                bm = bmesh.new()
-                bm.faces.new([bm.verts.new((x + size * math.cos(t), y + size * math.sin(t) * squash, .0004)) for t in (math.radians(30 + 60 * n) for n in range(6))])
-                bm.normal_update()
-                m.add(bm, "hexagons", petals if k else "#f8d568", smooth=False, as_drawn=True)["lies"] = True
+    m.sheet("hexagons", "#e3e4e4", [at(0, DEEP), at(WIDE, DEEP), at(WIDE, 0), at(0, 0)])
 
 
 def window():
@@ -1985,30 +1967,6 @@ light, shadows = office.bake(room)
 office.save_shade(shadows)
 office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .06))
 office.lay_down(room, lying)
-
-
-def brighten_halves():
-    """A coloured tile half under something takes its light from one of its corners, and that may be the dark one below. It takes
-    the lightest of the spots around it on the open floor instead: the part that shows."""
-    o = bpy.data.objects["room."]
-    uv, size, count = o.data.uv_layers["Lightmap"].data, light.shape[0], 0
-    glow = lambda at: float(light[min(size - 1, max(0, int((1 - at[1]) * size))), min(size - 1, max(0, int(at[0] * size)))].sum())
-    slot = next(i for i, m in enumerate(o.data.materials) if m.name.split(".")[0] == "hexagons")
-    tiles = [p for p in o.data.polygons if p.material_index == slot and len(p.vertices) == 6 and p.area < .01]
-    held = lambda p: all((uv[k].uv - uv[p.loop_indices[0]].uv).length < 1e-7 for k in p.loop_indices)
-    whole = [(p.center.copy(), uv[k].uv.copy()) for p in tiles if not held(p) for k in p.loop_indices]
-    for p in tiles:
-        if held(p):
-            own, near = uv[p.loop_indices[0]].uv.copy(), [at for c, at in whole if (c - p.center).length < .09]
-            best = max([own] + near, key=glow)
-            if glow(best) > glow(own) * 1.15:
-                count += 1
-                for k in p.loop_indices:
-                    uv[k].uv = best
-    print("Half-covered tiles given the light beside them:", count, "of", sum(map(held, tiles)))
-
-
-brighten_halves()
 # The room all round, for reflections, seen from over the bath.
 office.data = {**office.data, "hazards": {"cradle": {"x": (1.16 - 3.2) / U - .35 / U, "y": (.55 - 2.6) / U, "z": .62 / U}}}
 if not office.QUICK or not os.path.exists(os.path.join(OUT, "bathroom-env.webp")):
