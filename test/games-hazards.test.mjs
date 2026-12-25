@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
-import { blockAt, buttonAt, cardsAt, dominoAt, gamesCycle, jailAt, knightAt, looseBlocks, poolAt, puckAt, toppleAgain } from '../src/games/hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, gamesCycle, looseBlocks, poolAt, puckAt, topAt, toppleAgain } from '../src/games/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -24,9 +24,8 @@ test('everything on the clock is where it began when the clock starts again', ()
   const end = gamesCycle - 1e-6, table = [poolAt(spec.pool, end), poolAt(spec.pool, 0)]
   table[0].balls.forEach((ball, i) => { near(ball.x, table[1].balls[i].x, 'ball ' + i); near(ball.y, table[1].balls[i].y, 'ball ' + i) })
   near(table[0].size, 1, 'the balls are all there')
-  for (const at of [knightAt.bind(0, spec.knight), puckAt.bind(0, spec.puck)]) { near(at(end).x, at(0).x, 'x'); near(at(end).y, at(0).y, 'y') }
-  assert.equal(jailAt(end).up, 1)
-  assert.equal(cardsAt(0).good, 1 - cardsAt(end).good, 'the cards have just turned over')
+  for (const at of [topAt.bind(0, spec.top), puckAt.bind(0, spec.puck)]) { near(at(end).x, at(0).x, 'x'); near(at(end).y, at(0).y, 'y') }
+  assert.deepEqual([diceAt(spec.dice, end).dice, diceAt(spec.dice, 0).dice], [[], []], 'the dice are in the hand')
 })
 
 test('the pool break is announced, sends balls across the road, and leaves none lying on it', () => {
@@ -53,57 +52,65 @@ test('a pocket swallows a car, and the ball return puts it back at the start of 
   }
 })
 
-test('the jail casts a shadow first, holds whoever lingers for a moment, and lets go by itself', () => {
-  const { jail } = spec, times = Array.from({ length: 800 }, (_, i) => i / 100), drop = times.find(t => jailAt(t).up < 1)
-  assert.ok(times.filter(t => t < drop && jailAt(t).shadow > 0).length > 120, 'over a second of warning')
-  const held = put(drop - .3, jail.x, jail.y, jail.z)
-  held.run(1.2, gas)
-  assert.ok(Math.abs(held.car.x - jail.x) < jail.half && Math.abs(held.car.y - jail.y) < jail.half, 'held')
-  // From wherever it is under the edge, and still on the pedal, it is free again within two seconds of the drop.
-  for (const [dx, dy] of [[0, 0], [jail.half, 0], [0, jail.half], [-jail.half, 10], [30, -jail.half]]) for (const heading of [0, 1.6, 3.1, -1.6]) {
-    const { session, car, run } = put(drop - .1, jail.x + dx, jail.y + dy, jail.z, heading)
-    run(2.4)
-    assert.ok(car.phase === 'surface' && !session.world.solidsNear(car.x, car.y).some(s => s.name === 'Jail'), 'the cage is up')
+test('the dice are shaken over the board first, knock a car aside as they roll, and leave room to pass where they stop', () => {
+  const { dice } = spec, times = Array.from({ length: 2400 }, (_, i) => i / 100)
+  for (let n = 0; n < 3; n++) {
+    const round = times.filter(t => Math.floor(t / 8) === n), thrown = round.find(t => diceAt(dice, t).dice.some(die => die.solid && (die.vx || die.vy)))
+    // Over a second and a half in the hand, in sight and out of reach, before they come down.
+    const shaken = round.filter(t => t < thrown && diceAt(dice, t).shaking)
+    assert.ok(shaken.length > 150 && shaken.every(t => diceAt(dice, t).dice.every(die => !die.solid && die.up > .9)), 'throw ' + n)
+    // They stop on the board, flat on a face, apart from each other and with a car's width clear to the edge of the road on one side at least.
+    const rest = diceAt(dice, n * 8 + 4.5).dice
+    assert.ok(rest.every(die => die.solid && !die.vx && !die.vy && Number.isInteger(die.turns)))
+    assert.ok(Math.hypot(rest[0].x - rest[1].x, rest[0].y - rest[1].y) > 2 * dice.half * 1.2 + 44, 'room between them')
+    for (const die of rest) assert.ok(roadGap(die.x, die.y, dice.z) < 80, 'on the road, not hidden off it')
+    // Nothing they could land on: no house, no hotel.
+    for (const { from, to } of dice.throws[n]) for (const s of games.track.colliders) if (s.z1 > dice.z + 5 && s.z0 < dice.z + 20) for (const part of [0, .25, .5, .75, 1]) {
+      const x = from[0] + (to[0] - from[0]) * part, y = from[1] + (to[1] - from[1]) * part
+      assert.ok(Math.abs(x - s.x) > s.halfX + dice.half || Math.abs(y - s.y) > s.halfY + dice.half, `${s.name} is in the way of throw ${n}`)
+    }
   }
-  // There is room to drive round it on both sides while it is down.
-  const { session } = put(drop + .4, jail.x - 300, jail.y, jail.z), solids = session.world.solidsNear(jail.x, jail.y)
-  for (const [x, y] of [[jail.x - jail.half - 25, jail.y - jail.half - 25], [jail.x + jail.half + 25, jail.y + jail.half + 25]]) {
-    for (const turn of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) {
-      if (!solids.some(s => boxOverlap({ x, y, z0: jail.z + 2, z1: jail.z + 12, halfX: 19, halfY: 10, cos: Math.cos(turn), sin: Math.sin(turn) }, s))) break
-      assert.notEqual(turn, -Math.PI / 4, 'no way round')
+  // They are soon picked up again: the corner is clear more often than not.
+  assert.ok(times.filter(t => t < 8 && !diceAt(dice, t).dice.some(die => die.solid)).length > 400)
+  // A car standing where one lands is knocked on, the right way up, and can drive off; one standing where it stops is moved over.
+  for (const [n, pair] of dice.throws.entries()) for (const { from, to } of pair) {
+    for (const [x, y] of [[(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], to]) for (const heading of [0, 1.6, -1.6, 3.1]) {
+      const { car, run } = put(n * 8 + 2.3, x, y, dice.z, heading)
+      run(2.2)
+      assert.ok(car.phase === 'surface' || car.phase === 'landed', car.phase)
+      assert.ok(diceAt(dice, n * 8 + 4.5).dice.every(die => Math.hypot(car.x - die.x, car.y - die.y) > dice.half), 'not left under a die')
+      // Forwards, or backwards if a house is in front of it, it gets away.
+      const before = { x: car.x, y: car.y }, gone = () => Math.hypot(car.x - before.x, car.y - before.y) > 60 || car.phase !== 'surface'
+      run(2, gas)
+      if (!gone()) run(2, { ...idle, brake: true })
+      assert.ok(gone(), 'it drives away')
     }
   }
 })
 
-test('one chance card is good and one is bad, they swap, and neither counts while they turn over', () => {
-  const over = (time, i) => {
-    const card = spec.cards[i], { car, run } = put(time, card.x, card.y + card.halfY + 6, card.z, -Math.PI / 2, 300)
-    car.charge = .2
-    run(.12, gas)
-    return { speed: Math.hypot(car.vx, car.vy), charge: car.charge, phase: car.phase }
+test('the top wanders slowly in loops, clear of the chessmen, and flicks a car off without stopping it for good', () => {
+  const { top } = spec, times = Array.from({ length: 2400 }, (_, i) => i / 100)
+  let fastest = 0, farthest = 0
+  for (const t of times) {
+    const { x, y, vx, vy } = topAt(top, t), ahead = topAt(top, t + .01)
+    fastest = Math.max(fastest, Math.hypot(vx, vy))
+    farthest = Math.max(farthest, Math.hypot(x - top.x, y - top.y))
+    assert.ok(Math.abs(Math.hypot(ahead.x - x, ahead.y - y) / .01 - Math.hypot(vx, vy)) < 8, 'it moves as fast as it says')
+    for (const s of games.track.colliders) if (/^Chess/.test(s.name) && s.z1 > top.z + 10 && s.z0 < top.z + 5) assert.ok(Math.hypot(s.x - x, s.y - y) > top.radius + s.halfX + 10, s.name)
   }
-  for (const time of [1, 5]) {
-    const { good } = cardsAt(time), boon = over(time, good), bane = over(time, 1 - good)
-    assert.ok(boon.speed > 400 && boon.charge > .9, 'a push and a full boost')
-    assert.ok(bane.speed < 230 && bane.phase === 'jump', 'a bump')
+  // A driver sees it coming: slower than a car on its brakes. And it leaves the board on neither side.
+  assert.ok(fastest < 160, 'top speed ' + fastest)
+  const board = games.track.surfaces.flatMap(s => s.tris).length && farthest
+  assert.ok(board < top.sweep + top.loop + 1)
+  // With the road's half width beside it, there is always a way round: it is never wider than a third of what there is to drive on.
+  assert.ok(2 * top.radius < games.track.halfWidth * 2 / 3)
+  for (const t of [0, 3.3, 7.1, 10.4]) {
+    const at = topAt(top, t + .5), { car, run } = put(t, at.x, at.y, top.z, 1)
+    run(1.5)
+    assert.ok(car.phase === 'surface' || car.phase === 'landed', car.phase)
+    const now = topAt(top, t + 1.5)
+    assert.ok(Math.hypot(car.x - now.x, car.y - now.y) > top.radius, 'moved over')
   }
-  assert.notEqual(cardsAt(1).good, cardsAt(5).good)
-  assert.ok(cardsAt(3.6).turn > 0)
-  assert.ok(Math.abs(over(3.5, 0).speed - over(3.5, 1).speed) < 1)
-})
-
-test('the knight moves in an L, lights up its next square, and never lands on another piece', () => {
-  const { squares, square, radius, z } = spec.knight
-  squares.forEach(([x, y], i) => {
-    const [nx, ny] = squares[(i + 1) % squares.length], steps = [Math.abs(nx - x), Math.abs(ny - y)].map(d => Math.round(d / square)).sort()
-    assert.deepEqual(steps, [1, 2])
-    for (const s of games.track.colliders) if (/^Chess/.test(s.name) && s.z1 > z + 10 && s.z0 < z + 5) assert.ok(Math.hypot(s.x - x, s.y - y) > radius + s.halfX, `${s.name} on square ${i}`)
-    // Landing on a car moves the car over, and it can drive away.
-    const { car, run } = put(i * 3 + 2.4, nx, ny, z, .6)
-    run(1)
-    assert.ok(Math.hypot(car.x - nx, car.y - ny) > radius && car.phase === 'surface')
-  })
-  assert.ok(knightAt(spec.knight, 1.6).next && !knightAt(spec.knight, 1).next)
 })
 
 test('the controller lights up one side before its buttons pop, while the other side stays down', () => {

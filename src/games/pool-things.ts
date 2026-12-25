@@ -132,40 +132,5 @@ export function poolThings({ app, metres, show }: Tools) {
     return node
   }
 
-  /** Lamplight that comes up under something about to happen: soft inside, a clear ring or square round it. */
-  function glow(radius: number, square = false) {
-    const paper = document.createElement('canvas'), size = paper.width = paper.height = 256, pen = paper.getContext('2d')!, light = pen.createRadialGradient(128, 128, 0, 128, 128, 128)
-    if (square) {
-      pen.filter = 'blur(5px)'
-      pen.fillStyle = 'rgba(255,255,255,.45)'
-      pen.fillRect(34, 34, 188, 188)
-      pen.strokeStyle = '#fff'
-      pen.lineWidth = 16
-      pen.strokeRect(34, 34, 188, 188)
-    } else for (const [at, strength] of [[0, .55], [.62, .42], [.80, .50], [.86, 1], [.92, 1], [1, 0]]) light.addColorStop(at, `rgba(255,255,255,${strength})`)
-    if (!square) {
-      pen.fillStyle = light
-      pen.fillRect(0, 0, size, size)
-    }
-    const texture = new Texture(app.graphicsDevice, { name: 'Break warning', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
-    texture.setSource(paper)
-    const material = new StandardMaterial(), mesh = new Mesh(app.graphicsDevice), node = new Entity('Break warning', app), r = radius * metres
-    material.useLighting = material.useSkybox = false
-    material.diffuse = Color.BLACK
-    material.emissive = new Color(1, .72, .16)
-    material.opacityMap = texture
-    material.opacityMapChannel = 'a'
-    material.blendType = BLEND_NORMAL
-    material.depthWrite = false
-    material.update()
-    mesh.setPositions([-r, 0, -r, r, 0, -r, r, 0, r, -r, 0, r])
-    mesh.setNormals([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])
-    mesh.setUvs(0, [0, 0, 1, 0, 1, 1, 0, 1])
-    mesh.setIndices([0, 2, 1, 0, 3, 2])
-    mesh.update()
-    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
-    app.root.addChild(node)
-    return node
-  }
-  return { ball, cue, glow }
+  return { ball, cue }
 }

@@ -1,4 +1,4 @@
-import { blockAt, buttonAt, cardsAt, dominoAt, jailAt, knightAt, puckAt } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, puckAt, topAt } from './hazards.ts'
 import { hazardSounds } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
@@ -38,7 +38,7 @@ export type GamesPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 
 export type GamesDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<GamesShape, { k: 'box' | 'can' }>
 const { track, shapes } = games
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .14
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .07
 const route = garageCourse(track)
 /** Cars never get darker than this, so that nobody loses theirs under a table. */
 const carLeast = .8
@@ -155,7 +155,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         solid.push(spot.x, spot.y, spot.z)
         if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
       }
-      parts.push({ instance, solid: material, glass: looks.get(material)!, least: faded })
+      // What is printed or painted on a table goes altogether with it: its squares and arrows would lie over the road underneath.
+      parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'mark'].includes(material.name) ? 0 : faded })
     }
     if (g) fades(g, render, parts)
   }
@@ -352,10 +353,13 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const spec = games.hazards
     sound('break', time % 12 >= 3 && time % 12 < 3.25, view, spec.pool.triangle, 940, 310, .11)
     sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, spec.pool.triangle, 3300, 640, .32, true)
-    sound('jail', jailAt(time).up < .04, view, spec.jail, 260, 42, .36)
-    sound('cards', cardsAt(time).turn !== undefined, view, spec.cards[0], 900, 3800, .32, true)
-    const knight = knightAt(spec.knight, time)
-    sound('knight', knight.up === 0, view, knight, 360, 92, .19)
+    // Dice rattle in the hand, clack as they land; the top hums.
+    const dice = diceAt(spec.dice, time), [die] = dice.dice
+    if (die) {
+      sound('rattle', dice.shaking && time % .17 < .05, view, die, 2900, 1700, .1, true)
+      sound('dice', dice.landed, view, die, 1500, 420, .3, true)
+    }
+    sound('top', time % .5 < .25, view, topAt(spec.top, time), 210, 205, .05)
     for (const button of spec.buttons) sound('button' + button.set, buttonAt(button.set, time).up > .4, view, button, 640, 1120, .12)
     const puck = puckAt(spec.puck, time)
     sound('puck', time % 1.2 < .18, view, puck, 1320, 390, .11)

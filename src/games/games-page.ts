@@ -56,6 +56,8 @@ async function start() {
 
   const showPlace = courseMap(session.course.points)
   const view = followerOf(car), before = { ...car }, shown = { ...car }
+  // For looking round from the browser's console: `gamesRoom.at(.4)` puts the car part of the way round the lap.
+  Object.assign(window, { gamesRoom: { session, at(part: number) { session.startAt(part); Object.assign(view, followerOf(car)); Object.assign(before, car) } } })
   let carry = 0, last = performance.now()
   function frame(now: number) {
     requestAnimationFrame(frame)

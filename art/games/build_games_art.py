@@ -51,7 +51,8 @@ FINISHES.update({
     "parquet": dict(tex="parquet", tile=.84, uv="", relief=.7),
     "leather": dict(tex="plastic", tile=.12, uv="vary", relief=1, shine=.9),
     "bag": dict(rough=1, shiny=0),
-    "chalk": dict(rough=.95, shiny=.1, clear=.62),
+    "chalk": dict(rough=.95, shiny=.1, clear=.8),
+    "mark": dict(rough=.42),
     "dust": dict(rough=.95, shiny=.1, clear=.13),
 })
 theirs = making.picture
@@ -395,8 +396,10 @@ def road_marks():
             continue
         g = next((r["g"] for r in roofs if abs(r["x"] - here[0]) < r["halfX"] and abs(r["y"] - here[1]) < r["halfY"] and abs(r["z1"] - here[2]) < 45), None)
         if g != "pool":
+            # Orange with a pale edge, which shows on brown wood as well as on a pale board.
             for side in (-26, 26):
-                sheet(g, "satin", "#e8641f", [metres(p) for p in (place(i - 1, side), place(i + 2, 0), place(i, 0))])["lies"] = True
+                sheet(g, "mark", "#f6ecd6", [metres(p) for p in (place(i - 2, side * 1.42, 0, .35), place(i + 3, 0, .2, .35), place(i, 0, -.6, .35))])["lies"] = True
+                sheet(g, "mark", "#e8641f", [metres(p) for p in (place(i - 1, side), place(i + 2, 0), place(i, 0))])["lies"] = True
             continue
         # Three strokes of chalk: a shaft and a head, a little uneven, as a hand would.
         m = makers.setdefault("chalk", Maker("Chalk mark", g))

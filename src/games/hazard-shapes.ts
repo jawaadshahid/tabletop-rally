@@ -1,20 +1,21 @@
 // Draws the Games Room's hazards, and the signs they give before they do anything. Their models come from
 // art/games/build_games_things.py, the pool table's from pool-things.ts; the timing is in hazards.ts.
+import { Quat, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
-import { blockAt, buttonAt, cardsAt, dominoAt, jailAt, knightAt, poolAt, puckAt, toppleAgain } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, poolAt, puckAt, topAt, toppleAgain } from './hazards.ts'
 import type { gamesHazards, GamesHazards } from './hazards.ts'
 
 type Tools = {
   /** One of the models, fading with group `g`. */
   model: (name: string, g?: string) => Entity
-  pool: { ball(n: number, radius: number): { node: Entity; roll(x: number, y: number): void }; cue(): Entity; glow(radius: number, square?: boolean): Entity }
+  pool: { ball(n: number, radius: number): { node: Entity; roll(x: number, y: number): void }; cue(): Entity }
   /** The dark line where something round meets what it stands on. */
   shadow: (name: string, radius: number) => Entity
   place: (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
 }
 
 export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<typeof gamesHazards>, { model, place, pool: table, shadow: shadowOf }: Tools) {
-  const { pool, jail, cards, knight, buttons, dominoes, puck, bridge } = spec
+  const { pool, dice, top, buttons, dominoes, puck, bridge } = spec
   const show = (entity: Entity, on: boolean) => { if (entity.enabled !== on) entity.enabled = on }
 
   const rolling = pool.balls.map((_, n) => ({ ...table.ball(n, pool.radius), foot: shadowOf('Ball', pool.radius * .5) })), cue = table.cue()
@@ -28,13 +29,11 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     })
   }
   const [[cueX, cueY]] = pool.balls[0].path
-  // A mark round the balls lights up while the cue is drawn back.
-  const ready = table.glow(70)
-  const rackX = pool.balls.slice(1).reduce((sum, b) => sum + b.path[0][0], 0) / (pool.balls.length - 1), rackY = pool.balls.slice(1).reduce((sum, b) => sum + b.path[0][1], 0) / (pool.balls.length - 1)
 
-  const cage = model('cage', 'estate'), shadow = shadowOf('Jail', jail.half * 1.1), corner = table.glow(jail.half * 1.35, true)
-  const sides = cards.map(() => model('card', 'estate'))
-  const horse = model('knight', 'chess'), lit = table.glow(knight.square * .62, true)
+  const thrown = [0, 1].map(n => ({ die: model(`thrown_die.${n}`, 'estate'), under: shadowOf('Die', dice.half * 1.5) }))
+  const cup = model('dice_cup', 'estate'), dark = shadowOf('Cup', 2)
+  const spinner = model('top', 'chess'), spot = shadowOf('Top', top.radius * .7)
+  const spin = new Quat(), over = new Quat(), axis = new Vec3()
   const pads = buttons.map(b => ['dark', 'lit'].map(how => model(`button.${b.set}.${how}`)))
   const row = dominoes.row.map((_, i) => model(`domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`))
   const { trigger } = dominoes, strip = model('trigger')
@@ -63,30 +62,45 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     })
     const back = pool.radius + 4 + now.pull * 75
     place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + now.pull * 9, pool.aim, -.12)
-    show(ready, now.warning && !faded('pool') && Math.sin(time * 18) > -.4)
-    if (ready.enabled) place(ready, rackX, rackY, pool.z + .8)
 
-    const drop = jailAt(time)
-    show(cage, drop.up < 1 && !faded('estate'))
-    if (cage.enabled) place(cage, jail.x, jail.y, jail.z + drop.up * 330)
-    show(shadow, drop.shadow > .02 && !faded('estate'))
-    // The square's edge lights up while the cage is on its way.
-    show(corner, drop.shadow > .02 && !faded('estate') && Math.sin(time * 16) > -.4)
-    if (corner.enabled) place(corner, jail.x, jail.y, jail.z + .8)
-    shadow.setLocalScale(Math.max(.02, drop.shadow), 1, Math.max(.02, drop.shadow))
-    place(shadow, jail.x, jail.y, jail.z + .5)
-
-    const { good, turn } = cardsAt(time)
-    cards.forEach((card, i) => {
-      const from = i === good ? 0 : Math.PI, angle = from + (turn ?? 0) * Math.PI
-      // Turned over end to end it would point the other way; over its long side it does not.
-      place(sides[i], card.x, card.y, card.z + 1.8 + Math.abs(Math.sin(angle)) * card.halfX, 0, angle)
+    // The dice: shaken in their cup over the board, its shadow under it, then thrown, tumbling until they lie flat.
+    const roll = diceAt(dice, time), reach = 210, held = roll.cup && !faded('estate') ? roll.cup : undefined
+    show(cup, !!held)
+    show(dark, !!held && roll.dice.length > 0 && held.up < 1.05)
+    if (held) {
+      const shake = roll.shaking ? 7 : 0, x = held.x + Math.sin(time * 37) * shake, y = held.y + Math.cos(time * 29) * shake
+      place(cup, x, y, dice.z + dice.half * 3 + held.up * reach)
+      axis.set(Math.sin(held.way), 0, -Math.cos(held.way))
+      cup.setRotation(spin.setFromAxisAngle(axis, -held.tip * 115 + (roll.shaking ? Math.sin(time * 43) * 14 : 0)))
+      // The nearer the cup, the smaller and sharper its shadow.
+      // Its shadow is soft: the cup is well above the board.
+      const spread = dice.half * .42 * (.8 + .3 * Math.min(1.6, held.up))
+      dark.setLocalScale(spread, 1, spread)
+      place(dark, x, y, dice.z + .5)
+    }
+    thrown.forEach(({ die, under }, i) => {
+      const now = roll.dice[i], seen = !!now && !now.held && !faded('estate')
+      show(die, seen)
+      show(under, seen)
+      if (!now || !seen) return
+      const { x, y } = now
+      place(die, x, y, dice.z + dice.half + now.up * reach)
+      // It rolls over the edge that leads: a turn about the line across its way.
+      axis.set(Math.sin(now.way), 0, -Math.cos(now.way))
+      spin.setFromAxisAngle(axis, -now.turns * 90)
+      die.setRotation(spin.mul(over.setFromAxisAngle(Vec3.UP, i * 40 + 15)))
+      const near = 1 - .55 * Math.min(1, now.up)
+      under.setLocalScale(near, 1, near)
+      place(under, x, y, dice.z + .5)
     })
 
-    const piece = knightAt(knight, time)
-    place(horse, piece.x, piece.y, knight.z + piece.up * 70, Math.PI / 2)
-    show(lit, !!piece.next && !faded('chess'))
-    if (piece.next) place(lit, ...piece.next, knight.z + .8)
+    // The top: spinning fast, leaning a little as it wanders.
+    const whirl = topAt(top, time), hid = faded('chess')
+    show(spot, !hid)
+    place(spinner, whirl.x, whirl.y, top.z)
+    axis.set(Math.cos(whirl.lean), 0, Math.sin(whirl.lean))
+    spinner.setRotation(spin.setFromAxisAngle(axis, 7).mul(over.setFromAxisAngle(Vec3.UP, -time * 1500)))
+    if (!hid) place(spot, whirl.x, whirl.y, top.z + .5)
 
     buttons.forEach((b, i) => {
       const { lit: bright, up } = buttonAt(b.set, time)

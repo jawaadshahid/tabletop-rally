@@ -23,7 +23,7 @@ const route = [
   [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'OO'],
   // 2 Pool table: round the rack, and out over the far cushion.
   [5.0, .72, high, 'OO', half, .3], [5.35, .43, high, 'OO', half, .3], [6.15, .43, high, 'OO', half, .3], [6.5, .75, high, 'OO', half, .3], [6.5, 1.1, high, 'OO'], [6.5, 1.32, .82, 'DD'],
-  // 3 Second jump, on to the property game: round its board, past the jail corner.
+  // 3 Second jump, on to the property game: round its board, past the corner where the dice are thrown.
   [6.5, 1.94, .62, 'DH'], [6.5, 2.2, property, 'DH'], [6.5, 3.21, property, 'DH', half, .17], [5.55, 3.21, property, 'DH', half, .17], [5.55, 2.2, property, 'DD', half, .17],
   // 4 The block bridge. 5 The chessboards, each a step down.
   [5.2, 2.2, property, 'DD', thin], [3.65, 2.2, property, 'OO', half], [3.25, 2.2, boards[0], 'OO', half, .2], [3.03, 2.5, boards[0], 'OO', half, .2], [2.98, 2.84, boards[1], 'OO', half, .2], [2.62, 2.84, boards[1], 'OO', half, .2],
@@ -109,8 +109,9 @@ surface('floor', [flat(0, 0, room.x, room.y, 0)], '#c2a888')
 box('Wall.back', room.x / 2, -.03, 0, room.x + .2, .06, 1.2, '#d9d2c4')
 box('Wall.left', -.03, room.y / 2, 0, .06, room.y + .2, 1.2, '#cfc8ba')
 colliders.push({ name: 'Wall.right', x: X(room.x) + 16, y: 0, halfX: 16, halfY: 1700, heading: 0, z0: 0, z1: 700 }, { name: 'Wall.front', x: 0, y: Y(room.y) + 16, halfX: 2200, halfY: 16, heading: 0, z0: 0, z1: 700 })
-box('Skirting', room.x + .02, room.y / 2, 0, .04, room.y, .06, cream, { solid: false })
-box('Skirting', room.x / 2, room.y + .02, 0, room.x, .04, .06, cream, { solid: false })
+// The two walls the camera looks in over are cut off low, as in a doll's house.
+box('Skirting', room.x + .07, room.y / 2, 0, .14, room.y, .11, cream, { solid: false })
+box('Skirting', room.x / 2 + .07, room.y + .07, 0, room.x + .14, .14, .11, cream, { solid: false })
 
 // ---- 11 and 1: the stack of game boxes, and the shuffleboard along the back wall. The boxes stand against its side.
 const lane = { x0: .8, x1: 4.2, y0: .42, y1: 1.02 }
@@ -297,7 +298,7 @@ box('Dice tower', 6.55, 2.82, 0, .3, .5, .2, red)
 for (const [i, [x, y, z, h]] of [[3.3, 2.05, boards[0], 0], [3.42, 2.56, boards[0], 0], [2.6, 2.98, boards[1], 0], [2.62, 2.62, boards[1], 0], [1.95, 2.24, boards[2], 0]].entries()) knick('Pawn.' + i, x, y, z, .034, .034, .07, i % 2 ? '#2a2320' : '#f0e2c0', h)
 for (const [i, [x, y, h]] of [[3.84, 4.72, .3], [3.82, 4.5, .8], [2.4, 4.6, 1.2], [.72, 3.9, .2]].entries()) knick('Domino.' + i, x, y, 0, .06, .03, .014, i % 2 ? '#f5f0e2' : '#26262a', h)
 for (const [i, [x, y, z]] of [[2.5, 4.2, 0], [1.2, 5.38, 0], [3.4, 3.7, 0], [6.42, 2.75, property], [4.72, 3.3, 0]].entries()) knick('Checker.' + i, x, y, z, .034, .034, .01, i % 2 ? red : black)
-for (const [i, [x, y, z, h]] of [[6.62, 3.12, property, .5], [5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
+for (const [i, [x, y, z, h]] of [[5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
 const fine = []
@@ -433,7 +434,9 @@ const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z
 const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
 const cueBall = [6.02, 1.17], rackAt = [6.02, .92]
 const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3]], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
-const knightAt = (i, j) => { const [x, y] = boardAt[0], q = side / 8; return [r2(X(x + (i + .5) * q)), r2(Y(y + (j + .5) * q))] }
+// Where each of the two dice lands and where it stops, throw after throw: from the player's side of the board, across the corner.
+// Lying still they leave a car's width and more between them and on both sides.
+const throws = [[[6.60, 3.42, 6.52, 3.08], [6.44, 3.44, 6.40, 3.20]], [[6.70, 3.36, 6.42, 3.10], [6.62, 3.46, 6.53, 3.22]], [[6.36, 3.44, 6.60, 3.14], [6.52, 3.46, 6.45, 3.30]]]
 const dominoes = Array.from({ length: 13 }, (_, k) => {
   const i = 582 + Math.round(k * 1.6), [x, y] = beside(i, -1, 112), [dx, dy] = along(i)
   // `heading` is the way it falls: in over the road.
@@ -442,12 +445,12 @@ const dominoes = Array.from({ length: 13 }, (_, k) => {
 const hazards = {
   pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
     bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high), triangle: { x: r2(X(5.62)), y: r2(Y(.7355)), r: r2(.0289 * metre) } },
-  jail: { ...spot(6.5, 3.21, property), half: u(.12), high: u(.15) },
-  cards: [pad(5.468, 2.72, property, .15, .24), pad(5.632, 2.72, property, .15, .24)],
-  knight: { z: r2(Z(boards[0])), radius: u(.036), high: u(.13), square: u(side / 8), squares: [knightAt(4, 3), knightAt(2, 4), knightAt(3, 6), knightAt(5, 5)] },
+  dice: { z: r2(Z(property)), half: u(.018), throws: throws.map(pair => pair.map(([x0, y0, x1, y1]) => ({ from: at(x0, y0), to: at(x1, y1) }))) },
+  top: { ...spot(3.24, 2.3, boards[0]), radius: u(.038), high: u(.08), sweep: u(.12), loop: u(.06) },
   buttons: [[.52, 4.5, 0], [.72, 4.58, 1], [.52, 4.7, 0], [.72, 4.78, 1]].map(([x, y, set]) => ({ ...spot(x, y, .035), radius: u(.055), set })),
   dominoes: { trigger: pad(3.62, 3.68, 0, .1, .5), half: u(.026), high: u(.112), thick: 5, row: dominoes },
-  puck: { ...spot(5.8, 5.3, hockey), radius: u(.045), swing: u(.165) },
+  // The puck goes up and down the red line across the middle of the table.
+  puck: { ...spot(5.75, 5.3, hockey), radius: u(.045), swing: u(.165) },
   bridge: { x0: r2(X(bridge.x0)), y0: r2(Y(bridge.y0)), y1: r2(Y(bridge.y1)), z: r2(Z(property)), cell: u(bridge.cell), loose: bridge.loose },
 }
 
@@ -456,7 +459,7 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'games-room', name: 'Games Room', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.35)), y: r2(Y(.72)), z: r2(Z(high)), heading: 0 },
-  gates: [gate('the pool table', 5.75, .43, high), gate('the jail corner', 6.5, 3.0, property), gate('the block bridge', 4.4, 2.2, property), gate('the chessboards', 3.0, 2.72, boards[1]),
+  gates: [gate('the pool table', 5.75, .43, high), gate('the dice corner', 6.5, 3.0, property), gate('the block bridge', 4.4, 2.2, property), gate('the chessboards', 3.0, 2.72, boards[1]),
     // Past where the marble run joins the road again: either way counts.
     gate('the arcade controller', .62, 4.6, .035), gate('the first sweep', 2.35, 4.45, 0), gate('the second sweep', 3.95, 4.45, 0), gate('the air hockey table', 5.8, 5.3, hockey), gate('the marble maze', 6.15, 4.58, maze),
     gate('the property table', 5.5, 2.85, 0), gate('the pool table legs', 7.22, 1.4, 0), gate('the ball return', 5.9, .8, 0), gate('the game boxes', 2.6, 1.26, .4)],

@@ -41,14 +41,13 @@ Apart from the dominoes and the bridge they run off one clock that repeats every
 
 | Hazard | Warning | Way past |
 | --- | --- | --- |
-| Pool break, every 12 s | The rack lights up while the cue is drawn back | Wait, or hug the cushion; all balls stop clear of the road |
+| Pool break, every 12 s | The cue is drawn back for nearly two seconds, and the strike is heard | Wait, or hug the cushion; all balls stop clear of the road |
 | Pockets | Open holes | The ball return puts a car back at the start of the table |
-| Jail, every 8 s | The corner square lights up and a shadow grows on it | Drive through before it drops, or round either side; it lifts after 1.2 s |
-| Chance cards, swapping every 4 s | Green arrow: a push and full boost. Red cross: a bump | Pick the green one; neither counts while they turn over |
-| Knight, every 3 s | Its next square lights up | Either side of it |
-| Arcade controller | One side's buttons light up before they pop | The other side |
-| Dominoes | A black and yellow mat across the road sets them off half a second later | The right half of the road; they fall behind a quick car |
-| Air hockey puck | A steady beat along a line | A car's width along both sides |
+| Thrown dice, every 8 s | A leather cup comes down and shakes over the corner of the property game for nearly two seconds, its shadow on the board | They cross the road where the cup points; wait, or go through before it tips. Lying still they leave room on both sides, and are picked up 1.5 s later |
+| Spinning top | Always in sight, drifting in slow loops on the first chessboard | Whichever side it is not on: it is a third of the road wide, and slower than a braking car |
+| Pop-up reaction game | One side's buttons light up before they pop | The other side |
+| Dominoes | A red and white twine pinned across the road sets them off half a second later | The right half of the road; they fall behind a quick car |
+| Air hockey puck | A steady beat along the red line across the middle of the table | A car's width along both sides |
 | Loose bridge blocks, others each race | Bare, cracked wood among painted blocks; they shake before they drop | The other half of the row, or cross at speed. Two loose blocks close together are on the same side |
 
 `pool-break.mjs` rolls the balls once, when the track is built, so that they go the same way for everyone. After moving anything on the
