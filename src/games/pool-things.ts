@@ -132,12 +132,21 @@ export function poolThings({ app, metres, show }: Tools) {
     return node
   }
 
-  /** Lamplight that comes up on the cloth under the rack before the break: soft inside, a clear ring round it. */
-  function glow(radius: number) {
+  /** Lamplight that comes up under something about to happen: soft inside, a clear ring or square round it. */
+  function glow(radius: number, square = false) {
     const paper = document.createElement('canvas'), size = paper.width = paper.height = 256, pen = paper.getContext('2d')!, light = pen.createRadialGradient(128, 128, 0, 128, 128, 128)
-    for (const [at, strength] of [[0, .55], [.62, .42], [.80, .50], [.86, 1], [.92, 1], [1, 0]]) light.addColorStop(at, `rgba(255,255,255,${strength})`)
-    pen.fillStyle = light
-    pen.fillRect(0, 0, size, size)
+    if (square) {
+      pen.filter = 'blur(5px)'
+      pen.fillStyle = 'rgba(255,255,255,.45)'
+      pen.fillRect(34, 34, 188, 188)
+      pen.strokeStyle = '#fff'
+      pen.lineWidth = 16
+      pen.strokeRect(34, 34, 188, 188)
+    } else for (const [at, strength] of [[0, .55], [.62, .42], [.80, .50], [.86, 1], [.92, 1], [1, 0]]) light.addColorStop(at, `rgba(255,255,255,${strength})`)
+    if (!square) {
+      pen.fillStyle = light
+      pen.fillRect(0, 0, size, size)
+    }
     const texture = new Texture(app.graphicsDevice, { name: 'Break warning', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
     texture.setSource(paper)
     const material = new StandardMaterial(), mesh = new Mesh(app.graphicsDevice), node = new Entity('Break warning', app), r = radius * metres

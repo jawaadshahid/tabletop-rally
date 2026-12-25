@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
@@ -219,6 +219,19 @@ test('the artwork was built from this layout, and its light covers the lap', () 
   assert.equal(layout, mark, 'run art/games/build_games_art.py')
   assert.equal(light.length, Math.ceil(n / every))
   assert.ok(light.flat().every(v => v > .02 && v < 6))
+})
+
+test('there is a model for everything that moves, and the files stay lighter than Home Office\'s', () => {
+  const folder = new URL('../src/assets/games/', import.meta.url), file = readFileSync(new URL('games-things.glb', folder))
+  const names = new Set(JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).nodes.map(node => node.name))
+  const { hazards, track } = JSON.parse(readFileSync(new URL('games-track.json', folder), 'utf8'))
+  const wanted = ['cage', 'card', 'knight', 'puck', 'trigger', 'block.loose', ...hazards.bridge.loose.flat().flatMap(row => [0, 1].map(half => `block.${row}.${half}`)),
+    ...hazards.buttons.flatMap(b => ['dark', 'lit'].map(how => `button.${b.set}.${how}`)), ...hazards.dominoes.row.map((_, i) => `domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`),
+    'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale']
+  assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
+  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Checker', 'Die', 'Domino', 'Pawn'])
+  const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
+  assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
 })
 
 test('the wooden rack is solid where it is seen: a triangle, not the box round it', () => {

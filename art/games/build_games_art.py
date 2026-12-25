@@ -24,9 +24,10 @@ import numpy as np
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "office"))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
 import build_office_art as office                                       # noqa: E402
 import making                                                           # noqa: E402
+import room_models                                                      # noqa: E402
 from making import FINISHES, FRONT, RIGHT, Maker, U, ring, toned         # noqa: E402
 
 ARGS = office.ARGS
@@ -41,7 +42,9 @@ office.data = {**data, "hazards": {"cradle": {"x": 1070, "y": -1207, "z": 425}}}
 office.SKY, office.SKY_COLOUR = .46, (.84, .91, 1)                      # an evening room: the lamp over the table does the rest
 making.PRINT.clear()
 making.PRINT.update(json.load(open(os.path.join(HERE, "textures", "games-print.json"))))
-FINISHES["print"]["tex"] = "games-print"
+making.COVERS.clear()
+making.COVERS.update(json.load(open(os.path.join(HERE, "textures", "games-boards.json"))))
+FINISHES["print"]["tex"], FINISHES["cover"]["tex"] = "games-print", "games-boards"
 FINISHES.update({
     "baize": dict(tex="baize", tile=.26, uv="", relief=.9),
     "mahogany": dict(tex="mahogany", tile=.944, uv="grain", relief=.5, long=2.013, boards=8, shine=1.35),
@@ -66,7 +69,7 @@ def picture(name, plain=False):
 
 making.picture = picture
 FELT, POLISH, BRASS, IVORY = "#17794b", "#ffffff", "#b8903f", "#f1ead6"
-MODELS = {}
+MODELS, laid = dict(room_models.MODELS), room_models.laid
 
 
 def model(*names):
@@ -102,7 +105,7 @@ def wall(m, s, w, d, h):
                 on("painted", line, t + e * (wide / 2 - .008), z, .016, high, .006, .008, .003)
                 on("painted", line, t, z + (0 if e < 0 else high - .016), wide, .016, .006, .008, .003)
             on("painted", green, t, z + .045, wide - .09, high - .09, .006, .007, .006)
-    middle = s["x"] * U + 3.8 if along else 2.95 - s["y"] * U
+    middle = s["x"] * U + 3.8 if along else 2.95 + s["y"] * U
 
     def framed(name, t, z, wide, high):
         on("mahogany", POLISH, t, z - high / 2 - .028, wide + .056, high + .056, 0, .022, .005, 2)
@@ -121,6 +124,13 @@ def wall(m, s, w, d, h):
             m.turned("satin", "#33231a" if k % 5 == 4 else "#c99a5a", [(.004, -.0098), (.0125, -.006), (.0145, 0), (.0125, .006), (.004, .0098)], (x, out, z), (0, math.pi / 2, 0), 12)
         framed("rules", 4.62 - middle, 1.40, .24, .32)
         framed("triangle", 6.98 - middle, 1.40, .30, .40)
+        framed("poster a", 1.35 - middle, 1.42, .33, .44)
+        framed("lid1", 1.95 - middle, 1.42, .33, .396)
+        framed("lid0", 2.95 - middle, 1.42, .33, .396)
+        framed("poster b", 3.55 - middle, 1.42, .33, .44)
+    else:
+        for name, y, wide, high in (("lid2", .55, .33, .396), ("lid3", 1.10, .33, .396), ("poster b", 3.85, .39, .52), ("triangle", 4.55, .39, .52), ("poster a", 5.25, .39, .52)):
+            framed(name, middle - y, 1.44, wide, high)
 
 
 @model("Pool table")
@@ -331,42 +341,6 @@ def under_the_card(*_):
     pass
 
 
-def bent_card(name, g, faces, up):
-    """A giant card lying on ramps that follow one another, as thick as card and printed on top. up: which way on the plan the
-    top of its picture points."""
-    m = Maker(name, g)
-    x0, y0, x1, y1 = making.PRINT[name]
-    p = [[(x * U, -y * U, z * U) for x, y, z in f] for f in faces]
-    spots = [c for f in p for c in f]
-    across, ahead = Vector((up[1], up[0], 0)), Vector((up[0], -up[1], 0))
-    across = Vector((ahead.y, -ahead.x, 0))
-    us, vs = [Vector(c).dot(across) for c in spots], [Vector(c).dot(ahead) for c in spots]
-    top, body = bmesh.new(), bmesh.new()
-    layer, verts, low, high = top.loops.layers.uv.new("UVMap"), {}, {}, {}
-    key = lambda c: tuple(round(v, 4) for v in c)
-    count = {}
-    for f in p:
-        corners = [verts.setdefault(key(c), top.verts.new(Vector(c) + Vector((0, 0, .0004)))) if key(c) not in verts else verts[key(c)] for c in f]
-        face = top.faces.new(corners)
-        face.normal_update()
-        if face.normal.z < 0:
-            face.normal_flip()
-        for loop in face.loops:
-            u, v = loop.vert.co.dot(across), loop.vert.co.dot(ahead)
-            loop[layer].uv = (x0 + (x1 - x0) * (u - min(us)) / (max(us) - min(us)), y0 + (y1 - y0) * (v - min(vs)) / (max(vs) - min(vs)))
-        for a, b in zip(f, [*f[1:], f[0]]):
-            count.setdefault(frozenset((key(a), key(b))), []).append((a, b))
-    for sides in count.values():                           # its edge, wherever two of the faces do not meet
-        if len(sides) == 1:
-            a, b = (Vector(c) for c in sides[0])
-            t = Vector((0, 0, .0035))
-            q = [body.verts.new(c) for c in (a, b, b - t, a - t)]
-            body.faces.new(q)
-            body.faces.new([body.verts.new(v.co) for v in reversed(q)])
-    m.add(top, "print", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
-    m.add(body, "matte", "#e9e2d0", smooth=False, as_drawn=True)
-
-
 # ------------------------------------------------------------------ what has no model yet, and marks on the road
 def sheets():
     """The flat faces of whatever is still plain, one mesh for each colour, and the giant cards."""
@@ -379,10 +353,13 @@ def sheets():
             ramps[(q.get("g") or "", q["c"])].append(q["p"])
         else:
             many.setdefault((q.get("g") or "", q["c"], q["n"]), []).append(q["p"])
-    bent_card("card first", None, ramps[("", "#f4f0e6")], (0, -1))
-    bent_card("card up", "pool", ramps[("pool", "#f4f0e6")], (0, -1))
-    bent_card("card down", "cards", ramps[("cards", "#d9564a")], (0, -1))
+    laid("card first", None, ramps[("", "#f4f0e6")], (0, -1))
+    laid("card up", "pool", ramps[("pool", "#f4f0e6")], (0, -1))
+    laid("card down", "cards", ramps[("cards", "#d9564a")], (0, -1))
     for (g, colour, name), faces in many.items():
+        if f"{name}|{g}|{colour}" in room_models.SHEETS:
+            room_models.SHEETS[f"{name}|{g}|{colour}"](g or None, colour, faces)
+            continue
         m, bm = Maker(name, g), bmesh.new()
         for p in faces:
             f = bm.faces.new([bm.verts.new((x * U, -y * U, z * U)) for x, y, z in p])
@@ -444,6 +421,7 @@ def build():
             lost.add(s["n"])
         (make or office.plain)(m, s, 2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U)
     sheets()
+    room_models.around()
     road_marks()
     print("Still plain:", ", ".join(sorted(lost)))
 
@@ -458,6 +436,21 @@ def lamps():
         lamp.location = (table["x"] * U + k * .62, -table["y"] * U, .78 + .92)
         bpy.context.scene.collection.objects.link(lamp)
         office.LAMPS.append(lamp)
+    # One over the property game, one over the chessboards, and the television's own light on what is in front of it.
+    for x, y, z, power in ((6.02, 2.75, 1.75, 7), (2.7, 2.35, 1.75, 10)):
+        light = bpy.data.lights.new("Pendant", "SPOT")
+        light.energy, light.color, light.spot_size, light.spot_blend, light.shadow_soft_size = power, (1, .82, .60), math.radians(100), .9, .09
+        lamp = bpy.data.objects.new("Pendant", light)
+        lamp.location = (*room_models.at(x, y), z)
+        bpy.context.scene.collection.objects.link(lamp)
+        office.LAMPS.append(lamp)
+    glow = bpy.data.lights.new("Television light", "AREA")
+    glow.energy, glow.color, glow.shape, glow.size, glow.size_y = 5, (.50, .72, 1), "RECTANGLE", 1.3, .7
+    glow = bpy.data.objects.new("Television light", glow)
+    glow.location = (*room_models.at(.16, 2.5), .76)
+    glow.rotation_euler = Vector((-1, 0, 0)).to_track_quat("Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(glow)
+    office.LAMPS.append(glow)
 
 
 def layout_mark():
@@ -487,6 +480,8 @@ else:
 office.lay_down(room, lying)
 if not office.QUICK or not os.path.exists(os.path.join(OUT, "games-env.webp")):
     for lamp in office.LAMPS:                               # seen in the balls and in car roofs
+        if lamp.name.startswith("Television"):
+            continue
         disc = making.ring(.13, 1, 24)
         mesh = bpy.data.meshes.new("Shade")
         mesh.from_pydata([(*(Vector(p) + lamp.location.xy), lamp.location.z) for p in disc], [], [range(len(disc))])

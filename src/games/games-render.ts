@@ -1,5 +1,5 @@
-// Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it. The pool table and
-// what is round it are finished; the rest is still plain shapes, some of them in that file and the hazards in hazard-shapes.ts.
+// Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
+// art/games/build_games_things.py.
 // The camera is the shared one (desk-drop-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
@@ -11,6 +11,7 @@ import envUrl from '../assets/games/games-env.webp?url&no-inline'
 import lightUrl from '../assets/games/games-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/games/games-shade.webp?url&no-inline'
 import roomUrl from '../assets/games/games-room.glb?url'
+import thingsUrl from '../assets/games/games-things.glb?url'
 import roadLight from '../assets/games/games-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -25,9 +26,9 @@ import type { gamesSession, GamesShape } from './games-course.ts'
 import { hazardShapes } from './hazard-shapes.ts'
 import { poolThings } from './pool-things.ts'
 import { roomLines, shadeLift } from './room-look.ts'
+import { television } from './television.ts'
 
 type View = { x: number; y: number; z: number }
-type Point = readonly [number, number, number]
 type Session = ReturnType<typeof gamesSession>
 type Box = Extract<GamesShape, { k: 'box' | 'can' }>
 const { track, shapes } = games
@@ -36,56 +37,11 @@ const route = garageCourse(track)
 /** Cars never get darker than this, so that nobody loses theirs under a table. */
 const carLeast = .8
 
-const colourOf = (hex: string) => new Color().fromString(hex)
-
-/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
-class Sketch {
-  positions: number[] = []
-  normals: number[] = []
-  face(...p: Point[]) {
-    const [a, b, c] = p
-    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
-    for (let i = 1; i + 1 < p.length; i++) {
-      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
-      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
-        this.positions.push(x * metres, z * metres, y * metres)
-        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
-      }
-    }
-  }
-  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
-  prism(outline: [number, number][], z0: number, z1: number) {
-    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
-    outline.forEach(([x, y], i) => {
-      const [nx, ny] = outline[(i + 1) % outline.length]
-      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
-    })
-  }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
-    const cos = Math.cos(heading), sin = Math.sin(heading)
-    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
-  }
-  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
-    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
-  }
-  ball(r: number) {
-    const at = (i: number, j: number): Point => {
-      const up = Math.PI * i / 12, round = Math.PI * j / 12
-      return [r * Math.sin(up) * Math.cos(round), r * Math.sin(up) * Math.sin(round), r * Math.cos(up)]
-    }
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 24; j++) {
-      if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
-      else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
-    }
-  }
-}
-
 export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
-  const [room, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Games room', roomUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Games room', roomUrl), loadKit(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -118,28 +74,12 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   camera.camera!.layers = camera.camera!.layers.filter(id => id !== LAYERID_SKYBOX)      // the panorama is for reflections only
   app.root.addChild(camera)
 
-  const materialFor = (c: string) => {
-    const material = new StandardMaterial()
-    material.diffuse = colourOf(c)
-    material.useMetalness = true
-    material.metalness = 0
-    material.gloss = .5
-    material.update()
-    return material
-  }
   const seeThrough = (solid: StandardMaterial) => {
     const glass = solid.clone()
     glass.opacity = faded
     glass.blendType = BLEND_NORMAL
     glass.update()
     return glass
-  }
-  const meshOf = (sketch: Sketch) => {
-    const mesh = new Mesh(device)
-    mesh.setPositions(sketch.positions)
-    mesh.setNormals(sketch.normals)
-    mesh.update()
-    return mesh
   }
   // Something faded is drawn as one clean pane: first only how near it is, then its colour, so just its nearest layer shows.
   const nearest = new StandardMaterial()
@@ -167,12 +107,6 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     node.addComponent('render', { meshInstances: [instance], castShadows: true })
     if (g) fades(g, node.render!, [{ instance, solid: material, glass: seeThrough(material), least: 0 }])
   }
-  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity, g?: string) {
-    const node = new Entity(name, app)
-    parent.addChild(node)
-    show(node, meshOf(sketch), material, g)
-  }
-
   // ---------------------------------------------------------------- the room
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: picture.width, height: picture.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
@@ -286,23 +220,37 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+  // Each model is taken out of the file once and copied for as many as there are.
+  const models = new Map((things.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances!]))
+  const clear = new Map<StandardMaterial, StandardMaterial>()
+  function model(name: string, g?: string) {
+    const from = models.get(name)
+    if (!from) throw new Error('No model called ' + name)
     const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: from.map(one => new MeshInstance(one.mesh!, one.material as StandardMaterial)), castShadows: true })
     app.root.addChild(node)
-    for (const [c, make] of parts) {
-      const sketch = new Sketch()
-      make(sketch)
-      add(name, sketch, materialFor(c), node, g)
-    }
+    if (g) fades(g, node.render!, node.render!.meshInstances!.map(instance => {
+      const solid = instance.material as StandardMaterial
+      if (!clear.has(solid)) clear.set(solid, seeThrough(solid))
+      return { instance, solid, glass: clear.get(solid)!, least: 0 }
+    }))
     return node
   }
-  const plain = { x: 0, y: 0, heading: 0 }
-  const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
-  }))
+  // Buttons that would throw a car up shine.
+  for (const [name, colour] of [['button.0.lit', new Color(.10, .55, .95)], ['button.1.lit', new Color(.95, .22, .08)]] as const) {
+    const [one] = models.get(name)!, material = (one.material as StandardMaterial).clone()
+    material.emissive = colour
+    material.update()
+    one.material = material
+  }
+  const reds = ['#c8483c'], kinds: Record<string, (c: string) => string> = {
+    Pawn: c => 'pawn.' + (c === '#f0e2c0' ? 'pale' : 'dark'), Domino: c => 'small_domino.' + (c === '#f5f0e2' ? 'pale' : 'dark'),
+    Checker: c => 'checker.' + (reds.includes(c) ? 'red' : 'black'), Die: c => 'die.' + (reds.includes(c) ? 'red' : 'pale'),
+  }
+  const loose = new Map(track.loose.map(item => [item.name, model(kinds[item.name.split('.')[0]]((item as typeof item & { c: string }).c))]))
+  const screen = television(app, shapes.find(s => s.n === 'Television picture') as Box, metres)
 
-  const hazards = hazardShapes(games.hazards, session.hazards, { thing, place, pool: poolThings({ app, metres, show }),
+  const hazards = hazardShapes(games.hazards, session.hazards, { model, place, pool: poolThings({ app, metres, show }),
     shadow: (name, radius) => contactShadow(app, name, { halfX: radius, halfY: radius, round: radius }, metres) })
 
   // ---------------------------------------------------------------- the car
@@ -376,6 +324,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     marks([pose])
     fadeWhatHides(pose)
     hazards.draw(isHidden)
+    screen.draw(session.hazards.clock.time, pose)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
