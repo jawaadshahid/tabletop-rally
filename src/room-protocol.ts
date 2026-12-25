@@ -112,7 +112,7 @@ export type GarageMotion = {
   flips?: Record<number, [towards: number, angle: number]>
   fade: number[]
   lift: number[]
-  /** Only on Desk Drop. */
+  /** Only on Home Office. */
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
   games?: number[]

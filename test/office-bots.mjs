@@ -1,4 +1,4 @@
-// Simulated drivers for a room on Desk Drop: they hold a lane of the road, wander a little, brake for bends, back out when they
+// Simulated drivers for a room on Home Office: they hold a lane of the road, wander a little, brake for bends, back out when they
 // are stopped and look which side of the cradle is open. Not a test by itself.
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { office } from '../src/office/office-course.ts'

@@ -2,7 +2,7 @@
 
 Launch on a random track, or pick a specific one with **Choose track**. **Play with friends** opens a new room on the current track.
 
-Drive Desk Drop, Games Room or Garage Shed solo, or race up to four drivers in Lap Race and Elimination.
+Drive Home Office, Games Room or Garage Shed solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Garage Shed
 
