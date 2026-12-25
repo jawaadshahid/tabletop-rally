@@ -207,14 +207,16 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
   }
 })
 
-test('every edge of the road is what the track says: tape on open floor, hard objects or a drop', () => {
+test('every edge of the road is what the track says: tape or the bath mat on open floor, hard objects or a drop', () => {
+  const rug = bathroom.shapes.find(s => s.n === 'Runner').p
   const { world } = bathroomSession(), { kinds, edges } = bathroom, floor = { T: 0, H: 0 }, wrong = { T: 0, H: 0, D: 0 }, drops = kinds.join('').split('D').length - 1
   for (let i = 0; i < n; i++) {
     const [x, y, z] = points[i], a = points[(i + n - 1) % n], b = points[(i + 1) % n], length = Math.hypot(b[0] - a[0], b[1] - a[1])
     for (const side of [0, 1]) {
-      const kind = kinds[i][side], way = side ? 1 : -1, spot = off => [x - (b[1] - a[1]) / length * way * off, y + (b[0] - a[0]) / length * way * off]
+      const mat = kinds[i][side] === 'R', kind = mat ? 'T' : kinds[i][side], way = side ? 1 : -1, spot = off => [x - (b[1] - a[1]) / length * way * off, y + (b[0] - a[0]) / length * way * off]
       const near = (off, reach) => { const [px, py] = spot(off); return world.solids.some(s => s.z1 >= z + 8 && s.z0 <= z + 10 && boxOverlap({ x: px, y: py, z0: s.z0, z1: s.z1, halfX: reach, halfY: reach, cos: 1, sin: 0 }, s)) }
       assert.ok('THDO'.includes(kind), kind)
+      if (mat) assert.ok(inside(rug, x, y), 'the mat is there to follow')
       if (z < 2 && kind in floor) floor[kind]++
       if (kind === 'H' && !near(edges[i] + 12, 50)) wrong.H++
       // Tape lies flat on the floor, with nothing standing on it.
@@ -229,7 +231,7 @@ test('every edge of the road is what the track says: tape on open floor, hard ob
 test('nobody gains by crossing the tape: a car that cuts to a later piece of road goes back, or saves next to nothing', () => {
   const { kinds, edges, shortcut: { path: [[ax, ay], [bx]], half } } = bathroom, gains = []
   let tried = 0, back = 0
-  for (const side of [0, 1]) for (let i = side; i < n; i += 4) if (kinds[i][side] === 'T') for (const lean of [-.7, 0, .7]) {
+  for (const side of [0, 1]) for (let i = side; i < n; i += 4) if ('TR'.includes(kinds[i][side])) for (const lean of [-.7, 0, .7]) {
     const session = bathroomSession(), { state, course, skipped, world } = session, { car } = state, p = course.pose(i), way = p.heading + (side ? 1 : -1) * (Math.PI / 2 - lean)
     Object.assign(car, garageCar(world, p.x, p.y, p.heading, points[i][2]))
     state.sample = i

@@ -35,7 +35,8 @@ production build.
 
 The road is made of three things, as in the Home Office: **tape** on open floor, **objects** you bounce off, and **drops and hazards**.
 Each corner of `route` in `build-bathroom.mjs` says which: `T` tape, `H` a row of toiletries, `M` whatever furniture stands there and tape
-where none does, `D` a drop, `O` more to drive on. Nothing stops a car at the tape, but one that cuts to a later piece of road is put back.
+where none does, `D` a drop, `O` more to drive on. Along the bath mat there is no tape: the mat's
+own edge is the line (`R`). Nothing stops a car at the tape, but one that cuts to a later piece of road is put back.
 `road_tape()` lays the tape in torn strips, aqua for the edges and coral for the arrows (`SEA`, `WAY_ROUND`). The toiletries come in some
 seventy kinds; `edges()` gives each place the kind whose nearest twin is furthest away.
 
