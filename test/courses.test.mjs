@@ -11,8 +11,8 @@ function makeRoom(track,mode='laps') {
   startRace(room,0,mode)
   return {room,drivers}
 }
-test('only the three PlayCanvas tracks can be selected',()=>{
-  assert.deepEqual(Object.keys(courses), ['desk','games','garage'])
+test('only the four PlayCanvas tracks can be selected',()=>{
+  assert.deepEqual(Object.keys(courses), ['desk','games','garage','bathroom'])
   const {room}=makeRoom('desk')
   room.phase='practice'
   const revision = room.setup.revision

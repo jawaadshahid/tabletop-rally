@@ -1,4 +1,5 @@
 import { garageRoomCourse } from './garage/garage-course.ts'
+import { bathroomRoomCourse } from './bathroom/bathroom-room-course.ts'
 import { gamesRoomCourse } from './games/games-room-course.ts'
 import { officeRoomCourse } from './office/office-room-course.ts'
 import type { Course, CourseId } from './route.ts'
@@ -8,6 +9,7 @@ export const courses: Record<CourseId, Course> = {
   desk: officeRoomCourse,
   games: gamesRoomCourse,
   garage: garageRoomCourse,
+  bathroom: bathroomRoomCourse,
 }
 
 export const defaultCourse: CourseId = 'desk'
