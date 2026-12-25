@@ -49,9 +49,9 @@ test('the Garden is only a preview: nothing in the game or the build leads to it
 })
 
 test('the Garden track file is what its generator writes', () => {
-  const file = new URL('../src/assets/garden/garden-track.json', import.meta.url), before = readFileSync(file, 'utf8')
+  const files = ['../src/assets/garden/garden-track.json', '../art/garden/garden-layout.json'].map(path => new URL(path, import.meta.url)), before = files.map(file => readFileSync(file, 'utf8'))
   execFileSync(process.execPath, [fileURLToPath(new URL('../art/garden/build-garden.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  files.forEach((file, i) => assert.equal(readFileSync(file, 'utf8'), before[i]))
 })
 
 test('the lap is 40 to 53 m long, from under the lawn up to the tree house', () => {
@@ -226,13 +226,14 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
   }
 })
 
-test('the finished part was made from the layout as it is now, and no flower stands on the road', () => {
-  const track = JSON.parse(readFileSync(new URL('../src/assets/garden/garden-track.json', import.meta.url), 'utf8')), grass = JSON.parse(readFileSync(new URL('../src/assets/garden/garden-grass.json', import.meta.url), 'utf8'))
+test('the artwork was made from the layout as it is now, and no flower stands on the road', () => {
+  const read = path => JSON.parse(readFileSync(new URL('../' + path, import.meta.url), 'utf8')), track = { ...read('src/assets/garden/garden-track.json'), ...read('art/garden/garden-layout.json') }, grass = JSON.parse(readFileSync(new URL('../src/assets/garden/garden-grass.json', import.meta.url), 'utf8'))
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
   assert.equal(grass.layout, createHash('sha256').update(JSON.stringify(sorted([track.shapes, track.kinds, track.edges]))).digest('hex').slice(0, 16),
     'run build_garden_art.py again')
   const { points } = track.track
-  for (const [x, y] of grass.tufts) assert.ok(points.every((p, i) => Math.abs(p[2]) > 40 || Math.hypot(p[0] - x, p[1] - y) > track.edges[i] - 26), `a tuft on the road at ${x} ${y}`)
+  assert.equal(grass.tufts.length % 4, 0)
+  for (let at = 0; at < grass.tufts.length; at += 4) { const [x, y] = grass.tufts.slice(at); assert.ok(points.every((p, i) => Math.abs(p[2]) > 40 || Math.hypot(p[0] - x, p[1] - y) > track.edges[i] - 26), `a tuft on the road at ${x} ${y}`) }
   for (const s of track.shapes.filter(s => ['Flower stem', 'Flower row', 'Plant label', 'Bed stone'].includes(s.n))) {
     assert.ok(points.every((p, i) => Math.hypot(Math.max(0, Math.abs(p[0] - s.x) - s.halfX), Math.max(0, Math.abs(p[1] - s.y) - s.halfY)) > track.edges[i]), `${s.n} on the road`)
   }

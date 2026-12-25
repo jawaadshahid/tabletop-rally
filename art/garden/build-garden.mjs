@@ -399,8 +399,10 @@ const track = {
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.5, .66, -.35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
-writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards,
-  shortcut: { half: r2(shortcut.half * metre), pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) }, shapes }) + '\n')
+writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, hazards, roofs: shapes.filter(s => s.roof && s.k === 'box').map(({ x, y, z0, z1, halfX, halfY, heading }) => ({ x, y, z0, z1, halfX, halfY, heading })),
+  shortcut: { half: r2(shortcut.half * metre), pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
+// Every shape, and what each edge of the road is (H hard objects, W a wall, D a drop, O open; left, then right): only the art scripts need these.
+writeFileSync(new URL('garden-layout.json', import.meta.url), JSON.stringify({ kinds, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 
 // Anything solid standing in the road? `least` is what is left between it and the middle.

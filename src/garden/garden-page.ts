@@ -11,6 +11,7 @@ import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { garden, gardenSession } from './garden-course.ts'
 import { gardenRenderer } from './garden-render.ts'
+import { gardenSound } from './garden-sound.ts'
 
 const clock = (seconds: number) => {
   const tenths = Math.floor(seconds * 10)
@@ -43,6 +44,7 @@ async function start() {
   const session = gardenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
+  const hear = gardenSound(session)
   const { draw, setCar } = await gardenRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
@@ -84,7 +86,8 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props, session.hazards.clock)
+    draw(view, shown, session.hazards.clock)
+    hear(session.hazards.clock, car, hold)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

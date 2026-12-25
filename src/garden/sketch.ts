@@ -1,9 +1,7 @@
-// Plain shapes for the Garden's grey-box: triangles in game units (x, y on the plan, z up), turned into the engine's metres.
+// Water, drops, petals and shadows are simple enough to draw in code: triangles in game units, turned into the engine's metres.
 import { garden } from './garden-course.ts'
-import type { GardenShape } from './garden-course.ts'
 
 export type Point = readonly [number, number, number]
-type Box = Extract<GardenShape, { k: 'box' | 'can' }>
 const metres = 1 / garden.track.unitsPerMetre
 
 /** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
@@ -20,31 +18,6 @@ export class Sketch {
         this.positions.push(x * metres, z * metres, y * metres)
         this.normals.push(n[0] / length, n[2] / length, n[1] / length)
       }
-    }
-  }
-  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
-  prism(outline: [number, number][], z0: number, z1: number) {
-    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
-    outline.forEach(([x, y], i) => {
-      const [nx, ny] = outline[(i + 1) % outline.length]
-      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
-    })
-  }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
-    const cos = Math.cos(heading), sin = Math.sin(heading)
-    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
-  }
-  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
-    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
-  }
-  ball(r: number) {
-    const at = (i: number, j: number): Point => {
-      const up = Math.PI * i / 12, round = Math.PI * j / 12
-      return [r * Math.sin(up) * Math.cos(round), r * Math.sin(up) * Math.sin(round), r * Math.cos(up)]
-    }
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 24; j++) {
-      if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
-      else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
     }
   }
 }

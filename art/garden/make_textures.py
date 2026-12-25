@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "garage"))
 import make_surface_textures as kit                                    # noqa: E402
 
 TEX = kit.TEX = os.path.join(HERE, "textures")
-TILE = {"mown": .9, "lawn": .9, "soil": .6, "path": .7, "bark": .3}
+TILE = {"mown": .9, "lawn": .9, "soil": .6, "path": .7, "bark": .3, "gravel": .4, "hedge": .4}
 SIZE = 1024
 TO_SUN = (.5, .35, .66)                                                # x, y away from the player, up: toSun in build-garden.mjs
 
@@ -256,8 +256,59 @@ def bark():
     return h, "#2a1d14"
 
 
+def gravel():
+    """Rounded little stones, lying loose on each other."""
+    h = Heap("gravel")
+    rng, half = h.rng, h.tile / 2
+    greys = [np.array(linear(c)) for c in ("#c9bfae", "#a89f92", "#d9cdb8", "#8f8a84", "#b59f86", "#e2dccf", "#9b8570")]
+    for size, count, high in (((.0016, .0030), 9000, .002), ((.0032, .0060), 4200, .006), ((.0055, .0085), 620, .009)):
+        for _ in range(count):
+            x, y = rng.uniform(-half, half, 2)
+            crumb(h, x, y, rng.uniform(0, high), rng.uniform(*size), .75, greys[rng.integers(7)] * rng.uniform(.72, 1.1))
+    return h, "#6f675c"
+
+
+def hedge():
+    """A clipped hedge from close by: small glossy leaves lying every way, dark gaps between them."""
+    h = Heap("hedge")
+    rng, half = h.rng, h.tile / 2
+    greens = [np.array(linear(c)) for c in ("#5b8f3c", "#4a7c34", "#74a84a", "#3f6d30", "#8dbb58")]
+    for _ in range(6800):
+        x, y, z = *rng.uniform(-half, half, 2), rng.uniform(0, 1) ** .7 * .035
+        a, tilt, long = rng.uniform(0, 6.28), rng.normal(.1, .35), rng.uniform(.008, .014)
+        out, side = np.array((math.cos(a) * math.cos(tilt), math.sin(a) * math.cos(tilt), math.sin(tilt))), np.array((-math.sin(a), math.cos(a), rng.normal(0, .25)))
+        green, at, wide = greens[rng.integers(5)] * rng.uniform(.75, 1.2) * (.45 + 16 * z), np.array((x, y, z)), long * .30
+        verts = [at, at + out * long * .3 + side * wide, at + out * long * .7 + side * wide * .85, at + out * long, at + out * long * .7 - side * wide * .85, at + out * long * .3 - side * wide, at + out * long * .5 - np.array((0, 0, long * .10))]
+        h.put(verts, [(6, i, (i + 1) % 6) for i in range(6)], [green * k for k in (.8, 1, 1.05, 1.1, 1.05, 1, .82)], long)
+    return h, "#16220e"
+
+
+def sawn(size=192):
+    """The end of a sawn log, filling the picture: drawn, not modelled."""
+    y, x = np.mgrid[0:size, 0:size] / (size - 1) * 2 - 1
+    rng, a = np.random.default_rng(4), np.arctan2(y, x)
+    r = np.hypot(x + .05, y - .04) * (1 + .025 * np.sin(3 * a + 1) + .012 * np.sin(7 * a))
+    ring = .5 + .5 * np.sin(r * 58 + 1.2 * np.sin(r * 9))                                       # years, thick and thin
+    pale, dark, bark = (np.array(linear(c)) for c in ("#e3c394", "#c79d66", "#8a6440"))
+    out = pale + (dark - pale) * (.60 * ring ** 3 + .35 * np.clip(1 - r * 2.6, 0, 1))[..., None]
+    for way, long in zip(rng.uniform(-np.pi, np.pi, 5), rng.uniform(.35, .9, 5)):               # it splits as it dries
+        off = np.abs(np.angle(np.exp(1j * (a - way)))) * r
+        out *= (1 - .55 * np.clip(1 - off / .016, 0, 1) * (r < long))[..., None]
+    out *= (1 + rng.normal(0, .035, r.shape))[..., None]
+    out += (bark - out) * np.clip((np.hypot(x, y) - .90) / .05, 0, 1)[..., None]
+    out = np.clip(out, 0, 1)
+    out = np.where(out <= .0031308, out * 12.92, 1.055 * out ** (1 / 2.4) - .055)
+    image = bpy.data.images.new("sawn", size, size, alpha=False)
+    image.pixels.foreach_set(np.concatenate([out, np.ones((size, size, 1))], 2).astype(np.float32).ravel())
+    image.file_format, image.filepath_raw = "PNG", os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures", "sawn.png")
+    image.save()
+
+
 if __name__ == "__main__":
-    asked = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["mown", "lawn", "soil", "path", "bark"]
-    for name in asked:
+    asked = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(TILE)
+    for name in asked + ([] if "--" in sys.argv else ["sawn"]):
+        if name == "sawn":
+            sawn()
+            continue
         heap, ground = globals()[name]()
         heap.photograph(name, ground, *((1.0, 1.35) if name == "mown" else (.74, 1.0)))              # short grass lets more light in

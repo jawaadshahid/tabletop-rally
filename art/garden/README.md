@@ -1,12 +1,12 @@
 # Garden
 
-A new track in the making. Its layout, collisions, recovery, hazards and grounds are there. Only the flower bed and the lawn beside it have
-their artwork; everything else is still in plain shapes, and there is no sound. Nothing in the game leads to it. Not to be mixed up with the Garage Shed (`garage`).
+A new track in the making. Its layout, hazards, artwork and sounds are there; rooms and Elimination are not. Nothing in the game leads
+to it. Not to be mixed up with the Garage Shed (`garage`).
 
 To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half way round the lap, `?clock=2` starts the
-hazards at that second, `?hold` keeps everything still and `?bare` leaves out the grass and leaves.
+hazards at that second and `?hold` keeps everything still.
 
-- `build-garden.mjs` holds the whole layout, in metres, with the lawn at height 0. It writes `src/assets/garden/garden-track.json`. Run
+- `build-garden.mjs` holds the whole layout, in metres, with the lawn at height 0. It writes `src/assets/garden/garden-track.json`, which the game loads, and `garden-layout.json`, only for the art scripts. Run
   `node art/garden/build-garden.mjs` after every change. It prints the lap length, hard edges with a gap in them, drops that are not
   drops, jumps, and solids near the middle of the road. The one open edge it reports, at (2.65, 3.45), is the way on to the shortcut.
 - The lawn has holes where the road goes underground and where the pond is. The turf over the ants' nest is only drawn, and fades while
@@ -23,15 +23,21 @@ hazards at that second, `?hold` keeps everything still and `?bare` leaves out th
 ## Artwork
 
 - `build_garden_art.py` makes what it looks like, the way the Games Room's script does: from the layout file, with the office's `making.py`, light
-  and export. `AREA` is the part that is finished and `LATER` what in it still waits. Run it after every change to the layout or a model;
-  a test fails until you do. `-- --quick` is a draft in about 20 seconds. Commands are at the top of the file.
+  and export. Run it after every change to the layout or a model; a test fails until you do. It takes some minutes; `-- --quick` is a
+  draft and `-- --count` only builds and counts triangles. Commands are at the top of the file.
+- `garden_models.py` has the models, `garden_plan.py` where the road runs and how to get from the plan to Blender. `build_garden_things.py`
+  makes what moves (`garden-things.glb`), which the game lights live; run it after changing one of those.
+- Everything still is cut into squares of 2.2 m, plants into .7 m, so that the game draws only what is in the picture. The turf over the
+  nest is a group of its own (`nest`), since it fades.
 - `plants.py` grows the flowers. Each corner of a petal or leaf carries its own light, baked, so in the game plants need no lighting. `clear()`
   leaves out any bloom or leaf that would hide the road from the camera.
-- `make_textures.py` makes the grass, soil, path and bark: thousands of modelled blades and crumbs, looked at from above.
+- `make_textures.py` makes the grass, soil, path, gravel, hedge and bark: thousands of modelled blades and crumbs, looked at from above.
 - `garden-grass.json` says where tufts stand and how much sun each gets; `src/garden/garden-look.ts` grows the blades from that.
 - The sun's strength and colour stand both in `build_garden_art.py` and in `garden-look.ts`, and must match.
 - Very small things (pebbles, the rings of a sawn log) are marked `lies` and take the light of what they lie on. With too many separate
-  pieces the light picture has no room left, and everything bakes black.
+  pieces the light picture has no room left, and everything bakes black. Wide strips such as the road must not be: they would take their
+  light from several pieces of lawn, and show squares where those meet.
+- `src/garden/garden-sound.ts` makes every sound from hiss and tones while you play; there are no sound files.
 
 ## Hazards and grounds
 

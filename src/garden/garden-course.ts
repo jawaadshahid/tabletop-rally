@@ -8,16 +8,11 @@ import { officeUnstick } from '../office/unstick.ts'
 import { gardenHazards } from './hazards.ts'
 import type { GardenHazards } from './hazards.ts'
 
-type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
-/** One plain coloured thing to draw. `g` is what it fades with when it hides the car; `roof` marks the shapes that hide it. */
-export type GardenShape = { n: string; c: string; g?: string; roof?: boolean } & (
-  | { k: 'box' } & Box
-  | { k: 'can' } & Box
-  | { k: 'sheet'; p: [number, number, number][] })
-/** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
- *  H hard objects, W a wall, D a drop, O open. `shortcut` runs over the seesaw and through the air to a bough;
+/** A box that may come between the camera and a car: the turf over the ants' nest. */
+export type GardenRoof = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
+/** `edges` is how far the road's edge lies from its middle at each point. `shortcut` runs over the seesaw and through the air to a bough;
  *  `pocket` is the bit of lawn (round spots: x, y, radius) where a car comes down that was not thrown. */
-export const garden = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: GardenShape[]; hazards: GardenHazards
+export const garden = data as unknown as { track: GarageTrack; edges: number[]; roofs: GardenRoof[]; hazards: GardenHazards
   shortcut: { path: [number, number, number][]; half: number; pocket: [number, number, number][] } }
 
 export function gardenSession() {

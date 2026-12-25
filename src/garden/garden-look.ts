@@ -1,9 +1,9 @@
-// The finished part of the Garden, made by art/garden/build_garden_art.py: for now the flower bed and the lawn beside it. Its soft light
-// and the shadows of whatever stands still are baked, as in the Home Office; the sun is live, so what moves throws a true shadow into
-// that. Plants and grass carry their light in the colour of each corner, which costs a phone next to nothing.
+// What the Garden looks like, made by art/garden/build_garden_art.py. Its soft light and the shadows of whatever stands still are baked,
+// as in the Home Office; the sun is live, so what moves throws a true shadow into that. Plants and grass carry their light in the colour
+// of each corner, which costs a phone next to nothing. It is all in patches, so that only those in the picture are drawn.
 import {
   ADDRESS_CLAMP_TO_EDGE, Asset, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
-  PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec3,
+  PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec2, Vec3,
 } from 'playcanvas'
 import type { Application, RenderComponent } from 'playcanvas'
 import grassData from '../assets/garden/garden-grass.json' with { type: 'json' }
@@ -16,11 +16,7 @@ import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
 import { garden } from './garden-course.ts'
 
-const metres = 1 / garden.track.unitsPerMetre, later = new Set(grassData.later)
-/** Its corners, in game units: x0, y0, x1, y1. */
-export const finishedArea = grassData.area as [number, number, number, number]
-/** Is this spot, or a shape of this name standing here, part of what is finished? */
-export const finished = (x: number, y: number, name = '') => x > finishedArea[0] && x < finishedArea[2] && y > finishedArea[1] && y < finishedArea[3] && !later.has(name)
+const metres = 1 / garden.track.unitsPerMetre
 
 /** The sun of late afternoon and the sky's light: as SUN, SUN_COLOUR and SKY in build_garden_art.py, whose bounced light is baked. */
 export const sunPower = 2.5, sunColour = new Color(1, .934, .839)
@@ -37,8 +33,14 @@ const loadKit = (app: Application, name: string, url: string) => new Promise<Kit
 /** A picture whose numbers must reach the GPU untouched. */
 const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
-/** Puts it in the scene. `sun` is the light on whatever moves. What comes back is to be called for each frame with the middle of the picture. */
-export async function finishedPart(app: Application, sun: Entity) {
+/** One mesh of a group that fades when it hides a car: the turf over the ants' nest. */
+export type FadingPart = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
+/** These lie flat: nothing that moves is ever in their shadow. */
+const flat = new Set(['mown', 'lawn', 'soil', 'path', 'gravel', 'water', 'chalk', 'hedge'])
+
+/** Puts it in the scene. `sun` is the light on whatever moves, `sky` what the water mirrors. `frame` is to be called for each frame with
+ *  the middle of the picture. */
+export async function gardenLook(app: Application, sun: Entity, sky: Texture, seeThrough: (solid: StandardMaterial) => StandardMaterial) {
   const device = app.graphicsDevice
   const [room, plants, lightPicture, shadePicture] = await Promise.all([loadKit(app, 'Garden', roomUrl), loadKit(app, 'Plants', plantsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
@@ -53,7 +55,7 @@ export async function finishedPart(app: Application, sun: Entity) {
   const shade = new Layer({ name: 'Shadows only' }), inView = new BoundingBox(new Vec3(), new Vec3(1, .4, 1))
   app.scene.layers.push(shade)
   sun.light!.layers = [...sun.light!.layers, shade.id]
-  const sunHere = new Entity('Sun on the finished part', app)
+  const sunHere = new Entity('Sun on the garden', app)
   sunHere.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, mask: MASK_AFFECT_LIGHTMAPPED, castShadows: true, shadowType: SHADOW_PCF3_32F,
     shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
   sunHere.setRotation(sun.getRotation())
@@ -66,31 +68,55 @@ export async function finishedPart(app: Application, sun: Entity) {
   unseen.update()
   function shades(render: RenderComponent) {
     const node = new Entity('Shade of ' + render.entity.name, app)
-    node.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: render.meshInstances.map(({ mesh }) => new MeshInstance(mesh!, unseen)) })
+    const standing = render.meshInstances.filter(({ material }) => !flat.has(material!.name))
+    if (!standing.length) return
+    node.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: standing.map(({ mesh }) => new MeshInstance(mesh!, unseen)) })
     node.setLocalPosition(render.entity.getPosition())
     node.setLocalScale(render.entity.getLocalScale())
     app.root.addChild(node)
   }
 
-  const still = room.instantiateRenderEntity(), looks = new Set<StandardMaterial>()
+  const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>(), fading: FadingPart[] = []
+  let water: StandardMaterial | undefined
   app.root.addChild(still)
   for (const render of still.findComponents('render') as RenderComponent[]) {
+    // Each mesh is called "room." and its patch, or the group it fades with.
+    const fades = !render.entity.name.startsWith('room.@')
     for (const instance of render.meshInstances) {
       const material = instance.material as StandardMaterial
-      instance.castShadow = false
+      instance.castShadows = false
       instance.mask = MASK_AFFECT_LIGHTMAPPED
-      if (looks.has(material)) continue
-      looks.add(material)
-      material.lightMap = lightmap
-      material.lightMapUv = 1
-      material.vertexColorGamma = true
-      material.useSkybox = false
-      for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = 8
-      changeShader(device, material, roomLines)
-      material.setParameter('gamesShade', shadows)
-      material.update()
+      if (!looks.has(material)) {
+        material.lightMap = lightmap
+        material.lightMapUv = 1
+        material.vertexColorGamma = true
+        material.useSkybox = false
+        for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = 8
+        if (material.name === 'water') {
+          water = material
+          material.envAtlas = sky
+          material.reflectivity = .9
+          material.normalMap = ripples(device)
+          // It has no picture of its own, so the waves lie by its place in the light picture, two or so to a metre.
+          material.normalMapUv = 1
+          material.normalMapTiling.copy(wavesPerPicture(instance.mesh!))
+          material.bumpiness = .55
+        }
+        changeShader(device, material, roomLines)
+        material.setParameter('gamesShade', shadows)
+        material.update()
+        looks.set(material, material)
+      }
+      if (fades) {
+        if (looks.get(material) === material) {
+          const glass = seeThrough(material)
+          glass.setParameter('gamesShade', shadows)
+          looks.set(material, glass)
+        }
+        fading.push({ instance, solid: material, glass: looks.get(material)! })
+      }
     }
-    shades(render)
+    if (!fades) shades(render)
   }
 
   // Already lit: the colour of each corner is what is seen, at half its brightness so that a white petal in the sun fits in.
@@ -107,7 +133,7 @@ export async function finishedPart(app: Application, sun: Entity) {
   for (const render of grown.findComponents('render') as RenderComponent[]) {
     for (const instance of render.meshInstances) {
       instance.material = leafy
-      instance.castShadow = false
+      instance.castShadows = false
     }
   }
   // Round discs are enough for the shadows that blooms throw on a car.
@@ -124,10 +150,47 @@ export async function finishedPart(app: Application, sun: Entity) {
   above.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: [new MeshInstance(discs, unseen)] })
   app.root.addChild(above)
   tufts(app, leafy)
-  return (middle: Vec3) => {
+  function frame(middle: Vec3, time: number) {
     inView.center.set(middle.x, middle.y - .3, middle.z)
     sunHere.light!.shadowBounds = inView
+    if (water) {
+      water.normalMapOffset.set(time * .035 % 1, time * .02 % 1)
+      water.update()
+    }
   }
+  return { frame, fading }
+}
+
+/** How often the waves repeat across the whole light picture for one repeat to cover .6 m of this mesh. */
+function wavesPerPicture(mesh: Mesh) {
+  const places: number[] = [], uvs: number[] = []
+  mesh.getPositions(places)
+  mesh.getUvs(1, uvs)
+  const extent = (list: number[], step: number, at: number) => { let low = Infinity, high = -Infinity; for (let i = at; i < list.length; i += step) { low = Math.min(low, list[i]); high = Math.max(high, list[i]) } return high - low }
+  const wide = Math.max(extent(uvs, 2, 0), extent(uvs, 2, 1)) / (Math.max(...uvs.slice(0, 200)) > 1.01 ? 65535 : 1)
+  const often = 2 / .6 / Math.max(wide, 1e-3)                          // the pond is 2 m long
+  return new Vec2(often, often)
+}
+
+/** Little waves for the pond, from a few sines that fit the picture, so that it repeats without a seam. */
+function ripples(device: Application['graphicsDevice']) {
+  const size = 128, waves = [[2, 3, .9, 0], [-3, 2, .8, 1.7], [5, -2, .45, 4], [4, 5, .4, 2.6], [-7, 3, .25, 5.1], [6, -8, .2, .6]], texture = new Texture(device, { name: 'Ripples', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true })
+  const pixels = texture.lock() as Uint8Array
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let dx = 0, dy = 0
+    for (const [a, b, high, turn] of waves) {
+      const slope = Math.cos((a * x + b * y) / size * 2 * Math.PI + turn) * high
+      dx += slope * a / 6
+      dy += slope * b / 6
+    }
+    const l = Math.hypot(dx, dy, 3), i = 4 * (y * size + x)
+    pixels[i] = 127.5 + 127.5 * dx / l
+    pixels[i + 1] = 127.5 + 127.5 * dy / l
+    pixels[i + 2] = 127.5 + 127.5 * 3 / l
+    pixels[i + 3] = 255
+  }
+  texture.unlock()
+  return texture
 }
 
 /** The grass that stands up: each tuft a few blades, bent over and coming to a point, dark at the foot. In patches, so that only those in
@@ -136,8 +199,9 @@ function tufts(app: Application, material: StandardMaterial) {
   let seed = 7
   const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296
   const greens = [[.24, .42, .075], [.17, .34, .055], [.32, .47, .11], [.12, .27, .045], [.40, .46, .16]], patches = new Map<string, { at: number[]; c: number[]; order: number[] }>()
-  for (const [x, y, tall, lit] of grassData.tufts) {
-    const key = [x, y].map(v => Math.floor(v * metres / .7)).join(), patch = patches.get(key) ?? { at: [], c: [], order: [] }
+  for (let i = 0; i < grassData.tufts.length; i += 4) {                // x, y, how tall, how sunny
+    const [x, y, tall, lit] = grassData.tufts.slice(i, i + 4)
+    const key = [x, y].map(v => Math.floor(v * metres / .9)).join(), patch = patches.get(key) ?? { at: [], c: [], order: [] }
     patches.set(key, patch)
     for (let b = 0; b < 8; b++) {
       const a = random() * 6.283, out = [Math.cos(a), Math.sin(a)], far = random() * 5, long = tall * (.65 + .5 * random()), over = (.3 + .8 * random()) * long * .7, wide = .75 + .5 * random()

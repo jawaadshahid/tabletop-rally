@@ -4,10 +4,10 @@
     ... -- --quick      a small, grainy light bake, to look at shapes and materials
     ... -- --save       also write garden.blend beside this script, to look round in Blender
 
-It works as art/games/build_games_art.py does: the office's light, packing and export, and models made with its making.py; the plants
-are in plants.py. Only AREA is finished so far, the flower bed and the lawn beside it: src/garden/garden-render.ts draws plain shapes
-everywhere else. It writes, into src/assets/garden: garden-room.glb (everything solid), garden-plants.glb, garden-grass.json (where
-tufts of grass stand, and how much sun each gets; the game grows the blades. And where blooms are, for their shadows on cars), garden-lightmap.webp, garden-shade.webp and garden-env.webp."""
+It works as art/games/build_games_art.py does, with the office's light, packing and export. The models are in garden_models.py, the plants
+in plants.py. It writes, into src/assets/garden: garden-room.glb (everything solid), garden-plants.glb, garden-grass.json (where tufts of
+grass stand and how much sun each gets, from which the game grows the blades; and where blooms are, for their shadows on cars),
+garden-lightmap.webp, garden-shade.webp and garden-env.webp. What moves is made by build_garden_things.py."""
 import hashlib
 import json
 import math
@@ -27,23 +27,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
 import build_office_art as office                                       # noqa: E402
 import making                                                           # noqa: E402
-from making import FINISHES, Maker, U, ring, toned                      # noqa: E402
+from making import FINISHES, Maker                                      # noqa: E402
 sys.path.insert(0, HERE)                                                # the office and the garage have a make_textures.py too
 import plants                                                           # noqa: E402
 import make_textures as ground                                          # noqa: E402
+import garden_models as models                                          # noqa: E402
+from garden_plan import *                                               # noqa: E402,F401,F403
+from garden_plan import back, beside, hazards, off_road, run, shortcut_near  # noqa: E402
 
 ARGS, QUICK = office.ARGS, office.QUICK
-OUT, DRAFT = os.path.join(HERE, "..", "..", "src", "assets", "garden"), tempfile.mkdtemp()
-data = json.load(open(os.path.join(OUT, "garden-track.json")))
-track, shapes, edges, points = data["track"], data["shapes"], data["edges"], data["track"]["points"]
-WIDE, DEEP, BED = 8.75, 6.77, .06
-# What is finished, in metres on the plan as build-garden.mjs has them: x0, y0, x1, y1. These still wait for their own part of the garden.
-AREA, LATER = (1.2, 4.045, 3.95, 6.77), ("Goal net", "Goal post", "Crossbar", "Little goal", "Log pile", "Fence front", "Fence left")
-BED_AT = (1.5, 4.12, 3.35, 5.66)
+DRAFT = tempfile.mkdtemp()
+PATCH = 2.2                                                            # metres: the game draws the garden in squares this big, those in the picture only
+speckled = models.speckled
 
 office.OUT, office.track, office.shapes = DRAFT, track, shapes
-office.SIZE, office.SAMPLES, office.SHADE_SIZE, office.SHADE_SAMPLES = (1024, 12, 1024, 10) if QUICK else (1024, 128, 2048, 48)
-# Late on a summer afternoon: these must match garden-render.ts.
+office.SIZE, office.SAMPLES, office.SHADE_SIZE, office.SHADE_SAMPLES = (2048, 6, 2048, 6) if QUICK else (2048, 96, 4096, 40)
+# Late on a summer afternoon: these must match garden-look.ts.
 office.SUN, office.SUN_COLOUR, office.SUN_WIDE = 2.5, (1, .86, .68), math.radians(1.6)
 office.SKY, office.SKY_COLOUR = .62, (.74, .87, 1)
 office.at_the_wall = lambda: 1e6                                        # no wall lets the sun through here
@@ -56,181 +55,63 @@ class NoWindow:
 
 
 office.LAMPS.append(NoWindow())
+own = lambda name, uv="", shiny=.10, **more: dict(tex=name, tile=ground.TILE[name], uv=uv, rough=.93, shiny=shiny, **more)
 FINISHES.update({
-    "mown": dict(tex="mown", tile=ground.TILE["mown"], uv="", rough=.9, shiny=.12),
-    "lawn": dict(tex="lawn", tile=ground.TILE["lawn"], uv="", rough=.9, shiny=.12),
-    "soil": dict(tex="soil", tile=ground.TILE["soil"], uv="", rough=.95, shiny=.10),
-    "path": dict(tex="path", tile=ground.TILE["path"], uv="", rough=.95, shiny=.10),
-    "bark": dict(tex="bark", tile=ground.TILE["bark"], uv="grain", long=1, boards=1, rough=.9, shiny=.15),
+    "mown": own("mown", shiny=.12), "lawn": own("lawn", shiny=.12), "soil": own("soil"), "path": own("path"), "gravel": own("gravel"), "hedge": own("hedge", shiny=.14),
+    "bark": own("bark", "grain", .15, long=1, boards=1),
+    "sawn": dict(tex="sawn", tile=1, uv="own", rough=.85, shiny=.15),
     "stone": dict(tex="plaster", tile=.30, uv="vary", relief=.9),
     "clay": dict(tex="plaster", tile=.35, uv="vary", relief=.5),
+    "old": dict(tex="lumber", tile=.42, uv="grain", relief=.6, long=1, boards=4),
+    "new": dict(tex="timber", tile=.42, uv="grain", relief=.5, long=1, boards=4),
     "wood": dict(rough=.8, shiny=.2),
+    "water": dict(rough=.06, shiny=.6),
+    "plastic": dict(rough=.34),
+    "cloth": dict(rough=.9, shiny=.1),
     "chalk": dict(rough=.95, shiny=.1, clear=.80),
     "leafy": dict(rough=1, shiny=0),
 })
 theirs = making.picture
 
 
+SHARP = {"hedge": 512, "gravel": 640, "soil": 704, "lawn": 768, "mown": 960}
+
+
 def picture(name, plain=False):
     path = os.path.join(HERE, "textures", name + ".png")
-    return bpy.data.images.load(path, check_existing=True) if os.path.exists(path) else None if name.split("-")[0] in ground.TILE else theirs(name, plain)
+    if os.path.exists(path):
+        image = bpy.data.images.load(path, check_existing=True)
+        if image.size[0] > SHARP.get(name, 4096):             # no screen shows more of these than this
+            image.scale(SHARP[name], SHARP[name])
+            image.pack()
+        return image
+    return None if name.split("-")[0] in (*ground.TILE, "sawn") else theirs(name, plain)
 
 
 making.picture = picture
-X, Y = lambda x: x - WIDE / 2, lambda y: DEEP / 2 - y                  # from the plan to Blender, whose y runs away from the player
-plan = lambda x, y: (x * U + WIDE / 2, y * U + DEEP / 2)               # and from the layout file to the plan
-inside = lambda x, y: AREA[0] < x < AREA[2] and AREA[1] < y < AREA[3]
-MODELS = {}
 
 
-def model(*names):
-    def keep(make):
-        for name in names:
-            MODELS[name] = make
-        return make
-    return keep
-
-
-def speckled(obj, low=.86, high=1.08, size=9.0):
-    """Lighter and darker patches, so that no two stones or pieces of lawn look the same."""
-    noise = np.random.default_rng(3)
-    waves = [(noise.uniform(-1, 1, 3) * size * k, noise.uniform(0, 6.28)) for k in (.35, .6, 1, 1.7) for _ in range(2)]
-    here, tint = np.array([obj.matrix_world @ v.co for v in obj.data.vertices]), obj.data.color_attributes["Tint"].data
-    wave = sum(np.sin(here @ w + p) for w, p in waves) / 8 ** .5
-    tone = np.clip((low + high) / 2 + wave * (high - low) / 2, low, high)
-    for loop in obj.data.loops:
-        c = tint[loop.index].color
-        tint[loop.index].color = (*(min(1, v * tone[loop.vertex_index]) for v in c[:3]), 1)
-    return obj
-
-
-# ------------------------------------------------------------------ what lines the road
-BARKS, STONES = ("#f2e6d8", "#e4d6c4", "#ffffff"), ("#fffaf0", "#e6e3dc", "#fff0d8", "#dfe6e6", "#f6e2c6")
-
-
-def sawn(m, r, at, turn, sides=16):
-    """The end of a log: pale wood with its rings, darker under the bark."""
-    standing, way = abs(turn[1]) < .1, office.Matrix.Rotation(turn[2], 4, "Z") @ office.Matrix.Rotation(turn[1], 4, "Y") @ Vector((0, 0, 1))
-    rings = ((1, "#a97f52"), (.88, "#d9b682"), (.62, "#c69a63"), (.56, "#dcbb88"), (.32, "#c2945c"), (.27, "#d7b27c"))
-    age, grey = m.random.uniform(.70, .98), m.random.uniform(0, .45)          # weathered, each in its own way
-    for k, (part, colour) in enumerate(rings if standing else (rings[0], rings[1], rings[4])):
-        o = m.turned("wood", toned(colour, age, grey), [(0, 0), (r * part, 0)], Vector(at) + k * .0003 * way, turn, sides)
-        if standing and k:
-            o["lies"] = True
-
-
-def log(m, long, r, at=(0, 0, 0), turn=0.0, sides=14):
-    """A piece of a branch, lying down, a little crooked and thicker at one end."""
-    rng, n = m.random, max(3, round(long / .05))
-    with m.moved(at, turn):
-        bend = rng.uniform(-.0035, .0035)
-        line = [(-long / 2 + long * k / n, bend * math.sin(math.pi * k / n), r + .0004) for k in range(n + 1)]
-        m.hose("bark", rng.choice(BARKS), line, [r * rng.uniform(.94, 1.0) for _ in line], sides)
-        for e in (-1, 1):
-            sawn(m, r * .93, (e * (long / 2 + .0004), 0, r + .0004), (0, e * math.pi / 2, 0), sides)
-
-
-def stone(m, w, d, h, at=(0, 0, 0), turn=0.0):
-    rng = m.random
-    o = m.pebble("stone", toned(rng.choice(STONES), rng.uniform(.58, .80)), (w, d, h), at, rng.uniform(.30, .55), (0, 0, turn), cuts=5)
-    lumps = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, .6))).normalized(), rng.uniform(.62, .92)) for _ in range(5)]
-    for v in o.data.vertices:                                # a few flat sides, as if knocked off
-        p = Vector((v.co.x / w * 2, v.co.y / d * 2, v.co.z / h))
-        for way, far in lumps:
-            over = p.dot(way) - far
-            if over > 0:
-                p -= way * over * .7
-        v.co = Vector((p.x * w / 2, p.y * d / 2, max(0, p.z) * h))
-    return speckled(o, .74, 1.12, 42)
-
-
-@model("Edge block")
-def edge_block(m, s, w, d, h):
-    """A row of what a garden has lying about: logs, stones, old bricks and flowerpots."""
-    rng, colour = m.random, s["c"]
-    if w > .09 and colour in ("#a9a69b", "#9a9a94"):
-        cut = rng.uniform(.42, .58) * w
-        for x, wide in ((-w / 2 + cut / 2, cut), (cut / 2, w - cut)):
-            stone(m, wide * 1.03, d, h * rng.uniform(.78, 1), (x, 0, 0), rng.uniform(-.05, .05))
-    elif w > .09 and colour == "#b06a4a":
-        n = 2 if w > .14 else 1
-        for k in range(n):                                   # old bricks, end to end, their corners worn
-            o = m.box("clay", rng.choice(("#c4694a", "#b85a3e", "#cf7a56")), (w / n - .006, d * .94, h * .86), ((k + .5) * w / n - w / 2, 0, 0), .0045, (0, 0, rng.uniform(-.03, .03)), 2)
-            speckled(o, .80, 1.08, 60)
-    elif w > .09:
-        log(m, w - .004, min(d, h) / 2 * .98, turn=rng.uniform(-.02, .02))
-    elif colour == "#b06a4a":
-        r = min(w, d) / 2                                    # a little flowerpot, upside down
-        m.turned("clay", "#cf7750", [(r * .98, 0), (r * .98, h * .26), (r * .86, h * .28), (r * .66, h * .96), (r * .60, h), (r * .20, h), (r * .18, h * .97), (0, h * .97)], sides=20)
-    elif colour in ("#a9a69b", "#9a9a94"):
-        stone(m, w, d, h, turn=rng.uniform(0, 3))
-    else:                                                    # a slice of a branch, stood on its end
-        r = min(w, d) / 2 * .97
-        m.turned("bark", rng.choice(BARKS), [(r, 0), (r, h - .002), (r * .95, h)], sides=14)
-        sawn(m, r * .95, (0, 0, h), (0, 0, 0), 14)
-
-
-@model("Bed log", "Bed kerb")
-def log_roll(m, s, w, d, h):
-    """Short round stakes side by side, as sold by the roll to edge a border."""
-    long, thick, turn = (w, d, 0) if w > d else (d, w, math.pi / 2)
-    if s["n"] == "Bed kerb":                                 # these pieces overlap along the road: one stake each
-        long, thick, turn = .040, d, 0
-    n = max(1, round(long / (thick * .98)))
-    with m.moved(turn=turn):
-        for k in range(n):
-            r, high = min(thick, long / n) / 2 * 1.0, h * m.random.uniform(.90, 1.0)
-            x = (k + .5) * long / n - long / 2
-            m.turned("bark", m.random.choice(("#d8b48c", "#caa57e", "#e6c49a")), [(r, 0), (r, high - .003), (r * .90, high)], (x, 0, 0), sides=12)
-            sawn(m, r * .90, (x, 0, high), (0, 0, 0), 12)
-
-
-@model("Bed stone")
-def bed_stone(m, s, w, d, h):
-    stone(m, w * 1.02, d * 1.02, h, turn=m.random.uniform(0, 3))
-
-
-WORDS = iter(("DAISIES", "MARIGOLD", "ZINNIA"))
-
-
-@model("Plant label")
-def plant_label(m, s, w, d, h):
-    """A wooden label, written on by hand, on a stick in the soil. It leans back so that it can be read from above."""
-    with m.moved(roll=-.45):
-        m.box("wood", "#e9dcc0", (.012, .004, h * .7), (0, .002, -.01), .001)
-        m.box("wood", "#f4ead2", (w * 1.25, .004, h * .42), (0, 0, h * .52), .0015, corner=0)
-        m.text("wood", "#3a4a63", next(WORDS), .0125, (0, -.0024, h * .74), making.FRONT, wide=w * 1.1)
-
-
-@model("Flower bed", "Flower stem", "Flower row")
-def grown(*_):
-    """Laid by floors(), or grown by planting()."""
+def save_shade(shadows):
+    """As the office's, packed a little harder: grass hides what that costs."""
+    path, size = os.path.join(DRAFT, "office-shade.webp"), office.SHADE_SIZE
+    image = bpy.data.images.new("_shade", size, size, alpha=False)
+    image.colorspace_settings.is_data = True
+    grey = shadows[::-1, :, None]
+    image.pixels.foreach_set(np.concatenate([grey, grey, grey, np.ones_like(grey)], 2).astype(np.float32).ravel())
+    image.file_format, image.filepath_raw = "WEBP", path
+    image.save(quality=56)
+    bpy.data.images.remove(image)
 
 
 # ------------------------------------------------------------------ the ground
-def road_part():
-    """The points of the road near the finished area: number, x, y away from the player, up, half its width, and the way to its right."""
-    n, out = len(points), []
-    for i, (x, y, z) in enumerate(points):
-        px, py = plan(x, y)
-        if not (AREA[0] - .3 < px < AREA[2] + .3 and AREA[1] - .3 < py < AREA[3]) or z > 60:
-            continue
-        a, b = points[i - 1], points[(i + 1) % n]
-        way = Vector((b[0] - a[0], -(b[1] - a[1]))).normalized()
-        out.append((i, x * U, -y * U, z * U, edges[i] * U, way.y, -way.x))
-    return out
-
-
-ROAD = road_part()
-on_bed = lambda x, y, more=0: BED_AT[0] - more < x < BED_AT[2] + more and BED_AT[1] - more < y < BED_AT[3] + more
-PATH = [p for p in ROAD if on_bed(*plan(p[1] / U, -p[2] / U), .27) and plan(0, -p[2] / U)[1] < 5.72]
-LAWN = [p for p in ROAD if p not in PATH or not on_bed(*plan(p[1] / U, -p[2] / U), .20)]
+PATH = [p for p in ROAD if on_bed(*back(p[1], p[2]), .27) and p[2] > Y(5.72)]
+MOWN = [i for a, b in ((PATIO_END, BED_IN), (BED_OUT, DOWN), (UP, BOARDS), (BANK, LOG)) for i in run(a, b)]
 near_path = lambda x, y: min(math.hypot(x - p[1], y - p[2]) - p[4] for p in PATH)
+long_grass = lambda i: 24 * U if i in VERGE else 0
 
 
 def strip(m, material, colour, run, side, up, jagged=0.0, lies=False, parts=1, worn=1.0):
-    """The road over these points. side(p): how far it reaches from the middle. worn: how much of its
-    colour is left at its edges."""
+    """The road over these points. side(p): how far it reaches from the middle. worn: how much of its colour is left at its edges."""
     bm, rows = bmesh.new(), []
     for i, x, y, z, wide, rx, ry in run:
         reach = [side((i, x, y, z, wide)) + (m.random.uniform(-jagged, jagged) if jagged else 0) for _ in (0, 1)]
@@ -253,38 +134,114 @@ def strip(m, material, colour, run, side, up, jagged=0.0, lies=False, parts=1, w
     return o
 
 
+def strip_beside(m, material, colour, numbers, s, inner, up):
+    """A strip along one side of the road, from `inner` metres off its middle to its edge."""
+    bm, rows = bmesh.new(), []
+    for i in numbers:
+        rows.append([bm.verts.new(beside(i, s * (inner + (ROAD[i][4] - inner) * k / 3 + (m.random.uniform(-.004, .004) if k == 0 else 0)), up)) for k in range(4)])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(3):
+            f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+            f.normal_update()
+            if f.normal.z < 0:
+                f.normal_flip()
+    o = m.add(bm, material, colour, as_drawn=True)
+    o["lies"] = True
+    return o
+
+
+def patches(x0, y0, x1, y1):
+    """A rectangle on the plan, cut where the patches of the garden meet."""
+    cut = lambda a, b: [a, *[k * PATCH for k in range(1, 5) if a + .02 < k * PATCH < b - .02], b]
+    xs, ys = cut(x0, x1), cut(y0, y1)
+    return [(a, c, b, d) for a, b in zip(xs, xs[1:]) for c, d in zip(ys, ys[1:])]
+
+
+def grid(m, x0, y0, x1, y1, rise, material, colour, step=.10):
+    nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
+    bm = bmesh.new()
+    rows = [[bm.verts.new((X(x0 + (x1 - x0) * i / nx), Y(y0 + (y1 - y0) * j / ny), rise(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny))) for i in range(nx + 1)] for j in range(ny + 1)]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(nx):
+            bm.faces.new((a[i], b[i], b[i + 1], a[i + 1]))
+    return m.add(bm, material, colour, as_drawn=True)
+
+
+def squares(name):
+    """The flat rectangles of one kind, as x0, y0, x1, y1 on the plan."""
+    return [(*plan(*s["p"][0][:2]), *plan(*s["p"][2][:2])) for s in shapes if s["k"] == "sheet" and s["n"] == name]
+
+
 def floors():
     m = Maker("Lawn", None)
-    step = .05
+    bx0, by0, bx1, by1 = BED_AT
+    for q in squares("grass"):
+        # Not under the flower bed or the patio.
+        x0, y0, x1, y1 = q
+        whole = [q]
+        for hx0, hy0, hx1, hy1 in (BED_AT, (6.25, 5.6, WIDE, DEEP)):
+            left = []
+            for x0, y0, x1, y1 in whole:
+                l, r, t, b = max(x0, hx0), min(x1, hx1), max(y0, hy0), min(y1, hy1)
+                left += [(x0, y0, x1, y1)] if l >= r - 1e-6 or t >= b - 1e-6 else [p for p in ((x0, y0, x1, t), (x0, b, x1, y1), (x0, t, l, b), (r, t, x1, b)) if p[2] > p[0] + 1e-4 and p[3] > p[1] + 1e-4]
+            whole = left
+        for part in whole:
+            for piece in patches(*part):
+                speckled(grid(m, *piece, lambda *_: 0, "lawn", "#d9d9d0", .14), .60, .86, 5)
+    # The road over the lawn: mown in stripes, narrower where longer grass grows in from both sides.
+    def striped(material, numbers, colours, low, jagged):
+        runs = []
+        for a, b in zip(numbers, numbers[1:]):
+            if (a + 1) % N != b:
+                continue
+            if not runs or runs[-1][-1] != a or a % 8 == 0:
+                runs.append([a])
+            runs[-1].append(b)
+        for part in runs:
+            o = strip(m, material, colours[part[0] // 8 % 2], [ROAD[i] for i in part], lambda p: p[4] - long_grass(p[0]), .0007, jagged, parts=4)
+            speckled(o, low, 1.0, 7)
+    on_soil = set(p[0] for p in PATH if on_bed(*back(p[1], p[2]), .20))
+    striped("mown", [i for i in MOWN if i not in on_soil], ("#d6dfc9", "#ffffff"), .90, 0)
+    striped("gravel", run(FOOT, PATIO), ("#f4eadb", "#fff6e8"), .84, .006)
+    # The turf over the ants' nest, all in one group: it fades while a car is below.
+    over, tops = Maker("Turf", "nest"), [(*plan(s["x"] - s["halfX"], s["y"] - s["halfY"]), *plan(s["x"] + s["halfX"], s["y"] + s["halfY"])) for s in shapes if s["n"] == "Turf"]
+    held = lambda x, y: any(a - 1e-6 < x < c + 1e-6 and b - 1e-6 < y < d + 1e-6 for a, b, c, d in tops)
 
-    def grid(x0, y0, x1, y1, rise, material, colour):
-        nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
-        bm = bmesh.new()
-        rows = [[bm.verts.new((X(x0 + (x1 - x0) * i / nx), Y(y0 + (y1 - y0) * j / ny), rise(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny))) for i in range(nx + 1)] for j in range(ny + 1)]
-        for a, b in zip(rows, rows[1:]):
-            for i in range(nx):
-                bm.faces.new((a[i], b[i], b[i + 1], a[i + 1]))
-        return m.add(bm, material, colour, as_drawn=True)
-    x0, y0, x1, y1 = BED_AT
-    for q in ((AREA[0], AREA[1], AREA[2], y0), (AREA[0], y0, x0, y1), (x1, y0, AREA[2], y1), (AREA[0], y1, AREA[2], AREA[3])):
-        speckled(grid(*q, lambda *_: 0, "lawn", "#d9d9d0"), .60, .86, 5)
-    # The road over the lawn: mown in stripes, narrower along the straight, where longer grass grows in from both sides.
-    lies = lambda p: p[4] - (24 * U if p[2] < Y(5.9) and p[1] > X(1.75) else 0)
-    runs, last = [], None
-    for p in LAWN:
-        if last is None or p[0] != last + 1 or p[0] // 8 != last // 8:
-            if runs and last is not None and p[0] == last + 1:
-                runs[-1].append(p)
-            runs.append([])
-        runs[-1].append(p)
-        last = p[0]
-    for run in runs:
-        run = [p for p in run if AREA[0] - .03 < p[1] + WIDE / 2 < AREA[2] + .03]
-        if len(run) > 1:
-            o = strip(m, "mown", "#ffffff" if run[0][0] // 8 % 2 else "#d6dfc9", run, lies, .0007, lies=True, parts=4)
-            speckled(o, .90, 1.0, 7)
+    def thick(x, y):
+        """Turf is thick where it bridges the tunnel, and runs out level with the lawn everywhere else."""
+        rim = any(not held(x + a, y + b) for a in (-.01, .01) for b in (-.01, .01))
+        return .0012 if rim and not over_nest(X(x), Y(y), .03) else .034
+    for q in tops:
+        x0, y0, x1, y1 = q
+        speckled(grid(over, *q, thick, "lawn", "#d9d9d0"), .60, .86, 5)
+        for a, b, out in (((x0, y0), (x1, y0), (0, -.02)), ((x1, y0), (x1, y1), (.02, 0)), ((x1, y1), (x0, y1), (0, .02)), ((x0, y1), (x0, y0), (-.02, 0))):
+            n = max(1, round(math.hypot(b[0] - a[0], b[1] - a[1]) / .05))
+            for k in range(n):                               # its edges, of earth and roots
+                p, q2 = [(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n) for t in (k, k + 1)]
+                if not held((p[0] + q2[0]) / 2 + out[0], (p[1] + q2[1]) / 2 + out[1]) and max(thick(*p), thick(*q2)) > .01:
+                    bm = bmesh.new()
+                    bm.faces.new([bm.verts.new((X(x), Y(y), z)) for (x, y), z in ((p, max(.0045, thick(*p))), (p, .004), (q2, .004), (q2, max(.0045, thick(*q2))))])
+                    over.add(bm, "soil", "#d8c4ae", as_drawn=True)
+    speckled(strip(m, "path", "#d9b48c", [ROAD[i] for i in run(DOWN - 7, UP + 7)], lambda p: p[4] + .011, .0002, parts=8, worn=.62), .72, 1.0, 9)
+    # Low shrubs fill the border inside the climb: whoever falls into them is put back.
+    cells = [(*plan(*s["p"][0][:2]), *plan(*s["p"][2][:2])) for s in shapes if s["k"] == "sheet" and s["n"] == "pit" and s["p"][0][2] > 0]
+    within = lambda x, y: any(a - 1e-6 <= x <= c + 1e-6 and b - 1e-6 <= y <= d + 1e-6 for a, b, c, d in cells)
+    seen = {}
+
+    def shrubs(x, y):
+        key = round(x, 3), round(y, 3)
+        if key not in seen:
+            deep = sum(within(x + r * math.cos(a), y + r * math.sin(a)) for r in (.02, .05, .09) for a in (k * math.pi / 4 for k in range(8))) / 24
+            seen[key] = -.03 if in_pond(x, y) else .003 + .075 * max(0, deep - .35) * (1 + .5 * math.sin(x * 47 + 2 * math.sin(y * 31)) * math.sin(y * 53))
+        return seen[key]
+    for q in cells:
+        speckled(grid(m, *q, shrubs, "hedge", "#dbe6cc", .05), .66, 1.0, 14)
+    # Bare earth under the hoops, and beneath the tree house.
+    b = hazards["bees"]
+    around = run(*b["shelter"])
+    speckled(strip_beside(m, "soil", "#dccdbf", around, b["side"], b["inner"] * U, .0009), .8, 1, 10)
     # Soil heaped a little between the plants, and lower where the path is trodden into it.
-    step = .025
+    x0, y0, x1, y1 = BED_AT
     bumps = np.random.default_rng(8)
     waves = [(bumps.uniform(-1, 1, 2) * k, bumps.uniform(0, 6.28)) for k in (14, 22, 35, 60) for _ in range(3)]
 
@@ -293,20 +250,21 @@ def floors():
         away = near_path(px, py)
         rough = sum(math.sin(px * w[0] + py * w[1] + p) for w, p in waves) / 12 ** .5
         return BED - .004 + min(1, max(0, away / .05)) * (.006 + .0045 * rough)
-    speckled(grid(x0 - .01, y0 - .01, x1 + .01, y1 + .01, heap, "soil", "#f0e6dc"), .78, 1.0, 9)
-    run, fine = PATH, []
-    for a, b in zip(run, run[1:]):
+    for q in patches(x0 - .01, y0 - .01, x1 + .01, y1 + .01):
+        speckled(grid(m, *q, heap, "soil", "#f0e6dc", .025), .78, 1.0, 9)
+    fine = []
+    for a, b in zip(PATH, PATH[1:]):
         if b[0] == a[0] + 1:
             for k in range(2):
                 t = k / 2
                 fine.append((a[0], *(u + (v - u) * t for u, v in zip(a[1:], b[1:]))))
-    fine.append(run[-1])
+    fine.append(PATH[-1])
     speckled(strip(m, "path", "#d6dce4", fine, lambda p: p[4] - .004, .0006, .0055, parts=12, worn=.52), .84, 1.0, 8)
     # Pebbles and clods along its edges.
     rng = random.Random(4)
     for p in fine:
         for side in (-1, 1):
-            for _ in range(rng.choice((1, 3, 5, 9))):
+            for _ in range(rng.choice((1, 2, 3, 5))):
                 off = side * (p[4] + rng.gauss(.002, .011))
                 x, y, size = p[1] + p[5] * off + rng.uniform(-.01, .01), p[2] + p[6] * off, rng.uniform(.003, .010) * rng.uniform(.6, 1.2)
                 if on_bed(*(x + WIDE / 2, DEEP / 2 - y), -.03) and near_path(x, y) > -.024:
@@ -314,13 +272,12 @@ def floors():
 
 
 def road_marks():
-    """An arrow every so often, chalked on the grass and the path."""
-    m, n = Maker("Chalk mark", None), len(points)
-    at = {p[0]: p for p in ROAD}
-    for i in range(13, n, 26):
-        if not all(i + k in at for k in range(-2, 4)) or not inside(*plan(points[i][0], points[i][1])) or any(abs(points[i + k][2] - points[i][2]) > .5 for k in (-2, -1, 1, 2)):
+    """An arrow every so often, chalked on whatever the road is there."""
+    m = Maker("Chalk mark", None)
+    for i in range(13, N, 26):
+        if any(abs(points[(i + k) % N][2] - points[i][2]) > .5 for k in (-2, -1, 1, 2)) or 2.1 < back(*ROAD[i][1:3])[0] < 3.35 and back(*ROAD[i][1:3])[1] < 1:
             continue
-        spot = lambda k, side: Vector((at[i + k][1] + at[i + k][5] * side, at[i + k][2] + at[i + k][6] * side, at[i + k][3] + .0011))
+        spot = lambda k, side: beside(i + k, side, .0046 if i in run(BOARDS, BANK) else .0011 if points[i][2] < 300 else .0052)
         tail, tip = spot(-1, 0), spot(2, 0)
         for a, b in ((tail, tip), (spot(0, -.046), tip), (spot(0, .046), tip)):
             way = (b - a).normalized()
@@ -330,9 +287,69 @@ def road_marks():
 
 
 # ------------------------------------------------------------------ what grows
+def rest(garden):
+    """Everything that grows outside the flower bed."""
+    pick, solid = random, [s for s in shapes if s["k"] != "sheet" and s["z0"] < 60 and s["n"] not in ("Turf", "Flower bed", "Patio step") and not s["n"].startswith("Fence")]
+    at = np.array([(s["x"] * U, -s["y"] * U, s["halfX"] * U, s["halfY"] * U, math.cos(s["heading"]), math.sin(s["heading"])) for s in solid])
+
+    def free(x, y, more):
+        """Is there lawn here, away from the road, the water and whatever stands about?"""
+        px, py = back(x, y)
+        dx, dy = x - at[:, 0], -(y - at[:, 1])
+        if (np.hypot(np.maximum(0, abs(dx * at[:, 4] + dy * at[:, 5]) - at[:, 2]), np.maximum(0, abs(dy * at[:, 4] - dx * at[:, 5]) - at[:, 3])) < more).any():
+            return False
+        return not (on_bed(px, py, .06 + more) or px > 6.22 - more and py > 5.57 - more or in_pond(px, py, more) or over_nest(x, y, more) or shortcut_near(x, y, more) or off_road(x, y) < more)
+    # Vegetables in rows: lettuces and cabbages, carrots, and strawberries.
+    for s, rows in zip([s for s in shapes if s["n"] == "Vegetable bed"], (("cabbage", "carrot", "lettuce", "carrot"), ("lettuce", "strawberry", "cabbage"), ("carrot", "lettuce", "cabbage", "strawberry", "lettuce"))):
+        w, d, x, y, top = 2 * s["halfX"] * U, 2 * s["halfY"] * U, s["x"] * U, -s["y"] * U, s["z1"] * U - .022
+        for j, kind in enumerate(rows):
+            gap = {"cabbage": .125, "lettuce": .095, "carrot": .050, "strawberry": .090}[kind]
+            n = int((w - .12) / gap)
+            for k in range(n):
+                garden.vegetable(kind, x + (k + .5 - n / 2) * gap + pick.uniform(-.006, .006), y + ((j + .5) / len(rows) - .5) * (d - .10), top)
+    # The tree's leaves, in clumps, left out wherever they would come between the camera and the road.
+    trunk = next(s for s in shapes if s["n"] == "Tree trunk")
+    tx, ty, clumps = trunk["x"] * U, -trunk["y"] * U, 0
+    for k in range(230):
+        a, far = pick.uniform(0, 6.28), .02 + 1.18 * pick.random() ** .62
+        x, y, z = tx + far * math.cos(a), ty + far * math.sin(a), 1.56 + pick.uniform(-.04, .22)
+        if not garden.clear(x, y, z, .165) or not (.05 < x + WIDE / 2 and y < Y(.05)):
+            continue
+        clumps += 1
+        garden.leaves(x, y, z, 42)
+    print("Clumps of leaves:", clumps)
+    # Reeds and irises by the water, ferns and broad leaves in the shade of the tree, and a few flowers along the fences.
+    for x, y, kind in ((2.52, 1.72, "reed"), (2.60, 1.60, "reed"), (4.15, 2.55, "reed"), (4.20, 2.72, "reed"), (4.02, 3.10, "reed"), (3.92, 3.22, "iris"), (4.24, 2.38, "iris"), (2.72, 1.55, "iris"), (3.62, 3.46, "iris"), (3.40, 3.52, "reed"),
+                       (2.35, 2.12, "fern"), (1.62, 2.12, "fern"), (.95, 2.10, "fern"), (2.05, 2.28, "broad"), (1.30, 2.22, "broad"), (.20, 2.35, "fern"), (.18, 2.95, "broad"), (.20, 3.45, "fern"), (.17, 4.20, "fern"), (.22, 4.55, "broad"),
+                       (2.75, .95 + .18, "broad"), (4.3, 1.28, "fern"), (5.30, .15, "fern"), (5.9, .14, "broad"), (6.55, .16, "fern"), (8.60, 1.75, "broad"), (6.55, 2.95 - .2, "fern"), (8.62, 5.25, "fern"), (6.75, 1.55, "broad")):
+        if garden.clear(X(x), Y(y), .10, .06) and off_road(X(x), Y(y)) > .10:
+            garden.leafy(kind, X(x), Y(y), -.05 if in_pond(x, y, -.04) else 0)
+    for kind, x, y, high, count, r, spread, colours in (("daisy", 7.10, .16, .17, 7, .026, .07, None), ("cosmos", 7.32, .20, .20, 6, .031, .075, ["#e0669c", "#f0a6c8", "#f7e3ee"]), ("marigold", 6.62, 3.02, .11, 6, .025, .06, ["#f58a0c", "#ffb21f"]), ("zinnia", 8.62, 2.05, .15, 5, .028, .06, ["#d7263d", "#f2643c"]), ("daisy", .22, 4.85, .15, 6, .026, .06, None)):
+        garden.flower(kind, X(x), Y(y), 0, 0, high, count, r, spread, colours, leaves=16, leaf=(.05, .012))
+    for x, y, r in ((8.55, 6.58, .105), (8.60, 5.78, .085), (6.42, 5.73, .070), (8.36, 6.65, .060)):     # the pots on the patio
+        garden.potful(X(x), Y(y), .08 + r * 1.58, r)
+    made = 0
+    for _ in range(1500):
+        x, y = pick.uniform(X(.1), X(8.65)), pick.uniform(Y(6.7), Y(.08))
+        if made < 180 and pick.random() < .6 and free(x, y, .03):
+            made += 1
+            (garden.dandelion if pick.random() < .16 else garden.lawn_daisy)(x, y)
+
+
+def in_pond(px, py, more=0.0):
+    return ((px - 3.3) / (.88 * 1.09 + more)) ** 2 + ((py - 2.42) / (1.0 * 1.09 + more)) ** 2 < 1
+
+
+DUG = np.array([ROAD[i][1:5] for i in run(DOWN - 11, UP + 5)])
+
+
+def over_nest(x, y, more=0.0):
+    return bool((np.hypot(DUG[:, 0] - x, DUG[:, 1] - y) - DUG[:, 3]).min() < .068 + more)
+
+
 def planting():
     random.seed(12)
-    garden = plants.Plants([p[1:3] + (p[4],) for p in ROAD if inside(*plan(p[1] / U, -p[2] / U))])
+    garden = plants.Plants([p[1:3] + (p[4], p[3]) for p in ROAD])
     stems = [s for s in shapes if s["n"] == "Flower stem"]
     kinds = ("cosmos", "zinnia", "marigold", "daisy", "marigold", "cosmos", "zinnia", "daisy", "zinnia",
              "cosmos", "zinnia", "lavender", "daisy", "marigold", "marigold", "daisy", "zinnia", "daisy", "marigold", "lavender", "cosmos", "marigold", "zinnia", "daisy", "cosmos")
@@ -370,12 +387,8 @@ def planting():
         x, y = s["x"] * U + random.gauss(0, .075), -s["y"] * U + random.gauss(0, .075)
         if near_path(x, y) > .015 and on_bed(x + WIDE / 2, DEEP / 2 - y, -.05):
             garden.petal(x, y, BED + .012, random.choice(("#e0669c", "#f58a0c", "#f7e3ee", "#d7263d")))
-    walls = [s for s in shapes if s["k"] != "sheet" and inside(*plan(s["x"], s["y"]))]
-    for _ in range(150):
-        x, y = random.uniform(AREA[0], AREA[2]), random.uniform(AREA[1], AREA[3])
-        if not on_bed(x, y, .09) and garden.clear(X(x), Y(y), .03, .03) and not any(abs(s["x"] * U - X(x)) < s["halfX"] * U + .03 and abs(-s["y"] * U - Y(y)) < s["halfY"] * U + .03 for s in walls):
-            garden.lawn_daisy(X(x), Y(y))
-    done = garden.patches()
+    rest(garden)
+    done = garden.patches(.7)
     print("Plants:", [len(part.verts) for part in done], "corners,", sum(len(part.faces) for part in done), "faces")
     return [part.mesh(f"Plants {k}") for k, part in enumerate(done)], garden.blooms
 
@@ -441,27 +454,25 @@ def grass():
     rng, out = random.Random(21), []
     scene, sun = bpy.context.scene, Vector((track["toSun"][0], -track["toSun"][2], track["toSun"][1])).normalized()
     deps = bpy.context.evaluated_depsgraph_get()
-    walls = [s for s in shapes if s["k"] != "sheet" and s["n"] not in LATER and inside(*plan(s["x"], s["y"])) and s["z0"] < 5]
-    road = np.array([(p[1], p[2], p[4] - (24 * U if p[2] < Y(5.9) and p[1] > X(1.75) else 0)) for p in ROAD])
-
-    def beside(s, x, y):
-        cos, sin = math.cos(s.get("heading", 0)), math.sin(s.get("heading", 0))
-        dx, dy = x / U - s["x"], -y / U - s["y"]
-        return math.hypot(max(0, abs(dx * cos + dy * sin) - s["halfX"]), max(0, abs(dy * cos - dx * sin) - s["halfY"])) * U
-    for _ in range(26000):
-        x, y = X(rng.uniform(AREA[0], AREA[2])), Y(rng.uniform(AREA[1], AREA[3]))
-        if on_bed(x + WIDE / 2, DEEP / 2 - y, .062):
-            continue
+    solid = [s for s in shapes if s["k"] != "sheet" and s["z0"] < 5 and s["n"] not in ("Turf", "Flower bed", "Patio step", "Nest wall")]
+    at = np.array([(s["x"] * U, -s["y"] * U, s["halfX"] * U, s["halfY"] * U, math.cos(s["heading"]), math.sin(s["heading"])) for s in solid])
+    road = np.array([(p[1], p[2], p[4] - long_grass(p[0])) for p in ROAD if p[3] < .12])
+    shrubs = squares("pit")
+    for _ in range(205000):
+        x, y, luck = X(rng.uniform(.02, WIDE - .02)), Y(rng.uniform(.02, DEEP - .02)), rng.random()
         off = (np.hypot(road[:, 0] - x, road[:, 1] - y) - road[:, 2]).min()
-        by = min(beside(s, x, y) for s in walls)
-        if off < .002 or by < .002:
+        if off < .002 or off >= .035 and luck > .62:
             continue
-        thick = 1 if off < .035 else .75 if by < .03 else .16
-        if rng.random() > thick:
+        dx, dy = x - at[:, 0], -(y - at[:, 1])
+        by = np.hypot(np.maximum(0, abs(dx * at[:, 4] + dy * at[:, 5]) - at[:, 2]), np.maximum(0, abs(dy * at[:, 4] - dx * at[:, 5]) - at[:, 3])).min()
+        # Thinner where the camera only just reaches.
+        thick = .8 if off < .035 else .5 if by < .03 else .085 if off < .5 else .05
+        px, py = back(x, y)
+        if by < .002 or luck > thick or on_bed(px, py, .062) or px > 6.23 and py > 5.58 or in_pond(px, py) or over_nest(x, y) or .33 < px < 2.2 and .33 < py < 1.88 or 3.3 < px < 5 and .22 < py < .88 or any(a < px < c and b < py < d for a, b, c, d in shrubs):
             continue
-        tall = rng.uniform(.011, .018) if off < .05 else rng.uniform(.020, .040) if by < .03 else rng.uniform(.018, .032)
+        tall = rng.uniform(.011, .018) if off < .05 or shortcut_near(x, y, .02) else rng.uniform(.020, .040) if by < .03 else rng.uniform(.018, .032)
         lit = sum(not scene.ray_cast(deps, Vector((x + rng.uniform(-.008, .008), y + rng.uniform(-.008, .008), tall * .8)), sun)[0] for _ in range(4)) / 4
-        out.append([round(x / U, 1), round(-y / U, 1), round(tall / U, 1), lit])
+        out.append([round(x / U), round(-y / U), round(tall / U), lit])
     print("Tufts of grass:", len(out))
     return out
 
@@ -491,44 +502,92 @@ def layout_mark():
     return hashlib.sha256(json.dumps([data[k] for k in ("shapes", "kinds", "edges")], separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-lost = set()
-for s in shapes:
-    if s["k"] == "sheet" or s["n"] in LATER or not inside(*plan(s["x"], s["y"])):
-        continue
-    make = MODELS.get(s["n"])
-    if not make:
-        lost.add(s["n"])
-    (make or office.plain)(Maker(s["n"], s.get("g"), s["x"], s["y"], s["z0"], s.get("heading", 0)), s, 2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U)
-print("Still plain:", ", ".join(sorted(lost)) or "nothing")
-floors()
-road_marks()
-room, lying = office.join()
-for o in lying:
-    o.hide_render = True
-office.pack_light(room)
-grown_up, blooms = planting()
-light_plants = leaf_light(grown_up)
-if "--save" in ARGS:
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "garden.blend"), compress=True)
-light, shadows = office.bake(room)
-office.save_shade(shadows)
-office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .05))
-bpy.context.view_layer.update()
-tufts = grass()
-light_plants()
-office.lay_down(room, lying)
-office.export(room)
-shutil.move(os.path.join(DRAFT, "office-room.glb"), os.path.join(DRAFT, "room.glb"))
-office.kit.drop_unseen = no_directions
-office.export(grown_up)
-sky()
-x0, y0, x1, y1 = AREA
-with open(os.path.join(OUT, "garden-grass.json"), "w") as f:
-    json.dump({"layout": layout_mark(), "area": [round(v, 2) for v in (X(x0) / U, -Y(y0) / U, X(x1) / U, -Y(y1) / U)], "later": LATER, "tufts": tufts,
-               "blooms": [[round(x / U), round(-y / U), round(z / U), round(r / U)] for x, y, z, r in blooms]}, f, separators=(",", ":"))
-for old, new in (("room.glb", "room.glb"), ("office-room.glb", "plants.glb"), ("office-lightmap.webp", "lightmap.webp"), ("office-shade.webp", "shade.webp"), ("env.webp", "env.webp")):
-    shutil.move(os.path.join(DRAFT, old), os.path.join(OUT, "garden-" + new))
-    print(f"garden-{new}: {os.path.getsize(os.path.join(OUT, 'garden-' + new)) / 1e6:.2f} MB")
-shutil.rmtree(DRAFT)
-print(f"Done in {time.perf_counter() - office.began:.0f} s")
+# ------------------------------------------------------------------ all of it
+def split_up():
+    """Gives each piece its patch of the garden, so that the game draws only those in the picture."""
+    bpy.context.view_layer.update()
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH" and not o["group"]:
+            box = [o.matrix_world @ Vector(c) for c in o.bound_box]
+            px, py = back(sum(c.x for c in box) / 8, sum(c.y for c in box) / 8)
+            o["group"] = f"@{max(0, min(3, int(px / PATCH)))}{max(0, min(2, int(py / PATCH)))}"
+
+
+def less_outside(bm, layer, theirs=office.islands):
+    """What lies outside the garden, or on its fences, gets less of the light picture."""
+    for island in theirs(bm, layer):
+        c = island[0].calc_center_median()
+        px, py = back(c.x, c.y)
+        if px < -.02 or py < -.02 or px > 8.8 or py > 6.82 or c.z > .5 and (px < .03 or py < .03):
+            for loop in (loop for f in island for loop in f.loops):
+                loop[layer].uv *= .42
+        yield island
+
+
+if __name__ == "__main__":
+    office.islands = less_outside
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    drawn = {"Turf", "Flower bed", "Flower stem", "Flower row", "Nest wall", "Goal net", "Slide edge", "Lily pad", "Patio step"}       # laid, grown or built elsewhere
+    lost = set()
+    for s in shapes:
+        if s["k"] == "sheet" or s["n"] in drawn or s["n"].startswith("Fence"):
+            continue
+        make = models.MODELS.get(s["n"])
+        if not make:
+            lost.add(s["n"])
+        (make or office.plain)(Maker(s["n"], s.get("g"), s["x"], s["y"], s["z0"], s.get("heading", 0)), s, 2 * s["halfX"] * U, 2 * s["halfY"] * U, (s["z1"] - s["z0"]) * U)
+    print("Still plain:", ", ".join(sorted(lost)) or "nothing")
+    floors()
+    road_marks()
+    models.scenery()
+    count = {}
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH":
+            key = o.name.split(".")[0] + " " + o.data.materials[0].name
+            count[key] = count.get(key, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
+    print("Triangles:", ", ".join(f"{k} {n}" for k, n in sorted(count.items(), key=lambda kv: -kv[1])[:26]))
+    if "--count" in ARGS:
+        kinds, made = {}, plants.Plants.add
+        def counting(self, verts, faces, tints):
+            who, frame = "", sys._getframe(1)
+            while frame:                                         # the outermost thing in plants.py that asked for it
+                who, frame = frame.f_code.co_name if frame.f_code.co_filename.endswith("plants.py") else who, frame.f_back
+            kinds[who] = kinds.get(who, 0) + sum(len(f) - 2 for f in faces)
+            return made(self, verts, faces, tints)
+        plants.Plants.add = counting
+        planting()
+        print("In plants:", ", ".join(f"{k} {n}" for k, n in sorted(kinds.items(), key=lambda kv: -kv[1])))
+        sys.exit()
+    split_up()
+    room, lying = office.join()
+    print("Patches:", len(room), "faces:", sum(len(o.data.polygons) for o in room), "+", sum(len(o.data.polygons) for o in lying), f"{time.perf_counter() - office.began:.0f} s in")
+    for o in lying:
+        o.hide_render = True
+    for o in room:
+        if o.name == "room.nest":                            # it keeps no light from the road below, which is seen when it has faded
+            o.visible_shadow = o.visible_diffuse = False
+    office.pack_light(room)
+    grown_up, blooms = planting()
+    light_plants = leaf_light(grown_up)
+    if "--save" in ARGS:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "garden.blend"), compress=True)
+    light, shadows = office.bake(room)
+    save_shade(shadows)
+    office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .05))
+    bpy.context.view_layer.update()
+    tufts = grass()
+    print(f"{time.perf_counter() - office.began:.0f} s in")
+    light_plants()
+    office.lay_down(room, lying)
+    office.export(room)
+    shutil.move(os.path.join(DRAFT, "office-room.glb"), os.path.join(DRAFT, "room.glb"))
+    office.kit.drop_unseen = no_directions
+    office.export(grown_up)
+    sky()
+    with open(os.path.join(OUT, "garden-grass.json"), "w") as f:
+        json.dump({"layout": layout_mark(), "tufts": [round(v, 1) if v % 1 else int(v) for t in tufts for v in t], "blooms": [[round(x / U), round(-y / U), round(z / U), round(r / U)] for x, y, z, r in blooms]}, f, separators=(",", ":"))
+    for old, new in (("room.glb", "room.glb"), ("office-room.glb", "plants.glb"), ("office-lightmap.webp", "lightmap.webp"), ("office-shade.webp", "shade.webp"), ("env.webp", "env.webp")):
+        shutil.move(os.path.join(DRAFT, old), os.path.join(OUT, "garden-" + new))
+        print(f"garden-{new}: {os.path.getsize(os.path.join(OUT, 'garden-' + new)) / 1e6:.2f} MB")
+    shutil.rmtree(DRAFT)
+    print(f"Done in {time.perf_counter() - office.began:.0f} s")

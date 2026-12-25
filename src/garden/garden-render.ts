@@ -1,5 +1,5 @@
-// Draws the Garden preview. One part is finished (garden-look.ts): the flower bed and the lawn beside it. Everything else is still in
-// plain coloured shapes, so that its layout can change freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Garden preview: what stands still (garden-look.ts), what moves (garden-things.ts) and the car. The camera is the shared one
+// (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
   Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
@@ -9,21 +9,19 @@ import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
-import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import type { GarageCar } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
-import type { gardenSession, GardenShape } from './garden-course.ts'
-import { finished, finishedArea, finishedPart, sunColour, sunPower } from './garden-look.ts'
+import type { gardenSession, GardenRoof } from './garden-course.ts'
+import { gardenLook, sunColour, sunPower } from './garden-look.ts'
 import { gardenThings } from './garden-things.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
-import type { Point } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
 type Session = ReturnType<typeof gardenSession>
-type Box = Extract<GardenShape, { k: 'box' | 'can' }>
-const { track, shapes } = garden
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
+const { track, roofs } = garden
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .07, fadeTime = 200
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -44,26 +42,13 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.2, .28, .16), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
   app.root.addChild(camera)
 
-  // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
-  const groups = new Map<string, { sketch: Sketch; g: string; c: string }>()
-  const sketchFor = (c: string, g = '') => {
-    const key = [c, g].join('|')
-    if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c })
-    return groups.get(key)!.sketch
-  }
-  for (const shape of shapes.flatMap(stillPlain)) {
-    const sketch = sketchFor(shape.c, shape.g)
-    if (shape.k === 'box') sketch.box(shape)
-    else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
-    else {
-      // Faces come from ramps running every way: turn over the ones that would face down.
-      const [[ax, ay], [bx, by], [cx, cy]] = shape.p, up = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0
-      sketch.face(...(up ? shape.p : [...shape.p].reverse()))
-    }
-  }
-  roadMarks((g, c) => sketchFor(c, g))
-
-  const drawPart = await finishedPart(app, sun)
+  // The sky, for what mirrors it.
+  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(picture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
+  lighting.destroy()
+  panorama.destroy()
 
   const materialFor = (c: string) => {
     const material = new StandardMaterial()
@@ -89,21 +74,16 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     mesh.update()
     return mesh
   }
-  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
-  const fading = new Map<string, Part[]>()
-  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
-    const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
-    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity) {
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(meshOf(sketch), material)], castShadows: true })
     parent.addChild(node)
-    if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
-    return node
   }
-  for (const { sketch, g, c } of groups.values()) add(c + ' ' + g, sketch, materialFor(c), undefined, g)
+  const { frame, fading } = await gardenLook(app, sun, reflections, seeThrough)
 
   // ---------------------------------------------------------------- what hides the car fades
-  const hiding = roofs()
   const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
-  function hides(b: Box, car: View) {
+  function hides(b: GardenRoof, car: View) {
     const cos = Math.cos(b.heading), sin = Math.sin(b.heading), dx = car.x - b.x, dy = car.y - b.y
     const from = [dx * cos + dy * sin, dy * cos - dx * sin, car.z + 14 - (b.z0 + b.z1) / 2]
     const way = [toCamera[0] * cos + toCamera[1] * sin, toCamera[1] * cos - toCamera[0] * sin, toCamera[2]]
@@ -116,21 +96,22 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
     return near < far
   }
-  let hidden = new Set<string>()
-  const isHidden = (g: string) => hidden.has(g)
+  /** How far the turf over the nest has faded, 0 to 1: it takes a fifth of a second either way. */
+  let gone = 0, fadedAt = -Infinity
   function fadeWhatHides(car: View) {
-    const next = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
-    if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
-    hidden = next
-    for (const [g, parts] of fading) {
-      const gone = isHidden(g)
-      for (const { instance, solid, glass } of parts) {
-        instance.material = gone ? glass : solid
-      }
+    const now = performance.now(), step = (now - fadedAt) / fadeTime, was = gone
+    fadedAt = now
+    gone = roofs.some(r => hides(r, car)) ? Math.min(1, gone + step) : Math.max(0, gone - step)
+    if (gone === was) return
+    const opacity = 1 - (1 - faded) * gone * gone * (3 - 2 * gone)
+    for (const { instance, solid, glass } of fading) {
+      instance.material = gone ? glass : solid
+      if (gone) instance.setParameter('material_opacity', opacity)
+      else instance.deleteParameter('material_opacity')
     }
   }
 
-  // ---------------------------------------------------------------- loose things and the car
+  // ---------------------------------------------------------------- what moves
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
     entity.setPosition(x * metres, z * metres, y * metres)
@@ -139,40 +120,28 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+  const thing = (name: string, ...parts: [string, (sketch: Sketch) => void][]) => {
     const node = new Entity(name, app)
     app.root.addChild(node)
     for (const [c, make] of parts) {
       const sketch = new Sketch()
       make(sketch)
-      add(name, sketch, materialFor(c), node, g)
+      add(name, sketch, materialFor(c), node)
     }
     return node
   }
-  const plain = { x: 0, y: 0, heading: 0 }
-  const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
-  }))
-
-  const things = gardenThings({ app, thing, place, seeThrough: (node, opacity) => {
+  const things = await gardenThings({ app, thing, place, sky: reflections, seeThrough: (node, opacity) => {
     for (const render of node.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
       const glass = seeThrough(instance.material as StandardMaterial)
       glass.opacity = opacity
       glass.depthWrite = false
       glass.update()
       instance.material = glass
-      instance.castShadow = false
+      instance.castShadows = false
     }
   } })
 
   // ---------------------------------------------------------------- the car
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
-  panorama.setSource(picture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
-  lighting.destroy()
-  panorama.destroy()
   const car = new Entity('Car', app)
   app.root.addChild(car)
   let body: Entity | undefined
@@ -211,7 +180,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let width = 0, height = 0
   canvas.dataset.course = 'garden'
 
-  function draw(view: View, pose: GarageCar, props: LooseProp[], clock: GardenClock) {
+  function draw(view: View, pose: GarageCar, clock: GardenClock) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -230,54 +199,12 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     marks([pose])
     fadeWhatHides(pose)
     things(clock, pose)
-    for (const item of props) {
-      const node = loose.get(item.name)
-      if (!node) continue
-      // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 60 && hidden.size > 0)
-      if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
-    }
-
     camera.camera!.fov = trackFov(w, h, false)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
-    drawPart(focus)
+    frame(focus, clock.time)
     app.render()
   }
   return { draw, setCar }
-}
-
-/** The start line, and an arrow lying on the road every so often. */
-function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
-  const { points, start } = track, n = points.length, line = start.x - .25 * track.unitsPerMetre - 51, square = 17
-  for (let row = 0; row < 3; row++) for (let k = -7; k < 7; k++) {
-    const x = line + row * square, y = start.y + k * square, z = (start.z ?? 0) + .8
-    sketch(undefined, (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
-  }
-  const place = (i: number, side: number): Point => {
-    const [x, y, z] = points[(i + n) % n], [ax, ay] = points[(i - 1 + n) % n], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay)
-    return [x - (by - ay) / length * side, y + (bx - ax) / length * side, z + .7]
-  }
-  for (let i = 13; i < n; i += 26) {
-    // Only where the road is level for the length of the arrow, or it would sink into a ramp.
-    if ([-2, -1, 1, 2].some(d => Math.abs(points[(i + d + n) % n][2] - points[i][2]) > .5)) continue
-    if (finished(points[i][0], points[i][1])) continue
-    const g = roofs().find(r => Math.abs(r.x - points[i][0]) < r.halfX && Math.abs(r.y - points[i][1]) < r.halfY && Math.abs(r.z1 - points[i][2]) < 30)?.g
-    sketch(g, '#f0561d').face(place(i - 1, -26), place(i + 2, 0), place(i, 0))
-    sketch(g, '#f0561d').face(place(i - 1, 26), place(i, 0), place(i + 2, 0))
-  }
-}
-const roofs = () => shapes.filter((s): s is Box & GardenShape => !!s.roof && s.k === 'box')
-
-/** What is left of a shape once the finished part is taken out: nothing, all of it, or the pieces of a big flat one. */
-function stillPlain(shape: GardenShape): GardenShape[] {
-  if (shape.k !== 'sheet') return finished(shape.x, shape.y, shape.n) ? [] : [shape]
-  const p = shape.p, middle = (k: 0 | 1) => p.reduce((sum, q) => sum + q[k], 0) / p.length
-  if (shape.n !== 'grass') return finished(middle(0), middle(1), shape.n) ? [] : [shape]
-  const [x0, y0, z] = p[0], [x1, y1] = p[2], [ax, ay, bx, by] = finishedArea, cut = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
-  const [l, r, t, b] = [cut(ax, x0, x1), cut(bx, x0, x1), cut(ay, y0, y1), cut(by, y0, y1)]
-  if (l >= r || t >= b) return [shape]
-  return [[x0, y0, x1, t], [x0, b, x1, y1], [x0, t, l, b], [r, t, x1, b]].filter(([a, c, d, e]) => d > a && e > c)
-    .map(([a, c, d, e]) => ({ ...shape, p: [[a, c, z], [d, c, z], [d, e, z], [a, e, z]] }))
 }
