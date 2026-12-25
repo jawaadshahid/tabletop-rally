@@ -61,6 +61,8 @@ Edit the source and regenerate matching outputs. Inspect the export script befor
 
 ## Before handing back
 
+For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Use the Vite game with `rtt=0` and `rtt=80`, both with `metrics=1`. Report the actual readings and how often the driver cleared the difficult section. Label automated laps separately and flag missing emulator or phone runs.
+
 Review the diff and run the [relevant checks](CONTRIBUTING.md#check-the-change). Give exact steps to see the change, describe what you observed and list untested cases. Distinguish simulated laps, browser checks and physical device tests. Never claim a command ran if you only read it.
 
 Keep commits and PRs focused. Push and open a PR only with the contributor's authorisation. Merge finalised PRs under the standing permission above unless asked to hold; manual deployment still requires agreement. Leave other branches and open PRs alone.
