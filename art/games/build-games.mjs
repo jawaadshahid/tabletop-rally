@@ -460,7 +460,8 @@ const hazards = {
   pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
     bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high), triangle: { x: r2(X(5.62)), y: r2(Y(.7355)), r: r2(.0289 * metre) } },
   dice: { z: r2(Z(property)), half: u(.018), throws: throws.map(pair => pair.map(([x0, y0, x1, y1]) => ({ from: at(x0, y0), to: at(x1, y1) }))) },
-  top: { ...spot(3.24, 2.3, boards[0]), radius: u(.038), high: u(.08), sweep: u(.12), loop: u(.06) },
+  // It keeps to the left of the road: the right of it is always clear.
+  top: { ...spot(3.26, 2.315, boards[0]), radius: u(.038), high: u(.08), sweep: u(.05), loop: u(.025) },
   buttons: [[.52, 4.5, 0], [.72, 4.58, 1], [.52, 4.7, 0], [.72, 4.78, 1]].map(([x, y, set]) => ({ ...spot(x, y, .035), radius: u(.055), set })),
   dominoes: { trigger: pad(3.62, 3.68, 0, .1, .5), half: u(.026), high: u(.112), thick: 5, row: dominoes },
   // The puck runs loose over the whole table, from side to side and end to end; the air under it holds cars up too.

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
+import { courses } from '../src/courses.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
 import { blockAt, buttonAt, diceAt, dominoAt, gamesCycle, looseBlocks, onAir, playerAt, poolAt, puckAt, topAt, toppleAgain } from '../src/games/hazards.ts'
 
@@ -104,6 +105,12 @@ test('the top wanders slowly in loops, clear of the chessmen, and flicks a car o
   assert.ok(board < top.sweep + top.loop + 1)
   // With the road's half width beside it, there is always a way round: it is never wider than a third of what there is to drive on.
   assert.ok(2 * top.radius < games.track.halfWidth * 2 / 3)
+  // And always the same way: it never reaches over to the right of the road.
+  const road = courses.games, beside = road.locate(top.x, top.y, top.z).sample
+  for (const t of times) {
+    const at = topAt(top, t)
+    for (let ahead = -6; ahead <= 6; ahead += .5) { const p = road.pose(beside + ahead, 60); assert.ok(Math.hypot(p.x - at.x, p.y - at.y) > top.radius + 16, 'no room on the right at ' + t) }
+  }
   for (const t of [0, 3.3, 7.1, 10.4]) {
     const at = topAt(top, t + .5), { car, run } = put(t, at.x, at.y, top.z, 1)
     run(1.5)
