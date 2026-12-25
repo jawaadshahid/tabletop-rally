@@ -1,4 +1,4 @@
-"""Pictures for the main menu's showroom, in src/assets/showroom/: the empty games table (table.webp), and each car by
+"""Pictures for the garage's showroom, in src/assets/showroom/: the empty games table (table.webp), and each car by
 itself with its shadow, on a clear background, so that the cars can slide over the table. Every picture has the same
 camera and lights. Needs no .blend open:
 

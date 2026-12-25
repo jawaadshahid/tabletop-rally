@@ -1,14 +1,13 @@
-// The cars on the main menu. They stand side by side on a table, and a swipe, the wheel, the arrows or the dots slide along them.
+// The cars in the garage. They stand side by side on a table, and a swipe, the wheel, the arrows or the dots slide along them.
 import { garageCars } from './garage/cars.ts'
-import type { GarageCarModel } from './garage/cars.ts'
 
 const pictures = import.meta.glob<string>('./assets/showroom/*.webp', { query: '?url&no-inline', import: 'default', eager: true })
 const picture = (name: string) => pictures[`./assets/showroom/${name}.webp`]
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 const last = garageCars.length - 1
 
-/** `pick` runs each time the choice settles on another car. */
-export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCarModel) => void) {
+/** Fills an open garage screen. `pick` runs each time the driver turns to another car. */
+export function showroom(menu: HTMLElement, pick: (index: number) => void) {
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => menu.querySelector<T>(selector)!
   const stage = find('.stage'), info = find('.car-info'), dotRow = find('.dots')
   const back = find<HTMLButtonElement>('#car-back'), next = find<HTMLButtonElement>('#car-next')
@@ -35,7 +34,7 @@ export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCar
   dotRow.append(...dots)
 
   // `at` is where the row stands now, counted in cars, and `goal` the car it is sliding to.
-  let at = first, goal = first, chosen = first, shown = -1, frame = 0, before = 0
+  let at = 0, goal = 0, chosen = 0, shown = -1, frame = 0, before = 0, held = false
   let drag: { id: number; x: number; from: number; time: number } | undefined
 
   // A picture is large, so only the cars beside the one in view are fetched ahead.
@@ -70,10 +69,14 @@ export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCar
     find('.car-revs').textContent = engine.top.toLocaleString('en-GB') + ' rpm'
     find('.car-place').textContent = `${index + 1} of ${garageCars.length}`
     dots.forEach((dot, i) => dot.setAttribute('aria-current', String(i === index)))
-    back.disabled = index === 0
-    next.disabled = index === last
+    ends()
     load(index - 1)
     load(index + 1)
+  }
+
+  function ends() {
+    back.disabled = held || shown === 0
+    next.disabled = held || shown === last
   }
 
   function step(now: number) {
@@ -86,10 +89,11 @@ export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCar
     if (at !== goal) frame = requestAnimationFrame(step)
   }
 
-  function slide(index: number, choose = true) {
+  function slide(index: number) {
+    if (held) return
     goal = clamp(index, 0, last)
-    // Saved as soon as it is asked for, so that Drive never leaves with the car before it.
-    if (choose && goal !== chosen) pick(garageCars[goal])
+    // Told as soon as it is asked for, so that Confirm never takes the car before it.
+    if (goal !== chosen) pick(goal)
     chosen = goal
     if (frame) return
     before = performance.now()
@@ -97,7 +101,7 @@ export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCar
   }
 
   stage.addEventListener('pointerdown', event => {
-    if (drag || event.button) return
+    if (drag || held || event.button) return
     drag = { id: event.pointerId, x: event.clientX, from: at, time: event.timeStamp }
     stage.setPointerCapture(event.pointerId)
   })
@@ -126,16 +130,24 @@ export function showroom(menu: HTMLElement, first: number, pick: (car: GarageCar
   }, { passive: true })
   back.addEventListener('click', () => slide(goal - 1))
   next.addEventListener('click', () => slide(goal + 1))
-  addEventListener('keydown', event => {
+  menu.addEventListener('keydown', event => {
     const way = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (way && !document.querySelector('dialog[open]')) slide(goal + way)
+    if (way) slide(goal + way)
   })
   new ResizeObserver(draw).observe(stage)
-  draw()
 
   return {
-    /** Turns to a car that was chosen elsewhere. */
-    show: (index: number) => slide(index, false),
-    ready: () => Promise.allSettled([table.decode(), cars[first].decode()]),
+    /** Puts a car in view at once, as the garage opens. */
+    show(index: number) {
+      at = goal = chosen = index
+      drag = undefined
+      draw()
+    },
+    /** Stops the row while the chosen car downloads. */
+    hold(on: boolean) {
+      held = on
+      ends()
+      for (const dot of dots) dot.disabled = on
+    },
   }
 }

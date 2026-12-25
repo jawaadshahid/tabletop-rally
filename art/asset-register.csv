@@ -50,4 +50,4 @@ kitchen-things,art/kitchen/build_kitchen_things.py,Original Blender models that 
 kitchen-menu-art,src/assets/brand/kitchen.webp,Original Blender picture,art/kitchen/build_menu_picture.py,Project original,AI-assisted original,Kitchen card in the menus,Shown in browser
 ledge-gp-logo,art/brand/ledge-gp.svg,Supplied by @salmanbshahid-prog,Ledge GP kit,Rights confirmed by @salmanbshahid-prog,Supplied by @salmanbshahid-prog,Drawn inline in index.html with icon in src/assets/brand/ledge-gp-icon.png,Shown in browser
 ledge-gp-menu-art,src/assets/brand,Supplied by @salmanbshahid-prog,Ledge GP mobile prototype artwork,Rights confirmed by @salmanbshahid-prog,Supplied by @salmanbshahid-prog,Main menu picture with room sheet,Shown in browser
-showroom-pictures,src/assets/showroom/table.webp,Original Cycles renders,art/garage/car/make_showroom.py,Project original,AI-assisted original,Main menu table and a cut-out picture of every car,Shown on the main menu
+showroom-pictures,src/assets/showroom/table.webp,Original Cycles renders,art/garage/car/make_showroom.py,Project original,AI-assisted original,Garage screen table and a cut-out picture of every car,Shown on the main menu

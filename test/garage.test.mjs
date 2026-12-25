@@ -589,7 +589,7 @@ test('a car knows how bright the ground under it is', () => {
   assert.ok(sunReaching(.3, 1) <= .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
 })
 
-test('every car has a picture to stand on the main menu', async () => {
+test('every car has a picture to stand in the garage', async () => {
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const ids = [...list.matchAll(/\{ id: '(\w+)', name: '[^']+', kind: '[^']+'/g)].map(match => match[1])
   assert.equal(ids.length, (await import('../src/car-bounds.ts')).carCount)
