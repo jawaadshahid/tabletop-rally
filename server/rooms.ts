@@ -224,6 +224,8 @@ function isInput(value: unknown): value is DriveInput {
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
     (controls.boost === undefined || typeof controls.boost === 'boolean') &&
+    (controls.followHeading === undefined ||
+      (controls.gas && !controls.brake && Number.isFinite(controls.followHeading) && Math.abs(controls.followHeading) <= Math.PI)) &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
     (controls.pedal === undefined ||

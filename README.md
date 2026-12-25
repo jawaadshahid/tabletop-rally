@@ -83,7 +83,7 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 
 ## Controls
 
-**Experimental follow finger** — Open Choose track, tick Follow finger and return to driving, or open `/?track=desk&controls=follow`. Hold on the circuit to drive, drag to aim and lift to coast. Start within about three car lengths behind the car to brake and reverse. The gear stays selected until release. Touching the car itself gives neutral input. Mouse works too. The experiment replaces touch pedals and steering, with no separate touch boost or drift button. Keyboard controls remain available.
+**Experimental follow finger** — Open Choose track, tick Follow finger and return to driving, or open `/?track=desk&controls=follow`. Hold on the circuit to drive, drag to aim and lift to coast. Touch or drag behind the car to turn around and drive forwards. At rest the car pivots in place. At speed it slows into the turn. The centre of the car gives neutral input. Mouse works too. The experiment replaces touch pedals and steering, with no separate touch boost or drift button. Keyboard controls remain available.
 
 The choice follows track changes and room creation in the URL. Shared invites omit it. To try it as a guest, append `&controls=follow` to the room URL. No preference is stored on the device.
 

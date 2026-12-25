@@ -3,11 +3,12 @@ export interface Controls {
   right: boolean
   gas: boolean
   brake: boolean
+  followHeading?: number
   steering?: number
   pedal?: number
   boost?: boolean
 }
-export type DigitalControl = Exclude<keyof Controls, 'steering' | 'pedal'>
+export type DigitalControl = Exclude<keyof Controls, 'steering' | 'pedal' | 'followHeading'>
 
 export interface CarState {
   x: number
@@ -60,14 +61,38 @@ function brakeDrift(car: CarState, controls: Controls, forward: number, steering
   return ramp((forward - 175) / 230) * ramp((lock - .32) / .58)
 }
 
+// Finger steering can rotate without tyre travel. Keep existing momentum in
+// world space while braking for a U-turn, including any collision impulse.
+function turnToFinger(car: CarState, heading: number) {
+  const delta = heading - car.heading
+  const error = Math.atan2(Math.sin(delta), Math.cos(delta))
+  const step = 3 * Math.PI * fixedStep
+  car.heading += Math.max(-step, Math.min(step, error))
+  const speed = Math.hypot(car.vx, car.vy)
+  if (Math.abs(error) <= step || (speed > 0 && Math.abs(error) < Math.PI / 2)) return false
+
+  const keep = speed ? Math.max(0, 1 - 3600 * fixedStep / speed) : 0
+  car.vx *= keep
+  car.vy *= keep
+  car.x += car.vx * fixedStep
+  car.y += car.vy * fixedStep
+  return true
+}
+
 export function stepCar(car: CarState, controls: Controls) {
+  const { followHeading } = controls
+  if (followHeading !== undefined) {
+    clearDrift(car)
+    car.brakeHeld = false
+    if (turnToFinger(car, followHeading)) return
+  }
   const dt = fixedStep
   const cos = Math.cos(car.heading)
   const sin = Math.sin(car.heading)
   let forward = car.vx * cos + car.vy * sin
   let sideways = -car.vx * sin + car.vy * cos
 
-  const steering = controls.steering ?? (Number(controls.right) - Number(controls.left))
+  const steering = followHeading !== undefined ? 0 : controls.steering ?? (Number(controls.right) - Number(controls.left))
   const charge = car.charge ?? 1
   const boosting = controls.boost && !controls.brake && charge > 0
   const gas = controls.gas || controls.boost
