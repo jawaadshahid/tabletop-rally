@@ -98,18 +98,24 @@
         <label>Music <output id="music-value"></output><input type="range" id="music" min="0" max="100"></label>
       </section>
       <h3>Driver profile</h3>
-      <p id="profile-notice">Registration is optional. We store your display name, car and audio settings on the game server so you can use them across devices. Other drivers see your name and car in the room. Use a nickname.</p>
+      <p id="profile-notice"></p>
       <details id="profile-privacy">
-        <summary>Where your data stays</summary>
-        <p>Profiles have no automatic expiry. Signing out or clearing browser data leaves your profile on the server. You can change your name and settings with Save defaults.</p>
-        <p>We store a hash of your private code and session tokens. A cookie keeps this browser signed in for up to 90 days. Sign out on shared devices.</p>
-        <p>Guests can play without a profile. This browser remembers guest car and audio choices until you clear site data. The current tab can remember your room name and reconnect information.</p>
+        <summary>How we use your data</summary>
+        <p id="profile-retention"></p>
+        <p id="host-privacy" hidden>Room data goes to our host, Render. Registered server profiles are also hosted there. Render and its providers may process data in the US. <a href="https://render.com/dpa" target="_blank" rel="noopener noreferrer">Render’s data terms</a></p>
+        <p>Guest audio and car choices stay in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
+        <p id="privacy-contact" hidden></p>
       </details>
       <section aria-label="Profile">
         <label>Display name<input id="profile-name" maxlength="24" autocomplete="nickname" aria-describedby="profile-notice"></label>
         <label>Default car<select id="profile-model"></select></label>
       </section>
       <div class="dialog-actions"><button id="save-profile" aria-describedby="profile-notice">Register profile</button><button id="logout" hidden>Sign out</button></div>
+      <button id="delete-profile" hidden>Delete profile</button>
+      <div id="delete-prompt" hidden>
+        <p id="delete-impact"></p>
+        <div class="dialog-actions"><button id="keep-profile">Cancel</button><button id="confirm-delete" aria-describedby="delete-impact">Delete permanently</button></div>
+      </div>
       <p role="status" id="profile-status"></p>
       <label id="registration" hidden>Keep this private sign-in code safe. It’s shown only once and gives full access to your profile.<input readonly id="private-key"></label>
       <details id="login"><summary>Already registered? Sign in</summary>

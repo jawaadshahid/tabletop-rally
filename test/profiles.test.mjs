@@ -2,20 +2,24 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { profiles } from '../server/profiles.ts'
+import { profiles, profilePath } from '../server/profiles.ts'
 import { initialMix, levels } from '../src/preferences.ts'
 
-test('profile registration, cross-device defaults, validation and sign-out', async t => {
-  const api = profiles(':memory:')
+async function start(t, api = profiles(':memory:')) {
   const server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()))
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => server.close())
+  t.after(() => { server.close(); api.close() })
   const url = 'http://127.0.0.1:' + server.address().port + '/api/profile'
   const call = (action, data = {}, cookie = '', origin = url) => fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', cookie, origin },
     body: JSON.stringify({ action, ...data }),
   })
+  return call
+}
+
+test('profile registration, cross-device defaults, validation and sign-out', async t => {
+  const call = await start(t)
   const profile = { ...initialMix, name: 'Driver', model: 4, music: 35, song: 'Acid Drop' }
   assert.equal((await call('save', { profile })).status, 401)
   assert.equal((await call('register', { profile }, '', 'https://example.org')).status, 403)
@@ -25,15 +29,17 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
   assert.equal((await call('login', { code: 'bad' })).status, 401)
   const login = await call('login', { code })
   const other = login.headers.get('set-cookie').split(';')[0]
-  assert.deepEqual(await login.json(), { profile })
-  assert.equal((await call('save', { profile: { ...profile, music: 101 } }, other)).status, 400)
-  assert.equal((await call('save', { profile: { ...profile, song: 'unknown' } }, other)).status, 400)
+  const signed = await login.json()
+  assert.deepEqual(signed.profile, profile)
+  const { tag } = signed
+  assert.equal((await call('save', { tag, profile: { ...profile, music: 101 } }, other)).status, 400)
+  assert.equal((await call('save', { tag, profile: { ...profile, song: 'unknown' } }, other)).status, 400)
   profile.music = 70
-  await call('save', { profile }, other)
-  assert.deepEqual(await (await call('read', {}, cookie)).json(), { profile })
+  await call('save', { profile, tag }, other)
+  assert.deepEqual((await (await call('read', {}, cookie)).json()).profile, profile)
   await call('logout', {}, cookie)
-  assert.deepEqual(await (await call('read', {}, cookie)).json(), { profile: null })
-  assert.deepEqual(await (await call('read', {}, other)).json(), { profile })
+  assert.deepEqual((await (await call('read', {}, cookie)).json()).profile, null)
+  assert.deepEqual((await (await call('read', {}, other)).json()).profile, profile)
 })
 
 test('voice attenuates effects without overriding mute or changing saved volumes', () => {
@@ -41,4 +47,66 @@ test('voice attenuates effects without overriding mute or changing saved volumes
   assert.deepEqual(levels(mix, true), { effects: .04, music: 0 })
   assert.deepEqual(levels({ ...mix, effects: 0 }, true), { effects: 0, music: 0 })
   assert.deepEqual(levels(mix, false), { effects: .5, music: .65 })
+})
+
+test('Render without a profile database offers browser storage and refuses server registration', async t => {
+  const path = profilePath({ RENDER: 'true' })
+  assert.equal(path, 'browser')
+  assert.equal(profilePath({ RENDER: 'true', RALLY_PROFILE_DB: '/var/data/rally.sqlite' }), '/var/data/rally.sqlite')
+  const call = await start(t, profiles(path))
+  const read = await call('read')
+  assert.equal((await read.json()).browser, true)
+  assert.equal(read.headers.get('set-cookie'), null)
+  for (const action of ['login', 'register', 'delete', 'save']) assert.equal((await call(action)).status, 403)
+})
+
+const profile = { ...initialMix, name: 'Scout', model: 2 }
+const sessionCookie = response => response.headers.get('set-cookie').split(';')[0]
+
+test('deleting a driver invalidates every session and the sign-in code, rejecting stale tabs', async t => {
+  const call = await start(t)
+  const first = await call('register', { profile })
+  const { tag, code } = await first.json()
+  const second = await call('login', { code })
+  assert.equal((await call('delete', { tag }, sessionCookie(second))).status, 409)
+  assert.equal((await call('delete', { tag }, sessionCookie(first))).status, 200)
+  for (const r of [first, second]) {
+    const result = await call('read', {}, sessionCookie(r))
+    assert.equal((await result.json()).profile, null)
+  }
+  assert.equal((await call('login', { code })).status, 401)
+})
+
+test('180-day expiry follows the most recent sign-in, independently of cookie expiry', async t => {
+  const day = 86400000
+  let now = 1000 * day
+  const call = await start(t, profiles(':memory:', () => now))
+  const first = await call('register', { profile })
+  const { code } = await first.json()
+  now += 91 * day
+  assert.equal((await (await call('read', {}, sessionCookie(first))).json()).profile, null)
+  now += 88 * day
+  assert.equal((await call('login', { code })).status, 200)
+  now += 180 * day
+  assert.equal((await call('login', { code })).status, 401)
+})
+
+test('existing SQLite profiles get a fresh retention window and are purged on restart', async t => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const folder = mkdtempSync(join(tmpdir(), 'rally-test-'))
+  t.after(() => rmSync(folder, { force: true, recursive: true }))
+  const path = join(folder, 'drivers.sqlite')
+  const old = new DatabaseSync(path)
+  old.exec("CREATE TABLE drivers (id TEXT PRIMARY KEY, settings TEXT NOT NULL); INSERT INTO drivers VALUES ('old','{}')")
+  old.close()
+  const startTime = Date.now()
+  profiles(path, () => startTime).close()
+  const check = new DatabaseSync(path)
+  assert.equal(check.prepare('SELECT lastUsed FROM drivers').get().lastUsed, startTime)
+  profiles(path, () => startTime + 181 * 86400000).close()
+  assert.equal(check.prepare('SELECT COUNT(*) AS n FROM drivers').get().n, 0)
+  check.close()
 })

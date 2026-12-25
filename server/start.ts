@@ -55,6 +55,7 @@ const server = createServer((request, response) => profile(request, response, ()
   }
 }))
 
+server.once('close', profile.close)
 const closeRooms = attachRooms(server)
 server.on('upgrade', (request, socket) => {
   const path = URL.parse(request.url ?? '/', 'http://localhost')?.pathname

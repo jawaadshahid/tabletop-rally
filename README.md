@@ -143,16 +143,10 @@ The script prints UTC start and end times and separate totals for active and idl
 
 ## Driver settings and audio
 
-Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. Choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
+Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. On Render by default, choose **Save in this browser** for a profile on this device. Where server accounts are enabled, choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
 
 **Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The nine-song Garage Shed playlist starts muted by default. Raise Music to hear the selected first song. The jukebox then plays through the full list and wraps around. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
 
-### Hosting profiles
+### Hosting and privacy
 
-The existing single Node service, Vite dev and preview serve the same profile API. Node's built-in SQLite stores settings and hashed sign-in and session tokens. Sessions expire after 90 days. The default database is ~/.rally-profiles.sqlite. For hosted play use HTTPS and set RALLY_PROFILE_DB to a file on a writable persistent volume outside the project, for example /var/data/rally.sqlite. Create the parent directory first. An ephemeral filesystem loses accounts on replacement. Back up this file privately. Room state remains in memory. Registration is limited to 60 per minute per server.
-
-### Profile privacy before public launch
-
-The in-game notice explains storage before registration, and the room prompt explains who can see the name. Drivers can update their defaults. Profiles have no automatic expiry or in-game deletion. Signing out revokes the current session. Clearing site data removes browser preferences and the local cookie, leaving the server profile intact.
-
-Before public registration, publish the operator’s identity and privacy contact, the processing basis, retention and deletion arrangements, hosting recipients and any international transfers, and how drivers can exercise their rights or raise a concern. Review these against the actual deployment and audience. Keep private codes out of support requests.
+[Configure driver profiles on Render](docs/driver-profiles.md) for browser storage or optional cross-device accounts. Render defaults to browser storage. Development defaults to SQLite in the user's home directory. Drivers can edit or delete their profile in settings. Server profiles expire after 180 days of inactivity. Review the privacy checklist in the guide before public launch.

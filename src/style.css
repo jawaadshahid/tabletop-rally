@@ -386,3 +386,7 @@ body, main { background:#101728; }
 #settings input[type=password], #registration input { margin: 8px 0; }
 #save-profile, #leave-race-prompt [value=lobby] { background: var(--amber); color: var(--ink); }
 #profile-status, #voice-mix { color: var(--amber); }
+
+#delete-profile { margin-top: 10px; color: var(--coral); }
+#confirm-delete { background: var(--coral); color: var(--ink); }
+#privacy-contact { overflow-wrap: anywhere; }
