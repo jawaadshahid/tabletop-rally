@@ -1,6 +1,8 @@
 const baseBufferMs = 75
 const maxBufferMs = 150
 const lateGapMs = 20
+// Leave room for the snapshot cadence and frame alignment at 20 Hz.
+const jitterMarginMs = 35
 const repeatWindowMs = 2000
 const recoveryWaitMs = 3000
 const recoveryPerSecondMs = 10
@@ -14,6 +16,7 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
   private time = 0
   private bufferMs = baseBufferMs
   private lastArrival: number | undefined
+  private lateRunMs = 0
   private lastLateArrival = -Infinity
 
   push(snapshot: Snapshot, arrival = performance.now()) {
@@ -21,9 +24,14 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
     if (latest && !snapshot.idle && this.lastArrival !== undefined) {
       const serverGap = snapshot.time - latest.time
       const arrivalGap = arrival - this.lastArrival
-      if (arrivalGap - serverGap > lateGapMs) {
+      const excess = arrivalGap - serverGap
+      // Consecutive delays stack. An early catch-up packet pays that debt back.
+      // A recurring small spike should neither ratchet the buffer up nor pin it high.
+      this.lateRunMs = excess > lateGapMs ? this.lateRunMs + excess : 0
+      const needed = this.lateRunMs + jitterMarginMs
+      if (needed >= this.bufferMs) {
         if (arrival - this.lastLateArrival <= repeatWindowMs) {
-          this.bufferMs = Math.min(maxBufferMs, this.bufferMs + 25)
+          this.bufferMs = Math.min(maxBufferMs, this.bufferMs + 25, needed)
         }
         this.lastLateArrival = arrival
       } else {
@@ -31,6 +39,7 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
         this.bufferMs = Math.max(baseBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
       }
     }
+    if (snapshot.idle) this.lateRunMs = 0
     this.lastArrival = snapshot.idle ? undefined : arrival
     if (!latest || latest.round !== snapshot.round || snapshot.idle || latest.idle) {
       this.snapshots = [snapshot]
@@ -60,6 +69,7 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
   clear() {
     this.snapshots = []
     this.bufferMs = baseBufferMs
+    this.lateRunMs = 0
     this.lastArrival = undefined
     this.lastLateArrival = -Infinity
   }

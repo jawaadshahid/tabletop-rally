@@ -116,3 +116,22 @@ test('playback interpolates each car by slot even when the running order changes
   assert.ok(cars[0].x > 20 && cars[0].x < 30)
   for (const slot of [1, 2, 3]) assert.ok(Math.abs(cars[slot].x - cars[0].x - slot * 20) < 1e-8)
 })
+
+test('a recovered 30 ms spike every second does not double playback latency', () => {
+  const playback = new RoomPlayback()
+  for (let time = 0; time <= 12000; time += 50) {
+    playback.push(snapshot(time, 100), time + (time % 1000 === 500 ? 30 : 0))
+    assert.equal(playback.frame(50, 0).bufferTargetMs, 75)
+  }
+})
+
+test('separate larger spikes grow only to their measured size plus margin', () => {
+  const playback = new RoomPlayback()
+  let frame
+  for (let time = 0; time <= 6000; time += 50) {
+    const arrival = time + (time % 1000 === 500 ? 70 : time % 1000 === 550 ? 20 : 0)
+    playback.push(snapshot(time, 100), arrival)
+    frame = playback.frame(50, 0)
+  }
+  assert.equal(frame.bufferTargetMs, 105)
+})
