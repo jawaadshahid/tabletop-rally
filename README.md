@@ -85,6 +85,8 @@ Both tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server 
 
 ## Adding tracks
 
+[Standard track additions](CONTRIBUTING.md#choose-the-scope) need no separate maintainer decision. Choose an unused ID and keep existing tracks intact.
+
 Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Test lap order, restarts, camera bounds and four-car grids.
 
 ## Hosted playtest
