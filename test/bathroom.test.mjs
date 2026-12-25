@@ -109,7 +109,7 @@ function fall(session, from, place) {
 }
 
 test('a car in the bath water is back on the near side within three seconds, and gains nothing', () => {
-  const session = bathroomSession(), { state, course } = session, { car } = state, [nearSide] = plan(1.72, 0)
+  const session = bathroomSession(), { state, course } = session, { car } = state, [nearSide] = plan(1.83, 0)
   for (const [x, y] of [[1.5, .12], [1.5, .7], [1.4, .95], [.95, .12], [.95, .7], [.85, .95]]) {
     const [px, py] = plan(x, y), run = fall(session, course.locate(...plan(1.9, .4), .52 * metre).sample, { x: px, y: py, z: .53 * metre, vx: 0, vy: 0, phase: 'fall' })
     assert.ok(run.crashed && car.phase === 'surface', `${x}, ${y}: ${car.phase}`)
@@ -168,7 +168,7 @@ test('a car that drives off any edge crashes and comes back up there, no further
       session.startAt(partOf(course, i))
       Object.assign(car, { heading, vx: 300 * Math.cos(heading), vy: 300 * Math.sin(heading) })
       let crashed = false
-      for (let k = 0; k < 120 * 6 && !(crashed && car.phase === 'surface'); k++) {
+      for (let k = 0; k < 120 * 9 && !(crashed && car.phase === 'surface'); k++) {
         session.tick({ ...idle, gas: !crashed && k < 150 })
         crashed ||= car.phase === 'crashed'
       }
@@ -256,11 +256,10 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
   }
 })
 
-test('the bathtub in Blender was built from this layout', () => {
+test('the room in Blender was built from this layout', () => {
   // The same mark as layout_mark in art/bathroom/build_bathroom_art.py: if this fails, run that script again.
   const read = name => JSON.parse(readFileSync(new URL(`../src/assets/bathroom/${name}.json`, import.meta.url), 'utf8'))
   const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v
-  const { shapes, hazards } = read('bathroom-track'), { layout, done } = read('bathroom-art')
+  const { shapes, hazards } = read('bathroom-track'), { layout } = read('bathroom-art')
   assert.equal(layout, createHash('sha256').update(JSON.stringify(sorted([shapes, hazards]))).digest('hex').slice(0, 16))
-  for (const name of done) assert.ok(shapes.some(s => s.n === name), name + ' is still in the layout')
 })

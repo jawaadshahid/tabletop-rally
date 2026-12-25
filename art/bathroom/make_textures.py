@@ -89,7 +89,42 @@ def froth():
     save("froth", c, .30 + .30 * rim, None, h * 1.5, 7.0)
 
 
-ALL = (tiles, floor, terry, froth)
+def terrazzo():
+    """Chips of coloured stone in a pale polished ground. 40 cm across."""
+    b = Brush("terrazzo", 1024)
+    ground = .93 + .02 * b.noise(30) + .012 * b.noise(200, rough=.4)
+    c = np.stack([ground, ground * .985, ground * .955], -1)
+    chips = ((.86, .52, .42), (.36, .60, .60), (.93, .76, .42), (.62, .60, .58), (.98, .97, .95), (.30, .40, .52))
+    taken = np.zeros((b.s, b.s))
+    for count, low, high in ((60, .013, .024), (260, .006, .012), (900, .0022, .005)):
+        for i in range(count):
+            r, cx, cy, turn = b.rng.uniform(low, high), b.rng.random(), b.rng.random(), b.rng.uniform(0, 6.28)
+            reach = int(r * b.s * 1.5) + 2
+            px, py = (np.arange(int(v * b.s) - reach, int(v * b.s) + reach + 1) for v in (cx, cy))
+            dx, dy = px[None, :] / b.s - cx, py[:, None] / b.s - cy
+            # A chip is what a few straight breaks leave.
+            sides = b.rng.integers(4, 7)
+            away = np.max([(dx * np.cos(a) + dy * np.sin(a)) / f for a, f in ((turn + k * 6.283 / sides + b.rng.uniform(-.3, .3), b.rng.uniform(.62, 1.15)) for k in range(sides))], axis=0)
+            here, inside = np.ix_(py % b.s, px % b.s), 1 - step(r - .0012, r, away)
+            inside = inside * (taken[here] < .1)
+            shade = np.array(chips[int(b.rng.integers(len(chips)))]) * b.rng.uniform(.9, 1.06)
+            c[here] = lay(c[here], tuple(shade), inside)
+            taken[here] = np.maximum(taken[here], inside)
+    save("terrazzo", np.clip(c, 0, 1), .20 + .05 * np.abs(b.noise(60)), None, .5 + .02 * b.noise(20), .5)
+
+
+def quilt():
+    """Soft paper with little diamonds pressed into it. 12 cm across."""
+    b = Brush("quilt", 512)
+    n = 8
+    u, v = (b.x + b.y) * n % 1, (b.x - b.y) * n % 1
+    line = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))
+    puff = step(0, .34, line) + .10 * b.noise(120, rough=.4)
+    g = .90 + .07 * step(0, .2, line) + .012 * b.noise(160, rough=.4)
+    save("quilt", np.stack([g, g, g * .99], -1), .95 + 0 * g, None, puff, 4.0)
+
+
+ALL = (tiles, floor, terry, froth, terrazzo, quilt)
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for paint in ALL:

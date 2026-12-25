@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
-import { bathroomHazards, brushAt, bubbleAt, cycle, flushAt, hazardFree, matHolds, shaverAt, showerAtTime, spongeHolds, waveAt } from '../src/bathroom/hazards.ts'
+import { bathroomHazards, brushAt, bubbleAt, cycle, floatHolds, floatSpeed, flushAt, hazardFree, shaverAt, showerAtTime, waveAt } from '../src/bathroom/hazards.ts'
 
 const metre = 545, idle = { left: false, right: false, gas: false, brake: false }, { hazards: spec, track } = bathroom
 const plan = (x, y) => [(x - 3.2) * metre, (y - 2.6) * metre], where = car => `${(car.x / metre + 3.2).toFixed(2)}, ${(car.y / metre + 2.6).toFixed(2)}`
@@ -156,41 +156,57 @@ test('shaver: its open side is always clear, its heads sling a car round and pas
   assert.ok(slowed > 3, 'it does get in the way')
 })
 
-test('bath: the mats carry cars at any speed, sink under one that stops, and give it back on the near side', () => {
-  for (const speed of [110, 250, 435]) always('mats at ' + speed, [[1.9, .42], [.5, .42]], bath, { speed })
-  for (const mat of spec.floats.filter(f => !f.quick)) {
-    const session = bathroomSession(), { car } = session.state
-    place(session, [mat.x, mat.y], bath, Math.PI, 0)
-    session.recoverNear(session.course.locate(...plan(1.95, .3), bath * metre).sample)
-    Object.assign(car, { x: mat.x, y: mat.y, z: mat.z, vx: 0, vy: 0 })
-    let sank = 0, back = 0
-    for (let t = 0; t < 8 && !back; t += 1 / 120) {
-      session.tick(idle)
-      if (car.phase === 'crashed' && !sank) sank = t
-      if (sank && car.phase === 'surface') back = t
+test('bath: what floats there carries a car at speed on every line, and a slow one goes in', () => {
+  for (const y of [.18, .3, .42, .54, .66, .8]) {
+    for (const speed of [230, 330, 435]) {
+      const run = pass([[1.95, y], [.55, y]], bath, { speed })
+      assert.ok(run.through, `${y} at ${speed}: ${run.at}`)
     }
-    assert.ok(Math.abs(sank - matHolds) < .3, 'sinks after ' + sank)
-    assert.ok(back - sank < 2.5, 'back after ' + (back - sank))
-    assert.ok(car.x > plan(1.72, 0)[0], 'on the near side: ' + where(car))
-    assert.equal(session.hazards.splashes.length + 1 > 0, true)
+    for (const speed of [70, 120, 160]) assert.ok(pass([[1.95, y], [.55, y]], bath, { speed }).crashed, `${y} at ${speed} gets over`)
+  }
+  assert.ok(floatSpeed < 330 * .65, 'well under the pace of a careful driver')
+  // Slowing down half way is what does it.
+  const session = bathroomSession(), { car } = session.state
+  place(session, plan(1.95, .42), bath, Math.PI, 330)
+  let least = 330
+  for (let i = 0; i < 480 && car.phase !== 'crashed'; i++) {
+    session.tick({ ...idle, gas: car.x > plan(1.4, 0)[0], brake: car.x < plan(1.4, 0)[0] && Math.hypot(car.vx, car.vy) > 60 })
+    if (car.phase === 'surface') least = Math.hypot(car.vx, car.vy)
+  }
+  assert.ok(car.phase === 'crashed' && least < floatSpeed && car.x > plan(.63, 0)[0], where(car))
+})
+
+test('bath: whoever goes in anywhere is back on the near side, with room to get up speed from a standstill', () => {
+  for (const f of spec.floats) {
+    const session = bathroomSession(), { car } = session.state
+    place(session, plan(1.95, .3), bath, Math.PI, 0)
+    Object.assign(car, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0 })
+    let sank = 0, back = 0, over = 0, was = car.phase
+    for (let t = 0; t < 12 && !over; t += 1 / 120) {
+      const p = session.course.pose(session.state.sample + (70 + Math.hypot(car.vx, car.vy) * .16) / 21.8)
+      session.tick(back ? { ...idle, gas: true, steering: limit(turned(Math.atan2(p.y - car.y, p.x - car.x) - car.heading) * 2.6) } : idle)
+      if (car.phase === 'crashed' && was !== 'crashed') { assert.ok(!sank, 'goes in again after a standing start: ' + where(car)); sank = t }
+      if (sank && !back && car.phase === 'surface') {
+        back = t
+        assert.ok(car.x > plan(1.83, 0)[0], 'on the near side: ' + where(car))
+      }
+      if (back && car.x < plan(.58, 0)[0]) over = t
+      was = car.phase
+    }
+    assert.ok(Math.abs(sank - floatHolds) < .3, 'sinks after ' + sank)
+    assert.ok(back - sank < 2.5 && over, `back after ${back - sank}, over after ${over}`)
   }
 })
 
-test('bath: four cars crossing side by side keep the mats up, and only the one that stops goes in', () => {
-  const session = bathroomSession(), { hazards, world } = session, mat = spec.floats[0]
-  const cars = [-90, -30, 30, 90].map(off => ({ ...session.state.car, x: mat.x, y: mat.y + off, z: mat.z, phase: 'surface', vx: -200, vy: 0 }))
-  assert.ok(cars.every(car => Math.abs(world.support(car.x, car.y, car.z).height - mat.z) < 1), 'there is room for four abreast')
+test('bath: four cars crossing side by side are all carried, and only the one that slows goes in', () => {
+  const session = bathroomSession(), { hazards, world } = session, [x] = plan(1.33, 0)
+  const cars = [.24, .36, .48, .60].map(y => ({ ...session.state.car, x, y: plan(0, y)[1], z: spec.floats[0].z, phase: 'surface', vx: -floatSpeed - 20, vy: 0 }))
+  assert.ok(cars.every(car => Math.abs(world.support(car.x, car.y, car.z).height - car.z) < 1), 'there is room for four abreast')
   for (let i = 0; i < 480; i++) hazards.step(cars)
   assert.ok(cars.every(car => car.phase === 'surface'), 'moving cars are carried')
-  cars[2].vx = 0
+  cars[2].vx = -100
   for (let i = 0; i < 240 && cars[2].phase === 'surface'; i++) hazards.step(cars)
   assert.deepEqual(cars.map(car => car.phase), ['surface', 'surface', 'fall', 'surface'])
-})
-
-test('bath: the sponges are a real way across at speed, and a gamble without it', () => {
-  for (const speed of [300, 400]) always('sponges at ' + speed, [[1.95, .81], [.5, .81]], bath, { speed })
-  assert.ok(moments.slice(0, 6).every(time => pass([[1.95, .81], [.5, .81]], bath, { time, speed: 110 }).crashed))
-  assert.ok(spongeHolds < matHolds)
 })
 
 test('scales: anyone with some speed clears the rolls, whenever they come; too slow and they are in the way', () => {

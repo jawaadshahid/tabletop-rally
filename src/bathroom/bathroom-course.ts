@@ -33,6 +33,7 @@ export function bathroomSession() {
   /** Puts the car on the road this far round the lap, 0 to 1. */
   function startAt(part: number) {
     const { course, state } = session, sample = (course.finishSample + part * course.n) % course.n, p = course.pose(sample)
+    session.recoverNear(sample)                    // so that a car which goes wrong at once is put back close behind
     Object.assign(car, garageCar(session.world, p.x, p.y, p.heading, p.z))
     state.sample = sample
     skips.reset(sample)

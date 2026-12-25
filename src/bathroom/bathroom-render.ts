@@ -1,7 +1,6 @@
-// Draws the Bathroom preview with plain coloured shapes: no textures and no baked light, so the layout can change
-// freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Bathroom preview: the room from Blender (bathroom-art.ts), its water and hazards, and the car. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
+  Application, Asset, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
@@ -13,7 +12,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
-import { finishedPart } from './bathroom-art.ts'
+import { bathroomArt } from './bathroom-art.ts'
 import { hazardRenderer } from './hazard-render.ts'
 
 type View = { x: number; y: number; z: number }
@@ -21,7 +20,7 @@ type Point = readonly [number, number, number]
 type Session = ReturnType<typeof bathroomSession>
 type Box = Extract<BathroomShape, { k: 'box' | 'can' }>
 const { track, shapes } = bathroom
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -66,7 +65,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   // Light: a window's sun with shadows, and a soft fill.
   app.scene.ambientLight = new Color(.85, .88, .98)
   const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .94, .84), intensity: 1.35, castShadows: true, shadowType: SHADOW_PCF3_32F,
+  sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF3_32F,
     shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
@@ -75,27 +74,14 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
   app.root.addChild(camera)
 
-  const art = await finishedPart(app, sun)
-
-  // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
-  const groups = new Map<string, { sketch: Sketch; g: string; c: string }>()
-  const sketchFor = (c: string, g = '') => {
-    const key = [c, g].join('|')
-    if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c })
-    return groups.get(key)!.sketch
-  }
-  for (const shape of shapes) {
-    if (art.done.includes(shape.n)) continue
-    const sketch = sketchFor(shape.c, shape.g)
-    if (shape.k === 'box') sketch.box(shape)
-    else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
-    else {
-      // Faces come from ramps running every way: turn over the ones that would face down.
-      const [[ax, ay], [bx, by], [cx, cy]] = shape.p, up = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0
-      sketch.face(...(up ? shape.p : [...shape.p].reverse()))
-    }
-  }
-  roadMarks((g, c) => sketchFor(c, g))
+  // The room all round, for what shines and for the soft light on what moves.
+  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(picture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
+  lighting.destroy()
+  panorama.destroy()
+  const art = await bathroomArt(app, sun, reflections)
 
   const materialFor = (c: string) => {
     const material = new StandardMaterial()
@@ -106,13 +92,6 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     material.update()
     return material
   }
-  const seeThrough = (solid: StandardMaterial) => {
-    const glass = solid.clone()
-    glass.opacity = faded
-    glass.blendType = BLEND_NORMAL
-    glass.update()
-    return glass
-  }
   const meshOf = (sketch: Sketch) => {
     const mesh = new Mesh(device)
     mesh.setPositions(sketch.positions)
@@ -120,18 +99,11 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     mesh.update()
     return mesh
   }
-  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
-  const fading = new Map<string, Part[]>()
-  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
-    const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
-    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+  function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity) {
+    const node = new Entity(name, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(meshOf(sketch), material)], castShadows: true })
     parent.addChild(node)
-    if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
-    return node
   }
-  // The sun stands low behind the back wall, which lets it through as if it were glass.
-  const walls = new Set(shapes.filter(shape => shape.n.startsWith('Wall')).map(shape => shape.c))
-  for (const { sketch, g, c } of groups.values()) add(c + ' ' + g, sketch, materialFor(c), undefined, g).render!.castShadows = !walls.has(c)
 
   // ---------------------------------------------------------------- what hides the car fades
   const hiding = roofs()
@@ -149,20 +121,6 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     }
     return near < far
   }
-  let hidden = new Set<string>()
-  const isHidden = (g: string) => hidden.has(g)
-  function fadeWhatHides(car: View) {
-    const next = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
-    if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
-    hidden = next
-    for (const [g, parts] of fading) {
-      const gone = isHidden(g)
-      for (const { instance, solid, glass } of parts) {
-        instance.material = gone ? glass : solid
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- loose things and the car
   const yaw = new Quat(), pitch = new Quat(), roll = new Quat()
   function place(entity: Entity, x: number, y: number, z: number, heading = 0, tilt = 0, lean = 0) {
@@ -172,36 +130,26 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+  const thing = (name: string, ...parts: [string, (sketch: Sketch) => void][]) => {
     const node = new Entity(name, app)
     app.root.addChild(node)
     for (const [c, make] of parts) {
       const sketch = new Sketch()
       make(sketch)
-      add(name, sketch, materialFor(c), node, g)
+      add(name, sketch, materialFor(c), node)
     }
     return node
   }
-  const plain = { x: 0, y: 0, heading: 0 }
-  const loose = new Map(track.loose.map(item => {
-    const { c } = item as typeof item & { c: string }
-    return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
+  const loose = new Map(track.loose.map((item, i) => {
+    const node = art.things.get(i % 3 ? 'Ear bud' : 'Ear bud blue')!.clone()
+    app.root.addChild(node)
+    return [item.name, node]
   }))
+  for (const name of ['Ear bud', 'Ear bud blue']) art.things.get(name)!.enabled = false
 
   const showHazards = water ? hazardRenderer(app, thing, place, session.hazards, art.things) : undefined
 
   // ---------------------------------------------------------------- the car
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
-  panorama.setSource(picture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
-  lighting.destroy()
-  // The finished part shines with the same room as the cars. What floats takes its soft light from it too.
-  for (const thing of [art.still, ...art.things.values()]) for (const render of thing.findComponents('render') as RenderComponent[]) for (const { material } of render.meshInstances ?? []) {
-    (material as StandardMaterial).envAtlas = reflections
-    material?.update()
-  }
-  panorama.destroy()
   const car = new Entity('Car', app)
   app.root.addChild(car)
   let body: Entity | undefined
@@ -249,7 +197,9 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
       width = w
       height = h
     }
-    showHazards?.(performance.now() / 1000, pose)
+    const under = hiding.some(r => hides(r, pose))
+    art.fade(under)
+    showHazards?.(performance.now() / 1000, pose, under)
     // A float gives under the car.
     place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0) - session.hazards.dipAt(pose) * 8, pose.heading, pose.pitch, pose.roll)
     if (pose.wreck) {
@@ -259,12 +209,10 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     car.enabled = (pose.wreck?.fade ?? 1) > .3
     markHeight = pose.z
     marks([pose])
-    fadeWhatHides(pose)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
-      // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 60 && hidden.size > 0)
+      node.enabled = !item.fallen
       if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
     }
 
@@ -277,23 +225,4 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   return { draw, setCar }
 }
 
-/** The start line, and an arrow lying on the road every so often. */
-function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
-  const { points, start } = track, n = points.length, line = start.x + .25 * track.unitsPerMetre, square = 17
-  for (let row = 0; row < 3; row++) for (let k = -7; k < 7; k++) {
-    const x = line + row * square, y = start.y + k * square, z = (start.z ?? 0) + .8
-    sketch(undefined, (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
-  }
-  const place = (i: number, side: number): Point => {
-    const [x, y, z] = points[(i + n) % n], [ax, ay] = points[(i - 1 + n) % n], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay)
-    return [x - (by - ay) / length * side, y + (bx - ax) / length * side, z + .7]
-  }
-  for (let i = 13; i < n; i += 26) {
-    // Only where the road is level for the length of the arrow, or it would sink into a ramp.
-    if ([-2, -1, 1, 2].some(d => Math.abs(points[(i + d + n) % n][2] - points[i][2]) > .5)) continue
-    const g = roofs().find(r => Math.abs(r.x - points[i][0]) < r.halfX && Math.abs(r.y - points[i][1]) < r.halfY && Math.abs(r.z1 - points[i][2]) < 30)?.g
-    sketch(g, '#f0561d').face(place(i - 1, -26), place(i + 2, 0), place(i, 0))
-    sketch(g, '#f0561d').face(place(i - 1, 26), place(i, 0), place(i + 2, 0))
-  }
-}
 const roofs = () => shapes.filter((s): s is Box & BathroomShape => !!s.roof && s.k === 'box')

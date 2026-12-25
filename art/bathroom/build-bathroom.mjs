@@ -26,8 +26,8 @@ const route = [
   [2.55, 2.36, 0, 'DD', 0], [2.55, 1.24, seat, 'OD', .1], [2.725, 1.1, seat, 'OD', .1, .065], [2.725, .57, seat, 'OD', .12, .12], [2.9, .57, seat, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
   [3.95, .57, vanity, 'OD', .15, .13], [4.3, .78, vanity, 'OD', .2], [5.3, .78, vanity, 'OD', 0, wide], [5.68, .78, shelf, 'OD', 0], [5.95, .78, shelf, 'HO', .2], [5.95, .21, shelf, 'DH', .2],
-  // Down the towel to the bath, over the floating mats, and down the bath mat.
-  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.86, .42, bath, 'DD', .15], [.4, .42, bath, 'DD', .2], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
+  // Down the towel to the bath, at speed over everything that floats there, and down the bath mat.
+  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.88, .42, bath, 'DD', .15], [.4, .42, bath, 'DD', .2], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
   // The loop, the shower, and back to the straight.
   [.4, 2.65, 0, 'HH', .2], [1.1, 2.65, 0, 'HH', .25], [1.1, 1.7, 0, 'HH', .27], [1.8, 1.7, 0, 'HH', .27], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'HH', .3],
 ]
@@ -138,7 +138,7 @@ function stacks(name, x, foot, slope, wide, c) {
 // The toilet: up an unrolled toilet roll, round either side of the seat, and out at the back.
 const loo = { x: 2.55, y: .87, rx: .25, ry: .34, hole: [.1, .145] }
 ramp('Toilet-roll ramp', [2.55, 2.36, 0], [2.55, 1.2, seat], .32, white)
-slab('Toilet front', 'bench', 2.28, 1.02, 2.82, 1.21, seat, .03, cream)
+slab('Toilet front', 'bench', 2.23, 1.02, 2.98, 1.21, seat, .03, cream)
 stacks('Toilet rolls', 2.55, 2.36, .362, .32, sand)
 band('bench', 'Toilet seat', cream, oval(loo.x, loo.y, ...loo.hole, seat), oval(loo.x, loo.y, loo.rx, loo.ry, seat))
 slab('Toilet back', 'bench', 2.23, .42, 2.92, .7, seat, .03, cream)
@@ -183,21 +183,27 @@ under('Shelf front', 3.9, .34, 5.3, .42, vanity - .02, shelf, '#cdb892', 'vanity
 can('Toothbrush head', 5.48, .55, vanity + .03, .03, .06, white, onVanity)
 box('Basket', 6.17, .56, shelf, .05, 1.1, .1, teal, onVanity)
 
-// The bath: a towel down to it, a deck at each end, a tray in the middle, and floating mats and sponges between them.
+// The bath: a towel down to it, a deck at each end, and between them a crowd of floating things.
 ramp('Towel', [2.97, .21, shelf], [2.12, .21, bath], .36, coral)
 const tub = { x0: .05, x1: 2.2, y0: .03, y1: 1.05 }, noRest = { noRecover: true }, tray = '#a8713f'
-slab('Bath deck', 'bench', 1.72, tub.y0, tub.x1, .9, bath, .03, tray)
-slab('Bath tray', 'bench', 1.07, .1, 1.25, .92, bath, .03, tray, { more: noRest })
-slab('Bath end', 'bench', .08, .08, .66, tub.y1 + .02, bath, .03, tray)
-/** What floats: the wide mats bear a moving car easily, the sponges beside them are the quick, risky line. hazards.ts makes them sink. */
-const floats = [[1.25, .17, 1.72, .67, sun], [.66, .17, 1.07, .67, sun], ...[[1.5, 1.68, coral], [1.29, 1.46, leaf], [.87, 1.03, coral], [.7, .83, leaf]].map(([x0, x1, c]) => [x0, .73, x1, .89, c, true])]
-  .map(([x0, y0, x1, y1, c, quick = false]) => {
-    const z = bath - (quick ? .003 : .004)
-    // A sponge tips up a little towards its far end, which carries a car with some speed over the gap to the next one.
-    if (quick) surface('gutter', [[x0, y0, z + .009], [x1, y0, z - .009], [x1, y1, z - .009], [x0, y1, z + .009]].map(at3), noRest)
-    else surface('float', flat(x0, y0, x1, y1, z).map(at3), noRest)
-    return { x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre), c, quick }
-  })
+slab('Bath deck', 'bench', 1.83, tub.y0, tub.x1, .9, bath, .03, tray)
+slab('Bath end', 'bench', .08, .08, .63, tub.y1 + .02, bath, .03, tray)
+/** What floats, in columns across the way, like bricks: they bear a car that comes at speed, and sink under a slow one (hazards.ts).
+ *  They lie so close that a wheel never finds the water between two of them: only slowing down puts a car in. */
+const crowd = [
+  [1.63, 1.83, [.09, 'sponge', .28, 'letter', .47, 'raft', .68, 'sponge', .87]],
+  [1.43, 1.63, [.10, 'raft', .32, 'lily', .52, 'fish', .72, 'letter', .89]],
+  [1.23, 1.43, [.09, 'letter', .28, 'sponge', .48, 'fish', .69, 'lily', .89]],
+  [1.03, 1.23, [.14, 'lily', .34, 'raft', .55, 'sponge', .74, 'letter', .92]],
+  [.83, 1.03, [.09, 'fish', .30, 'letter', .49, 'lily', .69, 'raft', .90]],
+  [.63, .83, [.12, 'sponge', .30, 'raft', .50, 'letter', .69, 'sponge', .87]],
+]
+const floats = crowd.flatMap(([x0, x1, row]) => row.flatMap((kind, i) => {
+  if (i % 2 === 0) return []
+  const y0 = row[i - 1], y1 = row[i + 1], z = bath - .003
+  surface('float', flat(x0, y0, x1, y1, z).map(at3), noRest)
+  return [{ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre), kind }]
+}))
 surface('pit', flat(tub.x0, tub.y0, tub.x1, tub.y1, water).map(at3), noRest)
 // The enamel: its rim stands a little above the water, and below what cars drive on.
 under('Bath side', tub.x0, tub.y1 - .06, tub.x1, tub.y1, 0, bath - .02, white)

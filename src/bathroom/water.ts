@@ -37,7 +37,7 @@ void main(void) {
 
 // The bath: clear water over white enamel. Ripples bend the light into a net on the bottom and catch the window; the boards and
 // rafts shade it, and suds gather round them and along the sides. uDry: the middle and half size of each of them, in metres.
-export const bathDry = 9
+export const bathDry = 28
 const bathFragment = `
 precision highp float;
 varying vec2 at; varying vec4 tint;

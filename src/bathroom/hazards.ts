@@ -7,7 +7,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Patch = Spot & { halfX: number; halfY: number }
-export type Float = Patch & { c: string; quick: boolean }
+export type Float = Patch & { kind: string }
 export type BathroomHazards = {
   /** The toilet: the middle of the bowl, and how far out the current is felt. */
   flush: Spot & { reachX: number; reachY: number }
@@ -36,8 +36,9 @@ const whip = 270, whipTurn = 9                   // units/s its spinning heads s
 const showerEvery = 9.6, showerAt = 4, showerWarn = 1.6, showerSpray = 2.6, showerDry = 2.6
 const waves = 3, surf = 480, surfPush = 1500, waveHalf = 45      // to a shower; the speed they carry a car up to, how hard, and how deep they are
 const pasteWait = .15, pasteSquirt = .35, pasteStays = 4.5, pasteAgain = 7
-const slow = 60                                  // units/s: slower than this is as good as standing on a float
-export const matHolds = 1.5, spongeHolds = .7    // s a float bears a car that stands on it
+/** What floats in the bath bears a car that goes at least this fast (units/s), and a slower one for only this long (s): less
+ *  than it takes to cross one. */
+export const floatSpeed = 190, floatHolds = .45
 const springUp = 230, springNeeds = 250          // units/s it throws a car up at, and the speed that takes
 const budReach = 21, budGrip = .55, budKick = .75   // ear buds: how near a car's middle they get under its wheels, the grip left on them, and how fast they roll off
 const wetGrip = .3, gelGrip = .22, wetDrag = .5
@@ -45,7 +46,7 @@ const through = 20                               // units
 const jolt = 30                                  // units/s in one step: a knock, which wet tyres do not soften
 
 const grounded = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
-const within = (car: GarageCar, p: Patch) => Math.abs(car.x - p.x) < p.halfX && Math.abs(car.y - p.y) < p.halfY && Math.abs(car.z - p.z) < 12
+const within = (car: GarageCar, p: Patch) => Math.abs(car.x - p.x) <= p.halfX && Math.abs(car.y - p.y) <= p.halfY && Math.abs(car.z - p.z) < 12
 const share = (v: number) => Math.max(0, Math.min(1, v))
 /** Up over `rise` seconds from 0, down again before `end`. */
 const swell = (t: number, end: number, rise = .3) => t < 0 || t > end ? 0 : Math.min(1, t / rise, (end - t) / rise)
@@ -92,7 +93,6 @@ export function bathroomHazards(spec: BathroomHazards) {
   const splashes: Splash[] = [], last = new WeakMap<GarageCar, { vx: number; vy: number; crashed: boolean }>()
   let rider: GarageCar | undefined
   const onBuds = new Set<GarageCar>()
-  const holds = (f: Float) => f.quick ? spongeHolds : matHolds
 
   /** The grip at this spot: 1 is dry. Puddles that never dry are part of the track (`grip` in the layout), not counted here. */
   function gripAt(x: number, y: number, z: number) {
@@ -191,13 +191,13 @@ export function bathroomHazards(spec: BathroomHazards) {
   }
   function float(cars: GarageCar[]) {
     spec.floats.forEach((f, i) => {
-      const on = cars.filter(car => grounded(car) && within(car, f)), standing = on.filter(car => Math.hypot(car.vx, car.vy) < slow)
-      clock.dips[i] = standing.length ? clock.dips[i] + fixedStep : Math.max(0, clock.dips[i] - 2 * fixedStep)
+      const on = cars.filter(car => grounded(car) && within(car, f)), slow = on.filter(car => Math.hypot(car.vx, car.vy) < floatSpeed)
+      clock.dips[i] = slow.length ? clock.dips[i] + fixedStep : Math.max(0, clock.dips[i] - 2 * fixedStep)
       // It gives a little under any car, however fast.
       clock.under[i] += (Math.min(1, on.length * .5) - clock.under[i]) * (1 - Math.exp(-fixedStep / .12))
-      if (clock.dips[i] < holds(f)) return
-      standing.forEach(sink)
-      clock.dips[i] = holds(f) * .8
+      if (clock.dips[i] < floatHolds) return
+      slow.forEach(sink)
+      clock.dips[i] = floatHolds * .8
     })
   }
 
@@ -259,7 +259,7 @@ export function bathroomHazards(spec: BathroomHazards) {
   function dipAt(car: Pick<GarageCar, 'x' | 'y' | 'z'>) {
     return Math.max(0, ...spec.floats.map((f, i) => Math.abs(car.x - f.x) < f.halfX && Math.abs(car.y - f.y) < f.halfY && Math.abs(car.z - f.z) < 8 ? sunk(i) : 0))
   }
-  const sunk = (i: number) => Math.min(1, clock.under[i] * .3 + clock.dips[i] / holds(spec.floats[i]) * .7)
+  const sunk = (i: number) => Math.min(1, clock.under[i] * .3 + clock.dips[i] / floatHolds * .7)
   return { clock, step, gripAt, splashes, sunk, dipAt }
 }
 
