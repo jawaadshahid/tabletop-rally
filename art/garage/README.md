@@ -293,7 +293,7 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 | Backfire: white and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp`, `-shadow.png` |
 | Nightshade: purple muscle car | `car/muscle.blend` | `car/build_muscle.py` | `garage-car-muscle.glb`, `-picture.webp`, `-shadow.png` |
 | Dust Devil: yellow desert pickup | `car/truck.blend` | `car/build_truck.py` | `garage-car-truck.glb`, `-picture.webp`, `-shadow.png` |
-| High Roller: green race coupe with a dice face on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp`, `-shadow.png` |
+| High Roller: green race coupe with 67 on the roof | `car/dome.blend` | `car/build_dome.py` | `garage-car-dome.glb`, `-picture.webp`, `-shadow.png` |
 | Yellowjacket: black wide-body with yellow stripes | `car/widebody.blend` | `car/build_widebody.py` | `garage-car-widebody.glb`, `-picture.webp`, `-shadow.png` |
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
@@ -313,7 +313,7 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
   The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the game's models keep
   their simple ones.
   A car with a `car/show_<name>.py` is rebuilt for its picture from its build script, with modelled lamps, grille, vents, panel
-  gaps and cabin: High Roller is the first. `car/show_parts.py` has the tools. Hand edits in that car's `.blend` do not show there.
+  gaps and cabin: the five newest cars have one. `car/show_parts.py` has the tools. Hand edits in that car's `.blend` do not show there.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.

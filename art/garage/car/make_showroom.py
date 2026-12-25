@@ -101,6 +101,8 @@ sc.render.image_settings.file_format='WEBP'; sc.render.image_settings.quality=82
 def load(name):
     """The car from its own .blend, or rebuilt in finer detail if it has a show_<name>.py."""
     if os.path.exists(os.path.join(HERE, f'show_{name}.py')):
+        for m in bpy.data.materials:        # Each script finds its car's materials by name.
+            m.name = 'Used ' + m.name
         car = bpy.data.collections.new(name.capitalize())
         importlib.import_module('show_' + name).build(car)
         return car

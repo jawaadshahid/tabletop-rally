@@ -1,4 +1,4 @@
-"""The green race coupe with a domed bonnet, cream and gold stripes, a dice face on the roof and a tall wing: dome.blend, garage-car-dome.glb and its menu picture.
+"""The green race coupe with a domed bonnet, cream and gold stripes, a 67 on the roof and a tall wing: dome.blend, garage-car-dome.glb and its menu picture.
 
 An original design with no maker's badges. sculpt.py explains how to build, export and change it.
 """
@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh  # noqa: E402
-from sculpt import Builder, Shape, colour, ellipse, materials, rounded, run, smooth, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, rounded, run, smooth, strip  # noqa: E402
 
 
 def ease(t):
@@ -142,11 +142,11 @@ def build_car(col):
                                         (14.7 - .3 * i, 6.8 - .55 * i)][::-1]], key, lift=.1, cell=.4)
     for name, x0, x1 in (("Front arch stripe", 7.0, 14.6), ("Rear arch stripe", -15.4, -7.2)):
         trail(name, [(x, smooth(b.car.outline, x) * .955 - .16) for x in (x0 + (x1 - x0) * i / 12 for i in range(13))], .17)
-    # A dice face on the roof, showing five.
-    corner = [(1.6, 2.1), (2.1, 1.6), (2.1, -1.6), (1.6, -2.1), (-1.6, -2.1), (-2.1, -1.6), (-2.1, 1.6), (-1.6, 2.1)]
-    b.patch("Dice face", [[(x - 4.7, y * 1.05) for x, y in corner]], "cream", mirror=False, lift=.09, reach=2)
-    b.patch("Dice spots", [ellipse(x - 4.7, y, .42, .42, n=16) for x, y in ((0, 0), (1.2, 1.25), (1.2, -1.25), (-1.2, 1.25), (-1.2, -1.25))],
-            "ink", mirror=False, lift=.16, reach=2, cell=.5)
+    # The car's number on the roof, the right way up seen from in front of the car, as the menus show it.
+    for name, left, line in (("6", -3.15, [(2.5, 3.6), (.75, 3.6), (.4, 3.25), (.4, .75), (.75, .4), (2.05, .4), (2.4, .75), (2.4, 1.85), (2.05, 2.2), (.4, 2.2)]),
+                             ("7", .4, [(0, 3.6), (2.3, 3.6), (2.3, 3.1), (1.0, 0)])):
+        for key, width, lift in (("cream", .96, .09), ("gold", .32, .16)):      # striped like the rest: cream, gold, cream
+            b.patch(f"Roof number {name}, {key}", strip([(-2.7 - v, left + u) for u, v in line], width), key, mirror=False, lift=lift, reach=2, cell=.5)
     b.patch("Panel lines", [q for line in (BONNET, [(-14.7, 0), (-14.7, 5.6), (-15.2, 6.4), (-18.2, 6.6)])
                             for q in strip(line, .13)], "gap", lift=.09, cell=.5)
     b.patch("Bonnet slots", [SLOT], "gap", lift=.09, cell=.5)

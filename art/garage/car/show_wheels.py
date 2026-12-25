@@ -20,6 +20,10 @@ TAU = math.tau
 PLAIN = dict(spokes=5, spread=.16, half=.017, dish=.035, metal=(.62, .64, .67), rough=.24, caliper=(.8, .02, .015))
 STYLES = {
     'dome': dict(spokes=5, spread=.19, half=.016, dish=.045, metal=(.62, .64, .67), rough=.2, caliper=(.95, .5, .03)),
+    'widebody': dict(spokes=7, spread=.13, half=.014, dish=.05, metal=(.2, .19, .17), rough=.25, caliper=(1, .55, 0)),
+    'muscle': dict(spokes=5, spread=0, half=.036, dish=.05, metal=(.7, .71, .73), rough=.12, caliper=(.02, .02, .022)),
+    'rally': dict(spokes=8, spread=0, half=.02, dish=.03, metal=(.16, .16, .17), rough=.3, caliper=(.85, .1, .01)),
+    'truck': dict(spokes=6, spread=.1, half=.02, dish=.03, metal=(.6, .61, .63), rough=.3, caliper=(.65, .02, .01)),
 }
 
 
