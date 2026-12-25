@@ -80,10 +80,13 @@
       </div>
       <span id="metrics-feedback" role="status" hidden></span>
     </aside>
-    <button id="voice-open" type="button" hidden>Voice chat</button>
-    <button class="round" id="settings-open" aria-label="Driver profile and audio" title="Driver profile and audio">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
-    </button>
+    <div id="race-tools">
+      <button class="round" id="settings-open" aria-label="Driver profile and audio" title="Driver profile and audio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+      </button>
+      <button id="voice-open" type="button" hidden>Voice chat</button>
+      <button id="leave-race" type="button" hidden>Leave race</button>
+    </div>
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="dialog-actions"><h2 id="settings-title">Driver settings</h2><button>Done</button></form>
       <p id="voice-mix" hidden>Voice chat is on. Music is muted and effects play at 8% of your setting.</p>
@@ -91,7 +94,7 @@
         <label>Sound effects<select id="sound"><option value="full">All sounds</option><option value="hazards">Hazards only</option></select></label>
         <label>Effects <output id="effects-value"></output><input type="range" id="effects" min="0" max="100"></label>
         <label>Music<select id="song"><option value="sprint">Pocket Sprint</option><option value="cruise">Sunday Cruise</option></select></label>
-        <label>Volume <output id="music-value"></output><input type="range" id="music" min="0" max="100"></label>
+        <label>Music <output id="music-value"></output><input type="range" id="music" min="0" max="100"></label>
       </section>
       <h3>Driver profile</h3>
       <p>Audio changes immediately. Save your defaults for future games on any device.</p>
@@ -101,7 +104,7 @@
       </section>
       <div class="dialog-actions"><button id="save-profile">Register profile</button><button id="logout" hidden>Sign out</button></div>
       <p role="status" id="profile-status"></p>
-      <label id="registration" hidden>Keep this private sign-in code safe. It’s shown only once and gives full access to your profile.<input readonly id="private-key" onclick="this.select()"></label>
+      <label id="registration" hidden>Keep this private sign-in code safe. It’s shown only once and gives full access to your profile.<input readonly id="private-key"></label>
       <details id="login"><summary>Already registered? Sign in</summary>
         <input id="login-code" type="password" placeholder="Private sign-in code" aria-label="Private sign-in code" autocomplete="current-password">
         <button id="sign-in">Sign in</button>
@@ -119,7 +122,6 @@
         <button type="submit" autofocus>Done</button>
       </form>
     </dialog>
-    <button id="leave-race" type="button" hidden>Leave race</button>
     <dialog id="leave-race-prompt" aria-labelledby="leave-race-title" aria-describedby="leave-race-description">
       <h2 id="leave-race-title">Leave this race?</h2>
       <p id="leave-race-description">Both choices end the race for everyone. Go back to the lobby to keep the group together and change track or mode.</p>
@@ -137,6 +139,7 @@
     <dialog id="driver-prompt" aria-labelledby="driver-prompt-title">
       <form id="driver-form" tabindex="-1" autofocus>
         <h2 id="driver-prompt-title">Join the race</h2>
+        <button id="join-settings" type="button">Sign in or register</button>
         <label for="driver-name">Your display name</label>
         <input id="driver-name" name="driver-name" type="text" inputmode="text" autocomplete="nickname" enterkeyhint="go" required>
         <div class="dialog-actions">

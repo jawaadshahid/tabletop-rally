@@ -132,3 +132,13 @@ node scripts/load-rooms.mjs --active 1 --idle 2 --seconds 20
 For an isolated hosted test, pass its base URL with `--url`. Enable `RALLY_PERF_LOG=1` on that service first. Keep snapshot rate and instance size fixed. Run one active room as a reference, then test one active room plus increasing idle counts, then increasing active counts. Use separate 60-second runs at each size. Begin at 1, 5, then 10 rooms and increase only while server timing is near the one-room baseline and backlog/disconnects remain zero. The script stops automatically and closes its sockets. Ctrl+C also stops the run.
 
 The script prints UTC start and end times and separate totals for active and idle clients. Use full server log windows between those times and compare snapshot send p99, catch-up, payload throughput, and socket backlog. Check `movingSamples` to confirm the scripted cars actually moved. The script measures practice-room server capacity. A phone in a separate room can check perceived play quality under the same load.
+
+## Driver settings and audio
+
+Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. Choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
+
+**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The two original music loops start muted by default. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
+
+### Hosting profiles
+
+The existing single Node service, Vite dev and preview serve the same profile API. Node's built-in SQLite stores settings and hashed sign-in and session tokens. Sessions expire after 90 days. The default database is ~/.rally-profiles.sqlite. For hosted play use HTTPS and set RALLY_PROFILE_DB to a file on a writable persistent volume outside the project, for example /var/data/rally.sqlite. Create the parent directory first. An ephemeral filesystem loses accounts on replacement. Back up this file privately. Room state remains in memory. Registration is limited to 60 per minute per server.

@@ -49,8 +49,7 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
       current = car
       mark()
       if (activeModel !== undefined) chooseModel(garageCars.indexOf(car))
-      else
-      try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
+      else try { localStorage.setItem(stored, car.id) } catch { /* not remembered, still picked */ }
       open(false)
     } catch (error) {
       console.error(error)

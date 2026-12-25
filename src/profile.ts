@@ -42,6 +42,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
   const music = element<HTMLInputElement>('music')
   const status = element('profile-status')
   const key = element<HTMLInputElement>('private-key')
+  key.onclick = () => key.select()
   const code = element<HTMLInputElement>('login-code')
   const save = element<HTMLButtonElement>('save-profile')
   cars.forEach(car => model.add(new Option(car.name)))
@@ -96,7 +97,11 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
         key.value = result.code ?? ''
       }
       status.textContent = driver ? 'Saved. Your name and car apply on your next solo launch or room entry.' : 'Signed out.'
-      if (result.code) key.select()
+      if (result.code) {
+        key.focus()
+        key.select()
+        key.scrollIntoView({ block: 'nearest' })
+      }
     } catch (err) {
       status.textContent = err instanceof Error ? err.message : 'Try again later.'
     } finally {

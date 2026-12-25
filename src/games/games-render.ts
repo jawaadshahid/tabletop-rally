@@ -1,3 +1,5 @@
+import { blockAt, buttonAt, cardsAt, dominoAt, jailAt, knightAt, puckAt } from './hazards.ts'
+import { hazardSounds } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
 // The camera is the shared one (desk-drop-camera.ts), and light and fading work as in the home office (office-render.ts).
@@ -303,6 +305,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   canvas.dataset.course = 'games-room'
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  const sound = hazardSounds()
   function draw(view: View, poses: (GamesPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: GamesDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -345,6 +348,21 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     }
     fadeWhatHides(watched)
     hazards.draw(isHidden)
+    const { time, toppled, shaken } = session.hazards.clock
+    const spec = games.hazards
+    sound('break', time % 12 >= 3 && time % 12 < 3.25, view, spec.pool.triangle, 940, 310, .11)
+    sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, spec.pool.triangle, 3300, 640, .32, true)
+    sound('jail', jailAt(time).up < .04, view, spec.jail, 260, 42, .36)
+    sound('cards', cardsAt(time).turn !== undefined, view, spec.cards[0], 900, 3800, .32, true)
+    const knight = knightAt(spec.knight, time)
+    sound('knight', knight.up === 0, view, knight, 360, 92, .19)
+    for (const button of spec.buttons) sound('button' + button.set, buttonAt(button.set, time).up > .4, view, button, 640, 1120, .12)
+    const puck = puckAt(spec.puck, time)
+    sound('puck', time % 1.2 < .18, view, puck, 1320, 390, .11)
+    if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>
+      sound('tile' + i, dominoAt(i, toppled).falling, view, tile, 560 + i % 3 * 80, 170, .08))
+    shaken.forEach((age, i) => sound('block' + i, blockAt(age).shaking, view,
+      { x: spec.bridge.x0 + spec.bridge.cell * spec.bridge.loose[i][0], y: (spec.bridge.y0 + spec.bridge.y1) / 2 }, 720, 92, .38, true))
     // In a shared view things on a faded table go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))
     screen.draw(session.hazards.clock.time, view)
