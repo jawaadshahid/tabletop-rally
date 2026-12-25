@@ -1,4 +1,4 @@
-"""What moves in the garden: the ball, the sprinkler's arms, the mole and its hill, ants, the frog, the seesaw, the pigeon, the bees and
+"""What moves in the garden: the ball, the sprinkler's head and striker, the mole and its hill, ants, the frog, the seesaw, the pigeon, the bees and
 their nest, and butterflies. Run headless:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/garden/build_garden_things.py
@@ -75,12 +75,29 @@ for spot in spots:                                            # round caps that 
                 bm.faces.new((a[j], b[j], b[n], a[n]))
         m.add(bm, "lit", colour, as_drawn=True)
 
-# The sprinkler's arms, which turn on its foot.
-m = thing("arms")
-m.turned("lit", "#d99a1f", [(.020, 0), (.020, .012), (.012, .018), (0, .019)], sides=16)
-for s in (-1, 1):
-    m.hose("lit", "#f3c53a", curved([(0, 0, .008), (s * .030, 0, .012), (s * .058, 0, .024)], 3), .0062, 8)
-    m.turned("lit", "#2f8f5b", [(.0085, 0), (.0085, .010), (.005, .015), (0, .015)], (s * .054, 0, .020), (0, s * 1.0, 0), 10)
+# The sprinkler's head, all brass, which turns on its foot: one nozzle, looking up a little, and a bridge that holds the striker.
+m, brass, worn = thing("head"), "#c59a45", "#a47a30"
+m.turned("lit", worn, [(.0118, 0), (.0118, .004), (.0095, .006), (.0095, .010), (0, .011)], sides=20)
+m.hose("lit", brass, curved([(-.004, 0, .006), (.004, 0, .012), (.016, 0, .0165), (.034, 0, .0245)], 3), .0074, 14)
+m.rod("lit", worn, (.030, 0, .0227), (.0355, 0, .0252), .0088, 6)          # the nut that holds the nozzle
+m.rod("lit", brass, (.035, 0, .0250), (.0455, 0, .0297), .0050, 14)
+m.rod("lit", "#1c2326", (.0452, 0, .02955), (.0459, 0, .02985), .0030, 12)
+m.hose("lit", brass, curved([(-.006, 0, .008), (-.013, 0, .018), (-.011, 0, .036), (0, 0, .0415), (.011, 0, .037), (.013, 0, .024)], 2), .0031, 8)
+m.rod("lit", worn, (0, 0, .018), (0, 0, .0445), .0021, 10)
+m.turned("lit", worn, [(.0046, .0425), (.0046, .0455), (.0030, .0470), (0, .0472)], sides=6)
+m.hose("lit", "#d9d3c4", [(.0046 * math.cos(k * 1.05), .0046 * math.sin(k * 1.05), .0315 + .0085 * k / 24) for k in range(25)], .0008, 4)
+
+# Its striker, on the same middle: a weight behind, and in front a spoon that the water throws aside and a spring brings back.
+m = thing("striker")
+m.turned("lit", brass, [(.0050, .0262), (.0050, .0308), (0, .0308)], sides=16)
+m.hose("lit", brass, curved([(-.022, 0, .0285), (-.008, 0, .0285), (.012, 0, .0292), (.034, 0, .0375), (.049, 0, .0375)], 3), .0030, 8, flat=.75)
+lump(m, worn, (.017, .010, .011), (-.027, 0, .0285))
+bm = bmesh.new()                                              # the spoon, bent across the jet
+rows = [[bm.verts.new((.049 + .009 * math.sin(a), .0075 * t, .0385 - .013 * k / 4)) for t, a in ((-1, .9), (-.4, .25), (.4, -.1), (1, .15))] for k in range(5)]
+for a, b in zip(rows, rows[1:]):
+    for k in range(3):
+        bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+m.add(bm, "lit", brass, as_drawn=True)
 
 # A molehill, and the mole looking out of it.
 m, rng = thing("mole"), random.Random(5)

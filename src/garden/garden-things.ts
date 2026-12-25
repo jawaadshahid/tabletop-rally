@@ -4,7 +4,8 @@ import { Asset, CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMateri
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
 import thingsUrl from '../assets/garden/garden-things.glb?url'
 import { garden } from './garden-course.ts'
-import { antsAt, ballAt, beesWarn, frogAt, jetAt, jetHalf, moleAt, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope, sprinklerRound, wetFor } from './hazards.ts'
+import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
+import { gardenWater, strikes } from './garden-water.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
 import type { Point } from './sketch.ts'
@@ -45,15 +46,11 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
   painted.twoSidedLighting = true
   painted.update()
   /** One of the models, standing for itself. */
-  function made(name: string) {
+  function made(name: string, material = painted) {
     const node = new Entity(name, app)
-    node.addComponent('render', { meshInstances: [new MeshInstance(meshes.get(name)!, painted)], castShadows: true })
+    node.addComponent('render', { meshInstances: [new MeshInstance(meshes.get(name)!, material)], castShadows: true })
     app.root.addChild(node)
     return node
-  }
-  const fan = (r: number, from: number, to: number, z = 0) => (s: Sketch) => {
-    const steps = Math.max(1, Math.ceil(Math.abs(to - from) / .1)), at = (k: number, reach: number): Point => { const a = from + (to - from) * k / steps; return [reach * Math.cos(a), reach * Math.sin(a), z] }
-    for (let k = 0; k < steps; k++) s.face(at(k, 22), at(k, r), at(k + 1, r), at(k + 1, 22))
   }
   const disc = (r: number, inner = 0) => (s: Sketch) => {
     for (let k = 0; k < 24; k++) {
@@ -61,35 +58,14 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
       s.face(at(k, inner), at(k, r), at(k + 1, r), at(k + 1, inner))
     }
   }
-  // ---- The sprinkler: its arms, the drops it throws, in two pictures that take turns, and the wet ground it leaves, darkest where it has just been.
-  const arms = made('arms'), haze = thing('Haze', ['#e6f6ff', fan(sprinkler.reach, -jetHalf, jetHalf)])
-  seeThrough(haze, .15)
-  const drops = [0, 1].map(turn => {
-    const node = thing('Drops', ['#f4fbff', s => {
-      const random = dice(turn + 21)
-      for (let k = 0; k < 150; k++) {
-        const along = ((k % 15 + .5 * turn + random() * .4) / 15), a = (random() * 2 - 1) * jetHalf * (.5 + .5 * along), wide = .7 + .7 * along, long = 7 + 9 * (1 - along)
-        const at = (r: number, side: number): Point => { const t = r / sprinkler.reach; return [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a), 44 + 190 * t * (1 - t) - 42 * t] }
-        const from = 24 + along * (sprinkler.reach - 50)
-        s.face(at(from, -wide * .3), at(from + long, -wide), at(from + long, wide), at(from, wide * .3))
-      }
-    }])
-    seeThrough(node, .62)
-    return node
-  })
-  const wedges = 6, turn = wetFor / sprinklerRound * 2 * Math.PI, wet = Array.from({ length: wedges }, (_, i) => {
-    const node = thing('Wet', ['#0a1207', fan(sprinkler.reach, -turn * (i + 1) / wedges, -turn * i / wedges)])
-    seeThrough(node, .5 * (1 - i / wedges) ** .8)
-    for (const { meshInstances } of node.findComponents('render') as RenderComponent[]) for (const { material } of meshInstances) {
-      const shiny = material as StandardMaterial
-      shiny.envAtlas = sky
-      shiny.reflectivity = .16
-      shiny.gloss = .9
-      shiny.specular = new Color(.2, .2, .2)
-      shiny.update()
-    }
-    return node
-  })
+  // ---- The sprinkler: its brass head, the striker that swings through the jet, and its water (garden-water.ts).
+  const brass = painted.clone()
+  brass.envAtlas = sky
+  brass.reflectivity = .32
+  brass.gloss = .72
+  brass.specular = new Color(.42, .32, .14)
+  brass.update()
+  const head = made('head', brass), striker = made('striker', brass), water = gardenWater(app)
 
   // ---- The ball, invented: white with blue dots.
   const r = ball.radius, football = made('ball')
@@ -125,13 +101,13 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
 
   let clockWas = 0
   return (clock: GardenClock, cars: { x: number; y: number }[]) => {
-    const { time } = clock, passed = Math.min(.1, Math.max(0, time - clockWas)), way0 = jetAt(spec, time), tick = Math.floor(time * 7) % 2
+    const { time } = clock, passed = Math.min(.1, Math.max(0, time - clockWas)), way0 = jetAt(spec, time)
     clockWas = time
-    // The jet comes in pulses, one for each tick.
-    place(arms, sprinkler.x, sprinkler.y, sprinkler.z + 41, way0 + tick * .03)
-    place(haze, sprinkler.x, sprinkler.y, 9, way0)
-    drops.forEach((node, i) => { node.enabled = i === tick; if (i === tick) place(node, sprinkler.x, sprinkler.y, sprinkler.z, way0) })
-    wet.forEach((node, i) => place(node, sprinkler.x, sprinkler.y, 1.3 + i * .05, way0))
+    // The spring brings the striker back into the jet, which throws it out again at once.
+    const beat = time * strikes % 1, swing = beat < .22 ? .12 * Math.sin(Math.PI * beat / .22) : Math.sin(Math.PI * (beat - .22) / .78)
+    place(head, sprinkler.x, sprinkler.y, sprinkler.z + 38.5, way0)
+    place(striker, sprinkler.x, sprinkler.y, sprinkler.z + 38.5, way0 - swing * .95)
+    water(time)
 
     const b = ballAt(spec, clock), dx = b.x - ballX, dy = b.y - ballY, far = Math.hypot(dx, dy)
     ballX = b.x

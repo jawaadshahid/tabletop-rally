@@ -46,7 +46,7 @@ what each solid here is made of).
 
 ## Hazards and grounds
 
-`build-garden.mjs` says where they are, `src/garden/hazards.ts` what they do, `src/garden/garden-things.ts` how they look. All but the bees,
+`build-garden.mjs` says where they are, `src/garden/hazards.ts` what they do, `src/garden/garden-things.ts` how they look and `garden-water.ts` how the sprinkler's water does. All but the bees,
 seesaw and trampoline run off one clock of 24 s. What cars change is a few plain numbers in the same `clock`, for a room's server to own.
 
 | | Every | Warning | What it does | Way past |

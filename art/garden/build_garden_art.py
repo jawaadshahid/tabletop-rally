@@ -210,15 +210,73 @@ def floors():
     def thick(x, y):
         """Turf is thick where it bridges the tunnel, and runs out level with the lawn everywhere else."""
         rim = any(not held(x + a, y + b) for a in (-.01, .01) for b in (-.01, .01))
-        return .0012 if rim and not over_nest(X(x), Y(y), .03) else .034
+        return .0012 if rim and not over_nest(X(x), Y(y), -.045) else .034
+    # The layout lays it in squares of 5 cm. Where the road goes in and comes out, it is cut along a crumbling curve instead of round them.
+    mouth, cell = [p for p, q in zip(ROAD, points) if -38 < q[2] < -1], .05
+    deep = [(p, edges[p[0]] * U) for p, q in zip(ROAD, points) if q[2] < -45]
+
+    def inside(x, y):
+        """How far this is behind the turf's edge, or in front of it if below 0."""
+        px, py = X(x), Y(y)
+        crumbs = .0035 * math.sin(px * 61 + 2 * math.sin(py * 37)) + .0025 * math.sin(py * 118 + px * 83)
+        return min(math.hypot(px - p[1], py - p[2]) - edges[p[0]] * U for p in mouth) - 10 * U + crumbs
+    bridged = lambda x, y: any(math.hypot(X(x) - p[1], Y(y) - p[2]) < e + 34 * U for p, e in deep)
+    left, top = min(q[0] for q in tops), min(q[1] for q in tops)
+    across, along = round((max(q[2] for q in tops) - left) / cell), round((max(q[3] for q in tops) - top) / cell)
+    cut = {}
+    for i in range(-1, across + 1):
+        for j in range(-1, along + 1):
+            x, y = left + i * cell, top + j * cell
+            at = [[inside(x + a * cell / 4, y + b * cell / 4) for a in range(5)] for b in range(5)]
+            if min(map(min, at)) < 0 < max(map(max, at)) and (held(x + cell / 2, y + cell / 2) or bridged(x + cell / 2, y + cell / 2)):
+                cut[i, j] = at
+    square = lambda x, y: (math.floor((x - left) / cell + 1e-4), math.floor((y - top) / cell + 1e-4))
+    covered = lambda x, y: inside(x, y) > 0 if square(x, y) in cut else held(x, y)
+    lawn, earth = bmesh.new(), bmesh.new()
+    for (i, j), at in cut.items():
+        x, y = left + i * cell, top + j * cell
+        rise = [[thick(x + a * cell, y + b * cell) for a in (0, 1)] for b in (0, 1)]
+
+        def high(u, v):
+            return (rise[0][0] * (1 - u) + rise[0][1] * u) * (1 - v) + (rise[1][0] * (1 - u) + rise[1][1] * u) * v
+        for b in range(4):
+            for a in range(4):
+                around, kept, edge = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)], [], []
+                for (a0, b0), (a1, b1) in zip(around, around[1:] + around[:1]):
+                    here, there = at[b0][a0], at[b1][a1]
+                    if here > 0:
+                        kept.append((a0 / 4, b0 / 4))
+                    if (here > 0) != (there > 0):
+                        t = here / (here - there)
+                        kept.append(((a0 + (a1 - a0) * t) / 4, (b0 + (b1 - b0) * t) / 4))
+                        edge.append(kept[-1])
+                if len(kept) > 2:
+                    lawn.faces.new([lawn.verts.new((X(x + u * cell), Y(y + v * cell), high(u, v))) for u, v in kept])
+                if len(edge) == 2 and max(high(*e) for e in edge) > .01:
+                    (u0, v0), (u1, v1) = edge
+                    face = earth.faces.new([earth.verts.new((X(x + u * cell), Y(y + v * cell), z)) for u, v, z in ((u0, v0, high(u0, v0)), (u0, v0, .004), (u1, v1, .004), (u1, v1, high(u1, v1)))])
+                    face.normal_update()
+                    n, middle = face.normal, (x + (u0 + u1) / 2 * cell, y + (v0 + v1) / 2 * cell)
+                    if inside(middle[0] + n.x * .004, middle[1] - n.y * .004) > inside(middle[0] - n.x * .004, middle[1] + n.y * .004):
+                        face.normal_flip()                   # its earth looks out over the road
+    for i in range(across):                                  # the rest, whole, and all in one piece: its slopes meet without gaps
+        for j in range(along):
+            x, y = left + i * cell, top + j * cell
+            if (i, j) not in cut and held(x + cell / 2, y + cell / 2):
+                lawn.faces.new([lawn.verts.new((X(px), Y(py), thick(px, py))) for px, py in ((x, y), (x, y + cell), (x + cell, y + cell), (x + cell, y))])
+    for bm in (lawn, earth):
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.normal_update()
+    speckled(over.add(lawn, "lawn", "#d9d9d0", as_drawn=True), .60, .86, 5)
+    speckled(over.add(earth, "soil", "#d8c4ae", as_drawn=True), .62, 1.0, 30)
     for q in tops:
         x0, y0, x1, y1 = q
-        speckled(grid(over, *q, thick, "lawn", "#d9d9d0"), .60, .86, 5)
         for a, b, out in (((x0, y0), (x1, y0), (0, -.02)), ((x1, y0), (x1, y1), (.02, 0)), ((x1, y1), (x0, y1), (0, .02)), ((x0, y1), (x0, y0), (-.02, 0))):
             n = max(1, round(math.hypot(b[0] - a[0], b[1] - a[1]) / .05))
             for k in range(n):                               # its edges, of earth and roots
                 p, q2 = [(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n) for t in (k, k + 1)]
-                if not held((p[0] + q2[0]) / 2 + out[0], (p[1] + q2[1]) / 2 + out[1]) and max(thick(*p), thick(*q2)) > .01:
+                middle = (p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2
+                if inside(*p) > 0 and inside(*q2) > 0 and covered(middle[0] - out[0] / 4, middle[1] - out[1] / 4) and not covered(middle[0] + out[0], middle[1] + out[1]) and max(thick(*p), thick(*q2)) > .01:
                     bm = bmesh.new()
                     bm.faces.new([bm.verts.new((X(x), Y(y), z)) for (x, y), z in ((p, max(.0045, thick(*p))), (p, .004), (q2, .004), (q2, max(.0045, thick(*q2))))])
                     over.add(bm, "soil", "#d8c4ae", as_drawn=True)

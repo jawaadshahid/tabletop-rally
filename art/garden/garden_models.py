@@ -770,12 +770,21 @@ def netting():
 
 @model("Sprinkler")
 def sprinkler(m, s, w, d, h):
-    """Its foot, and the hose that feeds it. The arms that turn are in build_garden_things.py."""
+    """Its foot, and the hose that feeds it. The head that turns is in build_garden_things.py."""
+    # A sled of bent tube on the grass, and a brass pipe up from its middle.
+    m.hose("plastic", "#2c5a43", [(.052 * math.cos(k * math.pi / 12), .052 * math.sin(k * math.pi / 12), .0055) for k in range(24)], .0048, 8, closed=True)
     for a in range(3):
-        m.hose("plastic", "#e8b83a", [(0, 0, .014), (.05 * math.cos(a * 2.094 + .4), .05 * math.sin(a * 2.094 + .4), .006)], [.010, .006], 8)
-    m.turned("plastic", "#e8b83a", [(.030, 0), (.030, .010), (.017, .022), (.017, h * .78), (.021, h * .80), (.021, h * .92), (0, h * .94)], sides=24)
-    m.turned("plastic", "#2f8f5b", [(.0215, h * .52), (.0215, h * .66)], sides=24)
-    line = [(.016, 0, .012), (.07, .03, .008)]
+        c, t = math.cos(a * 2.094 + .4), math.sin(a * 2.094 + .4)
+        m.hose("plastic", "#2c5a43", [(.050 * c, .050 * t, .006), (.034 * c, .034 * t, .013), (.013 * c, .013 * t, .015)], .0042, 8)
+    m.turned("plastic", "#2c5a43", [(.017, .003), (.018, .006), (.018, .020), (.015, .023), (.010, .023)], sides=20)
+    m.turned("satin", "#a8823c", [(.0085, .022), (.0085, h * .46), (.0125, h * .47), (.0135, h * .49), (.0135, h * .60), (.0125, h * .62), (.0095, h * .63), (.0095, h * .80), (.012, h * .81), (.012, h * .88), (0, h * .89)], sides=20)
+    for z in (.028, .0305, .033):                             # its thread
+        m.turned("satin", "#8d6b2e", [(.0085, z - .0009), (.0096, z), (.0085, z + .0009)], sides=20)
+    with m.moved((0, 0, .012), tip=0):                        # where the hose is clipped on
+        m.rod("satin", "#a8823c", (.014, .001, 0), (.030, .007, 0), .0085, 14)
+        m.rod("plastic", "#33363a", (.028, .006, 0), (.050, .017, -.001), .0100, 16)
+        m.rod("plastic", "#d8772c", (.036, .0105, -.0004), (.041, .013, -.0006), .0108, 16)
+    line = [(.046, .015, .011), (.07, .027, .008)]
     for k in range(34):
         a, r = k * .5, .105 + .0005 * k
         line.append((.19 + r * math.cos(math.pi + a), .10 + r * .92 * math.sin(math.pi + a) * -1, .008 + .0042 * (k * .5 / 6.28)))
