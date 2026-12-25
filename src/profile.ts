@@ -71,6 +71,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
   element('settings-open').onclick = () => {
     clear()
     status.textContent = ''
+    element<HTMLDetailsElement>('profile-privacy').open = false
     fill()
     panel.showModal()
   }
@@ -90,7 +91,9 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
     buttons.forEach(b => b.disabled = true)
     status.textContent = 'Please wait…'
     try {
-      const result = await request(action, { ...mix, name: name.value, model: model.selectedIndex }, code.value.trim())
+      const profile = action === 'register' || action === 'save'
+        ? { ...mix, name: name.value, model: model.selectedIndex } : undefined
+      const result = await request(action, profile, action === 'login' ? code.value.trim() : undefined)
       driver = result.profile
       mix = driver ?? guestMix()
       fill()

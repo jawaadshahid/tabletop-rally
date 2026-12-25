@@ -150,3 +150,9 @@ Use the sliders button in solo, the lobby or a race. Guests can keep playing wit
 ### Hosting profiles
 
 The existing single Node service, Vite dev and preview serve the same profile API. Node's built-in SQLite stores settings and hashed sign-in and session tokens. Sessions expire after 90 days. The default database is ~/.rally-profiles.sqlite. For hosted play use HTTPS and set RALLY_PROFILE_DB to a file on a writable persistent volume outside the project, for example /var/data/rally.sqlite. Create the parent directory first. An ephemeral filesystem loses accounts on replacement. Back up this file privately. Room state remains in memory. Registration is limited to 60 per minute per server.
+
+### Profile privacy before public launch
+
+The in-game notice explains storage before registration, and the room prompt explains who can see the name. Drivers can update their defaults. Profiles have no automatic expiry or in-game deletion. Signing out revokes the current session. Clearing site data removes browser preferences and the local cookie, leaving the server profile intact.
+
+Before public registration, publish the operator’s identity and privacy contact, the processing basis, retention and deletion arrangements, hosting recipients and any international transfers, and how drivers can exercise their rights or raise a concern. Review these against the actual deployment and audience. Keep private codes out of support requests.
