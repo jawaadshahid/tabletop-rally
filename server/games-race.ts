@@ -12,8 +12,8 @@ const lingers = 4
 const seesAhead = 500
 
 /** `seed` picks which of the bridge's blocks are loose: others each race, the same for everyone in it. */
-export const gamesRace = (seed = Math.floor(Math.random() * 1e9)) => trackRace(games.track, ({ world, course }) => {
-  const hazards = gamesHazards(games.hazards, world, seed)
+export const gamesRace = (seed = Math.floor(Math.random() * 1e9)) => trackRace(games.track, ({ world, props, course }) => {
+  const hazards = gamesHazards(games.hazards, world, seed, props)
   // No round starts on the bridge's loose stretch or so close to it that nobody could see which blocks are bare.
   const { bridge } = games.hazards, rows = bridge.loose.flat(), across = (bridge.y0 + bridge.y1) / 2
   const [on, off] = [Math.max(...rows) + 1, Math.min(...rows)].map(row => course.locate(bridge.x0 + row * bridge.cell, across, bridge.z).sample), [one, two] = course.points, before = seesAhead / Math.hypot(two.x - one.x, two.y - one.y)

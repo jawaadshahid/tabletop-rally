@@ -3,8 +3,8 @@
 export const ballRadius = .0286
 const slow = .38, bounce = .95, cushion = .8, step = 1 / 480, every = 1 / 24
 
-/** The six balls behind the cue ball, in rows of 1, 2 and 3 away from the cue. */
-export const rackOf = ([x, y]) => [0, 1, 2].flatMap(row => Array.from({ length: row + 1 }, (_, i) => [x + (i - row / 2) * (2 * ballRadius + .001), y - row * 1.74 * ballRadius]))
+/** The fifteen balls in formation: the first of them faces the cue, and rows of 2 to 5 stand behind it, towards the end of the table where cars come in. */
+export const rackOf = ([x, y]) => [0, 1, 2, 3, 4].flatMap(row => Array.from({ length: row + 1 }, (_, i) => [x - row * 1.74 * ballRadius, y + (i - row / 2) * (2 * ballRadius + .001)]))
 
 /** `bed` is the table inside its cushions, `pockets` [x, y, radius], `blocks` [x0, y0, x1, y1] standing on it. Every ball's spots, `every`
  *  so many seconds; a list ends when its ball drops into a pocket. */

@@ -21,8 +21,8 @@ const half = .17, broad = .22, thin = .15
 const route = [
   // 1 Shuffleboard, and the jump on to the pool table.
   [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'TT'],
-  // 2 Pool table: round the rack, and out over the far cushion.
-  [5.0, .72, high, 'TT', half, .3], [5.35, .43, high, 'TT', half, .3], [6.15, .43, high, 'TT', half, .3], [6.5, .75, high, 'TT', half, .3], [6.5, 1.1, high, 'TT'], [6.5, 1.32, .82, 'DD'],
+  // 2 Pool table: round the balls, and out over the far cushion.
+  [4.92, .72, high, 'TT', half, .2], [5.22, .415, high, 'TT', half, .25], [6.17, .415, high, 'TT', half, .3], [6.5, .75, high, 'TT', half, .3], [6.5, 1.1, high, 'TT'], [6.5, 1.32, .82, 'DD'],
   // 3 Second jump, on to the property game: round its board, past the corner where the dice are thrown.
   [6.5, 1.94, .62, 'DH'], [6.5, 2.2, property, 'DH'], [6.5, 3.21, property, 'DH', half, .17], [5.55, 3.21, property, 'DH', half, .17], [5.55, 2.2, property, 'DD', half, .17],
   // 4 The block bridge. 5 The chessboards, each a step down.
@@ -86,7 +86,7 @@ function can(name, x, y, z, radius, h, c, { g, solid = true } = {}) {
   const outline = Array.from({ length: 12 }, (_, i) => [r2(r * Math.cos(i * Math.PI / 6)), r2(r * Math.sin(i * Math.PI / 6))])
   if (solid) colliders.push({ name, ...item, outline })
 }
-/** A ramp along x or y from one height to another: a sloping top on thin card. */
+/** A ramp along x or y from one height to another: a sloping top. */
 function ramp(kind, from, to, wide, c, more = {}) {
   const l = Math.hypot(to[0] - from[0], to[1] - from[1]), nx = -(to[1] - from[1]) / l * wide / 2, ny = (to[0] - from[0]) / l * wide / 2
   surface(kind, [[[from[0] - nx, from[1] - ny, from[2]], [to[0] - nx, to[1] - ny, to[2]], [to[0] + nx, to[1] + ny, to[2]], [from[0] + nx, from[1] + ny, from[2]]]], c, more)
@@ -129,9 +129,9 @@ for (const [k, [x0, x1, z0, z1]] of [[3.45, 4.35, .26, 0], [3.05, 3.45, .26, .26
 
 span('Dice box', 4.16, 1.5, 4.62, 1.58, 0, .08, red)
 
-// The first card ramp: off the end of the shuffleboard, over the pool table's cushion.
-ramp('ramp', [4.2, .72, high], [4.52, .72, .86], .5, '#f4f0e6', { noRecover: true })
-span('Card box', 4.2, .5, 4.52, .94, high - .1, .1, red, { solid: false })
+// The first ramp, a wooden one fixed to the end of the shuffleboard: over the pool table's cushion.
+ramp('ramp', [4.2, .72, high], [4.52, .72, .86], .5, '#d6a868', { noRecover: true })
+span('Kicker', 4.2, .47, 4.52, .97, high - .1, .1, wood, { solid: false })
 
 // ---- 2: the pool table. Its pockets are real holes, with a bottom that counts as a crash.
 const pool = { x0: 4.6, y0: .05, x1: 6.95, y1: 1.42, rail: .13, top: .035 }, onPool = { g: 'pool' }
@@ -158,23 +158,12 @@ surface('pit', [flat(pool.x0, pool.y0, pool.x1, pool.y1, high - .068)], black, {
   }
   for (const [x, y] of pockets.slice(4)) box('Pocket corner', x, y + (y < .7 ? -.08 : .08), high, .16, .04, .035, '#4b2d1a', onPool)
 }
-// The rack and the ball box close the straight way across; the road goes round behind them.
-box('Triangle rack', 5.62, .81, high, .3, .26, .05, '#c98b3d', { ...onPool, solid: false })
-{ // Cars hit its three sides and its rounded corners, not the box round it.
-  const { k, n, c, g, ...rack } = shapes.at(-1)
-  colliders.push({ name: n, ...rack, outline: [[.118, .13], [-.118, .13], [-.15, .112], [-.148, .092], [-.016, -.13], [.016, -.13], [.148, .092], [.15, .112]].map(([x, y]) => [r2(x * metre), r2(y * metre)]) })
-}
-box('Ball box', 5.62, 1.12, high, .22, .3, .09, blue, onPool)
-box('Chalk', 5.62, .635, high, .03, .03, .03, '#4fb0e0', onPool)
-// Cubes of chalk between the road and the middle pocket beside it, closer together than a car is wide.
-const [guarded] = pockets.slice(4), guards = [-.062, 0, .062].map(d => [guarded[0] + d, .2255])
-for (const [x, y] of guards) box('Chalk', x, y, high, .03, .03, .03, '#4fb0e0', onPool)
 for (const [x, y] of [[4.85, .2], [6.72, .2], [4.97, 1.34], [6.72, 1.34]]) box('Pool table leg', x, y, 0, .1, .1, high - .1, '#4b2d1a', onPool)
-// Out over the far cushion on a card ramp, and down another to the second jump.
-ramp('ramp', [6.5, 1.1, high], [6.5, 1.29, high + pool.top + .004], .46, '#f4f0e6', { ...onPool, noRecover: true })
-ramp('ramp', [6.5, 1.29, high + pool.top + .004], [6.5, 1.42, high + pool.top + .004], .46, '#f4f0e6', { ...onPool, noRecover: true })
-ramp('ramp', [6.5, 1.42, high + pool.top + .004], [6.5, 1.95, .62], .42, '#d9564a', { g: 'cards', noRecover: true })
-box('Card ramp', 6.5, 1.68, .6, .42, .5, .01, '#a83c32', { g: 'cards', roof: true, solid: false })
+// Out over the far cushion on a wooden ramp, and down another to the second jump.
+ramp('ramp', [6.5, 1.1, high], [6.5, 1.29, high + pool.top + .004], .46, '#d6a868', { ...onPool, noRecover: true })
+ramp('ramp', [6.5, 1.29, high + pool.top + .004], [6.5, 1.42, high + pool.top + .004], .46, '#d6a868', { ...onPool, noRecover: true })
+ramp('ramp', [6.5, 1.42, high + pool.top + .004], [6.5, 1.95, .62], .42, '#d6a868', { g: 'ramps', noRecover: true })
+box('Ramp', 6.5, 1.68, .6, .42, .5, .01, wood, { g: 'ramps', roof: true, solid: false })
 
 // ---- 3: the property game on its low table.
 const estate = { x0: 5.2, y0: 1.95, x1: 6.85, y1: 3.55 }, onEstate = { g: 'estate' }
@@ -184,10 +173,7 @@ for (const [x, y] of [[5.26, 2.0], [6.79, 2.0], [5.26, 3.49], [6.79, 3.49]]) box
 // What fills the middle of the board, so that the only way is round it: gaps between them are narrower than a car.
 box('Game box lid', 6.025, 2.24, property, .56, .5, .09, plum, onEstate)
 box('Bank tray', 6.025, 2.6, property, .56, .17, .05, cream, onEstate)
-for (const [x, y, w, c] of [[5.83, 2.75, .13, red], [5.985, 2.76, .11, red], [6.11, 2.75, .09, green], [6.23, 2.76, .11, green]]) box(c === red ? 'Hotel' : 'House', x, y, property, w, .09, .1, c, onEstate)
-for (const [x, y, w, c] of [[5.81, 2.92, .1, green], [5.93, 2.93, .1, green], [6.06, 2.91, .11, red], [6.2, 2.93, .13, red]]) box(c === red ? 'Hotel' : 'House', x, y, property, w, .12, .08, c, onEstate)
-// Houses along the outside of the board, where a square has been built on; the corners are bare.
-for (const [x, y, c] of [[6.76, 2.55, green], [6.76, 2.78, red], [5.8, 3.47, green], [6.1, 3.47, green], [5.29, 2.75, red], [5.29, 2.98, green]]) box(c === red ? 'Hotel' : 'House', x, y, property, .07, .07, .06, c, onEstate)
+box('Deed tray', 6.025, 2.84, property, .56, .2, .05, cream, onEstate)
 
 // ---- 4: the bridge of wooden blocks.
 // Fourteen rows of blocks, each a left and a right half. In three pairs of rows one half is loose, a different one each race
@@ -273,7 +259,7 @@ for (const x of [5.2, 6.286]) span('Air hockey lip', x, 5.005, x + .014, 5.595, 
 
 // ---- 9: the marble maze, a wooden tray with holes.
 const tray = { x0: 5.25, y0: 3.72, x1: 6.75, y1: 4.84 }
-const holes = [[6.27, 4.3], [6.62, 4.66], [6.6, 3.88], [6.12, 4.36], [6.18, 4.77], [5.7, 4.18], [5.74, 4.68], [5.5, 4.19], [5.66, 3.79], [6.06, 4.12]].map(([x, y]) => [x, y, .045])
+const holes = [[6.25, 4.3], [6.62, 4.66], [6.6, 3.88], [6.12, 4.36], [6.18, 4.77], [5.7, 4.18], [5.74, 4.68], [5.5, 4.19], [5.66, 3.79], [6.06, 4.12]].map(([x, y]) => [x, y, .045])
 surface('bench', pierced(tray.x0, tray.y0, tray.x1, tray.y1, maze, holes), '#dcb67f')
 surface('pit', [flat(tray.x0, tray.y0, tray.x1, tray.y1, .02)], black, { noRecover: true })
 span('Maze tray', tray.x0, tray.y0, tray.x1, tray.y1, 0, .018, '#8a5a32', { solid: false })
@@ -302,6 +288,12 @@ box('Dice tower', 6.55, 2.82, 0, .3, .5, .2, red)
 for (const [i, [x, y, z, h]] of [[3.3, 2.05, boards[0], 0], [3.42, 2.56, boards[0], 0], [2.6, 2.98, boards[1], 0], [2.62, 2.62, boards[1], 0], [1.95, 2.24, boards[2], 0]].entries()) knick('Pawn.' + i, x, y, z, .034, .034, .07, i % 2 ? '#2a2320' : '#f0e2c0', h)
 for (const [i, [x, y, h]] of [[3.84, 4.72, .3], [3.82, 4.5, .8], [2.4, 4.6, 1.2], [.72, 3.9, .2]].entries()) knick('Domino.' + i, x, y, 0, .06, .03, .014, i % 2 ? '#f5f0e2' : '#26262a', h)
 for (const [i, [x, y, z]] of [[2.5, 4.2, 0], [1.2, 5.38, 0], [3.4, 3.7, 0], [6.42, 2.75, property], [4.72, 3.3, 0]].entries()) knick('Checker.' + i, x, y, z, .034, .034, .01, i % 2 ? red : black)
+// Cubes of cue chalk left lying on the pool table, on the road and beside it: light, so they skid away and cost a car hardly any speed.
+for (const [i, [x, y, h]] of [[5.52, .45, .3], [5.70, .30, 1.1], [5.88, .37, .7], [6.13, .50, .2], [6.44, .63, .9], [5.95, .78, .5]].entries()) knick('Chalk.' + i, x, y, high, .026, .026, .024, '#4fb0e0', h)
+// The property game's little houses, green, and hotels, red: built along its streets, which are the road. Cars knock them about. There is always
+// a car's width and more beside them, and none stand where cars land or where the dice are thrown.
+for (const [i, [x, y, h]] of [[6.41, 2.58, 1.57], [6.41, 2.63, 1.57], [6.56, 2.93, 1.45], [6.10, 3.13, .05], [6.055, 3.13, 0], [6.01, 3.13, -.04], [5.50, 2.93, 1.6], [5.62, 2.70, 1.5], [5.62, 2.65, 1.57]].entries()) knick('House.' + i, x, y, property, .030, .026, .028, green, h)
+for (const [i, [x, y, h]] of [[6.60, 2.79, 1.5], [5.84, 3.29, .1], [5.47, 2.50, 1.65]].entries()) knick('Hotel.' + i, x, y, property, .046, .030, .036, red, h)
 for (const [i, [x, y, z, h]] of [[5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
@@ -449,8 +441,10 @@ for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
 // ---------------------------------------------------------------- the hazards: where they are. src/games/hazards.ts has their timing.
 const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
-const cueBall = [6.02, 1.17], rackAt = [6.02, .92]
-const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3], ...guards.map(([x, y]) => [x - .015, y - .015, x + .015, y + .015])], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
+// The player stands at the far end and the rack is at the end where cars come in, both on the middle line of the table; the road bends round it.
+// The aim and speed were searched for: no ball stops on the road, or comes where cars land or the ball return puts them.
+const cueBall = [6.765, .735], rackAt = [5.53, .735], cueAim = [-1.235, .0431], returned = [4.988, .651]
+const broken = rollBreak({ bed, pockets, blocks: [[6.27, 1.1, 6.73, 1.3]], cue: cueBall, rack: rackAt, aim: cueAim, speed: 5.182 })
 // Where each of the two dice lands and where it stops, throw after throw: from the player's side of the board, across the corner.
 // Lying still they leave a car's width and more between them and on both sides.
 const throws = [[[6.60, 3.42, 6.52, 3.08], [6.44, 3.44, 6.40, 3.20]], [[6.70, 3.36, 6.42, 3.10], [6.62, 3.46, 6.53, 3.22]], [[6.36, 3.44, 6.60, 3.14], [6.52, 3.46, 6.45, 3.30]]]
@@ -460,8 +454,8 @@ const dominoes = Array.from({ length: 13 }, (_, k) => {
   return { x: r2(x), y: r2(y), heading: r4(Math.atan2(dx, -dy)) }
 })
 const hazards = {
-  pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
-    bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high), triangle: { x: r2(X(5.62)), y: r2(Y(.7355)), r: r2(.0289 * metre) } },
+  pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(cueAim[1], cueAim[0])),
+    bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(...returned, high) },
   dice: { z: r2(Z(property)), half: u(.018), throws: throws.map(pair => pair.map(([x0, y0, x1, y1]) => ({ from: at(x0, y0), to: at(x1, y1) }))) },
   // It keeps to the left of the road: the right of it is always clear.
   top: { ...spot(3.26, 2.315, boards[0]), radius: u(.038), high: u(.08), sweep: u(.05), loop: u(.025) },
@@ -482,7 +476,7 @@ const track = {
     gate('the arcade controller', .62, 4.6, .035), gate('the first sweep', 2.35, 4.45, 0), gate('the second sweep', 3.95, 4.45, 0), gate('the air hockey table', 5.8, 5.3, hockey), gate('the marble maze', 6.15, 4.58, maze),
     gate('the property table', 5.5, 2.85, 0), gate('the pool table legs', 7.22, 1.4, 0), gate('the ball return', 5.9, .8, 0), gate('the game boxes', 2.6, 1.26, .4)],
   surfaces, colliders, loose, shade: [], overhead: [],
-  noRecover: [zone('Pool landing', 4.75, .72, .4, 1.2, .7, 1), zone('Property landing', 6.5, 2.15, .4, .5, .4, .7)],
+  noRecover: [zone('Pool landing', 4.72, .72, .34, 1.2, .7, 1), zone('Property landing', 6.5, 2.15, .4, .5, .4, .7)],
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }

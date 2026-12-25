@@ -1,5 +1,5 @@
 // The pool table's moving things: sixteen balls, each painted once, that really roll, and the cue. art/games/build_games_art.py
-// makes the table itself and the wooden triangle that nine of these balls stand in.
+// makes the table itself.
 import {
   ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, Quat, StandardMaterial, Texture, Vec3,
 } from 'playcanvas'
