@@ -1,5 +1,6 @@
-// The page behind bathroom.html, for work on the Bathroom: solo, with ?at= to start part of the way round. It is not
-// part of the build, and nothing in the game leads to it.
+// The page behind bathroom.html, for work on the Bathroom: solo. ?at= starts part of the way round, ?clock= starts the hazards
+// that many seconds in, ?speed shows how fast the page draws, and ?water=off leaves the water and hazards undrawn to compare.
+// It is not part of the build, and nothing in the game leads to it.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -11,6 +12,7 @@ import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { bathroom, bathroomSession } from './bathroom-course.ts'
 import { bathroomRenderer } from './bathroom-render.ts'
+import { cycle } from './hazards.ts'
 
 const clock = (seconds: number) => {
   const tenths = Math.floor(seconds * 10)
@@ -36,12 +38,28 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
+/** Frames a second, the slowest frame and the time spent drawing, over the last two seconds. */
+function speedometer() {
+  const shown = document.createElement('output'), frames: [number, number][] = []
+  shown.id = 'speed'
+  shown.style.cssText = 'position:absolute;left:12px;top:220px;font:600 13px system-ui;color:#fff;background:#0009;padding:4px 8px;border-radius:6px;white-space:nowrap'
+  area.append(shown)
+  return (now: number, spent: number) => {
+    frames.push([now, spent])
+    if (now - frames[0][0] < 2000) return
+    const gaps = frames.slice(1).map(([t], i) => t - frames[i][0])
+    shown.textContent = `${Math.round(1000 * gaps.length / (now - frames[0][0]))} fps · slowest ${Math.max(...gaps).toFixed(0)} ms · drawing ${(frames.reduce((sum, f) => sum + f[1], 0) / frames.length).toFixed(1)} ms`
+    frames.length = 0
+  }
+}
+
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
-  const at = Number(new URLSearchParams(location.search).get('at'))
+  const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), rate = asked.has('speed') ? speedometer() : undefined
   const session = bathroomSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
-  const { draw, setCar } = await bathroomRenderer(canvas, chosen, session)
+  session.hazards.clock.time = Math.max(0, Number(asked.get('clock')) || 0) % cycle
+  const { draw, setCar } = await bathroomRenderer(canvas, chosen, session, asked.get('water') !== 'off')
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
@@ -82,7 +100,9 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
+    const drawn = performance.now()
     draw(view, shown, session.props)
+    rate?.(now, performance.now() - drawn)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

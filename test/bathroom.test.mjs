@@ -7,6 +7,7 @@ import { courses } from '../src/courses.ts'
 import { restartCar } from '../server/laps.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
+import { cycle } from '../src/bathroom/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -18,10 +19,11 @@ const bodyOf = car => ({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, half
 const partOf = (course, sample) => ((sample - course.finishSample + n) % n) / n
 
 /** Drives laps along a line `off` units to one side of the middle, kept inside the road. `wild` drivers wander, boost at random and back out when stopped. */
-function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1 } = {}) {
+function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1, clock = 0 } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const session = bathroomSession(), { state, course } = session, { car } = state, crashes = []
+  session.hazards.clock.time = clock
   let time = 0, aside = off, wish = off, eager = boost, back = 0, slow = 0, steer = 0, was = car.phase
   for (let k = 0; state.laps < laps && time < seconds; k++, time += 1 / 120) {
     if (wild && k % 60 === 0) { wish = (random() * 2 - 1) * wild; eager = random() < .6 }
@@ -70,6 +72,17 @@ test('laps count down the middle, along both edges, slowly and on boost, without
   }
 })
 
+test('whenever the hazards run, a driver who pays them no attention gets round, with a mishap or two at most', () => {
+  const times = []
+  for (let k = 0; k < 12; k++) {
+    const { state, crashes, time } = drive({ clock: k * cycle / 12, off: [0, 40, -40][k % 3] })
+    assert.equal(state.laps, 1, `clock ${k}: ${state.missed ?? state.nextGate}, ${JSON.stringify(crashes)}`)
+    assert.ok(crashes.length <= 2, `clock ${k}: ${JSON.stringify(crashes)}`)
+    times.push(time)
+  }
+  assert.ok(Math.max(...times) - Math.min(...times) < 14, 'no moment ruins a lap: ' + times.map(t => t.toFixed(1)))
+})
+
 test('careless drivers who wander over the edges, crash and back out still get round', () => {
   let crashes = 0
   for (let seed = 1; seed <= 16; seed++) {
@@ -109,6 +122,7 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
     const session = bathroomSession(), { state, course } = session, { car } = state
     session.startAt(partOf(course, course.locate(...plan(2.55, 1.5), .3 * metre).sample))
     state.nextGate = course.gates.findIndex(g => g.label === 'the toilet')
+    session.hazards.clock.time = 4.8       // between flushes; bathroom-hazards.test.mjs has the rest
     const line = [[2.55, 1.2], [2.55 + side * .13, 1.09], [2.55 + side * .175, .87], [2.55 + side * .13, .66], [2.72, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
     for (let i = 0, k = 0; i < 1200 && k < line.length; i++) {
       const [x, y] = line[k], speed = Math.hypot(car.vx, car.vy)

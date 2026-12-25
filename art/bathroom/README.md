@@ -1,4 +1,4 @@
-# Bathroom (grey-box preview)
+# Bathroom (preview in plain shapes)
 
 A new track in plain shapes, to agree the layout before any artwork. Nothing in the game leads to it.
 
@@ -10,7 +10,25 @@ production build.
   length, any gap along a solid edge and anything standing in the road.
 - `plan.svg` is the first map of the route. The layout script is what counts.
 - Driving, crashes and recovery are the Garage Shed's, and the camera and stuck-car rule are the home office's, unchanged.
-- Not here yet: hazards, wet grip and the water's movement. The puddles and shower tray are only marks with ordinary grip,
-  the bath mats lie still, and a plain ramp stands in for the scales' spring.
+- `src/bathroom/hazards.ts` holds every hazard, with its timing and strength at the top. They share one clock of 19.2 seconds,
+  so a room could later show everyone the same thing. The layout script says where each one is.
+- `src/bathroom/water.ts` draws the water: flat sheets with moving patterns, and one mesh of drops. Nothing is simulated.
+- To look at one hazard, add `&clock=` to start its cycle that many seconds in. `?speed` shows how fast the page draws, and
+  `?water=off` leaves the water and hazards undrawn, to compare. They still act on the car.
+
+| Hazard | Warning | Way past |
+| --- | --- | --- |
+| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl |
+| Toothpaste | The tube lies across the back of the lane | The front of the lane; the stripe dries in five seconds |
+| Tap and plughole | Drips come faster | Keep some speed, or take the front strip |
+| Electric toothbrush | Its light blinks amber, then red | Keep wide of the head |
+| Shaver | It never stops, and keeps the same pace | Its open side |
+| Bath mats and sponges | They dip under a car | Do not stop; the sponges need speed |
+| Scales (short cut) | The needle | Speed throws a car over the rolls |
+| Shower | Drips | The wooden strip, which stays dry |
+
+Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
+
 - `test/bathroom.test.mjs` drives laps, both edges, careless drivers, falls, both sides of the toilet, the basin and the
   shortcut, and searches the floor for gaps a car could slip through.
+- `test/bathroom-hazards.test.mjs` checks each hazard through its whole cycle: its warning, the way past, and that it traps nobody.

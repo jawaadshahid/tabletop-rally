@@ -62,6 +62,12 @@ function box(name, x, y, z, w, d, h, c, { heading = 0, g, roof, solid = true } =
   shapes.push({ k: 'box', n: name, ...item, c, g, roof })
   if (solid) colliders.push({ name, ...item })
 }
+/** An upright cylinder that cars hit. */
+function can(name, x, y, z, radius, h, c, { g } = {}) {
+  const r = r2(radius * metre), item = { x: r2(X(x)), y: r2(Y(y)), z0: r2(Z(z)), z1: r2(Z(z + h)), halfX: r, halfY: r, heading: 0 }
+  shapes.push({ k: 'can', n: name, ...item, c, g })
+  colliders.push({ name, ...item, outline: Array.from({ length: 12 }, (_, i) => [r2(r * Math.cos(i * Math.PI / 6)), r2(r * Math.sin(i * Math.PI / 6))]) })
+}
 /** Something solid under a place cars drive on: its top stays just below their wheels. */
 function under(name, x0, y0, x1, y1, z0, z1, c, g) {
   box(name, (x0 + x1) / 2, (y0 + y1) / 2, z0, x1 - x0, y1 - y0, z1 - z0 - .016, c, { g })
@@ -88,9 +94,16 @@ box('Wall.left', -.03, room.y / 2, 0, .06, room.y, 1.25, '#dbe6e3')
 colliders.push({ name: 'Wall.right', x: r2(X(room.x) + 16), y: 0, halfX: 16, halfY: 1600, heading: 0, z0: 0, z1: 700 },
   { name: 'Wall.front', x: 0, y: r2(Y(room.y) + 16), halfX: 2000, halfY: 16, heading: 0, z0: 0, z1: 700 })
 sheet('Runner', '#7fa9b5', flat(.55, 4.6, 5.3, 5.0, .0012))
-// Where the wet places will be. In the grey-box they are only marks, with ordinary grip.
-for (const [x, y] of [[4.6, 3.25], [3.95, 3.3]]) sheet('Puddle', sea, oval(x, y, .15, .26, .0014))
-sheet('Shower tray', sea, flat(.75, 3.7, 1.55, 4.2, .0014))
+// Puddles that never dry, each to one side of its lane with a dry way past.
+const wetFloor = { grip: .3, noRecover: true }
+for (const [x, y] of [[4.665, 3.25], [3.885, 3.35]]) {
+  surface('wet', oval(x, y, .105, .27, .0004).map(at3), wetFloor)
+  sheet('Puddle', sea, oval(x, y, .105, .27, .0014))
+}
+// The shower tray, and the wooden strip along its front that stays dry.
+const showerTray = { x0: .78, x1: 1.44, y0: 3.72, y1: 4.13, dry: 4.02 }
+sheet('Shower tray', '#e9eef0', flat(showerTray.x0, showerTray.y0, showerTray.x1, showerTray.dry, .0014))
+slab('Duckboard', 'bench', showerTray.x0, showerTray.dry, showerTray.x1, showerTray.y1, .006, .006, '#b9854f')
 
 // Under the vanity, and what holds it up.
 box('Pipes', 5.1, .4, 0, 2.2, .16, .7, '#aab4b8', { g: 'vanity' })
@@ -110,11 +123,12 @@ box('Tall plant', .72, 1.75, 0, .2, .5, .2, leaf)
 // The hairbrush: a low ramp on the slalom's first straight. Its landing is dry and level.
 ramp('Hairbrush', [5.25, 2.55, 0], [5.25, 2.85, .055], .34, coral)
 box('Hairbrush back', 5.25, 2.835, 0, .34, .02, .038, coral, { solid: false })
-// The scales: in the grey-box a plain ramp stands in for their spring. Too slow and a car meets the rolls.
-ramp('Scales', [1.24, 2.65, 0], [1.44, 2.65, .06], shortcut.half * 2, '#d9e2e4')
+// The scales: their spring (hazards.ts) throws a car on. Too slow and it meets the rolls.
+const scale = { x0: 1.2, x1: 1.4, spring: 1.32, z: .008 }
+surface('bench', flat(scale.x0, 2.65 - shortcut.half, scale.x1, 2.65 + shortcut.half, scale.z).map(at3), { noRecover: true })
 box('Bubble-bath box', 1.45, 2.5, 0, .42, .05, .08, coral)
 box('Bubble-bath box', 1.37, 2.805, 0, .58, .05, .08, leaf)
-box('Toilet rolls', 1.52, 2.65, 0, .08, .3, .045, white)
+box('Toilet rolls', 1.445, 2.65, 0, .055, .24, .032, white)
 
 /** Things stacked beside the low end of a ramp that runs up towards -y, each a little higher than the ramp: nobody slips off where it is too low to fall. */
 function stacks(name, x, foot, slope, wide, c) {
@@ -124,16 +138,15 @@ function stacks(name, x, foot, slope, wide, c) {
 // The toilet: up an unrolled toilet roll, round either side of the seat, and out at the back.
 const loo = { x: 2.55, y: .87, rx: .25, ry: .34, hole: [.1, .145] }
 ramp('Toilet-roll ramp', [2.55, 2.36, 0], [2.55, 1.2, seat], .32, white)
-slab('Toilet front', 'bench', 2.33, 1.02, 2.82, 1.21, seat, .03, cream)
+slab('Toilet front', 'bench', 2.28, 1.02, 2.82, 1.21, seat, .03, cream)
 stacks('Toilet rolls', 2.55, 2.36, .362, .32, sand)
 band('bench', 'Toilet seat', cream, oval(loo.x, loo.y, ...loo.hole, seat), oval(loo.x, loo.y, loo.rx, loo.ry, seat))
-slab('Toilet back', 'bench', 2.29, .42, 2.92, .7, seat, .03, cream)
+slab('Toilet back', 'bench', 2.23, .42, 2.92, .7, seat, .03, cream)
 // Beside the bowl too, so that there is room to turn on to the plank.
-for (const [x0, x1, y] of [[2.29, 2.44, .86], [2.655, 2.98, 1.04]]) slab('Toilet back', 'bench', x0, .7, x1, y, seat, .03, cream)
+for (const [x0, x1, y] of [[2.23, 2.445, 1.04], [2.655, 2.98, 1.04]]) slab('Toilet back', 'bench', x0, .7, x1, y, seat, .03, cream)
 box('Cistern panel', 2.6, .37, 0, .7, .08, seat + .08, white)
 under('Toilet base', 2.38, .5, 2.72, 1.05, 0, .33, white)
 surface('pit', oval(loo.x, loo.y, loo.hole[0] + .02, loo.hole[1] + .02, .37).map(at3), { noRecover: true })
-sheet('Toilet water', sea, oval(loo.x, loo.y, loo.hole[0] + .02, loo.hole[1] + .02, .37))
 ramp('Plank', [2.89, .57, seat], [3.93, .57, vanity], .3, oak)
 
 // Vanity: a wooden top with a basin let into it, and a raised end level with the shelf along the wall behind.
@@ -157,14 +170,19 @@ const top = { x0: 3.9, x1: 5.3, y0: .42, y1: 1.13 }, basin = { x: 4.84, y: .78, 
   const ring = part => oval(basin.x, basin.y, basin.rx * part, basin.ry * part, vanity - basin.deep * (1 + Math.cos(Math.PI * part)) / 2)
   for (let k = 0; k < 8; k++) band('gutter', 'Basin', k % 2 ? '#f6f8f8' : '#e7eef0', ring(Math.max(.02, k / 8)), ring((k + 1) / 8), onVanity)
   surface('gutter', ring(.02).map(at3))
+  // Down the plughole.
+  surface('pit', oval(basin.x, basin.y, .06, .06, vanity - basin.deep - .05).map(at3), { noRecover: true })
   shapes.push({ k: 'box', n: 'Vanity', x: r2(X((x0 + x1) / 2)), y: r2(Y((top.y0 + top.y1) / 2)), z0: r2(Z(vanity - .13)), z1: r2(Z(vanity - .1)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((top.y1 - top.y0) / 2 * metre), heading: 0, c: oak, g: 'vanity', roof: true })
   // Up to the raised end.
   surface('ramp', [[x1, top.y0, vanity], [5.68, top.y0, shelf], [5.68, top.y1, shelf], [x1, top.y1, vanity]].map(at3))
   sheet('Vanity ramp', '#b98553', [[x1, top.y0, vanity], [5.68, top.y0, shelf], [5.68, top.y1, shelf], [x1, top.y1, vanity]], 'vanity')
   slab('Raised end', 'bench', 5.68, .42, 6.2, top.y1, shelf, .06, sand, { g: 'vanity', roof: true })
 }
+// A tiled ledge along the wall, so that nothing gets in behind the shaver.
+box('Tile ledge', 4.0, .025, shelf, 2.0, .05, .03, teal, { g: 'vanity' })
 slab('Shelf', 'bench', 2.95, 0, 6.2, .42, shelf, .06, sand, { g: 'vanity', roof: true })
 under('Shelf front', 3.9, .34, 5.3, .42, vanity - .02, shelf, '#cdb892', 'vanity')
+can('Toothbrush head', 5.48, .55, vanity + .03, .03, .06, white, onVanity)
 box('Basket', 6.17, .56, shelf, .05, 1.1, .1, teal, onVanity)
 
 // The bath: a towel down to it, a deck at each end, a tray in the middle, and floating mats and sponges between them.
@@ -173,11 +191,16 @@ const tub = { x0: .05, x1: 2.2, y0: .03, y1: 1.05 }, noRest = { noRecover: true 
 slab('Bath deck', 'bench', 1.72, tub.y0, tub.x1, .9, bath, .03, tray)
 slab('Bath tray', 'bench', 1.07, .1, 1.25, .92, bath, .03, tray, { more: noRest })
 slab('Bath end', 'bench', .08, .08, .66, tub.y1 + .02, bath, .03, tray)
-slab('Floating mat', 'bench', 1.25, .17, 1.72, .67, bath - .004, .03, sun, { more: noRest })
-slab('Floating mat', 'bench', .66, .17, 1.07, .67, bath - .004, .03, sun, { more: noRest })
-for (const [x0, x1, c] of [[1.5, 1.68, coral], [1.29, 1.46, leaf], [.87, 1.03, coral], [.7, .83, leaf]]) slab('Sponge', 'bench', x0, .73, x1, .89, bath - .006, .035, c, { more: noRest })
+/** What floats: the wide mats bear a moving car easily, the sponges beside them are the quick, risky line. hazards.ts makes them sink. */
+const floats = [[1.25, .17, 1.72, .67, sun], [.66, .17, 1.07, .67, sun], ...[[1.5, 1.68, coral], [1.29, 1.46, leaf], [.87, 1.03, coral], [.7, .83, leaf]].map(([x0, x1, c]) => [x0, .73, x1, .89, c, true])]
+  .map(([x0, y0, x1, y1, c, quick = false]) => {
+    const z = bath - (quick ? .003 : .004)
+    // A sponge tips up a little towards its far end, which carries a car with some speed over the gap to the next one.
+    if (quick) surface('gutter', [[x0, y0, z + .009], [x1, y0, z - .009], [x1, y1, z - .009], [x0, y1, z + .009]].map(at3), noRest)
+    else surface('float', flat(x0, y0, x1, y1, z).map(at3), noRest)
+    return { x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre), c, quick }
+  })
 surface('pit', flat(tub.x0, tub.y0, tub.x1, tub.y1, water).map(at3), noRest)
-sheet('Bath water', sea, flat(tub.x0, tub.y0, tub.x1, tub.y1, water))
 // The enamel: its rim stands a little above the water, and below what cars drive on.
 under('Bath side', tub.x0, tub.y1 - .06, tub.x1, tub.y1, 0, bath - .02, white)
 under('Bath side', tub.x0, tub.y0 - .02, tub.x1, tub.y0 + .04, 0, bath - .02, white)
@@ -191,7 +214,8 @@ stacks('Folded flannels', .4, 2.35, .403, .34, coral)
 function knick(name, x, y, z, w, d, h, c, heading = 0) {
   loose.push({ name, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), heading, halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), top: r2(h * metre), c })
 }
-for (const [i, [x, y, h]] of [[3.2, 3.5, .3], [3.28, 3.56, 1.2], [3.24, 3.62, 2.1], [3.31, 3.45, 2.7], [3.17, 3.68, .9]].entries()) knick('Ear bud.' + i, x, y, 0, .075, .008, .008, white, h)
+// Ear buds, spilt across the lane. They lie lower than a car's body, so they never stop one: hazards.ts scatters them.
+for (let i = 0; i < 16; i++) knick('Ear bud.' + i, 3.25 + .09 * Math.sin(i * 2.4), 3.55 + .016 * (i - 7.5), 0, .073, .006, .0035, i % 3 ? white : '#f6c9c4', r2(i * 1.9 % 3.1))
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
 const fine = []
@@ -312,6 +336,24 @@ for (let j = 0; oy + j * cell < Y(room.y); j++) {
   rows.push(runs)
 }
 
+// ---------------------------------------------------------------- hazards (src/bathroom/hazards.ts)
+const patch = (x0, y0, x1, y1, z) => ({ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre) })
+const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), size = v => r2(v * metre)
+const hazards = {
+  flush: { ...spot(loo.x, loo.y, seat), reachX: size(.31), reachY: size(.36) },
+  // The tube lies along the back of the lane, its cap towards the basin: the front of the lane is the way past.
+  paste: { pad: patch(4.1, .6, 4.27, .84, vanity), gel: patch(4.29, .58, 4.5, .92, vanity) },
+  sink: { ...spot(basin.x, basin.y, vanity - basin.deep), rx: size(basin.rx), ry: size(basin.ry), plug: size(.045) },
+  brush: { ...spot(5.48, .55, vanity + .05), radius: size(.03), reach: size(.38) },
+  shaver: { x0: r2(X(3.35)), x1: r2(X(4.75)), y: r2(Y(.13)), z: r2(Z(shelf)), radius: size(.07) },
+  floats,
+  scales: { ...patch(scale.x0, 2.65 - shortcut.half, scale.x1, 2.65 + shortcut.half, scale.z), spring: r2(X(scale.spring)) },
+  shower: { ...patch(showerTray.x0, showerTray.y0, showerTray.x1, showerTray.y1, 0), dry: r2(Y(showerTray.dry)) },
+}
+/** Water to draw: the bath, the toilet and the puddles (src/bathroom/water.ts). */
+const pools = [{ n: 'bath', p: flat(tub.x0, tub.y0, tub.x1, tub.y1, water) }, { n: 'toilet', p: oval(loo.x, loo.y, loo.hole[0] + .02, loo.hole[1] + .02, .37) }]
+  .map(({ n, p }) => ({ n, p: p.map(q => at3(q).map(r2)) }))
+
 const gate = (label, x, y, z, either = .2) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: r2(either * metre) })
 const track = {
   id: 'bathroom', name: 'Bathroom', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
@@ -319,12 +361,15 @@ const track = {
   gates: [gate('the radiator', 5.9, 3, 0), gate('the pipes', 5.1, .72, 0), gate('the hairbrush', 5.25, 3.3, 0), gate('the first puddle', 4.6, 3.3, 0), gate('the second puddle', 3.95, 3.3, 0),
     gate('the ear buds', 3.25, 3.55, 0), gate('the toilet-roll ramp', 2.55, 1.8, .2), gate('the toilet', 2.725, .85, seat, .45), gate('the sink', 4.84, .78, vanity - .07, .35), gate('the shelf', 4.4, .21, shelf),
     gate('the towel', 2.55, .21, .7), gate('the bath', 1.16, .42, bath, .5), gate('the bath mat', .4, 1.7, .26), gate('the shower', 1.1, 3.95, 0)],
-  surfaces, colliders, loose, shade: [], overhead: [], noRecover: [],
+  surfaces, colliders, loose, shade: [], overhead: [],
+  // Nobody is put back where something would have them again before they can drive off.
+  noRecover: [['Bowl', loo.x, loo.y, .62, .72, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.31, .75, .44, .5, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
+    .map(([name, x, y, w, d, z0, z1]) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: size(w / 2), halfY: size(d / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })),
   area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/bathroom/bathroom-track.json', import.meta.url),
-  JSON.stringify({ track, edges, kinds, shortcut: { path: shortcut.path.map(([x, y]) => [r2(X(x)), r2(Y(y))]), half: r2(shortcut.half * metre) }, shapes }) + '\n')
+  JSON.stringify({ track, edges, kinds, shortcut: { path: shortcut.path.map(([x, y]) => [r2(X(x)), r2(Y(y))]), half: r2(shortcut.half * metre) }, hazards, pools, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${count} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 // Anything solid standing in the road?
 for (const c of colliders) for (const [i, p] of points.entries()) {

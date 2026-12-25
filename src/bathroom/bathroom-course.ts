@@ -4,6 +4,8 @@ import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
+import { bathroomHazards } from './hazards.ts'
+import type { BathroomHazards } from './hazards.ts'
 import { officeUnstick } from '../office/unstick.ts'
 
 type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
@@ -15,13 +17,15 @@ export type BathroomShape = { n: string; c: string; g?: string; roof?: boolean }
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
  *  H hard objects, D a drop, O open. `shortcut` runs over the bathroom scales. */
 export const bathroom = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: BathroomShape[]
-  shortcut: { path: [number, number][]; half: number } }
+  shortcut: { path: [number, number][]; half: number }
+  hazards: BathroomHazards; pools: { n: string; p: [number, number, number][] }[] }
 
 export function bathroomSession() {
   const session = garageSession(bathroom.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => bathroom.edges[sample])
-  const { car } = session.state
+  const hazards = bathroomHazards(bathroom.hazards), { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    hazards.step([car], session.props)
     unstick.step(controls)
     skips.step()
     return fraction
@@ -33,5 +37,5 @@ export function bathroomSession() {
     state.sample = sample
     skips.reset(sample)
   }
-  return { ...session, tick, skipped: skips.told, startAt }
+  return { ...session, tick, hazards, skipped: skips.told, startAt }
 }

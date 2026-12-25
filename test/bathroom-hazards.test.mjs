@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
+import { bathroomHazards, brushAt, cycle, flushAt, hazardFree, matHolds, shaverAt, showerAtTime, sinkAt, spongeHolds } from '../src/bathroom/hazards.ts'
+
+const metre = 545, idle = { left: false, right: false, gas: false, brake: false }, { hazards: spec, track } = bathroom
+const plan = (x, y) => [(x - 3.2) * metre, (y - 2.6) * metre], where = car => `${(car.x / metre + 3.2).toFixed(2)}, ${(car.y / metre + 2.6).toFixed(2)}`
+const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
+const moments = Array.from({ length: 32 }, (_, i) => i * cycle / 32)
+const seat = .42, bath = .52, vanity = .78, shelf = .88
+
+/** Puts a car down here, on the move. */
+function place(session, [x, y], z, heading, speed) {
+  assert.ok(session.recoverNear(session.course.locate(x, y, z * metre).sample))
+  Object.assign(session.state.car, { x, y, z: session.world.support(x, y, z * metre + 4).height, heading, vx: speed * Math.cos(heading), vy: speed * Math.sin(heading), phase: 'surface' })
+}
+/** Drives along these spots at a steady speed, holding the line. Says how far off it was pushed and whether it got there. */
+function pass(line, z, { time = 0, speed = 330, clock = {} } = {}) {
+  const session = bathroomSession(), { car } = session.state, spots = line.map(p => plan(...p)), [a, b] = spots
+  place(session, a, z, Math.atan2(b[1] - a[1], b[0] - a[0]), Math.min(speed, 330))
+  Object.assign(session.hazards.clock, { time, ...clock })
+  const { recoveries } = session.state
+  let aside = 0, seconds = 0, k = 1
+  for (; seconds < 14 && k < spots.length; seconds += 1 / 120) {
+    const [x, y] = spots[k], [px, py] = spots[k - 1], long = Math.hypot(x - px, y - py), along = ((car.x - px) * (x - px) + (car.y - py) * (y - py)) / long
+    if (along > long - 15) { k++; continue }
+    aside = Math.max(aside, Math.abs((car.x - px) * -(y - py) + (car.y - py) * (x - px)) / long)
+    const now = Math.hypot(car.vx, car.vy), aim = Math.min(long, along + 60 + now * .12) / long
+    session.tick({ ...idle, steering: limit(turned(Math.atan2(py + (y - py) * aim - car.y, px + (x - px) * aim - car.x) - car.heading) * 3), gas: now < speed, brake: now > speed + 50 })
+    if (car.phase === 'crashed' || session.state.recoveries > recoveries) return { through: false, crashed: true, seconds, aside, at: where(car), session }
+  }
+  return { through: k >= spots.length, crashed: false, seconds, aside, at: where(car), session }
+}
+const always = (name, line, z, how) => { for (const time of moments) { const run = pass(line, z, { ...how, time }); assert.ok(run.through, `${name} at ${time.toFixed(1)} s: ${run.at}`) } }
+const lane = side => [[2.55 + side * .05, 1.25], [2.55 + side * .18, 1.08], [2.55 + side * .18, .62]]
+
+test('everything that runs by the clock repeats smoothly, and gives a second or more of warning where it can', () => {
+  for (const at of [flushAt, sinkAt, brushAt, showerAtTime, t => shaverAt(spec.shaver, t)]) {
+    const end = at(cycle - 1e-6), start = at(0)
+    for (const key of Object.keys(start)) if (typeof start[key] === 'number') assert.ok(Math.abs(end[key] - start[key]) < .02 || key === 'drip' || key === 'shake', key)
+  }
+  /** The shortest warning that comes before it starts. */
+  const warning = (at, on) => {
+    let since = 0, least = Infinity, was = true
+    for (let t = 0; t < 2 * cycle; t += .01) {
+      const now = at(t % cycle), active = now[on] > .02
+      if (active && !was) least = Math.min(least, since)
+      since = now.warning ? since + .01 : active ? 0 : since
+      if (was && !active) since = 0
+      was = active
+    }
+    return least
+  }
+  assert.ok(warning(flushAt, 'pull') > 1.2 && warning(sinkAt, 'swirl') > 1.5 && warning(showerAtTime, 'spray') > 1.4 && warning(brushAt, 'buzz') > .6)
+  for (const [at, on] of [[flushAt, 'pull'], [sinkAt, 'swirl'], [showerAtTime, 'spray'], [brushAt, 'buzz']]) {
+    const busy = moments.filter(t => at(t)[on] > 0).length / moments.length
+    assert.ok(busy > .2 && busy < .65, 'busy ' + busy)
+  }
+})
+
+test('toilet: a car that keeps going gets round either side during a flush; one that dawdles is dragged into the bowl', () => {
+  for (const side of [-1, 1]) for (const speed of [200, 330]) always(`side ${side} at ${speed}`, lane(side), seat, { speed })
+  for (const x of [2.4, 2.7]) {
+    const runs = moments.map(time => pass([[x, 1.1], [x, .62]], seat, { time, speed: 70 }))
+    const caught = runs.filter(run => run.crashed).length
+    assert.ok(caught > 6 && caught < 24, `${caught} of ${runs.length} caught at ${x}: there is time to wait it out`)
+  }
+})
+
+test('sink: speed carries a car across the whirlpool, the front strip is always safe, and the plughole can swallow a slow one', () => {
+  for (const speed of [230, 330, 435]) always('basin at ' + speed, [[4.4, .78], [5.3, .78]], vanity, { speed })
+  always('front strip', [[4.3, 1.08], [5.25, 1.08]], vanity, { speed: 250 })
+  let swallowed = 0
+  for (const time of moments) {
+    const session = bathroomSession(), { car } = session.state
+    place(session, plan(4.75, .74), vanity - .06, 0, 0)
+    session.hazards.clock.time = time
+    for (let i = 0; i < 120 * 7 && car.phase !== 'crashed'; i++) session.tick(idle)
+    swallowed += car.phase === 'crashed'
+  }
+  assert.ok(swallowed > 28, swallowed + ' parked cars swallowed')
+})
+
+test('toothpaste: driving over the tube makes a slippery stripe that fades; going round it does nothing', () => {
+  const over = pass([[4.0, .7], [4.28, .7]], vanity), round = pass([[4.0, .98], [4.5, 1.02]], vanity)
+  assert.ok(over.session.hazards.clock.squeezed < 1 && round.session.hazards.clock.squeezed > 5)
+  const { gel } = spec.paste, grip = squeezed => { const h = bathroomHazards(spec); h.clock.squeezed = squeezed; return h.gripAt(gel.x, gel.y, gel.z) }
+  assert.equal(grip(.1), 1)
+  assert.ok(grip(1) < .3 && grip(4.4) > grip(2) && grip(6) === 1)
+  const { x, y, z } = gel, h = bathroomHazards(spec)
+  h.clock.squeezed = 1
+  assert.equal(h.gripAt(x, y + gel.halfY + 10, z), 1, 'the front of the lane stays dry')
+  assert.ok(pass([[4.0, .75], [5.25, .78]], vanity).through)
+})
+
+test('toothbrush: shakes a car near its head, never off the edge, and hardly touches one that keeps wide', () => {
+  const near = moments.map(time => pass([[5.2, .74], [5.72, .74]], vanity, { time, speed: 300 })), wide = moments.map(time => pass([[5.2, .98], [5.72, .98]], vanity, { time, speed: 300 }))
+  assert.ok([...near, ...wide].every(run => run.through))
+  assert.ok(Math.max(...near.map(r => r.aside)) > 12, 'shaken by ' + Math.max(...near.map(r => r.aside)))
+  assert.ok(Math.max(...wide.map(r => r.aside)) < 8)
+  always('the very edge', [[5.2, 1.07], [5.72, 1.07]], vanity, { speed: 300 })
+})
+
+test('shaver: its open side is always clear, meeting it head on costs time but not the car, and it traps nobody', () => {
+  always('open side', [[5.7, .32], [3.0, .32]], shelf)
+  let slowed = 0
+  for (const time of moments) {
+    // One driver keeps pressing into it and the other moves over once bumped. Neither is thrown off, and the second always gets by.
+    for (const stubborn of [true, false]) {
+      const session = bathroomSession(), { car } = session.state, shaver = () => shaverAt(spec.shaver, session.hazards.clock.time)
+      place(session, plan(5.7, .15), shelf, Math.PI, 330)
+      session.hazards.clock.time = time
+      const { recoveries } = session.state
+      let bumped = false, seconds = 0
+      for (; seconds < 14 && car.x > plan(3.2, 0)[0]; seconds += 1 / 120) {
+        const near = Math.hypot(car.x - shaver().x, car.y - shaver().y) < spec.shaver.radius + 24
+        bumped ||= near
+        const [, y] = plan(0, bumped && !stubborn ? .33 : .15), backwards = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading) < -5, off = turned(Math.atan2(y - car.y, -90) - car.heading)
+        session.tick({ ...idle, steering: limit(off * 3) * (backwards ? -1 : 1), gas: Math.hypot(car.vx, car.vy) < (bumped ? 200 : 330) })
+        assert.ok(car.z > shelf * metre - 3, `thrown off the shelf at ${where(car)}, ${time} s`)
+      }
+      if (!stubborn) assert.ok(session.state.recoveries === recoveries && car.x <= plan(3.2, 0)[0] && seconds < 11, `still behind it at ${time}: ${where(car)} after ${seconds.toFixed(1)} s, put back ${session.state.recoveries - recoveries} times`)
+      slowed += bumped
+    }
+    // Whoever has been stopped by it can back off and go round.
+    const session = bathroomSession(), { car } = session.state, shaver = shaverAt(spec.shaver, time)
+    place(session, [shaver.x + spec.shaver.radius + 22, shaver.y], shelf, Math.PI, 0)
+    session.hazards.clock.time = time
+    for (let i = 0; i < 70; i++) session.tick({ ...idle, brake: true })
+    let back = 0, still = 0
+    for (let i = 0; i < 120 * 8 && car.x > shaverAt(spec.shaver, session.hazards.clock.time).x - 60; i++) {
+      const [, y] = plan(0, .33), speed = Math.hypot(car.vx, car.vy)
+      still = speed < 20 && back <= 0 ? still + 1 : 0
+      if (still > 40) back = 60
+      // Steering works the other way round while it rolls backwards, and nobody turns round at full speed on a shelf.
+      const off = turned(Math.atan2(y - car.y, -90) - car.heading), backwards = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading) < -5
+      session.tick({ ...idle, steering: limit(off * 3) * (backwards ? -1 : 1), brake: back-- > 0, gas: back < 0 && speed < (Math.abs(off) > .6 ? 90 : 250) })
+    }
+    assert.ok(car.phase === 'surface' && car.x < shaverAt(spec.shaver, session.hazards.clock.time).x, `stuck behind it at ${time}: ${where(car)}`)
+  }
+  assert.ok(slowed > 3, 'it does get in the way')
+})
+
+test('bath: the mats carry cars at any speed, sink under one that stops, and give it back on the near side', () => {
+  for (const speed of [110, 250, 435]) always('mats at ' + speed, [[1.9, .42], [.5, .42]], bath, { speed })
+  for (const mat of spec.floats.filter(f => !f.quick)) {
+    const session = bathroomSession(), { car } = session.state
+    place(session, [mat.x, mat.y], bath, Math.PI, 0)
+    session.recoverNear(session.course.locate(...plan(1.95, .3), bath * metre).sample)
+    Object.assign(car, { x: mat.x, y: mat.y, z: mat.z, vx: 0, vy: 0 })
+    let sank = 0, back = 0
+    for (let t = 0; t < 8 && !back; t += 1 / 120) {
+      session.tick(idle)
+      if (car.phase === 'crashed' && !sank) sank = t
+      if (sank && car.phase === 'surface') back = t
+    }
+    assert.ok(Math.abs(sank - matHolds) < .3, 'sinks after ' + sank)
+    assert.ok(back - sank < 2.5, 'back after ' + (back - sank))
+    assert.ok(car.x > plan(1.72, 0)[0], 'on the near side: ' + where(car))
+    assert.equal(session.hazards.splashes.length + 1 > 0, true)
+  }
+})
+
+test('bath: four cars crossing side by side keep the mats up, and only the one that stops goes in', () => {
+  const session = bathroomSession(), { hazards, world } = session, mat = spec.floats[0]
+  const cars = [-90, -30, 30, 90].map(off => ({ ...session.state.car, x: mat.x, y: mat.y + off, z: mat.z, phase: 'surface', vx: -200, vy: 0 }))
+  assert.ok(cars.every(car => Math.abs(world.support(car.x, car.y, car.z).height - mat.z) < 1), 'there is room for four abreast')
+  for (let i = 0; i < 480; i++) hazards.step(cars)
+  assert.ok(cars.every(car => car.phase === 'surface'), 'moving cars are carried')
+  cars[2].vx = 0
+  for (let i = 0; i < 240 && cars[2].phase === 'surface'; i++) hazards.step(cars)
+  assert.deepEqual(cars.map(car => car.phase), ['surface', 'surface', 'fall', 'surface'])
+})
+
+test('bath: the sponges are a real way across at speed, and a gamble without it', () => {
+  for (const speed of [300, 400]) always('sponges at ' + speed, [[1.95, .81], [.5, .81]], bath, { speed })
+  assert.ok(moments.slice(0, 6).every(time => pass([[1.95, .81], [.5, .81]], bath, { time, speed: 110 }).crashed))
+  assert.ok(spongeHolds < matHolds)
+})
+
+test('scales: anyone with some speed clears the rolls, whenever they come; too slow and they are in the way', () => {
+  for (const speed of [270, 350, 435]) {
+    const { through, session } = pass([[1.0, 2.65], [1.75, 2.65]], 0, { speed })
+    assert.ok(through && session.hazards.clock.sprung < 1, 'at ' + speed)
+    assert.ok(!session.world.hits.some(hit => hit.name === 'Toilet rolls'), 'touched the rolls at ' + speed)
+  }
+  assert.ok(!pass([[1.0, 2.65], [1.75, 2.65]], 0, { speed: 130 }).through)
+})
+
+test('shower: pushes cars about and leaves the tray slippery, but keeps them on the road; the duckboard stays dry', () => {
+  const middle = [[1.6, 3.9], [.7, 3.9]], board = [[1.6, 4.07], [.7, 4.07]]
+  always('middle', middle, 0)
+  always('duckboard', board, 0)
+  const pushed = moments.map(time => pass(middle, 0, { time }).aside)
+  assert.ok(Math.max(...pushed) > 20 && Math.max(...pushed) < 80, 'pushed by ' + Math.max(...pushed))
+  assert.ok(Math.max(...moments.map(time => pass(board, 0, { time }).aside)) < 6)
+  const { gripAt, clock } = bathroomHazards(spec), { x, y, z, dry } = spec.shower
+  clock.time = moments.find(t => showerAtTime(t).wet === 1)
+  assert.ok(gripAt(x, y - 20, z) < .35 && gripAt(x, dry + 10, z) === 1)
+  clock.time = moments.find(t => !showerAtTime(t).wet)
+  assert.equal(gripAt(x, y - 20, z), 1, 'and it dries')
+})
+
+test('wet floor slides and dry floor grips: the same swerve carries on sideways in a puddle', () => {
+  const slide = (x, y) => {
+    const session = bathroomSession(), { car } = session.state
+    place(session, plan(x, y), 0, Math.PI / 2, 0)
+    Object.assign(car, { vx: 200, vy: 0 })
+    const from = car.x
+    for (let i = 0; i < 24; i++) session.tick(idle)
+    return car.x - from
+  }
+  const wet = slide(4.63, 3.25), dry = slide(4.5, 3.25)
+  assert.ok(wet > dry * 1.25, `${wet.toFixed(0)} against ${dry.toFixed(0)}`)
+})
+
+test('less than a third of the lap is ever slippery, and never the start or a landing', () => {
+  const { world, course } = bathroomSession(), all = bathroomHazards(spec), n = track.points.length
+  all.clock.squeezed = 1
+  let most = 0
+  const slippery = i => { const [x, y, z] = track.points[i]; return Math.min(all.gripAt(x, y, z), ...[-40, 0, 40].map(off => { const p = course.pose(i); return world.support(x - Math.sin(p.heading) * off, y + Math.cos(p.heading) * off, z + 2)?.grip ?? 1 })) < .95 }
+  for (const time of moments) {
+    all.clock.time = time
+    most = Math.max(most, track.points.filter((_, i) => slippery(i)).length / n)
+    for (const [x, y] of [[1.0, 4.8], [1.35, 4.8], [2.5, 4.8], [5.25, 3.0], [5.25, 3.2], [1.62, 2.65], [1.75, 2.8]]) {
+      assert.equal(Math.min(all.gripAt(...plan(x, y), 0), world.support(...plan(x, y), 3).grip), 1, `dry at ${x}, ${y}`)
+    }
+  }
+  assert.ok(most > .05 && most < .33, (most * 100).toFixed(0) + '% of the lap')
+})
+
+test('Recover never puts a car where a hazard has it again: left alone there for a whole cycle, it stays', () => {
+  for (let i = 0; i < track.points.length; i += 24) {
+    const session = bathroomSession(), { car } = session.state
+    assert.ok(session.recoverNear(i))
+    assert.ok(hazardFree(spec, car), 'near a hazard at ' + where(car))
+    const { x, y } = car
+    for (let k = 0; k < cycle * 120; k += 1) session.hazards.step([car])
+    assert.ok(Math.hypot(car.x - x, car.y - y) < 25 && car.phase === 'surface', 'moved to ' + where(car))   // the toothbrush may tremble it a little
+  }
+})
+
+test('ear buds: a car scatters them and skates a little, but they never stop it', () => {
+  for (const speed of [150, 330, 435]) {
+    const { through, seconds, session } = pass([[3.25, 3.9], [3.25, 3.2]], 0, { speed })
+    assert.ok(through && seconds < 1.15 * .7 * metre / Math.min(speed, 330) + .2, `${speed}: ${seconds.toFixed(2)} s`)
+    const moved = session.props.filter((p, i) => Math.hypot(p.x - track.loose[i].x, p.y - track.loose[i].y) > 12).length
+    assert.ok(moved > 4, moved + ' moved')
+    assert.ok(session.props.every(p => !p.fallen))
+  }
+})

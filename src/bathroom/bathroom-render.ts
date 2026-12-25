@@ -13,6 +13,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
+import { hazardRenderer } from './hazard-render.ts'
 
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
@@ -56,7 +57,7 @@ class Sketch {
   }
 }
 
-export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session, water = true) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
@@ -183,6 +184,8 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
   }))
 
+  const showHazards = water ? hazardRenderer(app, thing, place, session.hazards) : undefined
+
   // ---------------------------------------------------------------- the car
   const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -237,7 +240,9 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
       width = w
       height = h
     }
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+    showHazards?.(performance.now() / 1000)
+    // A float gives under the car.
+    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0) - session.hazards.dipAt(pose) * 8, pose.heading, pose.pitch, pose.roll)
     if (pose.wreck) {
       over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
       car.setRotation(over.mul(car.getRotation()))
