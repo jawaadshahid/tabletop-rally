@@ -39,7 +39,7 @@ const write = (element: Element, text: string) => { if (element.textContent !== 
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
   const at = Number(new URLSearchParams(location.search).get('at'))
-  const session = gamesSession(), { car } = session.state, chosen = savedCar()
+  const session = gamesSession(Math.floor(Math.random() * 1e9)), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   const { draw, setCar } = await gamesRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')

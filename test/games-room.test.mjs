@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
+import { gamesCycle } from '../src/games/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -20,7 +21,9 @@ const { points } = games.track, n = points.length
 function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1 } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
-  const session = gamesSession(), { state, course } = session, { car } = state, crashes = []
+  const session = gamesSession(seed), { state, course } = session, { car } = state, crashes = []
+  // Every driver meets the hazards at another moment.
+  session.hazards.clock.time = seed * 3.7 % gamesCycle
   let time = 0, aside = off, wish = off, eager = boost, back = 0, slow = 0, steer = 0, was = car.phase
   for (let k = 0; state.laps < laps && time < seconds; k++, time += 1 / 120) {
     if (wild && k % 60 === 0) { wish = (random() * 2 - 1) * wild; eager = random() < .6 }
@@ -72,7 +75,7 @@ test('laps count down the middle, along both edges, slowly and on boost, without
 test('careless drivers who wander over the edges, crash and back out still get round', () => {
   let crashes = 0
   for (let seed = 1; seed <= 16; seed++) {
-    const run = drive({ wild: 130, seed })
+    const run = drive({ wild: 150, seed })
     crashes += run.crashes.length
     assert.equal(run.state.laps, 1, `driver ${seed}: ${run.state.missed ?? run.state.nextGate}`)
   }
@@ -81,6 +84,8 @@ test('careless drivers who wander over the edges, crash and back out still get r
 
 test('every pocket and maze hole swallows a car, which comes back no further on than it was', () => {
   assert.equal(games.holes.length, 16)
+  // The ball return puts a car at the start of the pool table, whichever pocket it went down.
+  const { back } = games.hazards.pool, tableStart = gamesSession().course.locate(back.x, back.y, back.z).sample
   for (const hole of games.holes) {
     const session = gamesSession(), { state, course } = session, { car } = state
     const from = course.locate(hole.x, hole.y, hole.z).sample
@@ -95,7 +100,7 @@ test('every pocket and maze hole swallows a car, which comes back no further on 
     const where = `hole at ${hole.x}, ${hole.y}`
     assert.ok(crashed && car.phase === 'surface', where)
     assert.ok(Math.abs(car.z - hole.z) < 30, where + ' comes back at height ' + car.z)
-    assert.ok(turned((state.sample - placed) * 2 * Math.PI / n) <= .001, where + ' gains nothing')
+    assert.ok(turned((state.sample - Math.max(placed, hole.z > 300 ? tableStart : 0)) * 2 * Math.PI / n) <= .001, where + ' gains nothing')
   }
 })
 

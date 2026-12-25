@@ -3,6 +3,7 @@
 //
 // Everything here is in metres: x to the right, y from the back wall towards the player, z up. The game's unit is 1/545 m.
 import { writeFileSync } from 'node:fs'
+import { ballRadius, rollBreak } from './pool-break.mjs'
 
 const metre = 545, room = { x: 7.6, y: 5.9 }
 const r2 = v => Math.round(v * 100) / 100
@@ -181,10 +182,17 @@ for (const [x, y, w, c] of [[5.81, 2.92, .1, green], [5.93, 2.93, .1, green], [6
 for (const [x, y, c] of [[6.76, 2.55, green], [6.76, 2.78, red], [5.8, 3.47, green], [6.1, 3.47, green], [5.29, 2.75, red], [5.29, 2.98, green]]) box(c === red ? 'Hotel' : 'House', x, y, property, .07, .07, .06, c, onEstate)
 
 // ---- 4: the bridge of wooden blocks.
-surface('bridge', [flat(3.66, 2.02, estate.x0, 2.38, property)], '#d8b37c', { g: 'bridge', noRecover: true })
-span('Block bridge', 3.68, 2.02, estate.x0, 2.38, property - .05, .046, '#c09a62', { g: 'bridge', roof: true, solid: false })
-for (let x = 3.77; x < 5.15; x += .11) shapes.push({ k: 'sheet', n: 'Block join', g: 'bridge', c: '#7a5930', p: flat(x, 2.02, x + .006, 2.38, property + .0012).map(([a, b, c]) => [r2(X(a)), r2(Y(b)), r2(Z(c))]) })
-for (const x of [4.0, 4.5]) box('Bridge pier', x, 2.2, 0, .1, .3, property - .05, '#c09a62', { g: 'bridge' })
+// Fourteen rows of blocks, each a left and a right half. In three pairs of rows one half is loose, a different one each race
+// (src/games/hazards.ts); the game lays those rows itself, so they are left out here.
+const bridge = { x0: 3.66, x1: estate.x0, y0: 2.02, y1: 2.38, cell: .11, loose: [[11, 12], [7, 8], [3, 4]] }
+for (let k = 0; k < 14; k++) {
+  if (bridge.loose.flat().includes(k)) continue
+  const x0 = bridge.x0 + k * bridge.cell, x1 = x0 + bridge.cell
+  surface('bridge', [flat(x0, bridge.y0, x1, bridge.y1, property)], '#d8b37c', { g: 'bridge', noRecover: true })
+  span('Block bridge', x0, bridge.y0, x1, bridge.y1, property - .03, .026, '#c09a62', { g: 'bridge', roof: true, solid: false })
+  shapes.push({ k: 'sheet', n: 'Block join', g: 'bridge', c: '#7a5930', p: flat(x0, bridge.y0, x0 + .006, bridge.y1, property + .0012).map(([a, b, c]) => [r2(X(a)), r2(Y(b)), r2(Z(c))]) })
+}
+for (const x of [4.32, 4.76]) box('Bridge pier', x, 2.2, 0, .1, .3, property - .03, '#c09a62', { g: 'bridge' })
 
 // ---- 5: three chessboards, each a step below the last. Off the side is a fall to the floor.
 const boardAt = [[2.8, 1.75], [2.35, 2.25], [1.75, 1.9]], side = .88, onChess = { g: 'chess' }
@@ -200,7 +208,7 @@ const piece = (kind, x, y, k, white) => { const [r, h] = { king: [.036, .17], qu
 // A rank along the first board's far edge: nobody jumps straight across to the third.
 for (const [i, kind] of ['rook', 'bishop', 'queen', 'king', 'bishop', 'rook'].entries()) piece(kind, 2.85, 1.8 + i * .1, 0, false)
 // Pieces to weave between. Each leaves a car's width and more on both sides.
-piece('rook', 3.42, 2.42, 0, true); piece('king', 3.16, 2.0, 0, true); piece('bishop', 3.5, 1.96, 0, true)
+piece('rook', 3.58, 2.52, 0, true); piece('king', 3.16, 2.0, 0, true); piece('bishop', 3.5, 1.96, 0, true)
 piece('queen', 2.79, 2.66, 1, false); piece('king', 2.7, 3.06, 1, false); piece('rook', 3.17, 2.98, 1, false)
 piece('king', 2.2, 2.56, 2, true); piece('queen', 2.42, 2.02, 2, true); piece('rook', 1.88, 2.6, 2, false); piece('bishop', 2.05, 2.02, 2, false)
 
@@ -282,8 +290,8 @@ box('Chip case', 5.5, 2.4, 0, .5, .34, .12, '#aeb6bd')
 box('Dice tower', 6.55, 2.82, 0, .3, .5, .2, red)
 
 // Things to knock about.
-for (const [i, [x, y, z, h]] of [[3.3, 2.05, boards[0], 0], [3.2, 2.42, boards[0], 0], [2.6, 2.98, boards[1], 0], [2.62, 2.62, boards[1], 0], [1.95, 2.24, boards[2], 0]].entries()) knick('Pawn.' + i, x, y, z, .034, .034, .07, i % 2 ? '#2a2320' : '#f0e2c0', h)
-for (const [i, [x, y, h]] of [[4.02, 4.7, .3], [3.98, 4.5, .8], [2.4, 4.6, 1.2], [.72, 3.9, .2]].entries()) knick('Domino.' + i, x, y, 0, .06, .03, .014, i % 2 ? '#f5f0e2' : '#26262a', h)
+for (const [i, [x, y, z, h]] of [[3.3, 2.05, boards[0], 0], [3.42, 2.56, boards[0], 0], [2.6, 2.98, boards[1], 0], [2.62, 2.62, boards[1], 0], [1.95, 2.24, boards[2], 0]].entries()) knick('Pawn.' + i, x, y, z, .034, .034, .07, i % 2 ? '#2a2320' : '#f0e2c0', h)
+for (const [i, [x, y, h]] of [[3.84, 4.72, .3], [3.82, 4.5, .8], [2.4, 4.6, 1.2], [.72, 3.9, .2]].entries()) knick('Domino.' + i, x, y, 0, .06, .03, .014, i % 2 ? '#f5f0e2' : '#26262a', h)
 for (const [i, [x, y, z]] of [[2.5, 4.2, 0], [1.2, 5.38, 0], [3.4, 3.7, 0], [6.42, 2.75, property], [4.72, 3.3, 0]].entries()) knick('Checker.' + i, x, y, z, .034, .034, .01, i % 2 ? red : black)
 for (const [i, [x, y, z, h]] of [[6.62, 3.12, property, .5], [5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
 
@@ -416,6 +424,29 @@ for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
   rows.push(runs)
 }
 
+// ---------------------------------------------------------------- the hazards: where they are. src/games/hazards.ts has their timing.
+const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
+const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
+const cueBall = [6.02, 1.17], rackAt = [6.02, .92]
+const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3]], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
+const knightAt = (i, j) => { const [x, y] = boardAt[0], q = side / 8; return [r2(X(x + (i + .5) * q)), r2(Y(y + (j + .5) * q))] }
+const dominoes = Array.from({ length: 13 }, (_, k) => {
+  const i = 582 + Math.round(k * 1.6), [x, y] = beside(i, -1, 112), [dx, dy] = along(i)
+  // `heading` is the way it falls: in over the road.
+  return { x: r2(x), y: r2(y), heading: r4(Math.atan2(dx, -dy)) }
+})
+const hazards = {
+  pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
+    bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high) },
+  jail: { ...spot(6.5, 3.21, property), half: u(.12), high: u(.15) },
+  cards: [pad(5.468, 2.72, property, .15, .24), pad(5.632, 2.72, property, .15, .24)],
+  knight: { z: r2(Z(boards[0])), radius: u(.036), high: u(.13), square: u(side / 8), squares: [knightAt(4, 3), knightAt(2, 4), knightAt(3, 6), knightAt(5, 5)] },
+  buttons: [[.52, 4.5, 0], [.72, 4.58, 1], [.52, 4.7, 0], [.72, 4.78, 1]].map(([x, y, set]) => ({ ...spot(x, y, .035), radius: u(.055), set })),
+  dominoes: { trigger: pad(3.62, 3.68, 0, .1, .5), half: u(.026), high: u(.112), thick: 5, row: dominoes },
+  puck: { ...spot(5.8, 5.3, hockey), radius: u(.045), swing: u(.165) },
+  bridge: { x0: r2(X(bridge.x0)), y0: r2(Y(bridge.y0)), y1: r2(Y(bridge.y1)), z: r2(Z(property)), cell: u(bridge.cell), loose: bridge.loose },
+}
+
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
 const track = {
@@ -430,7 +461,7 @@ const track = {
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
-writeFileSync(new URL('../../src/assets/games/games-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, chute: { path: chute.path.map(([x, y, z]) => [...at(x, y), r2(Z(z))]), half: r2(chute.half * metre) },
+writeFileSync(new URL('../../src/assets/games/games-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, chute: { path: chute.path.map(([x, y, z]) => [...at(x, y), r2(Z(z))]), half: r2(chute.half * metre) },
   holes: [...pockets.map(h => [...h, high]), ...holes.map(h => [...h, maze])].map(([x, y, r, z]) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), radius: r2(r * metre) })), shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 

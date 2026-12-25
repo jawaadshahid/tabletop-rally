@@ -1,6 +1,6 @@
 # Games Room (in progress)
 
-A new track, meant to replace Checkmate Chase later. For now it is a grey-box: plain shapes, a full lap, collisions and recovery.
+A new track, meant to replace Checkmate Chase later. For now it is a grey-box: plain shapes, a full lap, collisions, recovery and hazards.
 It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/games-room.html`. `?at=0.5` starts half way round the lap. The page is not part of the
@@ -16,3 +16,23 @@ production build.
 - The pink marble run is the only `chute`, a shortcut worth about two seconds. Keep checkpoints off the stretch of road it leaves out.
 - `src/games/games-render.ts` draws the grey-box with the shared camera and cars. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
+
+## Hazards
+
+`build-games.mjs` places them, `src/games/hazards.ts` has their timing and what they do to cars, `src/games/hazard-shapes.ts` draws them.
+Apart from the dominoes and the bridge they run off one clock that repeats every 24 seconds; every period in the file has to fit into that.
+
+| Hazard | Warning | Way past |
+| --- | --- | --- |
+| Pool break, every 12 s | The rack lights up while the cue is drawn back | Wait, or hug the cushion; all balls stop clear of the road |
+| Pockets | Open holes | The ball return puts a car back at the start of the table |
+| Jail, every 8 s | A shadow grows on the corner square | Drive through before it drops, or round either side; it lifts after 1.2 s |
+| Chance cards, swapping every 4 s | Green arrow: a push and full boost. Red bars: a bump | Pick the green one; neither counts while they turn over |
+| Knight, every 3 s | Its next square lights up | Either side of it |
+| Arcade controller | One side's buttons light up before they pop | The other side |
+| Dominoes | A yellow strip across the road sets them off half a second later | The right half of the road; they fall behind a quick car |
+| Air hockey puck | A steady beat along a line | A car's width along both sides |
+| Loose bridge blocks, others each race | Darker and cracked; they shake before they drop | The other half of the row, or cross at speed |
+
+`pool-break.mjs` rolls the balls once, when the track is built, so that they go the same way for everyone. After moving anything on the
+pool table, check that they still stop clear of the road (`test/games-hazards.test.mjs` does).

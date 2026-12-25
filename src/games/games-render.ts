@@ -13,6 +13,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { games } from './games-course.ts'
 import type { gamesSession, GamesShape } from './games-course.ts'
+import { hazardShapes } from './hazard-shapes.ts'
 
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
@@ -191,6 +192,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
   }))
 
+  const hazards = hazardShapes(games.hazards, session.hazards, { thing, place })
+
   // ---------------------------------------------------------------- the car
   const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -254,6 +257,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     markHeight = pose.z
     marks([pose])
     fadeWhatHides(pose)
+    hazards.draw(isHidden)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
