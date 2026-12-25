@@ -518,11 +518,12 @@ def slide():
 def pond():
     m, cx, cy, rx, ry, n = Maker("Pond", None), X(3.3), Y(2.42), .88, 1.0, 72
     at = lambda k, by, z: (cx + rx * by * math.cos(k * 2 * math.pi / n), cy + ry * by * math.sin(k * 2 * math.pi / n), z)
-    for q in range(0, n, 12):                                 # its bank: wet earth down to the water
+    # Its bank: wet earth down to the water. The lawn ends in squares of 5 cm, whose corners reach in as far as .96: up to there it stays above them.
+    for q in range(0, n, 12):
         bm = bmesh.new()
-        rows = [[bm.verts.new(at(k, by * (1 + .012 * math.sin(k * 2.7) * (by < 1)), z)) for by, z in ((.90, -.085), (.955, -.050), (1.0, -.004), (1.045, .006), (1.085, -.001))] for k in range(q, q + 13)]
+        rows = [[bm.verts.new(at(k, by * (1 + .012 * math.sin(k * 2.7) * (by < .95)), z)) for by, z in ((.90, -.085), (.932, -.052), (.952, .0035), (1.0, .007), (1.045, .007), (1.085, -.001))] for k in range(q, q + 13)]
         for a, b in zip(rows, rows[1:]):
-            for k in range(4):
+            for k in range(5):
                 bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
         speckled(m.add(bm, "soil", "#b9a892", as_drawn=True), .6, .95, 20)
     bm, rings = bmesh.new(), []
