@@ -1,3 +1,4 @@
+import { SteeringClock } from '../src/steering-timing.ts'
 import { garageRace } from './garage-race.ts'
 import { compareTrackProgress } from './laps.ts'
 import type { GridSite } from './laps.ts'
@@ -31,6 +32,7 @@ interface Player extends PlayerState, LapProgress {
   resumeKey?: string
   disconnectTimer?: ReturnType<typeof setTimeout>
   controls: DriveInput['controls']
+  steeringClock?: SteeringClock
   steeringProbe?: number
   inputExpires: number
 }
@@ -117,6 +119,7 @@ function resetGrid(room: Room) {
 function releasePlayerInput(player: Player) {
   player.controls = idleControls
   player.inputExpires = 0
+  player.steeringClock = undefined
   player.steeringProbe = undefined
   player.appliedSteeringProbe = undefined
 }
@@ -149,7 +152,10 @@ export function stepRoom(room: Room, tick: number) {
   if (!active) return
   const finishers = room.desk.step(drivers.map(player => {
     const inputActive = tick < player.inputExpires
-    if (inputActive) player.appliedSteeringProbe = player.steeringProbe
+    if (inputActive && player.appliedSteeringProbe !== player.steeringProbe) {
+      player.appliedSteeringProbe = player.steeringProbe
+      player.steeringClock?.apply(performance.now())
+    }
     return { slot: player.slot, controls: inputActive ? player.controls : idleControls }
   }), !racing || !room.elimination, racing)
   for (const player of drivers) {
@@ -426,6 +432,11 @@ export function attachRooms(server: HttpServer) {
         if (inputs.round !== room.round || (room.phase !== 'practice' && room.phase !== 'racing')) return
         if (isDriverOut(room, slot)) return
         player.controls = inputs.controls
+        if (inputs.steeringProbe === undefined) player.steeringClock = undefined
+        else if (inputs.steeringProbe !== player.steeringProbe) {
+          player.steeringClock ??= new SteeringClock()
+          player.steeringClock.receive(inputs.steeringProbe, performance.now())
+        }
         player.steeringProbe = inputs.steeringProbe
         player.inputExpires = tick + Math.round(0.25 / fixedStep)
       })
@@ -501,7 +512,15 @@ export function attachRooms(server: HttpServer) {
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner, outOfRound: room.outOfRound,
           roundVictory: phase === 'countdown' && room.roundWinner !== undefined ? room.roundVictory : undefined },
       }
-      const message = JSON.stringify(encodeSnapshot(snapshot))
+      const wire = encodeSnapshot(snapshot)
+      for (const player of field) {
+        const timing = player.steeringClock?.sample(performance.now())
+        if (timing) {
+          wire.timings ??= {}
+          wire.timings[player.slot] = timing
+        }
+      }
+      const message = JSON.stringify(wire)
       const payloadBytes = metrics ? Buffer.byteLength(message) : 0
       for (const { socket } of players.values()) {
         if (socket.readyState === WebSocket.OPEN) {

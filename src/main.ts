@@ -19,7 +19,7 @@ import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
-import { applyPracticeDefaults, practiceRtt } from './solo-network.ts'
+import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
@@ -29,6 +29,7 @@ if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
   if (pageUrl.href !== location.href) history.replaceState(history.state, '', pageUrl)
 }
 const roomCode = pageUrl.searchParams.get('room')
+const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
@@ -436,7 +437,7 @@ const keyActions = new Map<string, DigitalControl>([
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
-const driveButtons = bindDrivingButtons()
+const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
 let resetRequested = false
 
 if (location.protocol === 'http:' || location.protocol === 'https:') {
@@ -618,6 +619,7 @@ if (!roomCode) {
       const next = new URL('./?track=' + track, pageUrl)
       if (rtt !== undefined) {
         next.searchParams.set('rtt', String(rtt))
+        if (jitter) next.searchParams.set('jitter', String(jitter))
         const metrics = pageUrl.searchParams.get('metrics')
         if (metrics !== null) next.searchParams.set('metrics', metrics)
       }
@@ -688,7 +690,7 @@ class RaceView {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
     if (rtt !== undefined) {
       this.time.textContent = rtt + ' ms'
-      this.lap.textContent = 'Added RTT'
+      this.lap.textContent = jitter ? 'RTT · +' + jitter + ' ms jitter' : 'Added RTT'
       document.querySelector('#game-title')!.setAttribute('aria-label', 'Solo network practice')
       carToggle.hidden = false
       carMenu(savedCar(), async model => { room?.setModel(garageCars.indexOf(model)) })
@@ -698,7 +700,7 @@ class RaceView {
         const driving = update.snapshot && !update.reconnecting
         const skipped = update.snapshot?.garage?.skipped?.[update.slot ?? 0]
         this.status.textContent = driving && !skipped ? '' : update.message ?? ''
-      }, undefined, soloCourse, gameplayViewport, rtt)
+      }, undefined, soloCourse, gameplayViewport, rtt, jitter)
       finishLoading()
     } else if (!roomCode) {
       const canvas = document.createElement('canvas')

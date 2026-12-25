@@ -1,3 +1,4 @@
+import type { SteeringTiming } from './steering-timing.ts'
 import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
 import type { SharedView } from './track-camera.ts'
@@ -144,6 +145,7 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
 export interface WireSnapshot {
+  timings?: Record<number, SteeringTiming>
   roundVictory?: RoundVictory
   track?: CourseId
   lobbyReturn?: number

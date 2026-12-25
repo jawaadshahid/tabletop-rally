@@ -6,7 +6,7 @@ import { parseViewport } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
-import { afterTransit } from './solo-network.ts'
+import { afterTransit, inboundTransit } from './solo-network.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
 import { RoomPlayback } from './room-playback.ts'
 import type { RoomVoice } from './room-voice.ts'
@@ -57,7 +57,7 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0) {
+    private readonly practiceRtt = 0, private readonly jitter = 0) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -71,8 +71,13 @@ export class OnlineRoom {
     const socket = new WebSocket(this.url, this.resumeKey)
     this.socket = socket
     this.lastViewport = undefined
-    socket.addEventListener('message', (event) => afterTransit(socket, this.practiceRtt, () => {
-      const wire = JSON.parse(event.data) as WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
+    const receive = inboundTransit(socket, this.practiceRtt, this.jitter)
+    socket.addEventListener('message', event => {
+      const wire = JSON.parse(event.data) as Incoming
+      receive('s' in wire, () => processMessage(wire))
+    })
+    type Incoming = WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
+    const processMessage = (wire: Incoming) => {
       if ('voice' in wire) {
         if (this.slot !== undefined) this.voice?.receive(wire, this.slot)
         return
@@ -94,6 +99,9 @@ export class OnlineRoom {
       const arrival = performance.now()
       this.metrics?.setFinished(message.race.phase === 'finished')
       this.metrics?.snapshot(arrival, message.idle)
+      if (this.metrics && 's' in wire) {
+        this.metrics.received(local.appliedSteeringProbe, wire.timings?.[local.slot], arrival)
+      }
       this.playback.push(message, arrival)
       const { phase, countdown, interrupted, mode, camera } = message.race
       const elimination = mode === 'elimination'
@@ -139,7 +147,7 @@ export class OnlineRoom {
         canReset: this.canReset, rematch: phase === 'finished',
       }
       this.report(this.lastUpdate)
-    }))
+    }
     socket.addEventListener('close', (event) => this.onDisconnect(event))
   }
 
@@ -163,6 +171,10 @@ export class OnlineRoom {
       ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
         ? 'You joined this room in another tab.' : 'Disconnected. Reload to rejoin.'
     this.report({ message })
+  }
+
+  steeringPointer(direction: number, time: number) {
+    if (this.canDrive) this.metrics?.pointer(direction, time)
   }
 
   get metricsReport() {

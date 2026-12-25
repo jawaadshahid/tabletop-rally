@@ -1,3 +1,4 @@
+import type { SteeringTiming } from './steering-timing.ts'
 import type { Controls } from './driving.ts'
 
 class Timings {
@@ -29,6 +30,14 @@ export class PlaytestMetrics {
   private readonly arrivalBuckets = new Uint32Array(2001)
   private readonly renderGaps = new Timings()
   private readonly steeringDelay = new Timings()
+  private readonly steeringBuckets = new Uint32Array(2001)
+  private readonly touch = new Timings()
+  private readonly transport = new Timings()
+  private readonly tickWait = new Timings()
+  private readonly broadcastWait = new Timings()
+  private readonly playback = new Timings()
+  private readonly arrivals = new Map<number, number>()
+  private pendingPointer?: { direction: number; time: number }
   private lastArrival: number | undefined
   private lastFrame: number | undefined
   private lastProbe = -1
@@ -77,6 +86,7 @@ export class PlaytestMetrics {
   pause() {
     this.lastArrival = undefined
     this.lastFrame = undefined
+    this.arrivals.clear()
     this.currentHoldMs = 0
     this.resetSteering()
   }
@@ -98,6 +108,10 @@ export class PlaytestMetrics {
     this.arrivalBuckets.fill(0)
     this.renderGaps.reset()
     this.steeringDelay.reset()
+    this.steeringBuckets.fill(0)
+    this.pendingPointer = undefined
+    this.arrivals.clear()
+    for (const stage of [this.touch, this.transport, this.tickWait, this.broadcastWait, this.playback]) stage.reset()
     this.lastArrival = undefined
     this.lastFrame = undefined
     this.lastProbe = Math.round(now * 1000)
@@ -110,18 +124,35 @@ export class PlaytestMetrics {
     this.panel.textContent = this.finishedReport ?? 'Waiting for samples…'
   }
 
-  private arrivalPercentile(percentile: number) {
-    const rank = Math.ceil(this.arrivalGaps.count * percentile)
+  private percentile(percentile: number, buckets = this.arrivalBuckets, samples = this.arrivalGaps.count) {
+    const rank = Math.ceil(samples * percentile)
     if (!rank) return '—'
     let count = 0
-    for (let ms = 0; ms < this.arrivalBuckets.length; ms++) {
-      count += this.arrivalBuckets[ms]
+    for (let ms = 0; ms < buckets.length; ms++) {
+      count += buckets[ms]
       if (count >= rank) return ms === 2000 ? '≥2000' : String(ms)
     }
     return '—'
   }
 
+  pointer(direction: number, time: number) {
+    this.pendingPointer = { direction, time }
+  }
+
+  received(probe: number | undefined, timing: SteeringTiming | undefined, now: number) {
+    if (this.finished || probe === undefined || probe <= this.lastProbe || this.arrivals.has(probe)) return
+    this.arrivals.set(probe, now)
+    if (this.arrivals.size > 64) this.arrivals.delete(this.arrivals.keys().next().value!)
+    if (!timing || timing[0] !== probe) return
+    const [, tick, broadcast] = timing
+    this.tickWait.add(tick)
+    this.broadcastWait.add(broadcast)
+    // Includes browser/socket queues, emulated delay and encoding. No clock sync needed.
+    this.transport.add(Math.max(0, now - probe / 1000 - tick - broadcast))
+  }
+
   resetSteering() {
+    this.pendingPointer = undefined
     this.steeringState = 0
     this.probe = undefined
   }
@@ -129,6 +160,11 @@ export class PlaytestMetrics {
   steering(controls: Controls, now: number) {
     const state = Number(controls.left) + 2 * Number(controls.right)
     if (state !== this.steeringState) {
+      const pointer = this.pendingPointer
+      const direction = Number(controls.right) - Number(controls.left)
+      if (pointer && pointer.direction === direction && pointer.time <= now &&
+          (controls.steering !== undefined || direction === 0)) this.touch.add(now - pointer.time)
+      this.pendingPointer = undefined
       this.steeringState = state
       this.probe = Math.round(now * 1000)
     }
@@ -152,7 +188,12 @@ export class PlaytestMetrics {
     this.lastFrame = now
     if (appliedProbe !== undefined && appliedProbe > this.lastProbe) {
       this.lastProbe = appliedProbe
-      this.steeringDelay.add(now - appliedProbe / 1000)
+      const delay = Math.max(0, now - appliedProbe / 1000)
+      this.steeringDelay.add(delay)
+      this.steeringBuckets[Math.min(2000, Math.ceil(delay))]++
+      const arrival = this.arrivals.get(appliedProbe)
+      if (arrival !== undefined) this.playback.add(now - arrival)
+      for (const key of this.arrivals.keys()) if (key <= appliedProbe) this.arrivals.delete(key)
     }
 
     if (now < this.nextPaint) return
@@ -161,14 +202,21 @@ export class PlaytestMetrics {
   }
 
   private summary() {
+    const steering = (p: number) => this.percentile(p, this.steeringBuckets, this.steeringDelay.count)
     return [
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,
-      `Snapshot p95 / p99: ${this.arrivalPercentile(0.95)} / ${this.arrivalPercentile(0.99)} ms`,
+      `Snapshot p95 / p99: ${this.percentile(0.95)} / ${this.percentile(0.99)} ms`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
       `Longest hold: ~${Math.round(this.longestHoldMs)} ms`,
       `Buffer target: ${this.bufferTargetMs === undefined ? '—' : `${Math.round(this.bufferTargetMs)} ms`}`,
       `Steering:      ${this.steeringDelay.summary()}`,
+      `Steer p95 / p99: ${steering(.95)} / ${steering(.99)} ms`,
+      `Touch → send:  ${this.touch.summary()}`,
+      `Est. RTT:      ${this.transport.summary()}`,
+      `Input → tick:  ${this.tickWait.summary()}`,
+      `Tick → send:   ${this.broadcastWait.summary()}`,
+      `Arrival → frame: ${this.playback.summary()}`,
     ].join('\n')
   }
 }
