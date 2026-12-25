@@ -89,10 +89,12 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
   assert.ok(fresh[1] >= toppleAgain && fresh.slice(3).every(t => t === 99), 'dominoes up and blocks in place')
 })
 
-for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
+// Two drivers of the same speed can lap side by side for minutes before one gets away, so it is given a quarter of an hour.
+for (const seed of [1, 2, 3, 5, 6]) test('an Elimination runs to its end, nobody gets stuck, and every round starts clear of everything, seed ' + seed, () => {
   const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
   let { round } = room, rounds = 0, view
-  for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
+  const seen = new Map()
+  for (let i = 0; i < 120 * 900 && room.phase !== 'finished'; i++) {
     step()
     const { x, y } = room.elimination
     if (room.round !== round) {
@@ -106,6 +108,13 @@ for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every r
       }
     } else if (view) assert.ok(Math.hypot(x - view.x, y - view.y) < 40, 'the shared camera never jumps')
     view = { x, y }
+    // Whoever is still in the round gets on: only cars that are out of it are parked.
+    if (i % 1200 === 0) for (const slot of room.players.keys()) {
+      const driver = room.desk.driver(slot), racing = room.phase === 'racing' && room.lives[slot] && !(room.elimination.outsideTicks[slot] >= 120)
+      const was = seen.get(slot), now = racing ? { x: driver.car.x, y: driver.car.y, round } : undefined
+      if (now && was?.round === round) assert.ok(Math.hypot(now.x - was.x, now.y - was.y) > 60, `driver ${slot} stuck at ${i / 120} s`)
+      seen.set(slot, now)
+    }
   }
   assert.equal(room.phase, 'finished')
   assert.ok(rounds >= 2)
@@ -172,15 +181,18 @@ test('a car in a pocket comes out of the ball return in a Lap Race, and loses a 
   assert.equal(room.phase, 'countdown')
 })
 
-test('the hazards treat several cars alike: the cage lets both go, and one bad card is not two', () => {
-  const race = gamesRace(1), { jail } = games.hazards, cars = [0, 1].map(slot => race.join(slot).car), inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
-  cars.forEach((car, i) => Object.assign(car, { x: jail.x, y: jail.y + (i ? 16 : -16), z: jail.z, heading: 0, vx: 0, vy: 0, phase: 'surface' }))
+test('the hazards treat several cars alike: the dice knock both on, and both drive off', () => {
+  const race = gamesRace(1), { dice } = games.hazards, [{ from, to }] = dice.throws[0], cars = [0, 1].map(slot => race.join(slot).car), inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
+  const before = [[(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], to]
+  cars.forEach((car, i) => Object.assign(car, { x: before[i][0], y: before[i][1], z: dice.z, heading: 0, vx: 0, vy: 0, phase: 'surface' }))
   for (let i = 0; i < 9 / fixedStep; i++) {
     race.step(inputs, true, true)
     for (const car of cars) assert.notEqual(car.phase, 'crashed')
   }
+  assert.ok(cars.every((car, i) => Math.hypot(car.x - before[i][0], car.y - before[i][1]) > 5), 'both were moved')
+  const moved = cars.map(car => ({ x: car.x, y: car.y }))
   for (let i = 0; i < 2.5 / fixedStep; i++) race.step(inputs.map(input => ({ ...input, controls: gas })), true, true)
-  assert.ok(cars.every(car => Math.abs(car.x - jail.x) > jail.half || Math.abs(car.y - jail.y) > jail.half), 'both have driven off')
+  assert.ok(cars.every((car, i) => Math.hypot(car.x - moved[i].x, car.y - moved[i].y) > 60), 'both have driven off')
 })
 
 test('cutting across to a later piece of road never takes the lead, and the driver is put back and told', () => {

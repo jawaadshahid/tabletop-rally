@@ -224,9 +224,9 @@ for k, colour in enumerate(("#e2447c", "#f08a3c", "#f3c33c", "#38b6a6", "#4a6fe0
     c.shape([(0, 40 + k * 20), (150, 150 + k * 20), (336, 150 + k * 20), (336, 162 + k * 20), (145, 162 + k * 20), (0, 53 + k * 20)], colour)
 for k in range(40):
     c.disc((k * 71) % 336, (k * 113) % 352, 1.6 + k % 3 * .5, "#c9d3f5")
-c.text("TURBO TWELVE", 168, 312, 24, "futura", "#f3efe2", wide=290)
-c.text("PLAYER ONE", 66, 14, 13, "futura", "#f3c33c", wide=120)
-c.text("PLAYER TWO", 270, 14, 13, "futura", "#f3c33c", wide=120)
+c.text("TURBO TWELVE", 206, 304, 16, "futura", "#f3efe2", wide=138)          # clear of the four buttons
+c.text("PLAYER ONE", 66, 8, 11, "futura", "#f3c33c", wide=120)
+c.text("PLAYER TWO", 262, 8, 11, "futura", "#f3c33c", wide=120)
 c = Cell("banknote", 120, 60, "#f3f0e4")
 c.frame(4, 2, "#5a5f58")
 c.disc(60, 30, 17, "#5a5f58", 14.5)

@@ -17,24 +17,24 @@ const half = .17, broad = .22, thin = .15
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
 // next, on a driver's left and then right: H hard objects (rows of blocks fill what the furniture leaves open), D a drop,
-// O open: more of the same table to drive on. `w` is the road's half width from there on.
+// T tape: cross it and you are off the road, with more table there or, on the floor, a little room before the things that close it. `w` is the road's half width from there on.
 const route = [
   // 1 Shuffleboard, and the jump on to the pool table.
-  [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'OO'],
+  [.4, .72, high, 'HH', half, .2], [.8, .72, high, 'HH', broad], [4.2, .72, high, 'DD', half], [4.5, .72, .86, 'TT'],
   // 2 Pool table: round the rack, and out over the far cushion.
-  [5.0, .72, high, 'OO', half, .3], [5.35, .43, high, 'OO', half, .3], [6.15, .43, high, 'OO', half, .3], [6.5, .75, high, 'OO', half, .3], [6.5, 1.1, high, 'OO'], [6.5, 1.32, .82, 'DD'],
-  // 3 Second jump, on to the property game: round its board, past the jail corner.
+  [5.0, .72, high, 'TT', half, .3], [5.35, .43, high, 'TT', half, .3], [6.15, .43, high, 'TT', half, .3], [6.5, .75, high, 'TT', half, .3], [6.5, 1.1, high, 'TT'], [6.5, 1.32, .82, 'DD'],
+  // 3 Second jump, on to the property game: round its board, past the corner where the dice are thrown.
   [6.5, 1.94, .62, 'DH'], [6.5, 2.2, property, 'DH'], [6.5, 3.21, property, 'DH', half, .17], [5.55, 3.21, property, 'DH', half, .17], [5.55, 2.2, property, 'DD', half, .17],
   // 4 The block bridge. 5 The chessboards, each a step down.
-  [5.2, 2.2, property, 'DD', thin], [3.65, 2.2, property, 'OO', half], [3.25, 2.2, boards[0], 'OO', half, .2], [3.03, 2.5, boards[0], 'OO', half, .2], [2.98, 2.84, boards[1], 'OO', half, .2], [2.62, 2.84, boards[1], 'OO', half, .2],
-  [2.5, 2.5, boards[1], 'OO', half, .2], [2.2, 2.32, boards[2], 'OO', half, .2],
+  [5.2, 2.2, property, 'DD', thin], [3.65, 2.2, property, 'TT', half], [3.25, 2.2, boards[0], 'TT', half, .2], [3.03, 2.5, boards[0], 'TT', half, .2], [2.98, 2.84, boards[1], 'TT', half, .2], [2.62, 2.84, boards[1], 'TT', half, .2],
+  [2.5, 2.5, boards[1], 'TT', half, .2], [2.2, 2.32, boards[2], 'TT', half, .2],
   // 6 Down towards the television, and past it over the arcade controller.
   [1.75, 2.32, boards[2], 'DD', half, .1], [.85, 2.32, 0, 'HH', half, .1], [.62, 2.32, 0, 'HH', half, .2], [.62, 5.3, 0, 'HH', broad, .45],
   // 7 The big sweeps.
-  [1.95, 5.3, 0, 'HH', broad, .6], [2.75, 3.6, 0, 'HH', broad, .5], [3.75, 3.6, 0, 'HH', broad, .5], [4.15, 5.3, 0, 'HH', broad, .5],
+  [1.95, 5.3, 0, 'TT', broad, .6], [2.75, 3.6, 0, 'TT', broad, .5], [3.75, 3.6, 0, 'TT', broad, .5], [4.15, 5.3, 0, 'TT', broad, .5],
   // 8 Air hockey. 9 The marble maze.
-  [5.05, 5.3, 0, 'OO', broad], [5.2, 5.3, hockey, 'OO', broad], [6.3, 5.3, hockey, 'OO', broad], [6.45, 5.3, 0, 'HH', half], [7.22, 5.3, 0, 'HH', half, .3], [7.22, 4.12, 0, 'HH', half, .15], [7.08, 4.12, 0, 'DD', thin],
-  [6.75, 4.12, maze, 'OO', thin], [6.45, 4.12, maze, 'OO', thin, .14], [6.4, 4.58, maze, 'OO', thin, .14], [5.95, 4.58, maze, 'OO', thin, .14], [5.88, 3.97, maze, 'OO', thin, .14], [5.25, 3.97, maze, 'DD', thin], [4.98, 3.97, 0, 'HH', half],
+  [5.05, 5.3, 0, 'TT', broad], [5.2, 5.3, hockey, 'TT', broad], [6.3, 5.3, hockey, 'TT', broad], [6.45, 5.3, 0, 'HH', half], [7.22, 5.3, 0, 'HH', half, .3], [7.22, 4.12, 0, 'HH', half, .15], [7.08, 4.12, 0, 'DD', thin],
+  [6.75, 4.12, maze, 'TT', thin], [6.45, 4.12, maze, 'TT', thin, .14], [6.4, 4.58, maze, 'TT', thin, .14], [5.95, 4.58, maze, 'TT', thin, .14], [5.88, 3.97, maze, 'TT', thin, .14], [5.25, 3.97, maze, 'DD', thin], [4.98, 3.97, 0, 'HH', half],
   // 10 Under the tables.
   [4.8, 3.97, 0, 'HH', half, .17], [4.8, 2.85, 0, 'HH', half, .2], [6.02, 2.85, 0, 'HH', half, .2], [6.02, 2.3, 0, 'HH', half, .2], [7.22, 2.3, 0, 'HH', half, .2], [7.22, .55, 0, 'HH', half, .25],
   [5.9, .55, 0, 'HH', half, .2], [5.9, 1.0, 0, 'HH', half, .2], [4.8, 1.0, 0, 'HH', half, .3],
@@ -109,8 +109,9 @@ surface('floor', [flat(0, 0, room.x, room.y, 0)], '#c2a888')
 box('Wall.back', room.x / 2, -.03, 0, room.x + .2, .06, 1.2, '#d9d2c4')
 box('Wall.left', -.03, room.y / 2, 0, .06, room.y + .2, 1.2, '#cfc8ba')
 colliders.push({ name: 'Wall.right', x: X(room.x) + 16, y: 0, halfX: 16, halfY: 1700, heading: 0, z0: 0, z1: 700 }, { name: 'Wall.front', x: 0, y: Y(room.y) + 16, halfX: 2200, halfY: 16, heading: 0, z0: 0, z1: 700 })
-box('Skirting', room.x + .02, room.y / 2, 0, .04, room.y, .06, cream, { solid: false })
-box('Skirting', room.x / 2, room.y + .02, 0, room.x, .04, .06, cream, { solid: false })
+// The two walls the camera looks in over are cut off low, as in a doll's house.
+box('Skirting', room.x + .07, room.y / 2, 0, .14, room.y, .11, cream, { solid: false })
+box('Skirting', room.x / 2 + .07, room.y + .07, 0, room.x + .14, .14, .11, cream, { solid: false })
 
 // ---- 11 and 1: the stack of game boxes, and the shuffleboard along the back wall. The boxes stand against its side.
 const lane = { x0: .8, x1: 4.2, y0: .42, y1: 1.02 }
@@ -165,6 +166,9 @@ box('Triangle rack', 5.62, .81, high, .3, .26, .05, '#c98b3d', { ...onPool, soli
 }
 box('Ball box', 5.62, 1.12, high, .22, .3, .09, blue, onPool)
 box('Chalk', 5.62, .635, high, .03, .03, .03, '#4fb0e0', onPool)
+// Cubes of chalk between the road and the middle pocket beside it, closer together than a car is wide.
+const [guarded] = pockets.slice(4), guards = [-.062, 0, .062].map(d => [guarded[0] + d, .2255])
+for (const [x, y] of guards) box('Chalk', x, y, high, .03, .03, .03, '#4fb0e0', onPool)
 for (const [x, y] of [[4.85, .2], [6.72, .2], [4.97, 1.34], [6.72, 1.34]]) box('Pool table leg', x, y, 0, .1, .1, high - .1, '#4b2d1a', onPool)
 // Out over the far cushion on a card ramp, and down another to the second jump.
 ramp('ramp', [6.5, 1.1, high], [6.5, 1.29, high + pool.top + .004], .46, '#f4f0e6', { ...onPool, noRecover: true })
@@ -261,10 +265,11 @@ span('Game shelf', 1.6, 5.72, 4.9, 5.88, 0, .22, '#8d6640')
 box('Dartboard case', 4.42, 4.05, 0, .16, .9, .12, green, { heading: .06 })
 
 // ---- 8: a table-top air hockey game.
-surface('oil', [flat(5.2, 5.0, 6.3, 5.6, hockey)], '#e6f3fa', { grip: .34, noRecover: true })
+surface('oil', [flat(5.2, 5.0, 6.3, 5.6, hockey)], '#e6f3fa', { grip: .24, noRecover: true })
 ramp('ramp', [5.02, 5.3, 0], [5.2, 5.3, hockey], .6, '#9ab4c4', { noRecover: true })
 ramp('ramp', [6.3, 5.3, hockey], [6.48, 5.3, 0], .6, '#9ab4c4', { noRecover: true })
 for (const y of [4.98, 5.62]) span('Air hockey side', 5.02, y - .025, 6.48, y + .025, 0, .1, '#d5493f')
+for (const x of [5.2, 6.286]) span('Air hockey lip', x, 5.005, x + .014, 5.595, hockey, .004, '#2a2d34', { solid: false })
 
 // ---- 9: the marble maze, a wooden tray with holes.
 const tray = { x0: 5.25, y0: 3.72, x1: 6.75, y1: 4.84 }
@@ -297,7 +302,7 @@ box('Dice tower', 6.55, 2.82, 0, .3, .5, .2, red)
 for (const [i, [x, y, z, h]] of [[3.3, 2.05, boards[0], 0], [3.42, 2.56, boards[0], 0], [2.6, 2.98, boards[1], 0], [2.62, 2.62, boards[1], 0], [1.95, 2.24, boards[2], 0]].entries()) knick('Pawn.' + i, x, y, z, .034, .034, .07, i % 2 ? '#2a2320' : '#f0e2c0', h)
 for (const [i, [x, y, h]] of [[3.84, 4.72, .3], [3.82, 4.5, .8], [2.4, 4.6, 1.2], [.72, 3.9, .2]].entries()) knick('Domino.' + i, x, y, 0, .06, .03, .014, i % 2 ? '#f5f0e2' : '#26262a', h)
 for (const [i, [x, y, z]] of [[2.5, 4.2, 0], [1.2, 5.38, 0], [3.4, 3.7, 0], [6.42, 2.75, property], [4.72, 3.3, 0]].entries()) knick('Checker.' + i, x, y, z, .034, .034, .01, i % 2 ? red : black)
-for (const [i, [x, y, z, h]] of [[6.62, 3.12, property, .5], [5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
+for (const [i, [x, y, z, h]] of [[5.62, 3.3, property, 1.1], [7.3, 1.5, 0, .3]].entries()) knick('Die.' + i, x, y, z, .026, .026, .026, i % 2 ? '#fafafa' : red, h)
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
 const fine = []
@@ -368,19 +373,26 @@ const solidNear = (x, y, z, near) => colliders.some(c => {
 })
 const segment = (x, y, a, b) => { const [ax, ay, bx, by] = [...at(...a), ...at(...b)], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) }
 const inChute = (x, y) => chute.path.slice(7).some((b, i) => segment(x, y, chute.path[i + 6], b) < (b[3] ?? chute.half) * metre + 6)
+/** On the floor things stand this far behind the tape. */
+const runOff = .055 * metre
+/** What closes the floor on this side. Beside the arcade controller it stands taller, to stop a car on top of it too. */
+const closed = (i, k) => kinds[i][k] === 'H' || kinds[i][k] === 'T' && points[i][2] < 5
+const back = [0, 1].map(k => kinds.map((kind, i) => kind[k] === 'T' && points[i][2] < 5 ? runOff : 0))
+for (const set of back) for (const way of [1, -1]) for (let n = 0; n < 2 * count; n++) { const i = (way * n + 2 * count) % count; set[i] = Math.min(set[i], set[(i - way + count) % count] + 5) }
+const edgeOf = (i, k) => edges[i] + back[k][i]
 const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < edges[i]) || z < 5 && inChute(x, y)
 {
   const paints = ['#c8483c', '#e8b83a', '#3f7fbf', '#4f9a63', '#e9e2d3', '#8a5fb0']
   let made = 0
   for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
     const k = s < 0 ? 0 : 1
-    if (kinds[i][k] !== 'H') continue
+    if (!closed(i, k)) continue
     for (const long of [110, 84, 56, 30]) {
-      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edges[wrap(i2)] + deep / 2 + 3), z = points[wrap(i2)][2], [dx, dy] = along(i2)
-      if (kinds[wrap(i2)][k] !== 'H' || z > 30) continue
+      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edgeOf(wrap(i2), k) + deep / 2 + 3), z = points[wrap(i2)][2], [dx, dy] = along(i2)
+      if (!closed(wrap(i2), k) || z > 30) continue
       const spots = [-1, -.5, 0, .5, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * long / 2 - dy * b * deep / 2, y + dy * a * long / 2 + dx * b * deep / 2]))
       if (spots.some(([px, py]) => !stands(px, py, 0) || onRoad(px, py, z) || solidNear(px, py, 0, 4))) continue
-      const item = { x: r2(x), y: r2(y), z0: 0, z1: [26, 38, 32, 46][made % 4], halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
+      const item = { x: r2(x), y: r2(y), z0: 0, z1: Math.max([26, 38, 32, 46][made % 4], z > 5 ? 38 : 0), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
       shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
       colliders.push({ name: 'Edge block', ...item })
       break
@@ -389,24 +401,30 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   // Close whatever a car could still slip through with smaller ones, pushed up against their neighbours.
   for (const reach of [0, 14, 28]) for (const s of [-1, 1]) for (let i = 0; i < count * 2; i++) {
     const a = wrap(Math.floor(i / 2)), k = s < 0 ? 0 : 1, z = points[a][2]
-    if (kinds[a][k] !== 'H' || z > 30) continue
-    const deep = 26, [x, y] = i % 2 ? [0, 1].map(d => (beside(a, s, edges[a] + deep / 2 + 3 + reach)[d] + beside(a + 1, s, edges[a] + deep / 2 + 3 + reach)[d]) / 2) : beside(a, s, edges[a] + deep / 2 + 3 + reach)
+    if (!closed(a, k) || z > 30) continue
+    const deep = 26, [x, y] = i % 2 ? [0, 1].map(d => (beside(a, s, edgeOf(a, k) + deep / 2 + 3 + reach)[d] + beside(a + 1, s, edgeOf(a, k) + deep / 2 + 3 + reach)[d]) / 2) : beside(a, s, edgeOf(a, k) + deep / 2 + 3 + reach)
     if (solidNear(x, y, 0, 12.5) || !stands(x, y, 0)) continue
     const [dx, dy] = along(a), long = 26
     if ([-1, 0, 1].some(p => [-1, 0, 1].some(q => onRoad(x + dx * p * long / 2 - dy * q * deep / 2, y + dy * p * long / 2 + dx * q * deep / 2, 0)))) continue
-    const item = { x: r2(x), y: r2(y), z0: 0, z1: [24, 34, 28][made % 3], halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
+    const item = { x: r2(x), y: r2(y), z0: 0, z1: Math.max([24, 34, 28][made % 3], z > 5 ? 34 : 0), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
     shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
     colliders.push({ name: 'Edge block', ...item })
   }
   console.log(made, 'edge blocks')
-  const lengths = { O: 0, H: 0, D: 0 }
+  // Tape needs something flat to stick to: not a hole, a cushion or the edge of the table.
+  const holed = (x, y, z) => [...pockets.map(h => [...h, high]), ...holes.map(h => [...h, maze])].some(([hx, hy, r, hz]) => Math.abs(Z(hz) - z) < 8 && Math.hypot(X(hx) - x, Y(hy) - y) < r * metre + 6)
+  for (let i = 0; i < count; i++) for (const s of [-1, 1]) {
+    const k = s < 0 ? 0 : 1, z = points[i][2], [x, y] = beside(i, s, edges[i] - 3)
+    if (kinds[i][k] === 'T' && (!heights(x, y).some(h => Math.abs(h - z) < 2) || holed(x, y, z) || solidNear(x, y, z, 4))) kinds[i] = k ? kinds[i][0] + 'O' : 'O' + kinds[i][1]
+  }
+  const lengths = { T: 0, O: 0, H: 0, D: 0 }
   for (const s of [-1, 1]) {
     let open = 0, safe = 0
     for (let i = 0; i <= count; i++) {
       const here = wrap(i), kind = kinds[here][s < 0 ? 0 : 1], z = points[here][2], name = `${s < 0 ? 'left' : 'right'} at (${(points[here][0] / metre + room.x / 2).toFixed(2)}, ${(points[here][1] / metre + room.y / 2).toFixed(2)})`
       if (i < count) lengths[kind]++
       // A gap between two solids counts from half a car's width either side of a spot just off the road.
-      if (kind === 'H' && !solidNear(...beside(here, s, edges[here] + 14), z, 24)) open++
+      if (closed(here, s < 0 ? 0 : 1) && !solidNear(...beside(here, s, edgeOf(here, s < 0 ? 0 : 1) + 14), z, 24)) open++
       else { if (open > 1) console.log(`  hard edge open for ${Math.round(open * gap)} units, ending ${name}`); open = 0 }
       if (kind === 'D' && [40, 75, 105].every(off => stands(...beside(here, s, edges[here] + off), z))) safe++
       else { if (safe > 5) console.log(`  no drop for ${Math.round(safe * gap)} units, ending ${name}`); safe = 0 }
@@ -432,8 +450,10 @@ for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
 const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
 const cueBall = [6.02, 1.17], rackAt = [6.02, .92]
-const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3]], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
-const knightAt = (i, j) => { const [x, y] = boardAt[0], q = side / 8; return [r2(X(x + (i + .5) * q)), r2(Y(y + (j + .5) * q))] }
+const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3], ...guards.map(([x, y]) => [x - .015, y - .015, x + .015, y + .015])], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
+// Where each of the two dice lands and where it stops, throw after throw: from the player's side of the board, across the corner.
+// Lying still they leave a car's width and more between them and on both sides.
+const throws = [[[6.60, 3.42, 6.52, 3.08], [6.44, 3.44, 6.40, 3.20]], [[6.70, 3.36, 6.42, 3.10], [6.62, 3.46, 6.53, 3.22]], [[6.36, 3.44, 6.60, 3.14], [6.52, 3.46, 6.45, 3.30]]]
 const dominoes = Array.from({ length: 13 }, (_, k) => {
   const i = 582 + Math.round(k * 1.6), [x, y] = beside(i, -1, 112), [dx, dy] = along(i)
   // `heading` is the way it falls: in over the road.
@@ -442,12 +462,13 @@ const dominoes = Array.from({ length: 13 }, (_, k) => {
 const hazards = {
   pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(-1, -.25)),
     bed: pad((pool.x0 + pool.x1) / 2, (pool.y0 + pool.y1) / 2, high, pool.x1 - pool.x0, pool.y1 - pool.y0), back: spot(5.07, .66, high), triangle: { x: r2(X(5.62)), y: r2(Y(.7355)), r: r2(.0289 * metre) } },
-  jail: { ...spot(6.5, 3.21, property), half: u(.12), high: u(.15) },
-  cards: [pad(5.468, 2.72, property, .15, .24), pad(5.632, 2.72, property, .15, .24)],
-  knight: { z: r2(Z(boards[0])), radius: u(.036), high: u(.13), square: u(side / 8), squares: [knightAt(4, 3), knightAt(2, 4), knightAt(3, 6), knightAt(5, 5)] },
+  dice: { z: r2(Z(property)), half: u(.018), throws: throws.map(pair => pair.map(([x0, y0, x1, y1]) => ({ from: at(x0, y0), to: at(x1, y1) }))) },
+  // It keeps to the left of the road: the right of it is always clear.
+  top: { ...spot(3.26, 2.315, boards[0]), radius: u(.038), high: u(.08), sweep: u(.05), loop: u(.025) },
   buttons: [[.52, 4.5, 0], [.72, 4.58, 1], [.52, 4.7, 0], [.72, 4.78, 1]].map(([x, y, set]) => ({ ...spot(x, y, .035), radius: u(.055), set })),
   dominoes: { trigger: pad(3.62, 3.68, 0, .1, .5), half: u(.026), high: u(.112), thick: 5, row: dominoes },
-  puck: { ...spot(5.8, 5.3, hockey), radius: u(.045), swing: u(.165) },
+  // The puck runs loose over the whole table, from side to side and end to end; the air under it holds cars up too.
+  puck: { ...spot(5.75, 5.3, hockey), radius: u(.045), swingX: u(.49), swingY: u(.245), halfX: u(.55), halfY: u(.3) },
   bridge: { x0: r2(X(bridge.x0)), y0: r2(Y(bridge.y0)), y1: r2(Y(bridge.y1)), z: r2(Z(property)), cell: u(bridge.cell), loose: bridge.loose },
 }
 
@@ -456,7 +477,7 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'games-room', name: 'Games Room', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.35)), y: r2(Y(.72)), z: r2(Z(high)), heading: 0 },
-  gates: [gate('the pool table', 5.75, .43, high), gate('the jail corner', 6.5, 3.0, property), gate('the block bridge', 4.4, 2.2, property), gate('the chessboards', 3.0, 2.72, boards[1]),
+  gates: [gate('the pool table', 5.75, .43, high), gate('the dice corner', 6.5, 3.0, property), gate('the block bridge', 4.4, 2.2, property), gate('the chessboards', 3.0, 2.72, boards[1]),
     // Past where the marble run joins the road again: either way counts.
     gate('the arcade controller', .62, 4.6, .035), gate('the first sweep', 2.35, 4.45, 0), gate('the second sweep', 3.95, 4.45, 0), gate('the air hockey table', 5.8, 5.3, hockey), gate('the marble maze', 6.15, 4.58, maze),
     gate('the property table', 5.5, 2.85, 0), gate('the pool table legs', 7.22, 1.4, 0), gate('the ball return', 5.9, .8, 0), gate('the game boxes', 2.6, 1.26, .4)],

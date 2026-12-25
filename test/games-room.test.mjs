@@ -222,7 +222,7 @@ test('there is a model for everything that moves, and the files stay lighter tha
   const folder = new URL('../src/assets/games/', import.meta.url), file = readFileSync(new URL('games-things.glb', folder))
   const names = new Set(JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).nodes.map(node => node.name))
   const { hazards, track } = JSON.parse(readFileSync(new URL('games-track.json', folder), 'utf8'))
-  const wanted = ['cage', 'card', 'knight', 'puck', 'trigger', 'block.loose', ...hazards.bridge.loose.flat().flatMap(row => [0, 1].map(half => `block.${row}.${half}`)),
+  const wanted = ['thrown_die.0', 'thrown_die.1', 'dice_cup', 'top', 'cue_grip', 'cue_bridge', 'dice_arm.0', 'grip_arm.11', 'bridge_arm.11', 'press_hand', 'player_arm.0.0', 'player_arm.1.11', 'puck', 'trigger', 'block.loose', ...hazards.bridge.loose.flat().flatMap(row => [0, 1].map(half => `block.${row}.${half}`)),
     ...hazards.buttons.flatMap(b => ['dark', 'lit'].map(how => `button.${b.set}.${how}`)), ...hazards.dominoes.row.map((_, i) => `domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`),
     'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale']
   assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
