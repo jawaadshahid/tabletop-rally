@@ -32,7 +32,7 @@ function pass(line, z, { time = 0, speed = 330, clock = {} } = {}) {
   return { through: k >= spots.length, crashed: false, seconds, aside, at: where(car), session }
 }
 const always = (name, line, z, how) => { for (const time of moments) { const run = pass(line, z, { ...how, time }); assert.ok(run.through, `${name} at ${time.toFixed(1)} s: ${run.at}`) } }
-const lane = side => [[2.55 + side * .05, 1.25], [2.59 + side * .22, 1.02], [2.59 + side * .22, .62]]
+const lane = side => [[2.55 + side * .05, 1.25], [2.59 + side * .27, 1.02], [2.59 + side * .27, .62]]
 
 test('everything that runs by the clock repeats smoothly, and gives a second or more of warning where it can', () => {
   for (const at of [flushAt, tapAt, brushAt, showerAtTime, t => shaverAt(spec.shaver, t)]) {
@@ -60,7 +60,7 @@ test('everything that runs by the clock repeats smoothly, and gives a second or 
 
 test('toilet: a car that keeps going gets round either side during a flush; one that dawdles is dragged into the bowl', () => {
   for (const side of [-1, 1]) for (const speed of [200, 330]) always(`side ${side} at ${speed}`, lane(side), seat, { speed })
-  for (const x of [2.42, 2.76]) {
+  for (const x of [2.36, 2.82]) {
     const runs = moments.map(time => pass([[x, 1.05], [x, .62]], seat, { time, speed: 70 }))
     const caught = runs.filter(run => run.crashed).length
     assert.ok(caught > 6 && caught < 24, `${caught} of ${runs.length} caught at ${x}: there is time to wait it out`)

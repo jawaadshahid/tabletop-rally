@@ -13,25 +13,29 @@ const seat = .42, bath = .52, vanity = .78, shelf = .88, water = .44
 
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, how wide the corner sweeps, half the road's width from here on].
-// `edges` is what makes the track up to the next corner, on a driver's left and then right: H solid things (rows of blocks
-// fill whatever the furniture leaves open), D a drop, O open: more to drive on.
+// `edges` is what makes the track up to the next corner, on a driver's left and then right, as in the Home Office:
+//   T  tape: a line on the floor. Cross it and you are off the road, but nothing stops you.
+//   H  hard: things you bounce off. Rows of toiletries fill whatever the furniture leaves open.
+//   M  the furniture where there is some, and tape where there is none.
+//   R  the long bath mat: its own edge is the line, so there is no tape (made from T, wherever the mat lies).
+//   D  drop: go over and you fall.  O  open: more to drive on.
 const round = .25, wide = .17, broad = .22
 /** The lily pads in the bath: a gentle S, with open water between them. */
 const pads = [[1.74, .42], [1.427, .49], [1.113, .43], [.80, .38]], padRadius = .12
 const route = [
   // Long straight along the front of the room, a sweep, and up the right-hand side under the vanity.
-  [.45, 4.8, 0, 'HH', .3, broad], [5.9, 4.8, 0, 'HH', .5, wide], [5.9, .72, 0, 'HH'], [4.3, .72, 0, 'HH'],
+  [.45, 4.8, 0, 'TT', .3, broad], [5.9, 4.8, 0, 'MH', .5, wide], [5.9, 3.4, 0, 'MT', 0], [5.9, .72, 0, 'MH'], [4.3, .72, 0, 'MT'],
   // Slalom across the open floor, over the hairbrush.
-  [4.3, 1.75, 0, 'HH', .27], [5.25, 1.75, 0, 'HH', .3], [5.25, 4.15, 0, 'HH', .3], [4.6, 4.15, 0, 'HH', .3], [4.6, 2.45, 0, 'HH', .3],
-  [3.95, 2.45, 0, 'HH', .3], [3.95, 4.15, 0, 'HH', .3], [3.25, 4.15, 0, 'HH', .3], [3.25, 2.95, 0, 'HH', .3], [2.55, 2.95, 0, 'HH', .27],
+  [4.3, 1.75, 0, 'TH', .27], [5.25, 1.75, 0, 'MM', .3], [5.25, 4.15, 0, 'HM', .3], [4.6, 4.15, 0, 'MM', .3], [4.6, 2.45, 0, 'MT', .3],
+  [3.95, 2.45, 0, 'MM', .3], [3.95, 4.15, 0, 'TM', .3], [3.25, 4.15, 0, 'TM', .3], [3.25, 2.95, 0, 'HT', .3], [2.55, 2.95, 0, 'HH', .27],
   // Up the toilet roll, round the right of the seat (the left is as good) and up the plank.
-  [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.84, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
+  [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.86, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
   [3.95, .57, vanity, 'OD', .15, .13], [4.3, .78, vanity, 'OD', .2], [5.3, .78, vanity, 'OD', 0, wide], [5.68, .78, shelf, 'OD', 0], [5.95, .78, shelf, 'HO', .2], [5.95, .21, shelf, 'DH', .2],
   // Down the towel to the bath, hopping from lily pad to lily pad, and down the bath mat.
   [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.92, .42, bath, 'DD', .15, .1], ...pads.map(([x, y]) => [x, y, bath, 'DD', .1]), [.4, .42, bath, 'DD', .2, wide], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
   // The loop, the shower, and back to the straight.
-  [.4, 2.65, 0, 'HH', .2], [1.1, 2.65, 0, 'HH', .25], [1.1, 1.7, 0, 'HH', .27], [1.8, 1.7, 0, 'HH', .27], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'HH', .3],
+  [.4, 2.65, 0, 'TH', .2], [1.1, 2.65, 0, 'TM', .25], [1.1, 1.7, 0, 'TM', .27], [1.8, 1.7, 0, 'TM', .27], [1.8, 3.1, 0, 'HT', 0], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'TH', .3],
 ]
 /** Over the bathroom scales and a row of toilet rolls: cuts off the loop. */
 const shortcut = { path: [[1.15, 2.65], [1.78, 2.65]], half: .12 }
@@ -95,7 +99,8 @@ box('Wall.back', room.x / 2, -.03, 0, room.x + .12, .06, 1.25, '#e4ece8')
 box('Wall.left', -.03, room.y / 2, 0, .06, room.y, 1.25, '#dbe6e3')
 colliders.push({ name: 'Wall.right', x: r2(X(room.x) + 16), y: 0, halfX: 16, halfY: 1600, heading: 0, z0: 0, z1: 700 },
   { name: 'Wall.front', x: 0, y: r2(Y(room.y) + 16), halfX: 2000, halfY: 16, heading: 0, z0: 0, z1: 700 })
-sheet('Runner', '#7fa9b5', flat(.55, 4.6, 5.3, 5.0, .0012))
+const runner = { x0: .55, y0: 4.6, x1: 5.3, y1: 5.0 }
+sheet('Runner', '#7fa9b5', flat(runner.x0, runner.y0, runner.x1, runner.y1, .0012))
 // Puddles that never dry, each to one side of its lane with a dry way past.
 const wetFloor = { grip: .3, noRecover: true }
 for (const [x, y] of [[4.665, 3.25], [3.885, 3.35]]) {
@@ -138,7 +143,7 @@ function stacks(name, x, foot, slope, wide, c) {
 }
 
 // The toilet: up an unrolled toilet roll, round either side of the seat, and out at the back.
-const loo = { x: 2.59, y: .86, half: .385, back: .42, straight: .85, front: 1.235, round: .07, hole: [.118, .168], pool: [.084, .120, .355] }
+const loo = { x: 2.59, y: .86, half: .385, back: .42, straight: .85, front: 1.235, round: .07, hole: [.15, .21], pool: [.108, .152, .34] }
 /** Is this spot on the seat? Straight sides, a round front, and rounded corners at the back. */
 const onSeat = (x, y) => {
   const dx = Math.abs(x - loo.x)
@@ -299,12 +304,27 @@ const offShortcut = (x, y) => { const [[ax, ay], [bx]] = shortcut.path; return M
 const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < edges[i]) || z < 5 && offShortcut(x, y) < shortcut.half * metre
 /** Would a block here stand in the side of a ramp? */
 const inRamp = (x, y, z) => heights(x, y).some(h => h > z + 6 && h < z + 60)
+// Where furniture lines the road it is the edge; the open floor between gets tape, unless that gap is too short to be worth a strip.
+const furnished = [new Set(), new Set()]
+for (const [side, at] of [[-1, 0], [1, 1]]) {
+  const mixed = i => kinds[wrap(i)][at] === 'M', open = points.map((p, i) => mixed(i) && !solidNear(...beside(i, side, edges[i] + 16), p[2], 40))
+  for (let i = 0; i < count; i++) if (mixed(i)) {
+    let a = i, b = i
+    while (open[wrap(a - 1)] && i - a < 12) a--
+    while (open[wrap(b + 1)] && b - i < 12) b++
+    open[i] = open[i] && (b - a > 9 || kinds[wrap(a - 1)][at] === 'T' || kinds[wrap(b + 1)][at] === 'T')
+  }
+  for (let i = 0; i < count; i++) if (mixed(i)) {
+    if (solidNear(...beside(i, side, edges[i] + 16), points[i][2], 40)) furnished[at].add(i)
+    kinds[i] = at ? kinds[i][0] + 'HT'[+open[i]] : 'HT'[+open[i]] + kinds[i][1]
+  }
+}
 {
-  // Rows of blocks fill what is open along the hard edges: bottles, tins and boxes to come.
+  // Rows of toiletries fill what is open along the hard edges.
   const paints = [teal, white, coral, sand, navy, leaf], clear = 4
   let made = 0
   for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
-    const hard = k => kinds[wrap(k)][side < 0 ? 0 : 1] === 'H'
+    const hard = k => kinds[wrap(k)][side < 0 ? 0 : 1] === 'H' && !furnished[side < 0 ? 0 : 1].has(wrap(k))
     if (!hard(i)) continue
     for (const long of [84, 56, 30, 18]) {
       const deep = 26, i2 = i + Math.round(long / 2 / 21.8), z = points[wrap(i2)][2], [x, y] = beside(i2, side, edges[wrap(i2)] + deep / 2 + 3), [dx, dy] = along(i2)
@@ -317,11 +337,23 @@ const inRamp = (x, y, z) => heights(x, y).some(h => h > z + 6 && h < z + 60)
       break
     }
   }
+  // Behind the tape a few things stand about, as they would on any bathroom floor: a longer one with a round one by it.
+  for (const side of [-1, 1]) for (let i = 9; i < count; i++) {
+    if ((i + (side > 0 ? 13 : 0)) % 27 || ![-2, -1, 0, 1, 2, 3].every(d => kinds[wrap(i + d)][side < 0 ? 0 : 1] === 'T')) continue
+    for (const [k, long, off] of [[i, made % 3 ? 84 : 30, 24], [i + 3, 0, 32]]) {
+      const reach = long ? long / 2 : 11, z = points[wrap(k)][2], [x, y] = beside(k, side, edges[wrap(k)] + off + 11), [dx, dy] = along(k)
+      const spots = [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * reach - dy * b * 13, y + dy * a * reach + dx * b * 13]))
+      if (spots.some(([px, py]) => !stands(px, py, z) || inRamp(px, py, z) || onRoad(px, py, z) || solidNear(px, py, z, clear))) continue
+      const tall = [22, 34, 44, 28][made % 4], item = { x: r2(x), y: r2(y), z0: r2(z), z1: r2(z + tall), halfX: long ? reach : 11, halfY: long ? 13 : 11, heading: long ? r2(Math.atan2(dy, dx) + (made % 5 - 2) * .06) : 0 }
+      shapes.push({ k: long ? 'box' : 'can', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
+      colliders.push({ name: 'Edge block', ...item, ...!long && { outline: Array.from({ length: 10 }, (_, q) => [r2(11 * Math.cos(q * Math.PI / 5)), r2(11 * Math.sin(q * Math.PI / 5))]) } })
+    }
+  }
   // Small things close whatever a car could still slip through between them.
   const small = 9
   for (const side of [-1, 1]) for (let k = 0; k < count * 3; k++) {
     const i = Math.floor(k / 3), t = k % 3 / 3, j = wrap(i + 1), z = points[i][2]
-    if (kinds[i][side < 0 ? 0 : 1] !== 'H') continue
+    if (kinds[i][side < 0 ? 0 : 1] !== 'H' || furnished[side < 0 ? 0 : 1].has(i)) continue
     const a = beside(i, side, edges[i] + 16), b = beside(j, side, edges[j] + 16), x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t
     if (solidNear(x, y, z, 6) || !stands(x, y, z) || inRamp(x, y, z) || onRoad(x, y, z)) continue
     const item = { x: r2(x), y: r2(y), z0: r2(z), z1: r2(z + 24), halfX: small, halfY: small, heading: 0 }
@@ -335,6 +367,9 @@ const inRamp = (x, y, z) => heights(x, y).some(h => h > z + 6 && h < z + 60)
     else { if (open > 1) console.log(`  ${side < 0 ? 'left' : 'right'} edge open for ${open * 4} cm, ending at ${(points[wrap(i)][0] / metre + room.x / 2).toFixed(2)}, ${(points[wrap(i)][1] / metre + room.y / 2).toFixed(2)}`); open = 0 }
   }
 }
+
+// Along the bath mat there is a line to follow already.
+points.forEach(([x, y], i) => { if (x > X(runner.x0) && x < X(runner.x1) && y > Y(runner.y0) && y < Y(runner.y1)) kinds[i] = kinds[i].replaceAll('T', 'R') })
 
 // ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
 const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * .45]).filter(p => p[2] < 5)
@@ -377,7 +412,7 @@ const track = {
   id: 'bathroom', name: 'Bathroom', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
   points, start: { x: r2(X(1.35)), y: r2(Y(4.8)), z: 0, heading: 0 },
   gates: [gate('the radiator', 5.9, 3, 0), gate('the pipes', 5.1, .72, 0), gate('the hairbrush', 5.25, 3.3, 0), gate('the first puddle', 4.6, 3.3, 0), gate('the second puddle', 3.95, 3.3, 0),
-    gate('the ear buds', 3.25, 3.55, 0), gate('the toilet-roll ramp', 2.55, 1.8, .2), gate('the toilet', 2.83, .85, seat, .45), gate('the sink', 4.84, .78, vanity - .07, .35), gate('the shelf', 4.4, .21, shelf),
+    gate('the ear buds', 3.25, 3.55, 0), gate('the toilet-roll ramp', 2.55, 1.8, .2), gate('the toilet', 2.86, .85, seat, .52), gate('the sink', 4.84, .78, vanity - .07, .35), gate('the shelf', 4.4, .21, shelf),
     gate('the towel', 2.55, .21, .7), gate('the bath', 1.16, .42, bath, .5), gate('the bath mat', .4, 1.7, .26), gate('the shower', 1.1, 3.95, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // Nobody is put back where something would have them again before they can drive off.
