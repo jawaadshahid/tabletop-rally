@@ -321,10 +321,11 @@ def ball_box(m, s, w, d, h):
 
 @model("Chalk")
 def chalk(m, s, w, d, h):
-    m.box("matte", "#3f8fc9", (w - .002, d - .002, h), soft=.002, turn=(0, 0, .16))
-    with m.moved(turn=.16):
-        for x, y, turn in ((0, -d / 2 + .0008, 0), (w / 2 - .0008, 0, math.pi / 2)):
-            m.printed("chalk", (w - .004, h * .62), (x, y, h * .36), (math.pi / 2, 0, turn))
+    turn = .16 if s["y"] > -1400 else .12 * math.sin(s["x"])             # those by the pocket were set down by hand, each a little askew
+    m.box("matte", "#3f8fc9", (w - .002, d - .002, h), soft=.002, turn=(0, 0, turn))
+    with m.moved(turn=turn):
+        for x, y, side in ((0, -d / 2 + .0008, 0), (w / 2 - .0008, 0, math.pi / 2)):
+            m.printed("chalk", (w - .004, h * .62), (x, y, h * .36), (math.pi / 2, 0, side))
         m.flat("matte", "#2f78b0", ring(.0098, 1, 20), (0, 0, h + .0002))
         m.flat("matte", "#286796", ring(.0060, 1, 16), (.001, -.0005, h + .0004))
 

@@ -49,7 +49,7 @@ fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup`, `press_hand` and th
 | Hazard | Warning | Way past |
 | --- | --- | --- |
 | Pool break, every 12 s | The cue is drawn back for nearly two seconds, and the strike is heard | Wait, or hug the cushion; all balls stop clear of the road |
-| Pockets | Open holes | The ball return puts a car back at the start of the table |
+| Pockets | Open holes; a row of chalk cubes stands before the one beside the road | Keep inside the tape. The ball return puts a car back at the start of the table |
 | Thrown dice, every 8 s | A leather cup comes down and shakes over the corner of the property game for nearly two seconds, its shadow on the board | They cross the road where the cup points; wait, or go through before it tips. Lying still they leave room on both sides, and are picked up 1.5 s later |
 | Spinning top | Always in sight, drifting in small slow loops on the left of the road, on the first chessboard | On its right, where there is always room; on its left when it is over to the right |
 | Arcade controller | Two people are playing it. A button lights up, its player's hand reaches in over it (0.8 s), slaps it down and lets go: it springs up and throws a car on it | The buttons are played one at a time, one side and then the other: keep to the middle, or to the side whose hand is waiting |

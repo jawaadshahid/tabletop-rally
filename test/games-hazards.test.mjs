@@ -232,3 +232,14 @@ test('a car left standing anywhere on the lap is never wrecked, except where the
     assert.ok(!wrecked || at.x > spec.bridge.x0 - 60 && at.x < spec.bridge.x0 + 900 && Math.abs(at.z - spec.bridge.z) < 5, `wrecked at ${i}`)
   }
 })
+
+test('chalk keeps a car that runs wide out of the pocket beside the road', () => {
+  const [hole] = games.holes.filter(h => h.z > 400).sort((a, b) => roadGap(a.x, a.y, a.z) - roadGap(b.x, b.y, b.z))
+  for (const speed of [250, 400]) for (const from of [-110, -60, -20]) for (const angle of [-.2, -.45, -.7]) {
+    const { car, run } = put(4, hole.x + from, hole.y + 90, hole.z, angle, speed)
+    let fell = false
+    run(1, gas, session => { fell ||= session.state.car.phase === 'crashed' || session.state.car.z < hole.z - 12 })
+    assert.ok(!fell, `fell in at ${speed}, from ${from}, heading ${angle}`)
+    assert.ok(car.y > hole.y, 'stopped short of the pocket')
+  }
+})

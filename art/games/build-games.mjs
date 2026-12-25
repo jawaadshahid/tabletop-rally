@@ -166,6 +166,9 @@ box('Triangle rack', 5.62, .81, high, .3, .26, .05, '#c98b3d', { ...onPool, soli
 }
 box('Ball box', 5.62, 1.12, high, .22, .3, .09, blue, onPool)
 box('Chalk', 5.62, .635, high, .03, .03, .03, '#4fb0e0', onPool)
+// Cubes of chalk between the road and the middle pocket beside it, closer together than a car is wide.
+const [guarded] = pockets.slice(4), guards = [-.062, 0, .062].map(d => [guarded[0] + d, .2255])
+for (const [x, y] of guards) box('Chalk', x, y, high, .03, .03, .03, '#4fb0e0', onPool)
 for (const [x, y] of [[4.85, .2], [6.72, .2], [4.97, 1.34], [6.72, 1.34]]) box('Pool table leg', x, y, 0, .1, .1, high - .1, '#4b2d1a', onPool)
 // Out over the far cushion on a card ramp, and down another to the second jump.
 ramp('ramp', [6.5, 1.1, high], [6.5, 1.29, high + pool.top + .004], .46, '#f4f0e6', { ...onPool, noRecover: true })
@@ -447,7 +450,7 @@ for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
 const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
 const cueBall = [6.02, 1.17], rackAt = [6.02, .92]
-const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3]], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
+const broken = rollBreak({ bed, pockets, blocks: [[5.47, .66, 5.77, .94], [5.51, .97, 5.73, 1.27], [5.605, .62, 5.635, .65], [6.27, 1.1, 6.73, 1.3], ...guards.map(([x, y]) => [x - .015, y - .015, x + .015, y + .015])], cue: cueBall, rack: rackAt, aim: [-.25, -1], speed: 2.7 })
 // Where each of the two dice lands and where it stops, throw after throw: from the player's side of the board, across the corner.
 // Lying still they leave a car's width and more between them and on both sides.
 const throws = [[[6.60, 3.42, 6.52, 3.08], [6.44, 3.44, 6.40, 3.20]], [[6.70, 3.36, 6.42, 3.10], [6.62, 3.46, 6.53, 3.22]], [[6.36, 3.44, 6.60, 3.14], [6.52, 3.46, 6.45, 3.30]]]
