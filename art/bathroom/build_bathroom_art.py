@@ -854,7 +854,8 @@ def toilet():
     lofted(m, "enamel", china, [ring(.030, seat - .031), ring(.022, seat - .040), ring(.024, seat - .062), ring(.050, seat - .085), ring(.105, .26), ring(.160, .16), ring(.175, .08), ring(.150, .02), ring(.146, 0)][::-1])
     lofted(m, "enamel", china, [ring(.030, seat - .031), oval(hx + .018, hy + .018, seat - .031), oval(hx + .010, hy + .010, seat - .038), oval(hx + .012, hy + .012, seat - .046),
                                 oval(px + .022, py + .030, pz + .016), oval(px + .006, py + .008, pz + .002), oval(px * .86, py * .84, pz - .025), oval(px * .60, py * .55, pz - .060, -.015)])
-    lofted(m, "matte", "#5f7f8c", [oval(px * .60, py * .55, pz - .060, -.015), oval(px * .42, py * .36, pz - .085, -.03)], close=True)
+    lofted(m, "enamel", china, [oval(px * .60, py * .55, pz - .060, -.015), oval(px * .40, py * .34, pz - .075, -.03)])
+    lofted(m, "matte", "#4a5f67", [oval(px * .40, py * .34, pz - .075, -.03), oval(px * .30, py * .24, pz - .11, -.04)], close=True)
     # Its hinges: two chrome caps and the bar between them.
     for x in (cx - .15, cx + .15):
         m.turned("chrome", "#e4e8ea", [(0, 0), (.019, 0), (.019, .004), (.015, .007), (0, .007)], at(x, .465, seat), sides=20)
@@ -890,8 +891,7 @@ def vanity():
     holed(m, "terrazzo", "#ffffff", outlined([(3.90, .42), (5.30, .42), (5.30, 1.13), (3.90, 1.13)]), hole, .78, .045, .006)
     # The basin is set in from below: the cut edge of the stone, a dark joint, and then white china all the way down.
     wave = lambda part, more=0: oval(.37 * part, .26 * part, .78 - deep * (1 + math.cos(math.pi * part)) / 2 + more)
-    lofted(m, "matte", "#8d989c", [oval(.373, .263, .7795), oval(.3685, .2585, .7770)])
-    china = lofted(m, "enamel", "#eef3f4", [wave(p) for p in (.996, .985, .965, .94, .90, .85, .79, .72, .64, .55, .46, .37, .28, .20, .13)] + [oval(.040, .040, .78 - deep - .0002)], close=True)
+    china = lofted(m, "enamel", "#eef3f4", [oval(.374, .264, .7797)] + [wave(p) for p in (.996, .985, .965, .94, .90, .85, .79, .72, .64, .55, .46, .37, .28, .20, .13)] + [oval(.040, .040, .78 - deep - .0002)], close=True)
     # White on white shows no shape from above: its sides are a shade darker, most of all the one the window is behind.
     tint = china.data.color_attributes["Tint"].data
     for corner in china.data.loops:
@@ -934,7 +934,9 @@ def shelf():
     slab(m, "tiles", "#4fa9b3", 3.0, .0, 5.0, .05, .91, .03, .006, steps=2)
     # The mirror over it.
     slab(m, "teak", TEAK, 3.62, .002, 5.62, .022, 1.94, .90, .006, steps=2)
-    m.sheet("mirror", "#dcebee", [at(3.66, .0235, 1.08), at(5.58, .0235, 1.08), at(5.58, .0235, 1.90), at(3.66, .0235, 1.90)])
+    # From where the game looks down, the glass shows the shelf at its own foot, drawn out tall: pale boards, and the joint between two.
+    for z0, z1, colour in ((1.08, 1.105, "#7fbcc4"), (1.105, 1.418, "#d6eaed"), (1.418, 1.424, "#9fbcc2"), (1.424, 1.90, "#dcedf0")):
+        m.sheet("gloss", colour, [at(3.66, .0235, z0), at(5.58, .0235, z0), at(5.58, .0235, z1), at(3.66, .0235, z1)])
 
 
 def basin_tap():

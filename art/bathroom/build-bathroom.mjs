@@ -25,7 +25,7 @@ const route = [
   [4.3, 1.75, 0, 'HH', .27], [5.25, 1.75, 0, 'HH', .3], [5.25, 4.15, 0, 'HH', .3], [4.6, 4.15, 0, 'HH', .3], [4.6, 2.45, 0, 'HH', .3],
   [3.95, 2.45, 0, 'HH', .3], [3.95, 4.15, 0, 'HH', .3], [3.25, 4.15, 0, 'HH', .3], [3.25, 2.95, 0, 'HH', .3], [2.55, 2.95, 0, 'HH', .27],
   // Up the toilet roll, round the right of the seat (the left is as good) and up the plank.
-  [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.84, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
+  [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.86, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
   [3.95, .57, vanity, 'OD', .15, .13], [4.3, .78, vanity, 'OD', .2], [5.3, .78, vanity, 'OD', 0, wide], [5.68, .78, shelf, 'OD', 0], [5.95, .78, shelf, 'HO', .2], [5.95, .21, shelf, 'DH', .2],
   // Down the towel to the bath, hopping from lily pad to lily pad, and down the bath mat.
@@ -138,7 +138,7 @@ function stacks(name, x, foot, slope, wide, c) {
 }
 
 // The toilet: up an unrolled toilet roll, round either side of the seat, and out at the back.
-const loo = { x: 2.59, y: .86, half: .385, back: .42, straight: .85, front: 1.235, round: .07, hole: [.118, .168], pool: [.084, .120, .355] }
+const loo = { x: 2.59, y: .86, half: .385, back: .42, straight: .85, front: 1.235, round: .07, hole: [.15, .21], pool: [.108, .152, .34] }
 /** Is this spot on the seat? Straight sides, a round front, and rounded corners at the back. */
 const onSeat = (x, y) => {
   const dx = Math.abs(x - loo.x)
@@ -377,7 +377,7 @@ const track = {
   id: 'bathroom', name: 'Bathroom', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
   points, start: { x: r2(X(1.35)), y: r2(Y(4.8)), z: 0, heading: 0 },
   gates: [gate('the radiator', 5.9, 3, 0), gate('the pipes', 5.1, .72, 0), gate('the hairbrush', 5.25, 3.3, 0), gate('the first puddle', 4.6, 3.3, 0), gate('the second puddle', 3.95, 3.3, 0),
-    gate('the ear buds', 3.25, 3.55, 0), gate('the toilet-roll ramp', 2.55, 1.8, .2), gate('the toilet', 2.83, .85, seat, .45), gate('the sink', 4.84, .78, vanity - .07, .35), gate('the shelf', 4.4, .21, shelf),
+    gate('the ear buds', 3.25, 3.55, 0), gate('the toilet-roll ramp', 2.55, 1.8, .2), gate('the toilet', 2.86, .85, seat, .52), gate('the sink', 4.84, .78, vanity - .07, .35), gate('the shelf', 4.4, .21, shelf),
     gate('the towel', 2.55, .21, .7), gate('the bath', 1.16, .42, bath, .5), gate('the bath mat', .4, 1.7, .26), gate('the shower', 1.1, 3.95, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // Nobody is put back where something would have them again before they can drive off.
