@@ -75,12 +75,6 @@ async function start() {
   const showPlace = courseMap(session.course.points)
   const view = followerOf(car), before = { ...car }, shown = { ...car }
   let carry = 0, last = performance.now()
-  // For looking closely while working on the room: lab.goto(.5), lab.paused, lab.look = { x, y, z }, lab.effect.zoom and .orbit.
-  const lab = { session, bathroom, paused: false, look: undefined as { x: number; y: number; z: number } | undefined, effect: { orbit: Number(asked.get('orbit')) || 0, zoom: Number(asked.get('zoom')) || 1 },
-    see(p: { x: number; y: number; z: number }, time: number, zoom = 1.5, orbit = 0) { lab.paused = true; lab.effect = { zoom, orbit }; lab.look = { x: p.x, y: p.y, z: p.z }; session.hazards.clock.time = time },
-    puddle(n: number) { const s = bathroom.shapes.filter(s => s.n === 'Puddle')[n] as { p: number[][] }, xs = s.p.map(p => p[0]), ys = s.p.map(p => p[1]); return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: 0 } },
-    goto(part: number) { session.startAt(part); Object.assign(before, car); Object.assign(view, followerOf(car)) } }
-  Object.assign(window, { lab })
   function frame(now: number) {
     requestAnimationFrame(frame)
     const delta = Math.min(50, now - last)
@@ -89,7 +83,7 @@ async function start() {
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
     if (controls.gas || controls.brake) shell.classList.add('keyboard-help-faded')
-    if (!menu.open && !lab.paused) carry += delta / 1000
+    if (!menu.open) carry += delta / 1000
     while (carry >= fixedStep) {
       Object.assign(before, car)
       session.tick(controls)
@@ -107,7 +101,7 @@ async function start() {
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
     const drawn = performance.now()
-    draw(lab.look ?? view, [shown], session.props, { effect: lab.effect })
+    draw(view, [shown], session.props)
     rate?.(now, performance.now() - drawn)
     showPlace([car], 0)
     buttons.meter(car.charge)

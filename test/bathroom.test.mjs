@@ -126,7 +126,7 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
     session.startAt(partOf(course, course.locate(...plan(2.55, 1.5), .3 * metre).sample))
     state.nextGate = course.gates.findIndex(g => g.label === 'the toilet')
     session.hazards.clock.time = 4.8       // between flushes; bathroom-hazards.test.mjs has the rest
-    const line = [[2.55, 1.2], [2.59 + side * .24, 1.05], [2.59 + side * .27, .86], [2.59 + side * .24, .62], [2.84, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
+    const line = [[2.55, 1.2], [2.59 + side * .19, 1.05], [2.59 + side * .22, .86], [2.59 + side * .17, .62], [2.76, .57], [3.3, .57], [4, .6]].map(p => plan(...p))
     for (let i = 0, k = 0; i < 1200 && k < line.length; i++) {
       const [x, y] = line[k], speed = Math.hypot(car.vx, car.vy)
       if (Math.hypot(x - car.x, y - car.y) < 22) { k++; continue }

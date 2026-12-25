@@ -35,87 +35,6 @@ void main(void) {
   gl_FragColor = vec4(mix(tint.rgb, vec3(1.0), white), tint.a * uStrength + white * .35 * uStrength);
 }`
 
-// A film of water on something: a puddle, the wet shower tray, what stands in the basin. Seen from above, clear water on a pale
-// floor hardly shows: what gives it away is its edge, a bead that is dark on one side and bright on the side towards the window,
-// a slight cool darkening, the pale ceiling mirrored in it, and sparks wherever it is disturbed. uBlob makes the outline wander
-// (0 keeps the mesh's own), uSquare is the power of the outline's superellipse, uRain strews rings of falling drops, and
-// uJump is where a stream lands and how far the thin fast sheet round it runs before it piles up: x, y, radius, strength.
-const filmFragment = `
-precision highp float;
-varying vec2 at; varying vec4 tint;
-uniform float uTime;
-uniform float uSwirl;
-uniform float uStrength;
-uniform float uBlob;
-uniform float uSquare;
-uniform float uRain;
-uniform vec2 uSize;
-uniform vec4 uRings[4];
-uniform vec4 uJump;
-uniform vec2 uHole;
-uniform float uFroth;
-uniform float uBead;
-uniform float uShine;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
-float rain(vec2 p) {
-  vec2 g = p * 38.0, c0 = floor(g); float sum = 0.0;
-  for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) {
-    vec2 c = c0 + vec2(float(dx), float(dy)); float r = hash(c), t = fract(uTime * (1.3 + r * 1.3) + r * 7.0);
-    // Not every spot is hit every time, and big drops are few.
-    float big = step(.55, hash(c + floor(uTime * (1.3 + r * 1.3) + r * 7.0))) * (.35 + .65 * hash(c + 1.7));
-    float d = length(g - c - .5 - .8 * (vec2(hash(c + 3.1), hash(c + 7.7)) - .5)) - t * (.5 + .7 * big);
-    sum += big * (1.0 - t) * (1.0 - t) * exp(-d * d * 70.0);
-  }
-  return sum;
-}
-float high(vec2 p) {
-  float h = .5 * soft(p * 9.0 + vec2(uTime * .10, -uTime * .07)) + .25 * soft(p * 23.0 - vec2(uTime * .17, uTime * .12));
-  for (int i = 0; i < 4; i++) { vec4 k = uRings[i]; float d = length(p - k.xy) - k.z; h += k.w * 1.6 * exp(-d * d * 1400.0) * cos(d * 150.0); }
-  if (uRain > 0.0) h += uRain * .9 * rain(p);
-  if (uJump.w > 0.0) {
-    // Round a stream the water runs out thin and fast, in fine streaks, then piles up in a ring that never keeps still.
-    vec2 v = p - uJump.xy; float d = length(v), a = atan(v.y, v.x), edge = uJump.z * (1.0 + .07 * sin(a * 5.0 + uTime * 7.0) + .05 * sin(a * 9.0 - uTime * 11.0));
-    h += uJump.w * (.75 * smoothstep(-.004, .003, d - edge) * (1.0 - .6 * smoothstep(.0, .05, d - edge)) + .10 * exp(-max(0.0, d - edge) * 60.0) * sin((d - edge) * 300.0 - uTime * 20.0)
-      + .05 * smoothstep(edge, .0, d) * sin(a * 34.0 + soft(v * 90.0) * 5.0) * smoothstep(.004, .012, d));
-  }
-  if (uSwirl > 0.0) { float r = length(p / uSize); h += uSwirl * .8 * sin(atan(p.y, p.x) * 3.0 + r * 9.0 - uTime * 9.0) * smoothstep(1.0, .3, r); }
-  return h;
-}
-void main(void) {
-  vec2 q = abs(at / uSize);
-  float round_ = pow(pow(q.x, uSquare) + pow(q.y, uSquare), 1.0 / uSquare);
-  float wander = soft(at * 11.0 + 3.7) * .62 + soft(at * 31.0) * .28 + soft(at * 83.0) * .10;
-  float edge = round_ + uBlob * (.12 + .88 * wander);
-  // How far in from the edge, in metres or near enough.
-  float inside = (1.0 - edge) * min(uSize.x, uSize.y);
-  if (inside <= 0.0 || (uHole.x > 0.0 && length(at / uHole) < 1.0)) discard;
-  float e = .003, h = high(at);
-  vec2 slope = vec2(high(at + vec2(e, 0.0)) - h, high(at + vec2(0.0, e)) - h) / e * .010;
-  // The bead round the edge: its outward slope adds to the ripples'.
-  vec2 out2 = normalize(at / (uSize * uSize) + 1e-5);
-  float bead = smoothstep(.0, .001, inside) * smoothstep(.006, .002, inside), faces = dot(out2, vec2(.27, -.96));
-  float toWindow = dot(slope, vec2(.27, -.96));
-  // Sparks where a ripple leans to the window, a bright line along the side of the bead that does, and a dark one opposite.
-  float glint = smoothstep(.55, .9, toWindow) + uBead * bead * smoothstep(.1, .7, faces) * .9;
-  float dark = uBead * bead * smoothstep(.2, -.6, faces) * .5 + .25 * smoothstep(-.35, -.8, toWindow);
-  float sheen = soft(at * 4.0 + slope * 6.0 + vec2(uTime * .03, 0.0));
-  float body = tint.a * (.8 + .4 * sheen) * smoothstep(.0, .003, inside);
-  // Still water on the floor mirrors the window in one broad pale shape, which the ripples pull about.
-  float mirror = uShine * smoothstep(.38, .62, soft(at * 2.3 + slope * 9.0 + 1.3)) * smoothstep(.002, .014, inside);
-  float white = clamp(glint + mirror + .07 * smoothstep(.45, .8, sheen) * smoothstep(.0, .01, inside), 0.0, 1.0);
-  if (uSwirl > 0.0) {
-    // A flush: arms of froth wind in to the middle, torn at their edges, and the whole pool pales.
-    float r = length(at / uSize), arm = sin(atan(at.y, at.x) * 3.0 + r * 10.0 - uTime * 10.0) * .5 + .5;
-    float froth = smoothstep(.45, .85, arm + .5 * (soft(at * 70.0 + uTime * 2.0) - .5) + .25 * (1.0 - r));
-    white = clamp(white + uFroth * uSwirl * (.25 + .75 * froth), 0.0, 1.0);
-  }
-  float alpha = clamp(body + dark, 0.0, 1.0);
-  vec3 colour = mix(tint.rgb * (1.0 - dark * .6), vec3(1.0), white);
-  gl_FragColor = vec4(colour, clamp(alpha + white * .9, 0.0, 1.0) * uStrength);
-}`
-
 // The bath: clear water over white enamel. Ripples bend the light into a net on the bottom and catch the window; the boards and
 // rafts shade it, and suds gather round them and along the sides. uDry: the middle and half size of each of them, in metres; a round
 // one has its radius last, and nothing before it.
@@ -164,7 +83,7 @@ void main(void) {
 }`
 
 /** A flat sheet of water in this outline (game units, x and y on the plan). */
-export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, film = false, blob = 0, square = 2, froth = 0, bead = 1, shine = 0, hole = undefined as readonly [number, number] | undefined, dry = [] as readonly { x: number; y: number; halfX?: number; halfY?: number; radius?: number }[] } = {}) {
+export function pool(app: AppBase, name: string, outline: readonly (readonly [number, number])[], z: number, scale: number, colour: Color, alpha: number, { foam = 0, dry = [] as readonly { x: number; y: number; halfX?: number; halfY?: number; radius?: number }[] } = {}) {
   const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2
   const mesh = new Mesh(app.graphicsDevice), n = outline.length
   mesh.setPositions([0, 0, 0, ...outline.flatMap(p => [(p[0] - x) * scale, 0, (p[1] - y) * scale])])
@@ -172,27 +91,22 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
   mesh.setColors32(Array.from({ length: n + 1 }, () => [colour.r * 255, colour.g * 255, colour.b * 255, alpha * 255]).flat())
   mesh.setIndices(outline.flatMap((_, i) => [0, 1 + (i + 1) % n, 1 + i]))
   mesh.update()
-  const material = new ShaderMaterial({ uniqueName: dry.length ? 'BathroomBath' : film ? 'BathroomFilm' : 'BathroomWater', vertexGLSL: vertex, fragmentGLSL: dry.length ? bathFragment : film ? filmFragment : fragment,
+  const material = new ShaderMaterial({ uniqueName: dry.length ? 'BathroomBath' : 'BathroomWater', vertexGLSL: vertex, fragmentGLSL: dry.length ? bathFragment : fragment,
     attributes: { vertex_position: SEMANTIC_POSITION, vertex_color: SEMANTIC_COLOR, vertex_texCoord0: SEMANTIC_TEXCOORD0 } })
   material.blendType = BLEND_NORMAL
   material.cull = CULLFACE_NONE
   material.depthWrite = false
   const rings = new Float32Array(16)
-  const set = (time: number, { swirl = 0, strength = 1, rain = 0, jump = undefined as { x: number; y: number; radius: number; strength: number } | undefined, splashes = [] as { x: number; y: number; age: number }[] } = {}) => {
+  const set = (time: number, { swirl = 0, strength = 1, splashes = [] as { x: number; y: number; age: number }[] } = {}) => {
     rings.fill(0)
     splashes.slice(-4).forEach((s, i) => rings.set([(s.x - x) * scale, (s.y - y) * scale, s.age * .28, Math.max(0, 1 - s.age / 1.1)], i * 4))
     material.setParameter('uTime', time)
     material.setParameter('uSwirl', swirl)
     material.setParameter('uStrength', strength)
-    if (film) {
-      material.setParameter('uRain', rain)
-      material.setParameter('uJump', jump ? [(jump.x - x) * scale, (jump.y - y) * scale, jump.radius * scale, jump.strength] : [0, 0, 0, 0])
-    }
     material.setParameter('uRings[0]', rings)
     node.enabled = strength > .01
   }
   material.setParameter('uFoam', foam)
-  if (film) { material.setParameter('uBlob', blob); material.setParameter('uSquare', square); material.setParameter('uFroth', froth); material.setParameter('uBead', bead); material.setParameter('uShine', shine); material.setParameter('uHole', hole ? [hole[0] * scale, hole[1] * scale] : [0, 0]) }
   if (dry.length) material.setParameter('uDry[0]', new Float32Array(Array.from({ length: bathDry }, (_, i) => dry[i] ?? dry[0]).flatMap(d => [(d.x - x) * scale, (d.y - y) * scale, (d.halfX ?? 0) * scale, (d.halfY ?? d.radius ?? 0) * scale])))
   material.setParameter('uSize', [(Math.max(...xs) - x) * scale, (Math.max(...ys) - y) * scale])
   const node = new Entity(name, app)
@@ -233,24 +147,6 @@ export function droplets(app: AppBase, scale: number, most = 640) {
     }
     count++
   }
-  /** A streak from one spot to another, as wide as `wide` across the view: a jet of the shower, the stream from the tap. */
-  function line(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, wide: number, alpha: number, red = 236, green = 246, blue = 255) {
-    if (count >= most || alpha <= 0) return
-    // Across both the streak and the way to the camera, which looks down from the front right (isometric.ts).
-    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, cx = .2418, cy = .2418, cz = .9397
-    let sx = dy * cz - dz * cy, sy = dz * cx - dx * cz, sz = dx * cy - dy * cx
-    const size = -wide / (Math.hypot(sx, sy, sz) || 1)     // the other way round, to face the camera
-    sx *= size; sy *= size; sz *= size
-    const ends = [[x0, y0, z0, -1], [x0, y0, z0, 1], [x1, y1, z1, -1], [x1, y1, z1, -1], [x0, y0, z0, 1], [x1, y1, z1, 1]]
-    for (let k = 0; k < 6; k++) {
-      const at = (count * 6 + k), [x, y, z, way] = ends[k]
-      positions[at * 3] = (x + way * sx) * scale
-      positions[at * 3 + 1] = (z + way * sz) * scale
-      positions[at * 3 + 2] = (y + way * sy) * scale
-      colours[at * 4] = red; colours[at * 4 + 1] = green; colours[at * 4 + 2] = blue; colours[at * 4 + 3] = alpha
-    }
-    count++
-  }
   function show() {
     node.enabled = count > 0
     if (count || before) {
@@ -263,5 +159,5 @@ export function droplets(app: AppBase, scale: number, most = 640) {
     before = count
     count = 0
   }
-  return { put, line, show }
+  return { put, show }
 }
