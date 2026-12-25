@@ -65,6 +65,7 @@ export type GarageCar = {
   lean: number         // which way it goes over the edge it fell off: see leanOf
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
+  tyres?: (Coating | undefined)[]
   wreck?: GarageWreck      // while it is crashed: how the crash is playing out
   charge?: number; slide?: number; rearSlip?: number; brakeHeld?: boolean   // boost and drift, kept by the shared stepCar
 }
@@ -271,10 +272,43 @@ export function wetness(water: GarageWater) {
   const t = water.clock - washerWarn
   return t < 0 || t > washerJet + washerWet ? 0 : Math.min(1, t / .25, (washerJet + washerWet - t) / washerWet)
 }
-function wetFloor(world: GarageWorld, x: number, y: number, z: number) {
-  const jet = world.washer?.jet, wet = wetness(world.water)
+export function wetFloor(washer: GarageWasher | null | undefined, water: GarageWater | undefined, x: number, y: number, z: number) {
+  const jet = washer?.jet, wet = water && wetness(water)
   if (!jet || !wet || z < jet.z0 || z > jet.z1) return 0
   return Math.abs(x - jet.x) < jet.halfX && Math.abs(y - jet.y) < jet.halfY * 1.8 ? wet : 0
+}
+
+// Use the same rolling distance and cut-off for grip and visible prints.
+export const dryTyre = .04
+export function worn(amount: number, distance: number) {
+  const left = amount * Math.exp(-distance / 520)
+  return left < dryTyre ? 0 : left
+}
+type Coating = { kind: 'oil' | 'spill' | 'water'; amount: number }
+function coat(car: GarageCar, index: number, ground: Support, water: number, distance: number) {
+  const kind = water > dryTyre ? 'water' : ground.paint ? (ground.kind === 'oil' ? 'oil' : 'spill') : undefined
+  if (kind) {
+    const tyres = car.tyres ??= []
+    const tyre = tyres[index] ??= { kind, amount: 0 }
+    tyre.kind = kind
+    tyre.amount = kind === 'water' ? water : 1
+  } else if (car.tyres?.[index]) {
+    const tyre = car.tyres[index]
+    tyre.amount = worn(tyre.amount, distance)
+    if (!tyre.amount) car.tyres[index] = undefined
+  }
+}
+
+function residue(tyres: GarageCar['tyres']) {
+  let grip = 1, drag = 0
+  if (tyres) for (const tyre of tyres) {
+    if (!tyre) continue
+    const weight = tyre.amount / wheels.length
+    // Oil lets the car slide, paint resists rolling, water is between the two.
+    grip -= weight * (tyre.kind === 'oil' ? .76 : tyre.kind === 'water' ? .45 : .16)
+    drag += weight * (tyre.kind === 'spill' ? .42 : tyre.kind === 'water' ? .18 : .06)
+  }
+  return { grip, drag }
 }
 
 /**
@@ -475,7 +509,7 @@ export function stepLooseProps(world: GarageWorld, loose: LooseProp[]) {
 export function garageCar(world: GarageWorld, x: number, y: number, heading: number, z = 0): GarageCar {
   const ground = world.support(x, y, z + stepUp)
   const car: GarageCar = { x, y, heading, vx: 0, vy: 0, z: ground?.height ?? z, vz: 0, pitch: 0, roll: 0,
-    phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, turn: 0, lean: 0, peak: z, launchKind: 'floor', lift: 0 }
+    tyres: undefined, phase: 'surface', airborneFor: 0, pitchAtTakeoff: 0, turn: 0, lean: 0, peak: z, launchKind: 'floor', lift: 0 }
   if (ground) seatCar(world, car, ground, 1)
   return car
 }
@@ -493,7 +527,7 @@ function sitsFlat(world: GarageWorld, car: GarageCar) {
 
 /** Can this car pull away forwards, or is its nose against something, such as the end of a wedge? */
 function pullsAway(world: GarageWorld, car: GarageCar) {
-  const trial = { ...car }, heard = world.hits.length
+  const trial = { ...car, tyres: car.tyres?.map(t => t && { ...t }) }, heard = world.hits.length
   for (let i = 0; i < 60; i++) stepGarageCar(world, trial, { left: false, right: false, gas: true, brake: false }, [])
   world.hits.length = heard
   return trial.phase !== 'crashed' && (trial.x - car.x) * Math.cos(car.heading) + (trial.y - car.y) * Math.sin(car.heading) > 4
@@ -506,9 +540,15 @@ function pullsAway(world: GarageWorld, car: GarageCar) {
 function seatCar(world: GarageWorld, car: GarageCar, ground: Support, settle: number) {
   const cos = Math.cos(car.heading), sin = Math.sin(car.heading)
   const holes: [number, number] = [0, 0]
-  const heights = wheels.map(([along, across]) => {
+  const heights = wheels.map(([along, across], index) => {
     const dx = along * cos - across * sin, dy = along * sin + across * cos
     const under = world.support(car.x + dx, car.y + dy, car.z, wheelReach)
+    if (under && Math.abs(under.height - car.z) <= 7) {
+      const water = wetFloor(world.washer, world.water, car.x + dx, car.y + dy, car.z)
+      if (under.paint || water || car.tyres?.[index]) {
+        coat(car, index, under, water, Math.hypot(car.vx - car.turn * dy, car.vy + car.turn * dx) * fixedStep)
+      }
+    }
     if (under?.kind === 'pothole') holes[across > 0 ? 1 : 0]++
     if (under && Math.abs(under.height - car.z) < wheelReach) return under.height - car.z
     // Nothing for this wheel to stand on: carry on the slope the car is on.
@@ -606,14 +646,17 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     const vx = car.vx, vy = car.vy, { heading } = car
     stepCar(car, controls)
     car.turn += .08 * (Math.atan2(Math.sin(car.heading - heading), Math.cos(car.heading - heading)) / fixedStep - car.turn)
-    const wet = wetFloor(world, fromX, fromY, car.z)
-    const grip = Math.min(before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
+    const wet = wetFloor(world.washer, world.water, fromX, fromY, car.z)
+    const film = residue(car.tyres)
+    const grip = Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
     if (before && grip < 1) {
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
       car.y -= car.vy * fixedStep
       const plates = Math.hypot(vx, vy) > plateCrawl ? plateDrag : 0
-      const drag = Math.exp(-(wet ? slipDrag : before.kind === 'spill' ? paintDrag : before.kind === 'plates' ? plates : slipDrag) * fixedStep)
+      const surfaceDrag = wet ? slipDrag : before.kind === 'spill' ? paintDrag
+        : before.kind === 'plates' ? plates : before.grip < 1 ? slipDrag : 0
+      const drag = Math.exp(-Math.max(surfaceDrag, film.drag) * fixedStep)
       car.vx = (vx + (car.vx - vx) * grip) * drag
       car.vy = (vy + (car.vy - vy) * grip) * drag
       car.x += car.vx * fixedStep

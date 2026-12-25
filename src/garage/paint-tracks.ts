@@ -2,8 +2,8 @@
 // surface until it wears off. The tracks stay for about three laps.
 import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
-import { wheels as tyres } from './garage-physics.ts'
-import type { GarageCar, GarageWorld } from './garage-physics.ts'
+import { dryTyre as dry, wetFloor, worn, wheels as tyres } from './garage-physics.ts'
+import type { GarageCar, GarageWorld, GarageWasher, GarageWater } from './garage-physics.ts'
 import type { GroundLight } from './ground-light.ts'
 import { inside } from './warm-up.ts'
 
@@ -16,18 +16,17 @@ export type Print = { from: [Point, Point]; to: [Point, Point]; paint: Paint; be
 
 const treadHalf = 1.7
 const step = 9            // units between prints
-const wear = 520          // units over which the paint on a tyre falls to a third
-const dry = .04           // a tyre with less than this prints nothing
+const waterTint: Paint = [.09, .12, .14]
 const lift = .5           // just under the skid marks
 const thin = .85          // rolled out this thin, the paint is a little darker than in the puddle
 /** How strongly paint shows when this much of it is left on the tyre; it has faded right out when the tyre runs dry. */
 const strength = (amount: number) => Math.min(1, 1.25 * Math.sqrt(Math.max(0, (amount - dry) / (1 - dry))))
 
 /** The paint on one car's tyres. Call every frame; returns what they printed since the last call. */
-export function paintedTyres(support: GarageWorld['support']) {
+export function paintedTyres(support: GarageWorld['support'], washer?: GarageWasher | null) {
   const state = tyres.map(() => ({ amount: 0, rolled: 0, wet: false, paint: undefined as Paint | undefined,
     last: undefined as { x: number; y: number; edge?: [Point, Point] } | undefined }))
-  return (car: Pose | undefined) => {
+  return (car: Pose | undefined, water?: GarageWater) => {
     const prints: Print[] = []
     const rolling = car && (car.phase === 'surface' || car.phase === 'landed')
     for (const [i, tyre] of state.entries()) {
@@ -54,14 +53,16 @@ export function paintedTyres(support: GarageWorld['support']) {
         tyre.last = { x, y }
         continue
       }
-      if (ground.paint) {
-        tyre.paint = ground.paint
-        tyre.amount = 1
+      const wet = wetFloor(washer, water, x, y, car.z)
+      const pickup = wet > dry ? waterTint : ground.paint
+      if (pickup) {
+        tyre.paint = pickup
+        tyre.amount = wet > dry ? wet : 1
       }
       // The first print starts under the edge of the puddle, so it comes in from nothing.
       const before = tyre.wet ? dry : tyre.amount
-      tyre.wet = !!ground.paint
-      if (!ground.paint) tyre.amount *= Math.exp(-moved / wear)
+      tyre.wet = !!pickup
+      if (!pickup) tyre.amount = worn(tyre.amount, moved)
       if (!tyre.paint || tyre.amount < dry) {
         tyre.last = { x, y }
         continue
@@ -71,7 +72,7 @@ export function paintedTyres(support: GarageWorld['support']) {
       const z = ground.height + lift
       const edge: [Point, Point] = [{ x: x - dy * treadHalf, y: y + dx * treadHalf, z }, { x: x + dy * treadHalf, y: y - dx * treadHalf, z }]
       // Nothing shows in the puddle itself; the print starts at its edge.
-      if (last?.edge && !ground.paint && Math.abs(last.edge[0].z - z) < 7) prints.push({ from: last.edge, to: edge, paint: tyre.paint, before, after: tyre.amount,
+      if (last?.edge && !pickup && Math.abs(last.edge[0].z - z) < 7) prints.push({ from: last.edge, to: edge, paint: tyre.paint, before, after: tyre.amount,
         rolled: [tyre.rolled - moved, tyre.rolled] })
       tyre.last = { x, y, edge }
     }
@@ -115,8 +116,8 @@ function treadPattern(app: AppBase) {
 
 const capacity = 3000     // prints kept, about three laps' worth; then the oldest go first
 
-export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWorld['support'], scale: number, count: number) {
-  const cars = Array.from({ length: count }, () => paintedTyres(support))
+export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWorld['support'], scale: number, count: number, washer?: GarageWasher | null) {
+  const cars = Array.from({ length: count }, () => paintedTyres(support, washer))
   // The prints are unlit; their colour is the paint's times the light baked where they lie.
   const brightest = 3
   const material = new StandardMaterial()
@@ -148,10 +149,10 @@ export function paintTracks(app: AppBase, ground: GroundLight, support: GarageWo
   upload(1)        // a print of no size, so that there is something to build the shader with before the race
   node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
 
-  return (poses: (Pose | undefined)[], fade: number) => {
+  return (poses: (Pose | undefined)[], fade: number, water?: GarageWater) => {
     let changed = false
     for (const [i, printed] of cars.entries()) {
-      for (const { from, to, paint, before, after, rolled } of printed(poses[i])) {
+      for (const { from, to, paint, before, after, rolled } of printed(poses[i], water)) {
         // The pattern is counted from a whole length of it, so that its numbers stay small however far the car has gone.
         const start = rolled[0] / patternLength % 1, end = start + (rolled[1] - rolled[0]) / patternLength
         const corners: [Point, number, number, number][] = [[from[0], before, 0, start], [from[1], before, 1, start], [to[0], after, 0, end],
