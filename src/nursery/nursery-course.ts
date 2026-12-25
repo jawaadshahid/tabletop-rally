@@ -5,6 +5,8 @@ import { garageCar, garageSession } from '../garage/garage-physics.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { officeUnstick } from '../office/unstick.ts'
+import { nurseryHazards } from './hazards.ts'
+import type { NurseryHazards } from './hazards.ts'
 
 type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
 /** One plain coloured thing to draw. `g` is what it fades with when it hides the car; `roof` marks the shapes that hide it. */
@@ -13,15 +15,16 @@ export type NurseryShape = { n: string; c: string; g?: string; roof?: boolean } 
   | { k: 'can' } & Box
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
- *  H hard objects, W a low wall, D a drop, O open. `shortcut` is the way over the bouncer, `pit` the ball pit. */
+ *  H hard objects, W a low wall, D a drop, O open. `shortcut` is the way over the bouncer. */
 export const nursery = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: NurseryShape[]
-  shortcut: { path: [number, number][]; half: number }; pit: { x: number; y: number; radius: number } }
+  shortcut: { path: [number, number][]; half: number }; hazards: NurseryHazards }
 
 export function nurserySession() {
-  const session = garageSession(nursery.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => nursery.edges[sample])
+  const session = garageSession(nursery.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    hazards.step([car])
     unstick.step(controls)
     skips.step()
     return fraction
@@ -33,5 +36,5 @@ export function nurserySession() {
     state.sample = sample
     skips.reset(sample)
   }
-  return { ...session, tick, skipped: skips.told, startAt }
+  return { ...session, tick, hazards, skipped: skips.told, startAt }
 }

@@ -76,7 +76,7 @@ function can(name, x, y, z, radius, h, c, { g, solid = true } = {}) {
 /** A ramp from one height to another, solid all the way down, so that nobody drives in under it. */
 function ramp(name, from, to, wide, c, more = {}) {
   const l = Math.hypot(to[0] - from[0], to[1] - from[1]), ux = (to[0] - from[0]) / l, uy = (to[1] - from[1]) / l, nx = -uy * wide / 2, ny = ux * wide / 2
-  surface('ramp', [[[from[0] - nx, from[1] - ny, from[2]], [to[0] - nx, to[1] - ny, to[2]], [to[0] + nx, to[1] + ny, to[2]], [from[0] + nx, from[1] + ny, from[2]]]], c, { noRecover: true, ...more })
+  surface(more.kind ?? 'ramp', [[[from[0] - nx, from[1] - ny, from[2]], [to[0] - nx, to[1] - ny, to[2]], [to[0] + nx, to[1] + ny, to[2]], [from[0] + nx, from[1] + ny, from[2]]]], c, { noRecover: true, ...more })
   const slices = Math.ceil(l / .06)
   for (let i = 0; i < slices; i++) {
     const zs = [i, i + 1].map(k => from[2] + (to[2] - from[2]) * k / slices), low = Math.min(...zs) - .004, t = (i + .5) / slices
@@ -87,6 +87,19 @@ const knick = (name, x, y, z, w, d, h, c, heading = 0) =>
   loose.push({ name, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), heading, halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), top: r2(h * metre), c })
 
 const wood = '#d9b78c', white = '#f2efe8', cream = '#efe6d2', pink = '#eeb7b9', sage = '#9dbf9a', sky = '#9cc3dd', butter = '#f0cf7e', coral = '#e58a72', lilac = '#b9a6d3', grey = '#a9a7a2'
+
+// ---------------------------------------------------------------- what moves or gets in the way (src/nursery/hazards.ts)
+/** The baby monitor on the straight, and the picture book that stands in the way of its noise. */
+const monitor = { x: 4.95, y: 5.6, reach: .72 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
+/** The rocking horse stands across the lane's edge: the ends of its two rockers come down on the near part of it. */
+const horse = { x: 5.02, y0: .69, y1: .93, apart: .13 }
+/** The lid of the jack-in-the-box, let into the outer half of the bridge. */
+const jack = { x: 2.838, y: 2.92, half: .082 }
+const mobile = { x: 3.2, y: .6, arm: .33, radius: .05 }
+/** The railway is a circle: under the hump, then over the road between two tunnels. */
+const railway = { x: 4.6, y: 4.65, r: .62 }
+const smears = [{ x: 1.14, y: .615, rx: .15, ry: .085 }, { x: 1.68, y: .47, rx: .09, ry: .07 }]
+const nappies = [1.3, 1.41, 1.52, 1.86, 1.97].map(x => ({ x, y: .775, radius: .046 }))
 
 // The room.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], '#d8c3a2')
@@ -137,9 +150,12 @@ span('Brick deck', 7.12, home.y1, 7.66, 1.9, 0, house - .004, sage, { top: true 
   span('Doll stairs', 7.0, .16, 7.16, .42, house, .16, wood); span('Doll dresser', 7.7, .5, 7.82, .86, house, .14, wood)
 }
 
-// ---- 5: the rocking horse beside the lane, and the crib over it.
-span('Rocking horse', 4.62, 1.02, 5.42, 1.3, 0, .16, wood)
-box('Rocking horse body', 5.02, 1.16, .16, .5, .16, .24, coral, { solid: false })
+// ---- 1: the baby monitor and its book.
+box('Baby monitor', monitor.x, monitor.y - .03, 0, .16, .07, .2, white)
+box('Picture book', book.x, book.y, 0, book.long, .03, .2, lilac, { heading: book.turn })
+
+// ---- 5: the rocking horse beside the lane, and the crib over it. The horse itself rocks, so the game draws it; its stand is solid.
+span('Rocking horse stand', horse.x - .17, .955, horse.x + .17, 1.55, 0, .09, wood)
 const cot = { x0: 2.37, y0: .1, x1: 3.97, y1: 1.12 }, gateway = [3.4, 3.8]
 {
   const g = 'crib', rail = .24, t = .025
@@ -174,9 +190,14 @@ ramp('Climb', [.5, 2.0, chest], [.5, .82, table], .4, wood)
 
 // ---- 8: the changing table.
 const dresser = { x0: .16, y0: .1, x1: 2.12, y1: .82 }
-surface('bench', [flat(dresser.x0, dresser.y0, dresser.x1, dresser.y1, table)], white)
+surface('bench', [flat(dresser.x0, dresser.y0, dresser.x1, dresser.y1, table)], '#5f9f98')
 span('Changing table', dresser.x0, dresser.y0, dresser.x1, dresser.y1, 0, table - .004, wood, { top: true })
 span('Nappy stack', .9, .12, 1.5, .27, table, .16, white); span('Wipes box', 1.62, .12, 1.88, .26, table, .1, sky)
+
+for (const c of smears) {
+  const edge = Array.from({ length: 20 }, (_, i) => { const a = i * Math.PI / 10, w = 1 + .12 * Math.sin(3 * a + c.x * 9); return [c.x + c.rx * w * Math.cos(a), c.y + c.ry * w * Math.sin(a), table + .0004] })
+  surface('oil', [edge], '#fffdf6', { grip: .16, noRecover: true })
+}
 
 // ---- 9: the slide.
 ramp('Slide', [3.6, 1.12, crib], [3.6, 2.45, 0], .4, sky)
@@ -185,24 +206,31 @@ span('Slide foot', 3.2, 2.5, 3.385, 3.26, 0, .1, sky)
 can('Shortcut post', 3.71, 3.2, 0, .065, .16, coral)
 
 // ---- 10: the bouncer, soft toys behind it, and the hump over the railway.
-ramp('Bouncer', [bouncer.x, bouncer.y0, 0], [bouncer.x, bouncer.y1, bouncer.high], bouncer.wide, lilac)
-surface('plates', [flat(bouncer.x - .16, bouncer.y1, bouncer.x + .16, bouncer.y1 + .3, .003)], '#f3d9c4', { grip: .9, noRecover: true })
+ramp('Bouncer', [bouncer.x, bouncer.y0, 0], [bouncer.x, bouncer.y1, bouncer.high], bouncer.wide, lilac, { kind: 'bouncer' })
+surface('plates', [flat(bouncer.x - .16, bouncer.y1, bouncer.x + .16, bouncer.y1 + .42, .003)], '#f3d9c4', { grip: .9, noRecover: true })
 ramp('Hump', [4.5, 3.7, 0], [4.5, 3.98, hump], .4, butter)
 surface('bench', [flat(4.3, 3.98, 4.7, 4.07, hump)], butter, { noRecover: true })
 span('Hump', 4.3, 3.98, 4.7, 4.07, 0, hump - .004, butter, { top: true })
 ramp('Hump', [4.5, 4.35, 0], [4.5, 4.07, hump], .4, butter)
-const railway = { x: 4.6, y: 4.65, r: .62 }
+const trackHalf = .055, onTrack = a => [railway.x + railway.r * Math.cos(a), railway.y + railway.r * Math.sin(a)]
+/** Where the train comes out on the road and goes in again: the angles of the two tunnel mouths. */
+const crossing = [Math.PI - .02, Math.PI - 1.02]
 for (let i = 0; i < 48; i++) {
-  const a = (i + .5) * Math.PI / 24, x = railway.x + railway.r * Math.cos(a), y = railway.y + railway.r * Math.sin(a)
-  if (y > 4.2) box('Railway', x, y, 0, .03, .1, .0012, '#6b5a48', { heading: a + Math.PI / 2, solid: false })
+  const a = (i + .5) * Math.PI / 24, [x, y] = onTrack(a)
+  if (Math.abs(x - 4.5) > .22 || y > 4.4) box('Railway', x, y, 0, .03, .1, .0012, '#6b5a48', { heading: a + Math.PI / 2, solid: false })
+}
+// The tunnels' doors are shut to cars, and open for the train.
+for (const [k, a] of [crossing[0] + .13, crossing[1] - .13].entries()) {
+  const [x, y] = onTrack(a)
+  box('Tunnel', x, y, 0, .17, .16, .15, k ? sage : sky, { heading: a + Math.PI / 2 })
 }
 
 // ---- Big things in the middles of the bends, so that nobody sees straight through to the road beyond.
-can('Pouffe', 5.55, 4.2, 0, .3, .26, sage)
+can('Pouffe', 5.7, 4.2, 0, .3, .26, sage)
 box('Laundry basket', 5.0, 1.9, 0, .5, .4, .32, butter, { heading: .3 })
 can('Stacking rings', 2.22, 4.6, 0, .16, .3, coral)
 box('Alphabet block', 1.1, 5.42, 0, .18, .18, .18, pink, { heading: .2 })
-box('Picture book', 3.6, 5.43, 0, .5, .22, .06, lilac)
+box('Big book', 3.6, 5.43, 0, .5, .22, .06, lilac)
 
 for (const [i, [x, y, h]] of [[2.6, 5.78, .3], [4.1, 6.02, 1], [5.4, 5.8, .5], [5.9, 2.75, .2], [3.4, 5.05, .9], [2.4, 3.95, .1]].entries()) knick('Letter block.' + i, x, y, 0, .034, .034, .034, [coral, sky, butter, sage][i % 4], h)
 
@@ -367,12 +395,27 @@ const track = {
     gate('the changing table', 1.3, .56, table), gate('the slide', 3.6, 1.7, crib / 2), gate('the last bends', 2.21, 3.85, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // A car that missed the jump to the crib needs a run-up for its next try.
-  noRecover: [zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Mattress landing', 2.5, .56, .5, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
+  noRecover: [zone('Monitor', monitor.x, 5.9, 1.3, .6, -.01, .1), zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Lid', jack.x, jack.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1), ...[-1, 1].map(s => zone('Mobile', mobile.x + s * mobile.arm, mobile.y, .2, .8, .4, .6)),
+    zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Mattress landing', 2.45, .56, .4, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
+const spot = ({ x, y }, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), u = v => r2(v * metre)
+const bookEnd = s => at(book.x + s * book.long / 2 * Math.cos(book.turn), book.y + s * book.long / 2 * Math.sin(book.turn))
+const barrier = wrap(points.reduce((best, p, i) => Math.hypot(p[0] - X(4.34), p[1] - Y(4.86)) < Math.hypot(points[best][0] - X(4.34), points[best][1] - Y(4.86)) ? i : best, 0))
+const hazards = {
+  pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, half: u(half), lane: points.filter(p => p[2] < 2 && Math.hypot(p[0] - X(pit.x), p[1] - Y(pit.y)) < u(pit.r) + 60).map(p => [p[0], p[1]]) },
+  monitor: { ...spot(monitor, 0), reach: u(monitor.reach), book: [bookEnd(-1), bookEnd(1)] },
+  horse: { ...spot({ x: horse.x, y: horse.y0 }, 0), y1: r2(Y(horse.y1)), apart: u(horse.apart), radius: 13 },
+  jack: { ...spot(jack, bridge), half: u(jack.half) },
+  mobile: { ...spot(mobile, crib), arm: u(mobile.arm), radius: u(mobile.radius) },
+  mattress: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)), z: r2(Z(crib)) },
+  nappies: nappies.map(n => ({ ...spot(n, table), radius: u(n.radius) })),
+  train: { ...spot(railway, 0), r: u(railway.r), from: r4(crossing[0]), to: r4(crossing[1]), half: u(trackHalf), barrier: { ...spot({ x: 0, y: 0 }, 0), x: points[barrier][0], y: points[barrier][1], heading: r4(Math.atan2(along(barrier)[1], along(barrier)[0])), half: edges[barrier] } },
+  studs: [{ x0: r2(X(6.3)), y0: r2(Y(1.9)), x1: r2(X(7.66)), y1: r2(Y(2.36)) }, { x0: r2(X(1.75)), y0: r2(Y(2.35)), x1: r2(X(2.95)), y1: r2(Y(3.5)) }],
+}
 writeFileSync(new URL('../../src/assets/nursery/nursery-track.json', import.meta.url), JSON.stringify({ track, edges, kinds,
-  shortcut: { path: shortcut.path.map(p => at(...p)), half: r2(shortcut.half * metre) }, pit: { x: r2(X(pit.x)), y: r2(Y(pit.y)), radius: r2(pit.r * metre) }, shapes }) + '\n')
+  shortcut: { path: shortcut.path.map(p => at(...p)), half: r2(shortcut.half * metre) }, hazards, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 
 // Anything solid standing in the road?

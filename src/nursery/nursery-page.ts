@@ -37,10 +37,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?time= sets the hazards' clock, in seconds.
   const at = Number(new URLSearchParams(location.search).get('at'))
   const session = nurserySession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
+  const from = Number(new URLSearchParams(location.search).get('time'))
+  if (from > 0) session.hazards.clock.time = from
   const { draw, setCar } = await nurseryRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
@@ -82,7 +84,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props)
+    draw(view, shown, session.props, session.hazards.clock.time)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

@@ -10,7 +10,7 @@ const plan = (x, y) => [(x - 4.1) * metre, (y - 3.15) * metre], where = p => `($
 const body = car => ({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: Math.cos(car.heading), sin: Math.sin(car.heading) })
 
 for (const [way, turn] of Object.entries({ one: 0, another: 2.1, 'a third': 4.2 })) test(`there is nowhere to get stuck: from any spot a car can reach, facing ${way} way, a driver is soon back on the road`, () => {
-  const { world } = nurserySession(), step = 65, low = points.map((p, i) => [...p, i]).filter(p => p[2] < 2), spots = [], { pit } = nursery
+  const { world } = nurserySession(), step = 65, low = points.map((p, i) => [...p, i]).filter(p => p[2] < 2), spots = [], { pit } = nursery.hazards
   for (let x = plan(0, 0)[0]; x < plan(8.2, 0)[0]; x += step) for (let y = plan(0, 0)[1]; y < plan(0, 6.3)[1]; y += step) {
     const near = low.reduce((best, p) => Math.hypot(p[0] - x, p[1] - y) < Math.hypot(best[0] - x, best[1] - y) ? p : best), inPit = Math.hypot(x - pit.x, y - pit.y) < pit.radius
     if (!inPit && Math.hypot(near[0] - x, near[1] - y) > nursery.edges[near[3]]) continue

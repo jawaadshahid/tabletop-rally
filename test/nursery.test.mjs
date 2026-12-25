@@ -135,7 +135,7 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
 
 test('no gap beside the road on the floor lets a car out: no short cuts, and nowhere to get lost', () => {
   const { world } = nurserySession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, nursery.edges[i]]).filter(p => p[2] < 20)
-  const next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)]), outside = new Set(), { pit, shortcut } = nursery
+  const next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)]), outside = new Set(), { shortcut } = nursery, { pit } = nursery.hazards
   const line = shortcut.path.flatMap(([x, y], i) => i ? [0, .25, .5, .75].map(t => [x + (shortcut.path[i - 1][0] - x) * t, y + (shortcut.path[i - 1][1] - y) * t]) : [[x, y]])
   while (next.length && outside.size < 40) {
     const [i, j] = next.pop(), key = i + ',' + j, x = i * step, y = j * step
