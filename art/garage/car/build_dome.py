@@ -1,4 +1,4 @@
-"""The white race coupe with a domed bonnet, three-colour stripes and a tall wing: dome.blend, garage-car-dome.glb and its menu picture.
+"""The green race coupe with a domed bonnet, cream and gold stripes, a dice face on the roof and a tall wing: dome.blend, garage-car-dome.glb and its menu picture.
 
 An original design with no maker's badges. sculpt.py explains how to build, export and change it.
 """
@@ -7,12 +7,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh  # noqa: E402
-from sculpt import Builder, Shape, colour, materials, rounded, run, smooth, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, ellipse, materials, rounded, run, smooth, strip  # noqa: E402
 
 
 def ease(t):
     t = max(0, min(1, t))
     return t * t * (3 - 2 * t)
+
+
+STRIPES = ("cream", "gold", "cream")       # from the outside of the car inwards
 
 
 class Dome(Shape):
@@ -63,25 +66,10 @@ def face(b, name, material, outlines, proud=.09):
     me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
 
 
-def number(corner, digits, wide, tall, thick, gap):
-    """Square race digits, laid flat so they read from in front of the car: `corner` is the lower left one."""
-    half = tall / 2
-    bars = {"top": (0, wide, tall - thick, tall), "middle": (0, wide, half - thick / 2, half + thick / 2), "bottom": (0, wide, 0, thick),
-            "left": (0, thick, thick, tall - thick), "right": (wide - thick, wide, thick, tall - thick),
-            "upper left": (0, thick, half + thick / 2, tall - thick), "lower right": (wide - thick, wide, thick, half - thick / 2)}
-    shapes = {"5": ("top", "upper left", "middle", "lower right", "bottom"), "0": ("top", "left", "right", "bottom")}
-    out = []
-    for i, digit in enumerate(digits):
-        for u0, u1, v0, v1 in (bars[key] for key in shapes[digit]):
-            y = corner[1] + i * (wide + gap)
-            out.append([(corner[0] - v, y + u) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
-    return out
-
-
 def build_car(col):
-    b = Builder(Dome(), col, materials(paint=colour(0xf2f3f4), paint_rough=.3, rim=(.62, .63, .66), extra={
-        "ink": ("Black trim", 0x101113, .4, 0, 0), "cabin": ("Cabin", 0x262a2e, .45, 0, 1), "sky": ("Light blue stripe", 0x2f8fe6, .3, 0, 1),
-        "navy": ("Navy stripe", 0x17298c, .3, 0, 1), "scarlet": ("Red stripe", 0xe8281c, .3, 0, 1),
+    b = Builder(Dome(), col, materials(paint=colour(0x0b5a36), paint_rough=.3, rim=(.62, .63, .66), extra={
+        "ink": ("Black trim", 0x101113, .4, 0, 0), "cabin": ("Cabin", 0x262a2e, .45, 0, 1), "cream": ("Cream stripe", 0xf4ead0, .3, 0, 1),
+        "gold": ("Gold stripe", 0xd9a520, .3, 0, 1),
         "yellow": ("Yellow lamp", 0xe6ff1e, .15, 0, 1)}))
     glow = next(n for n in b.mats["yellow"].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     glow.inputs["Emission Color"].default_value, glow.inputs["Emission Strength"].default_value = (.45, .55, .02, 1), 1
@@ -109,16 +97,20 @@ def build_car(col):
     b.patch("Wipers", [q for line in ([(5.4, .4), (4.5, 5.0)], [(5.4, -4.8), (4.8, -.2)]) for q in strip(line, .2)], "ink",
             mirror=False, lift=.25)
 
-    # Light blue, navy and red run side by side: along the roof rails to the tail, down the bonnet, and over each arch.
+    # Cream, gold and cream run side by side: along the roof rails to the tail, down the bonnet, and over each arch.
     def trail(name, points, width, lift=.09):
-        for i, key in enumerate(("sky", "navy", "scarlet")):
+        for i, key in enumerate(STRIPES):
             b.patch(f"{name}, {key}", strip([(x, y + (1 - i) * width) for x, y in points], width), key, lift=lift, cell=.5, reach=.3)
     trail("Rail stripe", [(4.5, 7.12), (1.6, 6.45), (-.9, 5.88), (-4, 5.76), (-8, 5.66), (-10, 5.68), (-12.4, 6.0), (-15, 6.35), (-17, 6.5)], .27)
     trail("Bonnet stripe", [(5.0, 7.2), (9.0, 6.55)], .42)
     trail("Lamp stripe", [(11.0, 6.7), (12.4, 6.3)], .5)
     for name, x0, x1 in (("Front arch stripe", 6.8, 14.6), ("Rear arch stripe", -15.4, -7.2)):
         trail(name, [(x, smooth(b.car.outline, x) * .955 - .16) for x in (x0 + (x1 - x0) * i / 12 for i in range(13))], .17)
-    b.patch("Roof number", number((-3.6, -4.15), "50", 3.9, 3.0, .72, .5), "ink", mirror=False, lift=.1, reach=2)
+    # A dice face on the roof, showing five.
+    corner = [(1.6, 2.1), (2.1, 1.6), (2.1, -1.6), (1.6, -2.1), (-1.6, -2.1), (-2.1, -1.6), (-2.1, 1.6), (-1.6, 2.1)]
+    b.patch("Dice face", [[(x - 4.7, y * 1.05) for x, y in corner]], "cream", mirror=False, lift=.09, reach=2)
+    b.patch("Dice spots", [ellipse(x - 4.7, y, .42, .42, n=16) for x, y in ((0, 0), (1.2, 1.25), (1.2, -1.25), (-1.2, 1.25), (-1.2, -1.25))],
+            "ink", mirror=False, lift=.16, reach=2, cell=.5)
     b.patch("Roof ribs", strip([(-7.1, 1.7), (-9.0, 1.7)], .14), "gap", lift=.08)
     b.patch("Wing slits", strip([(6.0, 8.0), (10.6, 7.75)], .3), "ink", lift=.1)
     b.patch("Panel lines", [q for line in (
@@ -141,7 +133,7 @@ def build_car(col):
     face(b, "Lower intake", "gap", [[(0, 2.6), (0, 3.6), (4.6, 3.6), (5.3, 3.1), (4.7, 2.6)]])
     face(b, "Corner intakes", "gap", [[(6.3, 2.6), (6.7, 3.5), (9.1, 3.75), (9.1, 2.5)]])
     face(b, "Corner slats", "mesh", [[(6.7, z), (6.8, z + .12), (8.9, z + .16), (8.9, z)] for z in (2.8, 3.15)], .16)
-    for i, key in enumerate(("sky", "navy", "scarlet")):
+    for i, key in enumerate(STRIPES):
         b.boxes("Tab, " + key, key, [(17.8, 18.3, (i - 1) * 1.7 - .5, (i - 1) * 1.7 + .5, 2.8, 3.35)], .08)
         y = 8.6 - 1.05 * i
         face(b, "Corner stripe, " + key, key, [[(y - .75, 3.8), (y - .1, 4.5), (y + .85, 4.55), (y + .3, 3.85)]])
