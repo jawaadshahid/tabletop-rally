@@ -352,6 +352,16 @@ class Builder:
                 bmesh.ops.rotate(bm, verts=verts, cent=centre, matrix=Matrix.Rotation(math.radians(spec[6]), 3, "Y"))
         self.finish(name, bm, material, bevel)
 
+    def discs(self, name, material, specs, segments=20):
+        """Round things that face forwards or back, such as lamps and tailpipes: (x0, x1, y, z, radius), both sides."""
+        bm = bmesh.new()
+        for x0, x1, y, z, r in specs:
+            for side in ((1, -1) if y else (1,)):
+                disc = kit.cylinder_y(bm, 0, x0, x1, 0, r, segments)
+                bmesh.ops.rotate(bm, verts=disc, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "Z"))
+                bmesh.ops.translate(bm, verts=disc, vec=(0, side * y, z))
+        self.finish(name, bm, material)
+
     def underside(self):
         """Close the car from below, for when it ends up on its roof: a floor between the sills with a well around each
         wheel, and the running gear on it. Nothing hangs lower than the splitter."""
