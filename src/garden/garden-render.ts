@@ -10,6 +10,7 @@ import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
+import { drawEverything } from '../garage/warm-up.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
@@ -196,6 +197,46 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'garden'
+
+  // Building a shader stops the game for a moment, and on a phone for up to half a second. So everything is drawn once behind the loading
+  // screen, wherever it is, solid and then see-through: whatever comes into view later is ready.
+  async function warm() {
+    const { x, y } = track.start, was = app.root.children.length
+    // Tyre marks share their shader with these, laid out of sight.
+    const marks = driftEffects(app, () => ({ height: -200 }), metres), laid = app.root.children[was] as Entity
+    for (let step = 0; step < 3; step++) {
+      marks([{ x: x + step * 6, y, z: -200, heading: 0, phase: 'surface', slide: 1 }])
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    camera.setPosition(focus.set(x * metres, 0, y * metres).add(offset.set(0, distance, .01)))
+    camera.lookAt(focus.set(x * metres, 0, y * metres))
+    frame(focus, 0)
+    const everything = () => drawEverything(app, camera.camera!, sun.light!)
+    // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that (the engine never clears
+    // it). So each is made both ways, as in the Home Office, or some would be built again on the road.
+    const glowing = new Set((app.root.findComponents('render') as RenderComponent[]).flatMap(c => c.meshInstances ?? []).map(i => i.material)
+      .filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
+    for (const gone of [true, false]) {
+      for (const { instance, solid, glass } of fading) {
+        instance.material = gone ? glass : solid
+        if (gone) instance.setParameter('material_opacity', .5)
+        else instance.deleteParameter('material_opacity')
+      }
+      everything()
+    }
+    for (const reached of [0, 1]) {
+      for (const material of glowing) {
+        material.onUpdateShader = options => {
+          options.litOptions.lightMaskDynamic = reached
+          return options
+        }
+        material.clearVariants()
+      }
+      everything()
+    }
+    laid.destroy()
+  }
+  await warm()
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (GardenPose | undefined)[], clock: GardenClock, { mine, shared, identify, effect }: GardenDrawing = {}) {
