@@ -1,3 +1,4 @@
+import { blindDrive } from './blind-drive.ts'
 import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMix, setVoice } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
@@ -26,6 +27,14 @@ import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
+if (import.meta.env.DEV && !pageUrl.searchParams.has('room')) {
+  if (import.meta.env.MODE === 'comparison' && !pageUrl.searchParams.has('ab')) pageUrl.searchParams.set('ab', '1')
+  if (['1', 'rate', 'buffer'].includes(pageUrl.searchParams.get('ab') ?? '')) {
+    if (!isCourseId(pageUrl.searchParams.get('track'))) pageUrl.searchParams.set('track', 'desk')
+    if (!pageUrl.searchParams.has('rtt')) pageUrl.searchParams.set('rtt', '80')
+    history.replaceState(history.state, '', pageUrl)
+  }
+}
 if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
   applyPracticeDefaults(pageUrl)
   if (pageUrl.href !== location.href) history.replaceState(history.state, '', pageUrl)
@@ -54,6 +63,9 @@ let expectedSetupRevision: number | undefined
 /** The race mode picked while creating the room, until the room has opened and can be told. */
 let createMode: RaceMode | undefined
 const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+const comparison = import.meta.env.DEV && rtt !== undefined &&
+  ['1', 'rate', 'buffer'].includes(pageUrl.searchParams.get('ab') ?? '')
+  ? blindDrive(pageUrl, soloCourse, rtt, jitter) : undefined
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
@@ -626,6 +638,7 @@ function startDrive(track: Course['id']) {
   const next = new URL('./?track=' + track, pageUrl)
   if (rtt !== undefined) {
     next.searchParams.set('rtt', String(rtt))
+    if (comparison) next.searchParams.set('ab', pageUrl.searchParams.get('ab')!)
     if (jitter) next.searchParams.set('jitter', String(jitter))
     const metrics = pageUrl.searchParams.get('metrics')
     if (metrics !== null) next.searchParams.set('metrics', metrics)
@@ -678,7 +691,7 @@ function pause() {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || atMenu || menuOpen()) return
+  if (comparison?.done || event.isComposing || atMenu || menuOpen()) return
   if (event.code === 'Escape' && !event.repeat && (!roomCode || !leaveRace.hidden)) {
     event.preventDefault()
     if (roomCode) leaveRace.click()
@@ -739,6 +752,7 @@ class RaceView {
   constructor() {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
     if (rtt !== undefined) {
+      if (comparison?.done) { finishLoading(); return }
       this.time.textContent = rtt + ' ms'
       this.lap.textContent = jitter ? 'RTT · +' + jitter + ' ms jitter' : 'Added RTT'
       document.querySelector('#game-title')!.setAttribute('aria-label', 'Solo network practice')
@@ -748,7 +762,7 @@ class RaceView {
         const driving = update.snapshot && !update.reconnecting
         const skipped = update.snapshot?.garage?.skipped?.[update.slot ?? 0]
         this.status.textContent = driving && !skipped ? '' : update.message ?? ''
-      }, undefined, soloCourse, gameplayViewport, rtt, jitter)
+      }, undefined, soloCourse, gameplayViewport, rtt, jitter, comparison)
       finishLoading()
     } else if (!roomCode) {
       const canvas = document.createElement('canvas')
@@ -865,7 +879,16 @@ class RaceView {
         if (rtt !== undefined) this.status.textContent = failed
         else roomStatus.textContent = failed
       }
-      if (this.draw && !failed) room.sendControls(controls, resetRequested)
+      if (this.draw && !failed) {
+        comparison?.update(!!(controls.gas || controls.boost), this.time, this.lap)
+        if (comparison?.done) {
+          room.leave()
+          room = undefined
+          stopDriving()
+          return
+        }
+        room.sendControls(controls, resetRequested)
+      }
       resetRequested = false
       const frame = room.frame(delta)
       const camera = frame ? frame.camera : snapshot.race.camera

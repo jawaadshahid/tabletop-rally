@@ -32,6 +32,16 @@ Run `npm run dev:network` on a trusted network. Vite opens the game locally. On 
 
 Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the panel. Room invites keep their own settings. With ordinary `npm run dev`, `?metrics=1` alone leaves you in offline solo. Include `rtt` to start network practice.
 
+### Blind steering comparison
+
+Run `npm run dev:ab` on trusted Wi-Fi and open the printed Network address on a phone. The default is Home Office at 80 ms added RTT. Use `/?track=kitchen&rtt=80&jitter=30` for Kitchen with an extra delay once per second of active driving. Keep the phone in one orientation and drive the same route at similar speeds.
+
+- Press gas to start each 60-second run. Give steering response and smoothness separate scores from 1 to 10. Continue reloads a fresh room in the same tab. Retry keeps the assignment. Switching apps interrupts the run.
+- After both ratings, expand either run to inspect its measurements and save the text report before starting a new pair. Results stay in session storage for this tab, track, RTT, jitter and experiment. No ratings are posted.
+- Every pair randomises which run uses the current 20 Hz / 75–150 ms configuration. The default alternative combines 30 Hz with a 50–100 ms target and filtered speed corrections. Repeated severe gaps that exhaust playback can temporarily raise that target to 150 ms. Use `ab=rate` or `ab=buffer` to isolate one change, `ab=1` for both or `ab=0` for normal play. Only Vite development solo enables comparisons.
+- The event list aligns server send intervals with client arrival gaps, frame gaps and playback holds on a per-run clock. Arrival includes emulated delay. Playback speed variation is a diagnostic, not a direct measure of perceived judder.
+- Run `node scripts/compare-playback.mjs` for synthetic steering timings and `node --test test/comparison-rooms.test.mjs` for the short loopback load check with 16 clients. These do not measure production network quality or device rendering.
+
 ### Solo network practice
 
 For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.

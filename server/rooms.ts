@@ -43,6 +43,7 @@ interface Player extends PlayerState, LapProgress {
 const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
+  experiment?: 20 | 30
   lastSnapshotTick: number
   lastSnapshotIdle?: boolean
   snapshotDirty: boolean
@@ -239,7 +240,7 @@ function isInput(value: unknown): value is DriveInput {
       (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }
 
-export function attachRooms(server: HttpServer) {
+export function attachRooms(server: HttpServer, { experiments = false } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 })
   const rooms = new Map<string, Room>()
   const awaitingPong = new Set<WebSocket>()
@@ -269,7 +270,9 @@ export function attachRooms(server: HttpServer) {
       // The host's solo choice only seeds a new room. Guests and reconnects cannot change it.
       const requested = url.searchParams.get('track')
       const track = isCourseId(requested) ? requested : defaultCourse
+      const requestedRate = experiments ? url.searchParams.get('experiment') : null
       const room: Room = rooms.get(code) ?? {
+        experiment: requestedRate === '30' ? 30 : requestedRate === '20' ? 20 : undefined,
         desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
@@ -460,27 +463,30 @@ export function attachRooms(server: HttpServer) {
     const elapsed = now - lastTick
     accumulated += Math.min(elapsed, 100)
     lastTick = now
-    let snapshotsDue = 0
+    let normalDue = 0, fastDue = 0
     const previousTick = tick
     while (accumulated >= stepMs) {
       accumulated -= stepMs
       tick++
-      if (tick % 6 === 0) snapshotsDue++
+      if (tick % 6 === 0) normalDue++
+      if (experiments && tick % 4 === 0) fastDue++
       for (const room of rooms.values()) stepRoom(room, tick)
     }
     if (metrics && rooms.size) metrics.simulation(tick - previousTick, performance.now() - now, Math.max(0, elapsed - 100))
-    if (!snapshotsDue) return
+    if (!normalDue && !fastDue) return
     if (!rooms.size) {
       metrics?.idle()
       return
     }
     let activeBroadcast = false
     for (const room of rooms.values()) {
+      const snapshotsDue = room.experiment === 30 ? fastDue : normalDue
+      if (!snapshotsDue) continue
       const { players, phase, order, interrupted } = room
       const idle = phase === 'finished' || (phase === 'practice' && !room.desk.moving &&
         [...players.values()].every(({ car, controls, inputExpires }) =>
           Math.hypot(car.vx, car.vy, car.vz ?? 0) < 1 && (tick >= inputExpires || !controls.gas && !controls.brake && !controls.boost)))
-      // Keep motion and race clocks at 20 Hz. Idle rooms still send status changes on the next broadcast.
+      // Regular rooms stay at 20 Hz. Idle rooms still send status changes on the next broadcast.
       if (idle && room.lastSnapshotIdle && !room.snapshotDirty &&
           tick - room.lastSnapshotTick < Math.round(0.5 / fixedStep)) continue
       if (!idle && !activeBroadcast) {
@@ -523,6 +529,7 @@ export function attachRooms(server: HttpServer) {
           wire.timings[player.slot] = timing
         }
       }
+      if (room.experiment) wire.experiment = [room.experiment, performance.now()]
       const message = JSON.stringify(wire)
       const payloadBytes = metrics ? Buffer.byteLength(message) : 0
       for (const { socket } of players.values()) {

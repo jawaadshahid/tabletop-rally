@@ -32,12 +32,12 @@ export function practiceJitter(url: URL, dev: boolean) {
 
 // One queue per socket. Later messages can be ready first but WebSocket delivery
 // remains ordered, even when a spike spans several snapshot intervals.
-export function inboundTransit(socket: Pick<WebSocket, 'readyState'>, rtt: number, jitter: number) {
+export function inboundTransit(socket: Pick<WebSocket, 'readyState'>, rtt: number, jitter: number, frequency = 20) {
   let snapshots = 0
   const queue: { ready: boolean; deliver: () => void }[] = []
   return (snapshot: boolean, deliver: () => void) => {
     if (!jitter) return afterTransit(socket, rtt, deliver)
-    const extra = snapshot && ++snapshots % 20 === 0 ? jitter : 0
+    const extra = snapshot && ++snapshots % frequency === 0 ? jitter : 0
     const item = { ready: false, deliver }
     queue.push(item)
     setTimeout(() => {

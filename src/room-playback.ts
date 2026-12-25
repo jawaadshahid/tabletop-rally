@@ -22,7 +22,11 @@ function interpolateCar(from: CarState, to: CarState, progress: number): CarStat
 }
 
 export class RoomPlayback {
-  private timeline = new SnapshotTimeline<RoomSnapshot>()
+  private timeline: SnapshotTimeline<RoomSnapshot>
+
+  constructor(responsive = false) {
+    this.timeline = new SnapshotTimeline<RoomSnapshot>(responsive)
+  }
 
   push(snapshot: RoomSnapshot, arrival = performance.now()) {
     this.timeline.push(snapshot, arrival)
@@ -49,6 +53,7 @@ export class RoomPlayback {
     const camera = from.race.camera
     const nextCamera = to?.race.camera
     return {
+      rate: frame.rate,
       holding,
       bufferTargetMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,

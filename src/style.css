@@ -215,3 +215,25 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
+
+dialog.drive-comparison {
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #495369;
+  border-radius: 16px;
+  background: #141923;
+  color: #f9f6eb;
+  font: 16px/1.4 system-ui, sans-serif;
+  touch-action: pan-y;
+}
+.drive-comparison::backdrop { background: #080d18ba; }
+.drive-comparison h2 { margin: 0; }
+.drive-comparison label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.drive-comparison :is(button, select) { margin: 5px 6px 5px 0; min-height: 44px; padding: 6px 12px; background: #30394b; color: white; }
+.drive-comparison button:first-of-type { background: #ffbe48; color: #121826; font-weight: bold; }
+.drive-comparison button:disabled { opacity: .45; }
+.drive-comparison summary { white-space: pre-line; padding: 12px 0; cursor: pointer; border-top: 1px solid #495369; }
+.drive-comparison pre { white-space: pre-wrap; font-size: 12px; }

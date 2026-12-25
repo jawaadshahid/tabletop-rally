@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:ab": "vite --host --mode comparison --open",
     "dev:network": "vite --host --mode network --open",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

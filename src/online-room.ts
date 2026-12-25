@@ -1,3 +1,4 @@
+import type { blindDrive } from './blind-drive.ts'
 import { savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import type { CourseId } from './courses.ts'
@@ -44,9 +45,8 @@ export class OnlineRoom {
   private retryUntil?: number
   private retryDelay = 250
   private leaving = false
-  private readonly playback = new RoomPlayback()
-  private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
-    ? new PlaytestMetrics() : undefined
+  private readonly playback: RoomPlayback
+  private readonly metrics?: PlaytestMetrics
   private slot: number | undefined
   private round = 0
   private canDrive = false
@@ -57,11 +57,16 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0, private readonly jitter = 0) {
+    private readonly practiceRtt = 0, private readonly jitter = 0,
+    private readonly comparison?: ReturnType<typeof blindDrive>) {
+    this.playback = new RoomPlayback(comparison?.responsive)
+    this.metrics = comparison?.metrics ?? (new URL(location.href).searchParams.get('metrics') === '1'
+      ? new PlaytestMetrics() : undefined)
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     this.url.searchParams.set('room', code)
+    if (comparison) this.url.searchParams.set('experiment', String(comparison.hz))
     if (initialTrack) this.url.searchParams.set('track', initialTrack)
     this.resumeKey = roomResumeKey(code)
     this.connect()
@@ -71,7 +76,7 @@ export class OnlineRoom {
     const socket = new WebSocket(this.url, this.resumeKey)
     this.socket = socket
     this.lastViewport = undefined
-    const receive = inboundTransit(socket, this.practiceRtt, this.jitter)
+    const receive = inboundTransit(socket, this.practiceRtt, this.jitter, this.comparison?.hz)
     socket.addEventListener('message', event => {
       const wire = JSON.parse(event.data) as Incoming
       receive('s' in wire, () => processMessage(wire))
@@ -98,6 +103,7 @@ export class OnlineRoom {
       this.round = message.round
       const arrival = performance.now()
       this.metrics?.setFinished(message.race.phase === 'finished')
+      this.comparison?.snapshot('s' in wire ? wire.experiment : undefined, message.idle, arrival)
       this.metrics?.snapshot(arrival, message.idle)
       if (this.metrics && 's' in wire) {
         this.metrics.received(local.appliedSteeringProbe, wire.timings?.[local.slot], arrival)
@@ -153,6 +159,7 @@ export class OnlineRoom {
 
   private onDisconnect({ code }: CloseEvent) {
     if (this.leaving) return
+    this.comparison?.interrupt('Connection interrupted.')
     this.voice?.disconnect(false, 'Race connection lost. Rejoin voice when you reconnect.')
     this.canDrive = false
     this.canReset = false
@@ -208,6 +215,7 @@ export class OnlineRoom {
   frame(delta: number) {
     if (this.slot === undefined) return
     const frame = this.playback.frame(delta, this.slot)
+    if (frame) this.comparison?.frame(frame.holding, frame.rate, performance.now())
     if (frame) this.metrics?.frame(frame.holding, frame.bufferTargetMs, frame.appliedSteeringProbe)
     return frame
   }
