@@ -380,8 +380,8 @@ def jar(m, spice, r, h, at=(0, 0, 0), lid=BRASS):
     """A jar of spice, its label towards the driver."""
     with m.moved(at):
         neck = h - .015
-        m.turned("gloss", toned(SPICES[spice], 1.05), [(r - .003, 0), (r - .0005, .004), (r - .0005, neck - .006), (r - .004, neck)], sides=24)
-        m.turned("alloy", lid, [(r - .0035, neck - .001), (r - .001, neck), (r - .001, h - .002), (r - .003, h), (r * .5, h - .0008), (0, h - .0008)], sides=26)
+        m.turned("gloss", toned(SPICES[spice], 1.05), [(r - .003, 0), (r - .0005, .004), (r - .0005, neck - .006), (r - .004, neck)], sides=16)
+        m.turned("alloy", lid, [(r - .0035, neck - .001), (r - .001, neck), (r - .001, h - .002), (r - .003, h), (r * .5, h - .0008), (0, h - .0008)], sides=16)
         wide, z, tall = 2 * r * math.sin(1.0), .004 + (neck - .008) / 2, min(neck - .012, r * 1.5)
         with m.moved((0, 0, z), math.radians(28), 0, math.pi / 2):
             m.bent(spice, (wide, tall), lambda u: math.sqrt(max(0, (r + .0003) ** 2 - ((u - .5) * wide) ** 2)), n=8)

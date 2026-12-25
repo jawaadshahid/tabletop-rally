@@ -21,8 +21,8 @@ production build.
   seconds and throws whoever is on the toaster; a car that waits for it loses the time it would have saved.
 - `build_kitchen_art.py` makes what the kitchen looks like from that layout, with its light baked in, as Games Room's script does. Run
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
-  layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it) and
-  `kitchen_rest.py` (everything else); it lists any shape or flat face that has none. `build_kitchen_things.py`, run the same way, makes
+  layout, with `-- --quick` for a draft. The models are in `kitchen_models.py` (the hob, the back wall and the worktop beside it),
+  `kitchen_rest.py` (everything else) and `kitchen_bits.py` (toys, cleaning things and baking that line the road); it lists any shape or flat face that has none. `build_kitchen_things.py`, run the same way, makes
   what moves: the kettle, bag, bottle, turntable, rolling pin, toast and the loose spoons, peas, grapes and ice.
 - `make_textures.py` paints the stone, tiles, floor and frost, and `make_print.py` prints the packets and labels; every name on them is made up. Commit the exported files together with the layout.
 - The burners' flames are pictures drawn in `src/kitchen/fire.ts` when the track loads. The steel rim round each burner shows how far

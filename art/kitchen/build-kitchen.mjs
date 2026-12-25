@@ -374,7 +374,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     const spots = [-1, -.5, 0, .5, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * long / 2 - dy * b * deep / 2, y + dy * a * long / 2 + dx * b * deep / 2]))
     if (spots.some(([px, py]) => !stands(px, py, z) || onRoad(px, py, road) || solidNear(px, py, z, clear))) return false
     const item = { x: r2(x), y: r2(y), z0: r2(z), z1: r2(road + tall), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
-    shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length], g: z > 450 && x > X(7.1) ? 'right' : Math.abs(z - Z(table)) < 2 ? 'table' : undefined })
+    shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length], g: z > 450 && x > X(7.1) ? 'right' : Math.abs(z - Z(table)) < 8 ? 'table' : undefined })
     colliders.push({ name: 'Edge block', ...item })
     return true
   }

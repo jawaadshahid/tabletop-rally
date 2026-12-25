@@ -17,7 +17,7 @@ from kitchen_models import BRASS, FINISHES, FRONT, RIGHT, STEEL, Maker, U, bmesh
 
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "kitchen", "kitchen-things.glb")
 hazards, loose = data["hazards"], {i["name"]: i for i in data["track"]["loose"]}
-FINISHES.update({"paper": dict(rough=.8), "wood": dict(rough=.5), "ice": dict(rough=.06, shiny=.7), "crumb": dict(rough=.85), "bottle": dict(rough=.05, shiny=.7, clear=.30), "soap": dict(rough=.08, shiny=.6), "foam": dict(rough=.12, shiny=.7, clear=.72)})
+FINISHES.update({"paper": dict(rough=.8), "wood": dict(rough=.5), "ice": dict(rough=.05, shiny=.9, clear=.88), "crumb": dict(rough=.85), "bottle": dict(rough=.05, shiny=.7, clear=.30), "soap": dict(rough=.08, shiny=.6), "foam": dict(rough=.12, shiny=.7, clear=.72)})
 bpy.ops.wm.read_factory_settings(use_empty=True)
 things = []
 
@@ -67,14 +67,22 @@ for side in (0, 1):
         for i in range(24):
             j = (i + 1) % 24
             bm.faces.new((a[i], a[j], b[j], b[i])[::1 if side == 0 else -1])
+    outline = [[tuple(v.co) for v in line] for line in rows]
     if side:
         m.add(bm, "paper", inner, smooth=False, as_drawn=True)
     else:
-        m.add(bm, "paper", kraft, smooth=False, as_drawn=True)
-m.box("paper", "#5c4327", (w - .03, d - .03, .002), (0, 0, h * .70), 0)
+        top = [v.co.copy() for v in rows[-1]]
+        m.add(bm, "paper", kraft, smooth=True, as_drawn=True)
+        m.hose("paper", "#b0895a", top, .0032, 6, closed=True)                                  # its rim, folded over
+        for k in (1, 7, 13, 19):                                                                 # the creases at its corners
+            m.hose("paper", "#a9824f", [(x * 1.004, y * 1.004, z) for x, y, z in [rows_xyz[k] for rows_xyz in outline]], .0012, 4)
+        m.box("paper", "#2f6b4d", (w * .62, .0006, h * .30), (0, -d / 2 + .0015, h * .30), 0)   # the grocer's band, and its mark
+        m.turned("paper", "#f1ead8", [(h * .10, 0), (0, 0)], (0, -d / 2 + .0006, h * .45), (math.pi / 2, 0, 0), 24)
+        m.turned("paper", "#d9482b", [(h * .055, 0), (0, 0)], (0, -d / 2 + .0002, h * .45), (math.pi / 2, 0, 0), 20)
+m.box("paper", "#6f5433", (w - .03, d - .03, .002), (0, 0, h * .70), 0)
 for k in range(11):
     a, q = k * 2.4, math.sqrt((k + .5) / 11)
-    m.box("ice", ("#dff3fb", "#c4e6f5")[k % 2], (.040, .040, .036), (q * (w / 2 - .055) * math.cos(a), q * (d / 2 - .055) * math.sin(a), h * .70 + .006 * (k % 3)), .006, (.3 * math.sin(k), .3 * math.cos(k * 2), k), 2)
+    m.box("ice", ("#eaf8ff", "#d2eefa")[k % 2], (.040, .040, .036), (q * (w / 2 - .055) * math.cos(a), q * (d / 2 - .055) * math.sin(a), h * .70 + .006 * (k % 3)), .006, (.3 * math.sin(k), .3 * math.cos(k * 2), k), 2)
 for side in (-1, 1):
     y = side * (d / 2 - .008)
     m.hose("paper", "#9c7444", [(-.07, y, h * .90), (-.068, y + side * .012, h * 1.06), (-.035, y + side * .020, h * 1.16), (.035, y + side * .020, h * 1.16), (.068, y + side * .012, h * 1.06), (.07, y, h * .90)], .0048, 8)
@@ -198,7 +206,7 @@ for k in range(11):
 r, m = hazards["susan"]["radius"] * U, thing("turntable")
 for k in range(12):
     line = [(0, 0)] + [((r - .006) * math.cos((k + j / 5) * math.pi / 6), (r - .006) * math.sin((k + j / 5) * math.pi / 6)) for j in range(6)]
-    m.flat("wood", ("#e0b47a", "#8d5832")[k % 2], line, (0, 0, .0018))
+    m.flat("wood", ("#dcb27c", "#c2925c")[k % 2], line, (0, 0, .0018))
 m.turned("wood", "#6b4022", [(r, 0), (r - .001, .0018), (r - .008, .0021)], sides=56)
 for a, b_, colour in ((.62, .585, "#f0dcb4"), (.30, .27, "#f0dcb4")):
     m.turned("wood", colour, [(r * a, .0020), (r * b_, .0020)], sides=48)

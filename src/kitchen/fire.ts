@@ -31,10 +31,11 @@ const flamePicture = (app: AppBase) => painted(app, 'Flames', 64 * frames, 128, 
   const body = smooth(0, .42, inside), core = smooth(.28, .95, inside) * (1 - smooth(.45, .85, h))
   return [.05 + .30 * core, .26 + .50 * core, 1, body * (.95 - .5 * smooth(.35, 1, h))]
 })
-/** The glow on the hob: brightest by the pan, with an edge as far as it burns. The edge of the picture is 1.5 times as far. */
+/** The glow on the hob: brightest by the pan, and fading away to nothing just past the steel rim that shows how far it burns. */
 const glowPicture = (app: AppBase) => painted(app, 'Glow', 128, 128, false, (u, v) => {
   const r = Math.hypot(u - .5, v - .5) * 3
-  return [1, 1, 1, (1 - .62 * smooth(.42, .92, r) + .22 * smooth(.86, .97, r)) * (1 - smooth(.94, 1.04, r)) + .22 * (1 - smooth(.94, 1.5, r)) * smooth(.94, 1.04, r)]
+  const a = 1 - smooth(.30, 1.12, r)
+  return [1, 1, 1, .92 * a * (.35 + .65 * a)]
 })
 
 /** A soft streak, for moving air: nothing at its edges, and longest behind. */

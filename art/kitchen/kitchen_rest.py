@@ -1,5 +1,6 @@
 """Everything in the kitchen away from the hob: the room itself, the fridge, the sink and dishwasher, the left worktop, the table,
 the trolley, the shopping on the floor and all that lines the road. Each thing fills the space that a car hits."""
+import kitchen_bits as bits
 import kitchen_models
 from kitchen_models import *                                            # noqa: F403
 from kitchen_models import MODELS, SPICES, Vector, bmesh, curved, data, door, jar, jars, leaf, making, math, model, one_jar, packet, stock_cubes, toned
@@ -12,8 +13,11 @@ FINISHES.update({
     "dust": dict(rough=.95, shiny=0, clear=.32),
     "clear": dict(rough=.06, shiny=.45, clear=.34),
     "icy": dict(rough=.05, shiny=.8),
-    "shelfglass": dict(rough=.06, shiny=.8),
+    "shelfglass": dict(rough=.05, shiny=.9, clear=.66),
     "honey": dict(rough=.06, shiny=.6, clear=.86),
+    "dishwater": dict(rough=.07, shiny=.5, clear=.80),
+    "scorch": dict(rough=.9, shiny=0, clear=.62),
+    "foam": dict(rough=.45, shiny=.3),
 })
 SHEETS = {}
 RIGHT_SIDE = math.pi / 2                                                # turned so, what faced the player faces right
@@ -183,16 +187,26 @@ def basin(name, g, faces):
         with m.moved((sx * w / 2, sy * d / 2, 0), math.atan2(sy, sx)):
             m.box("steel", steel, (.004, long, deep + .0008), (.001, 0, z), 0)
             m.box("alloy", "#c9cdd0", (.012, long + .024, .0020), (.004, 0, TOP - .0004), .0005)
-    m.box("liquid", "#7fb3bd", (w - .002, d - .002, .001), (0, 0, z + wet), 0)
-    foam = "#eef6f7"
-    for k in range(90):                                    # suds gather along the sides
-        side, along = 1 if k % 2 else -1, m.random.uniform(-.48, .48) * d
-        r = m.random.uniform(.004, .015)
-        m.turned("gloss", foam, [(r, 0), (r * .85, r * .45), (r * .45, r * .72), (0, r * .8)], (side * (w / 2 - .010 - abs(m.random.gauss(0, .028))), along, z + wet), sides=10)
+    m.box("dishwater", "#a9cdc8", (w - .002, d - .002, .001), (0, 0, z + wet), 0)
+    for k in range(22):                                    # suds: heaps of bubbles of every size, on both sides of the rack
+        side = 1 if k % 2 else -1
+        x, y, wide = side * m.random.uniform(.195, .262), m.random.uniform(-.47, .47) * d, m.random.uniform(.026, .050)
+        for i in range(10):
+            a, far = m.random.uniform(0, 6.28), wide * m.random.uniform(0, 1) ** .7
+            r = max(.0035, (wide - far) * m.random.uniform(.28, .50))
+            bx, by = x + far * math.cos(a), y + far * 1.5 * math.sin(a)
+            if .163 + r * .5 < abs(bx) < w / 2 - .003 and abs(by) < d / 2 - .004:
+                m.turned("gloss" if r < .006 else "foam", "#fbfdfd", [(r, 0), (r * .78, r * .58), (0, r * .93)], (bx, by, z + wet), sides=7)
+    for x, y, turn in ((.228, -.235, .5), (.236, -.228, .62), (-.232, .125, -.4)):                # cutlery waiting its turn
+        with m.moved((x, y, z + wet - .004), turn, .10):
+            m.box("alloy", "#c9ced2", (.085, .0075, .0022), (0, 0, 0), .0008)
     dishes = (.215, -.30, .062, "#e9e4d6"), (.205, -.17, .070, "#5f8fa8"), (.215, .27, .060, "#e9e4d6"), (-.215, .20, .066, "#e9e4d6"), (-.205, .06, .058, "#d98a5a"), (-.215, -.26, .064, "#5f8fa8")
     for x, y, r, colour in dishes:
         for k in range(3):
             m.turned("enamel", colour, [(r * .6, 0), (r, .010), (r - .002, .012), (r * .6, .004), (0, .004)], (x + .003 * math.sin(k * 5 + x), y, z + wet - .010 + k * .007), (.06 * math.sin(k + y * 9), .05, 0), 32)
+            if k == 2:                                     # a line round the rim, and what was not eaten
+                m.turned("enamel", toned(colour, .72), [(r - .006, .0118), (r - .010, .0098)], (x + .003 * math.sin(k * 5 + x), y, z + wet - .010 + k * .007), (.06 * math.sin(k + y * 9), .05, 0), 32)
+                m.pebble("food", ("#b5432a", "#d9b23a", "#6f8a3a")[int(abs(y) * 40) % 3], (r * .5, r * .34, .004), (x + r * .12, y - r * .1, z + wet + .008), .2, (0, 0, y * 30), 3)
     m.turned("enamel", "#c65a34", [(.034, 0), (.036, .040), (.033, .040), (.031, .004), (0, .004)], (-.20, -.13, z + wet - .012), (.4, .2, 0), 26)
     m.pebble("cloth", "#f0c534", (.055, .080, .024), (.225, .06, z + wet - .006), .8, (0, 0, .3), 3)
 
@@ -204,7 +218,7 @@ def sink_rack(name, g, faces):
     m, r = Maker("Sink rack", g, x / U, -y / U, z / U), .0026
     n = round(d / .0135)
     for k in range(n + 1):
-        m.rod("alloy", "#c5cacd", (-w / 2, -d / 2 + k * d / n, -r), (w / 2, -d / 2 + k * d / n, -r), r, 7)
+        m.hose("alloy", "#c5cacd", [(-w / 2, -d / 2 + k * d / n, -r), (w / 2, -d / 2 + k * d / n, -r)], r, 7)
     for sx in (-1, -.5, 0, .5, 1):
         m.rod("alloy", "#aab0b5", (sx * (w / 2 - .003), -d / 2 - .02, -r * 2.6), (sx * (w / 2 - .003), d / 2 + .02, -r * 2.6), .0040, 10)
 
@@ -233,11 +247,11 @@ def dish_rack(m, s, w, d, h):
     n = 26
     for k in range(n):
         x = -w / 2 + (k + .5) * w / n
-        m.rod("satin", wire, (x, -d / 2 + .002, 0), (x, -d / 2 + .002, h - .002), .0018, 6)
+        m.hose("satin", wire, [(x, -d / 2 + .002, 0), (x, -d / 2 + .002, h - .002)], .0018, 5)
     for k in range(20):
         y = -d / 2 + (k + .5) * d / 20
-        m.rod("satin", wire, (w / 2 - .002, y, 0), (w / 2 - .002, y, h - .002), .0018, 6)
-        m.rod("satin", wire, (-w / 2 + .002, y, 0), (-w / 2 + .002, y, h - .002), .0018, 6)
+        m.hose("satin", wire, [(w / 2 - .002, y, 0), (w / 2 - .002, y, h - .002)], .0018, 5)
+        m.hose("satin", wire, [(-w / 2 + .002, y, 0), (-w / 2 + .002, y, h - .002)], .0018, 5)
     for x in (-.24, .24):
         for y in (-d / 2, d / 2):
             m.turned("satin", "#5d6b76", [(.016, -.006), (.018, -.004), (.018, .004), (.016, .006), (0, .006)], (x, y, .004), FRONT, 18)
@@ -249,9 +263,9 @@ def rack_floor(name, g, faces):
     m = Maker("Rack floor", g, x / U, -y / U, z / U)
     m.box("satin", "#6f7f8c", (w - .008, d - .008, .002), (0, 0, -.0042), 0)
     for k in range(40):
-        m.box("satin", "#d5dde3", (.0042, d - .006, .003), (-w / 2 + (k + .5) * w / 40, 0, -.003), .0012)
+        m.box("satin", "#d5dde3", (.0042, d - .006, .003), (-w / 2 + (k + .5) * w / 40, 0, -.003), 0)
     for k in range(9):
-        m.box("satin", "#d5dde3", (w - .006, .0042, .003), (0, -d / 2 + (k + .5) * d / 9, -.003), .0012)
+        m.box("satin", "#d5dde3", (w - .006, .0042, .003), (0, -d / 2 + (k + .5) * d / 9, -.003), 0)
 
 
 @model("Dishwasher door")
@@ -307,7 +321,7 @@ def ramps(name, g, faces):
         RAMPS[g](g, *slope("Ramp " + (g or "cheese"), g, face))
 
 
-def plank(material, colour, line, thick=.012, groove=True):
+def plank(material, colour, line, thick=.012, groove=True, scars=None):
     """A wooden board with a line round it."""
     def make(g, m, long, wide):
         (m.boards if "boards" in FINISHES[material] else m.box)(material, colour, (long, wide, thick), (long / 2, 0, -thick), .003)
@@ -316,15 +330,32 @@ def plank(material, colour, line, thick=.012, groove=True):
                 m.box("satin", line, (long - .05, .0035, .0003), (long / 2, side * (wide / 2 - .022), 0), 0)
             for x in (.025, long - .025):
                 m.box("satin", line, (.0035, wide - .044, .0003), (x, 0, 0), 0)
+        for k in range(round(long * 22) if scars else 0):  # years of knives
+            a = m.random.uniform(-.3, .3) + (1.2 if k % 4 == 0 else 0)
+            m.box("satin", scars, (m.random.uniform(.04, .13), .001, .0002), (m.random.uniform(.08, long - .08), m.random.uniform(-.38, .38) * wide, .0001), 0, (0, 0, a))
     return make
 
 
 def ironing(g, m, long, wide):
-    """Its cover: blue ticking with a hem."""
-    m.box("cloth", "#8fb0cc", (long, wide, .016), (long / 2, 0, -.016), .006, steps=2)
-    for k in range(11):
-        y = (k - 5) * wide / 12
-        m.box("cloth", "#eef0ea" if k % 2 else "#5f86a8", (long - .02, .006 if k % 2 else .003, .0003), (long / 2, y, 0), 0)
+    """Its cover: pale blue cotton with a small white print, piped along both sides, and the mark of an iron left on it too long."""
+    m.box("cloth", "#a4bfd6", (long, wide, .016), (long / 2, 0, -.016), .006, steps=2)
+    for side in (-1, 1):
+        m.box("cloth", "#557b9d", (long - .012, .008, .0004), (long / 2, side * (wide / 2 - .010), 0), 0)
+    step = .046
+    for i in range(int((long - .05) / step)):
+        for j in range(int((wide - .05) / step) + 1):
+            y = -wide / 2 + .032 + j * step + (step / 2 if i % 2 else 0)
+            if y < wide / 2 - .028:
+                m.box("cloth", "#eef3f5", (.0075, .0075, .0003), (.03 + i * step, y, 0), 0, (0, 0, math.pi / 4))
+    for side in (-1, 1):                                   # the padded edge, rolled under
+        m.hose("cloth", "#8fb0cc", [(0, side * wide / 2, -.007), (long, side * wide / 2, -.007)], .0085, 8)
+    iron = [(0, 0), (.030, .026), (.075, .043), (.140, .048), (.160, .044), (.166, .034), (.166, -.034), (.160, -.044), (.140, -.048), (.075, -.043), (.030, -.026)]
+    with m.moved((long * .60, .035, 0), .35):
+        m.flat("scorch", "#4a2810", iron, (0, 0, .0005))
+        m.flat("scorch", "#a9865a", [(x * .86 + .012, y * .82) for x, y in iron], (0, 0, .0007))
+        for i in range(4):
+            for j in (-1, 0, 1):
+                m.box("scorch", "#4a2810", (.005, .005, .0002), (.060 + i * .024, j * .016 * (1 + i * .25), .0008), 0)
 
 
 def table_leaf(g, m, long, wide):
@@ -357,14 +388,14 @@ def forks(g, m, long, wide):
         m.box("timber", "#8d5530", (.30, each, .009), (.15, y, -.009), .003, steps=2)
         for x in (.05, .15, .25):
             m.turned("alloy", BRASS, [(.006, .0004), (0, .0004)], (x, y, 0), sides=14)
-        m.box("steel", "#c6cbcf", (long - .52, each * .92, .005), (.30 + (long - .52) / 2, y, -.005), .0015)
+        m.box("alloy", "#c6cbcf", (long - .52, each * .92, .005), (.30 + (long - .52) / 2, y, -.005), .0015)
         for k in (-1, 0, 1):
-            m.box("steel", "#c6cbcf", (.23, each * .25, .005), (long - .115, y + k * each * .335, -.005), .0015)
+            m.box("alloy", "#c6cbcf", (.23, each * .25, .005), (long - .115, y + k * each * .335, -.005), .0015)
 
 
 RAMPS = {
-    "rack": plank("plastic", "#dfe8ea", "#8fb3bd", .010), "table": plank("walnut", "#ffe9cf", "#6b4022"), "board": plank("walnut", "#fff0d8", "#7c4d28", .016),
-    "leaf": table_leaf, "entry": plank("staves", "#eac38c", "#a9743c", .018), "ironing": ironing, "": cheese, "shelf": cheese, "middle": cheese, "forks": forks,
+    "rack": plank("plastic", "#cfe6d2", "#7fae8a", .010, scars="#a9cdb0"), "table": plank("walnut", "#ffe9cf", "#6b4022"), "board": plank("walnut", "#fff0d8", "#7c4d28", .016),
+    "leaf": table_leaf, "entry": plank("staves", "#eac38c", "#a9743c", .018, scars="#b98a55"), "ironing": ironing, "": cheese, "shelf": cheese, "middle": cheese, "forks": forks,
 }
 
 
@@ -626,7 +657,7 @@ def frosty(name, g, faces):
         if g == "middle":
             m.box("frost", "#f2f9fe", (w, d, .004), (x, y, z - .004), 0)
             continue
-        m.box("shelfglass", "#86adb9", (w, d, .004), (x, y, z - .004), 0)
+        m.box("shelfglass", "#9fc9c6", (w, d, .004), (x, y, z - .004), 0)
 
 
 @model("Top shelf", "Pulled-out tray", "Middle shelf")
@@ -887,7 +918,7 @@ def whole_lemon(m, s, w, d, h):
 
 
 def citrus(m, r, h, colour):
-    m.turned("food", colour, [(0, 0), (r * .60, h * .06), (r * .94, h * .30), (r, h * .5), (r * .92, h * .72), (r * .58, h * .93), (0, h * .985)], sides=22)
+    m.turned("food", colour, [(0, 0), (r * .60, h * .06), (r * .94, h * .30), (r, h * .5), (r * .92, h * .72), (r * .58, h * .93), (0, h * .985)], sides=14)
     m.turned("satin", "#5f7a35", [(r * .13, h * .975), (r * .08, h), (0, h)], sides=8)
 
 
@@ -997,6 +1028,10 @@ def honey(name, g, faces):
     sheet_edges(m, "honey", "#b86a0c", line, z)
     sheet_edges(m, "honey", "#e39b1e", line, z + .0003, .955)
     sheet_edges(m, "honey", "#f3b63a", line, z + .0005, .60, (-.03, .02))
+    mid = sum(line, Vector()) / len(line)
+    for dx, dy, long, wide, turn in ((-.10, .05, .11, .012, .5), (-.04, .085, .06, .008, .35), (.10, -.03, .08, .010, .6), (-.16, -.01, .04, .007, .9)):   # the window in it
+        curve = [(long / 2 * math.cos(a), wide * math.sin(a) + .25 * long * math.cos(a) ** 2) for a in (k * math.pi / 8 for k in range(16))]
+        m.flat("glint", "#fff6da", curve, (mid.x + dx, mid.y + dy, z + .0008), (0, 0, turn))
 
 
 @model("Biscuit")
@@ -1072,6 +1107,22 @@ def trolley(m, s, w, d, h):
         x = (k - 1) * (w - .06) / 3
         m.box("painted", CREAM, ((w - .06) / 3 - .010, .006, h - .046), (x, -d / 2 + .014, .005), .002)
         m.turned("alloy", BRASS, [(.004, 0), (.004, .008), (.010, .014), (.011, .019), (0, .023)], (x, -d / 2 + .010, .030), FRONT, 16)
+    lid = TOP - s["z0"] * U + .0002                         # the top that cars drive on lies a little above the wood
+    # What lies on it is flat, and driven over: a tea towel, the shopping list, a child's drawing, and crumbs from the bread.
+    m.printed("towel", (.17, .226), (.40, -.12, lid + .0008), (0, 0, 1.25))
+    m.printed("shopping list", (.085, .11), (-.50, .19, lid + .0008), (0, 0, -.25))
+    m.printed("drawing", (.15, .112), (-.22, .20, lid + .0008), (0, 0, .12))
+    m.turned("satin", "#2f6b4d", [(.0035, 0), (.0035, .0008), (0, .0008)], (-.50, .255, lid + .0008), sides=8)
+    with m.moved((-.36, .16, lid), .5):
+        m.hose("satin", "#d9b23a", [(-.07, 0, .0045), (.055, 0, .0045), (.07, 0, .0045)], [.0042, .0042, .0006], 6)
+        m.hose("satin", "#e7a0a8", [(-.085, 0, .0045), (-.07, 0, .0045)], .0042, 6)
+    for k in range(60):
+        a, far = m.random.uniform(0, 6.28), m.random.uniform(0, 1) ** .6
+        size = m.random.uniform(.0012, .0036)
+        m.turned("matte", ("#d9b074", "#c49354", "#ead2a4")[k % 3], [(size, 0), (size * .6, size * .5), (0, size * .6)], (.05 + .30 * far * math.cos(a), .05 + .17 * far * math.sin(a), lid), sides=5)
+    for k in range(14):                                    # where the bread knife has been
+        a = m.random.uniform(-.25, .25) + (.9 if k % 3 == 0 else 0)
+        m.box("matte", "#4f331d", (m.random.uniform(.04, .12), .0009, .0002), (m.random.uniform(-.1, .22), m.random.uniform(-.12, .2), lid + .0003), 0, (0, 0, a))
     low = .24 - s["z0"] * U                                # a shelf near the floor, well over the cars
     m.boards("staves", PINE, (w - .06, d - .06, .018), (0, 0, low), .003)
     for k, (x, r, colour) in enumerate(((-.42, .11, "#3e6f7c"), (-.08, .13, "#c65a34"), (.32, .12, "#e9dfc8"))):
@@ -1116,9 +1167,9 @@ def paper_cup(m, s, w, d, h):
 # ------------------------------------------------------------------ what lines the road
 def tin(m, name, colour, r, h, at=(0, 0, 0)):
     with m.moved(at):
-        m.turned("alloy", "#cfd3d6", [(r - .001, 0), (r, .001), (r, .003), (r - .0012, .004)], sides=24)
-        m.turned("satin", colour, [(r - .0012, .004), (r - .0012, h - .004)], sides=24)
-        m.turned("alloy", "#cfd3d6", [(r - .0012, h - .004), (r, h - .003), (r, h - .0006), (r - .002, h), (r - .003, h - .002), (0, h - .002)], sides=24)
+        m.turned("alloy", "#cfd3d6", [(r - .001, 0), (r, .001), (r, .003), (r - .0012, .004)], sides=16)
+        m.turned("satin", colour, [(r - .0012, .004), (r - .0012, h - .004)], sides=16)
+        m.turned("alloy", "#cfd3d6", [(r - .0012, h - .004), (r, h - .003), (r, h - .0006), (r - .002, h), (r - .003, h - .002), (0, h - .002)], sides=16)
         wide, tall = 2 * r * math.sin(1.0), min(h - .010, 2 * r * math.sin(1.0) * .433)
         with m.moved((0, 0, h / 2), math.radians(28) - m.turned_by, 0, math.pi / 2):
             m.bent(name, (wide, tall), lambda u: math.sqrt(max(0, (r - .0008) ** 2 - ((u - .5) * wide) ** 2)), n=8)
@@ -1218,9 +1269,9 @@ def espresso(m, w, d, h):
     for k in range(n):
         r, x = min(d, w / n) / 2 - .001, -w / 2 + (k + .5) * w / n
         colour = ("#e9e4d6", "#5f8fa8", "#d98a5a", "#7d9a86")[(k + n) % 4]
-        m.turned("enamel", colour, [(r * .62, 0), (r * .66, .003), (r * .95, h * .5), (r, h - .001), (r - .0018, h), (r - .0036, h - .002), (r * .86, h * .72)], (x, 0, 0), sides=24)
-        m.turned("liquid", "#4a2614", [(r * .88, h * .78), (0, h * .78)], (x, 0, 0), sides=20)
-        m.turned("liquid", "#b9824a", [(r * .88, h * .782), (r * .70, h * .782)], (x, 0, 0), sides=20)
+        m.turned("enamel", colour, [(r * .62, 0), (r * .66, .003), (r * .95, h * .5), (r, h - .001), (r - .0018, h), (r - .0036, h - .002), (r * .86, h * .72)], (x, 0, 0), sides=14)
+        m.turned("liquid", "#4a2614", [(r * .88, h * .78), (0, h * .78)], (x, 0, 0), sides=14)
+        m.turned("liquid", "#b9824a", [(r * .88, h * .782), (r * .70, h * .782)], (x, 0, 0), sides=14)
 
 
 def books(m, w, d, h):
@@ -1245,7 +1296,7 @@ def fruit(colour, kind="apple"):
         shape = {"apple": [(0, h * .05), (r * .45, 0), (r * .88, h * .26), (r, h * .56), (r * .80, h * .86), (r * .36, h * .97), (0, h * .86)],
                  "onion": [(0, 0), (r * .5, h * .04), (r * .95, h * .28), (r, h * .44), (r * .78, h * .66), (r * .30, h * .84), (r * .12, h * .95), (r * .10, h), (0, h)],
                  "tomato": [(0, 0), (r * .6, h * .05), (r * .97, h * .33), (r, h * .55), (r * .80, h * .86), (r * .35, h * .96), (0, h * .92)]}[kind]
-        m.turned("matte" if kind == "onion" else "gloss", colour, shape, sides=20)
+        m.turned("matte" if kind == "onion" else "gloss", colour, shape, sides=14)
         if kind == "apple":
             m.hose("satin", "#5a3a20", [(0, 0, h * .86), (.002, .001, h * .97), (.004, .002, h * 1.06)], .0013, 5)
             leaf(m, "#5a8a3c", (.002, .001, h * .97), .6, 1.0, .022, .011, .5, 3)
@@ -1300,20 +1351,58 @@ SPAGHETTI, TEA, FISH, SUGAR = packet("spaghetti", "#24466b", "#f0d07a"), packet(
 COCOA = packet("cocoa", "#5a3221", "#e0a94c")
 APPLE, PEAR_APPLE, ONION, TOMATO = fruit("#b8301f"), fruit("#8fae3a"), fruit("#c98a4a", "onion"), fruit("#c8311f", "tomato")
 LEMON, ORANGE, LIME, POTATO = fruit("#efc12a", "citrus"), fruit("#e8862a", "citrus"), fruit("#7fa83a", "citrus"), fruit("#c9a26a", "potato")
-# Lying along the road, on the floor (what fell out of the shopping, and what is still to be put away), on the table, and on the worktops.
+# Lying along the road. On the floor it is the shopping near the bag, a child's toys under and round the table, and what is used
+# for cleaning near the dishwasher; on the table, the baking; on the worktops, what is cooked with.
 LONG = {
-    "floor": (PASTA, cucumber, row_of_tins(0), CRACKERS, carrots, TEA, loaf, FISH, eggs, SPAGHETTI, courgettes, row_of_tins(2), SUGAR, salami, FOIL, RICE, tea_towel, COCOA, BUTTER),
-    "table": (COCOA, espresso, SUGAR, books, jars("cinnamon", "paprika", "turmeric", "cumin"), BUTTER, eggs, PAPER, tea_towel, CRACKERS),
-    "top": (TEA, jars("oregano", "pepper", "chilli", "thyme"), espresso, SPAGHETTI, row_of_tins(1), sponges, books, CRACKERS, jars("turmeric", "cumin", "cinnamon", "paprika", lid="#2f3b40"), FOIL, cheese_block, COCOA, tea_towel, RICE),
+    "floor": (PASTA, cucumber, row_of_tins(0), CRACKERS, carrots, TEA, loaf, FISH, eggs, SPAGHETTI, courgettes, row_of_tins(2), SUGAR, salami, FOIL, RICE, COCOA, BUTTER),
+    "toys": (bits.toy_blocks, books, bits.dominoes, bits.toy_train, tea_towel, bits.toy_blocks, bits.crayons, CRACKERS, books, bits.toy_blocks, loaf),
+    "cleaning": (bits.hand_brush, bits.sponges, bits.cloths, tea_towel, FILM, bits.hand_brush, PAPER, bits.cloths, FOIL, bits.sponges),
+    "table": (COCOA, bits.biscuits, SUGAR, books, bits.chocolate, jars("cinnamon", "paprika", "turmeric", "cumin"), bits.cutters, BUTTER, eggs, espresso, PAPER, bits.biscuits, tea_towel, bits.spoons,
+              bits.chocolate, CRACKERS, bits.cutters),
+    "top": (TEA, jars("oregano", "pepper", "chilli", "thyme"), bits.herb_pots, espresso, SPAGHETTI, row_of_tins(1), bits.shakers, sponges, books, bits.spoons, CRACKERS,
+            jars("turmeric", "cumin", "cinnamon", "paprika", lid="#2f3b40"), FOIL, cheese_block, bits.herb_pots, COCOA, tea_towel, RICE),
 }
 SMALL = {
     "floor": (TOMATO, one_tin(0), ONION, APPLE, mushroom, LEMON, one_tin(1), POTATO, ORANGE, PEAR_APPLE, one_tin(3), LIME),
-    "table": (egg_cup, LEMON, one_jar("cinnamon"), APPLE, espresso, stock_cubes),
-    "top": (one_jar("paprika"), LEMON, one_tin(2), espresso, ONION, one_jar("oregano", BRASS), TOMATO, egg_cup),
+    "toys": (bits.ball("tennis"), bits.toy_cube, APPLE, bits.ball("rubber"), ORANGE, bits.toy_cube, POTATO),
+    "cleaning": (bits.soap, LEMON, one_tin(2), bits.ball("tennis"), POTATO, bits.soap, ONION),
+    "table": (egg_cup, LEMON, bits.walnut, one_jar("cinnamon"), APPLE, bits.walnut, espresso, stock_cubes),
+    "top": (one_jar("paprika"), LEMON, one_tin(2), kitchen_models.garlic, espresso, ONION, one_jar("oregano", BRASS), TOMATO, egg_cup, bits.shakers),
 }
 TALL = tall_box("cereal", "#f2b632", "#d9482b"), tall_box("oats", "#efe3c8", "#3f7050")
+THIN = bottle, bits.wine, bits.kitchen_roll, bits.milk_bottle, bottle, bits.squash, bits.pepper_mill, bits.wine
+
+
+def zone(x, y):
+    """Which part of the floor a spot is in, in metres from the room's back left corner."""
+    if x < 3.75 and 1.45 < y < 3.72 or x < 1.25 and y > 3.6:
+        return "toys"
+    if x > 4.9 and y > 3.3 or x > 6.45 and y > 2.2:
+        return "cleaning"
+    return "floor"
+
+
 BLOCKS = {id(s): k for k, s in enumerate([s for s in shapes if s["n"] == "Edge block"])}
 hob_blocks = kitchen_models.edge_block
+
+
+PLACED = []
+
+
+def unlike(pool, first, x, y, z):
+    """The next thing in the pool that nothing close by already is. There is one toy train."""
+    for far in (.9, .6, .42, 0):
+        for k in range(len(pool)):
+            make = pool[(first + k) % len(pool)]
+            if make is bits.toy_train and any(other is make for other, *_ in PLACED):
+                continue
+            if not any(other is make and abs(oz - z) < .1 and math.hypot(ox - x, oy - y) < far for other, ox, oy, oz in PLACED):
+                break
+        else:
+            continue
+        break
+    PLACED.append((make, x, y, z))
+    return make
 
 
 @model("Edge block")
@@ -1322,15 +1411,14 @@ def edge_block(m, s, w, d, h):
     m.turned_by = 0
     if y < .30 and abs(z - TOP) < .02 and min(abs(k - 100 * x) for k in kitchen_models.BESIDE) < .8:
         return hob_blocks(m, s, w, d, h)
-    k, where = BLOCKS[id(s)], "floor" if z < .1 else "table" if .7 < z < .8 else "top"
+    k, where = BLOCKS[id(s)], zone(x, y) if z < .1 else "table" if .7 < z < .8 else "top"
     with upright(m):
         turned = math.sin(m.view) <= -.05
         m.turned_by = -s.get("heading", 0) + (math.pi if turned else 0)
         if h > .10:
-            (TALL[k % 2] if w > .08 else bottle)(m, w, d, h)
+            (TALL[k % 2] if w > .08 else THIN[k * 3 % len(THIN)])(m, w, d, h)
         elif w > .08:
-            pool = LONG[where]
-            pool[k * 7 % len(pool) if where == "floor" else k % len(pool)](m, w, d, h)
+            with m.moved((0, 0, 0), m.random.uniform(-.055, .055)):                 # nothing was put down with a ruler
+                unlike(LONG[where], k * 7, x, y, z)(m, w, d, h)
         else:
-            pool = SMALL[where]
-            pool[k * 5 % len(pool)](m, w, d, h)
+            unlike(SMALL[where], k * 5, x, y, z)(m, w, d, h)
