@@ -19,6 +19,8 @@ export type NurseryHazards = {
   mobile: Spot & { arm: number; radius: number }
   mattress: Area & { z: number }
   nappies: (Spot & { radius: number })[]
+  /** Soft toys in the crib, which give in the same way. */
+  cuddly: (Spot & { radius: number })[]
   /** Round a circle; on the road between the angles `from` and `to`. */
   train: Spot & { r: number; from: number; to: number; half: number; barrier: Spot & { heading: number; half: number } }
   studs: Area[]
@@ -190,7 +192,7 @@ export function nurseryHazards(spec: NurseryHazards) {
       // The mattress gives, and gives back.
       if (car.phase === 'landed' && fell < -bounceLeast && within(car, mattress) && Math.abs(car.z - mattress.z) < 6 && ready(car, 'mattress')) throwUp(car, Math.min(bounceTop, -fell * bounceShare), 'mattress')
 
-      for (const soft of nappies) {
+      for (const soft of [...nappies, ...spec.cuddly]) {
         if (Math.abs(car.z - soft.z) > 30) continue
         const cos = Math.cos(car.heading), sin = Math.sin(car.heading), dx = soft.x - car.x, dy = soft.y - car.y
         const a = Math.max(-carHalfLength, Math.min(carHalfLength, dx * cos + dy * sin)), b = Math.max(-carHalfWidth, Math.min(carHalfWidth, dy * cos - dx * sin))

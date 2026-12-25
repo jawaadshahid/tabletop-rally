@@ -101,6 +101,9 @@ const railway = { x: 4.6, y: 4.65, r: .62 }
 const smears = [{ x: 1.14, y: .615, rx: .15, ry: .085 }, { x: 1.68, y: .47, rx: .09, ry: .07 }]
 const nappies = [1.3, 1.41, 1.52, 1.86, 1.97].map(x => ({ x, y: .775, radius: .046 }))
 
+/** Soft toys in two corners of the crib. They give, as the nappies do. */
+const cuddly = [{ n: 'Rabbit', x: 2.53, y: .96, radius: .07 }, { n: 'Star cushion', x: 3.83, y: .235, radius: .075 }]
+
 // The room.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], '#d8c3a2')
 box('Wall.back', room.x / 2, -.03, 0, room.x + .2, .06, 1.3, '#dfe6e1')
@@ -193,6 +196,9 @@ const dresser = { x0: .16, y0: .1, x1: 2.12, y1: .82 }
 surface('bench', [flat(dresser.x0, dresser.y0, dresser.x1, dresser.y1, table)], '#5f9f98')
 span('Changing table', dresser.x0, dresser.y0, dresser.x1, dresser.y1, 0, table - .004, wood, { top: true })
 span('Nappy stack', .9, .12, 1.5, .27, table, .16, white); span('Wipes box', 1.62, .12, 1.88, .26, table, .1, sky)
+can('Cream tub', .7, .24, table, .042, .06, white); span('Muslins', 1.93, .12, 2.08, .3, table, .07, cream)
+for (const n of nappies) can('Nappy', n.x, n.y, table, n.radius, .095, white, { solid: false })
+for (const c of cuddly) can(c.n, c.x, c.y, crib, c.radius, .1, cream, { solid: false, g: 'crib' })
 
 for (const c of smears) {
   const edge = Array.from({ length: 20 }, (_, i) => { const a = i * Math.PI / 10, w = 1 + .12 * Math.sin(3 * a + c.x * 9); return [c.x + c.rx * w * Math.cos(a), c.y + c.ry * w * Math.sin(a), table + .0004] })
@@ -411,6 +417,7 @@ const hazards = {
   mobile: { ...spot(mobile, crib), arm: u(mobile.arm), radius: u(mobile.radius) },
   mattress: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)), z: r2(Z(crib)) },
   nappies: nappies.map(n => ({ ...spot(n, table), radius: u(n.radius) })),
+  cuddly: cuddly.map(c => ({ ...spot(c, crib), radius: u(c.radius) })),
   train: { ...spot(railway, 0), r: u(railway.r), from: r4(crossing[0]), to: r4(crossing[1]), half: u(trackHalf), barrier: { ...spot({ x: 0, y: 0 }, 0), x: points[barrier][0], y: points[barrier][1], heading: r4(Math.atan2(along(barrier)[1], along(barrier)[0])), half: edges[barrier] } },
   studs: [{ x0: r2(X(6.3)), y0: r2(Y(1.9)), x1: r2(X(7.66)), y1: r2(Y(2.36)) }, { x0: r2(X(1.75)), y0: r2(Y(2.35)), x1: r2(X(2.95)), y1: r2(Y(3.5)) }],
 }

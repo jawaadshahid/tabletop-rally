@@ -1,7 +1,7 @@
 # Nursery (in progress)
 
-An extra track, a baby's room. So far it is a grey-box: a full lap in simple shapes, with collisions, recovery and all its hazards. The
-artwork and rooms are still to come. It has its own preview page and nothing in the game leads to it.
+An extra track, a baby's room. The lap, collisions, recovery and hazards are done. The crib, the changing table and the slide have their finished look; everything
+else is still a plain shape. The rest of the artwork and rooms are still to come. It has its own preview page and nothing in the game leads to it.
 
 To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds. The page is not part of the
 production build.
@@ -21,6 +21,17 @@ production build.
   all over the floor and drives them out again.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for
   stuck cars are Home Office's. The layout helpers and the plain renderer started from the Games Room draft's first version.
+
+## Artwork
+
+- `build_nursery_art.py` makes what stands still and the mobile, from `nursery-track.json`, and bakes the light. **After any layout change,
+  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `MODELS` says which
+  named shapes have a model; the rest stay plain.
+- It takes its tools from Home Office without changing them: `making.py`, and what `build_office_art.py` defines above the line where it
+  starts building its own room. If that line changes, this script stops and says so.
+- `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
+  that hang from the mobile must stand out from it.
+- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. Moving things that have no model yet are drawn there.
 
 ## Hazards
 

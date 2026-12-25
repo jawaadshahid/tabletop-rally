@@ -222,11 +222,13 @@ test('the cream is slippery, and there is room to steer round each smear', () =>
   assert.ok(turn(1.02, .61) < turn(1.02, .44) * .75, `cream ${turn(1.02, .61).toFixed(2)}, mat ${turn(1.02, .44).toFixed(2)}`)
 })
 
-test('a rolled nappy stops a car softly and lets it go again', () => {
-  const session = nurserySession(), { car } = session.state, nappy = spec.nappies[1]
-  Object.assign(car, garageCar(session.world, nappy.x, nappy.y - 70, Math.PI / 2, nappy.z), { vy: 300 })
+// The cushion lies against the back rail, so a car comes at it from the other side.
+for (const [name, nappy, way] of [['a rolled nappy', spec.nappies[1], 1], ['the rabbit', spec.cuddly[0], 1], ['the star cushion', spec.cuddly[1], -1]]) test(name + ' stops a car softly and lets it go again', () => {
+  const session = nurserySession(), { car } = session.state
+  session.recoverNear(near(nappy.x / metre + 4.1, nappy.y / metre + 3.15, nappy.z / metre))
+  Object.assign(car, garageCar(session.world, nappy.x, nappy.y - 70 * way, way * Math.PI / 2, nappy.z), { vy: 300 * way })
   let hardest = 0, back = 0
-  for (let i = 0; i < 120; i++) { const was = car.vy; session.tick(idle); hardest = Math.max(hardest, Math.abs(car.vy - was)); back = Math.min(back, car.vy) }
+  for (let i = 0; i < 120; i++) { const was = car.vy; session.tick(idle); hardest = Math.max(hardest, Math.abs(car.vy - was)); back = Math.min(back, car.vy * way) }
   assert.notEqual(car.phase, 'crashed')
   assert.ok(hardest < 60, 'no single jolt: ' + hardest.toFixed(0))
   assert.ok(back > -160, 'not flung back: ' + back.toFixed(0))

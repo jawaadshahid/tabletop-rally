@@ -1,18 +1,26 @@
-// Draws the Nursery preview with plain coloured shapes: no textures and no baked light, so the layout can change
-// freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Nursery preview. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
+// the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
+// (office-render.ts). What moves is made here from plain shapes until it has a model.
 import {
-  BUFFER_DYNAMIC, VertexBuffer, VertexFormat,
-  Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
-  PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
+  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
+  TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, VertexBuffer, VertexFormat, createGraphicsDevice,
 } from 'playcanvas'
-import type { RenderComponent } from 'playcanvas'
+import type { GraphNode, RenderComponent } from 'playcanvas'
 import { ballPit, ballStep } from './balls.ts'
 import { horseAt, jackAt, mobileAt, monitorAt, trainAt } from './hazards.ts'
-import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
+import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
+import roadLight from '../assets/nursery/nursery-light.json' with { type: 'json' }
+import roomUrl from '../assets/nursery/nursery-room.glb?url'
+import shadeUrl from '../assets/nursery/nursery-shade.webp?url&no-inline'
+import thingsUrl from '../assets/nursery/nursery-things.glb?url'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
+import { contactShadow } from '../garage/contact-shadow.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
 import { nursery } from './nursery-course.ts'
 import type { nurserySession, NurseryShape } from './nursery-course.ts'
@@ -22,7 +30,9 @@ type Point = readonly [number, number, number]
 type Session = ReturnType<typeof nurserySession>
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
+/** Cars never get darker than this, so that nobody loses theirs under the crib. */
+const carLeast = .8
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -59,50 +69,109 @@ class Sketch {
   }
 }
 
+const shadeLift = 1.6
+/** Engine lines the baked room swaps: it reads the lightmap's compact brightness scale (save_light in
+ *  art/garage/export_garage.py), and shines less where little light arrives. */
+const roomLines = [
+  { chunk: 'lightmapPS', from: 'void getLightMap() {', to: `
+    vec3 storedLight(vec3 stored) { return (exp2(stored * ${Math.log2(1 + lightTop * lightLevels).toFixed(6)}) - 1.0) / ${lightLevels.toFixed(1)}; }
+    uniform sampler2D nurseryShade;
+    float lightArriving = 1.0;
+    float sunArriving = 1.0;
+    void getLightMap() {` },
+  { chunk: 'lightmapPS', from: 'dLightmap *= {STD_LIGHT_TEXTURE_DECODE}(', to: 'dLightmap *= (' },
+  { chunk: 'lightmapPS', from: '#ifdef STD_LIGHT_VERTEX', to: `
+      dLightmap = storedLight(dLightmap);
+      sunArriving = texture2D(nurseryShade, {STD_LIGHT_TEXTURE_UV}).r;
+      // An eye gets used to the shade under a desk: lift it, and leave the open room as it is.
+      dLightmap *= 1.0 + ${shadeLift.toFixed(2)} * exp(-dot(dLightmap, vec3(.3, .6, .1)) / .35);
+      lightArriving = dot(dLightmap, vec3(.3, .6, .1));
+      #ifdef STD_LIGHT_VERTEX` },
+  { chunk: 'reflectionEnvPS', from: 'dReflection += vec4(calcReflection(reflDir, gloss), material_reflectivity);',
+    to: 'dReflection += vec4(calcReflection(reflDir, gloss) * clamp(.06 + lightArriving * 1.3, 0.0, 1.0), material_reflectivity);' },
+  // The sun's only light on the room: past everything that stands still, as baked, and then past what moves, live.
+  { chunk: 'lightDiffuseLambertPS', from: 'return max(dot(worldNormal, -lightDirNorm), 0.0);', to: 'return max(dot(worldNormal, -lightDirNorm), 0.0) * sunArriving;' },
+] as const
+
+type Kit = { instantiateRenderEntity(): Entity }
+function loadKit(app: Application, name: string, url: string) {
+  const asset = new Asset(name, 'container', { url })
+  app.assets.add(asset)
+  return new Promise<Kit>((resolve, reject) => {
+    asset.once('load', () => resolve(asset.resource as unknown as Kit))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+}
+/** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
+const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+
 export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
-  // Light: a window's sun with shadows, and a soft fill.
-  app.scene.ambientLight = new Color(.85, .88, .98)
-  const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .94, .84), intensity: 1.35, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
-  sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
-  app.root.addChild(sun)
+  // The room all round lights what moves, and everything reflects it.
+  const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
+  panorama.setSource(envPicture)
+  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
+  lighting.destroy()
+  panorama.destroy()
+  app.scene.ambientLight = Color.BLACK
+
+  // The sun: as strong and as warm as SUN and SUN_COLOUR in art/nursery/build_nursery_art.py, whose bounced light is baked. It shines twice.
+  // On what moves, past everything. And on the room, past only what moves: the still things' soft shadows are baked.
+  const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
+    const node = new Entity(name, app)
+    node.addComponent('light', { type: 'directional', color: new Color(1, .946, .867), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
+      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+    node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
+    app.root.addChild(node)
+    return node.light!
+  }
+  // What only throws a shadow has a layer of its own, which the first light sees and the camera does not.
+  const shade = new Layer({ name: 'Shadows only' })
+  app.scene.layers.push(shade)
+  const sun = sunshine('Sun on what moves', MASK_AFFECT_DYNAMIC, .05, .010)
+  sun.layers = [...sun.layers, shade.id]
+  // A car is low: its shadow only shows when the picture it is taken from is fine. So that is kept to what is in view.
+  const sunOnRoom = sunshine('Sun on the room', MASK_AFFECT_LIGHTMAPPED, 0, 0), inView = new BoundingBox(new Vec3(), new Vec3(1, .4, 1))
+  sunOnRoom.shadowBounds = inView                          // from the start: set later, every shader would be built again on the road
+
+  /** Shapes that throw shadows and are never seen, from corners in metres. In pieces by where they stand, so that each
+   *  frame only deals with those near the car, and in one go for each: far cheaper than a thing and a material at a time. */
+  const unseen = new StandardMaterial()
+  unseen.update()
+  function shadesOf(name: string, corners: ArrayLike<number>, piece = 1.1) {
+    const cells = new Map<string, number[]>()
+    for (let i = 0; i < corners.length; i += 9) {
+      const key = [0, 2].map(k => Math.floor((corners[i + k] + corners[i + 3 + k] + corners[i + 6 + k]) / 3 / piece)).join()
+      const cell = cells.get(key) ?? []
+      if (!cell.length) cells.set(key, cell)
+      for (let k = 0; k < 9; k++) cell.push(corners[i + k])
+    }
+    const node = new Entity(name, app)
+    node.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: [...cells.values()].map(cell => {
+      const mesh = new Mesh(device)
+      mesh.setPositions(cell)
+      mesh.update()
+      return new MeshInstance(mesh, unseen)
+    }) })
+    app.root.addChild(node)
+  }
 
   const camera = new Entity('Camera', app)
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.13, .14, .17), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
+  camera.camera!.layers = camera.camera!.layers.filter(id => id !== LAYERID_SKYBOX)      // the panorama is for reflections only
   app.root.addChild(camera)
-
-  // Every colour in a fade group is one mesh. Fading swaps in a see-through copy of its material.
-  const groups = new Map<string, { sketch: Sketch; g: string; c: string }>()
-  const sketchFor = (c: string, g = '') => {
-    const key = [c, g].join('|')
-    if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c })
-    return groups.get(key)!.sketch
-  }
-  for (const shape of shapes) {
-    const sketch = sketchFor(shape.c, shape.g)
-    if (shape.k === 'box') sketch.box(shape)
-    else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
-    else {
-      // Faces come from ramps running every way: turn over the ones that would face down.
-      const [[ax, ay], [bx, by], [cx, cy]] = shape.p, up = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0
-      sketch.face(...(up ? shape.p : [...shape.p].reverse()))
-    }
-  }
-  roadMarks((g, c) => sketchFor(c, g))
 
   const materialFor = (c: string) => {
     const material = new StandardMaterial()
     material.diffuse = colourOf(c)
-    material.useSkybox = false
-    material.gloss = .3
-    // The cream shines, even in the shade.
-    if (c === '#fffdf6') material.emissive = new Color(.3, .3, .28)
-    material.specular = new Color(.04, .04, .04)
+    material.useMetalness = true
+    material.metalness = 0
+    material.gloss = .55
     material.update()
     return material
   }
@@ -120,16 +189,84 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     mesh.update()
     return mesh
   }
-  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
+  // Something faded is drawn as one clean pane: first only how near it is, then its colour, so that of all its layers
+  // just the nearest shows.
+  const nearest = new StandardMaterial()
+  nearest.redWrite = nearest.greenWrite = nearest.blueWrite = nearest.alphaWrite = false
+  nearest.blendType = BLEND_NORMAL
+  nearest.depthWrite = true
+  nearest.update()
+  type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial; front: MeshInstance }
   const fading = new Map<string, Part[]>()
+  function fades(g: string, render: RenderComponent, parts: Omit<Part, 'front'>[]) {
+    const whole = parts.map(part => {
+      const front = new MeshInstance(part.instance.mesh!, nearest, part.instance.node)
+      front.drawBucket = 101
+      return { ...part, front }
+    })
+    const node = new Entity('Nearest of ' + render.entity.name, app)
+    node.addComponent('render', { meshInstances: whole.map(part => part.front), castShadows: false })
+    render.entity.addChild(node)
+    for (const { front } of whole) front.visible = false
+    fading.set(g, [...fading.get(g) ?? [], ...whole])
+  }
   function add(name: string, sketch: Sketch, material: StandardMaterial, parent: Entity = app.root as Entity, g?: string) {
     const node = new Entity(name, app), instance = new MeshInstance(meshOf(sketch), material)
     node.addComponent('render', { meshInstances: [instance], castShadows: true })
     parent.addChild(node)
-    if (g) fading.set(g, [...fading.get(g) ?? [], { instance, solid: material, glass: seeThrough(material) }])
+    if (g) fades(g, node.render!, [{ instance, solid: material, glass: seeThrough(material) }])
     return node
   }
-  for (const { sketch, g, c } of groups.values()) add(c + ' ' + g, sketch, materialFor(c), undefined, g)
+
+  // ---------------------------------------------------------------- the room
+  const lightmap = new Texture(device, { name: 'Nursery light', width: lightPicture.width, height: lightPicture.height, format: PIXELFORMAT_RGBA8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  lightmap.setSource(lightPicture)
+  // How much of the sun reaches each spot: bake in build_nursery_art.py.
+  const shadows = new Texture(device, { name: 'Nursery shadows', width: shadePicture.width, height: shadePicture.height, format: PIXELFORMAT_R8,
+    mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+  shadows.setSource(shadePicture)
+  const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
+  app.root.addChild(still)
+  // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
+  const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
+  const solid: number[] = [], spot = new Vec3()
+  for (const render of still.findComponents('render') as RenderComponent[]) {
+    // Each mesh is called "room." and the group it fades with.
+    const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
+    for (const instance of render.meshInstances ?? []) {
+      const material = instance.material as StandardMaterial
+      if (!looks.has(material)) {
+        material.lightMap = lightmap
+        material.lightMapUv = 1
+        material.vertexColorGamma = true
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        changeShader(device, material, roomLines)
+        material.setParameter('nurseryShade', shadows)
+        material.update()
+        const glass = seeThrough(material)
+        glass.setParameter('nurseryShade', shadows)
+        looks.set(material, glass)
+      }
+      // The room stands still: its shadows are baked, and for what moves all of it throws its shade together.
+      instance.castShadows = false
+      instance.mask = MASK_AFFECT_LIGHTMAPPED
+      const at: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
+      instance.mesh!.getPositions(at)
+      // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_nursery_art.py).
+      const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
+      instance.mesh!.getIndices(order)
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k]
+        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
+        solid.push(spot.x, spot.y, spot.z)
+        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      }
+      parts.push({ instance, solid: material, glass: looks.get(material)! })
+    }
+    if (g) fades(g, render, parts)
+  }
+  shadesOf('Room shadows', solid)
 
   // ---------------------------------------------------------------- what hides the car fades
   const hiding = [...roofs(), { x: spec.horse.x, y: spec.horse.y1 + 60, z0: 90, z1: 290, halfX: 45, halfY: 160, heading: 0, g: 'horse' }] as (Box & { g?: string })[]
@@ -150,13 +287,26 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   let hidden = new Set<string>()
   const isHidden = (g: string) => hidden.has(g)
   function fadeWhatHides(car: View) {
-    const next = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
-    if (next.size === hidden.size && [...next].every(g => hidden.has(g))) return
-    hidden = next
+    hidden = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
+    fadeAll()
+  }
+  /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
+  const fadedBy = new Map<string, number>(), fadeTime = 200
+  let fadedAt = -Infinity
+  function fadeAll() {
+    const now = performance.now(), step = (now - fadedAt) / fadeTime
+    fadedAt = now
     for (const [g, parts] of fading) {
-      const gone = isHidden(g)
-      for (const { instance, solid, glass } of parts) {
-        instance.material = gone ? glass : solid
+      const goal = isHidden(g) ? 1 : 0, was = fadedBy.get(g) ?? 0
+      if (goal === was && (goal === 0 || step < 100)) continue
+      const by = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step), opacity = 1 - (1 - faded) * by * by * (3 - 2 * by)
+      fadedBy.set(g, by)
+      for (const { instance, solid, glass, front } of parts) {
+        instance.material = by ? glass : solid
+        instance.drawBucket = by ? 100 : 127
+        front.visible = by > 0
+        if (by) instance.setParameter('material_opacity', opacity)
+        else instance.deleteParameter('material_opacity')
       }
     }
   }
@@ -188,8 +338,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // ---------------------------------------------------------------- what moves
   const own = { x: 0, y: 0, heading: 0 }
-  const lit = (c: string) => { const material = materialFor(c); material.emissive = colourOf(c); material.update(); return material }
-  const lamps = { off: materialFor('#4a4f52'), green: lit('#4fd06a'), amber: lit('#ffb02e'), red: lit('#ff4a3d') }
+  const glowing = (c: string) => { const material = materialFor(c); material.emissive = colourOf(c); material.update(); return material }
+  const lamps = { off: materialFor('#4a4f52'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d') }
   const lamp = (parent: Entity, radius: number, thick: number) => {
     const s = new Sketch()
     s.can(0, 0, 0, thick, radius, 14)
@@ -224,11 +374,22 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const { jack } = spec, lid = thing('Lid', undefined, ['#f0c24b', s => s.box({ ...own, x: -jack.half, z0: 0, z1: 3, halfX: jack.half, halfY: jack.half })], ['#8a5fb0', s => s.box({ ...own, x: -jack.half, z0: 3, z1: 3.6, halfX: jack.half * .5, halfY: jack.half * .5 })])
   const clown = thing('Clown', undefined, ['#d9d9de', s => s.can(0, 0, -60, 34, 9)], ['#e0524a', s => s.can(0, 0, 34, 62, 20)], ['#f6d9c0', s => s.can(0, 0, 62, 92, 17)], ['#4f7fc0', s => s.can(0, 0, 92, 108, 11)])
   const handle = thing('Handle', undefined, ['#c8483c', s => { s.box({ ...own, y: 0, z0: -4, z1: 4, halfX: 4, halfY: 26 }); s.box({ ...own, x: 9, y: 24, z0: -6, z1: 6, halfX: 12, halfY: 6 }) }])
-  // The mobile: a cross of wood and four felt shapes, low over the mattress. The cross is thin, and never hides a car.
-  const mobileTop = spec.mobile.z + 175, cross = thing('Mobile', undefined, ['#c99a62', s => { for (const a of [0, Math.PI / 2]) s.box({ ...own, heading: a, z0: -3, z1: 3, halfX: spec.mobile.arm, halfY: 3 }) }])
-  const felt = ['#f0c24b', '#7fb0d2', '#e58a72', '#9dbf9a'].map((c, i) => thing('Felt ' + i, undefined, [c, s => s.can(0, 0, 4, 34, spec.mobile.radius, [5, 24, 4, 6][i])], ['#e9e2d3', s => s.box({ ...own, z0: 34, z1: 175, halfX: .8, halfY: .8 })]))
-  // Rolled nappies.
-  for (const [i, nappy] of spec.nappies.entries()) place(thing('Nappy ' + i, undefined, [i % 2 ? '#fbf8f0' : '#e6eef2', s => s.can(0, 0, 0, 52, nappy.radius)], ['#9cc3dd', s => s.can(0, 0, 20, 30, nappy.radius + .8)]), nappy.x, nappy.y, nappy.z)
+  // The mobile: a cross of wood and four felt shapes, low over the mattress. It goes with the crib when that fades.
+  const parts = things.instantiateRenderEntity(), kitLooks = new Map<StandardMaterial, StandardMaterial>()
+  for (const render of parts.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
+    const from = instance.material as StandardMaterial
+    if (!kitLooks.has(from)) {
+      const material = from.clone()
+      if (material.diffuseMap) material.diffuseMap.anisotropy = 8
+      material.update()
+      kitLooks.set(from, material)
+    }
+    instance.material = kitLooks.get(from)!
+    instance.castShadows = true
+  }
+  app.root.addChild(parts)
+  const part = (name: string) => parts.findByName(name) as Entity
+  const mobileTop = spec.mobile.z + 175, cross = part('Mobile'), felt = [0, 1, 2, 3].map(i => part('Felt ' + i))
   // The train, its lamps and its barrier.
   const wagons = ['#d9483c', '#3f7fbf', '#f0c24b'].map((c, i) => thing('Wagon ' + i, undefined, [c, s => { s.box({ ...own, z0: 9, z1: i ? 34 : 30, halfX: 32, halfY: 20 }); if (!i) s.box({ ...own, x: -16, z0: 30, z1: 48, halfX: 15, halfY: 18 }) }],
     ['#2e3136', s => { s.box({ ...own, z0: 2, z1: 10, halfX: 26, halfY: 22 }); if (!i) s.can(16, 0, 30, 46, 7) }]))
@@ -290,7 +451,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     place(handle, jack.x + jack.half + 26, jack.y, jack.z - 8)
     handle.setRotation(tip.setFromAxisAngle(Vec3.RIGHT, box.handle * deg))
     const hung = mobileAt(spec.mobile, time)
-    hung.forEach((shape, i) => place(felt[i], shape.x, shape.y, spec.mobile.z, time))
+    hung.forEach((shape, i) => place(felt[i], shape.x, shape.y, spec.mobile.z, time * .7 + i))
+    for (const node of [cross, ...felt]) node.enabled = !isHidden('crib')
     place(cross, spec.mobile.x, spec.mobile.y, mobileTop, Math.atan2(hung[0].y - spec.mobile.y, hung[0].x - spec.mobile.x))
     const rail = trainAt(spec.train, time)
     rail.cars.forEach((c, i) => place(wagons[i], c.x, c.y, 0, c.heading))
@@ -300,15 +462,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }
 
   // ---------------------------------------------------------------- the car
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
-  panorama.setSource(picture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
-  lighting.destroy()
-  panorama.destroy()
   const car = new Entity('Car', app)
   app.root.addChild(car)
-  let body: Entity | undefined
+  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit = [...roadLight.light[0]], shone = [0, 0, 0]
+  let body: Entity | undefined, painted: StandardMaterial[] = []
   async function setCar(model: GarageCarModel) {
     const asset = new Asset(model.name, 'container', { url: model.model })
     app.assets.add(asset)
@@ -317,6 +474,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       asset.once('error', reject)
       app.assets.load(asset)
     })
+    painted = []
+    shone.fill(0)
     const next = (asset.resource as unknown as { instantiateRenderEntity(): Entity }).instantiateRenderEntity()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
@@ -324,8 +483,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         const material = (instance.material as StandardMaterial).clone()
         if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
         material.envAtlas = reflections
-        material.reflectivity = .5
         material.update()
+        painted.push(material)
         instance.material = material
         instance.castShadows = true
       }
@@ -360,6 +519,18 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       car.setRotation(over.mul(car.getRotation()))
     }
     car.enabled = (pose.wreck?.fade ?? 1) > .3
+    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
+    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+    // Cars take the soft light of wherever they are: bright on the tables, dim beneath the crib.
+    const here = roadLight.light[Math.round(session.state.sample / roadLight.every) % roadLight.light.length], lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+    lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * .08 })
+    if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+      lit.forEach((now, k) => { shone[k] = now })
+      for (const material of painted) {
+        material.ambient = new Color(shone[0], shone[1], shone[2])
+        material.update()
+      }
+    }
     const shown = performance.now()
     rollBalls([pose], Math.min(.05, (shown - drawnAt) / 1000))
     drawnAt = shown
@@ -378,29 +549,56 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     camera.camera!.fov = trackFov(w, h, false)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
+    inView.center.set(focus.x, focus.y - .3, focus.z)
+    sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
     app.render()
   }
+  // Building a shader stops the game for a tenth of a second on a phone. So before the first lap everything is drawn once,
+  // wherever it is, solid and then see-through: whatever comes into view later is ready.
+  function warm() {
+    const off = (app.root.find((e: GraphNode) => e instanceof Entity && !e.enabled) as Entity[]).filter(e => !!e.render)
+    const all = (app.root.findComponents('render') as RenderComponent[]).flatMap(c => c.meshInstances ?? []), culled = all.map(i => i.cull)
+    for (const node of off) node.enabled = true
+    for (const instance of all) instance.cull = false
+    app.render()
+    for (const { instance, glass, front } of [...fading.values()].flat()) {
+      instance.material = glass
+      instance.drawBucket = 100
+      instance.setParameter('material_opacity', .5)
+      front.visible = true
+    }
+    app.render()
+    // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
+    // (the engine never clears it). So each is made both ways, or some would be built again on the road.
+    const bothWays = () => {
+      const glowing = new Set(all.map(i => i.material).filter((m): m is StandardMaterial => m instanceof StandardMaterial && !m.useLighting))
+      for (const reached of [0, 1]) {
+        for (const material of glowing) {
+          material.onUpdateShader = options => {
+            options.litOptions.lightMaskDynamic = reached
+            return options
+          }
+          material.clearVariants()
+        }
+        app.render()
+      }
+    }
+    bothWays()
+    for (const { instance, solid, front } of [...fading.values()].flat()) {
+      instance.material = solid
+      instance.drawBucket = 127
+      instance.deleteParameter('material_opacity')
+      front.visible = false
+    }
+    bothWays()
+    all.forEach((instance, i) => { instance.cull = culled[i] })
+    for (const node of off) node.enabled = false
+  }
+  // Everything has to be somewhere first: the camera, and what hangs from the clock.
+  draw(session.state.car, session.state.car, session.props)
+  warm()
   return { draw, setCar }
 }
 
-/** The start line, and an arrow lying on the road every so often. */
-function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
-  const { points, start } = track, n = points.length, line = start.x + .25 * track.unitsPerMetre, square = 17
-  for (let row = 0; row < 3; row++) for (let k = -7; k < 7; k++) {
-    const x = line + row * square, y = start.y + k * square, z = (start.z ?? 0) + .8
-    sketch(undefined, (row + k) % 2 ? '#15171c' : '#ffffff').face([x, y, z], [x + square, y, z], [x + square, y + square, z], [x, y + square, z])
-  }
-  const place = (i: number, side: number): Point => {
-    const [x, y, z] = points[(i + n) % n], [ax, ay] = points[(i - 1 + n) % n], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay)
-    return [x - (by - ay) / length * side, y + (bx - ax) / length * side, z + .7]
-  }
-  for (let i = 13; i < n; i += 26) {
-    // Only where the road is level for the length of the arrow, or it would sink into a ramp.
-    if ([-2, -1, 1, 2].some(d => Math.abs(points[(i + d + n) % n][2] - points[i][2]) > .5)) continue
-    const g = roofs().find(r => Math.abs(r.x - points[i][0]) < r.halfX && Math.abs(r.y - points[i][1]) < r.halfY && Math.abs(r.z1 - points[i][2]) < 30)?.g
-    sketch(g, '#f0561d').face(place(i - 1, -26), place(i + 2, 0), place(i, 0))
-    sketch(g, '#f0561d').face(place(i - 1, 26), place(i, 0), place(i + 2, 0))
-  }
-}
 const roofs = () => shapes.filter((s): s is Box & NurseryShape => !!s.roof && s.k === 'box')
