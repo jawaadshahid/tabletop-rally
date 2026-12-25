@@ -213,7 +213,7 @@ test('everyone is told where the hazards and the ice are, and nothing runs backw
   for (let i = 0; i < 14 / fixedStep; i++) {
     stepRoom(room, room.startTick + i)
     ice = Math.max(ice, room.desk.propChanges().length)
-    puddles = Math.max(puddles, (room.desk.garageState().kitchen.length - 3) / 2)
+    puddles = Math.max(puddles, (room.desk.garageState().kitchen.length - 4) / 2)
   }
   assert.ok(ice >= 5 && puddles >= 3, ice + ' cubes, ' + puddles + ' puddles')
   assert.deepEqual(room.desk.propChanges(), [], 'nothing to tell once the ice is gone')
@@ -224,9 +224,9 @@ test('everyone is told where the hazards and the ice are, and nothing runs backw
   assert.deepEqual(got.garage.kitchen, room.desk.garageState().kitchen)
   assert.ok(JSON.stringify(got.garage).length < 400)
   assert.deepEqual(packKitchen(kitchenBetween(got.garage.kitchen)), got.garage.kitchen)
-  const half = kitchenBetween([kitchenCycle - .02, 1, 2, 10, 20], [.03, 1.05, 2, 10, 20], .5)
+  const half = kitchenBetween([kitchenCycle - .02, 1, 2, -30, 10, 20], [.03, 1.05, 2, -40, 10, 20], .5)
   assert.ok(Math.abs(half.time - .005) < .002, 'over the end of its cycle')
   assert.ok(Math.abs(half.squirted - 1.025) < .001)
-  assert.deepEqual([half.aim, half.wet], [2, [[10, 20]]])
-  assert.equal(kitchenBetween([5, 9, 0], [5.05, .02, 1], .5).squirted, 9, 'squirted again in between')
+  assert.deepEqual([half.aim, half.pin, half.wet], [2, -35, [[10, 20]]])
+  assert.equal(kitchenBetween([5, 9, 0, 0], [5.05, .02, 1, 0], .5).squirted, 9, 'squirted again in between')
 })

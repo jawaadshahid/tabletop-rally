@@ -44,7 +44,7 @@ production build.
 | Washing-up bottle | Always lies there, in the middle of the road | Squirts soap that is slippery for 5 s: back up the road, or to the side the car is turning to as it drives over it. It knocks aside whoever else it hits, and they slide for 1.6 s; the car that sent it is safe | Pass it on either side, or use it on whoever is behind or beside you |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |
 | Spinner (a wind-up toy on the floor) | Jerks, and arrows flash which way, 1.2 s | One half speeds cars up, the other holds them back; it turns the other way each time | Pick the half that goes your way |
-| Rolling pin | Always rolling | Pushes cars along the back of the table | The inner half of the road |
+| Rolling pin | A car knocks it | Lies across the outer half of the dough. It rolls away, slows where the dough is thicker, rolls back and settles | The inner half of the road |
 | Kettle | Shakes, lid hops, 1.4 s | Steam shoves cars across the road, then the kettle swings round and it blows them along | Be late rather than early, by the wall |
 | Toaster | Slots glow brighter, 1.9 s | Throws cars up to the forks, and sets them down facing along them | The road |
 | Kitchen knife | Lifts by its handle and shakes, with a red line where it will fall, 1.4 s | Chops every 4 s: a car under it crashes, and rounds of carrot fly across the road. Lying on the board it is a low wall | The inner half of the board is always free |

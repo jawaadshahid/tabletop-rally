@@ -1,6 +1,6 @@
 // What the Kitchen's hazards sound like, off the same clock that draws them, so that each warning is heard as well as seen.
 import type { hazardSounds } from '../audio.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, knifeAt, pinAt, susanAt, toastAt } from './hazards.ts'
+import { burnerAt, hoodAt, iceAt, kettleAt, knifeAt, susanAt, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 
 type Sound = ReturnType<typeof hazardSounds>
@@ -8,7 +8,8 @@ type Point = { x: number; y: number }
 
 /** Call every frame. `crashed`: each car that has, in its own place. */
 export function kitchenSounds({ burners, hood, bottle, ice, susan, pin, kettle, toaster, knife }: KitchenHazards, sound: Sound) {
-  return ({ time, squirted }: KitchenClock, view: Point, crashed: (Point | undefined)[]) => {
+  let rolled = 0, rolledAt = 0
+  return ({ time, squirted, pin: far }: KitchenClock, view: Point, crashed: (Point | undefined)[]) => {
     /** On and off again this often, for what clicks, rattles or whirs. */
     const every = (seconds: number) => time % seconds < seconds / 2
     for (const [i, burner] of burners.entries()) {
@@ -46,7 +47,12 @@ export function kitchenSounds({ burners, hood, bottle, ice, susan, pin, kettle, 
     const { warning, spin } = susanAt(time)
     sound('ratchet', warning && every(.25), view, susan, 760, 540, .05)
     sound('turntable', Math.abs(spin) > .3, view, susan, 130, 260, 1.8, true)
-    const { x, vx } = pinAt(pin, time)
-    sound('pin', Math.abs(vx) > 25 && every(.44), view, { x, y: pin.y }, 170, 110, .34, true)
+    // Wood trundling over dough, for as long as the pin is rolling.
+    if (time !== rolledAt) {
+      const speed = Math.abs(far - rolled) / Math.abs(time - rolledAt)
+      sound('pin', speed > 20 && every(.44), view, { x: pin.x + far, y: pin.y }, 170, 110, .34, true)
+      rolled = far
+      rolledAt = time
+    }
   }
 }

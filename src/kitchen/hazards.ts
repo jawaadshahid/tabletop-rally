@@ -18,8 +18,9 @@ export type KitchenHazards = {
   toaster: Patch & { aim: Spot }
   knife: Patch & { high: number }
 }
-/** `squirted` is how long ago the bottle was driven over, `aim` which of its slicks it made, and `wet` where the ice cubes melted last. */
-export type KitchenClock = { time: number; squirted: number; aim: number; wet: [number, number][] }
+/** `squirted` is how long ago the bottle was driven over, `aim` which of its slicks it made, `pin` how far the
+ *  rolling pin is from where it lies at rest, and `wet` where the ice cubes melted last. */
+export type KitchenClock = { time: number; squirted: number; aim: number; pin: number; wet: [number, number][] }
 
 /** Everything on the clock fits into this many seconds a whole number of times. */
 export const kitchenCycle = 24
@@ -61,11 +62,6 @@ export function susanTurn(time: number) {
   const { way } = susanAt(time), whole = susanSpin * 3.85
   return way > 0 ? susanSpin * far : whole - susanSpin * far
 }
-const pinEvery = 8
-export function pinAt({ from, to }: KitchenHazards['pin'], time: number) {
-  const turn = 2 * Math.PI * time / pinEvery, reach = (to - from) / 2
-  return { x: (from + to) / 2 - reach * Math.cos(turn), vx: reach * Math.sin(turn) * 2 * Math.PI / pinEvery }
-}
 export const toastEvery = 3
 const toastGlow = 1.9
 /** The lever goes down and the slots glow brighter and brighter; then the toast pops, and stands up for a moment. */
@@ -101,6 +97,11 @@ const susanTurns = .45                          // of its turning that a car tak
 const wetGrip = .35, soapGrip = .28
 const soapTurn = .4, soapHop = 150              // rad/s: turning faster than this aims the bottle to that side
 const soapedFor = 1.6, soapedGrip = .5, soapShove = 90   // a car that the jet itself hits is knocked aside, and has soap on its tyres
+// The rolling pin lies where the dough is thinnest, and moves only when a car knocks it. The dough is thicker towards its ends, so the
+// pin slows, rolls back and settles.
+const pinWeighs = .5, pinTop = 330              // of a car, and the fastest a knock sends it
+const doughRises = 1.1, doughSlows = .75, doughHolds = 13   // 1/s² for each unit from the middle, 1/s, and units/s²: it stops for good below this
+const pinSlips = 200                            // units/s: how fast a car that pushes it slides off along the round wood, to its free end
 const floats = .8                               // the fan carries cars once it pulls this hard: with less they would sink into the board
 const honeyDrag = 3.4, honeyCrawl = 95          // 1/s, down to this speed: a slow car is never held
 const iceSlide = 1.013                          // of its speed a step: ice keeps going where other loose things stop
@@ -151,7 +152,7 @@ function shove(car: GarageCar, thing: Patch & { high: number; vx: number; vy: nu
 /** Is the fan holding this car up? */
 export const carried = ({ hood }: KitchenHazards, { time }: KitchenClock, car: Spot & Pick<GarageCar, 'phase'>) =>
   car.phase === 'jump' && hoodAt(time) > 0 && car.z > hood.z - 6 && Math.abs(car.x - hood.x) < hood.halfX && Math.abs(car.y - hood.y) < hood.halfY
-export const restingClock = (): KitchenClock => ({ time: 0, squirted: soapAgain, aim: 0, wet: [] })
+export const restingClock = (): KitchenClock => ({ time: 0, squirted: soapAgain, aim: 0, pin: 0, wet: [] })
 /** How slippery the puddles that come and go make this spot: the share of their grip tyres keep. */
 export function wetAt(spec: KitchenHazards, { time, squirted, aim, wet }: KitchenClock, { x, y, z }: Spot) {
   const puddle = spec.bottle.slicks[aim], soap = soapAt(squirted), water = iceAt(time).wet
@@ -167,7 +168,31 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), soaped = new WeakMap<GarageCar, number>(), alone = new Map<LooseProp, number>()
   const squashy = props.flatMap(item => { const give = gives[item.name.split('.')[0]]; return give ? [{ item, give }] : [] })
   const slices = props.filter(p => p.name.startsWith('Slice.')), cut = slices.map(({ x, y, z0, z1, heading, cos, sin }) => ({ x, y, z0, z1, heading, cos, sin }))
-  let spilt = false, squirter: GarageCar | undefined
+  let spilt = false, squirter: GarageCar | undefined, rolls = 0
+
+  function rollPin() {
+    const { x, from, to } = spec.pin, back = -doughRises * clock.pin
+    if (Math.abs(rolls) < 1 && Math.abs(back) < doughHolds) rolls = 0
+    else {
+      rolls += (back - doughSlows * rolls) * fixedStep
+      rolls -= Math.sign(rolls) * Math.min(Math.abs(rolls), doughHolds * fixedStep)
+    }
+    const at = clock.pin + rolls * fixedStep
+    clock.pin = Math.max(from - x, Math.min(to - x, at))
+    if (clock.pin !== at) rolls = 0
+  }
+  /** A car and the pin knock each other, by what they weigh. */
+  function knockPin(car: GarageCar) {
+    const { pin } = spec, hit = boxOverlap(carBody(car), { x: pin.x + clock.pin, y: pin.y, z0: pin.z, z1: pin.z + 2 * pin.radius, cos: 1, sin: 0, halfX: pin.radius, halfY: pin.half })
+    if (!hit) return
+    car.x += hit.nx * hit.depth
+    car.y += hit.ny * hit.depth
+    const closing = Math.min(0, (car.vx - rolls) * hit.nx + car.vy * hit.ny), knock = -1.15 * closing / (1 + hit.nx * hit.nx / pinWeighs)
+    car.vx += knock * hit.nx
+    car.vy += knock * hit.ny
+    if (knock > .5 && Math.abs(hit.nx) > .7) car.y += pinSlips * fixedStep
+    rolls = Math.max(-pinTop, Math.min(pinTop, rolls - knock * hit.nx / pinWeighs))
+  }
 
   function stepIce() {
     const ice = iceAt(clock.time)
@@ -205,11 +230,12 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     clock.time = (clock.time + fixedStep) % kitchenCycle
     clock.squirted = Math.min(soapAgain, clock.squirted + fixedStep)
     const popped = toastAt(clock.time).pop > before + 1, pull = hoodAt(clock.time), { jet, angle } = kettleAt(clock.time)
-    const { spin } = susanAt(clock.time), pin = pinAt(spec.pin, clock.time)
+    const { spin } = susanAt(clock.time)
     const chop = knifeAt(clock.time), chopped = uncut && chop.since >= 0, blade = { ...spec.knife, z0: spec.knife.z, z1: spec.knife.z + spec.knife.high, cos: 1, sin: 0 }
     // Each chop cuts new rounds off the carrot, and they fly across the road.
     if (chopped) for (const [i, slice] of slices.entries()) Object.assign(slice, cut[i], { vx: (i - 1) * 60 - 30, vy: -sliceFlies - 45 * i, vz: 170, spin: 5 - 3 * i, fallen: false })
     stepIce()
+    rollPin()
     tidy(cars)
     squirt(cars)
     for (const car of cars) {
@@ -244,7 +270,7 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
           car.vy += ((hood.y - car.y) * hoodMiddle - car.vy * hoodSteadies) * pull * fixedStep
         }
       }
-      if (Math.abs(car.z - spec.pin.z) < 20) shove(car, { ...spec.pin, x: pin.x, halfX: spec.pin.radius, halfY: spec.pin.half, high: 2 * spec.pin.radius, vx: pin.vx, vy: 0 })
+      if (Math.abs(car.z - spec.pin.z) < 20) knockPin(car)
       if (!onGround(car)) return
 
       // The toast throws whoever is on the toaster up to the forks, however they got there. One that is only half on it is knocked off.
@@ -338,12 +364,13 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     // Set down facing along the forks, so that it only has to drive on.
     car.heading = forksWay
   }
-  /** As a new round finds it: the bottle is full, and its puddle has gone. */
+  /** As a new round finds it: the bottle is full, its puddle has gone, and the pin lies still. */
   function settle() {
     clock.squirted = soapAgain
     squirter = undefined
+    clock.pin = rolls = 0
   }
-  return { clock, step, settle, soaped: (car: GarageCar) => (soaped.get(car) ?? 0) > 0 }
+  return { clock, step, settle, get rolling() { return rolls !== 0 }, soaped: (car: GarageCar) => (soaped.get(car) ?? 0) > 0 }
 }
 
 /** Is a car standing here out of reach of everything? For where a round starts again. */

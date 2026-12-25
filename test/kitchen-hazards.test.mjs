@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boxOverlap, carBody, garageCar, stepGarageCar } from '../src/garage/garage-physics.ts'
-import { burnerAt, hazardFree, hoodAt, iceAt, kettleAt, kitchenCycle, kitchenHazards, pinAt, soapAt, soapStays, susanAt, susanTurn, toastAt, wetAt } from '../src/kitchen/hazards.ts'
+import { burnerAt, hazardFree, hoodAt, iceAt, kettleAt, kitchenCycle, kitchenHazards, soapAt, soapStays, susanAt, susanTurn, toastAt, wetAt } from '../src/kitchen/hazards.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545, spec = kitchen.hazards
@@ -45,7 +45,7 @@ test('the middle of the road is safe at every point of the hazards’ cycle: who
 })
 
 test('everything repeats with the cycle, and nothing starts without a second’s warning', () => {
-  for (const at of [t => burnerAt(1, t).flame, hoodAt, t => kettleAt(t).jet, t => kettleAt(t).angle, t => susanAt(t).spin, susanTurn, t => pinAt(spec.pin, t).x, t => toastAt(t).glow, t => iceAt(t).size])
+  for (const at of [t => burnerAt(1, t).flame, hoodAt, t => kettleAt(t).jet, t => kettleAt(t).angle, t => susanAt(t).spin, susanTurn, t => toastAt(t).glow, t => iceAt(t).size])
     for (const t of [0, 1.3, 7.7]) assert.ok(Math.abs(at(t) - at(t + kitchenCycle)) < 1e-6)
   const warned = (danger, warning, least, name) => {
     let run = 0, starts = 0
@@ -302,16 +302,57 @@ test('the turntable helps cars on one side and holds back those on the other, tu
   }
 })
 
-test('the rolling pin moves a car out of its way, and leaves room to pass', () => {
+test('the rolling pin lies still until a car knocks it, then rolls away, comes back and settles', () => {
+  const { pin } = spec, y = pin.y + pin.half - 20
+  const quiet = at(2.8, 2.40, .74, { time: 0 })
+  for (let k = 0; k < 24 * 120; k++) quiet.session.tick(idle)
+  assert.equal(quiet.clock.pin, 0, 'nothing moves it but a car')
+  for (const speed of [120, 250, 400]) {
+    const { session, car, clock } = at(3.2, 2.28, .74, { time: 0, speed })
+    Object.assign(car, { x: pin.x + 90, y, heading: Math.PI, vx: -speed, vy: 0 })
+    let least = 0, most = 0, before = 0, fastest = 0
+    for (let k = 0; k < 14 * 120; k++) {
+      session.tick(idle)
+      // Out of the way once it has hit, as a car that drives on would be.
+      if (clock.pin < -12) Object.assign(car, { y: pin.y + pin.half + 60, vx: 0, vy: 0 })
+      fastest = Math.max(fastest, Math.abs(clock.pin - before) * 120)
+      before = clock.pin
+      least = Math.min(least, before)
+      most = Math.max(most, before)
+    }
+    assert.ok(least < -speed / 10 && fastest < 340, `at ${speed} it went ${least}, at up to ${fastest}`)
+    assert.ok(least >= pin.from - pin.x && most <= pin.to - pin.x)
+    assert.ok(Math.abs(clock.pin) < 14 && !session.hazards.rolling, `at ${speed} it settled at ${clock.pin}`)
+    session.hazards.settle()
+    assert.equal(clock.pin, 0)
+  }
+})
+
+test('a car that drives straight at the rolling pin is slowed, never stopped by it', () => {
+  const { pin } = spec, clear = off => {
+    const car = at(3.45, 2.28, .74, { speed: 300, off }), { time, crashes } = follow(car, { seconds: 9, off, done: c => c.x < pin.from - 120 })
+    assert.equal(crashes, 0)
+    return { time, moved: car.clock.pin !== 0 }
+  }
+  const free = clear(-30)
+  assert.ok(!free.moved, 'the inner half is free')
+  for (const off of [30, 45, 60]) {
+    const { time, moved } = clear(off)
+    assert.ok(moved && time - free.time < 1.6, `${off} aside it cost ${time - free.time} s`)
+  }
+})
+
+test('the rolling pin never holds a car, and leaves room to pass', () => {
   const { pin } = spec, { world } = kitchenSession()
   assert.ok(2.45 * metre - 2.5 * metre - (pin.y + pin.half) > 90)
   for (let time = 0; time < 8; time += 1) {
     const { session, car, clock } = at(2.8, 2.28, .74, { time })
     car.y = pin.y + pin.half - 14
+    clock.pin = -200 + 50 * time
     for (let k = 0; k < 8 * 120; k++) {
       session.tick(idle)
       assert.notEqual(car.phase, 'crashed')
-      const body = carBody(car), hit = boxOverlap(body, { x: pinAt(pin, clock.time).x, y: pin.y, z0: pin.z, z1: pin.z + 2 * pin.radius, halfX: pin.radius, halfY: pin.half, cos: 1, sin: 0 })
+      const body = carBody(car), hit = boxOverlap(body, { x: pin.x + clock.pin, y: pin.y, z0: pin.z, z1: pin.z + 2 * pin.radius, halfX: pin.radius, halfY: pin.half, cos: 1, sin: 0 })
       assert.ok(!hit || hit.depth < 5, 'never inside it')
       assert.ok(!world.solidsNear(car.x, car.y).some(s => (boxOverlap(body, s)?.depth ?? 0) > 6), 'nor squeezed into anything')
     }

@@ -306,7 +306,7 @@ const hazards = {
   ice: { ...spot(bag[0], 3.88, 0), from: spot(bag[0], bag[1], .33), wet: m(.06) },
   // A turntable lying in the aisle: one half of it carries cars forwards and the other back, and it turns the other way each time.
   susan: { ...spot(4.3, 1.2, 0), radius: m(.2) },
-  // It rolls along the outer half of the road between two spots; the inner half is free.
+  // It lies across the outer half of the road, and rolls between two spots when a car knocks it; the inner half is free.
   pin: { ...spot(2.8, 2.145, table), from: r2(X(2.35)), to: r2(X(3.2)), radius: m(.026), half: m(.105) },
   // It swings round on its base as it blows: the jet starts across the road and ends along the wall, the way the cars drive.
   kettle: { ...spot(.13, 2.78, top), long: m(.5), half: m(.06) },

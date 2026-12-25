@@ -14,7 +14,7 @@ export const kitchenRace = () => trackRace(kitchen.track, ({ world, props, cours
   let left = 0
   return {
     step(cars, busy) {
-      left = busy ? lingers : Math.max(0, left - fixedStep)
+      left = busy || hazards.rolling ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },
     driver(session) {

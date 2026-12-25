@@ -3,7 +3,7 @@
 import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, pinAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
+import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { hobFire, soft } from './fire.ts'
 import { kitchen } from './kitchen-course.ts'
@@ -229,7 +229,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     const { warning, way } = susanAt(time)
     place(table, susan.x, susan.y, susan.z, susanTurn(time) + (warning ? .06 * Math.sin(tick * .8) : 0))
     for (const [i, node] of arrows.entries()) node.enabled = warning && way === (i ? -1 : 1) && time * 4 % 1 < .65
-    const { x } = pinAt(pin, time)
+    const x = pin.x + clock.pin
     // Lying along the plan's y, and turned as far as it has rolled.
     roller.setPosition(x * metres, (pin.z + pin.radius) * metres, pin.y * metres)
     roller.setLocalEulerAngles(90, 0, 0)
