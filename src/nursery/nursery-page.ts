@@ -1,5 +1,5 @@
-// The page behind nursery.html, for work on the Nursery: solo, with ?at= to start part of the way round, and a button that makes a
-// room on this track. The page is not part of the build, and nothing in the game leads to it.
+// The page behind nursery.html, for work on the Nursery: solo, with ?at= to start part of the way round.
+// It is not part of the build; the game itself has the track in solo-drive.ts and nursery-room-render.ts.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -7,7 +7,6 @@ import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
-import { newRoomUrl } from '../launch.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { nursery, nurserySession } from './nursery-course.ts'
@@ -22,7 +21,6 @@ const shell = find('main'), area = find('#game'), status = find('#status')
 shell.classList.add('solo-active')
 find('.game-menu').hidden = false
 find('#game-title h1').textContent = 'Nursery'
-find('#create-room').addEventListener('click', () => location.assign(newRoomUrl(new URL(location.href), 'nursery')))
 const canvas = document.createElement('canvas')
 canvas.className = 'desk-room-canvas'
 area.append(canvas)

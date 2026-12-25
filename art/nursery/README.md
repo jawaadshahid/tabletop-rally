@@ -1,13 +1,12 @@
-# Nursery (in progress)
+# Nursery
 
-An extra track, a baby's room. The lap, collisions, recovery, hazards, artwork and rooms are done. It is not in the track picker, solo play or
-the random launch yet: `previews` in `src/courses.ts` keeps it out of them.
+One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=nursery`. Its ID is `nursery`.
+In rooms the server runs the hazards (`server/nursery-race.ts`) and every phone draws what it says.
 
-To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
+To work on it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
 `&off=40` moves the car to the right of the middle, in game units. `&seed=1` gives the baby the same day every time, `&look=4.5,1.4`
 keeps the camera on one spot, in metres on the plan, and `&slow=.2` runs everything at a fifth of the speed. The page is not part of the
-production build. **Play with friends** on it makes a room on this track, for Lap Race, Elimination and rematches. Picking another track
-in that room's lobby leaves the Nursery for good, as the picker does not offer it; make a new room to come back.
+production build.
 
 - `build-nursery.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
   `src/assets/nursery/nursery-track.json`. Run `node art/nursery/build-nursery.mjs` after every change. It prints the lap length, hard

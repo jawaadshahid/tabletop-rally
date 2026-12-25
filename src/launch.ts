@@ -1,10 +1,10 @@
-import { listedCourses } from './courses.ts'
-import type { CourseId, ListedCourseId } from './courses.ts'
+import { courses, isCourseId } from './courses.ts'
+import type { CourseId } from './courses.ts'
 
-const tracks = listedCourses.map(course => course.id as ListedCourseId)
+const tracks = Object.keys(courses) as CourseId[]
 
-export function soloTrack(requested: string | null, random = Math.random): ListedCourseId {
-  return tracks.find(track => track === requested) ?? tracks[Math.floor(random() * tracks.length)]
+export function soloTrack(requested: string | null, random = Math.random): CourseId {
+  return isCourseId(requested) ? requested : tracks[Math.floor(random() * tracks.length)]
 }
 
 export function newRoomUrl(page: URL, track: CourseId) {

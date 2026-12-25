@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { courses, listedCourses } from '../src/courses.ts'
+import { courses } from '../src/courses.ts'
 import { decodeSnapshot, encodeSnapshot } from '../src/room-protocol.ts'
 import { handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 
@@ -11,9 +11,8 @@ function makeRoom(track,mode='laps') {
   startRace(room,0,mode)
   return {room,drivers}
 }
-test('only the PlayCanvas tracks can be selected, and the picker leaves out the one still being tried',()=>{
+test('only the five PlayCanvas tracks can be selected',()=>{
   assert.deepEqual(Object.keys(courses), ['desk','games','garage','bathroom','nursery'])
-  assert.deepEqual(listedCourses.map(course => course.id), ['desk','games','garage','bathroom'])
   const {room}=makeRoom('desk')
   room.phase='practice'
   const revision = room.setup.revision

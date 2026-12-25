@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { courses, listedCourses } from '../src/courses.ts'
+import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 
@@ -43,12 +43,9 @@ function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wil
   return { session, state, time, crashes }
 }
 
-test('the Nursery is still being tried: rooms can race on it, but the picker, solo play and the launch do not offer it', () => {
-  assert.ok(courses.nursery)
-  assert.ok(!listedCourses.includes(courses.nursery))
-  for (const file of ['vite.config.ts', 'index.html', 'src/solo-drive.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /nursery/i, file)
-  }
+test('the Nursery is one of the game’s tracks, and its own page is not in the build', () => {
+  assert.equal(courses.nursery.name, 'Nursery')
+  assert.doesNotMatch(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'), /nursery/i)
 })
 
 test('the Nursery track file is what its generator writes', () => {

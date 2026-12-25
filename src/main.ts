@@ -4,7 +4,7 @@ import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
 import { newRoomUrl, soloTrack } from './launch.ts'
-import { courses, defaultCourse, isCourseId, listedCourses } from './courses.ts'
+import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import { courseCardArt } from './course-art.ts'
 import type { Controls, DigitalControl } from './driving.ts'
@@ -60,7 +60,7 @@ function createTrackCard(course: Course) {
   card.append(courseCardArt(course),title,caption)
   return card
 }
-const trackChoices = listedCourses.map(createTrackCard)
+const trackChoices = Object.values(courses).map(createTrackCard)
 trackCards.append(...trackChoices)
 const soloPicker = document.querySelector<HTMLButtonElement>('#solo-track-picker')!
 const soloTrackPrompt = document.querySelector<HTMLDialogElement>('#solo-track-prompt')!
@@ -602,7 +602,7 @@ if (!roomCode) {
     clearControls()
     soloTrackPrompt.showModal()
   })
-  const soloChoices = listedCourses.map(createTrackCard)
+  const soloChoices = Object.values(courses).map(createTrackCard)
   function showSoloSelection() {
     for (const card of soloChoices) card.setAttribute('aria-pressed', String(card.dataset.track === soloCourse))
     soloPicker.setAttribute('aria-label', 'Choose track. Current track: ' + courses[soloCourse].name)
