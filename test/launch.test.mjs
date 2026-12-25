@@ -11,6 +11,11 @@ test('launch can select any circuit and respects an explicit choice', () => {
   assert.equal(soloTrack('games', () => 0), 'games')
 })
 
+test('the Nursery, still being tried, is never launched, not even by name', () => {
+  for (let i = 0; i < 100; i++) assert.notEqual(soloTrack(null, () => i / 100), 'nursery')
+  assert.equal(soloTrack('nursery', () => 0), 'desk')
+})
+
 test('solo URLs create clean room links under the game base path', () => {
   for (const path of ['', 'index.html?chooseTrack=1']) {
     const url = newRoomUrl(new URL('https://example.org/game/' + path), 'games')

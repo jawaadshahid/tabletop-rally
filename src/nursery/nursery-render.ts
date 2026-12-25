@@ -1,6 +1,6 @@
-// Draws the Nursery preview. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
+// Draws the Nursery, for its preview page and for rooms. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
 // the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
-// (office-render.ts). What moves is made here from plain shapes until it has a model.
+// (office-render.ts). The bubbles, the balls and the monitor's lights are made here.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
@@ -12,7 +12,7 @@ import { handAt, monitorLights as lightsOf } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
 import { bubblesAt, horseAt, mobileAt, trainAt } from './hazards.ts'
-import type { NurseryClock } from './hazards.ts'
+import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
 import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
 import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
@@ -21,18 +21,25 @@ import roomUrl from '../assets/nursery/nursery-room.glb?url'
 import shadeUrl from '../assets/nursery/nursery-shade.webp?url&no-inline'
 import thingsUrl from '../assets/nursery/nursery-things.glb?url'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
-import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { garageCourse } from '../garage/garage-physics.ts'
+import type { GarageCar, garageWorld, LooseProp } from '../garage/garage-physics.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
 import { nursery } from './nursery-course.ts'
-import type { nurserySession, NurseryShape } from './nursery-course.ts'
+import type { NurseryShape } from './nursery-course.ts'
 
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
-type Session = ReturnType<typeof nurserySession>
+/** `hazards` says what the time is and what the baby does with it. In a room that is what the server says. */
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'> }
+export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
+  & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
+/** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
@@ -121,10 +128,10 @@ function loadKit(app: Application, name: string, url: string) {
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
 const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
-export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
-  const { support } = session.world
+  const { support } = session.world, route = garageCourse(track)
   const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), fetch(babyUrl).then(answer => answer.arrayBuffer())])
 
   // The room all round lights what moves, and everything reflects it.
@@ -301,8 +308,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }
   let hidden = new Set<string>()
   const isHidden = (g: string) => hidden.has(g)
-  function fadeWhatHides(car: View) {
-    hidden = new Set(hiding.filter(r => r.g && hides(r, car)).map(r => r.g!))
+  function fadeWhatHides(cars: View[]) {
+    hidden = new Set(hiding.filter(r => r.g && cars.some(car => hides(r, car))).map(r => r.g!))
     fadeAll()
   }
   /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
@@ -404,8 +411,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const shine = glowing('#ffffff'), rim = materialFor('#ffffff')
   Object.assign(rim, { opacity: .75, blendType: BLEND_NORMAL, depthWrite: false })
   rim.update()
-  // One for each row and one round a car that floats. The ring faces the camera, so that its edge is always clear to see.
-  const bubbles = Array.from({ length: spec.bubbles.rows.length + 1 }, () => {
+  // One for each row and one for each car, for when it floats. The ring faces the camera, so that its edge is always clear to see.
+  const bubbles = Array.from({ length: spec.bubbles.rows.length + chosen.length }, () => {
     const node = new Entity('Bubble', app), ball = new Sketch(), edge = new Sketch(), spark = new Sketch(), [cx, cy, cz] = toCamera
     app.root.addChild(node)
     ball.blob(0, 0, 0, 1, 1, 1, 20)
@@ -448,7 +455,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return { mine, matrices, buffer }
   })
   let rolled = 0, drawnBalls = false
-  function rollBalls(cars: readonly GarageCar[], seconds: number) {
+  function rollBalls(cars: readonly NurseryPose[], seconds: number) {
     rolled = Math.min(rolled + seconds, 3 * ballStep)
     while (rolled >= ballStep) { balls.step(cars); rolled -= ballStep }
     if (drawnBalls && !balls.awake) return
@@ -465,15 +472,17 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return hides({ x, y, z0: baby.floor, z1: baby.floor + high, halfX: 60, halfY: 60, heading: 0 } as Box, car)
   }
   const reaching = { x: 0, y: 0, z: 0, held: 0 }
-  function drawHazards(clock: NurseryClock, pose: GarageCar, seconds: number) {
-    const { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), ride = session.hazards.carried(session.state.car)
+  /** `watched`: whose view this is; the baby looks at the first of them. */
+  function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
+    const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
     monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
     // It holds a car from behind, by its fingertips, or its driver would lose sight of it. The hand glides from one job to the next.
-    const about = handAt(baby, life, time), holding = ride?.by === 'hand' && ride.spot
-    if (holding) Object.assign(reaching, { x: pose.x - holding.out[0] * 27, y: pose.y - holding.out[1] * 27, z: pose.z + 17 })
+    const about = handAt(baby, life, time), holding = taken?.ride?.spot
+    if (taken && holding) Object.assign(reaching, { x: taken.x - holding.out[0] * 27, y: taken.y - holding.out[1] * 27, z: taken.z + 17 })
     reaching.held = holding ? 1 : Math.max(0, reaching.held - seconds * 4)
     const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide } : undefined
-    doll.draw(baby, life, time, pose, hand, isHidden('crib') ? 1 : coversCar(life, time, pose) ? .72 : 0)
+    const looksAt = taken ?? watched[0] ?? spec.monitor
+    doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
     landing.enabled = !!about && !holding && (about.warning || about.grabbing)
     if (landing.enabled) {
       const size = baby.radius * (about!.grabbing ? 1.1 : 1.9 - .8 * Math.min(1, about!.open)), { grab, put, ahead } = about!.spot
@@ -483,11 +492,11 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
     const blown = bubblesAt(spec.bubbles, time)
     bubbles.forEach((node, i) => {
-      const b = blown[i], floating = !b && ride?.by === 'bubble'
-      node.enabled = floating || !!b && !b.gone && !clock.popped[i]
-      if (!node.enabled) return
+      const b = blown[i], rider = b ? undefined : poses[i - blown.length], floating = rider?.ride?.by === 'bubble' ? rider : undefined, at = b ?? floating
+      node.enabled = b ? !b.gone && !clock.popped[i] : !!floating
+      if (!node.enabled || !at) return
       const size = Math.max(.02, (b ? b.size : 1.12) * spec.bubbles.radius * (1 + .03 * Math.sin(time * 5 + i)))
-      place(node, b ? b.x : pose.x, b ? b.y : pose.y, b ? b.z : pose.z + 7)
+      place(node, at.x, at.y, b ? b.z : at.z + 7)
       node.setLocalScale(size, size, size)
     })
     const { up, falling } = horseAt(time)
@@ -505,50 +514,53 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     flashers.forEach(pair => pair.forEach((node, k) => light(node, rail.warning && Math.floor(time * 4) % 2 === k ? lamps.red : lamps.off)))
   }
 
-  // ---------------------------------------------------------------- the car
-  const car = new Entity('Car', app)
-  app.root.addChild(car)
-  const foot = contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit = [...roadLight.light[0]], shone = [0, 0, 0]
-  let body: Entity | undefined, painted: StandardMaterial[] = []
-  async function setCar(model: GarageCarModel) {
-    const asset = new Asset(model.name, 'container', { url: model.model })
-    app.assets.add(asset)
-    await new Promise((resolve, reject) => {
-      asset.once('load', resolve)
-      asset.once('error', reject)
-      app.assets.load(asset)
-    })
-    painted = []
-    shone.fill(0)
-    const next = (asset.resource as unknown as { instantiateRenderEntity(): Entity }).instantiateRenderEntity()
+  // ---------------------------------------------------------------- the cars
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
+  })
+  const kits = new Map<string, Promise<Kit>>()
+  /** Give a driver another car, on the spot. */
+  async function setCar(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
-        const material = (instance.material as StandardMaterial).clone()
-        if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
-        material.envAtlas = reflections
-        material.update()
-        painted.push(material)
+        const from = instance.material as StandardMaterial, material = copies.get(from) ?? from.clone()
+        if (!copies.has(from)) {
+          copies.set(from, material)
+          if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          material.envAtlas = reflections
+          material.update()
+        }
         instance.material = material
-        instance.castShadows = true
+        // Lamps, slats and what is underneath add nothing to its shadow, and each costs a call for either sun.
+        instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
-    body?.destroy()
-    car.addChild(body = next)
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.shone.fill(0)
+    car.node.addChild(car.body = next)
   }
-  await setCar(chosen)
+  await Promise.all(chosen.map((model, i) => setCar(i, model)))
 
-  let markHeight = 0
-  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
-  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'nursery'
 
   let drawnAt = 0
-  function draw(view: View, pose: GarageCar, props: LooseProp[], clock: NurseryClock) {
+  /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  function draw(view: View, poses: (NurseryPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: NurseryDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -557,47 +569,64 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       width = w
       height = h
     }
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
-    if (pose.wreck) {
-      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
-      car.setRotation(over.mul(car.getRotation()))
-    }
-    car.enabled = (pose.wreck?.fade ?? 1) > .3
-    foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
-    place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
-    // Cars take the soft light of wherever they are: bright on the tables, dim beneath the crib.
-    const here = roadLight.light[Math.round(session.state.sample / roadLight.every) % roadLight.light.length], lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
-    lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * .08 })
-    if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
-      lit.forEach((now, k) => { shone[k] = now })
-      for (const material of painted) {
-        material.ambient = new Color(shone[0], shone[1], shone[2])
-        material.update()
+    const { mine, shared, identify, effect } = scene
+    const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    for (const [i, car] of cars.entries()) {
+      const pose = poses[i], { node, foot, lit, shone } = car
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      foot.enabled = node.enabled && !pose!.wreck && pose!.phase === 'surface' && !(pose!.lift ?? 0)
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      if (!pose) {
+        car.fresh = true
+        continue
+      }
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
+      place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+      // Cars take the soft light of wherever they are: bright on the tables, dim beneath the crib.
+      const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length], lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)
+      lit.forEach((now, k) => { lit[k] = now + (Math.max(carLeast, here[k] * lift) - now) * (car.fresh ? 1 : .08) })
+      car.fresh = false
+      if (lit.some((now, k) => Math.abs(now - shone[k]) > .015)) {
+        lit.forEach((now, k) => { shone[k] = now })
+        for (const material of car.painted) {
+          material.ambient = new Color(shone[0], shone[1], shone[2])
+          material.update()
+        }
       }
     }
     const shown = performance.now()
     const seconds = Math.min(.05, (shown - drawnAt) / 1000)
-    rollBalls([pose], seconds)
+    rollBalls(seen, seconds)
     drawnAt = shown
-    drawHazards(clock, pose, seconds)
-    markHeight = pose.z
-    marks([pose])
-    fadeWhatHides(pose)
+    drawHazards(poses, watched, seconds)
+    fadeWhatHides(watched)
+    // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.
+    const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
-      // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 60 && hidden.size > 0)
+      node.enabled = !item.fallen && !(item.z0 > lowest + 60 && hidden.size > 0)
       if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
     }
 
-    camera.camera!.fov = trackFov(w, h, false)
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
     app.render()
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
   }
   // Building a shader stops the game for a tenth of a second on a phone. So before the first lap everything is drawn once,
   // wherever it is, solid and then see-through: whatever comes into view later is ready.
@@ -645,7 +674,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     fadedAt = -Infinity
   }
   // Everything has to be somewhere first: the camera, and what hangs from the clock.
-  draw(session.state.car, session.state.car, session.props, session.hazards.clock)
+  const { x, y, z, heading } = track.start, atStart: NurseryPose = { x, y, z: z ?? 0, heading, pitch: 0, roll: 0, vx: 0, vy: 0, phase: 'surface' }
+  draw(atStart, cars.map(() => atStart), track.loose.map(({ name, x, y, z, heading }) => ({ name, x, y, z0: z, heading, fallen: false })))
   warm()
   return { draw, setCar }
 }

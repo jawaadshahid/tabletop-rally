@@ -1,5 +1,5 @@
-// The page behind nursery.html, for work on the Nursery: solo, with ?at= to start part of the way round. It is not
-// part of the build, and nothing in the game leads to it.
+// The page behind nursery.html, for work on the Nursery: solo, with ?at= to start part of the way round, and a button that makes a
+// room on this track. The page is not part of the build, and nothing in the game leads to it.
 import '../style.css'
 import '../garage/garage-ui.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -7,6 +7,7 @@ import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
+import { newRoomUrl } from '../launch.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { nursery, nurserySession } from './nursery-course.ts'
@@ -21,6 +22,7 @@ const shell = find('main'), area = find('#game'), status = find('#status')
 shell.classList.add('solo-active')
 find('.game-menu').hidden = false
 find('#game-title h1').textContent = 'Nursery'
+find('#create-room').addEventListener('click', () => location.assign(newRoomUrl(new URL(location.href), 'nursery')))
 const canvas = document.createElement('canvas')
 canvas.className = 'desk-room-canvas'
 area.append(canvas)
@@ -49,8 +51,8 @@ async function start() {
   if (off) Object.assign(car, { x: car.x - Math.sin(car.heading) * off, y: car.y + Math.cos(car.heading) * off })
   const from = Number(new URLSearchParams(location.search).get('time'))
   if (from > 0) session.hazards.clock.time = from
-  const { draw, setCar } = await nurseryRenderer(canvas, chosen, session)
-  const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar } = await nurseryRenderer(canvas, [chosen], session)
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -90,7 +92,7 @@ async function start() {
     }
     follow(view, look ? { ...shown, x: (look[0] - 4.1) * 545, y: (look[1] - 3.15) * 545, z: 200, vx: 0, vy: 0, phase: 'surface' } : shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props, session.hazards.clock)
+    draw(view, [{ ...shown, ride: session.hazards.carried(car) }], session.props)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

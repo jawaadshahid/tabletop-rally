@@ -4,7 +4,7 @@ import { skippedWords } from './room-protocol.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
 import { finishLoading } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
-import type { CourseId } from './courses.ts'
+import type { ListedCourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 
 type View = { x: number; y: number; z: number }
@@ -132,7 +132,7 @@ const adapters = {
   },
 }
 
-export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
+export async function soloDrive(canvas: HTMLCanvasElement, track: ListedCourseId) {
   const adapter = await adapters[track](canvas)
   const { driver, tick, render, timing, setCar } = adapter
   const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar

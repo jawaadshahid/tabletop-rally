@@ -1,12 +1,13 @@
 # Nursery (in progress)
 
-An extra track, a baby's room. The lap, collisions, recovery, hazards and artwork are done; rooms are still to come. It has its own preview page
-and nothing in the game leads to it.
+An extra track, a baby's room. The lap, collisions, recovery, hazards, artwork and rooms are done. It is not in the track picker, solo play or
+the random launch yet: `previews` in `src/courses.ts` keeps it out of them.
 
 To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
 `&off=40` moves the car to the right of the middle, in game units. `&seed=1` gives the baby the same day every time, `&look=4.5,1.4`
 keeps the camera on one spot, in metres on the plan, and `&slow=.2` runs everything at a fifth of the speed. The page is not part of the
-production build.
+production build. **Play with friends** on it makes a room on this track, for Lap Race, Elimination and rematches. Picking another track
+in that room's lobby leaves the Nursery for good, as the picker does not offer it; make a new room to come back.
 
 - `build-nursery.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
   `src/assets/nursery/nursery-track.json`. Run `node art/nursery/build-nursery.mjs` after every change. It prints the lap length, hard
@@ -42,8 +43,8 @@ production build.
 ## Hazards
 
 `build-nursery.mjs` says where they are, `src/nursery/hazards.ts` what they do. Everything that moves runs off one clock that counts up from
-the start, and what the baby does off that and one number, its seed. Cars change one more thing: which bubbles have popped. The time, the
-seed and those are all a room will have to send (`NurseryClock`). Nothing hits the same car again within 1.2 seconds.
+the start, and what the baby does off that and one number, its seed. Cars change one more thing: which bubbles have popped. Nothing hits the
+same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
@@ -60,6 +61,10 @@ over the daybed is only to look at, and hangs higher than any car bounces.
 
 The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
 if its driver presses Recover.
+
+In a room the server runs them (`server/nursery-race.ts`) and sends the time, the seed, the popped bubbles and who is being carried by what
+(`src/nursery/nursery-motion.ts`), under 80 characters in all; every phone works out the rest. Each race gets a new seed, so a rematch has a
+different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
 The balls (`src/nursery/balls.ts`) are only for show. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.

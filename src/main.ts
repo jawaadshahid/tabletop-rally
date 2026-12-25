@@ -2,7 +2,7 @@ import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
 import { newRoomUrl, soloTrack } from './launch.ts'
-import { courses, defaultCourse, isCourseId } from './courses.ts'
+import { courses, defaultCourse, isCourseId, listedCourses } from './courses.ts'
 import type { Course } from './courses.ts'
 import { courseCardArt } from './course-art.ts'
 import type { Controls, DigitalControl } from './driving.ts'
@@ -58,7 +58,7 @@ function createTrackCard(course: Course) {
   card.append(courseCardArt(course),title,caption)
   return card
 }
-const trackChoices = Object.values(courses).map(createTrackCard)
+const trackChoices = listedCourses.map(createTrackCard)
 trackCards.append(...trackChoices)
 const soloPicker = document.querySelector<HTMLButtonElement>('#solo-track-picker')!
 const soloTrackPrompt = document.querySelector<HTMLDialogElement>('#solo-track-prompt')!
@@ -585,7 +585,7 @@ if (!roomCode) {
     clearControls()
     soloTrackPrompt.showModal()
   })
-  const soloChoices = Object.values(courses).map(createTrackCard)
+  const soloChoices = listedCourses.map(createTrackCard)
   function showSoloSelection() {
     for (const card of soloChoices) card.setAttribute('aria-pressed', String(card.dataset.track === soloCourse))
     soloPicker.setAttribute('aria-label', 'Choose track. Current track: ' + courses[soloCourse].name)
@@ -642,6 +642,7 @@ const renderers = {
   desk: async () => (await import('./office/office-room-render.ts')).officeRoomRenderer,
   games: async () => (await import('./games/games-room-render.ts')).gamesRoomRenderer,
   bathroom: async () => (await import('./bathroom/bathroom-room-render.ts')).bathroomRoomRenderer,
+  nursery: async () => (await import('./nursery/nursery-room-render.ts')).nurseryRoomRenderer,
 }
 
 function clock(seconds: number) {

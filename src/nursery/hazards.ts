@@ -30,6 +30,8 @@ export type NurseryHazards = {
 
 /** `time` is the seconds since the start; `seed` is what the baby's day comes from; `popped` which bubbles are gone until the machine blows them again. */
 export type NurseryClock = { time: number; seed: number; popped: boolean[] }
+/** What is carrying a car: a bubble, or the baby's hand at one of its spots. */
+export type NurseryRide = { by: 'hand' | 'bubble'; spot?: BabySpot }
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
 
@@ -107,7 +109,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
   /** The baby's day, made up again when the seed is a new one. */
   const baby = () => { if (clock.seed !== lifeOf) { lifeOf = clock.seed; life = babyLife(spec.baby, lifeOf) } return life }
   /** Cars in the hand or in a bubble: since when, from what pose, and where they were last put, to tell when a driver has recovered. */
-  type Ride = { by: 'hand' | 'bubble'; clock: number; from: GarageCar; along: number; spot?: BabySpot; x: number; y: number }
+  type Ride = NurseryRide & { clock: number; from: GarageCar; along: number; x: number; y: number }
   const rides = new Map<GarageCar, Ride>(), charges = new WeakMap<GarageCar, number>()
   /** When each thing last hit each car, and how fast that car was falling a step ago. */
   const hits = new WeakMap<GarageCar, Map<string, number>>(), falls = new WeakMap<GarageCar, number>()
@@ -165,6 +167,8 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
     clock.time += fixedStep
     const { time } = clock, { pit, horse, mattress, nappies, train, studs } = spec
     const rocker = horseAt(time), hand = handAt(spec.baby, baby(), time), bubbles = bubblesAt(spec.bubbles, time), rail = trainAt(train, time)
+    // A driver who has left, or is out of the round, lets go of whatever carried them, or the baby's hand would stay full.
+    for (const car of rides.keys()) if (!cars.includes(car)) rides.delete(car)
     const boosting = new Set<GarageCar>()
     for (const car of cars) {
       const charge = car.charge ?? 1
@@ -251,7 +255,9 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
   }
   /** What is carrying this car, and for how long it has. */
   const carried = (car: GarageCar) => rides.get(car)
-  return { clock, step, spec, carried, baby }
+  /** What a room's server says it is, or a moment between two steps, for drawing. */
+  const show = (now: NurseryClock) => { Object.assign(clock, now) }
+  return { clock, step, spec, carried, baby, show }
 }
 /** Is this wagon out between the tunnels? */
 export const onRails = ({ x, y, from, to }: NurseryHazards['train'], wagon: { x: number; y: number }) => {
@@ -261,5 +267,5 @@ export const onRails = ({ x, y, from, to }: NurseryHazards['train'], wagon: { x:
 /** Is a car standing here out of reach of everything? For where a round starts again. */
 export function hazardFree({ horse, baby, bubbles, train, pit }: NurseryHazards, car: Spot) {
   const far = (at: Spot, reach: number) => Math.abs(car.z - at.z) > 60 || Math.hypot(car.x - at.x, car.y - at.y) > reach + 24
-  return far(horse, 150) && baby.spots.every(({ grab }) => far(grab, baby.radius + 40)) && far({ ...bubbles, x: (bubbles.x + bubbles.to) / 2 }, 190) && (Math.abs(Math.hypot(car.x - train.x, car.y - train.y) - train.r) > 60 || car.z > 45) && !inBalls(pit, car)
+  return far(horse, 150) && baby.spots.every(({ grab }) => far(grab, baby.radius + 40)) && far({ ...bubbles, x: (bubbles.x + bubbles.to) / 2 }, 190) && (Math.abs(Math.hypot(car.x - train.x, car.y - train.y) - train.r) > 60 || car.z > 45) && far(pit, pit.radius)
 }

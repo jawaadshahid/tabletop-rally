@@ -35,6 +35,11 @@ function prop(ctx:CanvasRenderingContext2D,kind:Course['kind'],x:number,y:number
       ctx.fillStyle='#ff8a2b';ctx.beginPath();ctx.ellipse(r*.92,-r*.4,r*.3,r*.13,0,0,Math.PI*2);ctx.fill()
       disk(ctx,r*.4,-r*.45,r*.44,'#ffd23f');disk(ctx,r*.55,-r*.55,r*.09,'#22242c')
       break
+    case 'brick':
+      ctx.fillStyle='#b8493f';ctx.fillRect(-r,-r*.66,r*2,r*1.4)
+      ctx.fillStyle='#e8635a';ctx.fillRect(-r,-r*.8,r*2,r*1.3)
+      for(const sx of [-.5,.5]) for(const sy of [-.47,.17]) { disk(ctx,r*sx+2,r*sy+2,r*.23,'#b8493f');disk(ctx,r*sx,r*sy,r*.23,'#f58a7e') }
+      break
   }
   ctx.restore()
 }

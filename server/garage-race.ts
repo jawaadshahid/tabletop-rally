@@ -19,7 +19,7 @@ export type Extras = (scene: Scene) => {
   /** May a round start again with a car here? */
   clear(car: GarageCar): boolean
   readonly moving: boolean
-  state(): Pick<GarageMotion, 'office' | 'games' | 'bathroom'>
+  state(drivers: ReadonlyMap<number, { car: GarageCar }>): Pick<GarageMotion, 'office' | 'games' | 'bathroom' | 'nursery'>
 }
 
 export const garageRace = () => trackRace(shed)
@@ -114,7 +114,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         lift[slot] = car.lift
       }
       return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
-        ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...extras?.state() }
+        ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...extras?.state(drivers) }
     },
     propChanges() {
       return props.flatMap((p, i): DeskPropChange[] => {

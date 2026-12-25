@@ -46,6 +46,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
 | Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
 | Bathroom | [Bathroom guide](art/bathroom/README.md), `art/bathroom/`, `src/bathroom/`, `server/bathroom-race.ts` |
+| Nursery (not in the track picker yet) | [Nursery guide](art/nursery/README.md), `art/nursery/`, `src/nursery/`, `server/nursery-race.ts` |
 | Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |
