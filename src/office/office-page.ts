@@ -1,4 +1,4 @@
-// The page behind home-office.html, for work on Desk Drop: solo, with ?at= to start part of the way round and ?cat= to keep
+// The page behind home-office.html, for work on Home Office: solo, with ?at= to start part of the way round and ?cat= to keep
 // the cat in one spot. It is not part of the build; the game itself opens the track through solo-drive.ts and rooms.
 import '../style.css'
 import '../garage/garage-ui.css'

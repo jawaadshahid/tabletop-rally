@@ -2,6 +2,8 @@
 
 Start with the change you want a driver to notice. A sketch, annotated screenshot or short recording is enough to propose an idea. You can contribute a design without writing code.
 
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
+
 ## Choose the scope
 
 | If you want to… | A useful first contribution |
@@ -9,9 +11,12 @@ Start with the change you want a driver to notice. A sketch, annotated screensho
 | Improve the look of a corner | Show the current and proposed views from the driving camera. Identify anything that should block a car. |
 | Try a new track | Make a playable solo preview on a separate branch. Give reviewers the exact URL and a lap recording or screenshots. |
 | Try a different way to build tracks | Demonstrate one representative section and document how someone else can edit and export it. |
-| Change shared gameplay or publish a track | Agree the scope with the maintainer and follow [Adding tracks](README.md#adding-tracks). |
+| Add a track to the game | Follow [Adding tracks](README.md#adding-tracks). No separate maintainer decision is needed. |
+| Change shared gameplay or replace an existing track | Agree the scope with the maintainer first. |
 
-Keep experiments out of random launch, the track picker and multiplayer until integration is agreed. If a preview needs a build entry or a server route, call that out in the PR. A preview can affect the hosted game even if players never select it.
+**New tracks are welcome by default.** Contributors can move from a solo preview to integration without asking whether another track is wanted. Choose an unused, stable track ID and record it in the PR. Standard integration includes registering the track for random launch, the picker, solo driving, rooms, Lap Race, Elimination and rematches using existing behaviour. This includes the necessary registration in shared files. The usual [PR readiness and merge rules](#pull-request-readiness) still apply.
+
+Keep preview-only work out of random launch, the track picker and multiplayer. If a preview needs a build entry or a server route, call that out in the PR. A preview can affect the hosted game even if players never select it.
 
 ## Work on a branch
 
@@ -36,7 +41,7 @@ Use the open PR as the shared record for a track in development. If an optional 
 
 1. **Maintainer** — Keep one comment headed **Agreed work** up to date. Give each item a driver-visible outcome and a way to check it. Put optional ideas and decisions still needed under separate headings. Link detailed inline feedback when useful.
 2. **Designer** — Own the layout, presentation, editable assets and preview playtest. Ask Claude to “Work through the agreed feedback on this PR.” A PR number is enough when the branch is unclear. If the branch predates these guides, read them from the current main branch first.
-3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to handling, shared rendering, controls, rooms, server or deployment with the maintainer. Use a focused follow-up PR when a feature will be adopted across tracks.
+3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to shared handling, rendering, controls, room or server behaviour or deployment with the maintainer. Registering an additional track under [Choose the scope](#choose-the-scope) needs no such decision. Use a focused follow-up PR when a feature will be adopted across tracks.
 4. **Handoff** — Once the revision is finalised, summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. Confirm readiness for re-review if requested. Resolve agreed blockers before merging; the maintainer may verify the result and close review threads.
 
 For example, an agreed task could be “After a completed lap, reverse over the finish line and drive forward again. The game must keep running, reject the invalid lap and accept the next clean lap.” A proposal to change lap rules on all tracks belongs in a separate discussion.
@@ -104,7 +109,7 @@ Choose additional checks that match the change.
 
 - **Layout** — Drive a full lap, try a wide approach and a missed turn, and check recovery and lap credit. Look for hidden barriers, shortcuts and places a car can get trapped.
 - **Rendering** — Check the car in light and shade, foreground obstructions and portrait framing. Record any change in download size and the devices you tried.
-- **Shared controls or gameplay** — Check Desk Drop, Games Room and Garage Shed. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
+- **Shared controls or gameplay** — Check Home Office, Games Room, Garage Shed and Bathroom. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
 
 For documentation alone, check links, paths and commands against the repository. Report any checks you could not run. A desktop viewport can show framing, but only a device test establishes how that phone performs.
 
@@ -112,13 +117,13 @@ For documentation alone, check links, paths and commands against the repository.
 
 Use the [PR template](.github/pull_request_template.md) and keep the readiness checklist current. Do not mark a PR ready simply because it has been opened or CI is green.
 
-- What changed for the driver, and what feedback or decision do you want?
+- What changed for the driver? Flag any feedback or decisions needed beyond the standing scope.
 - How can someone reproduce it? Include the page, controls and any special setup.
 - For visual work, show the result in game. Include before and after views or a short lap clip.
 - Which checks passed, which devices did you use, and what remains untested?
 - Did you change shared code, add dependencies or increase the size of a download?
 
-Authorised contributors may merge finalised PRs under [Pull request readiness](#pull-request-readiness) without independent review. The maintainer still decides whether to expand the agreed scope, integrate a preview or adopt a new tool across the project. A successful experiment can stay independent while those decisions are made.
+Authorised contributors may merge finalised PRs under [Pull request readiness](#pull-request-readiness) without independent review. The maintainer still decides whether to expand the agreed scope, integrate other experiments or adopt a new tool across the project. A successful experiment can stay independent while those decisions are made.
 
 ## Artwork and assets
 

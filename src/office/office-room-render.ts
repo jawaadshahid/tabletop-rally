@@ -1,4 +1,4 @@
-// Draws Desk Drop in a room: the cars and everything that moves are where the server says they are.
+// Draws Home Office in a room: the cars and everything that moves are where the server says they are.
 import { roomModels } from '../driver-models.ts'
 import { garageCars } from '../garage/cars.ts'
 import { garageWorld } from '../garage/garage-physics.ts'
@@ -36,5 +36,5 @@ export async function officeRoomRenderer(canvas: HTMLCanvasElement, colours: num
   return roomModels((...args: Parameters<typeof camera>) => {
     mine = args[1]
     return camera(...args)
-  }, setCar, colours)
+  }, setCar, colours, world)
 }

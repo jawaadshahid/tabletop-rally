@@ -1,3 +1,4 @@
+import { materialOf, hitLevel } from '../src/garage/impacts.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import { track as shed } from '../src/garage/garage-course.ts'
 import { garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
@@ -19,7 +20,7 @@ export type Extras = (scene: Scene) => {
   /** May a round start again with a car here? */
   clear(car: GarageCar): boolean
   readonly moving: boolean
-  state(): Pick<GarageMotion, 'office' | 'games'>
+  state(): Pick<GarageMotion, 'office' | 'games' | 'bathroom'>
 }
 
 export const garageRace = () => trackRace(shed)
@@ -49,6 +50,14 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     }
     drivers.set(slot, driver)
     return driver
+  }
+  // Keep the strongest impact per driver between broadcasts, never the full collider names.
+  const impacts = new Map<number, NonNullable<GarageMotion['hits']>[number]>()
+  function record(slot: number, name: string, speed: number) {
+    const previous = impacts.get(slot)
+    if (previous && previous[2] >= speed) return
+    const material = materialOf(name)
+    if (hitLevel(material, speed)) impacts.set(slot, [slot, material, Math.round(speed)])
   }
   const rolling = (car: GarageCar) => Math.hypot(car.vx, car.vy) > 1 || car.phase !== 'surface'
   /** Being carried along by the treadmill, with its wheels still. */
@@ -82,12 +91,22 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       world.hits.length = 0
       stepLooseProps(world, props)
       for (const { slot, controls } of inputs) {
+        world.hits.length = 0
         const fraction = drivers.get(slot)!.tick(controls, recoverFalls)
+        for (const hit of world.hits) record(slot, hit.name, hit.speed)
         if (fraction !== undefined) finishers.push({ slot, fraction })
       }
       const cars = inputs.map(({ slot }) => drivers.get(slot)!.car).filter(c => c.phase !== 'crashed')
       for (let a = 0; a < cars.length; a++) {
-        for (let b = a + 1; b < cars.length; b++) resolveCarContact(cars[a], cars[b])
+        for (let b = a + 1; b < cars.length; b++) {
+          const { vx, vy } = cars[a]
+          resolveCarContact(cars[a], cars[b])
+          const impulse = Math.hypot(vx - cars[a].vx, vy - cars[a].vy)
+          if (impulse > 28) {
+            const driver = inputs.find(input => drivers.get(input.slot)?.car === cars[a])
+            if (driver) record(driver.slot, 'Car', impulse)
+          }
+        }
       }
       stepBlade(world, cars)
       stepWasher(world, cars)
@@ -113,7 +132,10 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         fade[slot] = car.wreck?.fade ?? 1
         lift[slot] = car.lift
       }
-      return { blade: world.blade.angle, water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
+      const hits = [...impacts.values()]
+      impacts.clear()
+      return { blade: world.blade.angle, ...(hits.length && { hits }),
+        ...(world.blade.speed && { bladeSpeed: world.blade.speed }), water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
         ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...extras?.state() }
     },
     propChanges() {

@@ -1382,3 +1382,99 @@ test('a car put back on the course is not drawn on its way there', () => {
   const { x, y } = drawn.car(.5)
   assert.deepEqual([x, y], [car.x, car.y])
 })
+test('every car has an engine note of its own, that rises through the gears', async () => {
+  const { engineLoop, gearFor, revsFor } = await import('../src/garage/engine-sound.ts')
+  const source = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
+  const engines = [...source.matchAll(/engine: (\{.*?\}), model/g)].map(([, text]) => new Function('return ' + text)())
+  assert.equal(engines.length, [...source.matchAll(/\{ id: '/g)].length)
+  assert.equal(new Set(engines.map(e => JSON.stringify([e.cylinders, e.pipes]))).size, engines.length)
+  for (const engine of engines) {
+    const loop = engineLoop(engine, 44100)
+    const power = Math.sqrt(loop.reduce((sum, v) => sum + v * v, 0) / loop.length)
+    assert.ok(Math.abs(power - .2) < .01, 'all as loud as each other')
+    // No click where the loop comes round.
+    let step = 0
+    for (let i = 1; i < loop.length; i++) step = Math.max(step, Math.abs(loop[i] - loop[i - 1]))
+    assert.ok(Math.abs(loop[0] - loop.at(-1)) <= step)
+    let gear = 0, changes = 0
+    for (let speed = 0; speed < 540; speed += 5) {
+      const next = gearFor(speed, gear)
+      if (next !== gear) changes++
+      gear = next
+      const revs = revsFor(engine, speed, gear, true, false)
+      assert.ok(revs >= engine.idle && revs <= engine.top)
+    }
+    assert.equal(changes, 3)
+  }
+})
+
+test('tyres squeal in a slide and under hard braking, not when rolling or in the air', async () => {
+  const { squeal } = await import('../src/garage/engine-sound.ts')
+  const car = { vx: 350, vy: 0, heading: 0, phase: 'surface' }
+  assert.equal(squeal(car, false), 0)
+  assert.ok(squeal(car, true) > .3)
+  assert.ok(squeal({ ...car, vy: 140 }, false) > .5)
+  assert.equal(squeal({ ...car, vy: 140, phase: 'jump' }, true), 0)
+})
+
+test('everything a car can hit sounds like what it is made of', async () => {
+  const { hitLevel, impact, materialOf, materials } = await import('../src/garage/impacts.ts')
+  for (const [name, material] of [
+    ['Collide.Tyre.left.0', 'rubber'], ['Collide.TyreStack.1', 'rubber'], ['Collide.Spare tyre.11.0', 'rubber'], ['Collide.Cone.2.foot', 'rubber'],
+    ['Collide.PaintTins.tin.0', 'tin'], ['Collide.PaintTins.tipped', 'tin'], ['Collide.Gutter.tin', 'tin'], ['Collide.OilDrum', 'drum'],
+    ['Collide.Ladder.0', 'steel'], ['Collide.ToolChest.case', 'steel'], ['Collide.Vice.base', 'steel'], ['MowerBlade', 'steel'],
+    ['Collide.Timber.4', 'wood'], ['Collide.Floor crate.14.0', 'wood'], ['Collide.Flat box.3.0', 'card'],
+    ['Collide.Bucket.body', 'plastic'], ['Collide.Torch.ramp.grip.above', 'plastic'], ['Collide.Torch.ramp.block', 'wood'], ['Collide.Wall.left', 'wall'], ['Screw.0', 'ping'], ['Nail.2', 'ping'], ['Sponge.floor', 'soft'],
+  ]) assert.equal(materialOf(name), material, name)
+  for (const name of Object.keys(materials)) {
+    const wave = impact(name, 44100)
+    assert.ok(wave.every(v => Math.abs(v) <= 1), name)
+    assert.ok(hitLevel(name, 300) > hitLevel(name, 60))
+    assert.equal(hitLevel(name, 4), 0)
+  }
+})
+test('the playlist plays every song in turn, or the one picked, and no bar is empty', async () => {
+  const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
+  assert.equal(songs.length, 9)
+  assert.equal(new Set(songs.map(song => song.name)).size, 9)
+  for (const song of songs) {
+    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass, song.name + ' bar ' + bar)
+    // A riff is two bars long, in order.
+    for (const { bass = [], lead = [] } of song.parts) for (const riff of [bass, lead]) {
+      riff.forEach(([on], i) => assert.ok(on < 2 * barSteps && (!i || on > riff[i - 1][0]), song.name))
+    }
+  }
+  // A stand-in for the browser's synthesiser: every node takes any setting and any connection.
+  const quiet = () => {}
+  const node = () => new Proxy({}, { get: (o, key) => o[key] ??= key === 'connect' ? to => to
+    : key === 'getChannelData' ? () => new Float32Array(8) : Object.assign(() => node(), { setValueAtTime: quiet,
+      linearRampToValueAtTime: quiet, exponentialRampToValueAtTime: quiet, setTargetAtTime: quiet }) })
+  const ctx = new Proxy({ sampleRate: 100 }, { get: (o, key) => o[key] ?? node })
+  const heard = []
+  const box = jukebox(ctx, node(), 0, song => heard.push(song))
+  for (const song of songs) {
+    let seconds = 0
+    for (let i = 0; i < song.bars * barSteps; i++) {
+      assert.equal(songs[box.current], song)
+      seconds += box.play(seconds)
+    }
+    assert.ok(Math.abs(seconds - song.bars * barSteps * stepSeconds(song)) < 1e-6)
+  }
+  box.choose(3)
+  assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 7, 8, 0, 3], 'round to the first again, then the one picked')
+})
+
+test('a room reports a tin impact once, even across multiple ticks between snapshots', () => {
+  const race = garageRace()
+  const driver = race.join(0)
+  Object.assign(driver.car, garageCar(garageWorld(track), 1.55 * metres, -2.7 * metres, -Math.PI / 2, .62 * metres))
+  let hits
+  for (let i = 0; i < 240 && !hits; i++) {
+    race.step([{ slot: 0, controls: { ...idle, gas: true } }])
+    if (i % 6 === 5) hits = race.garageState().hits
+  }
+  assert.equal(hits?.length, 1)
+  assert.deepEqual(hits[0].slice(0, 2), [0, 'tin'])
+  assert.ok(hits[0][2] > 40)
+  assert.equal(race.garageState().hits, undefined)
+})

@@ -1,4 +1,4 @@
-// The cars a driver can pick in the Garage Shed. They look different and drive the same: all share one footprint
+// The cars a driver can pick in the Garage Shed. They look and sound different and drive the same: all share one footprint
 // (src/car-bounds.ts), wheelbase and handling. Each is built by a script in art/garage/car/ (see sculpt.py there).
 import coupeModel from '../assets/garage/garage-car.glb?url&no-inline'
 import coupePicture from '../assets/garage/garage-car-picture.webp?url&no-inline'
@@ -24,26 +24,27 @@ import finShadow from '../assets/garage/garage-car-fin-shadow.png?url&no-inline'
 import speedsterModel from '../assets/garage/garage-car-speedster.glb?url&no-inline'
 import speedsterPicture from '../assets/garage/garage-car-speedster-picture.webp?url&no-inline'
 import speedsterShadow from '../assets/garage/garage-car-speedster-shadow.png?url&no-inline'
+import type { Engine } from './engine-sound.ts'
 
 /** `satin` paint has a thin, dull lacquer: light spreads over it instead of drawing sharp lines. */
-export type GarageCarModel = { id: string; name: string; tint: number; satin?: boolean; model: string; shadow: string; picture: string }
+export type GarageCarModel = { id: string; name: string; tint: number; satin?: boolean; engine: Engine; model: string; shadow: string; picture: string }
 
 /** The first is what a new driver gets. */
 export const garageCars: readonly GarageCarModel[] = [
   { id: 'coupe', name: 'Whiteout', tint: 0xced2d8,
-    model: coupeModel, shadow: coupeShadow, picture: coupePicture },
+    engine: { cylinders: 6, idle: 850, top: 4300, lope: .14, pipes: [105, 260], rasp: .4, bright: 900 }, model: coupeModel, shadow: coupeShadow, picture: coupePicture },
   { id: 'hyper', name: 'Voltage', tint: 0x074db5,
-    model: hyperModel, shadow: hyperShadow, picture: hyperPicture },
+    engine: { cylinders: 8, idle: 700, top: 3500, lope: .1, pipes: [72, 185], rasp: .3, bright: 620, whistle: 1 }, model: hyperModel, shadow: hyperShadow, picture: hyperPicture },
   { id: 'endurance', name: 'Thunder Seven', tint: 0x7fb4dc,
-    model: enduranceModel, shadow: enduranceShadow, picture: endurancePicture },
+    engine: { cylinders: 8, idle: 750, top: 3700, lope: .7, pipes: [82, 210], rasp: .42, bright: 850 }, model: enduranceModel, shadow: enduranceShadow, picture: endurancePicture },
   { id: 'wedge', name: 'Razorback', tint: 0xe9eaec,
-    model: wedgeModel, shadow: wedgeShadow, picture: wedgePicture },
+    engine: { cylinders: 10, idle: 850, top: 3600, lope: .22, pipes: [98, 285], rasp: .34, bright: 1000 }, model: wedgeModel, shadow: wedgeShadow, picture: wedgePicture },
   { id: 'stealth', name: 'Shadowstrike', tint: 0x7d8798, satin: true,
-    model: stealthModel, shadow: stealthShadow, picture: stealthPicture },
+    engine: { cylinders: 6, idle: 750, top: 3900, lope: .3, pipes: [66, 160], rasp: .24, bright: 520 }, model: stealthModel, shadow: stealthShadow, picture: stealthPicture },
   { id: 'classic', name: 'Redline', tint: 0xbe0208,
-    model: classicModel, shadow: classicShadow, picture: classicPicture },
+    engine: { cylinders: 8, idle: 800, top: 4000, lope: .4, pipes: [95, 235], rasp: .5, bright: 950 }, model: classicModel, shadow: classicShadow, picture: classicPicture },
   { id: 'speedster', name: 'Riptide', tint: 0x1fb2c0,
-    model: speedsterModel, shadow: speedsterShadow, picture: speedsterPicture },
+    engine: { cylinders: 4, idle: 900, top: 5000, lope: .24, pipes: [115, 300], rasp: .38, bright: 800 }, model: speedsterModel, shadow: speedsterShadow, picture: speedsterPicture },
   { id: 'fin', name: 'Quicksilver', tint: 0xb2b8c0,
-    model: finModel, shadow: finShadow, picture: finPicture },
+    engine: { cylinders: 8, idle: 850, top: 4200, lope: .05, pipes: [90, 320], rasp: .32, bright: 1050 }, model: finModel, shadow: finShadow, picture: finPicture },
 ]

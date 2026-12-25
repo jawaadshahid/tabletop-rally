@@ -1,15 +1,12 @@
+import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { roomPath } from '../src/room-protocol.ts'
 import { attachRooms } from './rooms.ts'
-import { attachDeskDropPlaytest } from './desk-drop-playtest.ts'
-import { playtestPath } from '../src/desk-drop-playtest-protocol.ts'
 
 const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
-const playtest = await readFile(new URL('desk-drop-lab.html', dist))
-const soloDesk = await readFile(new URL('desk-drop-solo.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
@@ -28,7 +25,8 @@ for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: tru
   assets.set('/' + path, { content: await readFile(new URL(path, dist)), type })
 }
 
-const server = createServer((request, response) => {
+const profile = profiles()
+const server = createServer((request, response) => profile(request, response, () => {
   const path = request.url?.split('?', 1)[0]
   const isHead = request.method === 'HEAD'
   if (request.method !== 'GET' && !isHead) {
@@ -42,9 +40,8 @@ const server = createServer((request, response) => {
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html' || path === '/desk-drop-lab.html' || path === '/desk-drop-solo.html' || path === '/garage-shed.html') {
-    const page = path === '/desk-drop-lab.html' ? playtest : path === '/desk-drop-solo.html' ? soloDesk
-      : path === '/garage-shed.html' ? garage : index
+  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html') {
+    const page = path === '/garage-shed.html' ? garage : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': page.length,
@@ -56,13 +53,13 @@ const server = createServer((request, response) => {
   } else {
     response.writeHead(404).end()
   }
-})
+}))
 
+server.once('close', profile.close)
 const closeRooms = attachRooms(server)
-const closePlaytest = attachDeskDropPlaytest(server)
 server.on('upgrade', (request, socket) => {
   const path = URL.parse(request.url ?? '/', 'http://localhost')?.pathname
-  if (path !== roomPath && path !== playtestPath) socket.destroy()
+  if (path !== roomPath) socket.destroy()
 })
 const port = Number(process.env.PORT ?? 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT')
@@ -71,7 +68,6 @@ server.listen(port, '0.0.0.0', () => console.log(`Tabletop Rally listening on po
 
 function shutdown() {
   closeRooms()
-  closePlaytest()
   server.close()
 }
 process.once('SIGTERM', shutdown)

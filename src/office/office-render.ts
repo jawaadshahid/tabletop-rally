@@ -1,6 +1,7 @@
+import { hazardSounds } from '../audio.ts'
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
-// The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
   PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
@@ -12,8 +13,8 @@ import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
-import type { SharedView } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
@@ -1021,6 +1022,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let width = 0, height = 0
   canvas.dataset.course = 'office'
 
+  const sound = hazardSounds()
   function draw(view: View, poses: (OfficePose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: OfficeDrawing) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -1031,6 +1033,14 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       height = h
     }
     const { clock, shared, effect } = scene, { time } = clock
+    sound('charge', clock.held > 0, view, charger, 240, 1000, chargeSeconds)
+    sound('zap', clock.zapped < .3, view, charger, 1700, 280, .26)
+    sound('ruler', clock.swung > .12 && clock.swung < .42, view, ruler, 440, 74, .24)
+    sound('bass', beatAt(time) < .24, view, sub, 122, 41, .38)
+    sound('fan', fanAt(clock).blow > .05, view, fan, 370, 1800, 1.65, true)
+    sound('cradle', time % 1.6 < .2, view, cradle, 2100, 1650, .12)
+    sound('printer', pageAt(time).out < .9, view, paper, 2400, 550, .78, true)
+    sound('shredder', shredderAt(time).pull > 0, view, { x: shredder.mouth[0], y: shredder.mouth[1] }, 670, 190, 1.3, true)
     const seen = poses.filter(pose => !!pose), mine = shared || scene.mine === undefined ? undefined : poses[scene.mine], watched = mine ? [mine] : seen
     for (const [i, car] of cars.entries()) {
       const pose = poses[i], { node, foot, lit, shone } = car

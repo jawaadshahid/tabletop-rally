@@ -279,19 +279,22 @@ body, main { background:#101728; }
 .elimination-symbol i:nth-child(2) { margin-top:11px; opacity:.72; }
 .elimination-symbol i:nth-child(3) { margin-top:-8px; opacity:.84; }
 
-#leave-race, #voice-open {
+#race-tools {
+  display: flex; gap: 6px; align-items: center;
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
   right: max(10px, env(safe-area-inset-right));
-  z-index: 2;
+  z-index: 3;
+}
+#leave-race, #voice-open {
   min-height: 44px;
   padding: 0 12px;
   background: var(--panel);
   border-color: var(--line);
   font-size: .8rem;
 }
-#voice-open { right: calc(max(10px, env(safe-area-inset-right)) + 101px); }
-.room-panel-open #voice-open { right: max(19px, env(safe-area-inset-right)); }
+.room-panel-open #race-tools { position: static; }
+.lobby-heading #race-tools { margin-left: auto; }
 #voice-dialog p { margin: 8px 0; }
 #voice-listeners { margin: 0; padding: 0; list-style: none; }
 #voice-listeners li { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -355,7 +358,7 @@ body, main { background:#101728; }
 .celebrating-win #room-hud.results { visibility: hidden; }
 .celebrating-win .room-panel-open #game { filter: none; }
 #game.loading-desk::after {
-  content: "Loading Desk Drop…";
+  content: "Loading Home Office…";
   position: absolute;
   inset: 0;
   display: grid;
@@ -367,3 +370,23 @@ body, main { background:#101728; }
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
+
+#settings-open { pointer-events: auto; }
+#settings { overflow: auto; touch-action: pan-y; overscroll-behavior: contain; }
+#settings section { display: grid; gap: 6px; margin: 12px 0; }
+#settings section label { display: grid; grid-template-columns: 44% 56%; align-items: center; }
+#settings input, #settings select { min-width: 0; width: 100%; font-size: 16px; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+#settings input[type=range] { touch-action: none; padding: 0; accent-color: var(--amber); margin: 0; }
+#settings output { color: var(--amber); }
+#settings label:has(output) { position: relative; display: flex; gap: 4px; }
+#settings label:has(output) input { width: 56%; margin-left: auto; }
+#settings h3 { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 12px; }
+#settings p, #settings label, #settings details { font-size: .88rem; line-height: 1.4; }
+#settings summary { padding: 10px 0; cursor: pointer; }
+#settings input[type=password], #registration input { margin: 8px 0; }
+#save-profile, #leave-race-prompt [value=lobby] { background: var(--amber); color: var(--ink); }
+#profile-status, #voice-mix { color: var(--amber); }
+
+#delete-profile { margin-top: 10px; color: var(--coral); }
+#confirm-delete { background: var(--coral); color: var(--ink); }
+#privacy-contact { overflow-wrap: anywhere; }

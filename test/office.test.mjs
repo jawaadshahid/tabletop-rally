@@ -44,8 +44,9 @@ function drive(session, laps, seconds) {
   return time
 }
 
-test('Desk Drop is the home office, in solo play and in rooms', () => {
-  assert.equal(courses.desk.name, 'Desk Drop')
+test('Home Office uses the desk ID in solo play and rooms', () => {
+  assert.equal(courses.desk.id, 'desk')
+  assert.equal(courses.desk.name, 'Home Office')
   assert.equal(courses.desk.points.length, office.track.points.length)
   assert.equal(courses.desk.gateSamples.length, office.track.gates.length)
 })

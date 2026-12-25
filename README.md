@@ -2,7 +2,7 @@
 
 Launch on a random track, or pick a specific one with **Choose track**. **Play with friends** opens a new room on the current track.
 
-Drive Desk Drop, Games Room or Garage Shed solo, or race up to four drivers in Lap Race and Elimination.
+Drive Home Office, Games Room, Garage Shed or Bathroom solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Garage Shed
 
@@ -24,11 +24,19 @@ npm run build
 npm run preview
 ```
 
+### Solo network practice
+
+Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite address. This starts a one-driver practice room automatically. The number on the HUD is added round-trip time in milliseconds. Each control and recovery travels for half that delay, and each incoming snapshot travels for the other half. The local server runs the usual physics, snapshot schedule and playback buffer. The car keeps moving while menus are open. Practice replaces the solo lap timer.
+
+- Omit `rtt` for normal solo. Use `rtt=0` for the real room pipeline with no artificial delay. Try 80 and 150 on the same corner. Whole numbers from 0 to 500 are accepted. Choose track keeps the setting. Invites and production builds ignore it.
+- Hold gas, turn, briefly brake and return to gas, then straighten. Compare the same manoeuvre after resetting metrics. The Steering row measures direction changes and releases through the displayed snapshot. It misses changes in thumb pressure within a turn and inputs overwritten before a snapshot. Interpolation can show motion earlier.
+- Remove `metrics=1` for a clear screen. The added delay is fixed. Local network and device delays still apply. This does not reproduce packet loss, variable network delays or a loaded host.
+
 ## Multiplayer race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
 2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
-3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. After the match, everyone can agree to a rematch, or any driver can return the room to the lobby.
+3. The host chooses a mode, picks a track, and reviews the starting grid. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to solo. After the match, everyone can agree to a rematch or return to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
@@ -41,6 +49,8 @@ On the starting grid, the host can set each driver’s starting lives from 1 to 
 Before each round, the server selects one common boundary shape from the active drivers’ gameplay viewport sizes. The original 760 × 427.5 area stays constant; the shape can range from 1:3 portrait to 3:1 landscape, balancing the widest and tallest screen ratios. The full boundary remains visible on every screen. Turning or resizing a device during a round changes its displayed fit but not the elimination limits; the latest reported sizes take effect in the next round. Drivers who are out of the match do not influence the next boundary. Rooms with a missing viewport report retain the original 16:9 boundary for compatibility.
 
 ### Room voice chat
+
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
 
 Open **Voice chat** in a room and choose **Join voice**. The browser requests microphone access, and the microphone starts muted. Each driver can mute their microphone or mute individual participants locally. Leaving voice or disconnecting releases the microphone. Voice shares room membership with the race and sends audio over WebRTC.
 
@@ -81,9 +91,11 @@ Drifting requires a brake tap even at full steering lock under boost. Braking at
 
 ## Implementation
 
-Both tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
+All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
 
 ## Adding tracks
+
+[Standard track additions](CONTRIBUTING.md#choose-the-scope) need no separate maintainer decision. Choose an unused ID and keep existing tracks intact.
 
 Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Test lap order, restarts, camera bounds and four-car grids.
 
@@ -130,3 +142,13 @@ node scripts/load-rooms.mjs --active 1 --idle 2 --seconds 20
 For an isolated hosted test, pass its base URL with `--url`. Enable `RALLY_PERF_LOG=1` on that service first. Keep snapshot rate and instance size fixed. Run one active room as a reference, then test one active room plus increasing idle counts, then increasing active counts. Use separate 60-second runs at each size. Begin at 1, 5, then 10 rooms and increase only while server timing is near the one-room baseline and backlog/disconnects remain zero. The script stops automatically and closes its sockets. Ctrl+C also stops the run.
 
 The script prints UTC start and end times and separate totals for active and idle clients. Use full server log windows between those times and compare snapshot send p99, catch-up, payload throughput, and socket backlog. Check `movingSamples` to confirm the scripted cars actually moved. The script measures practice-room server capacity. A phone in a separate room can check perceived play quality under the same load.
+
+## Driver settings and audio
+
+Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. On Render by default, choose **Save in this browser** for a profile on this device. Where server accounts are enabled, choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
+
+**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The nine-song Garage Shed playlist starts muted by default. Raise Music to hear the selected first song. The jukebox then plays through the full list and wraps around. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
+
+### Hosting and privacy
+
+[Configure driver profiles on Render](docs/driver-profiles.md) for browser storage or optional cross-device accounts. Render defaults to browser storage. Development defaults to SQLite in the user's home directory. Drivers can edit or delete their profile in settings. Server profiles expire after 180 days of inactivity. Review the privacy checklist in the guide before public launch.

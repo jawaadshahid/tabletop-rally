@@ -4,14 +4,15 @@ import { soloTrack, newRoomUrl } from '../src/launch.ts'
 
 test('launch can select any circuit and respects an explicit choice', () => {
   assert.equal(soloTrack(null, () => 0), 'desk')
-  assert.equal(soloTrack(null, () => .5), 'games')
-  assert.equal(soloTrack(null, () => .99), 'garage')
+  assert.equal(soloTrack(null, () => .3), 'games')
+  assert.equal(soloTrack(null, () => .6), 'garage')
+  assert.equal(soloTrack(null, () => .99), 'bathroom')
   assert.equal(soloTrack('desk', () => .99), 'desk')
   assert.equal(soloTrack('games', () => 0), 'games')
 })
 
-test('both solo entry points create clean room links under the game base path', () => {
-  for (const path of ['', 'desk-drop-solo.html?chooseTrack=1']) {
+test('solo URLs create clean room links under the game base path', () => {
+  for (const path of ['', 'index.html?chooseTrack=1']) {
     const url = newRoomUrl(new URL('https://example.org/game/' + path), 'games')
     assert.equal(url.pathname, '/game/')
     assert.match(url.searchParams.get('room'), /^[a-f0-9]{16}$/)

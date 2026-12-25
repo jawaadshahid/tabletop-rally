@@ -3,7 +3,7 @@ import test from 'node:test'
 import { stepElimination as step } from '../server/elimination.ts'
 import { fixedStep } from '../src/driving.ts'
 import { groundScale } from '../src/isometric.ts'
-import { deskSharedView as sharedView, deskCameraDistance, insideDeskView, negotiateSharedView } from '../src/desk-drop-camera.ts'
+import { deskSharedView as sharedView, deskCameraDistance, insideDeskView, negotiateSharedView } from '../src/track-camera.ts'
 import { courses } from '../src/courses.ts'
 import { carHalfLength } from '../src/car-bounds.ts'
 import { eliminationGrace } from '../src/room-protocol.ts'
@@ -142,9 +142,9 @@ test('authored course boundaries may keep a wide but legal driver eligible to le
 for (const id of Object.keys(courses)) {
   test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
     const course = courses[id]
-    // The start of Desk Drop has road on every side, so there it is a stretch with open floor beside it. The Games Room's
-    // finish is in a bend, where a spot beside the road can be further round the lap.
-    const from = { desk: 930, games: 10 }[id] ?? .2
+    // The start of Home Office has road on every side, so there it is a stretch with open floor beside it. The Games Room's
+    // and the Bathroom's are near a bend, where a spot beside the road can be further round the lap.
+    const from = { desk: 930, games: 10, bathroom: 10 }[id] ?? .2
     const p = course.pose(from)
     const car = { x: p.x, y: p.y, z: course.heightAt(from), phase: 'surface' }
     const leader = { slot: 0, car: { ...car }, laps: 1, nextGate: 0 }

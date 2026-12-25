@@ -1,6 +1,6 @@
 # Games Room
 
-The track with the ID `games`, in solo play and in rooms. It took Checkmate Chase's place.
+The track with the ID `games`, in solo play and in rooms.
 
 To drive it, run `npm run dev` and open `/?track=games`. `/games-room.html?at=0.5` is a page for working on it: it starts half way round
 the lap, and is not part of the production build. Start `npm run dev` again after a change to anything the server runs.
