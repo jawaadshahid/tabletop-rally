@@ -24,6 +24,14 @@ npm run build
 npm run preview
 ```
 
+### Solo network practice
+
+Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite address. This starts a one-driver practice room automatically. The number on the HUD is added round-trip time in milliseconds. Each control and recovery travels for half that delay, and each incoming snapshot travels for the other half. The local server runs the usual physics, snapshot schedule and playback buffer. The car keeps moving while menus are open. Practice replaces the solo lap timer.
+
+- Omit `rtt` for normal solo. Use `rtt=0` for the real room pipeline with no artificial delay. Try 80 and 150 on the same corner. Whole numbers from 0 to 500 are accepted. Choose track keeps the setting. Invites and production builds ignore it.
+- Hold gas, turn, briefly brake and return to gas, then straighten. Compare the same manoeuvre after resetting metrics. The Steering row measures direction changes and releases through the displayed snapshot. It misses changes in thumb pressure within a turn and inputs overwritten before a snapshot. Interpolation can show motion earlier.
+- Remove `metrics=1` for a clear screen. The added delay is fixed. Local network and device delays still apply. This does not reproduce packet loss, variable network delays or a loaded host.
+
 ## Multiplayer race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
