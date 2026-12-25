@@ -4,6 +4,7 @@ import { CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, Quat, StandardMateria
 import type { Application } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
+import { finished } from './garden-look.ts'
 import { antsAt, ballAt, beesWarn, frogAt, jetAt, jetHalf, moleAt, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope, sprinklerRound, wetFor } from './hazards.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
@@ -220,7 +221,7 @@ function grass(app: Application) {
       const px = x + (random() - .5) * 22, py = y + (random() - .5) * 22
       if (out > 2 && points.some((p, j) => Math.abs(p[2]) < 60 && Math.hypot(p[0] - px, p[1] - py) < edges[j] + 32)) continue
       if (out <= 2 && !verges(i)) continue
-      if (!onLawn(px, py)) continue
+      if (!onLawn(px, py) || finished(px, py)) continue
       const key = Math.floor(px / size) + ',' + Math.floor(py / size), patch = patches.get(key) ?? { at: [], c: [] }, green = greens[Math.floor(random() * 3)]
       patches.set(key, patch)
       tufts++

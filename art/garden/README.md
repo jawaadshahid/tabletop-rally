@@ -1,7 +1,7 @@
 # Garden
 
-A new track, still a grey-box in plain shapes: the layout, collisions, recovery, hazards and grounds, without artwork or sound.
-Nothing in the game leads to it. Not to be mixed up with the Garage Shed (`garage`).
+A new track in the making. Its layout, collisions, recovery, hazards and grounds are there. Only the flower bed and the lawn beside it have
+their artwork; everything else is still in plain shapes, and there is no sound. Nothing in the game leads to it. Not to be mixed up with the Garage Shed (`garage`).
 
 To drive it, run `npm run dev` and open `/garden.html`. `?at=0.5` starts half way round the lap, `?clock=2` starts the
 hazards at that second, `?hold` keeps everything still and `?bare` leaves out the grass and leaves.
@@ -19,6 +19,19 @@ hazards at that second, `?hold` keeps everything still and `?bare` leaves out th
 - The camera looks almost straight down: tall things belong at the back and on the left, and no sky is ever in the picture.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`), unchanged; the camera and the
   help for stuck cars are Home Office's.
+
+## Artwork
+
+- `build_garden_art.py` makes what it looks like, the way the Games Room's script does: from the layout file, with the office's `making.py`, light
+  and export. `AREA` is the part that is finished and `LATER` what in it still waits. Run it after every change to the layout or a model;
+  a test fails until you do. `-- --quick` is a draft in about 20 seconds. Commands are at the top of the file.
+- `plants.py` grows the flowers. Each corner of a petal or leaf carries its own light, baked, so in the game plants need no lighting. `clear()`
+  leaves out any bloom or leaf that would hide the road from the camera.
+- `make_textures.py` makes the grass, soil, path and bark: thousands of modelled blades and crumbs, looked at from above.
+- `garden-grass.json` says where tufts stand and how much sun each gets; `src/garden/garden-look.ts` grows the blades from that.
+- The sun's strength and colour stand both in `build_garden_art.py` and in `garden-look.ts`, and must match.
+- Very small things (pebbles, the rings of a sawn log) are marked `lies` and take the light of what they lie on. With too many separate
+  pieces the light picture has no room left, and everything bakes black.
 
 ## Hazards and grounds
 

@@ -1,11 +1,11 @@
-// Draws the Garden preview with plain coloured shapes: no textures and no baked light, so the layout can change
-// freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Garden preview. One part is finished (garden-look.ts): the flower bed and the lawn beside it. Everything else is still in
+// plain coloured shapes, so that its layout can change freely. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, Mesh, MeshInstance,
+  Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
-import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
+import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
@@ -13,6 +13,7 @@ import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
 import type { gardenSession, GardenShape } from './garden-course.ts'
+import { finished, finishedArea, finishedPart, sunColour, sunPower } from './garden-look.ts'
 import { gardenThings } from './garden-things.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
@@ -32,10 +33,10 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const { support } = session.world
 
   // Light: a low, warm sun with shadows, and the open sky's soft fill.
-  app.scene.ambientLight = new Color(.85, .88, .98)
+  app.scene.ambientLight = new Color(.71, .76, .82)
   const sun = new Entity('Sun', app)
-  sun.addComponent('light', { type: 'directional', color: new Color(1, .94, .84), intensity: 1.35, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
+  sun.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, mask: MASK_AFFECT_DYNAMIC, castShadows: true, shadowType: SHADOW_PCF3_32F,
+    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .01 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 
@@ -50,7 +51,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     if (!groups.has(key)) groups.set(key, { sketch: new Sketch(), g, c })
     return groups.get(key)!.sketch
   }
-  for (const shape of shapes) {
+  for (const shape of shapes.flatMap(stillPlain)) {
     const sketch = sketchFor(shape.c, shape.g)
     if (shape.k === 'box') sketch.box(shape)
     else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
@@ -62,9 +63,12 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   roadMarks((g, c) => sketchFor(c, g))
 
+  const drawPart = await finishedPart(app, sun)
+
   const materialFor = (c: string) => {
     const material = new StandardMaterial()
-    material.diffuse = colourOf(c)
+    const { r, g, b } = colourOf(c)
+    material.diffuse = new Color(r * .8, g * .8, b * .8)      // plain colours are too bright for this sun
     material.useSkybox = false
     material.gloss = .3
     material.specular = new Color(.04, .04, .04)
@@ -238,6 +242,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
+    drawPart(focus)
     app.render()
   }
   return { draw, setCar }
@@ -257,9 +262,22 @@ function roadMarks(sketch: (g: string | undefined, c: string) => Sketch) {
   for (let i = 13; i < n; i += 26) {
     // Only where the road is level for the length of the arrow, or it would sink into a ramp.
     if ([-2, -1, 1, 2].some(d => Math.abs(points[(i + d + n) % n][2] - points[i][2]) > .5)) continue
+    if (finished(points[i][0], points[i][1])) continue
     const g = roofs().find(r => Math.abs(r.x - points[i][0]) < r.halfX && Math.abs(r.y - points[i][1]) < r.halfY && Math.abs(r.z1 - points[i][2]) < 30)?.g
     sketch(g, '#f0561d').face(place(i - 1, -26), place(i + 2, 0), place(i, 0))
     sketch(g, '#f0561d').face(place(i - 1, 26), place(i, 0), place(i + 2, 0))
   }
 }
 const roofs = () => shapes.filter((s): s is Box & GardenShape => !!s.roof && s.k === 'box')
+
+/** What is left of a shape once the finished part is taken out: nothing, all of it, or the pieces of a big flat one. */
+function stillPlain(shape: GardenShape): GardenShape[] {
+  if (shape.k !== 'sheet') return finished(shape.x, shape.y, shape.n) ? [] : [shape]
+  const p = shape.p, middle = (k: 0 | 1) => p.reduce((sum, q) => sum + q[k], 0) / p.length
+  if (shape.n !== 'grass') return finished(middle(0), middle(1), shape.n) ? [] : [shape]
+  const [x0, y0, z] = p[0], [x1, y1] = p[2], [ax, ay, bx, by] = finishedArea, cut = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+  const [l, r, t, b] = [cut(ax, x0, x1), cut(bx, x0, x1), cut(ay, y0, y1), cut(by, y0, y1)]
+  if (l >= r || t >= b) return [shape]
+  return [[x0, y0, x1, t], [x0, b, x1, y1], [x0, t, l, b], [r, t, x1, b]].filter(([a, c, d, e]) => d > a && e > c)
+    .map(([a, c, d, e]) => ({ ...shape, p: [[a, c, z], [d, c, z], [d, e, z], [a, e, z]] }))
+}

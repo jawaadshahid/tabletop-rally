@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -222,5 +223,17 @@ test('there is one long straight, wide enough to pass on, and four cars fit on t
     const car = garageCar(world, start.x + back, start.y + side, Math.PI, start.z)
     assert.ok(Math.abs(car.z - start.z) < 1)
     assert.ok(!world.solidsNear(car.x, car.y).some(s => boxOverlap({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: 1, sin: 0 }, s)))
+  }
+})
+
+test('the finished part was made from the layout as it is now, and no flower stands on the road', () => {
+  const track = JSON.parse(readFileSync(new URL('../src/assets/garden/garden-track.json', import.meta.url), 'utf8')), grass = JSON.parse(readFileSync(new URL('../src/assets/garden/garden-grass.json', import.meta.url), 'utf8'))
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value
+  assert.equal(grass.layout, createHash('sha256').update(JSON.stringify(sorted([track.shapes, track.kinds, track.edges]))).digest('hex').slice(0, 16),
+    'run build_garden_art.py again')
+  const { points } = track.track
+  for (const [x, y] of grass.tufts) assert.ok(points.every((p, i) => Math.abs(p[2]) > 40 || Math.hypot(p[0] - x, p[1] - y) > track.edges[i] - 26), `a tuft on the road at ${x} ${y}`)
+  for (const s of track.shapes.filter(s => ['Flower stem', 'Flower row', 'Plant label', 'Bed stone'].includes(s.n))) {
+    assert.ok(points.every((p, i) => Math.hypot(Math.max(0, Math.abs(p[0] - s.x) - s.halfX), Math.max(0, Math.abs(p[1] - s.y) - s.halfY)) > track.edges[i]), `${s.n} on the road`)
   }
 })

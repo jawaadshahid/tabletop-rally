@@ -1,0 +1,263 @@
+"""Make the Garden's own surfaces, into art/garden/textures. Run headless:
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 5 -P art/garden/make_textures.py
+    ... -- mown soil           only those (several runs can go side by side)
+
+Grass, soil, the trodden path and bark are modelled: thousands of blades, crumbs and plates of bark, scattered so that they run on over the
+picture's edges, and looked at from straight above. The light on them is even with a little more from where the sun stands, and the
+gaps between them are dark. TILE is how many metres each picture covers."""
+import math
+import os
+import sys
+import zlib
+
+import bpy
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "garage"))
+import make_surface_textures as kit                                    # noqa: E402
+
+TEX = kit.TEX = os.path.join(HERE, "textures")
+TILE = {"mown": .9, "lawn": .9, "soil": .6, "path": .7, "bark": .3}
+SIZE = 1024
+TO_SUN = (.5, .35, .66)                                                # x, y away from the player, up: toSun in build-garden.mjs
+
+
+def linear(colour):
+    c = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in c]
+
+
+class Heap:
+    """Many small pieces in one mesh, each with its own colour. Whatever hangs over an edge is there again at the other side."""
+
+    def __init__(self, name):
+        self.tile, self.verts, self.faces, self.tints, self.count = TILE[name], [], [], [], 0
+        self.rng = np.random.default_rng(zlib.crc32(name.encode()))
+
+    def put(self, verts, faces, tints, reach):
+        """verts: corners of one piece; tints: a colour for each; reach: how far it can hang over."""
+        verts = np.asarray(verts, float)
+        half, (x, y) = self.tile / 2, verts[:, :2].mean(axis=0)
+        for dx in (-self.tile, 0, self.tile):
+            for dy in (-self.tile, 0, self.tile):
+                if abs(x + dx) < half + reach and abs(y + dy) < half + reach:
+                    self.verts.append(verts + (dx, dy, 0))
+                    self.faces += [tuple(i + self.count for i in f) for f in faces]
+                    self.tints.append(np.asarray(tints, float))
+                    self.count += len(verts)
+
+    def photograph(self, name, ground, sky=.74, sun=1.0):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(np.concatenate(self.verts).tolist(), [], self.faces)
+        layer = mesh.color_attributes.new("Tint", "FLOAT_COLOR", "POINT")
+        tints = np.concatenate(self.tints)
+        layer.data.foreach_set("color", np.concatenate([tints, np.ones((len(tints), 1))], 1).astype(np.float32).ravel())
+        mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        nodes.clear()
+        tint, look, out = nodes.new("ShaderNodeVertexColor"), nodes.new("ShaderNodeBsdfDiffuse"), nodes.new("ShaderNodeOutputMaterial")
+        tint.layer_name = "Tint"
+        links.new(tint.outputs[0], look.inputs[0])
+        links.new(look.outputs[0], out.inputs[0])
+        mesh.materials.append(mat)
+        scene.collection.objects.link(bpy.data.objects.new(name, mesh))
+        under = bpy.data.meshes.new("Ground")
+        r = self.tile
+        under.from_pydata([(-r, -r, 0), (r, -r, 0), (r, r, 0), (-r, r, 0)], [], [(0, 1, 2, 3)])
+        dirt = bpy.data.materials.new("Ground")
+        dirt.use_nodes = True
+        bare = next(n for n in dirt.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        bare.inputs["Base Color"].default_value, bare.inputs["Specular IOR Level"].default_value = (*linear(ground), 1), 0
+        under.materials.append(dirt)
+        scene.collection.objects.link(bpy.data.objects.new("Ground", under))
+        world = scene.world = bpy.data.worlds.new("Sky")
+        world.use_nodes = True
+        next(n for n in world.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = (1, 1, 1, 1)
+        next(n for n in world.node_tree.nodes if n.type == "BACKGROUND").inputs[1].default_value = sky
+        lamp = bpy.data.lights.new("Sun", "SUN")
+        lamp.energy, lamp.angle = sun, .5
+        lamp = bpy.data.objects.new("Sun", lamp)
+        from mathutils import Vector
+        lamp.rotation_euler = Vector(TO_SUN).to_track_quat("Z", "Y").to_euler()
+        scene.collection.objects.link(lamp)
+        view = bpy.data.cameras.new("Above")
+        view.type, view.ortho_scale = "ORTHO", self.tile
+        view = bpy.data.objects.new("Above", view)
+        view.location = (0, 0, 1)
+        scene.collection.objects.link(view)
+        scene.camera = view
+        scene.render.engine = "CYCLES"
+        scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = 48, False, 3
+        scene.render.resolution_x = scene.render.resolution_y = SIZE
+        scene.view_settings.view_transform = "Standard"
+        scene.render.image_settings.file_format, scene.render.image_settings.color_mode = "PNG", "RGB"
+        scene.render.filepath = os.path.join(TEX, name + ".png")
+        bpy.ops.render.render(write_still=True)
+        print(name, self.count, "corners", flush=True)
+
+
+def blade(rng, x, y, long, wide, lean, aim, bend, foot, tip):
+    """One blade of grass: it rises, bows over towards `aim` and ends in a point."""
+    out, side = np.array((math.cos(aim), math.sin(aim), 0)), np.array((-math.sin(aim), math.cos(aim), 0))
+    p, rows, tints, n = np.array((x, y, 0.0)), [], [], 4
+    foot, tip = np.array(foot), np.array(tip)
+    for k in range(n):
+        t = k / n
+        half = wide / 2 * (1 - t ** 3 * .6)
+        ridge = np.array((0, 0, -wide * .22))
+        rows += [p + side * half, p + ridge, p - side * half]
+        tints += [foot + (tip - foot) * t ** .7] * 3
+        a = lean + bend * t
+        p = p + (out * math.sin(a) + np.array((0, 0, math.cos(a)))) * long / n
+    rows.append(p)
+    tints.append(tip * 1.08)
+    faces = []
+    for k in range(n - 1):
+        a, b = 3 * k, 3 * k + 3
+        faces += [(a, a + 1, b + 1, b), (a + 1, a + 2, b + 2, b + 1)]
+    e = 3 * (n - 1)
+    faces += [(e, e + 1, 3 * n), (e + 1, e + 2, 3 * n)]
+    return rows, faces, tints
+
+
+def grass(name, count, long, wide, lean, way, greens, foot):
+    """way: where the mower has laid it, and how strictly."""
+    h = Heap(name)
+    rng, half = h.rng, h.tile / 2
+    greens, foot = [linear(c) for c in greens], np.array(linear(foot))
+    for _ in range(count):
+        x, y = rng.uniform(-half, half, 2)
+        aim = way[0] + rng.normal(0, way[1])
+        tip = np.array(greens[rng.integers(len(greens))]) * rng.uniform(.78, 1.2)
+        size = rng.uniform(*long)
+        h.put(*blade(rng, x, y, size, rng.uniform(*wide), rng.uniform(*lean), aim, rng.uniform(.3, 1.1), foot * rng.uniform(.8, 1.2), tip), size)
+    return h
+
+
+def clover(h, count):
+    """Little three-leaved plants here and there in the long grass, each leaflet with its pale mark."""
+    rng, half = h.rng, h.tile / 2
+    for _ in range(count):
+        cx, cy = rng.uniform(-half, half, 2)
+        for _ in range(rng.integers(3, 8)):
+            x, y, z, turn, r = cx + rng.normal(0, .020), cy + rng.normal(0, .020), rng.uniform(.024, .036), rng.uniform(0, 6.28), rng.uniform(.0065, .0095)
+            green = np.array(linear("#5f9a48")) * rng.uniform(.8, 1.15)
+            for k in range(3):
+                a = turn + k * 2 * math.pi / 3
+                out, side = np.array((math.cos(a), math.sin(a), .12)), np.array((-math.sin(a), math.cos(a), 0))
+                at = np.array((x, y, z))
+                rim = [(0, 0), (.55, .52), (1.15, .60), (1.45, .28), (1.34, 0), (1.45, -.28), (1.15, -.60), (.55, -.52)]
+                verts = [at + out * r * .72] + [at + (out * u + side * v) * r for u, v in rim]
+                h.put(verts, [(0, i, i % 8 + 1) for i in range(1, 9)], [green * 1.45] + [green] * 8, .02)
+
+
+def mown():
+    # The mower's stripes are the models' own tints; here every blade leans much the same way.
+    return grass("mown", 74000, (.013, .022), (.0016, .0027), (.25, .75), (2.2, .75), ("#a3c45f", "#93b954", "#b4ce6c", "#86ad4e", "#c3cf82"), "#48662b"), "#4a5a26"
+
+
+def lawn():
+    h = grass("lawn", 40000, (.028, .052), (.0021, .0036), (.10, .75), (2.2, 1.5), ("#7fae4a", "#6d9f42", "#8fb856", "#5d8f3b", "#a2b662"), "#29431b")
+    clover(h, 26)
+    return h, "#332d18"
+
+
+BALL = None
+
+
+def ball():
+    """A rough little stone's corners and faces."""
+    global BALL
+    if BALL is None:
+        import bmesh
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1)
+        BALL = np.array([v.co[:] for v in bm.verts]), [tuple(v.index for v in f.verts) for f in bm.faces]
+    return BALL
+
+
+def crumb(h, x, y, z, size, flat, tint):
+    rng = h.rng
+    verts, faces = ball()
+    verts = verts * rng.uniform(.72, 1.18, (len(verts), 1)) * (size, size * rng.uniform(.6, 1), size * flat)
+    a = rng.uniform(0, 6.28)
+    turned = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
+    h.put(verts @ turned.T + (x, y, z), faces, [tint] * len(verts), size)
+
+
+def soil():
+    h = Heap("soil")
+    rng, half = h.rng, h.tile / 2
+    browns = [np.array(linear(c)) for c in ("#6b4a33", "#5a3d2a", "#7a563c", "#4b3324", "#86634a")]
+    for size, count, high in (((.0012, .0026), 34000, .003), ((.0028, .0058), 6200, .006), ((.0065, .0125), 620, .006)):
+        for _ in range(count):
+            x, y = rng.uniform(-half, half, 2)
+            crumb(h, x, y, rng.uniform(0, high), rng.uniform(*size), .8, browns[rng.integers(5)] * rng.uniform(.75, 1.25))
+    for _ in range(150):                                                   # bits of bark, straw and pale grit
+        x, y = rng.uniform(-half, half, 2)
+        kind = rng.integers(3)
+        tint = np.array(linear(("#a88758", "#8a5f3d", "#c9c0ae")[kind])) * rng.uniform(.8, 1.1)
+        if kind == 2:
+            crumb(h, x, y, .010, rng.uniform(.0015, .003), .8, tint)
+            continue
+        a, long, wide = rng.uniform(0, 6.28), rng.uniform(.008, .024), (.0012, .0045)[kind]
+        out, side = np.array((math.cos(a), math.sin(a), rng.uniform(-.1, .1))), np.array((-math.sin(a), math.cos(a), 0))
+        at = np.array((x, y, .0115))
+        h.put([at - out * long / 2 + side * wide / 2, at - out * long / 2 - side * wide / 2, at + out * long / 2 - side * wide / 3, at + out * long / 2 + side * wide / 3], [(0, 1, 2, 3)], [tint] * 4, long)
+    return h, "#3a281c"
+
+
+def path():
+    """Earth trodden hard: fine and pale, with grit pressed level into it."""
+    h = Heap("path")
+    rng, half, n = h.rng, h.tile / 2, 256
+    b = kit.Brush("path", n)
+    high = .0022 * b.noise(30, rough=.7) + .0011 * b.noise(100, rough=.3)
+    tone = 1 + .13 * b.noise(7) + .10 * b.noise(60, rough=.4)
+    base = np.array(linear("#b8966e"))
+    grid = np.linspace(-half, half, n + 1)
+    index = np.arange(n + 1) % n
+    verts = [(x, y, .004 + high[index[j], index[i]]) for j, y in enumerate(grid) for i, x in enumerate(grid)]
+    tints = [base * tone[index[j], index[i]] for j in range(n + 1) for i in range(n + 1)]
+    h.verts.append(np.array(verts))
+    h.tints.append(np.array(tints))
+    h.faces += [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]
+    h.count = len(verts)
+    greys = [np.array(linear(c)) for c in ("#d8c7a6", "#a98d6b", "#bfae92", "#94775a", "#dccfb8")]
+    for size, count in (((.0007, .0016), 11000), ((.0018, .0034), 3200), ((.0042, .0082), 190)):
+        for _ in range(count):
+            x, y = rng.uniform(-half, half, 2)
+            r = rng.uniform(*size)
+            crumb(h, x, y, .0038, r, .42, greys[rng.integers(5)] * rng.uniform(.8, 1.12))
+    return h, "#b89568"
+
+
+def bark():
+    """Plates of bark, longer than wide, with dark furrows between them and a little moss; the trunk runs along U."""
+    h = Heap("bark")
+    rng, half = h.rng, h.tile / 2
+    browns = [np.array(linear(c)) for c in ("#8a7058", "#77604a", "#9a8268", "#695340", "#a08d76")]
+    verts, faces = ball()
+    for long, wide, count, z in (((.008, .017), (.0020, .0036), 2600, .000), ((.012, .026), (.0024, .0042), 1500, .0014)):
+        for _ in range(count):
+            x, y = rng.uniform(-half, half, 2)
+            a, tint = rng.normal(0, .13), browns[rng.integers(5)] * rng.uniform(.7, 1.2)
+            if rng.uniform() < .025:
+                tint = np.array(linear("#767a50")) * rng.uniform(.7, 1.1)
+            shape = verts * rng.uniform(.75, 1.15, (len(verts), 1)) * (rng.uniform(*long), rng.uniform(*wide), .0022)
+            turned = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
+            h.put(shape @ turned.T + (x, y, z), faces, [tint * rng.uniform(.85, 1.15) for _ in verts], long[1])
+    return h, "#2a1d14"
+
+
+if __name__ == "__main__":
+    asked = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["mown", "lawn", "soil", "path", "bark"]
+    for name in asked:
+        heap, ground = globals()[name]()
+        heap.photograph(name, ground, *((1.0, 1.35) if name == "mown" else (.74, 1.0)))              # short grass lets more light in

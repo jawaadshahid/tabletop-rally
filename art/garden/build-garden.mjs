@@ -219,8 +219,11 @@ for (const s of [-1, 1]) {
   wall('Bed kerb', nearest(1.14, 5.19, 0), nearest(1.48, 5.19, bed), s, bark, { deep: 20 })
   wall('Bed kerb', nearest(3.37, 5.33, bed), nearest(3.72, 5.33, 0), s, bark, { deep: 20 })
 }
+// A thick row of flowers along the back, taller than the low one in front.
+span('Flower row', 1.56, 4.13, 3.30, 4.22, bed, .16, '#4f9a63'); span('Flower row', 1.56, 5.58, 3.30, 5.655, bed, .09, '#4f9a63')
 // Stems, labels and stones stand in the soil inside each bend.
-for (const [x, y] of [[1.66, 4.35], [1.68, 4.72], [2.36, 4.8], [2.28, 5.06], [2.44, 5.3], [2.98, 4.36], [3.16, 4.72], [2.2, 5.52], [2.55, 5.5]]) can('Flower stem', x, y, bed, .025, .16, '#4f9a63')
+for (const [x, y] of [[1.66, 4.35], [1.68, 4.72], [2.36, 4.8], [2.28, 5.06], [2.44, 5.3], [2.98, 4.36], [3.16, 4.72], [2.2, 5.52], [2.55, 5.5],
+  [1.58, 4.54], [1.78, 4.52], [1.88, 4.3], [1.58, 4.92], [1.76, 4.88], [1.94, 5.42], [2.1, 5.3], [2.62, 5.34], [2.24, 4.68], [2.5, 4.68], [2.52, 4.9], [2.78, 4.3], [3.0, 4.58], [3.02, 4.82], [3.26, 4.9], [3.26, 5.1]]) can('Flower stem', x, y, bed, .025, .16, '#4f9a63')
 for (const [x, y, h] of [[2.36, 4.98, .3], [3.08, 5.0, 1.2], [1.72, 5.5, .2]]) box('Plant label', x, y, bed, .07, .014, .1, white, { heading: h })
 for (const [x, y, r] of [[2.44, 5.08, .05], [3.2, 4.44, .06], [2.3, 5.36, .04]]) can('Bed stone', x, y, bed, r, .05, '#9a9a94')
 
