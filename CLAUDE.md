@@ -44,7 +44,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Touch input and camera framing | `src/driving-buttons.ts`, `src/desk-drop-camera.ts` |
 | Routes and track registration | `src/route.ts`, `src/courses.ts` |
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
-| Checkmate Chase generation | `art/build-checkmate.mjs` generates the model and course JSON together |
+| Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
 | Desk Drop | [Home office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Desk Drop before the home office (lab pages, shared code) | `art/desk-drop-geometry.mjs`, `src/desk-drop-*` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |

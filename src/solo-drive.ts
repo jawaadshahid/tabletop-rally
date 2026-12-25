@@ -21,7 +21,6 @@ const adapters = {
     const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
     return {
       setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
-      ground: (x: number, y: number) => session.world.support(x, y, car.z), initialLead: 0,
       tick(controls: Controls) {
         drawn.note()
         session.tick(controls)
@@ -51,7 +50,6 @@ const adapters = {
     const { draw, setCar } = await officeRenderer(canvas, [savedCar()], session.world.support)
     return {
       setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
-      ground: (x: number, y: number) => session.world.support(x, y, car.z), initialLead: 0,
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -70,38 +68,44 @@ const adapters = {
     }
   },
   async games(canvas: HTMLCanvasElement) {
-    const { checkmateRace } = await import('./checkmate-race.ts')
-    const { checkmateRenderer } = await import('./checkmate-render.ts')
-    const { checkmateSurface } = await import('./checkmate-course.ts')
-    const match = checkmateRace()
-    const driver = match.join(0)
-    const draw = await checkmateRenderer(canvas, [savedCar().tint])
-    let elapsed = 0, lapAt = 0, best: number | undefined
+    const { gamesSession } = await import('./games/games-course.ts')
+    const { gamesRenderer } = await import('./games/games-render.ts')
+    const { gamesBetween, packGames } = await import('./games/games-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    // Other blocks of the bridge are loose every time.
+    const session = gamesSession(Math.floor(Math.random() * 1e9)), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const hazards = { ...session.hazards, clock: { ...session.hazards.clock } }
+    const now = () => packGames(session.hazards.clock)
+    let was = now()
+    const { draw, setCar } = await gamesRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      setCar: draw.setCar!, driver, ground: checkmateSurface, initialLead: 0,
+      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
-        elapsed += fixedStep
-        const finish = match.step([{ slot: 0, controls }])[0]
-        if (finish) {
-          const at = elapsed - fixedStep * (1 - finish.fraction)
-          best = Math.min(best ?? Infinity, at - lapAt)
-          lapAt = at
-        }
+        drawn.note()
+        was = now()
+        session.tick(controls)
       },
-      render: (view: View) => draw(view, [driver.car], match.propChanges()),
-      timing: () => ({ time: elapsed - lapAt, best, last: undefined, hint: driver.hint }),
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        Object.assign(hazards.clock, gamesBetween(was, now(), part))
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+      },
     }
   },
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   const adapter = await adapters[track](canvas)
-  const { driver, ground, tick, render, timing, initialLead, setCar } = adapter
-  // The car as it is drawn, part of the way through the last step. Checkmate Chase does not have this yet.
-  const levels = 'shown' in adapter ? adapter : undefined
-  const followCar: typeof followGarageCar = levels && 'follow' in levels ? levels.follow as typeof followGarageCar : followGarageCar
+  const { driver, tick, render, timing, setCar } = adapter
+  const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar
   const chosen = savedCar()
-  if (!levels && chosen.id !== 'coupe') await setCar(0, chosen)
   const menu = carMenu(chosen, model => setCar(0, model))
   document.querySelector<HTMLButtonElement>('#car-toggle')!.hidden = false
   const license = document.createElement('link')
@@ -112,8 +116,8 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   let firstFrame = true
   let carry = 0
   let followedCar = driver.car
-  let recovery = levels?.recovery
-  const view = { x: followedCar.x, y: followedCar.y - initialLead, z: followedCar.z }
+  let recovery = adapter.recovery
+  const view = { x: followedCar.x, y: followedCar.y, z: followedCar.z }
   function frame(input: Controls, delta: number) {
     if (menu.open) delta = 0
     carry += Math.min(50, delta) / 1000
@@ -123,16 +127,8 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
     }
     const car = driver.car
     const part = carry / fixedStep
-    if (levels) {
-      followCar(view, levels.shown(part), delta, car !== followedCar || recovery !== levels.recovery)
-      recovery = levels.recovery
-    } else if (car !== followedCar || (car.phase !== 'fall' && car.phase !== 'crashed')) {
-      const follow = car === followedCar ? 1 - Math.exp(-delta / 130) : 1
-      const lookAhead = 35 + Math.min(50, Math.hypot(car.vx, car.vy) / 7)
-      view.x += (car.x + Math.cos(car.heading) * lookAhead - view.x) * follow
-      view.y += (car.y + Math.sin(car.heading) * lookAhead - view.y) * follow
-      view.z += ((ground(car.x, car.y)?.height ?? view.z) - view.z) * follow
-    }
+    followCar(view, adapter.shown(part), delta, car !== followedCar || recovery !== adapter.recovery)
+    recovery = adapter.recovery
     followedCar = car
     render(view, delta, part)
     if (firstFrame) {

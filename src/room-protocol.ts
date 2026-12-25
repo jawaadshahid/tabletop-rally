@@ -114,6 +114,8 @@ export type GarageMotion = {
   lift: number[]
   /** Only on Desk Drop. */
   office?: OfficeMotion
+  /** Only in the Games Room: games-motion.ts says what they are. */
+  games?: number[]
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }

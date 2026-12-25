@@ -16,7 +16,6 @@ import random
 import shutil
 import sys
 import tempfile
-import types
 
 import bmesh
 import bpy
@@ -27,19 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "office"), os.path.join(HERE, "..", "garage")]
 import making                                                           # noqa: E402
 from making import FINISHES, RIGHT, Maker                               # noqa: E402
+import build_office_art as office                                       # noqa: E402  its tools; it builds nothing when borrowed
 
-
-def borrow(path):
-    """The home office's art script builds its room as soon as it is loaded: take what it defines, and stop before that."""
-    head, mark, _ = open(path).read().partition("\nbpy.ops.wm.read_factory_settings(use_empty=True)\n")
-    assert mark, "build_office_art.py no longer starts its work where this script expects"
-    module = types.ModuleType("build_office_art")
-    module.__file__ = path
-    exec(compile(head, path, "exec"), module.__dict__)
-    return module
-
-
-office = borrow(os.path.join(HERE, "..", "office", "build_office_art.py"))
 OUT, DRAFT = os.path.join(HERE, "..", "..", "src", "assets", "bathroom"), tempfile.mkdtemp()
 data = json.load(open(os.path.join(OUT, "bathroom-track.json")))
 track, shapes = data["track"], data["shapes"]
