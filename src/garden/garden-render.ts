@@ -1,12 +1,13 @@
-// Draws the Garden preview: what stands still (garden-look.ts), what moves (garden-things.ts) and the car. The camera is the shared one
-// (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Garden preview: what stands still (garden-look.ts), what moves (garden-things.ts) and the cars. The camera is the shared one
+// (track-camera.ts); the cars are the Garage Shed's.
 import {
   Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
@@ -19,13 +20,16 @@ import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
-type Session = ReturnType<typeof gardenSession>
+type Session = Pick<ReturnType<typeof gardenSession>, 'world'>
+export type GardenPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'> & Partial<Pick<GarageCar, 'lift' | 'slide' | 'vx' | 'vy'>> & { wreck?: { towards: number; angle: number; fade: number } }
+/** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
+export type GardenDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 const { track, roofs } = garden
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .07, fadeTime = 200
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
-export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
+export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   const { support } = session.world
@@ -98,10 +102,10 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   /** How far the turf over the nest has faded, 0 to 1: it takes a fifth of a second either way. */
   let gone = 0, fadedAt = -Infinity
-  function fadeWhatHides(car: View) {
+  function fadeWhatHides(watched: View[]) {
     const now = performance.now(), step = (now - fadedAt) / fadeTime, was = gone
     fadedAt = now
-    gone = roofs.some(r => hides(r, car)) ? Math.min(1, gone + step) : Math.max(0, gone - step)
+    gone = roofs.some(r => watched.some(car => hides(r, car))) ? Math.min(1, gone + step) : Math.max(0, gone - step)
     if (gone === was) return
     const opacity = 1 - (1 - faded) * gone * gone * (3 - 2 * gone)
     for (const { instance, solid, glass } of fading) {
@@ -141,46 +145,60 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
   } })
 
-  // ---------------------------------------------------------------- the car
-  const car = new Entity('Car', app)
-  app.root.addChild(car)
-  let body: Entity | undefined
-  async function setCar(model: GarageCarModel) {
-    const asset = new Asset(model.name, 'container', { url: model.model })
+  // ---------------------------------------------------------------- the cars
+  const cars = chosen.map((_, i) => {
+    const node = new Entity('Car ' + (i + 1), app)
+    app.root.addChild(node)
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[] }
+  })
+  type Kit = { instantiateRenderEntity(): Entity }
+  const kits = new Map<string, Promise<Kit>>()
+  const loadCar = ({ name, model: url }: GarageCarModel) => new Promise<Kit>((resolve, reject) => {
+    const asset = new Asset(name, 'container', { url })
     app.assets.add(asset)
-    await new Promise((resolve, reject) => {
-      asset.once('load', resolve)
-      asset.once('error', reject)
-      app.assets.load(asset)
-    })
-    const next = (asset.resource as unknown as { instantiateRenderEntity(): Entity }).instantiateRenderEntity()
+    asset.once('load', () => resolve(asset.resource as unknown as Kit))
+    asset.once('error', reject)
+    app.assets.load(asset)
+  })
+  /** Give a driver another car, on the spot. */
+  async function setCar(i: number, model: GarageCarModel) {
+    if (!kits.has(model.model)) kits.set(model.model, loadCar(model))
+    const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
+    const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
     for (const render of next.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances ?? []) {
-        const material = (instance.material as StandardMaterial).clone()
-        if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
-        material.envAtlas = reflections
-        material.reflectivity = .5
-        material.update()
+        const from = instance.material as StandardMaterial, material = copies.get(from) ?? from.clone()
+        if (!copies.has(from)) {
+          copies.set(from, material)
+          if (material.name === 'Paint') material.diffuse = new Color((model.tint >> 16 & 255) / 255, (model.tint >> 8 & 255) / 255, (model.tint & 255) / 255)
+          material.envAtlas = reflections
+          material.reflectivity = .5
+          material.update()
+        }
         instance.material = material
-        instance.castShadows = true
+        // Lamps, slats and what is underneath add nothing to its shadow, and each costs a call for either sun.
+        instance.castShadows = !/lines|lamp|louvre|vent|grille|slats|mesh|rim|wheel|exhaust|silencer|suspension|ribs|strips|intakes/i.test(instance.node.name)
       }
     }
-    body?.destroy()
-    car.addChild(body = next)
+    car.body?.destroy()
+    car.painted.forEach(material => material.destroy())
+    car.painted = [...copies.values()]
+    car.node.addChild(car.body = next)
   }
-  await setCar(chosen)
+  await Promise.all(chosen.map((model, i) => setCar(i, model)))
 
-  let markHeight = 0
-  const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
+  // Each car's tyre marks lie on the level that car is on.
+  const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
-  const offset = new Vec3(toCamera[0], toCamera[2], toCamera[1]).mulScalar(distance)
+  const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'garden'
 
-  function draw(view: View, pose: GarageCar, clock: GardenClock) {
+  /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
+  function draw(view: View, poses: (GardenPose | undefined)[], clock: GardenClock, { mine, shared, identify, effect }: GardenDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -189,22 +207,33 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       width = w
       height = h
     }
-    place(car, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
-    if (pose.wreck) {
-      over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
-      car.setRotation(over.mul(car.getRotation()))
+    const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine]
+    for (const [i, { node }] of cars.entries()) {
+      const pose = poses[i]
+      node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
+      if (pose) heights[i] = pose.z
+      trails[i]([pose])
+      if (!pose) continue
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      if (pose.wreck) {
+        over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
+        node.setRotation(over.mul(node.getRotation()))
+      }
     }
-    car.enabled = (pose.wreck?.fade ?? 1) > .3
-    markHeight = pose.z
-    marks([pose])
-    fadeWhatHides(pose)
-    things(clock, pose)
-    camera.camera!.fov = trackFov(w, h, false)
+    fadeWhatHides(own ? [own] : seen)
+    things(clock, seen)
+    camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
+    const angle = orbit + (effect?.orbit ?? 0)
+    offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
     frame(focus, clock.time)
     app.render()
+    if (identify) {
+      const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
+      if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
+    }
   }
   return { draw, setCar }
 }

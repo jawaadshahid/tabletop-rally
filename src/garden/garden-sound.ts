@@ -8,7 +8,9 @@ import type { GarageCar } from '../garage/garage-physics.ts'
 import { antsAt, ballAt, frogAt, jetAt, moleAt, pigeonAt, plankOf } from './hazards.ts'
 import type { GardenClock } from './hazards.ts'
 
-type Session = ReturnType<typeof gardenSession>
+type Session = Pick<ReturnType<typeof gardenSession>, 'world'>
+/** Whoever is listening, driven here or told of by a room's server. */
+type Listener = Pick<GarageCar, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'phase'> & Partial<Pick<GarageCar, 'launchKind'>>
 type Place = { x: number; y: number }
 const { hazards: spec } = garden, plank = plankOf(spec.seesaw), pond = { x: -586, y: -526 }, kept = 'garden-sound'
 /** What is heard under the wheels on each ground: how much of the toy car itself, of gravel and of grass, and how fast that is played. */
@@ -16,7 +18,7 @@ const tyres: Record<string, [number, number, number, number]> = { mown: [.45, 0,
 const onWood: [number, number, number, number] = [.6, 0, 0, .85]
 const wooden = new Set(['boards', 'climb', 'planks', 'table', 'bough', 'seesaw'])
 
-export function gardenSound(session: Session) {
+export function gardenSound({ world }: Session) {
   let sound: ReturnType<typeof instruments> | undefined, muted = false
   try { muted = localStorage.getItem(kept) === 'off' } catch { /* private browsing */ }
 
@@ -49,13 +51,13 @@ export function gardenSound(session: Session) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) void sound?.context.suspend(); else if (sound) void sound.context.resume() })
 
   let was: ReturnType<typeof state> | undefined, travelled = 0, sinceFlap = 9
-  function state(clock: GardenClock, car: GarageCar) {
+  function state(clock: GardenClock, car: Listener) {
     const { time } = clock, ball = ballAt(spec, clock)
-    return { time, ball, puff: frogAt(spec.frog, time).puff, bird: pigeonAt(time), tilt: clock.tilt, phase: car.phase, vx: clock.ball.vx, vy: clock.ball.vy, scored: clock.ball.scored, x: car.x, y: car.y, vz: car.vz ?? 0,
+    return { time, ball, puff: frogAt(spec.frog, time).puff, bird: pigeonAt(time), tilt: clock.tilt, phase: car.phase, vx: clock.ball.vx, vy: clock.ball.vy, scored: clock.ball.scored, x: car.x, y: car.y,
       moles: spec.moles.map((_, i) => moleAt(i, spec.moles.length, time)) }
   }
   /** To be called for each frame. */
-  return (clock: GardenClock, car: GarageCar, still: boolean) => {
+  return (clock: GardenClock, car: Listener, still: boolean) => {
     if (!sound || sound.context.state !== 'running') return
     const now = state(clock, car), before = was ?? now, { play, loops } = sound
     was = now
@@ -79,7 +81,7 @@ export function gardenSound(session: Session) {
     loops.ticking(jet.loud * (.35 + .55 * facing ** 2), jet.side)
     const digging = now.moles.reduce((best, mole, i) => { const at = from(spec.moles[i], 620); return mole.bulge * at.loud > best.loud ? { loud: mole.bulge * at.loud, side: at.side } : best }, { loud: 0, side: 0 })
     loops.digging(1.8 * digging.loud, digging.side)
-    const speed = Math.hypot(car.vx, car.vy), down = car.phase === 'surface' || car.phase === 'landed', kind = down ? session.world.support(car.x, car.y, car.z)?.kind ?? 'grass' : '', fast = Math.min(1, speed / 380)
+    const speed = Math.hypot(car.vx, car.vy), down = car.phase === 'surface' || car.phase === 'landed', kind = down ? world.support(car.x, car.y, car.z)?.kind ?? 'grass' : '', fast = Math.min(1, speed / 380)
     const [toy, stones, blades, pace] = !down ? [0, 0, 0, 1] : tyres[kind] ?? onWood
     loops.toy(toy * fast, 0, .75 + .45 * fast)
     loops.gravel(stones * fast, 0, pace * (.75 + .3 * fast))
@@ -115,8 +117,9 @@ export function gardenSound(session: Session) {
     // The car's own: planks under its wheels, a spring, a landing.
     const flying = car.phase === 'jump' || car.phase === 'fall'
     if (car.phase === 'jump' && before.phase !== 'jump') {
-      if (car.launchKind === 'mat') play('boing', { loud: .9 })
-      else if (car.launchKind === 'seesaw') play('board3', { loud: .8, pace: .5 })
+      const from = car.launchKind ?? world.support(car.x, car.y, car.z)?.kind      // a room does not say what threw a car
+      if (from === 'mat') play('boing', { loud: .9 })
+      else if (from === 'seesaw') play('board3', { loud: .8, pace: .5 })
     }
     if (!flying && (before.phase === 'jump' || before.phase === 'fall') && car.phase !== 'crashed') play(wooden.has(kind) ? 'board1' : 'bounce', { loud: .55, pace: .75 })
     if (down && wooden.has(kind)) {

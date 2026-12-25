@@ -1,4 +1,5 @@
-// The page behind garden.html, for work on the Garden: solo, with ?at= to start part of the way round. It is not
+// The page behind garden.html, for work on the Garden: solo, with ?at= to start part of the way round, or against
+// computer drivers with ?race=laps or ?race=elimination. It is not
 // part of the build, and nothing in the game leads to it.
 import '../style.css'
 import '../garage/garage-ui.css'
@@ -45,8 +46,8 @@ async function start() {
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
   const hear = gardenSound(session)
-  const { draw, setCar } = await gardenRenderer(canvas, chosen, session)
-  const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
+  const { draw, setCar } = await gardenRenderer(canvas, [chosen], session)
+  const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
   addEventListener('keydown', event => {
@@ -86,7 +87,8 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.hazards.clock)
+    draw(view, [shown], session.hazards.clock)
+    session.world.hits.length = 0
     hear(session.hazards.clock, car, hold)
     showPlace([car], 0)
     buttons.meter(car.charge)
@@ -101,7 +103,8 @@ async function start() {
   frame(last)
   finishLoading()
 }
-start().catch(error => {
+const asked = new URLSearchParams(location.search).get('race')
+;(asked ? import('./garden-race-page.ts').then(page => page.race(canvas, asked === 'elimination' ? 'elimination' : 'laps', keys, buttons, actions)) : start()).catch(error => {
   console.error(error)
   status.textContent = startupError(canvas, garden.track.name)
   finishLoading()

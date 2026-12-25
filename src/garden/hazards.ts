@@ -360,5 +360,11 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
     // It turns the nose along the road too, or a car would sit there with its bonnet in the net.
     car.heading += Math.max(-1, Math.min(1, turned(p.heading - car.heading))) * 3.2 * fixedStep
   }
-  return { clock, step, sheltered }
+  /** As everyone finds it when a round starts. The clock runs on: it is only what cars have changed that is put right. */
+  function settle() {
+    const { ball, tilt, bees } = newClock(spec)
+    Object.assign(clock, { ball, tilt, bees })
+    stung = undefined
+  }
+  return { clock, step, sheltered, settle }
 }

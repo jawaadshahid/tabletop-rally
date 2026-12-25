@@ -124,7 +124,7 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
   }) }))
 
   let clockWas = 0
-  return (clock: GardenClock, near: { x: number; y: number }) => {
+  return (clock: GardenClock, cars: { x: number; y: number }[]) => {
     const { time } = clock, passed = Math.min(.1, Math.max(0, time - clockWas)), way0 = jetAt(spec, time), tick = Math.floor(time * 7) % 2
     clockWas = time
     // The jet comes in pulses, one for each tick.
@@ -156,7 +156,7 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
     })
 
     ants.forEach((line, i) => {
-      const band = antsAt(line, i, time), heading = Math.atan2(line.to[1] - line.from[1], line.to[0] - line.from[0]), close = Math.hypot(near.x - band.x, near.y - band.y)
+      const band = antsAt(line, i, time), heading = Math.atan2(line.to[1] - line.from[1], line.to[0] - line.from[0]), close = Math.min(...cars.map(car => Math.hypot(car.x - band.x, car.y - band.y)))
       // They scatter from under a car.
       const spread = 1 + .7 * Math.max(0, 1 - close / 60)
       place(bands[i], band.x + (band.waiting ? 26 * Math.cos(heading) : 0), band.y + (band.waiting ? 26 * Math.sin(heading) : 0), band.z + (band.waiting ? 5 + 5 * Math.sin(time * 16) : Math.abs(Math.sin(time * 18)) * 1.5), heading + (band.waiting ? Math.sin(time * 9) * .5 : 0))
