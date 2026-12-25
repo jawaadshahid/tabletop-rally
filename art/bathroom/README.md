@@ -24,7 +24,7 @@ production build.
 
 | Hazard | Warning | Way past |
 | --- | --- | --- |
-| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl |
+| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl. The flush foams round the bowl and throws spray over the seat: a slow car on the wet ring slides in |
 | Toothpaste | The tube lies along the back of the lane | The front of the lane; the stripe dries in five seconds |
 | Tap | It drips | The front strip. Running water pushes cars out from where it lands and leaves the basin wet for a moment |
 | Electric toothbrush, lying on its side | Its light blinks amber, then red | The front of the lane. It buzzes out over the counter and back, shoves cars forwards and makes their steering tremble |
@@ -33,8 +33,14 @@ production build.
 | Scales (short cut) | The needle | Speed throws a car over the little soaps |
 | Shower, aimed along the tray | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
 
+The road is made of three things, as in the Home Office: **tape** on open floor, **objects** you bounce off, and **drops and hazards**.
+Each corner of `route` in `build-bathroom.mjs` says which: `T` tape, `H` a row of toiletries, `M` whatever furniture stands there and tape
+where none does, `D` a drop, `O` more to drive on. Nothing stops a car at the tape, but one that cuts to a later piece of road is put back.
+`road_tape()` lays the tape in torn strips, aqua for the edges and coral for the arrows (`SEA`, `WAY_ROUND`). The toiletries come in some
+seventy kinds; `edges()` gives each place the kind whose nearest twin is furthest away.
+
 Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
 
 - `test/bathroom.test.mjs` drives laps, both edges, careless drivers, falls, both sides of the toilet, the basin and the
-  shortcut, and searches the floor for gaps a car could slip through.
+  shortcut, checks that every edge is what the layout says, and that cutting across the tape gains nothing.
 - `test/bathroom-hazards.test.mjs` checks each hazard through its whole cycle: its warning, the way past, and that it traps nobody.

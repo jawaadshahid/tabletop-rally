@@ -64,8 +64,8 @@ float rain(vec2 p) {
   for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) {
     vec2 c = c0 + vec2(float(dx), float(dy)); float r = hash(c), t = fract(uTime * (1.3 + r * 1.3) + r * 7.0);
     // Not every spot is hit every time, and big drops are few.
-    float big = step(.55, hash(c + floor(uTime * (1.3 + r * 1.3) + r * 7.0))) * (.35 + .65 * hash(c + 1.7));
-    float d = length(g - c - .5 - .8 * (vec2(hash(c + 3.1), hash(c + 7.7)) - .5)) - t * (.5 + .7 * big);
+    float big = step(.74, hash(c + floor(uTime * (1.3 + r * 1.3) + r * 7.0))) * (.35 + .65 * hash(c + 1.7));
+    float d = length(g - c - .5 - 1.3 * (vec2(hash(c + 3.1), hash(c + 7.7)) - .5)) - t * (.5 + .7 * big);
     sum += big * (1.0 - t) * (1.0 - t) * exp(-d * d * 70.0);
   }
   return sum;
@@ -80,7 +80,7 @@ float high(vec2 p) {
     h += uJump.w * (.75 * smoothstep(-.004, .003, d - edge) * (1.0 - .6 * smoothstep(.0, .05, d - edge)) + .10 * exp(-max(0.0, d - edge) * 60.0) * sin((d - edge) * 300.0 - uTime * 20.0)
       + .05 * smoothstep(edge, .0, d) * sin(a * 34.0 + soft(v * 90.0) * 5.0) * smoothstep(.004, .012, d));
   }
-  if (uSwirl > 0.0) { float r = length(p / uSize); h += uSwirl * .8 * sin(atan(p.y, p.x) * 3.0 + r * 9.0 - uTime * 9.0) * smoothstep(1.0, .3, r); }
+  if (uSwirl > 0.0) { float r = length(p / uSize); h += uSwirl * .8 * sin(atan(p.y, p.x) * 3.0 + r * 9.0 - uTime * 9.0) * smoothstep(1.0, .3, r) * smoothstep(.04, .28, r); }
   return h;
 }
 void main(void) {
@@ -102,13 +102,16 @@ void main(void) {
   float dark = uBead * bead * smoothstep(.2, -.6, faces) * .5 + .25 * smoothstep(-.35, -.8, toWindow);
   float sheen = soft(at * 4.0 + slope * 6.0 + vec2(uTime * .03, 0.0));
   float body = tint.a * (.8 + .4 * sheen) * smoothstep(.0, .003, inside);
-  // Still water on the floor mirrors the window in one broad pale shape, which the ripples pull about.
-  float mirror = uShine * smoothstep(.38, .62, soft(at * 2.3 + slope * 9.0 + 1.3)) * smoothstep(.002, .014, inside);
+  // Still water on the floor mirrors the window, which the ripples pull about.
+  // Four panes with a cross between them, slanting as the window's light does.
+  vec2 w = at + slope * .012 + .012 * (vec2(soft(at * 14.0 + uTime * .12), soft(at * 14.0 + 9.0 - uTime * .10)) - .5);
+  vec2 pane = vec2(w.x + w.y * .28, w.y + .015);
+  float mirror = uShine * smoothstep(.004, .008, abs(pane.x)) * smoothstep(.004, .009, abs(pane.y)) * smoothstep(.066, .058, abs(pane.x)) * smoothstep(.130, .118, abs(pane.y)) * smoothstep(.002, .010, inside);
   float white = clamp(glint + mirror + .07 * smoothstep(.45, .8, sheen) * smoothstep(.0, .01, inside), 0.0, 1.0);
   if (uSwirl > 0.0) {
     // A flush: arms of froth wind in to the middle, torn at their edges, and the whole pool pales.
     float r = length(at / uSize), arm = sin(atan(at.y, at.x) * 3.0 + r * 10.0 - uTime * 10.0) * .5 + .5;
-    float froth = smoothstep(.45, .85, arm + .5 * (soft(at * 70.0 + uTime * 2.0) - .5) + .25 * (1.0 - r));
+    float froth = smoothstep(.28, .98, arm + .7 * (soft(at * 55.0 + uTime * 2.0) - .5) + .35 * (soft(at * 140.0 - uTime * 3.0) - .5) + .25 * (1.0 - r)) * smoothstep(.0, .25, r);
     white = clamp(white + uFroth * uSwirl * (.25 + .75 * froth), 0.0, 1.0);
   }
   float alpha = clamp(body + dark, 0.0, 1.0);
@@ -204,7 +207,7 @@ export function pool(app: AppBase, name: string, outline: readonly (readonly [nu
 }
 
 /** Every drop, bubble and puff of steam. `put` adds one for this frame: where (game units), how big, how white and how solid. */
-export function droplets(app: AppBase, scale: number, most = 640) {
+export function droplets(app: AppBase, scale: number, most = 960) {
   const mesh = new Mesh(app.graphicsDevice), positions = new Float32Array(most * 18), colours = new Uint8Array(most * 24)
   mesh.clear(true, false, most * 6)
   mesh.setPositions(positions)
