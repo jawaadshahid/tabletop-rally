@@ -310,6 +310,8 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 - The main menu's showroom has its own picture of each car, in `src/assets/showroom/`:
   `blender -b -P art/garage/car/make_showroom.py -- dome` makes one, and no name makes them all, with the table
   they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
+  The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the game's models keep
+  their simple ones.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.

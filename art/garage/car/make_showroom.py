@@ -4,7 +4,7 @@ camera and lights. Needs no .blend open:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P art/garage/car/make_showroom.py
 
-About five minutes for all of them. Name some to make only those: `-- table dome`. Run it for a car after changing how it
+About ten minutes for all of them. Name some to make only those: `-- table dome`. Run it for a car after changing how it
 looks, and add new cars to NAMES. The table, dice and pawns are made here, so edit them in this script.
 """
 import math
@@ -17,8 +17,12 @@ from mathutils import Vector
 
 NAMES = ['coupe', 'hyper', 'endurance', 'wedge', 'stealth', 'classic', 'speedster', 'fin', 'rally', 'muscle', 'truck', 'dome', 'widebody']
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', '..', '..', 'src', 'assets', 'showroom')
-WIDTH, SAMPLES = 1920, 28
+sys.path.insert(0, HERE)
+import show_wheels  # noqa: E402
+
+# SHOWROOM_OUT sends a trial somewhere else.
+OUT = os.environ.get('SHOWROOM_OUT') or os.path.join(HERE, '..', '..', '..', 'src', 'assets', 'showroom')
+WIDTH, SAMPLES = 2560, 40
 names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['table'] + NAMES
 
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
@@ -118,5 +122,7 @@ for name in names:
         wanted.collections = [name.capitalize()]
     car = wanted.collections[0]
     sc.collection.children.link(car)
+    bpy.context.view_layer.update()
+    show_wheels.fit(car, name)
     shoot(name)
     sc.collection.children.unlink(car)
