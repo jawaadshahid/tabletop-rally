@@ -10,6 +10,7 @@ import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { nursery, nurserySession } from './nursery-course.ts'
+import { awakeFor } from './hazards.ts'
 import { nurseryRenderer } from './nursery-render.ts'
 
 const clock = (seconds: number) => {
@@ -37,12 +38,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?time= sets the hazards' clock, in seconds.
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?time= sets the hazards' clock, in seconds;
+  // ?off= moves the car this many units to the right of the middle; ?awake wakes the baby.
   const at = Number(new URLSearchParams(location.search).get('at'))
   const session = nurserySession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
+  const off = Number(new URLSearchParams(location.search).get('off'))
+  if (off) Object.assign(car, { x: car.x - Math.sin(car.heading) * off, y: car.y + Math.cos(car.heading) * off })
   const from = Number(new URLSearchParams(location.search).get('time'))
   if (from > 0) session.hazards.clock.time = from
+  const awake = new URLSearchParams(location.search).has('awake'), { clock: hazardClock } = session.hazards
+  if (awake) hazardClock.awake = awakeFor
   const { draw, setCar } = await nurseryRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
@@ -84,7 +90,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, shown, session.props, session.hazards.clock.time)
+    draw(view, shown, session.props, session.hazards.clock)
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))
@@ -92,6 +98,7 @@ async function start() {
     write(find('#best-lap'), best === undefined ? '' : 'Best ' + clock(best))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
       : session.skipped.missed ? 'You skipped ' + session.skipped.missed + ', so you’re back where you left the road.'
+      : hazardClock.awake > awakeFor - 3 && !awake ? 'You woke the baby! Watch for its hand by the slide.'
       : missed ? 'Lap didn’t count. Missed ' + missed + '.'
       : lost ? 'Off the course. Use Recover to get back on.' : lap !== undefined && time < 2.5 ? 'Lap complete · ' + clock(lap) : '')
   }

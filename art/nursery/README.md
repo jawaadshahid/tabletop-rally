@@ -3,7 +3,8 @@
 An extra track, a baby's room. The lap, collisions, recovery and hazards are done. The crib, the changing table and the slide have their finished look; everything
 else is still a plain shape. The rest of the artwork and rooms are still to come. It has its own preview page and nothing in the game leads to it.
 
-To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds. The page is not part of the
+To drive it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half way round the lap, and `&time=4` sets the hazards' clock to 4 seconds.
+`&off=40` moves the car to the right of the middle, in game units, and `&awake` wakes the baby. The page is not part of the
 production build.
 
 - `build-nursery.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
@@ -27,8 +28,7 @@ production build.
 - `build_nursery_art.py` makes what stands still and the mobile, from `nursery-track.json`, and bakes the light. **After any layout change,
   run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `MODELS` says which
   named shapes have a model; the rest stay plain.
-- It takes its tools from Home Office without changing them: `making.py`, and what `build_office_art.py` defines above the line where it
-  starts building its own room. If that line changes, this script stops and says so.
+- It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
 - `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
   that hang from the mobile must stand out from it.
 - `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. Moving things that have no model yet are drawn there.
@@ -36,20 +36,25 @@ production build.
 ## Hazards
 
 `build-nursery.mjs` says where they are, `src/nursery/hazards.ts` what they do. Everything that moves runs off one clock that repeats every
-24 seconds, so every period must divide 24, and a room will only have to send the time. Nothing hits the same car again within 1.2 seconds.
+24 seconds, so every period must divide 24. Cars change three more things: how loud it is by the monitor, how long the baby stays awake, and
+which bubbles have popped (`NurseryClock`). A room will have to send those, and the time. Nothing hits the same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| Baby monitor, long straight | Five lights climb from green to red over 2.5 s, every 6 s, on the monitor and along the road before it | A burst of noise pushes cars across the road | Be by before red, keep to the outside, or shelter behind the picture book |
+| Baby monitor, long straight | It listens. Five lights climb from green to red with the noise, on the monitor and along the road before it, and rings run in to it | Boost or drift near it for most of a second and the baby wakes, for everyone, for 45 s | The pedal alone never wakes it, nor does a short boost that stops before red |
+| Baby in the crib, at the top of the slide | Its hand comes out through the bars, open, over a red ring for 1.7 s, every 4 s, only while it is awake | Lifts a car, wobbles it and sets it down further on 1.3 s later | The far half of the slide, always, or between grabs |
 | Ball pit | Seen well ahead | Balls drag a car down and jostle it, but never stop it | The firm curved lane |
 | Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
-| Jack-in-the-box, on the brick bridge | The handle winds faster, then the lid shakes, every 8 s | The lid throws a car | The inside of the bend |
+| Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
 | Spilt cream, changing table | A shiny white smear | No grip. Rolled nappies are a soft cushion | Steer round it |
-| Crib mobile | Four felt shapes turn slowly, once in 12 s | A soft shove | Through a gap |
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
 | Toy train, level crossing | Lamps flash for 1.8 s and a barrier comes down, every 8 s | Throws a car clear of the line | Be early, or wait |
 
-Brick studs also rattle a car, and the mattress bounces one that lands on it hard.
+Brick studs also rattle a car, and the mattress bounces one that lands on it hard. The baby gives softly if a car drives into it. The mobile
+over the crib is only to look at, and hangs higher than any car bounces.
+
+The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
+if its driver presses Recover. The baby, the bubbles and the machine are plain shapes drawn by `nursery-render.ts` for now.
 
 The balls (`src/nursery/balls.ts`) are only for show. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.

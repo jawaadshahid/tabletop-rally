@@ -4,7 +4,7 @@ import test from 'node:test'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, ballStep } from '../src/nursery/balls.ts'
-import { horseAt, inBalls, jackAt, mobileAt, monitorAt, noiseAt, nurseryCycle, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
+import { awakeFor, bubblesAt, handAt, horseAt, inBalls, mobileAt, monitorLights, noiseOf, nurseryCycle, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545, { points } = nursery.track, n = points.length, spec = nursery.hazards
@@ -15,33 +15,34 @@ const near = (x, y, z) => { const { course } = nurserySession(); return course.l
 
 /** Drives from one spot on the road to another, `off` units to the right of its middle, starting at `time` on the clock. With `swing` it
  *  goes out to there and comes back in for the end, as it must where the way out is narrower. */
-function pass([from, to], { off: wide = 0, time = 0, top = 400, seconds = 14, swing = false } = {}) {
+function pass([from, to], { off: wide = 0, time = 0, top = 400, seconds = 14, swing = false, awake = 0, boost = false } = {}) {
   const session = nurserySession(), { state, course } = session, { car } = state
   session.recoverNear(from)
   session.startAt(((from - course.finishSample + n) % n) / n)
   const offAt = sample => swing ? wide * Math.max(0, Math.sin(Math.PI * Math.max(0, Math.min(1, ((sample - from + n) % n) / ((to - from + n) % n))))) : wide, off = offAt(from)
   const h = car.heading
   Object.assign(car, { x: car.x - Math.sin(h) * off, y: car.y + Math.cos(h) * off, vx: Math.cos(h) * top * .8, vy: Math.sin(h) * top * .8 })
-  session.hazards.clock.time = time
-  let t = 0, crashed = 0, jolts = 0, slowest = Infinity
+  Object.assign(session.hazards.clock, { time, awake })
+  let t = 0, crashed = 0, jolts = 0, slowest = Infinity, carried = 0
   for (; t < seconds && (to - state.sample + n) % n < n / 2; t += 1 / 120) {
     const speed = Math.hypot(car.vx, car.vy), p = course.pose(state.sample + (55 + speed * .14) / 21.8)
     const sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .4) / 21.8).heading - car.heading)), most = Math.min(top, sharp > 1.2 ? 260 : sharp > .7 ? 330 : top)
     const aside = offAt(state.sample + (55 + speed * .14) / 21.8), x = p.x - Math.sin(p.heading) * aside, y = p.y + Math.cos(p.heading) * aside, was = { vx: car.vx, vy: car.vy, phase: car.phase }
-    session.tick({ ...idle, steering: limit(turned(Math.atan2(y - car.y, x - car.x) - car.heading) * 3), gas: speed < most, brake: speed > most + 50 })
+    session.tick({ ...idle, steering: limit(turned(Math.atan2(y - car.y, x - car.x) - car.heading) * 3), gas: speed < most, brake: speed > most + 50, boost })
+    if (session.hazards.carried(car)) carried += 1 / 120
     if (car.phase === 'crashed' && was.phase !== 'crashed') crashed++
     if (car.phase !== 'crashed' && Math.hypot(car.vx - was.vx, car.vy - was.vy) > 60) jolts++
     slowest = Math.min(slowest, speed)
   }
-  return { t, through: t < seconds, crashed, jolts, slowest, hit: crashed + jolts > 0 }
+  return { t, through: t < seconds, crashed, jolts, slowest, carried, woke: session.hazards.clock.awake > awake, noise: session.hazards.clock.noise, hit: crashed + jolts > 0 }
 }
-const stretches = { monitor: [near(4.0, 5.9, 0), near(6.0, 5.9, 0)], pit: [near(7.4, 5.0, 0), near(6.5, 3.1, 0)], horse: [near(5.6, .72, 0), near(4.4, .72, 0)], jack: [near(2.3, 2.55, .14), near(2.3, 3.3, .14)],
-  table: [near(.7, .56, .8), near(2.7, .56, .46)], mobile: [near(2.75, .56, .46), near(3.6, 1.05, .46)], train: [near(4.5, 3.6, 0), near(3.4, 4.92, 0)] }
+const stretches = { monitor: [near(4.0, 5.9, 0), near(6.0, 5.9, 0)], pit: [near(7.4, 5.0, 0), near(6.5, 3.1, 0)], horse: [near(5.6, .72, 0), near(4.4, .72, 0)], bubbles: [near(2.3, 2.55, .14), near(2.3, 3.3, .14)],
+  table: [near(.7, .56, .8), near(2.7, .56, .46)], baby: [near(3.2, .59, .46), near(3.6, 2.2, .1)], train: [near(4.5, 3.6, 0), near(3.4, 4.92, 0)] }
 
-test('everything repeats exactly with the clock, so that a room can keep it with one number', () => {
-  for (const t of times(nurseryCycle, 50)) for (const [name, at] of Object.entries({ monitorAt, horseAt, jackAt, mobile: s => mobileAt(spec.mobile, s), train: s => trainAt(spec.train, s) })) {
-    const a = JSON.stringify(at(t), (_, v) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v), b = JSON.stringify(at(t + nurseryCycle), (_, v) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)
-    if (name === 'mobile' || name === 'train') { const [p, q] = [at(t), at(t + nurseryCycle)].map(v => v.cars ?? v); p.forEach((c, i) => assert.ok(Math.hypot(c.x - q[i].x, c.y - q[i].y) < .01, name)) } else assert.equal(a, b, name)
+test('everything that moves repeats exactly with the clock', () => {
+  for (const t of times(nurseryCycle, 50).map(s => s + .0037)) for (const [name, at] of Object.entries({ horseAt, hand: s => handAt(spec.baby, s), bubbles: s => bubblesAt(spec.bubbles, s), mobile: s => mobileAt(spec.mobile, s), train: s => trainAt(spec.train, s) })) {
+    const a = JSON.stringify(at(t), (_, v) => typeof v === 'number' ? Math.round(v * 1e3) / 1e3 + 0 : v), b = JSON.stringify(at(t + nurseryCycle), (_, v) => typeof v === 'number' ? Math.round(v * 1e3) / 1e3 + 0 : v)
+    if (['mobile', 'train', 'bubbles'].includes(name)) { const [p, q] = [at(t), at(t + nurseryCycle)].map(v => v.cars ?? v); p.forEach((c, i) => assert.ok(Math.hypot(c.x - q[i].x, c.y - q[i].y) < .01, name)) } else assert.equal(a, b, name)
   }
 })
 
@@ -50,8 +51,7 @@ test('each one warns before it does anything', () => {
   const notice = (every, sign, act) => { const step = 1 / 120; let worst = Infinity
     for (let t = 0; t < every * 2; t += step) if (act(t) && !act(t - step + every)) { let back = 0; while (sign(t - back + every * 2) || act(t - back + every * 2)) { back += step; if (back > every) break } worst = Math.min(worst, back) }
     return worst }
-  assert.ok(notice(6, t => monitorAt(t).lights > 0, t => monitorAt(t).loud > 0) > 2)
-  assert.ok(notice(8, t => jackAt(t).handle > 0 && !jackAt(t).open, t => jackAt(t).popping) > 3)
+  assert.ok(notice(4, t => handAt(spec.baby, t).warning, t => handAt(spec.baby, t).grabbing) > 1.5)
   assert.ok(notice(8, t => trainAt(spec.train, t).warning, t => onRails(spec.train, trainAt(spec.train, t).cars[0])) > 1.2)
   assert.ok(notice(2.4, t => horseAt(t).falling, rockersLow) > .5)
 })
@@ -82,20 +82,31 @@ test('the rolling balls stay in the pit, clear the lane and come to rest', () =>
   assert.ok(onLane < 8, onLane + ' balls left on the lane')
 })
 
-test('the monitor shoves a car across the road, less so further off, and not at all behind the book', () => {
-  const shoved = (x, y) => {
-    const session = nurserySession(), { car } = session.state
-    Object.assign(car, garageCar(session.world, ...plan(x, y), 0, 0))
-    session.hazards.clock.time = 4.6
-    const from = car.y
-    for (let i = 0; i < 120; i++) session.tick(idle)
-    return car.y - from
-  }
-  assert.ok(shoved(4.95, 5.85) > 40, 'close by ' + shoved(4.95, 5.85))
-  assert.ok(shoved(4.95, 6.02) > 10)
-  assert.ok(Math.abs(shoved(4.55, 5.87)) < 2, 'behind the book ' + shoved(4.55, 5.87))
-  assert.ok(!noiseAt(spec.monitor, { x: plan(4.55, 5.87)[0], y: plan(4.55, 5.87)[1], z: 0 }))
-  assert.ok(times(6).filter(time => !pass(stretches.monitor, { time }).crashed).length === 24, 'nobody crashes')
+test('the monitor hears a boost or a drift, and a car that only drives past never wakes the baby', () => {
+  const past = more => times(4, 6).map(time => pass(stretches.monitor, { time, top: 435, ...more }))
+  assert.ok(past({}).every(p => !p.woke && !p.hit), 'on the pedal alone')
+  assert.ok(past({ boost: true, top: 700 }).every(p => p.woke), 'with boost all the way')
+  // It climbs light by light, and falls again once it is quiet.
+  const hazards = nurseryHazards(spec), car = garageCar(nurserySession().world, ...plan(4.95, 5.9), 0, 0), seen = []
+  Object.assign(car, { vx: 0, charge: 1 })
+  let woke = 0
+  for (let i = 0; i < 240 && !hazards.clock.awake; i++) { car.charge -= .002; hazards.step([car]); woke = i / 120; const lights = hazards.clock.awake ? 5 : monitorLights(hazards.clock); if (seen.at(-1) !== lights) seen.push(lights) }
+  assert.deepEqual(seen, [0, 1, 2, 3, 4, 5])
+  assert.ok(woke > .6 && woke < 1, 'woken after ' + woke.toFixed(2) + ' s')
+  hazards.clock.noise = .8
+  hazards.clock.awake = 0
+  for (let i = 0; i < 240; i++) hazards.step([car])
+  assert.equal(monitorLights(hazards.clock), 0)
+  assert.ok(noiseOf(spec.monitor, { ...car, slide: .9 }, false) > 1 && !noiseOf(spec.monitor, { ...car, x: car.x + spec.monitor.reach * 1.1, slide: .9 }, true))
+})
+
+test('the baby stays awake for long enough to meet whoever woke it, and then sleeps again', () => {
+  const way = ((stretches.baby[0] - stretches.monitor[1] + n) % n) * 42.6 * metre / n
+  assert.ok(way / 435 < awakeFor && way / 330 > 20, 'a fast car is there after ' + (way / 435).toFixed(0) + ' s')
+  const hazards = nurseryHazards(spec)
+  hazards.clock.awake = awakeFor
+  for (let i = 0; i < awakeFor * 120 + 5; i++) hazards.step([])
+  assert.equal(hazards.clock.awake, 0)
 })
 
 test('the rockers hit a car under them, and the far side of the lane is always free', () => {
@@ -104,19 +115,61 @@ test('the rockers hit a car under them, and the far side of the lane is always f
   assert.equal(times(2.4).filter(time => pass(stretches.horse, { off: 62, time }).hit).length, 0)
 })
 
-test('the lid throws a car that stands on it, and the inside of the bend is always free', () => {
-  const session = nurserySession(), { car } = session.state
-  Object.assign(car, garageCar(session.world, spec.jack.x, spec.jack.y, Math.PI / 2, spec.jack.z))
-  session.hazards.clock.time = 5.5
-  let high = 0
-  for (let i = 0; i < 120; i++) { session.tick(idle); high = Math.max(high, car.z - spec.jack.z) }
-  assert.ok(high > 25, 'thrown ' + high)
-  assert.equal(times(8).filter(time => pass(stretches.jack, { off: 48, time, top: 260 }).hit).length, 0)
+test('asleep, the baby leaves everyone alone; awake, it takes cars on its own side of the slide only', () => {
+  assert.deepEqual(times(4).map(time => pass(stretches.baby, { off: 46, time }).carried).filter(Boolean), [])
+  const near = times(4).filter(time => pass(stretches.baby, { off: 46, time, awake: 30 }).carried).length
+  assert.ok(near > 4 && near < 14, near + ' of 24 on its side')
+  assert.equal(times(4).filter(time => pass(stretches.baby, { off: -45, time, awake: 30 }).hit).length, 0)
 })
 
-test('the mobile leaves gaps to drive through, and the jump on to the mattress bounces without a crash', () => {
-  const clear = times(12, 48).filter(time => !pass(stretches.mobile, { time, top: 330 }).hit).length
-  assert.ok(clear > 16 && clear < 46, clear + ' of 48 clear')
+test('a car the baby picks up is set down on the slide a second or so later, rolling, and not taken again', () => {
+  const free = pass(stretches.baby, { off: 46 }).t
+  for (const time of times(4)) {
+    const { through, crashed, carried, t } = pass(stretches.baby, { off: 46, time, awake: 30 })
+    assert.ok(through && !crashed && carried < 1.4, `at ${time.toFixed(1)}: carried ${carried.toFixed(2)} s`)
+    if (carried) assert.ok(t - free > .9 && t - free < 3, 'costs ' + (t - free).toFixed(1) + ' s')
+  }
+  // It has one hand.
+  const session = nurserySession(), { hazards, world } = session, cars = [0, 1].map(k => garageCar(world, spec.baby.grab.x, spec.baby.grab.y + k * 12, Math.PI / 2, spec.baby.grab.z))
+  Object.assign(hazards.clock, { time: 1.9, awake: 30 })
+  hazards.step(cars)
+  assert.equal(cars.filter(c => hazards.carried(c)).length, 1)
+})
+
+test('a driver who recovers is let go of at once', () => {
+  for (const [name, at, clock] of [['hand', spec.baby.grab, { time: 1.9, awake: 30 }], ['bubble', { ...bubblesAt(spec.bubbles, 2)[0], z: spec.bubbles.z }, { time: 2 }]]) {
+    const session = nurserySession(), { car } = session.state
+    Object.assign(car, garageCar(session.world, at.x, at.y, Math.PI / 2, at.z))
+    Object.assign(session.hazards.clock, clock)
+    for (let i = 0; i < 30; i++) session.tick(idle)
+    assert.equal(session.hazards.carried(car)?.by, name)
+    session.recoverNear(near(4, 5.9, 0))
+    session.recover()
+    const put = { x: car.x, y: car.y }
+    for (let i = 0; i < 30; i++) session.tick(idle)
+    assert.ok(!session.hazards.carried(car) && Math.hypot(car.x - put.x, car.y - put.y) < 5, name)
+  }
+})
+
+test('bubbles leave room to weave past, and carry a car slowly along the road before they pop', () => {
+  const lines = [-60, -30, 0, 30, 60], runs = times(6).map(time => lines.map(off => pass(stretches.bubbles, { off, time, top: 300 })))
+  assert.ok(runs.every(r => r.some(p => !p.hit && !p.carried)), 'at any moment one line is free')
+  const caught = runs.flat().filter(p => p.carried), clear = runs.flat().filter(p => !p.carried && !p.crashed)
+  assert.ok(caught.length > 12 && caught.length < 80, caught.length + ' of 120 caught')
+  assert.ok(caught.every(p => p.through && !p.crashed && p.carried < 3), 'and all let go')
+  const mean = list => list.reduce((sum, p) => sum + p.t, 0) / list.length
+  assert.ok(mean(caught) - mean(clear) > .4 && mean(caught) - mean(clear) < 2.5, `costs ${(mean(caught) - mean(clear)).toFixed(1)} s`)
+  // One that has popped stays gone until the machine blows it again.
+  const hazards = nurseryHazards(spec), { world } = nurserySession(), [b] = bubblesAt(spec.bubbles, 2), one = garageCar(world, b.x, b.y, 0, spec.bubbles.z), two = garageCar(world, b.x, b.y, 0, spec.bubbles.z)
+  hazards.clock.time = 2
+  hazards.step([one, two])
+  assert.ok(hazards.carried(one) && !hazards.carried(two) && hazards.clock.popped[0])
+  for (let i = 0; i < 120 * 4.2; i++) hazards.step([])
+  assert.ok(!hazards.clock.popped[0])
+})
+
+test('the mobile hangs clear of every car, and the jump on to the mattress bounces without a crash', () => {
+  assert.ok(spec.mobile.z - spec.mattress.z > 45)
   assert.deepEqual(times(12).map(time => pass(stretches.table, { time, off: -35 }).crashed).filter(Boolean), [])
 })
 
@@ -147,7 +200,9 @@ test('a faster car flies further off the bouncer', () => {
 
 test('nothing traps a car: parked anywhere near a hazard for a whole cycle, it can still drive off, and is never inside anything', () => {
   for (const [name, [from, to]] of Object.entries(stretches)) for (let k = 0; k < 6; k++) for (const off of [-55, 0, 55]) {
-    const session = nurserySession(), { state, course, world } = session, { car } = state, at = Math.floor((from + ((to - from + n) % n) * k / 6) % n)
+    const session = nurserySession(), { state, course, world } = session, { car } = state
+    session.hazards.clock.awake = 60
+    const at = Math.floor((from + ((to - from + n) % n) * k / 6) % n)
     session.recoverNear(at)
     const p = course.pose(at), spot = garageCar(world, p.x - Math.sin(p.heading) * off, p.y + Math.cos(p.heading) * off, p.heading, p.z)
     const body = c => ({ x: c.x, y: c.y, z0: c.z + 2, z1: c.z + 12, halfX: 19, halfY: 10, cos: Math.cos(c.heading), sin: Math.sin(c.heading) })
@@ -175,7 +230,7 @@ test('nothing hits the same car twice within a second', () => {
     const session = nurserySession(), { state, course } = session, { car } = state, mid = course.pose(from + ((to - from + n) % n) * .5)
     session.recoverNear(Math.floor(from))
     Object.assign(car, garageCar(session.world, mid.x, mid.y, mid.heading, mid.z))
-    session.hazards.clock.time = time
+    Object.assign(session.hazards.clock, { time, awake: 60 })
     let last = -9
     for (let i = 0; i < 600; i++) {
       const was = [car.vx, car.vy, car.vz, car.phase]
@@ -223,7 +278,7 @@ test('the cream is slippery, and there is room to steer round each smear', () =>
 })
 
 // The cushion lies against the back rail, so a car comes at it from the other side.
-for (const [name, nappy, way] of [['a rolled nappy', spec.nappies[1], 1], ['the rabbit', spec.cuddly[0], 1], ['the star cushion', spec.cuddly[1], -1]]) test(name + ' stops a car softly and lets it go again', () => {
+for (const [name, nappy, way] of [['a rolled nappy', spec.nappies[1], 1], ['the rabbit', spec.cuddly[0], 1], ['the star cushion', spec.cuddly[1], -1], ['the baby', spec.baby.body[1], 1]]) test(name + ' stops a car softly and lets it go again', () => {
   const session = nurserySession(), { car } = session.state
   session.recoverNear(near(nappy.x / metre + 4.1, nappy.y / metre + 3.15, nappy.z / metre))
   Object.assign(car, garageCar(session.world, nappy.x, nappy.y - 70 * way, way * Math.PI / 2, nappy.z), { vy: 300 * way })

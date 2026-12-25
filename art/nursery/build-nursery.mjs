@@ -89,13 +89,17 @@ const knick = (name, x, y, z, w, d, h, c, heading = 0) =>
 const wood = '#d9b78c', white = '#f2efe8', cream = '#efe6d2', pink = '#eeb7b9', sage = '#9dbf9a', sky = '#9cc3dd', butter = '#f0cf7e', coral = '#e58a72', lilac = '#b9a6d3', grey = '#a9a7a2'
 
 // ---------------------------------------------------------------- what moves or gets in the way (src/nursery/hazards.ts)
-/** The baby monitor on the straight, and the picture book that stands in the way of its noise. */
-const monitor = { x: 4.95, y: 5.6, reach: .72 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
+/** The baby monitor on the straight, which hears cars this near to it, and a picture book propped up beside it. */
+const monitor = { x: 4.95, y: 5.6, reach: .9 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
 /** The rocking horse stands across the lane's edge: the ends of its two rockers come down on the near part of it. */
 const horse = { x: 5.02, y0: .69, y1: .93, apart: .13 }
-/** The lid of the jack-in-the-box, let into the outer half of the bridge. */
-const jack = { x: 2.838, y: 2.92, half: .082 }
-const mobile = { x: 3.2, y: .6, arm: .33, radius: .05 }
+/** The bubble machine beside the bridge: its bubbles cross to the inner wall, at these places along it. */
+const bubbles = { x: 3.07, y: 2.92, to: 2.6, rows: [2.72, 3.14, 2.93], radius: .05 }
+/** Hangs over the mattress, higher than any car bounces. */
+const mobile = { x: 3.2, y: .6, z: .11, arm: .33, radius: .05 }
+/** The baby lies along the front rail, its head by the slide, and reaches out through the bars there. `body` is what gives when a car
+ *  drives into it. `grab` and `put` are on the slide: where the hand comes down, and where it leaves a car. */
+const baby = { body: [[2.76, .98, .075], [2.88, .975, .09], [3.0, .97, .095], [3.12, .97, .09], [3.24, .985, .072]], shoulder: [3.17, 1.03, .06], bars: [3.325, 1.11, .075], rest: [3.28, 1.055, .03], grab: [3.515, 1.27], put: [3.58, 1.40], radius: .055 }
 /** The railway is a circle: under the hump, then over the road between two tunnels. */
 const railway = { x: 4.6, y: 4.65, r: .62 }
 const smears = [{ x: 1.14, y: .615, rx: .15, ry: .085 }, { x: 1.68, y: .47, rx: .09, ry: .07 }]
@@ -155,6 +159,7 @@ span('Brick deck', 7.12, home.y1, 7.66, 1.9, 0, house - .004, sage, { top: true 
 
 // ---- 1: the baby monitor and its book.
 box('Baby monitor', monitor.x, monitor.y - .03, 0, .16, .07, .2, white)
+box('Bubble machine', bubbles.x, bubbles.y, 0, .12, .2, bridge + .06, sky)
 box('Picture book', book.x, book.y, 0, book.long, .03, .2, lilac, { heading: book.turn })
 
 // ---- 5: the rocking horse beside the lane, and the crib over it. The horse itself rocks, so the game draws it; its stand is solid.
@@ -401,20 +406,23 @@ const track = {
     gate('the changing table', 1.3, .56, table), gate('the slide', 3.6, 1.7, crib / 2), gate('the last bends', 2.21, 3.85, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // A car that missed the jump to the crib needs a run-up for its next try.
-  noRecover: [zone('Monitor', monitor.x, 5.9, 1.3, .6, -.01, .1), zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Lid', jack.x, jack.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1), ...[-1, 1].map(s => zone('Mobile', mobile.x + s * mobile.arm, mobile.y, .2, .8, .4, .6)),
+  noRecover: [zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Bubbles', 2.75, bubbles.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1),
     zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Mattress landing', 2.45, .56, .4, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
   area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const spot = ({ x, y }, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), u = v => r2(v * metre)
-const bookEnd = s => at(book.x + s * book.long / 2 * Math.cos(book.turn), book.y + s * book.long / 2 * Math.sin(book.turn))
+const floatFrom = points.findIndex(p => Math.abs(p[2] - Z(bridge)) < 1 && p[0] > X(2.6) && p[0] < X(2.9) && p[1] < Y(2.7))
 const barrier = wrap(points.reduce((best, p, i) => Math.hypot(p[0] - X(4.34), p[1] - Y(4.86)) < Math.hypot(points[best][0] - X(4.34), points[best][1] - Y(4.86)) ? i : best, 0))
 const hazards = {
   pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, half: u(half), lane: points.filter(p => p[2] < 2 && Math.hypot(p[0] - X(pit.x), p[1] - Y(pit.y)) < u(pit.r) + 60).map(p => [p[0], p[1]]) },
-  monitor: { ...spot(monitor, 0), reach: u(monitor.reach), book: [bookEnd(-1), bookEnd(1)] },
+  monitor: { ...spot(monitor, 0), reach: u(monitor.reach) },
+  baby: { body: baby.body.map(([x, y, r]) => ({ ...spot({ x, y }, crib), radius: u(r) })), ...Object.fromEntries(['shoulder', 'bars', 'rest'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib + baby[k][2])])),
+    ...Object.fromEntries(['grab', 'put'].map(k => [k, spot({ x: baby[k][0], y: baby[k][1] }, crib * (2.45 - baby[k][1]) / 1.33)])), radius: u(baby.radius) },
   horse: { ...spot({ x: horse.x, y: horse.y0 }, 0), y1: r2(Y(horse.y1)), apart: u(horse.apart), radius: 13 },
-  jack: { ...spot(jack, bridge), half: u(jack.half) },
-  mobile: { ...spot(mobile, crib), arm: u(mobile.arm), radius: u(mobile.radius) },
+  // `path` is the road a floating car is carried along.
+  bubbles: { ...spot(bubbles, bridge), to: r2(X(bubbles.to)), rows: bubbles.rows.map(y => r2(Y(y))), radius: u(bubbles.radius), path: points.slice(floatFrom, floatFrom + 60) },
+  mobile: { ...spot(mobile, crib + mobile.z), arm: u(mobile.arm), radius: u(mobile.radius) },
   mattress: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)), z: r2(Z(crib)) },
   nappies: nappies.map(n => ({ ...spot(n, table), radius: u(n.radius) })),
   cuddly: cuddly.map(c => ({ ...spot(c, crib), radius: u(c.radius) })),

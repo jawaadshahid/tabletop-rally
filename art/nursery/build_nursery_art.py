@@ -14,7 +14,7 @@ becomes a model (MODELS below) or, until it has one, stays a plain shape with so
   nursery-light.json     the soft light along the road, for the cars, and which layout this was built from
 
 How things are made (art/office/making.py) and how a room is joined, lit and packed (art/office/build_office_art.py) are Home
-Office's. That script builds its own room when it runs, so only what it defines is taken from it, below.
+Office's.
 """
 import json
 import math
@@ -22,7 +22,6 @@ import os
 import shutil
 import sys
 import tempfile
-import types
 
 import bmesh
 import bpy
@@ -38,12 +37,7 @@ data = json.load(open(os.path.join(OUT, "nursery-track.json")))
 import making                                                           # noqa: E402
 from making import FRONT, U, Maker, linear, ring, toned                 # noqa: E402
 
-with open(os.path.join(OFFICE, "build_office_art.py")) as f:
-    defined, _, runs = f.read().partition("\nbpy.ops.wm.read_factory_settings")
-assert runs, "build_office_art.py no longer starts its work where this script expects"
-room_kit = types.ModuleType("room_kit")
-room_kit.__file__ = os.path.join(OFFICE, "build_office_art.py")
-exec(compile(defined, room_kit.__file__, "exec"), room_kit.__dict__)
+import build_office_art as room_kit                                     # noqa: E402
 
 SUN_COLOUR = (1, .885, .73)                              # a morning sun: the same in nursery-render.ts, as sRGB there
 WORK = tempfile.mkdtemp()
@@ -389,7 +383,7 @@ def blanket():
 
 def mobile_arm():
     """The wooden arm that holds the mobile, clamped to the back rail."""
-    m, hub = plan("Mobile arm", "crib bars"), data["hazards"]["mobile"]
+    m, hub = plan("Mobile arm", "crib"), data["hazards"]["mobile"]
     x, y, z = hub["x"] * U + 4.1, hub["y"] * U + 3.15, (hub["z"] + 175) * U
     m.box("satin", WHITE, (.046, .054, .052), on(x, .1125, .700), .008, steps=3)
     m.turned("satin", "#d9835f", [(.0115, 0), (.0125, .004), (.0115, .016), (0, .018)], on(x, .1405, .726), (math.pi / 2, 0, 0), sides=18)
