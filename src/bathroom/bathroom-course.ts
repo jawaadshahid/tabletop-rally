@@ -15,7 +15,7 @@ export type BathroomShape = { n: string; c: string; g?: string; roof?: boolean }
   | { k: 'can' } & Box
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
- *  T tape, R the edge of the bath mat, H hard objects, D a drop, O open. `shortcut` runs over the bathroom scales. */
+ *  H hard objects, D a drop, O open. `shortcut` runs over the bathroom scales. */
 export const bathroom = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: BathroomShape[]
   shortcut: { path: [number, number][]; half: number }
   hazards: BathroomHazards; pools: { n: string; p: [number, number, number][] }[]; loo: { hole: [number, number]; pool: [number, number, number] } }

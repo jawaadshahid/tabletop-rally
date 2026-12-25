@@ -17,7 +17,6 @@ const seat = .42, bath = .52, vanity = .78, shelf = .88, water = .44
 //   T  tape: a line on the floor. Cross it and you are off the road, but nothing stops you.
 //   H  hard: things you bounce off. Rows of toiletries fill whatever the furniture leaves open.
 //   M  the furniture where there is some, and tape where there is none.
-//   R  the long bath mat: its own edge is the line, so there is no tape (made from T, wherever the mat lies).
 //   D  drop: go over and you fall.  O  open: more to drive on.
 const round = .25, wide = .17, broad = .22
 /** The lily pads in the bath: a gentle S, with open water between them. */
@@ -99,8 +98,7 @@ box('Wall.back', room.x / 2, -.03, 0, room.x + .12, .06, 1.25, '#e4ece8')
 box('Wall.left', -.03, room.y / 2, 0, .06, room.y, 1.25, '#dbe6e3')
 colliders.push({ name: 'Wall.right', x: r2(X(room.x) + 16), y: 0, halfX: 16, halfY: 1600, heading: 0, z0: 0, z1: 700 },
   { name: 'Wall.front', x: 0, y: r2(Y(room.y) + 16), halfX: 2000, halfY: 16, heading: 0, z0: 0, z1: 700 })
-const runner = { x0: .55, y0: 4.6, x1: 5.3, y1: 5.0 }
-sheet('Runner', '#7fa9b5', flat(runner.x0, runner.y0, runner.x1, runner.y1, .0012))
+sheet('Runner', '#7fa9b5', flat(.55, 4.6, 5.3, 5.0, .0012))
 // Puddles that never dry, each to one side of its lane with a dry way past.
 const wetFloor = { grip: .3, noRecover: true }
 for (const [x, y] of [[4.665, 3.25], [3.885, 3.35]]) {
@@ -367,9 +365,6 @@ for (const [side, at] of [[-1, 0], [1, 1]]) {
     else { if (open > 1) console.log(`  ${side < 0 ? 'left' : 'right'} edge open for ${open * 4} cm, ending at ${(points[wrap(i)][0] / metre + room.x / 2).toFixed(2)}, ${(points[wrap(i)][1] / metre + room.y / 2).toFixed(2)}`); open = 0 }
   }
 }
-
-// Along the bath mat there is a line to follow already.
-points.forEach(([x, y], i) => { if (x > X(runner.x0) && x < X(runner.x1) && y > Y(runner.y0) && y < Y(runner.y1)) kinds[i] = kinds[i].replaceAll('T', 'R') })
 
 // ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
 const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * .45]).filter(p => p[2] < 5)
