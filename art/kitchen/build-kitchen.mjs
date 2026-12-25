@@ -17,7 +17,8 @@ const half = .17, broad = .22, thin = .15
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
 // next, on a driver's left and then right: H hard objects (rows of blocks fill what the furniture leaves open), D a drop,
-// O open: more of the same top to drive on. `w` is the road's half width from there on.
+// O open: more of the same top to drive on, which gets tape along it; but for the hob, where the flames are the edge. `taped`, below,
+// and `walled` put tape or the wall in place of other edges. `w` is the road's half width from there on.
 const route = [
   // 1 The long straight on the worktop. 2 The hob, round its pans. 3 The spoon jump over the roasting tin.
   [2.3, .35, top, 'HD', broad], [5.1, .35, top, 'HO', half, .3], [5.5, .24, top, 'HO', half, .3], [5.85, .46, top, 'OD', half, .3], [6.2, .35, top, 'HD', half, .3],
@@ -40,8 +41,23 @@ const route = [
   // 12 Round the trolley and back on to the worktop.
   [.87, 1.1, top, 'OD', half, .19], [1.46, 1.07, top, 'OD', half, .28], [1.76, .35, top, 'HD', half, .28],
 ]
+/** Where the edge is tape, as on Home Office: from one spot to another, on a driver's left (-1) or right (1). A car may cross it. On the
+ *  floor it runs along the outside of bends, and there is a gate between any two stretches that open on the same bit of floor, so that
+ *  whoever cuts across to a later one is put back (src/garage/route-recovery.ts). */
+const taped = [
+  // On the worktops, only round their bends.
+  [-1, [1.6, .75, top], [2.2, .35, top]], [-1, [7.45, .35, top], [7.85, 1, top]], [-1, [.62, 3.28, top], [.3, 2.85, top]],
+  [-1, [5.35, 4.46, 0], [3.7, 4.55, 0]], [1, [5.2, 4.47, 0], [3.95, 4.54, 0]], [-1, [1.75, 4.6, 0], [.85, 3.98, 0]], [-1, [1.52, 1.9, 0], [2.5, 1.75, 0]],
+  [1, [2.85, 2.75, 0], [3.47, 1.8, 0]], [-1, [3.75, 1.2, 0], [6.9, 1.62, 0]],
+]
+/** The worktops are wide enough to be the road by themselves: along these there is only the wall behind, or whatever else is
+ *  there: the toaster beside the bread board, and the fridge's doorway. */
+const walled = [[-1, [1.6, .75, top], [4.95, .35, top]], [-1, [7.3, .35, top], [7.85, 1.05, top]], [-1, [7.85, 2.05, top], [7.85, 3.3, top]], [-1, [1.1, 3.28, top], [.3, 2.5, top]],
+  [1, [.3, 2.45, top], [.3, 2.17, top]], [-1, [.87, .5, 1.06], [.96, 1.11, top]]]
+/** A few things left out on the worktops, pushed back against the wall: middle, how long, and whether they stand along the right wall. */
+const leftOut = [[2.62, .045, 110], [2.80, .045, 30], [4.22, .045, 84], [7.86, .045, 84], [8.155, .3, 56, true], [8.155, 2.42, 84, true], [8.155, 3.3, 56, true]]
 /** The toast shortcut: up a cheese ramp on to the toaster, and over two forks to the far side of the fridge's shelves. */
-const shortcut = { half: .07, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], [.75, 2.1, 1.28], [.87, 1.12, 1.24], [.87, .98, step]] }
+const shortcut = { half: .09, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], [.75, 2.1, 1.28], [.87, 1.12, 1.24], [.87, .98, step]] }
 
 // ---------------------------------------------------------------- what cars drive on
 const driveOver = new Set()
@@ -147,6 +163,9 @@ const sink = { x0: 7.57, x1: 8.13, y0: 1.15, y1: 1.95 }, right = { g: 'right' }
 surface('bench', [flat(7.5, 0, 8.2, sink.y0, top), flat(7.5, sink.y1, 8.2, 3.85, top), flat(7.5, sink.y0, sink.x0, sink.y1, top), flat(sink.x1, sink.y0, 8.2, sink.y1, top)], stone, right)
 surface('pit', [flat(sink.x0, sink.y0, sink.x1, sink.y1, .76)], '#8fc0d0', { ...right, noRecover: true })
 surface('bridge', [flat(7.85 - thin - .01, sink.y0, 7.85 + thin + .01, sink.y1, top)], steel, { ...right, noRecover: true })
+// The basin's sides are solid below the worktop, or a car that falls in fast would go on through them and down to the floor.
+for (const [x0, y0, x1, y1] of [[sink.x0 - .12, sink.y0 - .12, sink.x0, sink.y1 + .12], [sink.x1, sink.y0 - .12, sink.x1 + .12, sink.y1 + .12], [sink.x0, sink.y0 - .12, sink.x1, sink.y0], [sink.x0, sink.y1, sink.x1, sink.y1 + .12]])
+  colliders.push({ name: 'Basin side', x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z0: r2(Z(.6)), z1: r2(Z(top) - 8), halfX: r2((x1 - x0) * metre / 2), halfY: r2((y1 - y0) * metre / 2), heading: 0 })
 span('Right cupboards', 7.5, .67, 8.2, 3.85, 0, .74, cabinet, { ...right, roof: true })
 span('Worktop edge', 7.5, .67, 7.54, 3.85, .74, top - .74 - .004, cabinet, { ...right, top: true, roof: true })
 span('Worktop edge', 7.5, 3.81, 8.2, 3.85, .74, top - .74 - .004, cabinet, { ...right, top: true })
@@ -193,7 +212,7 @@ span('Toaster', .65, 2.4, .85, 2.7, top, .176, '#8e2f2a', { top: true })
 {
   const [a, b] = [[.744, 2.15, 1.28], [.87, 1.08, 1.24]]
   ramp(a, b, shortcut.half * 2, steel, { g: 'forks' })
-  box('Forks', .81, 1.61, 1.23, .14, 1.05, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
+  box('Forks', .81, 1.61, 1.23, .18, 1.05, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
 }
 
 // ---- The fridge. What is behind a car stays in sight, so that it always looks like the inside of one: its back, its left side and
@@ -243,12 +262,14 @@ span('Trolley', .66, .74, 2, 1.34, top - .1, .096, '#94683c', { top: true, g: 't
 for (const [x, y] of [[.7, 1.3], [1.96, 1.3], [.7, .78], [1.96, .78]]) box('Trolley leg', x, y, 0, .05, .05, top - .1, dark)
 
 // ---- Food on the table: flour round the rolling pin, biscuits over the honey, and the chopping board.
-puddle('flour', 2.8, 2.28, table, .5, .15, '#f7f3ea', { ...onTable, paint: [.93, .9, .82] })
+puddle('flour', 2.8, 2.28, table, .5, .15, '#f7f3ea', onTable)
 puddle('honey', 2.55, 2.75, table, .3, .165, '#e09a1c', { ...onTable, noRecover: true })
 surface('bench', [flat(2.2, 2.6, 2.9, 2.75, table + .009)], '#c98d4f', { ...onTable, noRecover: true })
-for (let i = 0; i < 5; i++) span('Biscuit', 2.205 + i * .14, 2.605, 2.335 + i * .14, 2.745, table, .008, '#b87b3e', { ...onTable, solid: false })
+// Two rows of biscuits laid over the honey, each a little over its neighbour.
+for (let i = 0; i < 18; i++) can('Biscuit', 2.24 + (i >> 1) * .078 + (i % 2) * .012, i % 2 ? 2.713 : 2.639, table, .0385, .008, '#b87b3e', { ...onTable, solid: false })
 surface('bench', [flat(1.92, 3.06, 2.86, 3.41, table + .009)], '#d9b27c', onTable)
-box('Knife', 2.4, 3.335, table + .009, .012, .07, .16, steel, onTable)
+// The knife chops by itself (hazards.ts): what it is cutting lies beside it, in its half of the road.
+box('Carrot', 2.5, 3.352, table + .009, .17, .032, .028, '#e87722', onTable)
 for (const [x, y, c] of [[2.68, 3.14, '#e87722'], [2.12, 3.15, '#d8433a']]) can('Vegetable', x, y, table + .009, .03, .035, c, onTable)
 
 // ---- Big things on the floor.
@@ -265,6 +286,7 @@ for (const [i, [x, y, h]] of [[4.2, 2.64, .1], [4.14, 2.86, 2.9], [4.22, 2.78, .
 for (const [i, [x, y]] of [[3.42, 4.3], [3.5, 4.42], [3.36, 4.18], [3.55, 4.62], [3.3, 4.06], [3.44, 4.52], [3.62, 4.44], [3.28, 4.2]].entries()) knick('Pea.' + i, x, y, 0, .018, .018, .016, i % 3 ? '#63a83e' : '#7dbb52', i)
 knick('Grape.0', 5.0, 1.42, 0, .026, .024, .022, '#7a4a8c', .3)
 knick('Grape.1', 5.6, 1.5, 0, .026, .024, .022, '#7a4a8c', 1.1)
+for (const [i, [x, y]] of [[2.362, 3.31], [2.338, 3.352], [2.366, 3.39]].entries()) knick('Slice.' + i, x, y, table + .009, .03, .03, .007, '#e87d28', i)
 const bag = [2.76, 4.38]
 for (let i = 0; i < 5; i++) knick('Ice.' + i, bag[0] + (i - 2) * .06, bag[1], -.4, .034, .034, .03, '#d6f0fb', i * .3)
 
@@ -289,6 +311,8 @@ const hazards = {
   // It swings round on its base as it blows: the jet starts across the road and ends along the wall, the way the cars drive.
   kettle: { ...spot(.13, 2.78, top), long: m(.5), half: m(.06) },
   toaster: { ...patch(.65, 2.4, .85, 2.7, 1.08), aim: spot(.75, 1.9, 1.28) },
+  // It lies across the outer half of the board, lifts, and chops: the inner half is always free.
+  knife: { ...patch(2.389, 3.285, 2.411, 3.41, table + .009), high: m(.045) },
 }
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
@@ -341,6 +365,16 @@ for (let i = 0, run = 0; i < fine.length && points.length < count; i++) {
   }
   run -= length
 }
+{
+  const nearest = ([x, y, z]) => points.reduce((best, p, i) => { const d = Math.hypot(p[0] - X(x), p[1] - Y(y), 3 * (p[2] - Z(z))); return d < best[0] ? [d, i] : best }, [Infinity, 0])[1]
+  const edge = (i, s, kind) => { kinds[i] = s < 0 ? kind + kinds[i][1] : kinds[i][0] + kind }
+  for (const [kind, list] of [['W', walled], ['T', taped]]) for (const [s, from, to] of list) for (let i = nearest(from), last = nearest(to); ; i = (i + 1) % count) { edge(i, s, kind); if (i === last) break }
+  // The hob's open sides are where its flames reach, and nothing sticks to a frosty shelf. All other open sides get tape.
+  for (const [i, [x, y, z]] of points.entries()) for (const s of [-1, 1]) {
+    if (kinds[i][s < 0 ? 0 : 1] !== 'O' || x > X(4.9) && y < Y(.7)) continue
+    edge(i, s, x < X(1.1) && y < Y(1.1) && z > Z(.95) ? 'W' : 'T')
+  }
+}
 // The road widens and narrows little by little.
 for (const way of [1, -1]) for (let k = 0; k < 2 * count; k++) {
   const i = (way * k + 2 * count) % count, last = (i - way + count) % count
@@ -378,6 +412,8 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     colliders.push({ name: 'Edge block', ...item })
     return true
   }
+  /** Is this spot, beside this point of the road, on the side where its edge is tape? */
+  const overTape = (x, y, i) => { const [dx, dy] = along(i), [px, py] = points[i]; return kinds[i][(y - py) * dx - (x - px) * dy < 0 ? 0 : 1] === 'T' }
   const hard = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'H'
   for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
     if (!hard(i, s)) continue
@@ -385,6 +421,12 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
       const deep = 28, i2 = i + Math.round(long / 2 / gap)
       if (hard(i2, s) && block(i2, s, ...beside(i2, s, edges[wrap(i2)] + deep / 2 + 3), long, deep, [26, 38, 32, 46][made % 4], 4)) break
     }
+  }
+  for (const [k, [x, y, long, right]] of leftOut.entries()) {
+    const item = { x: r2(X(x)), y: r2(Y(y)), z0: r2(Z(top)), z1: r2(Z(top) + [46, 34, 32][k % 3]), halfX: long / 2, halfY: 14, heading: right ? r2(Math.PI / 2) : 0 }
+    if (colliders.some(c => c.z1 > item.z0 + 4 && c.z0 < item.z1 && !c.name.includes('Wall') && !c.name.includes('wall') && [-1, 0, 1].some(a => reaches(c, item.x + (right ? 0 : a * long / 2), item.y + (right ? a * long / 2 : 0)) < 10))) console.log('  something stands where', x, y, 'is left out:', colliders.filter(c => c.z1 > item.z0 + 4 && c.z0 < item.z1 && reaches(c, item.x, item.y) < long / 2 + 10).map(c => c.name).join(', '))
+    shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length], g: right ? 'right' : undefined })
+    colliders.push({ name: 'Edge block', ...item })
   }
   // Close whatever a car could still slip through with smaller ones, pushed up against their neighbours.
   for (const reach of [0, 14, 28]) for (const s of [-1, 1]) for (let i = 0; i < count * 2; i++) {
@@ -394,7 +436,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     if (!solidNear(x, y, points[a][2], 12.5 + reach * .4)) block(a, s, x, y, 26, 26, [24, 34, 28][made % 3], -1)
   }
   // Then roll something a car wide round the floor, and plug every hole it finds a way out by.
-  const ball = 7, low = points.map((p, i) => [...p, edges[i]]).filter(p => p[2] < 2), standing = colliders.filter(c => c.z1 > 2 && c.z0 < 12)
+  const ball = 7, low = points.map((p, i) => [...p, edges[i], i]).filter(p => p[2] < 2), standing = colliders.filter(c => c.z1 > 2 && c.z0 < 12)
   const slopes = triangles.filter(v => Math.min(v[2], v[5], v[8]) < 14 && Math.max(v[2], v[5], v[8]) > 6)
   const open = (x, y) => !standing.some(c => reaches(c, x, y) < 10.5) && !heights(x, y, slopes).some(h => h > 6 && h < 14)
   for (let pass = 0, holes = 1; holes && pass < 6; pass++) {
@@ -407,6 +449,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
       if (!open(x, y)) continue
       let off = Infinity, near
       for (const p of low) { const d = Math.hypot(p[0] - x, p[1] - y) - p[3]; if (d < off) { off = d; near = p } }
+      if (off > 0 && overTape(x, y, near[4])) continue
       if (off <= 26) { next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); continue }
       holes++
       const item = { x: r2(x), y: r2(y), z0: 0, z1: 30, halfX: 13, halfY: 13, heading: r2(Math.atan2(y - near[1], x - near[0])) }
@@ -417,7 +460,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     if (pass === 5 && holes) console.log('  THE FLOOR STILL HAS WAYS OUT')
   }
   console.log(made, 'edge blocks')
-  const lengths = { O: 0, H: 0, D: 0 }
+  const lengths = { T: 0, H: 0, D: 0, W: 0, O: 0 }
   for (const s of [-1, 1]) {
     let open = 0, safe = 0
     for (let i = 0; i <= count; i++) {
@@ -429,7 +472,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
       else { if (safe > 5) console.log(`  no drop for ${Math.round(safe * gap)} units, ending ${name}`); safe = 0 }
     }
   }
-  console.log('edges:', Object.entries(lengths).map(([k, v]) => k + ' ' + Math.round(v / 2 / count * 100) + '%').join(', '))
+  console.log('edges:', Object.entries(lengths).map(([k, v]) => k + ' ' + Math.round(v / 2 / count * 100) + '%').join(', '), '(T tape, H hard, D drop, W wall, O flames)')
 }
 
 // ---------------------------------------------------------------- the floor that counts as track
@@ -450,8 +493,9 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'kitchen', name: 'Kitchen', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(2.35)), y: r2(Y(.35)), z: r2(Z(top)), heading: 0 },
-  gates: [gate('the hob', 5.85, .45, top), gate('the sink', 7.85, 1.55, top), gate('the dishwasher', 7, 3.5, rack), gate('the shopping', 2.8, 3.88, 0), gate('the board bridge', 1.51, 2.9, 0), gate('under the table', 3.05, 2.75, 0),
-    gate('the aisle', 4.2, 1.2, 0), gate('the cutlery drawer', 4.15, 2.75, drawer), gate('the back of the table', 2.8, 2.28, table), gate('the middle of the table', 2.5, 2.75, table), gate('the front of the table', 2.4, 3.23, table),
+  gates: [gate('the hob', 5.85, .45, top), gate('the sink', 7.85, 1.55, top), gate('the dishwasher', 7, 3.5, rack), gate('the shopping', 2.8, 3.88, 0), gate('the board bridge', 1.51, 2.9, 0), gate('under the table', 3.05, 2.75, 0, 300),
+    gate('the aisle', 4.2, 1.2, 0, 300), gate('the cutlery drawer', 4.15, 2.75, drawer), gate('the back of the table', 2.8, 2.28, table), gate('the middle of the table', 2.5, 2.75, table), gate('the front of the table', 2.4, 3.23, table),
+    // The two of 300 are beside tape: running over it does not cost a lap.
     // None from here to where the toast shortcut joins the road again: either way counts.
     gate('the left worktop', 1.05, 3.28, top), gate('the fridge', .62, .28, middle), gate('the trolley', 1.25, 1.08, top)],
   surfaces, colliders, loose, shade: [], overhead: [],

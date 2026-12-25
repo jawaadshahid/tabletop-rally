@@ -3,7 +3,7 @@
 import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, pinAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
+import { burnerAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, pinAt, soapAt, soapWarn, susanAt, susanTurn, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { hobFire, soft } from './fire.ts'
 import { kitchen } from './kitchen-course.ts'
@@ -61,7 +61,7 @@ const spilt = (s: Sketch, seed: number, r = 100) => {
 }
 
 export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: KitchenShape[], { thing, model, place }: { thing: Thing; model: (name: string) => Entity; place: Place }) {
-  const { hood, bottle, ice, susan, pin, kettle, toaster } = spec
+  const { hood, bottle, ice, susan, pin, kettle, toaster, knife } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
 
   // The hob: sparks, then blue gas with a dim red glow round it, which turns bright when it burns (fire.ts).
@@ -76,7 +76,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   // The bottle on its side: soft, so it goes flat when it is driven over, turns to where it squirts, and fills out again.
   const soap = model('washing-up')
   /** A splash, about 100 units each way: drops that ran together, seen as one outline, and a few that landed apart. */
-  const splashed = (s: Sketch) => {
+  const splashed = (size: number, z: number, loose = true) => (s: Sketch) => {
     const run = [[0, 0, 70, 78], [-24, -46, 46, 46], [28, -34, 44, 52], [-36, 28, 46, 46], [38, 36, 48, 44], [4, 62, 44, 36]]
     const apart = [[-8, -104, 9, 11], [88, -6, 8, 11], [-92, -12, 7, 10], [72, -74, 10, 9], [-72, 80, 10, 9], [66, 92, 7, 7]]
     const rim = (a: number) => Math.max(...run.map(([x, y, rx, ry]) => {
@@ -85,19 +85,33 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       return d > 0 ? (h + Math.sqrt(d)) / q : 0
     }))
     const round = (x: number, y: number, far: (a: number) => [number, number], n: number) => {
-      const at = (i: number): [number, number, number] => { const a = i * 2 * Math.PI / n, [rx, ry] = far(a); return [x + rx * Math.cos(a), y + ry * Math.sin(a), .5] }
-      for (let i = 0; i < n; i++) s.face([x, y, .5], at(i), at(i + 1))
+      const at = (i: number): [number, number, number] => { const a = i * 2 * Math.PI / n, [rx, ry] = far(a); return [(x + rx * Math.cos(a)) * size, (y + ry * Math.sin(a)) * size, z] }
+      for (let i = 0; i < n; i++) s.face([x * size, y * size, z], at(i), at(i + 1))
     }
     round(0, 0, a => [rim(a), rim(a)], 72)
-    for (const [x, y, rx, ry] of apart) round(x, y, () => [rx, ry], 12)
+    if (loose) for (const [x, y, rx, ry] of apart) round(x, y, () => [rx, ry], 12)
   }
-  const spill = thing('Soap puddle', undefined, [wet('#1f9d4c', .74), splashed])
+  // Thick liquid, like the Garage Shed's spilt paint: dark where it stands deepest at its rim, lighter and clearer in the middle, and
+  // the window shining in it.
+  const glint = (s: Sketch) => {
+    for (const [x, y, long, wide, turn] of [[-22, -30, 56, 7, .5], [-40, 6, 26, 5, .5], [30, 34, 40, 6, .62], [48, -20, 18, 4, .62]]) {
+      const cos = Math.cos(turn), sin = Math.sin(turn), at = (i: number): [number, number, number] => {
+        const a = i * Math.PI / 8, u = long / 2 * Math.cos(a), v = wide * Math.sin(a) + .3 * long * Math.cos(a) ** 2 / 4
+        return [x + u * cos - v * sin, y + u * sin + v * cos, 1.1]
+      }
+      for (let i = 0; i < 16; i++) s.face([x, y, 1.1], at(i), at(i + 1))
+    }
+  }
+  const spill = thing('Soap puddle', undefined, [wet('#0d6b33', .86), splashed(1, .5)], [wet('#27b257', .62), splashed(.9, .7, false)], [wet('#6fe08f', .34), splashed(.62, .9, false)], [shine('#f2fff4', .5, true), glint])
   const drops = Array.from({ length: 22 }, () => model('soap_drop')), froth = Array.from({ length: 9 }, () => model('bubbles'))
 
   const boxes = (name: string) => shapes.filter(s => s.n === name).flatMap(s => s.k === 'sheet' ? [] : [s])
   const [bag] = boxes('Shopping bag'), [pot] = boxes('Kettle')
   const bagNode = model('bag'), potNode = model('kettle'), lid = model('kettle_lid')
   const wets = Array.from({ length: 5 }, (_, i) => thing('Melted ice ' + i, undefined, [wet('#8fc7de', .5), s => spilt(s, i, ice.wet)]))
+
+  // The knife, and where it will come down: a red line across its half of the board while it is up.
+  const blade = model('knife'), cutGlow = shine('#ff5a3c', .4), cutMark = thing('Where the knife falls', 'table', [cutGlow, s => s.face([-knife.halfX - 1, -knife.halfY, 0], [knife.halfX + 1, -knife.halfY, 0], [knife.halfX + 1, knife.halfY, 0], [-knife.halfX - 1, knife.halfY, 0])])
 
   // Its two woods show which way it turns; so do two arrows that flash first.
   const table = model('turntable')
@@ -234,6 +248,13 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       node.rotateLocal(0, i * 77 + 40 * on, 0)
       grow(node, (far ? .55 + 1.9 * on : .4 + .7 * on) * Math.min(1, 4 * (1 - on)))
     }
+
+    // The knife pivots on its point, which stays on the board: its handle lifts, it shakes, and it comes down.
+    const chop = knifeAt(time)
+    place(blade, knife.x, knife.y - knife.halfY, knife.z, Math.PI / 2 + (chop.warning ? .03 * Math.sin(tick * 1.3) * chop.up : 0), .42 * chop.up)
+    cutMark.enabled = chop.up > .02
+    place(cutMark, knife.x, knife.y, knife.z + .6)
+    fade(cutGlow, .12 + .5 * chop.up * (chop.warning ? .6 + .4 * Math.sin(tick * .5) : 1))
 
     const { glow, up } = toastAt(time)
     fade(slotGlow, .02 + .95 * glow)

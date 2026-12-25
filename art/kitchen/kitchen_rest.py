@@ -1009,17 +1009,28 @@ def sheet_edges(m, material, colour, outline, z, scale=1.0, shift=(0, 0)):
 
 @sheet(("flour", "table", "#f7f3ea"))
 def flour(name, g, faces):
-    """Thinner and thinner towards its edge, where the table shows through, with specks thrown wider."""
+    """Biscuit dough rolled out on a floured table: flour thrown wide and thin, the sheet of dough on it with its soft thick edge,
+    dusted, with the rounds the cutter has pressed and two it has taken out."""
     m, z, line = Maker("Flour", g), faces[0][0][2] * U, smooth_edge(faces[0])
-    for k, scale in enumerate((1.04, 1.015, .99, .965, .94, .915)):
-        sheet_edges(m, "dust", "#f7f2e6", line, z + .0001 * k, scale)
-    sheet_edges(m, "matte", "#f8f4ea", line, z + .0006, .89)
     mid = sum(line, Vector()) / len(line)
+    for k, scale in enumerate((1.07, 1.04, 1.01, .98)):
+        sheet_edges(m, "dust", "#f7f2e6", line, z + .0001 * k, scale)
     for k in range(120):
         p = line[m.random.randrange(len(line))]
-        out = m.random.uniform(1.0, 1.28)
-        r = m.random.uniform(.0012, .0048)
+        out, r = m.random.uniform(1.0, 1.30), m.random.uniform(.0012, .0048)
         m.turned("matte", "#f7f2e6", [(r, .0003), (0, .0004)], (mid.x + (p.x - mid.x) * out, mid.y + (p.y - mid.y) * out, z), sides=7)
+    wavy = [(mid.x + (p.x - mid.x) * .90 * (1 + .025 * math.sin(i * 1.9)), mid.y + (p.y - mid.y) * .86 * (1 + .04 * math.sin(i * 1.3 + 1))) for i, p in enumerate(line)]
+    m.cut("matte", "#ead9ae", wavy, .0030, (0, 0, z), soft=.0016, smooth=True)
+    top = z + .0031
+    m.flat("matte", "#f0e2bc", [(mid.x + (x - mid.x) * .93, mid.y + (y - mid.y) * .88) for x, y in wavy], (0, 0, top))
+    for dx, dy, long, wide, turn in ((-.30, .02, .16, .05, .2), (.02, -.04, .22, .045, -.1), (.27, .03, .15, .05, .3), (-.10, .05, .12, .03, .0)):   # flour dusted on
+        m.flat("dust", "#fbf7ec", [(long * math.cos(a) * (1 + .12 * math.sin(3 * a)), wide * math.sin(a) * (1 + .15 * math.cos(2 * a))) for a in (k * math.pi / 9 for k in range(18))], (mid.x + dx, mid.y + dy, top + .0002), (0, 0, turn))
+    for k, (dx, dy, out) in enumerate(((-.36, -.01, False), (-.25, .035, True), (-.14, -.03, False), (.12, .04, False), (.23, -.025, True), (.35, .02, False))):
+        r = .040
+        if out:                                            # taken out: the table shows, floury
+            m.turned("matte", "#8c6238", [(r, top + .0003), (0, top + .0003)], (mid.x + dx, mid.y + dy, 0), sides=22)
+            m.turned("dust", "#f7f2e6", [(r * .9, top + .0005), (0, top + .0005)], (mid.x + dx, mid.y + dy, 0), sides=16)
+        m.turned("matte", "#cdb98a", [(r + .0016, top + .0006), (r - .0006, top + .0006)], (mid.x + dx, mid.y + dy, 0), sides=26)
 
 
 @sheet(("honey", "table", "#e09a1c"))
@@ -1036,17 +1047,18 @@ def honey(name, g, faces):
 
 @model("Biscuit")
 def biscuit(m, s, w, d, h):
-    """An oblong biscuit with a crimped edge and two rows of holes. Cars drive on it."""
-    n, line = 9, []
-    for sx, sy, long in ((0, -1, w), (1, 0, d), (0, 1, w), (-1, 0, d)):
-        for k in range(n):
-            t, out = (k / n - .5), .0022 * (k % 2)
-            line.append(((t * long, -d / 2 + out) if sy == -1 else (w / 2 - out, t * long) if sx == 1 else (-t * long, d / 2 - out) if sy == 1 else (-w / 2 + out, -t * long)))
-    m.cut("matte", "#cf9452", line, h + .001, soft=.0014)
-    m.box("matte", "#dba665", (w - .022, d - .022, .0002), (0, 0, h + .001), 0)
-    for i in range(5):
-        for j in (-1, 0, 1):
-            m.turned("matte", "#8d5a28", [(.0024, .0004), (0, .0004)], ((i - 2) * w * .17, j * d * .26, h + .001), sides=8)
+    """A chocolate chip cookie: never quite round, cracked on top, browner at its edge. Cars drive over them."""
+    r, spin = w / 2, m.random.uniform(0, 6.28)
+    with m.moved((m.random.uniform(-.002, .002), m.random.uniform(-.002, .002), 0), spin):
+        m.turned("matte", "#b9793a", [(r * .93, 0), (r, h * .45), (r * .97, h * .85), (r * .86, h + .0012), (0, h + .0016)], sides=18)
+        m.turned("matte", "#d9a35e", [(r * .80, h + .0014), (r * .45, h + .0020), (0, h + .0022)], sides=14)
+        for k in range(4):                                 # cracks
+            a, far = k * 1.7 + m.random.uniform(0, .6), r * m.random.uniform(.25, .6)
+            m.box("matte", "#a8692e", (r * m.random.uniform(.3, .5), .0011, .0002), (far * math.cos(a), far * math.sin(a), h + .0021), 0, (0, 0, a + 1.2))
+        for k in range(7):                                 # chips
+            a, far = k * 2.4 + .4, r * (.18 + .62 * ((k * .37) % 1))
+            size = r * m.random.uniform(.10, .15)
+            m.turned("satin", "#3b2114", [(size, h + .0012), (size * .7, h + .0034), (0, h + .0040)], (far * math.cos(a), far * math.sin(a), 0), sides=6)
 
 
 @sheet(("bench", "table", "#d9b27c"))
@@ -1057,6 +1069,9 @@ def chopping_board(name, g, faces):
     for side in (-1, 1):
         m.box("satin", "#a9743c", (w - .036, .004, .0003), (0, side * (d / 2 - .018), 0), 0)
         m.box("satin", "#a9743c", (.004, d - .036, .0003), (side * (w / 2 - .018), 0, 0), 0)
+    for k in range(30):                                    # years of knives
+        a = m.random.uniform(-.3, .3) + (1.3 if k % 4 == 0 else 0)
+        m.box("satin", "#c79a62", (m.random.uniform(.04, .12), .001, .0002), (m.random.uniform(-.44, .44) * w, m.random.uniform(-.38, .38) * d, .0001), 0, (0, 0, a))
     for k in range(34):                                    # what is left of the chopping: no thicker than a leaf
         px, py = m.random.uniform(-.46, .46) * w, m.random.uniform(-.44, .44) * d
         r = m.random.uniform(.003, .008)
@@ -1066,14 +1081,16 @@ def chopping_board(name, g, faces):
             m.flat("satin", ("#4f8a3a", "#6fa04a")[k % 2], [(r * (1 + .4 * math.sin(3 * a)) * math.cos(a), r * (1 + .4 * math.sin(3 * a)) * math.sin(a)) for a in (j * math.pi / 6 for j in range(12))], (px, py, .0006))
 
 
-@model("Knife")
-def knife(m, s, w, d, h):
-    """Left standing with its point in the board."""
-    m.cut("alloy", "#cdd2d5", [(-.004, 0), (d * .40, h * .16), (d * .46, h * .52), (-d * .46, h * .52), (-d * .40, h * .30)], .0024, (-.0012, 0, 0), (math.pi / 2, 0, math.pi / 2), .0008)
-    m.box("alloy", "#a9afb3", (w, d * .52, .008), (0, -d * .10, h * .515), .002)
-    m.pebble("satin", "#2b2522", (w * 1.25, d * .46, h * .50), (0, -d * .10, h * .55), .75, cuts=4)
-    for k in range(3):
-        m.turned("alloy", BRASS, [(.0032, 0), (0, .0008)], (w * .60, -d * .10, h * (.64 + .12 * k)), RIGHT, 10)
+@model("Carrot")
+def carrot(m, s, w, d, h):
+    """Being cut into rounds: its cut end to the knife, its point away, a few lines round it."""
+    r = d / 2
+    with m.moved((-w / 2, 0, r), tip=-math.pi / 2):
+        m.turned("food", "#e87d28", [(0, 0), (r * .96, 0), (r, .004), (r * .93, w * .45), (r * .62, w * .82), (r * .28, w * .97), (0, w)], sides=18)
+        m.turned("food", "#f4a650", [(r * .55, -.0003), (0, -.0003)], sides=12)
+        for k in range(6):
+            q = .12 + .14 * k
+            m.turned("food", "#cf6a1c", [(r * (1 - .42 * q) + .0003, w * q), (r * (1 - .42 * q) + .0003, w * q + .0012)], sides=14)
 
 
 @model("Vegetable")
@@ -1354,20 +1371,21 @@ LEMON, ORANGE, LIME, POTATO = fruit("#efc12a", "citrus"), fruit("#e8862a", "citr
 # Lying along the road. On the floor it is the shopping near the bag, a child's toys under and round the table, and what is used
 # for cleaning near the dishwasher; on the table, the baking; on the worktops, what is cooked with.
 LONG = {
-    "floor": (PASTA, cucumber, row_of_tins(0), CRACKERS, carrots, TEA, loaf, FISH, eggs, SPAGHETTI, courgettes, row_of_tins(2), SUGAR, salami, FOIL, RICE, COCOA, BUTTER),
-    "toys": (bits.toy_blocks, books, bits.dominoes, bits.toy_train, tea_towel, bits.toy_blocks, bits.crayons, CRACKERS, books, bits.toy_blocks, loaf),
+    "floor": (PASTA, bits.bananas, cucumber, row_of_tins(0), bits.leek, CRACKERS, carrots, bits.peppers, TEA, loaf, bits.sausages, FISH, eggs, bits.corn, SPAGHETTI, courgettes, bits.aubergine,
+              row_of_tins(2), SUGAR, bits.rolls, salami, FOIL, bits.cheese_wedge, RICE, COCOA, BUTTER),
+    "toys": (bits.toy_blocks, books, bits.dominoes, bits.toy_train, bits.bananas, tea_towel, bits.crayons, bits.rolls, CRACKERS, bits.toy_blocks, books, bits.corn, loaf),
     "cleaning": (bits.hand_brush, bits.sponges, bits.cloths, tea_towel, FILM, bits.hand_brush, PAPER, bits.cloths, FOIL, bits.sponges),
-    "table": (COCOA, bits.biscuits, SUGAR, books, bits.chocolate, jars("cinnamon", "paprika", "turmeric", "cumin"), bits.cutters, BUTTER, eggs, espresso, PAPER, bits.biscuits, tea_towel, bits.spoons,
-              bits.chocolate, CRACKERS, bits.cutters),
-    "top": (TEA, jars("oregano", "pepper", "chilli", "thyme"), bits.herb_pots, espresso, SPAGHETTI, row_of_tins(1), bits.shakers, sponges, books, bits.spoons, CRACKERS,
+    "table": (COCOA, bits.biscuits, SUGAR, books, bits.chocolate, jars("cinnamon", "paprika", "turmeric", "cumin"), bits.cutters, bits.whisk, BUTTER, eggs, bits.grater, espresso, PAPER, bits.rolls,
+              bits.biscuits, tea_towel, bits.spoons, bits.cheese_wedge, bits.chocolate, CRACKERS, bits.bananas, bits.cutters),
+    "top": (TEA, jars("oregano", "pepper", "chilli", "thyme"), bits.herb_pots, espresso, SPAGHETTI, row_of_tins(1), bits.whisk, bits.shakers, sponges, bits.peppers, books, bits.spoons, bits.grater, CRACKERS, bits.leek,
             jars("turmeric", "cumin", "cinnamon", "paprika", lid="#2f3b40"), FOIL, cheese_block, bits.herb_pots, COCOA, tea_towel, RICE),
 }
 SMALL = {
-    "floor": (TOMATO, one_tin(0), ONION, APPLE, mushroom, LEMON, one_tin(1), POTATO, ORANGE, PEAR_APPLE, one_tin(3), LIME),
-    "toys": (bits.ball("tennis"), bits.toy_cube, APPLE, bits.ball("rubber"), ORANGE, bits.toy_cube, POTATO),
+    "floor": (TOMATO, one_tin(0), ONION, bits.bell, APPLE, mushroom, bits.egg, LEMON, one_tin(1), POTATO, ORANGE, PEAR_APPLE, one_tin(3), LIME),
+    "toys": (bits.ball("tennis"), bits.toy_cube, APPLE, bits.cotton_reel, bits.ball("rubber"), ORANGE, bits.cupcake, bits.toy_cube, POTATO),
     "cleaning": (bits.soap, LEMON, one_tin(2), bits.ball("tennis"), POTATO, bits.soap, ONION),
-    "table": (egg_cup, LEMON, bits.walnut, one_jar("cinnamon"), APPLE, bits.walnut, espresso, stock_cubes),
-    "top": (one_jar("paprika"), LEMON, one_tin(2), kitchen_models.garlic, espresso, ONION, one_jar("oregano", BRASS), TOMATO, egg_cup, bits.shakers),
+    "table": (egg_cup, LEMON, bits.walnut, bits.cupcake, one_jar("cinnamon"), bits.egg, APPLE, bits.walnut, espresso, stock_cubes),
+    "top": (one_jar("paprika"), LEMON, bits.egg, one_tin(2), kitchen_models.garlic, bits.bell, espresso, ONION, one_jar("oregano", BRASS), TOMATO, egg_cup, bits.shakers),
 }
 TALL = tall_box("cereal", "#f2b632", "#d9482b"), tall_box("oats", "#efe3c8", "#3f7050")
 THIN = bottle, bits.wine, bits.kitchen_roll, bits.milk_bottle, bottle, bits.squash, bits.pepper_mill, bits.wine
@@ -1391,7 +1409,7 @@ PLACED = []
 
 def unlike(pool, first, x, y, z):
     """The next thing in the pool that nothing close by already is. There is one toy train."""
-    for far in (.9, .6, .42, 0):
+    for far in (1.6, 1.2, .9, .6, .42, 0):
         for k in range(len(pool)):
             make = pool[(first + k) % len(pool)]
             if make is bits.toy_train and any(other is make for other, *_ in PLACED):

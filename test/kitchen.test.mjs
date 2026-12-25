@@ -139,8 +139,15 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
   }
 })
 
-test('no gap beside the road on the floor lets a car out: no short cuts, and nowhere to get lost', () => {
-  const { world } = kitchenSession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, kitchen.edges[i]]).filter(p => p[2] < 20)
+/** Is this spot past the edge of the road at its nearest point, on a side where that edge is tape? */
+const overTape = (x, y, low) => {
+  const [i, away] = low.reduce((best, p) => { const d = Math.hypot(p[0] - x, p[1] - y) - p[3]; return d < best[1] ? [p[4], d] : best }, [0, Infinity])
+  const p = points[i], q = points[(i + 1) % n], left = (y - p[1]) * (q[0] - p[0]) - (x - p[0]) * (q[1] - p[1]) < 0
+  return away > 0 && kitchen.kinds[i][left ? 0 : 1] === 'T'
+}
+
+test('the only way off the road on the floor is over the tape: no gap between the objects lets a car out', () => {
+  const { world } = kitchenSession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, kitchen.edges[i], i]).filter(p => p[2] < 20)
   const next = low.filter(p => p[2] < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)]), outside = new Set()
   while (next.length) {
     const [i, j] = next.pop(), key = i + ',' + j, x = i * step, y = j * step
@@ -149,11 +156,61 @@ test('no gap beside the road on the floor lets a car out: no short cuts, and now
     // Something a car wide, whichever way it points.
     if (Math.abs((world.support(x, y, 3)?.height ?? -99)) > 7 || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
     if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s))) continue
+    if (overTape(x, y, low)) continue
     if (low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 75)) outside.add(key)
     next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
   }
   assert.ok(seen.size > 5000, 'the search went round the road')
   assert.equal(outside.size, 0, [...outside].slice(0, 5).join(' '))
+})
+
+test('the road is made of tape, objects, drops and, along the worktops, the wall', () => {
+  const sides = kitchen.kinds.join(''), share = kind => sides.split(kind).length / sides.length
+  assert.ok(share('T') > .15 && share('T') < .4 && share('H') < .55 && share('D') > .2 && share('W') < .15, ['T', 'H', 'D', 'W', 'O'].map(share).join(' '))
+  assert.ok(share('O') < .02, 'only the hob is open, where the flames are')
+  // Tape is laid flat: nothing solid stands on it or just inside it.
+  const { world } = kitchenSession()
+  for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
+    if (kitchen.kinds[i][side < 0 ? 0 : 1] !== 'T' || points[i][2] > 20) continue
+    const p = points[i], q = points[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), off = side * (kitchen.edges[i] - 14)
+    const x = p[0] - (q[1] - p[1]) / l * off, y = p[1] + (q[0] - p[0]) / l * off
+    assert.ok(!world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 3, z1: 12, halfX: 9, halfY: 9, cos: 1, sin: 0 }, s)), `point ${i}, side ${side}`)
+  }
+})
+
+test('a car may cross the tape and come back, but one that cuts over the floor to a later stretch goes back to where it left', () => {
+  /** Drives from one place on the lap straight at others, over whatever is between. */
+  const go = (from, ...aims) => {
+    const session = kitchenSession(true), { state, course } = session, { car } = state
+    session.startAt((from - course.finishSample + n) % n / n)
+    state.nextGate = course.gates.findIndex(gate => course.ahead(gate.sample) > course.ahead(from))
+    let k = 0
+    const passed = []
+    for (const [x, y] of aims) for (const end = k + 120 * 14; k < end && Math.hypot(x - car.x, y - car.y) > 30 && !session.skipped.count; k++) {
+      const wrong = turned(Math.atan2(y - car.y, x - car.x) - car.heading), speed = Math.hypot(car.vx, car.vy)
+      const gate = state.nextGate
+      session.tick({ ...idle, steering: limit(wrong * 3), gas: speed < 220, brake: speed > 260 })
+      if (state.nextGate !== gate) passed.push(course.gates[gate].label)
+    }
+    for (let i = 0; i < 60; i++) session.tick(idle)
+    return { skipped: session.skipped.count, sample: state.sample, recoveries: state.recoveries, passed }
+  }
+  const at = (x, y) => kitchenSession().course.locate(...plan(x, y), 0).sample
+  // Out over the front tape, on along the bare floor, and in again.
+  const out = go(at(5, 4.48), plan(4.7, 4.78), plan(4.1, 4.78), plan(3.8, 4.55))
+  assert.equal(out.skipped + out.recoveries, 0)
+  assert.ok(Math.abs(out.sample - at(3.8, 4.55)) < 8, 'it is on its way again: ' + out.sample)
+  // Past a checkpoint out beyond the tape: it still counts.
+  for (const [label, from, ...aims] of [['the aisle', at(3.9, 1.2), plan(4.05, .85), plan(4.5, .82), plan(5, 1.38)], ['under the table', at(2.65, 2.6), plan(2.9, 3), plan(3.15, 3.08), plan(3.47, 2.6)]]) {
+    const wide = go(from, ...aims)
+    assert.deepEqual([wide.skipped, wide.recoveries, wide.passed.includes(label)], [0, 0, true], label)
+  }
+  // From the front of the room under the table to the way out from under it, and from there over to the aisle.
+  for (const [from, ...aims] of [[at(5, 4.48), plan(4.5, 3.4), plan(3.9, 2.4), plan(3.47, 2.3)], [at(1.9, 1.7), plan(2, 1.2), plan(2.9, .85), plan(4, .8), plan(4.3, 1.2)]]) {
+    const cut = go(from, ...aims)
+    assert.equal(cut.skipped, 1, `from ${from}: at ${cut.sample}`)
+    assert.ok(Math.abs(cut.sample - from) < 45, `from ${from} put back at ${cut.sample}`)
+  }
 })
 
 test('the fridge: in at the top, round and down twice, and out on the trolley, along every line and on boost', () => {
@@ -253,4 +310,32 @@ test('the artwork was built from this layout, its light covers the lap, and the 
   assert.ok(light.flat().every(v => v > .02 && v < 6))
   const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
   assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
+})
+
+test('a car that falls into the sink crashes there and comes back, and the knife only catches a car in its own half of the board', () => {
+  for (const steering of [-1, 1]) {
+    const session = kitchenSession(), { car } = session.state
+    session.startAt(.125)
+    let lowest = Infinity, crashed = false, back = false
+    for (let k = 0; k < 120 * 6; k++) {
+      session.tick({ ...idle, gas: true, steering: k > 40 ? steering : 0 })
+      lowest = Math.min(lowest, car.z)
+      crashed ||= car.phase === 'crashed'
+      back ||= crashed && car.phase === 'surface'
+    }
+    assert.ok(crashed && back, 'it crashes and is put back')
+    assert.ok(lowest > .7 * metre, 'it never goes through the basin: ' + Math.round(lowest))
+  }
+  const { knife } = kitchen.hazards
+  for (const [aside, caught] of [[0, true], [-knife.halfY - 40, false]]) {
+    const session = kitchenSession(), { car } = session.state
+    Object.assign(car, garageCar(session.world, knife.x, knife.y + aside, Math.PI, knife.z))
+    session.hazards.clock.time = 1.9
+    let crashed = false
+    for (let k = 0; k < 120 * 3; k++) {
+      session.tick(idle)
+      crashed ||= car.phase === 'crashed'
+    }
+    assert.equal(crashed, caught)
+  }
 })

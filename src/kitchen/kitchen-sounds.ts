@@ -1,13 +1,13 @@
 // What the Kitchen's hazards sound like, off the same clock that draws them, so that each warning is heard as well as seen.
 import type { hazardSounds } from '../audio.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, pinAt, susanAt, toastAt } from './hazards.ts'
+import { burnerAt, hoodAt, iceAt, kettleAt, knifeAt, pinAt, susanAt, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 
 type Sound = ReturnType<typeof hazardSounds>
 type Point = { x: number; y: number }
 
 /** Call every frame. `crashed`: each car that has, in its own place. */
-export function kitchenSounds({ burners, hood, bottle, ice, susan, pin, kettle, toaster }: KitchenHazards, sound: Sound) {
+export function kitchenSounds({ burners, hood, bottle, ice, susan, pin, kettle, toaster, knife }: KitchenHazards, sound: Sound) {
   return ({ time, squirted }: KitchenClock, view: Point, crashed: (Point | undefined)[]) => {
     /** On and off again this often, for what clicks, rattles or whirs. */
     const every = (seconds: number) => time % seconds < seconds / 2
@@ -37,6 +37,11 @@ export function kitchenSounds({ burners, hood, bottle, ice, susan, pin, kettle, 
     sound('ice', bag.out && bag.since < .9 && every(.16), view, ice, 2900, 1700, .06)
 
     sound('squirt', squirted < 1, view, bottle, 380, 1500, .4, true)
+
+    // Steel sings as the knife lifts; then the chop, on wood.
+    const chop = knifeAt(time)
+    sound('knife', chop.warning && chop.up < .9, view, knife, 2900, 3700, .3)
+    sound('chop', chop.since >= 0 && chop.since < .1, view, knife, 210, 70, .11)
 
     const { warning, spin } = susanAt(time)
     sound('ratchet', warning && every(.25), view, susan, 760, 540, .05)

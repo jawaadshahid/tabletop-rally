@@ -26,7 +26,7 @@ import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
 import { soft } from './fire.ts'
-import { carried } from './hazards.ts'
+import { carried, wetAt } from './hazards.ts'
 import type { KitchenClock } from './hazards.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
@@ -276,7 +276,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     app.root.addChild(node)
     return node
   }
-  const kinds: Record<string, (i: number) => string> = { Teaspoon: () => 'teaspoon', Pea: i => i % 3 ? 'pea' : 'pea_pale', Grape: () => 'grape', Ice: () => 'ice' }
+  const kinds: Record<string, (i: number) => string> = { Teaspoon: () => 'teaspoon', Pea: i => i % 3 ? 'pea' : 'pea_pale', Grape: () => 'grape', Ice: () => 'ice', Slice: () => 'slice' }
   const loose = new Map(track.loose.map(item => {
     const [kind, i] = item.name.split('.')
     return [item.name, model(kinds[kind](Number(i)))]
@@ -326,7 +326,15 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // Each car's tyre marks lie on the level that car is on.
   const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
-  const paint = paintTracks(app, () => [1, 1, 1], support, metres, cars.length)
+  // Flour comes off on the tyres as paint does in the Garage Shed, but it is dry: it makes no sound of wet paint.
+  // (The sound listens to the track's own surfaces, and these are only added here, for the marks.)
+  const floury: typeof support = (x, y, z, reach) => {
+    const under = support(x, y, z, reach)
+    if (under?.kind === 'flour') return { ...under, paint: [.93, .9, .82] }
+    // Washing-up liquid comes off on the tyres too, and leaves green lines.
+    return under && wetAt(kitchen.hazards, session.hazards.clock, { x, y, z: under.height }) < .3 ? { ...under, paint: [.2, .66, .34] } : under
+  }
+  const paint = paintTracks(app, () => [1, 1, 1], floury, metres, cars.length)
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3(), iceSize = new Vec3()

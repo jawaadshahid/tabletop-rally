@@ -15,7 +15,7 @@ export type KitchenShape = { n: string; c: string; g?: string; roof?: boolean } 
   | { k: 'can' } & Box
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
- *  H hard objects, D a drop, O open. `clears` are the places where a group is see-through whatever hides the car. */
+ *  H hard objects, T tape, which a car may cross, D a drop, W the wall behind a worktop, O the hob's flames. `clears` are the places where a group is see-through whatever hides the car. */
 export const kitchen = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: KitchenShape[]; hazards: KitchenHazards
   clears: (GarageZone & { g: string })[]; shortcut: { path: [number, number, number][]; half: number } }
 

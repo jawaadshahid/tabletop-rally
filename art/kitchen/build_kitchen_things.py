@@ -202,15 +202,22 @@ for k in range(11):
     a, far, r = k * 2.4, .0055 * math.sqrt(k), .0050 - .00028 * k
     m.pebble("foam", ("#f4fbff", "#dff4ea", "#eaf3ff")[k % 3], (2 * r, 2 * r, 1.6 * r), (far * math.cos(a), far * math.sin(a), 0), .02, cuts=3)
 
-# The turntable: two woods in slices, so that its turning shows, an inlaid ring and a rim.
+# The turntable is a toy: a spinner in bright plastic, its slices of colour showing how it turns, with a white ring, studs to stand
+# on and a low yellow knob. It is wound up, which is why it ratchets before it goes.
+FINISHES["toy"] = dict(rough=.28, shiny=.5)
 r, m = hazards["susan"]["radius"] * U, thing("turntable")
-for k in range(12):
-    line = [(0, 0)] + [((r - .006) * math.cos((k + j / 5) * math.pi / 6), (r - .006) * math.sin((k + j / 5) * math.pi / 6)) for j in range(6)]
-    m.flat("wood", ("#dcb27c", "#c2925c")[k % 2], line, (0, 0, .0018))
-m.turned("wood", "#6b4022", [(r, 0), (r - .001, .0018), (r - .008, .0021)], sides=56)
-for a, b_, colour in ((.62, .585, "#f0dcb4"), (.30, .27, "#f0dcb4")):
-    m.turned("wood", colour, [(r * a, .0020), (r * b_, .0020)], sides=48)
-m.turned("alloy", BRASS, [(.020, .0019), (.018, .0026), (0, .0028)], sides=26)
+PLAY = ("#d8352b", "#f2c230", "#2f74c0", "#3da05a")
+for k in range(8):
+    line = [(0, 0)] + [((r - .010) * math.cos((k + j / 6) * math.pi / 4), (r - .010) * math.sin((k + j / 6) * math.pi / 4)) for j in range(7)]
+    m.flat("toy", PLAY[k % 4], line, (0, 0, .0020))
+m.turned("toy", "#c22d25", [(r, 0), (r, .0030), (r - .004, .0046), (r - .010, .0046), (r - .012, .0022)], sides=56)
+m.turned("toy", "#f6f1e4", [(r * .64, .0022), (r * .58, .0022)], sides=48)
+m.turned("toy", "#f2c230", [(.034, .0021), (.030, .0034), (.012, .0040), (0, .0040)], sides=26)
+m.turned("toy", "#c22d25", [(.011, .0041), (0, .0041)], sides=14)
+for k in range(8):
+    a = (k + .5) * math.pi / 4
+    m.turned("toy", "#f6f1e4", [(.0075, .0021), (.0055, .0032), (0, .0034)], (r * .82 * math.cos(a), r * .82 * math.sin(a), 0), sides=10)
+    m.turned("toy", toned(PLAY[k % 4], .8), [(.006, .0021), (.004, .0028), (0, .0030)], (r * .40 * math.cos(a), r * .40 * math.sin(a), 0), sides=8)
 
 # The rolling pin, stood on end round its own middle: the game lays it down and rolls it.
 p, m = hazards["pin"], thing("rolling pin")
@@ -256,6 +263,23 @@ m = thing("grape")
 m.pebble("gloss", "#6a3a78", (x * 2, y * 2, h), square=.02, cuts=6)
 m.pebble("satin", "#8f629c", (x * .9, y * .8, h * .06), (-x * .1, -y * .2, h * .955), .1, cuts=3)
 m.rod("satin", "#7a8a45", (x * .92, 0, h * .5), (x * 1.18, 0, h * .56), .0016, 7)
+x, y, h = size("Slice.0")
+m = thing("slice")
+m.turned("crumb", "#e87d28", [(x * .96, 0), (x, h * .3), (x, h * .8), (x * .94, h), (0, h)], sides=16)
+m.turned("crumb", "#f4a650", [(x * .55, h * 1.02), (0, h * 1.02)], sides=12)
+m.turned("crumb", "#dd6c1e", [(x * .16, h * 1.04), (0, h * 1.04)], sides=8)
+
+# The kitchen knife, lying on its edge with its point at its own spot and its handle out along +x. The game lifts it by the handle.
+k, m = hazards["knife"], thing("knife")
+long, tall = 2 * k["halfY"] * U, k["high"] * U
+m.cut("alloy", "#d3d8db", [(0, .0015), (.020, 0), (long, 0), (long, tall), (long * .55, tall * .93), (long * .22, tall * .62), (long * .06, tall * .22)], .0024, (0, .0012, 0), (math.pi / 2, 0, 0), .0006)
+m.cut("alloy", "#eef1f2", [(.012, .0008), (.020, 0), (long, 0), (long, tall * .16), (.03, tall * .13)], .0027, (0, .00135, 0), (math.pi / 2, 0, 0))    # the ground edge
+m.box("alloy", "#a9afb3", (.014, .017, tall * .80), (long + .006, 0, tall * .12), .003)
+m.pebble("satin", "#2b2522", (.118, .021, tall * .62), (long + .071, 0, tall * .22), .7, cuts=5)
+for i in range(3):
+    m.turned("alloy", BRASS, [(.0034, 0), (0, .0008)], (long + .036 + i * .034, -.0106, tall * .53), FRONT, 10)
+    m.turned("alloy", BRASS, [(.0034, .0006), (0, .0010)], (long + .036 + i * .034, 0, tall * .835), sides=10)
+
 x, y, h = size("Ice.0")
 m = thing("ice")
 m.box("ice", "#cfeaf6", (2 * x, 2 * y, h), soft=.0050, steps=3)

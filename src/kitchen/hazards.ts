@@ -16,6 +16,7 @@ export type KitchenHazards = {
   pin: Spot & { from: number; to: number; radius: number; half: number }
   kettle: Spot & { long: number; half: number }
   toaster: Patch & { aim: Spot }
+  knife: Patch & { high: number }
 }
 /** `squirted` is how long ago the bottle was driven over, `aim` which of its slicks it made, and `wet` where the ice cubes melted last. */
 export type KitchenClock = { time: number; squirted: number; aim: number; wet: [number, number][] }
@@ -73,6 +74,14 @@ export function toastAt(time: number) {
   return { glow: rise(t, toastEvery - toastGlow, toastEvery), pop, up: t < .7 && time >= 0 ? 1 - rise(t, .35, .7) : 0 }
 }
 const iceEvery = 12, iceWarn = 1.2, iceStays = 6.2, iceMelts = .8, wetStays = 2.6
+export const knifeEvery = 4
+const knifeUp = 1.5, knifeDrop = .09
+/** The knife lies on the board, a low wall. Then it lifts, hangs there shaking, and chops: `up` is how far it is off the board, 0 to
+ *  1, and `since` how long ago it came down. */
+export function knifeAt(time: number) {
+  const t = part(time, knifeEvery, 1.3)
+  return { up: t < knifeUp ? Math.min(rise(t, 0, .4), 1 - rise(t, knifeUp - knifeDrop, knifeUp)) : 0, warning: t < knifeUp - knifeDrop, falling: t >= knifeUp - knifeDrop && t < knifeUp, since: t - knifeUp }
+}
 /** The bag shakes, the cubes shoot out over the road, melt after a while, and leave puddles that dry. */
 export function iceAt(time: number) {
   const t = part(time, iceEvery, 2) - iceWarn, gone = iceStays + iceMelts
@@ -97,7 +106,11 @@ const honeyDrag = 3.4, honeyCrawl = 95          // 1/s, down to this speed: a sl
 const iceSlide = 1.013                          // of its speed a step: ice keeps going where other loose things stop
 const iceWay = [[-.5, -1], [-.22, -1.12], [0, -.92], [.24, -1.1], [.52, -.98]], iceSpeed = 370
 const hidden = -218
+// Peas and grapes give: a car keeps this share of the speed that hitting one would have cost it. So do the rounds of carrot.
+const gives: Record<string, number> = { Pea: .9, Grape: .75, Slice: .8 }
+const sliceFlies = 190
 
+const forksWay = -1.4536                        // radians: the way the forks lie from the toaster
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 const within = (car: Spot, p: Patch, more = 0) => Math.abs(car.z - p.z) < 6 && Math.abs(car.x - p.x) < p.halfX + more && Math.abs(car.y - p.y) < p.halfY + more
 const isIce = (item: LooseProp) => item.name.startsWith('Ice.')
@@ -152,6 +165,8 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   const clock = restingClock(), cubes = props.filter(isIce), bagged = cubes.map(({ x, y, heading, cos, sin }) => ({ x, y, heading, cos, sin }))
   const home = new Map(props.filter(p => !isIce(p)).map(p => [p, { x: p.x, y: p.y, z0: p.z0, z1: p.z1, heading: p.heading, cos: p.cos, sin: p.sin }]))
   const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), soaped = new WeakMap<GarageCar, number>(), alone = new Map<LooseProp, number>()
+  const squashy = props.flatMap(item => { const give = gives[item.name.split('.')[0]]; return give ? [{ item, give }] : [] })
+  const slices = props.filter(p => p.name.startsWith('Slice.')), cut = slices.map(({ x, y, z0, z1, heading, cos, sin }) => ({ x, y, z0, z1, heading, cos, sin }))
   let spilt = false, squirter: GarageCar | undefined
 
   function stepIce() {
@@ -186,11 +201,14 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   }
 
   function step(cars: GarageCar[]) {
-    const before = toastAt(clock.time).pop
+    const before = toastAt(clock.time).pop, uncut = knifeAt(clock.time).since < 0
     clock.time = (clock.time + fixedStep) % kitchenCycle
     clock.squirted = Math.min(soapAgain, clock.squirted + fixedStep)
     const popped = toastAt(clock.time).pop > before + 1, pull = hoodAt(clock.time), { jet, angle } = kettleAt(clock.time)
     const { spin } = susanAt(clock.time), pin = pinAt(spec.pin, clock.time)
+    const chop = knifeAt(clock.time), chopped = uncut && chop.since >= 0, blade = { ...spec.knife, z0: spec.knife.z, z1: spec.knife.z + spec.knife.high, cos: 1, sin: 0 }
+    // Each chop cuts new rounds off the carrot, and they fly across the road.
+    if (chopped) for (const [i, slice] of slices.entries()) Object.assign(slice, cut[i], { vx: (i - 1) * 60 - 30, vy: -sliceFlies - 45 * i, vz: 170, spin: 5 - 3 * i, fallen: false })
     stepIce()
     tidy(cars)
     squirt(cars)
@@ -201,6 +219,17 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     }
     function act(car: GarageCar, was?: { x: number; y: number; z: number; vx: number; vy: number }) {
       if (was && !onGround(car)) holdUp(car, was)
+      // What is soft is knocked away and hardly slows a car.
+      if (was) for (const { item, give } of squashy) {
+        if (item.fallen || !(item.vx || item.vy) || Math.hypot(item.x - car.x, item.y - car.y) > 34 || car.vx * was.vx + car.vy * was.vy > was.vx * was.vx + was.vy * was.vy - 1) continue
+        car.vx += (was.vx - car.vx) * give
+        car.vy += (was.vy - car.vy) * give
+      }
+      // Under the knife as it comes down is a crash; while it lies on the board it is a wall across half the road.
+      if (Math.abs(car.z - spec.knife.z) < 20) {
+        if ((chopped || chop.falling) && boxOverlap(carBody(car), blade)) return burn(car, { ...spec.knife, y: spec.knife.y + spec.knife.halfY })
+        if (chop.up < .05) shove(car, { ...spec.knife, vx: 0, vy: 0 })
+      }
       const burnt = spec.burners.find((b, i) => burnerAt(i, clock.time).flame > .5 && car.z - b.z > -4 && car.z - b.z < 45 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + touch)
       if (burnt) return burn(car, burnt)
 
@@ -291,7 +320,7 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   }
 
   function pop(car: GarageCar) {
-    const { toaster } = spec, { aim } = toaster, half = !within(car, { ...toaster, halfX: toaster.halfX - 6, halfY: toaster.halfY - 4 })
+    const { toaster } = spec, { aim } = toaster, half = !within(car, { ...toaster, halfX: toaster.halfX - 1, halfY: toaster.halfY - 1 })
     hop(car, 0, 'toast')
     if (half) {
       // Down on to the open worktop, on the road's side.
@@ -306,7 +335,8 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
     const time = car.vz / gravity + down
     car.vx = (aim.x - car.x) / time
     car.vy = (aim.y - car.y) / time
-    car.heading += Math.atan2(Math.sin(-Math.PI / 2 - car.heading), Math.cos(-Math.PI / 2 - car.heading)) * .8
+    // Set down facing along the forks, so that it only has to drive on.
+    car.heading = forksWay
   }
   /** As a new round finds it: the bottle is full, and its puddle has gone. */
   function settle() {
@@ -317,9 +347,9 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
 }
 
 /** Is a car standing here out of reach of everything? For where a round starts again. */
-export function hazardFree({ burners, hood, bottle, ice, susan, pin, kettle, toaster }: KitchenHazards, car: Spot) {
+export function hazardFree({ burners, hood, bottle, ice, susan, pin, kettle, toaster, knife }: KitchenHazards, car: Spot) {
   const by = 24, near = (p: Patch) => within(car, p, by) || Math.abs(car.z - p.z) < 60 && Math.abs(car.x - p.x) < p.halfX + by && Math.abs(car.y - p.y) < p.halfY + by
-  return !(burners.some(b => Math.abs(car.z - b.z) < 60 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + by) || near(hood) || near(toaster) ||
+  return !(burners.some(b => Math.abs(car.z - b.z) < 60 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + by) || near(hood) || near(toaster) || near(knife) ||
     bottle.slicks.some(s => near({ ...s, halfX: s.rx, halfY: s.ry })) || near(bottle) ||
     near({ ...ice, halfX: 180, halfY: 140 }) ||
     near({ ...susan, halfX: susan.radius, halfY: susan.radius }) ||

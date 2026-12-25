@@ -302,3 +302,123 @@ def spoons(m, w, d, h):
             m.hose("timber", wood, [(-way * w * .47, 0, .006), (-way * w * .1, 0, .0065), (way * w * .22, 0, .006)], [.0048, .0052, .0058], 10)
             m.pebble("timber", wood, (bowl * 2.5, bowl * 1.7, .011), (way * w * .34, 0, 0), .3, cuts=4)
             m.pebble("timber", toned(wood, .86), (bowl * 1.9, bowl * 1.2, .002), (way * w * .34, 0, .0098), .3, cuts=3)
+
+
+# ------------------------------------------------------------------ more shopping, baking and cooking things: one of each on the lap
+def bananas(m, w, d, h):
+    for k in range(3):
+        y = (k - 1) * .013
+        line = [(-w * .44, y * .3 + .004, .014), (-w * .25, y - .010, .013), (0, y - .016, .013), (w * .25, y - .010, .013), (w * .42, y * .6 + .002, .015)]
+        m.hose("food", ("#e9c53a", "#efd04a", "#e2bb30")[k], line, [.0045, .0115, .0125, .0110, .0050], 7)
+        m.pebble("matte", "#4a3a1c", (.006, .006, .006), (w * .42, y * .6 + .002, .012), .3, cuts=1)
+    m.pebble("matte", "#6b5a26", (.016, .020, .014), (-w * .45, .004, .006), .4, cuts=2)
+
+
+def leek(m, w, d, h):
+    r = min(d, h) * .28
+    m.hose("food", "#eef0dc", [(-w * .47, 0, r), (-w * .30, 0, r), (-w * .06, 0, r)], [r * .8, r, r], 9)
+    m.hose("food", "#8fb35a", [(-w * .06, 0, r), (w * .10, 0, r)], r, 9)
+    for side in (-1, 0, 1):
+        m.hose("food", ("#4f8a3a", "#5d9a44", "#437a32")[side + 1], [(w * .08, 0, r), (w * .26, side * .008, r), (w * .47, side * .017, r * .8)], [r, r * 1.05, r * .7], 6, flat=.45)
+    for k in range(5):
+        m.rod("matte", "#d8cfae", (-w * .47, (k - 2) * .003, r), (-w * .5, (k - 2) * .006, r * .5), .0008, 4)
+
+
+def sausages(m, w, d, h):
+    n = max(2, round(w / .05))
+    for k in range(n):
+        x = (k - (n - 1) / 2) * w / n
+        m.hose("food", ("#b5563c", "#a84c36")[k % 2], [(x - w / n * .42, 0, .013), (x - w / n * .2, .002, .0135), (x + w / n * .2, -.002, .0135), (x + w / n * .42, 0, .013)], [.006, .0125, .0125, .006], 8)
+    m.hose("matte", "#e9dcc0", [(-w * .5, 0, .013), (-w * .46, .004, .013)], .0012, 4)
+
+
+def corn(m, w, d, h):
+    r = min(d, h) * .34
+    with m.moved((-w * .40, 0, r), tip=-math.pi / 2):
+        m.turned("food", "#f0c93a", [(0, 0), (r * .8, .004), (r, w * .12), (r * .95, w * .55), (r * .55, w * .76), (0, w * .80)], sides=14)
+        for k in range(7):
+            q = .06 + .1 * k
+            m.turned("food", "#d9ab22", [(r * (1 - .25 * max(0, q - .5)) + .0003, w * q), (r * (1 - .25 * max(0, q - .5)) + .0003, w * q + .001)], sides=14)
+    for side in (-1, 1):
+        m.hose("food", "#7fa84a", [(-w * .46, 0, r), (-w * .30, side * r * .9, r * .8), (-w * .05, side * r * 1.15, r * .5), (w * .12, side * r * 1.5, .002)], [r * .5, r * .8, r * .6, r * .1], 5, flat=.3)
+
+
+def aubergine(m, w, d, h):
+    long = min(w * .8, .16)
+    m.pebble("gloss", "#3a1d49", (long, min(d, .052), min(h, .048)), (long * .06, 0, 0), .12, cuts=5)
+    m.pebble("food", "#5d8f3f", (.03, .034, .03), (-long * .44, 0, .008), .2, cuts=2)
+    m.hose("food", "#6b8a3a", [(-long * .50, 0, .022), (-long * .60, .004, .026)], [.005, .0035], 5)
+
+
+def peppers(m, w, d, h):
+    n = max(1, min(3, round(w / .06)))
+    for k in range(n):
+        x, r = (k - (n - 1) / 2) * w / n, min(d, w / n) * .46
+        colour = ("#c8321f", "#e9b422", "#4c8a34")[k % 3]
+        with m.moved((x, 0, 0), k * 1.3):
+            for lobe in range(3):
+                a = lobe * 2.1
+                m.pebble("gloss", colour, (r * 1.25, r * 1.25, min(h, r * 2.1)), (r * .3 * math.cos(a), r * .3 * math.sin(a), 0), .25, cuts=3)
+            m.hose("food", "#4f7a2c", [(0, 0, min(h, r * 2.1) - .004), (.003, 0, min(h, r * 2.1) + .008)], [.0045, .003], 5)
+
+
+def cheese_wedge(m, w, d, h):
+    tall = min(h, .04)
+    m.cut("food", "#e7b53a", [(-w * .42, -d * .46), (w * .44, 0), (-w * .42, d * .46)], tall, soft=.0015)
+    m.box("food", "#c98f22", (.003, d * .9, tall), (-w * .42, 0, 0), .001)
+    for k in range(5):
+        x = -w * .3 + k * w * .12
+        m.turned("food", "#c9952a", [(.005 - k * .0005, tall + .0004), (0, tall + .0004)], (x, (k % 2 - .5) * d * .3 * (1 - k / 6), 0), sides=8)
+
+
+def whisk(m, w, d, h):
+    r = min(d, h) * .36
+    m.hose("alloy", "#b9bfc4", [(-w * .47, 0, r), (-w * .10, 0, r)], .0055, 8)
+    m.turned("alloy", "#8d959c", [(.0065, 0), (.0065, .004)], (-w * .10, 0, r), (0, math.pi / 2, 0), 8)
+    for k in range(4):
+        a = k * math.pi / 4
+        c, s_ = math.cos(a) * r, math.sin(a) * r
+        m.hose("alloy", "#d5dadd", [(-w * .10, 0, r), (w * .12, c * .9, r + s_ * .9), (w * .36, c, r + s_), (w * .47, 0, r), (w * .36, -c, r - s_), (w * .12, -c * .9, r - s_ * .9), (-w * .10, 0, r)], .0011, 4)
+
+
+def rolls(m, w, d, h):
+    n = max(1, round(w / .06))
+    for k in range(n):
+        x = (k - (n - 1) / 2) * w / n
+        with m.moved((x, 0, 0), k * .8 + .3):
+            m.pebble("matte", ("#c98f4e", "#d39a57", "#bf8443")[k % 3], (min(w / n, .058) * .95, min(d, .05), min(h, .034)), square=.15, cuts=4)
+            m.box("matte", "#ecd3a0", (.022, .003, .0006), (0, 0, min(h, .034) - .0008), 0)
+
+
+def grater(m, w, d, h):
+    long = min(w * .7, .15)
+    m.box("alloy", "#c9ced2", (long, d * .9, .010), (w * .08, 0, 0), .002)
+    for i in range(round(long / .014)):
+        for j in (-1, 0, 1):
+            m.box("satin", "#5c6368", (.006, .0035, .0003), (w * .08 - long / 2 + .012 + i * .014, j * d * .26 + (i % 2) * .004, .0101), 0)
+    m.hose("satin", "#26282d", [(w * .08 - long / 2, -d * .25, .005), (-w * .46, -d * .2, .005), (-w * .46, d * .2, .005), (w * .08 - long / 2, d * .25, .005)], .0045, 7)
+
+
+def cupcake(m, w, d, h):
+    r = min(w, d) * .44
+    tall = min(h, r * 2)
+    m.turned("matte", m.random.choice(("#d9605a", "#5a8fc0", "#e3b23c")), [(r * .68, 0), (r * .98, tall * .5), (r, tall * .52)], sides=12)
+    m.turned("food", "#f6e7dc", [(r, tall * .5), (r * 1.04, tall * .62), (r * .72, tall * .78), (r * .74, tall * .82), (r * .4, tall * .95), (0, tall)], sides=12)
+    m.pebble("gloss", "#b3202a", (r * .42, r * .42, r * .38), (0, 0, tall * .96), .1, cuts=2)
+
+
+def egg(m, w, d, h):
+    r = min(w, d, h) * .36
+    with m.moved((0, 0, r * .92), m.random.uniform(0, 3), tip=-math.pi / 2):
+        m.turned("matte", m.random.choice(("#e3c3a0", "#d9b48c", "#f1e4d2")), [(0, -r * 1.25), (r * .62, -r * .95), (r * .97, -r * .3), (r, .1 * r), (r * .8, r * .7), (r * .42, r * 1.1), (0, r * 1.25)], sides=12)
+
+
+def bell(m, w, d, h):
+    peppers(m, min(w, .058), d, h)
+
+
+def cotton_reel(m, w, d, h):
+    r = min(w, d) * .4
+    tall = min(h, .04)
+    m.turned("timber", "#d9b67e", [(r, 0), (r, .004), (r * .5, .006), (r * .5, tall - .006), (r, tall - .004), (r, tall), (0, tall)], sides=12)
+    m.turned("cloth", m.random.choice(("#c8321f", "#2f74c0", "#3da05a")), [(r * .82, .006), (r * .86, tall / 2), (r * .82, tall - .006)], sides=12)
