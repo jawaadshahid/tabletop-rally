@@ -22,14 +22,14 @@ export function project(points: Point[], x: number, y: number, from = 0, to = po
 }
 
 
-export type CourseId = 'desk' | 'games' | 'garage' | 'bathroom'
+export type CourseId = 'desk' | 'games' | 'garage' | 'bathroom' | 'garden'
 type Route = {
   id: CourseId
   name: string
   setting: string
   backdrop: string
   accent: string
-  kind: 'book' | 'piece' | 'wheel' | 'duck'
+  kind: 'book' | 'piece' | 'wheel' | 'duck' | 'flower'
   points: Point[]
   gateSamples: number[]
   start: ReturnType<typeof pose>
