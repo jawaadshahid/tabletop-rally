@@ -11,60 +11,20 @@ import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
+import { paintTracks } from '../garage/paint-tracks.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
+import { kitchenEffects, movingShapes } from './kitchen-effects.ts'
+import { Sketch } from './sketch.ts'
+import type { Point } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
-type Point = readonly [number, number, number]
 type Session = ReturnType<typeof kitchenSession>
 type Box = Extract<KitchenShape, { k: 'box' | 'can' }>
 const { track, shapes, clears } = kitchen
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .08
 
 const colourOf = (hex: string) => new Color().fromString(hex)
-
-/** Gathers triangles in game units (x, y on the plan, z up) and makes one flat-shaded mesh of them. */
-class Sketch {
-  positions: number[] = []
-  normals: number[] = []
-  face(...p: Point[]) {
-    const [a, b, c] = p
-    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i])
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(...n) || 1
-    for (let i = 1; i + 1 < p.length; i++) {
-      // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
-      for (const [x, y, z] of [p[0], p[i + 1], p[i]]) {
-        this.positions.push(x * metres, z * metres, y * metres)
-        this.normals.push(n[0] / length, n[2] / length, n[1] / length)
-      }
-    }
-  }
-  /** Something with this outline (anticlockwise on the plan, x to y) from z0 to z1. */
-  prism(outline: [number, number][], z0: number, z1: number) {
-    this.face(...outline.map(([x, y]): Point => [x, y, z1]))
-    outline.forEach(([x, y], i) => {
-      const [nx, ny] = outline[(i + 1) % outline.length]
-      this.face([x, y, z0], [nx, ny, z0], [nx, ny, z1], [x, y, z1])
-    })
-  }
-  box({ x, y, z0, z1, halfX, halfY, heading }: Omit<Box, 'k' | 'c' | 'n'>) {
-    const cos = Math.cos(heading), sin = Math.sin(heading)
-    this.prism([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * halfX * cos - b * halfY * sin, y + a * halfX * sin + b * halfY * cos]), z0, z1)
-  }
-  can(x: number, y: number, z0: number, z1: number, r: number, sides = 24) {
-    this.prism(Array.from({ length: sides }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / sides), y + r * Math.sin(i * 2 * Math.PI / sides)]), z0, z1)
-  }
-  ball(r: number) {
-    const at = (i: number, j: number): Point => {
-      const up = Math.PI * i / 12, round = Math.PI * j / 12
-      return [r * Math.sin(up) * Math.cos(round), r * Math.sin(up) * Math.sin(round), r * Math.cos(up)]
-    }
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 24; j++) {
-      if (i === 11) this.face(at(i, j), at(i + 1, j), at(i, j + 1))
-      else this.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
-    }
-  }
-}
 
 export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel, session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
@@ -91,6 +51,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return groups.get(key)!.sketch
   }
   for (const shape of shapes) {
+    if (movingShapes.includes(shape.n)) continue
     const sketch = sketchFor(shape.c, shape.g)
     if (shape.k === 'box') sketch.box(shape)
     else if (shape.k === 'can') sketch.can(shape.x, shape.y, shape.z0, shape.z1, shape.halfX)
@@ -182,13 +143,14 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
     entity.setRotation(yaw.mul(pitch).mul(roll))
   }
-  const thing = (name: string, g: string | undefined, ...parts: [string, (sketch: Sketch) => void][]) => {
+  const thing = (name: string, g: string | undefined, ...parts: [string | StandardMaterial, (sketch: Sketch) => void][]) => {
     const node = new Entity(name, app)
     app.root.addChild(node)
     for (const [c, make] of parts) {
       const sketch = new Sketch()
       make(sketch)
-      add(name, sketch, materialFor(c), node, g)
+      const part = add(name, sketch, typeof c === 'string' ? materialFor(c) : c, node, g)
+      if (typeof c !== 'string') part.render!.castShadows = false
     }
     return node
   }
@@ -197,6 +159,8 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const { c } = item as typeof item & { c: string }
     return [item.name, thing(item.name, undefined, [c, s => s.box({ ...plain, z0: 0, z1: item.top, halfX: item.halfX, halfY: item.halfY })])]
   }))
+
+  const effects = kitchenEffects(app, kitchen.hazards, shapes, thing, place)
 
   // ---------------------------------------------------------------- the car
   const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
@@ -236,6 +200,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   let markHeight = 0
   const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
+  const paint = paintTracks(app, () => [1, 1, 1], support, metres, 1)
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
@@ -260,13 +225,17 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     car.enabled = (pose.wreck?.fade ?? 1) > .3
     markHeight = pose.z
     marks([pose])
+    paint([pose], 1)
+    effects.draw(session.hazards.clock, pose)
     fadeWhatHides(pose)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
       // Whatever lies on a table that has faded goes with it.
-      node.enabled = !item.fallen && !(item.z0 > pose.z + 60 && hidden.size > 0)
-      if (node.enabled) place(node, item.x, item.y, item.z0, item.heading)
+      node.enabled = !item.fallen && item.z0 > -50 && !(item.z0 > pose.z + 60 && hidden.size > 0)
+      if (!node.enabled) continue
+      place(node, item.x, item.y, item.z0, item.heading)
+      if (item.name.startsWith('Ice.')) node.setLocalScale(Vec3.ONE.clone().mulScalar(effects.iceSize(session.hazards.clock)))
     }
 
     camera.camera!.fov = trackFov(w, h, false)
@@ -275,7 +244,18 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     camera.lookAt(focus)
     app.render()
   }
-  return { draw, setCar }
+  /** Milliseconds a picture takes with the graphics chip made to finish each one, in the slowest state of every place. */
+  function measure(view: View, pose: GarageCar, props: LooseProp[], times = 90) {
+    const { gl } = device as unknown as { gl: WebGL2RenderingContext }, pixel = new Uint8Array(4), took: number[] = []
+    for (let i = 0; i < times; i++) {
+      const from = performance.now()
+      draw(view, pose, props)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      took.push(performance.now() - from)
+    }
+    return took.slice(20).sort((a, b) => a - b)[Math.floor((times - 20) / 2)]
+  }
+  return { draw, setCar, measure, effects }
 }
 
 /** The start line, and an arrow lying on the road every so often. */

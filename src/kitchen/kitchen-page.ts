@@ -37,11 +37,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 
 async function start() {
-  // ?at=<0 to 1> starts part of the way round the lap, to look at one place.
-  const at = Number(new URLSearchParams(location.search).get('at'))
+  // ?at=<0 to 1> starts part of the way round the lap, to look at one place. ?time= sets the hazards' clock, in seconds,
+  // ?hold stops everything there, and ?speed measures how long pictures take in a few places instead of driving.
+  const asked = new URLSearchParams(location.search), at = Number(asked.get('at'))
   const session = kitchenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
-  const { draw, setCar } = await kitchenRenderer(canvas, chosen, session)
+  session.hazards.clock.time = Number(asked.get('time')) || 0
+  const { draw, setCar, measure } = await kitchenRenderer(canvas, chosen, session)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
   find('#solo-recover').addEventListener('click', () => session.recover())
@@ -54,6 +56,19 @@ async function start() {
   })
   addEventListener('keyup', event => keys.delete(event.code))
 
+  if (asked.has('speed')) {
+    const lines = [], { clock } = session.hazards
+    for (const [name, part, time] of [['straight', .02, 0], ['hob', .09, 1.8], ['hob and fan', .11, 5], ['floor', .4, 0], ['fridge', .9, 0], ['fridge, lower', .93, 0]] as const) {
+      session.startAt(part)
+      clock.time = time
+      const { x, y, z } = car
+      lines.push(name + ' ' + measure({ x, y, z }, car, session.props).toFixed(1) + ' ms')
+    }
+    finishLoading()
+    write(status, lines.join(' · '))
+    return
+  }
+
   const showPlace = courseMap(session.course.points)
   const view = followerOf(car), before = { ...car }, shown = { ...car }
   let carry = 0, last = performance.now()
@@ -65,7 +80,7 @@ async function start() {
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
     if (controls.gas || controls.brake) shell.classList.add('keyboard-help-faded')
-    if (!menu.open) carry += delta / 1000
+    if (!menu.open && !asked.has('hold')) carry += delta / 1000
     while (carry >= fixedStep) {
       Object.assign(before, car)
       session.tick(controls)

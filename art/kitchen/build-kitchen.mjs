@@ -10,6 +10,8 @@ const X = x => (x - room.x / 2) * metre, Y = y => (y - room.y / 2) * metre, Z = 
 
 /** Heights: worktops and trolley, the table, its drawer, the dishwasher's rack, and the fridge's shelves. */
 const top = .9, table = .74, drawer = .62, rack = .6, shelf = 1.3, step = 1.17, middle = 1.09
+/** How much of their grip tyres find on a frosty shelf. */
+const frost = .6
 const half = .17, broad = .22, thin = .15
 
 // ---------------------------------------------------------------- the lap
@@ -39,21 +41,30 @@ const route = [
   [.87, 1.1, top, 'OD', half, .19], [1.46, 1.07, top, 'OD', half, .28], [1.76, .35, top, 'HD', half, .28],
 ]
 /** The toast shortcut: up a cheese ramp on to the toaster, and over two forks to the far side of the fridge's shelves. */
-const shortcut = { half: .07, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], [.75, 2.04, 1.28], [.87, 1.12, 1.24], [.87, .98, step]] }
+const shortcut = { half: .07, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2.7, 1.08], [.75, 2.5, 1.08], [.75, 2.1, 1.28], [.87, 1.12, 1.24], [.87, .98, step]] }
 
 // ---------------------------------------------------------------- what cars drive on
 const driveOver = new Set()
 const surfaces = [], shapes = [], colliders = [], loose = []
 /** Faces to drive on, drawn exactly where they are. */
-function surface(kind, faces, c, { grip = 1, noRecover = false, g } = {}) {
+function surface(kind, faces, c, { grip = 1, noRecover = false, g, paint } = {}) {
   let group = surfaces.find(s => s.kind === kind && s.grip === grip && s.noRecover === noRecover)
-  if (!group) surfaces.push(group = { kind, grip, noRecover, tris: [] })
+  if (!group) surfaces.push(group = { kind, grip, noRecover, ...paint && { paint }, tris: [] })
   for (const face of faces) {
     const p = face.map(([x, y, z]) => [r2(X(x)), r2(Y(y)), r2(Z(z))])
     for (let i = 1; i + 1 < p.length; i++) group.tris.push(...p[0], ...p[i], ...p[i + 1])
     shapes.push({ k: 'sheet', n: kind, p, c, g })
   }
 }
+/** A puddle lying a hair above whatever it is on. */
+function puddle(kind, x, y, z, rx, ry, c, more) {
+  surface(kind, [Array.from({ length: 20 }, (_, i) => {
+    const a = i * Math.PI / 10, wobble = 1 + .08 * Math.sin(3 * a + x) + .05 * Math.sin(5 * a)
+    return [x + rx * wobble * Math.cos(a), y + ry * wobble * Math.sin(a), z + .0005]
+  })], c, more)
+}
+const knick = (name, x, y, z, w, d, h, c, heading = 0, more = {}) =>
+  loose.push({ name, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), heading, halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), top: r2(h * metre), c, ...more })
 const flat = (x0, y0, x1, y1, z) => [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]
 /** A box: its middle and its sizes. Cars hit it unless `solid` is false; `top` marks one whose top they drive on. */
 function box(name, x, y, z, w, d, h, c, { heading = 0, g, roof, solid = true, top: driven = false } = {}) {
@@ -101,9 +112,8 @@ box('Hob', 5.82, .35, top, 1.25, .66, .001, dark, { solid: false })
 can('Stock pot', 5.5, .555, top, .125, .15, steel)
 can('Saucepan', 5.87, .145, top, .115, .1, red)
 can('Frying pan', 6.24, .61, top, .075, .05, '#3a3a40')
-for (const [x, y] of [[5.5, .24], [5.85, .46], [6.2, .35]]) can('Burner', x, y, top + .001, .1, .001, '#e0672c', { solid: false })
-span('Extractor hood', 5.25, 0, 6.4, .5, 1.6, .16, steel, { g: 'hood', roof: true, solid: false })
-span('Extractor duct', 5.7, 0, 5.95, .22, 1.76, .3, steel, { g: 'hood', solid: false })
+span('Extractor hood', 5.7, 0, 7, .5, 1.6, .16, steel, { g: 'hood', roof: true, solid: false })
+span('Extractor duct', 6.2, 0, 6.45, .22, 1.76, .3, steel, { g: 'hood', solid: false })
 ramp([6.48, .35, top], [6.73, .35, .985], .38, wood)
 propped('Wooden spoon', [6.48, .35, top], [6.73, .35, .985], .38, top, '#94683c')
 surface('plates', [flat(6.76, .1, 7.04, .6, top + .004)], '#8d959e', { noRecover: true })
@@ -148,16 +158,15 @@ span('Left cupboards', 0, 1.95, .98, 3.6, 0, top - .004, cabinet, { top: true })
 span('Left cupboards', .98, 2.97, 1.28, 3.6, 0, top - .004, cabinet, { top: true })
 can('Kettle', .075, 2.78, top, .07, .2, steel)
 
-// ---- The toaster, its cheese ramp, and the forks. Until the toast moves, two slices stand up as a slope.
+// ---- The toaster, its cheese ramp, and the forks. The toast throws a car from the one to the other.
 ramp([.75, 3.12, top], [.75, 2.7, 1.08], .2, cheese)
 propped('Cheese', [.75, 3.12, top], [.75, 2.7, 1.08], .2, top, '#d9a934')
 surface('bench', [flat(.65, 2.4, .85, 2.7, 1.08)], steel, { noRecover: true })
 span('Toaster', .65, 2.4, .85, 2.7, top, .176, '#8e2f2a', { top: true })
-ramp([.75, 2.5, 1.08], [.75, 2.04, 1.28], .16, '#c98b4a', { g: 'forks' })
 {
-  const [a, b] = [[.75, 2.04, 1.28], [.87, 1.08, 1.24]]
+  const [a, b] = [[.744, 2.15, 1.28], [.87, 1.08, 1.24]]
   ramp(a, b, shortcut.half * 2, steel, { g: 'forks' })
-  box('Forks', .81, 1.56, 1.23, .14, .95, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
+  box('Forks', .81, 1.61, 1.23, .14, 1.05, .01, '#8b949c', { g: 'forks', roof: true, solid: false, heading: .125 })
 }
 
 // ---- The fridge. Its shell and shelves are clear glass from before a car goes in.
@@ -174,9 +183,9 @@ ramp([.3, 2.15, top], [.36, 1.08, shelf], .38, '#d8a868', { g: 'entry' })
   const on = v => [.3 + .06 * v + .19 + .012, 2.15 - 1.07 * v, top + (shelf - top) * v]
   for (let i = 4; i < 12; i++) { const a = on(i / 12), b = on((i + 1) / 12); box('Bread board edge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2] - .02, .02, .092, .1, '#b98544', { g: 'entry', heading: -.056 }) }
 }
-surface('shelf', [flat(.14, .05, 1.09, .44, shelf), flat(.1, .72, .57, 1.09, shelf), flat(.14, .44, .57, .72, shelf)], ice, upper)
+surface('spill', [flat(.14, .05, 1.09, .44, shelf), flat(.1, .72, .57, 1.09, shelf), flat(.14, .44, .57, .72, shelf)], ice, { ...upper, grip: frost })
 ramp([.88, .44, shelf], [.88, .7, step], .42, cheese, upper)
-surface('shelf', [flat(.67, .69, 1.09, 1.04, step)], ice, upper)
+surface('spill', [flat(.67, .69, 1.09, 1.04, step)], ice, { ...upper, grip: frost })
 ramp([.7, .865, step], [.5, .865, middle], .35, cheese, upper)
 span('Top shelf', .14, .05, 1.09, .44, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
 span('Top shelf', .14, .44, .57, 1.09, shelf - .012, .01, ice, { ...upper, roof: true, solid: false })
@@ -186,8 +195,10 @@ span('Shelf edge', .57, .68, .59, 1.09, shelf, .07, '#a9cbe0', upper)
 span('Tray edge', 1.09, .72, 1.11, 1.06, step - .04, .11, '#a9cbe0', upper)
 for (const [x0, x1] of [[.12, .79], [.95, 1.11]]) span('Tray edge', x0, 1.04, x1, 1.06, middle, x0 > .5 ? .15 : .14, '#a9cbe0', upper)
 span('Tray edge', .11, .72, .13, 1.06, middle, .14, '#a9cbe0', upper)
-surface('shelf', [flat(.14, .05, 1.09, .44, middle), flat(.14, .44, .5, .69, middle), flat(.5, .44, .66, .69, middle), flat(.14, .69, .5, 1.04, middle)], '#c5e4f5', lower)
+surface('spill', [flat(.14, .05, 1.09, .44, middle), flat(.14, .44, .5, .69, middle), flat(.5, .44, .66, .69, middle), flat(.14, .69, .5, 1.04, middle)], '#c5e4f5', { ...lower, grip: frost })
 span('Middle shelf', .14, .05, .66, .69, middle - .012, .01, '#c5e4f5', { ...lower, roof: true, solid: false })
+can('Yoghurt', .62, .415, shelf, .035, .07, '#f3d9e4', upper)
+can('Lemon', .62, .418, middle, .032, .05, yellow, lower)
 span('Milk', .575, .45, .665, .68, .9, .32, '#f5f7f8', lower)
 ramp([.88, .44, middle], [.88, .88, top], .42, cheese, lower)
 propped('Cheese wedge', [.88, .44, middle], [.88, .88, top], .4, .86, '#d9a934', lower)
@@ -197,9 +208,52 @@ surface('bench', [flat(.64, .74, 2.02, 1.36, top), flat(1.15, .7, 2.02, .74, top
 span('Trolley', .66, .74, 2, 1.34, top - .1, .096, '#94683c', { top: true, g: 'trolley' })
 for (const [x, y] of [[.7, 1.3], [1.96, 1.3], [.7, .78], [1.96, .78]]) box('Trolley leg', x, y, 0, .05, .05, top - .1, dark)
 
+// ---- Food on the table: flour round the rolling pin, biscuits over the honey, and the chopping board.
+puddle('flour', 2.8, 2.28, table, .5, .15, '#f7f3ea', { ...onTable, paint: [.93, .9, .82] })
+puddle('honey', 2.55, 2.75, table, .3, .165, '#e09a1c', { ...onTable, noRecover: true })
+surface('bench', [flat(2.2, 2.6, 2.9, 2.75, table + .009)], '#c98d4f', { ...onTable, noRecover: true })
+for (let i = 0; i < 5; i++) span('Biscuit', 2.205 + i * .14, 2.605, 2.335 + i * .14, 2.745, table, .008, '#b87b3e', { ...onTable, solid: false })
+surface('bench', [flat(1.92, 3.06, 2.86, 3.41, table + .009)], '#d9b27c', onTable)
+box('Knife', 2.4, 3.335, table + .009, .012, .07, .16, steel, onTable)
+for (const [x, y, c] of [[2.68, 3.14, '#e87722'], [2.12, 3.15, '#d8433a']]) can('Vegetable', x, y, table + .009, .03, .035, c, onTable)
+
 // ---- Big things on the floor.
 span('Shopping bag', 2.55, 4.4, 2.98, 4.75, 0, .32, '#b9905c')
 span('Egg box', 1.05, 4.24, 1.45, 4.36, 0, .07, '#9aa58d')
+
+// ---- A paper cup on its side with its base pushed out: a tunnel down the middle of the aisle, with room to pass on both sides.
+const cup = { g: 'cup' }
+for (const y of [1.546, 1.654]) span('Paper cup', 6.15, y - .004, 6.31, y + .004, 0, .075, '#e7ddc8', cup)
+span('Paper cup', 6.15, 1.55, 6.31, 1.65, .075, .01, '#d9694a', { ...cup, roof: true, solid: false })
+
+// ---- Loose things. The ice cubes wait inside the bag, out of sight, until they spill.
+for (const [i, [x, y, h]] of [[4.2, 2.64, .1], [4.14, 2.86, 2.9], [4.22, 2.78, .4]].entries()) knick('Teaspoon.' + i, x, y, drawer, .06, .014, .008, i % 2 ? '#c9ced3' : steel, h)
+for (const [i, [x, y]] of [[3.42, 4.3], [3.5, 4.42], [3.36, 4.18], [3.55, 4.62], [3.3, 4.06], [3.44, 4.52], [3.62, 4.44], [3.28, 4.2]].entries()) knick('Pea.' + i, x, y, 0, .018, .018, .016, i % 3 ? '#63a83e' : '#7dbb52', i)
+knick('Grape.0', 5.0, 1.42, 0, .026, .024, .022, '#7a4a8c', .3)
+knick('Grape.1', 5.6, 1.5, 0, .026, .024, .022, '#7a4a8c', 1.1)
+const bag = [2.76, 4.38]
+for (let i = 0; i < 5; i++) knick('Ice.' + i, bag[0] + (i - 2) * .06, bag[1], -.4, .034, .034, .03, '#d6f0fb', i * .3)
+
+// ---------------------------------------------------------------- hazards (src/kitchen/hazards.ts)
+const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), m = v => r2(v * metre)
+const patch = (x0, y0, x1, y1, z) => ({ ...spot((x0 + x1) / 2, (y0 + y1) / 2, z), halfX: m((x1 - x0) / 2), halfY: m((y1 - y0) / 2) })
+const hazards = {
+  // Flames lick out from under each pan as far as `reach`. The far side of the road is always out of it.
+  burners: [[5.5, .555, .125], [5.87, .145, .115], [6.24, .61, .075, .09]].map(([x, y, r, out = .125]) => ({ ...spot(x, y, top), pan: m(r), reach: m(r + out) })),
+  // The fan draws cars towards the back wall and takes weight off those in the air.
+  hood: patch(6.35, 0, 7.35, .7, top),
+  // Drive over the bottle and it squirts `puddle` ahead of you, on its own side of the road.
+  bottle: { ...patch(7.88, 2.24, 8.02, 2.42, top), puddle: { ...spot(7.93, 2.72, top), rx: m(.1), ry: m(.2) } },
+  // They tumble out of the top of the bag, over whatever stands beside the road.
+  ice: { ...spot(bag[0], 3.88, 0), from: spot(bag[0], bag[1], .33), wet: m(.06) },
+  // A turntable lying in the aisle: one half of it carries cars forwards and the other back, and it turns the other way each time.
+  susan: { ...spot(4.3, 1.2, 0), radius: m(.2) },
+  // It rolls along the outer half of the road between two spots; the inner half is free.
+  pin: { ...spot(2.8, 2.145, table), from: r2(X(2.35)), to: r2(X(3.2)), radius: m(.026), half: m(.105) },
+  // It swings round on its base as it blows: the jet starts across the road and ends along the wall, the way the cars drive.
+  kettle: { ...spot(.13, 2.78, top), long: m(.5), half: m(.06) },
+  toaster: { ...patch(.65, 2.4, .85, 2.7, 1.08), aim: spot(.75, 1.9, 1.28) },
+}
 
 // ---------------------------------------------------------------- the middle of the road, every 4 cm
 const fine = []
@@ -371,7 +425,7 @@ const track = {
 }
 /** Where a car makes something clear before it gets there, so that nothing in front of it goes dark or pops. */
 const clears = [{ g: 'fridge', ...zone('Fridge', 0, 0, 1.25, 2.3, .85, 2) }, { g: 'hood', ...zone('Hob', 4.8, 0, 6.7, .7, .85, 1.5) }]
-writeFileSync(new URL('../../src/assets/kitchen/kitchen-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, clears,
+writeFileSync(new URL('../../src/assets/kitchen/kitchen-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, clears, hazards,
   shortcut: { path: shortcut.path.map(([x, y, z]) => [r2(X(x)), r2(Y(y)), r2(Z(z))]), half: r2(shortcut.half * metre) }, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
 

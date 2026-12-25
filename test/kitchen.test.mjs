@@ -17,10 +17,10 @@ const { points } = kitchen.track, n = points.length
  * Drives laps along a line `off` units to one side of the middle (kept inside the road). `wild` drivers wander, boost at random
  * and back out when they are stopped.
  */
-function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1, from, until } = {}) {
+function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1, from, until, calm = false } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
-  const session = kitchenSession(), { state, course } = session, { car } = state, crashes = []
+  const session = kitchenSession(calm), { state, course } = session, { car } = state, crashes = []
   if (from !== undefined) session.startAt((from - course.finishSample + n) % n / n)
   let time = 0, aside = off, wish = off, eager = boost, back = 0, slow = 0, steer = 0, was = car.phase
   for (let k = 0; state.laps < laps && time < seconds; k++, time += 1 / 120) {
@@ -61,9 +61,10 @@ test('the lap is longer than Home Office and shorter than Garage Shed, on severa
   for (const level of [0, .74, .9, 1.09, 1.3]) assert.ok(points.filter(p => Math.abs(p[2] - level * metre) < 3).length > 12, 'level ' + level)
 })
 
+// The layout by itself. test/kitchen-hazards.test.mjs has laps down the middle with the hazards, at every point of their cycle.
 test('laps count down the middle, along both edges, slowly and on boost, without a crash', () => {
   for (const how of [{ laps: 2, seconds: 200 }, { off: 55 }, { off: -55 }, { top: 300 }, { boost: true }]) {
-    const { state, crashes, time } = drive(how)
+    const { state, crashes, time } = drive({ ...how, calm: true })
     assert.equal(state.laps, how.laps ?? 1, `${JSON.stringify(how)}: ${state.missed ?? state.nextGate} after ${time.toFixed(0)} s`)
     assert.deepEqual(crashes, [], JSON.stringify(how))
     if (how.laps) assert.ok(state.last > 55 && state.last < 95, 'lap of ' + state.last)
@@ -161,38 +162,64 @@ test('the fridge: in at the top, round and down twice, and out on the trolley, a
   for (const how of [{}, { off: 40 }, { off: -40 }, { boost: true }]) assert.deepEqual(drive({ ...how, from: course.locate(...plan(.9, 3.28), .9 * metre).sample, until: last }).crashes, [], JSON.stringify(how))
 })
 
-test('the toast shortcut counts, saves a bold driver about two seconds, and drops a careless one', () => {
-  const { path } = kitchen.shortcut
-  /** From the left worktop to the trolley: seconds, and whether it crashed. */
-  const run = (cut, top = 400, aside = 0) => {
+test('the toast shortcut counts, saves two seconds when it is timed right, still works after a wait, and gains nothing over the side', () => {
+  /** From the left worktop to the trolley: seconds, and whether it crashed. `at` is where the hazards' clock starts. */
+  const run = (cut, { at = 0, wait = false } = {}) => {
     const session = kitchenSession(), { state, course } = session, { car } = state
     const from = course.locate(...plan(1.15, 3.28), .9 * metre).sample, to = course.locate(...plan(1.1, 1.1), .9 * metre).sample
     session.startAt((from - course.finishSample + n) % n / n)
+    session.hazards.clock.time = at
     Object.assign(car, { vx: Math.cos(car.heading) * 250, vy: Math.sin(car.heading) * 250 })
     state.nextGate = course.gates.findIndex(gate => gate.label === 'the left worktop')
-    const line = [plan(.86, 3.27), ...path.slice(1).map(([x, y], i) => [x + (i > 2 ? aside : 0), y]), plan(.8, .88), plan(.55, .86)]
-    let time = 0, k = 0, crashed = false
+    const up = [plan(.86, 3.27), plan(.75, 3.12), plan(.75, 2.7), plan(.75, 2.5)], on = [plan(.8, 1.75), plan(.87, 1.12), plan(.8, .88), plan(.55, .86)]
+    let time = 0, k = cut ? 0 : 9, j = 0, thrown = false, crashed = false
     for (; time < 20 && !crashed && !(state.sample >= to && state.sample < to + 60); time += 1 / 120) {
-      const speed = Math.hypot(car.vx, car.vy), flying = cut && k < line.length
-      let aim = course.pose(state.sample + (70 + speed * .16) / 21.8)
-      const sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading))
-      let most = sharp > 1.5 ? 230 : sharp > 1 ? 300 : sharp > .6 ? 380 : 435
-      if (flying) {
-        while (k < line.length && Math.hypot(line[k][0] - car.x, line[k][1] - car.y) < 34) k++
-        if (k < line.length) aim = { x: line[k][0], y: line[k][1] }
-        most = k < 2 || k > 5 ? 200 : top
+      const speed = Math.hypot(car.vx, car.vy), sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading))
+      let aim = course.pose(state.sample + (70 + speed * .16) / 21.8), most = sharp > 1.5 ? 230 : sharp > 1 ? 300 : sharp > .6 ? 380 : 435, over = 50
+      thrown ||= car.launchKind === 'toast' && car.phase === 'jump'
+      if (!thrown && k < 4) {
+        while (k < 3 && Math.hypot(up[k][0] - car.x, up[k][1] - car.y) < 34) k++
+        aim = { x: up[k][0], y: up[k][1] }
+        most = k < 2 ? 200 : 330
+        if (wait && k === 3) {
+          const left = Math.hypot(aim.x - car.x, aim.y - car.y)
+          most = left < 14 ? 0 : Math.min(200, left * 3)
+          over = 10
+        }
+      } else if (thrown && j < 4) {
+        while (j < 4 && car.phase !== 'jump' && Math.hypot(on[j][0] - car.x, on[j][1] - car.y) < 34) j++
+        if (j < 4) aim = { x: on[j][0], y: on[j][1] }
+        most = j < 3 ? 400 : 200
       }
-      session.tick({ ...idle, steering: limit(turned(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading) * 3), gas: speed < most, brake: speed > most + 50 })
+      session.tick({ ...idle, steering: speed > 15 ? limit(turned(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading) * 3) : 0, gas: speed < most, brake: speed > most + over })
       crashed = car.phase === 'crashed'
     }
-    return { time, crashed, missed: session.skipped.count, gate: state.nextGate }
+    return { time, crashed, thrown, missed: session.skipped.count, gate: state.nextGate }
   }
-  const road = run(false), bold = run(true), steady = run(true, 260)
-  assert.ok(!road.crashed && !bold.crashed && !steady.crashed, JSON.stringify([road, bold, steady]))
-  assert.equal(bold.missed + steady.missed, 0, 'the game does not take it for a cut')
-  assert.equal(bold.gate, road.gate, 'it passes the same checkpoints')
-  assert.ok(road.time - bold.time > 1.5 && road.time - bold.time < 2.7, `saves ${(road.time - bold.time).toFixed(2)} s`)
-  assert.ok(run(true, 400, 60).crashed, 'the sides are a real drop')
+  const road = run(false), timed = Array.from({ length: 12 }, (_, i) => run(true, { at: i / 4 })).filter(r => r.thrown && !r.crashed)
+  assert.ok(!road.crashed && !road.thrown)
+  assert.ok(timed.length > 0 && timed.length < 6, timed.length + ' of 12 moments are right')
+  const best = Math.min(...timed.map(r => r.time))
+  assert.ok(road.time - best > 1.5 && road.time - best < 2.8, `saves ${(road.time - best).toFixed(2)} s`)
+  for (let at = 0; at < 3; at += .25) {
+    const patient = run(true, { at, wait: true })
+    assert.ok(patient.thrown && !patient.crashed && patient.time < road.time + .8, `waiting from ${at}: ${JSON.stringify(patient)}`)
+    timed.push(patient)
+  }
+  for (const r of timed) assert.deepEqual([r.missed, r.gate], [0, road.gate], 'the same checkpoints, and the game does not take it for a cut')
+  // Over the side it is down to the floor, or on to the trolley, from where the game puts it back.
+  for (const [x, y] of [[.82, 1.9], [.84, 1.75], [.85, 1.5], [.86, 1.3]]) for (const side of [-1, 1]) {
+    const session = kitchenSession(), { state, course, world } = session, { car } = state, [px, py] = plan(x, y)
+    const from = course.locate(...plan(.3, 2.6), .9 * metre).sample
+    session.startAt((from - course.finishSample + n) % n / n)
+    // Long enough on the road for the game to know where it was last safe.
+    for (let k = 0; k < 30; k++) session.tick({ ...idle, gas: true })
+    Object.assign(car, { x: px, y: py, z: world.support(px, py, 1.3 * metre).height, vx: side * 200, vy: -150, heading: Math.atan2(-150, side * 200) })
+    let crashed = false
+    for (let k = 0; k < 480; k++) { session.tick(idle); crashed ||= car.phase === 'crashed' }
+    assert.ok(crashed || session.skipped.count > 0, `off the forks at ${x}, ${y}, side ${side}`)
+    assert.ok(turned((state.sample - from) * 2 * Math.PI / n) < .2, `${x}, ${y}, side ${side}: put on from ${from} to ${state.sample}`)
+  }
 })
 
 test('there is one long straight, wide enough to pass on, and four cars fit on the grid', () => {
