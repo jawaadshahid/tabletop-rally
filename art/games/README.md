@@ -39,8 +39,8 @@ own room code.
 `build-games.mjs` places them, `src/games/hazards.ts` has their timing and what they do to cars, `src/games/hazard-shapes.ts` draws them.
 Apart from the dominoes and the bridge they run off one clock that repeats every 24 seconds; every period in the file has to fit into that.
 
-The players are out of the picture. Of the one at the pool table and the one throwing dice there is a hand, and a sleeve that
-fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup` and the `*_arm` lengths in `build_games_things.py`). Cars pass through them.
+The players are out of the picture. Of the ones at the pool table, throwing dice and playing the arcade controller there is a hand, and a sleeve that
+fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup`, `press_hand` and the `*_arm` lengths in `build_games_things.py`). Cars pass through them, but for the hand that is holding a button down.
 
 | Hazard | Warning | Way past |
 | --- | --- | --- |
@@ -48,9 +48,9 @@ fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup` and the `*_arm` leng
 | Pockets | Open holes | The ball return puts a car back at the start of the table |
 | Thrown dice, every 8 s | A leather cup comes down and shakes over the corner of the property game for nearly two seconds, its shadow on the board | They cross the road where the cup points; wait, or go through before it tips. Lying still they leave room on both sides, and are picked up 1.5 s later |
 | Spinning top | Always in sight, drifting in slow loops on the first chessboard | Whichever side it is not on: it is a third of the road wide, and slower than a braking car |
-| Pop-up reaction game | One side's buttons light up before they pop | The other side |
+| Arcade controller | Two people are playing it. A button lights up, its player's hand reaches in over it (0.8 s), slaps it down and lets go: it springs up and throws a car on it | The buttons are played one at a time, one side and then the other: keep to the middle, or to the side whose hand is waiting |
 | Dominoes | A red and white twine pinned across the road sets them off half a second later | The right half of the road; they fall behind a quick car |
-| Air hockey puck | A steady beat along the red line across the middle of the table | A car's width along both sides |
+| Air hockey | Always in sight: the puck runs loose over the whole table at one speed, straight between the sides and the soft strips at the ends. The table's air holds cars up, so they glide on and drift | It is a sixth of the table's width; steer early, since a car on the air is slow to change its way. It knocks a car aside and on, never back |
 | Loose bridge blocks, others each race | Bare, cracked wood among painted blocks; they shake before they drop | The other half of the row, or cross at speed. Two loose blocks close together are on the same side |
 
 `pool-break.mjs` rolls the balls once, when the track is built, so that they go the same way for everyone. After moving anything on the

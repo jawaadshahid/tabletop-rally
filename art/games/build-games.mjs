@@ -262,10 +262,11 @@ span('Game shelf', 1.6, 5.72, 4.9, 5.88, 0, .22, '#8d6640')
 box('Dartboard case', 4.42, 4.05, 0, .16, .9, .12, green, { heading: .06 })
 
 // ---- 8: a table-top air hockey game.
-surface('oil', [flat(5.2, 5.0, 6.3, 5.6, hockey)], '#e6f3fa', { grip: .34, noRecover: true })
+surface('oil', [flat(5.2, 5.0, 6.3, 5.6, hockey)], '#e6f3fa', { grip: .24, noRecover: true })
 ramp('ramp', [5.02, 5.3, 0], [5.2, 5.3, hockey], .6, '#9ab4c4', { noRecover: true })
 ramp('ramp', [6.3, 5.3, hockey], [6.48, 5.3, 0], .6, '#9ab4c4', { noRecover: true })
 for (const y of [4.98, 5.62]) span('Air hockey side', 5.02, y - .025, 6.48, y + .025, 0, .1, '#d5493f')
+for (const x of [5.2, 6.286]) span('Air hockey lip', x, 5.005, x + .014, 5.595, hockey, .004, '#2a2d34', { solid: false })
 
 // ---- 9: the marble maze, a wooden tray with holes.
 const tray = { x0: 5.25, y0: 3.72, x1: 6.75, y1: 4.84 }
@@ -449,8 +450,8 @@ const hazards = {
   top: { ...spot(3.24, 2.3, boards[0]), radius: u(.038), high: u(.08), sweep: u(.12), loop: u(.06) },
   buttons: [[.52, 4.5, 0], [.72, 4.58, 1], [.52, 4.7, 0], [.72, 4.78, 1]].map(([x, y, set]) => ({ ...spot(x, y, .035), radius: u(.055), set })),
   dominoes: { trigger: pad(3.62, 3.68, 0, .1, .5), half: u(.026), high: u(.112), thick: 5, row: dominoes },
-  // The puck goes up and down the red line across the middle of the table.
-  puck: { ...spot(5.75, 5.3, hockey), radius: u(.045), swing: u(.165) },
+  // The puck runs loose over the whole table, from side to side and end to end; the air under it holds cars up too.
+  puck: { ...spot(5.75, 5.3, hockey), radius: u(.045), swingX: u(.49), swingY: u(.245), halfX: u(.55), halfY: u(.3) },
   bridge: { x0: r2(X(bridge.x0)), y0: r2(Y(bridge.y0)), y1: r2(Y(bridge.y1)), z: r2(Z(property)), cell: u(bridge.cell), loose: bridge.loose },
 }
 

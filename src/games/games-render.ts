@@ -1,4 +1,4 @@
-import { blockAt, buttonAt, diceAt, dominoAt, puckAt, topAt } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, onAir, puckAt, topAt } from './hazards.ts'
 import { hazardSounds } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
@@ -254,7 +254,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     return node
   }
   // Buttons that would throw a car up shine.
-  for (const [name, colour] of [['button.0.lit', new Color(.10, .55, .95)], ['button.1.lit', new Color(.95, .22, .08)]] as const) {
+  for (const [name, colour] of [['button.0.lit', new Color(.03, .30, .62)], ['button.1.lit', new Color(.62, .09, .03)]] as const) {
     const [one] = models.get(name)!, material = (one.material as StandardMaterial).clone()
     material.emissive = colour
     material.update()
@@ -275,7 +275,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
     return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
-      lit: [1, 1, 1], shone: [0, 0, 0], fresh: true }
+      lit: [1, 1, 1], shone: [0, 0, 0], fresh: true, float: 0 }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -338,7 +338,11 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         car.fresh = true
         continue
       }
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // On the air hockey table the air holds a car up a little, and it rides there unsteadily.
+      const afloat = pose.phase === 'surface' && !pose.wreck && onAir(games.hazards.puck, pose) ? 1 : 0, now = session.hazards.clock.time * 2 * Math.PI + i
+      car.float = car.fresh ? afloat : car.float + (afloat - car.float) * .12
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + car.float * (4.2 + 1.1 * Math.sin(now * .75)), pose.heading,
+        pose.pitch + car.float * .035 * Math.sin(now * .625), pose.roll + car.float * .05 * Math.sin(now * .5 + 1))
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
@@ -370,9 +374,15 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       sound('dice', dice.landed, view, die, 1500, 420, .3, true)
     }
     sound('top', time % .5 < .25, view, topAt(spec.top, time), 210, 205, .05)
-    for (const button of spec.buttons) sound('button' + button.set, buttonAt(button.set, time).up > .4, view, button, 640, 1120, .12)
+    spec.buttons.forEach((button, i) => {
+      const { up, pressed } = buttonAt(i, time)
+      sound('slap' + i, pressed, view, button, 900, 260, .07, true)
+      sound('button' + i, up > .4, view, button, 640, 1120, .12)
+    })
     const puck = puckAt(spec.puck, time)
-    sound('puck', time % 1.2 < .18, view, puck, 1320, 390, .11)
+    sound('puck', puck.bounced, view, puck, 1320, 390, .11)
+    // The hiss of the table's air, while the car being followed is on it.
+    sound('air', onAir(spec.puck, view) && time % .3 < .15, view, view, 5200, 4600, .32, true)
     if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>
       sound('tile' + i, dominoAt(i, toppled).falling, view, tile, 560 + i % 3 * 80, 170, .08))
     shaken.forEach((age, i) => sound('block' + i, blockAt(age).shaking, view,

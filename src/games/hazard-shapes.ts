@@ -2,7 +2,7 @@
 // art/games/build_games_things.py, the pool table's from pool-things.ts; the timing is in hazards.ts.
 import { Quat, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
-import { blockAt, buttonAt, diceAt, dominoAt, poolAt, puckAt, topAt, toppleAgain } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, playerAt, poolAt, puckAt, topAt, toppleAgain } from './hazards.ts'
 import type { gamesHazards, GamesHazards } from './hazards.ts'
 
 type Tools = {
@@ -45,9 +45,13 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
 
   const thrown = [0, 1].map(n => ({ die: model(`thrown_die.${n}`, 'estate'), under: shadowOf('Die', dice.half * 1.5) }))
   const cup = model('dice_cup', 'estate'), dark = shadowOf('Cup', 2), thrower = arm('dice_arm'), wrist = new Vec3(), turned = new Quat()
+  // Their real shadows would fall far away, on the maze beyond the table, with nothing in sight to cast them: `dark` stands in.
+  for (const part of [cup, ...thrower]) part.render!.castShadows = false
   const spinner = model('top', 'chess'), spot = shadowOf('Top', top.radius * .7)
   const spin = new Quat(), over = new Quat(), axis = new Vec3(), wristBack = .12
   const pads = buttons.map(b => ['dark', 'lit'].map(how => model(`button.${b.set}.${how}`)))
+  // Whoever plays the controller sits on the floor beside it: one by the wall, one by the beanbag, their sleeves the colour of their buttons.
+  const players = [Math.atan2(-.42, .9), Math.atan2(-.42, -.9)].map((way, set) => ({ way, hand: [model('press_hand'), ...arm(`player_arm.${set}`)], under: shadowOf('Hand', 2) }))
   const row = dominoes.row.map((_, i) => model(`domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`))
   const { trigger } = dominoes, strip = model('trigger')
   place(strip, trigger.x, trigger.y, trigger.z)
@@ -125,11 +129,20 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     if (!hid) place(spot, whirl.x, whirl.y, top.z + .5)
 
     buttons.forEach((b, i) => {
-      const { lit: bright, up } = buttonAt(b.set, time)
+      const { lit: bright, up } = buttonAt(i, time)
       pads[i].forEach((entity, k) => {
         show(entity, bright === (k === 1))
-        if (entity.enabled) place(entity, b.x, b.y, b.z + up * 11)
+        if (entity.enabled) place(entity, b.x, b.y, b.z + (up < 0 ? up * .6 : up * 11))
       })
+    })
+    players.forEach(({ way, hand, under }, set) => {
+      const { x, y, z, reach: near, high } = playerAt(buttons, set, time), away = (1 - near) * 74
+      const hx = x - Math.cos(way) * away, hy = y - Math.sin(way) * away
+      for (const part of hand) place(part, hx, hy, z + .4 + high * 34 + (1 - near) * 22, way, -high * .1)
+      show(under, near > .55)
+      const spread = 6 + high * 3
+      under.setLocalScale(spread, 1, spread * .8)
+      place(under, hx - Math.cos(way) * 26, hy - Math.sin(way) * 26, z + .5)
     })
 
     dominoes.row.forEach((d, i) => {

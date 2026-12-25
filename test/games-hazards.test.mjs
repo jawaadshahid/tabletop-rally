@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
-import { blockAt, buttonAt, diceAt, dominoAt, gamesCycle, looseBlocks, poolAt, puckAt, topAt, toppleAgain } from '../src/games/hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, gamesCycle, looseBlocks, onAir, playerAt, poolAt, puckAt, topAt, toppleAgain } from '../src/games/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -113,10 +113,14 @@ test('the top wanders slowly in loops, clear of the chessmen, and flicks a car o
   }
 })
 
-test('the controller lights up one side before its buttons pop, while the other side stays down', () => {
+test('a hand reaches in over a lit button of the controller, holds it down and lets it spring up, while the other side is safe', () => {
   for (const [i, b] of spec.buttons.entries()) {
-    const start = b.set * 1.5, up = Array.from({ length: 150 }, (_, k) => start + k / 100).find(t => buttonAt(b.set, t).up > .3)
-    assert.ok(buttonAt(b.set, up - .6).lit && !buttonAt(1 - b.set, up).lit)
+    const start = i * 1.5, up = Array.from({ length: 150 }, (_, k) => start + k / 100).find(t => buttonAt(i, t).up > .3)
+    assert.ok(buttonAt(i, up - .75).lit, 'lit well before')
+    assert.deepEqual(spec.buttons.filter((_, k) => buttonAt(k, up).lit || buttonAt(k, up - .1).pressed), [b], 'one at a time')
+    const over = playerAt(spec.buttons, b.set, up - .4), down = playerAt(spec.buttons, b.set, up - .1)
+    assert.ok(over.reach > .99 && over.high > .9 && Math.hypot(over.x - b.x, over.y - b.y) < 1, 'the hand is over it first')
+    assert.ok(down.high < .1 && buttonAt(i, up - .1).up < -.9, 'and presses it down')
     const { car, run } = put(up - .05, b.x, b.y, b.z)
     let flew = false
     run(1, idle, () => { flew ||= car.phase === 'jump' })
@@ -156,19 +160,38 @@ test('the dominoes fall behind the car that sets them off, over half the road, a
   assert.equal(dominoAt(last, toppleAgain).over, 0)
 })
 
-test('the puck leaves room on both sides, and hits a car once on its way over', () => {
-  const { puck } = spec
-  let widest = 0
-  for (let t = 0; t < 2.4; t += .01) widest = Math.max(widest, Math.abs(puckAt(puck, t).y - puck.y))
-  const side = games.track.colliders.find(c => c.name === 'Air hockey side')
-  assert.ok(Math.abs(side.y - puck.y) - side.halfY - widest - puck.radius > 30, 'a car fits past')
-  // Straight at it from all moments: never more than two knocks before it is through.
-  for (let time = 0; time < 2.4; time += .15) {
-    const { car, run } = put(time, puck.x - 200, puck.y, puck.z, 0, 250)
+test('the puck runs loose over the whole table, stays on it, and leaves a way past', () => {
+  const { puck } = spec, side = games.track.colliders.find(c => c.name === 'Air hockey side'), half = Math.abs(side.y - puck.y) - side.halfY
+  const seen = Array.from({ length: 2400 }, (_, k) => puckAt(puck, k / 100)), xs = seen.map(p => p.x - puck.x), ys = seen.map(p => p.y - puck.y)
+  assert.ok(Math.max(...xs) + puck.radius <= puck.halfX && Math.max(...ys) + puck.radius <= half, 'on the table')
+  assert.ok(Math.max(...xs) > .8 * puck.halfX && Math.max(...ys) > .8 * (half - puck.radius), 'all over it')
+  // Wherever it is, a car (18 wide) fits past on one side with room to spare.
+  assert.ok(ys.every(y => half + Math.abs(y) - puck.radius > 80), 'a car fits past')
+  // It never jumps: it goes at one speed, and only turns round.
+  for (let k = 1; k < seen.length; k++) assert.ok(Math.hypot(seen[k].x - seen[k - 1].x, seen[k].y - seen[k - 1].y) < 3)
+  // Straight down the table from all moments: a few knocks at the most before it is through.
+  let clean = 0
+  for (let time = 0; time < 24; time += .6) {
+    const { car, run } = put(time, puck.x - 260, puck.y, puck.z, 0, 250)
     let knocks = 0, vy = 0, through = 0
-    run(6, gas, (_, t) => { if (Math.abs(car.vy - vy) > 100) knocks++; vy = car.vy; if (!through && car.x > puck.x + 60) through = t })
-    assert.ok(through && knocks <= 3, `at ${time.toFixed(2)}: ${knocks} knocks`)
+    run(7, gas, (_, t) => { if (!through && Math.abs(car.vy - vy) > 60) knocks++; vy = car.vy; if (!through && car.x > puck.x + puck.halfX) through = t })
+    assert.ok(through && knocks <= 3, `at ${time.toFixed(2)}: ${knocks} knocks, through ${through}`)
+    if (!knocks) clean++
   }
+  assert.ok(clean >= 15, clean + ' of 40 without even trying')
+})
+
+test('the air hockey table holds a car up: it glides where it would stop elsewhere, and drifts aside', () => {
+  const { puck } = spec, glide = put(3.2, puck.x - 250, puck.y + 90, puck.z, 0, 240), before = glide.car.y
+  let least = 240, aside = 0
+  glide.run(1.2, idle, () => { least = Math.min(least, Math.hypot(glide.car.vx, glide.car.vy)); aside = Math.max(aside, Math.abs(glide.car.y - before)) })
+  assert.ok(least > 160, 'still going at ' + least.toFixed(0))
+  assert.ok(aside > 2 && aside < 90, 'pushed ' + aside.toFixed(1))
+  // From a standstill it can still drive off.
+  const slow = put(0, puck.x, puck.y, puck.z, 0, 0)
+  let off = false
+  slow.run(8, gas, () => { off ||= !onAir(puck, slow.car) })
+  assert.ok(off, 'drives off')
 })
 
 test('the bridge has other loose blocks each race, never both halves of a row, and they drop after a shake', () => {

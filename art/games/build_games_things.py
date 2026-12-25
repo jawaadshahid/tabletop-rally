@@ -142,6 +142,21 @@ def cue_bridge(m):
 
 cup_hand(next(t for t in things if t.name == "dice cup"), cup * .5)        # its wrist is .12 behind the cup: wristBack in hazard-shapes.ts
 sleeve("dice arm", (0, 0, 0), (1, 0, 0), "#8c2f39")
+
+
+def press_hand(m):
+    """A right hand slapping a button, seen from above: bent fingers, their tips together at the origin, the wrist behind (-x)."""
+    for knuckle, tip, end, r in ((.031, .021, -.004, .0094), (.010, .002, .004, .0098), (-.012, -.018, -.002, .0093), (-.032, -.036, -.016, .0082)):
+        finger(m, [(end - .078, knuckle, .040), (end - .040, (knuckle + tip) / 2, .045), (end - .012, tip, .029), (end, tip, .011)], r)
+    finger(m, [(-.120, .034, .028), (-.088, .054, .026), (-.058, .058, .019)], .0112)
+    m.hose("satin", SKIN, [(-.150, .002, .042), (-.128, .002, .042), (-.100, .000, .041), (-.076, -.001, .040), (-.067, -.001, .039)], [.029, .034, .040, .041, .034], sides=16, flat=.38)
+    m.hose("satin", SKIN, [(-.135, .002, .042), (-.165, .002, .050), (-.200, .002, .062)], [.031, .028, .027], sides=14, flat=.8)
+    return (-.186, .002, .057), (-.91, 0, .41)
+
+
+wrist, up_arm = press_hand(thing("press hand"))
+sleeve("player arm.0", wrist, up_arm, "#2f6a9c", long=.24)
+sleeve("player arm.1", wrist, up_arm, "#b8452f", long=.24)
 m = thing("cue grip")
 sleeve("grip arm", *cue_grip(m, .0146), "#c9962e")
 m = thing("cue bridge")
@@ -167,7 +182,7 @@ radius = hazards["buttons"][0]["radius"] * U
 for n, colour in ((0, "#1b5f96"), (1, "#a62f22")):
     for on in (0, 1):
         m = thing(f"button.{n}.{'lit' if on else 'dark'}")
-        paint = ("#48c4ff", "#ff6a48")[n] if on else colour
+        paint = ("#1f8fe8", "#f0432a")[n] if on else colour
         m.turned("lit" if on else "gloss", paint, [(radius, -.022), (radius, 0), (radius - .003, .0026), (radius * .8, .0030), (radius * .74, .0022), (0, .0018)], sides=40)
 
 # Big dominoes that fall over the road. Their foot's edge is the hinge: they stand behind it, and go over towards +x.

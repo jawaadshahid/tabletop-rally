@@ -677,6 +677,12 @@ def hockey_side(m, s, w, d, h):
         m.box("satin", "#22252b", (.05, d + .002, h * .8), (e * (w / 2 - .026), 0, 0), .010, steps=2)
 
 
+@model("Air hockey lip")
+def hockey_lip(m, s, w, d, h):
+    """The soft strip at each end of the table that keeps the puck on it: low enough to drive over."""
+    m.box("matte", "#2a2d34", (w, d, h), soft=.0018, steps=2)
+
+
 # ------------------------------------------------------------------ the marble maze
 def maze_holes(faces):
     """Where the holes are and how wide: the layout ends with 32 small faces round each, which start on its rim."""

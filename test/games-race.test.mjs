@@ -89,10 +89,12 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
   assert.ok(fresh[1] >= toppleAgain && fresh.slice(3).every(t => t === 99), 'dominoes up and blocks in place')
 })
 
-for (const seed of [1, 2, 3, 5]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
+// Two drivers of the same speed can lap side by side for minutes before one gets away, so it is given a quarter of an hour.
+for (const seed of [1, 2, 3, 5, 6]) test('an Elimination runs to its end, nobody gets stuck, and every round starts clear of everything, seed ' + seed, () => {
   const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
   let { round } = room, rounds = 0, view
-  for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
+  const seen = new Map()
+  for (let i = 0; i < 120 * 900 && room.phase !== 'finished'; i++) {
     step()
     const { x, y } = room.elimination
     if (room.round !== round) {
@@ -106,6 +108,13 @@ for (const seed of [1, 2, 3, 5]) test('an Elimination runs to its end, with ever
       }
     } else if (view) assert.ok(Math.hypot(x - view.x, y - view.y) < 40, 'the shared camera never jumps')
     view = { x, y }
+    // Whoever is still in the round gets on: only cars that are out of it are parked.
+    if (i % 1200 === 0) for (const slot of room.players.keys()) {
+      const driver = room.desk.driver(slot), racing = room.phase === 'racing' && room.lives[slot] && !(room.elimination.outsideTicks[slot] >= 120)
+      const was = seen.get(slot), now = racing ? { x: driver.car.x, y: driver.car.y, round } : undefined
+      if (now && was?.round === round) assert.ok(Math.hypot(now.x - was.x, now.y - was.y) > 60, `driver ${slot} stuck at ${i / 120} s`)
+      seen.set(slot, now)
+    }
   }
   assert.equal(room.phase, 'finished')
   assert.ok(rounds >= 2)
