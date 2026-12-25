@@ -398,11 +398,20 @@ def road_marks():
     # The rug is thicker than the tape is.
     on_rug = lambda p: p[2] < .01 and rx0 < p[0] < rx1 and min(ry0, ry1) < p[1] < max(ry0, ry1)
 
+    def from_join(p):
+        """How far this is from where two squares of a chessboard meet, where it is dark."""
+        x, y = p.x / U, -p.y / U
+        for b in shapes:
+            if b["n"] == "Chessboard" and abs(b["x"] - x) < b["halfX"] and abs(b["y"] - y) < b["halfY"]:
+                square = b["halfX"] / 4
+                return min(min(v % square, square - v % square) for v in (x - b["x"], y - b["y"]))
+        return 0
+
     def tape(g, colour, a, b, wide, up):
         """One length pulled off the roll, pressed down and torn off, as in the home office: straight, with ragged ends."""
         a, b = Vector(a), Vector(b)
         way, along = (b - a).normalized(), pick.random()
-        side, teeth, slant, rim = Vector((-way.y, way.x, 0)), 7, pick.uniform(-.0022, .0022), []
+        side, teeth, slant, rim = Vector((-way.y, way.x, 0)), 5, pick.uniform(-.0022, .0022), []
         for end, sign in ((a, -1), (b, 1)):
             for k in range(teeth + 1):
                 t = (k / teeth - .5) * -sign
@@ -411,14 +420,22 @@ def road_marks():
             bm = bmesh.new()
             strips[g] = bm, bm.loops.layers.uv.new("UVMap"), []
         bm, layer, tints = strips[g]
-        f = bm.faces.new([bm.verts.new(p) for p in rim])
-        f.normal_update()
-        if f.normal.z < 0:
-            f.normal_flip()
-        for loop in f.loops:
-            p = loop.vert.co - a
-            loop[layer].uv = (along + p.dot(way) / .3, (p.dot(side) + wide / 2) / .3 + along)
-        tints.append([c * pick.uniform(.93, 1.02) for c in office.linear(colour)])
+        # On a board, each square has its own place in the light picture: short pieces take the light of what is right under them.
+        pieces = 1 if g in (None, "pool") else max(1, round((b - a).length / .016))
+        rims = [bm.verts.new(p) for p in rim]
+        cuts = [[bm.verts.new(a.lerp(b, k / pieces) + side * wide * e + Vector((0, 0, up))) for e in (-.5, .5)] for k in range(1, pieces)]
+        ends = [rims[:teeth + 1], *cuts, rims[:teeth:-1]]                       # each from one side of the tape to the other
+        shade = [c * pick.uniform(.93, 1.02) for c in office.linear(colour)]
+        for one, two in zip(ends, ends[1:]):
+            loop = [*one, *reversed(two)]                                       # facing up, starting where its light is taken from
+            if sum(p.co.x * q.co.y - q.co.x * p.co.y for p, q in zip(loop, loop[1:] + loop[:1])) < 0:
+                loop.reverse()
+            best = max(range(len(loop)), key=lambda k: from_join(loop[k].co))
+            f = bm.faces.new(loop[best:] + loop[:best])
+            for corner in f.loops:
+                p = corner.vert.co - a
+                corner[layer].uv = (along + p.dot(way) / .3, (p.dot(side) + wide / 2) / .3 + along)
+            tints.append(shade)
 
     def lay(g, colour, line):
         """Tape does not bend: round a corner it goes down in short lengths, each lapping over the last."""
