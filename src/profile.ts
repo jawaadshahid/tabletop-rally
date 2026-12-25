@@ -1,3 +1,4 @@
+import { songs } from './garage/music.ts'
 import { initialMix, validMix } from './preferences.ts'
 import type { Profile, Mix } from './preferences.ts'
 
@@ -45,9 +46,10 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
   key.onclick = () => key.select()
   const code = element<HTMLInputElement>('login-code')
   const save = element<HTMLButtonElement>('save-profile')
+  songs.forEach(track => song.add(new Option(track.name)))
   cars.forEach(car => model.add(new Option(car.name)))
   function preview() {
-    mix = { effects: +effects.value, music: +music.value, song: song.value as Mix['song'], sound: sound.value as Mix['sound'] }
+    mix = { effects: +effects.value, music: +music.value, song: song.value, sound: sound.value as Mix['sound'] }
     element('effects-value').textContent = effects.value + '%'
     element('music-value').textContent = music.value + '%'
     update(mix)
@@ -55,7 +57,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
   function fill() {
     name.value = driver?.name ?? ''
     model.selectedIndex = driver?.model ?? current()
-    song.value = mix.song
+    song.value = songs.some(s => s.name === mix.song) ? mix.song : songs[0].name
     sound.value = mix.sound
     effects.value = String(mix.effects)
     music.value = String(mix.music)

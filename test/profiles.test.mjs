@@ -16,7 +16,7 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
     method: 'POST', headers: { 'Content-Type': 'application/json', cookie, origin },
     body: JSON.stringify({ action, ...data }),
   })
-  const profile = { ...initialMix, name: 'Driver', model: 4, music: 35 }
+  const profile = { ...initialMix, name: 'Driver', model: 4, music: 35, song: 'Acid Drop' }
   assert.equal((await call('save', { profile })).status, 401)
   assert.equal((await call('register', { profile }, '', 'https://example.org')).status, 403)
   const registered = await call('register', { profile })
@@ -27,6 +27,7 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
   const other = login.headers.get('set-cookie').split(';')[0]
   assert.deepEqual(await login.json(), { profile })
   assert.equal((await call('save', { profile: { ...profile, music: 101 } }, other)).status, 400)
+  assert.equal((await call('save', { profile: { ...profile, song: 'unknown' } }, other)).status, 400)
   profile.music = 70
   await call('save', { profile }, other)
   assert.deepEqual(await (await call('read', {}, cookie)).json(), { profile })

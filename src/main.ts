@@ -1,4 +1,4 @@
-import { carAudio, enableAudio, setMix, setVoice } from './audio.ts'
+import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMix, setVoice } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
@@ -164,6 +164,8 @@ function renderRoom(update: RoomUpdate) {
   presentWin(lastRoomUpdate.snapshot, update.snapshot)
   const previous = lastRoomUpdate.snapshot?.race
   const current = update.snapshot?.race
+  if (current?.phase === 'countdown' && (previous?.phase !== 'countdown' || previous.countdown !== current.countdown)) countdownAudio(false)
+  if (previous?.phase === 'countdown' && current?.phase === 'racing') countdownAudio(true)
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
@@ -772,8 +774,9 @@ class RaceView {
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, settingsPanel.open ? 0 : delta)
-      carAudio(settingsPanel.open ? undefined : car, car.phase)
+      const { car, engine, world, paused, laps, time, best, missed, hint, last } = this.solo.frame(controls, settingsPanel.open ? 0 : delta)
+      if (paused || settingsPanel.open) stopDriving()
+      else driveAudio(world, car, engine, controls, delta)
       this.showPlace?.([car], 0)
       driveButtons.meter(car.charge)
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
@@ -788,7 +791,7 @@ class RaceView {
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
     this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
-    if (!snapshot) carAudio()
+    if (!snapshot) stopDriving()
     if (room && snapshot) {
       const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot
@@ -810,8 +813,8 @@ class RaceView {
         this.fitCanvas()
       }
       if (frame && slot !== undefined && this.draw) {
-        const motion = frame.desk?.cars[slot]
-        carAudio(racePhase === 'racing' && motion ? { ...frame.cars[slot]!, charge, slide: motion.slide } : undefined, motion?.phase)
+        if (racePhase === 'racing' || rtt !== undefined) roomAudio(this.draw.world, frame, slot, controls, delta)
+        else stopDriving()
         this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
         const marker = this.draw(frame, slot, delta, identify)
         if (this.marker && this.canvas) {
@@ -823,7 +826,7 @@ class RaceView {
         }
         gameArea.classList.remove('loading-desk')
       } else {
-        carAudio()
+        stopDriving()
         if (this.marker) this.marker.hidden = true
       }
       return

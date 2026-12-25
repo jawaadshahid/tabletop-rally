@@ -145,7 +145,7 @@ The script prints UTC start and end times and separate totals for active and idl
 
 Use the sliders button in solo, the lobby or a race. Guests can keep playing without an account. Guest audio settings stay in this browser. Choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
 
-**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The two original music loops start muted by default. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
+**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. The nine-song Garage Shed playlist starts muted by default. Raise Music to hear the selected first song. The jukebox then plays through the full list and wraps around. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
 
 ### Hosting profiles
 

@@ -44,7 +44,7 @@ import { gymScene } from './gym-render.ts'
 import { drawEverything, inside } from './warm-up.ts'
 import { washerSpray } from './washer-spray.ts'
 import type { GarageCarModel } from './cars.ts'
-import { jetOn, washerJet, washerWarn } from './garage-physics.ts'
+import { washerJet, washerWarn } from './garage-physics.ts'
 import type { GarageCar, GarageTrack, GarageWater, GarageWorld } from './garage-physics.ts'
 
 export type GarageView = { x: number; y: number; z: number }
@@ -526,7 +526,6 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     for (const { dissolve } of cars) dissolve(1)
     marksNode.destroy()
     const sound = hazardSounds()
-    let lastAngle = 0
     const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
       shared: SharedView | false = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
@@ -626,13 +625,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
           for (const instance of known.instances) instance.setParameter('sunHere', sunThere)
         }
       }
-      if (track.spinner && scene.blade) {
-        sound('blade', scene.blade.angle !== lastAngle, view, track.spinner, 82, 610, 1.6)
-        lastAngle = scene.blade.angle
-      }
       if (track.washer && scene.water) {
         sound('pedal', scene.water.pressed, view, track.washer.trigger, 440, 130, .09)
-        sound('jet', jetOn(scene.water), view, track.washer.jet, 4100, 1200, washerJet, true)
       }
       if (track.gym && scene.gym !== undefined) {
         sound('vacuum', vacuumAt(scene.gym).pull > 0, view, track.gym.vacuum, 360, 1350, 2, true)

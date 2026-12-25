@@ -40,5 +40,5 @@ export async function gamesRoomRenderer(canvas: HTMLCanvasElement, colours: numb
   return roomModels((...args: Parameters<typeof camera>) => {
     mine = args[1]
     return camera(...args)
-  }, setCar, colours)
+  }, setCar, colours, world)
 }
