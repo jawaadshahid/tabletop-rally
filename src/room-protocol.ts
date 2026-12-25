@@ -1,8 +1,8 @@
 import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
-import type { SharedView } from './desk-drop-camera.ts'
+import type { SharedView } from './track-camera.ts'
 import type { CarState, Controls } from './driving.ts'
-import type { LabCar } from './desk-drop-lab-physics.ts'
+import type { GarageCar } from './garage/garage-physics.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -96,14 +96,14 @@ export interface PlayerState {
   desk?: DeskCarMotion
 }
 
-export type DeskCarMotion = Pick<LabCar, 'pitch' | 'roll' | 'phase' | 'slide'> & { recovery: number; missed?: string }
+export type DeskCarMotion = Pick<GarageCar, 'pitch' | 'roll' | 'phase' | 'slide'> & { recovery: number; missed?: string }
 export type RoundVictory = {
   car: CarState
   camera: Pick<SharedCamera, 'x' | 'y' | 'z'>
   desk?: Pick<DeskCarMotion, 'pitch' | 'roll' | 'phase'>
 }
 export type DeskPropChange = [id: number] | [id: number, x: number, y: number, height: number, heading?: number]
-type WireDeskCar = [slot: number, pitch: number, roll: number, phase: LabCar['phase'], recovery: number, missed?: string | null, slide?: number]
+type WireDeskCar = [slot: number, pitch: number, roll: number, phase: GarageCar['phase'], recovery: number, missed?: string | null, slide?: number]
 
 export type GarageMotion = {
   blade: number
@@ -112,7 +112,7 @@ export type GarageMotion = {
   flips?: Record<number, [towards: number, angle: number]>
   fade: number[]
   lift: number[]
-  /** Only on Desk Drop. */
+  /** Only on Home Office. */
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
   games?: number[]

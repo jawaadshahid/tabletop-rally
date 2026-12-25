@@ -1,6 +1,6 @@
 # Garage Shed: Blender track pipeline
 
-Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Desk Drop and Games Room.
+Garage Shed is the first Blender-built track. It shares the solo and multiplayer track lists, driving controls and eight car models with Home Office and Games Room.
 
 ![Overview](renders/overview.png)
 
@@ -23,7 +23,7 @@ or WASD. Left Shift boosts and R puts the car back on the course.
 ## The course
 
 About 53 m of course, a lap of roughly 75 to 95 seconds. The camera and the car
-handling are Desk Drop's: the same camera angle and distance, the same steering
+handling are Home Office's: the same camera angle and distance, the same steering
 and grip, the same jumps, falls and recovery.
 
 1. **Start straight** along the front of the shed.
@@ -342,10 +342,10 @@ In game (`src/garage/`):
   the ground: `ground-light.ts` looks up how much of the baked sun reaches the spot, so a car goes dark as it drives into the shade of a
   tyre, its own shadow fades there, and its tyre tracks take the colour of the light they lie in. Their shadows cannot be in the bake,
   so `contact-shadow.ts` gives each one a dark line where it stands and its outline swept along the floor away from the sun.
-- **Camera**: Desk Drop's (`desk-drop-camera.ts`, `isometric.ts`), following the car's height.
+- **Camera**: Home Office's (`track-camera.ts`, `isometric.ts`), following the car's height.
 - **Post-processing** (PlayCanvas `CameraFrame`): AgX tone mapping (the same as the
   Blender renders), then contrast and richness (`car-colour.ts`), light bloom, vignette and a little vibrance. Add MSAA except on low quality, and SSAO on high.
-- **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Desk Drop's jump, fall and
+- **Gameplay** (`garage-physics.ts`): the shared `stepCar` handling, Home Office's jump, fall and
   crash rules on top of the Blender surfaces, box and outline colliders, pushable props, gates and lap timing.
 
 ## Scene contract

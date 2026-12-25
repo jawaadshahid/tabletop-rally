@@ -1,8 +1,8 @@
 import { BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
-import type { LabCar } from './desk-drop-lab-physics.ts'
+import type { GarageCar } from './garage/garage-physics.ts'
 
-type Pose = Pick<LabCar, 'x' | 'y' | 'z' | 'phase' | 'heading' | 'slide'>
+type Pose = Pick<GarageCar, 'x' | 'y' | 'z' | 'phase' | 'heading' | 'slide'>
 type Surface = (x: number, y: number) => { height: number } | undefined
 type Point = { x: number; y: number; z: number }
 type Sample = Point & { time: number; strength: number; left?: Point; right?: Point; smoke: boolean }
@@ -18,7 +18,6 @@ export function tyreTrail(surface: Surface) {
   let nextPuff = 0
   return (car: Pose | undefined, now: number) => {
     while (segments.length && now - segments[0].end.time >= lifetime) segments.shift()
-    // Desk Drop keeps the landed phase while driving on the next desk.
     if (!car || (car.phase !== 'surface' && car.phase !== 'landed') || (car.slide ?? 0) < .1) {
       last = undefined
       return segments

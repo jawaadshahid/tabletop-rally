@@ -1,6 +1,6 @@
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
-// The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
   PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
@@ -12,8 +12,8 @@ import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
-import type { SharedView } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import type { GarageCarModel } from '../garage/cars.ts'

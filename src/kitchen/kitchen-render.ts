@@ -1,6 +1,6 @@
 // Draws the Kitchen: the baked room from art/kitchen/build_kitchen_art.py, and everything that moves in it, whose models are from
 // build_kitchen_things.py. kitchen-effects.ts moves them with the hazards.
-// The camera is the shared one (desk-drop-camera.ts), and light and fading work as in the home office (office-render.ts).
+// The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
@@ -13,7 +13,7 @@ import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'

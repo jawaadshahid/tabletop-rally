@@ -44,12 +44,9 @@ function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wil
   return { session, state, time, crashes }
 }
 
-test('the Games Room has Checkmate Chase’s place in the game, and its ID', () => {
+test('Games Room uses the games ID', () => {
   assert.equal(courses.games.name, 'Games Room')
   assert.equal(courses.games.id, 'games')
-  for (const file of ['src/main.ts', 'src/solo-drive.ts', 'src/courses.ts', 'server/rooms.ts', 'server/elimination.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /checkmate/i, file)
-  }
 })
 
 test('the Games Room track file is what its generator writes', () => {

@@ -41,17 +41,16 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Area | Where to look |
 | --- | --- |
 | Driving and car dimensions | `src/driving.ts`, `src/car-bounds.ts` |
-| Touch input and camera framing | `src/driving-buttons.ts`, `src/desk-drop-camera.ts` |
+| Touch input and camera framing | `src/driving-buttons.ts`, `src/track-camera.ts` |
 | Routes and track registration | `src/route.ts`, `src/courses.ts` |
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
 | Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
-| Desk Drop | [Home office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
-| Desk Drop before the home office (lab pages, shared code) | `art/desk-drop-geometry.mjs`, `src/desk-drop-*` |
+| Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |
 | Shared car models and selector | `art/garage/car/`, `src/garage/cars.ts`, `src/garage/car-menu.ts`, `src/driver-models.ts` |
 
-Reuse the shared handling, input and camera conventions unless the brief explicitly explores a change. Preserve simultaneous steering and throttle, track IDs and the 120 Hz simulation. Keep preview tracks out of the normal launch and room flows until integration is requested.
+Reuse the shared handling, input and camera conventions unless the brief explicitly explores a change. Preserve simultaneous steering and throttle, track IDs and the 120 Hz simulation. Keep preview-only tracks out of normal launch and room flows. When adding a track, follow [Choose the scope](CONTRIBUTING.md#choose-the-scope) and [Adding tracks](README.md#adding-tracks). Record the unused track ID and integration status. Do not ask the maintainer whether another track is welcome or wait for a decision to wire it into existing modes. Follow the contributor’s brief and respect explicit holds. Replacing a track, reusing its ID or changing shared behaviour still requires agreement.
 
 ## Artwork and exports
 
