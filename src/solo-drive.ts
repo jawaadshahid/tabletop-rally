@@ -21,7 +21,7 @@ const adapters = {
     const chosen = savedCar()
     const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
     return {
-      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         session.tick(controls)
@@ -50,7 +50,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await officeRenderer(canvas, [savedCar()], session.world.support)
     return {
-      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -82,7 +82,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await gamesRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -95,7 +95,38 @@ const adapters = {
         draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
-        const { time, best, last, lost } = session.state, skipped = session.skipped.missed
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
+        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+      },
+    }
+  },
+  async bathroom(canvas: HTMLCanvasElement) {
+    const { bathroom, bathroomSession } = await import('./bathroom/bathroom-course.ts')
+    const { bathroomRenderer } = await import('./bathroom/bathroom-render.ts')
+    const { bathroomHazards } = await import('./bathroom/hazards.ts')
+    const { bathroomBetween, packBathroom } = await import('./bathroom/bathroom-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = bathroomSession(), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const hazards = bathroomHazards(bathroom.hazards), now = () => packBathroom(session.hazards)
+    let was = now()
+    const { draw, setCar } = await bathroomRenderer(canvas, [savedCar()], { world: session.world, hazards })
+    return {
+      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        hazards.show(bathroomBetween(was, now(), part))
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
         return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
       },
     }
@@ -107,7 +138,11 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   const { driver, tick, render, timing, setCar } = adapter
   const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar
   const chosen = savedCar()
-  const menu = carMenu(chosen, model => setCar(0, model))
+  let engine = chosen.engine
+  const menu = carMenu(chosen, async model => {
+    await setCar(0, model)
+    engine = model.engine
+  })
   document.querySelector<HTMLButtonElement>('#car-toggle')!.hidden = false
   const license = document.createElement('link')
   license.rel = 'license'
@@ -138,7 +173,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       finishLoading()
     }
 
-    return { car, laps: driver.laps, missed: driver.missed, ...timing() }
+    return { car, engine, world: adapter.world, paused: menu.open, laps: driver.laps, missed: driver.missed, ...timing() }
   }
   return { reset: () => driver.recover(), frame }
 }

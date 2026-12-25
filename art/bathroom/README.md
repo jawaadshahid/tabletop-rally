@@ -1,0 +1,40 @@
+# Bathroom
+
+One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=bathroom`. Its ID is
+`bathroom`. In rooms the server runs the hazards (`server/bathroom-race.ts`) and every phone draws what it says.
+
+To work on it, run `npm run dev` and open `/bathroom.html`. `?at=0.5` starts half way round the lap. The page is not part of the
+production build.
+
+- `build-bathroom.mjs` holds the whole layout in metres: the route, surfaces, solids and checkpoints. It writes
+  `src/assets/bathroom/bathroom-track.json`. Run `node art/bathroom/build-bathroom.mjs` after every change; it prints the lap
+  length, any gap along a solid edge and anything standing in the road.
+- `plan.svg` is the first map of the route. The layout script is what counts.
+- Driving, crashes and recovery are the Garage Shed's, and the camera and stuck-car rule are the home office's, unchanged.
+- `src/bathroom/hazards.ts` holds every hazard, with its timing and strength at the top. They share one clock of 19.2 seconds,
+  so a room shows everyone the same thing. The layout script says where each one is.
+- `make_textures.py` paints the wall and floor tiles, towelling, bath foam, terrazzo and quilted paper into `textures/`.
+- `build_bathroom_art.py` models the room and the things that move, bakes the light and exports it all. It uses the home office's modelling, light and
+  export code as it stands. How to run both is at the top of each. Run it again after every layout change; `-- --quick` makes a
+  rough draft, and `-- --things` exports only what moves. It stops if a shape in the layout has no model.
+- `src/bathroom/bathroom-art.ts` loads the room and fades the vanity and shelf while a car is under them.
+- `src/bathroom/water.ts` draws the water: flat sheets with moving patterns, and one mesh of drops. Nothing is simulated.
+- To look at one hazard, add `&clock=` to start its cycle that many seconds in. `?speed` shows how fast the page draws, and
+  `?water=off` leaves the water and hazards undrawn, to compare. They still act on the car.
+
+| Hazard | Warning | Way past |
+| --- | --- | --- |
+| Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl |
+| Toothpaste | The tube lies along the back of the lane | The front of the lane; the stripe dries in five seconds |
+| Tap | It drips | The front strip. Running water pushes cars out from where it lands and leaves the basin wet for a moment |
+| Electric toothbrush, lying on its side | Its light blinks amber, then red | The front of the lane. It buzzes out over the counter and back, shoves cars forwards and makes their steering tremble |
+| Shaver | It never stops, and keeps the same pace | Its open side. Its heads sling a car round and past it |
+| Four lily pads across the bath | They dip under a car | Arrive with speed and steer for the next: each throws the car on, with a little help with the aim. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
+| Scales (short cut) | The needle | Speed throws a car over the little soaps |
+| Shower, aimed along the tray | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
+
+Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
+
+- `test/bathroom.test.mjs` drives laps, both edges, careless drivers, falls, both sides of the toilet, the basin and the
+  shortcut, and searches the floor for gaps a car could slip through.
+- `test/bathroom-hazards.test.mjs` checks each hazard through its whole cycle: its warning, the way past, and that it traps nobody.

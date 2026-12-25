@@ -2,6 +2,8 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md](README.md) first. Follow the contributor's brief. Explain effects in terms a driver or designer can check in the game.
 
+Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
+
 ## Before editing
 
 - Check the current branch, working tree and existing changes. Preserve other people's work. Identify the source files and any generated outputs before editing.
@@ -45,6 +47,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Routes and track registration | `src/route.ts`, `src/courses.ts` |
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
 | Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
+| Bathroom | [Bathroom guide](art/bathroom/README.md), `art/bathroom/`, `src/bathroom/`, `server/bathroom-race.ts` |
 | Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |
@@ -57,6 +60,8 @@ Reuse the shared handling, input and camera conventions unless the brief explici
 Edit the source and regenerate matching outputs. Inspect the export script before running it. Distinguish scripts that rebuild an editable scene from scripts that export it. Do not overwrite a hand-edited scene with a starter generator. Check the visible road against collisions, checkpoints and recovery positions after a layout change.
 
 ## Before handing back
+
+For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Use the Vite game with `rtt=0` and `rtt=80`, both with `metrics=1`. Report the actual readings and how often the driver cleared the difficult section. Label automated laps separately and flag missing emulator or phone runs.
 
 Review the diff and run the [relevant checks](CONTRIBUTING.md#check-the-change). Give exact steps to see the change, describe what you observed and list untested cases. Distinguish simulated laps, browser checks and physical device tests. Never claim a command ran if you only read it.
 

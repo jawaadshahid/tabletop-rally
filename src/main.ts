@@ -1,4 +1,6 @@
 import { bindFollow } from './follow-finger.ts'
+import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMix, setVoice } from './audio.ts'
+import { chooseModel, driver, mix, settings } from './profile.ts'
 import { carMenu, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
@@ -18,11 +20,15 @@ import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
-import { practiceRtt } from './solo-network.ts'
+import { applyPracticeDefaults, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
+if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
+  applyPracticeDefaults(pageUrl)
+  if (pageUrl.href !== location.href) history.replaceState(history.state, '', pageUrl)
+}
 const roomCode = pageUrl.searchParams.get('room')
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
@@ -80,7 +86,7 @@ let lastRoomUpdate: RoomUpdate = {}
 const voiceButton = document.querySelector<HTMLButtonElement>('#voice-open')!
 const voiceDialog = document.querySelector<HTMLDialogElement>('#voice-dialog')!
 const roomVoice = new RoomVoice(voiceDialog, voiceButton, request => room?.sendVoice(request) ?? false,
-  slot => lastRoomUpdate.snapshot?.players.find(player => player.slot === slot)?.name ?? `Driver ${slot + 1}`)
+  slot => lastRoomUpdate.snapshot?.players.find(player => player.slot === slot)?.name ?? `Driver ${slot + 1}`, setVoice)
 voiceButton.addEventListener('click', () => clearControls())
 let identifyUntil = 0
 const raceSetupPanel = document.querySelector<HTMLElement>('#race-setup')!
@@ -88,6 +94,7 @@ const readyButton = document.querySelector<HTMLButtonElement>('#confirm-ready')!
 const eliminationFrame = document.querySelector<HTMLElement>('#elimination-frame')!
 
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!
+const raceTools = document.querySelector<HTMLElement>('#race-tools')!
 const lobbyHeading = document.querySelector<HTMLElement>('.lobby-heading')!
 const gridArt = document.querySelector<HTMLElement>('#grid-track-art')!
 let gridTrack: Course['id'] | undefined
@@ -162,6 +169,8 @@ function renderRoom(update: RoomUpdate) {
   presentWin(lastRoomUpdate.snapshot, update.snapshot)
   const previous = lastRoomUpdate.snapshot?.race
   const current = update.snapshot?.race
+  if (current?.phase === 'countdown' && (previous?.phase !== 'countdown' || previous.countdown !== current.countdown)) countdownAudio(false)
+  if (previous?.phase === 'countdown' && current?.phase === 'racing') countdownAudio(true)
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
@@ -200,6 +209,8 @@ function renderRoom(update: RoomUpdate) {
   const panel = !snapshot || phase === 'practice' || finished
   gameShell.classList.toggle('room-panel-open', panel)
   lobbyHeading.hidden = !panel
+  const toolsParent = panel ? lobbyHeading : gameShell
+  if (raceTools.parentElement !== toolsParent) toolsParent.append(raceTools)
   panelTitle.textContent = finished ? 'Race results' : 'Race lobby'
   resultActions.hidden = !finished
   backLobby.disabled = !!update.reconnecting
@@ -477,6 +488,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       leavePrompt.showModal()
     })
     leavePrompt.addEventListener('close', () => {
+      if (leavePrompt.returnValue === 'lobby') return backLobby.click()
       if (leavePrompt.returnValue !== 'leave') return
       room?.leave()
       navigateTo(leaveRoom.href)
@@ -540,7 +552,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     const nameKey = `rally-name:${roomCode}`
     let saved: string | null = null
     try { saved = sessionStorage.getItem(nameKey) } catch { /* Storage can be unavailable. */ }
-    let driverName = parseDriverName(saved) ?? ''
+    let driverName = parseDriverName(saved) ?? (saved === null ? driver?.name : '') ?? ''
     const nameInput = document.querySelector<HTMLInputElement>('#driver-name')!
     const title = document.querySelector<HTMLElement>('#driver-prompt-title')!
     const submit = document.querySelector<HTMLButtonElement>('#submit-driver-name')!
@@ -551,6 +563,7 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
     cancelJoin.href = leaveRoom.href
 
     function openNameForm(editing: boolean) {
+      document.getElementById('join-settings')!.hidden = editing
       title.textContent = editing ? 'Edit display name' : creating ? 'Create a room' : 'Join the race'
       submit.textContent = editing ? 'Save name' : creating ? 'Create room' : 'Join room'
       skip.textContent = creating ? 'Create as guest' : 'Join as guest'
@@ -572,6 +585,14 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
       else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport)
     }
 
+    document.getElementById('join-settings')!.onclick = () => {
+      document.getElementById('settings-open')!.click()
+      settingsPanel.addEventListener('close', () => {
+        if (!driver) return
+        chooseModel(driver.model)
+        nameInput.value = driver.name
+      }, { once: true })
+    }
     editDriverName.addEventListener('click', () => openNameForm(true))
     cancelEdit.addEventListener('click', () => driverPrompt.close())
     skip.addEventListener('click', () => useDriverName(''))
@@ -617,7 +638,8 @@ if (!roomCode) {
       if (follow.checked) next.searchParams.set('controls', 'follow')
       if (rtt !== undefined) {
         next.searchParams.set('rtt', String(rtt))
-        if (pageUrl.searchParams.get('metrics') === '1') next.searchParams.set('metrics', '1')
+        const metrics = pageUrl.searchParams.get('metrics')
+        if (metrics !== null) next.searchParams.set('metrics', metrics)
       }
       navigateTo(next)
     })
@@ -628,7 +650,7 @@ if (!roomCode) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open || voiceDialog.open) return
+  if (event.isComposing || settingsPanel.open || leavePrompt.open || soloTrackPrompt.open || driverPrompt.open || voiceDialog.open) return
   if (event.code === 'Escape' && !event.repeat && !leaveRace.hidden) {
     event.preventDefault()
     leaveRace.click()
@@ -662,6 +684,7 @@ const renderers = {
   garage: async () => (await import('./garage/garage-room-render.ts')).garageRoomRenderer,
   desk: async () => (await import('./office/office-room-render.ts')).officeRoomRenderer,
   games: async () => (await import('./games/games-room-render.ts')).gamesRoomRenderer,
+  bathroom: async () => (await import('./bathroom/bathroom-room-render.ts')).bathroomRoomRenderer,
 }
 
 function clock(seconds: number) {
@@ -780,7 +803,9 @@ class RaceView {
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      const { car, laps, time, best, missed, hint, last } = this.solo.frame(controls, delta, follow.checked ? finger.observe : undefined)
+      const { car, engine, world, paused, laps, time, best, missed, hint, last } = this.solo.frame(controls, settingsPanel.open ? 0 : delta, follow.checked ? finger.observe : undefined)
+      if (paused || settingsPanel.open) stopDriving()
+      else driveAudio(world, car, engine, controls, delta)
       this.showPlace?.([car], 0)
       driveButtons.meter(car.charge)
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
@@ -795,10 +820,12 @@ class RaceView {
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
     this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
+    if (!snapshot) stopDriving()
     if (room && snapshot) {
       const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot
-      driveButtons.meter(snapshot.players.find(p => p.slot === slot)?.car.charge)
+      const charge = snapshot.players.find(p => p.slot === slot)?.car.charge
+      driveButtons.meter(charge)
       if (failed) {
         gameArea.classList.remove('loading-desk')
         if (rtt !== undefined) this.status.textContent = failed
@@ -815,6 +842,8 @@ class RaceView {
         this.fitCanvas()
       }
       if (frame && slot !== undefined && this.draw) {
+        if (racePhase === 'racing' || rtt !== undefined) roomAudio(this.draw.world, frame, slot, controls, delta)
+        else stopDriving()
         this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
         const marker = this.draw(frame, slot, delta, identify, follow.checked ? finger.observe : undefined)
         if (this.marker && this.canvas) {
@@ -825,12 +854,21 @@ class RaceView {
           }
         }
         gameArea.classList.remove('loading-desk')
-      } else if (this.marker) this.marker.hidden = true
+      } else {
+        stopDriving()
+        if (this.marker) this.marker.hidden = true
+      }
       return
     }
   }
 }
 
+enableAudio(mix)
+const settingsPanel = settings(clearControls, garageCars, () => garageCars.indexOf(savedCar()), setMix)
+if (!roomCode) {
+  createRoom.before(document.querySelector('#settings-open')!)
+  raceTools.hidden = true
+}
 const raceView = new RaceView()
 let previous = performance.now()
 function animate(now: number) {

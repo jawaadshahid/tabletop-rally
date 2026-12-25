@@ -2,6 +2,7 @@ import { defaultCourse, isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
 import type { SharedView } from './track-camera.ts'
 import type { CarState, Controls } from './driving.ts'
+import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
@@ -107,6 +108,8 @@ type WireDeskCar = [slot: number, pitch: number, roll: number, phase: GarageCar[
 
 export type GarageMotion = {
   blade: number
+  bladeSpeed?: number
+  hits?: [slot: number, material: import('./garage/impacts.ts').MaterialName, speed: number][]
   water: { clock: number; fired: number; pressed: boolean }
   gym: number
   flips?: Record<number, [towards: number, angle: number]>
@@ -116,6 +119,8 @@ export type GarageMotion = {
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
   games?: number[]
+  /** Only in the Bathroom. */
+  bathroom?: BathroomMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }

@@ -1,0 +1,95 @@
+import { initialMix, type Mix } from './preferences.ts'
+import type { Controls } from './driving.ts'
+import type { GarageWorld } from './garage/garage-physics.ts'
+import type { RoomPlayback } from './room-playback.ts'
+import type { Engine } from './garage/engine-sound.ts'
+import { garageCars } from './garage/cars.ts'
+import { garageSound, type HeardCar, type Knock, type OtherCar } from './garage/sound.ts'
+
+type Point = { x: number; y: number }
+let audio: ReturnType<typeof garageSound> | undefined
+let mix = initialMix, voice = false, driving = false, boosted = false
+
+export function setMix(value: Mix) { mix = value; audio?.adjust(mix, voice) }
+export function setVoice(joined: boolean) {
+  voice = joined
+  document.getElementById('voice-mix')!.hidden = !voice
+  audio?.adjust(mix, voice)
+}
+export function enableAudio(value: Mix) {
+  setMix(value)
+  function unlock() {
+    if (!window.AudioContext || document.hidden) return
+    try {
+      audio ??= garageSound(garageCars[0].engine, mix, voice)
+      if (audio.ctx.state !== 'running') void audio.ctx.resume().catch(() => {})
+    } catch { /* Driving remains available without Web Audio. */ }
+  }
+  for (const event of ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown']) window.addEventListener(event, unlock, true)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void audio?.ctx.suspend()
+    else if (audio) unlock()
+  })
+}
+
+
+export function countdownAudio(go: boolean) {
+  if (mix.sound === 'full') audio?.beep(go)
+}
+
+export function stopDriving() {
+  driving = false
+  boosted = false
+  audio?.stop()
+}
+
+export function driveAudio(world: GarageWorld, car: HeardCar, engine: Engine, controls: Controls,
+                           delta: number, others: OtherCar[] = [], heard: Knock[] = []) {
+  driving = true
+  audio?.follow(world, car, engine, controls.gas || !!controls.boost, controls.brake, delta / 1000, others, heard)
+  world.hits.length = 0
+  if (mix.sound === 'full' && controls.boost && !boosted) audio?.effect(300, 3000, .45, .35, true)
+  boosted = !!controls.boost
+}
+
+type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
+let previous: NonNullable<Frame['desk']>['garage']
+export function roomAudio(world: GarageWorld, frame: Frame, slot: number, controls: Controls, delta: number) {
+  const desk = frame.desk, state = desk?.garage
+  if (!desk || !state) return stopDriving()
+  const others: OtherCar[] = [], heard: Knock[] = []
+  let mine: HeardCar | undefined, engine = garageCars[0].engine
+  for (const [i, model] of desk.models) {
+    const pose = frame.cars[i], motion = desk.cars[i]
+    if (!pose || !motion) continue
+    const car = { ...pose, ...motion, z: pose.z ?? 0 }
+    const fitted = (garageCars[model] ?? garageCars[0]).engine
+    if (i === slot) { mine = car; engine = fitted }
+    else others.push({ slot: i, car, engine: fitted })
+  }
+  if (!mine) return stopDriving()
+  world.water = state.water
+  world.blade.speed = state.bladeSpeed ?? 0
+  // The same buffered snapshot can be drawn several times.
+  if (state !== previous) {
+    previous = state
+    for (const [i, material, speed] of state.hits ?? []) {
+      const pose = frame.cars[i]
+      if (pose) heard.push({ material, speed, x: pose.x, y: pose.y })
+    }
+  }
+  driveAudio(world, mine, engine, controls, delta, others, heard)
+}
+
+// Each renderer observes its own clock, including interpolated room snapshots.
+export function hazardSounds() {
+  const active = new Set<string>()
+  return (id: string, on: boolean, view: Point, source: Point, hz: number, end: number, seconds: number, noise = false) => {
+    if (!on) { active.delete(id); return }
+    if (active.has(id)) return
+    active.add(id)
+    if (!driving || !audio || !mix.effects) return
+    const distance = Math.hypot(view.x - source.x, view.y - source.y)
+    if (distance < 540) audio.effect(hz, end, seconds, (1 - distance / 540) * (noise ? .65 : .36), noise)
+  }
+}

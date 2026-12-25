@@ -15,6 +15,7 @@ import { negotiateSharedView, parseViewport } from '../src/track-camera.ts'
 import type { SharedView } from '../src/track-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
+import { bathroomRace } from './bathroom-race.ts'
 import { gamesRace } from './games-race.ts'
 import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
@@ -34,7 +35,7 @@ interface Player extends PlayerState, LapProgress {
   inputExpires: number
 }
 
-const simulations = { garage: garageRace, desk: officeRace, games: gamesRace } satisfies Record<Course['id'], typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
@@ -59,7 +60,7 @@ interface Room {
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
   const trackBefore = room.setup.track
-  if (room.phase === 'finished' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
+  if (room.phase !== 'practice' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
     resetReadiness(room.setup)
     room.setup.returnedBy = slot
     room.phase = 'practice'
