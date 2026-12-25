@@ -18,14 +18,14 @@ const half = .17, broad = .22, thin = .15
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
 // next, on a driver's left and then right: H hard objects (blocks fill what is left open), W a wall that follows the road,
-// D a drop, O open: more of the same to drive on. `w` is the road's half width from there on.
+// D a drop, O open: more of the same to drive on, L a painted line, with a little lawn behind it before anything solid. `w` is the road's half width from there on.
 const route = [
   // 1 Patio, and 2 the long straight down the lawn, into 3 the goal, whose net turns the road.
-  [7.9, 6.18, patio, 'HH', broad, .35], [6.25, 6.18, patio, 'HH', broad], [5.95, 6.18, 0, 'HH', broad], [1.65, 6.18, 0, 'WH', broad], [.825, 6.18, 0, 'WH', half, .46], [.825, 5.19, 0, 'HH', half, .3],
+  [7.9, 6.18, patio, 'LL', broad, .35], [6.25, 6.18, patio, 'HH', broad], [5.95, 6.18, 0, 'LH', broad], [3.6, 6.18, 0, 'LL', broad], [2.75, 6.18, 0, 'HL', broad], [2.3, 6.18, 0, 'HH', broad], [1.65, 6.18, 0, 'WH', broad], [.825, 6.18, 0, 'WH', half, .46], [.825, 5.19, 0, 'HH', half, .3],
   // 4 The flower bed: a firm path through soft soil.
   [1.25, 5.19, 0, 'HH', thin], [1.5, 5.19, bed, 'OO', thin], [1.95, 5.19, bed, 'OO', thin, .24], [2.05, 4.45, bed, 'OO', thin, .24], [2.7, 4.45, bed, 'OO', thin, .24], [2.82, 5.33, bed, 'OO', thin, .24], [3.35, 5.33, bed, 'HH', thin],
   // 5 Sweeps across the lawn.
-  [3.6, 5.33, 0, 'HH', half], [4.05, 5.33, 0, 'HH', half, .3], [4.15, 4.3, 0, 'HH', half, .4], [4.95, 4.2, 0, 'HH', broad, .5], [5.5, 5.0, 0, 'HH', broad, .5], [6.45, 5.0, 0, 'HH', half, .5],
+  [3.6, 5.33, 0, 'HH', half], [4.05, 5.33, 0, 'HH', half, .3], [4.15, 4.3, 0, 'LL', half, .4], [4.95, 4.2, 0, 'LL', broad, .5], [5.5, 5.0, 0, 'HH', broad, .5], [6.45, 5.0, 0, 'HH', half, .5],
   // 6 Down into the ants' nest, round its chambers and out.
   [6.82, 3.85, 0, 'WW', half, .4], [6.325, 3.2, -.1, 'WW', half, .35], [6.325, 2.2, nest, 'WW', half, .3], [5.445, 2.2, nest, 'WW', half, .28], [5.445, 3.135, nest, 'WW', half, .28], [4.565, 3.135, nest, 'WW', half, .28], [4.565, 1.9, 0, 'HH', half, .28],
   // 7 Boards across the pond.
@@ -33,9 +33,9 @@ const route = [
   // 8 Up a log, a plank and a rope bridge, 9 round the tree.
   [2.0, 3.8, 0, 'WW', half], [1.4, 3.8, .2, 'DD', half], [.55, 3.8, .46, 'DD', half, .3], [.55, 2.75, .76, 'DO', half], [.55, 2.45, .85, 'DD', half], [.55, 1.93, tree, 'OO', half], [.55, .55, tree, 'OO', half, .35],
   // 10 A leap on to the trampoline, over to the picnic table and down the slide.
-  [2.18, .55, tree, 'DD', half], [2.35, .55, mat, 'OO', half], [3.15, .55, mat, 'DD', half], [3.32, .55, table, 'DD', half], [5.0, .55, table, 'DD', half], [6.6, .55, 0, 'HH', half],
+  [2.18, .55, tree, 'DD', half], [2.35, .55, mat, 'OO', half], [3.15, .55, mat, 'DD', half], [3.32, .55, table, 'DD', half], [5.0, .55, table, 'DD', half], [6.6, .55, 0, 'HH', half], [6.95, .55, 0, 'LL', half],
   // 11 Between the vegetable beds, back to the patio.
-  [8.085, .55, 0, 'HH', half, .46], [8.085, 1.65, 0, 'HH', half, .35], [7.4, 2.3, 0, 'HH', half, .35], [7.4, 2.9, 0, 'HH', half, .35], [8.12, 3.52, 0, 'HH', half, .35], [8.12, 4.05, 0, 'HH', half, .35], [7.9, 4.7, 0, 'HH', half, .5], [7.9, 5.3, 0, 'HH', half], [7.9, 5.6, patio, 'HH', half],
+  [8.085, .55, 0, 'HH', half, .46], [8.085, 1.65, 0, 'LL', half, .35], [7.4, 2.3, 0, 'HH', half, .35], [7.4, 2.9, 0, 'LL', half, .35], [8.12, 3.52, 0, 'HH', half, .35], [8.12, 4.05, 0, 'LL', half, .35], [7.9, 4.7, 0, 'LL', half, .5], [7.9, 5.3, 0, 'HH', half], [7.9, 5.6, patio, 'HH', half],
 ]
 /** The shortcut: on to the seesaw as the pigeon comes down on its far end, through the air, and along a bough into the climb. Whoever is
  *  not thrown tips it over, and comes down in the `pocket`: a bit of lawn, round spots with a radius, that leads back to the road. */
@@ -338,11 +338,12 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     colliders.push({ name: 'Garden edge', ...item })
     return true
   }
-  const wants = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'H' && points[wrap(i)][2] < 50 && points[wrap(i)][2] > -8
+  const behind = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'L' ? 40 : 0          // what is solid stands this far behind a painted line
+  const wants = (i, s) => 'HL'.includes(kinds[wrap(i)][s < 0 ? 0 : 1]) && points[wrap(i)][2] < 50 && points[wrap(i)][2] > -8
   for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
     if (!wants(i, s)) continue
     for (const long of [110, 84, 56, 30]) {
-      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edges[wrap(i2)] + deep / 2 + 3), z = points[wrap(i2)][2], [dx, dy] = along(i2)
+      const deep = 30, i2 = i + Math.round(long / 2 / gap), [x, y] = beside(i2, s, edges[wrap(i2)] + deep / 2 + 3 + behind(i2, s)), z = points[wrap(i2)][2], [dx, dy] = along(i2)
       if (!wants(i2, s) || [-1, 0, 1].some(a => solidNear(x + dx * a * long / 2, y + dy * a * long / 2, z, deep / 2 + 3))) continue
       if (block(x, y, long, deep, z, [26, 38, 32, 46][made % 4], dx, dy)) break
     }
@@ -351,16 +352,18 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   for (const reach of [0, 14, 28]) for (const s of [-1, 1]) for (let i = 0; i < count * 2; i++) {
     const a = wrap(Math.floor(i / 2)), z = points[a][2], deep = 26
     if (!wants(a, s)) continue
-    const p = beside(a, s, edges[a] + deep / 2 + 3 + reach), q = beside(a + 1, s, edges[a] + deep / 2 + 3 + reach), [x, y] = i % 2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : p
+    const p = beside(a, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), q = beside(a + 1, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), [x, y] = i % 2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : p
     if (!solidNear(x, y, z, 12.5)) block(x, y, 26, deep, z, [24, 34, 28][made % 3], ...along(a))
   }
-  console.log(made, 'edge blocks')
+  console.log(made, 'edge blocks;', Object.entries({ hard: 'HW', painted: 'L', drop: 'D' }).map(([k, v]) => `${k} ${Math.round(kinds.reduce((sum, [a, b]) => sum + v.includes(a) + v.includes(b), 0) / count * 50)}%`).join(', '))
   for (const s of [-1, 1]) {
-    let open = 0, safe = 0
+    let open = 0, safe = 0, tight = 0
     for (let i = 0; i <= count; i++) {
       const here = wrap(i), kind = kinds[here][s < 0 ? 0 : 1], z = points[here][2], name = `${s < 0 ? 'left' : 'right'} at ${place(points[here])}`
       if ('HW'.includes(kind) && !solidNear(...beside(here, s, edges[here] + 14), z, 24)) open++
       else { if (open > 1) console.log(`  hard edge open for ${Math.round(open * gap)} units, ending ${name}`); open = 0 }
+      if (kind === 'L' && solidNear(...beside(here, s, edges[here] + 14), z, 12)) tight++
+      else { if (tight > 2) console.log(`  a painted line with no room behind it for ${Math.round(tight * gap)} units, ending ${name}`); tight = 0 }
       if (kind === 'D' && [40, 75, 105].every(off => stands(...beside(here, s, edges[here] + off), z))) safe++
       else { if (safe > 2) console.log(`  no drop for ${Math.round(safe * gap)} units, ending ${name}`); safe = 0 }
     }

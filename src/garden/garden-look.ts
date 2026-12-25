@@ -36,7 +36,25 @@ const plainPicture = async (url: string) => createImageBitmap(await (await fetch
 /** One mesh of a group that fades when it hides a car: the turf over the ants' nest. */
 export type FadingPart = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
 /** These lie flat: nothing that moves is ever in their shadow. */
-const flat = new Set(['mown', 'lawn', 'soil', 'path', 'gravel', 'water', 'chalk', 'hedge'])
+const flat = new Set(['mown', 'lawn', 'soil', 'path', 'gravel', 'water', 'chalk', 'paint', 'hedge'])
+
+/** Paint sprayed on a lawn sits on the blades and leaves the gaps between them bare: here in little strokes that lie every way. */
+const bladesThroughPaint = [
+  { chunk: 'opacityPS', from: 'void getOpacity() {', to: `
+    float bare(vec2 at) { return fract(sin(dot(floor(at), vec2(127.1, 311.7))) * 43758.5453); }
+    float blades(vec2 at, float turn) {
+      float c = cos(turn), s = sin(turn);
+      vec2 along = vec2(at.x * c + at.y * s, at.y * c - at.x * s) / vec2(.0125, .0026);
+      along.x += bare(vec2(along.y, turn * 9.0)) * 7.0;
+      vec2 part = fract(along);
+      return bare(along) * smoothstep(0.0, .3, part.y) * smoothstep(1.0, .7, part.y) * smoothstep(0.0, .15, part.x) * smoothstep(1.0, .7, part.x);
+    }
+    void getOpacity() {` },
+  { chunk: 'opacityPS', from: 'dAlpha = material_opacity;', to: `
+      vec2 spot = vPositionW.xz;
+      float covered = max(max(blades(spot, .5), blades(spot + .31, 1.7)), max(blades(spot + .73, 2.6), blades(spot + 1.17, 1.1)));
+      dAlpha = material_opacity * mix(.42, 1.0, smoothstep(.12, .5, covered));` },
+] as const
 
 /** Puts it in the scene. `sun` is the light on whatever moves, `sky` what the water mirrors. `frame` is to be called for each frame with
  *  the middle of the picture. */
@@ -103,6 +121,7 @@ export async function gardenLook(app: Application, sun: Entity, sky: Texture, se
           material.bumpiness = .55
         }
         changeShader(device, material, roomLines)
+        if (material.name === 'paint') changeShader(device, material, bladesThroughPaint)
         material.setParameter('gamesShade', shadows)
         material.update()
         looks.set(material, material)

@@ -16,6 +16,8 @@ what each solid here is made of).
   drops, jumps, and solids near the middle of the road. The one open edge it reports, at (2.65, 3.45), is the way on to the shortcut.
 - The lawn has holes where the road goes underground and where the pond is. The turf over the ants' nest is only drawn, and fades while
   a car is below it. Whatever is of the kind `pit` (the pond, the bushes inside the climb) puts a car back on the road.
+- The edges are of three sorts: solid things (`H`, `W`), a painted line (`L`), and drops (`D`). A line is Garden's answer to the tape in
+  Home Office: pitch paint on grass and gravel, chalk on the patio. It only marks; some 7 cm of ground lie behind it before anything solid.
 - On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Low ramps have an edge up to about 17 cm:
   a car that falls less than that is not taken to have crashed, and would be left outside the road.
 - The shortcut is on to the seesaw as the pigeon lands, through the air and along a bough. A mistimed car tips the seesaw over and comes

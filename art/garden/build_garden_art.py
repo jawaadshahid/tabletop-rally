@@ -69,6 +69,7 @@ FINISHES.update({
     "plastic": dict(rough=.34),
     "cloth": dict(rough=.9, shiny=.1),
     "chalk": dict(rough=.95, shiny=.1, clear=.80),
+    "paint": dict(rough=.95, shiny=.1, clear=.92),                       # on grass and gravel: garden-look.ts lets blades show through
     "leafy": dict(rough=1, shiny=0),
 })
 theirs = making.picture
@@ -107,7 +108,7 @@ def save_shade(shadows):
 PATH = [p for p in ROAD if on_bed(*back(p[1], p[2]), .27) and p[2] > Y(5.72)]
 MOWN = [i for a, b in ((PATIO_END, BED_IN), (BED_OUT, DOWN), (UP, BOARDS), (BANK, LOG)) for i in run(a, b)]
 near_path = lambda x, y: min(math.hypot(x - p[1], y - p[2]) - p[4] for p in PATH)
-long_grass = lambda i: 24 * U if i in VERGE else 0
+long_grass = lambda i: 24 * U if i in VERGE and "L" not in data["kinds"][i] else 0         # nothing grows over a painted line
 
 
 def strip(m, material, colour, run, side, up, jagged=0.0, lies=False, parts=1, worn=1.0):
@@ -330,18 +331,59 @@ def floors():
 
 
 def road_marks():
-    """An arrow every so often, chalked on whatever the road is there."""
-    m = Maker("Chalk mark", None)
+    """What Home Office does in tape, in paint: a white line wherever the layout says the road's edge is one, and an arrow of three strokes
+    every so often. It is the paint of a football pitch on grass and gravel, and chalk on what is hard."""
+    m, kinds = Maker("Road mark", None), data["kinds"]
+    hard = lambda i: abs(points[i][2]) >= 1
+    up = lambda i: .0046 if i in run(BOARDS, BANK) else .0011 if points[i][2] < 300 else .0052
+
+    def stroke(line, wide, chalk, rise=0.0):
+        """One pull of the brush along these points: never quite as wide twice, and thinner where it starts and stops."""
+        bm, rows = bmesh.new(), []
+        for k, p in enumerate(line):
+            way = (line[min(k + 1, len(line) - 1)] - line[max(k - 1, 0)]).normalized()
+            side = Vector((-way.y, way.x, 0)) * wide / 2 * (.84 if k in (0, len(line) - 1) else 1)
+            rows.append([bm.verts.new(p + side * s * m.random.uniform(.86, 1.10) + Vector((0, 0, rise))) for s in (1, -1)])
+        for a, b in zip(rows, rows[1:]):
+            f = bm.faces.new((a[1], b[1], b[0], a[0]))
+            f.normal_update()
+            if f.normal.z < 0:
+                f.normal_flip()
+        m.add(bm, "chalk" if chalk else "paint", "#fbfaf2", smooth=False, as_drawn=True)["lies"] = True
+
+    for at, s in ((0, -1), (1, 1)):
+        painted = lambda i: kinds[i % N][at] == "L"
+        for first in [i for i in range(N) if painted(i) and not (painted(i - 1) and hard(i) == hard(i - 1))]:
+            line = [first]
+            while painted(line[-1] + 1) and hard((line[-1] + 1) % N) == hard(first):
+                line.append((line[-1] + 1) % N)
+            for k in range(0, len(line) - 1, 8):             # in pieces, each with the light of the ground under it
+                # Its corners lie between the road's points, where one piece of the road's own ground ends and the next begins: a corner
+                # right on such a seam would take the dark of it.
+                spots = [beside(i, s * (edges[i] - 8) * U, up(i)) for i in line[k:k + 10]]
+                stroke([a.lerp(b, .5) for a, b in zip(spots, spots[1:])], 8.5 * U, hard(first))
+
+    def on_gap(i):
+        """Would an arrow here lie across a gap between the slabs of the patio, or right up against the start line?"""
+        if not hard(i) or points[i][2] * U > .09 or not (6.25 < back(*ROAD[i][1:3])[0] and 5.6 < back(*ROAD[i][1:3])[1]):
+            return False
+        tail, tip = back(*beside(i - 1, 0).xy), back(*beside(i + 2, 0).xy)
+        long, deep = 2.5 / 6, 1.17 / 3                      # as patio() lays them
+        x0, x1, y0, y1 = min(tail[0], tip[0]) - .07, max(tail[0], tip[0]) + .07, min(tail[1], tip[1]) - .07, max(tail[1], tip[1]) + .07
+        if y0 > 5.9 and x0 < 6.75 and x1 > 6.66:
+            return True
+        rows = {int((y - 5.6) // deep) for y in (y0, y1)}
+        return len(rows) > 1 or any(int((x0 - 6.25) / long - .5 * (j % 2) + 1) != int((x1 - 6.25) / long - .5 * (j % 2) + 1) for j in rows)
     for i in range(13, N, 26):
+        i = next((i + d for k in range(13) for d in (k, -k) if not on_gap((i + d) % N)), i) % N
         if any(abs(points[(i + k) % N][2] - points[i][2]) > .5 for k in (-2, -1, 1, 2)) or 2.1 < back(*ROAD[i][1:3])[0] < 3.35 and back(*ROAD[i][1:3])[1] < 1:
             continue
-        spot = lambda k, side: beside(i + k, side, .0046 if i in run(BOARDS, BANK) else .0011 if points[i][2] < 300 else .0052)
-        tail, tip = spot(-1, 0), spot(2, 0)
-        for a, b in ((tail, tip), (spot(0, -.046), tip), (spot(0, .046), tip)):
-            way = (b - a).normalized()
-            side = Vector((-way.y, way.x, 0))
-            rows = [(a + (b - a) * k / 9, .0068 * m.random.uniform(.82, 1.12)) for k in range(10)]
-            m.sheet("chalk", "#fbfaf2", [p + side * r for p, r in rows] + [p - side * r for p, r in reversed(rows)])["lies"] = True
+        tail, tip = beside(i - 1, 0, up(i)), beside(i + 2, 0, up(i))
+        way = (tip - tail).normalized()
+        across = Vector((-way.y, way.x, 0))
+        point = lambda behind, aside: tip - way * behind * U + across * aside * U
+        for k, (a, b) in enumerate(((point(58, 0), point(5, 0)), (point(31, -28), point(-1, 2.5)), (point(31, 28), point(-1, -2.5)))):
+            stroke([a.lerp(b, t / 5) for t in range(6)], 8.5 * U, hard(i), .0003 * k)
 
 
 # ------------------------------------------------------------------ what grows
