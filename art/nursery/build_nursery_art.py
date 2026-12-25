@@ -406,13 +406,20 @@ def smear(m, s, *_):
             x, y = cx + (p.x - cx) * f, cy + (p.y - cy) * f
             rim = math.sqrt(max(0, 1 - f ** 5))
             swirl = abs(math.sin((x - cx) * 62 + 2.6 * math.sin((y - cy) * 40))) ** .7 * .0060          # ridges, as fingers leave
-            ring_now.append(bm.verts.new((x, y, z + .0003 + rim * (.0022 + swirl + .0030 * math.exp(-((x - cx + .03) ** 2 + (y - cy) ** 2) / .0011)))))
+            ring_now.append(bm.verts.new((x, y, z + .0003 + rim * (.0050 + swirl + .0030 * math.exp(-((x - cx + .03) ** 2 + (y - cy) ** 2) / .0011)))))
         rings.append(ring_now)
     for a, b in zip(rings, rings[1:]):
         for k in range(len(a)):
             bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
     bm.faces.new(rings[-1])
-    m.add(bm, "balm", "#e4d9bf")
+    m.add(bm, "balm", "#ebe5d8")
+    # Squeezed out of the tube on top of it: a fat bead that wanders, and a few drops that missed.
+    rx, ry = max(p[0] for p in spots) - cx, max(p[1] for p in spots) - cy
+    bead = [Vector((cx - rx * .55 + rx * 1.0 * t, cy + ry * .42 * math.sin(t * 9.5 + cx * 20) * (1 - .5 * t), z + .0112 + .003 * math.sin(t * 23))) for t in (k / 22 for k in range(23))]
+    m.hose("balm", "#f4f0e6", bead, .0062, sides=7, flat=.8)
+    for k in range(4):
+        a = 1.3 + k * 1.9 + cx * 7
+        m.turned("balm", "#f1ece0", [(0, 0), (.006 + .002 * (k % 2), 0), (.0045, .0022), (0, .0032)], (cx + rx * 1.18 * math.cos(a), cy + ry * 1.22 * math.sin(a), z + .0003), sides=8)
 
 
 @model("Nappy")
@@ -499,7 +506,7 @@ def cream_tub(m, s, w, d, h):
         for k in range(32):
             bm.faces.new((a[k], a[(k + 1) % 32], b[(k + 1) % 32], b[k]))
     bm.faces.new(rows[-1])
-    m.add(bm, "balm", "#e4d9bf")
+    m.add(bm, "balm", "#f6f1e6")
     with m.moved((r + .026, -.030, .0385), .55, 0, 0):
         m.turned("gloss", "#dd8f72", [(0, 0), (r - .002, 0), (r + .001, .003), (r + .001, .012), (r - .001, .014)], turn=(0, math.radians(-62), 0), sides=40)
         lid = m.at @ Matrix.Rotation(math.radians(-62), 4, "Y")

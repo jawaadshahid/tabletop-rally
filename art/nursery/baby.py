@@ -13,7 +13,7 @@ from mathutils import Matrix, Vector, kdtree, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BONES = json.load(open(os.path.join(HERE, "..", "..", "src", "nursery", "baby-bones.json")))
-SKIN, ROSY, LIP, HAIR, HAIR_LIGHT = "#f0c3a4", "#e08f78", "#cc7467", "#7d5437", "#b98a5c"
+SKIN, ROSY, LIP, HAIR, HAIR_LIGHT = "#f0c3a4", "#e08f78", "#cc7467", "#6f5440", "#a98a6a"
 SUIT, SUIT_DEEP, TRIM = "#9dbfb6", "#7ba39b", "#f3ead9"
 HEAD = Vector((.030, 0, .392))                                          # the middle of its head
 
@@ -216,10 +216,10 @@ def head():
         d = p - np.array(crown)
         turn = np.arctan2(d[:, 1], d[:, 0]) + .35 * np.linalg.norm(d, axis=1) / .1
         swirl = 2.2 * wander(p, 26, 5)
-        return .5 + .30 * np.sin(turn * 17 + swirl * 2.0) + .20 * np.sin(turn * 41 + swirl * 4)
+        return .5 + .16 * np.sin(turn * 23 + swirl * 2.0) + .20 * np.sin(turn * 61 + swirl * 4) + .14 * np.sin(turn * 113 + swirl * 7)
 
     def comb(p, n):
-        return n * (hairline(p) * (.0028 + .0021 * strands(p)))[:, None]
+        return n * (hairline(p) * (.0026 + .0009 * strands(p)))[:, None]
     p, n = arrays(skull.data)
     skull.data.vertices.foreach_set("co", (p + comb(p, n)).ravel())
     skull.data.update()
@@ -247,7 +247,7 @@ def head():
         hair = hairline(p)
         lit = strands(p)
         tone = rgb(HAIR) + (rgb(HAIR_LIGHT) - rgb(HAIR)) * np.clip(lit * .55 + .12 + .45 * np.abs(wander(p, 330, 1)), 0, 1)[:, None]
-        skin = skin + (tone - skin) * (np.clip(hair * 1.35, 0, 1) ** .8 * .94)[:, None]
+        skin = skin + (tone - skin) * (np.clip(hair * 1.1, 0, 1) ** 1.25 * (.80 + .12 * lit))[:, None]             # fine, so the scalp shows through it
         # Brows: a soft smudge, a little darker than the skin.
         for k in (-1, 1):
             t = (y * k - .013) / .030

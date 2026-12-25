@@ -16,8 +16,16 @@ export type NurseryShape = { n: string; c: string; g?: string; roof?: boolean } 
   | { k: 'sheet'; p: [number, number, number][] })
 /** `edges` is how far the road's edge lies from its middle at each point. `kinds` is what each edge is, left then right:
  *  H hard objects, W a low wall, D a drop, O open. `shortcut` is the way over the bouncer. */
-export const nursery = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: NurseryShape[]
+const drawn = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; shapes: NurseryShape[]
   shortcut: { path: [number, number][]; half: number }; hazards: NurseryHazards }
+// What a thing sounds like when a car runs into it goes by words in its name (garage/impacts.ts): each gets the word for what it is
+// made of. Foam, bedding and soft toys thud, wood knocks, a book slaps, and the rest is hollow plastic.
+const sounds: [RegExp, string][] = [[/^Wall/, ''], [/^(Foam|Mattress|Bolster|Nappy|Muslins|Rabbit|Pouffe|Hump|Bouncer|Wedge|Tunnel)/, '.cloth'], [/book/i, '.Clutter.box'],
+  [/^(Bed rail|Crib post|Daybed post|Toy chest|Changing table|Rocking horse|House|Doll|Alphabet block|Letter block|Shortcut post|Climb|Laundry)/, '.crate']]
+const heard = <T extends { name?: string }>(thing: T): T => thing.name === undefined ? thing : { ...thing, name: thing.name + (sounds.find(([made]) => made.test(thing.name!))?.[1] ?? '.jar') }
+/** The name a thing has in the artwork. */
+export const shownAs = (name: string) => name.replace(/\.(cloth|Clutter\.box|crate|jar)$/, '')
+export const nursery = { ...drawn, track: { ...drawn.track, colliders: drawn.track.colliders.map(heard), loose: drawn.track.loose.map(heard) } }
 
 /** `seed` is what the baby's day comes from. */
 export function nurserySession(seed = 1) {

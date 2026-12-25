@@ -11,7 +11,8 @@ import { ballPit, ballStep } from './balls.ts'
 import { handAt, monitorLights as lightsOf } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
-import { bubblesAt, horseAt, mobileAt, trainAt } from './hazards.ts'
+import { hazardSounds } from '../audio.ts'
+import { bubblesAt, horseAt, inBalls, mobileAt, trainAt } from './hazards.ts'
 import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
 import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
@@ -29,7 +30,7 @@ import { garageCourse } from '../garage/garage-physics.ts'
 import type { GarageCar, garageWorld, LooseProp } from '../garage/garage-physics.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
-import { nursery } from './nursery-course.ts'
+import { nursery, shownAs } from './nursery-course.ts'
 import type { NurseryShape } from './nursery-course.ts'
 
 type View = { x: number; y: number; z: number }
@@ -375,7 +376,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     return node
   }
-  const loose = new Map(track.loose.map(item => [item.name, part(item.name)]))
+  const loose = new Map(track.loose.map(item => [item.name, part(shownAs(item.name))]))
 
   // ---------------------------------------------------------------- what moves
   const own = { x: 0, y: 0, heading: 0 }
@@ -397,7 +398,12 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return { instance, solid, glass: horseGlass.get(solid)! }
   }))
   // Where its ends will land.
-  const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, materialFor('#6e6152')); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
+  // Where the rockers come down: a soft dark stripe that the floor shows through, not a painted one.
+  const shadowy = seeThrough(materialFor('#3d3128'))
+  shadowy.opacity = .42
+  shadowy.depthWrite = false
+  shadowy.update()
+  const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, shadowy); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
   const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, knitted, seeThrough)
   // Where the hand will come down.
   const landing = (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]; s.face(at(a, .8), at(a, 1), at(b, 1), at(b, .8)) } const node = add('Landing', s, glowing('#e8604a')); node.render!.castShadows = false; return node })()
@@ -406,11 +412,14 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const hoop = part('Hoop')
   place(hoop, spec.bubbles.x - 36, spec.bubbles.y, spec.bubbles.z + 26)
   const film = materialFor('#bfe6f5')
-  Object.assign(film, { opacity: .3, blendType: BLEND_NORMAL, depthWrite: false, gloss: .95 })
+  // Soap film: almost nothing to see but what it reflects, in the colours a thin film gives.
+  Object.assign(film, { opacity: .16, blendType: BLEND_NORMAL, depthWrite: false, gloss: .98, useIridescence: true, iridescence: 1, iridescenceRefractionIndex: 1.33, iridescenceThicknessMin: 250, iridescenceThicknessMax: 650, opacityFadesSpecular: false })
   film.update()
   const shine = glowing('#ffffff'), rim = materialFor('#ffffff')
-  Object.assign(rim, { opacity: .75, blendType: BLEND_NORMAL, depthWrite: false })
+  Object.assign(rim, { opacity: .5, blendType: BLEND_NORMAL, depthWrite: false })
   rim.update()
+  // Inside the edge, the pink and the blue-green a soap film shows where it is seen edge on.
+  const tints = ['#ff8fd0', '#7fe6f2'].map((c, k) => { const tint = materialFor(c); Object.assign(tint, { opacity: k ? .16 : .22, blendType: BLEND_NORMAL, depthWrite: false }); tint.update(); return tint })
   // One for each row and one for each car, for when it floats. The ring faces the camera, so that its edge is always clear to see.
   const bubbles = Array.from({ length: spec.bubbles.rows.length + chosen.length }, () => {
     const node = new Entity('Bubble', app), ball = new Sketch(), edge = new Sketch(), spark = new Sketch(), [cx, cy, cz] = toCamera
@@ -418,10 +427,13 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     ball.blob(0, 0, 0, 1, 1, 1, 20)
     // Two directions square to the camera's.
     const flat = Math.hypot(cx, cy), u = [-cy / flat, cx / flat, 0], v = [-cz * cx / flat, -cz * cy / flat, flat], on = (a: number, d: number): Point => [0, 1, 2].map(k => d * (Math.cos(a) * u[k] + Math.sin(a) * v[k])) as unknown as Point
-    for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 16); edge.face(on(a, .92), on(a, 1), on(b, 1), on(b, .92)) }
+    for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 16); edge.face(on(a, .955), on(a, 1), on(b, 1), on(b, .955)) }
+    const rings = tints.map((_, k) => { const ring = new Sketch(), inner = .895 - k * .07, outer = .955 - k * .06; for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(n => n * Math.PI / 16); ring.face(on(a, inner), on(a, outer), on(b, outer), on(b, inner)) } return ring })
     const [sx, sy, sz] = on(2.2, .6)
-    spark.blob(sx + cx * .55, sy + cy * .55, sz + cz * .55, .11, .11, .11, 10)
-    for (const [sketch, look] of [[ball, film], [edge, rim], [spark, shine]] as const) add('Film', sketch, look, node).render!.castShadows = false
+    spark.blob(sx + cx * .55, sy + cy * .55, sz + cz * .55, .13, .075, .075, 10)       // the window, bent round it
+    const [tx, ty, tz] = on(5.4, .62)
+    spark.blob(tx + cx * .5, ty + cy * .5, tz + cz * .5, .05, .05, .05, 8)              // and the far side of the room, fainter
+    for (const [sketch, look] of [[ball, film], [rings[0], tints[0]], [rings[1], tints[1]], [edge, rim], [spark, shine]] as const) add('Film', sketch, look, node).render!.castShadows = false
     return node
   })
   // The mobile: a cross of wood and four felt shapes, over the daybed. It goes with that when it fades.
@@ -436,19 +448,39 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // The balls: one mesh for each colour, drawn once for all of them.
   const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
-  const round = new Sketch()
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) {
-    const at = (a: number, b: number): Point => { const up = Math.PI * a / 6, turn = Math.PI * b / 6; return [ball * Math.sin(up) * Math.cos(turn), ball * Math.sin(up) * Math.sin(turn), ball * Math.cos(up)] }
-    if (!i) round.face(at(0, 0), at(1, j), at(1, j + 1))
-    else if (i === 5) round.face(at(5, j), at(6, 0), at(5, j + 1))
-    else round.face(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))
+  // A ball is round to look at, with the seam where its halves were joined: a fine darker line that shows it rolling.
+  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 16
+  const corners: number[] = [], turned: number[] = [], shades: number[] = []
+  const corner = (i: number, j: number) => {
+    const up = lats[i], turn = 2 * Math.PI * j / lons, n = [Math.sin(up) * Math.cos(turn), Math.cos(up), Math.sin(up) * Math.sin(turn)]
+    corners.push(...n.map(v => v * ball * metres)); turned.push(...n); shades.push(tones[i], tones[i], tones[i], 255)
   }
-  // A ball is lit as a round thing, not as flat faces.
-  round.normals = round.positions.map(v => v / (ball * metres))
+  for (let i = 0; i + 1 < lats.length; i++) for (let j = 0; j < lons; j++) {
+    if (i) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j + 1]]) corner(a, b)
+    if (i + 2 < lats.length) for (const [a, b] of [[i, j], [i + 1, j + 1], [i + 1, j]]) corner(a, b)
+  }
+  const roundMesh = new Mesh(device)
+  roundMesh.setPositions(corners)
+  roundMesh.setNormals(turned)
+  roundMesh.setColors32(shades)
+  roundMesh.update()
   const format = VertexFormat.getDefaultInstancingFormat(device)
+  // Each lies as it fell: a turn of its own to begin with, kept as it rolls.
+  const turns = new Float32Array(balls.count * 4), wasX = balls.x.slice(), wasY = balls.y.slice()
+  for (let i = 0, seed = 11; i < balls.count; i++) {
+    const q = [0, 0, 0, 0].map(() => (seed = seed * 16807 % 2147483647) / 2147483647 - .5), l = Math.hypot(...q) || 1
+    q.forEach((v, k) => { turns[i * 4 + k] = v / l })
+  }
   const piles = paints.map((c, k) => {
-    const mine = Array.from({ length: balls.count }, (_, i) => i).filter(i => i % paints.length === k), matrices = new Float32Array(mine.length * 16), node = add('Balls ' + c, round, materialFor(c)), [instance] = node.render!.meshInstances
-    mine.forEach((_, i) => { for (const d of [0, 5, 10, 15]) matrices[i * 16 + d] = 1 })
+    const mine = Array.from({ length: balls.count }, (_, i) => i).filter(i => (i * 7 + (i >> 3)) % paints.length === k), matrices = new Float32Array(mine.length * 16)
+    const material = materialFor(c)
+    material.gloss = .9                                     // blown plastic, shiny
+    material.diffuseVertexColor = true
+    material.update()
+    const node = new Entity('Balls ' + c, app), instance = new MeshInstance(roundMesh, material)
+    node.addComponent('render', { meshInstances: [instance], castShadows: true })
+    app.root.addChild(node)
+    mine.forEach((_, i) => { matrices[i * 16 + 15] = 1 })
     const buffer = new VertexBuffer(device, format, mine.length, { usage: BUFFER_DYNAMIC, data: matrices.buffer as ArrayBuffer })
     instance.setInstancing(buffer)
     instance.cull = false
@@ -461,7 +493,22 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     if (drawnBalls && !balls.awake) return
     drawnBalls = true
     for (const { mine, matrices, buffer } of piles) {
-      mine.forEach((ballAt, i) => { matrices[i * 16 + 12] = balls.x[ballAt] * metres; matrices[i * 16 + 13] = ball * metres; matrices[i * 16 + 14] = balls.y[ballAt] * metres })
+      mine.forEach((ballAt, i) => {
+        const t = ballAt * 4, dx = balls.x[ballAt] - wasX[ballAt], dy = balls.y[ballAt] - wasY[ballAt], went = Math.hypot(dx, dy)
+        let x = turns[t], y = turns[t + 1], z = turns[t + 2], w = turns[t + 3]
+        if (went > .01) {
+          // Rolling, not sliding: it turns about the line across its way, by how far it went over how big it is.
+          const half = went / ball / 2, k = Math.sin(half) / went, ax = dy * k, az = -dx * k, aw = Math.cos(half)
+          const nx = aw * x + ax * w - az * y, ny = aw * y + az * x - ax * z, nz = aw * z + az * w + ax * y, nw = aw * w - ax * x - az * z, l = Math.hypot(nx, ny, nz, nw)
+          x = turns[t] = nx / l; y = turns[t + 1] = ny / l; z = turns[t + 2] = nz / l; w = turns[t + 3] = nw / l
+          wasX[ballAt] = balls.x[ballAt]; wasY[ballAt] = balls.y[ballAt]
+        }
+        const m = i * 16
+        matrices[m] = 1 - 2 * (y * y + z * z); matrices[m + 1] = 2 * (x * y + z * w); matrices[m + 2] = 2 * (x * z - y * w)
+        matrices[m + 4] = 2 * (x * y - z * w); matrices[m + 5] = 1 - 2 * (x * x + z * z); matrices[m + 6] = 2 * (y * z + x * w)
+        matrices[m + 8] = 2 * (x * z + y * w); matrices[m + 9] = 2 * (y * z - x * w); matrices[m + 10] = 1 - 2 * (x * x + y * y)
+        matrices[m + 12] = balls.x[ballAt] * metres; matrices[m + 13] = ball * metres; matrices[m + 14] = balls.y[ballAt] * metres
+      })
       buffer.setData(matrices.buffer as ArrayBuffer)
     }
   }
@@ -473,6 +520,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }
   const reaching = { x: 0, y: 0, z: 0, held: 0 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
+  const sound = hazardSounds()
   function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
     const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
     monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
@@ -512,6 +560,27 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     place(arm, postX, postY, 34, barrier.heading)
     arm.rotateLocal(-78 * (1 - rail.down), 0, 0)
     flashers.forEach(pair => pair.forEach((node, k) => light(node, rail.warning && Math.floor(time * 4) % 2 === k ? lamps.red : lamps.off)))
+
+    // What each of them sounds like, to whoever is near enough to hear.
+    const ear = watched[0] ?? spec.monitor, flash = Math.floor(time * 4) % 2
+    sound('bell0', rail.warning && flash === 0, ear, barrier, 1320, 1250, .13)
+    sound('bell1', rail.warning && flash === 1, ear, barrier, 1110, 1050, .13)
+    sound('train', Math.hypot(rail.cars[0].x - barrier.x, rail.cars[0].y - barrier.y) < 130, ear, barrier, 380, 150, .5, true)
+    sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
+    sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
+    blown.forEach((b, i) => {
+      sound('puff' + i, !b.gone && b.age < .3, ear, spec.bubbles, 700, 1500, .22, true)
+      sound('pop' + i, clock.popped[i] && !b.gone, ear, b, 1700, 420, .05)
+    })
+    sound('float', poses.some(pose => pose?.ride?.by === 'bubble'), ear, spec.bubbles, 520, 900, .3)
+    if (about) {
+      sound('coo', about.warning, ear, about, 420, 650, .34)
+      sound('squeal', about.grabbing || !!holding, ear, about, 720, 1080, .24)
+    } else { sound('coo', false, ear, ear, 0, 0, 0); sound('squeal', !!holding, ear, ear, 720, 1080, .24) }
+    watched.forEach((pose, i) => {
+      const fast = Math.hypot(pose.vx, pose.vy)
+      sound('balls' + i + Math.floor(time * 8) % 2, fast > 50 && inBalls(spec.pit, pose) > .25, ear, pose, 2300 + 500 * Math.sin(time * 31), 1300, .04, true)
+    })
   }
 
   // ---------------------------------------------------------------- the cars

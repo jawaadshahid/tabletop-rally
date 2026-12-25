@@ -212,9 +212,9 @@ def foam(m, s, w, d, h):
 def pit_floor(m, s, *_):
     m, p = plan("Pit floor"), [on(x * U + 4.1, y * U + 3.15, z * U) for x, y, z in s["p"]]
     cx, cy, n = sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p), len(p)
-    for i in range(8):                                                  # sewn from eight gores
-        mine = [p[(i * n // 8 + k) % n] for k in range(n // 8 + 1)]
-        m.sheet("plastic", ("#b9d2de", "#cfdfe4")[i % 2], [(cx, cy, p[0][2]), *mine])
+    # A padded mat, quilted, with a piped seam where it meets the wall.
+    m.sheet("mat", "#ffe4da", p, uvs=[(q[0] / .26, q[1] / .26) for q in p])
+    m.hose("plastic", "#d9cfc2", [Vector((cx + (q[0] - cx) * .985, cy + (q[1] - cy) * .985, q[2] + .0012)) for q in p], .0035, sides=6, closed=True, flat=.6)
 
 
 # ------------------------------------------------------------------ the toy chest
@@ -785,7 +785,7 @@ def horse_stand(m, s, w, d, h):
     m.boards("planks", "#fff0dc", (w + .004, d + .004, .016), (0, 0, h - .0145), .004)
     apart = data["hazards"]["horse"]["apart"] * U
     for k in (-1, 1):
-        m.box("satin", "#2b2622", (.056, d - .03, .0008), (k * apart, .012, h + .0012), 0)
+        m.box("matte", "#6b5647", (.050, d - .03, .0008), (k * apart, .012, h + .0012), 0)
     for i in range(6):
         m.flat("matte", (BUTTER, CREAM)[i % 2], star_shape(.022), ((i - 2.5) * .052, -d / 2 - .0008, h * .45), FRONT)
     for i in range(9):

@@ -65,7 +65,7 @@ In a room the server runs them (`server/nursery-race.ts`) and sends the time, th
 (`src/nursery/nursery-motion.ts`), under 80 characters in all; every phone works out the rest. Each race gets a new seed, so a rematch has a
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
-The balls (`src/nursery/balls.ts`) are only for show. What the pit does to a car depends on where the car is, not on any ball, so they
+The balls (`src/nursery/balls.ts`) are only for show: scattered as dropped ones lie, glossy, each with the seam of its two halves, which shows it rolling. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 
 ## The baby
@@ -84,3 +84,10 @@ lies down by the bars to reach out, in an order that is new every time, on which
   `src/nursery/baby-bones.json` says where the joints are, for both.
 - Keep the crib empty: it crawls over all of it.
 - To watch it, open `/nursery.html?seed=1&look=4.5,1.4&slow=.2`.
+
+## Sounds
+
+What a car hits sounds like what it is made of: `nursery-course.ts` gives each collider the word the Garage Shed's sounds go by (`src/garage/impacts.ts`),
+so foam and bedding thud, wood knocks, books slap and the rest is hollow plastic. The hazards' own sounds are at the end of `drawHazards` in
+`nursery-render.ts`: the crossing's bell and the train, the horse's rockers, a puff and a pop for each bubble, the baby before and as it grabs, and
+the balls as a car ploughs through. Nobody has listened to them on a phone yet.

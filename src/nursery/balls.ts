@@ -18,10 +18,32 @@ export const inPocket = (pit: Pit, x: number, y: number) => Math.max(...pit.pock
 
 /** Drifts of balls over road and all, with pockets between them. `packed`: how many would fill the pit from rim to rim. */
 export function ballPit(pit: Pit, packed = 580) {
-  const homes = Array.from({ length: packed }, (_, i) => { const a = i * 2.39996, d = Math.sqrt((i + .5) / packed) * (pit.radius - pit.ball); return [pit.x + d * Math.cos(a), pit.y + d * Math.sin(a)] }).filter(([hx, hy]) => inPocket(pit, hx, hy) < pit.ball * .4), count = homes.length
-  const { ball: r, radius } = pit, x = new Float32Array(count), y = new Float32Array(count), vx = new Float32Array(count), vy = new Float32Array(count)
-  const size = 2 * r, across = Math.ceil(2 * radius / size) + 3, first = new Int32Array(across * across), next = new Int32Array(count)
-  // Scattered as a sunflower's seeds are.
+  const { ball: r, radius } = pit, size = 2 * r
+  // Scattered as a sunflower's seeds are, then shaken: each a little off its place, and pushed clear of the next, as dropped balls lie.
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const homes = Array.from({ length: packed }, (_, i) => { const a = i * 2.39996, d = Math.sqrt((i + .5) / packed) * (radius - r); return [pit.x + d * Math.cos(a), pit.y + d * Math.sin(a)] })
+    .filter(([hx, hy]) => inPocket(pit, hx, hy) < r * .4).map(([hx, hy]) => [hx + (random() - .5) * 1.5 * r, hy + (random() - .5) * 1.5 * r])
+  for (let pass = 0; pass < 60; pass++) {
+    for (let i = 0; i < homes.length; i++) {
+      const a = homes[i]
+      for (let j = i + 1; j < homes.length; j++) {
+        const b = homes[j], dx = b[0] - a[0], dy = b[1] - a[1], dd = dx * dx + dy * dy
+        if (dd >= size * size || dd < 1e-6) continue
+        const d = Math.sqrt(dd), half = (size - d) * .5
+        a[0] -= dx / d * half; a[1] -= dy / d * half; b[0] += dx / d * half; b[1] += dy / d * half
+      }
+      const dx = a[0] - pit.x, dy = a[1] - pit.y, d = Math.hypot(dx, dy)
+      if (d > radius - r) { a[0] = pit.x + dx / d * (radius - r); a[1] = pit.y + dy / d * (radius - r) }
+      for (const [px, py, pr] of pit.pockets) {
+        const ox = a[0] - px, oy = a[1] - py, od = Math.hypot(ox, oy), least = pr - r * .4
+        if (od < least && od > 1e-3) { a[0] = px + ox / od * least; a[1] = py + oy / od * least }
+      }
+    }
+  }
+  const count = homes.length
+  const x = new Float32Array(count), y = new Float32Array(count), vx = new Float32Array(count), vy = new Float32Array(count)
+  const across = Math.ceil(2 * radius / size) + 3, first = new Int32Array(across * across), next = new Int32Array(count)
   homes.forEach(([hx, hy], i) => { x[i] = hx; y[i] = hy })
   // Behind a car they roll in again, so that the drifts and the pockets keep their shape.
   const hx = x.slice(), hy = y.slice()
