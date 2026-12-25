@@ -7,7 +7,7 @@ import { readdir, readFile } from 'node:fs/promises'
 const assets = new URL('../dist/assets/', import.meta.url)
 // Every built file, so that a new kind of asset the server does not know about fails here and not once hosted.
 const files = (await readdir(assets, { withFileTypes: true })).filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => entry.name)
-assert.ok(files.some(file => file.startsWith('checkmate-rebuild-')))
+assert.ok(files.some(file => file.startsWith('games-room-') && file.endsWith('.glb')))
 const port = 5197
 const server = spawn(process.execPath, ['server/start.ts'], {
   env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],

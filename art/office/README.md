@@ -4,7 +4,7 @@ Desk Drop's track, in solo play and in rooms. `src/office/office-room-course.ts`
 `desk`, so old links work. Rooms run it in `server/office-race.ts`: the Garage Shed's race with this track's moving things and rules
 added. The server says where the cat and the hazards are, and `office-room-render.ts` draws them there. `home-office.html` is
 only for work on the track (`?at=0.2` starts part of the way round) and is not built. The Desk Drop before this one is still in the
-`desk-drop-*` files: Checkmate Chase, the lab pages and tests use parts of it.
+`desk-drop-*` files: the lab pages, the other tracks and tests use parts of it.
 
 - `build-office.mjs` holds the whole layout: the route, furniture, surfaces, collisions, checkpoints and where each hazard
   stands. It writes `src/assets/office/office-track.json`. Run `node art/office/build-office.mjs` after every change; it

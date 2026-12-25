@@ -1,4 +1,3 @@
-import { checkmateSurface } from '../src/checkmate-course.ts'
 import { courses, defaultCourse } from '../src/courses.ts'
 import { project } from '../src/route.ts'
 import { fixedStep } from '../src/driving.ts'
@@ -93,7 +92,7 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
     camera.x += (target.x - camera.x) * follow
     camera.y += (target.y - camera.y) * follow
     const height = camera.z ?? leader.car.z ?? 0
-    const support = garage ? { height: target.z } : desk ? soloSurface(leader.car.x, leader.car.y) : checkmateSurface(leader.car.x,leader.car.y)
+    const support = garage ? { height: target.z } : desk ? soloSurface(leader.car.x, leader.car.y) : { height: course.heightAt(positions.get(leader.slot)!.sample) }
     camera.z = height + ((support?.height ?? height) - height) * follow
   }
   camera.outsideTicks[leader.slot] = 0
