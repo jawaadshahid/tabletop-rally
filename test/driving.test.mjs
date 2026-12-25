@@ -293,12 +293,11 @@ test('sustained boosted oversteer stays controllable at full lock', () => {
 })
 
 test('recovering on either track preserves the remaining charge', async () => {
-  const { soloSession } = await import('../src/desk-drop-solo-physics.ts')
+  const { officeSession } = await import('../src/office/office-course.ts')
   const { gamesSession } = await import('../src/games/games-course.ts')
-  const games = gamesSession()
-  for (const driver of [soloSession(), { car: games.state.car, recover: games.recover }]) {
+  for (const { state: driver, recover } of [officeSession(), gamesSession()]) {
     driver.car.charge = .27
-    driver.recover()
+    recover()
     assert.equal(driver.car.charge, .27)
   }
 })

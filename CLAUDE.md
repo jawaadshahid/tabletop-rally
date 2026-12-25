@@ -41,13 +41,12 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Area | Where to look |
 | --- | --- |
 | Driving and car dimensions | `src/driving.ts`, `src/car-bounds.ts` |
-| Touch input and camera framing | `src/driving-buttons.ts`, `src/desk-drop-camera.ts` |
+| Touch input and camera framing | `src/driving-buttons.ts`, `src/track-camera.ts` |
 | Routes and track registration | `src/route.ts`, `src/courses.ts` |
 | Solo and room play | `src/solo-drive.ts`, `src/main.ts`, `server/rooms.ts` |
 | Games Room | [Games room guide](art/games/README.md), `art/games/`, `src/games/`, `server/games-race.ts` |
 | Bathroom | [Bathroom guide](art/bathroom/README.md), `art/bathroom/`, `src/bathroom/`, `server/bathroom-race.ts` |
-| Desk Drop | [Home office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
-| Desk Drop before the home office (lab pages, shared code) | `art/desk-drop-geometry.mjs`, `src/desk-drop-*` |
+| Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |
 | Shared car models and selector | `art/garage/car/`, `src/garage/cars.ts`, `src/garage/car-menu.ts`, `src/driver-models.ts` |

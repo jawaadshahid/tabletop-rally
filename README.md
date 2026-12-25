@@ -2,7 +2,7 @@
 
 Launch on a random track, or pick a specific one with **Choose track**. **Play with friends** opens a new room on the current track.
 
-Drive Desk Drop, Games Room, Garage Shed or Bathroom solo, or race up to four drivers in Lap Race and Elimination.
+Drive Home Office, Games Room, Garage Shed or Bathroom solo, or race up to four drivers in Lap Race and Elimination.
 
 ## Garage Shed
 
@@ -23,6 +23,14 @@ npm test
 npm run build
 npm run preview
 ```
+
+### Solo network practice
+
+Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite address. This starts a one-driver practice room automatically. The number on the HUD is added round-trip time in milliseconds. Each control and recovery travels for half that delay, and each incoming snapshot travels for the other half. The local server runs the usual physics, snapshot schedule and playback buffer. The car keeps moving while menus are open. Practice replaces the solo lap timer.
+
+- Omit `rtt` for normal solo. Use `rtt=0` for the real room pipeline with no artificial delay. Try 80 and 150 on the same corner. Whole numbers from 0 to 500 are accepted. Choose track keeps the setting. Invites and production builds ignore it.
+- Hold gas, turn, briefly brake and return to gas, then straighten. Compare the same manoeuvre after resetting metrics. The Steering row measures direction changes and releases through the displayed snapshot. It misses changes in thumb pressure within a turn and inputs overwritten before a snapshot. Interpolation can show motion earlier.
+- Remove `metrics=1` for a clear screen. The added delay is fixed. Local network and device delays still apply. This does not reproduce packet loss, variable network delays or a loaded host.
 
 ## Multiplayer race
 
@@ -81,7 +89,7 @@ Drifting requires a brake tap even at full steering lock under boost. Braking at
 
 ## Implementation
 
-Both tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
+All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
 
 ## Adding tracks
 

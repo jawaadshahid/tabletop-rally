@@ -355,7 +355,7 @@ body, main { background:#101728; }
 .celebrating-win #room-hud.results { visibility: hidden; }
 .celebrating-win .room-panel-open #game { filter: none; }
 #game.loading-desk::after {
-  content: "Loading Desk Drop…";
+  content: "Loading Home Office…";
   position: absolute;
   inset: 0;
   display: grid;

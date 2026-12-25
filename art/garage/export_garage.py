@@ -53,7 +53,7 @@ from mathutils.interpolate import poly_3d_calc
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(REPO, "src", "assets", "garage")
-UNITS_PER_METRE = 545      # same scale as Checkmate Chase (5.45 units per cm)
+UNITS_PER_METRE = 545      # shared scale (5.45 units per cm)
 RGBM_RANGE = 8.0
 LIGHT_LEVELS, LIGHT_TOP = 40.0, 10.0     # how the lightmap's brightness is stored: see save_light
 OVERHEAD_SUFFIX = " (overhead)"

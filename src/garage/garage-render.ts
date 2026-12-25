@@ -12,7 +12,7 @@
 // the same Blender scene. Both dim in the Blender-authored shade zones, so a car
 // under the bench is as hard to make out as the floor around it.
 //
-// The camera is Desk Drop's: same pitch, orbit, distance and field of view.
+// The shared camera: same pitch, orbit, distance and field of view.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
   FILTER_LINEAR, LAYERID_SKYBOX, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
@@ -26,8 +26,8 @@ import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
 import groundUrl from '../assets/garage/garage-ground.webp?url&no-inline'
 import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
-import type { SharedView } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import { cameraPitch } from '../isometric.ts'
 import { drapeShadow, shadowCells, shadowStrength, shadowTurn } from './car-shadow.ts'
@@ -495,7 +495,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       roll.setFromAxisAngle(Vec3.RIGHT, lean * deg)
       entity.setRotation(yaw.mul(pitch).mul(roll))
     }
-    // Desk Drop's camera: 45° orbit, 70° pitch, same distance and lens.
+    // Shared camera: 45° orbit, 70° pitch, same distance and lens.
     const orbit = Math.PI / 4, distance = deskCameraDistance * metres
     const offset = new Vec3(Math.cos(cameraPitch) * Math.cos(orbit), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(orbit)).mulScalar(distance)
     let width = 0, height = 0

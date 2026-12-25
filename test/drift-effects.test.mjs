@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { stepCar } from '../src/driving.ts'
 import { tyreTrail } from '../src/drift-effects.ts'
-import { floorScale, ramp, soloCar, soloSurface, stepSoloCar } from '../src/desk-drop-solo-physics.ts'
 
 const pose = { x: 0, y: 0, z: 0, heading: 0, phase: 'surface', slide: .8 }
 const flat = () => ({ height: 0 })
@@ -45,22 +44,6 @@ test('skid spacing narrows across the direction of travel in either drift direct
   }
 })
 
-test('a powered turn after the Desk Drop jump draws both skid marks and smoke', () => {
-  const car = soloCar(82 * floorScale, ramp.y0 - 5, Math.PI / 2, 435)
-  const trail = tyreTrail(soloSurface)
-  let jumped = false, landed = false, drifting = false
-  for (let i = 0; i < 220; i++) {
-    const brake = landed && !car.driftDirection && !drifting
-    stepSoloCar(car, { gas: !brake, brake, left: landed, right: false })
-    if (car.phase === 'jump') jumped = true
-    if (car.phase === 'landed') landed = true
-    if (landed && car.slide > .1) drifting = true
-    if (i % 4 === 0) trail(car, i * 1000 / 120)
-  }
-  assert.ok(jumped && landed && drifting)
-  const segments = trail(undefined, 220 * 1000 / 120)
-  assert.ok(segments.some(({ start, end }) => start.left && start.right && end.left && end.right && end.smoke))
-})
 
 test('no skid lines across jumps, falls, recoveries, pauses or stationary frames', () => {
   for (const phase of ['jump', 'fall', 'crashed']) {

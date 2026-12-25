@@ -1,8 +1,8 @@
 import type { RoomPlayback } from './room-playback.ts'
 import { victoryCamera } from './race-celebration.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
-import { deskSharedView } from './desk-drop-camera.ts'
-import type { SharedView } from './desk-drop-camera.ts'
+import { deskSharedView } from './track-camera.ts'
+import type { SharedView } from './track-camera.ts'
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t

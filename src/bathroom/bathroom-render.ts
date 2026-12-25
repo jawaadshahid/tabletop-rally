@@ -1,12 +1,12 @@
-// Draws the Bathroom: the room from Blender (bathroom-art.ts), its water and hazards, and the cars. The camera is the shared one (desk-drop-camera.ts); the cars are the Garage Shed's.
+// Draws the Bathroom: the room from Blender (bathroom-art.ts), its water and hazards, and the cars. The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
   Application, Asset, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, PIXELFORMAT_RGBA8,
   Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
-import { deskCameraDistance, trackFov } from '../desk-drop-camera.ts'
-import type { SharedView } from '../desk-drop-camera.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'

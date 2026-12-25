@@ -14,14 +14,16 @@ import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesF
 import './style.css'
 import './garage/garage-ui.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
-import { deskSharedView, fitSharedView } from './desk-drop-camera.ts'
-import type { SharedView } from './desk-drop-camera.ts'
+import { deskSharedView, fitSharedView } from './track-camera.ts'
+import type { SharedView } from './track-camera.ts'
 import { finishLoading, navigateTo, startupError } from './loading-screen.ts'
+import { practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
 const roomCode = pageUrl.searchParams.get('room')
+const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const roomControls = document.querySelector<HTMLElement>('#room-controls')!
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -592,7 +594,12 @@ if (!roomCode) {
     card.addEventListener('click', () => {
       const track = card.dataset.track
       if (!isCourseId(track)) return
-      navigateTo(new URL('./?track=' + track, pageUrl))
+      const next = new URL('./?track=' + track, pageUrl)
+      if (rtt !== undefined) {
+        next.searchParams.set('rtt', String(rtt))
+        if (pageUrl.searchParams.get('metrics') === '1') next.searchParams.set('metrics', '1')
+      }
+      navigateTo(next)
     })
   }
   soloTrackCards.append(...soloChoices)
@@ -657,7 +664,21 @@ class RaceView {
   private shared: SharedView | false = false
   constructor() {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
-    if (!roomCode) {
+    if (rtt !== undefined) {
+      this.time.textContent = rtt + ' ms'
+      this.lap.textContent = 'Added RTT'
+      document.querySelector('#game-title')!.setAttribute('aria-label', 'Solo network practice')
+      carToggle.hidden = false
+      carMenu(savedCar(), async model => { room?.setModel(garageCars.indexOf(model)) })
+      const code = newRoomUrl(pageUrl, soloCourse).searchParams.get('room')!
+      room = new OnlineRoom(code, '', update => {
+        lastRoomUpdate = update
+        const driving = update.snapshot && !update.reconnecting
+        const skipped = update.snapshot?.garage?.skipped?.[update.slot ?? 0]
+        this.status.textContent = driving && !skipped ? '' : update.message ?? ''
+      }, undefined, soloCourse, gameplayViewport, rtt)
+      finishLoading()
+    } else if (!roomCode) {
       const canvas = document.createElement('canvas')
       canvas.className = 'desk-room-canvas'
       gameArea.append(canvas)
@@ -758,7 +779,8 @@ class RaceView {
       driveButtons.meter(snapshot.players.find(p => p.slot === slot)?.car.charge)
       if (failed) {
         gameArea.classList.remove('loading-desk')
-        roomStatus.textContent = failed
+        if (rtt !== undefined) this.status.textContent = failed
+        else roomStatus.textContent = failed
       }
       if (this.draw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false

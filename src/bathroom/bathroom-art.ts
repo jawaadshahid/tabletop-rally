@@ -8,7 +8,7 @@ import lightUrl from '../assets/bathroom/bathroom-lightmap.webp?url&no-inline'
 import roomUrl from '../assets/bathroom/bathroom-room.glb?url'
 import shadeUrl from '../assets/bathroom/bathroom-shade.webp?url&no-inline'
 import thingsUrl from '../assets/bathroom/bathroom-things.glb?url'
-import { deskCameraDistance } from '../desk-drop-camera.ts'
+import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { bathroom } from './bathroom-course.ts'
 
