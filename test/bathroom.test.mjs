@@ -16,6 +16,7 @@ const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v 
 const plan = (x, y) => [(x - 3.2) * metre, (y - 2.6) * metre]
 const { points } = bathroom.track, n = points.length
 const bodyOf = car => ({ x: car.x, y: car.y, z0: car.z + 2, z1: car.z + 12, halfX: 19, halfY: 10, cos: Math.cos(car.heading), sin: Math.sin(car.heading) })
+const inside = (p, x, y) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !odd : odd }, false)
 /** How far round the lap a spot on the road is, 0 to 1, for startAt. */
 const partOf = (course, sample) => ((sample - course.finishSample + n) % n) / n
 
@@ -181,6 +182,18 @@ test('a car that drives off any edge crashes and comes back up there, no further
     }
   }
   assert.ok(falls > 25, falls + ' falls')
+})
+
+test('wherever the road runs under something, that fades', () => {
+  const roofs = bathroom.shapes.filter(s => s.roof)
+  const triangles = bathroom.track.surfaces.flatMap(({ tris: t }) => Array.from({ length: t.length / 9 }, (_, i) => [0, 3, 6].map(k => t.slice(9 * i + k, 9 * i + k + 3))))
+  let under = 0
+  for (const [x, y, z] of points) {
+    if (!triangles.some(t => t.every(p => p[2] > z + 60) && inside(t, x, y))) continue
+    under++
+    assert.ok(roofs.some(r => r.z0 > z + 40 && Math.abs(x - r.x) <= r.halfX && Math.abs(y - r.y) <= r.halfY), `${(x / metre + 3.2).toFixed(2)}, ${(y / metre + 2.6).toFixed(2)}`)
+  }
+  assert.ok(under > 20, under + ' points under something')
 })
 
 test('Recover finds a safe spot close behind from anywhere on the lap', () => {

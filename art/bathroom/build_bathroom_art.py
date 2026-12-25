@@ -359,7 +359,7 @@ def flannels():
         n = max(3, round(h / .023))
         for i in range(n):
             tint = (WHITE, "#f0a08d", "#a9d6d3", "#f7e2a4")[(i + round(y * 7)) % 4]
-            m.box("terry", tint, (w - .002 * chance.random(), d - .004 * chance.random(), h / n * .97), at(x + .001 * chance.uniform(-1, 1), y + .002 * chance.uniform(-1, 1), i * h / n), h / n * .42, steps=3)
+            m.box("terry", tint, (w - .002 * chance.random(), d - .004 * chance.random(), h / n * .97), at(x + .001 * chance.uniform(-1, 1), y + .002 * chance.uniform(-1, 1), i * h / n), h / n * .42, steps=2)
 
 
 # ------------------------------------------------------------------ bath foam
@@ -398,12 +398,12 @@ def foam():
     # Bubbles big enough to see one by one sit on the heaps, thickest where they are highest.
     tops = [f for f in bm.faces if f.normal.z > .35]
     glass = maker("Bubbles")
-    for _ in range(110 if office.QUICK else 330):
+    for _ in range(110 if office.QUICK else 240):
         f = chance.choice(tops)
         c, radius = f.calc_center_median(), .0028 + .0075 * chance.random() ** 2.2
         n = f.normal
         rings = [(radius * math.sin(a), radius * (.25 - math.cos(a))) for a in (math.pi / 2 + .02, 2.05, 2.55, 2.95)]
-        glass.turned("bubble", chance.choice(("#ffffff", "#f3e4ff", "#dff6ff", "#fff0f6")), [*rings, (0, radius * 1.25)], c, n.to_track_quat("Z", "Y").to_euler(), sides=11)
+        glass.turned("bubble", chance.choice(("#ffffff", "#f3e4ff", "#dff6ff", "#fff0f6")), [*rings, (0, radius * 1.25)], c, n.to_track_quat("Z", "Y").to_euler(), sides=8)
     print("Foam:", placed, "heaps,", len(bm.faces), "faces")
     maker("Foam").add(bm, "froth", "#fdfeff", as_drawn=True)
 
@@ -422,7 +422,7 @@ def duck(m, spot, size=1.0, colour="#ffd23f", turn=0.0, cuts=7):
             m.pebble("satin", making.toned(colour, .95), [v * size for v in (.040, .012, .020)], [v * size for v in (-.008, s * .024, .020)], .2, turn=(0, .2, 0), cuts=min(cuts, 3))
 
 
-def paper_roll(m, spot, r, h, paper="#fbfaf6", turn=(0, 0, 0), sides=22):
+def paper_roll(m, spot, r, h, paper="#fbfaf6", turn=(0, 0, 0), sides=16):
     m.turned("quilt", paper, [(r * .96, 0), (r, h * .03), (r, h * .97), (r * .96, h), (r * .40, h)], spot, turn, sides)
     m.turned("board", "#d8b98c", [(r * .40, h), (r * .36, h * .998), (r * .36, h * .45)], spot, turn, 14)
     m.turned("matte", "#6a5238", [(0, h * .45), (r * .36, h * .45)], spot, turn, 14)
@@ -481,7 +481,7 @@ def bottles(m, w, d, h):
     for k in range(n):
         a, b = some(2)
         tall = h * chance.uniform(.74, .88)
-        bottle(m, ((k + .5) * each - w / 2, 0, 0), a, "#ffffff" if a != "#f3f1ea" else b, min(each, d) * .48, tall, b if k % 2 else "#fbf8ef", 14)
+        bottle(m, ((k + .5) * each - w / 2, 0, 0), a, "#ffffff" if a != "#f3f1ea" else b, min(each, d) * .48, tall, b if k % 2 else "#fbf8ef", 11)
 
 
 def jars(m, w, d, h):
@@ -510,13 +510,13 @@ def roll_up(m, w, d, h):
     r = min(d, h) / 2
     n = max(1, round(h / (2 * r) - .2))
     for k in range(n):
-        rolled(m, (0, 0, r + k * (h - 2 * r)), r, w * .98, chance.choice(PAINTS), sides=16)
+        rolled(m, (0, 0, r + k * (h - 2 * r)), r, w * .98, chance.choice(PAINTS), sides=12)
 
 
 def nailbrush(m, w, d, h):
     m.box("terry", "#f6efdc", (w * .93, d * .86, h * .5), soft=.002)
-    m.box("teak", TEAK, (w, d, h * .34), (0, 0, h * .48), .007, steps=2, corner=.018)
-    m.box("teak", making.toned(TEAK, .9), (w * .62, d * .42, h * .18), (0, 0, h * .81), .005, steps=2, corner=.008)
+    m.box("teak", TEAK, (w, d, h * .34), (0, 0, h * .48), .007, corner=.018)
+    m.box("teak", making.toned(TEAK, .9), (w * .62, d * .42, h * .18), (0, 0, h * .81), .004)
 
 
 def cartons(m, w, d, h):
@@ -529,7 +529,7 @@ def cartons(m, w, d, h):
 def sponge(m, w, d, h):
     n = max(1, round(w / .08))
     for k in range(n):
-        m.box("sponge", chance.choice(("#ff9d7e", "#a9e07a", "#ffe07a", "#8fd6ee", "#f7a8c4")), (w / n * .97, d, h * chance.uniform(.86, 1)), ((k + .5) * w / n - w / 2, 0, 0), .006, steps=2, corner=.010)
+        m.box("sponge", chance.choice(("#ff9d7e", "#a9e07a", "#ffe07a", "#8fd6ee", "#f7a8c4")), (w / n * .97, d, h * chance.uniform(.86, 1)), ((k + .5) * w / n - w / 2, 0, 0), .006, corner=.010)
 
 
 def bath_bombs(m, w, d, h):
@@ -543,7 +543,7 @@ def bath_bombs(m, w, d, h):
 def tin(m, w, d, h):
     a, b = some(2)
     m.box("gloss", a, (w, d, h * .72), soft=.002, corner=.014)
-    m.box("gloss", b, (w, d, h * .28), (0, 0, h * .72), .004, steps=2, corner=.014)
+    m.box("gloss", b, (w, d, h * .28), (0, 0, h * .72), .004, corner=.014)
     m.box("gloss", "#fbf8ef", (w * .5, d * .46, .0012), (0, 0, h), .0004, corner=.008)
 
 
@@ -551,7 +551,7 @@ def ducks(m, w, d, h):
     n = max(1, round(w / .062))
     for k in range(n):
         size = min(d / .056, h / .078, w / n / .080)
-        duck(m, ((k + .5) * w / n - w / 2, 0, 0), size, ("#ffd23f", "#ff9ab0", "#8fd6ee")[k % 3], 0, cuts=3)
+        duck(m, ((k + .5) * w / n - w / 2, 0, 0), size, ("#ffd23f", "#ff9ab0", "#8fd6ee")[k % 3], 0, cuts=2)
 
 
 def varnish(m, r, h):
@@ -572,7 +572,7 @@ def candle(m, r, h):
 
 def flask(m, r, h):
     a, b = some(2)
-    bottle(m, (0, 0, 0), a, b if b != a else "#ffffff", r, h * .88, "#fbf8ef", 12)
+    bottle(m, (0, 0, 0), a, b if b != a else "#ffffff", r, h * .88, "#fbf8ef", 10)
 
 
 def edges():
@@ -620,7 +620,7 @@ def rolled_towels(m, w, d, h):
     n = round(d / h)
     paints = (TEAL, WHITE, CORAL, "#a9d6d3", "#f7d98a", WHITE, "#8fb7dc")
     for i in range(n):
-        rolled(m, (0, (i + .5) * d / n - d / 2, h * .49), min(h, d / n) * .49, w * (.97 + .03 * chance.random()), paints[i % 7], sides=26)
+        rolled(m, (0, (i + .5) * d / n - d / 2, h * .49), min(h, d / n) * .49, w * (.97 + .03 * chance.random()), paints[i % 7], sides=20)
 
 
 def toy_crates(m, w, d, h):
@@ -971,7 +971,7 @@ def scenery():
     with m.moved(at(6.86, 1.15, 0)):
         wicker(m, .56, .56, .34, "#e2c08c", corner=.25)
         for i, c in enumerate((WHITE, CORAL, "#8fb7dc", "#f7d98a", TEAL, WHITE, "#f4b3bd")):
-            m.pebble("terry", c, (.26, .22, .12), (.13 * math.cos(i * 2.4), .13 * math.sin(i * 2.4), .27), .3, turn=(0, 0, i * 1.1), cuts=5)
+            m.pebble("terry", c, (.26, .22, .12), (.13 * math.cos(i * 2.4), .13 * math.sin(i * 2.4), .27), .3, turn=(0, 0, i * 1.1), cuts=3)
     slipper(m, at(6.72, 2.30, 0), 1.9, "#ee7a62")
     slipper(m, at(6.92, 2.36, 0), 1.6, "#ee7a62")
     for x, y, size in ((6.85, 3.25, 1.0), (6.95, 4.62, 1.2)):
@@ -982,8 +982,8 @@ def scenery():
     for k, c in enumerate(("#f4b3bd", "#fbf3e2", "#8fb7dc", "#fbf3e2", "#f7d98a", "#fbf3e2", "#a9d6d3", "#fbf3e2", "#f4b3bd")):
         slab(m, "terry", c, 1.75 + k * .20, 5.48, 1.95 + k * .20, 6.35, .012, .012, .004)
     folded(m, *at(4.45, 5.72, 0), .46, .34, .20, (CORAL, WHITE, TEAL, "#f7d98a", WHITE))
-    m.turned("satin", "#ee7a62", [(0, 0)] + [(.12 * math.sin(t), .12 - .12 * math.cos(t)) for t in (math.pi * q / 18 for q in range(1, 18))] + [(0, .24)], at(5.35, 5.78, 0), sides=40)
-    m.turned("satin", "#fdfdfb", [(.1205 * math.sin(t), .12 - .1205 * math.cos(t)) for t in (1.25, 1.42, 1.72, 1.89)], at(5.35, 5.78, 0), sides=40)
+    m.turned("satin", "#ee7a62", [(0, 0)] + [(.12 * math.sin(t), .12 - .12 * math.cos(t)) for t in (math.pi * q / 12 for q in range(1, 12))] + [(0, .24)], at(5.35, 5.78, 0), sides=28)
+    m.turned("satin", "#fdfdfb", [(.1205 * math.sin(t), .12 - .1205 * math.cos(t)) for t in (1.25, 1.42, 1.72, 1.89)], at(5.35, 5.78, 0), sides=28)
     folded(m, *at(.85, 5.75, 0), .40, .40, .15, ("#8fb7dc", WHITE, "#8fb7dc", CORAL))
     duck(m, at(1.32, 5.62, 0), 2.1, turn=.8)
 
@@ -1079,7 +1079,7 @@ def moving():
     m = new("Scales")                                                     # its middle is its top
     m.box("gloss", "#5fc3cc", (w, d, .0073), (0, 0, -.0073), .002, steps=2, corner=.02)
     for k in (-1, 1):
-        m.box("terry", "#f8efdc", (w * .86, d * .22, .0006), (0, k * d * .30, 0), 0)
+        m.box("raft", "#f8efdc", (w * .86, d * .22, .0006), (0, k * d * .30, 0), 0)
     m.turned("chrome", "#e4e8ea", [(.050, 0), (.049, .0008), (.045, .0008)], (-w * .175, 0, 0), sides=32)
     m.turned("satin", "#fffdf6", [(0, .0005), (.045, .0005)], (-w * .175, 0, 0), sides=32)
     for k in range(20):
@@ -1156,17 +1156,35 @@ drawn = {"Floor", "Wall.back", "Wall.left", "Runner", "Puddle", "Shower tray", "
 assert not {s["n"] for s in shapes} - drawn, "not drawn: " + ", ".join({s["n"] for s in shapes} - drawn)
 if "--save" in office.ARGS:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "bathroom.blend"), compress=True)
+# Undersides that rest on the floor under the vanity would keep the light below from reaching it. Nobody sees them.
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.get("group") == "vanity":
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        turn = o.matrix_world.to_3x3()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if (turn @ f.normal).z < -.9 and all((o.matrix_world @ v.co).z < .006 for v in f.verts)], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
 room, lying = office.join()
 for o in lying:
     o.hide_render = True
 print("Faces:", sum(len(o.data.polygons) for o in room + lying), flush=True)
 office.pack_light(room)
-# A warm strip of light under the vanity's far end, where the road goes through.
-strip = bpy.data.lights.new("Strip", "AREA")
-strip.shape, strip.size, strip.size_y, strip.energy, strip.color = "RECTANGLE", .80, .55, 5, (1, .93, .82)
-under = bpy.data.objects.new("Strip", strip)
-under.location = at(5.74, .80, .70)
-bpy.context.scene.collection.objects.link(under)
+# Two warm strips of light under the vanity, where the road goes through.
+for x, z, size in ((5.74, .70, .80), (4.85, .60, .95)):
+    strip = bpy.data.lights.new("Strip", "AREA")
+    strip.shape, strip.size, strip.size_y, strip.energy, strip.color = "RECTANGLE", size, .55, 5, (1, .93, .82)
+    under = bpy.data.objects.new("Strip", strip)
+    under.location = at(x, .80, z)
+    bpy.context.scene.collection.objects.link(under)
+# And one inside each tall box under the vanity: once that fades, the floor it stands on is in view and must not look like a hole.
+for s in shapes:
+    if s["k"] == "box" and s.get("g") == "vanity" and s["z0"] < 1 and s["z1"] * U > .5:
+        strip = bpy.data.lights.new("Inside", "AREA")
+        strip.shape, strip.size, strip.size_y, strip.energy = "RECTANGLE", 2 * s["halfX"] * U * .85, 2 * s["halfY"] * U * .7, 1.2
+        inside = bpy.data.objects.new("Inside", strip)
+        inside.location = at(s["x"] * U + 3.2, s["y"] * U + 2.6, .40)
+        bpy.context.scene.collection.objects.link(inside)
 light, shadows = office.bake(room)
 office.save_shade(shadows)
 office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .06))

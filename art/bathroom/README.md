@@ -1,6 +1,6 @@
 # Bathroom (preview)
 
-A new track. The bathtub is finished, to agree the look; the rest is still in plain shapes. Nothing in the game leads to it.
+A new track. The whole room is finished; rooms with other players are still to come. Nothing in the game leads to it.
 
 To see it, run `npm run dev` and open `/bathroom.html`. `?at=0.5` starts half way round the lap. The page is not part of the
 production build.
@@ -12,10 +12,11 @@ production build.
 - Driving, crashes and recovery are the Garage Shed's, and the camera and stuck-car rule are the home office's, unchanged.
 - `src/bathroom/hazards.ts` holds every hazard, with its timing and strength at the top. They share one clock of 19.2 seconds,
   so a room could later show everyone the same thing. The layout script says where each one is.
-- `make_textures.py` paints the wall tiles, floor tiles, towelling and bath foam into `textures/`.
-- `build_bathroom_art.py` models the finished area, bakes its light and exports it. It uses the home office's modelling, light and
+- `make_textures.py` paints the wall and floor tiles, towelling, bath foam, terrazzo and quilted paper into `textures/`.
+- `build_bathroom_art.py` models the room and the things that move, bakes the light and exports it all. It uses the home office's modelling, light and
   export code as it stands. How to run both is at the top of each. Run it again after every layout change; `-- --quick` makes a
-  rough draft. What it has finished is listed in `done`: `src/bathroom/bathroom-art.ts` draws that, and the other shapes stay plain.
+  rough draft, and `-- --things` exports only what moves. It stops if a shape in the layout has no model.
+- `src/bathroom/bathroom-art.ts` loads the room and fades the vanity and shelf while a car is under them.
 - `src/bathroom/water.ts` draws the water: flat sheets with moving patterns, and one mesh of drops. Nothing is simulated.
 - To look at one hazard, add `&clock=` to start its cycle that many seconds in. `?speed` shows how fast the page draws, and
   `?water=off` leaves the water and hazards undrawn, to compare. They still act on the car.
@@ -27,8 +28,8 @@ production build.
 | Soap bubble in the sink | It swells over the plughole | The front strip. It carries one car over the basin, then pops |
 | Electric toothbrush | Its light blinks amber, then red | Keep wide of the head, or your steering trembles |
 | Shaver | It never stops, and keeps the same pace | Its open side. Its heads sling a car round and past it |
-| Bath mats and sponges | They dip under a car | Do not stop; the sponges need speed |
-| Scales (short cut) | The needle | Speed throws a car over the rolls |
+| Bath run: sponges, foam letters, air beds, lily pads, fish | They tip and splash under a car | Any line, at speed. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
+| Scales (short cut) | The needle | Speed throws a car over the little soaps |
 | Shower | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
 
 Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.

@@ -170,7 +170,8 @@ const top = { x0: 3.9, x1: 5.3, y0: .42, y1: 1.13 }, basin = { x: 4.84, y: .78, 
   const ring = part => oval(basin.x, basin.y, basin.rx * part, basin.ry * part, vanity - basin.deep * (1 + Math.cos(Math.PI * part)) / 2)
   for (let k = 0; k < 8; k++) band('gutter', 'Basin', k % 2 ? '#f6f8f8' : '#e7eef0', ring(Math.max(.02, k / 8)), ring((k + 1) / 8), onVanity)
   surface('gutter', ring(.02).map(at3))
-  shapes.push({ k: 'box', n: 'Vanity', x: r2(X((x0 + x1) / 2)), y: r2(Y((top.y0 + top.y1) / 2)), z0: r2(Z(vanity - .13)), z1: r2(Z(vanity - .1)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((top.y1 - top.y0) / 2 * metre), heading: 0, c: oak, g: 'vanity', roof: true })
+  // What hides a car on the floor: from under the basin to the raised end, with the way up between them.
+  shapes.push({ k: 'box', n: 'Vanity', x: r2(X((x0 + 5.68) / 2)), y: r2(Y((top.y0 + top.y1) / 2)), z0: r2(Z(vanity - .13)), z1: r2(Z(vanity - .1)), halfX: r2((5.68 - x0) / 2 * metre), halfY: r2((top.y1 - top.y0) / 2 * metre), heading: 0, c: oak, g: 'vanity', roof: true })
   // Up to the raised end.
   surface('ramp', [[x1, top.y0, vanity], [5.68, top.y0, shelf], [5.68, top.y1, shelf], [x1, top.y1, vanity]].map(at3))
   sheet('Vanity ramp', '#b98553', [[x1, top.y0, vanity], [5.68, top.y0, shelf], [5.68, top.y1, shelf], [x1, top.y1, vanity]], 'vanity')

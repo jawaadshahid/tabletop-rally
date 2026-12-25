@@ -1,6 +1,6 @@
 // What gets in the way in the bathroom, and where the floor is slippery. Everything that moves by itself runs off one clock
 // that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The toothpaste, the scales,
-// the bubble and the floating mats answer to cars. art/bathroom/build-bathroom.mjs places them all.
+// the bubble and the floats in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
 import { clearDrift, fixedStep } from '../driving.ts'
 import { gymCycle } from '../garage/gym.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
