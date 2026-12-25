@@ -3,17 +3,17 @@
 main { --cut: 12px; --side: max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); }
 
 /* Two opposite corners are cut off. The shape clips its own outline, so focus and choice thicken the rim instead. */
-.cta, .back, .tile, .track-card, .car-choice, .car-card {
+.cta, .back, .track-card, .car-choice, .car-card {
   --edge: 1px; --rim-colour: var(--rim); --fill: var(--tile);
   position: relative; isolation: isolate; border: 0; border-radius: 0; background: var(--rim-colour); color: var(--cream); overflow: hidden;
 }
-.cta, .back, .tile, .track-card, .car-choice, .car-card, .cta::before, .back::before, .tile::before, .track-card::before, .car-choice::before, .car-card::before {
+.cta, .back, .track-card, .car-choice, .car-card, .cta::before, .back::before, .track-card::before, .car-choice::before, .car-card::before {
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
-.cta::before, .back::before, .tile::before, .track-card::before, .car-choice::before, .car-card::before {
+.cta::before, .back::before, .track-card::before, .car-choice::before, .car-card::before {
   content: ''; position: absolute; z-index: -2; inset: var(--edge); background: var(--fill);
 }
-.cta:focus-visible, .back:focus-visible, .tile:focus-visible, .track-card:focus-visible, .car-choice:focus-visible, .car-card:focus-visible {
+.cta:focus-visible, .back:focus-visible, .track-card:focus-visible, .car-choice:focus-visible, .car-card:focus-visible {
   --edge: 3px; --rim-colour: var(--cream); outline: none;
 }
 .cta {
@@ -23,10 +23,10 @@ main { --cut: 12px; --side: max(20px, env(safe-area-inset-left), env(safe-area-i
 }
 .cta.quiet { --fill: var(--tile); --rim-colour: var(--rim); color: var(--cream); }
 .cta:disabled { --fill: #232c3d; --rim-colour: var(--rim); color: var(--muted); cursor: default; }
-.cta:active:not(:disabled), .tile:active, .back:active { filter: brightness(.86); }
+.cta:active:not(:disabled), .back:active { filter: brightness(.86); }
 @media (hover: hover) {
   .cta:hover:not(:disabled, .quiet) { --fill: #ffab35; }
-  .cta.quiet:hover, .back:hover, .tile:hover { --fill: #212b3e; }
+  .cta.quiet:hover, .back:hover { --fill: #212b3e; }
 }
 .kicker { position: relative; padding-left: 23px; }
 .kicker::before {
@@ -36,31 +36,76 @@ main { --cut: 12px; --side: max(20px, env(safe-area-inset-left), env(safe-area-i
 .kicker, .kicker-line { color: var(--amber); font: 700 11px/1.3 Arial, Helvetica, sans-serif; letter-spacing: .15em; text-transform: uppercase; }
 .label, .screen-body label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
 
-/* Main menu */
+/* Main menu: the cars on a table, with the words and buttons over them. The stage sits behind and takes the swipes. */
 .at-menu > :not(#main-menu, dialog) { display: none; }
 #main-menu { position: absolute; inset: 0; overflow: hidden auto; background: #04070f; }
-.home-art { position: absolute; inset: 0; min-height: 620px; background: center 38% / cover no-repeat; }
-.home-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0c111c00 58%, #0c111cd9 82%, #0c111c); }
-.home-panel {
-  position: relative; display: flex; flex-direction: column; min-height: max(100%, 560px); width: min(100%, 520px); margin: auto;
-  padding: max(7.5dvh, env(safe-area-inset-top)) var(--side) max(5dvh, calc(env(safe-area-inset-bottom) + 14px));
+.showroom {
+  --wide: max(100vw, 177.78dvh); --high: max(56.25vw, 100dvh);
+  position: relative; display: grid; grid-template: auto auto 1fr auto auto / minmax(0, 1fr); min-height: max(100%, 320px); overflow: hidden; pointer-events: none;
+  padding: max(20px, env(safe-area-inset-top)) max(var(--side), 4vw) max(20px, calc(env(safe-area-inset-bottom) + 8px));
 }
-.home-panel h1 { display: flex; }
-.home-logo { width: 100%; height: auto; filter: drop-shadow(0 2px 10px #0009); }
-.home-line { margin: 12px 0; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; text-shadow: 0 1px 6px #000; }
-#menu-note:not(:empty) { padding: 10px 14px; background: #0c111ce6; border-left: 3px solid var(--amber); font-size: 14px; }
-.home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; margin-top: auto; }
-.home-actions .cta { grid-column: 1 / -1; }
-.tile { --cut: 8px; --fill: var(--navy); display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; font-weight: 700; font-size: 15px; }
-.tile .icon { color: var(--amber); }
-/* A wide window shows the car beside the buttons. */
-@media (min-aspect-ratio: 1) {
-  .home-art { left: 39%; min-height: 0; background-position: center 52%; }
-  .home-art::after { background: linear-gradient(90deg, #04070f, #04070f00 38%); }
-  .home-panel { min-height: 100%; width: min(46%, 480px); margin: 0 0 0 max(var(--side), 6vw); padding-inline: 0; justify-content: center; }
-  .home-actions { margin-top: clamp(10px, 5dvh, 44px); }
+.showroom button { pointer-events: auto; }
+.showroom > :not(.stage) { position: relative; }
+.stage { position: absolute; inset: 0; overflow: hidden; pointer-events: auto; touch-action: pan-y; cursor: grab; }
+.stage:active { cursor: grabbing; }
+.stage img { position: absolute; left: 50%; top: 50%; width: var(--wide); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--wide) / -2); pointer-events: none; will-change: transform; }
+.stage .stage-car { margin-left: calc(var(--wide) / -2 + 5.5vw); }
+.stage::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #04070fe6, #04070f00 38%), linear-gradient(0deg, #04070f 6%, #04070fcc 20%, #04070f00 42%), linear-gradient(#04070fd9, #04070f00 24%);
 }
-@media (min-aspect-ratio: 1) and (max-height: 430px) { .home-actions { gap: 8px; } .home-actions .cta, .tile { min-height: 48px; } }
+.menu-bar { grid-row: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.menu-bar h1 { display: flex; }
+.home-logo { width: clamp(150px, 21vw, 290px); height: auto; }
+.showroom :is(#menu-driver, .menu-item, .car-pager button) { padding: 0; border: 0; border-radius: 0; background: none; }
+#menu-driver { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 14px; }
+#menu-driver .icon { color: var(--amber); }
+#menu-note { grid-row: 2; }
+#menu-note:not(:empty) { margin-top: 12px; padding: 10px 14px; background: #0c111ce6; border-left: 3px solid var(--amber); font-size: 14px; }
+.car-info { grid-row: 3; align-self: center; justify-self: start; }
+.car-new { margin-left: 8px; padding: 3px 8px; background: var(--amber); color: var(--ink); letter-spacing: .08em; }
+.car-name { max-width: 7.5em; margin: 10px 0 16px; font: var(--display); font-size: clamp(28px, 3.5vw, 54px); font-stretch: 125%; line-height: .95; letter-spacing: -.02em; text-transform: uppercase; }
+.car-info dl { display: grid; grid-template-columns: auto auto; gap: 8px 22px; width: max-content; margin: 0; padding-top: 14px; border-top: 1px solid #fff8eb40; font-size: 14px; }
+.car-info dt { color: var(--muted); }
+.car-info dd { margin: 0; font-weight: 700; }
+.car-pager { grid-row: 4; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
+.car-pager > button { display: grid; place-items: center; width: 44px; height: 44px; }
+.car-pager > button:disabled { opacity: .25; cursor: default; }
+#car-back .icon { transform: scaleX(-1); }
+.dots { display: flex; }
+.dots button { display: grid; place-items: center; width: 20px; height: 44px; }
+.dots button::before { content: ''; width: 7px; height: 7px; background: #fff8eb66; transform: skewX(-15deg); transition: width .2s; }
+.dots button[aria-current="true"]::before { width: 18px; background: var(--amber); }
+.menu-row { grid-row: 5; display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2.4vw, 34px); }
+.menu-item { display: grid; justify-items: center; gap: 8px; min-width: 84px; min-height: 56px; align-content: center; font-size: 13px; font-weight: 700; }
+.menu-row .cta { width: 250px; min-height: 66px; display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 5px 12px; font-size: 20px; }
+.menu-row .cta small { font: 700 12px/1.2 Arial, Helvetica, sans-serif; letter-spacing: normal; text-transform: none; }
+.menu-row .cta .icon { grid-area: 1 / 2 / 3 / 3; }
+@media (hover: hover) { .menu-item:hover .icon { color: var(--amber); } }
+@media (max-aspect-ratio: 1) {
+  .stage .stage-table { --wide: max(100vw, 130dvh); --high: 73.2dvh; top: 38%; }
+  .stage .stage-car { --wide: 172vw; --high: 96.75vw; top: 37%; margin: -46vw 0 0 -94vw; }
+  .stage::after { background: linear-gradient(0deg, #04070f 34%, #04070f00 58%), linear-gradient(#04070fe6, #04070f00 26%); }
+  .home-logo { width: 170px; }
+  .car-info { align-self: end; justify-self: stretch; margin-bottom: 8px; }
+  .car-name { max-width: none; margin: 8px 0 12px; font-size: clamp(20px, 8vw, 48px); }
+  .car-info dl { grid-template: auto auto / repeat(3, auto); grid-auto-flow: column; justify-content: space-between; gap: 3px 12px; width: auto; padding-top: 11px; font-size: 13px; }
+  .car-pager { gap: 0; margin-bottom: 6px; }
+  .dots button { width: min(17px, 4.7vw); }
+  .menu-row { flex-wrap: wrap; gap: 4px; }
+  .menu-row .cta { order: -1; width: 100%; }
+  .menu-item { flex: 1; min-width: 0; }
+}
+@media (min-aspect-ratio: 1) and (max-height: 480px) {
+  .showroom { padding-block: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .home-logo { width: 170px; }
+  .car-name { margin: 6px 0 9px; font-size: 22px; }
+  .car-info dl { gap: 4px 16px; padding-top: 9px; font-size: 12px; }
+  .car-pager { margin-bottom: 0; }
+  .car-pager > button, .dots button { height: 34px; }
+  .menu-item { gap: 4px; min-height: 48px; font-size: 12px; }
+  .menu-row .cta { min-height: 50px; font-size: 17px; gap: 2px 12px; }
+}
 
 /* Full screens */
 dialog { color: inherit; border: 0; padding: 0; }

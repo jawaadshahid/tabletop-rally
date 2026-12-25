@@ -28,7 +28,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 # Each car's collection, and the name its files have in the game.
 NAMES = {"Coupe": "garage-car", **{name: "garage-car-" + name.lower() for name in (
-    "Hyper", "Endurance", "Wedge", "Stealth", "Classic", "Speedster", "Fin")}}
+    "Hyper", "Endurance", "Wedge", "Stealth", "Classic", "Speedster", "Fin", "Rally", "Muscle", "Truck", "Dome", "Widebody")}}
 CAR = next(name for name in NAMES if name in bpy.data.collections)
 OUT = os.path.join(REPO, "src", "assets", "garage", NAMES[CAR] + "-shadow.png")
 CELL, GRID, STEPS, EXTENT = 256, 6, 36, 10.0

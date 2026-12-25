@@ -2,13 +2,13 @@
 
 The game appears to drivers as **Ledge GP**.
 
-The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with a random track suggested first. **Play with friends** opens a new room. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
+The game opens on its main menu. The cars stand on a table: swipe, scroll, or use the arrows or dots to choose one, and the choice is remembered. **Drive** starts on the track named on the button, a random one until you pick another under **Tracks**. **Friends** opens a new room on that track. **Garage** shows every car at once. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
 
 Drive Study, Games Room, Garage Shed, Bathroom, Garden, Kitchen or Nursery solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
 
 ## Garage Shed
 
-Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the eight Blender cars in the garage, from the main menu or while paused. In rooms, choose before joining or press your car’s picture in the lobby. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
+Garage Shed is available in solo, Lap Race and Elimination. Open `/?track=garage` or pick it from Choose track. Choose any of the thirteen Blender cars in the garage, from the main menu or while paused. In rooms, choose before joining or press your car’s picture in the lobby. Each car uses its driver’s room colour. The mower blade, pressure washer, home gym, spills and loose props use the Blender export described in [art/garage/README.md](art/garage/README.md).
 
 ## Contributing
 

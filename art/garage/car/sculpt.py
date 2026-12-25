@@ -15,12 +15,13 @@ stays inside 38 x 20 units (src/car-bounds.ts). Sizes are in game units.
 
 How a shape works: Shape.z(x, y) is the height of the body at any point seen from above. The body is a grid dropped
 onto that surface; windows, vents, lamps and panel lines are flat outlines laid on top of it. Change a car's tables
-(outline, deck, cabin) and everything on it follows.
+(outline, deck, roofline, belt) and everything on it follows, windows included.
 
 Materials the game relies on, by name:
   Paint   the car's colour in game comes from src/garage/cars.ts, so its colour here is a preview
   others  keep their look in game
 """
+import importlib
 import math
 import os
 import sys
@@ -69,9 +70,14 @@ class Shape:
     """A car's body. Each table is [(x, value), ...] from tail to nose."""
     outline = deck = waist = ()             # half width, height of the spine, height where the sides begin
     bumps = ()                              # swellings: x, y (both sides), height, length, width
-    cabin_width = cabin_top = ()            # half width at the cabin's foot, height of its roof line
-    square, cabin_square = 3.0, 3.0         # how boxy the body and the cabin are across
+    square = 3.0                            # how boxy the body is across
+    cabin_width = ()                        # half width of the cabin at its belt line
+    roofline = ()                           # (x, height) corners along its middle: the last two are the windscreen
+    rear = 0                                # which stretch of the roofline holds the rear window
+    belt = ()                               # two points (x, height) on the line under the side windows
+    lean, bow, pillar, ease = .42, 1.5, .5, 1.0    # sides' lean per unit up, curve of the glass, pillar width, softness of the corners
     cuts = ()                               # extra places along the car where the body needs a clean edge
+    chin = 0                                # how far the front bumper reaches below the sills
     folds = ()                              # sharp ridges, or grooves if the height is negative: x0, y0, x1, y1 (both sides), height, width
 
     def inside(self, x, y):
@@ -84,11 +90,118 @@ class Shape:
 
     def skin(self, x, y):
         """The outer surface: what windows, stripes and reflections follow, even across an open cockpit."""
-        body, deck = self.hull(x, y)
-        foot, top = smooth(self.cabin_width, x), smooth(self.cabin_top, x)
-        if self.cabin_width[0][0] < x < self.cabin_width[-1][0] and abs(y) < foot and top > deck:
-            body += (top - deck) * (1 - (abs(y) / foot) ** self.cabin_square) ** .92
-        return body
+        return max(self.hull(x, y)[0], self.cabin(x, y))
+
+    # The cabin is five flat-sided panels that meet in clean edges: a windscreen, a roof and a rear, which follow
+    # `roofline`, and two sides that lean in from `belt`. Everything on it is found from those, windows included.
+    def profile(self, u):
+        """Height of the cabin along the middle of the car: straight lines through `roofline`, eased where they meet."""
+        line, total = self.roofline, 0
+        for k in range(-3, 4):
+            x = u + k * self.ease / 6
+            i = max(1, next((n for n, p in enumerate(line) if x <= p[0]), len(line) - 1))
+            (x0, z0), (x1, z1) = line[i - 1], line[i]
+            total += z0 + (z1 - z0) * (x - x0) / (x1 - x0)
+        return total / 7
+
+    def side(self, x, y):
+        """Height of the cabin's leaning side here."""
+        return self.level(x) + (smooth(self.cabin_width, x) - abs(y)) / self.lean
+
+    def level(self, x):
+        """The belt line under the windows: straight from front to back."""
+        (x0, z0), (x1, z1) = self.belt
+        return z0 + (z1 - z0) * (x - x0) / (x1 - x0)
+
+    def roof(self, x, y):
+        """Height of the windscreen, roof and rear, which curve back a little towards the sides."""
+        out = (y / 7) ** 2
+        return min(self.profile(x + self.bow * out), self.profile(x - self.bow * .5 * out)) - .35 * out
+
+    def cabin(self, x, y):
+        a, b = self.roof(x, y), self.side(x, y)
+        blend = max(0, .35 - abs(a - b)) / .35      # takes the sharpness off the edge between them
+        return min(a, b) - blend * blend * .0875
+
+    def edge(self, x):
+        """How far from the middle the roof or windscreen meets the side."""
+        low, high = 0, smooth(self.cabin_width, x) + 1
+        for _ in range(18):
+            y = (low + high) / 2
+            low, high = (y, high) if self.roof(x, y) < self.side(x, y) else (low, y)
+        return low
+
+    def foot(self, x):
+        """How far from the middle the cabin's side meets the body."""
+        low, high = self.edge(x), smooth(self.outline, x) * .97
+        for _ in range(18):
+            y = (low + high) / 2
+            low, high = (y, high) if self.side(x, y) > self.hull(x, y)[0] else (low, y)
+        return low
+
+    def screen(self, grow=0, front=True):
+        """The windscreen's outline seen from above, or the rear window's. `grow` widens it, for its surround."""
+        line = self.roofline
+        if front:
+            top, base, bend, step = line[-2][0] + .55 - grow, line[-1][0] + 2, self.bow, .1
+        else:
+            (x0, _), (x1, _) = line[self.rear], line[self.rear + 1]
+            top, base, bend, step = x1 - .5 + grow, x0 + .4 - grow, -self.bow * .5, -.1
+
+        def at(u, y):
+            return u - bend * (y / 7) ** 2
+
+        def clear(u, y):
+            x = at(u, y)
+            z = self.roof(x, y)
+            return z <= self.side(x, y) and z > self.hull(x, y)[0] + .22 - grow * .5
+        rows = []
+        u = top
+        while (u - base) * step < 0 and clear(u, 0):
+            low, high = 0, 9
+            for _ in range(16):
+                y = (low + high) / 2
+                low, high = (y, high) if clear(u, y) else (low, y)
+            rows.append((u, low - self.pillar + grow))
+            u += step
+        rows = [r for r in rows if r[1] > 1]
+        # The bottom follows the bonnet, and stays a smooth line.
+        half = [(at(u, y), y) for u, y in rows[::4] + rows[-1:]]
+        across = [k / 8 for k in range(-7, 8)]
+        (u0, y0), (u1, y1) = rows[0], rows[-1]
+        return ([(at(u0, y0 * t), y0 * t) for t in across] + half + [(at(u1, y1 * t), y1 * t) for t in across[::-1]]
+                + [(x, -y) for x, y in half[::-1]])
+
+    def pane(self, start, end=99, lean=0, grow=0):
+        """A side window's outline seen from above, from x = `start` forwards to `end` or to where it runs out in a point at
+        the pillar. Its ends slope: the top is `lean` further forwards than the bottom."""
+        low, high = [], []
+        start, end = start - grow, end + grow
+        x = start - 1.5
+        while x < min(end + 1.5, self.roofline[-1][0]):
+            z0, z1 = self.level(x) + .42 - grow, self.side(x, self.edge(x)) - .5 + grow
+            foot = smooth(self.cabin_width, x)
+            z0 = max(z0, self.hull(x, foot - (z0 - self.level(x)) * self.lean)[0] + .2 - grow * .5)
+            if z1 - z0 > .12:
+                a, b = (foot - (z - self.level(x)) * self.lean for z in (z0, z1))
+                tall = 3.5
+                if start <= x <= end:
+                    low.append((x, a))
+                if start <= x - lean * (z1 - z0) / tall <= end:
+                    high.append((x, b))
+            x += .25
+        return low + high[::-1]
+
+    def nose(self, y):
+        """How far forward the upright front reaches at this distance from the middle."""
+        high = self.outline[-1][0]
+        low = max(self.outline, key=lambda p: (p[0] > 0, p[1]))[0]
+        if abs(y) <= self.outline[-1][1]:
+            return high
+        for _ in range(20):
+            x = (low + high) / 2
+            low, high = (x, high) if smooth(self.outline, x) >= abs(y) else (low, x)
+        return low
 
     def hull(self, x, y):
         """Height of the body without its cabin, and of the deck there."""
@@ -175,6 +288,8 @@ def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83), coat=1,
 
 # ---------------------------------------------------------------- building blocks
 class Builder:
+    laid = {}               # the outlines of what was laid on the body, by name
+
     def __init__(self, shape, collection, mats):
         self.car, self.col, self.mats = shape, collection, mats
 
@@ -206,7 +321,8 @@ class Builder:
         """Height of the body's lower edge: the sills, rising into an arch over each wheel."""
         from_axle = min(abs(x - a) for a in kit.AXLES)
         arch = TYRE_R + math.sqrt(max(0, 16.8 - from_axle ** 2)) if from_axle < 4.1 else 0
-        return min(max(2.3 + max(0, (x - 17) * .3), arch), smooth(self.car.waist, x) - .15)
+        low = 2.3 + max(0, (x - 17) * .3) - self.car.chin * max(0, min(1, (x - 14.5) / 1.5))
+        return min(max(low, arch), smooth(self.car.waist, x) - .15)
 
     def body(self):
         car = self.car
@@ -214,14 +330,17 @@ class Builder:
         rows = []
         for x in self.stations():
             width, low = smooth(car.outline, x), smooth(car.waist, x)
-            foot = min(smooth(car.cabin_width, x), .72 * width)
+            # Columns run along the foot of the cabin and the edge of its roof, so the creases there are clean lines.
+            foot, edge = min(car.foot(x), .9 * width), car.edge(x)
+            edge = min(edge, foot * .97)
+            if foot < 2 or car.cabin(x, 0) < car.hull(x, 0)[0]:
+                foot, edge = .72 * width, .43 * width
             bottom = self.sill(x)
             top = []
             for k in range(COLUMNS + 1):
                 t = -1 + 2 * k / COLUMNS
                 f = abs(t)
-                # One column runs along the foot of the cabin, so the crease there is a clean line.
-                y = foot * f / .5 if f <= .5 else (
+                y = edge * f / .3 if f <= .3 else edge + (foot - edge) * (f - .3) / .2 if f <= .5 else (
                     foot + (width - foot) * math.sin((f - .5) * math.pi) * (.999 if f < 1 else 1))
                 y = math.copysign(y, t)
                 top.append(bm.verts.new((x, y, car.z(x, y))))
@@ -275,6 +394,12 @@ class Builder:
                 bm.faces.new((under[i], under[j], top[j], top[i]))
         self.finish(name, bm, material)
 
+    def lip(self, material, start=14.4, out=.35, z=1.5, thick=.4):
+        """A splitter that follows the car's nose, standing `out` from it."""
+        rim = [(start, smooth(self.car.outline, start) - .6)]
+        rim += [(min(19.05, x + out * x / 19), y + out) for x, y in self.car.outline if x > start + .8]
+        self.sheet("Splitter", material, [[(x, -y) for x, y in rim] + rim[::-1]], z, thick)
+
     def fin(self, name, material, profile, thick):
         """An upright blade along the middle of the car: its outline as (x, z) points."""
         bm = bmesh.new()
@@ -319,6 +444,7 @@ class Builder:
 
     def patch(self, name, outlines, material, lift=.07, cell=.7, mirror=True, reach=.5):
         """Lay flat outlines on the body: cut into small cells, then dropped onto its surface."""
+        self.laid[name] = outlines
         bm = bmesh.new()
         for outline in outlines:
             for side in ((1, -1) if mirror else (1,)):
@@ -351,6 +477,28 @@ class Builder:
                 centre = ((spec[0] + spec[1]) / 2, 0, (spec[4] + spec[5]) / 2)
                 bmesh.ops.rotate(bm, verts=verts, cent=centre, matrix=Matrix.Rotation(math.radians(spec[6]), 3, "Y"))
         self.finish(name, bm, material, bevel)
+
+    def discs(self, name, material, specs, segments=20):
+        """Round things that face forwards or back, such as lamps and tailpipes: (x0, x1, y, z, radius), both sides."""
+        bm = bmesh.new()
+        for x0, x1, y, z, r in specs:
+            for side in ((1, -1) if y else (1,)):
+                disc = kit.cylinder_y(bm, 0, x0, x1, 0, r, segments)
+                bmesh.ops.rotate(bm, verts=disc, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "Z"))
+                bmesh.ops.translate(bm, verts=disc, vec=(0, side * y, z))
+        self.finish(name, bm, material)
+
+    def windows(self, *panes, rear=True, surround=None):
+        """The windscreen, the rear window and side `panes` as (start, end, lean) for Shape.pane, all from the cabin's own
+        lines, with a border of the material `surround`."""
+        if surround:
+            self.patch("Window surround", [self.car.screen(.22)] + ([self.car.screen(.22, False)] if rear else []), surround, mirror=False, lift=.1, reach=.6)
+            self.patch("Window seals", [self.car.pane(*p, grow=.2) for p in panes], surround, lift=.1, cell=.5)
+        self.patch("Windscreen", [self.car.screen()], "glass", mirror=False, lift=.15, reach=.8)
+        if rear:
+            self.patch("Rear glass", [self.car.screen(0, False)], "glass", mirror=False, lift=.15, reach=.8)
+        if panes:
+            self.patch("Side glass", [self.car.pane(*p) for p in panes], "glass", lift=.15, cell=.5)
 
     def underside(self):
         """Close the car from below, for when it ends up on its roof: a floor between the sills with a well around each
@@ -411,6 +559,8 @@ class Builder:
                 self.finish("Rim." + tag, bm, "rim")
 
     def mirrors(self, x, inner, outer, z, material="paint"):
+        """Their stalks reach in to the glass."""
+        inner = smooth(self.car.cabin_width, x) - (z - self.car.level(x)) * self.car.lean - .1
         bm = bmesh.new()
         for side in (1, -1):
             verts = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=1)["verts"]
@@ -513,17 +663,25 @@ def build(blend, collection, build_car):
 def export(glb, collection):
     col = bpy.data.collections[collection]
     bpy.ops.object.select_all(action="DESELECT")
+    # The game draws each part of a car on its own, so they go out as one mesh with a piece for each material. The .blend
+    # keeps them apart.
+    graph = bpy.context.evaluated_depsgraph_get()
+    copies = []
     for ob in col.all_objects:
-        ob.select_set(True)
+        copy = bpy.data.objects.new(ob.name, bpy.data.meshes.new_from_object(ob.evaluated_get(graph), depsgraph=graph))
+        copy.matrix_world = ob.matrix_world
+        bpy.context.scene.collection.objects.link(copy)
+        copy.select_set(True)
+        copies.append(copy)
+    bpy.context.view_layer.objects.active = copies[0]
+    bpy.ops.object.join()
+    whole = bpy.context.view_layer.objects.active
+    bpy.ops.object.transform_apply()
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
                               export_materials="EXPORT", export_lights=False, export_cameras=False)
-    graph = bpy.context.evaluated_depsgraph_get()
-    triangles = 0
-    for ob in col.all_objects:
-        me = ob.evaluated_get(graph).to_mesh()
-        me.calc_loop_triangles()
-        triangles += len(me.loop_triangles)
-    print(f"Exported {glb}: {triangles} triangles")
+    whole.data.calc_loop_triangles()
+    print(f"Exported {glb}: {len(whole.data.loop_triangles)} triangles, {len(whole.data.materials)} materials")
+    bpy.data.objects.remove(whole)
 
 
 def picture(path, collection):
@@ -552,6 +710,11 @@ def run(name, collection, build_car):
     """What each car's script does: see the top of this file."""
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     blend = os.path.join(HERE, f"{collection.lower()}.blend")
+    if os.path.exists(os.path.join(HERE, f"show_{collection.lower()}.py")):
+        # This car's lamps, grille and trim are described once, for the game and for the main menu's picture.
+        import show_parts
+        details = importlib.import_module("show_" + collection.lower())
+        build_car = lambda col: details.build(col, show_parts.Game)  # noqa: E731
     if "--export" not in args and "--picture" not in args:
         if os.path.exists(blend) and "--force" not in args:
             print(f"{blend} exists; keeping it (pass -- --force to rebuild). Exporting it as it is.")

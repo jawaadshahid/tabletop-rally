@@ -4,7 +4,7 @@ import type { CourseId } from './courses.ts'
 import { courseOutline } from './course-outline.ts'
 import { garageCars } from './garage/cars.ts'
 import type { GarageCarModel } from './garage/cars.ts'
-import hero from './assets/brand/menu-hero.webp?url&no-inline'
+import { showroom } from './showroom.ts'
 
 const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 
@@ -140,20 +140,19 @@ export function chooseCar(choice: CarChoice) {
   carCards[choice.current].focus()
 }
 
-/** Shows the main menu once its picture and lettering are ready, so that it does not appear in pieces. */
-export async function mainMenu(note = '') {
+/** Shows the main menu once its pictures and lettering are ready, so that it does not appear in pieces. */
+export async function mainMenu(car: number, pick: (car: GarageCarModel) => void, note = '') {
   const menu = find('#main-menu')
-  menu.querySelector<HTMLElement>('.home-art')!.style.backgroundImage = `url("${hero}")`
   find('#menu-note').textContent = note
   find('main').classList.add('at-menu')
   menu.hidden = false
-  const picture = new Image()
-  picture.src = hero
+  const cars = showroom(menu.querySelector<HTMLElement>('.showroom')!, car, pick)
   // Someone arriving from outside the game sees the title for a moment. Coming back from a drive does not wait.
   const returning = document.referrer.startsWith(location.origin)
   await Promise.race([
-    Promise.allSettled([picture.decode(), document.fonts.load('italic 900 20px Archivo'),
+    Promise.allSettled([cars.ready(), document.fonts.load('italic 900 20px Archivo'),
       new Promise(done => setTimeout(done, returning ? 0 : Math.max(0, 1100 - performance.now())))]),
     new Promise(done => setTimeout(done, 6000)),
   ])
+  return cars
 }

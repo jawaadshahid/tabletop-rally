@@ -54,6 +54,8 @@ let expectedSetupRevision: number | undefined
 /** The race mode picked while creating the room, until the room has opened and can be told. */
 let createMode: RaceMode | undefined
 const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+// The track the main menu's Drive and Friends buttons use: a random one until the driver picks.
+let menuTrack = soloCourse
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
@@ -454,7 +456,7 @@ let resetRequested = false
 
 if (online) {
   createRoom.hidden = false
-  createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse)))
+  createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, menuTrack)))
   if (roomCode !== null) {
     const creating = pageUrl.hash === '#create'
     const requested = pageUrl.searchParams.get('track')
@@ -644,12 +646,32 @@ function planDrive() {
 }
 
 if (atMenu) {
-  document.querySelector('#menu-solo')!.addEventListener('click', planDrive)
-  document.querySelector('#menu-garage')!.addEventListener('click', () => chooseCar({
-    next: 'Confirm car', icon: 'check', current: garageCars.indexOf(savedCar()), pick: saveCar,
+  const trackName = document.querySelector('#menu-track')!
+  const showTrack = () => { trackName.textContent = courses[menuTrack].name }
+  showTrack()
+  document.querySelector('#menu-solo')!.addEventListener('click', () => startDrive(menuTrack))
+  document.querySelector('#menu-tracks')!.addEventListener('click', () => chooseTrack({
+    kicker: 'Main menu', next: 'Confirm track', icon: 'check', current: menuTrack, pick(track) {
+      menuTrack = track
+      showTrack()
+      closeTracks()
+    },
   }))
+  document.querySelector('#menu-driver')!.addEventListener('click', () => {
+    document.getElementById('settings-open')!.click()
+    settingsTab('profile')
+  })
   loadingStage(40)
-  void mainMenu(invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.').then(() => {
+  const current = () => garageCars.indexOf(savedCar())
+  void mainMenu(current(), saveCar, invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.').then(cars => {
+    document.querySelector('#menu-garage')!.addEventListener('click', () => chooseCar({
+      next: 'Confirm car', icon: 'check', current: current(), pick(car, index) {
+        saveCar(car)
+        cars.show(index)
+      },
+    }))
+    // Signing in, or saving a profile, can change the car.
+    settingsPanel.addEventListener('close', () => cars.show(current()))
     finishLoading()
     if (pageUrl.searchParams.get('chooseTrack') === '1') planDrive()
   })

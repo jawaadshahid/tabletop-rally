@@ -589,15 +589,30 @@ test('a car knows how bright the ground under it is', () => {
   assert.ok(sunReaching(.3, 1) <= .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
 })
 
+test('every car has a picture to stand on the main menu', async () => {
+  const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
+  const ids = [...list.matchAll(/\{ id: '(\w+)', name: '[^']+', kind: '[^']+'/g)].map(match => match[1])
+  assert.equal(ids.length, (await import('../src/car-bounds.ts')).carCount)
+  for (const id of ['table', ...ids]) {
+    const file = await readFile(new URL(`../src/assets/showroom/${id}.webp`, import.meta.url))
+    assert.equal(file.toString('latin1', 8, 12), 'WEBP', id)
+    assert.ok(file.length < 250_000, id + ' is small enough for a phone')
+  }
+})
+
 test('every car on offer fits the footprint the game drives and collides with', async () => {
+  const { carCount } = await import('../src/car-bounds.ts')
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const models = [...list.matchAll(/garage\/([\w-]+\.glb)/g)].map(match => match[1])
-  assert.ok(models.length >= 2)
+  assert.equal(models.length, carCount, 'rooms and profiles accept every car in the list, and no more')
   for (const model of models) {
     const file = await readFile(new URL('../src/assets/garage/' + model, import.meta.url))
     const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString())
     assert.ok(gltf.materials.some(material => material.name === 'Paint'), model + ' can be painted')
     assert.ok(gltf.nodes.every(node => !node.translation && !node.rotation && !node.scale), model + ' is exported in place')
+    // Every piece is drawn on its own, so a car has one for each material.
+    const pieces = gltf.meshes.reduce((sum, mesh) => sum + mesh.primitives.length, 0)
+    assert.ok(pieces <= 18, `${model} is drawn in ${pieces} pieces`)
     const boxes = gltf.meshes.flatMap(mesh => mesh.primitives.map(part => gltf.accessors[part.attributes.POSITION]))
     // 1 m = 10 units: a 38 x 20 unit car, tyres on the floor.
     const least = [0, 1, 2].map(k => Math.min(...boxes.map(box => box.min[k])) * 10)
