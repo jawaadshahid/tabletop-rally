@@ -40,7 +40,8 @@ Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite
 
 - Omit `rtt` for normal solo. Use `rtt=0` for the real room pipeline with no artificial delay. Try 80 and 150 on the same corner. Whole numbers from 0 to 500 are accepted. Choose track keeps the setting. Invites and production builds ignore it.
 - Hold gas, turn, briefly brake and return to gas, then straighten. Compare the same manoeuvre after resetting metrics. The Steering row measures direction changes and releases through the displayed snapshot. It misses changes in thumb pressure within a turn and inputs overwritten before a snapshot. Interpolation can show motion earlier.
-- Remove `metrics=1` for a clear screen. The added delay is fixed. Local network and device delays still apply. This does not reproduce packet loss, variable network delays or a loaded host.
+- Compare `/?track=desk&rtt=80&metrics=1` with `/?track=desk&rtt=80&metrics=1&jitter=30`. In development practice, `jitter` adds 0–250 ms to every twentieth incoming snapshot (about once per second while driving). Try 95 to delay more than one interval. Later messages wait behind it in order. Default is zero. Room invites and production ignore it.
+- Remove `metrics=1` for a clear screen. Local network and device delays still apply. This does not simulate packet loss or a loaded host.
 
 ## Multiplayer race
 
@@ -126,6 +127,8 @@ For the remote playtest, open the public HTTPS URL on one phone, create a room, 
 ### Multiplayer timing playtest
 
 Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your invite link). The panel shows snapshot-arrival gaps, render-frame gaps, approximate total and longest continuous hold at the latest snapshot, the current playback buffer target, and steering delay. Steering delay is measured from sending a steering change to rendering the first buffered snapshot marked with that input. This is a proxy for visible response: interpolation can show a response sooner, and very short inputs can be superseded before appearing in a snapshot.
+
+Steering p95 and p99 show the slower confirmed changes. Touch → send measures a joystick direction event to queuing the input, before any simulated transit. Input → tick and Tick → send measure server receipt to first application and application to snapshot preparation. Est. RTT subtracts those two durations from send to first matching arrival. It includes queues, encoding, client processing and simulated delays. Arrival → frame measures actual playback wait for the confirmed change. This excludes display scanout. Each row counts its own samples, so averages can cover different changes. Without metrics, clients send no probes.
 
 Playback starts with a 75 ms target. Repeated late arrivals raise it in 25 ms steps up to 150 ms. It returns gradually to 75 ms once arrivals settle. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
 

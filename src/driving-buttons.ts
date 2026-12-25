@@ -3,7 +3,7 @@ import { pedalAt, renderPedals } from './drive-pedals.ts'
 
 type Drag = { slider: HTMLElement; origin: number; travel: number; amount: number; pedal?: ReturnType<typeof pedalAt> }
 
-export function bindDrivingButtons() {
+export function bindDrivingButtons(pointer?: (direction: number, time: number) => void) {
   const sliders = document.querySelectorAll<HTMLElement>('[data-drive-slider]')
   const held = new Map<number, Drag>()
   let steeringTap = 0
@@ -20,6 +20,7 @@ export function bindDrivingButtons() {
     const drag = held.get(event.pointerId)
     if (!drag) return
     held.delete(event.pointerId)
+    if (drag.slider !== panel && drag.amount) pointer?.(0, event.timeStamp)
     if (drag.slider !== panel && event.type !== 'pointerup') steeringTap = 0
     reset(drag.slider)
   }
@@ -34,7 +35,9 @@ export function bindDrivingButtons() {
     const distance = Math.max(-1, Math.min(1, (event.clientX - drag.origin) / drag.travel))
     drag.slider.style.setProperty('--slider-offset', String(distance))
     const strength = Math.max(0, (Math.abs(distance) - .07) / .93)
+    const previous = Math.sign(drag.amount)
     drag.amount = Math.sign(distance) * Math.round(strength * 20) / 20
+    if (previous !== Math.sign(drag.amount)) pointer?.(Math.sign(drag.amount), event.timeStamp)
     steeringTap = drag.amount
     drag.slider.dataset.held = ''
   }
