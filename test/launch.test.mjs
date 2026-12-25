@@ -4,9 +4,10 @@ import { opensMenu, soloTrack, newRoomUrl } from '../src/launch.ts'
 
 test('launch can select any circuit and respects an explicit choice', () => {
   assert.equal(soloTrack(null, () => 0), 'desk')
-  assert.equal(soloTrack(null, () => .3), 'games')
-  assert.equal(soloTrack(null, () => .5), 'garage')
-  assert.equal(soloTrack(null, () => .7), 'bathroom')
+  assert.equal(soloTrack(null, () => .2), 'games')
+  assert.equal(soloTrack(null, () => .4), 'garage')
+  assert.equal(soloTrack(null, () => .6), 'bathroom')
+  assert.equal(soloTrack(null, () => .7), 'garden')
   assert.equal(soloTrack(null, () => .99), 'nursery')
   assert.equal(soloTrack('desk', () => .99), 'desk')
   assert.equal(soloTrack('games', () => 0), 'games')
@@ -26,5 +27,5 @@ test('solo URLs create clean room links under the game base path', () => {
 
 test('the game opens on its menu unless the address names a track', () => {
   for (const path of ['', '?chooseTrack=1', '?track=nowhere', '?metrics=1']) assert.equal(opensMenu(new URL('https://example.org/' + path)), true, path)
-  for (const track of ['desk', 'games', 'garage', 'bathroom', 'nursery']) assert.equal(opensMenu(new URL('https://example.org/?track=' + track)), false)
+  for (const track of ['desk', 'games', 'garage', 'bathroom', 'garden', 'nursery']) assert.equal(opensMenu(new URL('https://example.org/?track=' + track)), false)
 })
