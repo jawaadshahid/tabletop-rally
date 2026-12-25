@@ -63,10 +63,11 @@ function setup(t) {
   })
   const controls = new Map()
   const dialog = { querySelector(id) { controls.set(id, new Element()); return controls.get(id) } }
-  const voice = new RoomVoice(dialog, new Element(), msg => !!sent.push(msg), () => 'Sal')
+  const states = []
+  const voice = new RoomVoice(dialog, new Element(), msg => !!sent.push(msg), () => 'Sal', state => states.push(state))
   controls.get('#voice-join').dispatchEvent(new Event('click'))
   const tick = () => { for (const fn of [...timers]) { timers.delete(fn); fn() } }
-  return { voice, tick, sent, connections, timers, track, controls, status: controls.get('#voice-status') }
+  return { voice, states, tick, sent, connections, timers, track, controls, status: controls.get('#voice-status') }
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
@@ -194,4 +195,15 @@ test('an incomplete Cloudflare configuration makes no credential requests', t =>
   join(true)
   assert.equal(fetch.mock.callCount(), 0)
   join(false)
+})
+
+test('joining voice ducks game audio until disconnect, including when muted', async t => {
+  const { voice, states, controls } = setup(t)
+  await flush()
+  assert.deepEqual(states, [true])
+  controls.get('#voice-mic').dispatchEvent(new Event('click'))
+  controls.get('#voice-mic').dispatchEvent(new Event('click'))
+  assert.deepEqual(states, [true])
+  voice.disconnect()
+  assert.deepEqual(states, [true, false])
 })

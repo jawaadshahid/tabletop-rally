@@ -1,3 +1,4 @@
+import { profiles } from './server/profiles.ts'
 import { defineConfig } from 'vite'
 import { attachRooms } from './server/rooms.ts'
 
@@ -7,11 +8,17 @@ export default defineConfig({
   plugins: [{
     name: 'tabletop-rally-rooms',
     configureServer(server) {
+      const api = profiles()
+      server.middlewares.use(api)
+      server.httpServer?.once('close', api.close)
       if (server.httpServer) {
         attachRooms(server.httpServer)
       }
     },
     configurePreviewServer(server) {
+      const api = profiles()
+      server.middlewares.use(api)
+      server.httpServer?.once('close', api.close)
       attachRooms(server.httpServer)
     },
   }],

@@ -1,5 +1,6 @@
 import { Application, Asset, Color, Entity, StandardMaterial, type RenderComponent } from 'playcanvas'
 import { garageCars, type GarageCarModel } from './garage/cars.ts'
+import type { GarageWorld } from './garage/garage-physics.ts'
 import type { roomCamera } from './room-camera.ts'
 
 // Garage models use ten game units per authored metre. Put scaling on a child
@@ -52,10 +53,10 @@ export async function driverModels(app: Application, colours: number[], scale: n
 }
 
 // Serialize swaps per slot so a slow model download cannot override a newer selection.
-export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: number, model: GarageCarModel) => Promise<void>, colours: number[]) {
+export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: number, model: GarageCarModel) => Promise<void>, colours: number[], world: GarageWorld) {
   const current = colours.map(() => 0)
   const busy = new Set<number>()
-  return (...args: Parameters<typeof draw>) => {
+  const render = (...args: Parameters<typeof draw>) => {
     args[0].desk?.models.forEach(([slot, index]) => {
       const model = garageCars[index]
       if (!model || current[slot] === index || busy.has(slot)) return
@@ -67,4 +68,5 @@ export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: n
     })
     return draw(...args)
   }
+  return Object.assign(render, { world })
 }
