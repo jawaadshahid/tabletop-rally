@@ -307,6 +307,9 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
   art/garage/car/make_shadow.py`, the sun's shadow for 36 headings. Re-run it after changing a
   car's shape. `SUN_STRENGTH` against `SKY_STRENGTH` sets how deep it is: keep it as deep as the shadows baked into the room.
   The car also casts real-time shadows on itself. Add new cars to `NAMES` in that script.
+- The main menu's showroom has its own picture of each car, in `src/assets/showroom/`:
+  `blender -b -P art/garage/car/make_showroom.py -- dome` makes one, and no name makes them all, with the table
+  they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.

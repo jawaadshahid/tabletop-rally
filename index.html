@@ -74,16 +74,29 @@
   </div>
   <main>
     <section id="main-menu" aria-label="Main menu" hidden>
-      <div class="home-art"></div>
-      <div class="home-panel">
-        <h1><svg class="home-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></h1>
-        <p class="home-line">No racing indoors.</p>
+      <div class="showroom">
+        <div class="stage"></div>
+        <div class="menu-bar">
+          <h1><svg class="home-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg></h1>
+          <button type="button" id="menu-driver"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>Driver</button>
+        </div>
         <p id="menu-note" role="status"></p>
-        <div class="home-actions">
-          <button type="button" class="cta" id="menu-solo"><span>Solo drive</span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
-          <button type="button" class="cta quiet" id="create-room" hidden><span>Play with friends</span><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></button>
-          <button type="button" class="tile" id="menu-garage"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>Garage</button>
-          <button type="button" class="tile" data-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
+        <section class="car-info" aria-label="Your car" aria-live="polite">
+          <p class="kicker-line"><span class="car-kind"></span><b class="car-new" hidden>New</b></p>
+          <h2 class="car-name"></h2>
+          <dl><dt>Engine</dt><dd class="car-engine"></dd><dt>Top revs</dt><dd class="car-revs"></dd><dt>Car</dt><dd class="car-place"></dd></dl>
+        </section>
+        <nav class="car-pager" aria-label="Choose car">
+          <button type="button" id="car-back" aria-label="Previous car"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <div class="dots"></div>
+          <button type="button" id="car-next" aria-label="Next car"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </nav>
+        <div class="menu-row">
+          <button type="button" class="menu-item" id="menu-tracks"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Tracks</button>
+          <button type="button" class="menu-item" id="create-room" hidden><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Friends</button>
+          <button type="button" class="cta" id="menu-solo"><span>Drive</span><small id="menu-track"></small><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button type="button" class="menu-item" id="menu-garage"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>Garage</button>
+          <button type="button" class="menu-item" data-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
         </div>
       </div>
     </section>

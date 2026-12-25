@@ -41,36 +41,37 @@ import widebodyPicture from '../assets/garage/garage-car-widebody-picture.webp?u
 import widebodyShadow from '../assets/garage/garage-car-widebody-shadow.png?url&no-inline'
 import type { Engine } from './engine-sound.ts'
 
-/** `satin` paint has a thin, dull lacquer: light spreads over it instead of drawing sharp lines. */
-export type GarageCarModel = { id: string; name: string; tint: number; satin?: boolean; engine: Engine; model: string; shadow: string; picture: string }
+/** `kind` and `isNew` are shown on the main menu: take `isNew` off once a car has been out for a while.
+    `satin` paint has a thin, dull lacquer: light spreads over it instead of drawing sharp lines. */
+export type GarageCarModel = { id: string; name: string; kind: string; isNew?: boolean; tint: number; satin?: boolean; engine: Engine; model: string; shadow: string; picture: string }
 
 /** The first is what a new driver gets. Rooms and profiles keep a car by its place here, so add new ones at the end and raise
     `carCount` in src/car-bounds.ts. */
 export const garageCars: readonly GarageCarModel[] = [
-  { id: 'coupe', name: 'Whiteout', tint: 0xced2d8,
+  { id: 'coupe', name: 'Whiteout', kind: 'Coupe', tint: 0xced2d8,
     engine: { cylinders: 6, idle: 850, top: 4300, lope: .14, pipes: [105, 260], rasp: .4, bright: 900 }, model: coupeModel, shadow: coupeShadow, picture: coupePicture },
-  { id: 'hyper', name: 'Voltage', tint: 0x074db5,
+  { id: 'hyper', name: 'Voltage', kind: 'Hypercar', tint: 0x074db5,
     engine: { cylinders: 8, idle: 700, top: 3500, lope: .1, pipes: [72, 185], rasp: .3, bright: 620, whistle: 1 }, model: hyperModel, shadow: hyperShadow, picture: hyperPicture },
-  { id: 'endurance', name: 'Thunder Seven', tint: 0x7fb4dc,
+  { id: 'endurance', name: 'Thunder Seven', kind: 'Endurance classic', tint: 0x7fb4dc,
     engine: { cylinders: 8, idle: 750, top: 3700, lope: .7, pipes: [82, 210], rasp: .42, bright: 850 }, model: enduranceModel, shadow: enduranceShadow, picture: endurancePicture },
-  { id: 'wedge', name: 'Razorback', tint: 0xe9eaec,
+  { id: 'wedge', name: 'Razorback', kind: 'Striped wedge', tint: 0xe9eaec,
     engine: { cylinders: 10, idle: 850, top: 3600, lope: .22, pipes: [98, 285], rasp: .34, bright: 1000 }, model: wedgeModel, shadow: wedgeShadow, picture: wedgePicture },
-  { id: 'stealth', name: 'Shadowstrike', tint: 0x7d8798, satin: true,
+  { id: 'stealth', name: 'Shadowstrike', kind: 'Satin supercar', tint: 0x7d8798, satin: true,
     engine: { cylinders: 6, idle: 750, top: 3900, lope: .3, pipes: [66, 160], rasp: .24, bright: 520 }, model: stealthModel, shadow: stealthShadow, picture: stealthPicture },
-  { id: 'classic', name: 'Redline', tint: 0xbe0208,
+  { id: 'classic', name: 'Redline', kind: 'Red classic', tint: 0xbe0208,
     engine: { cylinders: 8, idle: 800, top: 4000, lope: .4, pipes: [95, 235], rasp: .5, bright: 950 }, model: classicModel, shadow: classicShadow, picture: classicPicture },
-  { id: 'speedster', name: 'Riptide', tint: 0x1fb2c0,
+  { id: 'speedster', name: 'Riptide', kind: 'Open-top', tint: 0x1fb2c0,
     engine: { cylinders: 4, idle: 900, top: 5000, lope: .24, pipes: [115, 300], rasp: .38, bright: 800 }, model: speedsterModel, shadow: speedsterShadow, picture: speedsterPicture },
-  { id: 'fin', name: 'Quicksilver', tint: 0xb2b8c0,
+  { id: 'fin', name: 'Quicksilver', kind: 'Finned racer', tint: 0xb2b8c0,
     engine: { cylinders: 8, idle: 850, top: 4200, lope: .05, pipes: [90, 320], rasp: .32, bright: 1050 }, model: finModel, shadow: finShadow, picture: finPicture },
-  { id: 'rally', name: 'Backfire', tint: 0xf1ebdc,
+  { id: 'rally', name: 'Backfire', kind: 'Rally car', isNew: true, tint: 0xf1ebdc,
     engine: { cylinders: 5, idle: 900, top: 4700, lope: .3, pipes: [100, 275], rasp: .5, bright: 900, whistle: .8 }, model: rallyModel, shadow: rallyShadow, picture: rallyPicture },
-  { id: 'muscle', name: 'Nightshade', tint: 0x6a22b8,
+  { id: 'muscle', name: 'Nightshade', kind: 'Muscle car', isNew: true, tint: 0x6a22b8,
     engine: { cylinders: 8, idle: 650, top: 3300, lope: .8, pipes: [62, 150], rasp: .48, bright: 700 }, model: muscleModel, shadow: muscleShadow, picture: musclePicture },
-  { id: 'truck', name: 'Dust Devil', tint: 0xf5b400,
+  { id: 'truck', name: 'Dust Devil', kind: 'Desert pickup', isNew: true, tint: 0xf5b400,
     engine: { cylinders: 6, idle: 700, top: 3400, lope: .35, pipes: [70, 175], rasp: .55, bright: 600 }, model: truckModel, shadow: truckShadow, picture: truckPicture },
-  { id: 'dome', name: 'High Roller', tint: 0x0b5a36,
+  { id: 'dome', name: 'High Roller', kind: 'Race coupe', isNew: true, tint: 0x0b5a36,
     engine: { cylinders: 6, idle: 900, top: 4600, lope: .08, pipes: [110, 290], rasp: .36, bright: 1000 }, model: domeModel, shadow: domeShadow, picture: domePicture },
-  { id: 'widebody', name: 'Yellowjacket', tint: 0x0d0e10,
+  { id: 'widebody', name: 'Yellowjacket', kind: 'Wide-body', isNew: true, tint: 0x0d0e10,
     engine: { cylinders: 8, idle: 720, top: 3600, lope: .6, pipes: [76, 200], rasp: .44, bright: 780, whistle: .5 }, model: widebodyModel, shadow: widebodyShadow, picture: widebodyPicture },
 ]

@@ -589,6 +589,17 @@ test('a car knows how bright the ground under it is', () => {
   assert.ok(sunReaching(.3, 1) <= .1 && sunReaching(.7, 1) > .3 && sunReaching(.7, 1) < .7)
 })
 
+test('every car has a picture to stand on the main menu', async () => {
+  const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
+  const ids = [...list.matchAll(/\{ id: '(\w+)', name: '[^']+', kind: '[^']+'/g)].map(match => match[1])
+  assert.equal(ids.length, (await import('../src/car-bounds.ts')).carCount)
+  for (const id of ['table', ...ids]) {
+    const file = await readFile(new URL(`../src/assets/showroom/${id}.webp`, import.meta.url))
+    assert.equal(file.toString('latin1', 8, 12), 'WEBP', id)
+    assert.ok(file.length < 250_000, id + ' is small enough for a phone')
+  }
+})
+
 test('every car on offer fits the footprint the game drives and collides with', async () => {
   const { carCount } = await import('../src/car-bounds.ts')
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
