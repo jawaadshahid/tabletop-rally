@@ -1,3 +1,11 @@
+// Preserve explicit comparisons and keep invitations out of solo practice.
+export function applyPracticeDefaults(url: URL) {
+  const params = url.searchParams
+  if (params.has('room')) return
+  if (!params.has('rtt')) params.set('rtt', '80')
+  if (!params.has('metrics')) params.set('metrics', '1')
+}
+
 // Only the development solo entry point opts into a private practice room.
 export function practiceRtt(url: URL, dev: boolean) {
   const value = url.searchParams.get('rtt')
