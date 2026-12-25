@@ -712,6 +712,7 @@ const renderers = {
   games: async () => (await import('./games/games-room-render.ts')).gamesRoomRenderer,
   bathroom: async () => (await import('./bathroom/bathroom-room-render.ts')).bathroomRoomRenderer,
   garden: async () => (await import('./garden/garden-room-render.ts')).gardenRoomRenderer,
+  kitchen: async () => (await import('./kitchen/kitchen-room-render.ts')).kitchenRoomRenderer,
 }
 
 function clock(seconds: number) {
