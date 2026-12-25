@@ -21,6 +21,7 @@ Materials the game relies on, by name:
   Paint   the car's colour in game comes from src/garage/cars.ts, so its colour here is a preview
   others  keep their look in game
 """
+import importlib
 import math
 import os
 import sys
@@ -176,6 +177,8 @@ def materials(paint, paint_metal=0, paint_rough=.35, rim=(.8, .81, .83), coat=1,
 
 # ---------------------------------------------------------------- building blocks
 class Builder:
+    laid = {}               # the outlines of what was laid on the body, by name
+
     def __init__(self, shape, collection, mats):
         self.car, self.col, self.mats = shape, collection, mats
 
@@ -321,6 +324,7 @@ class Builder:
 
     def patch(self, name, outlines, material, lift=.07, cell=.7, mirror=True, reach=.5):
         """Lay flat outlines on the body: cut into small cells, then dropped onto its surface."""
+        self.laid[name] = outlines
         bm = bmesh.new()
         for outline in outlines:
             for side in ((1, -1) if mirror else (1,)):
@@ -525,17 +529,25 @@ def build(blend, collection, build_car):
 def export(glb, collection):
     col = bpy.data.collections[collection]
     bpy.ops.object.select_all(action="DESELECT")
+    # The game draws each part of a car on its own, so they go out as one mesh with a piece for each material. The .blend
+    # keeps them apart.
+    graph = bpy.context.evaluated_depsgraph_get()
+    copies = []
     for ob in col.all_objects:
-        ob.select_set(True)
+        copy = bpy.data.objects.new(ob.name, bpy.data.meshes.new_from_object(ob.evaluated_get(graph), depsgraph=graph))
+        copy.matrix_world = ob.matrix_world
+        bpy.context.scene.collection.objects.link(copy)
+        copy.select_set(True)
+        copies.append(copy)
+    bpy.context.view_layer.objects.active = copies[0]
+    bpy.ops.object.join()
+    whole = bpy.context.view_layer.objects.active
+    bpy.ops.object.transform_apply()
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
                               export_materials="EXPORT", export_lights=False, export_cameras=False)
-    graph = bpy.context.evaluated_depsgraph_get()
-    triangles = 0
-    for ob in col.all_objects:
-        me = ob.evaluated_get(graph).to_mesh()
-        me.calc_loop_triangles()
-        triangles += len(me.loop_triangles)
-    print(f"Exported {glb}: {triangles} triangles")
+    whole.data.calc_loop_triangles()
+    print(f"Exported {glb}: {len(whole.data.loop_triangles)} triangles, {len(whole.data.materials)} materials")
+    bpy.data.objects.remove(whole)
 
 
 def picture(path, collection):
@@ -564,6 +576,11 @@ def run(name, collection, build_car):
     """What each car's script does: see the top of this file."""
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     blend = os.path.join(HERE, f"{collection.lower()}.blend")
+    if os.path.exists(os.path.join(HERE, f"show_{collection.lower()}.py")):
+        # This car's lamps, grille and trim are described once, for the game and for the main menu's picture.
+        import show_parts
+        details = importlib.import_module("show_" + collection.lower())
+        build_car = lambda col: details.build(col, show_parts.Game)  # noqa: E731
     if "--export" not in args and "--picture" not in args:
         if os.path.exists(blend) and "--force" not in args:
             print(f"{blend} exists; keeping it (pass -- --force to rebuild). Exporting it as it is.")

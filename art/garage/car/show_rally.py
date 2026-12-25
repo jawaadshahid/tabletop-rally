@@ -1,12 +1,11 @@
-"""Backfire for the main menu's picture. See show_dome.py and show_parts.py."""
+"""Backfire: the parts that finish it, for the main menu's picture and for the track. See show_parts.py."""
 import bmesh
 import bpy
 from mathutils import Vector
 
 import build_rally as car
-from show_parts import Show, flat, glossy, slot, soft
+from show_parts import Show, slot
 
-SKIP = ('Lamp panel', 'Grille bars', 'Lamp rings', 'Lamps', 'Bumper grilles', 'Indicators', 'Bonnet vents', 'Vent slats', 'Side intakes', 'Intake slats')
 FACE = [(0, 4.72), (0, 6.35), (8.0, 6.35), (8.15, 6.2), (8.15, 4.87), (8.0, 4.72)]
 INTAKE = [(0, 2.5), (0, 3.45), (4.2, 3.45), (4.5, 3.15), (4.5, 2.5)]
 DUCT = slot(5.6, 8.0, 2.5, 3.35, .15)
@@ -16,16 +15,16 @@ SCOOP = slot(-6.95, -5.35, 4.2, 6.6, .25)
 DOOR = [(5.4, 8.0), (5.35, 6.4), (5.2, 3.6), (4.8, 3.3), (-4.2, 3.3), (-4.6, 3.6), (-4.75, 5), (-4.7, 6.6), (-4.4, 8.0)]
 
 
-def build(col):
-    p = Show(car, car.Rally(), col, SKIP)
+def build(col, kind=Show):
+    p = kind(car, car.Rally(), col)
     orange, amber = (bpy.data.materials[n] for n in ('Orange stripe', 'Amber lamp'))
-    warm = glossy('headlamp', (1, .72, .3), .3, glow=3.5)
+    warm = p.light('headlamp', (1, .72, .3), 3.5)
     across = [[(-1, q[1]) if q[0] == 0 else q for q in half] for half in (FACE, INTAKE)]
     p.open(front=[*across, DUCT, LIGHT], side=[slot(-4.1, -2.4, 5.7, 6.3, .2), SCOOP], top=[VENT], also=('Nose', 'Front bumper'),
            lines=[[(16.5, -1), (16.5, 7.4), (15.9, 7.7), (8.6, 7.7), (8.2, 7.2), (8.1, -1)], [(-15.4, -1), (-15.4, 6.6), (-17.5, 6.8)]], doors=[DOOR])
 
     # The face: four round lamps on a gloss panel, and a grille of thin bars between them.
-    nose, bumper = flat(18.05), flat(18.6)
+    nose, bumper = p.flat(18.05), p.flat(18.6)
     p.well('face', FACE, nose, .8, p.black)
     p.edge('face frame', FACE[1:] + FACE[:1], nose, .07, p.ink, .02, False)
     p.plate('lamp panel', slot(4.05, 8.1, 4.76, 6.31, .1), nose, p.gloss, -.34)

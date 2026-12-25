@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sculpt import Builder, Shape, colour, materials, rounded, run, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, rounded, run  # noqa: E402
 
 MOUTH = 13.9        # where the bonnet scoop ends in an opening that faces forwards
 
@@ -59,31 +59,15 @@ def build_car(col):
             "ink", lift=.10)
     b.patch("Side glass", [[(1.2, 7.48), (-1, 7.08), (-5.4, 6.52), (-5.4, 7.0), (-1, 7.48)],
                            [(-5.9, 6.94), (-5.9, 6.48), (-9, 6.25), (-9.9, 6.32), (-9, 6.58)]], "glass", lift=.16)
-    b.patch("Bonnet nostrils", [rounded([(11.5, 6.9), (12.9, 6.4), (13.1, 4.7), (12.2, 4.6), (11.6, 5.6)], 3)], "ink", lift=.10, cell=.4)
-    b.patch("Nostril mesh", [[(12.0, 6.4), (12.6, 6.2), (12.8, 4.9), (12.4, 4.9)]], "mesh", lift=.18, cell=.4)
-    b.patch("Wipers", [q for line in ([(5.3, .4), (4.3, 5.4)], [(5.3, -5.2), (4.6, -.2)]) for q in strip(line, .2)], "ink",
-            mirror=False, lift=.27)
-    b.patch("Panel lines", [q for line in (
-        [(15.8, 0), (15.6, 4.0), (15.3, 7.4), (4.6, 7.95)], [(-15.7, 5.9), (-17.6, 6.5)])
-        for q in strip(line, .18)], "gap", lift=.09, cell=.5)
 
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
-    lip = b.car.skin(MOUTH + .2, 0)
-    b.boxes("Scoop mouth", "gap", [(MOUTH - .3, MOUTH + .16, -2.6, 2.6, lip + .05, lip + .68)], .05)
 
     # A flat square face: a full-width slot with round lamps set into it, over a painted bumper and a black chin.
     b.boxes("Nose", "paint", [(16.6, 18.3, -7.6, 7.6, 2.8, 6.2)], .3)
-    b.boxes("Grille", "gap", [(17.6, 18.5, -7.2, 7.2, 4.5, 5.75)], .15)
-    b.boxes("Grille bar", "mesh", [(18.4, 18.56, -3.8, 3.8, 5.05, 5.2)], 0)
-    b.discs("Lamp rings", "silver", [(18.3, 18.6, y, 5.12, .58) for y in (4.7, 6.4)])
-    b.discs("Lamps", "lamp", [(18.4, 18.68, y, 5.12, .46) for y in (4.7, 6.4)])
     b.boxes("Front bumper", "paint", [(16.2, 18.7, -8.0, 8.0, 2.9, 4.3)], .35)
-    b.boxes("Lower intake", "gap", [(17.8, 18.78, -5.0, 5.0, 2.4, 3.2)], .1)
     b.sheet("Splitter", "ink", [[(14.8, -9.6), (16.8, -9.0), (18.4, -7.0), (19, -3.4), (19, 3.4), (18.4, 7.0), (16.8, 9.0), (14.8, 9.6),
                                  (14.8, 0)]], 1.75, .5)
     b.boxes("Sills", "ink", both(-7.0, 6.4, 8.2, 9.3, 1.9, 2.8), .2)
-    b.boxes("Door lines", "gap", both(4.4, 4.6, 8.4, 8.92, 2.8, 6.0) + both(-5.4, -5.2, 8.4, 8.96, 2.8, 6.2), 0)
-    b.boxes("Door handles", "paint", both(-4.8, -3.2, 8.5, 9.02, 5.6, 5.95), .08)
 
     # The tail: a broad black spoiler over a full-width lamp bar.
     b.sheet("Spoiler", "ink", [[(-19, -3.0), (-18.9, -6.4), (-18.4, -7.5), (-17.0, -7.5), (-17.2, 0), (-17.0, 7.5), (-18.4, 7.5),

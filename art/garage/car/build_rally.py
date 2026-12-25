@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sculpt import Builder, Shape, colour, materials, run, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
 
 
 class Rally(Shape):
@@ -24,9 +24,7 @@ class Rally(Shape):
 def build_car(col):
     b = Builder(Rally(), col, materials(paint=colour(0xf1ebdc), paint_rough=.3, rim=(.05, .05, .055), extra={
         "orange": ("Orange stripe", 0xf0500f, .3, 0, 1), "amber": ("Amber lamp", 0xff7a0a, .2, 0, 1),
-        "glow": ("Warm lamp", 0xffdc8a, .1, 0, 1), "ink": ("Black trim", 0x101113, .4, 0, 0)}))
-    next(n for n in b.mats["glow"].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Emission Color"].default_value = (.6, .36, .10, 1)
-    next(n for n in b.mats["glow"].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Emission Strength"].default_value = 1
+        "ink": ("Black trim", 0x101113, .4, 0, 0)}))
     b.body()
     b.wheels()
     b.underside()
@@ -40,32 +38,15 @@ def build_car(col):
     b.patch("Rear glass", [[(-9.8, -5.4), (-9.8, 5.4), (-14.1, 5.4), (-14.1, -5.4)]], "glass", mirror=False, lift=.18, reach=1.5)
     b.patch("Side glass", [[(5.6, 7.38), (2.2, 6.5), (-3.2, 6.3), (-3.2, 7.15), (2, 7.3)],
                            [(-3.9, 7.12), (-3.9, 6.28), (-8.2, 6.05), (-11.6, 6.6), (-10, 6.82)]], "glass", lift=.12)
-    b.patch("Bonnet vents", [[(12.2, 3.6), (12.2, 6.4), (9.6, 6.7), (9.6, 3.6)]], "gap", lift=.09)
-    b.patch("Vent slats", [[(x, 3.7), (x, 6.35), (x - .22, 6.4), (x - .22, 3.7)] for x in (11.8, 11.2, 10.6, 10.0)], "mesh", lift=.2)
-    b.patch("Wipers", [q for line in ([(7.5, .6), (6.7, 5.4)], [(7.5, -5.2), (6.7, -.4)]) for q in strip(line, .2)], "ink",
-            mirror=False, lift=.26)
-    b.patch("Panel lines", [q for line in (
-        [(17.0, 0), (17.0, 7.4), (8.4, 7.75), (8.2, 0)], [(-15.4, 0), (-15.4, 6.6), (-17.7, 6.8)])
-        for q in strip(line, .2)], "gap", lift=.09, cell=.5)
 
     # The flat face: a black panel with four round lamps, over a deep square bumper.
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
     b.boxes("Nose", "paint", [(16.6, 18.05, -8.65, 8.65, 4.0, 6.75)], .2)
-    b.boxes("Lamp panel", "ink", [(17.8, 18.2, -8.1, 8.1, 4.65, 6.4)], .1)
-    b.boxes("Grille bars", "mesh", [(18.1, 18.32, -3.9, 3.9, z, z + .14) for z in (4.95, 5.3, 5.65, 6.0)], 0)
-    b.discs("Lamp rings", "silver", [(18.1, 18.36, y, 5.52, .82) for y in (5.0, 6.95)])
-    b.discs("Lamps", "glow", [(18.2, 18.46, y, 5.52, .68) for y in (5.0, 6.95)])
     b.boxes("Front bumper", "paint", [(15.7, 18.6, -9.2, 9.2, 2.1, 4.5)], .3)
     b.boxes("Bumper stripes", "orange", both(18.5, 18.66, .22, 2.5, 3.65, 4.25), 0)
-    b.boxes("Bumper grilles", "gap", [(18.5, 18.68, -4.3, 4.3, 2.55, 3.5)] + both(18.5, 18.68, 5.6, 7.9, 2.55, 3.4), 0)
-    b.boxes("Indicators", "amber", both(18.5, 18.72, 5.4, 8.5, 3.7, 4.2), .05)
     b.boxes("Splitter", "ink", [(15.7, 19, -9.4, 9.4, 1.65, 2.1)], .1)
 
     # Behind the doors: a black air intake in the front of each rear arch. Door lines and handles.
-    b.boxes("Side intakes", "gap", both(-7.0, -5.3, 8.4, 9.05, 4.2, 7.0), .1)
-    b.boxes("Intake slats", "ink", [q for z in (4.7, 5.4, 6.1) for q in both(-6.9, -5.4, 8.5, 9.15, z, z + .2)], 0)
-    b.boxes("Door lines", "gap", both(5.0, 5.2, 8.3, 8.66, 2.6, 6.6) + both(-4.6, -4.4, 8.3, 8.72, 2.6, 6.8), 0)
-    b.boxes("Door handles", "ink", both(-4.0, -2.6, 8.4, 8.82, 6.0, 6.35), .05)
     b.boxes("Sills", "paint", both(-7.2, 6.6, 8.2, 9.35, 2.0, 3.1), .2)
 
     # The tail, and a wing as high as the roof.

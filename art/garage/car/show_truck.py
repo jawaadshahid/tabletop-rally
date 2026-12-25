@@ -1,4 +1,4 @@
-"""Dust Devil for the main menu's picture. See show_dome.py and show_parts.py."""
+"""Dust Devil: the parts that finish it, for the main menu's picture and for the track. See show_parts.py."""
 import math
 
 import bmesh
@@ -6,27 +6,25 @@ import bpy
 from mathutils import Vector
 
 import build_truck as car
-from show_parts import Show, clear, flat, glossy, slot, soft
+from show_parts import Show, clear, glossy, slot
 
-SKIP = ('Grille bars', 'Lamp rims', 'Lamps', 'Fog lamps', 'Bull bar', 'Bonnet vents', 'Light bar', 'Roof lamps', 'Roof lamp faces', 'Skid plate')
 GRILLE = [(0, 4.85), (0, 7.15), (4.2, 7.15), (4.4, 6.95), (4.4, 5.05), (4.2, 4.85)]
 LAMP = slot(4.85, 7.75, 5.1, 6.95, .22)
 VENT = slot(10.6, 14.2, 1.1, 3.5, .25)
 DOOR = [(5.3, 8.6), (5.2, 6.8), (5.0, 3.5), (4.6, 3.1), (-3.6, 3.1), (-4.0, 3.5), (-4.1, 5), (-4.1, 7), (-4.0, 8.9)]
 
 
-def build(col):
-    p = Show(car, car.Truck(), col, SKIP)
-    amber = bpy.data.materials['Amber lamp']
-    white, warm = glossy('headlamp', (1, .93, .8), .3, glow=2.5), glossy('fog lamp', (1, .45, .04), .3, glow=2)
+def build(col, kind=Show):
+    p = kind(car, car.Truck(), col)
+    white, warm = p.light('headlamp', (1, .93, .8), 2.5), p.light('fog lamp', (1, .45, .04), 2)
     steel = glossy('skid plate', (.5, .51, .53), .32, 1)
-    p.glass = clear('flat glass', (.68, .72, .72), .05)
+    p.glass = p.glass and clear('flat glass', (.68, .72, .72), .05)
     p.open(front=[[(-1, q[1]) if q[0] == 0 else q for q in GRILLE], LAMP], side=[slot(-3.5, -1.8, 6.2, 6.8, .2)], top=[VENT], also=('Nose', 'Bonnet panel'),
            lines=[[(16.4, -1), (16.4, 7.2), (15.7, 7.6), (7.4, 7.7), (7.0, 7.2), (6.9, -1)]], doors=[DOOR])
     p.seals()
 
     # The face: upright bars painted like the body, in front of honeycomb, and a square lamp on each side.
-    nose = flat(18.1)
+    nose = p.flat(18.1)
     p.grille('grille', GRILLE, nose, .2, p.gloss, .8, .08)
     for k in range(5):
         y = .42 + .84 * k
@@ -37,7 +35,7 @@ def build(col):
     p.edge('lamp frame', LAMP, nose, .09, p.chrome, .04)
     p.headlamp(17.98, 5.85, 6.03, .72, white)
     for z in (5.55, 6.45):
-        p.projector(Vector((17.95, 7.2, z)), Vector((1, 0, 0)), .28)
+        p.projector(nose(7.2, z, -.15), Vector((1, 0, 0)), .28)
 
     # Bent tubes over the nose, fog lamps in the bumper and a bolted plate under it.
     tubes = bmesh.new()
@@ -59,7 +57,7 @@ def build(col):
         p.turned('skid bolt', [(.13, 0), (.13, .06), (.09, .08), (.001, .08)], skid(y, z), Vector((1, 0, -.5)), p.gloss, 6)
     for y in (5.2,):
         ring = bmesh.new()
-        p.sweep(ring, [Vector((18.9 + .32 * math.cos(a), y, 3.2 + .36 * math.sin(a))) for a in (math.tau * k / 24 for k in range(24))], .1, True)
+        p.sweep(ring, [Vector((18.62 + .32 * math.cos(a), y, 3.2 + .36 * math.sin(a))) for a in (math.tau * k / 24 for k in range(24))], .1, True)
         p.add('shackle', ring, bpy.data.materials['Strap'])
 
     # Lamps on a tube across the roof.

@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh  # noqa: E402
-from sculpt import Builder, Shape, colour, materials, rounded, run, smooth, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, run, smooth, strip  # noqa: E402
 
 
 def ease(t):
@@ -112,11 +112,8 @@ def face(b, name, material, outlines, proud=.09):
 
 def build_car(col):
     b = Builder(Dome(), col, materials(paint=colour(0x0b5a36), paint_rough=.3, rim=(.62, .63, .66), extra={
-        "ink": ("Black trim", 0x101113, .4, 0, 0), "cabin": ("Cabin", 0x262a2e, .45, 0, 1), "cream": ("Cream stripe", 0xf4ead0, .3, 0, 1),
-        "gold": ("Gold stripe", 0xd9a520, .3, 0, 1),
-        "yellow": ("Yellow lamp", 0xe6ff1e, .15, 0, 1)}))
-    glow = next(n for n in b.mats["yellow"].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    glow.inputs["Emission Color"].default_value, glow.inputs["Emission Strength"].default_value = (.45, .55, .02, 1), 1
+        "ink": ("Black trim", 0x101113, .4, 0, 0), "cream": ("Cream stripe", 0xf4ead0, .3, 0, 1),
+        "gold": ("Gold stripe", 0xd9a520, .3, 0, 1)}))
     b.body()
     b.wheels()
     b.underside()
@@ -124,12 +121,8 @@ def build_car(col):
     b.patch("Window surround", [SCREEN, REAR], "ink", mirror=False, lift=.11, reach=1.8)
     b.patch("Windscreen", [inset(SCREEN, .22)], "glass", mirror=False, lift=.17, reach=2)
     b.patch("Rear glass", [inset(REAR, .22)], "glass", mirror=False, lift=.17, reach=1.6)
-    b.patch("Dashboard", [rounded([(5.6, 0), (5.2, -4.4), (4.4, -5.4), (3.5, -4.9), (3.2, -3.2), (3.6, -1.6), (3.8, 0), (3.6, 1.6),
-                                   (3.2, 3.2), (3.5, 4.9), (4.4, 5.4), (5.2, 4.4)], 3)], "cabin", mirror=False, lift=.21, reach=2)
     b.patch("Window seals", [SEALS], "ink", lift=.10, cell=.5)
     b.patch("Side glass", SIDES, "glass", lift=.16, cell=.5)
-    b.patch("Wipers", [q for line in ([(6.0, .4), (5.2, 5.0)], [(6.0, -4.8), (5.5, -.2)]) for q in strip(line, .2)], "ink",
-            mirror=False, lift=.25)
 
     # Cream, gold and cream run side by side: down the roof's edges and the windscreen pillars to the bonnet, over each
     # arch, and in a short slash above each lamp.
@@ -147,29 +140,15 @@ def build_car(col):
                              ("7", .4, [(0, 3.6), (2.3, 3.6), (2.3, 3.1), (1.0, 0)])):
         for key, width, lift in (("cream", .96, .09), ("gold", .32, .16)):      # striped like the rest: cream, gold, cream
             b.patch(f"Roof number {name}, {key}", strip([(-2.7 - v, left + u) for u, v in line], width), key, mirror=False, lift=lift, reach=2, cell=.5)
-    b.patch("Panel lines", [q for line in (BONNET, [(-14.7, 0), (-14.7, 5.6), (-15.2, 6.4), (-18.2, 6.6)])
-                            for q in strip(line, .13)], "gap", lift=.09, cell=.5)
-    b.patch("Bonnet slots", [SLOT], "gap", lift=.09, cell=.5)
 
     # Slim lamps that sweep back over the wings, with yellow outlines inside.
-    face(b, "Lamp housings", "ink", [LAMP])
-    face(b, "Lamp outlines", "yellow", [q for line in GUIDES for q in strip(line, .16)], .18)
 
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
-    face(b, "Bumper", "paint", [[(0, 1.65), (0, 4.6), (9.3, 4.6), (9.3, 1.65)]], .04)
-    face(b, "Grille", "gap", [GRILLE], .1)
-    face(b, "Grille slats", "mesh", [[(y, 4.5), (y, 6.45), (y + .12, 6.45), (y + .12, 4.5)] for y in (.8, 1.35, 1.9, 2.45, 3.0, 3.55)], .17)
-    face(b, "Lower intake", "gap", [INTAKE])
-    for i, key in enumerate(STRIPES):
-        face(b, "Corner stripe, " + key, key, [FAN[i] + FAN[i + 1][::-1]], .1)
-    face(b, "Corner ducts", "gap", [DUCT], .16)
     for y, key in ((-1.5, "cream"), (0, "gold"), (1.5, "cream")):
         b.boxes("Tow tab, " + key, key, [(17.9, 18.45, y - .55, y + .55, 3.05, 3.7)], .12)
     rim = [(14.8, 9.9), (15.9, 9.6), (16.9, 8.7), (17.8, 7.3), (18.4, 5.4), (18.8, 3.0), (18.9, 0)]
     b.sheet("Splitter", "ink", [[(x, -y) for x, y in rim] + rim[-2::-1]], 1.15, .42)
     b.boxes("Sills", "ink", both(-7.0, 6.4, 8.6, 9.65, 1.8, 2.6), .2)
-    b.boxes("Door lines", "gap", both(5.1, 5.25, 8.6, 9.0, 2.7, 6.9) + both(-4.7, -4.55, 8.6, 8.98, 2.9, 6.9), 0)
-    b.boxes("Door handles", "paint", both(-3.8, -2.3, 8.6, 9.06, 6.1, 6.4), .05)
 
     # A wing on two swept blades that stand on the hips.
     b.sheet("Wing", "paint", [[(-15.6, -7.2), (-15.4, 0), (-15.6, 7.2), (-18.5, 7.2), (-18.5, -7.2)]], 12.1, .4)

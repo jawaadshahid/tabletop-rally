@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sculpt import Builder, Shape, colour, materials, run, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, materials, run  # noqa: E402
 
 
 class Muscle(Shape):
@@ -33,24 +33,13 @@ def build_car(col):
             lift=.14, reach=1.8)
     b.patch("Rear glass", [[(-6.4, -4.7), (-6.4, 4.7), (-12.8, 4.2), (-12.8, -4.2)]], "glass", mirror=False, lift=.14, reach=1.8)
     b.patch("Side glass", [[(1.6, 6.7), (-1.0, 5.95), (-5.2, 5.7), (-9.4, 5.75), (-6.6, 6.35), (-2, 6.65)]], "glass", lift=.12)
-    b.patch("Quarter slats", [[(x, 5.5), (x - .5, 6.0), (x - .85, 6.0), (x - .35, 5.5)] for x in (-10.4, -11.2, -12.0)], "gap", lift=.12)
-    b.patch("Panel lines", [q for line in (
-        [(17.2, 0), (17.2, 6.6), (5.2, 7.2), (4.8, 0)], [(-13.8, 0), (-13.8, 6.0), (-17.8, 6.2)])
-        for q in strip(line, .2)], "gap", lift=.10, cell=.5)
 
     # The engine breathes through a scoop that stands up out of the bonnet.
     b.boxes("Scoop", "ink", [(6.6, 11.6, -2.5, 2.5, 7.2, 9.5, 3)], .4)
-    b.boxes("Scoop mouth", "gap", [(11.4, 11.75, -2.0, 2.0, 8.2, 9.0)], .05)
-    b.boxes("Scoop trim", "silver", [(11.5, 11.8, -2.1, 2.1, 8.52, 8.66)], 0)
 
     both = lambda x0, x1, y0, y1, z0, z1: [(x0, x1, *sorted((s * y0, s * y1)), z0, z1) for s in (1, -1)]  # noqa: E731
     b.boxes("Nose", "paint", [(16.8, 18.4, -8.5, 8.5, 2.7, 6.55)], .25)
-    b.boxes("Grille", "gap", [(18.2, 18.5, -7.8, 7.8, 4.2, 6.1)], .1)
-    b.boxes("Grille bars", "mesh", [(18.4, 18.6, -4.2, 4.2, z, z + .14) for z in (4.5, 4.9, 5.3, 5.7)], 0)
-    b.discs("Lamp rings", "silver", [(18.3, 18.62, y, 5.15, .84) for y in (5.2, 6.95)])
-    b.discs("Lamps", "lamp", [(18.4, 18.72, y, 5.15, .66) for y in (5.2, 6.95)])
     b.boxes("Front bumper", "silver", [(17.2, 18.9, -8.8, 8.8, 3.3, 4.05)], .2)
-    b.boxes("Indicators", "amber", both(18.3, 18.5, 5.4, 7.4, 2.8, 3.15), .04)
     b.boxes("Chin", "ink", [(15.9, 18.9, -8.2, 8.2, 1.8, 2.5)], .15)
 
     b.boxes("Tail panel", "ink", [(-18.5, -17.4, -7.7, 7.7, 4.9, 7.0)], .15)
@@ -60,8 +49,6 @@ def build_car(col):
     b.discs("Tailpipes", "silver", [(-18.95, -17, y, 2.9, .5) for y in (4.0, 5.3)])
     b.boxes("Ducktail", "ink", [(-18.9, -16.0, -6.9, 6.9, 7.95, 8.4, 5)], .2)
     b.boxes("Ducktail feet", "ink", [(-18.2, -16.6, y - .3, y + .3, 7.2, 8.1) for y in (-5.0, 0, 5.0)], .1)
-    b.boxes("Door lines", "gap", both(3.0, 3.2, 8.5, 8.8, 2.6, 5.6) + both(-5.0, -4.8, 8.6, 8.98, 2.6, 6.0), 0)
-    b.boxes("Door handles", "silver", both(-4.3, -3.0, 8.5, 8.92, 5.2, 5.5), .05)
     for side in (1, -1):    # side pipes under the doors
         b.boxes("Side pipe " + ("left" if side > 0 else "right"), "silver",
                 [(-6.6, 6.4, *sorted((side * 8.5, side * 9.35)), 1.9, 2.7)], .3)

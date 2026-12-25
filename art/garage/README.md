@@ -312,8 +312,12 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
   they stand on. Add new cars to `NAMES` there too. `kind` in `cars.ts` is the line above the car's name.
   The pictures swap in detailed wheels from `car/show_wheels.py`, where `STYLES` sets each car's design; the game's models keep
   their simple ones.
-  A car with a `car/show_<name>.py` is rebuilt for its picture from its build script, with modelled lamps, grille, vents, panel
-  gaps and cabin: the five newest cars have one. `car/show_parts.py` has the tools. Hand edits in that car's `.blend` do not show there.
+  The five newest cars have a `car/show_<name>.py`, which describes their lamps, grille, vents, panel gaps and cabin once.
+  `car/show_parts.py` makes those in full for the picture (`Show`) and in a light version for the track (`Game`), so the two
+  match. After changing one, run the car's build script with `-- --force`, bake its shadow and make its picture again. Hand
+  edits in that car's `.blend` do not reach the picture.
+- A car is exported as one mesh with a piece for each material, because the game draws every piece on its own. The `.blend`
+  keeps the parts separate.
 - Every car has the same 38 x 20 unit footprint as the other tracks' car, so driving and
   collisions match. The material named **Paint** takes its colour from `cars.ts`
   (`satin: true` gives it a dull lacquer); stripes, trim and everything else keep their Blender look.

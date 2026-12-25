@@ -1,5 +1,5 @@
-"""High Roller for the main menu's picture. build_dome.py makes the car as usual, on a finer mesh, and this swaps its flat
-lamps, grille, vents and windows for modelled ones. The game's own model does not change. show_parts.py has the tools.
+"""High Roller: the parts that finish it, for the main menu's picture and for the track. build_dome.py makes the body.
+show_parts.py has the tools.
 """
 import math
 
@@ -8,9 +8,8 @@ import bpy
 from mathutils import Vector
 
 import build_dome as car
-from show_parts import Show, glossy, slot, soft
+from show_parts import Show, slot, soft
 
-SKIP = ('Lamp housings', 'Lamp outlines', 'Bumper', 'Grille', 'Grille slats', 'Lower intake', 'Corner ducts', 'Corner stripe', 'Bonnet slots', 'Dashboard')
 LAMP, GRILLE, DUCT = soft(car.LAMP, .12), soft(car.GRILLE, .3), soft(car.DUCT, .15)
 INTAKE = [(-1, 1.75), (-1, 3.75), *car.INTAKE[2:]]          # crosses the middle
 VENT = soft([(7.7, 1.2), (9.4, 1.0), (9.2, 3.2), (7.9, 3.5)], .14)
@@ -18,11 +17,11 @@ DOOR = [(5.3, 8.6), (5.15, 7), (4.9, 5), (4.85, 3.1), (4.6, 2.85), (-3.9, 2.85),
 CAP = [(-6.4 + .6 * math.cos(a), 6.2 + .6 * math.sin(a)) for a in (math.tau * k / 40 for k in range(41))]
 
 
-def build(col):
-    p = Show(car, car.Dome(), col, SKIP)
+def build(col, kind=Show):
+    p = kind(car, car.Dome(), col)
     front, top = p.front, p.top
     amber, cream = (bpy.data.materials[n] for n in ('Gold stripe', 'Cream stripe'))
-    glow = glossy('light guide', (.72, 1, .06), .3, glow=2.2)
+    glow = p.light('light guide', (.72, 1, .06), 2.2)
     p.open(front=[LAMP, GRILLE, INTAKE, DUCT], side=[slot(-3.9, -2.2, 6.0, 6.6, .2)], top=[VENT, car.SLOT], lines=[[(16.9, -1), *car.BONNET]], doors=[DOOR, CAP])
 
     # Lamps: a black bowl with ribs, two lenses in bright rings, the yellow light guides, and a clear cover over it all.
@@ -52,15 +51,8 @@ def build(col):
     p.badge(front, 4.75, amber)
     for i, mat in enumerate((cream, amber, cream)):
         # The duct opens through the outer bands.
-        bm = bmesh.new()
-        rows = [p.path(line, .1) for line in car.FAN[i:i + 2]]
-        steps = 60
-        grid = [[a.lerp(b, k / 14) for k in range(15)] for a, b in zip(*([row[round(j * (len(row) - 1) / steps)] for j in range(steps + 1)] for row in rows))]
-        known = [[bm.verts.new(front(q.x, q.y, .03)) for q in line] for line in grid]
-        for j in range(steps):
-            for k in range(14):
-                bm.faces.new((known[j][k], known[j + 1][k], known[j + 1][k + 1], known[j][k + 1]))
-        p.add('corner stripe', bm, p.cuts.cut(mat, False))
+        p.between('corner stripe', *car.FAN[i:i + 2], front, p.cuts.cut(mat, False), .03)
+    p.shadow(DUCT, front)
     p.well('slot', car.SLOT, top, .3, p.gloss)
 
     p.vent(VENT, [7.98 + .4 * k for k in range(4)], 1.15, 3.25, p.paint)

@@ -1,6 +1,6 @@
 """Detailed wheels for the main menu's pictures of the cars (make_showroom.py). The wheels in each car's own .blend are a
-few flat shapes, as in a race they are a few pixels across. These take their place in the pictures only: treaded tyres,
-deep rims with shaped spokes, wheel nuts, and drilled brake discs with calipers. The game's cars are not changed.
+few flat shapes, as in a race they are a few pixels across. These take their place in the pictures: treaded tyres,
+deep rims with shaped spokes, wheel nuts, and drilled brake discs with calipers. Cars with a show_<name>.py race on `light` ones of the same design.
 
 A wheel is made with its axle along Y and its outer face towards +Y, then turned to face out of the car.
 """
@@ -79,7 +79,7 @@ def rim(half):
                   (RIM - .018, lip - .014), (RIM - .03, lip - .02), (RIM - .034, lip - .03), (RIM - .036, lip - .07), (RIM - .028, -half + .02)], 160)
 
 
-def spokes(style, half):
+def spokes(style, half, steps=8):
     """Each is a bar with a raised ridge down its middle, from the hub out to the barrel, thinner and further out as it goes."""
     bm = bmesh.new()
     lip, start, end = half - .006, .05, RIM - .027
@@ -87,8 +87,8 @@ def spokes(style, half):
     for k in range(style['spokes']):
         for way in ways:
             rows = []
-            for i in range(9):
-                t = i / 8
+            for i in range(steps + 1):
+                t = i / steps
                 r = start + (end - start) * t
                 angle = TAU * k / style['spokes'] + math.pi / 2 + way * style['spread'] * (.45 + .55 * t)
                 y = lip - .02 - style['dish'] * (1 - t) ** 1.7
@@ -166,15 +166,15 @@ def parts(style, outer, width):
     yield 'back', lathe([(.001, disc - .03), (RIM - .034, disc - .03)], 64), dark
 
 
-def caliper(style, half, forward):
+def caliper(style, half, forward, steps=14):
     """Clasps the disc on the side of the wheel away from the car's nose or tail, so it does not turn with the spokes."""
     face = half - .026 - style['dish'] - .062
     profile = [(.125, face - .02), (.125, face + .026), (.135, face + .034), (.2, face + .034), (.216, face + .026), (.216, face - .02)]
     bm = bmesh.new()
     rows = []
-    for i in range(15):
-        a = (0 if forward else math.pi) + (i / 14 - .5) * .95
-        pinch = .006 if i in (0, 14) else 0
+    for i in range(steps + 1):
+        a = (0 if forward else math.pi) + (i / steps - .5) * .95
+        pinch = .006 if i in (0, steps) else 0
         rows.append([bm.verts.new(((r - pinch) * math.cos(a), y - pinch, (r - pinch) * math.sin(a))) for r, y in profile])
     for a, b in zip(rows, rows[1:]):
         for i in range(6):
@@ -184,7 +184,22 @@ def caliper(style, half, forward):
     return bm
 
 
-def fit(car, name):
+def light_parts(style, outer, width):
+    """The same wheel for a car that races: few sides, no tread, and spokes thick enough to see."""
+    half = width / 2
+    metal, dark, rubber = (bpy.data.materials[n] for n in ('Rim', 'Gap', 'Tyre'))
+    b = next(n for n in metal.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Base Color'].default_value, b.inputs['Roughness'].default_value = (*style['metal'], 1), style['rough']
+    lip = half - .006
+    hub = lip - .02 - style['dish']
+    yield 'tyre', lathe([(RIM - .02, half - .03), (RIM + .012, half), (outer - .03, half), (outer, half - .035), (outer, .035 - half), (outer - .03, -half)], 32), rubber
+    yield 'rim', lathe([(RIM + .012, lip - .004), (RIM + .008, lip + .007), (RIM - .018, lip + .003), (RIM - .034, lip - .05)], 28), metal
+    yield 'spokes', spokes({**style, 'half': style['half'] * 1.45}, half, 2), metal
+    yield 'hub', lathe([(.001, hub + .012), (.05, hub + .008), (.062, hub - .02)], 12), metal
+    yield 'back', lathe([(.001, hub - .055), (RIM - .03, hub - .055)], 20), dark
+
+
+def fit(car, name, light=False):
     """Swaps the wheels of a car's collection for detailed ones, in the same places and of the same size."""
     style = {**PLAIN, **STYLES.get(name, {})}
     made = None
@@ -194,11 +209,11 @@ def fit(car, name):
         centre, size = (low + high) / 2, high - low
         side = 1 if centre.y > 0 else -1
         if made is None:
-            made = [(label, bm, m) for label, bm, m in parts(style, size.x / 2, size.y)]
+            made = [(label, bm, m) for label, bm, m in (light_parts if light else parts)(style, size.x / 2, size.y)]
             paint = material('Show caliper', style['caliper'], .3, 0, 1)
         # Turning by half a circle, not mirroring, keeps the lettering the right way round.
         place = Matrix.Translation(centre) @ Matrix.Rotation(0 if side > 0 else math.pi, 4, 'Z')
-        for label, bm, m in [*made, ('caliper', caliper(style, size.y / 2, (centre.x < 0) == (side > 0)), paint)]:
+        for label, bm, m in [*made, ('caliper', caliper(style, size.y / 2, (centre.x < 0) == (side > 0), 3 if light else 14), paint)]:
             mesh = bpy.data.meshes.new('Show ' + label)
             shape = bm.copy()
             bmesh.ops.recalc_face_normals(shape, faces=shape.faces)
