@@ -12,7 +12,7 @@ export const ballStep = 1 / 60
 const gravity = 1500                             // units/s², a little under what a car falls at: they are light, and the air holds them
 const bounce = .5, knock = .42                   // how much of its speed a ball keeps off the floor or the car, and off another ball
 const rolling = 1.7, drag = .35, still = 5       // 1/s they slow down by, on the floor and in the air, and the units/s below which one lies still
-const roof = 12, lift = .30                      // how high the car stands: below the middle of a ball, so its nose gets under them. How much of a knock goes upwards at least
+const roof = 12, lift = .8, highest = 480                      // how high the car stands: below the middle of a ball, so its nose gets under them. How much of a knock goes upwards at least, and the units/s that no ball goes up faster than
 const back = 1.3, backTop = 80, home = 22        // how a ball rolls back to where it lay: 1/s of the way, units/s at most, and near enough
 const tidy = 11                                  // s after the last car that they go on doing it, then lie where they are
 
@@ -150,8 +150,12 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
         if (hit > 0) {
           const kick = (1 + bounce) * hit * .72
           vx[i] += kick * nx; vy[i] += kick * ny
-          // No two are caught quite alike: most hop a little, and now and then one goes well up.
-          if (hit > 30) vz[i] = Math.max(vz[i], Math.min(330, kick * (nz + lift * (.35 + 1.5 * random() ** 3))))
+          // No two are caught quite alike: most hop, and now and then one is flung well up.
+          if (hit > 30) {
+            const up = Math.min(highest, kick * (nz + lift * (.7 + 2 * random() ** 3)))
+            // Off the slope of the nose it flies to one side, so that it does not come down on the car.
+            if (up > vz[i]) { const off = (v < 0 ? -1 : 1) * Math.min(150, .35 * up); vx[i] -= sin * off; vy[i] += cos * off; vz[i] = up }
+          }
         }
         awake = true
       }
@@ -186,6 +190,8 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
             const kick = (1 + (hit > 40 ? knock : 0)) * hit
             vx[i] -= kick * si * nx; vy[i] -= kick * si * ny; vz[i] -= kick * si * nz
             vx[j] += kick * sj * nx; vy[j] += kick * sj * ny; vz[j] += kick * sj * nz
+            // A hard knock sends the next one up as well: they are round, and seldom meet quite level.
+            if (hit > 70 && left === tidy) { const k = random() < .5 ? i : j; vz[k] = Math.max(vz[k], Math.min(260, hit * random())) }
           }
         }
       }

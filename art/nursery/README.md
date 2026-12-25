@@ -69,7 +69,7 @@ In a room the server runs them (`server/nursery-race.ts`) and sends the time, th
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
 The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.
-They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and most hop a little, now and then one well up; they bounce, knock on their
+They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides so that they seldom hide the car; they bounce, knock on their
 neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. A few seconds later they roll back in behind it, never quite as they were. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 

@@ -124,14 +124,14 @@ test('the balls lie anyhow: some two deep, no two in one place, and in no patter
   for (let i = 0; i < count; i++) for (let j = 0; j < count; j++) if (i !== j && z[i] < r + 1 && z[j] < r + 1 && Math.hypot(x[i] - x[j], y[i] - y[j]) < 2.6 * r) ways[Math.floor((Math.atan2(y[j] - y[i], x[j] - x[i]) + Math.PI) / (2 * Math.PI) * 11.999)]++
   assert.ok(Math.max(...ways) < 1.5 * Math.min(...ways), ways.join(' '))
 })
-test('balls a car hits hop a little, come down on the floor or on others, and lie still in the end, lap after lap', () => {
+test('balls a car hits hop, the best of them two balls high, come down on the floor or on others, and lie still in the end, lap after lap', () => {
   const balls = ballPit(spec.pit), { x, y, z, count } = balls, r = spec.pit.ball
   for (let lap = 0; lap < 4; lap++) {
     const low = Array.from(z, v => v < r + 1), hopped = new Set()
     let highest = 0
     plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } })
     assert.ok(hopped.size > 12 && hopped.size < count / 2, hopped.size + ' hopped')
-    assert.ok(highest > 20 && highest < 80, 'up to ' + highest.toFixed(0))
+    assert.ok(highest > 40 && highest < 100, 'up to ' + highest.toFixed(0))
     let steps = 0
     while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
     assert.ok(steps < 60 * 16, 'at rest after ' + (steps / 60).toFixed(0) + ' s')
