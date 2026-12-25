@@ -1,0 +1,660 @@
+"""The baby in the crib: one soft body in a sleepsuit, with a head and two hands, and 27 joints inside for baby-rig.ts to move.
+It is modelled sitting up with its arms and legs held away from it, so that every bend starts from half way. Metres; x is the way it
+faces, y to its left, z up, as in src/nursery/baby-bones.json. A real one is 72 cm long; this one is 94, as the crib is as big."""
+import json
+import math
+import os
+import struct
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector, kdtree, noise
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BONES = json.load(open(os.path.join(HERE, "..", "..", "src", "nursery", "baby-bones.json")))
+SKIN, ROSY, LIP, HAIR, HAIR_LIGHT = "#f0c3a4", "#e08f78", "#cc7467", "#6f5440", "#a98a6a"
+SUIT, SUIT_DEEP, TRIM = "#9dbfb6", "#7ba39b", "#f3ead9"
+HEAD = Vector((.030, 0, .392))                                          # the middle of its head
+
+
+def rgb(h):
+    return np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+
+
+def bones():
+    """(name, parent, at, to, r) for every joint, the left ones and their mirrors, then its eyes and upper eyelids."""
+    out = [(b["name"], b["parent"], Vector(b["at"]), Vector(b["to"]), b["r"]) for b in BONES["middle"]]
+    middle = {b["name"] for b in BONES["middle"]}
+    for side, k in (("L", 1), ("R", -1)):
+        for b in BONES["sides"]:
+            flip = lambda p: Vector((p[0], p[1] * k, p[2]))
+            out.append((b["name"] + side, b["parent"] if b["parent"] in middle else b["parent"] + side, flip(b["at"]), flip(b["to"]), b["r"]))
+    for kind in ("eye", "lid"):
+        for side, k in (("L", 1), ("R", -1)):
+            at = Vector((BONES["eye"]["at"][0], BONES["eye"]["at"][1] * k, BONES["eye"]["at"][2]))
+            out.append((kind + side, "head", at, at, 0))
+    return out
+
+
+ALL = bones()
+INDEX = {b[0]: i for i, b in enumerate(ALL)}
+JOINT = {b[0]: b for b in ALL}
+
+
+# ------------------------------------------------------------------ clay
+def melted(blobs, fine, smooth, dents=None, after=0):
+    """Round things melted into one skin, then pushed about by `dents`, a function of (points, normals) to moves."""
+    bm = bmesh.new()
+    for blob in blobs:
+        centre, radii, turn = (*blob, (0, 0, 0))[:3]
+        spin = Matrix.Rotation(turn[2], 4, "Z") @ Matrix.Rotation(turn[1], 4, "Y") @ Matrix.Rotation(turn[0], 4, "X")
+        radii = radii if hasattr(radii, "__len__") else (radii,) * 3
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1, matrix=Matrix.Translation(centre) @ spin @ Matrix.Diagonal((*radii, 1)))
+    mesh = bpy.data.meshes.new("Clay")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Clay", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    melt = obj.modifiers.new("Melt", "REMESH")
+    melt.mode, melt.voxel_size = "VOXEL", fine
+    soft = obj.modifiers.new("Soft", "SMOOTH")
+    soft.factor, soft.iterations = .5, smooth
+    settle(obj)
+    if dents:
+        for step in dents:
+            p, n = arrays(obj.data)
+            obj.data.vertices.foreach_set("co", (p + step(p, n)).ravel())
+            obj.data.update()
+        if after:                                                       # deep folds must not leave the skin crossing itself
+            soft = obj.modifiers.new("Soft", "SMOOTH")
+            soft.factor, soft.iterations = .5, after
+            settle(obj)
+    return obj
+
+
+def settle(obj):
+    shape = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    obj.modifiers.clear()
+    obj.data = shape
+
+
+def thinned(obj, faces):
+    have = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    if have > faces:
+        thin = obj.modifiers.new("Thin", "DECIMATE")
+        thin.ratio = faces / have
+        settle(obj)
+    return obj
+
+
+def faired(obj, faces, fine):
+    """Fewer faces, but none so big that a round head shows corners: the plain parts are melted again more coarsely first."""
+    p, _ = arrays(obj.data)
+    keep = fine(p)
+    group = obj.vertex_groups.new(name="Plain")
+    for i, k in enumerate(keep):
+        group.add([i], float(1 - k), "REPLACE")
+    have = sum(len(f.vertices) - 2 for f in obj.data.polygons)
+    for part in (.30, None):                                            # first everything a little, then only as much as it takes
+        thin = obj.modifiers.new("Thin", "DECIMATE")
+        thin.ratio = part or min(1, faces / have)
+        if part:
+            thin.vertex_group, thin.vertex_group_factor = "Plain", .12
+        settle(obj)
+        have = sum(len(f.vertices) - 2 for f in obj.data.polygons)
+    return obj
+
+
+def arrays(mesh):
+    p, n = np.empty(len(mesh.vertices) * 3), np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", p)
+    mesh.vertex_normals.foreach_get("vector", n)
+    return p.reshape(-1, 3), n.reshape(-1, 3)
+
+
+def bell(p, centre, radii):
+    """1 at the centre, falling away over an egg of these radii."""
+    return np.exp(-(((p - np.array(centre)) / np.array(radii)) ** 2).sum(1))
+
+
+def wander(p, scale, seed=0.0):
+    return np.array([noise.noise(Vector((x * scale + seed, y * scale, z * scale))) for x, y, z in p])
+
+
+def limb(a, b, ra, rb, n=7, bulge=0.0):
+    return [(a.lerp(b, i / n), ra + (rb - ra) * i / n + bulge * math.sin(math.pi * i / n)) for i in range(n + 1)]
+
+
+# ------------------------------------------------------------------ the head
+def head():
+    c = HEAD
+    at = lambda x, y, z: c + Vector((x, y, z))
+    blobs = [(at(-.012, 0, .030), (.100, .087, .083)), (at(.010, 0, .000), (.080, .076, .078)), (at(.026, 0, -.045), (.062, .062, .052)), (at(.030, 0, .034), (.066, .070, .058)), (at(.040, 0, -.028), (.058, .058, .050)), (at(.063, 0, -.074), (.024, .028, .021))]
+    for k in (-1, 1):
+        blobs += [(at(.048, k * .033, -.046), (.039, .037, .036)), (at(.040, k * .036, -.030), (.040, .038, .036))]
+    # A short neck, down inside the collar.
+    blobs += limb(Vector((.012, 0, .335)), Vector((-.006, 0, .245)), .047, .044)
+    eye, er = Vector(BONES["eye"]["at"]), BONES["eye"]["r"]
+
+    def shape(p, n):
+        q = p - np.array(c)
+        x, y, z = q.T
+        m = np.zeros_like(p)
+        front = np.clip((x - .02) / .03, 0, 1)
+        ey, ez = eye.y, eye.z - c.z
+        for k in (-1, 1):
+            # The hollows the eyes lie in, deepest by the nose.
+            m[:, 0] -= .0080 * bell(q, (.088, k * (ey - .003), ez + .002), (.034, .0190, .0130)) * front
+            m[:, 0] -= .0050 * bell(q, (.090, k * .017, ez + .003), (.03, .009, .011)) * front
+        m[:, 0] -= .0030 * bell(q, (.098, 0, ez + .004), (.03, .016, .013)) * front        # a low bridge
+        return m
+
+    def nose(p, n):
+        q = p - np.array(c)
+        m = np.zeros_like(p)
+        m[:, 0] += .0112 * bell(q, (.090, 0, -.0315), (.04, .0112, .0098)) + .0030 * bell(q, (.090, 0, -.017), (.04, .0090, .015))
+        for k in (-1, 1):
+            m[:, 0] += .0074 * bell(q, (.090, k * .0118, -.0345), (.04, .0058, .0060))
+        # Lips: a bow above, a fuller one below, corners tucked into the cheeks; and the dip under the nose.
+        y, z = q[:, 1], q[:, 2]
+        front = q[:, 0] > .05
+        line = -.0590 + .0016 * np.cos(y / .0045) * np.exp(-(y / .012) ** 2) + .00001 * y + 9.0 * y ** 2       # corners turned up
+        wide = np.exp(-(y / .0170) ** 4)
+        m[:, 0] += front * wide * (.0052 * np.exp(-((z - line - .0040) / .0042) ** 2) + .0062 * np.exp(-((z - line + .0046) / .0046) ** 2) - .0034 * np.exp(-((z - line) / .0014) ** 2))
+        m[:, 0] -= front * .0020 * np.exp(-(y / .0030) ** 2 - ((z + .0465) / .0055) ** 2)
+        for k in (-1, 1):
+            m[:, 0] -= front * .0050 * bell(q, (.085, k * .0215, -.0555), (.04, .0052, .0060))
+            m[:, 0] += front * .0030 * bell(q, (.075, k * .036, -.046), (.05, .014, .016))
+        m[:, 0] -= front * .0045 * np.exp(-(y / .016) ** 2 - ((z + .0715) / .0050) ** 2)         # under the lower lip
+        return m
+
+    def lids(p, n):
+        """The skin is pushed out round the eyeballs, and drawn in to lie on them."""
+        m = np.zeros_like(p)
+        for k in (-1, 1):
+            e = np.array((eye.x, eye.y * k, eye.z))
+            d = p - e
+            r = np.linalg.norm(d, axis=1)
+            hole = np.clip(1 - np.abs(d[:, 1] / .0165) ** 2.2 - np.abs((d[:, 2] - .0002) / .0105) ** 2, -1, 1)
+            near = r < er * 2.2
+            want = np.where(hole > 0, er - .0045 * np.clip(hole * 3, 0, 1), er + .0016)
+            pull = np.where(hole > 0, 1, np.exp(-(np.clip(r - er, 0, 1) / .0045) ** 2)) * near * (d[:, 0] > -.002)
+            m += (d / np.maximum(r, 1e-6)[:, None]) * ((want - r) * pull)[:, None]
+        return m
+
+    def soft(p, n):
+        return n * (.0004 * wander(p, 60))[:, None]
+    skull = melted(blobs, .0021, 34, [shape, nose, lids, soft])
+
+    # Ears: a rim round a hollow bowl, a lobe.
+    ears = []
+    for k in (-1, 1):
+        rim = []
+        for i in range(49):
+            a = math.radians(-70 + 292 * i / 48)
+            big = 1 - .22 * (i < 12) * (1 - i / 12)
+            rim.append((at(-.006 - .0165 * math.cos(a) * big - .004, k * (.0765 - .0070 * math.cos(a) * big + .0020), -.012 + .0265 * math.sin(a) * big), .0042 + .0010 * math.sin(a)))
+        rim.append((at(-.004, k * .0815, -.036), (.0075, .0050, .0085)))
+        inner = [(at(-.012 - .0085 * math.cos(math.radians(a)), k * (.0775 - .003 * math.cos(math.radians(a))), -.010 + .0145 * math.sin(math.radians(a))), .0032) for a in range(-60, 150, 7)]
+        bowl = [(at(-.006, k * .0725, -.012), (.0165, .0080, .0235), (0, 0, k * .30)), (at(.0065, k * .0800, -.016), (.0045, .0042, .0062))]
+        ears.append(thinned(melted(rim + inner + bowl, .0011, 9), 760))
+
+    # Fine short hair, thicker on top, combed forward from the crown: part of the skin, so that it thins out into it.
+    crown = c + Vector((-.070, .012, .085))
+
+    def hairline(p):
+        """How much hair grows here: none on the face and the neck, a ragged edge between."""
+        q = p - np.array(c)
+        x, y, z = q.T
+        edge = .062 - .55 * np.clip(-x + .058, 0, 1) - .9 * np.clip(np.abs(y) - .045, 0, 1) * (x > .0) + .010 * np.cos(y / .018) * (x > .04)
+        edge = np.where(x < -.03, np.maximum(edge - .35 * np.clip(-x - .03, 0, 1), -.052), edge)
+        return np.clip((z - edge + .009 * wander(p, 95, 3) + .006 * wander(p, 210, 9)) / .022, 0, 1)
+
+    def strands(p):
+        """Ridges running away from the crown."""
+        d = p - np.array(crown)
+        turn = np.arctan2(d[:, 1], d[:, 0]) + .35 * np.linalg.norm(d, axis=1) / .1
+        swirl = 2.2 * wander(p, 26, 5)
+        return .5 + .16 * np.sin(turn * 23 + swirl * 2.0) + .20 * np.sin(turn * 61 + swirl * 4) + .14 * np.sin(turn * 113 + swirl * 7)
+
+    def comb(p, n):
+        return n * (hairline(p) * (.0026 + .0009 * strands(p)))[:, None]
+    p, n = arrays(skull.data)
+    skull.data.vertices.foreach_set("co", (p + comb(p, n)).ravel())
+    skull.data.update()
+    skull = faired(skull, 8200, lambda p: np.clip((p[:, 0] - c.x - .045) / .02, 0, 1) * np.clip((c.z + .055 - p[:, 2]) / .02, 0, 1))
+
+    def paint(p, n):
+        q = p - np.array(c)
+        x, y, z = q.T
+        front = np.clip((x - .04) / .02, 0, 1)
+        skin = np.tile(rgb(SKIN), (len(p), 1))
+        def wash(colour, k):
+            nonlocal skin
+            skin = skin + (rgb(colour) - skin) * np.clip(k, 0, 1)[:, None]
+        for k in (-1, 1):
+            wash(ROSY, .55 * bell(q, (.078, k * .045, -.041), (.05, .021, .019)) * front)
+            wash("#d98f7a", .22 * bell(q, (.095, k * eye.y, eye.z - c.z), (.03, .021, .0135)) * front)
+            wash(ROSY, .5 * (np.abs(y) > .079) * (z < .02) * (z > -.05))
+            wash("#a9604f", .75 * bell(q, (.100, k * .0052, -.0385), (.012, .0030, .0020)))          # nostrils
+        wash(ROSY, .30 * bell(q, (.110, 0, -.031), (.02, .011, .009)))
+        wash("#dba084", .35 * np.clip((-.078 - z) / .02, 0, 1))
+        line = -.0590 + .0016 * np.cos(y / .0045) * np.exp(-(y / .012) ** 2) + 9.0 * y ** 2
+        lips = np.exp(-(y / .0180) ** 6) * np.clip(1.25 - np.abs((z - line + .0004) / .0092) ** 3, 0, 1) * front
+        wash(LIP, .82 * lips)
+        wash("#8c423c", .85 * np.exp(-((z - line) / .0014) ** 2 - (y / .0165) ** 6) * front)
+        hair = hairline(p)
+        lit = strands(p)
+        tone = rgb(HAIR) + (rgb(HAIR_LIGHT) - rgb(HAIR)) * np.clip(lit * .55 + .12 + .45 * np.abs(wander(p, 330, 1)), 0, 1)[:, None]
+        skin = skin + (tone - skin) * (np.clip(hair * 1.1, 0, 1) ** 1.25 * (.80 + .12 * lit))[:, None]             # fine, so the scalp shows through it
+        # Brows: a soft smudge, a little darker than the skin.
+        for k in (-1, 1):
+            t = (y * k - .013) / .030
+            brow = np.exp(-((z - (eye.z - c.z) - .0215 - .0070 * np.sin(np.clip(t, 0, 1) * math.pi * .8)) / .0024) ** 2) * (t > 0) * (t < 1) * np.sin(np.clip(t, 0, 1) * math.pi) ** .5 * front
+            wash("#9c6d4b", .50 * brow)
+        return skin
+    return [(skull, "skin", paint, "head")] + [(e, "skin", paint, "head") for e in ears]
+
+
+def eyes():
+    """Eyeballs that turn, and upper lids that slide down over them. The iris is a dish under a clear bulge."""
+    out = []
+    er = BONES["eye"]["r"]
+    for side, k in (("L", 1), ("R", -1)):
+        at = JOINT["eye" + side][2]
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=22, radius=er, matrix=Matrix.Translation(at) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        ball = made(bm)
+        iris, pupil = er * .66, er * .33
+
+        def paint(p, n, at=at):
+            d = p - np.array(at)
+            r = np.where(d[:, 0] > 0, np.hypot(d[:, 1], d[:, 2]), 1)
+            white = np.tile(rgb("#f6f1ec"), (len(p), 1))
+            blue = rgb("#4f7796") + (rgb("#8fb4c9") - rgb("#4f7796")) * np.clip((r - pupil) / (iris - pupil), 0, 1)[:, None] * .9
+            tone = np.where((r < iris)[:, None], blue, white)
+            tone = np.where(((r > iris * .86) & (r < iris * 1.08))[:, None], rgb("#2f4656"), tone)
+            return np.where((r < pupil * 1.05)[:, None], rgb("#120e0d"), tone)
+        # Rings just where the colours change, so that they are sharp.
+        p, _ = arrays(ball.data)
+        out.append((ball, "eye", paint, "eye" + side))
+        # The lid: part of a ball a little bigger, from its edge up and back.
+        bm = bmesh.new()
+        rows = []
+        for i in range(9):
+            up = math.radians(-6 + 112 * i / 8)
+            row = []
+            for j in range(19):
+                a = math.radians(-86 + 172 * j / 18)
+                r = er * 1.055 + (.0009 if i == 0 else 0)
+                droop = up - math.radians(10) * (abs(a) / 1.5) ** 2 * (1 - i / 8)
+                row.append(bm.verts.new(at + Vector((r * math.cos(droop) * math.cos(a), r * math.cos(droop) * math.sin(a), r * math.sin(droop)))))
+            rows.append(row)
+        inner = [bm.verts.new(at + (v.co - at) * .95) for v in rows[0]]
+        for a, b in zip([inner] + rows, rows):
+            for j in range(18):
+                bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+        lid = made(bm)
+
+        def lid_paint(p, n, at=at):
+            d = p - np.array(at)
+            up = np.degrees(np.arctan2(d[:, 2], np.hypot(d[:, 0], d[:, 1])))
+            tone = rgb(SKIN) + (rgb("#dc9a83") - rgb(SKIN)) * .45
+            edge = np.clip((1 - up) / 5, 0, 1)
+            return tone + (rgb("#6b4530") - tone) * (edge * .85)[:, None]
+        out.append((lid, "skin", lid_paint, "lid" + side))
+        # Lashes along its edge.
+        bm = bmesh.new()
+        for j in range(13):
+            a = math.radians(-62 + 124 * j / 12)
+            low = math.radians(-6 - 10 * (abs(a) / 1.5) ** 2)
+            root = Vector((math.cos(low) * math.cos(a), math.cos(low) * math.sin(a), math.sin(low)))
+            tip = Vector((math.cos(low) * math.cos(a * 1.12), math.cos(low) * math.sin(a * 1.12), math.sin(low) + .06))
+            across = Vector((0, 1, 0)) * .00042
+            foot, end = at + root * er * 1.06, at + tip * (er * 1.06 + .0036)
+            v = [bm.verts.new(q) for q in (foot - across, foot + across, end)]
+            bm.faces.new(v)
+            bm.faces.new([bm.verts.new(q) for q in (foot + across, foot - across, end)])
+        out.append((made(bm), "skin", lambda p, n: np.tile(rgb("#5a3a28"), (len(p), 1)), "lid" + side))
+    return out
+
+
+def made(bm):
+    mesh = bpy.data.meshes.new("Made")
+    bm.to_mesh(mesh)
+    bm.free()
+    for f in mesh.polygons:
+        f.use_smooth = True
+    obj = bpy.data.objects.new("Made", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# ------------------------------------------------------------------ the hands
+def hand(side, k):
+    wrist, knuckle, bend, tip, thumb, thumb_end = (JOINT["hand" + side][2], JOINT["fingers" + side][2], JOINT["tips" + side][2], JOINT["tips" + side][3], JOINT["thumb" + side][2], JOINT["thumb" + side][3])
+    f = (tip - wrist).normalized()
+    s = Vector((0, 0, 1)).cross(f).normalized() * -k                        # towards the thumb
+    up = f.cross(s).normalized() * k
+    up = up if up.z > 0 else -up
+    fore = (wrist - JOINT["foreArm" + side][2]).normalized()
+    at = lambda a, b, c=0.0: wrist + f * a + s * b + up * c
+    blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0215, 6) + limb(wrist - fore * .008, at(.010, 0), .0205, .0200, 3)
+    blobs += [(at(.022, .010), (.0165)), (at(.022, -.010), (.0160)), (at(.034, .013), .0148), (at(.034, 0, .002), .0150), (at(.034, -.013), .0140), (at(.016, .017, -.004), .0140)]
+    # Four short fat fingers, a little apart, and dimples over the knuckles.
+    dimples = []
+    for i, across in enumerate((.0205, .0070, -.0070, -.0200)):
+        long, aim = (.036, .040, .038, .031)[i], (.13, .03, -.05, -.17)[i]
+        way = (f * math.cos(aim) + s * math.sin(aim)).normalized()
+        root = at(.041, across)
+        dimples.append(root + up * .012)
+        for j, t in enumerate((0, .16, .33, .5, .67, .84, 1)):
+            r = (.0086, .0083, .0077, .0080, .0072, .0072, .0066)[j] * (1, 1.03, 1, .92)[i]
+            blobs.append((root + way * long * t - up * (.0052 * t * t), r))
+    aim = (thumb_end - thumb).normalized()
+    blobs += [(thumb + aim * .034 * t, r) for t, r in ((0, .0118), (.25, .0106), (.5, .0092), (.75, .0088), (1, .0074))]
+    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0205, .0070, -.0070, -.0200), (.036, .040, .038, .031), (.13, .03, -.05, -.17))]
+
+    def dents(p, n):
+        m = np.zeros_like(p)
+        for d in dimples:
+            m -= n * (.0021 * np.exp(-((p - np.array(d)) ** 2).sum(1) / .0042 ** 2))[:, None]
+        along = (p - np.array(wrist)) @ np.array(fore)
+        for spot, deep in ((-.002, .0034), (-.036, .0026)):                 # the crease of a fat wrist, and one more above it
+            m -= n * (deep * np.exp(-((along - spot) / .0030) ** 2))[:, None]
+        return m
+    obj = thinned(melted(blobs, .0013, 3, [dents]), 2500)
+
+    def paint(p, n):
+        skin = np.tile(rgb(SKIN), (len(p), 1))
+        along = (p - np.array(wrist)) @ np.array(f)
+        under = np.clip(-(n @ np.array(up)), 0, 1)
+        k = .50 * np.clip((along - .055) / .025, 0, 1) + .28 * under * (along > 0)
+        for d in dimples:
+            k = k + .30 * np.exp(-((p - np.array(d)) ** 2).sum(1) / .0050 ** 2)
+        skin = skin + (rgb(ROSY) - skin) * np.clip(k, 0, .8)[:, None]
+        for spot in (-.002, -.036):
+            crease = np.exp(-((((p - np.array(wrist)) @ np.array(fore)) - spot) / .0022) ** 2) * (along < .01)
+            skin = skin + (rgb("#cf8a72") - skin) * (.6 * crease)[:, None]
+        for spot, _ in nails:
+            d = np.linalg.norm(p - np.array(spot), axis=1)
+            skin = skin + (rgb("#f7d9cc") - skin) * (np.clip(1.4 - d / .0045, 0, 1) * (n @ np.array(up) > .3) * .8)[:, None]
+        return skin
+    return obj, "skin", paint, None
+
+
+# ------------------------------------------------------------------ the sleepsuit
+def suit():
+    j = lambda name: JOINT[name][2]
+    blobs = [(Vector((-.004, 0, -.010)), (.088, .098, .072)), (Vector((-.016, 0, -.024)), (.084, .104, .062)), (Vector((.010, 0, .058)), (.089, .097, .072)), (Vector((.007, 0, .125)), (.081, .092, .072)),
+             (Vector((0, 0, .185)), (.068, .084, .062)), (Vector((-.002, 0, .226)), (.054, .076, .038)), (Vector((.002, 0, .254)), (.056, .057, .026))]
+    for side, k in (("L", 1), ("R", -1)):
+        shoulder, elbow, wrist, hip, knee, ankle, toe = j("upperArm" + side), j("foreArm" + side), j("hand" + side), j("thigh" + side), j("shin" + side), j("foot" + side), JOINT["foot" + side][3]
+        cuff = elbow.lerp(wrist, .50)
+        blobs += limb(shoulder - Vector((0, k * .018, 0)), elbow, .044, .0345, 8, .002) + limb(elbow, cuff, .0350, .0305, 6, .0025)
+        blobs += limb(hip, knee, .066, .049, 9, .003) + limb(knee, ankle, .0475, .0330, 9, .0045)
+        heel = ankle + Vector((-.012, 0, -.006))
+        blobs += [(heel, .0290)] + limb(ankle + Vector((.004, 0, -.006)), toe + Vector((-.012, 0, .000)), .0285, .0265, 5) + [(toe + Vector((-.012, k * -.006, -.001)), (.0270, .0270, .0205))]
+
+    def folds(p, n):
+        """Cloth gathers inside a bend and drapes between: ridges across each limb near its joints, softer elsewhere."""
+        m = np.zeros(len(p))
+        for side in "LR":
+            for a, b, r, joint_at in (("upperArm", "foreArm", .050, 1), ("foreArm", "hand", .045, 0), ("thigh", "shin", .080, 1), ("shin", "foot", .060, 0), ("shin", "foot", .055, 1), ("thigh", "shin", .085, 0), ("upperArm", "foreArm", .060, 0)):
+                A, B = np.array(j(a + side)), np.array(j(b + side))
+                d = B - A
+                long = np.linalg.norm(d)
+                d /= long
+                along = (p - A) @ d
+                off = np.linalg.norm(p - A - along[:, None] * d, axis=1)
+                here = np.exp(-(((along - joint_at * long) / (r * .75)) ** 2)) * (off < r)
+                m += here * .0026 * np.sin(along * 215 + 5 * np.sin(p[:, 1] * 60 + p[:, 2] * 45) + joint_at * 2) * (.55 + .45 * np.sin(p[:, 0] * 70 + p[:, 2] * 40))
+        m += .0034 * wander(p, 24, 2) + .0018 * wander(p, 60, 7)
+        # The nappy under it, and the crease where each leg starts.
+        m += .0055 * np.exp(-((p[:, 2] + .020) / .040) ** 2) * (np.hypot(p[:, 0], p[:, 1]) < .13)
+        # A seam down the front with a flap over it.
+        front = (p[:, 0] > .03) * (p[:, 2] > -.03) * (p[:, 2] < .235)
+        m += .0021 * front * np.exp(-((p[:, 1] - .004) / .0135) ** 6)
+        return n * m[:, None]
+    obj = thinned(melted(blobs, .0042, 7, [folds], 3), 7600)
+
+    def paint(p, n):
+        tone = np.tile(rgb(SUIT), (len(p), 1))
+        # Thin stripes round it, as they are printed: across the body, across each limb.
+        run = p[:, 2].copy()
+        for side in "LR":
+            for a, b in (("upperArm", "foreArm"), ("foreArm", "hand"), ("thigh", "shin"), ("shin", "foot")):
+                pass
+        return tone * (1 + .05 * wander(p, 14, 4))[:, None]
+    parts = [(obj, "suit", paint, None)]
+
+    def hose(points, radius, colour, flat=1.0, bone=None, sides=8, material="suit"):
+        bm = bmesh.new()
+        rows, n = [], len(points)
+        for i, q in enumerate(points):
+            ahead = (points[(i + 1) % n] - points[i - 1]).normalized()
+            out = (q - sum(points, Vector()) / n).normalized()
+            side = ahead.cross(out).normalized()
+            rows.append([bm.verts.new(q + out * radius * flat * math.cos(a) + side * radius * math.sin(a)) for a in (2 * math.pi * t / sides for t in range(sides))])
+        for i in range(n):
+            for t in range(sides):
+                bm.faces.new((rows[i][t], rows[(i + 1) % n][t], rows[(i + 1) % n][(t + 1) % sides], rows[i][(t + 1) % sides]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        parts.append((made(bm), material, lambda p, n: np.tile(rgb(colour), (len(p), 1)), bone))
+
+    def round_limb(a, b, t, r, colour, thick, flat):
+        way = (b - a).normalized()
+        u = way.cross(Vector((0, 0, 1))).normalized()
+        v = way.cross(u)
+        hose([a.lerp(b, t) + (u * math.cos(q) + v * math.sin(q)) * r for q in (2 * math.pi * i / 22 for i in range(22))], thick, colour, flat)
+    for side in "LR":
+        elbow, wrist = j("foreArm" + side), j("hand" + side)
+        round_limb(elbow, wrist, .660, .0290, TRIM, .0072, .75)
+        round_limb(elbow, wrist, .740, .0278, TRIM, .0066, .75)
+    # Its collar.
+    hose([Vector((.002 + .0490 * math.cos(q), .0515 * math.sin(q), .2735 - .0110 * math.cos(q))) for q in (2 * math.pi * i / 30 for i in range(30))], .0090, TRIM, .9)
+    # Poppers down the flap, set on the cloth.
+    tree = obj.data
+    bm = bmesh.new()
+    for z in (.205, .160, .115, .070, .025):
+        hit, at, normal, _ = obj.ray_cast(Vector((.3, .004, z)), Vector((-1, 0, 0)))
+        if hit:
+            spin = normal.to_track_quat("Z", "Y").to_matrix().to_4x4()
+            last = None
+            for r, h in ((.0056, -.001), (.0056, .0012), (.0040, .0024), (.0022, .0019)):
+                row = [bm.verts.new(at + spin.to_3x3() @ Vector((r * math.cos(q), r * math.sin(q), h))) for q in (2 * math.pi * i / 12 for i in range(12))]
+                if last:
+                    for i in range(12):
+                        bm.faces.new((last[i], last[(i + 1) % 12], row[(i + 1) % 12], row[i]))
+                last = row
+            bm.faces.new(last)
+    parts.append((made(bm), "eye", lambda p, n: np.tile(rgb("#f6f1e6"), (len(p), 1)), None))
+    return parts
+
+
+# ------------------------------------------------------------------ joints
+def shares(p, allowed):
+    """How much each joint moves each point: by how near its bone is, for how thick the body is there. Four at most."""
+    w = np.zeros((len(p), len(ALL)))
+    for name, _, a, b, r in ALL:
+        if name not in allowed:
+            continue
+        a, b = np.array(a), np.array(b)
+        d = b - a
+        t = np.clip(((p - a) @ d) / max(1e-9, d @ d), 0, 1)
+        off = np.linalg.norm(p - a - t[:, None] * d, axis=1)
+        w[:, INDEX[name]] = np.exp(-np.minimum(60, 5.5 * (off / r) ** 2)) + 1e-30 * np.exp(-off * 50)
+    return w
+
+
+def relaxed(obj, w, times, whole=True):
+    """Shares smoothed over the skin, so that no bend is sharper than cloth or a fat arm would be."""
+    mesh = obj.data
+    edges = np.empty(len(mesh.edges) * 2, int)
+    mesh.edges.foreach_get("vertices", edges)
+    a, b = edges.reshape(-1, 2).T
+    count = np.bincount(np.concatenate((a, b)), minlength=len(mesh.vertices))[:, None]
+    for _ in range(times):
+        total = np.zeros_like(w)
+        np.add.at(total, a, w[b])
+        np.add.at(total, b, w[a])
+        w = w * .5 + total / np.maximum(1, count) * .5
+        w = w / w.sum(1, keepdims=True) if whole else w
+    return w
+
+
+def body_shares(obj, times, allowed):
+    p, _ = arrays(obj.data)
+    w = shares(p, allowed)
+    # An arm belongs to its own side, and to nothing across the gap from it.
+    for side, k in (("L", 1), ("R", -1)):
+        for name in ALL:
+            if name[0].endswith(side) and name[0][:-1] in ("upperArm", "foreArm", "hand", "fingers", "tips", "thumb", "thigh", "shin", "foot"):
+                w[:, INDEX[name[0]]] *= np.clip(p[:, 1] * k / .02 + .5, 0, 1)
+    w /= np.maximum(1e-300, w.sum(1, keepdims=True))
+    return relaxed(obj, w, times)
+
+
+def build():
+    """Every part, with its colours and its joints' shares."""
+    limbs = lambda *names: {n + s for n in names for s in "LR"}
+    parts = []
+    first = suit()
+    cloth = first[0][0]
+    allowed = {"hips", "spine", "chest", "neck"} | limbs("upperArm", "foreArm", "thigh", "shin", "foot")
+    w = body_shares(cloth, 7, allowed)
+    p, _ = arrays(cloth.data)
+    tree = kdtree.KDTree(len(p))
+    for i, q in enumerate(p):
+        tree.insert(q, i)
+    tree.balance()
+    near = lambda q: w[tree.find(q)[1]]
+    parts.append((*first[0][:3], w))
+    for obj, material, paint, _ in first[1:]:
+        parts.append((obj, material, paint, np.array([near(q) for q in arrays(obj.data)[0]])))
+    for side, k in (("L", 1), ("R", -1)):
+        obj, material, paint, _ = hand(side, k)
+        # Fingers are shared out by how far along the hand they are; the thumb is a joint of its own.
+        parts.append((obj, material, paint, relaxed(obj, hand_shares(obj, side), 3)))
+    for obj, material, paint, bone in head() + eyes():
+        p, _ = arrays(obj.data)
+        v = np.zeros((len(p), len(ALL)))
+        if bone == "head":
+            low = np.clip((.315 - p[:, 2]) / .035, 0, 1) * np.clip((.075 - p[:, 0]) / .03, 0, 1)
+            lower = np.clip((.283 - p[:, 2]) / .03, 0, 1)
+            v[:, INDEX["head"]], v[:, INDEX["neck"]], v[:, INDEX["chest"]] = 1 - low, low * (1 - lower), low * lower
+        else:
+            v[:, INDEX[bone]] = 1
+        parts.append((obj, material, paint, v))
+    return parts
+
+
+def hand_shares(obj, side):
+    p, _ = arrays(obj.data)
+    j = lambda n: np.array(JOINT[n + side][2])
+    w = np.zeros((len(p), len(ALL)))
+    f = np.array(JOINT["tips" + side][3]) - j("hand")
+    f /= np.linalg.norm(f)
+    along = (p - j("hand")) @ f
+    step = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
+    one, two = (j("fingers") - j("hand")) @ f, (j("tips") - j("hand")) @ f
+    tips, fingers, palm = step(along, two - .006, two + .007), step(along, one - .008, one + .007), step(along, -.012, .008)
+    a, d = j("thumb"), np.array(JOINT["thumb" + side][3]) - j("thumb")
+    t = ((p - a) @ d) / (d @ d)
+    off = np.linalg.norm(p - a - np.clip(t, 0, 1)[:, None] * d, axis=1)
+    thumb = step(t, .0, .40) * (off < .0145) * (1 - step(along, .058, .064))
+    w[:, INDEX["foreArm" + side]] = 1 - palm
+    w[:, INDEX["hand" + side]] = palm * (1 - fingers)
+    w[:, INDEX["fingers" + side]] = palm * fingers * (1 - tips)
+    w[:, INDEX["tips" + side]] = palm * fingers * tips
+    w *= (1 - thumb)[:, None]
+    w[:, INDEX["thumb" + side]] = thumb
+    return w
+
+
+def shade(parts):
+    """Soft shadow where parts of it are close: under the chin, inside the elbows, between fingers. Kept in the colours."""
+    scene = bpy.context.scene
+    was = scene.render.engine
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 48
+    scene.world = scene.world or bpy.data.worlds.new("Soft")
+    scene.world.light_settings.distance = .06
+    out = []
+    for obj, *_ in parts:
+        attr = obj.data.color_attributes.new("Shade", "FLOAT_COLOR", "POINT")
+        obj.data.color_attributes.active_color = attr
+        if not obj.data.materials:
+            m = bpy.data.materials.new("Clay")
+            m.use_nodes = True
+            obj.data.materials.append(m)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+        got = np.empty(len(obj.data.vertices) * 4)
+        attr.data.foreach_get("color", got)
+        # Smoothed over the skin, so that no single corner in a crease is left as a dark speck.
+        out.append(np.clip(relaxed(obj, got.reshape(-1, 4)[:, :1] + 1e-6, 2, False)[:, 0], 0, 1))
+    scene.render.engine = was
+    return out
+
+
+def linear(c):
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def save(path):
+    """What the game reads: for each look, corners in whole numbers. See nursery-baby in baby-rig.ts for the order."""
+    parts = build()
+    dark = shade(parts)
+    looks = {}
+    for (obj, look, paint, w), ao in zip(parts, dark):
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        tri = np.empty(len(mesh.loop_triangles) * 3, int)
+        mesh.loop_triangles.foreach_get("vertices", tri)
+        p, n = arrays(mesh)
+        tone = np.clip(paint(p, n), 0, 1)
+        ao = np.clip(.42 + .58 * ao / max(.01, np.quantile(ao, .9)), 0, 1)
+        if look == "eye":
+            ao = ao * 0 + 1
+        warm = np.stack([ao ** .75, ao, ao ** 1.12], 1) if look == "skin" else ao[:, None]
+        colour, uv = np.clip(tone * warm, 0, 1), np.zeros((len(p), 2))
+        if look == "suit":
+            # Its knitting is laid on from the front, the side or above, whichever a face looks to most; corners between are kept twice.
+            t = tri.reshape(-1, 3)
+            flat = np.abs(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])).argmax(1)
+            keys, tri = np.unique((t * 3 + flat[:, None]).ravel(), return_inverse=True)
+            corner, axis = keys // 3, keys % 3
+            p, n, colour, w = p[corner], n[corner], colour[corner], w[corner]
+            uv = np.stack([np.where(axis == 0, p[:, 1], p[:, 0]), np.where(axis == 2, p[:, 1], p[:, 2])], 1) / .10
+        looks.setdefault(look, []).append((p, n, colour, w, tri, uv))
+    head_, blob = [], b""
+    for look, list_ in looks.items():
+        base, P, N, C, W, T, UV = 0, [], [], [], [], [], []
+        for p, n, c, w, t, uv in list_:
+            P.append(p); N.append(n); C.append(c); W.append(w); T.append(t + base); UV.append(uv)
+            base += len(p)
+        P, N, C, W, T = (np.concatenate(v) for v in (P, N, C, W, T))
+        order = np.argsort(-W, 1)[:, :4]
+        four = np.take_along_axis(W, order, 1)
+        four = np.where(four < .01, 0, four)
+        four = np.round(four / four.sum(1, keepdims=True) * 255)
+        four[:, 0] += 255 - four.sum(1)
+        order = np.where(four > 0, order, 0)
+        lo, size = P.min(0), (P.max(0) - P.min(0)).max()
+        assert len(P) < 65536
+        chunks = [np.round((P - lo) / size * 65535).astype("<u2").tobytes(), np.round(N * 127).astype("i1").tobytes(), np.round(C * 255).astype("u1").tobytes(), order.astype("u1").tobytes(), four.astype("u1").tobytes(), *([np.round(np.concatenate(UV) * 2048).astype("<i2").tobytes()] if look == "suit" else []), T.astype("<u2").tobytes()]
+        head_.append({"look": look, "corners": len(P), "indices": len(T), "low": [round(float(v), 6) for v in lo], "size": round(float(size), 6)})
+        for c in chunks:
+            blob += c + b"\0" * (-len(c) % 4)
+        print("BABY", look, len(P), "corners", len(T) // 3, "triangles")
+    text = json.dumps({"bones": [[b[0], b[1], [round(v, 5) for v in b[2]]] for b in ALL], "looks": head_}, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<I", len(text)) + text + blob)
+    print("BABY", os.path.getsize(path))
+    for obj, *_ in parts:
+        bpy.data.objects.remove(obj)

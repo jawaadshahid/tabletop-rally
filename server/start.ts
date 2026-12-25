@@ -12,6 +12,7 @@ const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.m4a': 'audio/mp4',
+  '.bin': 'application/octet-stream',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
