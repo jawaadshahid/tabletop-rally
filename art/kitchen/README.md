@@ -31,7 +31,7 @@ production build.
 | Hazard | Warning | What it does | The way past |
 | --- | --- | --- | --- |
 | Three burners | Ticks and glows as wide as the fire will reach, 1.3 s | Flames crash a car | The far side of the road; they light in the order cars pass them |
-| Extractor fan | Lamp flashes, then it winds up | Takes over half of a flying car's weight, so jumps float; draws cars a little to the wall | Use it |
+| Extractor fan | Lamp flashes, then it winds up | Lifts cars off as they reach the board, almost weightless: about 1.2 s of air in place of 0.4, at the speed they came with, and down again before the corner | Use it; it never holds a car back |
 | Washing-up bottle | Always lies there | Squirts a slippery puddle for 5 s | Do not drive over it |
 | Ice cubes | The bag shakes, 1.2 s | Slide when hit, then melt into slippery spots | Between them |
 | Turntable (a lazy Susan) | Jerks, and arrows flash which way, 1.2 s | One half speeds cars up, the other holds them back; it turns the other way each time | Pick the half that goes your way |

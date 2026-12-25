@@ -9,7 +9,7 @@ type Spot = { x: number; y: number; z: number }
 type Patch = Spot & { halfX: number; halfY: number }
 export type KitchenHazards = {
   burners: (Spot & { pan: number; reach: number })[]
-  hood: Patch
+  hood: Patch & { foot: number; lip: number; down: number }
   bottle: Patch & { puddle: Spot & { rx: number; ry: number } }
   ice: Spot & { from: Spot; wet: number }
   susan: Spot & { radius: number }
@@ -82,7 +82,9 @@ export const soapAt = (squirted: number) => Math.min(rise(squirted, soapWarn, so
 
 // ---------------------------------------------------------------- what they do to cars
 const touch = 13                                // units: nearer to a flame than this, a car is burnt
-const hoodPull = 260, hoodLifts = .6            // units/s² towards the wall, and the share of its weight a car in the air loses
+// The fan: how fast it lifts a car, over what the board's slope gives it; the share of its weight it takes, and gives back to set it
+// down; and how it keeps it in the middle of the draught, so that a car that flies a little crooked still lands on the worktop.
+const hoodLift = 42, boardRises = .34, hoodLifts = .86, hoodSettles = 1.5, hoodMiddle = 5, hoodSteadies = 3.2
 const steamSwing = 1.25, steamPush = 1500, steamTop = 560   // radians, units/s², and the fastest it blows a car along
 const susanTurns = .45                          // of its turning that a car takes on: tyres scrub
 const wetGrip = .35, soapGrip = .28
@@ -193,10 +195,13 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
 
       const { hood } = spec
       if (pull && car.z > hood.z - 6 && Math.abs(car.x - hood.x) < hood.halfX && Math.abs(car.y - hood.y) < hood.halfY) {
-        if (onGround(car)) push(car, 0, -hoodPull * pull * fixedStep)
-        else {
-          car.vy -= .35 * hoodPull * pull * fixedStep
-          car.vz += gravity * hoodLifts * pull * fixedStep
+        // Only a car that is on its way through is lifted, and once: it lands past the place where that happens.
+        if (onGround(car) && pull > .3 && car.x > hood.foot && car.x < hood.lip && car.vx > 120) hop(car, boardRises * car.vx + hoodLift, 'fan')
+        else if (!onGround(car)) {
+          // Weightless until it is over the board's lip, then as light as on the moon, and set down again before the corner. Its speed is its own.
+          const light = car.x < hood.lip ? 1 : hoodLifts - hoodSettles * rise(car.x, hood.down, hood.x + hood.halfX)
+          car.vz += gravity * light * pull * fixedStep
+          car.vy += ((hood.y - car.y) * hoodMiddle - car.vy * hoodSteadies) * pull * fixedStep
         }
       }
       if (Math.abs(car.z - spec.pin.z) < 20) shove(car, { ...spec.pin, x: pin.x, halfX: spec.pin.radius, halfY: spec.pin.half, high: 2 * spec.pin.radius, vx: pin.vx, vy: 0 })

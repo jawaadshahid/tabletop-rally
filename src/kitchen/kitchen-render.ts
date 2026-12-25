@@ -22,6 +22,7 @@ import { changeShader } from '../garage/room-light.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
+import { soft } from './fire.ts'
 import { kitchen } from './kitchen-course.ts'
 import type { kitchenSession, KitchenShape } from './kitchen-course.ts'
 import { kitchenEffects } from './kitchen-effects.ts'
@@ -292,6 +293,10 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     car.addChild(body = next)
   }
   await setCar(chosen)
+  // A car that the fan carries: a ring of air on the ground right below it shows where it is and how high, whatever it flies over.
+  const { material: air, make } = soft(app, 'glow', '#7fb4d6', metres), draught = make('Draught', 58, 58)
+  air.opacity = .8
+  air.update()
 
   let markHeight = 0
   const marks = driftEffects(app, (x, y) => support(x, y, markHeight), metres)
@@ -321,6 +326,16 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     car.enabled = (pose.wreck?.fade ?? 1) > .3
     foot.enabled = car.enabled && !pose.wreck && pose.phase === 'surface' && !(pose.lift ?? 0)
     place(foot, pose.x, pose.y, pose.z + .5, pose.heading)
+    const under = car.enabled && pose.phase === 'jump' && pose.launchKind === 'fan' ? support(pose.x, pose.y, pose.z) : undefined
+    draught.enabled = !!under
+    if (under) {
+      const high = Math.min(1, (pose.z - under.height) / 130), bob = high * Math.sin(performance.now() / 170)
+      foot.enabled = true
+      place(foot, pose.x, pose.y, under.height + 1.2, pose.heading)
+      place(draught, pose.x, pose.y, under.height + .9)
+      draught.setLocalScale(.6 + .5 * high, 1, .6 + .5 * high)
+      place(car, pose.x, pose.y, pose.z + 2 * bob, pose.heading, pose.pitch * .5 + .05 * bob, pose.roll + .11 * bob)
+    }
     // The car takes the soft light of wherever it is: bright under the hood's lamps, dim beneath the table.
     const here = roadLight.light[Math.round(route.locate(pose.x, pose.y, pose.z).sample / roadLight.every) % roadLight.light.length]
     const lift = 1 + shadeLift * Math.exp(-(.3 * here[0] + .6 * here[1] + .1 * here[2]) / .35)

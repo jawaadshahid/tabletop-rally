@@ -129,7 +129,10 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     for (const [i, node] of streaks.entries()) {
       const on = (time * 1.7 + i * .37) % 1
       node.enabled = pull > .05
-      place(node, hood.x + ((i * 5 % 12) / 5.5 - 1) * hood.halfX * .85, hood.y + hood.halfY * (.9 - 1.6 * on), hood.z + 8 + 60 * on * on)
+// Up off the worktop and together, as the air goes; from above, what rises comes nearer.
+      const aside = 1 - .45 * on
+      place(node, hood.x + ((i * 5 % 12) / 5.5 - 1) * hood.halfX * .85 * aside, hood.y + ((i * 7 % 12) / 5.5 - 1) * hood.halfY * .8 * aside, hood.z + 6 + 260 * on * on)
+      grow(node, 1, .45 + .9 * on, 1)
     }
 
     const flat = clock.squirted < 7 ? Math.min(1, clock.squirted / soapWarn) : Math.max(0, 1 - (clock.squirted - 7) / 2), puddle = soapAt(clock.squirted)

@@ -241,7 +241,8 @@ const hazards = {
   // Flames lick out from under each pan as far as `reach`. The far side of the road is always out of it.
   burners: [[5.5, .555, .125], [5.87, .145, .115], [6.24, .61, .075, .09]].map(([x, y, r, out = .125]) => ({ ...spot(x, y, top), pan: m(r), reach: m(r + out) })),
   // The fan draws cars towards the back wall and takes weight off those in the air.
-  hood: patch(6.35, 0, 7.35, .7, top),
+  // The fan lifts cars between the board's foot and its lip, and lets them down again from `down` on.
+  hood: { ...patch(6.35, 0, 7.35, .7, top), foot: patch(6.48, 0, 6.48, 0, top).x, lip: patch(6.76, 0, 6.76, 0, top).x, down: patch(6.95, 0, 6.95, 0, top).x },
   // Drive over the bottle and it squirts `puddle` ahead of you, on its own side of the road.
   bottle: { ...patch(7.88, 2.24, 8.02, 2.42, top), puddle: { ...spot(7.93, 2.72, top), rx: m(.1), ry: m(.2) } },
   // They tumble out of the top of the bag, over whatever stands beside the road.

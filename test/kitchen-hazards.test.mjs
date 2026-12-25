@@ -105,22 +105,41 @@ test('a car left standing anywhere on the road never crashes, and can still driv
   }
 })
 
-test('the extractor fan draws a car to the wall, and carries a jump further, still on to the road', () => {
-  const pulled = at(7.2, .35, .9, { time: 5 })
-  const { y } = pulled.car
-  Object.assign(pulled.car, { vx: 200 })
-  for (let k = 0; k < 40; k++) pulled.session.tick({ ...idle, gas: true })
-  assert.ok(y - pulled.car.y > 4, 'pulled ' + (y - pulled.car.y))
-  const jump = time => {
-    const run = at(6.5, .35, .9, { time, speed: 400 }), { car } = run
-    let flew = false, from = 0
-    follow(run, { seconds: 3, done: () => { if (!flew && car.phase === 'jump') { flew = true; from = car.x } return flew && car.phase !== 'jump' } })
-    assert.ok(flew && car.phase !== 'crashed' && Math.abs(car.z - .9 * metre) < 4)
-    return car.x - from
+test('the extractor fan lifts cars into a long float, keeps their speed, and sets them down on the road before the corner', () => {
+  const jump = (time, speed, off = 0) => {
+    const run = at(6.42, .35, .9, { time, speed, off }), { car } = run
+    let flew = 0, before = 0, high = 0
+    follow(run, { seconds: 3, done: () => {
+      if (car.phase === 'jump') { if (!flew++) before = car.vx; high = Math.max(high, car.z - .9 * metre) }
+      return flew && car.phase !== 'jump'
+    } })
+    assert.ok(car.phase === 'landed' && Math.abs(car.z - .9 * metre) < 4 && car.x < plan(7.8, 0)[0], `landed well from ${speed} at ${time}`)
+    assert.ok(car.vx > before * .99, `${before.toFixed(0)} forward going in, ${car.vx.toFixed(0)} coming out`)
+    return { air: flew / 120, high }
   }
-  const calm = jump(0), light = jump(4)
-  assert.ok(light > calm * 1.15, `${calm.toFixed(0)} and ${light.toFixed(0)} units`)
-  assert.ok(light < calm * 2)
+  const calm = jump(0, 430)
+  for (const speed of [300, 430, 560]) for (const off of [-90, 0, 90]) {
+    const float = jump(4.5, speed, off)
+    assert.ok(float.air > 2.4 * calm.air && float.air < 1.8, `${float.air.toFixed(2)} s, and ${calm.air.toFixed(2)} without`)
+    assert.ok(float.high < 200, 'never up into the hood')
+  }
+})
+
+test('the fan leaves a car alone that is not driving through, and lifts one only once', () => {
+  const { session, car } = at(6.6, .35, .9, { time: 4 })
+  for (let k = 0; k < 240; k++) { session.tick(idle); assert.notEqual(car.phase, 'jump') }
+  const run = at(6.42, .35, .9, { time: 3.7, speed: 250 })
+  let was = run.car.phase, flights = 0
+  follow(run, { seconds: 4, done: () => { if (run.car.phase === 'jump' && was !== 'jump') flights++; was = run.car.phase; return false } })
+  assert.equal(flights, 1)
+})
+
+test('cars that reach the fan crooked, slow or as it winds up and down still come through', () => {
+  for (const time of [2.8, 4.5, 6.4, 7.2]) for (const speed of [130, 300, 580]) for (const angle of [-.3, 0, .3]) for (const off of [-90, 90]) {
+    const run = at(6.42, .35, .9, { time, speed, off }), { car } = run
+    Object.assign(car, { heading: angle, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle) })
+    assert.equal(follow(run, { seconds: 3 }).crashes, 0, `${speed} units/s, ${angle} rad, at ${time} s`)
+  }
 })
 
 test('the washing-up bottle squirts when it is driven over, is slippery for a while, and dries', () => {
