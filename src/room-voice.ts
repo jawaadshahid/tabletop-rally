@@ -18,6 +18,7 @@ function hasRelay(servers: RTCIceServer[]) {
 }
 
 export class RoomVoice {
+  private readonly onVoice: (joined: boolean) => void
   private stream?: MediaStream
   private joining = false
   private generation = 0
@@ -35,7 +36,8 @@ export class RoomVoice {
   private readonly name: (slot: number) => string
 
   constructor(dialog: HTMLDialogElement, opener: HTMLButtonElement,
-    send: (request: VoiceRequest) => boolean, name: (slot: number) => string) {
+    send: (request: VoiceRequest) => boolean, name: (slot: number) => string, onVoice = (_joined: boolean) => {}) {
+    this.onVoice = onVoice
     this.opener = opener
     this.send = send
     this.name = name
@@ -90,6 +92,7 @@ export class RoomVoice {
         this.disconnect(false, 'Connect to the race room before joining voice.')
         return
       }
+      this.onVoice(true)
       this.message = 'Joined voice.'
     } catch {
       if (generation === this.generation) this.message = 'Microphone unavailable. Check browser permissions and try again.'
@@ -262,6 +265,7 @@ export class RoomVoice {
     if (notify && this.stream) this.send({ voice: 'leave' })
     for (const track of this.stream?.getTracks() ?? []) track.stop()
     this.stream = undefined
+    this.onVoice(false)
     for (const { connection, audio, timer } of this.peers.values()) {
       window.clearTimeout(timer)
       connection.close()

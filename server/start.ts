@@ -1,3 +1,4 @@
+import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -25,7 +26,8 @@ for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: tru
   assets.set('/' + path, { content: await readFile(new URL(path, dist)), type })
 }
 
-const server = createServer((request, response) => {
+const profile = profiles()
+const server = createServer((request, response) => profile(request, response, () => {
   const path = request.url?.split('?', 1)[0]
   const isHead = request.method === 'HEAD'
   if (request.method !== 'GET' && !isHead) {
@@ -52,8 +54,9 @@ const server = createServer((request, response) => {
   } else {
     response.writeHead(404).end()
   }
-})
+}))
 
+server.once('close', profile.close)
 const closeRooms = attachRooms(server)
 server.on('upgrade', (request, socket) => {
   const path = URL.parse(request.url ?? '/', 'http://localhost')?.pathname
