@@ -262,7 +262,7 @@ def pool_table(m, s, w, d, h):
     spot = data["hazards"]["pool"]["balls"][1]["path"][0]
     local = lambda x, y: ((x - x0) * U, (y0 - y) * U)
     lies(m.flat("matte", "#191c1f", ring(.0075, 1, 16), (*local(*spot), bed + .0004)))
-    lies(m.flat("chalk", "#dfe9e2", [(-ix / 2 - .0012, -iy + .004), (-ix / 2 + .0012, -iy + .004), (-ix / 2 + .0012, iy - .004), (-ix / 2 - .0012, iy - .004)], (0, 0, bed + .0004)))
+    lies(m.flat("chalk", "#dfe9e2", [(ix / 2 - .0012, -iy + .004), (ix / 2 + .0012, -iy + .004), (ix / 2 + .0012, iy - .004), (ix / 2 - .0012, iy - .004)], (0, 0, bed + .0004)))
     cue = local(*data["hazards"]["pool"]["balls"][0]["path"][0])
     for k in range(22):
         x, y = (cue[0] + m.random.gauss(0, .07), cue[1] + m.random.gauss(0, .06)) if k < 12 else (m.random.uniform(-ix, ix) * .9, m.random.uniform(-iy, iy) * .9)
@@ -286,80 +286,39 @@ def pool_leg(m, s, w, d, h):
     m.turned("alloy", BRASS, [(0, 0), (.040, 0), (.043, .004), (.043, .014), (.036, .020), (0, .020)], sides=24)
 
 
-@model("Triangle rack")
-def triangle_rack(m, s, w, d, h):
-    """Beech, its sides steamed to shape. The balls in it are the game's: small-things.ts."""
-    r, wall_, base, side = .022, .013, -d / 2, w / 2
-    apex = [(0, d / 2 - r * 1.05), (-side + r * 1.12, base + r), (side - r * 1.12, base + r)]
-
-    def outline(radius):
-        out = []
-        for (x, y), mid in zip(apex, (math.pi / 2, math.pi * 7 / 6, math.pi * 11 / 6)):
-            out += [(x + radius * math.cos(mid + t), y + radius * math.sin(mid + t)) for t in (-math.pi / 3 + k * math.pi / 3 / 5 for k in range(11))]
-        return out
-    outer, inner = outline(r), outline(r - wall_)
-    n, soft = len(outer), .003
-    mid = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    bm, rows = bmesh.new(), []
-    for t, z in ((0, 0), (0, h - soft), (.22, h), (.78, h), (1, h - soft), (1, 0)):
-        rows.append([bm.verts.new((*mid(a, b, t), z)) for a, b in zip(outer, inner)])
-    for a, b in zip(rows, rows[1:]):
-        for k in range(n):
-            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
-    m.add(bm, "timber", "#e2b06e", as_drawn=True)
+# ------------------------------------------------------------------ the wooden ramps
+@model("Kicker")
+def kicker(m, s, w, d, h):
+    """What holds the first ramp up: two cheeks of plywood screwed to the end of the shuffleboard, a board across the front and one half way."""
+    rise, board = .08, .013
+    for side in (-1, 1):
+        y = side * (d / 2 - .020)
+        cheek = [(-w / 2, 0), (w / 2 - .006, h * .42), (w / 2 - .006, h + rise - board - .0015), (-w / 2, h - board)]
+        m.cut("timber", "#c99a5c", cheek, .016, (0, y + .008, 0), (math.pi / 2, 0, 0), soft=.001)
+        for x in (-w / 2 + .03, -w / 2 + .10):
+            m.turned("alloy", "#b9bec6", [(0, .0016), (.0045, .0010), (.0052, 0)], (x, y + side * .0081, h * .52), (-side * math.pi / 2, 0, 0), 12)
+    for x, foot in ((w / 2 - .016, h * .50), (0, h * .55)):
+        top = h - board + rise * (x + w / 2) / w - .004
+        m.box("timber", "#c08f52", (.014, d - .058, top - foot), (x, 0, foot), .001)
 
 
-@model("Ball box")
-def ball_box(m, s, w, d, h):
-    lid = .034
-    m.box("card", "#23513f", (w - .008, d - .008, h - .004), soft=.002)
-    m.box("card", "#1f4a3a", (w, d, lid), (0, 0, h - lid - .0004), .0025, steps=2)
-    m.printed("ball box", (w - .006, d - .006), (0, 0, h))
-    for x, y, long, turn in ((0, -d / 2 - .0004, w, 0), (w / 2 + .0004, 0, d, math.pi / 2)):
-        m.printed("ball side", (long - .006, lid - .004), (x, y, h - lid / 2), (math.pi / 2, 0, turn))
-
-
-@model("Chalk")
-def chalk(m, s, w, d, h):
-    turn = .16 if s["y"] > -1400 else .12 * math.sin(s["x"])             # those by the pocket were set down by hand, each a little askew
-    m.box("matte", "#3f8fc9", (w - .002, d - .002, h), soft=.002, turn=(0, 0, turn))
-    with m.moved(turn=turn):
-        for x, y, side in ((0, -d / 2 + .0008, 0), (w / 2 - .0008, 0, math.pi / 2)):
-            m.printed("chalk", (w - .004, h * .62), (x, y, h * .36), (math.pi / 2, 0, side))
-        m.flat("matte", "#2f78b0", ring(.0098, 1, 20), (0, 0, h + .0002))
-        m.flat("matte", "#286796", ring(.0060, 1, 16), (.001, -.0005, h + .0004))
-
-
-# ------------------------------------------------------------------ the giant cards
-@model("Card box")
-def card_box(m, s, w, d, h):
-    """What the first card leans on: the box the giant cards came in."""
-    m.box("card", "#8f2230", (w, d, h - .002), soft=.003, steps=2)
-    m.printed("card box", (w - .008, d - .008), (0, 0, h - .0016))
-    for x, y, long, turn in ((0, -d / 2 - .0004, w, 0), (w / 2 + .0004, 0, d, math.pi / 2)):
-        m.printed("card box side", (long - .008, h * .62), (x, y, h * .48), (math.pi / 2, 0, turn))
-
-
-@model("Card ramp")
-def under_the_card(*_):
-    pass
+@model("Ramp")
+def ramp_rails(m, s, w, d, h):
+    """Under the ramp down from the pool table: a rail along each side, fixed to the table's edge."""
+    high, low, y0, y1 = .819 - .6, .62 - .6, .26, -.27                      # where its board starts and ends; -y is down the slope
+    for side in (-1, 1):
+        rail = [(y0, high - .014), (y1, low - .014), (y1, low - .032), (y0, high - .064)]
+        m.cut("timber", "#c08f52", rail, .016, (side * (w / 2 - .018) - .008, 0, 0), (math.pi / 2, 0, math.pi / 2), soft=.001)
 
 
 # ------------------------------------------------------------------ what has no model yet, and marks on the road
 def sheets():
-    """The flat faces of whatever is still plain, one mesh for each colour, and the giant cards."""
-    ramps = {(q.get("g") or "", q["c"]): [] for q in shapes if q["k"] == "sheet" and q["n"] == "ramp"}
+    """The flat faces of whatever is still plain, one mesh for each colour, but for those with a model in room_models.py."""
     many = {}
     for q in shapes:
         if q["k"] != "sheet" or q["n"] == "bench" and q.get("g") == "pool" or q["n"] == "pit" and q.get("g") == "pool":
             continue
-        if q["n"] == "ramp" and q["c"] in ("#f4f0e6", "#d9564a") and (q["p"][0][1] < -545 * 1):
-            ramps[(q.get("g") or "", q["c"])].append(q["p"])
-        else:
-            many.setdefault((q.get("g") or "", q["c"], q["n"]), []).append(q["p"])
-    laid("card first", None, ramps[("", "#f4f0e6")], (0, -1))
-    laid("card up", "pool", ramps[("pool", "#f4f0e6")], (0, -1))
-    laid("card down", "cards", ramps[("cards", "#d9564a")], (0, -1))
+        many.setdefault((q.get("g") or "", q["c"], q["n"]), []).append(q["p"])
     for (g, colour, name), faces in many.items():
         if f"{name}|{g}|{colour}" in room_models.SHEETS:
             room_models.SHEETS[f"{name}|{g}|{colour}"](g or None, colour, faces)

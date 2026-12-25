@@ -34,7 +34,7 @@ export function ballReturn({ state: { car }, course, recoverNear }: ReturnType<t
 
 /** `seed` picks which of the bridge's blocks are loose. */
 export function gamesSession(seed = 1) {
-  const session = garageSession(games.track), hazards = gamesHazards(games.hazards, session.world, seed), unstick = officeUnstick(session), skips = routeRecovery(session, sample => games.edges[sample])
+  const session = garageSession(games.track), hazards = gamesHazards(games.hazards, session.world, seed, session.props), unstick = officeUnstick(session), skips = routeRecovery(session, sample => games.edges[sample])
   const { car } = session.state, sink = ballReturn(session)
   function tick(controls: Controls) {
     const fraction = session.tick(controls)

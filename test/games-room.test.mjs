@@ -224,20 +224,41 @@ test('there is a model for everything that moves, and the files stay lighter tha
   const { hazards, track } = JSON.parse(readFileSync(new URL('games-track.json', folder), 'utf8'))
   const wanted = ['thrown_die.0', 'thrown_die.1', 'dice_cup', 'top', 'cue_grip', 'cue_bridge', 'dice_arm.0', 'grip_arm.11', 'bridge_arm.11', 'press_hand', 'player_arm.0.0', 'player_arm.1.11', 'puck', 'trigger', 'block.loose', ...hazards.bridge.loose.flat().flatMap(row => [0, 1].map(half => `block.${row}.${half}`)),
     ...hazards.buttons.flatMap(b => ['dark', 'lit'].map(how => `button.${b.set}.${how}`)), ...hazards.dominoes.row.map((_, i) => `domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`),
-    'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale']
+    'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale', 'house', 'hotel', 'chalk']
   assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
-  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Checker', 'Die', 'Domino', 'Pawn'])
+  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
   const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
   assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
 })
 
-test('the wooden rack is solid where it is seen: a triangle, not the box round it', () => {
-  const { world } = gamesSession(1)
-  const hits = (x, y) => {
-    const [px, py] = plan(x, y), body = { x: px, y: py, z0: 427, z1: 437, halfX: 19, halfY: 10, cos: 1, sin: 0 }
-    return world.solidsNear(px, py).some(solid => boxOverlap(body, solid))
+test('the balls stand in formation where cars come in, beside the road, and are broken from the far end', () => {
+  const { pool } = games.hazards, [cue, ...rack] = pool.balls.map(({ path }) => path[0]), [entry] = plan(4.6, 0), [exit] = plan(6.95, 0)
+  assert.equal(rack.length, 15)
+  for (const [x, y] of rack) {
+    assert.ok(x - entry < (exit - entry) * .4, 'at the end cars come in')
+    const gap = Math.min(...points.filter(p => Math.abs(p[2] - pool.z) < 20).map(p => Math.hypot(p[0] - x, p[1] - y)))
+    assert.ok(gap > games.track.halfWidth + pool.radius, 'clear of the road: ' + gap)
   }
-  assert.ok(hits(5.62, .85), 'its middle is solid')
-  assert.ok(hits(5.52, .9), 'and its corner')
-  assert.ok(!hits(5.50, .69) && !hits(5.74, .69), 'beside its point there is room')
+  const [, middle] = plan(0, .735)
+  assert.ok(Math.abs(cue[1] - middle) < 1 && Math.abs(rack[0][1] - middle) < 1, 'on the middle line of the table')
+  assert.ok(exit - cue[0] < (exit - entry) * .1 && Math.cos(pool.aim) < -.9, 'the player is at the other end')
+})
+
+test('the houses on the property game are small, loose, and always leave a way past', () => {
+  const homes = games.track.loose.filter(item => /^Ho(use|tel)/.test(item.name)), car = 20
+  assert.ok(homes.length >= 10)
+  assert.ok(!games.track.colliders.some(c => /^Ho(use|tel)/.test(c.name)))
+  let inTheWay = 0
+  points.forEach(([x, y, z], i) => {
+    if (Math.abs(z - homes[0].z) > 3) return
+    const [ax, ay] = points[(i + 1) % n], l = Math.hypot(ax - x, ay - y), [dx, dy] = [(ax - x) / l, (ay - y) / l]
+    // What stands across the road here, from one side to the other.
+    const taken = games.track.loose.filter(h => Math.abs(h.z - z) < 3 && Math.abs((h.x - x) * dx + (h.y - y) * dy) < h.halfX + 40)
+      .map(h => [(h.y - y) * dx - (h.x - x) * dy, Math.max(h.halfX, h.halfY)]).filter(([at, half]) => Math.abs(at) < 93 + half).sort((a, b) => a[0] - b[0])
+    if (taken.length) inTheWay++
+    let from = -93, widest = 0
+    for (const [at, half] of taken) { widest = Math.max(widest, at - half - from); from = Math.max(from, at + half) }
+    assert.ok(Math.max(widest, 93 - from) > 2 * car, `${Math.max(widest, 93 - from)} units free at ${x}, ${y}`)
+  })
+  assert.ok(inTheWay > 20, 'they come in the way')
 })

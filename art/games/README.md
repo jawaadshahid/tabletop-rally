@@ -23,10 +23,10 @@ the lap, and is not part of the production build. Start `npm run dev` again afte
   top of the file; `--quick` is a draft in under a minute): a test fails until you do. Lamps over the pool table, the property game and
   the chessboards are baked in; they hang out of the picture.
 - `build_games_things.py` makes what moves, apart from the balls and the cue, into `games-things.glb`. Run it after changing a hazard's size.
-- `make_textures.py` paints the baize, mahogany and parquet, `make_print.py` prints the cards, boxes and wall pictures, `make_boards.py`
+- `make_textures.py` paints the baize, mahogany and parquet, `make_print.py` prints the cards, banknotes and wall pictures, `make_boards.py`
   the boards cars drive on. All games, places and names on them are made up; keep it so.
 - What lines the road (`LONG` and `SHORT` in `room_models.py`) differs by corner of the room. No dominoes near the giant ones that fall.
-- The pool table's cushions, corners and rack must stay where the layout has them solid: the wood and the cloth are half each of a cushion.
+- The pool table's cushions and corners must stay where the layout has them solid: the wood and the cloth are half each of a cushion.
 - `src/games/pool-things.ts` paints the sixteen balls and turns them as they roll, and makes the cue. `television.ts` draws the race on the screen. `room-look.ts` is how the room takes its light.
 - `src/games/games-render.ts` draws all of it with the shared camera and cars. Driving, crashes and recovery are the Garage
   Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for stuck cars are Home Office's.
@@ -48,8 +48,9 @@ fades away up the arm (`cue_grip`, `cue_bridge`, `dice_cup`, `press_hand` and th
 
 | Hazard | Warning | Way past |
 | --- | --- | --- |
-| Pool break, every 12 s | The cue is drawn back for nearly two seconds, and the strike is heard | Wait, or hug the cushion; all balls stop clear of the road |
-| Pockets | Open holes; a row of chalk cubes stands before the one beside the road | Keep inside the tape. The ball return puts a car back at the start of the table |
+| Pool break, every 12 s | Fifteen balls stand in formation beside the road where cars come in. At the far end the cue is drawn back for nearly two seconds, and the strike is heard | Wait, or hug the cushion; all balls stop clear of the road |
+| Pockets | Open holes, one of them close beside the road | Keep inside the tape. The ball return puts a car back at the start of the table |
+| Little houses and hotels | Always in sight on the road round the property game, green and red | They are loose, and light: steer round them, or knock them aside or off the table. There is always more than a car's width beside them. Meeting one costs a tenth or so of a car's speed (`lightCost` in `hazards.ts`), and the chalk lying on the pool table even less |
 | Thrown dice, every 8 s | A leather cup comes down and shakes over the corner of the property game for nearly two seconds, its shadow on the board | They cross the road where the cup points; wait, or go through before it tips. Lying still they leave room on both sides, and are picked up 1.5 s later |
 | Spinning top | Always in sight, drifting in small slow loops on the left of the road, on the first chessboard | On its right, where there is always room; on its left when it is over to the right |
 | Arcade controller | Two people are playing it. A button lights up, its player's hand reaches in over it (0.8 s), slaps it down and lets go: it springs up and throws a car on it | The buttons are played one at a time, one side and then the other: keep to the middle, or to the side whose hand is waiting |
