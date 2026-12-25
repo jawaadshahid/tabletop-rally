@@ -142,7 +142,7 @@ test('authored course boundaries may keep a wide but legal driver eligible to le
 for (const id of Object.keys(courses)) {
   test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
     const course = courses[id]
-    // The start of Desk Drop has road on every side, so there it is a stretch with open floor beside it. The Games Room's
+    // The start of Home Office has road on every side, so there it is a stretch with open floor beside it. The Games Room's
     // finish is in a bend, where a spot beside the road can be further round the lap.
     const from = { desk: 930, games: 10 }[id] ?? .2
     const p = course.pose(from)

@@ -1,4 +1,4 @@
-// Desk Drop in rooms: the Garage Shed's race on the home office, with its own moving things and rules.
+// Home Office in rooms: the Garage Shed race logic, with its own moving things and rules.
 import { fixedStep } from '../src/driving.ts'
 import { catFree, officeCat } from '../src/office/cat.ts'
 import { hazardFree, officeHazards } from '../src/office/hazards.ts'
