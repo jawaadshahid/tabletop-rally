@@ -126,6 +126,16 @@ Report whether the same turn or hazard repeatedly causes an unavoidable hit, mis
 
 For a standalone preview without room support, record the gap and run this check once integrated. If the emulator is unavailable, report the missing run explicitly. Keep physical-device and multiplayer checks separate, including shared-camera and car-contact tests.
 
+### Test a track on Render
+
+A [Render service preview](https://render.com/docs/service-previews) gives the PR its own temporary HTTPS address before merge. A teammate can drive the built game on a phone away from your Wi-Fi. Check that textures and models load on first visit. For integrated tracks, see whether a tricky landing or recovery still feels fair when two drivers connect to the hosted room over different networks.
+
+1. **Offer the test.** Pick a landmark and explain what to watch for. Keep the local 0 and 80 ms checks. A hosted run measures the connection you have and cannot reproduce a fixed delay on demand.
+2. **Request a preview with agreement.** Render is set to Manual. Add the `render-preview` label to the track PR targeting `main`, or include `[render preview]` in its title. Wait for **View deployment** on GitHub or open the instance under **Previews** in Render. The preview inherits service settings, including environment variables. Check for shared external data before testing and keep any test settings on the preview only.
+3. **Share the playable link.** Verify the track name and assets on the preview URL. For an integrated track, append `/?track=desk`, replacing `desk` with its registered ID. For a standalone course, use its actual built page if served. If it only runs in Vite, explain that limitation and test locally until integration.
+4. **Try a race when supported.** From the preview, create a room, select the track and send the room invite to a second driver on mobile data. Check the same landmark, contact, camera and rematch. For [multiplayer timings](README.md#multiplayer-timing-playtest), append `&metrics=1` to an invite that already has a query string. A solo lap checks the build but cannot measure room delivery.
+5. **Record the outcome.** Include the tested commit, device, connection, landmark and result in the PR. Separate hosted observations from local results. Pushes redeploy the preview and can interrupt races. Remove the trigger when finished to release the instance, or let Render remove it at merge or closure.
+
 ## What to include in the pull request
 
 Use the [PR template](.github/pull_request_template.md) and keep the readiness checklist current. Do not mark a PR ready simply because it has been opened or CI is green.
