@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
+import { packGarden } from '../src/garden/garden-motion.ts'
 import { antsAt, ballAt, ballPart, beesWarn, frogAt, frogLands, frogLeaves, frogRound, gardenCycle, hazardFree, jetAt, moleAt, nextMole, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }, metre = 545
@@ -155,6 +156,18 @@ test('nobody can tell where the mole comes up next: any of its spots, but never 
   assert.ok(new Set(seen).size > 20, new Set(seen).size + ' places in 60 turns')
   const from = spec.moles[0], far = spec.moles.filter(m => Math.hypot(m.x - from.x, m.y - from.y) >= 240).length
   assert.equal(new Set(Array.from({ length: 1000 }, (_, k) => nextMole(spec, 0, () => k / 1000))).size, far, 'each of them can be next')
+})
+
+test('the mole changes places on the very step its turn begins, also in what is drawn', () => {
+  const { session, run } = put(0, ...plan(6.8, 5.9), .08 * metre), { clock } = session.hazards, turn = time => Math.floor(time / moleEvery)
+  let was = packGarden(clock), turns = 0
+  run(gardenCycle * 5, idle, () => {
+    const now = packGarden(clock)
+    assert.equal(turn(now[0]) !== turn(was[0]), now[13] !== was[13], `at ${now[0]} the mole is at ${now[13]}, and was at ${was[13]}`)
+    if (now[13] !== was[13]) turns++
+    was = now
+  })
+  assert.ok(turns >= 29, turns + ' turns')
 })
 
 test('the ants wave first, slow a car but never stop it, and leave gaps', () => {

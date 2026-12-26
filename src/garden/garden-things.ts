@@ -127,28 +127,37 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
     {
       const { x, y, z } = moles[clock.moles[0]]
       const { bulge, up, rising, since } = moleAt(time), warns = bulge > .01 && !up
-      // The ground breaks up round it as the soil begins to heave.
-      hole.enabled = bulge > .01 || since >= 0
-      if (hole.enabled) place(hole, x, y, z + wetLies - (since < 0 ? 7 * (1 - bulge) : 0), faces)
-      // First the soil heaves and shakes, with nobody to be seen.
-      const shake = warns ? Math.sin(time * 60) * 1.6 * bulge : 0, high = warns ? bulge * (.42 + .06 * Math.sin(time * 23)) : rising ? Math.max(.42, up) : up
+      // The broken ground spreads from the middle as the soil begins to heave. Nothing here ever rises or sinks through the lawn: two
+      // rough surfaces that pass through each other shimmer.
+      const wide = since < 0 ? bulge : 1
+      hole.enabled = wide > .01
+      if (hole.enabled) {
+        place(hole, x, y, z + wetLies, faces)
+        hole.setLocalScale(wide, wide, wide)
+      }
+      // First the soil heaves and rocks, with nobody to be seen: slowly enough for a screen's 60 pictures a second to show it as one movement.
+      const shake = warns ? Math.sin(time * 26) * bulge : 0, high = warns ? bulge * (.42 + .05 * Math.sin(time * 11)) : rising ? Math.max(.42, up) : up
       hill.enabled = high > .02
       if (hill.enabled) {
-        place(hill, x + shake, y, z, faces)
-        hill.setLocalScale(.86 + .14 * high, high, .86 + .14 * high)
+        place(hill, x + shake, y, z + wetLies, faces)
+        const s = (.86 + .14 * high) * wide
+        hill.setLocalScale(s, high, s)
       }
-      heave.enabled = warns
-      if (warns) {
-        place(heave, x + shake, y - shake * .6, z, faces)
-        heave.setLocalScale(.6 + .4 * bulge, high * 1.25, .6 + .4 * bulge)
+      // As it breaks through, that soil drops back into the hole round it.
+      const dropped = since / .13
+      heave.enabled = warns || dropped >= 0 && dropped < 1
+      if (heave.enabled) {
+        place(heave, x + shake, y - shake * .6, z + wetLies - 26 * Math.max(0, dropped) ** 1.5, faces)
+        heave.setLocalScale(wide, (warns ? high : .42) * 1.25, wide)
       }
       // Then the mole shoots up through it, a little too far, and looks about with its nose going until it ducks down again.
       mole.enabled = up > .02
       if (mole.enabled) {
         const over = 5 * Math.sin(Math.PI * Math.min(1, Math.max(0, since - .15) / .3)), looks = Math.sin(Math.max(0, since - .5) * 3.6) * .30 * Math.min(1, up)
-        place(mole, x, y, z - 42 * (1 - up) + over, faces + looks, .035 * Math.sin(time * 27) * up + .9 * (1 - up))
+        const out = rising ? 1 - (1 - up) ** 2 : up
+        place(mole, x, y, z - 42 * (1 - out) + over, faces + looks, .035 * Math.sin(time * 20) * up + .9 * (1 - out))
         // It keeps its hands and nose in until it is through the hole.
-        const slim = .45 + .55 * up * up
+        const slim = .45 + .55 * out * out
         mole.setLocalScale(slim, 1, slim)
       }
       const flown = since / .55
@@ -158,14 +167,17 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
         clods.setLocalScale(.7 + 1.5 * flown, 1 + .6 * flown, .7 + 1.5 * flown)
       }
     }
-    // Soil wells up in the hole it has left until it is full, and then settles until there is only lawn.
-    const old = moles[clock.moles[1]], t = time % moleEvery, full = ease((t - .4) / .9), sunk = ease((t - 2) / 1.4)
-    left.enabled = !!old && sunk < 1
-    filling.enabled = left.enabled && full > 0
-    if (left.enabled) place(left, old.x, old.y, old.z + wetLies - 10 * sunk, faces)
+    // Soil fills the hole it has left from the middle out, and then the grass closes over it from the edge in.
+    const old = moles[clock.moles[1]], t = time % moleEvery, full = ease((t - .3) / .9), closed = ease((t - 1.9) / 1.5), open = 1 - closed
+    left.enabled = !!old && open > .01
+    filling.enabled = left.enabled && full > .01
+    if (left.enabled) {
+      place(left, old.x, old.y, old.z + wetLies, faces)
+      left.setLocalScale(open, open, open)
+    }
     if (filling.enabled) {
-      place(filling, old.x, old.y, old.z - 9 * (1 - full) - 11 * sunk, faces)
-      filling.setLocalScale(1, .34, 1)
+      place(filling, old.x, old.y, old.z + wetLies, faces)
+      filling.setLocalScale(full * open, .34 * (.6 + .4 * full) * open, full * open)
     }
 
     ants.forEach((line, i) => {

@@ -303,7 +303,8 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
   function step(cars: GarageCar[]) {
     const ballWas = ballAt(spec, clock)
     const turn = Math.floor(clock.time / moleEvery)
-    clock.time = (clock.time + fixedStep) % gardenCycle
+    // On the exact step each time: sums that fall a hair short would show a turn's end as the next one's start, with the mole still at its old spot.
+    clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep % gardenCycle
     if (Math.floor(clock.time / moleEvery) !== turn) clock.moles = [nextMole(spec, clock.moles[0], random), clock.moles[0]]
     const { time } = clock, mole = moles[clock.moles[0]], { up: moleOut, rising } = moleAt(time), jet = jetAt(spec, time), toad = frogAt(frog, time)
     for (const car of cars) {
