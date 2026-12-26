@@ -76,8 +76,11 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
   const rolled = new Quat(), more = new Quat(), axis = new Vec3()
   let ballX = ball.from.x, ballY = ball.from.y
 
-  // ---- The moles take turns at their three spots.
-  const hills = moles.map(() => made('mole'))
+  // ---- The moles take turns at their three spots. Each spot keeps its hole, which is flat enough to drive over.
+  const faces = .8, digs = moles.map(({ x, y, z }) => {
+    place(made('molehole'), x, y, z, faces)
+    return { hill: made('molehill'), heave: made('heave'), clods: made('clods'), mole: made('mole') }
+  })
 
   // ---- Ants, each band with a leaf it holds up.
   const bands = ants.map(() => made('ants'))
@@ -122,13 +125,35 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
       petals.setLocalScale(s, s, s)
     }
 
-    moles.forEach((mole, i) => {
-      const { bulge, up } = moleAt(i, moles.length, time), hill = hills[i], shake = bulge && !up ? Math.sin(time * 60) * 2.5 : 0
-      hill.enabled = bulge > 0 || up > .02
-      if (!hill.enabled) return
-      place(hill, mole.x + shake, mole.y, mole.z - 3 - 27 * (1 - Math.max(up, bulge * .38)) * .6, .8)
-      const s = Math.max(up, .75 * bulge)
-      hill.setLocalScale(s, Math.max(up, bulge * .45), s)
+    moles.forEach(({ x, y, z }, i) => {
+      const { bulge, up, rising, since } = moleAt(i, moles.length, time), { hill, heave, clods, mole } = digs[i], warns = bulge > .01 && !up
+      // First the soil heaves and shakes, with nobody to be seen.
+      const shake = warns ? Math.sin(time * 60) * 1.6 * bulge : 0, high = warns ? bulge * (.42 + .06 * Math.sin(time * 23)) : rising ? Math.max(.42, up) : up
+      hill.enabled = high > .02
+      if (hill.enabled) {
+        place(hill, x + shake, y, z, faces)
+        hill.setLocalScale(.86 + .14 * high, high, .86 + .14 * high)
+      }
+      heave.enabled = warns
+      if (warns) {
+        place(heave, x + shake, y - shake * .6, z, faces)
+        heave.setLocalScale(.6 + .4 * bulge, high * 1.25, .6 + .4 * bulge)
+      }
+      // Then the mole shoots up through it, a little too far, and looks about with its nose going until it ducks down again.
+      mole.enabled = up > .02
+      if (mole.enabled) {
+        const over = 5 * Math.sin(Math.PI * Math.min(1, Math.max(0, since - .15) / .3)), looks = Math.sin(Math.max(0, since - .5) * 3.6) * .30 * Math.min(1, up)
+        place(mole, x, y, z - 42 * (1 - up) + over, faces + looks, .035 * Math.sin(time * 27) * up + .9 * (1 - up))
+        // It keeps its hands and nose in until it is through the hole.
+        const slim = .45 + .55 * up * up
+        mole.setLocalScale(slim, 1, slim)
+      }
+      const flown = since / .55
+      clods.enabled = flown > 0 && flown < 1
+      if (clods.enabled) {
+        place(clods, x, y, z + 14 + 150 * flown * (.72 - flown), faces + flown * .5)
+        clods.setLocalScale(.7 + 1.5 * flown, 1 + .6 * flown, .7 + 1.5 * flown)
+      }
     })
 
     ants.forEach((line, i) => {

@@ -61,7 +61,7 @@ seesaw and trampoline run off one clock of 24 s. What cars change is a few plain
 | --- | --- | --- | --- | --- |
 | Sprinkler | 8 s | the jet comes round | shoves outwards, leaves the ground slippery for 2.4 s | drive behind the jet |
 | Football | 8 s | the jet strikes it | knocks a car aside; can be nudged into the little goal | either side of it |
-| Mole | 4 s, three spots in turn | soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s | the other half of the road |
+| Mole | 4 s, three spots in turn | a hole in torn turf marks each spot; its soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s; the empty hole is flat enough to drive over | the other half of the road |
 | Ants | 4 s, two lines | they wave their leaf, 1 s | slow a car while it is among them, and scatter | between two bands |
 | Frog | 6 s | throat puffs, a ring shows where it lands, 1.3 s | cars bounce off | the other half of the boards |
 | Pigeon and seesaw | 4 s | its shadow runs up the plank, 1.6 s | throws whoever is on the near end to the bough | stay on the road |

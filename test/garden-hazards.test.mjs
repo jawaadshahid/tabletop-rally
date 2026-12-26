@@ -124,6 +124,7 @@ test('the mole bulges for over a second first, comes up in one spot at a time, a
     const warned = times.filter(t => moleAt(i, 3, t).bulge > .5).length / 100
     assert.ok(warned > 1, 'warned for ' + warned)
     assert.ok(rises.every(t => spec.moles.every((_, k) => k === i || moleAt(k, 3, t).up === 0)))
+    assert.ok(times.every(t => { const { bulge, up, since } = moleAt(i, 3, t); return (!bulge || since < 0) && (!up || since >= 0 && since < 2.5) }), 'the soil heaves before it breaks through, and only then is the mole seen')
     assert.ok(wayPast(mole.x, mole.y, 0, 30) > 80)
     // Under a car it hops it off; one that stands beside it can drive on.
     const { car, run } = put(rises[0] - .1, mole.x, mole.y, 0)

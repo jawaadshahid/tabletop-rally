@@ -65,11 +65,11 @@ export function ballAt({ ball: { from, to, radius } }: GardenHazards, { time, ba
 }
 export const moleEvery = 4
 const moleWarn = 1.4, moleUp = .25, moleStay = 1.7, moleDown = .5
-/** Mole `i`: how far the soil has bulged as a warning, and how far up its hill is, 0 to 1. They take turns. */
+/** Mole `i`: how far the soil has bulged as a warning, how far up its hill is, 0 to 1, and the seconds since it broke through. They take turns. */
 export function moleAt(i: number, moles: number, time: number) {
   const t = ((time - i * moleEvery) % (moles * moleEvery) + moles * moleEvery) % (moles * moleEvery)
   const up = t < moleWarn ? 0 : t < moleWarn + moleUp ? (t - moleWarn) / moleUp : 1 - smooth((t - moleWarn - moleUp - moleStay) / moleDown)
-  return { bulge: t < moleWarn ? smooth(t / .5) : 0, up, rising: t >= moleWarn && t < moleWarn + moleUp }
+  return { bulge: t < moleWarn ? smooth(t / .5) : 0, up, rising: t >= moleWarn && t < moleWarn + moleUp, since: t - moleWarn }
 }
 export const antsEvery = 4
 const antsWait = 1
