@@ -1,7 +1,7 @@
 import { parseDriverName } from './room-protocol.ts'
 import { isCarIndex } from './car-bounds.ts'
 import { songs } from './garage/music.ts'
-import { initialMix, validMix } from './preferences.ts'
+import { initialMix, refreshSong, validMix } from './preferences.ts'
 import type { Profile, Mix } from './preferences.ts'
 
 export let driver: Profile | undefined
@@ -27,7 +27,7 @@ type Notice = { operator?: string; contact?: string; render?: boolean }
 let notice: Notice = {}
 
 function browserProfile(): Profile | undefined {
-  const profile = JSON.parse(localStorage.getItem(localKey) ?? 'null')
+  const stored = JSON.parse(localStorage.getItem(localKey) ?? 'null'), profile = stored && refreshSong(stored)
   const name = parseDriverName(profile?.name), model = profile?.model
   if (name && isCarIndex(model) && validMix(profile)) {
     const { effects, music, song, sound } = profile
@@ -38,7 +38,7 @@ function browserProfile(): Profile | undefined {
 const storage = 'rally-guest-mix'
 function guestMix(): Mix {
   try {
-    const saved = JSON.parse(localStorage.getItem(storage) ?? 'null')
+    const stored = JSON.parse(localStorage.getItem(storage) ?? 'null'), saved = stored && refreshSong(stored)
     if (saved && validMix(saved)) return saved
   } catch { /* Private browsing or stale data. */ }
   return initialMix
