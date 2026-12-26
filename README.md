@@ -102,6 +102,8 @@ For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, k
 
 Drifting requires a brake tap even at full steering lock under boost. Braking at normal top speed or faster briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 
+**First-drive hints** — In solo drive a new driver is shown one short line at a time in the status line: on touch screens that a steering bar can be chosen, then how to boost. A line goes for good once the driver has done it, or after it has been shown three times. The steering line is shown once. This browser remembers what has been shown; clearing site data starts the hints again.
+
 ## Implementation
 
 All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
