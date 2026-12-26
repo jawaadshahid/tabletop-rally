@@ -4,7 +4,7 @@ import test from 'node:test'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
-import { babyLife, crawlSpeed, eachGo, go, handAt, lieDown, monitorLights, shoulder } from '../src/nursery/baby.ts'
+import { babyLife, calm, crawlSpeed, eachGo, go, handAt, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
 import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
@@ -104,12 +104,12 @@ test('no line through the pit is clear of balls: every one has to push through, 
   }
 })
 
-/** Drives a car through the pit along the middle of the road, and calls `each` after every step. */
-const plough = (balls, each = () => {}) => {
+/** Drives a car through the pit, this far to the right of the middle of the road, and calls `each` after every step. */
+const plough = (balls, each = () => {}, off = 0) => {
   const { course } = nurserySession(), { pit } = spec, road = pitRoad(course).filter(p => Math.hypot(p.x - pit.x, p.y - pit.y) < pit.radius + 40)
   for (const [i, p] of road.slice(0, -1).entries()) for (let k = 0; k < 7; k++) {
     const q = road[i + 1], f = k / 7
-    const car = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: 0, heading: p.heading, vx: 187 * Math.cos(p.heading), vy: 187 * Math.sin(p.heading) }
+    const car = { x: p.x + (q.x - p.x) * f - Math.sin(p.heading) * off, y: p.y + (q.y - p.y) * f + Math.cos(p.heading) * off, z: 0, heading: p.heading, vx: 187 * Math.cos(p.heading), vy: 187 * Math.sin(p.heading) }
     balls.step([car])
     each(car)
   }
@@ -129,7 +129,7 @@ test('balls a car hits hop, the best of them two balls high, come down on the fl
   for (let lap = 0; lap < 4; lap++) {
     const low = Array.from(z, v => v < r + 1), hopped = new Set()
     let highest = 0
-    plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } })
+    plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } }, [0, 45, -45, 20][lap])      // no driver takes quite the same line twice
     assert.ok(hopped.size > 12 && hopped.size < count / 2, hopped.size + ' hopped')
     assert.ok(highest > 40 && highest < 100, 'up to ' + highest.toFixed(0))
     let steps = 0
@@ -140,7 +140,7 @@ test('balls a car hits hop, the best of them two balls high, come down on the fl
   assert.ok(Array.from(z).filter(v => v > r + 1).length > 30, 'still piled up')
 })
 
-test('the balls lie in drifts over the road, part for a car, stay in the pit and close in again behind it', () => {
+test('the balls lie in drifts over the road, part for a car, stay in the pit, and stay wherever they come to rest', () => {
   const balls = ballPit(spec.pit), { course } = nurserySession(), r = spec.pit.ball
   const road = []
   for (const p of pitRoad(course)) { if (Math.hypot(p.x - spec.pit.x, p.y - spec.pit.y) < spec.pit.radius - 40 && inPocket(spec.pit, p.x, p.y) < -r) road.push(p) }
@@ -149,6 +149,7 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
   /** The barest spot on the road where a drift lies: how far it is from the nearest ball. */
   const barest = () => Math.max(...road.map(p => Math.min(...Array.from(balls.x, (x, i) => Math.hypot(x - p.x, balls.y[i] - p.y)))))
   assert.ok(road.length > 12 && barest() < 1.7 * r, 'covered ' + barest().toFixed(0))
+  const first = Array.from(balls.x, (x, i) => [x, balls.y[i]])
   // No ball is ever in the car, and few and short are the moments when one that rolls over its roof hides it.
   let hidden = 0, frames = 0
   plough(balls, car => {
@@ -162,8 +163,15 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
   while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
   assert.ok(steps < 60 * 20, 'at rest after ' + (steps / 60).toFixed(0) + ' s')
   for (let i = 0; i < balls.count; i++) assert.ok(Math.hypot(balls.x[i] - spec.pit.x, balls.y[i] - spec.pit.y) <= spec.pit.radius)
-  assert.ok(barest() < 2 * r, 'covered again ' + barest().toFixed(0))
-  assert.ok(empty(), 'the pockets are pockets again')
+  // Nothing draws them back: many lie somewhere new, and not one of them stirs again until a car comes by.
+  const now = Array.from(balls.x, (x, i) => [x, balls.y[i], balls.z[i]]), moved = now.filter(([x, y], i) => Math.hypot(x - first[i][0], y - first[i][1]) > r).length
+  assert.ok(moved > 40, moved + ' moved')
+  for (let i = 0; i < 60 * 30; i++) balls.step([])
+  assert.deepEqual(Array.from(balls.x, (x, i) => [x, balls.y[i], balls.z[i]]), now)
+  // A few laps on different lines leave no clear way through: there is always something to push through.
+  for (const off of [50, -50, 25, -25]) { plough(balls, undefined, off); for (let i = 0; i < 60 * 8; i++) balls.step([]) }
+  const covered = road.filter(p => balls.x.some((x, i) => Math.hypot(x - p.x, balls.y[i] - p.y) < 2 * r)).length
+  assert.ok(covered > .7 * road.length, `still covered in ${covered} of ${road.length} places`)
 })
 
 test('the baby naps, sits, crawls and reaches out on every side, and nobody can learn when', () => {
@@ -178,7 +186,7 @@ test('the baby naps, sits, crawls and reaches out on every side, and nobody can 
   assert.ok(new Set(waits).size > 8 && Math.max(...waits) - Math.min(...waits) > 10, waits.join(' '))
 })
 
-test('nothing a car does changes what the baby does', () => {
+test('nothing a car does but the lullaby changes what the baby does', () => {
   const loud = nurserySession(4), quiet = nurserySession(4), { car } = loud.state
   loud.recoverNear(near(3.5, 1.0, .43))
   for (let i = 0; i < 120 * 20; i++) {
@@ -233,9 +241,61 @@ test('the hand is where the race says it is, whenever it can take a car', () => 
   }
 })
 
-test('the monitor shows a driver what the baby is doing', () => {
-  const at = kind => { const a = day.find(a => a.kind === kind); return monitorLights(life, a.from + a.long * .4) }
-  assert.deepEqual(['nap', 'sit', 'crawl', 'reach'].map(at), [1, 2, 3, 5])
+/** Drives a car over the lullaby's button. */
+const press = session => { const { car } = session.state, { x, y } = spec.lullaby; Object.assign(car, garageCar(session.world, x - 80, y, 0, 0), { vx: 300 }); for (let i = 0; i < 60; i++) session.tick(idle) }
+test('the lullaby’s button is on the road, off the quickest line, and only driving on to it presses it', () => {
+  const { course } = nurserySession(), { sample } = course.locate(spec.lullaby.x, spec.lullaby.y, 0), p = course.pose(sample), off = Math.hypot(p.x - spec.lullaby.x, p.y - spec.lullaby.y)
+  assert.ok(off > 60 && off < nursery.edges[Math.round(sample)] - 12, 'off the middle by ' + off.toFixed(0))
+  const session = nurserySession(1), { clock } = session.hazards, { car } = session.state
+  for (let i = 0; i < 240; i++) session.tick(idle)
+  assert.deepEqual(clock.lulls, [], 'the start is clear of it')
+  press(session)
+  assert.equal(clock.lulls.length, 1)
+  // Left standing on it, a car does not press it again; coming back too early does nothing either.
+  Object.assign(car, garageCar(session.world, spec.lullaby.x, spec.lullaby.y, 0, 0))
+  for (let i = 0; i < 120 * (lullabyAgain + 5); i++) session.tick(idle)
+  assert.equal(clock.lulls.length, 1)
+  Object.assign(car, garageCar(session.world, 1181, 1498, 0, 0))
+  session.tick(idle)
+  press(session)
+  assert.equal(clock.lulls.length, 2, 'ready again')
+  Object.assign(car, garageCar(session.world, 1181, 1498, 0, 0))
+  for (let i = 0; i < 600; i++) session.tick(idle)
+  press(session)
+  assert.equal(clock.lulls.length, 2)
+  assert.ok(clock.time - clock.lulls[1] < lullabyAgain && !lullabyAt(clock.lulls, clock.time).ready, 'not before it is ready')
+})
+test('a lullaby at any moment has the baby asleep, and its hand in, for as long as it takes to drive past the crib', () => {
+  for (const seed of [1, 2, 3]) for (let from = .5; from < 90; from += 1.7) {
+    const lulled = babyLife(spec.baby, seed, [from]), plain = babyLife(spec.baby, seed)
+    assert.equal(lulled.actAt(from - .01).act.kind, plain.actAt(from - .01).act.kind, 'as it was until then')
+    for (let t = 0; t < calm + 3; t += .1) if (t > 6.5) assert.equal(handAt(spec.baby, lulled, from + t), undefined, `${from}: hand out after ${t.toFixed(1)} s`)
+    assert.equal(lulled.actAt(from + calm - .1).act.kind, 'nap', 'asleep by the end')
+    let again = 0
+    for (let t = calm; t < calm + 30 && !again; t += .1) if (handAt(spec.baby, lulled, from + t)) again = t
+    assert.ok(again && again < calm + 14, 'and after the cars again when it wakes')
+  }
+})
+test('the baby goes to sleep and wakes without a jump, whatever the lullaby finds it doing', () => {
+  for (const seed of [1, 2]) for (let from = 2; from < 60; from += 2.9) {
+    const rig = babyRig(spec.baby, babyLife(spec.baby, seed, [from])), step = 1 / 30
+    let was
+    for (let t = from - .5; t < from + calm + 6; t += step) {
+      const { at } = rig.at(t)
+      if (was) at.forEach((p, i) => { const speed = Math.hypot(...p.map((v, k) => v - was[i][k])) / step; assert.ok(speed < 3, `${boneNames[i]} jumps ${(t - from).toFixed(2)} s after ${from}: ${speed.toFixed(1)} m/s`) })
+      was = at
+    }
+  }
+})
+test('the last two lullabies are all anyone needs to know: earlier ones change nothing that follows', () => {
+  for (let first = 3; first < 40; first += 2.3) {
+    const lulls = [first, first + 41, first + 83.5], all = babyLife(spec.baby, 5, lulls), told = babyLife(spec.baby, 5, lulls.slice(1))
+    for (let t = lulls[2] - .5; t < lulls[2] + 120; t += .37) {
+      const [a, b] = [all, told].map(life => life.actAt(t))
+      assert.equal(a.act.kind, b.act.kind)
+      assert.ok(Math.abs(a.t - b.t) < 1e-6 && Math.hypot(a.act.b.x - b.act.b.x, a.act.b.y - b.act.b.y) < 1e-6, 'at ' + t)
+    }
+  }
 })
 
 test('the rockers hit a car under them, and the far side of the lane is always free', () => {
