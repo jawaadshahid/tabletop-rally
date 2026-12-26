@@ -4,9 +4,9 @@ import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
-import { officeUnstick } from '../office/unstick.ts'
 import { gardenHazards } from './hazards.ts'
 import type { GardenHazards } from './hazards.ts'
+import { gardenUnstick } from './unstick.ts'
 
 /** A box that may come between the camera and a car: the turf over the ants' nest. */
 export type GardenRoof = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
@@ -17,7 +17,7 @@ export const garden = data as unknown as { track: GarageTrack; edges: number[]; 
   shortcut: { path: [number, number, number][]; half: number; pocket: [number, number, number][]; landing: [[number, number, number], [number, number, number]][] } }
 
 export function gardenSession() {
-  const session = garageSession(garden.track), hazards = gardenHazards(garden.hazards, session.world, session.course, garden.edges), unstick = officeUnstick(session), skips = routeRecovery(session, sample => garden.edges[sample])
+  const session = garageSession(garden.track), hazards = gardenHazards(garden.hazards, session.world, session.course, garden.edges), unstick = gardenUnstick(session), skips = routeRecovery(session, sample => garden.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)

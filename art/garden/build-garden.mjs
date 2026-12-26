@@ -385,6 +385,13 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     const p = beside(a, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), q = beside(a + 1, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), [x, y] = i % 2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : p
     if (!solidNear(x, y, z, 12.5)) block(x, y, 26, deep, z, [24, 34, 28][made % 3], ...along(a))
   }
+  // Stones in the slits between them that are a little narrower than a car: one that keeps pushing gets through those.
+  for (const [x, y, size = .034] of [[5.808, 5.862, .056], [6.06, 6.55], [6.11, 6.5], [6.16, 6.48, .044], [1.41, 4.04], [2.03, 4.04], [3.75, 5.02, .054], [7.79, 4.11], [.58, 5.165, .052], [8.24, 1.91], [8.33, 1], [7.25, 3.185]]) {
+    const item = { x: r2(X(x)), y: r2(Y(y)), z0: 0, z1: 26, halfX: r2(size * metre / 2), halfY: r2(size * metre / 2), heading: .4 }
+    if (points.some((p, i) => Math.abs(p[2]) < 40 && Math.hypot(p[0] - item.x, p[1] - item.y) < edges[i] + size * metre / 2 + 3)) console.log('  a stone stands too near the road at', x, y)
+    shapes.push({ k: 'box', n: 'Edge block', ...item, c: '#9a9a94' })
+    colliders.push({ name: 'Garden edge', ...item })
+  }
   console.log(made, 'edge blocks;', Object.entries({ hard: 'HW', painted: 'L', drop: 'D' }).map(([k, v]) => `${k} ${Math.round(kinds.reduce((sum, [a, b]) => sum + v.includes(a) + v.includes(b), 0) / count * 50)}%`).join(', '))
   for (const s of [-1, 1]) {
     let open = 0, safe = 0, tight = 0
