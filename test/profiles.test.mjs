@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { profiles, profilePath } from '../server/profiles.ts'
 import { carCount } from '../src/car-bounds.ts'
-import { initialMix, levels, refreshSong, validMix } from '../src/preferences.ts'
+import { initialMix, levels, mapSongs, matchMap, refreshSong, startingSong, validMix } from '../src/preferences.ts'
 
 async function start(t, api = profiles(':memory:')) {
   const server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()))
@@ -47,6 +47,19 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
 test('a new player hears music, on a song that exists', () => {
   assert.ok(validMix(initialMix))
   assert.ok(levels(initialMix, false).music > 0)
+})
+
+test('each map starts on its own song unless the player picked one', async () => {
+  const { courses } = await import('../src/courses.ts')
+  const { songs } = await import('../src/garage/music.ts')
+  assert.equal(initialMix.song, matchMap)
+  assert.deepEqual(Object.keys(mapSongs).sort(), Object.keys(courses).sort())
+  for (const [map, song] of Object.entries(mapSongs)) {
+    assert.ok(songs.some(s => s.name === song), song)
+    assert.equal(startingSong(matchMap, map), song)
+    assert.equal(startingSong('Acid Drop', map), 'Acid Drop')
+  }
+  assert.equal(startingSong(matchMap), songs[0].name)
 })
 
 test('a song taken off the playlist becomes Power Cut and the rest of the profile is kept', async t => {

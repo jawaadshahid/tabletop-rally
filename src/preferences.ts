@@ -1,18 +1,34 @@
 import { songs } from './garage/music.ts'
+import type { CourseId } from './route.ts'
 
 export type Mix = { effects: number; music: number; song: string; sound: 'full' | 'hazards' }
 export type Profile = Mix & { name: string; model: number }
-export const initialMix: Mix = { effects: 60, music: 40, song: 'Power Cut', sound: 'full' }
+/** Picked in place of a song, for each map to start on its own. */
+export const matchMap = 'Match the map'
+export const mapSongs: Record<CourseId, string> = {
+  nursery: 'Wind-Up',
+  garden: 'Headlights',
+  garage: 'Burnout',
+  kitchen: 'Full House',
+  bathroom: 'Headlights',
+  games: 'Acid Drop',
+  desk: 'Power Cut',
+}
+/** The song to start on. The menu has no map, so it starts at the top of the playlist. */
+export const startingSong = (picked: string, map?: CourseId) =>
+  picked !== matchMap ? picked : map ? mapSongs[map] : songs[0].name
+
+export const initialMix: Mix = { effects: 60, music: 40, song: matchMap, sound: 'full' }
 
 // Songs that players may have saved before they were taken off the playlist.
 const retired = ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver']
-/** What was saved, with the first song in place of one that is gone. */
+/** What was saved, with Power Cut in place of a song that is gone. */
 export const refreshSong = <T extends { song?: unknown }>(saved: T): T =>
-  retired.includes(saved.song as string) ? { ...saved, song: initialMix.song } : saved
+  retired.includes(saved.song as string) ? { ...saved, song: 'Power Cut' } : saved
 
 export function validMix(m: Partial<Mix>): m is Mix {
   const volume = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100
-  return volume(m.effects) && volume(m.music) && songs.some(song => song.name === m.song)
+  return volume(m.effects) && volume(m.music) && (m.song === matchMap || songs.some(song => song.name === m.song))
     && (m.sound === 'full' || m.sound === 'hazards')
 }
 
