@@ -593,6 +593,8 @@ test('every car has a picture to stand in the garage', async () => {
   const list = await readFile(new URL('../src/garage/cars.ts', import.meta.url), 'utf8')
   const ids = [...list.matchAll(/\{ id: '(\w+)', name: '[^']+', kind: '[^']+'/g)].map(match => match[1])
   assert.equal(ids.length, (await import('../src/car-bounds.ts')).carCount)
+  const order = [...list.match(/const order = \[(.*)\]/)[1].matchAll(/'(\w+)'/g)].map(match => match[1])
+  assert.deepEqual([...order].sort(), [...ids].sort(), 'drivers are shown every car once')
   for (const id of ['table', ...ids]) {
     const file = await readFile(new URL(`../src/assets/showroom/${id}.webp`, import.meta.url))
     assert.equal(file.toString('latin1', 8, 12), 'WEBP', id)
