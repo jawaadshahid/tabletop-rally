@@ -202,7 +202,9 @@ def mattress(m, s, w, d, h):
     grid(m, "sheet", "#f4f1ea" if cot else "#e6dccb", rows, flip=True)
     # The bed it lies in: a beech frame.
     for a, b, c, e in ((x0, y0, x1, y0 + .024), (x0, y1 - .024, x1, y1), (x0, y0, x0 + .024, y1), (x1 - .024, y0, x1, y1)):
-        m.box("timber", BEECH, (c - a + .012, e - b + .012, .075), on((a + c) / 2, (b + e) / 2, z - .168), .006, steps=2)
+        # Two of them run past the other two, a hair higher: faces in one plane would flicker.
+        past = .0015 * (c - a < e - b)
+        m.box("timber", BEECH, (c - a + .012 + past * 2, e - b + .012 - past * 2, .075 + past), on((a + c) / 2, (b + e) / 2, z - .168), .006, steps=2)
     m.box("timber", BEECH, (x1 - x0 - .03, y1 - y0 - .03, .014), on((x0 + x1) / 2, (y0 + y1) / 2, z - .115), .003)
 
 
@@ -304,7 +306,7 @@ def bed_rail(m, s, w, d, h):
 
 @model("Daybed post")
 def bed_post(m, s, w, d, h):
-    m.box("timber", BEECH, (w, d, h - .02), (0, 0, 0), .009, steps=3)
+    m.box("timber", BEECH, (w + .004, d + .004, h - .02), (0, 0, 0), .009, steps=3)      # proud of the rails let into it
     m.pebble("satin", "#6f96a0", (.052, .052, .046), (0, 0, h - .024), square=0, cuts=6)
 
 

@@ -31,10 +31,19 @@ production build.
 ## Artwork
 
 - `build_nursery_art.py` puts the room together, from `nursery-track.json`, and bakes the light. **After any layout change,
-  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `--card` only renders the picture in the track menu, `src/assets/brand/room-nursery.webp`. `MODELS` says which
+  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in a few minutes. Without Blender, `pip install bpy==4.5.18` for Python 3.11 runs it too: make `sys.argv` hold what comes after `--`. `--card` only renders the picture in the track menu, `src/assets/brand/room-nursery.webp`. `MODELS` says which
   named shapes have a model; the rest stay plain, and are listed when it runs.
 - The models are in `furniture.py` (bricks, foam, the doll's house, the railway, rugs, walls), `edges.py` (the toys along the road, with
   `ZONES` saying which stretch gets which) and `moving.py` (the horse, train and whatever else moves) and `baby.py`. `pieces.py` has what they share.
+- `ledges.py` is what lies past the two low walls: a window seat along the front and a toy shelf down the right. No car gets there. Keep it
+  lower than about 0.18 m, or it comes between the camera and the road.
+- `light.py` cleans the baked light. It smooths only between spots that are close together in the room and face the same way, so that one
+  thing's light never smears into another's, and adds the soft bars and leaves of a window to the sun.
+- Faces the camera can never see, inside or behind other things, are left out (`no_insides`). It makes room for more to look at. After a
+  change to the camera's angle, build again.
+- Two faces in one plane flicker as the camera moves. Where two pieces meet, make one a millimetre or so prouder than the other.
+- `make_prints.py` draws the crayon drawings and the book covers on one sheet, `textures/prints.png`. Lettering is modelled, in Fredoka
+  (`textures/Fredoka-SemiBold.ttf`, with its licence), so that it is the same on every computer.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
 - `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.

@@ -23,7 +23,7 @@ def lying_book(m, w, d, h):
     book(m, w, d, h, c, "")
     m.text("matte", "#fbf1dc", TITLES[turn * 3 % len(TITLES)], min(.0119, d * .24), (0, 0, h + .0006), wide=w * .82)
     for k in (-1, 1):                                                   # bands on its spine
-        m.box("matte", "#fbf1dc", (.004, .0012, h - .004), (k * w * .36, -d / 2, .002), 0)
+        m.box("matte", "#fbf1dc", (.004, .0020, h - .004), (k * w * .36, -d / 2 - .0002, .002), 0)
 
 
 def crayon(m, w, d, h):

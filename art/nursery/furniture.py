@@ -304,7 +304,7 @@ def play_table(m, s, w, d, h):
             m.sheet("satin", "#efe8d8" if (i + j) % 2 else "#9fb9b6", [(x, y, z), (x + a, y, z), (x + a, y + b, z), (x, y + b, z)])
     x0, wide = split + .015, (w / 2 - .015 - split - .015) / 9
     for i in range(9):
-        m.sheet("timber", toned("#e9d2ae", .93 + .10 * ((i * 5) % 7) / 6), [(x0 + i * wide + .0008, -d / 2 + .015, z), (x0 + (i + 1) * wide - .0008, -d / 2 + .015, z), (x0 + (i + 1) * wide - .0008, d / 2 - .015, z), (x0 + i * wide + .0008, d / 2 - .015, z)])
+        m.sheet("timber", toned("#fbeedb", .93 + .10 * ((i * 5) % 7) / 6), [(x0 + i * wide + .0008, -d / 2 + .015, z), (x0 + (i + 1) * wide - .0008, -d / 2 + .015, z), (x0 + (i + 1) * wide - .0008, d / 2 - .015, z), (x0 + i * wide + .0008, d / 2 - .015, z)])
     cx = (split + w / 2) / 2 - .01
     sizes = (.235, .215, .185, .120, .095)                              # its rug: rings side by side, never one on another, or they would flicker
     for i, c in enumerate(("#c9785f", "#f0e3c8", "#7fa3a6", "#f0e3c8", "#c9785f")):
@@ -320,19 +320,26 @@ def play_table(m, s, w, d, h):
         m.faced(m.add(bm, "felt", c, smooth=False))
 
 
+def lapped(w, d, h):
+    """Walls that run across are a hair bigger than those they meet at a corner: faces in one plane would flicker."""
+    return (w + .003, d + .003, h + .0012) if w > d else (w, d, h)
+
+
 @model("House wall")
 def house_wall(m, s, w, d, h):
+    w, d, h = lapped(w, d, h)
     inner = s["c"] == "#f2efe8"
     if inner:
         m.box("painted", "#e9dfc9", (w, d, h), soft=.001)
     else:
         sidings(m, w, d, h, BLUSH, 3)
     m.box("painted", IVORY, (w + .004, d + .004, .014), soft=.002)
-    m.box("satin", IVORY, (w, d, .003), (0, 0, h - .0028), 0)
+    m.box("satin", IVORY, (w + .001, d + .001, .003), (0, 0, h - .0018), 0)
 
 
 @model("House wall above")
 def house_wall_above(m, s, w, d, h):
+    w, d, h = lapped(w, d, h)
     if s["c"] == "#f2efe8":
         return m.box("painted", "#e9dfc9", (w, d, h), soft=.001)
     sidings(m, w, d, h, BLUSH, 5)
@@ -615,7 +622,7 @@ def lamps():
     made = []
     for x, wide in ((6.58, .55), (7.39, .70)):
         lamp = bpy.data.lights.new("Doll's light", "AREA")
-        lamp.shape, lamp.size, lamp.size_y, lamp.energy, lamp.color = "RECTANGLE", wide, .95, 2.4 * wide, (1, .86, .68)
+        lamp.shape, lamp.size, lamp.size_y, lamp.energy, lamp.color = "RECTANGLE", wide, .95, 2.4 * wide, (1, .92, .80)
         o = bpy.data.objects.new("Doll's light", lamp)
         o.location = on(x, .71, .492)
         o.location.x -= 4.1
@@ -694,7 +701,7 @@ def book(m, w, d, h, cover, title, spine=True):
     m.box("pages", "#f5ecd8", (w - .012, d - .010, h - 2 * t), (0, .002, t), .001)
     m.box("card", cover, (w, d, t), (0, 0, 0), .0012)
     m.box("card", cover, (w, d, t), (0, 0, h - t), .0012)
-    m.box("card", toned(cover, .92), (w, .006, h), (0, -d / 2 + .003, 0), .002)
+    m.box("card", toned(cover, .92), (w + .0012, .0066, h + .0007), (0, -d / 2 + .0027, 0), .002)
 
 
 @model("Big book")
@@ -705,7 +712,7 @@ def big_book(m, s, w, d, h):
     m.text("matte", "#f8e8bf", "MOONS", .030, (.085, .046, h + .0010), wide=.22)
     m.text("matte", "#f8e8bf", "& MITTENS", .030, (.085, .002, h + .0010), wide=.26)
     m.text("matte", "#cfc3ea", "a very big book for bed", .011, (.085, -.034, h + .0010), wide=.24)
-    m.text("matte", "#f8e8bf", "MOONS & MITTENS", .026, (0, -d / 2 - .0006, h / 2), FRONT, wide=.40)
+    m.text("matte", "#f8e8bf", "MOONS & MITTENS", .026, (0, -d / 2 - .0012, h / 2), FRONT, wide=.40)
 
 
 @model("Picture book")
