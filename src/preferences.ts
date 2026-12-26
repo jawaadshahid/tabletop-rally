@@ -10,7 +10,7 @@ export const mapSongs: Record<CourseId, string> = {
   garden: 'Headlights',
   garage: 'Burnout',
   kitchen: 'Full House',
-  bathroom: 'Headlights',
+  bathroom: 'Deep End',
   games: 'Acid Drop',
   desk: 'Power Cut',
 }
