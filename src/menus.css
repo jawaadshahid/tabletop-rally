@@ -305,7 +305,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 #share-options button, #share-options a, #result-actions button { display: grid; place-items: center; min-height: 44px; padding: 0 15px; border: 1px solid var(--rim); border-radius: 7px; background: var(--tile); color: var(--cream); font-size: 14px; font-weight: 700; text-decoration: none; }
 #result-actions button { flex: 1; }
 #metrics-feedback { font-size: 13px; }
-.room-active:not(.room-panel-open) #room-hud { padding: 8px 10px; border-radius: 10px; background: #080d1699; }
+.room-active:not(.room-panel-open) #room-hud { padding: 8px 10px; background: #080d1699; }
 /* On a narrow screen the list and the map move below the race buttons. */
 @media (max-width: 560px) and (orientation: portrait) {
   .room-active:not(.room-panel-open) #room-hud { top: calc(max(8px, env(safe-area-inset-top)) + 52px); max-width: calc(100% - 24px); }

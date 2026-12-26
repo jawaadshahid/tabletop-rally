@@ -17,7 +17,7 @@ main {
 .room-active .course-map { top: auto; bottom: 20px; }
 @media (pointer: coarse) { .room-active .course-map { bottom: auto; top: 116px; } }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 390px) {
-  .solo-active .course-map, .room-active .course-map { top: max(8px, env(safe-area-inset-top)); left: calc(50% - 40px); }
+  .room-active .course-map { top: max(8px, env(safe-area-inset-top)); left: calc(50% - 40px); }
 }
 /* Darkens the top of the picture, so that white text reads over a pale floor. */
 .solo-active::before {
@@ -38,12 +38,12 @@ main {
 #lap-time { display: block; margin: 3px 0 4px; font: var(--display); font-size: clamp(27px, 7.4vw, 38px); font-stretch: 118%; font-variant-numeric: tabular-nums; }
 #best-lap { font-size: 13px; font-variant-numeric: tabular-nums; }
 
-/* Round glass buttons, top right. */
+/* Buttons, top right. */
 .game-menu { position: relative; display: flex; gap: 8px; pointer-events: auto; }
 @media (max-width: 480px) { .game-menu { gap: 5px; } }
 .round {
   position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
-  color: #fff; background: var(--glass); border: 1px solid var(--line); border-radius: 50%; transition: background 120ms, color 120ms, scale 120ms;
+  color: #fff; background: #0c111c63; border: 1px solid var(--line); border-radius: 10px; transition: background 120ms, color 120ms, scale 120ms;
 }
 @media (max-width: 400px) { .round { width: 41px; height: 41px; } }
 .round svg { width: 23px; height: 23px; }
@@ -54,7 +54,7 @@ main {
 .course-map { position: absolute; z-index: 2; pointer-events: none; }
 .course-map {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 92px); left: max(var(--edge), env(safe-area-inset-left));
-  width: 104px; height: 104px; padding: 13px; border-radius: 12px; background: #080d16c2;
+  width: 104px; height: 104px; padding: 13px; border-radius: 10px; background: #0c111c63;
 }
 .course-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .course-map path { fill: none; stroke: #ffffffd9; stroke-width: 5; stroke-linejoin: round; }
@@ -62,7 +62,7 @@ main {
 #status {
   position: absolute; z-index: 2; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: max-content; max-width: min(520px, calc(100% - 24px)); padding: 11px 20px; text-align: center; pointer-events: none;
-  background: var(--glass); border: 1px solid var(--line); border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--line);
 }
 #status { background: var(--amber); border: 0; color: var(--ink); font: var(--display); font-size: 16px; line-height: 1.25; font-weight: 700; }
 #status:empty { display: none; }
@@ -84,7 +84,7 @@ main {
 .car-list img { display: block; width: 100%; height: auto; pointer-events: none; }
 .car-note { margin-top: 10px; font-size: 14px; }
 .car-note:empty { display: none; }
-/* Touch: glass circles with white signs that turn amber under a thumb. */
+/* Touch controls: drawn in touch-controls.css. */
 .touch-controls { display: none; }
 @media (pointer: coarse) {
   .solo-keyboard-help { display: none; }
@@ -96,30 +96,19 @@ main {
   #status { bottom: 38dvh; max-width: calc(100% - 24px); }
 }
 @media (pointer: coarse) and (max-height: 420px) { .course-map { width: 80px; height: 80px; } }
+/* A phone held sideways: a smaller timer with the map under it, clear of the steering. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .solo-active .lap h1, .solo-active #lap-number { font-size: 10px; }
+  .solo-active #lap-time { margin: 2px 0; font-size: 21px; }
+  .solo-active #best-lap { font-size: 11px; }
+  .solo-active .course-map { top: calc(max(var(--edge), env(safe-area-inset-top)) + 60px); width: 92px; height: 92px; padding: 10px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 335px) { .solo-active .course-map { width: 78px; height: 78px; } }
+/* The practice readings push the controls up to where the map would be. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .solo-active.with-playtest-metrics .course-map { top: max(8px, env(safe-area-inset-top)); left: calc(50% - 40px); }
+}
 @media (pointer: coarse) and (orientation: landscape) { #status { bottom: max(18px, env(safe-area-inset-bottom)); max-width: 40%; } }
-.drive-slider::before {
-  height: calc(92 * var(--drive-unit)); border-radius: 99px; opacity: 1; border: 1px solid var(--line);
-  /* An arrow at each end of the rail. */
-  background: center / 88% 34% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 30' preserveAspectRatio='xMidYMid meet'%3E%3Cpath fill='%23fff' d='M0 15 15 1v8h13v12H15v8ZM220 15 205 1v8h-13v12h13v8Z'/%3E%3C/svg%3E"), #20252a99;
-}
-.drive-slider-cap {
-  width: calc(116 * var(--drive-unit)); height: calc(116 * var(--drive-unit)); border-radius: 50%; opacity: 1;
-  background: #ffffff33; border: 2px solid #ffffffb3;
-}
-.drive-slider[data-held] .drive-slider-cap { opacity: 1; background: var(--amber); border-color: var(--amber); }
-.drive-slider-cap::after { display: none; }
-.pedals svg > g, .pedals svg > .charge-arc { opacity: 1; }
-.pedals .gas, .pedals .brake, .pedals .boost { color: #fff; }
-.pedals svg > g > circle { fill: #20252a99; stroke: #ffffff4d; stroke-width: 1.2; }
-.pedals text { stroke: none; font: 700 9.5px Arial, Helvetica, sans-serif; letter-spacing: .05em; }
-.pedals .gas text { font-size: 11px; }
-.pedals .brake text { font-size: 15px; font-weight: 800; }
-.pedals .charge-arc path { stroke: #ffffff2e; stroke-width: 4; stroke-linecap: round; }
-.pedals .charge-arc .energy { stroke: var(--amber); }
-.pedals[data-held="gas"] .gas > circle, .pedals[data-held="brake"] .brake > circle, .pedals[data-held="boost"] .boost > circle { fill: var(--amber); stroke: var(--amber); }
-.pedals[data-held="gas"] .gas, .pedals[data-held="brake"] .brake, .pedals[data-held="boost"] .boost { color: var(--ink); }
-.pedals[data-held="gas"] .gas text, .pedals[data-held="brake"] .brake text, .pedals[data-held="boost"] .boost text { fill: var(--ink); }
-
 @media (max-width: 355px) {
   .game-menu { gap: 3px; }
   .solo-active header { left: 7px; right: 7px; gap: 3px; }

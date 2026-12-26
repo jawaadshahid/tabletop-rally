@@ -2,22 +2,36 @@
 html, body, main, dialog { touch-action: pan-x pan-y; }
 
 .controls, .touch-controls {
-  /* Scale both controls from the pedal cluster's 190-unit artwork.
-     The steering cap (116 units) matches the boost circle (66 + 1.2px stroke).
-     Leave room for the two hit regions and a gap even on narrow portrait screens. */
-  --available-width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)) - 8px);
-  --pedal-unit: min(1px, 49vw / 190, 49dvh / 190, var(--available-width) / 367);
-  --drive-unit: calc(var(--pedal-unit) * 67.2 / 116);
+  /* One unit is a pixel, or less where the bar and pedals would not fit side by side. */
+  --unit: min(1px, (100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))) / 362);
+  --bar-width: calc(184 * var(--unit));
+  --bar-height: calc(84 * var(--unit));
+  --pedals-width: calc(164 * var(--unit));
   align-items: flex-end;
-  gap: 8px;
+  gap: calc(14 * var(--unit));
 }
+
+/* The menus' colours, which turn amber under a thumb. Buttons and the steering bar have
+   10px corners, divided by how much each drawing is enlarged. */
+.steering-bar .plate { rx: 10px; }
+.pedals { --corner: 10px; }
+.pedals :is(.plate, .fill) { rx: var(--corner); }
+.pedals .glow { rx: calc(var(--corner) + 6px); }
+.pedals #boost-bar rect { rx: calc(var(--corner) / 2); }
+.drive-slider-cap { --corner: 10.8px; }
+.drive-slider-cap .plate { rx: var(--corner); }
+.drive-slider .plate, .pedals .plate { fill: #0c111c63; stroke: var(--rim); stroke-width: 1.5; }
+.drive-slider .sign, .pedals .sign { fill: none; stroke: var(--cream); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 
 button.drive-slider {
   position: relative;
   display: block;
+  flex: none;
+  width: var(--bar-width);
+  height: var(--bar-height);
   padding: 0;
   border: 0;
-  border-radius: 18px;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   touch-action: none;
@@ -26,50 +40,89 @@ button.drive-slider {
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-
-[data-drive-slider="steering"] {
-  width: calc(304 * var(--drive-unit));
-  height: calc(180 * var(--drive-unit));
-  flex: none;
-  --rail-width: 260;
-  --rail-height: 80;
-  --rail-art: url('./assets/touch-sliders/steering-rail.png');
-  --cap-art: url('./assets/touch-sliders/steering-cap-neutral.png');
-  --held-art: url('./assets/touch-sliders/steering-cap-active.png');
-  --cap-x: calc(var(--slider-offset, 0) * 65 * var(--drive-unit));
+/* A thumb can land a little outside the bar or above the gas pedal. */
+.drive-slider::before { content: ''; position: absolute; inset: -14px -6px; }
+.pedals::before { content: ''; position: absolute; inset: -14px 0 0 40%; }
+.drive-slider svg { display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.steering-bar { position: absolute; inset: 0; }
+.drive-slider .sideways { display: none; }
+/* Only a hint: the arrow on the button shows the steering. */
+.steering-bar .sign { opacity: .35; }
+.drive-slider-cap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--bar-height) - 10 * var(--unit));
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--slider-offset, 0) * (var(--bar-width) - var(--bar-height)) / 2), -50%);
+}
+.drive-slider-cap .plate { fill: #171f2e7a; stroke: var(--cream); stroke-width: 2; }
+.drive-slider[data-held] .drive-slider-cap .plate { fill: var(--amber); stroke: var(--amber); }
+/* A straight line at rest. Its two halves lean over as the button slides, up to a full arrow at each end. */
+.drive-slider-cap .pointer { fill: none; stroke: var(--cream); stroke-width: 5; stroke-linecap: round; transform: translateX(calc(var(--slider-offset, 0) * 7px)); }
+/* Leaning a path would also stretch its line, leaving an untidy tip. */
+.drive-slider-cap .pointer path { vector-effect: non-scaling-stroke; }
+.drive-slider-cap .pointer path:first-child { transform: skewX(calc(var(--slider-offset, 0) * 45deg)); }
+.drive-slider-cap .pointer path:last-child { transform: skewX(calc(var(--slider-offset, 0) * -45deg)); }
+.drive-slider[data-held] .pointer { stroke: var(--navy); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Follow the thumb exactly, then spring back when it lifts. */
+  .drive-slider:not([data-held]) :is(.drive-slider-cap, .pointer, .pointer path) { transition: transform 120ms ease-out; }
 }
 
 .pedals {
-  width: calc(190 * var(--pedal-unit));
-  aspect-ratio: 190 / 175;
+  position: relative;
+  width: var(--pedals-width);
+  aspect-ratio: 164 / 124;
   flex: none;
   pointer-events: auto;
   touch-action: none;
 }
-.pedals svg { display: block; width: 100%; pointer-events: none; }
-.pedals text { paint-order: stroke; stroke: #101c20; stroke-width: 2px; font: 900 10px Arial, sans-serif; letter-spacing: .7px; }
-.pedals .gas text { font-size: 12px; }
-.pedals .gas { color: #ffca6e; }
-.pedals .brake { color: #ff9381; }
-.pedals .boost { color: #72e7e1; }
-.pedals svg > g { opacity: .45; }
-.pedals[data-held="gas"] .gas,
-.pedals[data-held="brake"] .brake,
-.pedals[data-held="boost"] .boost { opacity: .65; }
-.pedals[data-held="gas"] .gas > circle { fill: #654517; }
-.pedals[data-held="brake"] .brake > circle { fill: #782f24; }
-.pedals[data-held="boost"] .boost > circle { fill: #005957; }
-.pedals svg > .charge-arc { opacity: .65; }
-.pedals .energy { stroke-dasharray: var(--charge, 100) 100; }
+.pedals svg { position: relative; display: block; width: 100%; overflow: visible; pointer-events: none; }
+.pedals text { fill: var(--cream); text-anchor: middle; font-family: Archivo, Arial, sans-serif; font-style: italic; font-weight: 900; font-stretch: 118%; }
+.pedals .hint { font: 700 9.5px Arial, Helvetica, sans-serif; letter-spacing: .06em; }
+.pedals .gas .plate { stroke: var(--amber); stroke-width: 2; }
+.pedals .charge { fill: none; stroke: #ffffff33; stroke-width: 18; }
+.pedals .energy { stroke: var(--amber); stroke-dasharray: var(--charge, 100) 100; }
+.pedals .bolt .charge { stroke: var(--amber); }
+.pedals .bolt .energy { stroke: var(--navy); }
+.pedals .glow { display: none; fill: #ff980947; stroke: var(--amber); stroke-width: 1.5; }
+.pedals .fill, .pedals .boost-words { display: none; }
+.pedals[data-charge="none"] .energy { display: none; }
+.pedals[data-charge="none"] .bolt .charge { stroke: #fff8eb8c; }
+
+.pedals[data-held="brake"] .brake .plate { fill: var(--amber); stroke: var(--amber); }
+.pedals[data-held="brake"] .brake .sign, .pedals:is([data-held="gas"], [data-held="boost"]) .gas .sign { stroke: var(--navy); }
+.pedals[data-held="brake"] .brake text, .pedals:is([data-held="gas"], [data-held="boost"]) .gas text { fill: var(--navy); }
+.pedals:is([data-held="gas"], [data-held="boost"]) .fill { display: block; fill: var(--amber); }
+/* The whole pedal lights up while there is boost left to use. */
+.pedals[data-held="boost"]:not([data-charge="none"]) {
+  .gas .plate { fill: var(--amber); }
+  .glow, .boost-words { display: block; }
+  .gas-words { display: none; }
+  .charge { stroke: #0c111c40; }
+  .energy, .bolt .charge { stroke: var(--navy); }
+  .bolt .energy { stroke: var(--amber); }
+}
+
 .boost-meter { display: none; }
 @media (pointer: fine) {
   .boost-meter {
-    display: block; position: fixed; right: 18px; bottom: 18px; z-index: 2; width: 140px; pointer-events: none;
-    color: #fff; font: italic 800 14px/1 Archivo, system-ui, sans-serif; text-transform: uppercase; text-shadow: 0 1px 6px #000a;
+    position: fixed; right: 18px; bottom: 18px; z-index: 2; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between;
+    width: 192px; height: 48px; padding: 0 14px 0 16px; pointer-events: none; color: var(--cream); border: 1px solid var(--rim);
+    background: var(--navy);
+    font: italic 900 13px/1 Archivo, Arial, sans-serif; font-stretch: 118%; text-transform: uppercase;
   }
   .boost-meter::after {
-    content: ''; display: block; height: 8px; margin-top: 6px; border-radius: 4px;
-    background: linear-gradient(90deg, #ff9809 var(--remaining, 100%), #20252acc var(--remaining, 100%));
+    content: ''; width: 96px; height: 16px; border-radius: 5px;
+    background: linear-gradient(90deg, var(--amber) var(--remaining, 100%), #ffffff33 var(--remaining, 100%));
+  }
+  /* The bolt, over the middle of the bar. */
+  .boost-meter::before {
+    content: ''; position: absolute; right: 14px; top: calc(50% - 8px); width: 96px; height: 16px;
+    background: linear-gradient(90deg, var(--navy) var(--remaining, 100%), var(--amber) var(--remaining, 100%));
+    clip-path: path('M49.2 1.5L43 8.9H47.4L45.5 14.5L53 6.4H48.6L51.1 1.5Z');
   }
 }
 main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
@@ -79,55 +132,21 @@ main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
   touch-action: none;
 }
 
-.drive-slider::before, .drive-slider-cap {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  pointer-events: none;
-  background: center / contain no-repeat;
-  transform: translate(-50%, -50%);
-}
-
-.drive-slider::before {
-  content: '';
-  width: calc(var(--rail-width) * var(--drive-unit));
-  height: calc(var(--rail-height) * var(--drive-unit));
-  background-image: var(--rail-art);
-  background-size: 100% 100%;
-  opacity: .35;
-}
-
-.drive-slider-cap {
-  width: calc(128 * var(--drive-unit));
-  height: calc(128 * var(--drive-unit));
-  background-image: var(--cap-art);
-  opacity: .45;
-  transform: translate(calc(-50% + var(--cap-x, 0px)), calc(-50% + var(--cap-y, 0px)));
-}
-
-.drive-slider-cap::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--held-art) center / contain no-repeat;
-  opacity: 0;
-}
-
-.drive-slider[data-held] .drive-slider-cap {
-  background-image: none;
-  opacity: .65;
-}
-
-.drive-slider[data-held] .drive-slider-cap::after { opacity: 1; }
-
 @media (pointer: coarse) and (orientation: landscape) {
-  /* Keep the same full-size controls in landscape where they fit,
-     including with browser bars. Shrink both together only when space is tight. */
+  /* Sideways there is room for a longer bar and bigger pedals.
+     Shrink both together only when space is tight, including with browser bars. */
   .controls, .touch-controls {
-    --available-width: calc(100vw - max(30px, env(safe-area-inset-left)) - max(30px, env(safe-area-inset-right)) - 8px);
-    --pedal-unit: min(1px, var(--available-width) / 367,
-      (100dvh - max(18px, env(safe-area-inset-bottom))) / 175);
+    --unit: min(1px, (100vw - max(30px, env(safe-area-inset-left)) - max(30px, env(safe-area-inset-right))) / 454,
+      (100dvh - max(18px, env(safe-area-inset-bottom)) - 14px) / 146);
+    --bar-width: calc(248 * var(--unit));
+    /* As tall as REV: 84 of the pedals' 164 by 124 drawing. */
+    --bar-height: calc(98.3 * var(--unit));
+    --pedals-width: calc(192 * var(--unit));
   }
+  .pedals { --corner: 8.54px; }
+  .drive-slider-cap { --corner: 9.06px; }
+  .drive-slider .upright { display: none; }
+  .drive-slider .sideways { display: block; }
   main > footer:has(.controls), main > .touch-controls {
     top: auto;
     bottom: max(18px, env(safe-area-inset-bottom));
