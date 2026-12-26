@@ -106,6 +106,21 @@ for (const [name, { way }] of Object.entries(tracks)) if (way) test(name + ': no
   if (['garden', 'kitchen', 'games'].includes(name)) assert.ok(far > 0)
 })
 
+test('a driver shut out beside the road is asked, though the road there leads on past them', () => {
+  const { hint, state, course } = start('garden'), { car } = state, from = course.locate(722, 1523, 0).sample
+  let asked
+  for (let k = 0; k < 120 * 17; k++) {
+    // On the sprinkler's lawn, slowly along the far side of the edging.
+    const at = from + k / 120 * 4.4, p = course.pose(at)
+    Object.assign(car, { x: p.x - Math.sin(p.heading) * 260, y: p.y + Math.cos(p.heading) * 260, z: 0, vx: 96, vy: 0, phase: 'surface' })
+    state.sample = at
+    hint.step(gas)
+    if (hint.on) asked ??= k / 120
+    else assert.ok(asked === undefined, 'the question went again')
+  }
+  assert.ok(asked < 12.1, 'asked after ' + asked)
+})
+
 test('in the Garage Shed a car jammed against something is asked after two seconds, on the road or not; a parked one is not', () => {
   const { hint, state } = start('garage')
   for (let k = 0; k < 120 * 20; k++) hint.step(idle)

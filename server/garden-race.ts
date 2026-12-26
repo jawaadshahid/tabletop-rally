@@ -3,7 +3,7 @@ import { fixedStep } from '../src/driving.ts'
 import { garden } from '../src/garden/garden-course.ts'
 import { packGarden } from '../src/garden/garden-motion.ts'
 import { gardenHazards, hazardFree } from '../src/garden/hazards.ts'
-import { officeUnstick } from '../src/office/unstick.ts'
+import { gardenUnstick } from '../src/garden/unstick.ts'
 import { trackRace } from './garage-race.ts'
 
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
@@ -20,7 +20,7 @@ export const gardenRace = () => trackRace(garden.track, ({ world, course }) => {
     driver(session) {
       // Everyone joins again for each round, and finds the bees at home, the seesaw down and the ball on its path.
       hazards.settle()
-      return officeUnstick(session)
+      return gardenUnstick(session)
     },
     clear(car) {
       const spot = course.locate(car.x, car.y, car.z)
