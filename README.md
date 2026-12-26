@@ -90,13 +90,13 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 | --- | --- | --- |
 | Steer | ← / → or A / D | Slide horizontally on the left |
 | Accelerate | ↑ or W | Gas |
-| Brake / reverse | ↓ or S | Brake |
-| Boost | Left Shift | Boost |
+| Brake / reverse | ↓ or S | REV |
+| Boost | Left Shift | Double tap Gas and hold, or press the top of the Gas pedal |
 | Recover | R | Recover car |
 
 Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
 
-For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.
+For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, tap REV and slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.
 
 Drifting requires a brake tap even at full steering lock under boost. Braking at normal top speed or faster briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 

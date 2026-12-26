@@ -1,12 +1,20 @@
 import type { Controls } from './driving.ts'
-import { pedalAt, renderPedals } from './drive-pedals.ts'
+import { pedalAt, renderPedals, renderSteering, type Pedal } from './drive-pedals.ts'
 
-type Drag = { slider: HTMLElement; origin: number; travel: number; amount: number; pedal?: ReturnType<typeof pedalAt> }
+// A quick press of gas, then another soon after, boosts for as long as the second is held.
+const tapLength = 250, tapGap = 300
+
+type Drag = {
+  slider: HTMLElement; origin: number; travel: number; amount: number; since: number
+  /** The pedal under the thumb, and what it does: gas boosts after a double tap. */
+  pedal?: Pedal; action?: Pedal; doubleTap?: boolean
+}
 
 export function bindDrivingButtons(pointer?: (direction: number, time: number) => void) {
   const sliders = document.querySelectorAll<HTMLElement>('[data-drive-slider]')
   const held = new Map<number, Drag>()
   let steeringTap = 0
+  let gasTap = -Infinity
   let panel: HTMLElement | undefined
   let meter: HTMLElement | undefined
   let lastCharge = -1
@@ -20,6 +28,10 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
     const drag = held.get(event.pointerId)
     if (!drag) return
     held.delete(event.pointerId)
+    if (drag.slider === panel) {
+      const tapped = event.type === 'pointerup' && drag.pedal === 'gas' && event.timeStamp - drag.since < tapLength
+      gasTap = tapped ? event.timeStamp : -Infinity
+    }
     if (drag.slider !== panel && drag.amount) pointer?.(0, event.timeStamp)
     if (drag.slider !== panel && event.type !== 'pointerup') steeringTap = 0
     reset(drag.slider)
@@ -28,7 +40,10 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
   function update(drag: Drag, event: PointerEvent) {
     if (drag.slider === panel) {
       drag.pedal = pedalAt(panel.getBoundingClientRect(), event.clientX, event.clientY, drag.pedal)
-      if (drag.pedal) panel.dataset.held = drag.pedal
+      // Sliding to another pedal ends a double tap.
+      if (drag.pedal !== 'gas') drag.doubleTap = false
+      drag.action = drag.doubleTap ? 'boost' : drag.pedal
+      if (drag.action) panel.dataset.held = drag.action
       else delete panel.dataset.held
       return
     }
@@ -55,15 +70,17 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
       meter.setAttribute('aria-valuemax', '100')
       meter.setAttribute('aria-valuenow', '100')
       slider.parentElement!.after(meter)
-    }
+    } else renderSteering(slider)
     slider.addEventListener('pointerdown', event => {
       if (event.button !== 0 || [...held.values()].some(drag => drag.slider === slider)) return
       const bounds = slider.getBoundingClientRect()
-      const travel = bounds.width * 65 / 304
-      if (!travel) return
+      // The square button runs from one end of the bar to the other.
+      const travel = (bounds.width - bounds.height) / 2
+      if (travel <= 0) return
       event.preventDefault()
       const offset = Math.max(-travel, Math.min(travel, event.clientX - bounds.left - bounds.width / 2))
-      const drag: Drag = { slider, travel, origin: event.clientX - offset, amount: 0 }
+      const drag: Drag = { slider, travel, origin: event.clientX - offset, amount: 0, since: event.timeStamp,
+        doubleTap: slider === panel && event.timeStamp - gasTap < tapGap }
       update(drag, event)
       if (slider === panel && !drag.pedal) return
       held.set(event.pointerId, drag)
@@ -104,6 +121,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
     const pointers = [...held]
     held.clear()
     steeringTap = 0
+    gasTap = -Infinity
     for (const [id, { slider }] of pointers) {
       reset(slider)
       if (slider.hasPointerCapture(id)) slider.releasePointerCapture(id)
@@ -129,6 +147,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
       if (percent === lastCharge) return
       lastCharge = percent
       panel?.style.setProperty('--charge', String(percent))
+      if (panel) panel.dataset.charge = percent ? 'some' : 'none'
       meter?.setAttribute('aria-valuenow', String(percent))
       meter?.style.setProperty('--remaining', percent + '%')
     },
@@ -137,7 +156,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
         let steering = steeringTap
         for (const drag of held.values()) {
           if (drag.slider !== panel) steering = drag.amount
-          else if (drag.pedal && !controls.gas && !controls.brake && !controls.boost) controls[drag.pedal] = true
+          else if (drag.action && !controls.gas && !controls.brake && !controls.boost) controls[drag.action] = true
         }
         if (steering && !controls.left && !controls.right) {
           controls.left = steering < 0
