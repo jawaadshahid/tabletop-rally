@@ -1,16 +1,14 @@
-import { courses, isCourseId } from './courses.ts'
+import { isCourseId, starterCourses } from './courses.ts'
 import type { CourseId } from './courses.ts'
-
-const tracks = Object.keys(courses) as CourseId[]
 
 /** A track named in the address starts driving at once. Otherwise the game opens on its main menu. */
 export function opensMenu(page: URL) {
   return !isCourseId(page.searchParams.get('track'))
 }
 
-/** The track asked for, or a random one for the menu to suggest. */
+/** The track asked for, or one of the starter tracks for the menu to suggest. */
 export function soloTrack(requested: string | null, random = Math.random): CourseId {
-  return isCourseId(requested) ? requested : tracks[Math.floor(random() * tracks.length)]
+  return isCourseId(requested) ? requested : starterCourses[Math.floor(random() * starterCourses.length)]
 }
 
 export function newRoomUrl(page: URL, track: CourseId) {
