@@ -335,7 +335,7 @@ def flannels():
 # ------------------------------------------------------------------ bath foam
 def foam():
     """Heaps of it along the walls and in the corners, thinner towards the middle. It stops short of everything a car drives on."""
-    dry = [(1.83, .03, 2.20, .90), (.08, .08, .63, 1.07)] + [(f["x"] * U + 3.2 - f["radius"] * U, f["y"] * U + 2.6 - f["radius"] * U, f["x"] * U + 3.2 + f["radius"] * U, f["y"] * U + 2.6 + f["radius"] * U) for f in data["hazards"]["pads"]]
+    dry = [(1.83, .03, 2.20, .90), (.08, .08, .63, 1.07)] + [(f["x"] * U + 3.2 - f["radius"] * U, f["y"] * U + 2.6 - .22, f["x"] * U + 3.2 + f["radius"] * U, f["y"] * U + 2.6 + .22) for f in data["hazards"]["pads"]]
     clear = lambda x, y: min(math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1)) for x0, y0, x1, y1 in dry)
     holder = bpy.data.metaballs.new("Foam")
     holder.resolution, holder.threshold = (.012 if office.QUICK else .009), .12
@@ -1467,7 +1467,7 @@ def paper_ramp():
 def plank():
     """Three boards from the seat up to the basin."""
     m = maker("Plank")
-    a, b = Vector(at(2.89, .57, .42)), Vector(at(3.93, .57, .78))
+    a, b = Vector(at(2.89, .57, .42)), Vector(at(3.90, .57, .78))
     run = b - a
     with m.moved((a + b) / 2, 0, math.atan2(run.z, run.x)):
         for k in (-1, 0, 1):
@@ -1524,7 +1524,9 @@ def shelf():
         slab(m, "paintwork", ("#cfe6ea", "#d8ecee", "#c8e1e7")[k], 2.95, k * .14 + (.001 if k else 0), 6.20, (k + 1) * .14 - .001, SHELF, .05, .003, steps=2)
     for k in range(5):
         slab(m, "paintwork", ("#d8ecee", "#c8e1e7")[k % 2], 5.68 + k * .104 + .001, .421, 5.68 + (k + 1) * .104 - .001, 1.13, SHELF, .05, .003, steps=2)
-    slab(m, "paintwork", "#a9cfd6", 3.90, .34, 5.30, .419, .864, .105, .003)
+    # The board under its front edge, from the toilet along the plank, the basin and the ramp: no gap to slip through.
+    slab(m, "paintwork", "#a9cfd6", 2.98, .34, 3.899, .419, .864, .424, .003)
+    slab(m, "paintwork", "#a9cfd6", 3.90, .34, 5.68, .419, .864, .105, .003)
     slab(m, "tiles", "#4fa9b3", 3.0, .0, 5.0, .05, .91, .03, .006, steps=2)
     # The mirror over it.
     slab(m, "teak", TEAK, 3.62, .002, 5.62, .022, 1.94, .90, .006, steps=2)
@@ -1649,34 +1651,98 @@ def scenery():
 
 
 # ------------------------------------------------------------------ what floats, each round its own middle
+def ball(m, material, colour, r, spot, sides=20):
+    m.turned(material, colour, [(r * math.sin(k * math.pi / 10), -r * math.cos(k * math.pi / 10)) for k in range(11)], spot, sides=sides)
+
+
+def drop(m, colour, long, wide, spot, turn, high=.0014):
+    """A flat leaf shape, round at one end and pointed at the other: a wing or a fin that wheels roll over."""
+    spots = [(-long * math.cos(t), wide * math.sin(t) * (1.35 - .65 * t / math.pi)) for t in (k * math.pi / 14 for k in range(15))]
+    spots += [(x, -y) for x, y in spots[-2:0:-1]]
+    m.cut("gloss", colour, [(spot[0] + x * math.cos(turn) - y * math.sin(turn), spot[1] + x * math.sin(turn) + y * math.cos(turn)) for x, y in spots], high, (0, 0, -.0004), soft=.0004)
+
+
 def floats():
-    """The lily pads: thick foam bath toys with an upturned rim, a notch, ribs and a flower or two. The game bobs, tips and sinks
-    them, so they are not in the bake."""
-    out = []
+    """Four bath toys: a rubber duck, a turtle, a fish and a whale. Each has a broad flat back for cars to bounce off. Heads, tails and
+    flippers stand to the sides of the way across, clear of the wheels. The game bobs, tips and sinks them, so they are not in the bake."""
+    out, turned = [], lambda a, r, z=0.0: (r * math.cos(a), r * math.sin(a), z)
     for i, f in enumerate(data["hazards"]["pads"]):
-        m, r = Maker(f"Lily pad {i}", None), f["radius"] * U
-        green, light, dark = (("#6cbf5f", "#a9e08a", "#4c9a4b"), ("#86cc58", "#c0ea8e", "#5fa342"))[i % 2]
-        notch, half = (1.9, -1.8, 1.5, -2.1)[i], .17                      # beside the way across, so that no wheel meets it
-        turn = [notch + half + (2 * math.pi - 2 * half) * q / 56 for q in range(57)]
-        ring = lambda k, z: [(k * r * (1 + .012 * math.sin(t * 9 + i)) * math.cos(t), k * r * (1 + .012 * math.sin(t * 9 + i)) * math.sin(t), z) for t in turn]
-        tip = (.16 * r * math.cos(notch), .16 * r * math.sin(notch))
-        m.cut("raft", green, [*[(x, y) for x, y, _ in ring(.97, 0)], tip], .020, (0, 0, -.020), soft=.005)
-        rim = [Vector(p) for p in ring(.955, .0015)]
-        m.hose("raft", dark, rim, .0062, 10)                              # a fat round rim
-        for q in range(11):                                               # ribs from the middle to the rim
-            t = notch + (q + 1) * 2 * math.pi / 12
-            a, b = Vector((.10 * r * math.cos(t), .10 * r * math.sin(t), -.0002)), Vector((.86 * r * math.cos(t), .86 * r * math.sin(t), -.0006))
-            m.hose("raft", light, [a, a.lerp(b, .5), b], .0024 if q % 2 else .0030, 6)
-        m.turned("raft", light, [(0, -.001), (.013, -.001), (.012, .0008), (0, .0012)], (0, 0, 0), sides=20)
-        if i in (1, 3):                                                   # a flower on the far side of the rim, clear of the cars
-            t = (-.9, 0, 0, 0)[0] if i == 1 else 1.2
-            fx, fy = .80 * r * math.cos(t), .80 * r * math.sin(t)
-            for layer, (n, long, up, paint) in enumerate(((8, .021, .30, "#f59ab8"), (6, .015, .75, "#ffd3e0"))):
-                for q in range(n):
-                    a = 2 * math.pi * (q + layer * .5) / n
-                    m.pebble("satin", paint, (long, .0095, .0035), (fx + long * .5 * math.cos(a), fy + long * .5 * math.sin(a), .0035 + layer * .003), .1, turn=(0, -up, a), cuts=1)
-            m.pebble("satin", "#ffcf4a", (.010, .010, .008), (fx, fy, .007), .2, cuts=3)
+        m, r = Maker(f"Bath toy {i}", None), f["radius"] * U * 1.04
         out.append(m)
+
+        def body(colour, shape=lambda a: (math.cos(a), math.sin(a)), low=None):
+            """A fat hollow toy, flat on top, from its belly in the water up to its back."""
+            steps = ((.52, -.080), (.82, -.066), (.96, -.046), (1, -.028), (.985, -.014), (.95, -.0055), (.905, -.0012), (.87, 0))
+            ring = lambda k, z: [(k * r * x, k * r * y, z) for x, y in (shape(q * 2 * math.pi / 48) for q in range(48))]
+            lofted(m, "gloss", low or colour, [ring(k, z) for k, z in steps[:4]])
+            lofted(m, "gloss", colour, [ring(k, z) for k, z in steps[3:]], close=True)
+
+        def eye(x, y, z, size=.016, white=True):
+            if white:
+                ball(m, "gloss", "#fdfdf8", size, (x, y, z))
+            aim = Vector((.24, -.24, .94)) * size * (.62 if white else 0)          # it looks up at the player
+            ball(m, "gloss", "#1b1d22", size * (.62 if white else 1), (x + aim.x, y + aim.y, z + aim.z))
+            aim = Vector((.24, -.24, .94)) * size * (1.12 if white else .8)
+            ball(m, "satin", "#ffffff", size * .24, (x + aim.x + size * .12, y + aim.y + size * .16, z + aim.z))
+
+        if i == 0:                                                        # the duck, its head to the back of the bath
+            yellow, deep = "#ffd22e", "#f5b81c"
+            body(yellow, lambda a: (math.cos(a) * (1 - .10 * max(0, -math.sin(a)) ** 3), math.sin(a) * (1.05 if math.sin(a) < 0 else 1)))
+            m.pebble("gloss", yellow, (.062, .070, .040), (0, -.128, -.022), .1, turn=(.55, 0, 0), cuts=5)          # its tail, turned up
+            for side in (-1, 1):                                          # wings, folded flat against its sides
+                drop(m, deep, .064, .021, (side * .066, -.010), -math.pi / 2 - side * .10)
+                drop(m, yellow, .050, .013, (side * .066, -.004), -math.pi / 2 - side * .10, .0020)
+            ball(m, "gloss", yellow, .054, (0, .152, .022))
+            m.pebble("gloss", "#f47a20", (.056, .044, .014), (0, .203, .020), .2, cuts=4)
+            m.pebble("gloss", "#e2641a", (.046, .036, .010), (0, .200, .012), .2, cuts=4)
+            for side in (-1, 1):
+                eye(side * .025, .178, .056, .0115, white=False)
+            m.hose("gloss", yellow, [Vector(p) for p in ((0, .146, .072), (.004, .134, .084), (-.002, .120, .086))], (.008, .006, .002), 6)      # a curl
+        elif i == 1:                                                      # the turtle, its head to the front
+            shell, scute, skin_, dark = "#3fa65a", "#7ccf6b", "#b7dd6a", "#2c7f48"
+            for a, long in ((.62, .092), (math.pi - .62, .092), (-.74, .100), (math.pi + .74, .100)):                       # flippers
+                x, y, _ = turned(a, r * 1.10)
+                m.pebble("gloss", skin_, (long, .050, .018), (x, y, -.046), .2, turn=(0, 0, a + (.35 if math.cos(a) * math.sin(a) > 0 else -.35)), cuts=5)
+            m.pebble("gloss", skin_, (.030, .052, .016), (0, .142, -.040), .1, cuts=4)                                      # its tail
+            m.pebble("gloss", skin_, (.070, .092, .056), (0, -.158, -.034), .15, cuts=6)
+            for side in (-1, 1):
+                eye(side * .023, -.176, .014, .0135)
+            m.hose("gloss", "#6f9a3a", [Vector((.021 * math.sin(t), -.196 - .007 * math.cos(t), -.004)) for t in (-1.1, -.55, 0, .55, 1.1)], .0018, 5)
+            body(shell, low=dark)
+            m.hose("gloss", dark, [Vector(turned(k * 2 * math.pi / 40, r * .955, -.0052)) for k in range(40)], .0050, 8, closed=True)
+            tile = lambda x, y, size, spin: m.cut("gloss", scute, [(x + size * math.cos(spin + k * math.pi / 3), y + size * math.sin(spin + k * math.pi / 3)) for k in range(6)], .0014, (0, 0, -.0004), soft=.0005)
+            tile(0, 0, .036, 0)
+            for k in range(6):
+                a = math.pi / 6 + k * math.pi / 3
+                tile(.0695 * math.cos(a), .0695 * math.sin(a), .0345, 0)
+        elif i == 2:                                                      # the fish lies on its side, its mouth to the back
+            orange, light, fin = "#ff7a3c", "#fff4e4", "#ffb23f"
+            taper = lambda a: (math.cos(a) * (1 - .10 * math.sin(a) ** 4), math.sin(a) * (1.10 if math.sin(a) > 0 else 1.04))
+            m.cut("gloss", fin, [(.012, -.104), (.030, -.128), (.076, -.186), (.068, -.200), (.020, -.180), (0, -.170), (-.020, -.180), (-.068, -.200), (-.076, -.186), (-.030, -.128), (-.012, -.104)], .018, (0, 0, -.030), soft=.006)
+            for side, y0, y1 in ((-1, .050, -.070), (1, .030, -.050)):    # the fins along its back and its belly
+                m.cut("gloss", fin, [(side * .100, y0), (side * .130, y0 - .022), (side * .142, (y0 + y1) / 2 - .012), (side * .130, y1 - .004), (side * .096, y1)][::side], .016, (0, 0, -.034), soft=.005)
+            body(orange, taper)
+            for y, half in ((.052, .010), (-.030, .011)):                  # two white bands round it
+                edge = lambda v: .9 * r * math.sqrt(max(0, 1 - (v / r / 1.02) ** 2))
+                spots = [(edge(y + d) * k + .0, y + d + .010 * (1 - k * k)) for d, ks in ((half, (1, .5, 0, -.5, -1)), (-half, (-1, -.5, 0, .5, 1))) for k in ks]
+                m.cut("gloss", light, spots, .0012, (0, 0, -.0005), soft=.0004)
+            for y in (-.066, -.084):                                       # ribs in its tail end
+                m.hose("gloss", "#e8602a", [Vector((x, y - .010 * (1 - (x / .05) ** 2), .0002)) for x in (-.046, -.023, 0, .023, .046)], .0017, 5)
+            drop(m, fin, .026, .014, (-.002, .008), -math.pi / 2, .0016)                                                    # the fin on its side
+            eye(-.036, .101, -.006, .0170)
+            m.pebble("gloss", "#ffa070", (.040, .022, .018), (0, .134, -.030), .1, cuts=4)                                  # its lips
+        else:                                                             # the whale, its face to the front. The game adds its spout.
+            blue, pale, deep = "#3f8fd6", "#dff0fb", "#2f72b4"
+            for side in (-1, 1):                                          # flukes, held up out of the water
+                m.pebble("gloss", blue, (.094, .046, .018), (side * .040, .196, .010), .15, turn=(.25, -side * .22, side * .50), cuts=6)
+                m.pebble("gloss", deep, (.070, .042, .016), (side * r * 1.03, -.030, -.044), .2, turn=(0, 0, side * -.5), cuts=5)
+            m.hose("gloss", blue, [Vector(p) for p in ((0, .080, -.050), (0, .112, -.044), (0, .138, -.030), (0, .162, -.010), (0, .184, .010))], (.044, .040, .032, .023, .018), 16)
+            body(blue, lambda a: (math.cos(a) * (1.02 if math.sin(a) < 0 else 1 - .10 * math.sin(a) ** 2), math.sin(a) * (1.24 if math.sin(a) < 0 else 1)), low=pale)
+            for side in (-1, 1):
+                eye(side * .074, -.112, -.006, .0145)
+            m.hose("gloss", deep, [Vector((.050 * math.sin(t), -.100 - .048 * math.cos(t), -.0065 - .006 * math.cos(t))) for t in (k * .22 for k in range(-5, 6))], .0022, 5)     # a smile
+            m.turned("gloss", deep, [(.0135, -.002), (.0125, .0032), (.0085, .0036), (.0070, .0008)], (0, -.108, 0), sides=18)
+            m.turned("matte", "#173a5e", [(0, .0008), (.0072, .0008)], (0, -.108, 0), sides=16)
     m = Maker("Duck", None)                                               # its middle is where the water comes up to
     duck(m, (0, 0, -.012), cuts=5)
     out.append(m)
