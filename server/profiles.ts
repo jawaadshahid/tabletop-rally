@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { parseDriverName } from '../src/room-protocol.ts'
-import { validMix } from '../src/preferences.ts'
+import { refreshSong, validMix } from '../src/preferences.ts'
 import { isCarIndex } from '../src/car-bounds.ts'
 
 const digest = (key: string) => createHash('sha256').update(key).digest('hex')
@@ -112,8 +112,8 @@ export function profiles(path = profilePath(process.env), clock = Date.now) {
     let driver = current, code
     if (action === 'register' || action === 'save') {
       const name = parseDriverName(profile?.name)
-      if (!name || !validMix(profile) || !('model' in profile) || !isCarIndex(profile.model)) return send(400)
-      const { model, music, effects, song, sound } = profile
+      if (!name || !validMix(refreshSong(profile)) || !('model' in profile) || !isCarIndex(profile.model)) return send(400)
+      const { model, music, effects, song, sound } = refreshSong(profile)
       const settings = JSON.stringify({ name, model, music, effects, song, sound })
       if (action === 'register') {
         if (current) return send(409)
@@ -148,7 +148,7 @@ export function profiles(path = profilePath(process.env), clock = Date.now) {
       responseTag = digest('profile-tab:' + digest(token))
       cookie(token)
     }
-    send(200, { profile: JSON.parse(settings), code, tag: responseTag, notice })
+    send(200, { profile: refreshSong(JSON.parse(settings)), code, tag: responseTag, notice })
   }
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (req.url !== '/api/profile') return next()

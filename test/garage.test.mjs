@@ -1452,12 +1452,12 @@ test('everything a car can hit sounds like what it is made of', async () => {
 })
 test('the playlist plays every song in turn, or the one picked, and no bar is empty', async () => {
   const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
-  assert.equal(songs.length, 9)
-  assert.equal(new Set(songs.map(song => song.name)).size, 9)
+  assert.equal(songs.length, 6)
+  assert.equal(new Set(songs.map(song => song.name)).size, 6)
   for (const song of songs) {
-    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass, song.name + ' bar ' + bar)
+    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass || partAt(song, bar).wobble, song.name + ' bar ' + bar)
     // A riff is two bars long, in order.
-    for (const { bass = [], lead = [] } of song.parts) for (const riff of [bass, lead]) {
+    for (const { bass = [], lead = [], answer = [], wobble = [] } of song.parts) for (const riff of [bass, lead, answer, ...wobble]) {
       riff.forEach(([on], i) => assert.ok(on < 2 * barSteps && (!i || on > riff[i - 1][0]), song.name))
     }
   }
@@ -1478,7 +1478,7 @@ test('the playlist plays every song in turn, or the one picked, and no bar is em
     assert.ok(Math.abs(seconds - song.bars * barSteps * stepSeconds(song)) < 1e-6)
   }
   box.choose(3)
-  assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 7, 8, 0, 3], 'round to the first again, then the one picked')
+  assert.deepEqual(heard, [1, 2, 3, 4, 5, 0, 3], 'round to the first again, then the one picked')
 })
 
 test('a room reports a tin impact once, even across multiple ticks between snapshots', () => {

@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { profiles, profilePath } from '../server/profiles.ts'
 import { carCount } from '../src/car-bounds.ts'
-import { initialMix, levels } from '../src/preferences.ts'
+import { initialMix, levels, refreshSong, validMix } from '../src/preferences.ts'
 
 async function start(t, api = profiles(':memory:')) {
   const server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()))
@@ -42,6 +42,24 @@ test('profile registration, cross-device defaults, validation and sign-out', asy
   await call('logout', {}, cookie)
   assert.deepEqual((await (await call('read', {}, cookie)).json()).profile, null)
   assert.deepEqual((await (await call('read', {}, other)).json()).profile, profile)
+})
+
+test('a new player hears music, on a song that exists', () => {
+  assert.ok(validMix(initialMix))
+  assert.ok(levels(initialMix, false).music > 0)
+})
+
+test('a song taken off the playlist becomes Power Cut and the rest of the profile is kept', async t => {
+  for (const song of ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver']) {
+    const saved = { ...initialMix, name: 'Driver', model: 2, music: 15, song }
+    assert.deepEqual(refreshSong(saved), { ...saved, song: 'Power Cut' })
+    assert.ok(validMix(refreshSong(saved)))
+  }
+  assert.equal(validMix(refreshSong({ ...initialMix, song: 'unknown' })), false)
+  // A tab opened before the change can still save.
+  const call = await start(t)
+  const response = await call('register', { profile: { ...initialMix, name: 'Driver', model: 2, music: 15, song: 'Redline' } })
+  assert.deepEqual((await response.json()).profile, { ...initialMix, name: 'Driver', model: 2, music: 15, song: 'Power Cut' })
 })
 
 test('voice attenuates effects without overriding mute or changing saved volumes', () => {
