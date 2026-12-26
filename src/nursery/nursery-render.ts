@@ -482,7 +482,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   // The balls: one mesh for each colour, drawn once for all of them.
   const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
   // A ball is round to look at, with the seam where its halves were joined: a fine darker line that shows it rolling.
-  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 16
+  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 20
   const corners: number[] = [], turned: number[] = [], shades: number[] = []
   const corner = (i: number, j: number) => {
     const up = lats[i], turn = 2 * Math.PI * j / lons, n = [Math.sin(up) * Math.cos(turn), Math.cos(up), Math.sin(up) * Math.sin(turn)]
