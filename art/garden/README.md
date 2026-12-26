@@ -4,7 +4,8 @@ One of the game's tracks, ID `garden`: solo, Lap Race and Elimination. Open `/?t
 mixed up with the Garage Shed (`garage`).
 
 For work on it, run `npm run dev` and open `/garden.html`, which is not part of the build. `?at=0.5` starts half way round the lap,
-`?clock=2` starts the hazards at that second and `?hold` keeps everything still. `?race=laps` and `?race=elimination` race three computer
+`?clock=2` starts the hazards at that second and `?hold` keeps everything still. `?look=3.3,2.4` points the
+camera at a spot on the plan, in metres (a third number is how high), and `?zoom=2` goes nearer. `?race=laps` and `?race=elimination` race three computer
 drivers, on the server's own race.
 
 In rooms `server/garden-race.ts` runs the hazards and `src/garden/garden-motion.ts` packs where they are; `garden-room-render.ts` only
@@ -38,8 +39,13 @@ what each solid here is made of).
   nest is a group of its own (`nest`), since it fades.
 - `plants.py` grows the flowers. Each corner of a petal or leaf carries its own light, baked, so in the game plants need no lighting. `clear()`
   leaves out any bloom or leaf that would hide the road from the camera.
-- `make_textures.py` makes the grass, soil, path, gravel, hedge and bark: thousands of modelled blades and crumbs, looked at from above.
-- `garden-grass.json` says where tufts stand and how much sun each gets; `src/garden/garden-look.ts` grows the blades from that.
+- `make_textures.py` makes the grass, soil, path, gravel, hedge, bark, rock, brick and the pond's bed: thousands of modelled blades and crumbs, looked at from above.
+- `garden-grass.json` says where tufts stand and how much sun each gets, and in `fringe` the short blades that lean over every cut edge of
+  a lawn; `src/garden/garden-look.ts` grows the blades from that.
+- The pond is one flat sheet. How bright its corners are says how deep it is there; `src/garden/garden-pond.ts` draws the rest: the bed
+  under it, ripples, koi, the light on the shallows and what the surface mirrors. None of that touches the driving.
+- What grows sways a little. How far is the fourth number of a corner's colour, by its height over its own ground (`standing()`).
+- The lawn that stays round the nest when its turf fades takes its light from that turf (`under_turf()`).
 - The sun's strength and colour stand both in `build_garden_art.py` and in `garden-look.ts`, and must match.
 - Very small things (pebbles, the rings of a sawn log) are marked `lies` and take the light of what they lie on. With too many separate
   pieces the light picture has no room left, and everything bakes black. Wide strips such as the road must not be: they would take their

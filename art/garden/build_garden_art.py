@@ -60,12 +60,13 @@ FINISHES.update({
     "mown": own("mown", shiny=.12), "lawn": own("lawn", shiny=.12), "soil": own("soil"), "path": own("path"), "gravel": own("gravel"), "hedge": own("hedge", shiny=.14),
     "bark": own("bark", "grain", .15, long=1, boards=1),
     "sawn": dict(tex="sawn", tile=1, uv="own", rough=.85, shiny=.15),
+    "rock": own("rock", "vary", .22), "brick": own("brick", "vary", .12),
     "stone": dict(tex="plaster", tile=.30, uv="vary", relief=.9),
     "clay": dict(tex="plaster", tile=.35, uv="vary", relief=.5),
     "old": dict(tex="lumber", tile=.42, uv="grain", relief=.6, long=1, boards=4),
     "new": dict(tex="timber", tile=.42, uv="grain", relief=.5, long=1, boards=4),
     "wood": dict(rough=.8, shiny=.2),
-    "water": dict(rough=.06, shiny=.6),
+    "water": dict(tex="pond", tile=ground.TILE["pond"], uv="", rough=.06, shiny=.6),       # its bed: garden-pond.ts draws the water over it
     "plastic": dict(rough=.34),
     "cloth": dict(rough=.9, shiny=.1),
     "chalk": dict(rough=.95, shiny=.1, clear=.80),
@@ -75,7 +76,7 @@ FINISHES.update({
 theirs = making.picture
 
 
-SHARP = {"hedge": 512, "gravel": 640, "soil": 704, "lawn": 768, "mown": 960}
+SHARP = {"hedge": 512, "gravel": 640, "soil": 704, "lawn": 768, "mown": 960, "rock": 512, "brick": 448, "pond": 704, "bark": 768}
 
 
 def picture(name, plain=False):
@@ -90,6 +91,19 @@ def picture(name, plain=False):
 
 
 making.picture = picture
+
+
+LIFTED = .036
+
+
+def under_turf(objects, now, then):
+    """The lawn below the nest's turf would be baked black, so close is that above it. It takes its light from there instead: for as
+    long as that is worked out, it lies on top."""
+    for o in objects:
+        lawn = {i for p in o.data.polygons if o.data.materials[p.material_index].name == "lawn" for i in p.vertices}
+        for i in lawn if o.name != "room.nest" else ():
+            if abs(o.data.vertices[i].co.z - now) < 1e-5 and (now or o.name.startswith("lies.")):
+                o.data.vertices[i].co.z = then
 
 
 def save_shade(shadows):
@@ -108,7 +122,8 @@ def save_shade(shadows):
 PATH = [p for p in ROAD if on_bed(*back(p[1], p[2]), .27) and p[2] > Y(5.72)]
 MOWN = [i for a, b in ((PATIO_END, BED_IN), (BED_OUT, DOWN), (UP, BOARDS), (BANK, LOG)) for i in run(a, b)]
 near_path = lambda x, y: min(math.hypot(x - p[1], y - p[2]) - p[4] for p in PATH)
-long_grass = lambda i: 24 * U if i in VERGE and "L" not in data["kinds"][i] else 0         # nothing grows over a painted line
+overgrown = lambda i: i % N in VERGE and "L" not in data["kinds"][i % N]                   # nothing grows over a painted line
+long_grass = lambda i: 24 * U * next((k for k in range(9) if not (overgrown(i - k) and overgrown(i + k))), 9) / 9      # it begins and ends little by little
 
 
 def strip(m, material, colour, run, side, up, jagged=0.0, lies=False, parts=1, worn=1.0):
@@ -158,6 +173,16 @@ def patches(x0, y0, x1, y1):
     return [(a, c, b, d) for a, b in zip(xs, xs[1:]) for c, d in zip(ys, ys[1:])]
 
 
+def mottled(o):
+    """No lawn is one green: parched and lush parts, much larger than a tile of its picture, so that nobody sees that repeat."""
+    tint, at = o.data.color_attributes["Tint"].data, np.array([o.matrix_world @ v.co for v in o.data.vertices])
+    dry = sum(np.sin(at[:, 0] * a + at[:, 1] * b + c) for a, b, c in ((2.1, 1.3, .4), (-1.7, 3.1, 2.2), (4.3, -2.9, 5.1), (6.1, 5.3, 1.7), (-9.7, 7.9, 3.3))) / 5 ** .5
+    for loop in o.data.loops:
+        c, d = tint[loop.index].color, dry[loop.vertex_index]
+        tint[loop.index].color = (min(1, c[0] * (1 + .15 * d)), min(1, c[1] * (1 + .02 * d)), min(1, c[2] * (1 - .10 * d)), 1)
+    return o
+
+
 def grid(m, x0, y0, x1, y1, rise, material, colour, step=.10):
     nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
     bm = bmesh.new()
@@ -188,7 +213,7 @@ def floors():
             whole = left
         for part in whole:
             for piece in patches(*part):
-                speckled(grid(m, *piece, lambda *_: 0, "lawn", "#d9d9d0", .14), .60, .86, 5)
+                mottled(speckled(grid(m, *piece, lambda *_: 0, "lawn", "#d9d9d0", .07), .58, .92, 5))
     # The road over the lawn: mown in stripes, narrower where longer grass grows in from both sides.
     def striped(material, numbers, colours, low, jagged):
         runs = []
@@ -210,8 +235,10 @@ def floors():
 
     def thick(x, y):
         """Turf is thick where it bridges the tunnel, and runs out level with the lawn everywhere else."""
-        rim = any(not held(x + a, y + b) for a in (-.01, .01) for b in (-.01, .01))
-        return .0012 if rim and not over_nest(X(x), Y(y), -.045) else .034
+        if over_nest(X(x), Y(y), -.045):
+            return .034
+        far = next((r for r in (.01, .06, .11, .16) if any(not held(x + r * math.cos(a), y + r * math.sin(a)) for a in (k * math.pi / 4 + .02 for k in range(8)))), .2)
+        return {.01: .0012, .06: .0075, .11: .0185, .16: .0285}.get(far, .034)
     # The layout lays it in squares of 5 cm. Where the road goes in and comes out, it is cut along a crumbling curve instead of round them.
     mouth, cell = [p for p, q in zip(ROAD, points) if -38 < q[2] < -1], .05
     deep = [(p, edges[p[0]] * U) for p, q in zip(ROAD, points) if q[2] < -45]
@@ -265,10 +292,44 @@ def floors():
             x, y = left + i * cell, top + j * cell
             if (i, j) not in cut and held(x + cell / 2, y + cell / 2):
                 lawn.faces.new([lawn.verts.new((X(px), Y(py), thick(px, py))) for px, py in ((x, y), (x, y + cell), (x + cell, y + cell), (x + cell, y))])
+    # The hole below follows the road, not those squares: the lawn that stays when the turf fades reaches up to the lip of the walls.
+    tiles = {}
+
+    def behind(x, y):
+        px, py = X(x), Y(y)
+        return (np.hypot(DUG[:, 0] - px, DUG[:, 1] - py) - DUG[:, 3]).min() - .021 + .0035 * math.sin(px * 61 + 2 * math.sin(py * 37)) + .0025 * math.sin(py * 118 + px * 83)
+    fixed = squares("grass")
+    bare = lambda x, y: over_nest(X(x), Y(y), .05) and not any(a < x < c and b < y < d for a, b, c, d in fixed)     # a hole that the turf bridges
+    for i in range(-2, across + 2):
+        for j in range(-2, along + 2):
+            x, y = left + i * cell, top + j * cell
+            if not (held(x + cell / 2, y + cell / 2) or bare(x + cell / 2, y + cell / 2)):
+                continue
+            stays = tiles.setdefault((i // 8, j // 8), None) or tiles.__setitem__((i // 8, j // 8), bmesh.new()) or tiles[i // 8, j // 8]
+            at = [[behind(x + a * cell / 4, y + b * cell / 4) for a in range(5)] for b in range(5)]
+            if min(map(min, at)) > 0:
+                stays.faces.new([stays.verts.new((X(px), Y(py), 0)) for px, py in ((x, y), (x, y + cell), (x + cell, y + cell), (x + cell, y))])
+                continue
+            for b in range(4):
+                for a in range(4):
+                    around, kept = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)], []
+                    for (a0, b0), (a1, b1) in zip(around, around[1:] + around[:1]):
+                        here, there = at[b0][a0], at[b1][a1]
+                        if here > 0:
+                            kept.append((a0, b0))
+                        if (here > 0) != (there > 0):
+                            t = here / (here - there)
+                            kept.append((a0 + (a1 - a0) * t, b0 + (b1 - b0) * t))
+                    if len(kept) > 2:
+                        stays.faces.new([stays.verts.new((X(x + u * cell / 4), Y(y + v * cell / 4), 0)) for u, v in kept])
+    for stays in tiles.values():
+        bmesh.ops.remove_doubles(stays, verts=stays.verts, dist=1e-5)
+        stays.normal_update()
+        mottled(speckled(m.add(stays, "lawn", "#d9d9d0", as_drawn=True), .58, .92, 5))["lies"] = True
     for bm in (lawn, earth):
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
         bm.normal_update()
-    speckled(over.add(lawn, "lawn", "#d9d9d0", as_drawn=True), .60, .86, 5)
+    mottled(speckled(over.add(lawn, "lawn", "#d9d9d0", as_drawn=True), .58, .92, 5))
     speckled(over.add(earth, "soil", "#d8c4ae", as_drawn=True), .62, 1.0, 30)
     for q in tops:
         x0, y0, x1, y1 = q
@@ -281,7 +342,7 @@ def floors():
                     bm = bmesh.new()
                     bm.faces.new([bm.verts.new((X(x), Y(y), z)) for (x, y), z in ((p, max(.0045, thick(*p))), (p, .004), (q2, .004), (q2, max(.0045, thick(*q2))))])
                     over.add(bm, "soil", "#d8c4ae", as_drawn=True)
-    speckled(strip(m, "path", "#d9b48c", [ROAD[i] for i in run(DOWN - 7, UP + 7)], lambda p: p[4] + .011, .0002, parts=8, worn=.62), .72, 1.0, 9)
+    speckled(strip(m, "path", "#bbb5ab", [ROAD[i] for i in run(DOWN - 7, UP + 7)], lambda p: p[4] + .011, .0002, parts=8, worn=.62), .72, 1.0, 9)
     # Low shrubs fill the border inside the climb: whoever falls into them is put back.
     cells = [(*plan(*s["p"][0][:2]), *plan(*s["p"][2][:2])) for s in shapes if s["k"] == "sheet" and s["n"] == "pit" and s["p"][0][2] > 0]
     within = lambda x, y: any(a - 1e-6 <= x <= c + 1e-6 and b - 1e-6 <= y <= d + 1e-6 for a, b, c, d in cells)
@@ -311,6 +372,15 @@ def floors():
         return BED - .004 + min(1, max(0, away / .05)) * (.006 + .0045 * rough)
     for q in patches(x0 - .01, y0 - .01, x1 + .01, y1 + .01):
         speckled(grid(m, *q, heap, "soil", "#f0e6dc", .025), .78, 1.0, 9)
+    # Gravel kicked out over the ends of its road.
+    grit = random.Random(21)
+    for i, on in ((FOOT, -1), (PATIO, 1)):
+        for _ in range(60):
+            far, off = abs(grit.gauss(0, 1.1)), grit.uniform(-.92, .92) * edges[i] * U
+            k = math.floor(far * on)
+            spot = beside(i + k, off).lerp(beside(i + k + 1, off), far * on - k)
+            size = grit.uniform(.004, .010)
+            m.pebble("rock", grit.choice(("#cbbda6", "#a89a86", "#e0d5c2")), (size, size * .8, size * .5), (spot.x, spot.y, spot.z), .2, (0, 0, grit.uniform(0, 6.28)), cuts=1)["lies"] = True
     fine = []
     for a, b in zip(PATH, PATH[1:]):
         if b[0] == a[0] + 1:
@@ -407,17 +477,30 @@ def rest(garden):
             n = int((w - .12) / gap)
             for k in range(n):
                 garden.vegetable(kind, x + (k + .5 - n / 2) * gap + pick.uniform(-.006, .006), y + ((j + .5) / len(rows) - .5) * (d - .10), top)
-    # The tree's leaves, in clumps, left out wherever they would come between the camera and the road.
+    # The tree's leaves, in clumps, left out wherever they would come between the camera and the road: a crown that closes over the trunk.
     trunk = next(s for s in shapes if s["n"] == "Tree trunk")
-    tx, ty, clumps = trunk["x"] * U, -trunk["y"] * U, 0
-    for k in range(230):
-        a, far = pick.uniform(0, 6.28), .02 + 1.18 * pick.random() ** .62
-        x, y, z = tx + far * math.cos(a), ty + far * math.sin(a), 1.56 + pick.uniform(-.04, .22)
-        if not garden.clear(x, y, z, .165) or not (.05 < x + WIDE / 2 and y < Y(.05)):
+    tx, ty, clumps = trunk["x"] * U, -trunk["y"] * U, []
+    for k in range(3400):
+        a, far = pick.uniform(0, 6.28), 1.22 * pick.random() ** .62
+        x, y = tx + far * math.cos(a), ty + far * math.sin(a)
+        z = 1.60 + .20 * max(0, 1 - (far / .75) ** 2) + pick.uniform(-.07, .07)
+        if not garden.clear(x, y, z, .115) or not (.05 < x + WIDE / 2 and y < Y(.05)) or any(math.dist((x, y, z), c) < .096 for c in clumps):
             continue
-        clumps += 1
-        garden.leaves(x, y, z, 37)
-    print("Clumps of leaves:", clumps)
+        clumps.append((x, y, z))
+        garden.leaves(x, y, z, pick.random() < .6)
+        if pick.random() < .15:
+            garden.apple(x + pick.uniform(-.05, .05), y + pick.uniform(-.05, .05), z + .075)
+    print("Clumps of leaves:", len(clumps))
+    # Creeping plants in the gaps of the edging, on the side away from the road.
+    for k, s in enumerate(s for s in shapes if s["n"] == "Edge block"):
+        x, y = s["x"] * U, -s["y"] * U
+        if s["z0"] > 30 or pick.random() < .62:
+            continue
+        i = min(ROAD, key=lambda p: math.hypot(p[1] - x, p[2] - y) + 3 * abs(p[3] - s["z0"] * U))
+        out = Vector((x - i[1], y - i[2], 0)).normalized()
+        px, py = x + out.x * (s["halfY"] * U + .012), y + out.y * (s["halfY"] * U + .012)
+        if not on_bed(*back(px, py), .03) and not (back(px, py)[0] > 6.2 and back(px, py)[1] > 5.55):
+            garden.creeper(px, py, 0, pick.uniform(.028, .055), pick.choice((None, None, "#f4f0fa", "#c9a6e0", "#f3e27a")))
     # Reeds and irises by the water, ferns and broad leaves in the shade of the tree, and a few flowers along the fences.
     for x, y, kind in ((2.52, 1.72, "reed"), (2.60, 1.60, "reed"), (4.15, 2.55, "reed"), (4.20, 2.72, "reed"), (4.02, 3.10, "reed"), (3.92, 3.22, "iris"), (4.24, 2.38, "iris"), (2.72, 1.55, "iris"), (3.62, 3.46, "iris"), (3.40, 3.52, "reed"),
                        (2.35, 2.12, "fern"), (1.62, 2.12, "fern"), (.95, 2.10, "fern"), (2.05, 2.28, "broad"), (1.30, 2.22, "broad"), (.20, 2.35, "fern"), (.18, 2.95, "broad"), (.20, 3.45, "fern"), (.17, 4.20, "fern"), (.22, 4.55, "broad"),
@@ -428,12 +511,38 @@ def rest(garden):
         garden.flower(kind, X(x), Y(y), 0, 0, high, count, r, spread, colours, leaves=16, leaf=(.05, .012))
     for x, y, r in ((8.55, 6.58, .105), (8.60, 5.78, .085), (6.42, 5.73, .070), (8.36, 6.65, .060)):     # the pots on the patio
         garden.potful(X(x), Y(y), .08 + r * 1.58, r)
+    # The pond's margin: marsh marigolds, forget-me-nots and moss between the stones.
+    for _ in range(230):
+        a = pick.uniform(0, 6.283)
+        by = pick.uniform(.955, 1.17)
+        x, y = X(3.3 + .88 * by * math.cos(a)), Y(2.42 - 1.0 * by * math.sin(a))
+        if off_road(x, y) < .05 or shortcut_near(x, y, .03):
+            continue
+        garden.creeper(x, y, .006, pick.uniform(.025, .050), pick.choice((None, None, None, "#8fb4ee", "#f2c521")))
     made = 0
     for _ in range(1500):
         x, y = pick.uniform(X(.1), X(8.65)), pick.uniform(Y(6.7), Y(.08))
         if made < 90 and pick.random() < .6 and free(x, y, .03):
             made += 1
             (garden.dandelion if pick.random() < .16 else garden.lawn_daisy)(x, y)
+    for i, on in joins():                                    # grass straggles out over whatever the road goes on with
+        wide = edges[i] * U - long_grass(i)
+        waves = [(pick.uniform(14, 60), pick.uniform(0, 6.28)) for _ in range(5)]
+        for _ in range(430):
+            off = pick.uniform(-wide, wide)
+            reach = .017 + .016 * sum(math.sin(off * k + p) for k, p in waves) / 1.6
+            far = pick.uniform(-.014, .004) if reach <= 0 or pick.random() < .35 else reach * pick.random()
+            k = far / (21.8 * U)
+            spot = beside(i, off, .0008).lerp(beside(i + on * max(1, math.ceil(k)), off, .0008), k / max(1, math.ceil(k)))
+            ahead = beside(i + on, 0) - beside(i, 0)
+            a = math.atan2(ahead.y, ahead.x) + pick.gauss(0, .9)
+            garden.sheet(spot, (math.cos(a), math.sin(a), pick.uniform(.25, .8)), (0, 0, 1), pick.uniform(.009, .017), .0027, pick.choice(("#b9d468", "#a3c45a", "#cbdc7c", "#93b954")), curl=-.7, n=2, base=.62, tip=1.15)
+
+
+def joins():
+    """Where the mown road ends: its last point there, and which way on along the road (1 or -1) something else begins."""
+    mown = {i for i in MOWN if not on_bed(*back(*ROAD[i][1:3]), .20)}
+    return [(i, on) for i in sorted(mown) for on in (1, -1) if (i + on) % N not in mown]
 
 
 def in_pond(px, py, more=0.0):
@@ -493,6 +602,21 @@ def planting():
     return [part.mesh(f"Plants {k}") for k, part in enumerate(done)], garden.blooms
 
 
+TALL_BEDS = [(s["x"] * U, -s["y"] * U, s["halfX"] * U, s["halfY"] * U, s["z1"] * U - .022) for s in shapes if s["n"] == "Vegetable bed"]
+
+
+def standing(x, y, z):
+    """How high the ground is under a plant."""
+    px, py = back(x, y)
+    if z > 1.2:
+        return z - .09                                       # the tree's leaves all move alike
+    if on_bed(px, py, .05):
+        return BED
+    if px > 6.25 and py > 5.6:
+        return .21
+    return next((top for bx, by, w, d, top in TALL_BEDS if abs(x - bx) < w and abs(y - by) < d), 0)
+
+
 def leaf_light(grown):
     """How plants look in the light, worked out at each corner; a third of it shines through from behind."""
     mat = bpy.data.materials.new("leafy")
@@ -530,12 +654,20 @@ def leaf_light(grown):
             held[:, 3] = 1
             o.data.color_attributes["Light"].data.foreach_set("color", held.ravel())
             print("Light on", o.name, (2 * held[:, :3].mean(axis=0)).round(3))
+        for o in grown:                                      # how far the wind moves each corner: more, the higher it is over its own ground
+            corners = np.empty(len(o.data.vertices) * 3, np.float32)
+            o.data.vertices.foreach_get("co", corners)
+            corners = corners.reshape(-1, 3)
+            o.data.color_attributes["Light"].data.foreach_get("color", held := np.empty(len(corners) * 4, np.float32))
+            held[3::4] = np.clip([z - standing(x, y, z) for x, y, z in corners], 0, .25) / .25
+            o.data.color_attributes["Light"].data.foreach_set("color", held)
         tint.layer_name = "Light"
         for o in grown:
             o.data.color_attributes.remove(o.data.color_attributes["Tint"])
         for link in list(out.inputs["Surface"].links):
             links.remove(link)
         links.new(tint.outputs[0], bsdf.inputs["Base Color"])
+        links.new(tint.outputs[1], bsdf.inputs["Alpha"])     # or the exporter leaves that number out
         links.new(bsdf.outputs[0], out.inputs["Surface"])
     return light
 
@@ -574,6 +706,39 @@ def grass():
         lit = sum(not scene.ray_cast(deps, Vector((x + rng.uniform(-.008, .008), y + rng.uniform(-.008, .008), tall * .8)), sun)[0] for _ in range(4)) / 4
         out.append([round(x / U), round(-y / U), round(tall / U), lit])
     print("Tufts of grass:", len(out))
+    return out
+
+
+def fringe():
+    """Short grass where the mown road ends, leaning over that edge, so that no straight cut shows: as the tufts, and which way it leans."""
+    rng, out = random.Random(5), []
+    scene, sun = bpy.context.scene, Vector((track["toSun"][0], -track["toSun"][2], track["toSun"][1])).normalized()
+    deps = bpy.context.evaluated_depsgraph_get()
+    for i in [*MOWN, *run(FOOT + 1, PATIO)]:
+        if on_bed(*back(*ROAD[i][1:3]), .2) or (i + 1) % N not in {*MOWN, *run(FOOT, PATIO)}:
+            continue
+        gap = (beside(i + 1, 0) - beside(i, 0)).length
+        for at, s in ((0, -1), (1, 1)):
+            painted, long = "L" in data["kinds"][i][at], long_grass(i)
+            for _ in range(round(gap / .0052)):
+                t, off = rng.random(), rng.uniform(.0005, .008) if painted else rng.gauss(.001, .0045)
+                a, b = (beside(k, s * ((edges[k % N] * U) - long + off)) for k in (i, i + 1))
+                p = a.lerp(b, t)
+                way = (beside(i, s) - beside(i, 0)).normalized()
+                lean = math.atan2(way.y, way.x) + rng.gauss(0 if painted or rng.random() < .5 else math.pi, .8)
+                lit = sum(not scene.ray_cast(deps, Vector((p.x + rng.uniform(-.005, .005), p.y + rng.uniform(-.005, .005), .011)), sun)[0] for _ in range(4)) / 4
+                out.append([round(p.x / U, 1), round(-p.y / U, 1), round(rng.uniform(.009, .017) / U, 1), lit, round(-lean, 1)])
+    for i in run(DOWN + 2, UP - 2):                          # and round the hole that shows when the turf over the nest fades
+        gap = (beside(i + 1, 0) - beside(i, 0)).length
+        for s in (-1, 1):
+            for _ in range(round(gap / .0065) if points[i][2] * U < -.055 else 0):
+                p = beside(i, s * (edges[i] * U + rng.uniform(.021, .031))).lerp(beside(i + 1, s * (edges[(i + 1) % N] * U + rng.uniform(.021, .031))), rng.random())
+                if (np.hypot(DUG[:, 0] - p.x, DUG[:, 1] - p.y) - DUG[:, 3]).min() < .020:
+                    continue                                 # inside a bend, over the road's other arm
+                way = (beside(i, 0) - beside(i, s)).normalized()
+                lit = sum(not scene.ray_cast(deps, Vector((p.x, p.y, .036)), sun)[0] for _ in range(1))
+                out.append([round(p.x / U, 1), round(-p.y / U, 1), round(rng.uniform(.009, .016) / U, 1), lit, round(-(math.atan2(way.y, way.x) + rng.gauss(0, .6)), 1)])
+    print("Fringe:", len(out))
     return out
 
 
@@ -675,17 +840,19 @@ if __name__ == "__main__":
     save_shade(shadows)
     office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), np.maximum(light, .05))
     bpy.context.view_layer.update()
-    tufts = grass()
+    tufts, edging = grass(), fringe()
     print(f"{time.perf_counter() - office.began:.0f} s in")
     light_plants()
+    under_turf(lying, 0, LIFTED)
     office.lay_down(room, lying)
+    under_turf(room, LIFTED, 0)
     office.export(room)
     shutil.move(os.path.join(DRAFT, "office-room.glb"), os.path.join(DRAFT, "room.glb"))
     office.kit.drop_unseen = no_directions
     office.export(grown_up)
     sky()
     with open(os.path.join(OUT, "garden-grass.json"), "w") as f:
-        json.dump({"layout": layout_mark(), "tufts": [round(v, 1) if v % 1 else int(v) for t in tufts for v in t], "blooms": [[round(x / U), round(-y / U), round(z / U), round(r / U)] for x, y, z, r in blooms]}, f, separators=(",", ":"))
+        json.dump({"layout": layout_mark(), "tufts": [round(v, 1) if v % 1 else int(v) for t in tufts for v in t], "fringe": [round(v, 1) if v % 1 else int(v) for t in edging for v in t], "blooms": [[round(x / U), round(-y / U), round(z / U), round(r / U)] for x, y, z, r in blooms]}, f, separators=(",", ":"))
     for old, new in (("room.glb", "room.glb"), ("office-room.glb", "plants.glb"), ("office-lightmap.webp", "lightmap.webp"), ("office-shade.webp", "shade.webp"), ("env.webp", "env.webp")):
         shutil.move(os.path.join(DRAFT, old), os.path.join(OUT, "garden-" + new))
         print(f"garden-{new}: {os.path.getsize(os.path.join(OUT, 'garden-' + new)) / 1e6:.2f} MB")

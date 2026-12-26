@@ -2626,9 +2626,9 @@ def tighten(path):
     for mesh in doc["meshes"]:
         for prim in mesh["primitives"]:
             accessor = doc["accessors"][prim["attributes"]["COLOR_0"]]
-            if accessor["componentType"] == 5126:
+            if accessor["componentType"] in (5126, 5123):        # the exporter writes 16-bit numbers when a colour comes with its fourth one
                 wide = 4 if accessor["type"] == "VEC4" else 3
-                values = np.frombuffer(views[accessor["bufferView"]], "<f4").reshape(-1, wide)
+                values = np.frombuffer(views[accessor["bufferView"]], "<f4").reshape(-1, wide) if accessor["componentType"] == 5126 else np.frombuffer(views[accessor["bufferView"]], "<u2").reshape(-1, wide) / 65535
                 packed = np.full((len(values), 4), 255, "u1")                      # spaced as the eye sees them: the game undoes that
                 packed[:, :wide] = np.round(np.clip(values, 0, 1) ** (1 / 2.2) * 255)
                 views[accessor["bufferView"]] = packed.tobytes()

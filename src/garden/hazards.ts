@@ -80,6 +80,8 @@ export function antsAt({ from, to, z }: GardenHazards['ants'][number], i: number
 }
 export const frogRound = 6
 const frogSits = 1.8, frogPuffs = 1.3, frogHop = .4, frogRests = 1
+/** When in its round it leaves its pad, and when it lands on the other one. */
+export const frogLeaves = frogSits + frogPuffs, frogLands = frogLeaves + 2 * frogHop + frogRests
 /** The frog: from its pad to a spot on the boards, a rest there, and on to the other pad. Next time it comes back the other way. */
 export function frogAt({ pads, land, z }: GardenHazards['frog'], time: number) {
   const way = Math.floor(time / frogRound) % 2, t = time % frogRound, from = pads[way], to = pads[1 - way], stop = land[way]

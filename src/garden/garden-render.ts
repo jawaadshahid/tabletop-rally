@@ -84,7 +84,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     node.addComponent('render', { meshInstances: [new MeshInstance(meshOf(sketch), material)], castShadows: true })
     parent.addChild(node)
   }
-  const { frame, fading } = await gardenLook(app, sun, reflections, seeThrough)
+  const { frame, fading } = await gardenLook(app, sun, seeThrough)
 
   // ---------------------------------------------------------------- what hides the car fades
   const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
@@ -210,7 +210,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     }
     camera.setPosition(focus.set(x * metres, 0, y * metres).add(offset.set(0, distance, .01)))
     camera.lookAt(focus.set(x * metres, 0, y * metres))
-    frame(focus, 0)
+    frame(focus, camera.getPosition(), 0)
     const everything = () => drawEverything(app, camera.camera!, sun.light!)
     // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that (the engine never clears
     // it). So each is made both ways, as in the Home Office, or some would be built again on the road.
@@ -269,7 +269,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
-    frame(focus, clock.time)
+    frame(focus, camera.getPosition(), clock.time)
     app.render()
     if (identify) {
       const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)

@@ -233,6 +233,7 @@ test('the artwork was made from the layout as it is now, and no flower stands on
     'run build_garden_art.py again')
   const { points } = track.track
   assert.equal(grass.tufts.length % 4, 0)
+  assert.equal(grass.fringe.length % 5, 0)
   for (let at = 0; at < grass.tufts.length; at += 4) { const [x, y] = grass.tufts.slice(at); assert.ok(points.every((p, i) => Math.abs(p[2]) > 40 || Math.hypot(p[0] - x, p[1] - y) > track.edges[i] - 26), `a tuft on the road at ${x} ${y}`) }
   for (const s of track.shapes.filter(s => ['Flower stem', 'Flower row', 'Plant label', 'Bed stone'].includes(s.n))) {
     assert.ok(points.every((p, i) => Math.hypot(Math.max(0, Math.abs(p[0] - s.x) - s.halfX), Math.max(0, Math.abs(p[1] - s.y) - s.halfY)) > track.edges[i]), `${s.n} on the road`)
