@@ -8,16 +8,21 @@ import { officeRoomCourse } from './office/office-room-course.ts'
 import type { Course, CourseId } from './route.ts'
 export type { Course, CourseId, Point } from './route.ts'
 
+/** In the order the track picker shows them, first at the top. Rooms name a track by its ID, so the order is free to change. */
 export const courses: Record<CourseId, Course> = {
-  desk: officeRoomCourse,
-  games: gamesRoomCourse,
-  garage: garageRoomCourse,
-  bathroom: bathroomRoomCourse,
-  garden: gardenRoomCourse,
-  kitchen: kitchenRoomCourse,
   nursery: nurseryRoomCourse,
+  garden: gardenRoomCourse,
+  garage: garageRoomCourse,
+  kitchen: kitchenRoomCourse,
+  bathroom: bathroomRoomCourse,
+  games: gamesRoomCourse,
+  desk: officeRoomCourse,
 }
 
+/** The menu suggests one of these when the address names no track, so that is where a new driver starts. */
+export const starterCourses: CourseId[] = ['nursery', 'garden']
+
+/** The track of a room whose messages name none. Not where drivers start: see `starterCourses`. */
 export const defaultCourse: CourseId = 'desk'
 export function isCourseId(value: unknown): value is CourseId {
   return typeof value === 'string' && Object.hasOwn(courses, value)
