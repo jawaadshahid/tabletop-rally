@@ -138,9 +138,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 }
 .car-info { margin: auto 0; padding: 0 var(--gutter); align-self: flex-start; }
 .car-name { max-width: 7.5em; margin: 10px 0 16px; font: var(--display); font-size: clamp(28px, 3.5vw, 54px); font-stretch: 125%; line-height: .95; letter-spacing: -.02em; text-transform: uppercase; }
-.car-info dl { display: grid; grid-template-columns: auto auto; gap: 8px 22px; width: max-content; margin: 0; padding-top: 14px; border-top: 1px solid #fff8eb40; font-size: 14px; }
-.car-info dt { color: var(--muted); }
-.car-info dd { margin: 0; font-weight: 700; }
+.car-place { width: max-content; margin: 0; padding-top: 12px; border-top: 1px solid #fff8eb40; font-size: 14px; font-weight: 700; }
 .car-pager { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .car-pager button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
 .car-pager > button:disabled { opacity: .25; cursor: default; }
@@ -164,7 +162,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
   .stage::after { background: linear-gradient(0deg, #04070f 26%, #04070f00 50%), linear-gradient(#04070fe6, #04070f00 26%); }
   .car-info { align-self: stretch; margin: auto 0 8px; }
   .car-name { max-width: none; margin: 8px 0 12px; font-size: clamp(20px, 8vw, 48px); }
-  .car-info dl { grid-template: auto auto / repeat(3, auto); grid-auto-flow: column; justify-content: space-between; gap: 3px 12px; width: auto; padding-top: 11px; font-size: 13px; }
+  .car-place { width: auto; padding-top: 11px; font-size: 13px; }
   .car-pager { gap: 0; }
 }
 @media (min-width: 700px) {
@@ -185,7 +183,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 }
 @media (min-aspect-ratio: 1) and (max-height: 480px) {
   .car-name { margin: 6px 0 9px; font-size: 22px; }
-  .car-info dl { gap: 4px 16px; padding-top: 9px; font-size: 12px; }
+  .car-place { padding-top: 9px; font-size: 12px; }
   .car-pager .car-strip button { width: 58px; }
 }
 

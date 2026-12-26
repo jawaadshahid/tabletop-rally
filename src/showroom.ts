@@ -64,12 +64,10 @@ export function showroom(menu: HTMLElement, pick: (index: number) => void) {
 
   function name(index: number) {
     shown = index
-    const { name, kind, engine } = carsInOrder[index]
+    const { name, kind } = carsInOrder[index]
     find('.car-name').textContent = name
     find('.car-kind').textContent = kind
-    find('.car-engine').textContent = `${engine.cylinders}-cylinder${engine.whistle ? ' turbo' : ''}`
-    find('.car-revs').textContent = engine.top.toLocaleString('en-GB') + ' rpm'
-    find('.car-place').textContent = `${index + 1} of ${carsInOrder.length}`
+    find('.car-place').textContent = `Car ${index + 1} of ${carsInOrder.length}`
     thumbs.forEach((thumb, i) => thumb.setAttribute('aria-current', String(i === index)))
     centre(index)
     ends()
