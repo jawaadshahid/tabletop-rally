@@ -298,7 +298,7 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 
 - `src/garage/cars.ts` lists the cars in the menu, with their names and colours. To add one, copy a
   build script, run it, bake its shadow and add it to the end of that list. Raise `carCount` in `src/car-bounds.ts` to match:
-  rooms and profiles refuse a car beyond it. `car/sculpt.py` is the modelling
+  rooms and profiles refuse a car beyond it. Give it a place in `order` in `cars.ts` too, which is the order drivers see. `car/sculpt.py` is the modelling
   kit the scripts share, and its top comment lists the commands.
 - The build scripts keep your hand edits: they only make a `.blend` if it is missing
   (`-- --force` rebuilds). After editing one, export with

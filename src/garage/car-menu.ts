@@ -1,6 +1,6 @@
 import { activeModel, chooseModel } from '../profile.ts'
 // The car button beside "Back to the game", and the menu it opens. The choice is remembered in this browser.
-import { garageCars } from './cars.ts'
+import { carsInOrder, garageCars } from './cars.ts'
 import type { GarageCarModel } from './cars.ts'
 import { popup } from './popup.ts'
 
@@ -11,7 +11,7 @@ export function savedCar(): GarageCarModel {
   if (activeModel !== undefined) return garageCars[activeModel] ?? garageCars[0]
   let id: string | null = null
   try { id = localStorage.getItem(stored) } catch { /* storage is blocked: start with the first car */ }
-  return garageCars.find(car => car.id === id) ?? garageCars[0]
+  return garageCars.find(car => car.id === id) ?? carsInOrder[0]
 }
 
 /** Remembers the car. A saved profile keeps its own default, so with one the choice lasts for this tab. */
@@ -27,7 +27,7 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
   const list = menu.querySelector<HTMLElement>('.car-list')!
   const note = menu.querySelector<HTMLElement>('.car-note')!
   let current = first
-  const cards = garageCars.map(car => {
+  const cards = carsInOrder.map(car => {
     const card = document.createElement('button')
     const picture = document.createElement('img')
     card.type = 'button'
@@ -40,10 +40,10 @@ export function carMenu(first: GarageCarModel, pick: (car: GarageCarModel) => Pr
     list.append(card)
     return card
   })
-  const mark = () => cards.forEach((card, i) => card.setAttribute('aria-pressed', String(garageCars[i] === current)))
+  const mark = () => cards.forEach((card, i) => card.setAttribute('aria-pressed', String(carsInOrder[i] === current)))
   const open = popup(toggle, menu, () => {
     note.textContent = ''
-    cards[garageCars.indexOf(current)].focus({ preventScroll: true })
+    cards[carsInOrder.indexOf(current)].focus({ preventScroll: true })
   })
   async function choose(car: GarageCarModel, card: HTMLButtonElement) {
     if (car === current) return open(false)
