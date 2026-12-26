@@ -38,7 +38,7 @@ def speckled(obj, low=.86, high=1.08, size=9.0):
 
 
 # ------------------------------------------------------------------ what lines the road
-BARKS, STONES = ("#f2e6d8", "#e4d6c4", "#ffffff"), ("#fffaf0", "#e6e3dc", "#fff0d8", "#dfe6e6", "#f6e2c6")
+BARKS, STONES = ("#f2e6d8", "#e4d6c4", "#ffffff"), ("#f6efe2", "#d9d6d0", "#efdcbf", "#cfd6d8", "#e2cdb0", "#b9b6b1", "#d8c3b4")
 
 
 def sawn(m, r, at, turn, sides=12):
@@ -49,7 +49,7 @@ def sawn(m, r, at, turn, sides=12):
     face = bm.faces.new([bm.verts.new((r * math.cos(a), r * math.sin(a), 0)) for a in ways])
     for loop, a in zip(face.loops, ways):
         loop[layer].uv = (.5 + .485 * math.cos(a + spin), .5 + .485 * math.sin(a + spin))
-    m.add(bm, "sawn", toned("#ffffff", m.random.uniform(.70, .98), m.random.uniform(0, .45)), at, turn, smooth=False, own_uv=True, as_drawn=True)
+    m.add(bm, "sawn", toned("#ffffff", m.random.uniform(.46, .90), m.random.uniform(.10, .75)), at, turn, smooth=False, own_uv=True, as_drawn=True)
 
 
 def log(m, long, r, at=(0, 0, 0), turn=0.0, sides=11):
@@ -58,14 +58,21 @@ def log(m, long, r, at=(0, 0, 0), turn=0.0, sides=11):
     with m.moved(at, turn):
         bend = rng.uniform(-.0035, .0035)
         line = [(-long / 2 + long * k / n, bend * math.sin(math.pi * k / n), r + .0004) for k in range(n + 1)]
-        m.hose("bark", rng.choice(BARKS), line, [r * rng.uniform(.94, 1.0) for _ in line], sides)
+        m.hose("bark", rng.choice(BARKS), line, [r * rng.uniform(.93, 1.0) for _ in line], sides)
+        if long > .13 and rng.random() < .55:                # the stub of a twig, sawn off
+            x, a = rng.uniform(-.3, .3) * long, rng.uniform(.7, 2.4)
+            out = Vector((rng.uniform(-.5, .5), math.cos(a), math.sin(a))).normalized()
+            foot = Vector((x, 0, r)) + out * r * .55
+            m.hose("bark", rng.choice(BARKS), [foot, foot + out * r * .75], [r * .36, r * .30], 8)
+            way = out.to_track_quat("Z", "Y").to_euler()
+            sawn(m, r * .29, foot + out * r * .752, tuple(way), 8)
         for e in (-1, 1):
             sawn(m, r * .93, (e * (long / 2 + .0004), 0, r + .0004), (0, e * math.pi / 2, 0))
 
 
 def stone(m, w, d, h, at=(0, 0, 0), turn=0.0, cuts=3):
     rng = m.random
-    o = m.pebble("stone", toned(rng.choice(STONES), rng.uniform(.58, .80)), (w, d, h), at, rng.uniform(.30, .55), (0, 0, turn), cuts=cuts)
+    o = m.pebble("rock", toned(rng.choice(STONES), rng.uniform(.56, .86)), (w, d, h), at, rng.uniform(.30, .55), (0, 0, turn), cuts=cuts)
     lumps = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, .6))).normalized(), rng.uniform(.62, .92)) for _ in range(5)]
     for v in o.data.vertices:                                # a few flat sides, as if knocked off
         p = Vector((v.co.x / w * 2, v.co.y / d * 2, v.co.z / h))
@@ -74,7 +81,35 @@ def stone(m, w, d, h, at=(0, 0, 0), turn=0.0, cuts=3):
             if over > 0:
                 p -= way * over * .7
         v.co = Vector((p.x * w / 2, p.y * d / 2, max(0, p.z) * h))
-    return speckled(o, .74, 1.12, 42)
+    # Damp and green low down, where the grass touches it.
+    speckled(o, .76, 1.12, 42)
+    tint = o.data.color_attributes["Tint"].data
+    for loop in o.data.loops:
+        low = max(0, 1 - o.data.vertices[loop.vertex_index].co.z / h * 2.6)
+        c = tint[loop.index].color
+        tint[loop.index].color = (c[0] * (1 - .48 * low), c[1] * (1 - .34 * low), c[2] * (1 - .62 * low), 1)
+    return o
+
+
+def brick(m, size, at, turn):
+    """An old brick: no edge quite straight, a corner or two knocked off, and the hollow in its top that held the mortar."""
+    rng, (w, d, h) = m.random, size
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=3, use_grid_fill=True)
+    chips = [(Vector((sx * .5, sy * .5, .5)), rng.uniform(.08, .17)) for sx in (-1, 1) for sy in (-1, 1) if rng.random() < .35]
+    for v in bm.verts:
+        p = v.co.copy()
+        for corner, big in chips:
+            near = (Vector(((p.x - corner.x) * w / d, p.y - corner.y, (p.z - corner.z) * h / d))).length
+            if near < big:
+                p = p + (Vector((0, 0, .1)) - p) * (big - near) * .55
+        edge = [abs(abs(c) - .5) < 1e-4 for c in v.co]
+        if sum(edge) > 1:                                    # corners and edges are worn round
+            p *= .992 if sum(edge) == 2 else .975
+        v.co = Vector((p.x * w + rng.uniform(-.0006, .0006), p.y * d + rng.uniform(-.0006, .0006), (p.z + .5) * h + (rng.uniform(-.0004, .0004) if p.z > -.49 else 0)))
+    o = m.add(bm, "brick", toned(rng.choice(("#c6d8d2", "#d2d6cc", "#b2c4c4", "#d8d0c4")), rng.uniform(.50, .82), 0), at, (0, 0, turn), smooth=False)
+    return speckled(o, .82, 1.0, 60)
 
 
 @model("Edge block")
@@ -88,13 +123,21 @@ def edge_block(m, s, w, d, h):
     elif w > .09 and colour == "#b06a4a":
         n = 2 if w > .14 else 1
         for k in range(n):                                   # old bricks, end to end, their corners worn
-            o = m.box("clay", rng.choice(("#c4694a", "#b85a3e", "#cf7a56")), (w / n - .006, d * .94, h * .86), ((k + .5) * w / n - w / 2, 0, 0), .0045, (0, 0, rng.uniform(-.03, .03)))
-            speckled(o, .80, 1.08, 60)
+            o = brick(m, (w / n - .005, d * .94, h * rng.uniform(.80, .90)), ((k + .5) * w / n - w / 2, 0, 0), rng.uniform(-.04, .04))
     elif w > .09:
         log(m, w - .004, min(d, h) / 2 * .98, turn=rng.uniform(-.02, .02))
     elif colour == "#b06a4a":
         r = min(w, d) / 2                                    # a little flowerpot, upside down
-        m.turned("clay", "#cf7750", [(r * .98, 0), (r * .98, h * .26), (r * .86, h * .28), (r * .66, h * .96), (r * .60, h), (r * .20, h), (0, h * .97)], sides=16)
+        colour = toned(rng.choice(("#c98260", "#bf7452", "#d39070")), rng.uniform(.84, 1), rng.uniform(0, .2))
+        o = m.turned("clay", colour, [(r * .95, 0), (r, h * .03), (r, h * .25), (r * .97, h * .285), (r * .865, h * .29), (r * .85, h * .33), (r * .70, h * .93), (r * .67, h * .975), (r * .62, h), (r * .19, h), (r * .16, h * .985)], sides=17)
+        tint = o.data.color_attributes["Tint"].data          # lime and algae: a pale bloom towards its foot, green by the ground
+        for loop in o.data.loops:
+            v = o.data.vertices[loop.vertex_index].co
+            t, c = v.z / h, tint[loop.index].color
+            bloom = max(0, math.sin(math.atan2(v.y, v.x) * 2 + r * 900) * .5 + .3) * (1 - abs(t - .45) * 1.6)
+            green = max(0, 1 - t * 4.5)
+            tint[loop.index].color = (c[0] * (1 - .45 * green), c[1] + (.62 - c[1]) * .35 * max(0, bloom) - c[1] * .10 * green, c[2] + (.54 - c[2]) * .35 * max(0, bloom) - c[2] * .4 * green, 1)
+        m.turned("matte", "#1c120d", [(0, h * .984), (r * .17, h * .984)], sides=10)["lies"] = True
     elif colour in ("#a9a69b", "#9a9a94"):
         stone(m, w, d, h, turn=rng.uniform(0, 3), cuts=2)
     else:                                                    # a slice of a branch, stood on its end
@@ -136,7 +179,7 @@ def plant_label(m, s, w, d, h):
 
 
 # ------------------------------------------------------------------ things that follow the road
-TAN, OLD, NEW = ("#d8bf9e", "#c9b08e", "#e4cfb0", "#bda283"), ("#b9a78e", "#a8967e", "#c8b89f", "#978671"), ("#ffe6c4", "#f3d3a8", "#ffffff", "#ecc795")
+TAN, OLD, NEW = ("#cfc0ae", "#bfb09c", "#ddd0bd", "#ada192"), ("#b9a78e", "#a8967e", "#c8b89f", "#978671"), ("#d3cabf", "#c2b9ae", "#e6dfd3", "#b5a898", "#cfbfa8")
 
 
 def over_road(x, y, z, r):
@@ -166,14 +209,14 @@ def slats(m, material, colours, numbers, side, up, thick, gap=.003, pieces=1, ja
             m.add(bm, material, toned(m.random.choice(colours), m.random.uniform(.84, 1)), smooth=False)
 
 
-def banks(m, material, colour, numbers, s, profile, rough=0.0):
+def banks(m, material, colour, numbers, s, profile, rough=0.0, level=.0012):
     """A wall or rail beside the road: profile(i) is its outline as (off the middle, height above the lawn); s is its side."""
     bm, rows = bmesh.new(), []
     for i in numbers:
         row = []
         for k, (off, z) in enumerate(profile(i)):
             p = beside(i, s * (off + m.random.uniform(0, rough)))
-            row.append(bm.verts.new((p.x, p.y, z + m.random.uniform(-rough, rough) * (.6 if k else 0))))
+            row.append(bm.verts.new((p.x, p.y, z + (m.random.uniform(-rough, rough) * .6 if k and not (rough and -.001 < z < level) else 0))))
         rows.append(row)
     for a, b in zip(rows, rows[1:]):
         for k in range(len(a) - 1):
@@ -199,8 +242,10 @@ def nest_walls():
             def outline(i):
                 z, e = points[i][2] * U, edges[i] * U
                 top = max(1.5 * U, z + 24 * U)
-                return [(e + .003, z - .004), (e + .006, z + (top - z) * .3), (e + .005, z + (top - z) * .65), (e + .008, top - .004), (e + .014, top + .002), (e + .035, top + .004), (e + .064, max(-.002, top - .03) if top > .03 else -.002)]
-            speckled(banks(m, "soil", "#ecd9c2", part, s, outline, .0045), .62, 1.0, 16)
+                if z < -.030:                                # as deep as this there is turf overhead: the lip stays under that and the lawn
+                    return [(e + .001, z - .004), (e + .010, z * .72), (e + .004, z * .46), (e + .013, z * .22), (e + .009, -.010), (e + .020, -.0045), (e + .040, -.004), (e + .066, -.004)]
+                return [(e + .002, z - .004), (e + .008, z + (top - z) * .26), (e + .004, z + (top - z) * .52), (e + .011, z + (top - z) * .8), (e + .010, top - .001), (e + .020, top + .002), (e + .036, top * .6 + .001), (e + .064, -.002)]
+            speckled(banks(m, "soil", "#d9cbbb", part, s, outline, .0045), .55, 1.0, 22)
     rng = random.Random(6)
     for i in run(DOWN + 4, UP - 4)[::3]:
         s, e, z = rng.choice((-1, 1)), edges[i] * U, points[i][2] * U
@@ -430,7 +475,7 @@ def picnic_table(m, s, w, d, h):
     for x in (-w * .33, w * .33):
         m.box("old", "#a8957c", (.05, d * .92, .035), (x, 0, h - .064), .004)
     # A checked cloth lies across it, as flat as paint.
-    x0, y0, cell, across, deep = -.40, -.247, .055, 15, 9
+    x0, y0, cell, across, deep, fine = -.40, -.247, .055 / 3, 45, 27, 3
     bm = bmesh.new()
     rows = [[bm.verts.new((x0 + i * cell, y0 + j * cell, h + .0052)) for i in range(across + 1)] for j in range(deep + 1)]
     for a, b in zip(rows, rows[1:]):
@@ -438,9 +483,14 @@ def picnic_table(m, s, w, d, h):
             bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
     cloth = m.add(bm, "cloth", "#ffffff", as_drawn=True)
     tint = cloth.data.color_attributes["Tint"].data
+    # It came out of a drawer: a crease where it was folded, light on one side and dark on the other, and a hem.
+    crease = lambda t: .10 * math.exp(-(max(0, t) / .9) ** 1.2) * (t > -.2) - .13 * math.exp(-(max(0, -t) / .7) ** 1.2) * (t < .2)
+    worn = [[1 + 2.1 * sum(crease(i - f) for f in (15, 30)) + 2.1 * crease(j - 14) + .025 * math.sin(i * .7 + j * .45) * math.sin(j * .8 - i * .2) for i in range(across + 1)] for j in range(deep + 1)]
     for k, face in enumerate(cloth.data.polygons):
-        for loop in face.loop_indices:
-            tint[loop].color = (*making.linear(("#f3ede0", "#e2948c", "#c9473f")[k % across % 2 + k // across % 2]), 1)
+        i, j = k % across, k // across
+        colour = Vector(making.linear(("#d9d1c1", "#c0746c", "#a02f2a")[i // fine % 2 + j // fine % 2])) * (.80 if i in (0, across - 1) or j in (0, deep - 1) else 1)
+        for loop, (a, b) in zip(face.loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            tint[loop].color = (*(min(1, v * worn[j + b][i + a]) for v in colour), 1)
 
 
 @model("Table leg")
@@ -468,9 +518,29 @@ def trampoline():
         if lies:
             o["lies"] = True
         return o
-    bm = bmesh.new()
-    bm.faces.new([bm.verts.new((*oval(k, .94), z)) for k in range(n)])
-    m.add(bm, "cloth", "#4a4f57", as_drawn=True)
+    # Its mat: woven strips sewn side by side, greyer and dusty where feet land.
+    bm, rings = bmesh.new(), []
+    for by in (0, .12, .30, .48, .66, .82, .94):
+        rings.append([bm.verts.new((*oval(k, by), z)) for k in range(n)] if by else [bm.verts.new((x, y, z))])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            bm.faces.new((a[0], b[k], b[(k + 1) % n]) if len(a) == 1 else (a[k], b[k], b[(k + 1) % n], a[(k + 1) % n]))
+    mat = m.add(bm, "cloth", "#ffffff", as_drawn=True)
+    tint = mat.data.color_attributes["Tint"].data
+    for loop in mat.data.loops:
+        v = mat.data.vertices[loop.vertex_index].co
+        far = math.hypot((v.x - x) / rx, (v.y - y) / ry)
+        dust = max(0, 1 - far / .75) * (.75 + .25 * math.sin(v.x * 23 + 1) * math.sin(v.y * 19))
+        tint[loop.index].color = (*Vector(making.linear("#3b3f46")).lerp(Vector(making.linear("#84807a")), .75 * dust), 1)
+    for k in range(-5, 6):
+        for turned in (False, True):
+            t = k * .165
+            half = .925 * math.sqrt(1 - (t / .925) ** 2)
+            for d in (-.006, .006):                          # two rows of stitches
+                ends = [(x + rx * (t + d), y + ry * s * half) if turned else (x + rx * s * half, y + ry * (t + d)) for s in (-1, 1)]
+                (ax, ay), (bx, by) = ends
+                wide = (.0011, 0) if turned else (0, .0011)
+                m.sheet("cloth", "#575c64", [(ax - wide[0], ay - wide[1], z + .0004), (bx - wide[0], by - wide[1], z + .0004), (bx + wide[0], by + wide[1], z + .0004), (ax + wide[0], ay + wide[1], z + .0004)])
     band("chalk", "#f4f4ee", .80, .83, (.0006, .0006), True)
     band("chalk", "#f4f4ee", .20, .26, (.0006, .0006), True)
     band("plastic", "#2f74c4", .92, 1.0, (.001, .007))
@@ -483,18 +553,34 @@ def trampoline():
 
 def slide():
     m, first, last = Maker("Slide", None), nearest(4.99, .55, .62), FOOT
+    worn = (-1, -.965, -.86, -.62, -.46, -.33, -.18, -.06, .08, .22, .36, .50, .66, .86, .965, 1)
     for part in pieces(run(first, last), 14):
         bm, rows = bmesh.new(), []
         for i in part:
             e = edges[i] * U
-            rows.append([bm.verts.new(beside(i, off, up)) for off, up in ((-e - .010, -.012), (-e - .010, .004), (-e - .005, .006), (-e, .0006), (0, .0006), (e, .0006), (e + .005, .006), (e + .010, .004), (e + .010, -.012))])
+            rows.append([bm.verts.new(beside(i, off, up)) for off, up in ((-e - .010, -.012), (-e - .010, .004), (-e - .005, .006), *((e * t, .0006) for t in worn), (e + .005, .006), (e + .010, .004), (e + .010, -.012))])
         for a, b in zip(rows, rows[1:]):
-            for k in range(8):
+            for k in range(len(a) - 1):
                 f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
         bm.normal_update()
         if sum(f.normal.z for f in bm.faces) < 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
-        m.add(bm, "plastic", "#c08a08", as_drawn=True)
+        o = m.add(bm, "plastic", "#ffffff", as_drawn=True)
+        tint, base = o.data.color_attributes["Tint"].data, Vector(making.linear("#b57d08"))
+        for loop in o.data.loops:                            # rubbed paler down the middle by years of trousers, dirt where it meets its sides
+            k = loop.vertex_index % (len(worn) + 6) - 3
+            t = worn[k] if 0 <= k < len(worn) else 1
+            colour = base * (.62 if abs(t) > .985 else .84 if abs(t) > .9 else 1)
+            tint[loop.index].color = (*colour.lerp(Vector(making.linear("#c59a48")), max(0, .45 - .6 * abs(t)) * (1 + (.5 if k % 2 else -.4))), 1)
+    for i in run(first, last)[9::17]:                        # where its lengths of plastic are joined, with a bolt at each side
+        e, way = edges[i] * U, (beside(i + 1, 0) - beside(i - 1, 0)).normalized()
+        a, b = beside(i, -e, .0011), beside(i, e, .0011)
+        m.sheet("plastic", "#4f3703", [a - way * .0014, b - way * .0014, b + way * .0014, a + way * .0014])
+        m.sheet("plastic", "#d9aa3c", [a + way * .0014, b + way * .0014, b + way * .0050, a + way * .0050])
+        for s in (-1, 1):
+            for d in (-.022, .026):
+                p = beside(i, s * (e - .014), .0012) + way * d
+                m.turned("satin", "#8d8f92", [(0, .0012), (.0042, .0012), (.0050, 0)], p, sides=12)
     edge = run(nearest(6.05, .55, .21), FOOT + 5)
     for s in (-1, 1):
         def rail(i):
@@ -515,62 +601,129 @@ def slide():
 
 
 # ------------------------------------------------------------------ the pond and its boards
+POND_AT, POND_DEEP = (3.3, 2.42, .88, 1.0), .34                          # its middle on the plan, how far it reaches, how deep it is
+
+
+def shore(a):
+    """Where the water ends, as a part of the pond's reach: never a plain oval."""
+    return .908 + .013 * math.sin(3 * a + .8) + .009 * math.sin(7 * a + 2.1) + .005 * math.sin(17 * a) + .003 * math.sin(41 * a + 1)
+
+
 def pond():
-    m, cx, cy, rx, ry, n = Maker("Pond", None), X(3.3), Y(2.42), .88, 1.0, 72
-    at = lambda k, by, z: (cx + rx * by * math.cos(k * 2 * math.pi / n), cy + ry * by * math.sin(k * 2 * math.pi / n), z)
+    m, (px, py, rx, ry), n = Maker("Pond", None), POND_AT, 144
+    cx, cy, way = X(px), Y(py), lambda k: k * 2 * math.pi / n
+    at = lambda k, by, z: (cx + rx * by * math.cos(way(k)), cy + ry * by * math.sin(way(k)), z)
     # Its bank: wet earth down to the water. The lawn ends in squares of 5 cm, whose corners reach in as far as .96: up to there it stays above them.
     for q in range(0, n, 12):
-        bm = bmesh.new()
-        rows = [[bm.verts.new(at(k, by * (1 + .012 * math.sin(k * 2.7) * (by < .95)), z)) for by, z in ((.90, -.085), (.932, -.052), (.952, .0035), (1.0, .007), (1.045, .007), (1.085, -.001))] for k in range(q, q + 13)]
+        bm, rows = bmesh.new(), []
+        for k in range(q, q + 13):
+            s, rough = shore(way(k)), lambda t: .0035 * math.sin(way(k) * 29 + t * 5) + .002 * math.sin(way(k) * 61 + t * 9)
+            rows.append([bm.verts.new(at(k, by, z)) for by, z in ((s * .965, -.074), (s, -.0605), (s + .010, -.050 + rough(1)), (max(.934, s + .020), -.026 + rough(2)), (.952, .0035), (.975, .008 + rough(3)), (1.0, .0085 + rough(4)), (1.045, .007), (1.085, -.001))])
         for a, b in zip(rows, rows[1:]):
-            for k in range(5):
+            for k in range(len(a) - 1):
                 bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-        speckled(m.add(bm, "soil", "#b9a892", as_drawn=True), .6, .95, 20)
+        o = speckled(m.add(bm, "soil", "#b3a694", as_drawn=True), .62, .98, 20)
+        tint = o.data.color_attributes["Tint"].data
+        for loop in o.data.loops:                            # soaked dark at the water, drier further up
+            z, c = o.data.vertices[loop.vertex_index].co.z, tint[loop.index].color
+            wet = min(1, max(0, (.002 - z) / .045))
+            tint[loop.index].color = (*(v * (1 - .62 * wet) for v in c[:3]), 1)
+    # The water, one flat sheet. How dark a corner is says how deep it is there, from which src/garden/garden-pond.ts draws the rest.
     bm, rings = bmesh.new(), []
-    for by in (0, .25, .5, .7, .85, .96):
-        rings.append([bm.verts.new(at(k, by, -.060)) for k in range(n)] if by else [bm.verts.new((cx, cy, -.060))])
+    for by in (0, .22, .42, .58, .70, .79, .86, .91, .95, .98, 1.0, 1.02):
+        rings.append([bm.verts.new(at(k, by * shore(way(k)), -.060)) for k in range(n)] if by else [bm.verts.new((cx, cy, -.060))])
     for a, b in zip(rings, rings[1:]):
         for k in range(n):
             bm.faces.new((a[0], b[k], b[(k + 1) % n]) if len(a) == 1 else (a[k], b[k], b[(k + 1) % n], a[(k + 1) % n]))
     water = m.add(bm, "water", "#ffffff", as_drawn=True)
-    deep, shallow = Vector(making.linear("#173f40")), Vector(making.linear("#4f7a5a"))
     tint = water.data.color_attributes["Tint"].data
     for loop in water.data.loops:
         v = water.data.vertices[loop.vertex_index].co
-        t = min(1, math.hypot((v.x - cx) / rx, (v.y - cy) / ry)) ** 3
-        tint[loop.index].color = (*deep.lerp(shallow, t), 1)
-    # Big stones round it, but for where cars come by.
-    k = 0
+        a = math.atan2((v.y - cy) / ry, (v.x - cx) / rx)
+        far = min(1, math.hypot((v.x - cx) / rx, (v.y - cy) / ry) / shore(a))
+        deep = (1 - far ** 2.6) ** 1.35 * (1 + .10 * math.sin(v.x * 7) * math.sin(v.y * 6))
+        tint[loop.index].color = (*[min(1, max(0, deep))] * 3, 1)
+    # Big flat stones round it, over the water's edge, but for where cars come by.
+    rng, k = m.random, 0
     while k < n:
-        x, y, _ = at(k, 1.075, 0)
-        size = m.random.uniform(.10, .17)
+        size = rng.uniform(.10, .19)
+        a = way(k)
+        x, y, _ = at(k, 1.055 + rng.uniform(-.02, .03), 0)
         if off_road(x, y) > size * .62 + .045 and not shortcut_near(x, y, size * .62 + .02):
-            stone(m, size * 1.2, size * .85, size * m.random.uniform(.38, .6), (x, y, -.004), math.atan2(ry * math.cos(k * 2 * math.pi / n), -rx * math.sin(k * 2 * math.pi / n)))
-        k += max(2, round(size * 1.12 * n / 5.95))
-    for s in [s for s in shapes if s["n"] == "Lily pad"]:
-        lily_pad(m, s["x"] * U, -s["y"] * U, s["halfX"] * U)
-    for p in hazards["frog"]["pads"]:
-        lily_pad(m, p["x"] * U, -p["y"] * U, .085)
-    for x, y, z in ((3.62, 2.36, .022), (3.44, 2.99, .019), (3.80, 2.64, .021)):
+            stone(m, size * 1.22, size * rng.uniform(.80, 1.0), size * rng.uniform(.26, .46), (x, y, -.006), math.atan2(ry * math.cos(a), -rx * math.sin(a)) + rng.uniform(-.25, .25), 4)
+        k += max(3, round(size * 1.12 * n / 5.95))
+    # Cobbles and pebbles down the bank and into the shallows.
+    for _ in range(330):
+        a, size = rng.uniform(0, 2 * math.pi), rng.choice((.010, .014, .018, .026, .034, .046)) * rng.uniform(.8, 1.2)
+        s = shore(a) + rng.uniform(-.035, .055)
+        x, y = cx + rx * s * math.cos(a), cy + ry * s * math.sin(a)
+        if off_road(x, y) < size * .6 + .012:
+            continue
+        z = -.064 if s < shore(a) + .004 else -.060 + (s - shore(a)) * 1.05
+        o = m.pebble("rock", toned(rng.choice(STONES), rng.uniform(.42, .86)), (size, size * rng.uniform(.65, .95), size * .62), (x, y, z), .15, (0, 0, rng.uniform(0, 6.28)), cuts=1 if size < .030 else 2)
+        if size < .013:
+            o["lies"] = True
+    afloat = [s for s in shapes if s["n"] == "Lily pad" and math.hypot((s["x"] * U - cx) / rx, (-s["y"] * U - cy) / ry) < .80]     # not on the pebbles
+    pads = [(s["x"] * U, -s["y"] * U, s["halfX"] * U) for s in afloat] + [(p["x"] * U, -p["y"] * U, .085) for p in hazards["frog"]["pads"]]
+    for s in afloat:
+        for _ in range(rng.randint(9, 14)):                  # with a family of smaller ones
+            a, r = rng.uniform(0, 6.28), s["halfX"] * U * rng.uniform(.30, .72)
+            far = s["halfX"] * U + r * rng.uniform(.75, 1.25)
+            x, y = s["x"] * U + far * math.cos(a), -s["y"] * U + far * math.sin(a)
+            if math.hypot((x - cx) / rx, (y - cy) / ry) < .80 and all(math.hypot(x - a, y - b) > (r + c) * .985 for a, b, c in pads):
+                pads.append((x, y, r))
+    for pad in pads:
+        lily_pad(m, *pad, .0065 if pad[2] == .085 else 0)       # the frog's lie over the edge of others
+    for x, y, z in ((3.62, 2.36, .036), (3.44, 2.99, .031), (3.80, 2.64, .034), (3.02, 2.98, .026)):
         lily(m, X(x), Y(y), z)
 
 
-def lily_pad(m, x, y, r):
-    a0, n, bm, lie = m.random.uniform(0, 6.28), 22, bmesh.new(), -.057 + m.random.uniform(0, .004)      # where two overlap, one lies on the other
-    middle = bm.verts.new((x, y, lie - .0005))
-    rims = [[bm.verts.new((x + r * by * math.cos(a0 + .18 + (6.28 - .36) * k / n), y + r * by * math.sin(a0 + .18 + (6.28 - .36) * k / n), lie + up)) for k in range(n + 1)] for by, up in ((.6, 0), (1, .0026))]
+def lily_pad(m, x, y, r, over=0.0):
+    """A round leaf with one narrow slit, its veins paler, bronze at the rim, which stands up a little out of the water."""
+    rng, n, bm = m.random, 40, bmesh.new()
+    a0, lie, old, wave = rng.uniform(0, 6.28), -.0585 + rng.uniform(0, .002) + over, rng.random(), rng.uniform(0, 6.28)
+    slit, sides = .055, (.10, .45, .78, .95, 1.0)
+
+    def spot(k, by):
+        a = a0 + slit * (.4 + .6 * by) + (6.283 - 2 * slit * (.4 + .6 * by)) * k / n
+        if k in (0, n):                                      # the lobes by the slit are rounded off
+            by = by if by < .9 else by * .955
+        out = by * (1 + .012 * math.sin(a * 5 + wave))
+        up = .0036 * max(0, by - .72) / .28 * (1 + .8 * math.sin(a * 4 + wave)) + .0010 * (k % 2 == 0) * (.2 < by < .9)
+        return x + r * out * math.cos(a), y + r * out * math.sin(a), lie + max(0, up)
+    rims = [[bm.verts.new(spot(k, by)) for k in range(n + 1)] for by in sides]
+    middle = bm.verts.new((x, y, lie + .0004))
     for k in range(n):
         bm.faces.new((middle, rims[0][k], rims[0][k + 1]))
-        bm.faces.new((rims[0][k], rims[1][k], rims[1][k + 1], rims[0][k + 1]))
-    o = m.add(bm, "satin", m.random.choice(("#6f9d45", "#5f8f3e", "#7fa94e")), as_drawn=True)
-    speckled(o, .82, 1.05, 50)
+        for a, b in zip(rims, rims[1:]):
+            bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+    o = m.add(bm, "satin", "#ffffff", as_drawn=True)
+    green, vein, bronze = (Vector(making.linear(c)) for c in (rng.choice(("#4d7238", "#426a34", "#5a7c3a", "#6d7f3a")), "#86a45a", "#6e3f2a"))
+    tint = o.data.color_attributes["Tint"].data
+    for loop in o.data.loops:
+        i = loop.vertex_index
+        if i == len(o.data.vertices) - 1:
+            colour = vein
+        else:
+            ring, k = divmod(i, n + 1)
+            by = sides[ring]
+            colour = green * (.80 + .26 * by)
+            if k % 2 == 0:
+                colour = colour.lerp(vein, .50 * (1 - .75 * by))
+            colour = colour.lerp(bronze, (.75 if ring == 4 else .22 if ring == 3 else 0) * (.45 + .55 * old))
+            colour = colour * (1 + .10 * math.sin(k * .9 + wave))
+        tint[loop.index].color = (*colour, 1)
 
 
 def lily(m, x, y, r):
-    for k, (count, lean, long) in enumerate(((10, 1.25, 1.0), (8, .85, .85), (6, .45, .68))):
+    """A water lily, open: four rounds of pointed petals, pink outside and white within, and a brush of yellow."""
+    for k, (count, lean, long) in enumerate(((9, 1.32, 1.0), (9, 1.08, .95), (8, .78, .84), (6, .42, .66))):
         for j in range(count):
-            making.leaf(m, ("#f6dfe8", "#fbeef3", "#ffffff")[k], (x, y, -.052), 6.283 * (j + .5 * (k % 2)) / count, lean, r * long * 1.15, r * .52, -.5, n=2, material="wood")
-    m.turned("wood", "#f4b92a", [(r * .22, 0), (r * .16, .006), (0, .008)], (x, y, -.050), sides=10)
+            making.leaf(m, ("#e88fb4", "#f3b9d0", "#fbe3ec", "#fff8fa")[k], (x, y, -.050 + .0012 * k), 6.283 * (j + .5 * (k % 2)) / count + .1 * k, lean, r * long * 1.15, r * .74, -.55, n=3, material="wood")
+    for j in range(14):
+        a = j * 2.4
+        far = r * .20 * math.sqrt((j + .5) / 14)
+        m.rod("wood", "#f6b21c", (x + far * .7 * math.cos(a), y + far * .7 * math.sin(a), -.048), (x + far * 1.5 * math.cos(a), y + far * 1.5 * math.sin(a), -.048 + r * .42), r * .035, 5)
 
 
 def crossings():

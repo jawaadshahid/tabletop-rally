@@ -31,12 +31,12 @@ class Plants:
         self.faces += [tuple(i + n for i in f) for f in faces]
         self.tints += [tuple(t) for t in tints]
 
-    def sheet(self, foot, out, up, long, wide, colour, curl=0.0, cup=0.0, n=3, tip=1.0, base=.75, shape=.7, notch=0.0):
+    def sheet(self, foot, out, up, long, wide, colour, curl=0.0, cup=0.0, n=3, tip=1.0, base=.75, shape=.7, notch=0.0, fold=.9):
         """A petal or leaf from its foot along `out`, bending towards `up` by `curl`; its edges lift by `cup`. shape: below 1
-        it is broadest near its foot. base, tip: how light it is there."""
+        it is broadest near its foot. base, tip: how light it is there. fold: how light one half is beside the other, in a flat one."""
         out, up = Vector(out).normalized(), Vector(up)
         up = (up - out * up.dot(out)).normalized()
-        side, colour = up.cross(out), Vector(linear(colour))
+        side, colour = up.cross(out), Vector(linear(colour)) if isinstance(colour, str) else colour
         p, verts, tints, faces = Vector(foot), [], [], []
         for k in range(n + 1):
             t = k / n
@@ -49,7 +49,7 @@ class Plants:
                 tints += [tone, tone * .88, tone]
             else:                                            # no fold down its middle: half the corners
                 verts += [p - side * half, p + side * half]
-                tints += [tone, tone * .9]
+                tints += [tone, tone * fold]
             p = p + ahead * long / n
         for k in range(n):
             if cup:
@@ -58,6 +58,39 @@ class Plants:
             else:
                 faces.append((2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1))
         self.add(verts, faces, tints)
+
+    def leaf(self, foot, out, up, long, wide, colour, curl=-.4, fold=.80, n=4):
+        """A tree's leaf: broadest a third of the way up and drawn out to a point, creased along its middle vein, one half turned to the light."""
+        out, up = Vector(out).normalized(), Vector(up)
+        up = (up - out * up.dot(out)).normalized()
+        side, p, verts, tints, faces = up.cross(out), Vector(foot), [Vector(foot)], [colour * .55], []
+        for k in range(1, n):
+            t = k / n
+            half, a = wide / 2 * math.sin(math.pi * t ** .78) ** .72, curl * t
+            ahead, lift = out * math.cos(a) + up * math.sin(a), up * math.cos(a) - out * math.sin(a)
+            p = p + ahead * long / n
+            verts += [p - side * half + lift * half * .30, Vector(p), p + side * half + lift * half * .30]
+            tints += [colour * (.86 + .18 * t), colour * .70, colour * fold * (.86 + .18 * t)]
+        verts.append(p + (out * math.cos(curl) + up * math.sin(curl)) * long / n)
+        tints.append(colour * 1.02)
+        faces += [(0, 1, 2), (0, 2, 3)]
+        for k in range(n - 2):
+            a = 1 + 3 * k
+            faces += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
+        a = 1 + 3 * (n - 2)
+        faces += [(a, a + 3, a + 1), (a + 1, a + 3, a + 2)]
+        self.add(verts, faces, tints)
+
+    def round_leaf(self, foot, out, r, colour, long=1.15, sides=8, tilt=.0):
+        """A small round leaf that lies nearly flat: darker where it joins its stem. out: an angle."""
+        colour = Vector(linear(colour)) if isinstance(colour, str) else colour
+        a, b, foot = Vector((math.cos(out), math.sin(out), tilt)), Vector((-math.sin(out), math.cos(out), 0)), Vector(foot)
+        verts, tints = [foot + a * r * .35 - Vector((0, 0, r * .10))], [colour * .60]
+        for k in range(sides):
+            q = 2 * math.pi * (k + .5) / sides
+            verts.append(foot + a * r * long * (1 - math.cos(q)) + b * r * math.sin(q))
+            tints.append(colour * (.90 + .16 * math.sin(q) - .14 * math.cos(q)))
+        self.add(verts, [(0, (k + 1) % sides + 1, k + 1) for k in range(sides)], tints)
 
     def stalk(self, a, b, r, colour, bow=.0, sides=3, n=3):
         """A stem from a to b, bowing outwards on the way."""
@@ -184,14 +217,18 @@ class Plants:
             t = (k + .5) / 18
             a, far = k * 2.4, r * math.sqrt(t)
             at = (x + far * math.cos(a), y + far * math.sin(a), z + .040 * math.sqrt(max(.05, 1 - .8 * t)) + random.uniform(-.003, .003))
-            self.ring(at, (math.cos(a) * t, math.sin(a) * t, 1), 5, .0076, .0072, colour, .15, random.random(), n=1, base=.92, shape=1.3)
+            self.ring(at, (math.cos(a) * t, math.sin(a) * t, 1), 5, .0082, .0086, colour, .15, random.random(), n=2, base=.80, tip=1.05, shape=1.25)
 
     def cover(self, x, y, z):
         """Small round leaves close to the soil, low enough to drive over."""
         green = random.choice(("#5f9a48", "#6fa653", "#4c8a45"))
-        for k in range(random.randint(7, 12)):
-            a, far = k * 2.4, .0065 * math.sqrt(k + .3)
-            self.sheet((x + far * math.cos(a), y + far * math.sin(a), z + random.uniform(.005, .010)), (math.cos(a), math.sin(a), .15), (0, 0, 1), random.uniform(.010, .015), .012, green, curl=-.3, cup=.2, n=2, base=.6, tip=1.15, shape=1.1)
+        for k in range(random.randint(3, 5)):               # sprigs side by side, each with leaves in pairs, crosswise, the youngest on top
+            a, far = k * 2.4 + random.uniform(-.3, .3), .013 * math.sqrt(k)
+            px, py, turn = x + far * math.cos(a), y + far * math.sin(a), random.uniform(0, 3.14)
+            for level, (r, up, tone) in enumerate(((.0078, .004, .82), (.0068, .0075, 1.0), (.0040, .0105, 1.28))):
+                for way in (0, math.pi):
+                    q = turn + level * 1.57 + way + random.uniform(-.2, .2)
+                    self.round_leaf((px + .0012 * math.cos(q), py + .0012 * math.sin(q), z + up), q, r * random.uniform(.88, 1.1), Vector(linear(green)) * tone, tilt=.12)
 
     def lawn_daisy(self, x, y):
         for _ in range(random.randint(2, 5)):
@@ -238,7 +275,7 @@ class Plants:
             self.rosette(x, y, z, ("#7fa58a", "#8fb596", "#6f9a7c"), 13, .062, .060, (.35, 1.35), .75, n=3)
             self.dome((x, y, z + .012), (0, 0, 1), .024, .026, "#b9d3a8", "#93b98e", rings=2, sides=9, rough=.12)
         elif kind == "lettuce":
-            self.rosette(x, y, z, random.choice((("#a5cf52", "#b9dc6a", "#93c047"), ("#9a5560", "#7fae4a", "#a8606a"))), 19, .052, .056, (.2, 1.3), .45, cup=.30, n=3)
+            self.rosette(x, y, z, random.choice((("#a5cf52", "#b9dc6a", "#93c047"), ("#9a5560", "#8c4a52", "#a8606a"))), 19, .052, .056, (.2, 1.3), .45, cup=.30, n=3)
         elif kind == "carrot":
             for k in range(7):
                 a, tilt = k * 2.4, random.uniform(.25, .8)
@@ -247,28 +284,90 @@ class Plants:
                 for j in range(3):                          # feathery: leaflets up each stalk
                     at, side = foot + out * long * (.35 + .25 * j), out.cross(Vector((0, 0, 1))).normalized()
                     for s in (-1, 1):
-                        self.sheet(at, out * .7 + side * s, (0, 0, 1), long * .30 * (1.1 - .2 * j), .010, "#6cae45", n=1, base=.8)
+                        self.sheet(at, out * .7 + side * s, (0, 0, 1), long * .30 * (1.1 - .2 * j), .010, "#6cae45", n=2, base=.8)
                 self.sheet(foot, out, (0, 0, 1), long * 1.1, .006, "#7fbb52", n=2, base=.6)
             self.dome((x, y, z - .002), (0, 0, 1), .008, .009, "#ee7f22", "#e36f16", rings=1, sides=7)
         else:
-            for k in range(8):
-                a, far = k * 2.4, .010 + .022 * math.sqrt(k / 8)
+            for k in range(11):
+                a, far = k * 2.4, .034 * math.sqrt(k / 11)
                 p = Vector((x + far * math.cos(a), y + far * math.sin(a), z + .024 + random.uniform(-.005, .008)))
                 for j in (-1, 0, 1):
                     q = a + j * 1.0
-                    self.sheet(p, (math.cos(q), math.sin(q), .1), (0, 0, 1), .019, .015, "#4f9440", curl=-.3, cup=.2, n=2, base=.65)
+                    self.sheet(p, (math.cos(q), math.sin(q), .1), (0, 0, 1), .022, .019, ("#4f9440", "#5b9d48", "#478838")[k % 3], curl=-.3, cup=.2, n=2, base=.65)
             for k in range(3):
                 a = k * 2.1 + random.random()
                 self.dome((x + .036 * math.cos(a), y + .036 * math.sin(a), z + .006), (0, 0, 1), .0085, .012, "#e0262c", "#b9161f", rings=2, sides=7)
+            for k in range(2):
+                a = k * 2.7 + random.random()
+                self.star(x + .022 * math.cos(a), y + .022 * math.sin(a), z + .036, .0085, 5, "#fbfaf4", "#f0cf3a")
 
-    def leaves(self, x, y, z, count):
-        """A clump of the tree's leaves, brightest at its top."""
-        green = random.choice(("#6f9a3c", "#5f8d38", "#83ab48"))
-        for _ in range(count):
-            lx, ly, lz = x + random.gauss(0, .070), y + random.gauss(0, .070), z + random.gauss(0, .030)
-            a, long = random.uniform(0, 6.28), random.uniform(.028, .046)
-            if self.clear(lx, ly, lz, .03):
-                self.sheet((lx, ly, lz), (math.cos(a), math.sin(a), random.uniform(-.35, .25)), (random.uniform(-.3, .3), random.uniform(-.3, .3), 1), long, long * .52, green, curl=-.4, n=2, base=.72 * random.uniform(.8, 1.1), tip=1.05, shape=1.0)
+    def spray(self, foot, way, long, green, size, fine=4):
+        """A twig with a leaf at its tip and more to its left and right by turns, as they grow; each hangs over a little."""
+        foot, way = Vector(foot), Vector(way).normalized()
+        side = way.cross(Vector((0, 0, 1))).normalized()
+        count = max(3, round(long / size * 2.3))
+        end = foot + way * long - Vector((0, 0, long * .18))
+        shown = 0
+        for k in range(count + 1):
+            t = (k + .6) / (count + .6)
+            at = foot.lerp(end, t) + Vector((0, 0, .05 * long * math.sin(math.pi * t)))
+            s = 0 if k == count else 1 if k % 2 else -1
+            out = way * (.62 if s else 1) + side * s * .85 + Vector((random.uniform(-.2, .2), random.uniform(-.2, .2), random.uniform(-.30, .16)))
+            leaf = size * random.uniform(.78, 1.12) * (1.08 - .30 * abs(t - .45))
+            tip = at + out.normalized() * leaf
+            if not (self.clear(at.x, at.y, at.z, .014) and self.clear(tip.x, tip.y, tip.z, .014)):
+                continue
+            shown += 1
+            tone, age = Vector(linear(green)) * random.uniform(.80, 1.16), random.random()
+            if age < .10:                                    # young leaves are yellower, a few old ones have turned
+                tone = tone.lerp(Vector(linear("#b5cc5a")), .55)
+            elif age > .992:
+                tone = Vector(linear("#c2a848"))
+            up = Vector((random.uniform(-.35, .35), random.uniform(-.35, .35), 1))
+            self.leaf(at, out, up, leaf, leaf * .60, tone, curl=random.uniform(-.75, -.25), fold=random.uniform(.70, .92), n=fine)
+        if shown > 2:
+            self.stalk(foot, foot.lerp(end, .9), .0016, "#6b5640", n=1)
+
+    def leaves(self, x, y, z, top=True):
+        """A clump of the tree's leaves: sprays reaching out all round and up, and a darker layer of plain leaves underneath that shuts
+        out the light. top: one the camera sees well."""
+        green = random.choice(("#5d8a34", "#4f7b30", "#6c9a3c", "#577f39"))
+        for k in range(7 if top else 4):
+            a, tilt = k * 2.4 + random.uniform(-.4, .4), random.uniform(.05, .75)
+            way = (math.cos(a) * math.cos(tilt), math.sin(a) * math.cos(tilt), math.sin(tilt))
+            foot = (x + random.gauss(0, .028), y + random.gauss(0, .028), z + random.uniform(-.02, .035))
+            self.spray(foot, way, random.uniform(.075, .125), green, random.uniform(.033, .042), 4 if top else 3)
+        for _ in range(9):
+            lx, ly, lz, a = x + random.gauss(0, .060), y + random.gauss(0, .060), z - random.uniform(.03, .08), random.uniform(0, 6.28)
+            if self.clear(lx, ly, lz, .035):
+                self.leaf((lx, ly, lz), (math.cos(a), math.sin(a), random.uniform(-.2, .2)), (0, 0, 1), random.uniform(.040, .052), .030, Vector(linear("#3b5c27")), n=3)
+
+    def apple(self, x, y, z, r=.021):
+        """An apple among the leaves, red where the sun gets at it."""
+        if not self.clear(x, y, z, r + .01):
+            return
+        n = len(self.tints)
+        self.dome((x, y, z - r * .5), (random.uniform(-.3, .3), random.uniform(-.3, .3), 1), r, r * 1.45, "#7c3a22", "#a9b83e", rings=5, sides=14)
+        green, red, streak = Vector(linear("#a89a34")), Vector(linear("#8c0f14")), random.uniform(0, 6.28)
+        for k in range(1, len(self.tints) - n):
+            v = Vector(self.verts[n + k]) - Vector((x, y, z))
+            ripe = max(0, min(1, .55 + (v.x * .6 + v.y * .5 + v.z * .5) / r * .6 + .12 * math.sin(math.atan2(v.y, v.x) * 9 + streak)))
+            self.tints[n + k] = tuple(green.lerp(red, ripe))
+        self.stalk((x, y, z + r * .88), (x + .004, y + .003, z + r * 1.35), .0011, "#4b3825", n=1)
+
+    def creeper(self, x, y, z, reach, flowers=None):
+        """Low growth between stones: little round leaves in a loose mat, some with a few flowers in it."""
+        green = random.choice(("#5f8f3c", "#4d7d38", "#7a9a44", "#6a8f58"))
+        for k in range(random.randint(10, 15)):
+            a, far = random.uniform(0, 6.28), reach * math.sqrt(random.random())
+            px, py, up = x + far * math.cos(a), y + far * math.sin(a), z + random.uniform(.004, .014) * (1.3 - far / reach)
+            if self.clear(px, py, up + .004, .012):
+                self.round_leaf((px, py, up), a + random.uniform(-.8, .8), random.uniform(.0060, .0094), Vector(linear(green)) * random.uniform(.72, 1.18), sides=6, tilt=.15)
+        for _ in range(random.randint(3, 7) if flowers else 0):
+            a, far = random.uniform(0, 6.28), reach * math.sqrt(random.random()) * .9
+            px, py = x + far * math.cos(a), y + far * math.sin(a)
+            if self.clear(px, py, z + .018, .012):
+                self.star(px, py, z + .018, .0065, 5, flowers, "#f3d34a")
 
     def leafy(self, kind, x, y, z):
         """Plants grown for their leaves, or tall by the water. What would hide the road is left out."""
@@ -300,7 +399,7 @@ class Plants:
                     t, lean = j / 9, tilt + .9 * j / 9
                     p = p + (out * math.sin(lean) + Vector((0, 0, math.cos(lean)))) * long / 9
                     for s in (-1, 1):
-                        sheet(tuple(p), side * s + out * .45, .042 * math.sin(math.pi * (.16 + .80 * t)), .013, "#5f9a3f", n=1, base=.72, tip=1.08)
+                        sheet(tuple(p), side * s + out * .45, .042 * math.sin(math.pi * (.16 + .80 * t)), .012, "#5f9a3f", n=2, base=.72, tip=1.08)
         else:
             self_colours = ("#5a8f58", "#6d9f62", "#4f8450")
             for k in range(15):
@@ -312,14 +411,14 @@ class Plants:
         """Geraniums: round leaves, and heads of small red or pink flowers."""
         for k in range(24):
             a, far = k * 2.4, r * 1.15 * math.sqrt((k + .5) / 24)
-            self.sheet((x + far * .7 * math.cos(a), y + far * .7 * math.sin(a), z + .035 - .02 * far / r), (math.cos(a), math.sin(a), .2), (0, 0, 1), .042, .042, "#5b9444", curl=-.4, cup=.2, n=2, base=.6, shape=1.0)
+            self.round_leaf((x + far * .7 * math.cos(a), y + far * .7 * math.sin(a), z + .035 - .02 * far / r + random.uniform(-.004, .004)), a, random.uniform(.017, .022), Vector(linear("#5b9444")) * random.uniform(.78, 1.12), sides=11, tilt=-.15)
         colour = random.choice(("#d62839", "#ea5a86", "#e8452f"))
         for k in range(6):
             a, far = k * 2.4 + .5, r * .85 * math.sqrt((k + .3) / 6)
             c = Vector((x + far * math.cos(a), y + far * math.sin(a), z + .075))
             for j in range(9):
                 t, b = math.sqrt((j + .3) / 9), j * 2.4
-                self.ring(c + Vector((.021 * t * math.cos(b), .021 * t * math.sin(b), .012 * (1 - t))), (t * math.cos(b), t * math.sin(b), 1), 5, .0095, .009, colour, .15, j, n=1, base=.85, shape=1.3)
+                self.ring(c + Vector((.021 * t * math.cos(b), .021 * t * math.sin(b), .012 * (1 - t))), (t * math.cos(b), t * math.sin(b), 1), 5, .0095, .0098, colour, .15, j, n=2, base=.70, tip=1.08, shape=1.25)
 
     def petal(self, x, y, z, colour):
         a = random.uniform(0, 6.28)
@@ -330,7 +429,10 @@ class Plants:
         out = {}
         for first, corners, face, faces in self.pieces:
             x, y = self.verts[first][:2]
-            part = out.setdefault((math.floor(x / size), math.floor(y / size)), Plants(self.road))
+            key, more = (math.floor(x / size), math.floor(y / size)), 0
+            while (key, more) in out and len(out[key, more].verts) + corners > 65535:
+                more += 1
+            part = out.setdefault((key, more), Plants(self.road))
             move = len(part.verts) - first
             part.verts += self.verts[first:first + corners]
             part.tints += self.tints[first:first + corners]
