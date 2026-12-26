@@ -18,7 +18,15 @@ const { garden: course } = courses, n = course.points.length, route = garageCour
 const free = car => hazardFree(spec, route, car)
 const gas = { ...idleControls, gas: true }
 
+/** The game sends the mole anywhere; here chance runs the same way each time, since evenly matched drivers can race on for very long. */
+function sameChance(seed) {
+  let r = seed * 7919
+  Math.random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+}
+sameChance(1)
+
 function roomOf(size, mode, { seed = 1, lives } = {}) {
+  sameChance(seed)
   const room = { lastSnapshotTick: 0, snapshotDirty: false, mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
     setup: { mode, track: 'garden', revision: 0, ready: [], ...(lives && { startingLivesBySlot: Array(size).fill(lives) }) },
     players: new Map(Array.from({ length: size }, (_, slot) => [slot, { slot, laps: 0, nextGate: 0, controls: idleControls, inputExpires: 0, car: {} }])) }
@@ -177,4 +185,7 @@ test('everyone is told where the hazards are, and nothing runs backwards', () =>
   assert.ok(Math.abs(half.tilt - .9) < .001 && Math.abs(half.ball.x - 15) < .001)
   assert.equal(half.ball.scored, 8, 'a goal in between is told with the next report')
   assert.deepEqual([half.bees.mood, half.bees.since], ['warn', 1.29])
+  Object.assign(to, { moles: [7, 0] })
+  const moles = part => gardenBetween(packGarden(from), packGarden(to), part).moles
+  assert.deepEqual([moles(.2), moles(.8)], [[0, -1], [7, 0]], 'the mole is at its next spot once its turn begins, not before')
 })

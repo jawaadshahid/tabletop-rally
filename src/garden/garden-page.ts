@@ -40,6 +40,7 @@ const write = (element: Element, text: string) => { if (element.textContent !== 
 
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?clock=<0 to 24> starts the hazards at that second,
+  // ?mole=<now,before> says which of its spots the mole is at,
   // and ?hold keeps everything still there. ?look=<x,y> stands the camera over that spot of the plan, in metres, and ?zoom=<.2 to 4> goes
   // closer or further off.
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), hold = asked.has('hold')
@@ -48,6 +49,8 @@ async function start() {
   const session = gardenSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
+  const dug = asked.get('mole')?.split(',').map(Number)
+  if (dug) session.hazards.clock.moles = [dug[0], dug[1] ?? -1]
   const hear = gardenSound(session, true)
   const { draw, setCar } = await gardenRenderer(canvas, [chosen], session)
   const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')

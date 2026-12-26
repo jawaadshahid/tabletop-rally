@@ -284,11 +284,19 @@ for (const s of [-1, 1]) wall('Slide edge', nearest(6.05, .55, .21), iFoot + 5, 
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const onLane = (x, y, z, side) => { const i = nearest(x, y, z), [px, py] = beside(i, Math.sign(side) || 1, Math.abs(side)); return { x: r2(px), y: r2(py), z: points[i][2] } }
 const across = (x, y, z, reach) => { const i = nearest(x, y, z), a = beside(i, -1, reach), b = beside(i, 1, reach); return { from: a.map(r2), to: b.map(r2), z: points[i][2] } }
+// All the places a mole may come up, along the whole lawn from the path's end to the flower bed: on either side at random, with the other
+// side of the road left open. The rows that look random are the same each time.
+let dug = 41
+const luck = () => (dug = (dug * 1664525 + 1013904223) % 4294967296) / 4294967296
+const digs = [nearest(3.75, 5.33, 0), nearest(6.68, 3.95, 0)], burrows = Array.from({ length: 48 }, (_, k) => {
+  const i = Math.round(digs[0] + (digs[1] - digs[0]) * k / 47), [px, py] = beside(i, luck() < .5 ? -1 : 1, 28 + luck() * Math.min(26, edges[i] - 81))
+  return { x: r2(px), y: r2(py), z: points[i][2] }
+})
 const hazards = {
   sprinkler: { ...spot(4.85, 5.5, 0), reach: r2(.95 * metre) },
   // The jet sends it over the straight, and the slope at the fence sends it back. `goal` is the little one it can be nudged into.
   ball: { from: spot(4.05, 5.73, 0), to: spot(2.5, 6.6, 0), radius: r2(.11 * metre), goal: { x: r2(X(2.3)), y: r2(Y(6.47)) } },
-  moles: [onLane(5.45, 5.0, 0, 38), onLane(6.1, 5.0, 0, -38), onLane(6.6, 4.5, 0, 34)],
+  moles: burrows,
   ants: [across(6.325, 2.65, -.15, 116), across(5.445, 2.66, nest, 116)],
   frog: { pads: [spot(2.5, 2.42, -.05), spot(3.5, 2.42, -.05)], land: [onLane(3.0, 2.42, boards, 36), onLane(3.0, 2.42, boards, -36)], z: r2(Z(boards)) },
   seesaw: { foot: spot(...shortcut.ramp[0]), far: spot(...shortcut.ramp[1]), half: r2(shortcut.half * metre), aim: spot(1.38, 2.836, .47) },

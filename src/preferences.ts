@@ -7,7 +7,7 @@ export type Profile = Mix & { name: string; model: number }
 export const matchMap = 'Match the map'
 export const mapSongs: Record<CourseId, string> = {
   nursery: 'Wind-Up',
-  garden: 'Headlights',
+  garden: 'Greenfly',
   garage: 'Burnout',
   kitchen: 'Full House',
   bathroom: 'Deep End',
@@ -21,7 +21,7 @@ export const startingSong = (picked: string, map?: CourseId) =>
 export const initialMix: Mix = { effects: 60, music: 40, song: matchMap, sound: 'full' }
 
 // Songs that players may have saved before they were taken off the playlist.
-const retired = ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver']
+const retired = ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver', 'Headlights']
 /** What was saved, with Power Cut in place of a song that is gone. */
 export const refreshSong = <T extends { song?: unknown }>(saved: T): T =>
   retired.includes(saved.song as string) ? { ...saved, song: 'Power Cut' } : saved
