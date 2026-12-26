@@ -142,6 +142,27 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
   assert.ok(turned((state.sample - run.placed) * 2 * Math.PI / n) <= .01 && car.z > .2 * metre, 'back just before the bowl')
 })
 
+test('nobody up on the toilet, the vanity or the bath is told they are off the course', () => {
+  const session = bathroomSession(), { state, course, world } = session, { car } = state
+  const stand = (x, y, z) => {
+    session.startAt(.5)
+    Object.assign(car, garageCar(world, x, y, 0, z))
+    state.sample = course.locate(x, y, z).sample
+    session.tick(idle)
+    return car.phase === 'surface' || car.phase === 'landed'
+  }
+  let tried = 0
+  for (let x = .05; x < 6.4; x += .05) for (let y = .05; y < 1.3; y += .05) for (const from of [.95, .6, .47]) {
+    const [px, py] = plan(x, y), ground = world.support(px, py, from * metre)
+    if (!ground || ground.height < 100 || ground.kind === 'pit' || !stand(px, py, ground.height)) continue
+    tried++
+    assert.ok(!state.lost, `told off at ${x.toFixed(2)}, ${y.toFixed(2)}, ${(car.z / metre).toFixed(2)} up`)
+  }
+  assert.ok(tried > 1000, 'tried ' + tried)
+  // The left of the seat, where a driver was told to use Recover.
+  assert.ok(stand(...plan(2.35, .6), .42 * metre) && !state.lost)
+})
+
 test('a car that stops anywhere in the basin can drive out', () => {
   for (const [x, y] of [[4.84, .78], [4.6, .78], [5.05, .78], [4.84, .6], [4.84, .96]]) for (const heading of [0, 1.5, 3, -1.5]) {
     const session = bathroomSession(), { car } = session.state, [px, py] = plan(x, y)
