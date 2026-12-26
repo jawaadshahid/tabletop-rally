@@ -44,6 +44,7 @@ export class PlaytestMetrics {
   private steeringState = 0
   private probe: number | undefined
   private stalledFrames = 0
+  private coastFrames = 0
   private stallMs = 0
   private currentHoldMs = 0
   private longestHoldMs = 0
@@ -116,6 +117,7 @@ export class PlaytestMetrics {
     this.lastFrame = undefined
     this.lastProbe = Math.round(now * 1000)
     this.stalledFrames = 0
+    this.coastFrames = 0
     this.stallMs = 0
     this.currentHoldMs = 0
     this.longestHoldMs = 0
@@ -171,7 +173,7 @@ export class PlaytestMetrics {
     return this.probe
   }
 
-  frame(holding: boolean, bufferTargetMs: number, appliedProbe?: number, now = performance.now()) {
+  frame(holding: boolean, bufferTargetMs: number, appliedProbe?: number, now = performance.now(), coasting = false) {
     if (this.finished) return
     this.bufferTargetMs = bufferTargetMs
     if (this.lastFrame !== undefined) {
@@ -179,6 +181,7 @@ export class PlaytestMetrics {
       this.renderGaps.add(gap)
       if (holding) {
         this.stalledFrames++
+        if (coasting) this.coastFrames++
         this.stallMs += gap
         this.currentHoldMs += gap
         this.longestHoldMs = Math.max(this.longestHoldMs, this.currentHoldMs)
@@ -208,6 +211,7 @@ export class PlaytestMetrics {
       `Snapshot p95 / p99: ${this.percentile(0.95)} / ${this.percentile(0.99)} ms`,
       `Frame gaps:    ${this.renderGaps.summary()}`,
       `Playback hold: ~${Math.round(this.stallMs)} ms / ${this.stalledFrames} frames`,
+      `Coasting:      ${this.coastFrames} of ${this.stalledFrames} frames`,
       `Longest hold: ~${Math.round(this.longestHoldMs)} ms`,
       `Buffer target: ${this.bufferTargetMs === undefined ? '—' : `${Math.round(this.bufferTargetMs)} ms`}`,
       `Steering:      ${this.steeringDelay.summary()}`,

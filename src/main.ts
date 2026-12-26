@@ -45,6 +45,11 @@ const shareButton = document.querySelector<HTMLButtonElement>('#share-room')!
 const shareOptions = document.querySelector<HTMLElement>('#share-options')!
 const gameShell = document.querySelector<HTMLElement>('main')!
 const gameArea = document.querySelector<HTMLElement>('#game')!
+const connectionNotice = document.createElement('div')
+connectionNotice.className = 'connection-notice'
+connectionNotice.setAttribute('role', 'status')
+gameShell.append(connectionNotice)
+
 const gameplayViewport = () => ({ width: gameArea.clientWidth, height: gameArea.clientHeight })
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const lobbyTrack = document.querySelector<HTMLButtonElement>('#lobby-track')!
@@ -880,7 +885,10 @@ class RaceView {
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
     this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
-    if (!snapshot) stopDriving()
+    if (!snapshot) {
+      stopDriving()
+      if (connectionNotice.textContent) connectionNotice.textContent = ''
+    }
     if (room && snapshot) {
       const failed = this.canvas?.dataset.failed
       const slot = lastRoomUpdate.slot
@@ -894,6 +902,10 @@ class RaceView {
       if (this.draw && !failed) room.sendControls(controls, resetRequested)
       resetRequested = false
       const frame = room.frame(delta)
+      const showWarning = frame?.unstable && !lastRoomUpdate.reconnecting &&
+        (racePhase === 'racing' || (racePhase === 'practice' && rtt !== undefined))
+      const warning = showWarning ? 'Unstable connection' : ''
+      if (connectionNotice.textContent !== warning) connectionNotice.textContent = warning
       const camera = frame ? frame.camera : snapshot.race.camera
       const shared = camera?.z !== undefined ? camera.boundary ?? deskSharedView : false
       if (shared === false ? this.shared !== false :

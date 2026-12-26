@@ -1,6 +1,7 @@
 const baseBufferMs = 75
 const maxBufferMs = 150
-const lateGapMs = 20
+const steadyBufferMs = 60
+const lateGapMs = 25
 const repeatWindowMs = 2000
 const recoveryWaitMs = 3000
 const recoveryPerSecondMs = 10
@@ -11,54 +12,84 @@ type TimedSnapshot = { time: number; round: number; idle?: boolean }
 
 export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
   private snapshots: Snapshot[] = []
+  private previous?: Snapshot
+  private heldMs = 0
+  private lastGap = -Infinity
+  private unstableUntil = -Infinity
+  private excessMs = 0
   private time = 0
   private bufferMs = baseBufferMs
   private lastArrival: number | undefined
+  private activeSince = 0
   private lastLateArrival = -Infinity
 
   push(snapshot: Snapshot, arrival = performance.now()) {
     const latest = this.snapshots.at(-1)
-    if (latest && !snapshot.idle && this.lastArrival !== undefined) {
-      const serverGap = snapshot.time - latest.time
-      const arrivalGap = arrival - this.lastArrival
-      if (arrivalGap - serverGap > lateGapMs) {
-        if (arrival - this.lastLateArrival <= repeatWindowMs) {
-          this.bufferMs = Math.min(maxBufferMs, this.bufferMs + 25)
-        }
-        this.lastLateArrival = arrival
-      } else {
-        const recoveryTime = Math.max(0, arrival - Math.max(this.lastArrival, this.lastLateArrival + recoveryWaitMs))
-        this.bufferMs = Math.max(baseBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
-      }
-    }
-    this.lastArrival = snapshot.idle ? undefined : arrival
     if (!latest || latest.round !== snapshot.round || snapshot.idle || latest.idle) {
+      // Keep learned protection between rounds but discard stale incidents.
+      this.previous = undefined
+      this.heldMs = this.excessMs = 0
+      this.lastGap = this.unstableUntil = this.lastLateArrival = -Infinity
       this.snapshots = [snapshot]
+      this.lastArrival = snapshot.idle ? undefined : arrival
+      this.activeSince = arrival
       this.time = snapshot.idle ? snapshot.time : snapshot.time - this.bufferMs
       return
     }
+    if (this.lastArrival !== undefined) {
+      const serverGap = snapshot.time - latest.time
+      const arrivalGap = arrival - this.lastArrival
+      if (arrivalGap >= 100) {
+        if (arrivalGap >= 180 || arrival - this.lastGap <= repeatWindowMs) this.unstableUntil = arrival + 3000
+        this.lastGap = arrival
+      }
+      // A short late packet followed by an early one cancels out. Sustained
+      // smaller delays still accumulate. Size protection to outstanding delay.
+      const excess = arrivalGap - serverGap
+      // Forget 20 ms per second so a change in baseline latency ages out.
+      const outstanding = Math.max(0, this.excessMs - serverGap * .02)
+      this.excessMs = Math.min(maxBufferMs, Math.max(0, outstanding + excess))
+      if (excess > 0 && this.excessMs > lateGapMs) {
+        if (arrival - this.lastLateArrival <= repeatWindowMs) {
+          const needed = Math.min(maxBufferMs, this.excessMs + 45)
+          this.bufferMs = Math.max(this.bufferMs, Math.min(needed, this.bufferMs + 25))
+        }
+        this.lastLateArrival = arrival
+      } else {
+        const quietStart = Math.max(this.activeSince, this.lastLateArrival)
+        const recoveryTime = Math.max(0, arrival - Math.max(this.lastArrival, quietStart + recoveryWaitMs))
+        this.bufferMs = Math.max(steadyBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
+      }
+    }
+    this.lastArrival = arrival
     this.snapshots.push(snapshot)
     if (this.snapshots.length > 12) this.snapshots.shift()
   }
 
-  frame(delta: number) {
+  frame(delta: number, now = performance.now()) {
     const latest = this.snapshots.at(-1)
     if (!latest) return
     const holding = !latest.idle && this.time === latest.time
+    this.heldMs = holding ? this.heldMs + delta : 0
+    if (this.heldMs >= 50) this.unstableUntil = now + 3000
+    const unstable = !latest.idle && now < this.unstableUntil
     // Keep one clock as packets arrive. Brief bursts change playback rate, never direction.
     const start = Math.max(latest.time - maxBacklogMs, this.time)
     const delay = latest.time - start
     const extraRate = Math.max(0, delay - fastCatchUpAfterMs) / 1000
     const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - this.bufferMs) / 300) + extraRate)
     this.time = Math.min(latest.time, start + Math.min(delta, 50) * rate)
-    while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.snapshots.shift()
+    while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.previous = this.snapshots.shift()
     const [from, to] = this.snapshots
     const progress = to ? Math.max(0, (this.time - from.time) / (to.time - from.time)) : 0
-    return { from, to, progress, holding, bufferTargetMs: this.bufferMs }
+    return { from, to, progress, holding, previous: this.previous, heldMs: this.heldMs, unstable, bufferTargetMs: this.bufferMs }
   }
 
   clear() {
     this.snapshots = []
+    this.previous = undefined
+    this.heldMs = this.excessMs = 0
+    this.lastGap = this.unstableUntil = -Infinity
     this.bufferMs = baseBufferMs
     this.lastArrival = undefined
     this.lastLateArrival = -Infinity
