@@ -93,6 +93,7 @@ Only for unpublished refinements, inspect the old checkout’s local commits and
 - Include the editable source, any required textures, the tool version, export instructions and the game assets produced by the export. Keep paths relative to the project. Leave out caches, backup files and local settings.
 - Record new assets and their source, licence and attribution in [the asset register](art/asset-register.csv). Flag uncertain permissions before including third-party material.
 - Coordinate before editing the same binary scene. Save a copy before running a script that recreates it. Label quick previews so they are easy to distinguish from final exports.
+- After an art script writes a room model again, run `node scripts/compress-models.mjs`. It packs the geometry so the room is a smaller download and checks that every number unpacks unchanged. A room left unpacked still loads as a bigger download, and `npm test` reminds you to pack it.
 - Check the exported scene in the game. A visible wall, its collision shape and the path used to count a lap can be separate objects. After moving a bend, drive both edges, cross the next checkpoint and recover there. Check that the car returns to the visible road.
 
 ## Check the change

@@ -10,6 +10,7 @@ import grassData from '../assets/garden/garden-grass.json' with { type: 'json' }
 import lightUrl from '../assets/garden/garden-lightmap.webp?url&no-inline'
 import plantsUrl from '../assets/garden/garden-plants.glb?url'
 import roomUrl from '../assets/garden/garden-room.glb?url'
+import '../model-decoder.ts'
 import shadeUrl from '../assets/garden/garden-shade.webp?url&no-inline'
 import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader } from '../garage/room-light.ts'

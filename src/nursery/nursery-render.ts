@@ -20,6 +20,7 @@ import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
 import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
 import roadLight from '../assets/nursery/nursery-light.json' with { type: 'json' }
 import roomUrl from '../assets/nursery/nursery-room.glb?url'
+import '../model-decoder.ts'
 import shadeUrl from '../assets/nursery/nursery-shade.webp?url&no-inline'
 import thingsUrl from '../assets/nursery/nursery-things.glb?url'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
