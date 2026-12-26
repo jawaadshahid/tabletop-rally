@@ -88,13 +88,13 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Steer | ← / → or A / D | Solo: push or tap the ring on the left. Rooms: tap or slide the bar |
+| Steer | ← / → or A / D | Push or tap the ring on the left |
 | Accelerate | ↑ or W | Gas |
 | Brake / reverse | ↓ or S | REV |
 | Boost | Left Shift | Double tap Gas and hold, or press the top of the Gas pedal |
 | Recover | R | Recover car |
 
-**Steering stick** — Solo drive steers with a ring on touch screens. Push or tap it on the side you want the car to go on screen, and the car turns to face that way and holds it. A thumb in the middle steers nowhere. While reversing, an aim behind the car backs it that way. Gas, REV, boost and drifting are unchanged. To steer solo with the bar instead, open Settings, then Controls, and pick Bar. The choice is kept in the browser. Rooms and solo network practice always use the bar.
+**Steering stick** — Touch screens steer with a ring, in solo drive and in rooms. Push or tap it on the side you want the car to go on screen, and the car turns to face that way and holds it. A thumb in the middle steers nowhere. While reversing, an aim behind the car backs it that way. Gas, REV, boost and drifting are unchanged. To steer with the bar instead, open Settings, then Controls, and pick Bar. The choice is kept in the browser. In a room the ring sends the direction and the server steers the car towards it, so a slow connection delays a turn but does not make the car weave.
 
 Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
 

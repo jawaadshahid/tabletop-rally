@@ -1,6 +1,6 @@
-// Touch steering for solo drive: a ring the driver pushes, or taps, on the side they want the car to go on screen.
-// It sends the same steering as the bar (driving-buttons.ts), so handling is untouched. Solo drive only: in a room
-// the driver sees their own car late, and steering by a late heading would weave.
+// Touch steering: a ring the driver pushes, or taps, on the side they want the car to go on screen.
+// It becomes the same steering as the bar's (driving-buttons.ts), so handling is untouched. In a room the driver sees
+// their own car late, and steering by a late heading would weave, so the server works the steering out from the aim.
 import { groundScale } from './isometric.ts'
 import type { Controls } from './driving.ts'
 
@@ -128,15 +128,26 @@ export function bindDriveStick(pad: HTMLElement) {
     }, true)
   }
 
+  /** The heading the thumb points along, if it is on the ring and clear of the middle. Uses up a waiting tap. */
+  function aim() {
+    const push = thumb ?? tap
+    tap = undefined
+    if (push && Math.hypot(push.right, push.down) >= rest) return aimHeading(push.right, push.down)
+  }
+
   return {
     clear,
+    /** For a room, once for every picture: sends the aim for the server to steer by. A steering key comes first. */
+    point(controls: Controls, enabled = true) {
+      const heading = aim()
+      if (!enabled || heading === undefined || controls.left || controls.right) return
+      controls.aim = Math.round(heading * 100) / 100
+    },
     /** Call once for every picture, with the car as it stands. A steering key that is held comes first. */
     apply(controls: Controls, car: Car | undefined, enabled = true) {
-      const push = thumb ?? tap
-      tap = undefined
-      if (!enabled || !push || !car || controls.left || controls.right) return
-      if (Math.hypot(push.right, push.down) < rest) return
-      const steering = stickSteering(aimHeading(push.right, push.down), car)
+      const heading = aim()
+      if (!enabled || heading === undefined || !car || controls.left || controls.right) return
+      const steering = stickSteering(heading, car)
       if (!steering) return
       controls.left = steering < 0
       controls.right = steering > 0

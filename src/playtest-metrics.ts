@@ -160,7 +160,9 @@ export class PlaytestMetrics {
   }
 
   steering(controls: Controls, now: number) {
-    const state = Number(controls.left) + 2 * Number(controls.right)
+    // The stick sends an aim rather than a side. Each eighth of a turn counts as a change.
+    const state = Number(controls.left) + 2 * Number(controls.right) +
+      (controls.aim === undefined ? 0 : 8 + Math.round(controls.aim * 4 / Math.PI))
     if (state !== this.steeringState) {
       const pointer = this.pendingPointer
       const direction = Number(controls.right) - Number(controls.left)
