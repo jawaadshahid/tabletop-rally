@@ -228,7 +228,7 @@ def rattle(m, w, d, h):
     r = min(d, h) / 2 - .001
     m.rod("timber", BEECH, (-w / 2 + r, 0, r), (w / 2 - r, 0, r), r * .30, 8)
     for k in (-1, 1):
-        m.pebble("satin", m.random.choice(PAINTS), (2 * r, 2 * r, 2 * r), (k * (w / 2 - r), 0, 0), square=0, cuts=4)
+        m.pebble("satin", m.random.choice(PAINTS), (2 * r, 2 * r, 2 * r), (k * (w / 2 - r), 0, 0), square=0, cuts=6)
     m.turned("satin", CREAM, [(r * .46, -.005), (r * .46, .005)], (0, 0, r), LAID, sides=12)
 
 

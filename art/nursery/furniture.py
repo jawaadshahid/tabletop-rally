@@ -15,8 +15,20 @@ MODELS.update({"Brick ramp": skip, "Climb": skip, "Hump": skip, "Brick corner": 
 
 
 # ------------------------------------------------------------------ bricks of our own: round-shouldered, with wide flat studs
-def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, sides=13):
-    """Studs all over a flat piece, from one corner along its two edges."""
+RAILS = [(s["x"] * U + 4.1, s["y"] * U + 3.15, s["heading"], s["halfX"] * U) for s in data["shapes"] if s["n"] == "Low wall"]
+
+
+def by_a_rail(p, room):
+    """Whether something this big round, here in the room, would stick out from under one of the rails along the road."""
+    for x, y, turn, half in RAILS:
+        dx, dy = p.x + 4.1 - x, 3.15 - p.y - y
+        if abs(dx * math.cos(turn) + dy * math.sin(turn)) < half + room and abs(dy * math.cos(turn) - dx * math.sin(turn)) < .0101 + room:
+            return True
+    return False
+
+
+def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, sides=18):
+    """Studs all over a flat piece, from one corner along its two edges, but for where a rail stands."""
     along, across, corner = Vector(along), Vector(across), Vector(corner)
     a, b, up = along.length, across.length, along.cross(across).normalized()
     if up.z < 0:
@@ -27,12 +39,14 @@ def studs(m, colour, corner, along, across, pitch=.0667, r=.0205, high=.0046, si
     for i in range(na):
         for k in range(nb):
             c = corner + u * (i + .5) * a / na + v * (k + .5) * b / nb
+            if by_a_rail(m.at @ c, r * 1.05):
+                continue
             rims = [[bm.verts.new(c + (u * math.cos(t) + v * math.sin(t)) * r * f + up * h) for t in (j * 2 * math.pi / sides for j in range(sides))] for f, h in ((1.02, 0), (.90, high))]
             for p, q in zip(rims, rims[1:]):
                 for j in range(sides):
                     bm.faces.new((p[j], p[(j + 1) % sides], q[(j + 1) % sides], q[j]))
             bm.faces.new(rims[-1])
-    return m.add(bm, "gloss", colour)
+    return m.add(bm, "gloss", colour) if bm.verts else bm.free()
 
 
 def brickwork(m, w, d, h, paints, courses):
@@ -121,11 +135,12 @@ def ramp(s):
         m = plan("Climb")
         base = 0
         solid(m, "painted", "#8fae9c", top, base, .014)
+        m.sheet("satin", "#a98f63", [v - Vector((0, 0, .005)) for v in top])    # what shows between the planks
         (x0, x1), foot, head = (.30, .70), max(p, key=lambda q: q[1]), min(p, key=lambda q: q[1])
         n = 4
         for i in range(n):
             u = x0 + (i + .5) * (x1 - x0) / n
-            beam(m, "painted", ("#f0e6cf", "#e8c98b")[i % 2], [on(u, foot[1] - t * (foot[1] - head[1]), max(.0005, foot[2] + t * (head[2] - foot[2]) - .007)) for t in (0, 1)], (x1 - x0) / n - .0025, .014, soft=.16)
+            beam(m, "painted", ("#f0e6cf", "#e8c98b")[i % 2], [on(u, foot[1] - t * (foot[1] - head[1]), foot[2] + t * (head[2] - foot[2]) - .007) for t in (0, 1)], (x1 - x0) / n - .0025, .014, soft=.16)
         long = foot[1] - head[1]
         for i in range(1, int(long / .16)):
             t = i * .16 / long
@@ -203,9 +218,7 @@ def skittle(m, s, w, d, h):
 @model("Foam wall")
 def foam(m, s, w, d, h):
     paint = ("#7fa9c9", "#efe5cf", "#8fb7a4", "#efe5cf")[round((s["heading"] - math.pi / 2) * 40 / (2 * math.pi) - .5) % 4]
-    m.box("plastic", paint, (w, d, h), soft=.020, steps=3)
-    m.hose("plastic", toned(paint, .84), [(x, y, h - .021) for x, y in ((-w / 2, -d / 2 - .0002), (w / 2, -d / 2 - .0002))], .0022, sides=5)
-    m.hose("plastic", toned(paint, .84), [(x, y, h - .021) for x, y in ((-w / 2, d / 2 + .0002), (w / 2, d / 2 + .0002))], .0022, sides=5)
+    m.box("plastic", paint, (w + .006, d, h), soft=.020, steps=4)            # pressed against the next
 
 
 @model("Pit floor")
@@ -508,7 +521,7 @@ def tunnel(m, s, w, d, h):
     for e in (-1, 1):                                                   # voussoirs
         for k in range(9):
             a = math.pi * (k + .5) / 9
-            m.box("satin", trim if k % 2 else toned(trim, .86), (.007, .017, .021), (e * w / 2, (r + .009) * math.cos(a), .066 + (r + .009) * math.sin(a) - .0105), .0015, (a - math.pi / 2, 0, 0))
+            m.box("satin", trim if k % 2 else toned(trim, .86), (.007, .0195, .021), (e * w / 2, (r - .001) * math.cos(a), .066 + (r - .001) * math.sin(a)), .0015, (a - math.pi / 2, 0, 0))
     if first:
         for i in range(4):                                              # a little castle
             for y in (-1, 1):
@@ -540,12 +553,12 @@ def rugs():
     box = lambda a, b, c, d: [(a, b), (c, b), (c, d), (a, d)]
     inset = lambda e: box(x0 + e, y0 + e, x1 - e, y1 - e)
     band(m, "#e8dcc4", inset(0), inset(.05))
-    band(m, "#6d8fa6", inset(.05), inset(.08))
+    band(m, "#8ba5b3", inset(.05), inset(.08))
     xm, half, deep, n = (x0 + x1) / 2, (x1 - x0) / 2 - .08, (y1 - y0 - .16) / 5, 5
     for i in range(n):                                                  # lozenges down its middle
         cy = y0 + .08 + (i + .5) * deep
         d = lambda f: [(xm - half * f, cy), (xm, cy - deep / 2 * f), (xm + half * f, cy), (xm, cy + deep / 2 * f)]
-        for f, g, c in ((1, .82, "#e8dcc4"), (.82, .56, "#cf7f66"), (.56, .30, "#e8dcc4"), (.30, None, "#6d8fa6")):
+        for f, g, c in ((1, .82, "#e8dcc4"), (.82, .56, "#d9bd8c"), (.56, .30, "#e8dcc4"), (.30, None, "#93acb8")):
             band(m, c, d(f), d(g) if g else None)
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -657,15 +670,25 @@ def laundry(m, s, w, d, h):
         m.hose("cloth", ("#cfa66c", "#dcb87f")[i % 2] if i not in (9, 10) else "#f3ead6", path(f, .012 + i * (h - .045) / n), .0135, sides=6, closed=True)
     m.hose("cloth", "#b98a50", path(1.0, h - .034), .015, sides=8, closed=True)
     m.box("cloth", "#8c7450", (w - .07, d - .07, .004), (0, 0, h - .10), 0)
-    # Washing: soft bundles pushed in on one another, a towel and a sheet hanging half out.
-    for x, y, z, r, colour, cloth, turn in (
-            (-.11, .06, -.020, (.13, .09, .062), "#ffffff", "sheet", .4), (.09, .08, -.018, (.12, .085, .060), "#8fb0c2", "felt", -.5), (.13, -.06, -.022, (.095, .10, .058), "#e2a58c", "knit", .2),
-            (-.12, -.07, -.020, (.105, .085, .058), "#a9c2ae", "felt", 1.0), (.00, -.03, .004, (.12, .08, .052), "#efd08c", "knit", -.9), (.02, .10, .012, (.075, .055, .040), "#f1ebe0", "felt", .3)):
-        crumpled = wrapped(m, cloth, colour, (x, y, h - .045 + z), r, square=.12, turn=(.1, .1, turn), n=13)
-        for v in crumpled.data.vertices:                                # folds that run round a bundle, deeper on one side
-            c = v.co
-            k = .0065 * math.sin((c.x / r[0]) * 5 + 3 * math.sin(c.y / r[1] * 2.2 + x * 40)) + .003 * math.sin(c.y / r[1] * 9 + c.x / r[0] * 4)
-            v.co = c * (1 + k / max(.02, c.length))
+    # Washing: cloths dropped in one on another, each fallen into folds of its own.
+    for x, y, z, (a, b), rise, colour, cloth, turn, seed in (
+            (-.12, .075, -.030, (.150, .115), .046, "#ffffff", "sheet", .4, 1.3), (.115, .085, -.034, (.140, .110), .044, "#8fb0c2", "felt", -.5, 2.9), (.135, -.075, -.036, (.125, .105), .046, "#e2a58c", "felt", .3, 4.1),
+            (-.125, -.080, -.036, (.135, .105), .046, "#a9c2ae", "felt", 1.0, 5.6), (.005, -.015, -.012, (.135, .090), .044, "#efd9a4", "felt", -.7, 7.7), (.02, .100, .000, (.090, .060), .034, "#f1ebe0", "sheet", .2, 9.2)):
+        n, rows = 25, []
+        for i in range(n):
+            row = []
+            for k in range(n):
+                u, v = 2 * i / (n - 1) - 1, 2 * k / (n - 1) - 1
+                p, q = u * math.sqrt(1 - v * v / 2), v * math.sqrt(1 - u * u / 2)       # a square cloth, its corners tucked in
+                far = min(1, math.hypot(p, q))
+                bend = p * 3.1 + .9 * math.sin(q * 2.3 + seed) + .5 * math.sin(q * 5.1 + seed * 2)
+                fold = (1 - abs(math.sin(bend + seed))) ** 1.6 * .017 + (1 - abs(math.sin(q * 2.7 - p * 1.4 + seed * 3))) ** 2 * .009
+                edge = 1 + .07 * math.sin(math.atan2(q, p) * 5 + seed) + .04 * math.sin(math.atan2(q, p) * 9 + seed * 2)
+                c, s = math.cos(turn), math.sin(turn)
+                px, py = p * a * edge, q * b * edge
+                row.append((Vector((x + px * c - py * s, y + px * s + py * c, h - .030 + z + rise * max(0, 1 - far ** 3.2) + fold * (1 - far ** 6) - .030 * far ** 8)), (u * a, v * b)))
+            rows.append(row)
+        grid(m, cloth, colour, rows, flip=True)
     # A sock over the side.
     line = making.curved([Vector((w / 2 - .06, .06, h - .02)), Vector((w / 2 - .01, .06, h + .004)), Vector((w / 2 + .012, .06, h - .03)), Vector((w / 2 + .014, .062, h - .085)), Vector((w / 2 + .014, .095, h - .105))], 4)
     m.hose("knit", "#d9745f", line, [.019] * 8 + [.020] * (len(line) - 10) + [.018, .009], sides=10, flat=.55)
@@ -753,6 +776,7 @@ def monitor(m, s, w, d, h):
 
 @model("Bubble machine")
 def bubble_machine(m, s, w, d, h):
+    m.at, w = m.at @ Matrix.Translation((-.009, 0, 0)), w - .020               # clear of the slide's foot beside it
     m.box("plastic", "#69a8a0", (w, d, h * .72), soft=.014, steps=4, corner=.026)
     m.box("plastic", "#f3ead4", (w - .010, d - .010, h * .20), (0, 0, h * .70), .014, steps=4, corner=.024)
     m.box("gloss", "#9fd4e2", (w - .040, d * .42, .006), (0, -d * .20, h * .895), .002, corner=.012)
@@ -761,11 +785,6 @@ def bubble_machine(m, s, w, d, h):
     m.turned("satin", "#e07a5f", [(.016, 0), (.016, .008), (.012, .012), (0, .012)], (.006, .058, h * .90 - .002), sides=22)
     handle = making.curved([Vector((0, -.008, h * .89)), Vector((0, -.004, h * 1.10)), Vector((0, .034, h * 1.16)), Vector((0, .084, h * 1.10)), Vector((0, .088, h * .89))], 5)
     m.hose("plastic", "#eeb93f", handle, .0075, sides=10)
-    side = (math.pi / 2, 0, math.pi / 2)
-    m.turned("satin", "#4e837c", [(0, .0004), (.052, .0004)], (w / 2, 0, h * .38), (0, math.pi / 2, 0), sides=30)
-    for i in range(5):
-        a = i * 2 * math.pi / 5
-        m.flat("satin", "#f3ead4", [(.006 * math.cos(a), .006 * math.sin(a)), (.044 * math.cos(a - .28), .044 * math.sin(a - .28)), (.046 * math.cos(a + .28), .046 * math.sin(a + .28))], (w / 2 + .0012, 0, h * .38), side)
     m.text("satin", "#fff6e2", "BLOOP", .024, (0, -d / 2 - .0008, h * .62), FRONT, wide=.09)
 
 

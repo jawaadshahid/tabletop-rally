@@ -110,6 +110,21 @@ def chains(pieces):
     return out
 
 
+def rounded_off(line, tops):
+    """What cars hit is short straight pieces: where they turn, the rail that is seen goes round in a curve through the same points."""
+    out, high = [line[0]], [tops[0]]
+    way = lambda i: math.atan2(line[i + 1][1] - line[i][1], line[i + 1][0] - line[i][0])
+    bend = [0, *(abs(math.remainder(way(i) - way(i - 1), 2 * math.pi)) for i in range(1, len(line) - 1)), 0]
+    for i in range(len(line) - 1):
+        p, q, r, s = (line[max(0, min(len(line) - 1, i + k))] for k in (-1, 0, 1, 2))
+        parts = 1 + round(min(3, max(bend[i], bend[i + 1]) / .07)) if max(bend[i], bend[i + 1]) < 1 else 1
+        for k in range(1, parts + 1):
+            t = k / parts
+            out.append((*(.5 * (2 * q[j] + (r[j] - p[j]) * t + (2 * p[j] - 5 * q[j] + 4 * r[j] - s[j]) * t * t + (3 * q[j] - p[j] - 3 * r[j] + s[j]) * t ** 3) for j in (0, 1)), r[2]))
+            high.append(tops[i] + (tops[i + 1] - tops[i]) * t)
+    return out, high
+
+
 def near_crib(x, y):
     return 3.2 < x < 3.8 and .9 < y < 2.75
 
@@ -127,6 +142,7 @@ def low_walls():
             half, level = 5.5 * U, .80 if kind == "table" else 0
             tops = [p[2]["z1"] * U for p in line]
             tops = [sum(tops[max(0, i - 1):i + 2]) / len(tops[max(0, i - 1):i + 2]) for i in range(len(tops))]
+            line, tops = rounded_off(line, tops)
             deep = [t - level if kind == "table" else .075 for t in tops]
             finish, colour = {"table": ("timber", OAK), "slide": ("gloss", "#86b7d2"), "climb": ("timber", OAK), "bricks": ("gloss", "#efe5cf"), "rest": ("satin", "#7f9f97")}[kind]
             section = lambda t, d: [(-half, t - d), (-half, t - .006), (-half * .72, t - .0015), (0, t), (half * .72, t - .0015), (half, t - .006), (half, t - d)]
@@ -212,9 +228,6 @@ def mattress(m, s, w, d, h):
 def crib_post(m, s, w, d, h):
     m.box("timber", BEECH, (w, d, h - .028), (0, 0, 0), .009, steps=3)
     m.turned("timber", BEECH, [(0, h - .030), (.017, h - .028), (.013, h - .020), (.021, h - .010), (.0245, h + .004), (.021, h + .018), (.011, h + .027), (0, h + .029)], sides=24)
-    for z in (.17, h - .055):                                             # wooden plugs over its bolts
-        m.rod("timber", toned(OAK, .8), (w / 2 - .002, 0, z), (w / 2 + .0015, 0, z), .008, 14)
-        m.rod("timber", toned(OAK, .8), (0, -d / 2 + .002, z), (0, -d / 2 - .0015, z), .008, 14)
 
 
 @model("Crib rail")
@@ -307,7 +320,7 @@ def bed_rail(m, s, w, d, h):
 @model("Daybed post")
 def bed_post(m, s, w, d, h):
     m.box("timber", BEECH, (w + .004, d + .004, h - .02), (0, 0, 0), .009, steps=3)      # proud of the rails let into it
-    m.pebble("satin", "#6f96a0", (.052, .052, .046), (0, 0, h - .024), square=0, cuts=6)
+    m.pebble("satin", "#6f96a0", (.045, .045, .042), (0, 0, h - .022), square=0, cuts=7)
 
 
 @model("Bolster")
@@ -494,14 +507,21 @@ def wipes(m, s, w, d, h):
         m.box("gloss", toned(blue, 1.08), (.012, d * .84, .005), (e * (w / 2 + .001), 0, h * .40), .001)
     m.box("plastic", "#f7f5ef", (.118, .080, .008), (.040, -.004, top - .004), .0035, steps=2, corner=.018)
     m.box("satin", "#d9e4e6", (.074, .040, .0012), (.040, -.004, top + .0040), 0, corner=.014)
-    m.box("plastic", "#f7f5ef", (.112, .006, .070), (.040, .040, top + .002), .0026, (-.32, 0, 0), steps=2)
-    for k, (lean, high) in enumerate(((.10, .050), (-.32, .038))):       # tissue: thin, crumpled, both sides seen
-        rows = []
-        for i in range(7):
-            f = i / 6
-            rows.append([(Vector((.040 + (j / 10 - .5) * (.040 + .034 * f), -.004 + math.sin(j * 1.5 + k * 2) * .005 * (.3 + f) + lean * f * .05, top + .002 + f * high * (1 - .28 * abs(math.sin(j * .9 + k))))), (j * .01, f * .05)) for j in range(11)])
-        for flip in (False, True):
-            grid(m, "cloth", "#fdfdfb", rows, flip=flip)
+    m.box("gloss", toned(blue, 1.12), (.112, .007, .066), (.040, .041, top + .001), .003, (-.32, 0, 0), steps=3)
+    rows = []                                                           # the next one, drawn up through the slot: a soft peak, thick enough to have two sides
+    for i in range(11):
+        f = i / 10
+        wide, thick = (.025 + .010 * math.sin(math.pi * f * .8)) * (1 - f ** 5 * .75), (.0085 + .004 * math.sin(math.pi * f)) * (1 - f ** 4 * .7)
+        row = []
+        for j in range(29):
+            a = 2 * math.pi * j / 28
+            flute = 1 + .20 * math.sin(a * 5 + f * 2.2) * f
+            row.append((Vector((.040 + wide * math.cos(a) + .010 * f * f, -.004 + thick * flute * math.sin(a) + .004 * math.sin(math.cos(a) * 3 + f * 2) * f - .012 * f * f, top + .002 + .046 * f * (1 - .16 * math.cos(a) * f) + .004 * math.sin(a * 3) * f)), (a * .02, f * .05)))
+        rows.append(row)
+    rows.append([(sum((p for p, _ in rows[-1][:-1]), Vector()) / 28 + Vector((0, 0, .001)), (0, .05))] * 29)
+    tissue = grid(m, "felt", "#fdfdfb", rows)
+    if tissue.data.polygons[7].normal.y * 1 < 0:                        # a quarter of the way round, it faces away from the player
+        tissue.data.flip_normals()
     m.text("matte", "#ffffff", "PUDDLEFOOT", .0150, (-.066, .014, top + .0008), wide=.074)
     m.text("matte", "#eaf5f8", "baby wipes", .0090, (-.066, -.010, top + .0008), wide=.070)
     m.flat("matte", "#f3cf74", ring(.0095, 1, 20), (-.066, -.034, top + .0009))
@@ -509,7 +529,7 @@ def wipes(m, s, w, d, h):
 
 @model("Cream tub")
 def cream_tub(m, s, w, d, h):
-    """An open pot, fingers have been in it, with its lid leaning on it."""
+    """An open pot, fingers have been in it, with its lid beside it."""
     r = w / 2 - .002
     m.turned("gloss", "#f8f3e6", [(0, 0), (r - .004, 0), (r, .004), (r, h - .012), (r - .003, h - .010), (r - .003, h), (r - .0065, h), (r - .0065, h - .012)], sides=40)
     m.turned("satin", "#dd8f72", [(r + .0004, .010), (r + .0004, h - .018)], sides=40)
@@ -522,12 +542,10 @@ def cream_tub(m, s, w, d, h):
             bm.faces.new((a[k], a[(k + 1) % 32], b[(k + 1) % 32], b[k]))
     bm.faces.new(rows[-1])
     m.add(bm, "balm", "#f6f1e6")
-    with m.moved((r + .026, -.030, .0385), .55, 0, 0):
-        m.turned("gloss", "#dd8f72", [(0, 0), (r - .002, 0), (r + .001, .003), (r + .001, .012), (r - .001, .014)], turn=(0, math.radians(-62), 0), sides=40)
-        lid = m.at @ Matrix.Rotation(math.radians(-62), 4, "Y")
-    was, m.at = m.at, lid
-    m.text("matte", "#fff6e8", "DAPPLE", .0105, (0, .004, -.0006), (math.pi, 0, math.pi / 2), wide=.056)
-    m.at = was
+    with m.moved((r * 2 + .014, -.018, 0)):
+        m.turned("gloss", "#dd8f72", [(r - .001, 0), (r + .001, .002), (r + .001, .011), (r - .002, .014), (0, .014)], sides=40)
+        m.turned("satin", "#e8a78c", [(r * .80, .0146), (0, .0146)], sides=36)
+        m.text("matte", "#fff6e8", "DAPPLE", .0115, (0, 0, .0152), (0, 0, m.view - math.pi / 2), wide=.056)
 
 
 @model("Muslins")
@@ -707,22 +725,8 @@ def build():
     print("Still plain:", ", ".join(sorted(waiting)))
 
 
-def no_undersides(room):
-    """The camera is always above, so what faces the floor is never seen. The light has been baked with it."""
-    gone = 0
-    for o in room:
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        under = [f for f in bm.faces if (o.matrix_world.to_3x3() @ f.normal).z < -.7]
-        gone += len(under)
-        bmesh.ops.delete(bm, geom=under, context="FACES")
-        bm.to_mesh(o.data)
-        bm.free()
-    print("Undersides left out:", gone)
-
-
-def no_insides(room):
-    """Nor is what stands behind or inside something else, from anywhere the camera can be: the middle of a pebble pushed into another, the
+def find_unseen(room):
+    """The camera is always above, so what faces the floor is never seen: that is marked, to be left out once the light is baked. Nor is what stands behind or inside something else, from anywhere the camera can be: the middle of a pebble pushed into another, the
     wall behind a chest. What stands in the way must be always there, or fade with it. A big face is kept: some of it may show."""
     from mathutils.bvhtree import BVHTree
     ways = []
@@ -739,26 +743,45 @@ def no_insides(room):
             faces += [[first + i for i in p.vertices] for p in o.data.polygons if "glint" not in o.data.materials[p.material_index].name and "spilt" not in o.data.materials[p.material_index].name]
         return BVHTree.FromPolygons(verts, faces)
     always = [o for o in room if o.name == "room."]
-    stays, gone, all_of = tree(always), 0, 0
+    stays, gone, all_of, backs, pick = tree(always), 0, 0, 0, random.Random(3)
     for o in room:
         trees = [stays] + ([] if o in always else [tree([o])])
         bm = bmesh.new()
         bm.from_mesh(o.data)
-        hidden = []
+        mark, hidden = bm.faces.layers.int.new("unseen"), []
         for f in bm.faces:
-            if f.calc_area() > .0025:
+            if f.normal.z < -.6 or max(w.dot(f.normal) for w in ways[::17]) < room_kit.kit.UNSEEN:
+                f[mark] = 1
+                continue
+            if f.calc_area() > .0025:                                   # a big one goes only if none of it shows: the back of a wall
+                spots = [sum((v.co * w for v, w in zip(f.verts, share)), Vector()) / sum(share) for share in ([pick.random() ** 3 for _ in f.verts] for _ in range(60))]
+                if abs(f.normal.z) < .3 and f.calc_area() > .3 and not any(all(t.ray_cast(q + f.normal * .0004, w, 9)[0] is None for t in trees) for q in spots for w in ways if w.dot(f.normal) > 0):
+                    f[mark] = 1
+                    backs += 1
                 continue
             n, c = f.normal, f.calc_center_median()
-            spots = [c, *(v.co.lerp(c, .06) for v in f.verts), *(e.verts[0].co.lerp(e.verts[1].co, .5).lerp(c, .06) for e in f.edges)]
+            spots = [c, *(v.co.lerp(c, t) for v in f.verts for t in (.01, .10, .45)), *(e.verts[0].co.lerp(e.verts[1].co, .5).lerp(c, t) for e in f.edges for t in (.01, .3))]
             facing = [w for w in ways if w.dot(n) > 0]
             if not any(all(t.ray_cast(q, w, 4)[0] is None for t in trees) for q in (p + n * .0004 for p in spots) for w in facing):
                 hidden.append(f)
         all_of += len(bm.faces)
         gone += len(hidden)
-        bmesh.ops.delete(bm, geom=hidden, context="FACES")
+        for f in hidden:
+            f[mark] = 1
         bm.to_mesh(o.data)
         bm.free()
-    print(f"Hidden behind something from everywhere, left out: {gone} of {all_of}")
+    print(f"Hidden behind something from everywhere, left out: {gone} of {all_of}, and {backs} big ones")
+
+
+def leave_out(room):
+    for o in room:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        mark = bm.faces.layers.int["unseen"]
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[mark]], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+
 
 
 def card(at, across, up, turn, height, tilt, path, samples=96):
@@ -809,7 +832,8 @@ kit = room_kit.kit
 room, lying = room_kit.join()
 for o in lying:
     o.hide_render = True
-room_kit.pack_light(room)
+find_unseen(room)
+cleaning.pack(room, room_kit)
 room_kit.LAMPS[:] = furniture.lamps()
 if "--keep-light" in ARGS:
     bpy.context.scene.render.engine = "CYCLES"
@@ -819,10 +843,10 @@ else:
     for size in {room_kit.SIZE, room_kit.SHADE_SIZE}:
         cleaning.survey(room, size)
     x, up, y = data["track"]["toSun"]
-    kit.denoise_image = cleaning.cleaner(room_kit.SIZE, room_kit.SHADE_SIZE, (x, -y, up), room_kit.at_the_wall())
+    kit.denoise_image = cleaning.cleaner(room_kit.SIZE, room_kit.SHADE_SIZE, (x, -y, up), room_kit.at_the_wall(), room)
     light, shadows = room_kit.bake(room)
     room_kit.save_shade(shadows)
-    light = np.maximum(light, .06)
+    light = np.sqrt(np.square(light) + .11 ** 2 * np.array([1.06, 1, .93]))  # the darkest places a little lighter, for a phone out of doors, and the rest as it is
     kit.save_light(os.path.join(WORK, "office-lightmap.webp"), light)
 room_kit.lay_down(room, lying)
 if "--quick" not in ARGS or not os.path.exists(os.path.join(OUT, "nursery-env.webp")):
@@ -831,8 +855,7 @@ room_kit.data["laptop"] = None                            # layout_mark counts t
 along = {"layout": room_kit.layout_mark(), "every": 4, "light": room_kit.light_along(room, light)}
 json.dump(along, open(os.path.join(OUT, "nursery-light.json"), "w"), separators=(",", ":"))
 shrink_pictures()
-no_undersides(room)
-no_insides(room)
+leave_out(room)
 room_kit.export(room)
 weld(os.path.join(WORK, "office-room.glb"))
 for name in os.listdir(WORK):

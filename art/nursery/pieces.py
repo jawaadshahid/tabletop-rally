@@ -44,6 +44,7 @@ def picture(name, plain=False):
 making.picture = picture
 # Lettering as on toys and picture books, and the same on every computer: Fredoka, under the SIL Open Font Licence beside it.
 making.lettering = lambda: bpy.data.fonts.load(os.path.join(MINE, "Fredoka-SemiBold.ttf"), check_existing=True)
+making.FINISHES["timber"]["boards"] = 1                  # what is turned from it has its grain along it, not round it
 making.FINISHES.update({
     "sheet": dict(tex="sheet", tile=.62, uv="own", relief=.55, rough=.86),
     "mat": dict(tex="mat", tile=.30, uv="own", relief=.8, rough=.34),

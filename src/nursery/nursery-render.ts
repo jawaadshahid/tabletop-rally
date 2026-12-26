@@ -47,6 +47,7 @@ const { track, shapes, hazards: spec } = nursery
 /** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
 const tune = [784, 659, 587, 784, 659, 523, 587, 659, 880, 784, 587, 523], beat = .42
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
+const barely = .03                                         // the doll's house is driven through: its roof and windows would lie over the road like stains
 /** Cars never get darker than this, so that nobody loses theirs under the crib. */
 const carLeast = .8
 
@@ -325,7 +326,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     for (const [g, parts] of fading) {
       const goal = isHidden(g) ? 1 : 0, was = fadedBy.get(g) ?? 0
       if (goal === was && (goal === 0 || step < 100)) continue
-      const by = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step), opacity = 1 - (1 - faded) * by * by * (3 - 2 * by)
+      const by = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step), opacity = 1 - (1 - (g === 'house' ? barely : faded)) * by * by * (3 - 2 * by)
       fadedBy.set(g, by)
       for (const { instance, solid, glass, front } of parts) {
         instance.material = by ? glass : solid
@@ -474,7 +475,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   // The train, its lamps and its barrier.
   const wagons = ['Engine', 'Wagon 1', 'Wagon 2'].map(part)
   const { barrier } = spec.train, off = (u: number, v: number) => [barrier.x + u * Math.cos(barrier.heading) - v * Math.sin(barrier.heading), barrier.y + u * Math.sin(barrier.heading) + v * Math.cos(barrier.heading)] as const
-  const arm = part('Barrier'), posts = [off(0, -barrier.half - 8), off(0, barrier.half + 8)], [postX, postY] = posts[0]
+  const arm = part('Barrier'), posts = [off(0, -barrier.half - 8), off(30, barrier.half + 8)], [postX, postY] = posts[0]
   const post = part('Crossing post'), secondPost = post.clone() as Entity
   app.root.addChild(secondPost)
   const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 6.6, 3); place(node, x + (k ? 9 : -9), y, 60.5); return node }) })
@@ -482,7 +483,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   // The balls: one mesh for each colour, drawn once for all of them.
   const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
   // A ball is round to look at, with the seam where its halves were joined: a fine darker line that shows it rolling.
-  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 20
+  const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 28
   const corners: number[] = [], turned: number[] = [], shades: number[] = []
   const corner = (i: number, j: number) => {
     const up = lats[i], turn = 2 * Math.PI * j / lons, n = [Math.sin(up) * Math.cos(turn), Math.cos(up), Math.sin(up) * Math.sin(turn)]
