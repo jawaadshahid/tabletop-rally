@@ -99,27 +99,105 @@ for a, b in zip(rows, rows[1:]):
         bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
 m.add(bm, "lit", brass, as_drawn=True)
 
-# A molehill, and the mole looking out of it.
+# The mole's hole, which stays in the lawn: a low ring of trodden soil and torn turf round a dark drop. The camera always looks the same way
+# (towards -x here, since the game turns the mole to face it), so the wall it can see is painted lighter and the hole looks deep.
+SOIL = ("#46332a", "#57412f", "#372720", "#665040")
+
+
+def heap(m, profile, seed, uneven, colour):
+    """Soil turned round z from (how far out, how high), out to in, crumbled a little. colour(where, how far in, 0 to 1) paints it."""
+    profile = [q for a, b in zip(profile, profile[1:]) for q in (a, tuple((u + v) / 2 for u, v in zip(a, b)))] + [profile[-1]]
+    rng, bm, sides, rows = random.Random(seed), bmesh.new(), 60, []
+    waves = [(k, rng.uniform(0, 6.28), rng.uniform(.3, 1) / k ** .5) for k in (2, 3, 5, 8, 13)]
+    for far, high in profile[:-1]:
+        row = []
+        for j in range(sides):
+            a = 2 * math.pi * j / sides
+            r = far * (1 + uneven * (.45 * sum(w * math.sin(k * a + turn) for k, turn, w in waves) + rng.uniform(-.5, .5)))
+            row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), high * (1 + rng.uniform(-1.3, 1.3) * uneven) if high > 0 else high)))
+        rows.append(row)
+    middle = bm.verts.new((0, 0, profile[-1][1]))
+    for a, b in zip(rows, rows[1:]):
+        for j in range(sides):
+            bm.faces.new((a[j], a[(j + 1) % sides], b[(j + 1) % sides], b[j]))
+    for j in range(sides):
+        bm.faces.new((rows[-1][j], rows[-1][(j + 1) % sides], middle))
+    grain = {tuple(round(c, 6) for c in v.co): rng.uniform(.62, 1.42) for v in bm.verts}
+    o, reach = m.add(bm, "lit", SOIL[0], as_drawn=True), profile[0][0]
+    for f in o.data.polygons:
+        f.use_smooth = True
+    return paint(o, lambda p: colour(p, 1 - min(1, math.hypot(p.x, p.y) / reach)) * grain[tuple(round(c, 6) for c in p)])
+
+
+def clods(m, rng, count, near, far, high, size):
+    for _ in range(count):
+        a, d, wide = rng.uniform(0, 6.283), rng.uniform(near, far), rng.uniform(*size)
+        o = lump(m, rng.choice(SOIL), (wide, wide * rng.uniform(.7, 1), wide * rng.uniform(.6, .85)), (d * math.cos(a), d * math.sin(a), high(d)), (rng.uniform(0, 3), rng.uniform(0, 3), 0), fine=1)
+        paint(o, lambda p, c=Vector(linear(rng.choice(SOIL))): c * rng.uniform(.75, 1.2))
+
+
+soil, pit = Vector(linear("#4b372b")), Vector(linear("#070504"))
+m, rng = thing("molehole"), random.Random(11)
+
+
+def scar(p, _):
+    d = math.hypot(p.x, p.y)
+    # The bottom is a round shadow a little nearer the camera than the rim's middle: what is left behind it is the lit wall.
+    deep = max(0, min(1, (.0335 - d) / .006)) * .72 + max(0, min(1, (.0265 - math.hypot(p.x - .0055, p.y)) / .008)) * .28
+    return soil.lerp(pit, deep ** .8)
+
+
+heap(m, [(.060, -.002), (.054, .0016), (.045, .0040), (.037, .0048), (.032, .0040), (.028, .0022), (.022, .0013), (.012, .0011), (0, .0010)], 4, .10, scar)
+clods(m, rng, 90, .037, .078, lambda d: .0045 if d < .050 else .0015, (.0025, .0085))
+for k in range(64):                                           # turf torn up round its edge, lying outwards
+    a, d = 2 * math.pi * k / 64 + rng.uniform(-.06, .06), rng.uniform(.050, .058)
+    long, turn, wide = rng.uniform(.010, .021), a + rng.uniform(-.6, .6), rng.uniform(.0012, .0021)
+    foot, out, side = Vector((d * math.cos(a), d * math.sin(a), .0018)), Vector((math.cos(turn), math.sin(turn), 0)), Vector((-math.sin(turn), math.cos(turn), 0))
+    bm = bmesh.new()
+    v = [bm.verts.new(q) for q in (foot - side * wide, foot + side * wide, foot + out * long * .6 + side * wide * .8 + Vector((0, 0, .0055)), foot + out * long * .6 - side * wide * .8 + Vector((0, 0, .0055)), foot + out * long + Vector((0, 0, .003)))]
+    bm.faces.new((v[0], v[1], v[2], v[3]))
+    bm.faces.new((v[3], v[2], v[4]))
+    m.add(bm, "lit", rng.choice(("#5c8430", "#6f973a", "#466a24", "#8d8c48")), as_drawn=True)
+
+# The hill it throws up round that hole, open in the middle; the soil that heaves there before it breaks through; and what flies off then.
+m, rng = thing("molehill"), random.Random(5)
+heap(m, [(.066, -.003), (.061, .006), (.053, .017), (.045, .0255), (.038, .0285), (.032, .0255), (.028, .016), (.024, .004), (0, .002)], 9, .075,
+     lambda p, t: soil.lerp(pit, max(0, min(1, (.034 - math.hypot(p.x, p.y)) / .010))))
+clods(m, rng, 130, .034, .068, lambda d: max(.002, .030 * (1 - ((d - .037) / .030) ** 2)), (.003, .0115))
+m, rng = thing("heave"), random.Random(8)
+heap(m, [(.041, .014), (.034, .026), (.024, .035), (.012, .040), (0, .041)], 2, .09, lambda p, t: soil * (.85 + .3 * t))
+clods(m, rng, 70, .002, .038, lambda d: .014 + .027 * (1 - (d / .041) ** 2), (.003, .012))
+m, rng = thing("clods"), random.Random(21)
+clods(m, rng, 26, .020, .050, lambda d: rng.uniform(0, .022), (.004, .011))
+
+# The mole, up to its chest: velvet fur, a long snout with a bare pink nose, eyes like pinheads, no ears, and spades for hands.
 m, rng = thing("mole"), random.Random(5)
-bm = bmesh.new()
-bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
-for v in bm.verts:
-    n = v.co.normalized()
-    rough = 1 + .10 * math.sin(n.x * 9 + 2 * n.y) * math.sin(n.y * 11 + n.z * 5) + rng.uniform(-.05, .05)
-    v.co = Vector((n.x * .057 * rough, n.y * .057 * rough, n.z * .044 * rough))
-hill = m.add(bm, "lit", "#6e4a31", smooth=False)
-paint(hill, lambda p: Vector(linear("#6e4a31")) * rng.uniform(.65, 1.2))
-for _ in range(26):
-    a, far, size = rng.uniform(0, 6.28), rng.uniform(.045, .066), rng.uniform(.005, .012)
-    lump(m, rng.choice(("#5a3d2a", "#7d583c", "#6e4a31")), (size, size * .8, size * .7), (far * math.cos(a), far * math.sin(a), .004 + .030 * max(0, 1 - (far / .062) ** 2)), fine=1)
-lump(m, "#2e2a2c", (.050, .046, .044), (0, 0, .048), fine=3, shade="#1d1a1c")
-lump(m, "#3a3437", (.030, .022, .020), (.022, 0, .050), (0, .15, 0))
-lump(m, "#f08f98", (.011, .012, .010), (.037, 0, .051))
+fur, sheen, muzzle = (Vector(linear(c)) for c in ("#37333a", "#676169", "#94858a"))
+line = curved([(-.010, 0, -.030), (-.0105, 0, .000), (-.008, 0, .022), (.000, 0, .038), (.013, 0, .0455), (.027, 0, .0450), (.040, 0, .0410), (.0515, 0, .0365)], 4)
+girth = curved([(0, 0, .0235), (1, 0, .0245), (2, 0, .0250), (3, 0, .0238), (4, 0, .0205), (5, 0, .0150), (6, 0, .0090), (7, 0, .0056)], 4)
+body = m.hose("lit", "#37333a", line, [p.z for p in girth], 26)
+nap = lambda p: .92 + .10 * math.sin(p.y * 900 + 3 * math.sin(p.x * 160)) * math.sin(p.x * 210 + p.y * 130) + rng.uniform(-.09, .09)
+paint(body, lambda p: fur.lerp(sheen, max(0, min(1, (p.z - .034) / .034))).lerp(muzzle, max(0, min(1, (p.x - .026) / .024))) * nap(p))
+pink, palm = "#f2929c", "#eda39c"
+lump(m, pink, (.0125, .0150, .0115), (.0545, 0, .0362), (0, .25, 0), 3, "#d8727f")
 for s in (-1, 1):
-    lump(m, "#0c0b0c", (.004, .004, .004), (.020, s * .0105, .060), fine=1)
-    lump(m, "#eda2a0", (.020, .013, .007), (.026, s * .024, .037), (0, .3, s * .5))
-    for k in (-1, 0, 1):
-        m.rod("lit", "#f7d9d2", (.033, s * .024 + k * .0036, .036), (.041, s * .024 + k * .005, .033), .0012, 5)
+    lump(m, "#7c2f3c", (.0030, .0026, .0026), (.0600, s * .0032, .0372), fine=1)                            # nostrils
+    lump(m, "#8a7d84", (.0085, .0070, .0060), (.0268, s * .0098, .0545), (s * -.5, .3, 0), 2)
+    lump(m, "#08070a", (.0056, .0050, .0050), (.0276, s * .0104, .0568), fine=2)
+    lump(m, "#ffffff", (.0016, .0016, .0014), (.0284, s * .0100, .0592), fine=1)
+    for k, (back, rise) in enumerate(((0, .0035), (-.004, .001), (-.008, -.002))):                            # whiskers
+        root = Vector((.045 + back, s * .0060, .0400))
+        m.hose("lit", "#e9e0dc", [tuple(root), tuple(root + Vector((.004 - .003 * k, s * .009, rise))), tuple(root + Vector((.004 - .007 * k, s * .018, rise - .002)))], [.00055, .00045, .0002], 4)
+    # A short sleeve of fur, and the hand turned outwards on the edge of the hill, broad as a spade.
+    sleeve = m.hose("lit", "#37333a", [(.000, s * .016, .024), (.010, s * .027, .032), (.018, s * .033, .0335)], [.0120, .0105, .0085], 12)
+    paint(sleeve, lambda p: fur.lerp(sheen, max(0, min(1, (p.z - .030) / .016))) * nap(p))
+    turn = s * .55
+    lump(m, palm, (.0230, .0225, .0090), (.0270, s * .0385, .0345), (0, .22, turn), 3, "#cf7f7c")
+    for k in range(5):
+        a = turn + (k - 2) * .34
+        x, y = .0270 + .0085 * math.cos(a), s * .0385 + .0085 * math.sin(a)
+        m.hose("lit", palm, [(x, y, .0345), (x + .0060 * math.cos(a), y + .0060 * math.sin(a), .0328)], [.0030, .0026], 7)
+        m.hose("lit", "#fbeee0", [(x + .0055 * math.cos(a), y + .0055 * math.sin(a), .0332), (x + .0110 * math.cos(a), y + .0110 * math.sin(a), .0310), (x + .0150 * math.cos(a), y + .0150 * math.sin(a), .0270)], [.0021, .0016, .0003], 6)
 
 # The ants, nine at a time, some of them holding up a leaf.
 def ant(m, x, y, turn, fine=1):

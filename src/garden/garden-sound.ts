@@ -62,7 +62,7 @@ export function gardenSound({ world }: Session, preview = false) {
   function state(clock: GardenClock, car: Listener) {
     const { time } = clock, ball = ballAt(spec, clock)
     return { time, ball, puff: frogAt(spec.frog, time).puff, bird: pigeonAt(time), tilt: clock.tilt, phase: car.phase, vx: clock.ball.vx, vy: clock.ball.vy, scored: clock.ball.scored, x: car.x, y: car.y,
-      moles: spec.moles.map((_, i) => moleAt(i, spec.moles.length, time)) }
+      mole: moleAt(time) }
   }
   /** To be called for each frame. */
   return (clock: GardenClock, car: Listener, still: boolean) => {
@@ -96,8 +96,8 @@ export function gardenSound({ world }: Session, preview = false) {
     const { sprinkler } = spec, jet = from(sprinkler, 1000), aim = jetAt(spec, now.time) - Math.atan2(car.y - sprinkler.y, car.x - sprinkler.x), facing = .5 + .5 * Math.cos(aim)
     loops.spray(jet.loud * (.35 + 1.0 * facing ** 3), jet.side)
     loops.ticking(jet.loud * (.35 + .55 * facing ** 2), jet.side)
-    const digging = now.moles.reduce((best, mole, i) => { const at = from(spec.moles[i], 620); return mole.bulge * at.loud > best.loud ? { loud: mole.bulge * at.loud, side: at.side } : best }, { loud: 0, side: 0 })
-    loops.digging(1.8 * digging.loud, digging.side)
+    const digs = from(spec.moles[clock.moles[0]], 620)
+    loops.digging(1.8 * now.mole.bulge * digs.loud, digs.side)
     const speed = Math.hypot(car.vx, car.vy), down = car.phase === 'surface' || car.phase === 'landed', kind = down ? world.support(car.x, car.y, car.z)?.kind ?? 'grass' : '', fast = Math.min(1, speed / 380)
     const [toy, stones, blades, pace] = !down ? [0, 0, 0, 1] : tyres[kind] ?? onWood
     loops.toy(preview ? toy * fast : 0, 0, .75 + .45 * fast)
@@ -110,11 +110,7 @@ export function gardenSound({ world }: Session, preview = false) {
     if (kick > 70) play('kick', { loud: .9 * ball.loud, side: ball.side, pace: .92 + .16 * Math.random() })
     if (before.ball.z > spec.ball.radius + 1 && now.ball.z <= spec.ball.radius + 1) play('bounce', { loud: .7 * ball.loud, side: ball.side, pace: .85 })
     if (now.scored < before.scored) play('net', { loud: .9 })
-    now.moles.forEach((mole, i) => {
-      if (!mole.rising || before.moles[i].rising) return
-      const at = from(spec.moles[i], 620)
-      play('soil', { loud: at.loud, side: at.side })
-    })
+    if (now.mole.rising && !before.mole.rising) play('soil', { loud: digs.loud, side: digs.side })
     // The ants' feet: moments of the grass recording, quick and high.
     spec.ants.forEach((line, i) => {
       const band = antsAt(line, i, now.time), at = from(band, 330)
