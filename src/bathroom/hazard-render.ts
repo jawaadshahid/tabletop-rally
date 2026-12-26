@@ -47,7 +47,7 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   })
 
   // ---- what floats
-  const floats = spec.pads.map((f, i) => ({ f, node: model('Lily pad ' + i), rock: 0, roll: 0 }))
+  const floats = spec.pads.map((f, i) => ({ f, node: model('Bath toy ' + i), rock: 0, roll: 0 }))
   const duck = models.get('Duck'), duckAt = { x: (1.25 - 3.2) * metre, y: (.80 - 2.6) * metre, z: pools[0].p[0][2] + 2 }
 
   const plate = model('Scales'), needle = model('Needle'), tube = model('Toothpaste tube'), cap = model('Toothpaste cap'), squirt = model('Toothpaste')
@@ -140,6 +140,14 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
         const age = (now * 3.1 + hash(k, 30)) % 1, side = k % 2 ? 1 : -1, back = 6 + 34 * age, cos = (pose.vx ?? 0) / speed, sin = (pose.vy ?? 0) / speed, out = side * (10 + 26 * age * (.5 + hash(k, 31)))
         drops.put(pose.x - cos * back - sin * out, pose.y - sin * back + cos * out, f.z + 3 + 34 * age * (1 - age) * 2, 2 + 3.4 * (1 - age), 230 * (1 - age))
       }
+    }
+
+    // The whale blows: a puff every few seconds, and a taller one while a car is on its back. The blowhole is to one side of the way across.
+    const { f: whale, roll } = floats[floats.length - 1], ridden = cars.some(car => Math.hypot(car.x - whale.x, car.y - whale.y) < whale.radius && Math.abs(car.z - whale.z) < 9)
+    const puff = Math.max(ridden ? 1 : 0, Math.sin(Math.min(1, now % 3.4 / 1.9) * Math.PI)), blow = .108 * metre, top = whale.z + 2 - blow * roll - state.sunk(floats.length - 1) * 8
+    if (puff > .05) for (let i = 0; i < 90; i++) {
+      const age = (now * 1.7 + hash(i, 61)) % 1, a = hash(i, 62) * 6.283, out = 3 + (14 + 34 * hash(i, 63)) * age * age, high = (ridden ? 100 : 74) * puff
+      drops.put(whale.x + Math.cos(a) * out, whale.y + blow + Math.sin(a) * out, top + high * 4 * age * (1 - age) * (.72 + .28 * hash(i, 64)), 3.6 + 3.4 * age, 250 * puff * Math.min(1, 2.4 * (1 - age)))
     }
 
     duck?.setLocalScale(1.35, 1.35, 1.35)

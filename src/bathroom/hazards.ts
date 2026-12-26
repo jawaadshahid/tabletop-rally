@@ -1,6 +1,6 @@
 // What gets in the way in the bathroom, and where the floor is slippery. Everything that moves by itself runs off one clock
 // that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The toothpaste, the scales
-// and the lily pads in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
+// and the bath toys in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
 import { clearDrift, fixedStep } from '../driving.ts'
 import { gymCycle } from '../garage/gym.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
@@ -19,7 +19,7 @@ export type BathroomHazards = {
   brush: Spot & { heading: number; half: number; radius: number; creep: number; slope: number }
   /** The shaver goes from x0 to x1 and back along y. */
   shaver: { x0: number; x1: number; y: number; z: number; radius: number }
-  /** The lily pads in the bath, in order, and where the last one throws a car. */
+  /** The bath toys in the bath, in order, and where the last one throws a car. */
   pads: Pad[]
   ashore: Spot
   /** The bathroom scales; past `spring` they throw a car on. */
@@ -38,7 +38,7 @@ const whip = 270, whipTurn = 9                   // units/s its spinning heads s
 const showerEvery = 9.6, showerAt = 4, showerWarn = 1.6, showerSpray = 2.6, showerDry = 2.6
 const waves = 3, surf = 480, surfPush = 1500, waveHalf = 45      // to a shower; the speed they carry a car up to, how hard, and how deep they are
 const pasteWait = .15, pasteSquirt = .35, pasteStays = 4.5, pasteAgain = 7
-/** A lily pad throws a car that goes at least this fast (units/s) on to the next. It bears a slower one for only this long (s):
+/** A bath toy throws a car that goes at least this fast (units/s) on to the next. It bears a slower one for only this long (s):
  *  less than it takes to cross one. */
 export const padSpeed = 190, padHolds = .45
 const padAt = .1, padShort = .55, padUp = 310, padGuide = .13   // where on a pad it throws a car, how far short of the next one's middle that comes down (parts of its radius), units/s at most, and radians it helps with the aim
@@ -201,7 +201,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const off = Math.atan2(car.vy, car.vx) - car.heading
     car.heading += Math.max(-whipTurn, Math.min(whipTurn, Math.atan2(Math.sin(off), Math.cos(off)) * 12)) * fixedStep
   }
-  /** A lily pad gives under a car and throws it on to the next, a little straighter than the driver aimed. The slower the car the
+  /** A bath toy gives under a car and throws it on to the next, a little straighter than the driver aimed. The slower the car the
    *  higher, up to a point: too slow and it falls short, or the pad sinks under it. */
   function hop(cars: GarageCar[]) {
     spec.pads.forEach((pad, i) => {
@@ -277,7 +277,7 @@ export function bathroomHazards(spec: BathroomHazards) {
   const inWater = (car: GarageCar) => spec.pads.some(f => Math.abs(car.x - f.x) < 420 && Math.abs(car.y - f.y) < 260 && car.z > f.z - 60 && car.z < f.z - 20) ||
     Math.hypot(car.x - spec.flush.x, car.y - spec.flush.y) < 100 && Math.abs(car.z - spec.flush.z + 27) < 15
 
-  /** How far the lily pad under this car has gone down, 0 to 1. */
+  /** How far the bath toy under this car has gone down, 0 to 1. */
   function dipAt(car: Pick<GarageCar, 'x' | 'y' | 'z'>) {
     return Math.max(0, ...spec.pads.map((f, i) => Math.hypot(car.x - f.x, car.y - f.y) < f.radius && Math.abs(car.z - f.z) < 8 ? sunk(i) : 0))
   }

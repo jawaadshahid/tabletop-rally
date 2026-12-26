@@ -161,7 +161,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
       if (pose) heights[i] = pose.z
       trails[i]([pose])
       if (!pose) continue
-      // A lily pad gives under the car.
+      // A bath toy gives under the car.
       place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) - session.hazards.dipAt(pose) * 8, pose.heading, pose.pitch, pose.roll)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)

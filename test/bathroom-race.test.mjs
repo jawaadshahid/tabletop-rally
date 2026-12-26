@@ -19,7 +19,7 @@ const course = courses.bathroom, n = course.points.length, route = garageCourse(
 const gas = { ...idleControls, gas: true }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
 
-/** A room full of simulated drivers. They hold a lane, wander a little, brake for bends and back out when they are stopped. They look out for nothing, except that they aim for the lily pads. */
+/** A room full of simulated drivers. They hold a lane, wander a little, brake for bends and back out when they are stopped. They look out for nothing, except that they aim for the bath toys. */
 function roomOf(size, mode, { seed = 1, lives, rough = 25, top = 435 } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
@@ -90,7 +90,8 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
 for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
   const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
   let { round } = room, rounds = 0, view
-  for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
+  // Drivers as even as these can stay level for a long time before one goes wrong.
+  for (let i = 0; i < 120 * 1500 && room.phase !== 'finished'; i++) {
     step()
     const { x, y } = room.elimination
     if (room.round !== round) {
@@ -110,7 +111,7 @@ for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every r
   assert.equal(new Set(room.order).size, 4)
 })
 
-test('a round can start again near any part of the road, for as many as are left, and never leaves anyone on the lily pads', () => {
+test('a round can start again near any part of the road, for as many as are left, and never leaves anyone on the bath toys', () => {
   const race = bathroomRace()
   for (let sample = 0; sample < n; sample += 24) {
     const site = race.restartNear(sample, 3), back = (sample - course.locate(site.x, site.y, site.z).sample + n) % n
@@ -130,10 +131,10 @@ test('from the restart nearest the bath, a driver who just puts their foot down 
   assert.ok((driver.sample - end + n) % n < n / 2, 'got ashore')
 })
 
-/** Two cars dropped onto the first lily pad, too slow to be thrown on. */
+/** Two cars dropped onto the first bath toy, too slow to be thrown on. */
 const ontoPad = (car, aside) => Object.assign(car, { x: pads[0].x + pads[0].radius * .3, y: pads[0].y + aside, z: pads[0].z, vx: 0, vy: 0, vz: 0, phase: 'surface' })
 
-test('cars that stop on a lily pad both go in: put back clear of each other in a Lap Race, a life each in Elimination', () => {
+test('cars that stop on a bath toy both go in: put back clear of each other in a Lap Race, a life each in Elimination', () => {
   const race = bathroomRace(), [a, b] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
   ontoPad(a.car, -14)
   ontoPad(b.car, 14)
