@@ -1,6 +1,6 @@
 // Draws the Nursery, for its preview page and for rooms. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
 // the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
-// (office-render.ts). The bubbles, the balls and the monitor's lights are made here.
+// (office-render.ts). The bubbles, the balls, the monitor's lights and the lullaby's button are made here.
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
@@ -8,10 +8,11 @@ import {
 } from 'playcanvas'
 import type { GraphNode, RenderComponent } from 'playcanvas'
 import { ballPit, ballStep } from './balls.ts'
-import { handAt, monitorLights as lightsOf } from './baby.ts'
+import { handAt, lullabyAt } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
 import { hazardSounds } from '../audio.ts'
+import { bobble, onStuds, studSounds } from './bricks.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, trainAt } from './hazards.ts'
 import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
@@ -43,6 +44,8 @@ export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' 
 export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
+/** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
+const tune = [784, 659, 587, 784, 659, 523, 587, 659, 880, 784, 587, 523], beat = .42
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
 /** Cars never get darker than this, so that nobody loses theirs under the crib. */
 const carLeast = .8
@@ -381,15 +384,45 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   // ---------------------------------------------------------------- what moves
   const own = { x: 0, y: 0, heading: 0 }
   const glowing = (c: string) => { const material = materialFor(c); material.emissive = colourOf(c); material.update(); return material }
-  const lamps = { off: materialFor('#a9b3ae'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d') }
+  const lamps = { off: materialFor('#a9b3ae'), green: glowing('#4fd06a'), amber: glowing('#ffb02e'), red: glowing('#ff4a3d'), sleepy: glowing('#b9a2ff') }
   const lamp = (parent: Entity, radius: number, thick: number) => {
     const s = new Sketch()
     s.can(0, 0, 0, thick, radius, 14)
     return add('Lamp', s, lamps.off, parent)
   }
   const light = (node: Entity, material: StandardMaterial) => { const [instance] = node.render!.meshInstances; if (instance.material !== material) instance.material = material }
-  // The monitor's five lights: how lively the baby is. One while it naps, all of them while its hand is out.
+  // The monitor's five lights. Green: the lullaby is ready. Lilac, going out one by one: how long the baby still sleeps. Amber, coming on one by one: it is winding up again.
   const monitorLights = Array.from({ length: 5 }, (_, i) => { const node = lamp(app.root as Entity, 6, 3); place(node, spec.monitor.x + (i - 2) * 16, spec.monitor.y - 16, 109); return node })
+  // The lullaby's button: a soft cap with a moon on it in a low rim, and a ring round it that glows while it is ready.
+  const button = new Entity('Lullaby button', app), size = spec.lullaby.radius
+  app.root.addChild(button)
+  place(button, spec.lullaby.x, spec.lullaby.y, 0)
+  const ringOf = (inner: number, outer: number, z: number) => { const s = new Sketch(); for (let i = 0; i < 32; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 16), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), z]; s.face(at(a, inner), at(a, outer), at(b, outer), at(b, inner)) } return s }
+  const cap = new Entity('Cap', app), rimShape = new Sketch(), capShape = new Sketch(), moon = new Sketch()
+  rimShape.can(0, 0, 0, 1.6, size, 32)
+  capShape.blob(0, 0, 0, size * .84, size * .84, 5, 28)
+  for (let i = 0; i < 16; i++) {
+    // A crescent: between the edge of one circle and that of another a little to its side.
+    const at = (k: number, inner: boolean): Point => { const a = .75 + (2 * Math.PI - 1.5) * k / 16, d = size * .5; return inner ? [d * (.36 + .77 * Math.cos(.95 + (2 * Math.PI - 1.9) * k / 16)), d * .77 * Math.sin(.95 + (2 * Math.PI - 1.9) * k / 16), 5.4] : [d * Math.cos(a), d * Math.sin(a), 5.4] }
+    moon.face(at(i, true), at(i, false), at(i + 1, false), at(i + 1, true))
+  }
+  button.addChild(cap)
+  add('Rim', rimShape, materialFor('#f4efe4'), button)
+  add('Cap', capShape, materialFor('#8d7ad0'), cap)
+  add('Moon', moon, glowing('#ffe39a'), cap).render!.castShadows = false
+  const ready = add('Ready', ringOf(1.08, 1.3, 1), lamps.green, button)
+  ready.render!.castShadows = false
+  // Notes that float up: from the monitor while it plays, and over the crib for as long as the baby sleeps, for whoever is there. They face the camera.
+  const notes = Array.from({ length: 6 }, (_, i) => {
+    const s = new Sketch(), [cx, cy, cz] = toCamera, flat = Math.hypot(cx, cy), u = [-cy / flat, cx / flat, 0], v = [-cz * cx / flat, -cz * cy / flat, flat]
+    const on = (a: number, b: number): Point => [0, 1, 2].map(k => a * u[k] + b * v[k]) as unknown as Point
+    s.face(...Array.from({ length: 14 }, (_, k) => { const a = k * Math.PI / 7; return on(6.4 * Math.cos(a), 4.8 * Math.sin(a) + 1.6 * Math.cos(a)) }))
+    s.face(on(4.2, 1), on(6.4, 1), on(6.4, 25), on(4.2, 25))
+    s.face(on(6.4, 25), on(6.4, 18), on(14, 12), on(14, 17))
+    const node = add('Note', s, i % 2 ? lamps.sleepy : glowing('#ffe39a'))
+    node.render!.castShadows = false
+    return node
+  })
   // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
   const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y, horseGlass = new Map<StandardMaterial, StandardMaterial>()
   for (const render of horse.findComponents('render') as RenderComponent[]) fades('horse', render, render.meshInstances.map(instance => {
@@ -518,12 +551,27 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const { act, t } = life.actAt(time), k = Math.min(1, t / act.long), x = act.a.x + (act.b.x - act.a.x) * k, y = act.a.y + (act.b.y - act.a.y) * k, high = act.kind === 'sit' ? 260 : 130
     return hides({ x, y, z0: baby.floor, z1: baby.floor + high, halfX: 60, halfY: 60, heading: 0 } as Box, car)
   }
+  let sunk = 0
   const reaching = { x: 0, y: 0, z: 0, held: 0 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
-  const sound = hazardSounds()
+  const sound = hazardSounds(), clack = studSounds(spec.studs, sound)
   function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
-    const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
-    monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
+    const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lullaby = lullabyAt(clock.lulls, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
+    const { left } = lullaby, lights = lullaby.ready ? 5 : left ? Math.ceil(5 * left) : Math.floor(5 * lullaby.back), asleep = left > 0 && life.actAt(time).act.kind === 'nap'
+    monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : lullaby.ready ? lamps.green : left ? lamps.sleepy : lamps.amber))
+    // The cap goes down with a car and stays down until it is ready again.
+    sunk += Math.max(-seconds * 3, Math.min(seconds * 12, Number(!lullaby.ready) - sunk))
+    cap.setLocalPosition(0, (1.4 - 3.2 * sunk) * metres, 0)
+    ready.enabled = lullaby.ready
+    if (ready.enabled) { const wide = size * (1 + .06 * Math.sin(time * 4)); ready.setLocalScale(wide, 1, wide) }
+    notes.forEach((node, i) => {
+      const byCrib = i > 2, k = (time * .4 + i / 3) % 1, { pen, floor } = baby
+      node.enabled = byCrib ? asleep && !isHidden('crib') && i - 3 < Math.ceil(3 * left) : lullaby.since < tune.length * beat
+      if (!node.enabled) return
+      const [x, y, z] = byCrib ? [(pen.x0 + pen.x1) / 2 + 60, (pen.y0 + pen.y1) / 2, floor + 60] : [spec.monitor.x, spec.monitor.y - 16, 118], big = (byCrib ? 2.2 : 1.5) * Math.min(1, k * 6, (1 - k) * 4)
+      place(node, x + 14 * Math.sin(k * 5 + i * 2) + (i % 3 - 1) * (byCrib ? 44 : 26), y, z + 70 * k)
+      node.setLocalScale(big, big, big)
+    })
     // It holds a car from behind, by its fingertips, or its driver would lose sight of it. The hand glides from one job to the next.
     const about = handAt(baby, life, time), holding = taken?.ride?.spot
     if (taken && holding) Object.assign(reaching, { x: taken.x - holding.out[0] * 27, y: taken.y - holding.out[1] * 27, z: taken.z + 17 })
@@ -566,6 +614,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     sound('bell0', rail.warning && flash === 0, ear, barrier, 1320, 1250, .13)
     sound('bell1', rail.warning && flash === 1, ear, barrier, 1110, 1050, .13)
     sound('train', Math.hypot(rail.cars[0].x - barrier.x, rail.cars[0].y - barrier.y) < 130, ear, barrier, 380, 150, .5, true)
+    // The button's click, and then the tune, from the monitor. Everyone hears that a little, wherever they are: the baby sleeps for them too.
+    sound('press', lullaby.since < .2, ear, spec.lullaby, 320, 170, .09)
+    const away = Math.min(240, Math.hypot(ear.x - spec.monitor.x, ear.y - spec.monitor.y)), from = { x: ear.x + away, y: ear.y }
+    tune.forEach((hz, i) => { const t = lullaby.since - .25 - i * beat; sound('tune' + i, t >= 0 && t < beat, ear, from, hz, hz * .995, .8) })
     sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
     sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
     blown.forEach((b, i) => {
@@ -581,13 +633,15 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       const fast = Math.hypot(pose.vx, pose.vy)
       sound('balls' + i + Math.floor(time * 8) % 2, fast > 50 && inBalls(spec.pit, pose) > .25, ear, pose, 2300 + 500 * Math.sin(time * 31), 1300, .04, true)
     })
+    // By its place in the room, not among those watched, or one car's clacks would go on from another's.
+    poses.forEach((pose, i) => { if (pose && watched.includes(pose)) clack(i, pose, ear) })
   }
 
   // ---------------------------------------------------------------- the cars
   const cars = chosen.map((_, i) => {
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
-    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true, rough: 0 }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -640,6 +694,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     const { mine, shared, identify, effect } = scene
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    const shown = performance.now(), seconds = Math.min(.05, (shown - drawnAt) / 1000)
+    drawnAt = shown
     for (const [i, car] of cars.entries()) {
       const pose = poses[i], { node, foot, lit, shone } = car
       node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
@@ -650,7 +706,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         car.fresh = true
         continue
       }
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // On the brick studs its body bobbles; the car itself, and the camera on it, do not. It comes on and dies away over a tenth of a second.
+      car.rough += Math.max(-seconds * 10, Math.min(seconds * 10, Number(!pose.wreck && onStuds(spec.studs, pose)) - car.rough))
+      const { up, side, pitch, roll, yaw } = bobble(pose), k = car.rough
+      place(node, pose.x - side * k * Math.sin(pose.heading), pose.y + side * k * Math.cos(pose.heading), pose.z + (pose.lift ?? 0) + up * k, pose.heading + yaw * k, pose.pitch + pitch * k, pose.roll + roll * k)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
@@ -668,10 +727,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         }
       }
     }
-    const shown = performance.now()
-    const seconds = Math.min(.05, (shown - drawnAt) / 1000)
     rollBalls(seen, seconds)
-    drawnAt = shown
     drawHazards(poses, watched, seconds)
     fadeWhatHides(watched)
     // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.

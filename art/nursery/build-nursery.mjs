@@ -94,8 +94,8 @@ const knick = (name, x, y, z, w, d, h, c, heading = 0) =>
 const wood = '#d9b78c', white = '#f2efe8', cream = '#efe6d2', pink = '#eeb7b9', sage = '#9dbf9a', sky = '#9cc3dd', butter = '#f0cf7e', coral = '#e58a72', lilac = '#b9a6d3', grey = '#a9a7a2'
 
 // ---------------------------------------------------------------- what moves or gets in the way (src/nursery/hazards.ts)
-/** The baby monitor on the straight, whose lights show what the baby is up to, and a picture book propped up beside it. */
-const monitor = { x: 4.95, y: 5.6 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
+/** The baby monitor on the straight, the button in front of it that has it play a lullaby, at the edge of the road and off the quickest line, and a picture book propped up beside it. */
+const monitor = { x: 4.95, y: 5.6 }, lullaby = { x: 4.95, y: 5.725, radius: .05 }, book = { x: 4.7, y: 5.725, long: .19, turn: .6 }
 /** The rocking horse stands across the lane's edge: the ends of its two rockers come down on the near part of it. */
 const horse = { x: 5.69, y0: .69, y1: .93, apart: .13 }
 /** The bubble machine beside the bridge: its bubbles cross to the inner wall, at these places along it. */
@@ -457,6 +457,7 @@ const hazards = {
   // Pockets without a ball, from the pit's middle: some on the road and some off it, never two that join into a lane.
   pit: { ...spot(pit, 0), radius: u(pit.r), ball: 17, pockets: [[.25, .43, .17], [-.01, -.11, .16], [-.27, -.53, .13], [.56, .10, .17], [-.43, .22, .19], [.33, -.46, .19], [-.14, .62, .14], [-.62, -.19, .12]].map(([x, y, r]) => [X(pit.x + x), Y(pit.y + y), u(r)].map(r2)) },
   monitor: spot(monitor, 0),
+  lullaby: { ...spot(lullaby, 0), radius: u(lullaby.radius) },
   baby: { floor: r2(Z(crib)), pen: { x0: r2(X(cot.x0)), y0: r2(Y(cot.y0)), x1: r2(X(cot.x1)), y1: r2(Y(cot.y1)) }, radius: u(.045),
     spots: reaches.map(({ side, rail, out, ahead, far }) => {
       const on = (a, f) => { const [x, y] = [rail[0] + out[0] * f + ahead[0] * a, rail[1] + out[1] * f + ahead[1] * a], z = Math.max(...heights(X(x), Y(y)).filter(h => h < Z(bed))); return { x: r2(X(x)), y: r2(Y(y)), z: r2(z) } }

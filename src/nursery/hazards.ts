@@ -1,20 +1,23 @@
 // What gets in the way in the Nursery. art/nursery/build-nursery.mjs places it all. Everything that moves runs off one clock that
-// starts with the race, and from a seed for the baby (baby.ts). Cars change one more thing: which bubbles have popped. That is all a
-// room has to send.
+// starts with the race, and from a seed for the baby (baby.ts). Cars change two more things: which bubbles have popped, and when the
+// lullaby last played. That is all a room has to send.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
-import { babyLife, handAt } from './baby.ts'
+import { babyLife, handAt, lullabyAt } from './baby.ts'
 import type { BabySpec, BabySpot } from './baby.ts'
 import type { Pit } from './balls.ts'
 import { inPocket } from './balls.ts'
+import { onStuds } from './bricks.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
 export type NurseryHazards = {
   pit: Pit & Spot
   monitor: Spot
+  /** The button that has the monitor play a lullaby. */
+  lullaby: Spot & { radius: number }
   baby: BabySpec
   /** The rockers' ends come down from y to y1, `apart` to either side of x. */
   horse: Spot & { y1: number; apart: number; radius: number }
@@ -28,8 +31,9 @@ export type NurseryHazards = {
   studs: Area[]
 }
 
-/** `time` is the seconds since the start; `seed` is what the baby's day comes from; `popped` which bubbles are gone until the machine blows them again. */
-export type NurseryClock = { time: number; seed: number; popped: boolean[] }
+/** `time` is the seconds since the start; `seed` is what the baby's day comes from; `popped` which bubbles are gone until the machine blows them again;
+ *  `lulls` when the last two lullabies began, to a thousandth of a second. */
+export type NurseryClock = { time: number; seed: number; popped: boolean[]; lulls: number[] }
 /** What is carrying a car: a bubble, or the baby's hand at one of its spots. */
 export type NurseryRide = { by: 'hand' | 'bubble'; spot?: BabySpot }
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
@@ -104,10 +108,16 @@ export function inBalls(pit: NurseryHazards['pit'], car: Spot) {
 }
 
 export function nurseryHazards(spec: NurseryHazards, seed = 1) {
-  const clock: NurseryClock = { time: 0, seed, popped: spec.bubbles.rows.map(() => false) }
-  let now = 0, life = babyLife(spec.baby, seed), lifeOf = seed
-  /** The baby's day, made up again when the seed is a new one. */
-  const baby = () => { if (clock.seed !== lifeOf) { lifeOf = clock.seed; life = babyLife(spec.baby, lifeOf) } return life }
+  const clock: NurseryClock = { time: 0, seed, popped: spec.bubbles.rows.map(() => false), lulls: [] }
+  let now = 0, life = babyLife(spec.baby, seed), lifeOf = String(seed)
+  /** The baby's day, made up again when the seed is a new one or a lullaby plays. */
+  const baby = () => {
+    const { seed, lulls } = clock, key = [seed, ...lulls].join()
+    if (key !== lifeOf) { lifeOf = key; life = babyLife(spec.baby, seed, lulls) }
+    return life
+  }
+  /** Cars on the lullaby's button: only driving on to it presses it, not standing there. */
+  const pressing = new WeakSet<GarageCar>()
   /** Cars in the hand or in a bubble: since when, from what pose, and where they were last put, to tell when a driver has recovered. */
   type Ride = NurseryRide & { clock: number; from: GarageCar; along: number; x: number; y: number }
   const rides = new Map<GarageCar, Ride>(), charges = new WeakMap<GarageCar, number>()
@@ -165,6 +175,12 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
   function step(cars: readonly GarageCar[]) {
     now += fixedStep
     clock.time += fixedStep
+    for (const car of cars) {
+      const on = onGround(car) && car.z < 15 && Math.hypot(car.x - spec.lullaby.x, car.y - spec.lullaby.y) < spec.lullaby.radius + carHalfWidth
+      if (on && !pressing.has(car) && lullabyAt(clock.lulls, clock.time).ready) clock.lulls = [...clock.lulls.slice(-1), Math.round(clock.time * 1000) / 1000]
+      if (on) pressing.add(car)
+      else pressing.delete(car)
+    }
     const { time } = clock, { pit, horse, mattress, nappies, train, studs } = spec
     const rocker = horseAt(time), hand = handAt(spec.baby, baby(), time), bubbles = bubblesAt(spec.bubbles, time), rail = trainAt(train, time)
     // A driver who has left, or is out of the round, lets go of whatever carried them, or the baby's hand would stay full.
@@ -190,7 +206,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
         car.vy *= keep
         car.heading += pitJostle * deep * Math.min(1, speed / 300) * Math.sin(car.x * .09 + car.y * .05) * Math.cos(car.y * .11) * fixedStep
       }
-      if (ground && speed > 120 && studs.some(a => within(car, a)) && car.z > 3 && car.z < 120) {
+      if (speed > 120 && onStuds(studs, car)) {
         const keep = Math.exp(-studDrag * fixedStep)
         car.vx *= keep
         car.vy *= keep

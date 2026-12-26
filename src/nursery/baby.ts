@@ -1,6 +1,6 @@
 // What the baby in the crib does: it naps, sits, crawls to one side or another, lies down against the bars and reaches out for cars.
-// Nothing a car does changes that. It all follows from a seed and the time since the start, so everyone in a room sees the same baby
-// and nobody can learn it by heart. How it moves to do these things is drawn by baby-rig.ts.
+// It all follows from a seed and the time since the start, so everyone in a room sees the same baby and nobody can learn it by heart.
+// One thing a car does changes it: the lullaby (hazards.ts), which sends it to sleep for a while. How it moves to do these things is drawn by baby-rig.ts.
 type Spot = { x: number; y: number; z: number }
 type Way = [number, number]
 /** A place where the hand can come down on the road beside the crib: `rail` is where the arm comes out, `out` and `ahead` which way
@@ -22,6 +22,9 @@ export const lieDown = .9, eachGo = 4.5, getUp = .5
 export const go = { out: .55, down: 1.65, up: 3.2, in: 3.85, along: 4.25 }
 /** Its shoulders, lying on its front: how far inside the bars, over the mattress, and to either side of its chest. */
 export const shoulder = { inside: 24, high: 41, wide: 42 }
+
+/** A lullaby: s from its start until the baby wakes again, which is long enough to drive from the button to past the crib; and s until there can be another. */
+export const calm = 18, lullabyAgain = 40
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 export const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
@@ -55,12 +58,15 @@ export function crossing(a: BabyPlace, b: BabyPlace) {
 }
 
 const seconds = (acts: BabyAct[]) => acts.length ? acts.at(-1)!.from + acts.at(-1)!.long : 0
-/** The whole of its day, made up as far as it is asked for. */
-export function babyLife(spec: BabySpec, seed: number) {
+/** The whole of its day, made up as far as it is asked for. `lulls`: when the last two lullabies began. What it does after one follows
+ *  from the seed and that moment alone, so nobody needs to be told of any before those. */
+export function babyLife(spec: BabySpec, seed: number, lulls: readonly number[] = []) {
   let r = (seed ^ 0x5bd1e995) >>> 0
   const random = () => { r = r + 0x6d2b79f5 >>> 0; let t = Math.imul(r ^ r >>> 15, 1 | r); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const between = (a: number, b: number) => a + (b - a) * random(), { pen, spots } = spec, sides = [...new Set(spots.map(s => s.side))]
   const middle = (): BabyPlace => ({ x: between(pen.x0 * .62 + pen.x1 * .38, pen.x0 * .3 + pen.x1 * .7), y: between(pen.y0 * .56 + pen.y1 * .44, pen.y0 * .4 + pen.y1 * .6), heading: Math.PI / 2 + between(-.9, .9) })
+  /** It always naps in the same place. */
+  const bed: BabyPlace = { x: (pen.x0 + pen.x1) / 2, y: (pen.y0 + pen.y1) / 2, heading: Math.PI / 2 }
   const acts: BabyAct[] = []
   let at: BabyPlace = { ...middle(), heading: Math.PI / 2 }, side = '', since = 0
   const add = (kind: BabyAct['kind'], long: number, to = at, more: Partial<BabyAct> = {}) => { acts.push({ kind, from: seconds(acts), long, a: at, b: to, spots: [], arm: 1, ...more }); at = to }
@@ -78,12 +84,36 @@ export function babyLife(spec: BabySpec, seed: number) {
     since++
     const next = random()
     // Mostly it goes straight to the next side. Now and then it sits up for a moment, and seldom it naps.
-    if (since > 5 || since > 2 && next < .15) { crawl(middle()); add('nap', between(6, 8)); since = 0 } else { crawl(middle()); if (next < .6) add('sit', between(2.2, 3.6)) }       // by way of the middle, or its feet would go through the bars
+    if (since > 5 || since > 2 && next < .15) { crawl(bed); add('nap', between(6, 8)); since = 0 } else { crawl(middle()); if (next < .6) add('sit', between(2.2, 3.6)) }       // by way of the middle, or its feet would go through the bars
   }
-  function actAt(time: number) {
+  function indexAt(time: number) {
     while (seconds(acts) <= time) more()
     let i = acts.length - 1
     while (i > 0 && acts[i].from > time) i--
+    return i
+  }
+  // A lullaby: it finishes what it is in the middle of, so that nothing jumps, takes its hand in, crawls to its bed and naps until the calm is over.
+  for (const time of lulls) {
+    const i = indexAt(time), act = acts[i], wakes = time + calm
+    acts.length = i + 1
+    if (act.kind === 'nap') act.long = wakes - act.from
+    else {
+      if (act.kind === 'reach') {
+        // The car or the bit of air it is after, and the next one only if it is on its way there already.
+        const t = time - act.from - lieDown, k = Math.max(0, Math.floor(t / eachGo)), spots = act.spots.slice(0, k + (t - k * eachGo > go.in ? 2 : 1))
+        Object.assign(act, { spots, long: lieDown + spots.length * eachGo + getUp, b: spots.at(-1)!.place })
+      }
+      at = act.b
+      if (at !== bed) crawl(bed)
+      add('nap', wakes - seconds(acts))
+    }
+    at = bed
+    side = ''
+    since = 0
+    r = (seed ^ Math.imul(Math.round(time * 1000), 0x9e3779b1)) >>> 0
+  }
+  function actAt(time: number) {
+    const i = indexAt(time)
     return { act: acts[i], before: acts[i - 1] as BabyAct | undefined, t: time - acts[i].from }
   }
   return { actAt }
@@ -102,8 +132,9 @@ export function handAt(spec: BabySpec, life: BabyLife, time: number) {
     : s < go.up ? mix(over, low, smooth((s - go.down) / .14)) : mix(low, rest, smooth((s - go.up) / (go.in - go.up)), 30)
   return { ...at, spot, open: s < go.down ? smooth(s / go.out) : s < go.up ? .35 + .25 * Math.sin(s * 11) : .3 * smooth((s - go.up) / .5), warning: s < go.down + .08, grabbing: s >= go.down + .08 && s < go.up }
 }
-/** How many of the monitor's five lights are on: one while it naps, all of them while its hand is out. */
-export function monitorLights(life: BabyLife, time: number) {
-  const { act, t } = life.actAt(time)
-  return act.kind === 'nap' ? 1 : act.kind === 'sit' ? 2 : act.kind === 'crawl' ? 3 : t < lieDown || t > act.long - getUp ? 4 : 5
+/** The button by the monitor: whether it is `ready`, how much of the calm is `left` (1 to 0), how far it is on the way to being ready
+ *  again, and the seconds `since` the lullaby began. */
+export function lullabyAt(lulls: readonly number[], time: number) {
+  const since = time - (lulls.at(-1) ?? -Infinity)
+  return { since, ready: since >= lullabyAgain, left: clamp(1 - since / calm), back: clamp((since - calm) / (lullabyAgain - calm)) }
 }
