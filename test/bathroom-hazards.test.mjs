@@ -174,7 +174,7 @@ function hopOver({ speed = 330, off = 0, skill = 1, askew = 0, brakeAfter = Infi
   return { over: car.phase !== 'crashed' && session.state.recoveries === recoveries && car.x <= plan(.56, 0)[0], hops, seconds, at: where(car) }
 }
 
-test('bath: with speed and a little steering the lily pads hop a car over; without either it goes in', () => {
+test('bath: with speed and a little steering the bath toys hop a car over; without either it goes in', () => {
   for (const speed of [240, 280, 330, 435]) for (const off of [-.04, 0, .04]) {
     const run = hopOver({ speed, off })
     assert.ok(run.over && run.hops === 4, `${speed} at ${off}: ${run.hops} hops, ${run.at}`)

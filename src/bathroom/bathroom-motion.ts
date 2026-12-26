@@ -3,7 +3,7 @@ import { cycle } from './hazards.ts'
 import type { BathroomClock, Splash } from './hazards.ts'
 
 /** `clock` is the time, how long ago the toothpaste and the scales were set off, and how far the scales are down; then for each
- *  lily pad how long a slow car has been on it, and how far it is under. `splashes` are where cars went in, and how long ago. */
+ *  bath toy how long a slow car has been on it, and how far it is under. `splashes` are where cars went in, and how long ago. */
 export type BathroomMotion = { clock: number[]; splashes?: [x: number, y: number, z: number, age: number][] }
 
 const short = (value: number) => Math.round(value * 1000) / 1000
