@@ -256,8 +256,16 @@ for k in (-1, 0, 1):
     o = m.box("lit", "#d3402f", (2 * half_long, half * 2 / 3 - .0015, .014), (0, k * half * 2 / 3, -.014), .0025)
 for e in (-1, 1):
     m.box("lit", "#f6f2e6", (.022, 2 * half - .001, .0012), (e * half_long * .55, 0, 0), .0004)
-    m.box("lit", "#f3b62b", (.040, 2 * half - .001, .0012), (e * (half_long - .022), 0, 0), .0004)
+    if e > 0:
+        m.box("lit", "#f3b62b", (.040, 2 * half - .001, .0012), (e * (half_long - .022), 0, 0), .0004)
     m.rod("lit", "#f6f2e6", (e * half_long * .5, -half + .01, -.022), (e * half_long * .5, half - .01, -.022), .007, 8)
+# Its foot, by the road, has a wedge of wood on each side, so that it is easier to get on to.
+left, right, reach = (v * U for v in s["mouth"])
+for out in (left, -right):
+    side = 1 if out > 0 else -1
+    m.cut("lit", "#d3402f", [(-half_long, side * (half - .003)), (-half_long, out), (-half_long + reach, side * (half - .003))], .0138, (0, 0, -.014), soft=.0025)
+wide = lambda out, x: out + ((half if out > 0 else -half) - out) * x / reach
+m.cut("lit", "#f3b62b", [(-half_long + .002, wide(left, .002) - .0005), (-half_long + .042, wide(left, .042) - .0005), (-half_long + .042, wide(-right, .042) + .0005), (-half_long + .002, wide(-right, .002) + .0005)], .0012, (0, 0, 0), soft=.0004)
 m = thing("stand")
 top = s["far"]["z"] / 2 * U - .012
 for y in (-half * .72, half * .72):

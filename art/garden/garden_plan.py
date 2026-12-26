@@ -66,12 +66,22 @@ def off_road(x, y, z=0.0):
     return min(math.hypot(x - p[1], y - p[2]) - p[4] for p in ROAD if abs(p[3] - z) < .2)
 
 
+LANDING = [Vector((x, -y, z)) * U for a, b in data["shortcut"]["landing"] for t in range(9) for x, y, z in [[p + (q - p) * t / 8 for p, q in zip(a, b)]]]
+
+
+def on_landing(x, y, more=0.0):
+    """Is this spot (Blender's axes) on the boards between the road and the seesaw's foot, or within `more` metres of them?"""
+    return min(math.hypot(x - p.x, y - p.y) for p in LANDING) < .024 + more
+
+
 def shortcut_near(x, y, more):
     """Is this spot (Blender's axes) on the seesaw's run-up or in the pocket behind it?"""
+    if on_landing(x, y, more):
+        return True
     s, (px, py) = data["shortcut"], (x / U, -y / U)
     if any(math.hypot(px - a, py - b) < r + more / U for a, b, r in s["pocket"]):
         return True
     (ax, ay, _), (bx, by, _) = s["path"][0], s["path"][1]
     ax, ay = ax - (bx - ax) * .3, ay - (by - ay) * .3
     t = max(0, min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-    return math.hypot(px - ax - (bx - ax) * t, py - ay - (by - ay) * t) < s["half"] + more / U
+    return math.hypot(px - ax - (bx - ax) * t, py - ay - (by - ay) * t) < (hazards["seesaw"]["mouth"][1] if t < .5 else s["half"]) + more / U

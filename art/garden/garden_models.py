@@ -8,7 +8,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from garden_plan import *                                               # noqa: F401,F403
-from garden_plan import back, beside, hazards, off_road, run, shortcut_near
+from garden_plan import back, beside, hazards, off_road, on_landing, run, shortcut_near
 import making
 from making import FINISHES, Maker, ring, toned                         # noqa: F401
 
@@ -342,6 +342,17 @@ def patio_kerb(m, s, w, d, h):
 
 
 # ------------------------------------------------------------------ timber
+@model("Landing rail")
+def landing_rail(m, s, w, d, h):
+    """A thick branch on two short posts, over the water by the seesaw."""
+    for e in (-1, 1):
+        m.rod("bark", "#cbb8a0", (e * (w / 2 - .016), 0, -.06), (e * (w / 2 - .016), 0, h * .72), .012, 10)
+    line = [(-w / 2 + w * k / 6, 0, h - .017 + (0 if k in (0, 6) else m.random.uniform(-.002, .002))) for k in range(7)]
+    m.hose("bark", "#ead8c2", line, [.0155 * m.random.uniform(.94, 1.05) for _ in line], 12)
+    for e in (-1, 1):
+        sawn(m, .0145, (e * (w / 2 + .0004), 0, h - .017), (0, e * math.pi / 2, 0), 12)
+
+
 def nails(m, spots, z, r=.0026):
     for x, y in spots:
         m.turned("matte", "#5b5650", [(0, 0), (r, 0)], (x, y, z + .0004), sides=8)["lies"] = True
@@ -613,12 +624,21 @@ def pond():
     m, (px, py, rx, ry), n = Maker("Pond", None), POND_AT, 144
     cx, cy, way = X(px), Y(py), lambda k: k * 2 * math.pi / n
     at = lambda k, by, z: (cx + rx * by * math.cos(way(k)), cy + ry * by * math.sin(way(k)), z)
+    boards = [ROAD[i] for i in run(BOARDS, BANK)]
+
+    def under(k, by, z):
+        """The bank stays below the boards, which come down to the lawn's height across it, and below the landing beside them."""
+        x, y, _ = at(k, by, z)
+        near = min(boards, key=lambda p: math.hypot(x - p[1], y - p[2]))
+        if math.hypot(x - near[1], y - near[2]) < near[4] + .03:
+            z = min(z, near[3] - .020)
+        return (x, y, min(z, -.012) if on_landing(x, y, .03) else z)
     # Its bank: wet earth down to the water. The lawn ends in squares of 5 cm, whose corners reach in as far as .96: up to there it stays above them.
     for q in range(0, n, 12):
         bm, rows = bmesh.new(), []
         for k in range(q, q + 13):
             s, rough = shore(way(k)), lambda t: .0035 * math.sin(way(k) * 29 + t * 5) + .002 * math.sin(way(k) * 61 + t * 9)
-            rows.append([bm.verts.new(at(k, by, z)) for by, z in ((s * .965, -.074), (s, -.0605), (s + .010, -.050 + rough(1)), (max(.934, s + .020), -.026 + rough(2)), (.952, .0035), (.975, .008 + rough(3)), (1.0, .0085 + rough(4)), (1.045, .007), (1.085, -.001))])
+            rows.append([bm.verts.new(under(k, by, z)) for by, z in ((s * .965, -.074), (s, -.0605), (s + .010, -.050 + rough(1)), (max(.934, s + .020), -.026 + rough(2)), (.952, .0035), (.975, .008 + rough(3)), (1.0, .0085 + rough(4)), (1.045, .007), (1.085, -.001))])
         for a, b in zip(rows, rows[1:]):
             for k in range(len(a) - 1):
                 bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
@@ -737,6 +757,19 @@ def crossings():
         for i in over[5:-6:8]:
             p = beside(i, s * (half(i) - .015))
             m.rod("bark", "#cbb8a0", (p.x, p.y, -.09), (p.x, p.y, p.z - .012), .014, 10)
+    # The landing: the same boards, as a fan from the road to the seesaw's foot.
+    rows = [[Vector((x, -y, z)) * U for x, y, z in row] for row in data["shortcut"]["landing"]]
+    for (a, b), (c, d) in zip(rows, rows[1:]):
+        inner, outer = (a - c).normalized() * .0017, (b - d).normalized() * .0017
+        top = [a - inner, b - outer, d + outer, c + inner]
+        middle, bm = sum(top, Vector()) / 4, bmesh.new()
+        rings = [[bm.verts.new(p.lerp(middle, .03 if not low else 0) - Vector((0, 0, low))) for p in top] for low in (0, .0016, .016)]
+        bm.faces.new(rings[0])
+        for r, q in zip(rings, rings[1:]):
+            for n in range(4):
+                bm.faces.new((r[n], q[n], q[(n + 1) % 4], r[(n + 1) % 4]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m.add(bm, "old", toned(m.random.choice(TAN), m.random.uniform(.84, 1)), smooth=False)
     up = run(LOG, TREE)
     bridge = up.index(nearest(.55, 2.75, .76))
     slats(m, "new", NEW, up[:bridge + 1], lambda i: half(i) + .002, .3 * U, .020, jagged=.003)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
+import { packGarden } from '../src/garden/garden-motion.ts'
 import { antsAt, ballAt, ballPart, beesWarn, frogAt, frogLands, frogLeaves, frogRound, gardenCycle, hazardFree, jetAt, moleAt, nextMole, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }, metre = 545
@@ -157,6 +158,18 @@ test('nobody can tell where the mole comes up next: any of its spots, but never 
   assert.equal(new Set(Array.from({ length: 1000 }, (_, k) => nextMole(spec, 0, () => k / 1000))).size, far, 'each of them can be next')
 })
 
+test('the mole changes places on the very step its turn begins, also in what is drawn', () => {
+  const { session, run } = put(0, ...plan(6.8, 5.9), .08 * metre), { clock } = session.hazards, turn = time => Math.floor(time / moleEvery)
+  let was = packGarden(clock), turns = 0
+  run(gardenCycle * 5, idle, () => {
+    const now = packGarden(clock)
+    assert.equal(turn(now[0]) !== turn(was[0]), now[13] !== was[13], `at ${now[0]} the mole is at ${now[13]}, and was at ${was[13]}`)
+    if (now[13] !== was[13]) turns++
+    was = now
+  })
+  assert.ok(turns >= 29, turns + ' turns')
+})
+
 test('the ants wave first, slow a car but never stop it, and leave gaps', () => {
   for (const [i, line] of spec.ants.entries()) {
     assert.ok(Array.from({ length: 400 }, (_, t) => antsAt(line, i, t / 100)).filter(a => a.waiting).length >= 100)
@@ -203,6 +216,35 @@ test('the pigeon casts a shadow for over a second before it lands, and a mistime
   assert.equal(k, line.length, `got to ${k} at ${(car.x / metre + 4.375).toFixed(2)} ${(car.y / metre + 3.385).toFixed(2)}, ${car.phase}`)
   assert.equal(state.recoveries, 0)
   assert.ok(high < 190, 'it tipped under the car')
+})
+
+test('no step, gap or drop between the boards and the seesaw', () => {
+  const { world } = gardenSession(), { seesaw: { foot, far, half } } = spec, long = Math.hypot(far.x - foot.x, far.y - foot.y), ux = (far.x - foot.x) / long, uy = (far.y - foot.y) / long
+  // Straight on to it, all over its width, and from the inside of the corner, along the rail.
+  for (const [fromOn, fromOff] of [[-60, 0], [-60, 70], [-50, 100]]) for (const to of [-half + 6, 0, half - 6]) {
+    let was
+    for (let t = 0; t <= 1; t += .02) {
+      const on = fromOn + (60 - fromOn) * t, off = Math.max(-Infinity, fromOff + (to - fromOff) * Math.min(1, t * 1.8)), x = foot.x + ux * on - uy * off, y = foot.y + uy * on + ux * off
+      const under = world.support(x, y, (was ?? 14) + 6)
+      assert.ok(under && under.kind !== 'pit', `falls in at ${on.toFixed()}, ${off.toFixed()}`)
+      if (was !== undefined) assert.ok(Math.abs(under.height - was) < 5, `a step from ${was.toFixed(1)} to ${under.height.toFixed(1)} at ${on.toFixed()}, ${off.toFixed()}`)
+      was = under.height
+    }
+  }
+})
+
+test('the pigeon leaves an empty seesaw as it is, so that its foot is down whenever a car comes', () => {
+  const session = gardenSession(), { hazards, state } = session
+  for (let k = 0; k < 120 * 9; k++) { session.tick(idle); assert.equal(hazards.clock.tilt, 1) }
+  const { foot, far } = spec.seesaw, heading = Math.atan2(far.y - foot.y, far.x - foot.x)
+  // Whatever the moment, a car that drives on straight is thrown or gets up to the middle: it never ends up underneath.
+  for (let time = 0; time < 4; time += .25) for (const off of [-25, 0, 25]) {
+    const { session, car } = put(time, foot.x - 60 * Math.cos(heading) - off * Math.sin(heading), foot.y - 60 * Math.sin(heading) + off * Math.cos(heading), 6, heading, 240)
+    let high = 0
+    for (let k = 0; k < 120 * 1.2 && high < 100; k++) { session.tick({ ...idle, gas: Math.hypot(car.vx, car.vy) < 240 }); high = Math.max(high, car.z) }
+    assert.ok(high >= 100 && session.state.recoveries === 0, `at ${time} s, ${off} aside: got to ${high.toFixed()}`)
+  }
+  assert.equal(state.recoveries, 0)
 })
 
 test('the trampoline carries every car on to the picnic table, slow or fast', () => {

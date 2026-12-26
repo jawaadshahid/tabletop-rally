@@ -39,7 +39,7 @@ const route = [
 ]
 /** The shortcut: on to the seesaw as the pigeon comes down on its far end, through the air, and along a bough into the climb. Whoever is
  *  not thrown tips it over, and comes down in the `pocket`: a bit of lawn, round spots with a radius, that leads back to the road. */
-const shortcut = { half: .085, ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]],
+const shortcut = { half: .085, mouth: [.12, .15, .2], ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]],
   pocket: [[1.72, 2.94, .17], [1.45, 2.98, .26], [1.32, 3.2, .27], [1.6, 3.33, .22], [1.9, 3.36, .17], [2.12, 3.45, .16], [2.2, 3.62, .15]] }
 
 // ---------------------------------------------------------------- the middle of the road
@@ -246,6 +246,28 @@ for (const s of [-1, 1]) wall('Pond kerb', iBoards - 5, nearest(3.8, 1.84, board
 wall('Pond kerb', nearest(2.95, 3.06, boards), nearest(2.68, 3.4, 0), -1, '#9a9a94', { deep: 20 })
 for (const [x, y, r] of [[3.55, 2.3, .1], [3.75, 2.7, .08], [3.4, 2.95, .07], [2.62, 2.35, .06], [3.5, 1.58, .06]]) can('Lily pad', x, y, -.058, r, .006, '#6fa84f', { solid: false })
 
+// The landing: the boards cross the seesaw's foot at a slant, so more boards fill the corner between them, wider at the road than at the
+// seesaw. They end a little way on under its foot, where that is higher, so a car rolls over no step and no gap. A rail over the water
+// leads whoever cuts the corner on to the seesaw.
+const landing = []
+{
+  const [foot, far] = shortcut.ramp.map(([x, y]) => [X(x), Y(y)]), l = Math.hypot(far[0] - foot[0], far[1] - foot[1]), ux = (far[0] - foot[0]) / l, uy = (far[1] - foot[1]) / l
+  const spot = (on, off) => [foot[0] + ux * on - uy * off, foot[1] + uy * on + ux * off], half = shortcut.half * metre, [, right, long] = shortcut.mouth.map(v => v * metre)
+  const last = nearest(2.72, 3.36, 0) - 1, first = last - 8
+  for (let i = first; i <= last; i++) {
+    const part = (i - first) / (last - first), [x, y] = beside(i, 1, edges[i] - 4)
+    landing.push([[x, y, points[i][2] + .5], [...spot(18, right + 6 - (right + 40) * part), 5.5]].map(q => q.map(r2)))
+  }
+  faces('boards', landing.slice(1).map((b, k) => [landing[k][0], landing[k][1], b[1], b[0]]), wood, { draw: false })
+  const line = [beside(first, 1, edges[first] + 12), spot(12, right + 12), spot(long * .75, half + 20)]
+  for (const [k, pieces] of [[0, 3], [1, 1]]) for (let j = 0; j < pieces; j++) {
+    const [a, b] = [j, j + 1].map(n => [0, 1].map(c => line[k][c] + (line[k + 1][c] - line[k][c]) * n / pieces))
+    const item = { x: r2((a[0] + b[0]) / 2), y: r2((a[1] + b[1]) / 2), z0: 0, z1: 36, halfX: r2(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 2), halfY: 5, heading: r2(Math.atan2(b[1] - a[1], b[0] - a[0])) }
+    shapes.push({ k: 'box', n: 'Landing rail', ...item, c: bark })
+    colliders.push({ name: 'Landing rail', ...item })
+  }
+}
+
 // ---- 8: the climb: a log with banks at first, a plank, and the rope bridge.
 ribbon('climb', iLog, iTree, wood, { up: .3 })
 {
@@ -299,7 +321,7 @@ const hazards = {
   moles: burrows,
   ants: [across(6.325, 2.65, -.15, 116), across(5.445, 2.66, nest, 116)],
   frog: { pads: [spot(2.5, 2.42, -.05), spot(3.5, 2.42, -.05)], land: [onLane(3.0, 2.42, boards, 36), onLane(3.0, 2.42, boards, -36)], z: r2(Z(boards)) },
-  seesaw: { foot: spot(...shortcut.ramp[0]), far: spot(...shortcut.ramp[1]), half: r2(shortcut.half * metre), aim: spot(1.38, 2.836, .47) },
+  seesaw: { foot: spot(...shortcut.ramp[0]), far: spot(...shortcut.ramp[1]), half: r2(shortcut.half * metre), mouth: shortcut.mouth.map(v => r2(v * metre)), aim: spot(1.38, 2.836, .47) },
   trampoline: { ...spot(2.76, .55, mat), halfX: r2(.46 * metre), halfY: r2(.42 * metre) },
   bees: { hive: spot(8.5, .95, .3), from: nearest(8.085, 1.0, 0), to: nearest(7.92, 4.95, 0), shelter: [nearest(7.4, 2.22, 0), nearest(7.42, 2.98, 0)], side: -1, inner: 34 },
   net: { from: nearest(1.6, 6.18, 0), to: nearest(.825, 5.45, 0), side: -1 },
@@ -398,7 +420,7 @@ const track = {
   toSun: [.5, .66, -.35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, hazards, roofs: shapes.filter(s => s.roof && s.k === 'box').map(({ x, y, z0, z1, halfX, halfY, heading }) => ({ x, y, z0, z1, halfX, halfY, heading })),
-  shortcut: { half: r2(shortcut.half * metre), pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
+  shortcut: { half: r2(shortcut.half * metre), landing, pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
 // Every shape, and what each edge of the road is (H hard objects, W a wall, D a drop, O open; left, then right): only the art scripts need these.
 writeFileSync(new URL('garden-layout.json', import.meta.url), JSON.stringify({ kinds, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)
