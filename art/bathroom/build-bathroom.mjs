@@ -22,12 +22,13 @@ const seat = .42, bath = .52, vanity = .78, shelf = .88, water = .44
 const round = .25, wide = .17, broad = .22
 /** The lily pads in the bath: a gentle S, with open water between them. */
 const pads = [[1.74, .42], [1.427, .49], [1.113, .43], [.80, .38]], padRadius = .12
+// Where a turn could be cut over the floor to gain ground its inside is H: test/bathroom-cuts.test.mjs looks for any way left.
 const route = [
   // Long straight along the front of the room, a sweep, and up the right-hand side under the vanity.
-  [.45, 4.8, 0, 'TT', .3, broad], [5.9, 4.8, 0, 'MH', .5, wide], [5.9, 3.4, 0, 'MT', 0], [5.9, .72, 0, 'MH'], [4.3, .72, 0, 'MT'],
+  [.45, 4.8, 0, 'TT', .3, broad], [5.9, 4.8, 0, 'HH', .5, wide], [5.9, 3.4, 0, 'MT', 0], [5.9, .72, 0, 'MH'], [4.3, .72, 0, 'HT'],
   // Slalom across the open floor, over the hairbrush.
-  [4.3, 1.75, 0, 'TH', .27], [5.25, 1.75, 0, 'MM', .3], [5.25, 4.15, 0, 'HM', .3], [4.6, 4.15, 0, 'MM', .3], [4.6, 2.45, 0, 'MT', .3],
-  [3.95, 2.45, 0, 'MM', .3], [3.95, 4.15, 0, 'TM', .3], [3.25, 4.15, 0, 'TM', .3], [3.25, 2.95, 0, 'HT', .3], [2.55, 2.95, 0, 'HH', .27],
+  [4.3, 1.75, 0, 'HH', .27], [5.25, 1.75, 0, 'MM', .3], [5.25, 4.15, 0, 'HM', .3], [4.6, 4.15, 0, 'MM', .3], [4.6, 2.45, 0, 'MT', .3],
+  [3.95, 2.45, 0, 'HM', .3], [3.95, 4.15, 0, 'TM', .3], [3.25, 4.15, 0, 'TM', .3], [3.25, 2.95, 0, 'HT', .3], [2.55, 2.95, 0, 'HH', .27],
   // Up the toilet roll, round the right of the seat (the left is as good) and up the plank.
   [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.86, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
@@ -35,7 +36,7 @@ const route = [
   // Down the towel to the bath, hopping from lily pad to lily pad, and down the bath mat.
   [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.92, .42, bath, 'DD', .15, .1], ...pads.map(([x, y]) => [x, y, bath, 'DD', .1]), [.4, .42, bath, 'DD', .2, wide], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
   // The loop, the shower, and back to the straight.
-  [.4, 2.65, 0, 'TH', .2], [1.1, 2.65, 0, 'TM', .25], [1.1, 1.7, 0, 'TM', .27], [1.8, 1.7, 0, 'TM', .27], [1.8, 3.1, 0, 'HT', 0], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'TH', .3],
+  [.4, 2.65, 0, 'TH', .2], [1.1, 2.65, 0, 'TM', .25], [1.1, 1.7, 0, 'TM', .27], [1.8, 1.7, 0, 'TM', .27], [1.8, 3.1, 0, 'HH', 0], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'HH', .3],
 ]
 /** Over the bathroom scales and a row of toilet rolls: cuts off the loop. */
 const shortcut = { path: [[1.15, 2.65], [1.78, 2.65]], half: .12 }
@@ -119,6 +120,9 @@ box('Vanity drawers', 5.08, 1.02, 0, 1.1, .2, vanity - .06, oak, { g: 'vanity' }
 // The floor: big things between the lanes.
 box('Towel stack', 5.575, 1.65, 0, .2, .75, .16, coral)
 box('Spare rolls', 5.575, 2.5, 0, .2, .7, .11, white)
+// The gaps on either side of them, which would let a car through from lane to lane.
+box('Spare rolls', 5.6, 2.09, 0, .18, .1, .1, white)
+box('Spare rolls', 5.6, 2.925, 0, .18, .12, .1, white)
 box('Radiator', 5.575, 3.45, 0, .16, .9, .2, '#e9ecec')
 box('Rolled towels', 4.925, 3.2, 0, .24, 1.35, .13, teal)
 box('Toy crate', 4.275, 3.5, 0, .24, 1.3, .15, sun)
@@ -136,6 +140,11 @@ surface('bench', flat(scale.x0, 2.65 - shortcut.half, scale.x1, 2.65 + shortcut.
 box('Bubble-bath box', 1.45, 2.5, 0, .42, .05, .08, coral)
 box('Bubble-bath box', 1.37, 2.805, 0, .58, .05, .08, leaf)
 box('Toilet rolls', 1.445, 2.65, 0, .055, .24, .032, white)
+// Nobody gets by beside the scales: one between their back row and the laundry basket, and three round the end of the front row.
+box('Bubble-bath box', 1.45, 2.427, 0, .2, .09, .08, coral)
+box('Bubble-bath box', 1.09, 2.87, 0, .16, .075, .08, leaf)
+box('Bubble-bath box', 1.58, 2.875, 0, .1, .08, .08, leaf)
+box('Bubble-bath box', 1.61, 3.01, 0, .06, .18, .08, leaf)
 
 /** Things stacked beside the low end of a ramp that runs up towards -y, each a little higher than the ramp: nobody slips off where it is too low to fall. */
 function stacks(name, x, foot, slope, wide, c) {
@@ -371,21 +380,6 @@ for (const [side, at] of [[-1, 0], [1, 1]]) {
 // Along the bath mat there is a line to follow already.
 points.forEach(([x, y], i) => { if (x > X(runner.x0) && x < X(runner.x1) && y > Y(runner.y0) && y < Y(runner.y1)) kinds[i] = kinds[i].replaceAll('T', 'R') })
 
-// ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * .45]).filter(p => p[2] < 5)
-for (let x = shortcut.path[0][0]; x < shortcut.path[1][0]; x += .05) ground.push([X(x), Y(shortcut.path[0][1]), 0, shortcut.half * metre + 20])
-const [ox, oy] = [X(0), Y(0)], columns = Math.ceil(room.x * metre / cell)
-for (let j = 0; oy + j * cell < Y(room.y); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < columns; i++) {
-    const now = ground.some(p => Math.hypot(p[0] - ox - (i + .5) * cell, p[1] - oy - (j + .5) * cell) < p[3])
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
-
 // ---------------------------------------------------------------- hazards (src/bathroom/hazards.ts)
 const patch = (x0, y0, x1, y1, z) => ({ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), z: r2(Z(z)), halfX: r2((x1 - x0) / 2 * metre), halfY: r2((y1 - y0) / 2 * metre) })
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), size = v => r2(v * metre)
@@ -418,7 +412,6 @@ const track = {
   // Nobody is put back where something would have them again before they can drive off.
   noRecover: [['Bowl', loo.x, loo.y, .72, .82, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.24, .72, .56, .34, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Lily pads', 1.94, .46, .24, .94, .5, .54], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
     .map(([name, x, y, w, d, z0, z1]) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: size(w / 2), halfY: size(d / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })),
-  area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/bathroom/bathroom-track.json', import.meta.url),

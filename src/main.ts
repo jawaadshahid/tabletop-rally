@@ -476,6 +476,11 @@ steeringChoice.addEventListener('click', event => {
 })
 showSteering()
 let resetRequested = false
+const stuckPrompt = document.querySelector<HTMLElement>('#stuck-prompt')!
+const stuckRecover = document.querySelector<HTMLButtonElement>('#stuck-recover')!
+// A second finger, with the first on the pedals, makes no click. A click without a pointer is the keyboard's.
+stuckRecover.addEventListener('pointerup', () => { resetRequested = true })
+stuckRecover.addEventListener('click', event => { if (!event.detail) resetRequested = true })
 
 if (online) {
   createRoom.hidden = false
@@ -868,7 +873,7 @@ class RaceView {
       if (resetRequested) this.solo.reset()
       resetRequested = false
       const paused = menuOpen()
-      const { car, engine, world, laps, time, best, missed, hint, last } = this.solo.frame(controls, paused ? 0 : delta)
+      const { car, engine, world, laps, time, best, missed, hint, stuck, last } = this.solo.frame(controls, paused ? 0 : delta)
       this.soloCar = car
       if (paused) stopDriving()
       else driveAudio(world, car, engine, controls, delta)
@@ -880,7 +885,8 @@ class RaceView {
       write(this.best, best === undefined ? '' : 'Best ' + clock(best))
       write(this.status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
         : missed ? 'Lap didn’t count. Missed ' + missed + '.'
-        : hint ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : ''))
+        : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : ''))
+      if (stuckPrompt.hidden === stuck) stuckPrompt.hidden = !stuck
       return
     }
     const racePhase = lastRoomUpdate.snapshot?.race.phase

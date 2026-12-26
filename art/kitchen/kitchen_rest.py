@@ -1271,14 +1271,14 @@ def row_of_tins(first):
 def loaf(m, w, d, h):
     """A baguette, slashed along its top."""
     seed = m.random.uniform(0, 50)
-    crust = m.pebble("crumb", "#c98a45", (w, d, h), (0, 0, 0), .42, cuts=11)
+    crust = m.pebble("crumb", "#c98a45", (w, d, h), (0, 0, 0), .42, cuts=8)
     dented(crust, lambda x, y, z: .0014 * lumps((x, y, z), .030, seed))
     tinted(crust, lambda x, y, z: mixed(mixed("#e2b472", "#b8702e", z / h * 1.1 + .28 * lumps((x, y, z), .025, seed)), "#8a4a1c", (abs(x) / w - .40) * 7))
     n = max(2, round(w / .042))
     for k in range(n):                                     # each slash has opened: pale inside, one lip lifted and burnt
         x, long = -w * .36 + k * w * .72 / (n - 1), min(.042, w / n * 1.05)
         with m.moved((x, 0, h * .93), .62):
-            open_ = m.pebble("crumb", "#f1dcae", (long, d * .34, .0062), (0, 0, 0), .12, cuts=5)
+            open_ = m.pebble("crumb", "#f1dcae", (long, d * .34, .0062), (0, 0, 0), .12, cuts=4)
             tinted(open_, lambda x, y, z: mixed("#f6e4ba", "#cf9850", abs(y) / (d * .17) * 1.1 + .3 * lumps((x, y, z), .008, k)))
             m.hose("crumb", "#9c5a24", [(-long * .45, d * .10, .0020), (0, d * .185, .0058), (long * .45, d * .10, .0020)], [.0005, .0017, .0005], 6)
 
@@ -1337,12 +1337,12 @@ def sponges(m, w, d, h):
 def tea_towel(m, w, d, h):
     """Rolled up, its band round the middle."""
     r = min(d, h) / 2
-    m.rod("cloth", "#eef0ea", (-w / 2, 0, r), (w / 2, 0, r), r, 20)
+    m.rod("cloth", "#eef0ea", (-w / 2, 0, r), (w / 2, 0, r), r, 14)
     for k in range(7):
         x = -w * .45 + k * w * .15
-        m.rod("cloth", "#5f8fa8" if k % 2 else "#c96f4a", (x - .004, 0, r), (x + .004, 0, r), r + .0005, 20, .0002)
+        m.rod("cloth", "#5f8fa8" if k % 2 else "#c96f4a", (x - .004, 0, r), (x + .004, 0, r), r + .0005, 14, .0002)
     for x in (-w / 2 - .0002, w / 2 + .0002):
-        line = [(x, r * t / 26 * math.cos(t * .75), r + r * t / 26 * math.sin(t * .75)) for t in range(2, 25)]
+        line = [(x, r * t / 26 * math.cos(t * .75), r + r * t / 26 * math.sin(t * .75)) for t in range(2, 25, 2)]
         m.hose("cloth", "#a9b4b2", line, .0010, 4)
 
 

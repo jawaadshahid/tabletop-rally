@@ -511,22 +511,6 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   }
 }
 
-// ---------------------------------------------------------------- the floor that counts as track: a little wider than the road
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] < half ? half * 1.45 : edges[i] + half * .45]).filter(p => p[2] < 5)
-for (const [x, y] of shortcut.path) ground.push([X(x), Y(y), 0, shortcut.half * plan + 50])
-const [ox, oy] = [X(room.x0), Y(room.y0)], columns = Math.ceil((X(room.x1) - ox) / cell)
-for (let j = 0; oy + j * cell < Y(room.y1); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < columns; i++) {
-    const x = ox + (i + .5) * cell, y = oy + (j + .5) * cell
-    const now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3])
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
-
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * plan / 2), halfY: r2(d * plan / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 200) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: r2(either) })
 const track = {
@@ -541,7 +525,6 @@ const track = {
     gate('the cabinet', .82, 2.25, cabinet), gate('the bridge', .57, 1.35, .59)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Cradle', .42, .58, .45, .3, .7, .9), zone('Chair', 2.353, 2.51, .7, .7, -.05, .1), zone('Landing', 3.02, 1.35, .16, .5, .6, .9), zone('Shredder', 3.14, 1.86, .4, .4, -.05, .1)],
-  area: { x: r2(ox), y: r2(oy), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const parents = { cradle: 'work', unit: undefined, pc: 'game', monitor: 'game' }

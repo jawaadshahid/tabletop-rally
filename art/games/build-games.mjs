@@ -425,19 +425,6 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   console.log('edges:', Object.entries(lengths).map(([k, v]) => k + ' ' + Math.round(v / 2 / count * 100) + '%').join(', '))
 }
 
-// ---------------------------------------------------------------- the floor that counts as track
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * metre * .45]).filter(p => p[2] < 5)
-for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < Math.ceil(room.x * metre / cell); i++) {
-    const x = X(0) + (i + .5) * cell, y = Y(0) + (j + .5) * cell, now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3])
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
-
 // ---------------------------------------------------------------- the hazards: where they are. src/games/hazards.ts has their timing.
 const u = v => r2(v * metre), spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const pad = (x, y, z, w, d) => ({ ...spot(x, y, z), halfX: u(w / 2), halfY: u(d / 2) })
@@ -477,7 +464,6 @@ const track = {
     gate('the property table', 5.5, 2.85, 0), gate('the pool table legs', 7.22, 1.4, 0), gate('the ball return', 5.9, .8, 0), gate('the game boxes', 2.6, 1.26, .4)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Pool landing', 4.72, .72, .34, 1.2, .7, 1), zone('Property landing', 6.5, 2.15, .4, .5, .4, .7)],
-  area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/games/games-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, chute: { path: chute.path.map(([x, y, z]) => [...at(x, y), r2(Z(z))]), half: r2(chute.half * metre) },

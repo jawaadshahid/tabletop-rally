@@ -49,8 +49,9 @@ const taped = [
   [-1, [1.6, .75, top], [2.2, .35, top]], [-1, [7.45, .35, top], [7.85, 1, top]], [-1, [.62, 3.28, top], [.3, 2.85, top]],
   [-1, [5.35, 4.46, 0], [3.7, 4.55, 0]], [1, [5.2, 4.47, 0], [3.95, 4.54, 0]], [-1, [1.75, 4.6, 0], [.85, 3.98, 0]], [-1, [1.52, 1.9, 0], [2.5, 1.75, 0]],
   [1, [2.85, 2.75, 0], [3.47, 1.8, 0]], [-1, [3.75, 1.2, 0], [6.9, 1.62, 0]],
-  // Where there is only open floor beyond: round the top of the shopping, inside the long run by the board, and along the aisle.
-  [1, [3.35, 4.16, 0], [2.35, 3.98, 0]], [1, [1.51, 3.55, 0], [2.4, 1.72, 0]], [1, [5.1, 1.5, 0], [6.6, 1.62, 0]],
+  // Where there is only open floor beyond: round the top of the shopping, and along the aisle. Not inside the long run by the board: there
+  // objects stop a car that comes straight over from the shopping, which would save it four seconds (test/kitchen-cuts.test.mjs).
+  [1, [3.35, 4.16, 0], [2.35, 3.98, 0]], [1, [5.1, 1.5, 0], [6.6, 1.62, 0]],
 ]
 /** The worktops are wide enough to be the road by themselves: along these there is only the wall behind, or whatever else is
  *  there: the toaster beside the bread board, the fridge's doorway, and the lemon at the end of the milk. */
@@ -481,19 +482,6 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   console.log('edges:', Object.entries(lengths).map(([k, v]) => k + ' ' + Math.round(v / 2 / count * 100) + '%').join(', '), '(T tape, H hard, D drop, W wall, O flames)')
 }
 
-// ---------------------------------------------------------------- the floor that counts as track
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * metre * .45]).filter(p => p[2] < 5)
-for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < Math.ceil(room.x * metre / cell); i++) {
-    const x = X(0) + (i + .5) * cell, y = Y(0) + (j + .5) * cell, now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3])
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
-
 const zone = (name, x0, y0, x1, y1, z0, z1) => ({ name, x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), halfX: r2((x1 - x0) * metre / 2), halfY: r2((y1 - y0) * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
 const track = {
@@ -506,7 +494,6 @@ const track = {
     gate('the left worktop', 1.05, 3.28, top), gate('the trolley', 1.6, .73, top)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Spoon landing', 6.45, 0, 7.3, .7, .8, 1.1), zone('Dishwasher landing', 7.02, 3.2, 7.55, 3.8, .5, .95)],
-  area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 /** Where a car makes something clear before it gets there, so that nothing in front of it goes dark or pops. */
