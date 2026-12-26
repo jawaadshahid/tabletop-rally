@@ -1,3 +1,4 @@
+import type { DeliveryRun } from './delivery-test.ts'
 import { savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import type { CourseId } from './courses.ts'
@@ -45,8 +46,7 @@ export class OnlineRoom {
   private retryDelay = 250
   private leaving = false
   private readonly playback = new RoomPlayback()
-  private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
-    ? new PlaytestMetrics() : undefined
+  private readonly metrics?: PlaytestMetrics
   private slot: number | undefined
   private round = 0
   private canDrive = false
@@ -57,11 +57,15 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0, private readonly jitter = 0) {
+    private readonly practiceRtt = 0, private readonly jitter = 0,
+    private readonly diagnostic?: DeliveryRun) {
+    this.metrics = diagnostic?.metrics ?? (new URL(location.href).searchParams.get('metrics') === '1'
+      ? new PlaytestMetrics() : undefined)
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     this.url.searchParams.set('room', code)
+    if (diagnostic) this.url.searchParams.set('delivery', '1')
     if (initialTrack) this.url.searchParams.set('track', initialTrack)
     this.resumeKey = roomResumeKey(code)
     this.connect()
@@ -73,11 +77,15 @@ export class OnlineRoom {
     this.lastViewport = undefined
     const receive = inboundTransit(socket, this.practiceRtt, this.jitter)
     socket.addEventListener('message', event => {
+      const raw = this.diagnostic ? performance.now() : 0
       const wire = JSON.parse(event.data) as Incoming
-      receive('s' in wire, () => processMessage(wire))
+      const queued = this.diagnostic ? performance.now() : 0
+      receive('s' in wire, () => processMessage(wire, raw, queued))
     })
     type Incoming = WireSnapshot | RoomSnapshot | { slot: number } | VoiceMessage
-    const processMessage = (wire: Incoming) => {
+    const processMessage = (wire: Incoming, raw: number, queued: number) => {
+      const fired = this.diagnostic ? performance.now() : 0
+      if (this.leaving) return
       if ('voice' in wire) {
         if (this.slot !== undefined) this.voice?.receive(wire, this.slot)
         return
@@ -97,6 +105,10 @@ export class OnlineRoom {
       if (this.round !== message.round) this.metrics?.resetSteering()
       this.round = message.round
       const arrival = performance.now()
+      if (this.diagnostic) {
+        if (!('s' in wire) || !wire.delivery) return this.diagnostic.fail('Server diagnostics unavailable.')
+        this.diagnostic.trace.snapshot(wire.delivery, !!message.idle, raw, queued, fired, arrival)
+      }
       this.metrics?.setFinished(message.race.phase === 'finished')
       this.metrics?.snapshot(arrival, message.idle)
       if (this.metrics && 's' in wire) {
@@ -153,6 +165,7 @@ export class OnlineRoom {
 
   private onDisconnect({ code }: CloseEvent) {
     if (this.leaving) return
+    if (this.diagnostic) return this.diagnostic.fail('Connection closed. Check that server diagnostics are enabled.')
     this.voice?.disconnect(false, 'Race connection lost. Rejoin voice when you reconnect.')
     this.canDrive = false
     this.canReset = false
@@ -208,6 +221,7 @@ export class OnlineRoom {
   frame(delta: number) {
     if (this.slot === undefined) return
     const frame = this.playback.frame(delta, this.slot)
+    if (frame) this.diagnostic?.trace.frame(performance.now(), frame.holding)
     if (frame) this.metrics?.frame(frame.holding, frame.bufferTargetMs, frame.appliedSteeringProbe)
     return frame
   }
@@ -239,7 +253,11 @@ export class OnlineRoom {
     const probe = this.metrics?.steering(controls, now)
     if (probe !== undefined) input.steeringProbe = probe
     const payload = probe === undefined ? message : JSON.stringify(input)
-    afterTransit(socket, this.practiceRtt, () => socket.send(payload))
+    const queued = this.diagnostic ? performance.now() : 0
+    afterTransit(socket, this.practiceRtt, () => {
+      this.diagnostic?.trace.input(queued, performance.now())
+      socket.send(payload)
+    })
     this.lastInput = message
     this.nextInputAt = now + 80
   }

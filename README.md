@@ -32,6 +32,16 @@ Run `npm run dev:network` on a trusted network. Vite opens the game locally. On 
 
 Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the panel. Room invites keep their own settings. With ordinary `npm run dev`, `?metrics=1` alone leaves you in offline solo. Include `rtt` to start network practice.
 
+### Automatic delivery test
+
+Run `npm run dev:diagnostics` on trusted Wi-Fi. Start on the computer using the Local address, then use the Network address on a phone. Test one device at a time. Keep the game visible and the screen awake. Choose **Start test**, then **Save report** after both runs. No driving or screenshots are needed. Files stay on the device and contain timings and the coarse/fine pointer category, without driver names, room codes or addresses.
+
+- The test uses two fresh private Home Office rooms, first with 0 ms and then 80 ms added RTT. Each has 5 seconds of warm-up followed by 60 seconds of measurements, at the normal 20 Hz. Steering alternates every half second with straight sections. Collisions are expected. This measures delivery, not lap performance. Switching tabs discards the interrupted run and offers a retry.
+- With regular Vite development use `/?delivery=1` for the same test. Invitations bypass diagnostics. The test fixes the course and timings regardless of other parameters. Use `/?delivery=0` to return to regular play.
+- For a separate hosted comparison, the Node service must be running this build with `RALLY_DELIVERY_TEST=1`. Visit `/?delivery=1` for one run with no artificial delay. Remove the variable afterwards. Leave it unset for normal operation. A normal client never receives the extra timing fields.
+- Compare the JSON reports using the same phone orientation. `serverSend` measures gaps at the server before encoding. `serverLoopPeak` is the longest simulation timer interval since the prior broadcast. `rawDispatch` measures WebSocket message callbacks before parsing, and `playbackArrival` measures delivery after emulation and decoding. Only intervals from the same clock are compared. The 80 ms run requests 40 ms per leg. Compare `inboundDelay`, `outboundDelay` and the independent 40 ms timer's lateness.
+- `samples` preserve all consecutive active snapshot intervals. `at` is milliseconds from sample start at browser dispatch. Idle gaps are excluded. `bursts` flag gaps of at least 100 ms followed by dispatches at most 5 ms apart. `incidents` aligns holds, long frames and timer overruns with that timeline. A raw gap with regular sends may reflect Wi-Fi, transport queues or browser scheduling. A gap appearing only after emulation suggests checking callback delay. This cannot identify individual TCP packets or prove a specific network cause.
+
 ### Solo network practice
 
 For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.

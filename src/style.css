@@ -215,3 +215,23 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
+
+dialog.delivery-report {
+  margin: auto;
+  box-sizing: border-box;
+  width: min(420px, 94vw);
+  max-height: 92dvh;
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid var(--rim);
+  border-radius: 16px;
+  color: var(--cream);
+  background: var(--tile);
+  font: 16px/1.45 system-ui, sans-serif;
+  touch-action: pan-y;
+}
+.delivery-report::backdrop { background: #050919bb; }
+.delivery-report h2 { margin: 0 0 10px; font-size: 21px; }
+.delivery-report p { white-space: pre-line; }
+.delivery-report button { padding: 10px 14px; min-height: 44px; margin: 16px 8px 0 0; }
+.delivery-report button:first-of-type { background: #ffbe48; color: #131923; }

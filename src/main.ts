@@ -1,3 +1,4 @@
+import { deliveryPlan, deliveryTest } from './delivery-test.ts'
 import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMix, setVoice } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
@@ -33,8 +34,9 @@ if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
 const online = location.protocol === 'http:' || location.protocol === 'https:'
 const invited = online ? pageUrl.searchParams.get('room') : null
 const roomCode = invited !== null && roomCodePattern.test(invited) ? invited : null
+const delivery = deliveryPlan(pageUrl, import.meta.env.DEV, import.meta.env.MODE)
 const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
-const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
+const rtt = delivery ? 0 : practiceRtt(pageUrl, import.meta.env.DEV)
 const atMenu = !roomCode && rtt === undefined && opensMenu(pageUrl)
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -53,7 +55,7 @@ const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
 /** The race mode picked while creating the room, until the room has opened and can be told. */
 let createMode: RaceMode | undefined
-const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+const soloCourse = delivery ? 'desk' : roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
@@ -655,7 +657,7 @@ if (atMenu) {
   })
 } else if (!roomCode) {
   gameShell.classList.add('solo-active')
-  document.querySelector<HTMLElement>('.game-menu')!.hidden = false
+  document.querySelector<HTMLElement>('.game-menu')!.hidden = !!delivery
   document.querySelector('#game-title h1')!.textContent = courses[soloCourse].name
   document.querySelector('#solo-recover')!.addEventListener('click', () => { resetRequested = true })
   document.querySelector('#pause-open')!.addEventListener('click', pause)
@@ -678,7 +680,7 @@ function pause() {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.isComposing || atMenu || menuOpen()) return
+  if (delivery || event.isComposing || atMenu || menuOpen()) return
   if (event.code === 'Escape' && !event.repeat && (!roomCode || !leaveRace.hidden)) {
     event.preventDefault()
     if (roomCode) leaveRace.click()
@@ -733,12 +735,25 @@ class RaceView {
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
   private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
+  private test?: ReturnType<typeof deliveryTest>
   private spatialTrack?: Course['id']
   private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}>()
   private shared: SharedView | false = false
   constructor() {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
-    if (rtt !== undefined) {
+    if (delivery) {
+      this.test = deliveryTest(delivery, (delay, diagnostics) => {
+        const code = newRoomUrl(pageUrl, 'desk').searchParams.get('room')!
+        room = new OnlineRoom(code, '', update => { lastRoomUpdate = update },
+          undefined, 'desk', gameplayViewport, delay, 0, diagnostics)
+      }, () => {
+        room?.leave()
+        room = undefined
+        lastRoomUpdate = {}
+        stopDriving()
+      })
+      finishLoading()
+    } else if (rtt !== undefined) {
       this.time.textContent = rtt + ' ms'
       this.lap.textContent = jitter ? 'RTT · +' + jitter + ' ms jitter' : 'Added RTT'
       document.querySelector('#game-title')!.setAttribute('aria-label', 'Solo network practice')
@@ -830,7 +845,7 @@ class RaceView {
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
-    driveButtons.apply(controls, !gridLocked)
+    driveButtons.apply(controls, !gridLocked && !delivery)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const snapshot = lastRoomUpdate.snapshot
     if (this.solo) {
@@ -865,7 +880,15 @@ class RaceView {
         if (rtt !== undefined) this.status.textContent = failed
         else roomStatus.textContent = failed
       }
-      if (this.draw && !failed) room.sendControls(controls, resetRequested)
+      if (this.test && failed) return this.test.interrupt(failed)
+      if (this.draw && !failed) {
+        if (this.test) {
+          const input = this.test.drive(performance.now())
+          if (!input) return
+          Object.assign(controls, input)
+        }
+        room.sendControls(controls, resetRequested)
+      }
       resetRequested = false
       const frame = room.frame(delta)
       const camera = frame ? frame.camera : snapshot.race.camera

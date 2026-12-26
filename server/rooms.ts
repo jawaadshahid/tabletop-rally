@@ -44,6 +44,7 @@ interface Player extends PlayerState, LapProgress {
 const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
+  delivery?: { peak: number }
   lastSnapshotTick: number
   lastSnapshotIdle?: boolean
   snapshotDirty: boolean
@@ -240,7 +241,7 @@ function isInput(value: unknown): value is DriveInput {
       (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }
 
-export function attachRooms(server: HttpServer) {
+export function attachRooms(server: HttpServer, { delivery = false } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 })
   const rooms = new Map<string, Room>()
   const awaitingPong = new Set<WebSocket>()
@@ -270,7 +271,15 @@ export function attachRooms(server: HttpServer) {
       // The host's solo choice only seeds a new room. Guests and reconnects cannot change it.
       const requested = url.searchParams.get('track')
       const track = isCourseId(requested) ? requested : defaultCourse
-      const room: Room = rooms.get(code) ?? {
+      const diagnostic = delivery && url.searchParams.get('delivery') === '1' && track === 'desk'
+      // Traces run in a fresh one-driver room. Never instrument an existing room.
+      const existing = rooms.get(code)
+      if (existing && (diagnostic || existing.delivery)) {
+        peer.close(4001, 'Private practice')
+        return
+      }
+      const room: Room = existing ?? {
+        delivery: diagnostic ? { peak: 0 } : undefined,
         desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
@@ -467,7 +476,10 @@ export function attachRooms(server: HttpServer) {
       accumulated -= stepMs
       tick++
       if (tick % 6 === 0) snapshotsDue++
-      for (const room of rooms.values()) stepRoom(room, tick)
+      for (const room of rooms.values()) {
+        if (room.delivery) room.delivery.peak = Math.max(room.delivery.peak, elapsed)
+        stepRoom(room, tick)
+      }
     }
     if (metrics && rooms.size) metrics.simulation(tick - previousTick, performance.now() - now, Math.max(0, elapsed - 100))
     if (!snapshotsDue) return
@@ -523,6 +535,10 @@ export function attachRooms(server: HttpServer) {
           wire.timings ??= {}
           wire.timings[player.slot] = timing
         }
+      }
+      if (room.delivery) {
+        wire.delivery = [performance.now(), room.delivery.peak, field[0]?.socket.bufferedAmount ?? 0]
+        room.delivery.peak = 0
       }
       const message = JSON.stringify(wire)
       const payloadBytes = metrics ? Buffer.byteLength(message) : 0

@@ -52,7 +52,8 @@ export class PlaytestMetrics {
   private finished = false
   finishedReport?: string
 
-  constructor() {
+  constructor(hidden = false) {
+    if (hidden) return
     this.panel.setAttribute('aria-label', 'Multiplayer playtest timings')
     this.panel.className = 'playtest-metrics'
     this.panel.tabIndex = 0
@@ -103,7 +104,7 @@ export class PlaytestMetrics {
     }
   }
 
-  private reset(now = performance.now()) {
+  reset(now = performance.now()) {
     this.arrivalGaps.reset()
     this.arrivalBuckets.fill(0)
     this.renderGaps.reset()
@@ -201,7 +202,7 @@ export class PlaytestMetrics {
     this.panel.textContent = this.summary()
   }
 
-  private summary() {
+  summary() {
     const steering = (p: number) => this.percentile(p, this.steeringBuckets, this.steeringDelay.count)
     return [
       `Snapshot gaps: ${this.arrivalGaps.summary()}`,

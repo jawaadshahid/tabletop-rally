@@ -58,7 +58,7 @@ const server = createServer((request, response) => profile(request, response, ()
 }))
 
 server.once('close', profile.close)
-const closeRooms = attachRooms(server)
+const closeRooms = attachRooms(server, { delivery: process.env.RALLY_DELIVERY_TEST === '1' })
 server.on('upgrade', (request, socket) => {
   const path = URL.parse(request.url ?? '/', 'http://localhost')?.pathname
   if (path !== roomPath) socket.destroy()

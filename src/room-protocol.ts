@@ -154,6 +154,7 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
 export interface WireSnapshot {
+  delivery?: import('./delivery-trace.ts').DeliveryStamp
   timings?: Record<number, SteeringTiming>
   roundVictory?: RoundVictory
   track?: CourseId
