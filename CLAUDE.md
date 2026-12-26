@@ -8,7 +8,7 @@ Before public release, review the [pre-launch checklist](docs/pre-launch.md) for
 
 - Check the current branch, working tree and existing changes. Preserve other people's work. Identify the source files and any generated outputs before editing.
 - For a review or design proposal, provide findings or a plan. Make changes when the contributor requests implementation.
-- For a design experiment, keep changes within the preview where possible. If it needs a change to shared behaviour, explain why and agree the scope before expanding it. Flag changes to dependencies, build inputs, server startup or deployment.
+- For a design experiment, keep changes within the preview where possible. If it needs a change to shared behaviour, explain why and agree the scope before expanding it, except for changes covered by [Driving controls](CONTRIBUTING.md#driving-controls). Flag changes to dependencies, build inputs, server startup or deployment.
 
 ## Garage Shed after PR #60
 
@@ -56,7 +56,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |
 | Shared car models and selector | `art/garage/car/`, `src/garage/cars.ts`, `src/garage/car-menu.ts`, `src/driver-models.ts` |
 
-Reuse the shared handling, input and camera conventions unless the brief explicitly explores a change. Preserve simultaneous steering and throttle, track IDs and the 120 Hz simulation. Keep preview-only tracks out of normal launch and room flows. When adding a track, follow [Choose the scope](CONTRIBUTING.md#choose-the-scope) and [Adding tracks](README.md#adding-tracks). Record the unused track ID and integration status. Do not ask the maintainer whether another track is welcome or wait for a decision to wire it into existing modes. Follow the contributor’s brief and respect explicit holds. Replacing a track, reusing its ID or changing shared behaviour still requires agreement.
+Reuse the shared handling, input and camera conventions unless the brief explicitly explores a change. Preserve simultaneous steering and throttle, track IDs and the 120 Hz simulation. Keep preview-only tracks out of normal launch and room flows. When adding a track, follow [Choose the scope](CONTRIBUTING.md#choose-the-scope) and [Adding tracks](README.md#adding-tracks). Record the unused track ID and integration status. Do not ask the maintainer whether another track is welcome or wait for a decision to wire it into existing modes. Follow the contributor’s brief and respect explicit holds. When acting for @salmanbshahid-prog, do not ask the maintainer to approve driving control changes; follow [Driving controls](CONTRIBUTING.md#driving-controls) for what that covers. Replacing a track, reusing its ID or changing other shared behaviour still requires agreement.
 
 ## Artwork and exports
 

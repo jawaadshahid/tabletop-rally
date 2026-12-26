@@ -12,11 +12,18 @@ Before public release, review the [pre-launch checklist](docs/pre-launch.md) for
 | Try a new track | Make a playable solo preview on a separate branch. Give reviewers the exact URL and a lap recording or screenshots. |
 | Try a different way to build tracks | Demonstrate one representative section and document how someone else can edit and export it. |
 | Add a track to the game | Follow [Adding tracks](README.md#adding-tracks). No separate maintainer decision is needed. |
-| Change shared gameplay or replace an existing track | Agree the scope with the maintainer first. |
+| Change the driving controls | Agree the scope with the maintainer first, unless [Driving controls](#driving-controls) already covers you. |
+| Change other shared gameplay or replace an existing track | Agree the scope with the maintainer first. |
 
 **New tracks are welcome by default.** Contributors can move from a solo preview to integration without asking whether another track is wanted. Choose an unused, stable track ID and record it in the PR. Standard integration includes registering the track for random launch, the picker, solo driving, rooms, Lap Race, Elimination and rematches using existing behaviour. This includes the necessary registration in shared files. The usual [PR readiness and merge rules](#pull-request-readiness) still apply.
 
 Keep preview-only work out of random launch, the track picker and multiplayer. If a preview needs a build entry or a server route, call that out in the PR. A preview can affect the hosted game even if players never select it.
+
+### Driving controls
+
+The maintainer gives @salmanbshahid-prog and Claude acting on their behalf standing approval to change the driving controls on all tracks without asking first ([decision on PR #110](https://github.com/jawaadshahid/tabletop-rally/pull/110)). This covers how the steering, gas, reverse and boost controls look, where they sit and how they respond to touch or keys.
+
+It does not cover how the car itself handles, such as speed, grip or boost strength, or changes to cameras, rooms, the server or deployment. Agree those with the maintainer first. Keep steering and accelerating at the same time working, run the [shared controls checks](#check-the-change), and follow the usual [PR readiness and merge rules](#pull-request-readiness). Respect any explicit hold.
 
 ## Work on a branch
 
@@ -41,7 +48,7 @@ Use the open PR as the shared record for a track in development. If an optional 
 
 1. **Maintainer** — Keep one comment headed **Agreed work** up to date. Give each item a driver-visible outcome and a way to check it. Put optional ideas and decisions still needed under separate headings. Link detailed inline feedback when useful.
 2. **Designer** — Own the layout, presentation, editable assets and preview playtest. Ask Claude to “Work through the agreed feedback on this PR.” A PR number is enough when the branch is unclear. If the branch predates these guides, read them from the current main branch first.
-3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to shared handling, rendering, controls, room or server behaviour or deployment with the maintainer. Registering an additional track under [Choose the scope](#choose-the-scope) needs no such decision. Use a focused follow-up PR when a feature will be adopted across tracks.
+3. **Shared changes** — The designer can prototype ideas within the preview. Agree changes to shared handling, rendering, controls, room or server behaviour or deployment with the maintainer. Changes under [Driving controls](#driving-controls) need no such decision. Registering an additional track under [Choose the scope](#choose-the-scope) needs no such decision. Use a focused follow-up PR when a feature will be adopted across tracks.
 4. **Handoff** — Once the revision is finalised, summarise the changes against the checklist in one PR reply, including the commit, checks, device gaps and a screenshot or lap clip where helpful. Confirm readiness for re-review if requested. Resolve agreed blockers before merging; the maintainer may verify the result and close review threads.
 
 For example, an agreed task could be “After a completed lap, reverse over the finish line and drive forward again. The game must keep running, reject the invalid lap and accept the next clean lap.” A proposal to change lap rules on all tracks belongs in a separate discussion.
@@ -84,7 +91,7 @@ Only for unpublished refinements, inspect the old checkout’s local commits and
 ### Review the refinement
 
 1. Follow the [Garage Shed export guide](art/garage/README.md). Keep source scenes, linked props, textures, exports and gameplay data in sync. Check visible barriers against collision shapes.
-2. Agree shared changes with the maintainer. The selector, cars, map and HUD under `src/garage/` serve all three tracks.
+2. Agree shared changes with the maintainer, except those covered by [Driving controls](#driving-controls). The selector, cars, map and HUD under `src/garage/` serve all three tracks.
 3. Run the [checks](#check-the-change). Open `/?track=garage`, drive the changed section, recover and complete a lap. Check layout or hazard changes with a second driver in Lap Race and Elimination. Record test gaps.
 4. Self-review the diff against current main. With publishing authorised, open a focused PR targeting `main` (draft while work is ongoing). Include before and after views, export steps and device results. Follow [Pull request readiness](#pull-request-readiness) before merging or requesting optional independent review. Keep follow-up fixes and the **Agreed work** checklist on that PR. After it merges, start the next batch from updated main.
 
