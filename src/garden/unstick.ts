@@ -14,7 +14,7 @@ const strayedFor = 1.5     // s
 export function shutIn({ world, course }: Pick<ReturnType<typeof garageSession>, 'world' | 'course'>, { x, y, z }: { x: number; y: number; z: number }, past = beyond) {
   if (world.support(x, y, z)?.kind !== 'grass') return false
   const { sample, score } = course.locate(x, y, z), { path: [[footX, footY]], pocket } = garden.shortcut
-  return score > garden.edges[Math.floor(sample) % garden.edges.length] + past && Math.hypot(footX - x, footY - y) > 150 && pocket.every(([px, py, r]) => Math.hypot(px - x, py - y) > r + 30)
+  return score > garden.edges[Math.floor(sample) % garden.edges.length] + past && Math.hypot(footX - x, footY - y) > 150 && pocket.every(([px, py, r]) => Math.hypot(px - x, py - y) > r + 45)
 }
 
 export function gardenUnstick(session: ReturnType<typeof garageSession>) {
