@@ -21,6 +21,7 @@ import {
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
+import '../model-decoder.ts'
 import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
 import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'

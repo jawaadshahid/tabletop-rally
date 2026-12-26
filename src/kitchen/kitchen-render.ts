@@ -11,6 +11,7 @@ import envUrl from '../assets/kitchen/kitchen-env.webp?url&no-inline'
 import lightUrl from '../assets/kitchen/kitchen-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
+import '../model-decoder.ts'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
 import { hazardSounds } from '../audio.ts'

@@ -6,6 +6,7 @@ import {
 import type { Application, RenderComponent } from 'playcanvas'
 import lightUrl from '../assets/bathroom/bathroom-lightmap.webp?url&no-inline'
 import roomUrl from '../assets/bathroom/bathroom-room.glb?url'
+import '../model-decoder.ts'
 import shadeUrl from '../assets/bathroom/bathroom-shade.webp?url&no-inline'
 import thingsUrl from '../assets/bathroom/bathroom-things.glb?url'
 import { deskCameraDistance } from '../track-camera.ts'

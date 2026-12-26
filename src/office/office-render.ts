@@ -12,6 +12,7 @@ import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
+import '../model-decoder.ts'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'

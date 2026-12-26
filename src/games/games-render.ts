@@ -13,6 +13,7 @@ import envUrl from '../assets/games/games-env.webp?url&no-inline'
 import lightUrl from '../assets/games/games-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/games/games-shade.webp?url&no-inline'
 import roomUrl from '../assets/games/games-room.glb?url'
+import '../model-decoder.ts'
 import thingsUrl from '../assets/games/games-things.glb?url'
 import roadLight from '../assets/games/games-light.json' with { type: 'json' }
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
