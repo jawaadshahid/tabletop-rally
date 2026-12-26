@@ -1,4 +1,4 @@
-import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMix, setVoice } from './audio.ts'
+import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMap, setMix, setVoice } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
@@ -811,6 +811,7 @@ class RaceView {
     if(this.marker)this.marker.hidden=true
     this.draw=undefined
     if(track){
+      setMap(track)
       this.showPlace = courseMap(courses[track].points, carColours)
       let view=this.spatialViews.get(track)
       if(!view){
@@ -941,6 +942,7 @@ class RaceView {
   }
 }
 
+if (!roomCode && !atMenu) setMap(soloCourse)
 enableAudio(mix)
 const profileCar = document.querySelector<HTMLElement>('#profile-car')!
 const profileModel = document.querySelector<HTMLSelectElement>('#profile-model')!

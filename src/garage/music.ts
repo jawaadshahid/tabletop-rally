@@ -187,8 +187,33 @@ const windUp: Song = {
   ],
 }
 
+const diveOne: Riff = [[0, 71, 1], [2, 71, 1], [5, 69, 1], [8, 66, 1], [10, 69, 1], [13, 71, 1], [16, 74, 1], [19, 73, 1], [22, 69, 1], [26, 66, 1], [28, 64, 1]]
+const diveTwo: Riff = [[0, 71, 1], [2, 71, 1], [5, 69, 1], [8, 66, 1], [10, 69, 1], [13, 71, 1], [16, 76, 1], [19, 74, 1], [22, 71, 1], [26, 69, 1], [28, 71, 1], [30, 74, 1]]
+const diveBack: Riff = [[6, 78, 1], [7, 78, 1], [14, 74, 1], [22, 78, 1], [23, 78, 1], [30, 76, 1]]
+const splashOne: Wobble = [[0, 35, 1.5, 2], [2, 47, 1, 2, true], [5, 35, .8, 2], [6, 50, 1.5, 4, true, 47], [10, 47, .8, 2, true], [11, 45, .8, 2, true], [13, 42, 1.5, 4, true, 35],
+  [16, 35, 1.5, 2], [18, 47, 1, 2, true], [21, 35, .8, 2], [22, 52, 1.5, 4, true, 50], [26, 47, .8, 2, true], [28, 45, 1, 3, true], [30, 42, 1.5, 6, true, 47]]
+const splashTwo: Wobble = [[0, 31, 1.5, 2], [2, 43, 1, 2, true], [5, 31, .8, 2], [6, 47, 1.5, 4, true, 43], [10, 43, .8, 2, true], [11, 42, .8, 2, true], [13, 38, 1.5, 4, true, 31],
+  [16, 33, 1.5, 2], [18, 45, 1, 2, true], [21, 33, .8, 2], [22, 49, 1.5, 4, true, 45], [26, 45, .8, 2, true], [28, 47, 3.5, 8, true, 35]]
+
+/** Bass house in B minor: jumpy horns over a kick on every beat, and a rubbery bass that bounces between them. */
+const deepEnd: Song = {
+  name: 'Deep End', about: 'Bouncy horns over a rubbery bass', beats: 126, bars: 48, swing: .1, drive: .9, growl: .4, grit: 2, loud: 1.5, level: 1.2, chords: 1.7,
+  half: true, kicks, bright: 2000, air: 13000, claps: [4, 12], shuffles: [], hats: [1.5, .4, .3], lead: 'brass', chord: [47, 59, 62, 66],
+  progression: [[47, 59, 62, 66], [43, 59, 62, 67], [50, 57, 62, 66], [45, 57, 61, 64]],
+  parts: [
+    { bar: 0, kick: true, hats: true, lead: diveOne },
+    { bar: 4, lead: diveTwo, pad: true, stabs: true, hats: true, rise: true },
+    { bar: 8, kick: true, clap: true, hats: true, wobble: [splashOne, splashTwo] },
+    { bar: 16, kick: true, clap: true, hats: true, wobble: [splashOne, splashTwo], lead: diveBack, stabs: true },
+    { bar: 24, lead: diveOne, pad: true },
+    { bar: 28, lead: diveTwo, pad: true, stabs: true, hats: true, rise: true },
+    { bar: 32, kick: true, busy: true, clap: true, hats: true, wobble: [splashOne, splashTwo], lead: diveOne, answer: diveTwo },
+    { bar: 40, kick: true, busy: true, clap: true, hats: true, wobble: [splashOne, splashTwo], lead: diveBack, pad: true, stabs: true },
+  ],
+}
+
 /** The playlist, in order. */
-export const songs: readonly Song[] = [powerCut, headlights, windUp, acidDrop, fullHouse, burnout]
+export const songs: readonly Song[] = [powerCut, headlights, windUp, acidDrop, fullHouse, burnout, deepEnd]
 export const stepSeconds = (song: Song) => 60 / song.beats / 4
 export const partAt = (song: Song, bar: number) => song.parts.filter(part => part.bar <= bar % song.bars).at(-1)!
 
