@@ -174,17 +174,17 @@ test('the button stays inside the ring however far out the thumb is', t => {
   assert.deepEqual(pad.shown, {})
 })
 
-test('the bar stays the choice until the driver picks the stick', t => {
+test('the stick is the choice until the driver picks the bar', t => {
   const kept = new Map(), before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const browser = value => Object.defineProperty(globalThis, 'localStorage', { value, configurable: true })
   t.after(() => before ? Object.defineProperty(globalThis, 'localStorage', before) : delete globalThis.localStorage)
   browser({ getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) })
-  assert.equal(savedSteering(), 'bar')
-  saveSteering('stick')
   assert.equal(savedSteering(), 'stick')
+  saveSteering('bar')
+  assert.equal(savedSteering(), 'bar')
   kept.set('rally-steering', 'something else')
-  assert.equal(savedSteering(), 'bar')
+  assert.equal(savedSteering(), 'stick')
   browser({ getItem() { throw new Error('private browsing') }, setItem() { throw new Error('private browsing') } })
-  saveSteering('stick')
-  assert.equal(savedSteering(), 'bar')
+  saveSteering('bar')
+  assert.equal(savedSteering(), 'stick')
 })

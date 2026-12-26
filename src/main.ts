@@ -456,7 +456,7 @@ const keyActions = new Map<string, DigitalControl>([
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
-// The steering stick is an experiment for solo drive. A room shows a driver their own car late, too late to steer by.
+// The steering stick is for solo drive only. A room shows a driver their own car late, too late to steer by.
 const driveStick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
 const steeringChoice = document.querySelector<HTMLElement>('#steering-choice')!
 let stickOn = false
@@ -465,7 +465,7 @@ function showSteering(choice = savedSteering()) {
   gameShell.classList.toggle('stick-steering', stickOn)
   segments(steeringChoice, 'steering', choice)
   document.querySelector('#steering-hint')!.textContent = choice === 'stick'
-    ? 'Push or tap the ring on the side you want the car to go on screen. An experiment for solo drive: rooms still use the bar.'
+    ? 'Push or tap the ring on the side you want the car to go on screen. Solo drive only: rooms use the bar.'
     : 'Tap or slide left and right. Left and right are the car’s own, so they swap over when it drives towards you.'
 }
 steeringChoice.addEventListener('click', event => {
