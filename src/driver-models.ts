@@ -56,8 +56,8 @@ export async function driverModels(app: Application, colours: number[], scale: n
 export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: number, model: GarageCarModel) => Promise<void>, colours: number[], world: GarageWorld) {
   const current = colours.map(() => 0)
   const busy = new Set<number>()
-  const render = (...args: Parameters<typeof draw>) => {
-    args[0].desk?.models.forEach(([slot, index]) => {
+  const syncModels = (frame: Parameters<typeof draw>[0]) => {
+    frame.desk?.models.forEach(([slot, index]) => {
       const model = garageCars[index]
       if (!model || current[slot] === index || busy.has(slot)) return
       busy.add(slot)
@@ -66,7 +66,10 @@ export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: n
         .catch(error => { console.warn('Car unavailable', error); current[slot] = index })
         .finally(() => busy.delete(slot))
     })
+  }
+  const render = (...args: Parameters<typeof draw>) => {
+    syncModels(args[0])
     return draw(...args)
   }
-  return Object.assign(render, { world })
+  return Object.assign(render, { world, syncModels })
 }

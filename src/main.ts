@@ -101,6 +101,8 @@ function changeSetup(command: RaceSetupCommand) {
   room?.updateRaceSetup(setup.revision, command)
 }
 
+// A renderer is cached per track. Wait for its expensive first draw before offering Ready up.
+const roomTracks = new Map<Course['id'], 'drawn' | 'failed'>()
 function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const idle = snapshot?.race.phase === 'practice' || snapshot?.race.phase === 'finished'
   lobbyActions.hidden = !idle || slot === undefined
@@ -122,11 +124,14 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   }
   const driverAway = snapshot.players.some(player => player.reconnecting)
   readyButton.hidden = host || finished || snapshot.players.length < 2
-  readyButton.disabled = !!reconnecting
+  const trackState = roomTracks.get(setup.track ?? defaultCourse)
+  const loading = trackState !== 'drawn'
+  const trackLabel = trackState === 'failed' ? 'Track unavailable' : 'Loading track…'
+  readyButton.disabled = !!reconnecting || (loading && !localReady)
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
-  relabel(readyButton, localReady ? 'Cancel ready' : 'Ready up')
+  relabel(readyButton, localReady ? 'Cancel ready' : loading ? trackLabel : 'Ready up')
   raceSetupPanel.hidden = finished
   const busy = !!reconnecting || expectedSetupRevision !== undefined
   const selectedTrack = courses[setup.track ?? defaultCourse]
@@ -142,8 +147,9 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : !host
-  startRace.disabled = startRace.hidden || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
-  relabel(startRace, finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race')
+  startRace.disabled = startRace.hidden || loading || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
+  const startLabel = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
+  relabel(startRace, loading ? trackLabel : startLabel)
   return setup
 }
 
@@ -829,6 +835,10 @@ class RaceView {
         }).catch(error=>{
           console.error(error)
           canvas.dataset.failed=startupError(canvas, courses[track].name)
+          if (roomCode) {
+            roomTracks.set(track, 'failed')
+            renderRaceSetup(lastRoomUpdate)
+          }
         })
       }
       this.canvas=view.canvas
@@ -923,8 +933,18 @@ class RaceView {
       if (frame && slot !== undefined && this.draw) {
         if (racePhase === 'racing' || rtt !== undefined) roomAudio(this.draw.world, frame, slot, controls, delta)
         else stopDriving()
+        // The opaque lobby covers the circuit. Keep car swaps warm without rendering it every frame.
+        const track = snapshot.race.setup.track ?? defaultCourse
+        if (roomCode && racePhase === 'practice' && roomTracks.get(track) === 'drawn') {
+          this.draw.syncModels(frame)
+          return
+        }
         this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
         const marker = this.draw(frame, slot, delta, identify)
+        if (roomCode && !roomTracks.has(track)) {
+          roomTracks.set(track, 'drawn')
+          renderRaceSetup(lastRoomUpdate)
+        }
         if (this.marker && this.canvas) {
           this.marker.hidden = !marker
           if (marker) {
