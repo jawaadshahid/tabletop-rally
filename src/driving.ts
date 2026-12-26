@@ -6,8 +6,10 @@ export interface Controls {
   steering?: number
   pedal?: number
   boost?: boolean
+  /** Rooms only: the heading the steering stick points along. The server turns it into steering (server/rooms.ts). */
+  aim?: number
 }
-export type DigitalControl = Exclude<keyof Controls, 'steering' | 'pedal'>
+export type DigitalControl = Exclude<keyof Controls, 'steering' | 'pedal' | 'aim'>
 
 export interface CarState {
   x: number

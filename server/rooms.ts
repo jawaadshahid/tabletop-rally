@@ -9,6 +9,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
 import { isCarIndex } from '../src/car-bounds.ts'
 import { fixedStep } from '../src/driving.ts'
+import { stickSteering } from '../src/drive-stick.ts'
 import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
 import { applyRaceSetup, clearStartingLives, resetReadiness } from './race-setup.ts'
@@ -147,6 +148,11 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
   } : undefined
 }
 
+/** A driver on the steering stick sends an aim. Steering it here, by the car as it is now, keeps delay from making it weave. */
+function steered({ controls, car }: Player) {
+  return controls.aim === undefined ? controls : { ...controls, steering: stickSteering(controls.aim, car) }
+}
+
 export function stepRoom(room: Room, tick: number) {
   if (room.phase === 'countdown' && tick >= room.startTick) room.phase = 'racing'
   const course = courses[room.setup.track ?? defaultCourse]
@@ -160,7 +166,7 @@ export function stepRoom(room: Room, tick: number) {
       player.appliedSteeringProbe = player.steeringProbe
       player.steeringClock?.apply(performance.now())
     }
-    return { slot: player.slot, controls: inputActive ? player.controls : idleControls }
+    return { slot: player.slot, controls: inputActive ? steered(player) : idleControls }
   }), !racing || !room.elimination, racing)
   for (const player of drivers) {
     const driver = room.desk.driver(player.slot)
@@ -236,6 +242,7 @@ function isInput(value: unknown): value is DriveInput {
     (controls.boost === undefined || typeof controls.boost === 'boolean') &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
+    (controls.aim === undefined || (Number.isFinite(controls.aim) && Math.abs(controls.aim) <= 4)) &&
     (controls.pedal === undefined ||
       (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }

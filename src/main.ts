@@ -456,16 +456,15 @@ const keyActions = new Map<string, DigitalControl>([
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
-// The steering stick is for solo drive only. A room shows a driver their own car late, too late to steer by.
 const driveStick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
 const steeringChoice = document.querySelector<HTMLElement>('#steering-choice')!
 let stickOn = false
 function showSteering(choice = savedSteering()) {
-  stickOn = choice === 'stick' && !roomCode && rtt === undefined
+  stickOn = choice === 'stick'
   gameShell.classList.toggle('stick-steering', stickOn)
   segments(steeringChoice, 'steering', choice)
   document.querySelector('#steering-hint')!.textContent = choice === 'stick'
-    ? 'Push or tap the ring on the side you want the car to go on screen. Solo drive only: rooms use the bar.'
+    ? 'Push or tap the ring on the side you want the car to go on screen.'
     : 'Tap or slide left and right. Left and right are the car’s own, so they swap over when it drives towards you.'
 }
 steeringChoice.addEventListener('click', event => {
@@ -860,7 +859,8 @@ class RaceView {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
     driveButtons.apply(controls, !gridLocked)
-    if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
+    if (stickOn && room) driveStick.point(controls, !gridLocked)
+    else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const snapshot = lastRoomUpdate.snapshot
     if (this.solo) {

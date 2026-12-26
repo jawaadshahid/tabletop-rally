@@ -164,6 +164,27 @@ test('keys, a locked grid and leaving the game all come before the stick', t => 
   assert.deepEqual(sample(), idle, 'a move with no button held is a missed release')
 })
 
+test('in a room the ring sends where to go and leaves the steering to the server', t => {
+  const { pad, window, stick, pointer } = ring(t)
+  const sent = (controls = idle, enabled = true) => {
+    const next = { ...controls }
+    stick.point(next, enabled)
+    return next
+  }
+  assert.deepEqual(sent(), idle)
+  pointer(pad, 'pointerdown', 1, -50, 0)
+  assert.deepEqual(sent(), { ...idle, aim: Math.round(aimHeading(-1, 0) * 100) / 100 })
+  assert.deepEqual(sent({ ...idle, left: true }), { ...idle, left: true }, 'a steering key is held')
+  assert.deepEqual(sent(idle, false), idle, 'not driving yet')
+  pointer(window, 'pointermove', 1, 4, 4)
+  assert.deepEqual(sent(), idle, 'the middle of the ring')
+  pointer(window, 'pointerup', 1, 4, 4, 0)
+  pointer(pad, 'pointerdown', 2, 0, 50)
+  pointer(window, 'pointerup', 2, 0, 50, 0)
+  assert.equal(typeof sent().aim, 'number', 'a quick tap is sent once')
+  assert.deepEqual(sent(), idle)
+})
+
 test('the button stays inside the ring however far out the thumb is', t => {
   const { pad, window, pointer } = ring(t)
   pointer(pad, 'pointerdown', 1, 33, 0)
