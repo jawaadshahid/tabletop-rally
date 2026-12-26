@@ -19,6 +19,8 @@ type Part = {
   answer?: Riff
   /** Two riffs, played in turn. */
   wobble?: readonly [Wobble, Wobble]
+  /** A running bass: riffs of two bars, played in turn. */
+  roll?: readonly Riff[]
   /** Which chord of the progression it starts on, the first if not given. */
   turn?: number
   /** Noise and a snare roll that climb until the next part. */
@@ -138,27 +140,32 @@ const powerCut: Song = {
   ],
 }
 
-const singOne: Riff = [[0, 70, 3], [3, 74, 3], [6, 77, 6], [12, 75, 4], [16, 74, 8], [24, 72, 3], [27, 70, 4]]
-const singTwo: Riff = [[0, 74, 3], [3, 77, 3], [6, 82, 8], [14, 81, 2], [16, 79, 8], [24, 77, 4], [28, 74, 4]]
-const stabOne: Wobble = [[0, 31, 2, 1], [3, 31, 1, 2, true], [5, 34, 1, 2, true], [7, 31, 2, 2, true], [10, 43, 2, 4, true, 31], [13, 36, 1, 2, true], [14, 34, 2, 4],
-  [16, 31, 2, 1], [19, 31, 1, 2, true], [21, 38, 1, 2, true], [23, 36, 2, 2, true], [26, 46, 3, 6, true, 34], [30, 29, 2, 4]]
-const stabTwo: Wobble = [[0, 27, 2, 1], [3, 27, 1, 2, true], [5, 34, 1, 2, true], [7, 27, 2, 2, true], [10, 39, 2, 4, true, 27], [13, 31, 1, 2, true], [14, 34, 2, 4],
-  [16, 29, 3, 3], [20, 41, 1, 2, true], [22, 41, 1, 2, true], [24, 53, 4, 8, true, 29], [28, 30, 4, 6]]
+const swarmOne: Riff = [[0, 76, 1], [1, 76, 1], [3, 76, 1], [6, 79, 1], [9, 76, 1], [11, 82, 1], [12, 81, 1], [16, 76, 1], [17, 76, 1], [19, 76, 1], [22, 74, 1], [25, 71, 1], [27, 75, 1], [28, 76, 1]]
+const swarmTwo: Riff = [[0, 88, 1], [1, 88, 1], [3, 86, 1], [6, 83, 1], [9, 82, 1], [11, 81, 1], [12, 79, 1], [16, 83, 1], [17, 83, 1], [19, 81, 1], [22, 79, 1], [25, 78, 1], [27, 75, 1], [28, 76, 1], [30, 71, 1]]
+const rolling: readonly Riff[] = [
+  [[0, 40, 2], [3, 40, 1], [6, 40, 2], [9, 43, 1], [10, 52, 3, 40], [14, 38, 2], [16, 40, 2], [19, 40, 1], [22, 47, 2], [25, 46, 1], [26, 45, 3, 33], [30, 43, 2]],
+  [[0, 33, 2], [3, 33, 1], [6, 45, 2], [9, 43, 1], [10, 45, 3, 33], [14, 36, 2], [16, 33, 2], [19, 33, 1], [22, 40, 2], [25, 43, 1], [26, 45, 3, 33], [30, 35, 2]],
+  [[0, 36, 2], [3, 36, 1], [6, 36, 2], [9, 40, 1], [10, 48, 3, 36], [14, 36, 2], [16, 36, 2], [19, 36, 1], [22, 48, 2], [25, 47, 1], [26, 43, 3, 31], [30, 40, 2]],
+  [[0, 35, 2], [3, 35, 1], [6, 35, 2], [9, 39, 1], [10, 47, 3, 35], [14, 35, 2], [16, 35, 3], [20, 47, 1], [22, 47, 1], [24, 45, 1], [26, 47, 4, 35], [30, 39, 2]],
+]
+const diving: readonly Riff[] = [
+  [[0, 52, 4, 28], [4, 40, 1], [6, 40, 1], [7, 52, 1], [9, 40, 1], [11, 46, 1], [12, 45, 3, 40], [16, 40, 2], [19, 52, 1], [20, 40, 1], [22, 50, 2, 38], [25, 40, 1], [27, 43, 4, 31]],
+  [[0, 48, 4, 24], [4, 36, 1], [6, 36, 1], [7, 48, 1], [9, 36, 1], [11, 42, 1], [12, 41, 3, 36], [16, 35, 2], [19, 47, 1], [20, 35, 1], [22, 47, 2, 35], [25, 39, 1], [27, 42, 4, 35]],
+]
 
-/** A big sad tune in G minor that climbs over wide chords, then broken drums and a bass that stabs back at them and dives. */
-const headlights: Song = {
-  name: 'Headlights', about: 'A soaring tune over a stabbing drop', beats: 150, bars: 52, swing: 0, drive: .9, growl: .4, grit: 2, loud: .34, level: 1.15, chords: 1.7,
-  half: true, kicks: [0, 6, 10], bright: 2800, air: 13000, claps: [4, 12], shuffles: [], hats: [.9, .4, .5], lead: 'saws', chord: [43, 55, 58, 62],
-  progression: [[39, 51, 55, 58], [41, 53, 57, 60], [43, 55, 58, 62], [38, 53, 58, 65]],
+/** Breakbeat in E minor, fierce from the first bar: broken drums, a bass that runs, leaps and dives, and a plucked tune that buzzes on one note. */
+const greenfly: Song = {
+  name: 'Greenfly', about: 'Fierce broken beat with a diving bass', beats: 120, bars: 52, swing: .08, drive: 1.3, growl: .4, grit: 2, loud: .9, level: 1, chords: 1.4,
+  half: true, kicks: [0, 10], bright: 3000, air: 13000, claps: [4, 12], shuffles: [7, 9], hats: [.9, .45, .35], lead: 'pluck', chord: [40, 55, 59, 64],
+  progression: [[40, 55, 59, 64], [45, 55, 60, 64], [36, 55, 59, 64], [35, 57, 63, 66]],
   parts: [
-    { bar: 0, lead: singOne, pad: true },
-    { bar: 4, lead: singTwo, pad: true, turn: 2, hats: true, rise: true },
-    { bar: 8, kick: true, clap: true, hats: true, wobble: [stabOne, stabTwo] },
-    { bar: 16, kick: true, clap: true, hats: true, wobble: [stabOne, stabTwo], pad: true, lead: singOne, answer: singTwo },
-    { bar: 24, lead: singOne, answer: singTwo, pad: true },
-    { bar: 32, lead: singTwo, pad: true, turn: 2, hats: true, rise: true },
-    { bar: 36, kick: true, busy: true, clap: true, hats: true, wobble: [stabOne, stabTwo] },
-    { bar: 44, kick: true, busy: true, clap: true, hats: true, wobble: [stabOne, stabTwo], pad: true, lead: singOne, answer: singTwo },
+    { bar: 0, kick: true, clap: true, hats: true, roll: rolling, lead: swarmOne },
+    { bar: 8, kick: true, busy: true, clap: true, hats: true, roll: diving, stabs: true },
+    { bar: 16, kick: true, clap: true, hats: true, roll: rolling, pad: true, lead: swarmOne, answer: swarmTwo },
+    { bar: 24, pad: true, turn: 2, lead: swarmTwo, hats: true, rise: true },
+    { bar: 28, kick: true, busy: true, clap: true, hats: true, roll: diving },
+    { bar: 36, kick: true, busy: true, clap: true, hats: true, roll: rolling, pad: true, lead: swarmOne, answer: swarmTwo },
+    { bar: 44, kick: true, busy: true, clap: true, hats: true, roll: diving, lead: swarmTwo },
   ],
 }
 
@@ -213,7 +220,7 @@ const deepEnd: Song = {
 }
 
 /** The playlist, in order. */
-export const songs: readonly Song[] = [powerCut, headlights, windUp, acidDrop, fullHouse, burnout, deepEnd]
+export const songs: readonly Song[] = [powerCut, greenfly, windUp, acidDrop, fullHouse, burnout, deepEnd]
 export const stepSeconds = (song: Song) => 60 / song.beats / 4
 export const partAt = (song: Song, bar: number) => song.parts.filter(part => part.bar <= bar % song.bars).at(-1)!
 
@@ -400,6 +407,12 @@ export function tune(ctx: BaseAudioContext, out: AudioNode, song: Song) {
       // Each note is held until the next, so the bottom never drops out, unless the song wants gaps.
       const length = song.short ? written : (part.bass![i + 1]?.[0] ?? 2 * barSteps) - on
       if (on === pair) voice([['sine', 1, 1], ['sawtooth', 1, .1]], midi, at, length * sixteenth, .8, ['lowpass', song.tone ?? 420], false, [grit], slide)
+    }
+    // Saws rubbing against each other, torn a little, over a steady sine.
+    for (const [on, midi, written, slide] of part.roll?.[(into >> 1) % part.roll.length] ?? []) {
+      if (on !== pair) continue
+      voice([['sawtooth', 1, .4], ['sawtooth', 1.014, .4], ['sawtooth', .99, .3]], midi, at, written * sixteenth, .5, ['lowpass', 800], false, [tear], slide, 2)
+      voice([['sine', 1, 1]], midi, at, written * sixteenth, .45, ['lowpass', 420], false, [pumped], slide)
     }
     for (const [on, midi, written, rate, snarl, dive] of part.wobble?.[(into >> 1) % 2] ?? []) if (on === pair) wobble(midi, at, written * sixteenth, rate, snarl, dive)
     for (const [on, midi, written] of (part.answer && into % 8 >= 4 ? part.answer : part.lead) ?? []) {

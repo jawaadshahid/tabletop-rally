@@ -1455,9 +1455,9 @@ test('the playlist plays every song in turn, or the one picked, and no bar is em
   assert.equal(songs.length, 7)
   assert.equal(new Set(songs.map(song => song.name)).size, 7)
   for (const song of songs) {
-    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass || partAt(song, bar).wobble, song.name + ' bar ' + bar)
+    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass || partAt(song, bar).wobble || partAt(song, bar).roll, song.name + ' bar ' + bar)
     // A riff is two bars long, in order.
-    for (const { bass = [], lead = [], answer = [], wobble = [] } of song.parts) for (const riff of [bass, lead, answer, ...wobble]) {
+    for (const { bass = [], lead = [], answer = [], wobble = [], roll = [] } of song.parts) for (const riff of [bass, lead, answer, ...wobble, ...roll]) {
       riff.forEach(([on], i) => assert.ok(on < 2 * barSteps && (!i || on > riff[i - 1][0]), song.name))
     }
   }
