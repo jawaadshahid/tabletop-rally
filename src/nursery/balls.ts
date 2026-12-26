@@ -13,8 +13,8 @@ const gravity = 1500                             // units/s², a little under wh
 const bounce = .5, knock = .42                   // how much of its speed a ball keeps off the floor or the car, and off another ball
 const rolling = 1.7, drag = .35, still = 5       // 1/s they slow down by, on the floor and in the air, and the units/s below which one lies still
 const roof = 12, lift = .8, highest = 480                      // how high the car stands: below the middle of a ball, so its nose gets under them. How much of a knock goes upwards at least, and the units/s that no ball goes up faster than
-const back = 1.3, backTop = 80, home = 22        // how a ball rolls back to where it lay: 1/s of the way, units/s at most, and near enough
-const tidy = 11                                  // s after the last car that they go on doing it, then lie where they are
+const slump = { chance: .1, behind: 75, wide: 80, pull: 150, stray: 70 }      // balls beside the gap a car leaves: how likely each step to tumble in, how far back and to the side, and units/s
+const lively = 3                                 // s after the last car that they roll freely; then whatever still rocks to and fro is let come to rest
 
 /** How far inside a pocket this spot is; below 0 outside them all. */
 export const inPocket = (pit: Pit, x: number, y: number) => Math.max(...pit.pockets.map(([px, py, r]) => r - Math.hypot(x - px, y - py)))
@@ -78,10 +78,8 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
   const x = make(), y = make(), z = make(), vx = make(), vy = make(), vz = make()
   const across = Math.ceil(2 * radius / size) + 3, first = new Int32Array(across * across), next = new Int32Array(count)
   homes.forEach((at, i) => { [x[i], y[i], z[i]] = at })
-  // Behind a car they roll in again, so that the drifts and the pockets keep their shape. The upper ones stay where they come down.
-  const hx = x.slice(), hy = y.slice(), top = z.map(v => v > r + 1 ? 1 : 0)
-  /** Whether each lies still; how long it has all but done so; whether something holds it up; s until it starts back; and whether it is on its way. */
-  const lies = new Uint8Array(count).fill(1), calm = make(), held = new Uint8Array(count), wait = make(), bound = new Uint8Array(count)
+  /** Whether each lies still; how long it has all but done so; and whether something holds it up. Nothing calls a ball back: it stays wherever it comes to rest. */
+  const lies = new Uint8Array(count).fill(1), calm = make(), held = new Uint8Array(count)
   const cellOf = (i: number) => (Math.floor((y[i] - pit.y + radius) / size) + 1) * across + Math.floor((x[i] - pit.x + radius) / size) + 1
   const wake = (i: number) => { lies[i] = 0; calm[i] = 0 }
   let awake = true, left = 0, alone = 0
@@ -90,30 +88,16 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
     const near = cars.filter(car => car.z < 2 * r && Math.hypot(car.x - pit.x, car.y - pit.y) < radius + 30)
     if (!near.length && !awake) return
     awake = false
-    left = near.length ? tidy : Math.max(0, left - ballStep)
+    left = near.length ? lively : Math.max(0, left - ballStep)
     alone = left ? 0 : alone + ballStep
     // Once nobody has been by for a while, whatever still rocks to and fro is let come to rest.
     const onFloor = Math.exp(-(left ? rolling : 14) * ballStep), inAir = Math.exp(-drag * ballStep)
     first.fill(-1)
     for (let i = 0; i < count; i++) {
-      wait[i] = Math.max(0, wait[i] - ballStep)
-      if (top[i] && !wait[i] && z[i] < r * 2.6) for (const [px, py, pr] of pit.pockets) {
-        // An upper one that came down in a pocket makes for the nearest way out of it.
-        const ox = x[i] - px, oy = y[i] - py, od = Math.hypot(ox, oy) || 1
-        if (od < pr) { hx[i] = px + ox / od * (pr + size); hy[i] = py + oy / od * (pr + size) }
-      }
-      const tx = hx[i] - x[i], ty = hy[i] - y[i], far = Math.hypot(tx, ty), low = z[i] < r + 1, climbing = z[i] < r * 2.6
-      const astray = left > 0 && !wait[i] && (top[i] ? climbing && inPocket(pit, x[i], y[i]) > 0 : far > home || far > 3 && inPocket(pit, x[i], y[i]) > r * .6)
-      bound[i] = astray ? 1 : 0
-      if (astray && lies[i]) wake(i)
       if (!lies[i]) {
         vz[i] -= gravity * ballStep
-        const slow = low || held[i] ? onFloor : inAir
+        const slow = z[i] < r + 1 || held[i] ? onFloor : inAir
         vx[i] *= slow; vy[i] *= slow
-        if (astray && climbing) {
-          const want = (inPocket(pit, x[i], y[i]) > r * .6 ? 1.4 * backTop : Math.min(backTop, far * back)) / (far || 1), k = 4 * ballStep
-          vx[i] += (tx * want - vx[i]) * k; vy[i] += (ty * want - vy[i]) * k
-        }
         x[i] += vx[i] * ballStep; y[i] += vy[i] * ballStep; z[i] += vz[i] * ballStep
         held[i] = 0
         if (z[i] < r) { z[i] = r; held[i] = 1; vz[i] = vz[i] < -60 ? -bounce * vz[i] : 0 }
@@ -129,9 +113,19 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
       next[i] = first[c]; first[c] = i
     }
     for (const car of near) {
-      const cos = Math.cos(car.heading), sin = Math.sin(car.heading), top = car.z + roof
+      const cos = Math.cos(car.heading), sin = Math.sin(car.heading), top = car.z + roof, moving = Math.hypot(car.vx, car.vy) > 60
       for (let i = 0; i < count; i++) {
         const dx = x[i] - car.x, dy = y[i] - car.y
+        // The drifts on either side slump into the gap it leaves, here and there and anyhow. That is one push each: where they stop, they stay.
+        if (moving && dx * dx + dy * dy < 110 ** 2) {
+          const u = dx * cos + dy * sin, v = dy * cos - dx * sin
+          if (u < -carHalfLength - r && u > -slump.behind && Math.abs(v) > r * .6 && Math.abs(v) < slump.wide && random() < slump.chance) {
+            const across = -Math.sign(v) * slump.pull * random(), along = slump.stray * (2 * random() - 1)
+            wake(i)
+            vx[i] += along * cos - across * sin; vy[i] += along * sin + across * cos
+            awake = true
+          }
+        }
         if (dx * dx + dy * dy > (r + 24) ** 2 || z[i] > top + r) continue
         const u = dx * cos + dy * sin, v = dy * cos - dx * sin, cu = Math.max(-carHalfLength, Math.min(carHalfLength, u)), cv = Math.max(-carHalfWidth, Math.min(carHalfWidth, v)), above = Math.max(0, z[i] - top)
         let nu = u - cu, nv = v - cv, d = Math.hypot(nu, nv, above)
@@ -140,7 +134,6 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
         const nx = (nu * cos - nv * sin) / d, ny = (nu * sin + nv * cos) / d, nz = above / d, push = Math.max(0, r - d)
         const hit = (car.vx - vx[i]) * nx + (car.vy - vy[i]) * ny - vz[i] * nz
         wake(i)
-        wait[i] = 1.2 + 2.6 * random()
         x[i] += nx * push; y[i] += ny * push; z[i] += nz * push
         if (above) {
           // Up on the roof it slides off to the side it is on: a car's roof is smooth and round.
@@ -170,9 +163,8 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
           if (dd >= (size * 1.06) ** 2 || dd < 1e-6) continue
           const d = Math.sqrt(dd)
           let nx = dx / d, ny = dy / d, nz = dz / d
-          // Squeezed from both sides, with no room on the floor for the two of them, one climbs up on the other; and so does one that
-          // makes its way back through others that lie there.
-          if ((size - d > 1.2 || dd < size * size && bound[i] !== bound[j]) && Math.abs(nz) < .5) { const way = (Math.abs(nz) > .1 ? nz > 0 : bound[i] !== bound[j] ? bound[j] : top[j] >= top[i]) ? 1 : -1; nx *= .8; ny *= .8; nz = .6 * way }
+          // Squeezed from both sides, with no room on the floor for the two of them, one climbs up on the other.
+          if (size - d > 1.2 && Math.abs(nz) < .5) { const way = (Math.abs(nz) > .1 ? nz > 0 : random() < .5) ? 1 : -1; nx *= .8; ny *= .8; nz = .6 * way }
           const hit = (vx[i] - vx[j]) * nx + (vy[i] - vy[j]) * ny + (vz[i] - vz[j]) * nz
           // One that lay on another starts to fall when that one goes from under it.
           if (nz > .35 && lies[j] && calm[i] < .05) wake(j)
@@ -181,7 +173,7 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
           if (nz > .3) held[j] = 1
           if (nz < -.3) held[i] = 1
           // One that lies still is only moved by a proper knock: what comes to rest against it leaves it be.
-          const stir = hit > (bound[i] || bound[j] ? 8 : 45) || size - d > (left ? 2 : 4)
+          const stir = hit > 45 || size - d > (left ? 2 : 4)
           if (stir) { if (lies[i]) wake(i); if (lies[j]) wake(j) }
           const si = lies[i] ? 0 : lies[j] ? 1 : .5, over = (size - d) * .9, sj = 1 - si
           x[i] -= nx * over * si; y[i] -= ny * over * si; z[i] = Math.max(r, z[i] - nz * over * si)
@@ -191,7 +183,7 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
             vx[i] -= kick * si * nx; vy[i] -= kick * si * ny; vz[i] -= kick * si * nz
             vx[j] += kick * sj * nx; vy[j] += kick * sj * ny; vz[j] += kick * sj * nz
             // A hard knock sends the next one up as well: they are round, and seldom meet quite level.
-            if (hit > 70 && left === tidy) { const k = random() < .5 ? i : j; vz[k] = Math.max(vz[k], Math.min(260, hit * random())) }
+            if (hit > 70 && left === lively) { const k = random() < .5 ? i : j; vz[k] = Math.max(vz[k], Math.min(260, hit * random())) }
           }
         }
       }

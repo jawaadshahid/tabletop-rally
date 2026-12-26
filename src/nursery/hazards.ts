@@ -9,6 +9,7 @@ import { babyLife, handAt } from './baby.ts'
 import type { BabySpec, BabySpot } from './baby.ts'
 import type { Pit } from './balls.ts'
 import { inPocket } from './balls.ts'
+import { onStuds } from './bricks.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
@@ -190,7 +191,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
         car.vy *= keep
         car.heading += pitJostle * deep * Math.min(1, speed / 300) * Math.sin(car.x * .09 + car.y * .05) * Math.cos(car.y * .11) * fixedStep
       }
-      if (ground && speed > 120 && studs.some(a => within(car, a)) && car.z > 3 && car.z < 120) {
+      if (speed > 120 && onStuds(studs, car)) {
         const keep = Math.exp(-studDrag * fixedStep)
         car.vx *= keep
         car.vy *= keep

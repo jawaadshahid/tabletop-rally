@@ -104,12 +104,12 @@ test('no line through the pit is clear of balls: every one has to push through, 
   }
 })
 
-/** Drives a car through the pit along the middle of the road, and calls `each` after every step. */
-const plough = (balls, each = () => {}) => {
+/** Drives a car through the pit, this far to the right of the middle of the road, and calls `each` after every step. */
+const plough = (balls, each = () => {}, off = 0) => {
   const { course } = nurserySession(), { pit } = spec, road = pitRoad(course).filter(p => Math.hypot(p.x - pit.x, p.y - pit.y) < pit.radius + 40)
   for (const [i, p] of road.slice(0, -1).entries()) for (let k = 0; k < 7; k++) {
     const q = road[i + 1], f = k / 7
-    const car = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: 0, heading: p.heading, vx: 187 * Math.cos(p.heading), vy: 187 * Math.sin(p.heading) }
+    const car = { x: p.x + (q.x - p.x) * f - Math.sin(p.heading) * off, y: p.y + (q.y - p.y) * f + Math.cos(p.heading) * off, z: 0, heading: p.heading, vx: 187 * Math.cos(p.heading), vy: 187 * Math.sin(p.heading) }
     balls.step([car])
     each(car)
   }
@@ -129,7 +129,7 @@ test('balls a car hits hop, the best of them two balls high, come down on the fl
   for (let lap = 0; lap < 4; lap++) {
     const low = Array.from(z, v => v < r + 1), hopped = new Set()
     let highest = 0
-    plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } })
+    plough(balls, () => { for (let i = 0; i < count; i++) { if (low[i] && z[i] > r + 5) hopped.add(i); highest = Math.max(highest, z[i] - r); assert.ok(z[i] >= r - .01 && Number.isFinite(x[i] + y[i] + z[i])) } }, [0, 45, -45, 20][lap])      // no driver takes quite the same line twice
     assert.ok(hopped.size > 12 && hopped.size < count / 2, hopped.size + ' hopped')
     assert.ok(highest > 40 && highest < 100, 'up to ' + highest.toFixed(0))
     let steps = 0
@@ -140,7 +140,7 @@ test('balls a car hits hop, the best of them two balls high, come down on the fl
   assert.ok(Array.from(z).filter(v => v > r + 1).length > 30, 'still piled up')
 })
 
-test('the balls lie in drifts over the road, part for a car, stay in the pit and close in again behind it', () => {
+test('the balls lie in drifts over the road, part for a car, stay in the pit, and stay wherever they come to rest', () => {
   const balls = ballPit(spec.pit), { course } = nurserySession(), r = spec.pit.ball
   const road = []
   for (const p of pitRoad(course)) { if (Math.hypot(p.x - spec.pit.x, p.y - spec.pit.y) < spec.pit.radius - 40 && inPocket(spec.pit, p.x, p.y) < -r) road.push(p) }
@@ -149,6 +149,7 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
   /** The barest spot on the road where a drift lies: how far it is from the nearest ball. */
   const barest = () => Math.max(...road.map(p => Math.min(...Array.from(balls.x, (x, i) => Math.hypot(x - p.x, balls.y[i] - p.y)))))
   assert.ok(road.length > 12 && barest() < 1.7 * r, 'covered ' + barest().toFixed(0))
+  const first = Array.from(balls.x, (x, i) => [x, balls.y[i]])
   // No ball is ever in the car, and few and short are the moments when one that rolls over its roof hides it.
   let hidden = 0, frames = 0
   plough(balls, car => {
@@ -162,8 +163,15 @@ test('the balls lie in drifts over the road, part for a car, stay in the pit and
   while (balls.awake && steps < 60 * 25) { balls.step([]); steps++ }
   assert.ok(steps < 60 * 20, 'at rest after ' + (steps / 60).toFixed(0) + ' s')
   for (let i = 0; i < balls.count; i++) assert.ok(Math.hypot(balls.x[i] - spec.pit.x, balls.y[i] - spec.pit.y) <= spec.pit.radius)
-  assert.ok(barest() < 2 * r, 'covered again ' + barest().toFixed(0))
-  assert.ok(empty(), 'the pockets are pockets again')
+  // Nothing draws them back: many lie somewhere new, and not one of them stirs again until a car comes by.
+  const now = Array.from(balls.x, (x, i) => [x, balls.y[i], balls.z[i]]), moved = now.filter(([x, y], i) => Math.hypot(x - first[i][0], y - first[i][1]) > r).length
+  assert.ok(moved > 40, moved + ' moved')
+  for (let i = 0; i < 60 * 30; i++) balls.step([])
+  assert.deepEqual(Array.from(balls.x, (x, i) => [x, balls.y[i], balls.z[i]]), now)
+  // A few laps on different lines leave no clear way through: there is always something to push through.
+  for (const off of [50, -50, 25, -25]) { plough(balls, undefined, off); for (let i = 0; i < 60 * 8; i++) balls.step([]) }
+  const covered = road.filter(p => balls.x.some((x, i) => Math.hypot(x - p.x, balls.y[i] - p.y) < 2 * r)).length
+  assert.ok(covered > .7 * road.length, `still covered in ${covered} of ${road.length} places`)
 })
 
 test('the baby naps, sits, crawls and reaches out on every side, and nobody can learn when', () => {

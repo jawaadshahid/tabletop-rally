@@ -12,6 +12,7 @@ import { handAt, monitorLights as lightsOf } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
 import { hazardSounds } from '../audio.ts'
+import { bobble, onStuds, studSounds } from './bricks.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, trainAt } from './hazards.ts'
 import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
@@ -520,7 +521,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   }
   const reaching = { x: 0, y: 0, z: 0, held: 0 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
-  const sound = hazardSounds()
+  const sound = hazardSounds(), clack = studSounds(spec.studs, sound)
   function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
     const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lights = lightsOf(life, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
     monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : i < 2 ? lamps.green : i < 4 ? lamps.amber : lamps.red))
@@ -581,13 +582,15 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       const fast = Math.hypot(pose.vx, pose.vy)
       sound('balls' + i + Math.floor(time * 8) % 2, fast > 50 && inBalls(spec.pit, pose) > .25, ear, pose, 2300 + 500 * Math.sin(time * 31), 1300, .04, true)
     })
+    // By its place in the room, not among those watched, or one car's clacks would go on from another's.
+    poses.forEach((pose, i) => { if (pose && watched.includes(pose)) clack(i, pose, ear) })
   }
 
   // ---------------------------------------------------------------- the cars
   const cars = chosen.map((_, i) => {
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
-    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
+    return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres), lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true, rough: 0 }
   })
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
@@ -640,6 +643,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     const { mine, shared, identify, effect } = scene
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
+    const shown = performance.now(), seconds = Math.min(.05, (shown - drawnAt) / 1000)
+    drawnAt = shown
     for (const [i, car] of cars.entries()) {
       const pose = poses[i], { node, foot, lit, shone } = car
       node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
@@ -650,7 +655,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         car.fresh = true
         continue
       }
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // On the brick studs its body bobbles, a little; the car itself, and the camera on it, do not. It comes on and dies away over a tenth of a second.
+      car.rough += Math.max(-seconds * 10, Math.min(seconds * 10, Number(!pose.wreck && onStuds(spec.studs, pose)) - car.rough))
+      const { up, pitch, roll } = bobble(pose), k = car.rough
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + up * k, pose.heading, pose.pitch + pitch * k, pose.roll + roll * k)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
@@ -668,10 +676,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         }
       }
     }
-    const shown = performance.now()
-    const seconds = Math.min(.05, (shown - drawnAt) / 1000)
     rollBalls(seen, seconds)
-    drawnAt = shown
     drawHazards(poses, watched, seconds)
     fadeWhatHides(watched)
     // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.

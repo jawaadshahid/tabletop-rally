@@ -58,7 +58,8 @@ same car again within 1.2 seconds.
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
 | Toy train, level crossing | Lamps flash for 1.8 s and a barrier comes down, every 8 s | Throws a car clear of the line | Be early, or wait |
 
-Brick studs also rattle a car, and the mattress bounces one that lands on it hard. The mobile
+Brick studs also rattle a car: they cost it a little speed, its body bobbles and its wheels clack, faster as it goes faster (`src/nursery/bricks.ts`;
+the bobble and the clacks are only for show and are never sent to a room). The mattress bounces one that lands on it hard. The mobile
 over the daybed is only to look at, and hangs higher than any car bounces.
 
 The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
@@ -70,7 +71,7 @@ different baby. Elimination never starts a round in the ball pit or within reach
 
 The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.
 They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides so that they seldom hide the car; they bounce, knock on their
-neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. A few seconds later they roll back in behind it, never quite as they were. What the pit does to a car depends on where the car is, not on any ball, so they
+neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. They stay wherever they come to rest: nothing draws them back, so over many laps the drifts wear into new shapes, and a favourite line slowly clears. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 
 ## The baby
