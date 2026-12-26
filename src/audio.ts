@@ -1,4 +1,5 @@
-import { initialMix, levels, type Mix } from './preferences.ts'
+import { initialMix, levels, startingSong, type Mix } from './preferences.ts'
+import type { CourseId } from './route.ts'
 import type { Controls } from './driving.ts'
 import type { GarageWorld } from './garage/garage-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
@@ -9,19 +10,24 @@ import { garageSound, type HeardCar, type Knock, type OtherCar } from './garage/
 type Point = { x: number; y: number }
 let audio: ReturnType<typeof garageSound> | undefined
 let mix = initialMix, voice = false, driving = false, boosted = false
+let map: CourseId | undefined
+/** The settings, with the song this map starts on filled in. */
+const heardMix = () => ({ ...mix, song: startingSong(mix.song, map) })
 
-export function setMix(value: Mix) { mix = value; audio?.adjust(mix, voice) }
+export function setMix(value: Mix) { mix = value; audio?.adjust(heardMix(), voice) }
+/** Moves the music to a map's own song, unless the player picked one. */
+export function setMap(value: CourseId) { map = value; audio?.adjust(heardMix(), voice) }
 export function setVoice(joined: boolean) {
   voice = joined
   document.getElementById('voice-mix')!.hidden = !voice
-  audio?.adjust(mix, voice)
+  audio?.adjust(heardMix(), voice)
 }
 export function enableAudio(value: Mix) {
   setMix(value)
   function unlock() {
     if (!window.AudioContext || document.hidden) return
     try {
-      audio ??= garageSound(garageCars[0].engine, mix, voice)
+      audio ??= garageSound(garageCars[0].engine, heardMix(), voice)
       if (audio.ctx.state !== 'running') void audio.ctx.resume().catch(() => {})
     } catch { /* Driving remains available without Web Audio. */ }
   }
