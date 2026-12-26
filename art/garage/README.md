@@ -107,6 +107,15 @@ Elimination boundary costs a life. Regrids use the same validated route progress
 The guard is a fallback, not a substitute for physical separators: cuts within a sector may still work.
 Validate layout changes, both intentional shortcuts, wide approaches, and recovery using the actual car.
 
+**No track has a floor boundary.** On the floor of any room a driver is never told "Off the course", however wide they go: tape,
+where there is some, only shows the way. Up on furniture the message still comes more than 2.2 road half widths from the middle
+of the road, counting height 2.5 times. It is a hint in solo drive and moves nobody. Cutting past a checkpoint still puts a car
+back, as above. `test/open-floor.test.mjs` checks every track.
+
+**"Stuck?" with a Recover button** shows just above the car in solo drive (`src/stuck-hint.ts`). On every track: after 5 s (here) or
+6.5 s off the road without getting any further round the lap; not in the air or on the built-in shortcut. Here only: also after 2 s on the
+pedals going nowhere. On the other tracks `src/office/unstick.ts` puts a jammed or shut-in car back by itself.
+
 **The floor has no rails and no tape.** What keeps a driver on the road is solid: ladders, tyres, crates, cones, bundles
 of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`. Arrows of masking tape stand
 where the way on is not plain to see (`FLOOR_ARROWS`), and only guide. All the floor a car can reach is on the track. The bench

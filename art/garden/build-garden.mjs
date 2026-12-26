@@ -377,18 +377,6 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   }
 }
 
-// ---------------------------------------------------------------- the ground that counts as track
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * metre * .45]).filter(p => p[2] < 5)
-for (let j = 0; Y(0) + j * cell < Y(garden.y); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < Math.ceil(garden.x * metre / cell); i++) {
-    const x = X(0) + (i + .5) * cell, y = Y(0) + (j + .5) * cell, now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3])
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
 const track = {
@@ -399,7 +387,6 @@ const track = {
     gate('the pond', 3.0, 2.4, boards), gate('the tree house', .55, 1.2, tree), gate('the picnic table', 4.2, .55, table), gate('the slide', 7.2, .55, 0), gate('the first vegetable bed', 7.4, 2.6, 0), gate('the last vegetable bed', 8.12, 3.8, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Leap', 2.12, .55, .3, .5, 1, 1.3), zone('Table landing', 3.5, .55, .3, .7, .5, .8)],
-  area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.5, .66, -.35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, hazards, roofs: shapes.filter(s => s.roof && s.k === 'box').map(({ x, y, z0, z1, halfX, halfY, heading }) => ({ x, y, z0, z1, halfX, halfY, heading })),

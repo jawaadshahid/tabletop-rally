@@ -15,7 +15,8 @@ production build.
   and objects only at the jump, the sink, the ramps and where `leftOut` puts a few against the wall.
 - Tape and arrows are Home Office's, in torn strips: green on stone and tiles, cream on wood, tomato red for arrows. In the fridge they stand closer together, one before each turn, up the bread board and down the cheese too.
 - On the floor, cars can cross the tape but not the objects: the script plugs any hole between them. A car that cuts across to a later
-  stretch is put back where it left; both are tested.
+  stretch is put back where it left; both are tested. Between two checkpoints it is not put back, so where that would gain ground the
+  edge is objects: `test/kitchen-cuts.test.mjs` looks for any way left that saves more than 0.35 m.
 - The fridge is one turn on one shelf: in on the left, round the milk, and down the cheese to the trolley, so the way out is in sight from the
   way in. Its road never runs over or under itself, and a test keeps it so. (It was once two loops, one above the other, and drivers saw both
   through the glass.) The shelf is solid white, with frost outside the tape. What a fridge keeps stands on a narrow shelf along the back, which hides no road. Its shell turns clear while the car is still on the ramp (`clears` in the script).
