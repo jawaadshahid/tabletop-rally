@@ -71,6 +71,45 @@ button.drive-slider {
   .drive-slider:not([data-held]) :is(.drive-slider-cap, .pointer, .pointer path) { transition: transform 120ms ease-out; }
 }
 
+/* The steering stick, an experiment the driver picks in Settings: it takes the bar's place in solo drive. */
+.drive-stick {
+  display: none;
+  position: relative;
+  flex: none;
+  width: calc(132 * var(--unit));
+  aspect-ratio: 1;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.stick-steering .drive-slider { display: none; }
+.stick-steering .drive-stick { display: block; }
+/* A thumb can land a little outside the ring. */
+.drive-stick::before { content: ''; position: absolute; inset: -18px -18px -14px -12px; }
+.drive-stick svg { display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.drive-stick .plate { fill: #0c111c63; stroke: var(--rim); stroke-width: 1.5; }
+.drive-stick .sign { fill: none; stroke: var(--cream); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+/* The button follows the thumb to the rim: 41 of the ring's 66 leaves it inside. */
+.drive-stick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  width: calc(50 * var(--unit));
+  aspect-ratio: 1;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+  background: #171f2e7a;
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--stick-x, 0) * 41 * var(--unit)), calc(-50% + var(--stick-y, 0) * 41 * var(--unit)));
+}
+.drive-stick[data-held] .drive-stick-knob { border-color: var(--amber); background: var(--amber); }
+@media (prefers-reduced-motion: no-preference) {
+  .drive-stick:not([data-held]) .drive-stick-knob { transition: transform 120ms ease-out; }
+}
+
 .pedals {
   position: relative;
   width: var(--pedals-width);
@@ -125,7 +164,7 @@ button.drive-slider {
     clip-path: path('M49.2 1.5L43 8.9H47.4L45.5 14.5L53 6.4H48.6L51.1 1.5Z');
   }
 }
-main.driving canvas, #game, [data-drive-slider], [data-drive-slider] * {
+main.driving canvas, #game, [data-drive-slider], [data-drive-slider] *, .drive-stick, .drive-stick * {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;

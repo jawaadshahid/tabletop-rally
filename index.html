@@ -194,8 +194,17 @@
         <div class="title-row"><h2 id="settings-title">Settings</h2></div>
         <div id="settings-tabs" class="segments" role="group" aria-label="Settings section">
           <button type="button" data-tab="audio" aria-pressed="true">Audio</button>
+          <button type="button" data-tab="controls" aria-pressed="false">Controls</button>
           <button type="button" data-tab="profile" aria-pressed="false">Profile</button>
         </div>
+      </div>
+      <div class="screen-body" id="settings-controls" hidden>
+        <p class="label" id="steering-label">Touch steering</p>
+        <div id="steering-choice" class="segments" role="group" aria-labelledby="steering-label" aria-describedby="steering-hint">
+          <button type="button" data-steering="bar" aria-pressed="true">Bar</button>
+          <button type="button" data-steering="stick" aria-pressed="false">Stick</button>
+        </div>
+        <p class="hint" id="steering-hint"></p>
       </div>
       <div class="screen-body" id="settings-audio">
         <p id="voice-mix" hidden>Voice chat is on. Music is muted and effects play at 8% of your setting.</p>
@@ -299,6 +308,7 @@
         <span class="keyboard-reset"><strong>Reset</strong> R</span>
       </p>
       <div class="controls" aria-label="Driving controls">
+        <div class="drive-stick" data-drive-stick role="group" aria-label="Steering stick. Push or tap the way you want to go."></div>
         <button type="button" class="drive-slider" data-drive-slider="steering" aria-label="Steering. Slide left or right."><span class="drive-slider-cap" aria-hidden="true"></span></button>
         <div class="pedals" data-drive-slider="pedals" role="group" aria-label="Brake, gas and boost"></div>
       </div>
