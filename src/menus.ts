@@ -44,15 +44,17 @@ export function segments(group: HTMLElement, key: string, value: string) {
   }
 }
 
-export function settingsTab(tab: 'audio' | 'profile') {
+export function settingsTab(tab: 'audio' | 'controls' | 'profile') {
   segments(find('#settings-tabs'), 'tab', tab)
-  find('#settings-audio').hidden = find('#settings-done').hidden = tab !== 'audio'
+  find('#settings-audio').hidden = tab !== 'audio'
+  find('#settings-controls').hidden = tab !== 'controls'
   find('#settings-profile').hidden = find('#save-profile').hidden = tab !== 'profile'
+  find('#settings-done').hidden = tab === 'profile'
   find('#profile-status').hidden = tab !== 'profile'
 }
 find('#settings-tabs').addEventListener('click', event => {
   const tab = (event.target as HTMLElement).dataset.tab
-  if (tab === 'audio' || tab === 'profile') settingsTab(tab)
+  if (tab === 'audio' || tab === 'controls' || tab === 'profile') settingsTab(tab)
 })
 find('#settings-open').addEventListener('click', () => settingsTab('audio'))
 

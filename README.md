@@ -94,6 +94,8 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 | Boost | Left Shift | Double tap Gas and hold, or press the top of the Gas pedal |
 | Recover | R | Recover car |
 
+**Experimental steering stick** — In Settings, open Controls and pick Stick. In solo drive a ring takes the steering bar's place. Push or tap it on the side you want the car to go on screen, and the car turns to face that way and holds it. A thumb in the middle steers nowhere. While reversing, an aim behind the car backs it that way. Gas, REV, boost and drifting are unchanged. The choice is kept in the browser and the bar stays the default. Rooms and solo network practice always use the bar.
+
 Slide between pedals without lifting your thumb. Boost includes acceleration. A full charge lasts about three seconds on the ground. Release boost to recharge.
 
 For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, keep Gas held while tapping Brake. On touch, tap REV and slide back to Gas or Boost. Keep turning to hold the slide. Straighten up or ease off to regain grip gradually. The game gently countersteers during a slide.

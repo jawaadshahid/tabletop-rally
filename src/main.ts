@@ -9,6 +9,7 @@ import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
+import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
@@ -450,6 +451,26 @@ const keyActions = new Map<string, DigitalControl>([
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
+// The steering stick is an experiment for solo drive. A room shows a driver their own car late, too late to steer by.
+const driveStick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
+const steeringChoice = document.querySelector<HTMLElement>('#steering-choice')!
+let stickOn = false
+function showSteering(choice = savedSteering()) {
+  stickOn = choice === 'stick' && !roomCode && rtt === undefined
+  gameShell.classList.toggle('stick-steering', stickOn)
+  segments(steeringChoice, 'steering', choice)
+  document.querySelector('#steering-hint')!.textContent = choice === 'stick'
+    ? 'Push or tap the ring on the side you want the car to go on screen. An experiment for solo drive: rooms still use the bar.'
+    : 'Tap or slide left and right. Left and right are the car’s own, so they swap over when it drives towards you.'
+}
+steeringChoice.addEventListener('click', event => {
+  const choice = (event.target as HTMLElement).dataset.steering
+  if (choice !== 'bar' && choice !== 'stick') return
+  saveSteering(choice)
+  clearControls()
+  showSteering(choice)
+})
+showSteering()
 let resetRequested = false
 
 if (online) {
@@ -699,6 +720,7 @@ function clearControls() {
   resetRequested = false
   keys.clear()
   driveButtons.clear()
+  driveStick.clear()
   room?.releaseControls()
 }
 window.addEventListener('blur', clearControls)
@@ -730,6 +752,8 @@ class RaceView {
   private best = document.querySelector('#best-lap')!
   private status = document.querySelector('#status')!
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
+  /** The solo car after its last step, for the steering stick to aim by. */
+  private soloCar?: { heading: number; vx: number; vy: number }
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
   private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
@@ -831,6 +855,7 @@ class RaceView {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
     driveButtons.apply(controls, !gridLocked)
+    if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const snapshot = lastRoomUpdate.snapshot
     if (this.solo) {
@@ -838,6 +863,7 @@ class RaceView {
       resetRequested = false
       const paused = menuOpen()
       const { car, engine, world, laps, time, best, missed, hint, last } = this.solo.frame(controls, paused ? 0 : delta)
+      this.soloCar = car
       if (paused) stopDriving()
       else driveAudio(world, car, engine, controls, delta)
       this.showPlace?.([car], 0)
