@@ -120,7 +120,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       return finishers
     },
     get moving() {
-      return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
+      return world.blade.left > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
         [...drivers.values()].some(({ car, route }) => carried(car) || threatened(car) || route.told.left > 0) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
     garageState(): GarageMotion {

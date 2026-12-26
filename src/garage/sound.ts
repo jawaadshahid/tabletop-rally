@@ -1,7 +1,7 @@
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
 import { jukebox, songs } from './music.ts'
-import { jetOn, washerWarn, wheels } from './garage-physics.ts'
+import { jetOn, spinTop, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import { groundPoint } from '../isometric.ts'
 import { levels, type Mix } from '../preferences.ts'
@@ -250,7 +250,7 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
       to(chopped.gain.gain, 0)
       to(chopDepth.gain, 0)
     } else {
-      const spin = running ? Math.min(1, blade.speed / 36) : 0, near = nearness(car, spinner.x, spinner.y)
+      const spin = running ? Math.min(1, blade.speed / spinTop) : 0, near = nearness(car, spinner.x, spinner.y)
       to(motorHum.frequency, 38 + 74 * spin)
       to(hum.gain.gain, .22 * spin * near)
       to(chop.frequency, Math.max(.5, blade.speed / Math.PI))
