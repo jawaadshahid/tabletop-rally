@@ -218,6 +218,35 @@ test('the pigeon casts a shadow for over a second before it lands, and a mistime
   assert.ok(high < 190, 'it tipped under the car')
 })
 
+test('no step, gap or drop between the boards and the seesaw', () => {
+  const { world } = gardenSession(), { seesaw: { foot, far, half } } = spec, long = Math.hypot(far.x - foot.x, far.y - foot.y), ux = (far.x - foot.x) / long, uy = (far.y - foot.y) / long
+  // Straight on to it, all over its width, and from the inside of the corner, along the rail.
+  for (const [fromOn, fromOff] of [[-60, 0], [-60, 70], [-50, 100]]) for (const to of [-half + 6, 0, half - 6]) {
+    let was
+    for (let t = 0; t <= 1; t += .02) {
+      const on = fromOn + (60 - fromOn) * t, off = Math.max(-Infinity, fromOff + (to - fromOff) * Math.min(1, t * 1.8)), x = foot.x + ux * on - uy * off, y = foot.y + uy * on + ux * off
+      const under = world.support(x, y, (was ?? 14) + 6)
+      assert.ok(under && under.kind !== 'pit', `falls in at ${on.toFixed()}, ${off.toFixed()}`)
+      if (was !== undefined) assert.ok(Math.abs(under.height - was) < 5, `a step from ${was.toFixed(1)} to ${under.height.toFixed(1)} at ${on.toFixed()}, ${off.toFixed()}`)
+      was = under.height
+    }
+  }
+})
+
+test('the pigeon leaves an empty seesaw as it is, so that its foot is down whenever a car comes', () => {
+  const session = gardenSession(), { hazards, state } = session
+  for (let k = 0; k < 120 * 9; k++) { session.tick(idle); assert.equal(hazards.clock.tilt, 1) }
+  const { foot, far } = spec.seesaw, heading = Math.atan2(far.y - foot.y, far.x - foot.x)
+  // Whatever the moment, a car that drives on straight is thrown or gets up to the middle: it never ends up underneath.
+  for (let time = 0; time < 4; time += .25) for (const off of [-25, 0, 25]) {
+    const { session, car } = put(time, foot.x - 60 * Math.cos(heading) - off * Math.sin(heading), foot.y - 60 * Math.sin(heading) + off * Math.cos(heading), 6, heading, 240)
+    let high = 0
+    for (let k = 0; k < 120 * 1.2 && high < 100; k++) { session.tick({ ...idle, gas: Math.hypot(car.vx, car.vy) < 240 }); high = Math.max(high, car.z) }
+    assert.ok(high >= 100 && session.state.recoveries === 0, `at ${time} s, ${off} aside: got to ${high.toFixed()}`)
+  }
+  assert.equal(state.recoveries, 0)
+})
+
 test('the trampoline carries every car on to the picnic table, slow or fast', () => {
   for (const speed of [120, 220, 330, 435, 540]) for (const off of [-50, 0, 50]) {
     const { car, session } = put(0, ...plan(1.6, .55), 1.1 * metre, 0, speed)

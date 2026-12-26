@@ -16,8 +16,9 @@ export type GardenHazards = {
   /** The lines they cross the road along, from one hole in the wall to the other. */
   ants: { from: [number, number]; to: [number, number]; z: number }[]
   frog: { pads: [Spot, Spot]; land: [Spot, Spot]; z: number }
-  /** `foot` is the end by the road, `far` where the other end is while that one is down, `aim` where a thrown car comes down. */
-  seesaw: { foot: Spot; far: Spot; half: number; aim: Spot }
+  /** `foot` is the end by the road, `far` where the other end is while that one is down, `aim` where a thrown car comes down. Its foot is
+   *  wider than the rest: `mouth` is half its width there on a driver's left and right, and how far along it is as narrow as `half`. */
+  seesaw: { foot: Spot; far: Spot; half: number; aim: Spot; mouth: [left: number, right: number, long: number] }
   trampoline: Spot & { halfX: number; halfY: number }
   /** They chase from one point of the road to another, but not under the netting: `inner` units and more to `side` of the middle. */
   bees: { hive: Spot; from: number; to: number; shelter: [number, number]; side: number; inner: number }
@@ -127,6 +128,7 @@ const ballKnock = 210, ballGive = .55, ballStray = 165, ballSlows = 1.1, ballBac
 const moleRadius = 30, moleKnock = 150, moleHop = 150
 const antsRadius = 27, antsDrag = 5, antsCrawl = 200
 const frogRadius = 22, frogKnock = 170
+const pigeonStrikes = .05                        // s after it lands in which it still throws a car
 const flight = .95                               // s in the air off the seesaw
 const tips = 2.2, returns = 1.8                  // how much of its tilt the seesaw covers in a second, under a car and on its own
 const bounceUp = 480, bounceOn = 335, bounceAside = 60
@@ -170,7 +172,9 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
   /** Where a spot is on the plank: how far along from its middle, or nothing beside it. */
   function along(x: number, y: number) {
     const dx = x - plank.x, dy = y - plank.y, a = dx * plank.ux + dy * plank.uy
-    return Math.abs(a) <= plank.half && Math.abs(dy * plank.ux - dx * plank.uy) <= seesaw.half ? a : undefined
+    if (Math.abs(a) > plank.half) return
+    const off = dy * plank.ux - dx * plank.uy, [left, right, long] = seesaw.mouth, wide = Math.max(0, 1 - (a + plank.half) / long)
+    return Math.abs(off) <= seesaw.half + ((off < 0 ? left : right) - seesaw.half) * wide ? a : undefined
   }
   world.support = (x, y, z, reach = 6) => {
     const under = ground(x, y, z, reach), a = along(x, y)
@@ -242,15 +246,16 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
 
   function stepSeesaw(cars: GarageCar[]) {
     const bird = pigeonAt(clock.time), on = cars.filter(car => onGround(car) && world.support(car.x, car.y, car.z)?.kind === 'seesaw')
-    if (bird.sits) {
-      // Down comes the far end, and whoever stands on the near half goes up.
-      for (const car of on) {
-        if (along(car.x, car.y)! > 0 || clock.tilt < .6 || !once(car, 'seesaw', 2)) continue
-        car.vx = (seesaw.aim.x - car.x) / flight
-        car.vy = (seesaw.aim.y - car.y) / flight
-        car.heading = Math.atan2(car.vy, car.vx)
-        hop(car, (seesaw.aim.z - car.z + 625 * flight ** 2) / flight, 'seesaw')
-      }
+    // As it lands, down comes the far end, and whoever stands on the near half goes up. With nobody there the plank stays as it is, so
+    // that a car that comes late finds its foot on the ground.
+    const thrown = clock.time % pigeonEvery - pigeonLands < pigeonStrikes && bird.sits && clock.tilt >= .6 ? on.filter(car => along(car.x, car.y)! <= 0 && once(car, 'seesaw', 2)) : []
+    for (const car of thrown) {
+      car.vx = (seesaw.aim.x - car.x) / flight
+      car.vy = (seesaw.aim.y - car.y) / flight
+      car.heading = Math.atan2(car.vy, car.vx)
+      hop(car, (seesaw.aim.z - car.z + 625 * flight ** 2) / flight, 'seesaw')
+    }
+    if (thrown.length || bird.sits && clock.tilt < 1) {
       clock.tilt = Math.max(0, clock.tilt - 9 * fixedStep)
     } else if (on.some(car => along(car.x, car.y)! > 8)) clock.tilt = Math.max(0, clock.tilt - tips * fixedStep)
     // It waits for whoever is under it.

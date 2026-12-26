@@ -42,7 +42,7 @@ const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
   [/^Wall/, 'wall'],
   [/^Timber|crate|^Crate|^Cupboard|^BenchLeg|^Wedge|Shelf|TyreRamp|plane|batten|^Broom|Gutter\.post/i, 'wood'],
   // The Garden's: its edging is logs, bricks and stones, which all knock dully.
-  [/^(Garden edge|Log pile|Bed log|Pocket log|Slide edge|Climb post|Railing|Table leg|Vegetable bed|Fence |Tree trunk|Hive post|Bench seat|Flower (row|bed))/, 'wood'],
+  [/^(Garden edge|Log pile|Bed log|Pocket log|Slide edge|Climb post|Landing rail|Railing|Table leg|Vegetable bed|Fence |Tree trunk|Hive post|Bench seat|Flower (row|bed))/, 'wood'],
   [/^(Patio (kerb|step)|Pond kerb|Bed (kerb|stone)|Nest stone)/, 'wall'], [/^(Nest wall|Goal net|Flower stem)/, 'soft'],
   [/^(Goal post|Little goal|Plant label|Sprinkler)/, 'plastic'],
 ]
