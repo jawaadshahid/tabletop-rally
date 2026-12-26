@@ -1,6 +1,6 @@
 // What gets in the way in the Garden, and how its different grounds feel. art/garden/build-garden.mjs places it all. The sprinkler,
 // ball, moles, ants, frog and pigeon run off one clock that repeats every `gardenCycle` seconds. What cars change (the ball's
-// place, the seesaw's tilt, the bees) stands in the same `clock`, a few plain numbers, so that a room's server can decide it for everyone.
+// place, the seesaw's tilt, the bees) and where chance sends the mole stand in the same `clock`, a few plain numbers, so that a room's server can decide it for everyone.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
@@ -11,6 +11,7 @@ export type GardenHazards = {
   sprinkler: Spot & { reach: number }
   /** `goal` is the mouth of the little goal: past its x and below its y the ball is in. */
   ball: { from: Spot; to: Spot; radius: number; goal: { x: number; y: number } }
+  /** Everywhere on the lawn that a mole may come up. */
   moles: Spot[]
   /** The lines they cross the road along, from one hole in the wall to the other. */
   ants: { from: [number, number]; to: [number, number]; z: number }[]
@@ -30,6 +31,8 @@ export type GardenClock = {
   ball: { x: number; y: number; vx: number; vy: number; scored: number }
   /** 1 with the seesaw's foot down by the road, 0 with its far end down. */
   tilt: number
+  /** Which of its spots the mole is at in this turn, and where it was in the one before: -1 for nowhere. */
+  moles: [now: number, was: number]
   bees: Spot & { mood: BeeMood; since: number; sample: number }
 }
 export const gardenCycle = 24
@@ -65,11 +68,17 @@ export function ballAt({ ball: { from, to, radius } }: GardenHazards, { time, ba
 }
 export const moleEvery = 4
 const moleWarn = 1.4, moleUp = .25, moleStay = 1.7, moleDown = .5
-/** Mole `i`: how far the soil has bulged as a warning, how far up its hill is, 0 to 1, and the seconds since it broke through. They take turns. */
-export function moleAt(i: number, moles: number, time: number) {
-  const t = ((time - i * moleEvery) % (moles * moleEvery) + moles * moleEvery) % (moles * moleEvery)
+/** The mole's turn: how far the soil has bulged as a warning, how far up its hill is, 0 to 1, and the seconds since it broke through. */
+export function moleAt(time: number) {
+  const t = time % moleEvery
   const up = t < moleWarn ? 0 : t < moleWarn + moleUp ? (t - moleWarn) / moleUp : 1 - smooth((t - moleWarn - moleUp - moleStay) / moleDown)
   return { bulge: t < moleWarn ? smooth(t / .5) : 0, up, rising: t >= moleWarn && t < moleWarn + moleUp, since: t - moleWarn }
+}
+const moleApart = 240
+/** Where the mole comes up next: anywhere but near where it just was, so that nobody can tell. */
+export function nextMole({ moles }: GardenHazards, now: number, random = Math.random) {
+  const from = moles[now], far = moles.flatMap((m, i) => Math.hypot(m.x - from.x, m.y - from.y) < moleApart ? [] : [i])
+  return far[Math.floor(random() * far.length)]
 }
 export const antsEvery = 4
 const antsWait = 1
@@ -106,7 +115,7 @@ export function plankOf({ foot, far }: GardenHazards['seesaw']) {
 }
 export const plankSlope = (steep: number, tilt: number) => steep * (2 * tilt - 1)
 export const beesWarn = 1.3, beesSting = 1.2, beesReturn = 2.5
-export const newClock = (spec: GardenHazards): GardenClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0, scored: 99 }, tilt: 1,
+export const newClock = (spec: GardenHazards): GardenClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0, scored: 99 }, tilt: 1, moles: [0, -1],
   bees: { ...spec.bees.hive, mood: 'home', since: 0, sample: spec.bees.from } })
 
 // ---------------------------------------------------------------- what they do to cars
@@ -155,7 +164,7 @@ export function hazardFree(spec: GardenHazards, course: GarageCourse, { x, y, z 
 }
 
 /** `edges` is how far the road's edge lies from its middle at each point. `world` is the track's own: the seesaw becomes something to drive on, whichever way it lies. */
-export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: GarageCourse, edges: number[]) {
+export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: GarageCourse, edges: number[], random = Math.random) {
   const clock = newClock(spec), { ball, moles, seesaw, trampoline, bees, net, frog, sprinkler } = spec
   const plank = plankOf(seesaw), ground = world.support
   /** Where a spot is on the plank: how far along from its middle, or nothing beside it. */
@@ -293,8 +302,10 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
 
   function step(cars: GarageCar[]) {
     const ballWas = ballAt(spec, clock)
+    const turn = Math.floor(clock.time / moleEvery)
     clock.time = (clock.time + fixedStep) % gardenCycle
-    const { time } = clock, jet = jetAt(spec, time), toad = frogAt(frog, time)
+    if (Math.floor(clock.time / moleEvery) !== turn) clock.moles = [nextMole(spec, clock.moles[0], random), clock.moles[0]]
+    const { time } = clock, mole = moles[clock.moles[0]], { up: moleOut, rising } = moleAt(time), jet = jetAt(spec, time), toad = frogAt(frog, time)
     for (const car of cars) {
       const mine = had.get(car)
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
@@ -308,11 +319,9 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
           car.vx += more * dx / away
           car.vy += more * dy / away
         }
-        for (const [i, mole] of moles.entries()) {
-          const { up, rising } = moleAt(i, moles.length, time)
-          if (up < .3 || Math.abs(car.z - mole.z) > 20 || apart(car, mole.x, mole.y) > moleRadius * up) continue
+        if (moleOut >= .3 && Math.abs(car.z - mole.z) <= 20 && apart(car, mole.x, mole.y) <= moleRadius * moleOut) {
           if (rising && Math.hypot(car.x - mole.x, car.y - mole.y) < moleRadius) { if (once(car, 'mole', 1.2)) hop(car, moleHop) }
-          const hit = knockOff(car, { ...mole, vx: 0, vy: 0, radius: moleRadius * up })
+          const hit = knockOff(car, { ...mole, vx: 0, vy: 0, radius: moleRadius * moleOut })
           if (hit) {
             car.x += hit.nx * hit.depth
             car.y += hit.ny * hit.depth

@@ -4,7 +4,7 @@ import { Asset, CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMateri
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
 import thingsUrl from '../assets/garden/garden-things.glb?url'
 import { garden } from './garden-course.ts'
-import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
+import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, moleEvery, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
 import { gardenWater, strikes } from './garden-water.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
@@ -76,11 +76,10 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
   const rolled = new Quat(), more = new Quat(), axis = new Vec3()
   let ballX = ball.from.x, ballY = ball.from.y
 
-  // ---- The moles take turns at their three spots. Each spot keeps its hole, which is flat enough to drive over.
-  const faces = .8, digs = moles.map(({ x, y, z }) => {
-    place(made('molehole'), x, y, z, faces)
-    return { hill: made('molehill'), heave: made('heave'), clods: made('clods'), mole: made('mole') }
-  })
+  // ---- The mole, the hole it digs, and the one it has just left, which fills in again. Holes lie just over the sprinkler's wet
+  // patch (`wetLies`), which would tint their dark.
+  const faces = .8, wetLies = 1.6, ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t) }
+  const [hole, hill, heave, clods, mole, left, filling] = ['molehole', 'molehill', 'heave', 'clods', 'mole', 'molehole', 'heave'].map(name => made(name))
 
   // ---- Ants, each band with a leaf it holds up.
   const bands = ants.map(() => made('ants'))
@@ -125,8 +124,12 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
       petals.setLocalScale(s, s, s)
     }
 
-    moles.forEach(({ x, y, z }, i) => {
-      const { bulge, up, rising, since } = moleAt(i, moles.length, time), { hill, heave, clods, mole } = digs[i], warns = bulge > .01 && !up
+    {
+      const { x, y, z } = moles[clock.moles[0]]
+      const { bulge, up, rising, since } = moleAt(time), warns = bulge > .01 && !up
+      // The ground breaks up round it as the soil begins to heave.
+      hole.enabled = bulge > .01 || since >= 0
+      if (hole.enabled) place(hole, x, y, z + wetLies - (since < 0 ? 7 * (1 - bulge) : 0), faces)
       // First the soil heaves and shakes, with nobody to be seen.
       const shake = warns ? Math.sin(time * 60) * 1.6 * bulge : 0, high = warns ? bulge * (.42 + .06 * Math.sin(time * 23)) : rising ? Math.max(.42, up) : up
       hill.enabled = high > .02
@@ -154,7 +157,16 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
         place(clods, x, y, z + 14 + 150 * flown * (.72 - flown), faces + flown * .5)
         clods.setLocalScale(.7 + 1.5 * flown, 1 + .6 * flown, .7 + 1.5 * flown)
       }
-    })
+    }
+    // Soil wells up in the hole it has left until it is full, and then settles until there is only lawn.
+    const old = moles[clock.moles[1]], t = time % moleEvery, full = ease((t - .4) / .9), sunk = ease((t - 2) / 1.4)
+    left.enabled = !!old && sunk < 1
+    filling.enabled = left.enabled && full > 0
+    if (left.enabled) place(left, old.x, old.y, old.z + wetLies - 10 * sunk, faces)
+    if (filling.enabled) {
+      place(filling, old.x, old.y, old.z - 9 * (1 - full) - 11 * sunk, faces)
+      filling.setLocalScale(1, .34, 1)
+    }
 
     ants.forEach((line, i) => {
       const band = antsAt(line, i, time), heading = Math.atan2(line.to[1] - line.from[1], line.to[0] - line.from[0]), close = Math.min(...cars.map(car => Math.hypot(car.x - band.x, car.y - band.y)))
