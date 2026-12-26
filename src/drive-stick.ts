@@ -1,4 +1,4 @@
-// An experiment in touch steering: a ring the driver pushes, or taps, on the side they want the car to go on screen.
+// Touch steering for solo drive: a ring the driver pushes, or taps, on the side they want the car to go on screen.
 // It sends the same steering as the bar (driving-buttons.ts), so handling is untouched. Solo drive only: in a room
 // the driver sees their own car late, and steering by a late heading would weave.
 import { groundScale } from './isometric.ts'
@@ -7,12 +7,12 @@ import type { Controls } from './driving.ts'
 export type Steering = 'bar' | 'stick'
 const stored = 'rally-steering'
 
-/** The driver's choice, kept in this browser. The bar unless they picked the stick. */
+/** The driver's choice, kept in this browser. The stick unless they picked the bar. */
 export function savedSteering(): Steering {
   try {
-    return localStorage.getItem(stored) === 'stick' ? 'stick' : 'bar'
+    return localStorage.getItem(stored) === 'bar' ? 'bar' : 'stick'
   } catch {
-    return 'bar' // Private browsing.
+    return 'stick' // Private browsing.
   }
 }
 
