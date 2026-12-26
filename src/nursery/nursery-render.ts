@@ -655,10 +655,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         car.fresh = true
         continue
       }
-      // On the brick studs its body bobbles, a little; the car itself, and the camera on it, do not. It comes on and dies away over a tenth of a second.
+      // On the brick studs its body bobbles; the car itself, and the camera on it, do not. It comes on and dies away over a tenth of a second.
       car.rough += Math.max(-seconds * 10, Math.min(seconds * 10, Number(!pose.wreck && onStuds(spec.studs, pose)) - car.rough))
-      const { up, pitch, roll } = bobble(pose), k = car.rough
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + up * k, pose.heading, pose.pitch + pitch * k, pose.roll + roll * k)
+      const { up, side, pitch, roll, yaw } = bobble(pose), k = car.rough
+      place(node, pose.x - side * k * Math.sin(pose.heading), pose.y + side * k * Math.cos(pose.heading), pose.z + (pose.lift ?? 0) + up * k, pose.heading + yaw * k, pose.pitch + pitch * k, pose.roll + roll * k)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))

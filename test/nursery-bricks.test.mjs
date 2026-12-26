@@ -19,16 +19,15 @@ test('a car is on studs only with its wheels on the bricks', () => {
   assert.ok(!onStuds(studs, { ...middle, x: area.x0 - 5000 }))
 })
 
-test('studs bobble a car slightly whichever way it drives, and one that stands is flat', () => {
+test('studs bobble a car enough to be seen whichever way it drives, and one that stands is flat', () => {
   for (let k = 0; k < 24; k++) {
     const shown = drive(k * Math.PI / 12, 380).map(bobble)
     const [up, pitch, roll] = ['up', 'pitch', 'roll'].map(part => spread(shown.map(s => s[part])))
     // From the camera a unit is about a pixel; the car's nose is 19 units from its middle.
-    assert.ok(up + pitch * 19 > .8, `${k}: enough to see: ${up} and ${pitch}`)
-    assert.ok(shown.every(s => s.up >= 0 && s.up <= 2.2 && Math.abs(s.pitch) < .06 && Math.abs(s.roll) < .065), `${k}: slight`)
-    assert.ok(pitch > .035, `${k}: rocks nose to tail: ${pitch}`)
-    // On a few diagonals the wheels on both sides rise nearly together; along the roads they never do.
-    if (k % 6 === 0) assert.ok(roll > .02, `${k}: leans: ${roll}`)
+    assert.ok(up + pitch * 19 > 1.8, `${k}: enough to see: ${up} and ${pitch}`)
+    assert.ok(shown.every(s => s.up >= 0 && s.up <= 4.4 && Math.abs(s.side) <= 1.8 && Math.abs(s.pitch) < .11 && Math.abs(s.roll) < .18 && Math.abs(s.yaw) <= .05), `${k}: never wild`)
+    assert.ok(pitch > .07, `${k}: rocks nose to tail: ${pitch}`)
+    assert.ok(roll > .07, `${k}: leans: ${roll}`)
   }
   const still = bobble({ ...middle, heading: 1, vx: 0, vy: 0 })
   assert.ok(Object.values(still).every(v => Math.abs(v) === 0))
