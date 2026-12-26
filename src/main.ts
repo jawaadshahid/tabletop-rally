@@ -10,6 +10,7 @@ import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
+import { firstDriveHints } from './first-drive-hints.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
@@ -483,6 +484,8 @@ steeringChoice.addEventListener('click', event => {
 showSteering()
 let resetRequested = false
 const stuckPrompt = document.querySelector<HTMLElement>('#stuck-prompt')!
+// The keyboard's help shows on the same screens (style.css): anything else drives by touch.
+const driveHints = firstDriveHints(() => !matchMedia('(hover: hover) and (pointer: fine)').matches, savedSteering)
 const stuckRecover = document.querySelector<HTMLButtonElement>('#stuck-recover')!
 // A second finger, with the first on the pedals, makes no click. A click without a pointer is the keyboard's.
 stuckRecover.addEventListener('pointerup', () => { resetRequested = true })
@@ -893,9 +896,14 @@ class RaceView {
       write(this.lap, 'Lap ' + (laps + 1))
       write(this.time, clock(time))
       write(this.best, best === undefined ? '' : 'Best ' + clock(best))
-      write(this.status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
+      const news = car.phase === 'crashed' ? 'Recovering to the last safe section…'
         : missed ? 'Lap didn’t count. Missed ' + missed + '.'
-        : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : ''))
+        : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : '')
+      // A new driver's hints take the line only when the drive has nothing to say.
+      // The clock the car is driven by: solo-drive.ts takes no more than 50 ms from a slow picture.
+      const tip = driveHints.step(car, controls, paused ? 0 : Math.min(50, delta) / 1000, !news && !stuck)
+      write(this.status, news || (tip ?? ''))
+      if (this.status.classList.contains('tip') !== (!news && !!tip)) this.status.classList.toggle('tip')
       if (stuckPrompt.hidden === stuck) stuckPrompt.hidden = !stuck
       return
     }
