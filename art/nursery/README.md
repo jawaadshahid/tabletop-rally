@@ -13,8 +13,9 @@ production build.
   edges with a gap in them, drops that are not drops, and solids standing in the road. The gaps it reports now are meant: the two ends
   of the shortcut, and where the road goes in and out of the ball pit.
 - Each corner in `route` says what makes the road's edges up to the next one: `T` tape, `H` objects on the floor, `W` a low wall, `D` a
-  drop, `O` open. The track is made of three things: objects, tape and hazards. A car may cross tape, and is off the road; the game puts it
-  back if it cuts past a checkpoint. Keep `H` where two pieces of road run close together. The script fills open `H` edges with blocks, and
+  drop, `O` open. The track is made of three things: objects, tape and hazards. A car may cross tape and drive on; the game puts it
+  back if it cuts past a checkpoint. Keep `H` where two pieces of road run close together, and on the inside of
+  any turn that is quicker to cut over the floor. The script fills open `H` edges with blocks, and
   `edges.py` turns those into toys and books, with none like another within a metre where it can.
 - `tape.py` lays the tape and the arrows as Home Office's are, torn and lapped, in this room's colours: raspberry and teal on the floor,
   cream and yellow on the furniture.
@@ -23,6 +24,8 @@ production build.
   nearer to the hump than to the last bends, or the game takes a car in it to be further round the lap.
 - The feet of the doll's house walls never fade, so that they can always be seen; the rest of the house does when a car is inside.
 - `test/nursery-hazards.test.mjs` checks each hazard: its warning, what it does, the way past, and that it traps nobody.
+- `test/nursery-cuts.test.mjs` finds the shortest way over the floor between any two places on the road, and drives each that saves more
+  than 0.35 m, the Garage Shed's limit. It fails if the game lets one count. The shortcut is left out.
 - `test/nursery.test.mjs` drives laps, the shortcut and falls, and looks for ways off the road. `test/nursery-stuck.test.mjs` drops cars
   all over the floor and drives them out again.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for

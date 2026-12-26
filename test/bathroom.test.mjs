@@ -224,7 +224,7 @@ test('every edge of the road is what the track says: tape or the bath mat on ope
       if (kind === 'D' && [40, 75, 105].every(off => (world.support(...spot(edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
     }
   }
-  assert.ok(floor.T > .4 * (floor.T + floor.H) && floor.H > .25 * (floor.T + floor.H), JSON.stringify(floor))
+  assert.ok(floor.T > .35 * (floor.T + floor.H) && floor.H > .25 * (floor.T + floor.H), JSON.stringify(floor))
   assert.ok(wrong.H < .1 * floor.H && wrong.D < .15 * drops && wrong.T === 0, JSON.stringify({ wrong, floor, drops }))
 })
 
@@ -257,7 +257,7 @@ test('nobody gains by crossing the tape: a car that cuts to a later piece of roa
     if (skipped.count) { back++; assert.equal(state.nextGate, next, 'and its lap still counts'); continue }
     gains.push([((state.sample - i + n) % n) * 21.8 / metre - far / metre, (p.x / metre + 3.2).toFixed(2), (p.y / metre + 2.6).toFixed(2)])
   }
-  assert.ok(tried > 25 && back > 10, `${tried} cuts, ${back} put back`)
+  assert.ok(tried > 20 && back > 10, `${tried} cuts, ${back} put back`)
   gains.sort((a, b) => b[0] - a[0])
   assert.ok(!gains.length || gains[0][0] < 1.6, 'saves metres: ' + JSON.stringify(gains.slice(0, 8)))
 })

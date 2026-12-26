@@ -396,7 +396,7 @@ def rolls(m, w, d, h):
         x = (k - (n - 1) / 2) * w / n
         with m.moved((x, 0, 0), k * .8 + .3):
             high, seed = min(h, .034), m.random.uniform(0, 50)
-            bun = dented(m.pebble("crumb", "#d39a57", (min(w / n, .058) * .95, min(d, .05), high), square=.15, cuts=10), lambda x, y, z: .0009 * lumps((x, y, z), .018, seed) - .0030 * math.exp(-(y / .0032) ** 2) * (z > high * .6) * (abs(x) < .017))
+            bun = dented(m.pebble("crumb", "#d39a57", (min(w / n, .058) * .95, min(d, .05), high), square=.15, cuts=7), lambda x, y, z: .0009 * lumps((x, y, z), .018, seed) - .0030 * math.exp(-(y / .0032) ** 2) * (z > high * .6) * (abs(x) < .017))
             tinted(bun, lambda x, y, z: mixed(mixed("#e8c288", "#b06a2a", z / high * 1.15 - .1 + .25 * lumps((x, y, z), .014, seed)), "#f5e2b6", math.exp(-(y / .0036) ** 2) * (z > high * .6) * (abs(x) < .019)))
 
 

@@ -44,4 +44,6 @@ Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor
 
 - `test/bathroom.test.mjs` drives laps, both edges, careless drivers, falls, both sides of the toilet, the basin and the
   shortcut, checks that every edge is what the layout says, and that cutting across the tape gains nothing.
+- `test/bathroom-cuts.test.mjs` looks for any way over the floor that saves more than 0.35 m and that the game lets count, but for the
+  scales. Keep the small boxes round the scales and the rolls between the lanes: they close gaps in it.
 - `test/bathroom-hazards.test.mjs` checks each hazard through its whole cycle: its warning, the way past, and that it traps nobody.

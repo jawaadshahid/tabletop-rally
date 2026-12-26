@@ -230,3 +230,20 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
   font: 700 12px/1.2 system-ui, sans-serif;
 }
 .room-panel-open .connection-notice { display: none; }
+
+/* Offered to a solo driver who is lost: see-through, and just above the car, which is always in the middle. */
+.stuck { position: absolute; z-index: 1; left: 50%; top: calc(50% - 88px); transform: translate(-50%, -50%); pointer-events: none; }
+#stuck-prompt { display: flex; align-items: center; gap: 12px; opacity: .6; color: var(--cream); font-size: 1.25rem; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 9px #000; }
+#stuck-prompt[hidden] { display: none; }
+#stuck-recover { position: relative; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 2px solid var(--cream); border-radius: 50%; background: #171f2e99; pointer-events: auto; touch-action: manipulation; }
+#stuck-recover svg { width: 26px; height: 26px; }
+#stuck-recover:hover, #stuck-recover:focus-visible { background: var(--tile); }
+@media (prefers-reduced-motion: no-preference) {
+  #stuck-prompt { animation: stuck-in .4s ease-out; }
+  #stuck-recover { animation: stuck-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes stuck-in { from { opacity: 0; } }
+@keyframes stuck-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 #fff8eb99; }
+  50% { transform: scale(1.12); box-shadow: 0 0 0 9px #fff8eb00; }
+}

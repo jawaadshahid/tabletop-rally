@@ -22,9 +22,10 @@ const half = .17, broad = .22, open = .2
 //   D  a drop
 //   O  open, no tape: more of the same thing to drive on, or walls placed by hand
 // `w` is the road's half width from there on.
+// Where a turn could be cut over the floor to gain ground its inside is H: test/nursery-cuts.test.mjs looks for any way left.
 const route = [
   // 1 The long straight, along the front of the room. 2 The ball pit.
-  [.6, 5.9, 0, 'HT', broad, .42], [1.75, 5.9, 0, 'TT', broad], [4.0, 5.9, 0, 'HT', broad], [4.55, 5.9, 0, 'TH', broad], [5.5, 5.9, 0, 'TT', broad], [7.4, 5.9, 0, 'TH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'TH', half, .55], [5.72, 2.95, 0, 'TH', half, .4],
+  [.6, 5.9, 0, 'HT', broad, .42], [1.75, 5.9, 0, 'HT', broad], [2.3, 5.9, 0, 'TT', broad], [4.0, 5.9, 0, 'HT', broad], [4.55, 5.9, 0, 'TH', broad], [5.5, 5.9, 0, 'TT', broad], [5.75, 5.9, 0, 'HT', broad], [7.4, 5.9, 0, 'HH', broad, .8], [7.4, 4.4, 0, 'OO', half, 1], [6.6, 3.05, 0, 'TH', half, .55], [5.72, 2.95, 0, 'TH', half, .4],
   // Up on bricks along the front of the crib, then back underneath it.
   [5.6, 2.83, 0, 'WW', half], [5.24, 2.47, ledge, 'WW', half], [4.96, 2.19, ledge, 'WW', half, .4], [4.72, 2.19, ledge, 'WW', half], [4.36, 2.19, 0, 'HH', half], [4.08, 2.19, 0, 'HH', half, .24],
   [4.08, 1.54, 0, 'TH', half, .3], [5.16, 1.6, 0, 'TH', half, .4],
@@ -33,7 +34,7 @@ const route = [
   [7.4, 1.3, house, 'OO', half], [7.4, .72, house, 'OO', half, .28], [6.2, .72, house, 'HH', half], [6.0, .72, 0, 'HH', half],
   // 5 Past the rocking horse, up on bricks along the back of the crib, under the daybed and out at its front.
   [5.42, .72, 0, 'WW', half], [4.98, .72, ledge, 'WW', half], [4.2, .72, ledge, 'WW', half], [3.76, .72, 0, 'TH', half],
-  [2.85, .72, 0, 'TT', half, .3], [2.8, 1.8, 0, 'TH', half, .3],
+  [2.85, .72, 0, 'TH', half, .3], [2.8, 1.8, 0, 'TH', half, .3],
   // 6 Between brick walls and over their bridge.
   [1.4, 1.65, 0, 'HT', half, .3], [1.4, 2.55, 0, 'HH', half, .3], [1.75, 2.55, 0, 'WW', half], [2.15, 2.55, bridge, 'WW', half], [2.75, 2.55, bridge, 'WW', half, .27],
   [2.75, 3.3, bridge, 'WW', half, .27], [2.3, 3.3, bridge, 'WW', half], [1.9, 3.3, 0, 'HH', half], [1.4, 3.3, 0, 'HT', half, .25], [1.4, 4.2, 0, 'HT', half, .3], [.5, 4.2, 0, 'HH', half, .35],
@@ -44,7 +45,7 @@ const route = [
   [3.5, .92, bed, 'OO', half], [3.5, 1.32, crib, 'OO', half], [3.5, 1.93, crib, 'WW', half], [3.5, 2.66, 0, 'HH', half],
   // 10 Round the long way, over the railway and across it, while the bouncer goes straight on. 11 The sweeps home.
   [3.5, 2.86, 0, 'TH', open, .6], [4.5, 3.26, 0, 'TH', open, .6], [4.5, 3.7, 0, 'WW', half], [4.5, 3.98, hump, 'WW', half], [4.5, 4.35, 0, 'TH', open], [4.45, 4.9, 0, 'TH', open, .4],
-  [2.85, 4.95, 0, 'TT', open, .5], [2.5, 3.85, 0, 'TT', open, .35], [1.92, 3.85, 0, 'TH', open, .35], [1.65, 4.95, 0, 'TT', open, .5], [.6, 4.95, 0, 'HT', open, .42],
+  [2.85, 4.95, 0, 'TT', open, .5], [2.5, 3.85, 0, 'TH', open, .35], [1.92, 3.85, 0, 'TH', open, .35], [1.65, 4.95, 0, 'HT', open, .5], [.6, 4.95, 0, 'HT', open, .42],
 ]
 /** The shortcut: over the bouncer from the foot of the slide to the far side of the railway. `half` is half the width that is kept free. */
 const shortcut = { half: .11, path: [[3.44, 3.0], [3.44, 3.34], [3.44, 3.62], [3.44, 4.2], [3.5, 4.85]] }
@@ -421,20 +422,6 @@ const place = p => `(${(p[0] / metre + room.x / 2).toFixed(2)}, ${(p[1] / metre 
   console.log('edges:', Object.entries(lengths).map(([k, v]) => k + ' ' + Math.round(v / 2 / count * 100) + '%').join(', '))
 }
 
-// ---------------------------------------------------------------- the floor that counts as track
-const cell = 21.8, rows = [], ground = points.map((p, i) => [...p, edges[i] + half * metre * .45]).filter(p => p[2] < 5)
-for (let j = 0; Y(0) + j * cell < Y(room.y); j++) {
-  const runs = [0]
-  let inside = false
-  for (let i = 0; i < Math.ceil(room.x * metre / cell); i++) {
-    const x = X(0) + (i + .5) * cell, y = Y(0) + (j + .5) * cell
-    const now = ground.some(p => Math.hypot(p[0] - x, p[1] - y) < p[3]) || inShortcut(x, y) || Math.hypot(x - X(pit.x), y - Y(pit.y)) < pit.r * metre
-    if (now !== inside) { runs.push(0); inside = now }
-    runs[runs.length - 1]++
-  }
-  rows.push(runs)
-}
-
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
 const track = {
@@ -447,7 +434,6 @@ const track = {
   // A car that missed the jump to the crib needs a run-up for its next try.
   noRecover: [zone('Rockers', horse.x, .72, .5, .5, -.01, .1), zone('Bubbles', 2.75, bubbles.y, .4, .4, .1, .2), zone('Crossing', 4.1, 4.9, .7, .6, -.01, .1),
     zone('Run-up', 1.6, .46, 1.1, .8, .75, .9), zone('Daybed landing', 2.45, .56, .4, .9, .4, .6), zone('Step', 5.8, .72, .7, .5, -.01, .1)],
-  area: { x: r2(X(0)), y: r2(Y(0)), cell, rows },
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const spot = ({ x, y }, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), u = v => r2(v * metre)

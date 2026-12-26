@@ -145,7 +145,7 @@ test('every edge of the road is what the track says: tape, objects or a drop, an
     if ('HW'.includes(kind) && !near(nursery.edges[i] + 12, 40)) wrong.solid++
     if (kind === 'D' && [40, 75, 105].every(off => (world.support(...beside(i, side, nursery.edges[i] + off), z)?.height ?? -99) > z - 14)) wrong.D++
   }))
-  assert.ok(share.T > .3 * 2 * n, 'tape: ' + share.T)
+  assert.ok(share.T > .25 * 2 * n, 'tape: ' + share.T)
   assert.ok(share.H + share.W > .3 * 2 * n, 'objects: ' + (share.H + share.W))
   // The ends of a stretch, where one kind of edge gives way to another, may be loose.
   assert.ok(wrong.T < .03 * share.T, wrong.T + ' lengths of tape have something standing on them')

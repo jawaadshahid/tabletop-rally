@@ -2,6 +2,7 @@ import { savedCar } from './garage/car-menu.ts'
 import type { GarageCarModel } from './garage/cars.ts'
 import { fixedStep } from './driving.ts'
 import { skippedWords } from './room-protocol.ts'
+import { stuckHint } from './stuck-hint.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
 import { finishLoading, loadingStage } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
@@ -21,7 +22,7 @@ const adapters = {
     const chosen = savedCar()
     const { draw, setCar } = await garageRenderer(canvas, track, [chosen], garageQuality(), session.world.support)
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: () => track.halfWidth, shortcut: undefined, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         session.tick(controls)
@@ -50,7 +51,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await officeRenderer(canvas, [savedCar()], session.world.support)
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => office.edges[sample], shortcut: office.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -69,7 +70,7 @@ const adapters = {
     }
   },
   async games(canvas: HTMLCanvasElement) {
-    const { gamesSession } = await import('./games/games-course.ts')
+    const { games, gamesSession } = await import('./games/games-course.ts')
     const { gamesRenderer } = await import('./games/games-render.ts')
     const { gamesBetween, packGames } = await import('./games/games-motion.ts')
     const { officeFollower } = await import('./office/office-camera.ts')
@@ -82,7 +83,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await gamesRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => games.edges[sample], shortcut: games.chute.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -113,7 +114,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await bathroomRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => bathroom.edges[sample], shortcut: bathroom.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -132,7 +133,7 @@ const adapters = {
     }
   },
   async garden(canvas: HTMLCanvasElement) {
-    const { gardenSession } = await import('./garden/garden-course.ts')
+    const { garden, gardenSession } = await import('./garden/garden-course.ts')
     const { gardenRenderer } = await import('./garden/garden-render.ts')
     const { gardenBetween, packGarden } = await import('./garden/garden-motion.ts')
     const { gardenSound } = await import('./garden/garden-sound.ts')
@@ -144,7 +145,7 @@ const adapters = {
     const { draw, setCar } = await gardenRenderer(canvas, [savedCar()], session)
     const hear = gardenSound(session)
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => garden.edges[sample], shortcut: garden.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -164,7 +165,7 @@ const adapters = {
     }
   },
   async kitchen(canvas: HTMLCanvasElement) {
-    const { kitchenSession } = await import('./kitchen/kitchen-course.ts')
+    const { kitchen, kitchenSession } = await import('./kitchen/kitchen-course.ts')
     const { kitchenRenderer } = await import('./kitchen/kitchen-render.ts')
     const { kitchenBetween, packKitchen } = await import('./kitchen/kitchen-motion.ts')
     const { officeFollower } = await import('./office/office-camera.ts')
@@ -176,7 +177,7 @@ const adapters = {
     const hazards = { clock: kitchenBetween(was) }
     const { draw, setCar } = await kitchenRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => kitchen.edges[sample], shortcut: kitchen.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -208,7 +209,7 @@ const adapters = {
     let was = now()
     const { draw, setCar } = await nurseryRenderer(canvas, [savedCar()], { world: session.world, hazards })
     return {
-      world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      session, widthAt: (sample: number) => nursery.edges[sample], shortcut: nursery.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
       tick(controls: Controls) {
         drawn.note()
         was = now()
@@ -234,6 +235,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   const adapter = await adapters[track](canvas)
   loadingStage(90)
   const { driver, tick, render, timing, setCar } = adapter
+  const stuck = stuckHint(adapter.session, adapter.widthAt, track !== 'garage', adapter.shortcut)
   const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar
   let engine = savedCar().engine
   const license = document.createElement('link')
@@ -250,6 +252,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
     carry += Math.min(50, delta) / 1000
     while (carry >= fixedStep) {
       tick(input)
+      stuck.step(input)
       carry -= fixedStep
     }
     const car = driver.car
@@ -263,7 +266,7 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       finishLoading()
     }
 
-    return { car, engine, world: adapter.world, laps: driver.laps, missed: driver.missed, ...timing() }
+    return { car, engine, world: adapter.world, laps: driver.laps, missed: driver.missed, stuck: stuck.on, ...timing() }
   }
   return {
     reset: () => driver.recover(), frame,
