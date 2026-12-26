@@ -3,7 +3,7 @@
 // of each corner, which costs a phone next to nothing. It is all in patches, so that only those in the picture are drawn.
 import {
   ADDRESS_CLAMP_TO_EDGE, Asset, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
-  PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec2, Vec3,
+  PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec3,
 } from 'playcanvas'
 import type { Application, RenderComponent } from 'playcanvas'
 import grassData from '../assets/garden/garden-grass.json' with { type: 'json' }
@@ -15,6 +15,8 @@ import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
 import { garden } from './garden-course.ts'
+import { gardenPond } from './garden-pond.ts'
+import { gardenCycle } from './hazards.ts'
 
 const metres = 1 / garden.track.unitsPerMetre
 
@@ -56,9 +58,24 @@ const bladesThroughPaint = [
       dAlpha = material_opacity * mix(.42, 1.0, smoothstep(.12, .5, covered));` },
 ] as const
 
-/** Puts it in the scene. `sun` is the light on whatever moves, `sky` what the water mirrors. `frame` is to be called for each frame with
- *  the middle of the picture. */
-export async function gardenLook(app: Application, sun: Entity, sky: Texture, seeThrough: (solid: StandardMaterial) => StandardMaterial) {
+/** A light breeze: what grows sways, the more the higher it stands over its own ground (the fourth number of its colour, 1 at .25 m), and
+ *  gusts run over the garden, so that no two plants move as one. */
+const breeze = [
+  { chunk: 'transformVS', from: 'vec4 getPosition() {', to: `
+    uniform float windTime;
+    vec4 getPosition() {` },
+  { chunk: 'transformVS', from: 'dPositionW = posW.xyz;', to: `
+      vec2 stands = posW.xz;
+      float gust = .55 + .45 * sin(dot(stands, vec2(1.9, 1.3)) - windTime * .85) * sin(dot(stands, vec2(-.8, 1.7)) - windTime * .53 + 1.0);
+      float flutter = sin(dot(stands, vec2(31.0, 23.0)) + windTime * 4.7) * .28 + sin(dot(stands, vec2(-17.0, 41.0)) - windTime * 6.1) * .16;
+      float bends = vertex_color.a * (.0085 * gust * (1.0 + .5 * sin(dot(stands, vec2(5.0, 7.0)) - windTime * 2.1)) + .0045 * flutter * (.4 + gust));
+      posW.xz += bends * vec2(-.80, .60);
+      dPositionW = posW.xyz;` },
+] as const
+
+/** Puts it in the scene. `sun` is the light on whatever moves. `frame` is to be called for each frame with the middle of the picture
+ *  and the place of the camera. */
+export async function gardenLook(app: Application, sun: Entity, seeThrough: (solid: StandardMaterial) => StandardMaterial) {
   const device = app.graphicsDevice
   const [room, plants, lightPicture, shadePicture] = await Promise.all([loadKit(app, 'Garden', roomUrl), loadKit(app, 'Plants', plantsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
@@ -95,7 +112,7 @@ export async function gardenLook(app: Application, sun: Entity, sky: Texture, se
   }
 
   const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>(), fading: FadingPart[] = []
-  let water: StandardMaterial | undefined
+  let pond: ReturnType<typeof gardenPond> | undefined
   app.root.addChild(still)
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and its patch, or the group it fades with.
@@ -110,17 +127,8 @@ export async function gardenLook(app: Application, sun: Entity, sky: Texture, se
         material.vertexColorGamma = true
         material.useSkybox = false
         for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = 8
-        if (material.name === 'water') {
-          water = material
-          material.envAtlas = sky
-          material.reflectivity = .9
-          material.normalMap = ripples(device)
-          // It has no picture of its own, so the waves lie by its place in the light picture, two or so to a metre.
-          material.normalMapUv = 1
-          material.normalMapTiling.copy(wavesPerPicture(instance.mesh!))
-          material.bumpiness = .55
-        }
         changeShader(device, material, roomLines)
+        if (material.name === 'water') pond = gardenPond(device, material, instance.aabb)
         if (material.name === 'paint') changeShader(device, material, bladesThroughPaint)
         material.setParameter('gamesShade', shadows)
         material.update()
@@ -146,6 +154,7 @@ export async function gardenLook(app: Application, sun: Entity, sky: Texture, se
   leafy.emissiveIntensity = 2
   leafy.emissiveVertexColor = leafy.vertexColorGamma = true
   leafy.cull = CULLFACE_NONE
+  changeShader(device, leafy, breeze)
   leafy.update()
   const grown = plants.instantiateRenderEntity()
   app.root.addChild(grown)
@@ -169,47 +178,18 @@ export async function gardenLook(app: Application, sun: Entity, sky: Texture, se
   above.addComponent('render', { castShadows: true, layers: [shade.id], meshInstances: [new MeshInstance(discs, unseen)] })
   app.root.addChild(above)
   tufts(app, leafy)
-  function frame(middle: Vec3, time: number) {
+  let shown = 0, flow = 0
+  function frame(middle: Vec3, eye: Vec3, time: number) {
     inView.center.set(middle.x, middle.y - .3, middle.z)
     sunHere.light!.shadowBounds = inView
-    if (water) {
-      water.normalMapOffset.set(time * .035 % 1, time * .02 % 1)
-      water.update()
-    }
+    // The garden's clock starts again every so often, or when a race does: water and wind just go on.
+    const passed = (time - shown + gardenCycle) % gardenCycle
+    flow = passed < 1 ? flow + passed : flow || time
+    shown = time
+    pond?.(eye, time, flow)
+    leafy.setParameter('windTime', flow % 3600)
   }
   return { frame, fading }
-}
-
-/** How often the waves repeat across the whole light picture for one repeat to cover .6 m of this mesh. */
-function wavesPerPicture(mesh: Mesh) {
-  const places: number[] = [], uvs: number[] = []
-  mesh.getPositions(places)
-  mesh.getUvs(1, uvs)
-  const extent = (list: number[], step: number, at: number) => { let low = Infinity, high = -Infinity; for (let i = at; i < list.length; i += step) { low = Math.min(low, list[i]); high = Math.max(high, list[i]) } return high - low }
-  const wide = Math.max(extent(uvs, 2, 0), extent(uvs, 2, 1)) / (Math.max(...uvs.slice(0, 200)) > 1.01 ? 65535 : 1)
-  const often = 2 / .6 / Math.max(wide, 1e-3)                          // the pond is 2 m long
-  return new Vec2(often, often)
-}
-
-/** Little waves for the pond, from a few sines that fit the picture, so that it repeats without a seam. */
-function ripples(device: Application['graphicsDevice']) {
-  const size = 128, waves = [[2, 3, .9, 0], [-3, 2, .8, 1.7], [5, -2, .45, 4], [4, 5, .4, 2.6], [-7, 3, .25, 5.1], [6, -8, .2, .6]], texture = new Texture(device, { name: 'Ripples', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true })
-  const pixels = texture.lock() as Uint8Array
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let dx = 0, dy = 0
-    for (const [a, b, high, turn] of waves) {
-      const slope = Math.cos((a * x + b * y) / size * 2 * Math.PI + turn) * high
-      dx += slope * a / 6
-      dy += slope * b / 6
-    }
-    const l = Math.hypot(dx, dy, 3), i = 4 * (y * size + x)
-    pixels[i] = 127.5 + 127.5 * dx / l
-    pixels[i + 1] = 127.5 + 127.5 * dy / l
-    pixels[i + 2] = 127.5 + 127.5 * 3 / l
-    pixels[i + 3] = 255
-  }
-  texture.unlock()
-  return texture
 }
 
 /** The grass that stands up: each tuft a few blades, bent over and coming to a point, dark at the foot. In patches, so that only those in
@@ -218,21 +198,36 @@ function tufts(app: Application, material: StandardMaterial) {
   let seed = 7
   const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296
   const greens = [[.24, .42, .075], [.17, .34, .055], [.32, .47, .11], [.12, .27, .045], [.40, .46, .16]], patches = new Map<string, { at: number[]; c: number[]; order: number[] }>()
-  for (let i = 0; i < grassData.tufts.length; i += 4) {                // x, y, how tall, how sunny
-    const [x, y, tall, lit] = grassData.tufts.slice(i, i + 4)
+  const patchOf = (x: number, y: number) => {
     const key = [x, y].map(v => Math.floor(v * metres / .9)).join(), patch = patches.get(key) ?? { at: [], c: [], order: [] }
     patches.set(key, patch)
+    return patch
+  }
+  type Blade = { x: number; y: number; angle: number; far: number; long: number; over: number; wide: number; green: number[]; lit: number }
+  function blade({ x, y, angle, far, long, over, wide, green, lit }: Blade) {
+    const patch = patchOf(x, y), out = [Math.cos(angle), Math.sin(angle)], first = patch.at.length / 3
+    const put = (along: number, up: number, side: number, light: number) => {
+      patch.at.push((x + out[0] * (far + along) - out[1] * side) * metres, up * metres, (y + out[1] * (far + along) + out[0] * side) * metres)
+      for (let k = 0; k < 3; k++) patch.c.push(255 * Math.min(1, green[k] * light * (skyLight[k] + sunLight[k] * lit * .8) / 2) ** (1 / 2.2))
+      patch.c.push(255 * Math.min(1, up * metres / .25))
+    }
+    for (const [along, up, half, light] of [[0, 0, wide, .30], [.28, .55, wide * .9, .62]]) for (const side of [-1, 1]) put(over * along, long * up, side * half, light)
+    put(over, long * .92, 0, 1.15)
+    patch.order.push(...[0, 1, 2, 2, 1, 3, 2, 3, 4].map(k => first + k))
+  }
+  const { tufts: grown, fringe } = grassData
+  for (let i = 0; i < grown.length; i += 4) {                          // x, y, how tall, how sunny
+    const [x, y, tall, lit] = grown.slice(i, i + 4)
     for (let b = 0; b < 8; b++) {
-      const a = random() * 6.283, out = [Math.cos(a), Math.sin(a)], far = random() * 5, long = tall * (.65 + .5 * random()), over = (.3 + .8 * random()) * long * .7, wide = .75 + .5 * random()
-      const green = greens[Math.floor(random() * greens.length)], first = patch.at.length / 3
-      const put = (along: number, up: number, side: number, light: number) => {
-        patch.at.push((x + out[0] * (far + along) - out[1] * side) * metres, up * metres, (y + out[1] * (far + along) + out[0] * side) * metres)
-        for (let k = 0; k < 3; k++) patch.c.push(255 * Math.min(1, green[k] * light * (skyLight[k] + sunLight[k] * lit * .8) / 2) ** (1 / 2.2))
-        patch.c.push(255)
-      }
-      for (const [along, up, half, light] of [[0, 0, wide, .30], [.28, .55, wide * .9, .62]]) for (const side of [-1, 1]) put(over * along, long * up, side * half, light)
-      put(over, long * .92, 0, 1.15)
-      patch.order.push(...[0, 1, 2, 2, 1, 3, 2, 3, 4].map(k => first + k))
+      const long = tall * (.65 + .5 * random())
+      blade({ x, y, lit, long, angle: random() * 6.283, far: random() * 5, over: (.3 + .8 * random()) * long * .7, wide: .75 + .5 * random(), green: greens[Math.floor(random() * greens.length)] })
+    }
+  }
+  for (let i = 0; i < fringe.length; i += 5) {                         // the same and which way it leans: over the edge of the mown grass
+    const [x, y, tall, lit, angle] = fringe.slice(i, i + 5)
+    for (let b = 0; b < 2; b++) {
+      const long = tall * (.7 + .5 * random())
+      blade({ x: x + 3 * random() - 1.5, y: y + 3 * random() - 1.5, lit, long, angle: angle + random() - .5, far: 0, over: (.5 + .7 * random()) * long, wide: .55 + .35 * random(), green: greens[Math.floor(random() * greens.length)] })
     }
   }
   for (const { at, c, order } of patches.values()) {

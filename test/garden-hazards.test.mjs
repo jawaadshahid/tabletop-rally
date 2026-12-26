@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
-import { antsAt, ballAt, ballPart, beesWarn, frogAt, gardenCycle, hazardFree, jetAt, moleAt, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
+import { antsAt, ballAt, ballPart, beesWarn, frogAt, frogLands, frogLeaves, frogRound, gardenCycle, hazardFree, jetAt, moleAt, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -234,4 +234,13 @@ test('laps count whatever the clock says when they start', async t => {
     assert.equal(session.state.laps, 1)
     assert.ok(session.state.recoveries <= 1, session.state.recoveries + ' recoveries')
   })
+})
+
+test('the pond breaks into rings as the frog leaves one pad and lands on the other', () => {
+  const { frog } = garden.hazards, off = (time, pad) => { const f = frogAt(frog, time); return Math.hypot(f.x - pad.x, f.y - pad.y) }
+  for (const way of [0, 1]) {
+    const start = way * frogRound, here = frog.pads[way], there = frog.pads[1 - way]
+    assert.ok(off(start + frogLeaves - .01, here) < 1e-6 && off(start + frogLeaves + .05, here) > 1)
+    assert.ok(off(start + frogLands - .05, there) > 1 && off(start + frogLands + .001, there) < 1e-6)
+  }
 })

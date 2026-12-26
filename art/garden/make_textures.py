@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "garage"))
 import make_surface_textures as kit                                    # noqa: E402
 
 TEX = kit.TEX = os.path.join(HERE, "textures")
-TILE = {"mown": .9, "lawn": .9, "soil": .6, "path": .7, "bark": .3, "gravel": .4, "hedge": .4}
+TILE = {"mown": .9, "lawn": .9, "soil": .6, "path": .7, "bark": .2, "gravel": .4, "hedge": .4, "pond": .8, "rock": .22, "brick": .16}
 SIZE = 1024
 TO_SUN = (.5, .35, .66)                                                # x, y away from the player, up: toSun in build-garden.mjs
 
@@ -238,22 +238,114 @@ def path():
     return h, "#b89568"
 
 
+def relief(name, high, colour, n):
+    """A surface from its height (metres) and its colour at n by n spots, to be photographed like the heaps, so that hollows fall dark."""
+    h = Heap(name)
+    grid, index = np.linspace(-h.tile / 2, h.tile / 2, n + 1), np.arange(n + 1) % n
+    x, y = np.meshgrid(grid, grid)
+    h.verts.append(np.stack([x, y, (high - high.min())[np.ix_(index, index)] + .001], -1).reshape(-1, 3))
+    h.tints.append(colour[np.ix_(index, index)].reshape(-1, 3))
+    first = (np.arange(n)[:, None] * (n + 1) + np.arange(n)[None, :]).ravel()
+    h.faces += np.stack([first, first + 1, first + n + 2, first + n + 1], 1).tolist()
+    h.count = (n + 1) ** 2
+    return h
+
+
+def plates(b, across, along, warp, jitter=.42):
+    """Cells that repeat over the picture's edges: how far each spot is from the nearest seam, in cells, and a number of its cell's own."""
+    x, y = b.x + warp[0], b.y + warp[1]
+    u, v = x * across, y * along
+    iu, iv, shift = np.floor(u).astype(int), np.floor(v).astype(int), b.rng.uniform(-jitter, jitter, (along, across, 2))
+    own, near, next_, whose = b.rng.random((along, across)), np.full(x.shape, 9.0), np.full(x.shape, 9.0), np.zeros(x.shape)
+    for dv in (-1, 0, 1):
+        for du in (-2, -1, 0, 1, 2):
+            cu, cv = iu + du, iv + dv
+            move = shift[cv % along, cu % across]
+            # Every other row is half a cell on, as bark and stones lie.
+            d = np.hypot(u - cu - .5 - .5 * (cv % 2) - move[..., 0], v - cv - .5 - move[..., 1])
+            closer = d < near
+            next_ = np.where(closer, near, np.minimum(next_, d))
+            whose = np.where(closer, own[cv % along, cu % across], whose)
+            near = np.where(closer, d, near)
+    return next_ - near, whose
+
+
+def tones(t, *stops):
+    return kit.ramp(np.clip(t, 0, 1), *[linear(c) for c in stops])
+
+
 def bark():
-    """Plates of bark, longer than wide, with dark furrows between them and a little moss; the trunk runs along U."""
-    h = Heap("bark")
+    """Old bark: long ridges that part and meet again, grey where the weather has them, with deep furrows between. The trunk runs along U."""
+    n = 700
+    b = kit.Brush("bark", n)
+    wander = .016 * b.noise(7, (1.6, .5)) + .005 * b.noise(30, (1.7, .5))
+    seam, own = plates(b, 5, 30, (.05 * b.noise(12), wander))
+    ridge = kit.step(.03, .42, seam + .10 * b.noise(60, (2, .6), rough=.4))
+    cracks, _ = plates(b, 17, 52, (.02 * b.noise(24), wander + .004 * b.noise(40)))                    # each ridge splits across, not as deep
+    fibre = b.noise(260, (7, .9), rough=.3)
+    high = .0052 * ridge * (.70 + .5 * own) + .0011 * kit.step(.0, .22, cracks) * ridge + .00055 * fibre + .0008 * b.noise(40, (2, .7))
+    t = .30 + .27 * ridge * (.62 + .55 * own) + .13 * fibre + .10 * b.noise(14)
+    colour = tones(t, "#2f251d", "#5b4a3b", "#86725c", "#a8957d", "#c0b29c")
+    mossy = kit.step(.30, .75, b.noise(7) + .35 * b.noise(60, rough=.4)) * (1 - .55 * ridge)
+    colour = kit.lay(colour, linear("#6b7443"), .62 * mossy)
+    pale = kit.step(.46, .60, b.noise(13, rough=.7)) * ridge * kit.step(-.2, .4, b.noise(90, rough=.2))  # lichen, on the ridges only
+    return relief("bark", high, kit.lay(colour, linear("#a9ab92"), .30 * pale), n), "#2a1d14"
+
+
+def rock():
+    """Field stone: fine grain, pits, dark and glittering specks, and rounds of lichen. The models give it its colour."""
+    n = 600
+    b = kit.Brush("rock", n)
+    pits, specks, light = b.dots(520, (.0020, .0060)), b.dots(1500, (.0010, .0032)), b.dots(1100, (.0010, .0026))
+    grain = b.noise(220, rough=.25)
+    high = .0011 * b.noise(9) + .0006 * b.noise(40, rough=.5) + .00022 * grain - .0009 * b.blur(pits, 1.2)
+    tone = .74 + .11 * b.noise(6) + .09 * b.noise(34, rough=.5) + .075 * grain
+    colour = np.clip(tone, .2, 1)[..., None] * np.array((1.0, .985, .955))
+    colour = kit.lay(colour, (.30, .285, .27), .60 * b.blur(specks, .7))
+    colour = kit.lay(colour, (.97, .96, .93), .55 * b.blur(light, .7))
+    edge = .16 * b.noise(60, rough=.4)
+    for tint, count, size, much in (("#c5cbb2", 9, (.035, .085), .66), ("#d0a24e", 5, (.018, .042), .58), ("#7f8a5c", 7, (.03, .07), .42)):
+        spots = kit.step(.40, .58, b.blur(b.dots(count, size), 13) + 2.2 * edge)
+        colour = kit.lay(colour, linear(tint), much * spots * (.75 + .25 * grain))
+    return relief("rock", high, colour, n), "#808080"
+
+
+def brick():
+    """A hand-made brick after some winters: sandy, pitted, burnt darker here and there, with lime still on it and green in its pores."""
+    n = 600
+    b = kit.Brush("brick", n)
+    pits, grit = b.dots(420, (.0030, .0100)), b.dots(1100, (.0010, .0030))
+    grain, patch = b.noise(260, rough=.1), b.noise(5)
+    creases = b.scratches(26, (.06, .30), (-.25, .25), 1.6, .5)
+    high = .0007 * b.noise(14) + .00028 * grain - .0011 * b.blur(pits, 1.3) - .0007 * creases
+    colour = tones(.50 + .24 * patch + .16 * b.noise(36, rough=.5) + .20 * grain, "#683a2e", "#8a4c3c", "#9f6450", "#b88a72")
+    colour = kit.lay(colour, linear("#d9b592"), .55 * b.blur(grit, .8))
+    colour = kit.lay(colour, linear("#4c2a22"), .55 * kit.step(.45, .95, b.noise(8) - .25 * grain))
+    colour = kit.lay(colour, linear("#ddd2c0"), .62 * kit.step(.42, .85, b.noise(11, rough=.8) + .30 * b.noise(80, rough=.3)))
+    colour = kit.lay(colour, linear("#6d7a45"), .55 * kit.step(.55, .95, b.noise(9) + .3 * b.blur(pits, 3) + .2 * grain))
+    return relief("brick", high, colour, n), "#8a4c3c"
+
+
+def pond():
+    """The bed of the pond: silt with pebbles half sunk in it, green with algae, and a few of last year's leaves."""
+    n = 256
+    b = kit.Brush("pond", n)
+    h = relief("pond", .004 * b.noise(9) + .0008 * b.noise(70, rough=.3), tones(.5 + .4 * b.noise(6) + .15 * b.noise(60, rough=.4), "#5c5236", "#7b6d49", "#988860"), n)
     rng, half = h.rng, h.tile / 2
-    browns = [np.array(linear(c)) for c in ("#8a7058", "#77604a", "#9a8268", "#695340", "#a08d76")]
-    verts, faces = ball()
-    for long, wide, count, z in (((.008, .017), (.0020, .0036), 2600, .000), ((.012, .026), (.0024, .0042), 1500, .0014)):
+    stones = [np.array(linear(c)) for c in ("#a59a84", "#857c6b", "#bdb199", "#6f6a5c", "#93835f", "#7f8660", "#cbbfa8")]
+    for size, count in (((.003, .007), 5200), ((.008, .016), 1150), ((.018, .034), 120)):
         for _ in range(count):
             x, y = rng.uniform(-half, half, 2)
-            a, tint = rng.normal(0, .13), browns[rng.integers(5)] * rng.uniform(.7, 1.2)
-            if rng.uniform() < .025:
-                tint = np.array(linear("#767a50")) * rng.uniform(.7, 1.1)
-            shape = verts * rng.uniform(.75, 1.15, (len(verts), 1)) * (rng.uniform(*long), rng.uniform(*wide), .0022)
-            turned = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
-            h.put(shape @ turned.T + (x, y, z), faces, [tint * rng.uniform(.85, 1.15) for _ in verts], long[1])
-    return h, "#2a1d14"
+            r = rng.uniform(*size)
+            crumb(h, x, y, .001 + r * .12, r, .55, stones[rng.integers(7)] * rng.uniform(.62, 1.1))
+    for _ in range(34):
+        x, y = rng.uniform(-half, half, 2)
+        a, long, lie = rng.uniform(0, 6.28), rng.uniform(.030, .052), rng.uniform(.012, .020)
+        out, side = np.array((math.cos(a), math.sin(a), 0)), np.array((-math.sin(a), math.cos(a), 0))
+        rim = [(math.cos(t) * .5, math.sin(t) * .24 * (1 - .35 * math.cos(t))) for t in (k * math.pi / 7 for k in range(14))]
+        tint = np.array(linear(("#8a6a3c", "#6f5230", "#9c8450")[rng.integers(3)]))
+        h.put([np.array((x, y, lie))] + [np.array((x, y, lie - .003)) + (out * u + side * v) * long for u, v in rim], [(0, k + 1, (k + 1) % 14 + 1) for k in range(14)], [tint * 1.2] + [tint] * 14, long)
+    return h, "#5c5236"
 
 
 def gravel():
