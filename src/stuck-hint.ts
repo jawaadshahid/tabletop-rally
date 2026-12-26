@@ -42,5 +42,5 @@ export function stuckHint({ state, course }: Pick<ReturnType<typeof garageSessio
       furthest = state.sample
     } else away += fixedStep
   }
-  return { step, get on() { return !helped && trying >= jammed.tries || away >= (helped ? lostAfterHelp : lostAfter) } }
+  return { step, get onShortcut() { return onShortcut() }, get on() { return !helped && trying >= jammed.tries || away >= (helped ? lostAfterHelp : lostAfter) } }
 }
