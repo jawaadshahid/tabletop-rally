@@ -207,8 +207,9 @@ export class OnlineRoom {
 
   frame(delta: number) {
     if (this.slot === undefined) return
-    const frame = this.playback.frame(delta, this.slot)
-    if (frame) this.metrics?.frame(frame.holding, frame.bufferTargetMs, frame.appliedSteeringProbe)
+    const now = performance.now()
+    const frame = this.playback.frame(delta, this.slot, now)
+    if (frame) this.metrics?.frame(frame.holding, frame.bufferTargetMs, frame.appliedSteeringProbe, now, frame.coasting)
     return frame
   }
 

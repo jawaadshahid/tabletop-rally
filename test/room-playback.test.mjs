@@ -65,8 +65,11 @@ test('the playback target rises on repeated late arrivals and eases back after a
   for (let i = 0; i < 59; i++) assert.equal(push(50, 1), 150)
   assert.equal(push(50, 1), 150)
   assert.equal(push(50, 1), 149.5)
-  for (let i = 0; i < 149; i++) push(50, 1)
+  for (let i = 0; i < 148; i++) push(50, 1)
   assert.equal(push(50, 1), 75)
+
+  for (let i = 0; i < 30; i++) push(50, 1)
+  assert.equal(push(50, 1), 60)
 
   playback.clear()
   assert.equal(push(50), 75)
@@ -115,4 +118,128 @@ test('playback interpolates each car by slot even when the running order changes
   const { cars } = playback.frame(40, 3)
   assert.ok(cars[0].x > 20 && cars[0].x < 30)
   for (const slot of [1, 2, 3]) assert.ok(Math.abs(cars[slot].x - cars[0].x - slot * 20) < 1e-8)
+})
+
+test('recovered jitter stays near one snapshot of buffering and repeated gaps warn until stable', () => {
+  const playback = new RoomPlayback()
+  for (let i = 0; i <= 200; i++) {
+    const time = i * 50
+    const arrival = time + (i && i % 20 === 0 ? 30 : 0)
+    playback.push(snapshot(time, 0), arrival)
+    const frame = playback.frame(16, 0, arrival)
+    assert.ok(frame.bufferTargetMs <= 75)
+    assert.equal(frame.unstable, false)
+  }
+  playback.push(snapshot(10050, 0), 10140)
+  assert.equal(playback.frame(16, 0, 10140).unstable, false)
+  playback.push(snapshot(10100, 0), 10250)
+  assert.equal(playback.frame(16, 0, 10250).unstable, true)
+  for (let i = 1; i <= 60; i++) {
+    playback.push(snapshot(10100 + i * 50, 0), 10250 + i * 50)
+    assert.equal(playback.frame(50, 0, 10250 + i * 50).unstable, i < 60)
+  }
+})
+
+test('a live hold warns before packets resume and idle, round and reconnect reset it', () => {
+  const playback = new RoomPlayback()
+  playback.push(snapshot(0, 0), 0)
+  for (let i = 1; i <= 4; i++) playback.frame(50, 0, i * 50)
+  assert.equal(playback.frame(16, 0, 216).unstable, true)
+  playback.push(snapshot(50, 0, 1), 220)
+  assert.equal(playback.frame(16, 0, 220).unstable, false)
+  playback.push(snapshot(100, 0, 1), 420)
+  assert.equal(playback.frame(16, 0, 420).unstable, true)
+  playback.push({ ...snapshot(150, 0, 1), idle: true }, 470)
+  assert.equal(playback.frame(50, 0, 1500).unstable, false)
+  playback.push(snapshot(200, 0, 1), 1550)
+  assert.equal(playback.frame(16, 0, 1550).unstable, false)
+  playback.clear()
+  assert.equal(playback.frame(16, 0, 1566), undefined)
+})
+
+function straight(time, track = 'desk') {
+  const s = snapshot(time, time * .4)
+  s.race = { mode: 'laps', phase: 'racing', setup: { track } }
+  s.players.length = 1
+  s.players[0].car.vx = 400
+  s.players[0].desk = { phase: 'surface', recovery: 0, pitch: 0, roll: 0 }
+  s.players[0].appliedSteeringProbe = time
+  return s
+}
+
+function reachLatest(playback, latest) {
+  playback.push(straight(0, latest.race.setup.track), 0)
+  playback.push(latest, 50)
+  for (let i = 0; i < 3; i++) playback.frame(50, 0)
+}
+
+test('bounded visual motion preserves snapshot positions, holds and confirmed steering across all tracks', () => {
+  for (const track of ['desk', 'garage', 'games', 'bathroom', 'garden', 'kitchen', 'nursery']) {
+    const playback = new RoomPlayback()
+    const latest = straight(50, track)
+    reachLatest(playback, latest)
+    const first = playback.frame(16, 0)
+    assert.ok(first.holding && first.coasting)
+    assert.ok(first.cars[0].x > 20 && first.cars[0].x < 25)
+    assert.equal(playback.frame(24, 0).cars[0].x, 25)
+    const frozen = playback.frame(50, 0)
+    assert.equal(frozen.coasting, false)
+    assert.equal(frozen.cars[0].x, 25)
+    assert.equal(latest.players[0].car.x, 20)
+    playback.push(straight(100, track), 250)
+    const resumed = playback.frame(16, 0)
+    assert.ok(resumed.cars[0].x > 25 && resumed.cars[0].x < 40)
+    assert.equal(resumed.appliedSteeringProbe, 50)
+    assert.equal(resumed.holding, false)
+    assert.equal(playback.frame(50, 0).cars[0].x, 40)
+  }
+})
+
+test('no coasting through discontinuities, turns, nearby cars, shared cameras or inactive phases', () => {
+  for (const change of [
+    s => { s.race.mode = 'elimination' },
+    s => { s.race.camera = { x: 0, y: 0 } },
+    s => { s.race.phase = 'countdown' },
+    s => { s.race.phase = 'finished' },
+    s => { s.players[0].desk.phase = 'jump' },
+    s => { s.players[0].desk.phase = 'crashed' },
+    s => { s.players[0].desk.recovery++ },
+    s => { s.players[0].desk.slide = .3 },
+    s => { s.players[0].car.vx = -400 },
+    s => { s.players[0].car.heading = .4 },
+    s => { s.players[0].car.x = 500 },
+    s => { s.players[0].reconnecting = true },
+    s => { s.players.push(snapshot(50, 20).players[1]) },
+  ]) {
+    const playback = new RoomPlayback()
+    const latest = straight(50)
+    change(latest)
+    reachLatest(playback, latest)
+    const frame = playback.frame(16, 0)
+    assert.equal(frame.holding, true)
+    assert.equal(frame.coasting, false)
+    assert.equal(frame.cars[0].x, latest.players[0].car.x)
+  }
+})
+
+test('60 Hz playback of a steady 20 Hz stream sheds latency without underruns', () => {
+  for (const jitter of [0, 30, 40]) {
+    const playback = new RoomPlayback()
+    let next = 0
+    let final
+    for (let i = 0; i < 900; i++) {
+      const now = i * 1000 / 60
+      while (true) {
+        const arrival = next + (next && next % 1000 === 0 ? jitter : 0)
+        if (arrival > now) break
+        playback.push(straight(next), arrival)
+        next += 50
+      }
+      final = playback.frame(1000 / 60, 0, now)
+      assert.equal(final.holding, false)
+      assert.equal(final.unstable, false)
+      assert.ok(final.appliedSteeringProbe < next)
+    }
+    assert.equal(final.bufferTargetMs, jitter === 0 ? 60 : jitter + 45)
+  }
 })

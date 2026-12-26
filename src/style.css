@@ -214,3 +214,19 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 @media (prefers-reduced-motion: reduce) {
   #race-celebration i { display: none; }
 }
+
+.connection-notice:not(:empty) {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  left: 50%;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #0c111cf2;
+  color: #ffc45f;
+  border-radius: 12px;
+  padding: 4px 9px;
+  font: 700 12px/1.2 system-ui, sans-serif;
+}
+.room-panel-open .connection-notice { display: none; }

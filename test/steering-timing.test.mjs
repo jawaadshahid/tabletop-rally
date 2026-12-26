@@ -40,3 +40,20 @@ test('confirmed steering separates server, transit and playback across clock ori
   assert.match(metrics.finishedReport, /Est. RTT: +waiting for samples/)
   assert.match(metrics.finishedReport, /Steer p95 \/ p99: — \/ — ms/)
 })
+
+test('visual coasting stays counted in raw holds and resets between measurements', t => {
+  const element = { setAttribute() {}, append() {}, addEventListener() {}, classList: { add() {} } }
+  globalThis.document = { createElement: () => element, querySelector: () => element }
+  t.after(() => { delete globalThis.document })
+  const metrics = new PlaytestMetrics()
+  metrics.frame(false, 75, undefined, 0)
+  metrics.frame(true, 75, undefined, 16, true)
+  metrics.frame(true, 75, undefined, 32, false)
+  metrics.setFinished(true)
+  assert.match(metrics.finishedReport, /Playback hold: ~32 ms \/ 2 frames/)
+  assert.match(metrics.finishedReport, /Coasting: +1 of 2 frames/)
+  metrics.setFinished(false)
+  metrics.reset(45)
+  metrics.setFinished(true)
+  assert.match(metrics.finishedReport, /Coasting: +0 of 0 frames/)
+})
