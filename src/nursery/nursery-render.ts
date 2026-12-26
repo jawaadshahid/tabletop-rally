@@ -481,7 +481,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const flashers = [post, secondPost].map((node, i) => { const [x, y] = posts[i]; place(node, x, y, 0); return [0, 1].map(k => { const node = lamp(app.root as Entity, 6.6, 3); place(node, x + (k ? 9 : -9), y, 60.5); return node }) })
 
   // The balls: one mesh for each colour, drawn once for all of them.
-  const balls = ballPit(spec.pit), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
+  const balls = ballPit(spec.pit, undefined, undefined, toCamera), { ball } = spec.pit, paints = ['#e8635a', '#f3c046', '#5fb37c', '#5d95d3', '#f4efe4']
   // A ball is round to look at, with the seam where its halves were joined: a fine darker line that shows it rolling.
   const lats = [0, 30, 60, 84, 88.6, 91.4, 96, 120, 150, 180].map(d => d * Math.PI / 180), tones = [255, 255, 255, 255, 222, 222, 255, 255, 255, 255], lons = 28
   const corners: number[] = [], turned: number[] = [], shades: number[] = []

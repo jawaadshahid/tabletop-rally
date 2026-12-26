@@ -28,6 +28,8 @@ production build.
   than 0.35 m, the Garage Shed's limit. It fails if the game lets one count. The shortcut is left out.
 - `test/nursery.test.mjs` drives laps, the shortcut and falls, and looks for ways off the road. `test/nursery-stuck.test.mjs` drops cars
   all over the floor and drives them out again.
+- Floor with toys all round it has no way out. `src/nursery/rescue.ts` lists such patches and puts a car that lands on one back on the road
+  after 1.5 seconds, driving or not, alone and in rooms. The stuck test finds every such patch, and fails if a new one has no rescue.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for
   stuck cars are Home Office's. The layout helpers and the plain renderer started from the Games Room draft's first version.
 
@@ -41,12 +43,13 @@ production build.
 - `ledges.py` is what lies past the two low walls: a window seat along the front and a toy shelf down the right. No car gets there. Keep it
   lower than about 0.18 m, or it comes between the camera and the road.
 - `light.py` cleans the baked light. It smooths only between spots that are close together in the room and face the same way, so that one
-  thing's light never smears into another's, and adds the soft bars and leaves of a window to the sun.
-- Faces the camera can never see, inside or behind other things, are left out (`no_insides`). It makes room for more to look at. After a
+  thing's light never smears into another's, and adds the soft bars and leaves of a window to the sun. `pack` lays out the light picture, each
+  small thing in one piece, and `grazed` looks again at the sun where it only skims a round thing, or their shadows come out in blocks.
+- Faces the camera can never see, inside or behind other things, are left out (`find_unseen` marks them, `leave_out` drops them after the bake). It makes room for more to look at. After a
   change to the camera's angle, build again.
 - Two faces in one plane flicker as the camera moves. Where two pieces meet, make one a millimetre or so prouder than the other.
 - `make_prints.py` draws the crayon drawings and the book covers on one sheet, `textures/prints.png`. Lettering is modelled, in Fredoka
-  (`textures/Fredoka-SemiBold.ttf`, with its licence), so that it is the same on every computer.
+  (`textures/Fredoka-SemiBold.ttf`, with its licence; overlapping strokes joined, or the letters tear), so that it is the same on every computer.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
 - `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
@@ -89,7 +92,7 @@ In a room the server runs them (`server/nursery-race.ts`) and sends the time, th
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
 The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.
-They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides so that they seldom hide the car; they bounce, knock on their
+They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides, and any that comes between a car and the camera rolls aside, so that they never hide it; they bounce, knock on their
 neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. They stay wherever they come to rest: nothing draws them back, so over many laps the drifts wear into new shapes, and a favourite line slowly clears. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 

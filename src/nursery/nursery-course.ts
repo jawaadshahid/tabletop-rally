@@ -4,8 +4,8 @@ import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
-import { officeUnstick } from '../office/unstick.ts'
 import { nurseryHazards } from './hazards.ts'
+import { nurseryRescue } from './rescue.ts'
 import type { NurseryHazards } from './hazards.ts'
 
 type Box = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
@@ -29,12 +29,12 @@ export const nursery = { ...drawn, track: { ...drawn.track, colliders: drawn.tra
 
 /** `seed` is what the baby's day comes from. */
 export function nurserySession(seed = 1) {
-  const session = garageSession(nursery.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed)
+  const session = garageSession(nursery.track), rescue = nurseryRescue(session, sample => nursery.edges[sample]), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
     hazards.step([car])
-    unstick.step(controls)
+    rescue.step(controls)
     skips.step()
     return fraction
   }
