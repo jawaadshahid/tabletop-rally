@@ -4,7 +4,7 @@ import test from 'node:test'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
-import { babyLife, crawlSpeed, eachGo, go, handAt, lieDown, monitorLights, shoulder } from '../src/nursery/baby.ts'
+import { babyLife, calm, crawlSpeed, eachGo, go, handAt, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
 import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
@@ -186,7 +186,7 @@ test('the baby naps, sits, crawls and reaches out on every side, and nobody can 
   assert.ok(new Set(waits).size > 8 && Math.max(...waits) - Math.min(...waits) > 10, waits.join(' '))
 })
 
-test('nothing a car does changes what the baby does', () => {
+test('nothing a car does but the lullaby changes what the baby does', () => {
   const loud = nurserySession(4), quiet = nurserySession(4), { car } = loud.state
   loud.recoverNear(near(3.5, 1.0, .43))
   for (let i = 0; i < 120 * 20; i++) {
@@ -241,9 +241,61 @@ test('the hand is where the race says it is, whenever it can take a car', () => 
   }
 })
 
-test('the monitor shows a driver what the baby is doing', () => {
-  const at = kind => { const a = day.find(a => a.kind === kind); return monitorLights(life, a.from + a.long * .4) }
-  assert.deepEqual(['nap', 'sit', 'crawl', 'reach'].map(at), [1, 2, 3, 5])
+/** Drives a car over the lullaby's button. */
+const press = session => { const { car } = session.state, { x, y } = spec.lullaby; Object.assign(car, garageCar(session.world, x - 80, y, 0, 0), { vx: 300 }); for (let i = 0; i < 60; i++) session.tick(idle) }
+test('the lullaby’s button is on the road, off the quickest line, and only driving on to it presses it', () => {
+  const { course } = nurserySession(), { sample } = course.locate(spec.lullaby.x, spec.lullaby.y, 0), p = course.pose(sample), off = Math.hypot(p.x - spec.lullaby.x, p.y - spec.lullaby.y)
+  assert.ok(off > 60 && off < nursery.edges[Math.round(sample)] - 12, 'off the middle by ' + off.toFixed(0))
+  const session = nurserySession(1), { clock } = session.hazards, { car } = session.state
+  for (let i = 0; i < 240; i++) session.tick(idle)
+  assert.deepEqual(clock.lulls, [], 'the start is clear of it')
+  press(session)
+  assert.equal(clock.lulls.length, 1)
+  // Left standing on it, a car does not press it again; coming back too early does nothing either.
+  Object.assign(car, garageCar(session.world, spec.lullaby.x, spec.lullaby.y, 0, 0))
+  for (let i = 0; i < 120 * (lullabyAgain + 5); i++) session.tick(idle)
+  assert.equal(clock.lulls.length, 1)
+  Object.assign(car, garageCar(session.world, 1181, 1498, 0, 0))
+  session.tick(idle)
+  press(session)
+  assert.equal(clock.lulls.length, 2, 'ready again')
+  Object.assign(car, garageCar(session.world, 1181, 1498, 0, 0))
+  for (let i = 0; i < 600; i++) session.tick(idle)
+  press(session)
+  assert.equal(clock.lulls.length, 2)
+  assert.ok(clock.time - clock.lulls[1] < lullabyAgain && !lullabyAt(clock.lulls, clock.time).ready, 'not before it is ready')
+})
+test('a lullaby at any moment has the baby asleep, and its hand in, for as long as it takes to drive past the crib', () => {
+  for (const seed of [1, 2, 3]) for (let from = .5; from < 90; from += 1.7) {
+    const lulled = babyLife(spec.baby, seed, [from]), plain = babyLife(spec.baby, seed)
+    assert.equal(lulled.actAt(from - .01).act.kind, plain.actAt(from - .01).act.kind, 'as it was until then')
+    for (let t = 0; t < calm + 3; t += .1) if (t > 6.5) assert.equal(handAt(spec.baby, lulled, from + t), undefined, `${from}: hand out after ${t.toFixed(1)} s`)
+    assert.equal(lulled.actAt(from + calm - .1).act.kind, 'nap', 'asleep by the end')
+    let again = 0
+    for (let t = calm; t < calm + 30 && !again; t += .1) if (handAt(spec.baby, lulled, from + t)) again = t
+    assert.ok(again && again < calm + 14, 'and after the cars again when it wakes')
+  }
+})
+test('the baby goes to sleep and wakes without a jump, whatever the lullaby finds it doing', () => {
+  for (const seed of [1, 2]) for (let from = 2; from < 60; from += 2.9) {
+    const rig = babyRig(spec.baby, babyLife(spec.baby, seed, [from])), step = 1 / 30
+    let was
+    for (let t = from - .5; t < from + calm + 6; t += step) {
+      const { at } = rig.at(t)
+      if (was) at.forEach((p, i) => { const speed = Math.hypot(...p.map((v, k) => v - was[i][k])) / step; assert.ok(speed < 3, `${boneNames[i]} jumps ${(t - from).toFixed(2)} s after ${from}: ${speed.toFixed(1)} m/s`) })
+      was = at
+    }
+  }
+})
+test('the last two lullabies are all anyone needs to know: earlier ones change nothing that follows', () => {
+  for (let first = 3; first < 40; first += 2.3) {
+    const lulls = [first, first + 41, first + 83.5], all = babyLife(spec.baby, 5, lulls), told = babyLife(spec.baby, 5, lulls.slice(1))
+    for (let t = lulls[2] - .5; t < lulls[2] + 120; t += .37) {
+      const [a, b] = [all, told].map(life => life.actAt(t))
+      assert.equal(a.act.kind, b.act.kind)
+      assert.ok(Math.abs(a.t - b.t) < 1e-6 && Math.hypot(a.act.b.x - b.act.b.x, a.act.b.y - b.act.b.y) < 1e-6, 'at ' + t)
+    }
+  }
 })
 
 test('the rockers hit a car under them, and the far side of the lane is always free', () => {

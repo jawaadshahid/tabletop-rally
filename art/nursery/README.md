@@ -40,23 +40,30 @@ production build.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
 - `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
   that hang from the mobile must stand out from it.
-- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The bubbles and the monitor's lights are drawn there.
+- `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The bubbles, the monitor's lights and the lullaby's button are drawn there.
 
 ## Hazards
 
 `build-nursery.mjs` says where they are, `src/nursery/hazards.ts` what they do. Everything that moves runs off one clock that counts up from
-the start, and what the baby does off that and one number, its seed. Cars change one more thing: which bubbles have popped. Nothing hits the
+the start, and what the baby does off that and one number, its seed. Cars change two more things: which bubbles have popped, and when the lullaby last played. Nothing hits the
 same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| The baby, in the crib in the middle of the room | Its hand comes out between the bars, open, over a red ring, 1.65 s before it can take anybody. The monitor on the long straight shows what it is up to: one light for a nap, two sitting, three crawling, four or five reaching | Lifts a car, holds it a second or so and sets it down further on, rolling the right way | It only ever reaches the half of the road next to the crib. Take the far half, or go between two reaches |
+| The baby, in the crib in the middle of the room | Its hand comes out between the bars, open, over a red ring, 1.65 s before it can take anybody. | Lifts a car, holds it a second or so and sets it down further on, rolling the right way | It only ever reaches the half of the road next to the crib. Take the far half, go between two reaches, or play it the lullaby |
 | Ball pit | Seen well ahead | Drifts of balls lie across the whole road: they drag a car down and jostle it, but never stop it | Aim from one empty pocket to the next, or save boost to plough through |
 | Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
 | Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
 | Spilt cream, changing table | A shiny white smear | No grip. Rolled nappies are a soft cushion | Steer round it |
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
 | Toy train, level crossing | Lamps flash for 1.8 s and a barrier comes down, every 8 s | Throws a car clear of the line | Be early, or wait |
+
+**The lullaby.** In front of the baby monitor on the long straight, at the edge of the road, is a button with a moon on it. A car that drives over it has the
+monitor play a lullaby. The baby finishes what it is doing, takes its hand in, crawls to its bed and sleeps until 18 s after the button was pressed: its hand is in after
+6.5 s at most, and a car is at the crib after 10 to 13 s. Everyone gets past, not only whoever pressed it. The button works again 40 s after it was pressed. The monitor's
+lights and the ring round the button are green when it is ready; the lights go out one by one in lilac while the baby sleeps, and come on one by one in amber
+until the button is ready. Notes rise over the crib while it sleeps. `babyLife` in `baby.ts` takes the times of the last two lullabies, and what follows depends on nothing before them.
+The tune is our own (`tune` in `nursery-render.ts`).
 
 Brick studs also rattle a car: they cost it a little speed, its body bobbles and its wheels clack, faster as it goes faster (`src/nursery/bricks.ts`;
 the bobble and the clacks are only for show and are never sent to a room). The mattress bounces one that lands on it hard. The mobile
@@ -65,8 +72,8 @@ over the daybed is only to look at, and hangs higher than any car bounces.
 The hand and the bubbles carry a car the same way (`carry` in `hazards.ts`): they move it themselves until they let go, and let go at once
 if its driver presses Recover.
 
-In a room the server runs them (`server/nursery-race.ts`) and sends the time, the seed, the popped bubbles and who is being carried by what
-(`src/nursery/nursery-motion.ts`), under 80 characters in all; every phone works out the rest. Each race gets a new seed, so a rematch has a
+In a room the server runs them (`server/nursery-race.ts`) and sends the time, the seed, the popped bubbles, the last two lullabies and who is being carried by what
+(`src/nursery/nursery-motion.ts`), under 90 characters in all; every phone works out the rest. Each race gets a new seed, so a rematch has a
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
 The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.

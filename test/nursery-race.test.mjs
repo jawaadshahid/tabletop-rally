@@ -13,7 +13,7 @@ const { garageCourse } = await import('../src/garage/garage-physics.ts')
 const { nursery } = await import('../src/nursery/nursery-course.ts')
 const { nurseryBetween, packNursery } = await import('../src/nursery/nursery-motion.ts')
 const { bubblesAt, hazardFree, nurseryHazards } = await import('../src/nursery/hazards.ts')
-const { handAt } = await import('../src/nursery/baby.ts')
+const { babyLife, calm, handAt } = await import('../src/nursery/baby.ts')
 const { decodeSnapshot, encodeSnapshot, idleControls } = await import('../src/room-protocol.ts')
 
 const course = courses.nursery, n = course.points.length, route = garageCourse(nursery.track), spec = nursery.hazards
@@ -192,6 +192,30 @@ test('a car set down on top of another ends up beside it, and both can drive on'
   for (const [i, driver] of [held, parked].entries()) assert.ok((driver.sample - from[i] + n) % n * step > 300, 'car ' + i + ' drove on')
 })
 
+test('one car’s lullaby sends the baby to sleep for everybody, and a rematch has none', () => {
+  const race = nurseryRace(2), drivers = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls })), { car } = drivers[1]
+  for (let i = 0; i < 3 / fixedStep; i++) race.step(inputs, true, true)
+  assert.equal(race.garageState().nursery.clock.length, 3)
+  Object.assign(car, { x: spec.lullaby.x, y: spec.lullaby.y, z: 0, vx: 0, vy: 0, vz: 0, phase: 'surface' })
+  race.step(inputs, true, true)
+  // A phone that is only told the server's state draws the same baby.
+  const phone = nurseryHazards(spec)
+  let asleep = 0
+  for (let i = 0; i < 40 / fixedStep; i++) {
+    race.step(inputs, true, true)
+    if (i % 60) continue
+    const { clock } = nurseryBetween(race.garageState().nursery)
+    phone.show(clock)
+    assert.equal(clock.lulls.length, 1)
+    const { act } = phone.baby().actAt(clock.time), since = clock.time - clock.lulls[0]
+    assert.deepEqual(act, babyLife(spec.baby, 2, clock.lulls).actAt(clock.time).act)
+    if (since > 6.5 && since < calm) assert.equal(handAt(spec.baby, phone.baby(), clock.time), undefined)
+    asleep += act.kind === 'nap'
+  }
+  assert.ok(asleep > 10)
+  assert.deepEqual(nurseryRace(3).garageState().nursery.clock.slice(3), [])
+})
+
 test('two cars at one bubble: it takes one, and everyone sees it gone', () => {
   const race = nurseryRace(1), drivers = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
   for (let i = 0; i < 2 / fixedStep; i++) race.step(inputs, true, true)
@@ -251,6 +275,7 @@ test('everyone is told where the hazards are in a few bytes, and nothing runs ba
   assert.equal(got.race.setup.track, 'nursery')
   assert.deepEqual(got.garage.nursery, room.desk.garageState().nursery)
   assert.ok(JSON.stringify(got.garage.nursery).length < 80)
+  assert.ok(JSON.stringify({ clock: [1234.567, 123456789, 7, 1180.123, 1225.456], rides: { 2: -1 } }).length < 90, 'nor with two lullabies')
   const half = nurseryBetween({ clock: [10, 7, 2], rides: { 2: -1 } }, { clock: [10.05, 7, 3] }, .5)
   assert.ok(Math.abs(half.clock.time - 10.025) < 1e-6)
   assert.deepEqual(half.clock.popped, spec.bubbles.rows.map((_, i) => i === 1))
