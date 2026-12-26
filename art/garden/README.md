@@ -22,7 +22,8 @@ what each solid here is made of).
 - On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Low ramps have an edge up to about 17 cm:
   a car that falls less than that is not taken to have crashed, and would be left outside the road.
 - The shortcut is on to the seesaw as the pigeon lands, through the air and along a bough. A mistimed car tips the seesaw over and comes
-  down in the `pocket`, which leads back to the road. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
+  down in the `pocket`, which leads back to the road. The pigeon only tips the seesaw when somebody is on its near half: its
+  foot never stands in the air in front of a car that comes late. The `landing` (boards and a rail) fills the corner between the road and that foot. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
   Keep checkpoints off the stretch of road it leaves out.
 - The camera looks almost straight down: tall things belong at the back and on the left, and no sky is ever in the picture.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`), unchanged; the camera and the

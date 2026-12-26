@@ -84,6 +84,28 @@ for (const [name, { way }] of Object.entries(tracks)) if (way) test(name + ': th
   }
 })
 
+for (const [name, { way }] of Object.entries(tracks)) if (way) test(name + ': nobody on the shortcut is told they are off the course', () => {
+  const { hint, state, course, world, session } = start(name), { car } = state
+  let tried = 0, far = 0
+  for (let i = 1; i < way.length; i++) {
+    const [ax, ay, az = 0] = way[i - 1], [bx, by, bz = 0] = way[i]
+    for (let t = 0; t <= 1; t += .05) for (const side of [-20, 0, 20]) {
+      const heading = Math.atan2(by - ay, bx - ax), x = ax + (bx - ax) * t - Math.sin(heading) * side, y = ay + (by - ay) * t + Math.cos(heading) * side
+      const under = world.support(x, y, az + (bz - az) * t + 8)
+      if (!under) continue
+      Object.assign(car, garageCar(world, x, y, heading, under.height), { wreck: undefined })
+      state.sample = course.locate(...way[0].slice(0, 2), way[0][2] ?? 0).sample
+      session.tick(idle)
+      tried++
+      if (state.lost) far++
+      assert.ok(!state.lost || hint.onShortcut, `told off at ${x.toFixed()}, ${y.toFixed()}`)
+    }
+  }
+  assert.ok(tried > 30, 'tried ' + tried)
+  // These three are high up and far from the road: only knowing the shortcut keeps the message away.
+  if (['garden', 'kitchen', 'games'].includes(name)) assert.ok(far > 0)
+})
+
 test('in the Garage Shed a car jammed against something is asked after two seconds, on the road or not; a parked one is not', () => {
   const { hint, state } = start('garage')
   for (let k = 0; k < 120 * 20; k++) hint.step(idle)

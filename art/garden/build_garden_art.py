@@ -33,7 +33,7 @@ import plants                                                           # noqa: 
 import make_textures as ground                                          # noqa: E402
 import garden_models as models                                          # noqa: E402
 from garden_plan import *                                               # noqa: E402,F401,F403
-from garden_plan import back, beside, hazards, off_road, run, shortcut_near  # noqa: E402
+from garden_plan import back, beside, hazards, off_road, on_landing, run, shortcut_near  # noqa: E402
 
 ARGS, QUICK = office.ARGS, office.QUICK
 DRAFT = tempfile.mkdtemp()
@@ -700,7 +700,7 @@ def grass():
         # Thinner where the camera only just reaches.
         thick = .8 if off < .035 else .5 if by < .03 else .085 if off < .5 else .05
         px, py = back(x, y)
-        if by < .002 or luck > thick or on_bed(px, py, .062) or px > 6.23 and py > 5.58 or in_pond(px, py) or over_nest(x, y) or .33 < px < 2.2 and .33 < py < 1.88 or 3.3 < px < 5 and .22 < py < .88 or any(a < px < c and b < py < d for a, b, c, d in shrubs):
+        if by < .002 or luck > thick or on_landing(x, y) or on_bed(px, py, .062) or px > 6.23 and py > 5.58 or in_pond(px, py) or over_nest(x, y) or .33 < px < 2.2 and .33 < py < 1.88 or 3.3 < px < 5 and .22 < py < .88 or any(a < px < c and b < py < d for a, b, c, d in shrubs):
             continue
         tall = rng.uniform(.011, .018) if off < .05 or shortcut_near(x, y, .02) else rng.uniform(.020, .040) if by < .03 else rng.uniform(.018, .032)
         lit = sum(not scene.ray_cast(deps, Vector((x + rng.uniform(-.008, .008), y + rng.uniform(-.008, .008), tall * .8)), sun)[0] for _ in range(4)) / 4
