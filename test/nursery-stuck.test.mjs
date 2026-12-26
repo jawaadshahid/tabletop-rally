@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
+import { nurseryRace } from '../server/nursery-race.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545, { points } = nursery.track, n = points.length
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -36,4 +37,44 @@ for (const [way, turn] of Object.entries({ one: 0, another: 2.1, 'a third': 4.2 
     if (gone < 9) slow.push(where([spot.x, spot.y, 0]))
   }
   assert.deepEqual(slow, [])
+})
+
+test('a car that lands on floor with toys all round it is put back on the road, driving about or not, alone and in a room', () => {
+  const { world, course } = nurserySession(), step = 12, [left, top] = plan(0, 0), across = Math.ceil(8.2 * metre / step), down = Math.ceil(6.3 * metre / step)
+  // All the floor a car fits on, and which of it is road.
+  const free = new Uint8Array(across * down), road = new Uint8Array(across * down)
+  for (let c = 0; c < free.length; c++) {
+    const x = left + c % across * step, y = top + Math.floor(c / across) * step, floor = world.support(x, y, 0, 40)
+    if (!floor || floor.height > 6) continue
+    const square = { x, y, z0: 2, z1: 12, halfX: 11, halfY: 11, cos: 1, sin: 0 }
+    if (world.solidsNear(x, y).some(s => boxOverlap(square, s))) continue
+    const spot = course.locate(x, y, 0)
+    free[c] = 1
+    road[c] = spot.score < nursery.edges[Math.floor(spot.sample)] * .8 ? 1 : 0
+  }
+  // Patches with no way through to the road.
+  const seen = new Uint8Array(free.length), shut = []
+  for (let k = 0; k < free.length; k++) if (free[k] && !seen[k]) {
+    const patch = [k]
+    seen[k] = 1
+    for (const c of patch) for (const to of [c % across ? c - 1 : -1, c % across < across - 1 ? c + 1 : -1, c - across, c + across])
+      if (to >= 0 && free[to] && !seen[to]) { seen[to] = 1; patch.push(to) }
+    if (patch.length > 6 && !patch.some(c => road[c])) shut.push(patch)
+  }
+  assert.ok(shut.length, 'the patch inside the bend is found')
+  const alone = nurserySession()
+  for (const patch of shut) for (let i = 0; i < patch.length; i += 97) for (const controls of [idle, { ...idle, gas: true, steering: .5 }]) {
+    const x = left + patch[i] % across * step, y = top + Math.floor(patch[i] / across) * step, { state } = alone, { car } = state
+    alone.recoverNear(980)
+    const before = state.recoveries
+    Object.assign(car, garageCar(world, x, y, i, 0))
+    for (let t = 0; t < 2.5 && state.recoveries === before; t += 1 / 120) alone.tick(controls)
+    assert.ok(state.recoveries > before, 'left at ' + where([x, y]))
+    const spot = course.locate(car.x, car.y, car.z)
+    assert.ok(spot.score < nursery.edges[Math.floor(spot.sample)], 'put back on the road from ' + where([x, y]))
+  }
+  const race = nurseryRace(1), driver = race.join(0), middle = shut[0][shut[0].length >> 1], before = driver.recovery
+  Object.assign(driver.car, garageCar(world, left + middle % across * step, top + Math.floor(middle / across) * step, 0, 0))
+  for (let t = 0; t < 2.5; t += 1 / 120) race.step([{ slot: 0, controls: { ...idle, gas: true, steering: 1 } }], true, true)
+  assert.equal(driver.recovery, before + 1, 'put back once in a room race')
 })

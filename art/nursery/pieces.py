@@ -42,15 +42,21 @@ def picture(name, plain=False):
 
 
 making.picture = picture
+# Lettering as on toys and picture books, and the same on every computer: Fredoka, under the SIL Open Font Licence beside it.
+making.lettering = lambda: bpy.data.fonts.load(os.path.join(MINE, "Fredoka-SemiBold.ttf"), check_existing=True)
+making.FINISHES["timber"]["boards"] = 1                  # what is turned from it has its grain along it, not round it
 making.FINISHES.update({
     "sheet": dict(tex="sheet", tile=.62, uv="own", relief=.55, rough=.86),
     "mat": dict(tex="mat", tile=.30, uv="own", relief=.8, rough=.34),
     "knit": dict(tex="knit", tile=.13, uv="own", relief=1, rough=.9),
     "felt": dict(tex="felt", tile=.10, uv="own", relief=.6, rough=.92),
+    "prints": dict(tex="prints", tile=1, uv="own", rough=.62),             # drawings and covers, on one sheet: make_prints.py
     "balm": dict(rough=.2),
     "hair": dict(rough=.62),
     "lit": dict(rough=.2),
 })
+# Where each lies on that sheet, in its dots from the top left: left, top, right, bottom.
+PRINTS = {"house": (2, 2, 446, 314), "rainbow": (450, 2, 894, 314), "cat": (2, 318, 446, 630), "people": (450, 318, 894, 630), "night": (1, 641, 767, 977), "snail": (772, 640, 1024, 892)}
 MODELS = {}
 
 
@@ -73,6 +79,20 @@ def plan(name, group=""):
 
 def on(x, y, z=0.0):
     return x, -y, z
+
+
+def printed(m, name, corners):
+    """One of PRINTS between four corners: its bottom left, bottom right, top right, top left."""
+    x0, y0, x1, y1 = (v / 1024 for v in PRINTS[name])
+    return m.sheet("prints", "#ffffff", corners, uvs=[(x0, 1 - y1), (x1, 1 - y1), (x1, 1 - y0), (x0, 1 - y0)])
+
+
+def print_disc(m, name, r, at, n=36, wide=1.0):
+    """The round middle of one of PRINTS, lying at `at`."""
+    x0, y0, x1, y1 = (v / 1024 for v in PRINTS[name])
+    turns = [k * 2 * math.pi / n for k in range(n)]
+    return m.sheet("prints", "#ffffff", [(at[0] + r * wide * math.cos(a), at[1] + r * math.sin(a), at[2]) for a in turns],
+                   uvs=[((x0 + x1) / 2 + (x1 - x0) * .495 * math.cos(a), 1 - (y0 + y1) / 2 + (y1 - y0) * .495 * math.sin(a)) for a in turns])
 
 
 def grid(m, material, colour, rows, tile=None, tints=None, flip=False):

@@ -1,6 +1,7 @@
 // Every hazard in the Nursery: it warns, it does something, there is a way past, and nobody is trapped by it.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cameraPitch } from '../src/isometric.ts'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
@@ -498,4 +499,28 @@ test('studs rattle a car and cost it a little speed, no more', () => {
   assert.equal(plain.wobble, 0)
   assert.ok(rough.wobble > .02 && rough.turned < .15, JSON.stringify(rough))
   assert.ok(rough.speed < 390 && rough.speed > 320)
+})
+
+test('no ball stays between the camera and a car driving through the pit', () => {
+  const { pit } = spec, tilt = cameraPitch, eye = [Math.cos(tilt) * Math.SQRT1_2, Math.cos(tilt) * Math.SQRT1_2, Math.sin(tilt)]
+  const balls = ballPit(pit, undefined, undefined, eye), { points } = nursery.track, dt = 1 / 60, speed = 250
+  let run = 0, longest = 0, steps = 0
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ax, ay] = points[i], [bx, by] = points[i + 1], long = Math.hypot(bx - ax, by - ay), heading = Math.atan2(by - ay, bx - ax)
+    if (Math.hypot(ax - pit.x, ay - pit.y) > pit.radius) continue
+    for (let s = 0; s < long; s += speed * dt) {
+      const x = ax + Math.cos(heading) * s, y = ay + Math.sin(heading) * s
+      balls.step([{ x, y, z: 0, heading, vx: Math.cos(heading) * speed, vy: Math.sin(heading) * speed }])
+      let hidden = false
+      for (let b = 0; b < balls.count && !hidden; b++) {
+        const d = [balls.x[b] - x, balls.y[b] - y, balls.z[b] - 6], along = d[0] * eye[0] + d[1] * eye[1] + d[2] * eye[2]
+        hidden = along > 0 && Math.hypot(...d) ** 2 - along ** 2 < pit.ball ** 2
+      }
+      run = hidden ? run + 1 : 0
+      longest = Math.max(longest, run)
+      steps++
+    }
+  }
+  assert.ok(steps > 100)
+  assert.ok(longest * dt < .15, 'the middle of the car hidden for ' + (longest * dt).toFixed(2) + ' s')
 })
