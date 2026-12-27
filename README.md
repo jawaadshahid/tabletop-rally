@@ -2,7 +2,7 @@
 
 The game appears to drivers as **Ledge GP**.
 
-The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with Nursery or Garden suggested first. **Play with friends** opens a new room on the same suggestion. **Garage** stands the cars on a table: swipe, scroll, or use the arrows or the row of small pictures to turn to one, then confirm it. The same garage opens wherever a car is chosen. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
+The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with Nursery or Garden suggested first. **Play with friends** opens a new room on the same suggestion. **Race the computer** opens a room with three computer drivers already on the grid. **Garage** stands the cars on a table: swipe, scroll, or use the arrows or the row of small pictures to turn to one, then confirm it. The same garage opens wherever a car is chosen. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
 
 Drive Nursery, Garden, Garage Shed, Kitchen, Bathroom, Games Room or Study solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
 
@@ -50,6 +50,16 @@ Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite
 3. The host picks a mode when creating the room, and can change the mode and track in the lobby. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to the main menu. After the match, everyone can agree to a rematch or return to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
+
+### Computer drivers
+
+**Race the computer** on the main menu opens a room of your own with three computer drivers, named Computer 1 to 3, in the other places. It is an ordinary room: pick the mode and track in the lobby and start when you like. The computer drivers are always ready, and a rematch needs only your say. With four cars the room is full, so there is no invite. To race friends, use **Play with friends**.
+
+The server works a computer driver's steering, gas and brake, and the race moves its car exactly as it moves a person's: the same handling, the same falls and recoveries. A computer driver holds a lane, slows for bends, goes round a slower car ahead and backs out when stopped. It does not boost, drift, take shortcuts or look out for a track's hazards. Their laps run from about a minute on the Bathroom and Garden to about a minute and a half on the Garage Shed.
+
+- **Lap Race** ends when every person has finished. Computer drivers still on the road are placed in the order they are running. One that finishes first waits for you.
+- **Elimination** does not make you watch computer drivers settle a round among themselves. When no person is left in a round, the computer driver leading it wins it and the others lose a life. When every person is out of lives, the match ends and the computer drivers are placed by the lives they have left.
+- The room closes when the last person leaves it.
 
 ### Elimination lives
 

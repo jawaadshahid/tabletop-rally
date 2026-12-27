@@ -44,6 +44,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       get sample() { return route.blocked ? route.sample : state.sample },
       get leadSample() { return route.sample },
       get blockedBranch() { return route.blocked },
+      /** What the wheels are on: `treadmill`, `floor`, `air`… */
+      get surface() { return state.surface },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
       own, route,
@@ -66,6 +68,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   const drivers = new Map<number, ReturnType<typeof join>>()
   return {
     join,
+    /** The road, for whoever has to find their way round it without eyes: see ai-driver.ts. */
+    course,
     driver: (slot: number) => drivers.get(slot)!,
     leave: (slot: number) => drivers.delete(slot),
     restartNear(progress: number, size: number) {
