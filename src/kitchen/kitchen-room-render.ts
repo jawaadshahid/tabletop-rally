@@ -47,5 +47,5 @@ export async function kitchenRoomRenderer(canvas: HTMLCanvasElement, colours: nu
   return roomModels((...args: Parameters<typeof camera>) => {
     mine = args[1]
     return camera(...args)
-  }, setCar, colours, world)
+  }, setCar, colours, world, app)
 }
