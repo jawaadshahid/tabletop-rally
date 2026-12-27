@@ -108,7 +108,7 @@ function changeSetup(command: RaceSetupCommand) {
   room?.updateRaceSetup(setup.revision, command)
 }
 
-// A renderer is cached per track. Wait for its expensive first draw before offering Ready up.
+// Only the chosen track is loaded. Wait for its expensive first draw before offering Ready up.
 const roomTracks = new Map<Course['id'], 'drawn' | 'failed'>()
 function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const idle = snapshot?.race.phase === 'practice' || snapshot?.race.phase === 'finished'
@@ -837,7 +837,8 @@ class RaceView {
   private marker?: HTMLElement
   private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
   private spatialTrack?: Course['id']
-  private spatialViews = new Map<Course['id'],{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}>()
+  /** The one track that is loaded. It is kept while the room is away, and released when another takes its place. */
+  private view?: {track:Course['id'];canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}
   private shared: SharedView | false = false
   constructor() {
     new ResizeObserver(() => { room?.reportViewport(); this.fitCanvas() }).observe(gameArea)
@@ -883,21 +884,31 @@ class RaceView {
     if(track){
       setMap(track)
       this.showPlace = courseMap(courses[track].points, carColours)
-      let view=this.spatialViews.get(track)
+      let view=this.view
+      if(view&&view.track!==track){
+        // First, so that the two are never in memory together. One still loading is released when it arrives.
+        roomTracks.delete(view.track)
+        this.view=undefined
+        view.canvas.remove()
+        try { view.draw?.release() } catch(error) { console.error(error) }
+        view=undefined
+      }
       if(!view){
         const canvas=document.createElement('canvas')
         canvas.className='desk-room-canvas'
         gameArea.append(canvas)
-        const next:{canvas:HTMLCanvasElement;draw?:Awaited<ReturnType<typeof garageRoomRenderer>>}={canvas}
-        this.spatialViews.set(track,next)
+        const next:NonNullable<typeof this.view>={track,canvas}
+        this.view=next
         view=next
         const tints=carColours.map(colour=>parseInt(colour.slice(1),16))
         const load = renderers[track]().then(create => create(canvas, tints))
         void load.then(draw=>{
+          if(this.view!==next)return draw.release()
           next.draw=draw
           if(this.spatialTrack===track)this.draw=draw
         }).catch(error=>{
           console.error(error)
+          if(this.view!==next)return
           canvas.dataset.failed=startupError(canvas, courses[track].name)
           if (roomCode) {
             roomTracks.set(track, 'failed')

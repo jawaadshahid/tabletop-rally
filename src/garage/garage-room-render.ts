@@ -54,5 +54,5 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
   return roomModels((...args: Parameters<typeof camera>) => {
     elapsed = args[2]
     return camera(...args)
-  }, setCar, colours, world)
+  }, setCar, colours, world, app)
 }
