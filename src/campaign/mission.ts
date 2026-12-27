@@ -1,3 +1,4 @@
+import { onChest } from './chest.ts'
 import { atGate, surface, type spawn } from './motion.ts'
 
 type Position = ReturnType<typeof spawn>
@@ -10,11 +11,12 @@ const near = (p: Position, target: {x:number,z:number}, radius:number) =>
   Math.hypot(p.x-target.x,p.z-target.z) <= radius
 
 export function mission(saved = '') {
-  let flag: Flag = 'missing', best = 0, stars = 0
+  let flag: Flag = 'missing', best = 0, stars = 0, trophy = 0
   try {
     const data = JSON.parse(saved || '{}')
     if (data.flag === 'returned' || data.flag === 'carried') flag = data.flag
     if (flag === 'returned' && [1,2,3].includes(data.best)) best = data.best
+    if (best && [1,2,3].includes(data.trophy) && data.trophy>=best) trophy=data.trophy
     if (Number.isInteger(data.stars)) stars = data.stars & 7
   } catch { /* An unreadable save starts a fresh mission. */ }
 
@@ -26,6 +28,12 @@ export function mission(saved = '') {
   return {
     get flag() { return flag },
     get best() { return best },
+    get trophy() { return trophy },
+    display(p:Position) {
+      if (!best || best===trophy || !onChest(p)) return false
+      trophy=best
+      return true
+    },
     get stars() { return stars },
     action,
     collect(p:Position, mask:number) {
@@ -42,7 +50,7 @@ export function mission(saved = '') {
     finish(place:number) {
       if (flag==='returned' && [1,2,3].includes(place)) best = Math.min(place,best || 3)
     },
-    serialize: () => JSON.stringify({ flag, best, stars }),
+    serialize: () => JSON.stringify({ flag, best, stars, trophy }),
   }
 }
 

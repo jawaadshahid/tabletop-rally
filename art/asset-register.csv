@@ -55,3 +55,4 @@ ledge-gp-menu-art,src/assets/brand,Supplied by @salmanbshahid-prog,Ledge GP mobi
 showroom-pictures,src/assets/showroom/table.webp,Original Cycles renders,art/garage/car/make_showroom.py,Project original,AI-assisted original,Garage screen table and a cut-out picture of every car,Shown on the main menu
 campaign-driver,src/assets/campaign/driver.glb,Original skinned Blender driver,art/campaign/driver.py,Project original,AI-assisted original,15 joints posed by src/campaign/driver.ts,Blender render and skin test
 nursery-marshal,src/assets/campaign/pip.glb,Original Blender wind-up marshal and flag,art/campaign/pip.py,Project original,AI-assisted original,Animated in src/campaign/pip.ts,GLB node inspection
+nursery-trophy-shelf,src/assets/campaign/shelf.glb,Original Blender shelf cup and pennant,art/campaign/shelf.py,Project original,AI-assisted original,Medal finishes applied by src/campaign/shelf.ts,GLB node inspection

@@ -15,6 +15,8 @@ import { runner } from './motion.ts'
 import { makeDriver } from './driver.ts'
 import { walkScene, chaseCamera } from './walk.ts'
 import { block, bookRecovery, foot, mission, pip, besidePip } from './mission.ts'
+import { chestHint, guide, medals, onChest } from './chest.ts'
+import { trophyShelf } from './shelf.ts'
 import { marshal } from './pip.ts'
 import { nurserySprint } from './event.ts'
 
@@ -31,7 +33,7 @@ async function start() {
   const { app, draw } = await nurseryRenderer(canvas,models,{world,hazards})
   const { stage, collect } = walkScene(app)
   const driver = await makeDriver(stage,app)
-  const showPip = await marshal(app,stage,driver)
+  const [showPip,showShelf] = await Promise.all([marshal(app,stage,driver),trophyShelf(app,stage)])
   const saveKey = 'ledge-nursery-cup-v1'
   let saved = ''
   try { saved = localStorage.getItem(saveKey) ?? '' } catch { /* Session only. */ }
@@ -43,7 +45,35 @@ async function start() {
     try { localStorage.setItem(saveKey,next) } catch { /* Still retained in memory. */ }
   }
   let event = nurserySprint()
-  let walker = runner(), p = walker.p
+  let walker = runner(!!chapter.best), p = walker.p
+  let trip: 'grid' | 'out' | 'back' = 'grid'
+  const chestButton = ui('chest')
+  let departed = false
+  const arrow = ui('arrow')
+  arrow.onclick = () => {
+    if (launch===undefined && trip!=='grid') direct(trip==='back')
+  }
+  function direct(back:boolean) {
+    const next = guide(p,back)
+    input.yaw = Math.atan2(p.x-next.x,p.z-next.z)
+    input.pitch = .32
+  }
+  chestButton.onclick = () => {
+    if (!chapter.best || launch!==undefined) return
+    if (onChest(p)) {
+      if (chapter.display(p)) {
+        save()
+        input.yaw = Math.PI/2
+        input.pitch = .2
+        return
+      }
+      trip = 'back'
+    } else {
+      departed = false
+      trip = 'out'
+    }
+    direct(trip==='back')
+  }
   const recoverBook = bookRecovery()
   function reposition() {
     Object.assign(p,chapter.flag==='missing' ? foot : chapter.flag==='carried' ? block : besidePip)
@@ -80,7 +110,8 @@ async function start() {
     input.resumeWalking()
     input.yaw = 0
     input.pitch = .37
-    walker = runner()
+    trip = 'grid'
+    walker = runner(!!chapter.best)
     p = walker.p
     Object.assign(p,besidePip)
     event = nurserySprint()
@@ -102,7 +133,7 @@ async function start() {
   ui('leave').onclick = returnToPip
   const join = () => {
     if (finished) { returnToPip(); return }
-    if (launch!==undefined || time<rewardUntil) return
+    if (launch!==undefined || time<rewardUntil || trip!=='grid') return
     const action = chapter.press(p)
     if (action==='locked') return
     if (action==='reward') {
@@ -111,6 +142,7 @@ async function start() {
       save()
       return
     }
+    chestButton.hidden = true
     launch = time
     driver.root.enabled = false
     ui('leave').hidden = false
@@ -130,7 +162,8 @@ async function start() {
   ui('reset').textContent = 'Reposition'
   ui('reset').onclick = () => {
     if (launch === undefined) {
-      walker = runner()
+      trip = 'grid'
+      walker = runner(!!chapter.best)
       p = walker.p
       reposition()
     } else if (time-launch>4.25) event.drivers[0].recover()
@@ -138,6 +171,7 @@ async function start() {
   window.addEventListener('keydown', e => {
     if (e.repeat || e.target instanceof HTMLButtonElement && e.code==='Enter') return
     if (e.code==='Enter') join()
+    if (e.code==='KeyT' && !chestButton.hidden) chestButton.click()
     if (e.code==='KeyR' && launch !== undefined && !finished) ui('reset').click()
   })
   const key = (a:string,b:string) => Number(input.keys.has(a) || input.keys.has(b))
@@ -170,7 +204,6 @@ async function start() {
       const crossing = chapter.flag==='carried' && p.x < -4
       const target = seeking ? (offRoute ? foot : block) :
         chapter.flag==='returned' ? besidePip : crossing ? { x:-2,z:.15 } : pip
-      const arrow = ui('arrow')
       arrow.hidden = !!action || time<rewardUntil
       const angle = Math.atan2(target.x-p.x,p.z-target.z)+input.yaw
       arrow.style.transform = 'rotate('+angle+'rad)'
@@ -185,6 +218,37 @@ async function start() {
         !action ? 'Race unlocked · Return to the grid' :
         chapter.best ? 'Pip’s race card · Best '+['','1st','2nd','3rd'][chapter.best]+' · Nursery sprint' :
         'Chequered stripe earned · Race unlocked'
+      if (chapter.best) {
+        const here = onChest(p)
+        if (trip==='out' && !action) departed=true
+        const arrived = (trip==='back' || trip==='out' && departed) && !!action
+        if (arrived) {
+          trip='grid'
+          input.yaw=0
+        }
+        if (trip==='grid' && (p.x < -14 || !chapter.trophy && p.z>1)) {
+          trip='out'
+          departed=true
+        }
+        const showPath = trip!=='grid'
+        arrow.toggleAttribute('disabled', !showPath)
+        const needsCup = chapter.best!==chapter.trophy
+        ui('reset').textContent = showPath ? 'Back to Pip' : 'Reposition'
+        chestButton.hidden = !(here && trip!=='back' || action && !showPath)
+        chestButton.textContent = here ? (needsCup ? 'Place '+medals[chapter.best].toLowerCase()+' cup' : 'Walk back') : 'Toy chest'
+        if (showPath) {
+          const back = trip==='back'
+          const next = guide(p,back)
+          arrow.hidden = here && !back
+          arrow.style.transform = 'rotate('+(Math.atan2(next.x-p.x,p.z-next.z)+input.yaw)+'rad)'
+          race.hidden = true
+          tip.textContent = here && !back ?
+            (needsCup ? 'Your place on the shelf · '+medals[chapter.best] : medals[chapter.trophy]+' cup on display · Nursery sprint') :
+            chestHint(p,back)
+        } else if (action && needsCup) {
+          tip.textContent = 'Pip  “Take your '+medals[chapter.best].toLowerCase()+' cup to the toy chest!”'
+        }
+      }
     } else {
       ui('arrow').hidden = true
       stage.enabled = age<1.25
@@ -220,6 +284,7 @@ async function start() {
         }
       }
     }
+    showShelf(age<0 && !!chapter.best,chapter.trophy,time)
     showPip(chapter,time,age)
     const motion = event.race.garageState().nursery!
     const { clock, rides } = nurseryBetween(motion)
