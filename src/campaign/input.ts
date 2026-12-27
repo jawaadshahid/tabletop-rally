@@ -2,8 +2,15 @@ export function controls(canvas: HTMLCanvasElement, jump: () => void) {
   const pad = document.querySelector<HTMLElement>('#pad')!
   const stick = document.querySelector<HTMLElement>('#stick')!
   const keys = new Set<string>()
-  const input = { x: 0, z: 0, yaw: 0, pitch: .37, keys, gas: false, brake: false }
+  const input = { x: 0, z: 0, yaw: 0, pitch: .37, keys, stopWalking }
   let steering = -1, looking = -1, x = 0, y = 0
+  let walking = true
+  function stopWalking() {
+    walking = false
+    looking = -1
+    keys.clear()
+    release()
+  }
   function steer(e: PointerEvent) {
     if (e.pointerId !== steering) return
     const rect = pad.getBoundingClientRect()
@@ -27,6 +34,7 @@ export function controls(canvas: HTMLCanvasElement, jump: () => void) {
   }
   pad.onlostpointercapture = e => { if (e.pointerId === steering) release() }
   canvas.onpointerdown = e => {
+    if (!walking) return
     looking = e.pointerId
     canvas.setPointerCapture(looking)
     x = e.clientX
@@ -41,14 +49,6 @@ export function controls(canvas: HTMLCanvasElement, jump: () => void) {
   }
   canvas.onlostpointercapture = e => { if (e.pointerId === looking) looking = -1 }
   document.querySelector<HTMLElement>('#jump')!.onpointerdown = jump
-  for (const pedal of ['gas','brake'] as const) {
-    const button = document.querySelector<HTMLElement>('#'+pedal)!
-    button.onpointerdown = e => {
-      button.setPointerCapture(e.pointerId)
-      input[pedal] = true
-    }
-    button.onlostpointercapture = () => { input[pedal] = false }
-  }
   window.onkeydown = e => {
     if (e.code === 'Space') {
       e.preventDefault()
@@ -57,6 +57,6 @@ export function controls(canvas: HTMLCanvasElement, jump: () => void) {
     keys.add(e.code)
   }
   window.onkeyup = e => keys.delete(e.code)
-  window.onblur = () => { input.gas = input.brake = false; keys.clear(); release(); looking = -1 }
+  window.onblur = () => { keys.clear(); release(); looking = -1 }
   return input
 }

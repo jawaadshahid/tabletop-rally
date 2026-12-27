@@ -53,7 +53,8 @@ export function walkScene(app: Application) {
 
 // Blend into the renderer's own lens and orbit. Keep the floor steady on steps.
 export function chaseCamera() {
-  let floor = 0, distance = 8.6
+  const followDistance = 5.7
+  let floor = 0, distance = followDistance
   const focus = new Vec3(), eye = new Vec3(), target = new Vec3()
   return (camera:Entity,p:ReturnType<typeof spawn>,yaw:number,pitch:number,dt:number,blend:number) => {
     const lens = camera.camera!
@@ -63,7 +64,7 @@ export function chaseCamera() {
     const y = Math.max(p.y-.25,floor)+.63
     const s = Math.sin(yaw), c = Math.cos(yaw), h = Math.cos(pitch), up = Math.sin(pitch)
     let limit = .35
-    for (;limit<8.6;limit+=.08) {
+    for (;limit<followDistance;limit+=.08) {
       const x = p.x+s*limit*h, z = p.z+c*limit*h
       if (x>6.83 || z>19.6 || surface(x,z)>y+limit*up) break
     }

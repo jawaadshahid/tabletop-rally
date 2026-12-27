@@ -7,6 +7,9 @@ import { nurseryRenderer } from '../nursery/nursery-render.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { countdownAudio, driveAudio, enableAudio, setMap, stopDriving } from '../audio.ts'
 import { initialMix } from '../preferences.ts'
+import { bindDriveStick, savedSteering, saveSteering } from '../drive-stick.ts'
+import { bindDrivingButtons } from '../driving-buttons.ts'
+import type { Controls } from '../driving.ts'
 import { controls } from './input.ts'
 import { atGate, runner } from './motion.ts'
 import { makeDriver } from './driver.ts'
@@ -31,6 +34,23 @@ async function start() {
   const follow = officeFollower(), view = { ...grid }, camera = chaseCamera()
   const input = controls(canvas, () => { if (launch === undefined) walker.jump() })
   let time = 0, last = performance.now(), launch: number | undefined, finished = false
+  const buttons = bindDrivingButtons()
+  const stick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
+  const steering = ui('steering')
+  let stickOn = savedSteering() === 'stick'
+  function showSteering() {
+    ui('driving').classList.toggle('stick-steering',stickOn)
+    steering.textContent = stickOn ? 'Stick' : 'Bar'
+    steering.setAttribute('aria-label',stickOn ? 'Switch to steering bar' : 'Switch to steering stick')
+  }
+  steering.onclick = () => {
+    buttons.clear()
+    stick.clear()
+    stickOn = !stickOn
+    saveSteering(stickOn ? 'stick' : 'bar')
+    showSteering()
+  }
+  showSteering()
   let previous = 4, shownY = 0
   const join = () => {
     if (finished) { location.reload(); return }
@@ -38,8 +58,9 @@ async function start() {
     launch = time
     stage.enabled = false
     race.hidden = true
-    ui('jump').hidden = true
-    ui('pedals').hidden = false
+    input.stopWalking()
+    ui('walking').hidden = true
+    ui('driving').hidden = steering.hidden = false
     ui('reset').textContent = 'Recover'
     tip.textContent = 'Nursery sprint · 1 lap · White coupe'
   }
@@ -48,7 +69,11 @@ async function start() {
     if (launch === undefined || finished) location.reload()
     else if (time-launch>4.25) event.drivers[0].recover()
   }
-  window.addEventListener('keydown', e => { if (e.code==='Enter' && !e.repeat) join() })
+  window.addEventListener('keydown', e => {
+    if (e.repeat || e.target instanceof HTMLButtonElement && e.code==='Enter') return
+    if (e.code==='Enter') join()
+    if (e.code==='KeyR' && launch !== undefined && !finished) ui('reset').click()
+  })
   const key = (a:string,b:string) => Number(input.keys.has(a) || input.keys.has(b))
   function frame(now:number) {
     const dt = Math.min(.08,(now-last)/1000)
@@ -77,19 +102,24 @@ async function start() {
       if (left !== previous) { countdownAudio(left===0); previous=left }
       count.textContent = age<1.25 ? '' : left ? String(left) : age<5 ? 'GO!' : ''
       ui('stars').textContent = event.elapsed.toFixed(1)+' s'
+      const controls: Controls = {
+        left: !!key('KeyA','ArrowLeft'), right: !!key('KeyD','ArrowRight'),
+        gas: !!key('KeyW','ArrowUp'), brake: !!key('KeyS','ArrowDown'), boost: input.keys.has('ShiftLeft'),
+      }
+      buttons.apply(controls,!left)
+      if (stickOn) stick.apply(controls,player.car,!left)
       if (!left) {
-        const controls = { left:false,right:false,steering:Math.max(-1,Math.min(1,dx)),
-          gas:input.gas || !!key("KeyW","ArrowUp"), brake:input.brake || !!key("KeyS","ArrowDown"), boost:input.keys.has('Space') }
         event.advance(dt,controls)
+        buttons.meter(player.car.charge)
         follow(view,player.car,dt*1000)
         driveAudio(world,player.car,models[0].engine,controls,dt*1000)
-        tip.textContent = player.missed ? 'Missed '+player.missed : 'Lap 1 / 1 · '+(navigator.maxTouchPoints ? 'Steer left stick' : 'WASD · Space to boost')
+        tip.textContent = player.missed ? 'Missed '+player.missed : navigator.maxTouchPoints ? 'Lap 1 / 1' : 'Lap 1 / 1 · WASD · Shift to boost · R to recover'
         if (event.order.includes(0)) {
           finished = true
           stopDriving()
           count.textContent = ['1st','2nd','3rd'][event.order.indexOf(0)]
           tip.textContent = 'Nursery sprint · '+event.elapsed.toFixed(2)+' s'
-          ui('reset').hidden = ui('pedals').hidden = ui('pad').hidden = true
+          ui('reset').hidden = ui('driving').hidden = steering.hidden = true
           race.textContent = 'Back to Nursery'
           race.hidden = false
         }

@@ -16,16 +16,18 @@ test('the straight leads to the Nursery grid without requiring stars', () => {
 })
 
 test('walk up books, jump to the high book and then the track alphabet block', () => {
-  const p = { ...spawn(), x: -9, z: 13 }
-  run(p,144)
+  const r = runner(), p = r.p
+  Object.assign(p, { x:-9, z:13 })
+  const forward = frames => {
+    for (let i=0; i<frames; i++) r.step(0,-1,1/120)
+  }
+  forward(152)
   assert.equal(p.y,1.44)
-  p.vy = 7.6
-  p.grounded = false
-  run(p,80)
+  r.jump()
+  forward(80)
   assert.equal(p.y,2.3)
-  p.vy = 7.6
-  p.grounded = false
-  run(p,80)
+  r.jump()
+  forward(80)
   assert.ok(p.grounded && p.y > 3)
 })
 
@@ -68,4 +70,10 @@ test('the local preset starts on the grid with two moving opponents and stops at
   const time = event.elapsed
   step()
   assert.equal(event.elapsed,time)
+})
+
+test('the campaign uses the same control elements as normal driving', () => {
+  const panel = file => readFileSync(new URL(file,import.meta.url),'utf8')
+    .match(/<div class="controls"[^]*?<\/footer>/)[0].replace(/\s+/g,' ')
+  assert.equal(panel('../campaign.html'),panel('../index.html'))
 })

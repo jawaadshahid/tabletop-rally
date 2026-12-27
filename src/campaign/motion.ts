@@ -64,7 +64,7 @@ export function runner() {
         const h = Math.min(left,1/120)
         grace = p.grounded ? .09 : grace-h
         if (grace>0 && buffer>0) {
-          p.vy = 7.6
+          p.vy = 7
           p.grounded = false
           grace = buffer = 0
         }
