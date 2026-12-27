@@ -200,7 +200,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar }
+  return { draw, setCar, app }
 }
 
 const roofs = () => shapes.filter((s): s is Box & BathroomShape => !!s.roof && s.k === 'box')

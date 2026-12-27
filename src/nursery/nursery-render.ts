@@ -804,7 +804,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const { x, y, z, heading } = track.start, atStart: NurseryPose = { x, y, z: z ?? 0, heading, pitch: 0, roll: 0, vx: 0, vy: 0, phase: 'surface' }
   draw(atStart, cars.map(() => atStart), track.loose.map(({ name, x, y, z, heading }) => ({ name, x, y, z0: z, heading, fallen: false })))
   warm()
-  return { draw, setCar }
+  return { draw, setCar, app }
 }
 
 const roofs = () => shapes.filter((s): s is Box & NurseryShape => !!s.roof && s.k === 'box')

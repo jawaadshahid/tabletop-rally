@@ -51,6 +51,17 @@ Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
 
+### Power-ups
+
+Room races have toy capsules on the road: five or six a lap, hovering and turning over calm, level stretches clear of the grid. Drive through one to open it. There is nothing to press. A taken capsule is back ten seconds later. What it held is told in the room's status line, and a ring under a car shows what it is carrying.
+
+- **Boost battery** fills the boost.
+- **Sticky tyres** (green ring) stop the car sliding for ten seconds, whatever is on the road or the tyres.
+- **Safety catch** (blue ring) puts the car straight back on the road after its next fall, once.
+- **Oil slick** is left on the road behind the car for fifteen seconds. It slows and oils the tyres of anyone else who drives through it, once each. Whoever dropped it, and anyone on sticky tyres, crosses it unharmed.
+
+All capsules look the same: what one holds is decided when it is opened. Computer drivers take them as they pass and do not aim for or avoid anything. The host switches power-ups under **Power-ups** in the lobby; new rooms start with them on. Solo drives have none. The rules are in `src/power-ups.ts` and the drawing, shared by every track, in `src/power-up-view.ts`.
+
 ### Computer drivers
 
 **Race the computer** on the main menu opens a room of your own with three computer drivers, named Computer 1 to 3, in the other places. It is an ordinary room: pick the mode and track in the lobby and start when you like. The computer drivers are always ready, and a rematch needs only your say. With four cars the room is full, so there is no invite.

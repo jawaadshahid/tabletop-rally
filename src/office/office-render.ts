@@ -1273,5 +1273,5 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     await wear(driver, model)
     app.render()
   }
-  return { draw, setCar }
+  return { draw, setCar, app }
 }

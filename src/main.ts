@@ -56,6 +56,8 @@ const gameplayViewport = () => ({ width: gameArea.clientWidth, height: gameArea.
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const lobbyTrack = document.querySelector<HTMLButtonElement>('#lobby-track')!
 const lobbyModes = document.querySelector<HTMLElement>('#lobby-modes')!
+const lobbyPowerUps = document.querySelector<HTMLElement>('#lobby-power-ups')!, powerUpsLabel = document.querySelector<HTMLElement>('#lobby-power-ups-label')!
+const powerUpsRule = document.querySelector<HTMLElement>('#power-ups-rule')!
 const lobbyComputers = document.querySelector<HTMLElement>('#lobby-computers')!, computersLabel = document.querySelector<HTMLElement>('#lobby-computers-label')!
 const lobbyActions = document.querySelector<HTMLElement>('#lobby-actions')!
 const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
@@ -149,6 +151,11 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   segments(lobbyModes, 'mode', setup.mode)
   for (const button of lobbyModes.querySelectorAll('button')) button.disabled = busy
   modeRule.textContent = modeRules[setup.mode]
+  // Power-ups: the host switches them, everyone sees which it is.
+  lobbyPowerUps.hidden = powerUpsLabel.hidden = !host
+  segments(lobbyPowerUps, 'powerUps', setup.powerUps ? 'on' : 'off')
+  for (const button of lobbyPowerUps.querySelectorAll('button')) button.disabled = busy
+  powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through a capsule on the road to open it.' : host ? 'No capsules on the road.' : 'Power-ups off.'
   // How many computer drivers: the host's to choose, up to the places people have left free.
   const computers = setup.computers ?? 0, people = snapshot.players.length - computers
   lobbyComputers.hidden = computersLabel.hidden = !host
@@ -575,6 +582,12 @@ if (online) {
     })
     shareMetrics.addEventListener('click', sharePlaytestMetrics)
 
+    lobbyPowerUps.addEventListener('click', event => {
+      const choice = (event.target as HTMLElement).dataset.powerUps
+      if (!choice || (choice === 'on') === !!lastRoomUpdate.snapshot?.race.setup.powerUps) return
+      changeSetup({ action: 'powerUps', on: choice === 'on' })
+      renderRoom(lastRoomUpdate)
+    })
     lobbyComputers.addEventListener('click', event => {
       const count = Number((event.target as HTMLElement).dataset.computers ?? NaN)
       if (!Number.isInteger(count) || count === (lastRoomUpdate.snapshot?.race.setup.computers ?? 0)) return

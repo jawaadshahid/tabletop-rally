@@ -659,7 +659,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         app.render()
       }
     }
-    return { draw, setCar }
+    return { draw, setCar, app }
   } catch (error) {
     app.destroy()
     throw error

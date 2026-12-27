@@ -276,5 +276,5 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
     }
   }
-  return { draw, setCar }
+  return { draw, setCar, app }
 }

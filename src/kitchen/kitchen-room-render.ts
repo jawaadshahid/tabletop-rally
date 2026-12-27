@@ -1,13 +1,14 @@
 // Draws the Kitchen in a room: the cars and everything that moves are where the server says they are.
 import { roomModels } from '../driver-models.ts'
 import { garageCars } from '../garage/cars.ts'
-import { garageWorld } from '../garage/garage-physics.ts'
+import { garageWorld, garageCourse } from '../garage/garage-physics.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { roomCamera } from '../room-camera.ts'
 import { kitchen } from './kitchen-course.ts'
 import { kitchenBetween, packKitchen } from './kitchen-motion.ts'
 import { kitchenRenderer } from './kitchen-render.ts'
 import { restingClock } from './hazards.ts'
+import { powerUpView } from '../power-up-view.ts'
 
 const { track } = kitchen
 /** Further than anything slides between two reports: ice that has just spilt or melted, or a thing that was put back. */
@@ -16,7 +17,8 @@ const jumped = 60
 export async function kitchenRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
   // Its clock is only ever set from the server's, never stepped here.
   const world = garageWorld(track), hazards = { clock: kitchenBetween(packKitchen(restingClock())) }
-  const { draw, setCar } = await kitchenRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world, hazards })
+  const { draw, setCar, app } = await kitchenRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world, hazards })
+  const picks = powerUpView(app, garageCourse(kitchen.track), world, 1 / kitchen.track.unitsPerMetre)
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
@@ -39,6 +41,7 @@ export async function kitchenRoomRenderer(canvas: HTMLCanvasElement, colours: nu
       const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
+    picks(state.pick, poses)
     return draw(view, poses, props, { mine, shared, identify, effect })
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, follow: officeFollower(), victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {

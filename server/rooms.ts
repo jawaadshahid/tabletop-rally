@@ -158,7 +158,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.round++
     resetGrid(room)
   } else if ((room.phase === 'practice' || room.phase === 'finished') &&
-      (room.players.size >= 2 || command.action === 'mode' || command.action === 'track' || command.action === 'lives') &&
+      (room.players.size >= 2 || command.action === 'mode' || command.action === 'track' || command.action === 'lives' || command.action === 'powerUps') &&
       ((command.action !== 'start' && command.action !== 'rematch') ||
         [...room.players.values()].every(player => !player.disconnectTimer)) &&
       applyRaceSetup(room.setup, slot, command, room.phase === 'finished', [...room.players.keys()])) {
@@ -180,6 +180,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundVictory = undefined
   room.order = []
   room.desk = simulations[room.setup.track ?? defaultCourse]()
+  if (room.setup.powerUps) room.desk.usePowerUps(1 + Math.floor(Math.random() * 1e9))
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -397,7 +398,7 @@ export function attachRooms(server: HttpServer) {
       // Likewise only whoever opens the room can ask for computer drivers in it.
       const computers = rooms.has(code) ? 0 : Number(url.searchParams.get('cpu'))
       const room: Room = rooms.get(code) ?? {
-        desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
+        desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [], powerUps: true }, startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
