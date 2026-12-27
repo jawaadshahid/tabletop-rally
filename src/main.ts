@@ -1021,7 +1021,9 @@ class RaceView {
           this.draw.syncModels(frame)
           return
         }
-        this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination')
+        // Capsules not yet opened go on the corner map too.
+        const pick = frame.desk?.garage?.pick, road = courses[track].points
+        this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination', pick?.spots.filter((_, i) => pick.ready >> i & 1).map(spot => road[Math.floor(spot) % road.length]))
         const marker = this.draw(frame, slot, delta, identify)
         if (roomCode && !roomTracks.has(track)) {
           roomTracks.set(track, 'drawn')

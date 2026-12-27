@@ -53,7 +53,7 @@ Use the Network URL even when creating the room from the development computer. T
 
 ### Power-ups
 
-Room races have toy capsules on the road: five or six a lap, hovering and turning over calm, level stretches clear of the grid. Drive through one to open it. There is nothing to press. A taken capsule is back ten seconds later. What it held is told in the room's status line, and a ring under a car shows what it is carrying.
+Room races have toy capsules on the road: five or six a lap, hovering and turning over calm, level stretches clear of the grid. Each is a pink and yellow ball over a turning pink and white ring, in colours no room is painted in, and the ones still to open are pink marks on the corner map. Drive through one to open it. There is nothing to press. A taken capsule is back ten seconds later. What it held is told in the room's status line, and a ring under a car shows what it is carrying.
 
 - **Boost battery** fills the boost.
 - **Sticky tyres** (green ring) stop the car sliding for ten seconds, whatever is on the road or the tyres.
