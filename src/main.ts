@@ -56,6 +56,7 @@ const gameplayViewport = () => ({ width: gameArea.clientWidth, height: gameArea.
 const startRace = document.querySelector<HTMLButtonElement>('#start-race')!
 const lobbyTrack = document.querySelector<HTMLButtonElement>('#lobby-track')!
 const lobbyModes = document.querySelector<HTMLElement>('#lobby-modes')!
+const lobbyComputers = document.querySelector<HTMLElement>('#lobby-computers')!, computersLabel = document.querySelector<HTMLElement>('#lobby-computers-label')!
 const lobbyActions = document.querySelector<HTMLElement>('#lobby-actions')!
 const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
@@ -148,6 +149,11 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   segments(lobbyModes, 'mode', setup.mode)
   for (const button of lobbyModes.querySelectorAll('button')) button.disabled = busy
   modeRule.textContent = modeRules[setup.mode]
+  // How many computer drivers: the host's to choose, up to the places people have left free.
+  const computers = setup.computers ?? 0, people = snapshot.players.length - computers
+  lobbyComputers.hidden = computersLabel.hidden = !host
+  segments(lobbyComputers, 'computers', String(computers))
+  for (const button of lobbyComputers.querySelectorAll('button')) button.disabled = busy || people + Number(button.dataset.computers) > maxDrivers
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : !host
@@ -569,6 +575,12 @@ if (online) {
     })
     shareMetrics.addEventListener('click', sharePlaytestMetrics)
 
+    lobbyComputers.addEventListener('click', event => {
+      const count = Number((event.target as HTMLElement).dataset.computers ?? NaN)
+      if (!Number.isInteger(count) || count === (lastRoomUpdate.snapshot?.race.setup.computers ?? 0)) return
+      changeSetup({ action: 'computers', count })
+      renderRoom(lastRoomUpdate)
+    })
     lobbyModes.addEventListener('click', event => {
       const mode = (event.target as HTMLElement).dataset.mode
       if ((mode !== 'laps' && mode !== 'elimination') || mode === lastRoomUpdate.snapshot?.race.setup.mode) return
