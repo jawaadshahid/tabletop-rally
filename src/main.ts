@@ -10,7 +10,7 @@ import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
-import { lapWatch } from './best-laps.ts'
+import { bestLaps, lapWatch, layoutOf } from './best-laps.ts'
 import { firstDriveHints } from './first-drive-hints.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
@@ -485,8 +485,31 @@ steeringChoice.addEventListener('click', event => {
   showSteering(choice)
 })
 showSteering()
+// Settings › Profile: every track's best lap can be cleared, after asking. Deleting a profile leaves them, as it leaves the car and
+// steering chosen as a guest: they belong to the browser.
+const resetLaps = document.querySelector<HTMLButtonElement>('#reset-best-laps')!
+const resetLapsPrompt = document.querySelector<HTMLElement>('#reset-laps-prompt')!
+const lapsNote = (words: string) => { document.querySelector('#profile-status')!.textContent = words }
+resetLaps.addEventListener('click', () => {
+  if (!keptLaps.any) return lapsNote('No best laps to reset yet.')
+  lapsNote('')
+  resetLapsPrompt.hidden = false
+  document.querySelector<HTMLButtonElement>('#keep-best-laps')!.focus()
+})
+document.querySelector('#keep-best-laps')!.addEventListener('click', () => {
+  resetLapsPrompt.hidden = true
+  resetLaps.focus()
+})
+document.querySelector('#confirm-reset-laps')!.addEventListener('click', () => {
+  keptLaps.reset()
+  resetLapsPrompt.hidden = true
+  lapsNote('Best laps reset.')
+  resetLaps.focus()
+})
 let resetRequested = false
 const stuckPrompt = document.querySelector<HTMLElement>('#stuck-prompt')!
+// The fastest solo laps kept in this browser. Settings can clear them: see `resetLaps` below.
+const keptLaps = bestLaps()
 // The keyboard's help shows on the same screens (style.css): anything else drives by touch.
 const driveHints = firstDriveHints(() => !matchMedia('(hover: hover) and (pointer: fine)').matches, savedSteering)
 const stuckRecover = document.querySelector<HTMLButtonElement>('#stuck-recover')!
@@ -783,8 +806,8 @@ class RaceView {
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
   /** The solo car after its last step, for the steering stick to aim by. */
   private soloCar?: { heading: number; vx: number; vy: number }
-  /** Solo: keeps the fastest lap on this track in each car, in this browser. */
-  private records = lapWatch(soloCourse, savedCar().id)
+  /** Solo: keeps the fastest lap on this track, in this browser. */
+  private records = lapWatch(soloCourse, layoutOf(courses[soloCourse]), keptLaps)
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
   private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
@@ -821,10 +844,8 @@ class RaceView {
     } else finishLoading()
   }
   async setCar(car: (typeof garageCars)[number], index: number) {
-    if (this.solo) {
-      await this.solo.setCar(car)
-      this.records.setCar(car.id)
-    } else room?.setModel(index)
+    if (this.solo) await this.solo.setCar(car)
+    else room?.setModel(index)
   }
 
   private showTrack(track: Course['id']|undefined) {
@@ -910,7 +931,7 @@ class RaceView {
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
       write(this.lap, 'Lap ' + (laps + 1))
       write(this.time, clock(time))
-      // The fastest ever on this track in this car, from this browser: there from the first corner of the next visit.
+      // The fastest ever on this track, from this browser: there from the first corner of the next visit.
       const { best, beaten } = this.records.step(laps, last)
       write(this.best, best === undefined ? '' : 'Best ' + clock(best))
       const news = car.phase === 'crashed' ? 'Recovering to the last safe section…'

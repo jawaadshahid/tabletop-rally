@@ -222,11 +222,18 @@
         <button type="button" class="car-card" id="profile-car"><i class="car-art"></i><span><b class="kicker-line">Your car</b><strong></strong></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
         <select id="profile-model" hidden aria-hidden="true"></select>
         <p id="profile-notice"></p>
+        <p class="label" id="best-laps-label">Best laps</p>
+        <p class="hint" id="best-laps-note">Your fastest solo lap on each track is kept in this browser. A track’s time starts again by itself when its road is changed.</p>
+        <button type="button" id="reset-best-laps" aria-describedby="best-laps-note">Reset best laps</button>
+        <div id="reset-laps-prompt" hidden>
+          <p id="reset-laps-impact">Remove your best lap on every track? This can’t be undone.</p>
+          <div class="dialog-actions"><button type="button" id="keep-best-laps">Cancel</button><button type="button" id="confirm-reset-laps" aria-describedby="reset-laps-impact">Reset best laps</button></div>
+        </div>
         <details id="profile-privacy">
         <summary>How we use your data</summary>
         <p id="profile-retention"></p>
         <p id="host-privacy" hidden>Room data goes to our host, Render. Registered server profiles are also hosted there. Render and its providers may process data in the US. <a href="https://render.com/dpa" target="_blank" rel="noopener noreferrer">Render’s data terms</a></p>
-        <p>Guest audio and car choices stay in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
+        <p>What the game remembers on this device, such as your settings, choices and driving records, stays in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
         <p id="privacy-contact" hidden></p>
       </details>
         <button id="logout" hidden>Sign out</button>

@@ -234,7 +234,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 .screen-body #join-settings { min-height: 34px; margin: -8px 0; padding: 0; align-self: start; border: 0; background: none; color: var(--amber); font-size: 14px; }
 #login-code { margin: 8px 0; }
 #voice-mix, .screen-body #delete-impact { color: var(--amber); }
-#delete-profile, #confirm-delete { color: var(--coral); }
+#delete-profile, #confirm-delete, #confirm-reset-laps { color: var(--coral); }
 #privacy-contact { overflow-wrap: anywhere; }
 #registration { text-transform: none; letter-spacing: normal; font-size: 14px; line-height: 1.45; color: var(--cream); }
 .car-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 2px 18px 2px 2px; text-align: left; }
