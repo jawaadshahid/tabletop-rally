@@ -10,6 +10,7 @@ import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
+import { lapWatch } from './best-laps.ts'
 import { firstDriveHints } from './first-drive-hints.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
@@ -772,6 +773,8 @@ class RaceView {
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
   /** The solo car after its last step, for the steering stick to aim by. */
   private soloCar?: { heading: number; vx: number; vy: number }
+  /** Solo: keeps the fastest lap on this track in each car, in this browser. */
+  private records = lapWatch(soloCourse, savedCar().id)
   private canvas?: HTMLCanvasElement
   private marker?: HTMLElement
   private draw?: Awaited<ReturnType<typeof garageRoomRenderer>>
@@ -808,8 +811,10 @@ class RaceView {
     } else finishLoading()
   }
   async setCar(car: (typeof garageCars)[number], index: number) {
-    if (this.solo) await this.solo.setCar(car)
-    else room?.setModel(index)
+    if (this.solo) {
+      await this.solo.setCar(car)
+      this.records.setCar(car.id)
+    } else room?.setModel(index)
   }
 
   private showTrack(track: Course['id']|undefined) {
@@ -886,7 +891,7 @@ class RaceView {
       if (resetRequested) this.solo.reset()
       resetRequested = false
       const paused = menuOpen()
-      const { car, engine, world, laps, time, best, missed, hint, stuck, last } = this.solo.frame(controls, paused ? 0 : delta)
+      const { car, engine, world, laps, time, missed, hint, stuck, last } = this.solo.frame(controls, paused ? 0 : delta)
       this.soloCar = car
       if (paused) stopDriving()
       else driveAudio(world, car, engine, controls, delta)
@@ -895,10 +900,12 @@ class RaceView {
       const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
       write(this.lap, 'Lap ' + (laps + 1))
       write(this.time, clock(time))
+      // The fastest ever on this track in this car, from this browser: there from the first corner of the next visit.
+      const { best, beaten } = this.records.step(laps, last)
       write(this.best, best === undefined ? '' : 'Best ' + clock(best))
       const news = car.phase === 'crashed' ? 'Recovering to the last safe section…'
         : missed ? 'Lap didn’t count. Missed ' + missed + '.'
-        : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) : '')
+        : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) + (beaten ? ' · New best' : '') : '')
       // A new driver's hints take the line only when the drive has nothing to say.
       // The clock the car is driven by: solo-drive.ts takes no more than 50 ms from a slow picture.
       const tip = driveHints.step(car, controls, paused ? 0 : Math.min(50, delta) / 1000, !news && !stuck)
