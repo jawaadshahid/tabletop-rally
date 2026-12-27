@@ -15,6 +15,7 @@ const ease = .06                      // seconds for a level or a pitch to follo
 export type HeardCar = Pick<GarageCar, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'heading' | 'phase' | 'slide' | 'rearSlip'>
 /** A friend's car, by the place they joined in, and something it ran into. */
 export type OtherCar = { slot: number; car: HeardCar; engine: Engine }
+export type HeldKind = 'noise' | 'buzz'
 export type Knock = { material: MaterialName; speed: number; x: number; y: number }
 /** How loud something is from the car: full beside it, fading across the garage. */
 const nearness = (car: HeardCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
@@ -148,9 +149,9 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
   }
   const knocks = new Map((Object.keys(materials) as MaterialName[]).map(name => [name, { buffer: sample(impact(name, ctx.sampleRate)), last: [-1, -1] }]))
   function strike(name: MaterialName, level: number, pan?: number) {
-    const knock = knocks.get(name)!, whose = pan === undefined ? 0 : 1   // a friend's must not hush one's own
+    const knock = knocks.get(name), whose = pan === undefined ? 0 : 1   // a friend's must not hush one's own
     // One hit is felt over several steps, and by several parts of the same thing: sound it once.
-    if (level < .01 || ctx.currentTime - knock.last[whose] < (name === 'ping' ? .05 : .11)) return
+    if (!knock || level < .01 || ctx.currentTime - knock.last[whose] < (name === 'ping' ? .05 : .11)) return
     knock.last[whose] = ctx.currentTime
     const source = ctx.createBufferSource(), gain = ctx.createGain()
     source.buffer = knock.buffer
@@ -361,5 +362,51 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     }
   }
 
-  return { ctx, adjust, follow, stop, beep, effect }
+  /** Something that moves by itself knocks on something, once. A higher `pace` is something smaller. */
+  function knock(material: MaterialName, volume: number, pace: number) {
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = knocks.get(material)!.buffer
+    source.playbackRate.value = pace * (.96 + .08 * Math.random())
+    gain.gain.value = volume
+    source.connect(gain).connect(road)
+    source.start()
+  }
+
+  // What hums, buzzes or runs on, by name. Each falls silent by itself soon after it was last asked for, as when the track changes.
+  const held = new Map<string, { gain: GainNode; pitch: AudioParam; asked: number; loud: number }>()
+  function hold(id: string, hz: number, volume: number, kind: HeldKind) {
+    let it = held.get(id)
+    if (!it) {
+      if (volume < .004) return
+      const filter = ctx.createBiquadFilter(), gain = ctx.createGain()
+      gain.gain.value = 0
+      let pitch = filter.frequency
+      if (kind === 'noise') {
+        filter.type = 'bandpass'
+        filter.Q.value = .8
+        hiss.connect(filter)
+      } else {
+        const tone = ctx.createOscillator()
+        tone.type = 'sawtooth'
+        filter.type = 'lowpass'
+        filter.frequency.value = 2400
+        tone.connect(filter)
+        tone.start()
+        pitch = tone.frequency
+      }
+      pitch.value = hz
+      filter.connect(gain).connect(road)
+      held.set(id, it = { gain, pitch, asked: -1, loud: 0 })
+    }
+    const now = ctx.currentTime
+    if (now - it.asked < .05 || !volume && !it.loud) return
+    it.asked = now
+    it.loud = volume
+    it.gain.gain.cancelScheduledValues(now)
+    it.gain.gain.setTargetAtTime(volume, now, .05)
+    it.gain.gain.setTargetAtTime(0, now + .3, .06)
+    to(it.pitch, hz)
+  }
+
+  return { ctx, adjust, follow, stop, beep, effect, knock, hold }
 }

@@ -28,7 +28,7 @@ export const office = data as unknown as { track: GarageTrack; edges: number[]; 
 
 /** `catSpot` keeps the cat in one of its places, to look at it there. */
 export function officeSession(catSpot?: number) {
-  const session = garageSession(office.track), hazards = officeHazards(office.hazards), pet = officeCat(catSpot), ledges = officeLedges(office.shapes),
+  const session = garageSession(office.track), hazards = officeHazards(office.hazards, session.world), pet = officeCat(catSpot, session.world), ledges = officeLedges(office.shapes),
     unstick = officeUnstick(session), skips = routeRecovery(session, sample => office.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {

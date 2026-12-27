@@ -1,4 +1,4 @@
-import { hazardSounds } from '../audio.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
 // The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
@@ -25,7 +25,7 @@ import { contactShadow } from '../garage/contact-shadow.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
-import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
+import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, officeCycle, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catSeenFrom, catSpots } from './cat.ts'
 import { catJoints, catMoves } from './cat-moves.ts'
 import type { CatBones, CatFoot } from './cat-moves.ts'
@@ -1023,7 +1023,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let width = 0, height = 0
   canvas.dataset.course = 'office'
 
-  const sound = hazardSounds()
+  const sound = hazardSounds(), { knock, hold } = hazardVoices()
   function draw(view: View, poses: (OfficePose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: OfficeDrawing) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -1038,8 +1038,23 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     sound('zap', clock.zapped < .3, view, charger, 1700, 280, .26)
     sound('ruler', clock.swung > .12 && clock.swung < .42, view, ruler, 440, 74, .24)
     sound('bass', beatAt(time) < .24, view, sub, 122, 41, .38)
+    // The box round the speaker, which is all of the beat that a phone can play.
+    knock('beat', beatAt(time) < .24, view, sub, 'card', .6, .8)
+    knock('twang', clock.swung > .4 && clock.swung < .6, view, ruler, 'wood', .5, 1.3)
     sound('fan', fanAt(clock).blow > .05, view, fan, 370, 1800, 1.65, true)
     sound('cradle', time % 1.6 < .2, view, cradle, 2100, 1650, .12)
+    // Parcel tape shrieks as it comes off the roll, faster and higher; winding back up it only rustles.
+    const roll = tapeAt(office.hazards.tape, time), unrolls = Math.hypot(roll.vx, roll.vy) / 420, laying = time % officeCycle < officeCycle / 2
+    hold('tape', Math.min(1, unrolls) * (laying ? .4 : .18), view, roll, (laying ? 1900 : 1100) + 500 * unrolls)
+    // The chair's castors rumble, and now and then it creaks.
+    const swivel = chairAt(office.hazards.chair, time), wheel = swivel.wheels.reduce((best, w) => Math.hypot(w.x - view.x, w.y - view.y) < Math.hypot(best.x - view.x, best.y - view.y) ? w : best)
+    hold('castors', .16, view, wheel, 520)
+    sound('creaks', time % 3.2 < .3, view, swivel, 610, 780, .22)
+    const { mood, since, spot: corner } = scene.cat, pet = catSpots[corner]
+    sound('mew', mood === 'watch' && since < .4, view, pet, 620, 980, .28)
+    hold('growl', mood === 'ready' ? .14 : 0, view, pet, 92 + 10 * Math.sin(time * 40), 'buzz')
+    hold('purr', mood === 'wash' ? .06 + .05 * Math.sin(time * 150) : 0, view, pet, 330)
+    sound('swipe', mood === 'swipe', view, pet, 900, 3200, .22, true)
     sound('printer', pageAt(time).out < .9, view, paper, 2400, 550, .78, true)
     sound('shredder', shredderAt(time).pull > 0, view, { x: shredder.mouth[0], y: shredder.mouth[1] }, 670, 190, 1.3, true)
     const seen = poses.filter(pose => !!pose), mine = shared || scene.mine === undefined ? undefined : poses[scene.mine], watched = mine ? [mine] : seen

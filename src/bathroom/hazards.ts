@@ -3,7 +3,8 @@
 // and the bath toys in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
 import { clearDrift, fixedStep } from '../driving.ts'
 import { gymCycle } from '../garage/gym.ts'
-import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Patch = Spot & { halfX: number; halfY: number }
@@ -95,7 +96,8 @@ export type BathroomClock = { time: number; squeezed: number; sprung: number; pr
 /** Water thrown up where a car went in. */
 export type Splash = Spot & { age: number }
 
-export function bathroomHazards(spec: BathroomHazards) {
+/** Knocks are noted in `world`, for their sound. */
+export function bathroomHazards(spec: BathroomHazards, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
   const clock: BathroomClock = { time: 0, squeezed: pasteAgain, sprung: 9, pressed: 0, dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) }
   const splashes: Splash[] = [], last = new WeakMap<GarageCar, { vx: number; vy: number; crashed: boolean }>()
   const onBuds = new Set<GarageCar>()
@@ -181,6 +183,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const ny = Math.max(.6, oy / far), nx = Math.sign(ox) * Math.sqrt(1 - ny * ny), into = Math.min(0, car.vx * nx + car.vy * ny)
     car.x += nx * Math.min(2, reach - far)
     car.y += ny * Math.min(2, reach - far)
+    noteHit(world, 'Toothbrush', -into, car)
     car.vx -= nx * into
     car.vy -= ny * into
     car.heading += brushWaggle * shake * buzz * fixedStep
@@ -191,6 +194,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const dx = car.x - shaver.x, dy = car.y - shaver.y, far = Math.hypot(dx, dy) || 1, reach = spec.shaver.radius + 21
     if (Math.abs(car.z - spec.shaver.z) > 25 || far > reach) return
     const nx = dx / far, ny = dy / far, past = nx < -.1 && ny > -.8 || nx < -.5
+    noteHit(world, 'Shaver', -((car.vx - shaver.vx) * nx + car.vy * ny), car)
     const wayX = past ? -1 : -ny * .95 + nx * .25, wayY = past ? 0 : nx * .95 + ny * .25
     // Behind it, against the wall, the only way is out along the shelf.
     const ease = 1 - Math.exp(-fixedStep / .05)

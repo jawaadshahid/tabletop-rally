@@ -1,6 +1,6 @@
 // What the Kitchen's hazards sound like, off the same clock that draws them, so that each warning is heard as well as seen.
-import type { hazardSounds } from '../audio.ts'
-import { burnerAt, hoodAt, iceAt, kettleAt, knifeAt, toastAt, toasted } from './hazards.ts'
+import type { hazardSounds, hazardVoices } from '../audio.ts'
+import { burnerAt, carrotAt, hoodAt, iceAt, kettleAt, knifeAt, toastAt, toasted } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { feels, feelUnder, tilesUnder } from './surfaces.ts'
 
@@ -10,7 +10,7 @@ type Driven = Point & { z: number; heading: number; phase: string; wreck?: { ang
 const quickest = .042                           // seconds between two knocks: any closer and they blur into a buzz
 
 /** Call every frame, with each car in its own place. */
-export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Parameters<typeof feelUnder>[1]) {
+export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Parameters<typeof feelUnder>[1], { knock, hold }: ReturnType<typeof hazardVoices>) {
   const { burners, hood, ice, pin, kettle, toaster, knife } = spec
   let rolled = 0, rolledAt = 0
   /** For each car: what it was on last, and where; how far it has gone since each voice last sounded, and when that was. */
@@ -72,15 +72,24 @@ export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Param
     sound('bag', bag.shaking && every(.24), view, ice.from, 3600, 1900, .12, true)
     sound('ice', bag.out && bag.since < .9 && every(.16), view, ice, 2900, 1700, .06)
 
-    // Steel sings as the knife lifts; then the chop, on wood.
+    // Steel sings as the knife lifts; then the chop: the blade through a carrot and into the board. The low thump under it is lost on a phone.
     const chop = knifeAt(time)
     sound('knife', chop.warning && chop.up < .9, view, knife, 2900, 3700, .3)
-    sound('chop', chop.since >= 0 && chop.since < .1, view, knife, 210, 70, .11)
+    const chopped = chop.since >= 0 && chop.since < .1
+    sound('chop', chopped, view, knife, 210, 70, .11)
+    knock('board', chopped, view, knife, 'wood', .95, .8)
+    knock('blade', chopped, view, knife, 'steel', .3, 1.5)
+    const { feed, here } = carrotAt(time)
+    knock('crunch', chopped && here > .9, view, knife, 'food', .5, 1.5)
+    hold('carrot', feed > 0 && feed < 1 || here > 0 && here < 1 ? .1 : 0, view, knife, 700)
 
     // Wood trundling over dough, for as long as the pin is rolling.
     if (time !== rolledAt) {
       const speed = Math.abs(far - rolled) / Math.abs(time - rolledAt)
-      sound('pin', speed > 20 && every(.44), view, { x: pin.x + far, y: pin.y }, 170, 110, .34, true)
+      const at = { x: pin.x + far, y: pin.y }, fast = Math.min(1, speed / 160)
+      // The grain of it goes up and down with its speed, and its handles knock as it comes round.
+      hold('pin', .34 * fast, view, at, 420 + 260 * fast)
+      knock('handles', speed > 20 && Math.abs(far) % 90 < 45, view, at, 'wood', .16 + .2 * fast, .72)
       rolled = far
       rolledAt = time
     }

@@ -4,7 +4,7 @@
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
-import { boxOverlap, carBody } from '../garage/garage-physics.ts'
+import { boxOverlap, carBody, noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
@@ -247,6 +247,7 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
     const dx = car.x - disc.x, dy = car.y - disc.y, cos = Math.cos(car.heading), sin = Math.sin(car.heading)
     const near = Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - carHalfLength), Math.max(0, Math.abs(dy * cos - dx * sin) - carHalfWidth))
     if (near >= puck.radius || !once(car, 'puck', 1.4)) return
+    noteHit(world, 'Puck', 220, car)
     clearDrift(car)
     car.vx = Math.max(puckOn, car.vx * .6)
     // Away from it, or the way it is going if it came from straight ahead.
@@ -271,16 +272,17 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
       if (car.phase === 'crashed') { before.delete(car); continue }
       brushAside(car)
-      if (Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) shove(car, { ...ball, radius: pool.radius }, ballKnock)
-      if (Math.abs(car.z - dice.z) < 20) for (const die of thrown.dice) if (die.solid) shove(car, { ...die, radius: dice.half * 1.2 }, diceKnock)
+      if (Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) noteHit(world, 'Ball', shove(car, { ...ball, radius: pool.radius }, ballKnock)?.knock ?? 0, car)
+      if (Math.abs(car.z - dice.z) < 20) for (const die of thrown.dice) if (die.solid) noteHit(world, 'Die', shove(car, { ...die, radius: dice.half * 1.2 }, diceKnock)?.knock ?? 0, car)
       // The top throws a car off the way it is spinning, as well as away from itself.
       if (Math.abs(car.z - top.z) < 20) {
         const struck = shove(car, { ...spinning, radius: top.radius }, topKnock)
+        noteHit(world, 'Top', struck?.knock ?? 0, car)
         if (struck && once(car, 'top', .6)) { car.vx -= struck.ny * topFlick; car.vy += struck.nx * topFlick }
       }
       if (Math.abs(car.z - puck.z) < 20) flick(car, disc)
       // A hand holding a button down is in the way of a car, for the moment it is there.
-      for (const [i, { x, y, z }] of spec.buttons.entries()) if (Math.abs(car.z - z) < 12 && buttonAt(i, time).pressed) shove(car, { x, y, vx: 0, vy: 0, radius: handWide }, handKnock)
+      for (const [i, { x, y, z }] of spec.buttons.entries()) if (Math.abs(car.z - z) < 12 && buttonAt(i, time).pressed) noteHit(world, 'Hand', shove(car, { x, y, vx: 0, vy: 0, radius: handWide }, handKnock)?.knock ?? 0, car)
       if (!onGround(car)) continue
       if (onAir(puck, car)) float(car, time)
       const speed = Math.hypot(car.vx, car.vy), forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
@@ -296,6 +298,7 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
           if (!dominoAt(i, clock.toppled).falling) continue
           const cos = Math.cos(d.heading), sin = Math.sin(d.heading), dx = car.x - d.x, dy = car.y - d.y, out = dx * cos + dy * sin
           if (out < 0 || out > dominoes.high || Math.abs(dy * cos - dx * sin) > dominoes.half + 14 || !once(car, 'domino', 3)) continue
+          noteHit(world, 'Domino', 220, car)
           car.vx += cos * fallShove
           car.vy += sin * fallShove
           hop(car, fallHop)

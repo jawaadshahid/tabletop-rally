@@ -11,6 +11,8 @@ import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
+import { bathroomSounds } from './bathroom-sounds.ts'
 import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
 import { bathroomArt } from './bathroom-art.ts'
@@ -138,6 +140,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'bathroom'
+  const sounds = bathroomSounds(bathroom.hazards, hazardSounds(), hazardVoices())
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (BathroomPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: BathroomDrawing = {}) {
@@ -155,6 +158,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     art.fade(under)
     // What is on the vanity goes with it, unless someone in this view is up there and has to dodge it.
     showHazards?.(performance.now() / 1000, seen, under && !watched.some(pose => pose.z > upThere))
+    sounds(session.hazards.clock, session.hazards.splashes, view)
     for (const [i, { node }] of cars.entries()) {
       const pose = poses[i]
       node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3

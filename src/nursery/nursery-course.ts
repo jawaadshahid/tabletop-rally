@@ -29,7 +29,7 @@ export const nursery = { ...drawn, track: { ...drawn.track, colliders: drawn.tra
 
 /** `seed` is what the baby's day comes from. */
 export function nurserySession(seed = 1) {
-  const session = garageSession(nursery.track), rescue = nurseryRescue(session, sample => nursery.edges[sample]), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed)
+  const session = garageSession(nursery.track), rescue = nurseryRescue(session, sample => nursery.edges[sample]), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed, session.world)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)

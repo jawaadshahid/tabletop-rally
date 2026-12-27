@@ -4,7 +4,8 @@
 import { clearDrift, fixedStep } from '../driving.ts'
 import { beltAt, gymCycle, knockOff, vacuumAt, vacuumCycle } from '../garage/gym.ts'
 import type { GarageTreadmill } from '../garage/gym.ts'
-import type { GarageCar } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number }
 type Patch = Spot & { halfX: number; halfY: number; z: number }
@@ -117,7 +118,8 @@ export function hazardFree(spec: OfficeHazards, { x, y, z }: { x: number; y: num
 }
 
 /** Steps the hazards after the car itself has been stepped. */
-export function officeHazards(spec: OfficeHazards) {
+/** Knocks are noted in `world`, for their sound. */
+export function officeHazards(spec: OfficeHazards, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
   const clock: OfficeClock = { time: 0, swung: swingAgain, held: 0, zapped: 9 }
   let stuck: GarageCar | undefined
   /** The magnet draws a car in, holds it while its boost fills up, and then lets go with a shock that makes it jump. */
@@ -171,15 +173,19 @@ export function officeHazards(spec: OfficeHazards) {
     for (const car of cars) {
       if (car.phase === 'crashed') continue
       if (Math.abs(car.z - spec.cradle.z) < 40) {
-        const struck = balls.filter(ball => shove(car, ball))
+        const struck = balls.filter(ball => {
+          const knock = shove(car, ball)
+          noteHit(world, 'Cradle', knock ?? 0, car)
+          return knock !== undefined
+        })
         // Nose against the balls that hang still: they roll it off towards the side that is open.
         if (struck.some(ball => !ball.angle)) car.x += (balls.at(-1)!.angle ? -1 : 1) * cradleRoll * fixedStep
       }
-      if (ruler.hits && Math.abs(car.z - spec.ruler.z) < 25) sweep(car, spec.ruler, ruler)
+      if (ruler.hits && Math.abs(car.z - spec.ruler.z) < 25) noteHit(world, 'Ruler', sweep(car, spec.ruler, ruler) ?? 0, car)
       const floor = car.z < 60
       if (floor) {
-        for (const part of [...chair.wheels, chair.column]) shove(car, part)
-        if (car.z < 2 * roll.r) shove(car, { ...roll, radius: spec.tape.half + 4 })
+        for (const part of [...chair.wheels, chair.column]) noteHit(world, 'Office chair', shove(car, part) ?? 0, car)
+        if (car.z < 2 * roll.r) noteHit(world, 'Tape roll', shove(car, { ...roll, radius: spec.tape.half + 4 }) ?? 0, car)
       }
       if (!onGround(car)) continue
       if (within(car, spec.fan)) {
@@ -246,15 +252,15 @@ function push(car: GarageCar, x: number, y: number) {
 function sweep(car: GarageCar, { x, y, long }: OfficeHazards['ruler'], { angle, turning }: ReturnType<typeof rulerAt>) {
   const cos = Math.cos(angle), sin = Math.sin(angle), out = Math.max(0, Math.min(long, (car.x - x) * cos + (car.y - y) * sin))
   const speed = Math.max(-swingKnock, Math.min(swingKnock, turning * out))
-  shove(car, { x: x + out * cos, y: y + out * sin, vx: -sin * speed, vy: cos * speed, radius: 12 })
+  return shove(car, { x: x + out * cos, y: y + out * sin, vx: -sin * speed, vy: cos * speed, radius: 12 })
 }
 
-/** Something that will not stop for a car: it knocks the car and moves it out of the way. Says whether it touched. */
+/** Something that will not stop for a car: it knocks the car and moves it out of the way. Says how hard, if it touched. */
 function shove(car: GarageCar, thing: Parameters<typeof knockOff>[1]) {
   const struck = knockOff(car, thing)
-  if (!struck) return false
+  if (!struck) return
   const aside = Math.min(6, struck.depth)
   car.x += struck.nx * aside
   car.y += struck.ny * aside
-  return true
+  return struck.knock
 }

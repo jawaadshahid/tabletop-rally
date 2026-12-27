@@ -4,6 +4,7 @@
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
+import { noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageCourse, GarageWorld } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
@@ -331,6 +332,7 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
           if (hit) {
             car.x += hit.nx * hit.depth
             car.y += hit.ny * hit.depth
+            noteHit(world, 'Mole', hit.knock, car)
             drag(car, hit.knock > 60 ? 30 : 0, moleKnock)
           }
         }
@@ -345,6 +347,7 @@ export function gardenHazards(spec: GardenHazards, world: GarageWorld, course: G
           if (hit) {
             // The frog gives way too: cars go by, and none is pushed into the pond from a standstill.
             const cap = Math.max(frogKnock, .6 * Math.hypot(car.vx, car.vy))
+            noteHit(world, 'Frog', hit.knock, car)
             drag(car, 30, cap)
           }
         }

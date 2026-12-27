@@ -117,7 +117,7 @@ export function inHarmsWay({ kettlebell: bell, vacuum, robot }: GarageGym, { x, 
 }
 
 /** The kettlebell and both vacuums, once per fixed step with every car. `hit` hears about a knock. */
-export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], seconds: number, hit: (name: string, speed: number) => void) {
+export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], seconds: number, hit: (name: string, speed: number, car: object) => void) {
   const bell = kettlebellAt(gym.kettlebell, clock), { radius } = gym.kettlebell
   const { mouth, reach } = gym.vacuum, { pull } = vacuumAt(clock)
   const robot = robotAt(gym.robot, clock)
@@ -126,7 +126,7 @@ export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], secon
     if (car.z < bell.height + 2 * radius && car.z + bodyHeight > bell.height) {
       // Only its speed changes: moving the car itself could jam it between two of the weight plates.
       const struck = knockOff(car, { ...bell, vy: 0, radius })
-      if (struck?.knock) hit('Kettlebell', struck.knock)
+      if (struck?.knock) hit('Kettlebell', struck.knock, car)
     }
     if (car.z < gym.robot.height) {
       const struck = knockOff(car, { ...robot, radius: gym.robot.radius })
@@ -135,7 +135,7 @@ export function stepHazards(gym: GarageGym, clock: number, cars: GymCar[], secon
         const shove = Math.min(robotShove, struck.depth)
         car.x += struck.nx * shove
         car.y += struck.ny * shove
-        if (struck.knock) hit('Robot', struck.knock)
+        if (struck.knock) hit('Robot', struck.knock, car)
       }
     }
     if (pull && car.z < 20 && (car.phase === 'surface' || car.phase === 'landed')) {

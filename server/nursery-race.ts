@@ -10,8 +10,8 @@ import { trackRace } from './garage-race.ts'
 const lingers = 4
 
 /** `seed` is what the baby's day comes from: a new one for every race. */
-export const nurseryRace = (seed = 1 + Math.floor(Math.random() * 1e9)) => trackRace(nursery.track, ({ course }) => {
-  const hazards = nurseryHazards(nursery.hazards, seed)
+export const nurseryRace = (seed = 1 + Math.floor(Math.random() * 1e9)) => trackRace(nursery.track, ({ world, course }) => {
+  const hazards = nurseryHazards(nursery.hazards, seed, world)
   let left = 0
   return {
     step(cars, busy) {

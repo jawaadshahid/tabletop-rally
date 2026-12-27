@@ -5,7 +5,8 @@ import type { GarageWorld } from './garage/garage-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
 import type { Engine } from './garage/engine-sound.ts'
 import { garageCars } from './garage/cars.ts'
-import { garageSound, type HeardCar, type Knock, type OtherCar } from './garage/sound.ts'
+import { garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
+import type { MaterialName } from './garage/impacts.ts'
 
 type Point = { x: number; y: number }
 let audio: ReturnType<typeof garageSound> | undefined
@@ -90,6 +91,10 @@ export function roomAudio(world: GarageWorld, frame: Frame, slot: number, contro
   driveAudio(world, mine, engine, controls, delta, others, heard)
 }
 
+/** How far off a hazard can be heard. */
+const earshot = 540
+const near = (view: Point, source: Point) => Math.max(0, 1 - Math.hypot(view.x - source.x, view.y - source.y) / earshot)
+
 // Each renderer observes its own clock, including interpolated room snapshots.
 export function hazardSounds() {
   const active = new Set<string>()
@@ -98,7 +103,27 @@ export function hazardSounds() {
     if (active.has(id)) return
     active.add(id)
     if (!driving || !audio || !mix.effects) return
-    const distance = Math.hypot(view.x - source.x, view.y - source.y)
-    if (distance < 540) audio.effect(hz, end, seconds, (1 - distance / 540) * (noise ? .65 : .36), noise)
+    const close = near(view, source)
+    if (close) audio.effect(hz, end, seconds, close * (noise ? .65 : .36), noise)
+  }
+}
+
+/** Hazards that knock on something, and hazards that hum, buzz or run on. Both are given how loud they are close by, 0 to 1. */
+export function hazardVoices() {
+  const active = new Set<string>()
+  return {
+    /** Once, each time `on` comes on. */
+    knock(id: string, on: boolean, view: Point, source: Point, material: MaterialName, loud: number, pace = 1) {
+      if (!on) { active.delete(id); return }
+      if (active.has(id)) return
+      active.add(id)
+      if (!driving || !audio || !mix.effects) return
+      const close = near(view, source)
+      if (close) audio.knock(material, close * loud, pace)
+    },
+    /** To be called every frame, with nothing for `loud` while it is quiet. */
+    hold(id: string, loud: number, view: Point, source: Point, hz: number, kind: HeldKind = 'noise') {
+      if (driving && audio && mix.effects) audio.hold(id, hz, loud * near(view, source), kind)
+    },
   }
 }
