@@ -9,8 +9,8 @@ import { trackRace } from './garage-race.ts'
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
-export const bathroomRace = () => trackRace(bathroom.track, ({ props, course }) => {
-  const hazards = bathroomHazards(bathroom.hazards)
+export const bathroomRace = () => trackRace(bathroom.track, ({ world, props, course }) => {
+  const hazards = bathroomHazards(bathroom.hazards, world)
   let left = 0
   return {
     step(cars, busy) {

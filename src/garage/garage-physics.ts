@@ -196,9 +196,10 @@ export function garageWorld(track: GarageTrack) {
 export type GarageWorld = ReturnType<typeof garageWorld>
 
 /** Something a car ran into, by the name it has in Blender, and how fast. Kept for the sound, which empties the list. */
-export type GarageHit = { name: string; speed: number }
-function noteHit(world: GarageWorld, name: string | undefined, speed: number) {
-  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed })
+/** `car` is told by things that move, for a room's server to know whose hit it was. */
+export type GarageHit = { name: string; speed: number; car?: object }
+export function noteHit(world: Pick<GarageWorld, 'hits'>, name: string | undefined, speed: number, car?: object) {
+  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed, ...(car && { car }) })
 }
 
 export type GarageBlade = { angle: number; speed: number; timer: number; rest: number; spun: number }
@@ -241,7 +242,7 @@ export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
   for (const car of cars) {
     if (car.phase !== 'surface' && car.phase !== 'landed') continue
     if (world.support(car.x, car.y, car.z)?.kind !== 'blade') continue
-    noteHit(world, 'MowerBlade', 300)
+    noteHit(world, 'MowerBlade', 300, car)
     // The blade turns anticlockwise (towards +y at the +x end), so that is the way it flings.
     const side = car.x >= spec.x ? 1 : -1
     car.vy += side * (flingSide + 4 * blade.speed)
@@ -340,7 +341,7 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
 export function stepGym(world: GarageWorld, cars: GarageCar[]) {
   if (!world.gym) return
   world.gymClock = onward(world.gymClock, fixedStep)
-  stepHazards(world.gym, world.gymClock, cars, fixedStep, (name, speed) => noteHit(world, name, speed))
+  stepHazards(world.gym, world.gymClock, cars, fixedStep, (name, speed, car) => noteHit(world, name, speed, car))
 }
 
 // ------------------------------------------------------------ contacts

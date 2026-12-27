@@ -3,7 +3,7 @@
 // rolling pin takes knocks.
 import type { FeelName } from './surfaces.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
-import { boxOverlap, carBody } from '../garage/garage-physics.ts'
+import { boxOverlap, carBody, noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 import { planTumble, restingLift } from '../garage/tumble.ts'
 
@@ -142,16 +142,16 @@ function push(car: GarageCar, x: number, y: number) {
   car.vx += along * cos - across * sin
   car.vy += along * sin + across * cos
 }
-/** Something solid that moves, and will not stop for a car: the car goes with it, or is moved out of its way. */
+/** Something solid that moves, and will not stop for a car: the car goes with it, or is moved out of its way. Says how hard they met. */
 function shove(car: GarageCar, thing: Patch & { high: number; vx: number; vy: number }) {
   const hit = boxOverlap(carBody(car), { x: thing.x, y: thing.y, z0: thing.z, z1: thing.z + thing.high, cos: 1, sin: 0, halfX: thing.halfX, halfY: thing.halfY })
-  if (!hit) return false
+  if (!hit) return 0
   car.x += hit.nx * hit.depth
   car.y += hit.ny * hit.depth
   const speed = Math.min(0, (car.vx - thing.vx) * hit.nx + (car.vy - thing.vy) * hit.ny)
   car.vx -= 1.15 * speed * hit.nx
   car.vy -= 1.15 * speed * hit.ny
-  return true
+  return -speed
 }
 /** Is the fan holding this car up? */
 export const carried = ({ hood }: KitchenHazards, { time }: KitchenClock, car: Spot & Pick<GarageCar, 'phase'>) =>
@@ -165,13 +165,14 @@ export function wetAt(spec: KitchenHazards, { time, wet }: KitchenClock, { x, y,
 }
 
 /** Steps the hazards, once the cars and the loose things have been stepped. */
-export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 'support'>, props: LooseProp[]) {
+export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 'support'> & Partial<Pick<GarageWorld, 'hits'>>, props: LooseProp[]) {
   const clock = restingClock(), cubes = props.filter(isIce), bagged = cubes.map(({ x, y, heading, cos, sin }) => ({ x, y, heading, cos, sin }))
   const home = new Map(props.filter(p => !isIce(p)).map(p => [p, { x: p.x, y: p.y, z0: p.z0, z1: p.z1, heading: p.heading, cos: p.cos, sin: p.sin }]))
   const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), alone = new Map<LooseProp, number>()
   const squashy = props.flatMap(item => { const give = gives[item.name.split('.')[0]]; return give ? [{ item, give }] : [] })
   const slices = props.filter(p => p.name.startsWith('Slice.')), cut = slices.map(({ x, y, z0, z1, heading, cos, sin }) => ({ x, y, z0, z1, heading, cos, sin }))
   let spilt = false, rolls = 0
+  const hit = (name: string, speed: number, car: GarageCar) => { if (world.hits) noteHit({ hits: world.hits }, name, speed, car) }
 
   function rollPin() {
     const { x, from, to } = spec.pin, has = (rolls * rolls + doughRises * clock.pin * clock.pin) / (doughRises * pinFar * pinFar)
@@ -183,15 +184,16 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   }
   /** A car and the pin knock each other, by what they weigh. */
   function knockPin(car: GarageCar) {
-    const { pin } = spec, hit = boxOverlap(carBody(car), { x: pin.x + clock.pin, y: pin.y, z0: pin.z, z1: pin.z + 2 * pin.radius, cos: 1, sin: 0, halfX: pin.radius, halfY: pin.half })
-    if (!hit) return
-    car.x += hit.nx * hit.depth
-    car.y += hit.ny * hit.depth
-    const closing = Math.min(0, (car.vx - rolls) * hit.nx + car.vy * hit.ny), knock = -1.15 * closing / (1 + hit.nx * hit.nx / pinWeighs)
-    car.vx += knock * hit.nx
-    car.vy += knock * hit.ny
-    if (knock > .5 && Math.abs(hit.nx) > .7) car.y += pinSlips * fixedStep
-    rolls = Math.max(-pinTop, Math.min(pinTop, rolls - knock * hit.nx / pinWeighs))
+    const { pin } = spec, met = boxOverlap(carBody(car), { x: pin.x + clock.pin, y: pin.y, z0: pin.z, z1: pin.z + 2 * pin.radius, cos: 1, sin: 0, halfX: pin.radius, halfY: pin.half })
+    if (!met) return
+    car.x += met.nx * met.depth
+    car.y += met.ny * met.depth
+    const closing = Math.min(0, (car.vx - rolls) * met.nx + car.vy * met.ny), knock = -1.15 * closing / (1 + met.nx * met.nx / pinWeighs)
+    hit('Rolling pin', -closing, car)
+    car.vx += knock * met.nx
+    car.vy += knock * met.ny
+    if (knock > .5 && Math.abs(met.nx) > .7) car.y += pinSlips * fixedStep
+    rolls = Math.max(-pinTop, Math.min(pinTop, rolls - knock * met.nx / pinWeighs))
   }
 
   function stepIce() {
@@ -251,9 +253,12 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
       }
       // Under the knife as it comes down is a crash; while it lies on the board it is a wall across half the road.
       if (Math.abs(car.z - spec.knife.z) < 20) {
-        if ((chopped || chop.falling) && boxOverlap(carBody(car), blade)) return fling(car, { ...spec.knife, y: spec.knife.y + spec.knife.halfY })
-        if (chop.up < .05) shove(car, { ...spec.knife, vx: 0, vy: 0 })
-        if (stump.here > .9) shove(car, { ...spec.carrot, x: spec.carrot.x + whole / 2, halfX: whole / 2, halfY: spec.carrot.half, high: 2 * spec.carrot.half, vx: 0, vy: 0 })
+        if ((chopped || chop.falling) && boxOverlap(carBody(car), blade)) {
+          hit('Knife', 330, car)
+          return fling(car, { ...spec.knife, y: spec.knife.y + spec.knife.halfY })
+        }
+        if (chop.up < .05) hit('Knife', shove(car, { ...spec.knife, vx: 0, vy: 0 }), car)
+        if (stump.here > .9) hit('Carrot', shove(car, { ...spec.carrot, x: spec.carrot.x + whole / 2, halfX: whole / 2, halfY: spec.carrot.half, high: 2 * spec.carrot.half, vx: 0, vy: 0 }), car)
       }
       const burnt = spec.burners.find((b, i) => burnerAt(i, clock.time).flame > .5 && car.z - b.z > -4 && car.z - b.z < 45 && Math.hypot(car.x - b.x, car.y - b.y) < b.reach + touch)
       if (burnt) return toast(car)
@@ -319,12 +324,13 @@ export function kitchenHazards(spec: KitchenHazards, world: Pick<GarageWorld, 's
   /** The washing-up bottle is solid and stays where it is. It is round, so a car that meets it end on glances off to its side, and loses
    *  some speed, but is not stopped dead in the soap. */
   function slideOff(car: GarageCar) {
-    const { bottle } = spec, hit = boxOverlap(carBody(car), { x: bottle.x, y: bottle.y, z0: bottle.z, z1: bottle.z + bottle.high, cos: 1, sin: 0, halfX: bottle.halfX, halfY: bottle.halfY })
-    if (!hit) return
-    if (Math.abs(car.y - bottle.y) < bottle.halfY * .8) return void shove(car, { ...bottle, vx: 0, vy: 0 })
-    car.x += hit.nx * hit.depth + Math.sign(car.x - bottle.x || 1) * Math.max(bottleSlips, .75 * Math.abs(car.vy)) * fixedStep
-    car.y += hit.ny * hit.depth
-    if (car.vy * hit.ny < 0) car.vy *= bottleKeeps
+    const { bottle } = spec, met = boxOverlap(carBody(car), { x: bottle.x, y: bottle.y, z0: bottle.z, z1: bottle.z + bottle.high, cos: 1, sin: 0, halfX: bottle.halfX, halfY: bottle.halfY })
+    if (!met) return
+    if (Math.abs(car.y - bottle.y) < bottle.halfY * .8) return hit('Bottle', shove(car, { ...bottle, vx: 0, vy: 0 }), car)
+    hit('Bottle', Math.max(0, -car.vy * met.ny), car)
+    car.x += met.nx * met.depth + Math.sign(car.x - bottle.x || 1) * Math.max(bottleSlips, .75 * Math.abs(car.vy)) * fixedStep
+    car.y += met.ny * met.depth
+    if (car.vy * met.ny < 0) car.vy *= bottleKeeps
   }
 
   function pop(car: GarageCar) {

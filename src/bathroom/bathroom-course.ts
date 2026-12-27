@@ -24,7 +24,7 @@ const offFloor = 14                      // units up: higher than anything that 
 
 export function bathroomSession() {
   const session = garageSession(bathroom.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => bathroom.edges[sample])
-  const hazards = bathroomHazards(bathroom.hazards), { car } = session.state
+  const hazards = bathroomHazards(bathroom.hazards, session.world), { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
     // Up off the floor there is nowhere to stand that is not the track: both ways round the toilet seat, the whole of the vanity.

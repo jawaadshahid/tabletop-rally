@@ -3,7 +3,8 @@
 // lullaby last played. That is all a room has to send.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
-import type { GarageCar } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
 import { babyLife, handAt, lullabyAt } from './baby.ts'
 import type { BabySpec, BabySpot } from './baby.ts'
@@ -107,7 +108,8 @@ export function inBalls(pit: NurseryHazards['pit'], car: Spot) {
   return car.z > 20 ? 0 : clamp((pit.radius - Math.hypot(car.x - pit.x, car.y - pit.y)) / pitDeep) * clamp((pocketEdge - inPocket(pit, car.x, car.y)) / 45)
 }
 
-export function nurseryHazards(spec: NurseryHazards, seed = 1) {
+/** Knocks are noted in `world`, for their sound. */
+export function nurseryHazards(spec: NurseryHazards, seed = 1, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
   const clock: NurseryClock = { time: 0, seed, popped: spec.bubbles.rows.map(() => false), lulls: [] }
   let now = 0, life = babyLife(spec.baby, seed), lifeOf = String(seed)
   /** The baby's day, made up again when the seed is a new one or a lullaby plays. */
@@ -219,6 +221,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
           const y = Math.max(horse.y + horse.radius, Math.min(horse.y1, car.y)), x = horse.x + side * horse.apart
           const reachX = Math.abs(Math.cos(car.heading)) * carHalfLength + Math.abs(Math.sin(car.heading)) * carHalfWidth, reachY = Math.abs(Math.sin(car.heading)) * carHalfLength + Math.abs(Math.cos(car.heading)) * carHalfWidth
           if (Math.abs(car.x - x) > reachX + 6 || Math.abs(car.y - y) > reachY + horse.radius || !ready(car, 'horse')) continue
+          noteHit(world, 'Rocking horse', 260, car)
           car.vx *= rockKeeps
           car.vy = Math.min(car.vy, 0) * rockKeeps - rockKnock
           break
@@ -257,6 +260,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
             if (!onRails(train, wagon) || !knockOff(probe, wagon) || !ready(car, 'train')) continue
             // Off the line, forwards or back along the road, never on ahead of the train into the tunnel.
             const side = Math.sign((car.x - wagon.x) * along + (car.y - wagon.y) * across) || 1
+            noteHit(world, 'Train', 300, car)
             car.vx = along * side * trainAside + wagon.vx * .12
             car.vy = across * side * trainAside + wagon.vy * .12
             throwUp(car, trainHop, 'train')
@@ -265,7 +269,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
         }
         // The barrier's arm covers the left of the road. It is light: a car loses speed, and it swings up again.
         const { barrier } = train, dx = car.x - barrier.x, dy = car.y - barrier.y, u = dx * Math.cos(barrier.heading) + dy * Math.sin(barrier.heading), v = dy * Math.cos(barrier.heading) - dx * Math.sin(barrier.heading)
-        if (rail.down > .7 && ground && u > -carHalfLength - 4 && u < 0 && v < 18 && v > -barrier.half - 10 && speed > 60 && car.vx * Math.cos(barrier.heading) + car.vy * Math.sin(barrier.heading) > 0 && ready(car, 'arm')) { car.vx *= armKeeps; car.vy *= armKeeps }
+        if (rail.down > .7 && ground && u > -carHalfLength - 4 && u < 0 && v < 18 && v > -barrier.half - 10 && speed > 60 && car.vx * Math.cos(barrier.heading) + car.vy * Math.sin(barrier.heading) > 0 && ready(car, 'arm')) { noteHit(world, 'Barrier', speed, car); car.vx *= armKeeps; car.vy *= armKeeps }
       }
     }
   }

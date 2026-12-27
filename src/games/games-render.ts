@@ -1,5 +1,5 @@
-import { blockAt, buttonAt, diceAt, dominoAt, onAir, puckAt, topAt } from './hazards.ts'
-import { hazardSounds } from '../audio.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
@@ -318,7 +318,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   canvas.dataset.course = 'games-room'
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
-  const sound = hazardSounds()
+  const sound = hazardSounds(), { knock, hold } = hazardVoices(), ways: number[] = []
   function draw(view: View, poses: (GamesPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: GamesDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -369,14 +369,27 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const spec = games.hazards
     const [rackX, rackY] = spec.pool.balls[1].path[0], rack = { x: rackX, y: rackY }
     sound('break', time % 12 >= 3 && time % 12 < 3.25, view, rack, 940, 310, .11)
+    // Balls click whenever one is turned by another or by a cushion, and thud into a pocket.
+    const table = poolAt(spec.pool, time)
+    table.balls.forEach((ball, i) => {
+      const way = ball && (ball.vx || ball.vy) ? Math.atan2(ball.vy, ball.vx) : undefined, was = ways[i]
+      const turned = way !== undefined && was !== undefined && Math.cos(way - was) < .9
+      if (ball) knock('ball' + i, table.rolling && turned, view, ball, 'china', .35, .9)
+      const path = spec.pool.balls[i].path, [px, py] = path[path.length - 1]
+      knock('pocket' + i, table.rolling && !ball, view, { x: px, y: py }, 'wood', .45, .7)
+      ways[i] = way as number
+    })
+    hold('cue', table.warning ? .1 : 0, view, rack, 900)
     sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, rack, 3300, 640, .32, true)
     // Dice rattle in the hand, clack as they land; the top hums.
     const dice = diceAt(spec.dice, time), [die] = dice.dice
     if (die) {
       sound('rattle', dice.shaking && time % .17 < .05, view, die, 2900, 1700, .1, true)
       sound('dice', dice.landed, view, die, 1500, 420, .3, true)
+      dice.dice.forEach((one, i) => knock('die' + i, one.solid && !!(one.vx || one.vy) && one.up > .02, view, one, 'plastic', .4, 1.2 + .15 * i))
     }
-    sound('top', time % .5 < .25, view, topAt(spec.top, time), 210, 205, .05)
+    // It whirs round on its point over the board.
+    hold('top', .16, view, topAt(spec.top, time), 310 + 14 * Math.sin(time * 9), 'buzz')
     spec.buttons.forEach((button, i) => {
       const { up, pressed } = buttonAt(i, time)
       sound('slap' + i, pressed, view, button, 900, 260, .07, true)
@@ -384,12 +397,16 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     })
     const puck = puckAt(spec.puck, time)
     sound('puck', puck.bounced, view, puck, 1320, 390, .11)
+    knock('rail', puck.bounced, view, puck, 'plastic', .55, .8)
+    hold('slide', .1, view, puck, 2400)
     // The hiss of the table's air, while the car being followed is on it.
     sound('air', onAir(spec.puck, view) && time % .3 < .15, view, view, 5200, 4600, .32, true)
     if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>
       sound('tile' + i, dominoAt(i, toppled).falling, view, tile, 560 + i % 3 * 80, 170, .08))
     shaken.forEach((age, i) => sound('block' + i, blockAt(age).shaking, view,
       { x: spec.bridge.x0 + spec.bridge.cell * spec.bridge.loose[i][0], y: (spec.bridge.y0 + spec.bridge.y1) / 2 }, 720, 92, .38, true))
+    shaken.forEach((age, i) => knock('fell' + i, blockAt(age).down > .95, view,
+      { x: spec.bridge.x0 + spec.bridge.cell * spec.bridge.loose[i][0], y: (spec.bridge.y0 + spec.bridge.y1) / 2 }, 'wood', .7, .75))
     // In a shared view things on a faded table go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))
     screen.draw(session.hazards.clock.time, view)

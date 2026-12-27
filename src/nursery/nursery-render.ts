@@ -11,9 +11,9 @@ import { ballPit, ballStep } from './balls.ts'
 import { handAt, lullabyAt } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
-import { hazardSounds } from '../audio.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, onStuds, studSounds } from './bricks.ts'
-import { bubblesAt, horseAt, inBalls, mobileAt, trainAt } from './hazards.ts'
+import { bubblesAt, horseAt, inBalls, mobileAt, onRails, trainAt } from './hazards.ts'
 import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
 import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
@@ -556,7 +556,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   let sunk = 0
   const reaching = { x: 0, y: 0, z: 0, held: 0 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
-  const sound = hazardSounds(), clack = studSounds(spec.studs, sound)
+  const sound = hazardSounds(), { knock, hold } = hazardVoices(), clack = studSounds(spec.studs, sound)
   function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
     const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lullaby = lullabyAt(clock.lulls, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
     const { left } = lullaby, lights = lullaby.ready ? 5 : left ? Math.ceil(5 * left) : Math.floor(5 * lullaby.back), asleep = left > 0 && life.actAt(time).act.kind === 'nap'
@@ -615,12 +615,26 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const ear = watched[0] ?? spec.monitor, flash = Math.floor(time * 4) % 2
     sound('bell0', rail.warning && flash === 0, ear, barrier, 1320, 1250, .13)
     sound('bell1', rail.warning && flash === 1, ear, barrier, 1110, 1050, .13)
+    // The train clatters over its rails for as long as it is out of the tunnel, and the arm claps down.
+    const seen = rail.cars.filter(c => onRails(spec.train, c)), nearest = seen.sort((a, b) => Math.hypot(a.x - ear.x, a.y - ear.y) - Math.hypot(b.x - ear.x, b.y - ear.y))[0]
+    hold('rails', nearest ? .24 : 0, ear, nearest ?? barrier, 800)
+    knock('joints', !!nearest && time % .22 < .11, ear, nearest ?? barrier, 'plastic', .22, .7)
+    knock('arm', rail.down > .97, ear, barrier, 'plastic', .4, .75)
+    // The mobile turns to a few music-box notes.
+    const chime = Math.floor(time / .75) % 4
+    for (let i = 0; i < 4; i++) sound('mobile' + i, chime === i, ear, spec.mobile, [1047, 1319, 1568, 1319][i], [1045, 1316, 1565, 1316][i], .5)
+    const doing = life.actAt(time).act
+    if (doing.kind === 'crawl') {
+      const k = Math.min(1, life.actAt(time).t / doing.long)
+      knock('knees', time % .5 < .25, ear, { x: doing.a.x + (doing.b.x - doing.a.x) * k, y: doing.a.y + (doing.b.y - doing.a.y) * k }, 'soft', .35, .9)
+    }
     sound('train', Math.hypot(rail.cars[0].x - barrier.x, rail.cars[0].y - barrier.y) < 130, ear, barrier, 380, 150, .5, true)
     // The button's click, and then the tune, from the monitor. Everyone hears that a little, wherever they are: the baby sleeps for them too.
     sound('press', lullaby.since < .2, ear, spec.lullaby, 320, 170, .09)
     const away = Math.min(240, Math.hypot(ear.x - spec.monitor.x, ear.y - spec.monitor.y)), from = { x: ear.x + away, y: ear.y }
     tune.forEach((hz, i) => { const t = lullaby.since - .25 - i * beat; sound('tune' + i, t >= 0 && t < beat, ear, from, hz, hz * .995, .8) })
     sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
+    knock('rocker', falling && up < .1, ear, spec.horse, 'wood', .7, .7)
     sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
     blown.forEach((b, i) => {
       sound('puff' + i, !b.gone && b.age < .3, ear, spec.bubbles, 700, 1500, .22, true)

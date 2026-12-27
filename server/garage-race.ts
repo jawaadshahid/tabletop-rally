@@ -121,6 +121,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
           }
         }
       }
+      world.hits.length = 0
       stepBlade(world, cars)
       stepWasher(world, cars)
       // The gym never stops during a race. In practice it waits while every car is parked out of its reach, so an idle room goes quiet.
@@ -129,6 +130,12 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         extras.step(cars, racing || cars.some(rolling), Math.max(0, ...inputs.map(({ slot }) => drivers.get(slot)!.laps)))
         for (const { slot, controls } of inputs) drivers.get(slot)!.own!.step(controls)
       }
+      // What the moving things did, to whichever car it was.
+      for (const { name, speed, car } of world.hits) {
+        const struck = car && inputs.find(({ slot }) => drivers.get(slot)!.car === car)
+        if (struck) record(struck.slot, name, speed)
+      }
+      world.hits.length = 0
       for (const { slot } of inputs) drivers.get(slot)!.route.step()
       if (racing) picks?.step(inputs.map(({ slot }) => drivers.get(slot)!))
       return finishers

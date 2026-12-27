@@ -14,7 +14,7 @@ import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
 import '../model-decoder.ts'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
-import { hazardSounds } from '../audio.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -348,7 +348,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'kitchen'
-  const sounds = kitchenSounds(kitchen.hazards, hazardSounds(), support)
+  const sounds = kitchenSounds(kitchen.hazards, hazardSounds(), support, hazardVoices())
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (KitchenPose | undefined)[], props: Props, scene: KitchenDrawing = {}) {

@@ -139,6 +139,8 @@ All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server r
 
 Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Run the [track driveability check](CONTRIBUTING.md#track-driveability-check) and test lap order, restarts, camera bounds and four-car grids.
 
+Each thing a car can hit sounds like what it is made of, going by its name in the layout. Add new names to `src/garage/impacts.ts`; `test/material-sounds.test.mjs` lists any that are missing on the indoor tracks. Give anything that moves a sound of its own in the track's renderer with `hazardSounds` and `hazardVoices` from `src/audio.ts`. Phone speakers play next to nothing under about 400 Hz, so do not rely on a low note alone.
+
 ## Hosted playtest
 
 Use one Node.js 22.18+ web service for both the built page and the WebSocket rooms. Rooms live in process memory, so run one instance for this playtest.

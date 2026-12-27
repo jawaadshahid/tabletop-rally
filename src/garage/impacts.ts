@@ -2,20 +2,34 @@
 
 /** pitch in Hz, how loud, and how fast it dies away (per second) */
 type Ring = readonly [number, number, number]
-type Material = { rings: readonly Ring[]; knock: number; dull: number; level: number }
+/** `dies` is how fast the knock's noise dies away, 90 a second unless said; `bend` how far the pitches slide as it sounds: .3 up by
+ *  about a third, -.3 down. */
+type Material = { rings: readonly Ring[]; knock: number; dull: number; level: number; dies?: number; bend?: number }
 
+// A phone's speaker plays next to nothing under about 400 Hz, so each has to be told apart by what it does above that. The low
+// pitches are the weight, for headphones and bigger speakers.
 export const materials = {
-  // Boings low and stops dead.
-  rubber: { rings: [[74, 1, 20], [121, .5, 28]], knock: .25, dull: .05, level: 1 },
+  // Boings: a round note that slides up, and hardly any knock.
+  rubber: { rings: [[92, .7, 18], [265, .8, 17], [480, .9, 16]], knock: .12, dull: .05, level: 1, bend: .45 },
   // A paint tin or can: hollow, with a short bright ring.
   tin: { rings: [[395, .8, 17], [910, .7, 14], [1740, .45, 16], [2890, .25, 20]], knock: .5, dull: .5, level: .75 },
   drum: { rings: [[88, 1, 8], [203, .7, 7], [421, .4, 9], [860, .2, 12]], knock: .5, dull: .2, level: 1 },
   steel: { rings: [[620, .6, 11], [1470, .55, 9], [2610, .4, 11], [4130, .25, 15]], knock: .5, dull: .6, level: .6 },
-  wood: { rings: [[178, 1, 38], [417, .6, 46], [820, .25, 60]], knock: .6, dull: .25, level: .95 },
-  card: { rings: [[96, .8, 40]], knock: .9, dull: .08, level: .9 },
-  plastic: { rings: [[262, .9, 30], [690, .5, 38], [1180, .2, 46]], knock: .4, dull: .3, level: .85 },
-  soft: { rings: [[62, .6, 34]], knock: .8, dull: .03, level: .7 },
-  wall: { rings: [[58, 1, 26], [131, .5, 36]], knock: .9, dull: .15, level: 1 },
+  // A tock: one clear pitch, gone at once.
+  wood: { rings: [[190, .7, 40], [610, 1, 44], [1080, .45, 60]], knock: .35, dull: .25, level: .95 },
+  // An empty box: a flap of air and no note at all.
+  card: { rings: [[110, .6, 40], [330, .25, 60]], knock: 1, dull: .22, level: .95, dies: 42 },
+  // A clack: hard, light and higher than wood.
+  plastic: { rings: [[430, .3, 46], [1350, .9, 52], [2280, .6, 64]], knock: .45, dull: .5, level: .8 },
+  // Cloth and fur: a puff.
+  soft: { rings: [[78, .6, 34], [210, .2, 50]], knock: .9, dull: .1, level: .8, dies: 55 },
+  // Fruit, vegetables, cheese: a wet slap that sags.
+  food: { rings: [[150, .7, 38], [440, .8, 46], [700, .35, 55]], knock: .6, dull: .14, level: .95, dies: 60, bend: -.45 },
+  // Plates, mugs, the toilet: a high clink over a solid body.
+  china: { rings: [[830, .35, 30], [2150, .8, 17], [3420, .5, 20], [5150, .25, 26]], knock: .3, dull: .7, level: .6 },
+  // Bottles and jars: higher and longer than china.
+  glass: { rings: [[1720, .5, 11], [2980, .8, 9], [4710, .45, 12], [6630, .2, 17]], knock: .15, dull: .8, level: .5 },
+  wall: { rings: [[58, 1, 26], [131, .5, 36], [390, .45, 50], [560, .3, 60]], knock: .9, dull: .15, level: 1 },
   // Another car: a hollow thud of thin panels, with a little rattle.
   bodywork: { rings: [[165, .9, 30], [480, .6, 34], [1350, .25, 40]], knock: .8, dull: .3, level: .95 },
   // Four tyres and their springs taking the weight. The thump is felt on big speakers; the knock and rattle above it carry on small ones.
@@ -46,20 +60,54 @@ const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
   [/^(Patio (kerb|step)|Pond kerb|Bed (kerb|stone)|Nest stone)/, 'wall'], [/^(Nest wall|Goal net|Flower stem)/, 'soft'],
   [/^(Goal post|Little goal|Plant label|Sprinkler)/, 'plastic'],
 ]
-export const materialOf = (name: string): MaterialName =>
-  madeOf.find(([pattern]) => pattern.test(name.replace(/^Collide\./, '')))?.[1] ?? 'steel'
+// Everything else indoors, by what it is called in its room's layout, less the numbers. A name that is in neither list rings like
+// steel, so a new thing belongs in here: test/material-sounds.test.mjs says so if it is missing.
+const indoors: Partial<Record<MaterialName, string>> = {
+  wood: `Back cupboards, Right cupboards, Left cupboards, Serving board, Spice rack, Worktop edge, Chair, Drawer, Table leaf, Bread board wedge,
+    Bread board edge, Trolley, Rolling pin, Edge block, Vanity drawers, Step stool, Shuffleboard, Corner cabinet, Shuffleboard rail, Corner rail,
+    Cushion, Pocket corner, Pool table leg, Property table leg, Chess table leg, Chess rook, Chess bishop, Chess queen, Chess king, Pawn, Checker,
+    Folded board, Television stand, Dartboard case, Maze frame, Maze wall, Maze ramp, Cue case, Dice tower, Dice box, Bridge pier, Top, Desk leg, Drawer side,
+    Drawer front, Arch pillar, Drawer unit, Cabinet, Skateboard, Pencil, Ruler, Rocking horse`,
+  steel: `Grate, Stock pot, Saucepan, Frying pan, Roasting tin, Basin side, Tap, Dishwasher rack, Dishwasher door, Cutlery basket, Cutlery tray,
+    Drawer ramp, Ironing board, Kettle, Toaster, Fridge, Fridge side, Fridge back, Fridge roof, Fridge door, Trolley leg, Teaspoon, Knife,
+    Pipes, Radiator, Laptop screen, Ruler spring, Monitor stand, Cradle, Clip`,
+  tin: 'Energy drink, Battery, Pen pot, Waste bin',
+  glass: 'Pasta jar, Ice, Candle',
+  china: 'Plates, Cistern panel, Toilet base, Bath side, Coffee mug, Plant pot, Desk plant, Tall plant, Ball',
+  food: 'Cheese, Lemon, Cheese wedge, Vegetable, Frozen peas, Pea, Egg, Grape, Slice, Carrot',
+  card: `Fish fingers, Milk, Egg box, Shopping bag, Storage boxes, Bubble-bath box, Toilet rolls, Spare rolls, Game boxes, Game box, Game box lid,
+    Rule book, Popcorn bucket, Notebook, Sticky notes, Hanging files, Game cases, Storage box, Magazines, Box file, Box files, Books, Paper stack,
+    Long box, Archive box, Paper sack, Shoe box, Paper ream, Ink box, Ball of paper, Console box`,
+  plastic: `Ice cream, Ice tray, Bottle, Bank tray, Deed tray, Marble run side, Marble run post, Marble box, Air hockey side, Ball return, Chip case,
+    Domino, House, Hotel, Die, Dice, Puck, Ear bud, Toothbrush, Shaver, Portable speaker, Work mouse, Phone, Camera, Desk organiser, Stapler,
+    Highlighter, Tape dispenser, Gaming PC, Speaker, Controller, Headset, Shredder, Cable box, Subwoofer, Suitcase, Printer, USB stick, Toy brick,
+    Laundry basket, Basket, Tape roll, Office chair, Train, Barrier, Kettlebell handle, Robot`,
+  soft: `Towel stack, Rolled towels, Folded flannels, Bean bag, Floor cushion, Hand, Cat, Schoolbag, Guitar case, Rolled rug, Tripod bag, Paw,
+    Mole, Frog, Rolled blind, Rolled projector screen`,
+  rubber: 'Trainers, Extension lead, Yoga mat, Eraser, Cork',
+  wall: 'Tile ledge, Chalk',
+}
+const known = new Map(Object.entries(indoors).flatMap(([material, names]) => names.split(',').map(name => [name.trim(), material as MaterialName] as const)))
+/** What a thing is made of, by its name, or nothing if nobody has said. */
+export function madeFrom(name: string): MaterialName | undefined {
+  const plain = name.replace(/^Collide\./, '')
+  return known.get(plain.replace(/[._ ]?\d+/g, '')) ?? madeOf.find(([pattern]) => pattern.test(plain))?.[1]
+}
+export const materialOf = (name: string): MaterialName => madeFrom(name) ?? 'steel'
 
 /** One hit, ready to play. */
 export function impact(material: MaterialName, rate: number) {
-  const { rings, knock, dull, level } = materials[material] as Material
+  const { rings, knock, dull, level, dies: fades = 90, bend = 0 } = materials[material] as Material
   const slowest = Math.min(...rings.map(([, , dies]) => dies))
   const wave = new Float32Array(Math.ceil(rate * Math.min(.7, 6 / slowest)))
   let noise = 0, most = 0
   for (let i = 0; i < wave.length; i++) {
     const t = i / rate
     noise += (Math.random() * 2 - 1 - noise) * dull
-    wave[i] = Math.min(1, t / .001) * (rings.reduce((sum, [hz, loud, dies]) => sum + loud * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * dies), 0)
-      + knock * noise / Math.sqrt(dull) * Math.exp(-t * 90))
+    // A bent note slides over its first tenth of a second or so.
+    const turns = 2 * Math.PI * (t + bend * (t - .06 * (1 - Math.exp(-t / .06))))
+    wave[i] = Math.min(1, t / .001) * (rings.reduce((sum, [hz, loud, dies]) => sum + loud * Math.sin(hz * turns) * Math.exp(-t * dies), 0)
+      + knock * noise / Math.sqrt(dull) * Math.exp(-t * fades))
     most = Math.max(most, Math.abs(wave[i]))
   }
   return wave.map((v, i) => v / most * level * Math.min(1, (wave.length - i) / 200))

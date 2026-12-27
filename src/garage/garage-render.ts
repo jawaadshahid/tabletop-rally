@@ -1,4 +1,4 @@
-import { hazardSounds } from '../audio.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 // Renderer for tracks authored in Blender (see art/garage/README.md).
 //
 // Static scene: one GLB exported from Blender. Its materials keep their tiling
@@ -40,7 +40,7 @@ import { floorLook } from './floor-look.ts'
 import { brightness, groundLight, sunLines, sunReaching } from './ground-light.ts'
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
-import { gymCycle, vacuumAt } from './gym.ts'
+import { gymCycle, robotAt, vacuumAt } from './gym.ts'
 import { gymScene } from './gym-render.ts'
 import { drawEverything, inside } from './warm-up.ts'
 import { washerSpray } from './washer-spray.ts'
@@ -526,7 +526,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     showOverhead(1)
     for (const { dissolve } of cars) dissolve(1)
     marksNode.destroy()
-    const sound = hazardSounds()
+    const sound = hazardSounds(), { hold } = hazardVoices()
     const draw = (view: GarageView, poses: (GarageCarPose | undefined)[], loose: GarageLoosePose[], scene: GarageLighting, delta: number,
       shared: SharedView | false = false, identify?: GarageView, effect?: { orbit: number; zoom: number }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight
@@ -632,6 +632,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       if (track.gym && scene.gym !== undefined) {
         sound('vacuum', vacuumAt(scene.gym).pull > 0, view, track.gym.vacuum, 360, 1350, 2, true)
         sound('swing', scene.gym % 1.2 < .25, view, track.gym.kettlebell, 950, 290, .35, true)
+        // The vacuum pulls for longer than its start lasts. The treadmill's motor and the robot's never stop.
+        const { treadmill: belt, robot } = track.gym, along = Math.max(0, Math.min(belt.length, (view.x - belt.x) * Math.cos(belt.heading) + (view.y - belt.y) * Math.sin(belt.heading)))
+        const beside = { x: belt.x + along * Math.cos(belt.heading), y: belt.y + along * Math.sin(belt.heading) }, round = robotAt(robot, scene.gym)
+        hold('suck', .4 * vacuumAt(scene.gym).pull, view, track.gym.vacuum, 1300)
+        hold('belt', .22, view, beside, 640)
+        hold('motor', .07, view, beside, 118, 'buzz')
+        hold('robot', round.turning ? .09 : .06, view, round, round.turning ? 262 : 214, 'buzz')
+        hold('brushes', .1, view, round, 1900)
       }
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)

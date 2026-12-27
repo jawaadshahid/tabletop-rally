@@ -11,8 +11,8 @@ import { trackRace } from './garage-race.ts'
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
-export const officeRace = () => trackRace(office.track, ({ props, course }) => {
-  const hazards = officeHazards(office.hazards), pet = officeCat(), ledges = officeLedges(office.shapes)
+export const officeRace = () => trackRace(office.track, ({ world, props, course }) => {
+  const hazards = officeHazards(office.hazards, world), pet = officeCat(undefined, world), ledges = officeLedges(office.shapes)
   let left = 0
   return {
     step(cars, busy, laps) {
