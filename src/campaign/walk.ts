@@ -40,13 +40,14 @@ export function walkScene(app: Application) {
     for (let i=0;i<4;i++) box(token,'#ffc343',0,0,0,.11,.45,.11).rotate(0,0,i*45)
     return { token,x,y,z }
   })
-  function collect(p:ReturnType<typeof spawn>,time:number) {
-    for (const { token,x,y,z } of tokens) {
+  function collect(p:ReturnType<typeof spawn>,time:number,mask:number) {
+    for (const [i,{ token,x,y,z }] of tokens.entries()) {
+      if (mask & (1<<i)) token.enabled=false
       token.setLocalEulerAngles(0,time*75,0)
       token.setLocalPosition(x,y+.055*Math.sin(time*4),z)
       if (Math.hypot(p.x-x,p.z-z)<.59 && Math.abs(p.y+height*.76-y)<.65) token.enabled=false
     }
-    return tokens.filter(t=>!t.token.enabled).length
+    return tokens.reduce((bits,t,i)=>t.token.enabled ? bits : bits | (1<<i),0)
   }
   return { stage, collect }
 }

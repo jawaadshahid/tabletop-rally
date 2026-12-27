@@ -77,3 +77,64 @@ test('the campaign uses the same control elements as normal driving', () => {
     .match(/<div class="controls"[^]*?<\/footer>/)[0].replace(/\s+/g,' ')
   assert.equal(panel('../campaign.html'),panel('../index.html'))
 })
+
+import { mission, bookRecovery, foot, block, besidePip } from '../src/campaign/mission.ts'
+
+test('the race stays locked until Pip receives the flag, even with every star', () => {
+  const m = mission(), grid = {...spawn(),...besidePip}
+  m.collect(grid,7)
+  assert.equal(m.press(grid),'locked')
+  m.collect({...grid,...block,grounded:false},7)
+  m.collect({...grid,x:block.x,z:block.z},7)
+  assert.equal(m.flag,'missing')
+  m.collect({...grid,...block},7)
+  assert.equal(m.flag,'carried')
+  assert.equal(m.press({...grid,x:1.6}),'locked')
+  const restored = mission(m.serialize())
+  assert.equal(restored.action(grid),'Give flag to Pip')
+  assert.equal(restored.press(grid),'reward')
+  assert.equal(restored.flag,'returned')
+  assert.equal(restored.press(grid),'race')
+  restored.finish(3)
+  const replay = mission(restored.serialize())
+  assert.equal(replay.press(grid),'race')
+  assert.equal(replay.stars,7)
+  replay.finish(1)
+  replay.finish(2)
+  assert.equal(mission(replay.serialize()).best,1)
+  assert.equal(mission('broken').press(grid),'locked')
+})
+
+test('walk, jump twice, pick up, cross the blocks and return the flag with no star requirement', () => {
+  const r = runner(), m = mission(), recover = bookRecovery()
+  Object.assign(r.p,foot)
+  function go(frames,x,z) {
+    for(let i=0;i<frames;i++) {
+      r.step(x,z,1/120)
+      if (m.flag==='missing') recover(r.p)
+      m.collect(r.p,0)
+    }
+  }
+  go(152,0,-1)
+  r.jump()
+  go(80,0,-1)
+  r.jump()
+  go(80,0,-1)
+  assert.equal(m.flag,'carried')
+  go(24,0,0)
+  r.jump()
+  go(186,1,0)
+  go(104,0,-1)
+  go(32,0,0)
+  assert.equal(m.press(r.p),'reward')
+  assert.equal(m.press(r.p),'race')
+})
+
+test('a missed jump between books returns to the last secure landing', () => {
+  const recover = bookRecovery(), p = {...spawn(),x:-9,z:7,y:1.44}
+  recover(p)
+  Object.assign(p,{z:5.75,y:0})
+  recover(p)
+  assert.equal(p.z,7)
+  assert.equal(p.y,1.44)
+})

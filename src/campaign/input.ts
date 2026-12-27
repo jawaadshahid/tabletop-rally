@@ -2,7 +2,7 @@ export function controls(canvas: HTMLCanvasElement, jump: () => void) {
   const pad = document.querySelector<HTMLElement>('#pad')!
   const stick = document.querySelector<HTMLElement>('#stick')!
   const keys = new Set<string>()
-  const input = { x: 0, z: 0, yaw: 0, pitch: .37, keys, stopWalking }
+  const input = { x: 0, z: 0, yaw: 0, pitch: .37, keys, stopWalking, resumeWalking: () => { walking=true; keys.clear(); release() } }
   let steering = -1, looking = -1, x = 0, y = 0
   let walking = true
   function stopWalking() {

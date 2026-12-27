@@ -34,16 +34,24 @@ nav{position:absolute;bottom:2%;width:100%}
 #race{bottom:31%}
 @media(max-height:450px){#race{bottom:10%}}
 @media(max-width:410px){header{gap:4px}header :is(button,.chip){padding:9px 8px;font-size:13px}}
+#arrow{position:absolute;top:108px;left:calc(50% - 15px);width:30px;height:30px;border-radius:50%;background:#152738dc;color:#ffcd51;text-align:center;line-height:28px;font-size:23px}
+#actions{position:absolute;bottom:25%;display:flex;gap:10px;justify-content:center;width:100%}
+#actions #race{position:static;transform:none;width:auto;padding:12px 16px}
+#retry{background:#fff4d6;color:#14263a}
+#leave{padding:9px}
+@media(max-height:450px){#actions{bottom:9%}#arrow{top:93px}}
+@media(max-width:450px){#hud:has(#leave:not([hidden])) header .chip:first-child{display:none}}
 </style>
 </head>
 <body>
 <div id="game-loading" hidden></div><div hidden><span id="playing"></span></div>
 <canvas aria-label="Nursery play area"></canvas>
 <section id="hud">
-<header><div class="chip"><small>LEDGE GP</small>Nursery</div><div class="chip" style="color:#ffda7a" id="stars">★ 0 / 3</div><button hidden id="steering"></button><button id="reset">Restart</button></header>
+<header><div class="chip"><small>LEDGE GP</small>Nursery</div><div class="chip" style="color:#ffda7a" id="stars">★ 0 / 3</div><button hidden id="steering"></button><button hidden id="leave">Exit race</button><button id="reset">Restart</button></header>
 <div id="tip" class="chip">Loading the nursery…</div>
 <nav id="walking"><div id="pad"><div id="stick"></div></div><button id="jump">Jump</button></nav>
-<button id="race" hidden>Start race · 1 lap</button>
+<span hidden id="arrow" aria-hidden="true">↑</span>
+<div id="actions"><button id="retry" hidden>Retry</button><button id="race" hidden>Start race · 1 lap</button></div>
 <div id="count"></div>
 </section>
 <main id="driving" hidden><footer>

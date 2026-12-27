@@ -56,5 +56,5 @@ export async function makeDriver(parent: Entity, app: Application) {
       wrist.setLocalEulerAngles(-9,0,0)
     }
   }
-  return { root, pose }
+  return { root, pose, head: neck as Entity, hand: bone('HandL') as Entity }
 }

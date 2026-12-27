@@ -11,9 +11,11 @@ import { bindDriveStick, savedSteering, saveSteering } from '../drive-stick.ts'
 import { bindDrivingButtons } from '../driving-buttons.ts'
 import type { Controls } from '../driving.ts'
 import { controls } from './input.ts'
-import { atGate, runner } from './motion.ts'
+import { runner } from './motion.ts'
 import { makeDriver } from './driver.ts'
 import { walkScene, chaseCamera } from './walk.ts'
+import { block, bookRecovery, foot, mission, pip, besidePip } from './mission.ts'
+import { marshal } from './pip.ts'
 import { nurserySprint } from './event.ts'
 
 const ui = (id:string) => document.getElementById(id)!
@@ -29,11 +31,30 @@ async function start() {
   const { app, draw } = await nurseryRenderer(canvas,models,{world,hazards})
   const { stage, collect } = walkScene(app)
   const driver = await makeDriver(stage,app)
-  const event = nurserySprint()
-  const walker = runner(), p = walker.p
+  const showPip = await marshal(app,stage,driver)
+  const saveKey = 'ledge-nursery-cup-v1'
+  let saved = ''
+  try { saved = localStorage.getItem(saveKey) ?? '' } catch { /* Session only. */ }
+  const chapter = mission(saved)
+  function save() {
+    const next = chapter.serialize()
+    if (next===saved) return
+    saved = next
+    try { localStorage.setItem(saveKey,next) } catch { /* Still retained in memory. */ }
+  }
+  let event = nurserySprint()
+  let walker = runner(), p = walker.p
+  const recoverBook = bookRecovery()
+  function reposition() {
+    Object.assign(p,chapter.flag==='missing' ? foot : chapter.flag==='carried' ? block : besidePip)
+    input.yaw = chapter.flag==='carried' ? -Math.PI/2 : 0
+    input.pitch = .37
+  }
+  let rewardUntil = 0
   const follow = officeFollower(), view = { ...grid }, camera = chaseCamera()
   const input = controls(canvas, () => { if (launch === undefined) walker.jump() })
   let time = 0, last = performance.now(), launch: number | undefined, finished = false
+  reposition()
   const buttons = bindDrivingButtons()
   const stick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
   const steering = ui('steering')
@@ -52,11 +73,47 @@ async function start() {
   }
   showSteering()
   let previous = 4, shownY = 0
+  function returnToPip() {
+    stopDriving()
+    buttons.clear()
+    stick.clear()
+    input.resumeWalking()
+    input.yaw = 0
+    input.pitch = .37
+    walker = runner()
+    p = walker.p
+    Object.assign(p,besidePip)
+    event = nurserySprint()
+    Object.assign(view,grid)
+    launch = undefined
+    previous = 4
+    shownY = 0
+    count.textContent = ''
+    ui('retry').hidden = ui('driving').hidden = steering.hidden = ui('leave').hidden = true
+    ui('walking').hidden = ui('reset').hidden = false
+    ui('reset').textContent = 'Reposition'
+    driver.root.enabled = stage.enabled = true
+    if (finished) {
+      finished = false
+      last = performance.now()
+      requestAnimationFrame(frame)
+    }
+  }
+  ui('leave').onclick = returnToPip
   const join = () => {
-    if (finished) { location.reload(); return }
-    if (!atGate(p) || launch !== undefined) return
+    if (finished) { returnToPip(); return }
+    if (launch!==undefined || time<rewardUntil) return
+    const action = chapter.press(p)
+    if (action==='locked') return
+    if (action==='reward') {
+      rewardUntil = time+1.5
+      race.hidden = true
+      save()
+      return
+    }
     launch = time
-    stage.enabled = false
+    driver.root.enabled = false
+    ui('leave').hidden = false
     race.hidden = true
     input.stopWalking()
     ui('walking').hidden = true
@@ -65,9 +122,18 @@ async function start() {
     tip.textContent = 'Nursery sprint · 1 lap · White coupe'
   }
   race.onclick = join
+  ui('retry').onclick = () => {
+    if (!finished) return
+    returnToPip()
+    join()
+  }
+  ui('reset').textContent = 'Reposition'
   ui('reset').onclick = () => {
-    if (launch === undefined || finished) location.reload()
-    else if (time-launch>4.25) event.drivers[0].recover()
+    if (launch === undefined) {
+      walker = runner()
+      p = walker.p
+      reposition()
+    } else if (time-launch>4.25) event.drivers[0].recover()
   }
   window.addEventListener('keydown', e => {
     if (e.repeat || e.target instanceof HTMLButtonElement && e.code==='Enter') return
@@ -86,18 +152,42 @@ async function start() {
     if (age<0) {
       const c = Math.cos(input.yaw), s = Math.sin(input.yaw)
       const { distance, heading } = walker.step(dx*c+dz*s,dz*c-dx*s,dt)
+      if (chapter.flag==='missing') recoverBook(p)
       shownY = p.grounded ? shownY+(p.y-shownY)*(1-Math.exp(-dt*26)) : p.y
       driver.root.setLocalPosition(p.x,shownY,p.z)
       driver.pose(dt,distance,heading,p.grounded,p.vy,time)
-      const found = collect(p,time)
-      ui('stars').textContent = '★ '+found+' / 3'
-      race.hidden = !atGate(p)
-      tip.textContent = !race.hidden ? 'White coupe · Two rivals' :
-        time<5 ? 'Run to the cars · Swipe to look' :
-        p.z < -6 ? 'Turn back towards the grid' :
-        found===3 ? 'All stars found! Head to the cars' :
-        p.x < -4 ? 'Jump from the books to the pink block' : 'Reach the cars · Bonus stars on the left'
+      const mask = collect(p,time,chapter.stars)
+      const before = chapter.flag, starsBefore = chapter.stars
+      chapter.collect(p,mask)
+      if (mask!==starsBefore || before!==chapter.flag) save()
+      ui('stars').textContent = '★ '+mask.toString(2).replaceAll('0','').length+' / 3'
+      const action = chapter.action(p)
+      race.hidden = !action || time<rewardUntil
+      race.textContent = action
+      const low = p.y<.44 && p.grounded
+      const seeking = chapter.flag==='missing'
+      const offRoute = low && Math.hypot(p.x-foot.x,p.z-foot.z)>1.5
+      const crossing = chapter.flag==='carried' && p.x < -4
+      const target = seeking ? (offRoute ? foot : block) :
+        chapter.flag==='returned' ? besidePip : crossing ? { x:-2,z:.15 } : pip
+      const arrow = ui('arrow')
+      arrow.hidden = !!action || time<rewardUntil
+      const angle = Math.atan2(target.x-p.x,p.z-target.z)+input.yaw
+      arrow.style.transform = 'rotate('+angle+'rad)'
+      tip.textContent = time<rewardUntil ? 'Pip  “You found it! That stripe is yours.”' :
+        seeking ? (offRoute ?
+          'Race locked · Follow the arrow to the low book' :
+          p.y>2 ? 'Jump onto the pink block for the flag' :
+          p.y>1.4 ? 'Jump forward to the tall book' :
+          'Pip  “My flag’s on the pink block! Climb the books.”') :
+        chapter.flag==='carried' ? (action ? 'Pip  “My flag! Pass it here.”' :
+          crossing ? 'Flag found! Jump across the blocks towards Pip' : 'Bring the flag to Pip beside the cars') :
+        !action ? 'Race unlocked · Return to the grid' :
+        chapter.best ? 'Pip’s race card · Best '+['','1st','2nd','3rd'][chapter.best]+' · Nursery sprint' :
+        'Chequered stripe earned · Race unlocked'
     } else {
+      ui('arrow').hidden = true
+      stage.enabled = age<1.25
       const left = Math.max(0, Math.ceil(4.25-age))
       if (left !== previous) { countdownAudio(left===0); previous=left }
       count.textContent = age<1.25 ? '' : left ? String(left) : age<5 ? 'GO!' : ''
@@ -117,14 +207,20 @@ async function start() {
         if (event.order.includes(0)) {
           finished = true
           stopDriving()
-          count.textContent = ['1st','2nd','3rd'][event.order.indexOf(0)]
-          tip.textContent = 'Nursery sprint · '+event.elapsed.toFixed(2)+' s'
+          const place = event.order.indexOf(0)+1
+          chapter.finish(place)
+          save()
+          count.textContent = ['','1st','2nd','3rd'][place]
+          ui('retry').hidden = false
+          ui('leave').hidden = true
+          tip.textContent = (place===1 ? 'Gold stamp' : 'Race card stamped')+' · '+event.elapsed.toFixed(2)+' s'
           ui('reset').hidden = ui('driving').hidden = steering.hidden = true
           race.textContent = 'Back to Nursery'
           race.hidden = false
         }
       }
     }
+    showPip(chapter,time,age)
     const motion = event.race.garageState().nursery!
     const { clock, rides } = nurseryBetween(motion)
     hazards.show(clock)
