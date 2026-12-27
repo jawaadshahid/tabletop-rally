@@ -19,13 +19,32 @@ export function courseMap(points: readonly Point[], colours: readonly string[] =
     svg.append(dot)
     return dot
   })
+  // Capsules still to be opened: pink squares on their corner, under the cars' dots.
+  const marks: SVGRectElement[] = []
+  function capsuleMarks(capsules: readonly Point[]) {
+    for (let i = marks.length; i < capsules.length; i++) {
+      const mark = marks[i] = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+      mark.setAttribute('class', 'capsule')
+      for (const [name, value] of [['x', -4.5], ['y', -4.5], ['width', 9], ['height', 9]] as const) mark.setAttribute(name, String(value))
+      svg.insertBefore(mark, dots[0])
+    }
+    marks.forEach((mark, i) => {
+      const capsule = capsules[i]
+      mark.style.display = capsule ? '' : 'none'
+      if (!capsule) return
+      const [x, y] = place(groundPoint(capsule.x, capsule.y))
+      const at = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(45)`
+      if (mark.getAttribute('transform') !== at) mark.setAttribute('transform', at)
+    })
+  }
   // Place the local car first. Fan out close opponents slightly
   // so all four colours remain visible even on the starting grid.
   const positions = dots.map(() => ({ x: 0, y: 0 }))
   let previousSlot: number | undefined
-  return (cars: readonly (Point | undefined)[], localSlot: number, elimination = false) => {
+  return (cars: readonly (Point | undefined)[], localSlot: number, elimination = false, capsules: readonly Point[] = []) => {
     if (map.hidden !== elimination) map.hidden = elimination
     if (elimination) return
+    if (capsules.length || marks.length) capsuleMarks(capsules)
     if (previousSlot !== localSlot) {
       dots.forEach((dot, slot) => {
         dot.setAttribute('r', slot === localSlot ? '7' : '5')
