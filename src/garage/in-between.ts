@@ -11,11 +11,16 @@ const turn = (from: number, to: number, part: number) => from + Math.atan2(Math.
 function moment({ state, props, world }: Session) {
   const { x, y, z, heading, pitch, roll, lift, wreck } = state.car
   return {
-    car: { x, y, z, heading, pitch, roll, lift }, wreck: wreck && { angle: wreck.angle, fade: wreck.fade }, recoveries: state.recoveries,
+    car: { x, y, z, heading, pitch, roll, lift }, wreck: wreck && { towards: wreck.towards, angle: wreck.angle, fade: wreck.fade }, recoveries: state.recoveries,
     props: props.map(({ x, y, z0, heading, fallen }) => ({ x, y, z0, heading, fallen })),
     blade: world.blade?.angle, water: world.water?.clock, gym: world.gymClock,
   }
 }
+
+type Lean = [towards: number, angle: number]
+/** A wreck in a room, part of the way from one report to the next. */
+export const wreckBetween = (from: Lean | undefined, to: Lean | undefined, fade: number, nextFade: number | undefined, part: number) => from && {
+  towards: to ? turn(from[0], to[0], part) : from[0], angle: to ? mix(from[1], to[1], part) : from[1], fade: to && nextFade !== undefined ? mix(fade, nextFade, part) : fade }
 
 /** Call `note` before every step. `at` gives the last step as far as `part` (0 to 1) of the way through; the game itself is left alone. */
 export function inBetween(session: Session) {
@@ -27,7 +32,7 @@ export function inBetween(session: Session) {
       // Put back on the course: it did not drive there.
       if (recoveries !== was.recoveries) return { ...car }
       const from = was.car, wreck = car.wreck && was.wreck
-        ? { ...car.wreck, angle: mix(was.wreck.angle, car.wreck.angle, part), fade: mix(was.wreck.fade, car.wreck.fade, part) } : car.wreck
+        ? { ...car.wreck, towards: turn(was.wreck.towards, car.wreck.towards, part), angle: mix(was.wreck.angle, car.wreck.angle, part), fade: mix(was.wreck.fade, car.wreck.fade, part) } : car.wreck
       return { ...car, wreck, x: mix(from.x, car.x, part), y: mix(from.y, car.y, part), z: mix(from.z, car.z, part), lift: mix(from.lift, car.lift, part),
         heading: turn(from.heading, car.heading, part), pitch: turn(from.pitch, car.pitch, part), roll: turn(from.roll, car.roll, part) }
     },
