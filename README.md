@@ -104,6 +104,8 @@ Drifting requires a brake tap even at full steering lock under boost. Braking at
 
 **First-drive hints** — In solo drive a new driver is shown one short line at a time in the status line: on touch screens that a steering bar can be chosen, then how to boost. A line goes for good once the driver has done it, or after it has been shown three times. The steering line is shown once. This browser remembers what has been shown; clearing site data starts the hints again.
 
+**Best laps** — In solo drive the HUD shows the fastest lap ever driven on that track in that car, from the start of each visit, and "New best" beside "Lap complete" when a lap beats it. Each track and each car has its own time. A lap begun in one car and finished in another is not kept. The times live in this browser only; clearing site data removes them. Room races and network practice do not set them.
+
 ## Implementation
 
 All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
