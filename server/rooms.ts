@@ -7,7 +7,7 @@ import type { Course } from '../src/courses.ts'
 import type { HttpServer } from 'vite'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RoomPerformanceMetrics } from './performance-metrics.ts'
-import { isCarIndex } from '../src/car-bounds.ts'
+import { carCount, isCarIndex } from '../src/car-bounds.ts'
 import { fixedStep } from '../src/driving.ts'
 import { stickSteering } from '../src/drive-stick.ts'
 import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
@@ -27,6 +27,8 @@ import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
 import { voiceSession } from './voice-ice.ts'
+import { aiDriver } from './ai-driver.ts'
+import type { AiDriver } from './ai-driver.ts'
 
 interface Player extends PlayerState, LapProgress {
   leadSample?: number
@@ -40,7 +42,14 @@ interface Player extends PlayerState, LapProgress {
   steeringClock?: SteeringClock
   steeringProbe?: number
   inputExpires: number
+  /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
+  ai?: { seed: number; mind?: AiDriver; on?: Room['desk'] }
 }
+
+/** Most computer drivers a room can be opened with: the host has the other place. */
+export const maxComputerDrivers = maxDrivers - 1
+/** A computer driver has no connection. Whatever the room sends it goes nowhere. */
+const nobody = { readyState: WebSocket.CLOSED, bufferedAmount: 0, send() {}, close() {}, terminate() {} } as unknown as WebSocket
 
 const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
 
@@ -65,8 +74,46 @@ interface Room {
   desk: ReturnType<typeof simulations[keyof typeof simulations]>
 }
 
+/** Puts `count` computer drivers in the room's free places after the host's. They take the grid like anyone else.
+ *  `seed` sets the line each one holds, a little different from the next: the same seed drives the same race. */
+export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.floor(Math.random() * 1e6)) {
+  for (let slot = 1, added = 0; slot < maxDrivers && added < count; slot++) {
+    if (room.players.has(slot)) continue
+    added++
+    room.players.set(slot, {
+      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount, ai: { seed: seed + slot },
+      car: room.desk.join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
+    })
+  }
+  readyComputers(room)
+}
+
+/** A computer driver is always ready. */
+function readyComputers(room: Room, ready = true) {
+  for (const { ai, slot } of room.players.values()) {
+    if (!ai) continue
+    room.setup.ready = room.setup.ready.filter(other => other !== slot)
+    if (ready) room.setup.ready.push(slot)
+  }
+}
+
+/** What a computer driver does with its controls this step: it drives in a race, and sits on the grid in the lobby. */
+function computerControls(room: Room, player: Player, racing: boolean, others: Array<Player['car']>) {
+  const ai = player.ai!
+  if (ai.on !== room.desk) {
+    // A new grid, perhaps on another track.
+    ai.on = room.desk
+    ai.mind = aiDriver(room.desk.course, ai.seed)
+  }
+  if (racing) return ai.mind!.drive(room.desk.driver(player.slot), others)
+  ai.mind!.rest()
+  return idleControls
+}
+
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
   const trackBefore = room.setup.track
+  // After a race only a person asks for a rematch: a computer driver agrees to one, and is not shown wanting it.
+  readyComputers(room)
   if (room.phase !== 'practice' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {
     resetReadiness(room.setup)
     room.setup.returnedBy = slot
@@ -91,6 +138,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
     room.round++
     resetGrid(room)
   }
+  readyComputers(room, room.phase === 'practice')
 }
 
 export function startRace(room: Room, tick: number, mode: RaceMode) {
@@ -144,7 +192,8 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
   const leader = entrants[0]?.car
   room.elimination = room.mode === 'elimination' && leader ? {
     x: site?.x ?? course.start.x, y: site?.y ?? course.start.y, z: leader.z, outsideTicks: [],
-    boundary: negotiateSharedView(entrants.map(player => player.viewport)),
+    // The camera is shared by the people watching it.
+    boundary: negotiateSharedView(entrants.filter(player => !player.ai).map(player => player.viewport)),
   } : undefined
 }
 
@@ -160,13 +209,15 @@ export function stepRoom(room: Room, tick: number) {
   const active = room.phase === 'practice' || racing
   const drivers = active ? [...room.players.values()].filter((player) => (!racing || (room.elimination ? !isDriverOut(room, player.slot) : player.laps < raceLaps))) : []
   if (!active) return
+  // What a computer driver looks out for: every car still on the road, its own apart.
+  const cars = drivers.some(player => player.ai) ? [...room.players.values()].map(player => player.car) : []
   const finishers = room.desk.step(drivers.map(player => {
     const inputActive = tick < player.inputExpires
     if (inputActive && player.appliedSteeringProbe !== player.steeringProbe) {
       player.appliedSteeringProbe = player.steeringProbe
       player.steeringClock?.apply(performance.now())
     }
-    return { slot: player.slot, controls: inputActive ? steered(player) : idleControls }
+    return { slot: player.slot, controls: player.ai ? computerControls(room, player, racing, cars) : inputActive ? steered(player) : idleControls }
   }), !racing || !room.elimination, racing)
   for (const player of drivers) {
     const driver = room.desk.driver(player.slot)
@@ -180,12 +231,38 @@ export function stepRoom(room: Room, tick: number) {
     }
   }
   if (racing && room.elimination) finishEliminationStep(room, tick, drivers, course)
-  else if (racing) recordFinishers(room, finishers.filter(({ slot }) => room.players.get(slot)?.laps === raceLaps))
+  else if (racing) {
+    recordFinishers(room, finishers.filter(({ slot }) => room.players.get(slot)?.laps === raceLaps))
+    classifyComputers(room, course)
+  }
+}
+
+/** A Lap Race is over when every person has finished. Computer drivers still out on the road are placed as they run, and nobody
+ *  waits for one to come home. */
+function classifyComputers(room: Room, course: Course) {
+  const waiting = [...room.players.values()].filter(player => !room.order.includes(player.slot))
+  if (!waiting.length || waiting.some(player => !player.ai) || waiting.length === room.players.size) return
+  for (const player of waiting.sort((a, b) => compareTrackProgress(a, b, course))) {
+    player.car.vx = player.car.vy = 0
+    room.order.push(player.slot)
+  }
+  if (room.order.length >= 2) room.phase = 'finished'
+}
+
+/** A round with only computer drivers left in it, settled at once: the one furthest round wins, as if it had outrun the rest. */
+function leaderWins(camera: EliminationState, drivers: Player[], course: Course) {
+  const ranked = [...drivers].sort((a, b) => compareTrackProgress(a, b, course) || a.slot - b.slot)
+  const winner = drivers.find(player => player.slot === camera.leaderSlot) ?? ranked[0]
+  // As in a round that is driven out, the car furthest back goes out first.
+  return { winner, losers: ranked.filter(player => player !== winner).reverse().map(player => player.slot) }
 }
 
 function finishEliminationStep(room: Room, tick: number, drivers: Player[], course: Course) {
   if (!room.elimination || !room.lives) return
-  const result = stepElimination(room.elimination, drivers, course)
+  // Computer drivers keep much the same pace, and left to themselves can circle together for minutes. Once no person is in the
+  // round, whoever leads it has won it.
+  const unwatched = drivers.length > 1 && drivers.every(player => player.ai)
+  const result = unwatched ? leaderWins(room.elimination, drivers, course) : stepElimination(room.elimination, drivers, course)
   if (!result) return
   const { winner, losers } = result
   room.outOfRound ??= []
@@ -199,6 +276,16 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
   if (drivers.length - losers.length > 1) return
 
   room.roundWinner = winner.slot
+  const alive = [...room.players.values()].filter(player => !room.order.includes(player.slot))
+  if (alive.length > 1 && alive.every(player => player.ai)) {
+    // Every person is out of lives. The computer drivers do not race on for nobody: they are placed by the lives they have left,
+    // and the winner of this round comes first among equals.
+    alive.sort((a, b) => room.lives![b.slot] - room.lives![a.slot] || Number(b === winner) - Number(a === winner) || a.slot - b.slot)
+    room.order.unshift(...alive.map(player => player.slot))
+    room.phase = 'finished'
+    for (const { car } of alive) car.vx = car.vy = 0
+    return
+  }
   const remaining = room.players.size - room.order.length
   if (remaining > 1) {
     const { x, y, z } = room.elimination
@@ -277,6 +364,8 @@ export function attachRooms(server: HttpServer) {
       // The host's solo choice only seeds a new room. Guests and reconnects cannot change it.
       const requested = url.searchParams.get('track')
       const track = isCourseId(requested) ? requested : defaultCourse
+      // Likewise only whoever opens the room can ask for computer drivers in it.
+      const computers = rooms.has(code) ? 0 : Number(url.searchParams.get('cpu'))
       const room: Room = rooms.get(code) ?? {
         desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [] }, startTick: 0, round: 0, order: [], interrupted: false,
       }
@@ -309,8 +398,10 @@ export function attachRooms(server: HttpServer) {
       player.voice = undefined
       player.socket = peer
       players.set(slot, player)
+      if (Number.isInteger(computers) && computers >= 1 && computers <= maxComputerDrivers) addComputerDrivers(room, computers)
       room.snapshotDirty = true
       resetReadiness(room.setup)
+      readyComputers(room)
       function sendVoice(target: Player, message: VoiceMessage) {
         if (target.socket.readyState === WebSocket.OPEN && target.socket.bufferedAmount < 4096) {
           target.socket.send(JSON.stringify(message))
@@ -348,7 +439,9 @@ export function attachRooms(server: HttpServer) {
         room.desk.leave(player.slot)
         room.snapshotDirty = true
         resetReadiness(room.setup)
-        if (!players.size) rooms.delete(code)
+        readyComputers(room)
+        // Computer drivers do not keep a room open once the people have gone.
+        if (![...players.values()].some(driver => !driver.ai)) rooms.delete(code)
         else if (room.phase !== 'practice') {
           room.interrupted = room.phase !== 'finished'
           room.phase = 'practice'
@@ -370,6 +463,7 @@ export function attachRooms(server: HttpServer) {
         }
         releasePlayerInput(player)
         resetReadiness(room.setup)
+        readyComputers(room)
         room.snapshotDirty = true
         player.disconnectTimer = setTimeout(removePlayer, reconnectGraceMs)
         player.disconnectTimer.unref()

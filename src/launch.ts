@@ -11,11 +11,13 @@ export function soloTrack(requested: string | null, random = Math.random): Cours
   return isCourseId(requested) ? requested : starterCourses[Math.floor(random() * starterCourses.length)]
 }
 
-export function newRoomUrl(page: URL, track: CourseId) {
+/** `computers`: how many computer drivers the new room opens with. None unless asked for. */
+export function newRoomUrl(page: URL, track: CourseId, computers = 0) {
   const url = new URL('./', page)
   const bytes = crypto.getRandomValues(new Uint8Array(8))
   url.searchParams.set('room', Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''))
   url.searchParams.set('track', track)
+  if (computers) url.searchParams.set('cpu', String(computers))
   url.hash = 'create'
   return url
 }

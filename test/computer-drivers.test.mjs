@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import test from 'node:test'
+import { WebSocket } from 'ws'
+import { aiDriver } from '../server/ai-driver.ts'
+import { bathroomRace } from '../server/bathroom-race.ts'
+import { gamesRace } from '../server/games-race.ts'
+import { garageRace } from '../server/garage-race.ts'
+import { gardenRace } from '../server/garden-race.ts'
+import { kitchenRace } from '../server/kitchen-race.ts'
+import { nurseryRace } from '../server/nursery-race.ts'
+import { officeRace } from '../server/office-race.ts'
+import { addComputerDrivers, attachRooms, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
+import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
+
+const second = 120 // steps
+const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7) }
+
+test('automated laps: on every track three computer drivers finish a three-lap race round a car left parked on the grid', () => {
+  // No person drives here. The computer drivers are worked exactly as a room works them: the controls they answer with go into the
+  // same race step a person's do. The slowest of them took 282 s in the runs this limit was set from.
+  for (const [track, start] of Object.entries(races)) {
+    const race = start(), slots = [1, 2, 3]
+    race.join(0)
+    const minds = new Map(slots.map(slot => [slot, aiDriver(race.course, 10 + slot)]))
+    for (const slot of slots) race.join(slot)
+    let racing = [...slots]
+    for (let step = 0; step < 330 * second && racing.length; step++) {
+      race.step([{ slot: 0, controls: idleControls }, ...racing.map(slot => ({ slot, controls: minds.get(slot).drive(race.driver(slot)) }))], true, true)
+      racing = racing.filter(slot => race.driver(slot).laps < raceLaps)
+    }
+    assert.deepEqual(slots.map(slot => race.driver(slot).laps), [raceLaps, raceLaps, raceLaps], track)
+  }
+})
+
+test('a computer driver steers for the road ahead, slows for a bend, and backs out when it has come to a stop', () => {
+  const race = gardenRace(), driver = race.join(0), mind = aiDriver(race.course, 3)
+  const from = controls => ({ gas: controls.gas, brake: controls.brake })
+  assert.deepEqual(from(mind.drive(driver)), { gas: true, brake: false }, 'away from the grid')
+  // Far too fast for the hairpin it is told it is looking at: a road that doubles back.
+  const hairpin = { ...race.course, pose: sample => ({ ...race.course.pose(sample), heading: driver.car.heading + (sample > driver.sample + 3 ? 3 : 0) }) }
+  const quick = { car: { ...driver.car, vx: 420 * Math.cos(driver.car.heading), vy: 420 * Math.sin(driver.car.heading) }, sample: driver.sample }
+  assert.deepEqual(from(aiDriver(hairpin, 3).drive(quick)), { gas: false, brake: true })
+  // Held against something for over a second, it reverses with the wheel turned, then tries again.
+  const stuck = { car: { ...driver.car, vx: 0, vy: 0 }, sample: driver.sample }
+  let reversed = 0
+  for (let step = 0; step < 3 * second; step++) if (mind.drive(stuck).brake) reversed++
+  assert.ok(reversed > 30 && reversed < 2.5 * second, reversed + ' steps in reverse')
+  mind.rest()
+  assert.equal(mind.drive(stuck).brake, false, 'put back on the grid, it has forgotten')
+})
+
+/** A room as the tests of rooms make one: a person in the host's place and, after a first grid, computer drivers in the rest. */
+function room(track, mode = 'laps', computers = 3) {
+  const made = { lastSnapshotTick: 0, snapshotDirty: false, mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
+    setup: { mode, track, revision: 0, ready: [] }, players: new Map([[0, { slot: 0, laps: 0, nextGate: 0, controls: idleControls, inputExpires: 0, car: {} }]]) }
+  startRace(made, 0, mode)
+  made.phase = 'practice'
+  addComputerDrivers(made, computers, 5)
+  return made
+}
+
+test('computer drivers are ready as soon as they are on the grid, so the host alone starts the race and the rematch', () => {
+  const made = room('nursery')
+  assert.deepEqual([...made.players.values()].map(player => player.name), [undefined, 'Computer 1', 'Computer 2', 'Computer 3'])
+  assert.deepEqual(made.setup.ready, [1, 2, 3])
+  // Changing the mode clears everyone's "ready". The computer drivers are ready again at once.
+  handleRoomAction(made, 0, 0, { action: 'mode', mode: 'elimination', revision: made.setup.revision })
+  assert.equal(made.setup.mode, 'elimination')
+  assert.deepEqual(made.setup.ready, [1, 2, 3])
+  handleRoomAction(made, 0, 0, { action: 'mode', mode: 'laps', revision: made.setup.revision })
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  assert.equal(made.phase, 'countdown')
+  assert.deepEqual(made.setup.ready, [], 'nobody is shown asking for a rematch during a race')
+  made.phase = 'finished'
+  handleRoomAction(made, 500, 0, { action: 'rematch', revision: made.setup.revision })
+  assert.equal(made.phase, 'countdown', 'the person asked, and that was enough')
+})
+
+test('on the grid they wait, in a race they drive, and a room of one computer driver is named plainly', () => {
+  const made = room('garden')
+  const places = () => [...made.players.values()].map(({ car }) => [car.x, car.y])
+  const moved = (from, to) => from.map(([x, y], slot) => Math.hypot(to[slot][0] - x, to[slot][1] - y))
+  const grid = places()
+  for (let tick = 1; tick <= 2 * second; tick++) stepRoom(made, tick)
+  assert.deepEqual(places(), grid, 'in the lobby nobody moves')
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  for (let tick = 1; tick <= made.startTick + 4 * second; tick++) stepRoom(made, tick)
+  assert.equal(made.phase, 'racing')
+  const [person, ...computers] = moved(grid, places())
+  for (const [index, distance] of computers.entries()) assert.ok(distance > 80, 'computer driver ' + (index + 1) + ' is under way')
+  // The person has not touched the controls, with a computer driver lined up right behind. It goes round. Before it looked where it
+  // was going it pushed the parked car 600 units down the road in these four seconds.
+  assert.ok(person < 150, 'the parked car was moved ' + Math.round(person) + ' units')
+  assert.equal(room('garden', 'laps', 1).players.get(1).name, 'Computer')
+})
+
+test('a Lap Race ends when the person finishes: computer drivers still out are placed as they run, and one that finishes first waits', () => {
+  const made = room('games')
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  // The track itself says who crosses the line: as in race-setup.test.mjs, each crossing here is their last lap.
+  const { desk } = made, laps = [2, 2, 2, 2], progress = { 1: 40, 2: 90, 3: 60 }
+  let crossing
+  made.desk = Object.create(desk, {
+    driver: { value: slot => Object.create(desk.driver(slot), { laps: { get: () => laps[slot] }, sample: { get: () => progress[slot] ?? 0 } }) },
+    step: { value: (inputs, ...rest) => {
+      desk.step(inputs, ...rest)
+      if (crossing === undefined) return []
+      laps[crossing]++
+      const finished = [{ slot: crossing, fraction: .5 }]
+      crossing = undefined
+      return finished
+    } },
+  })
+  crossing = 3
+  stepRoom(made, made.startTick)
+  assert.equal(made.phase, 'racing', 'a computer driver home first does not end it')
+  assert.deepEqual(made.order, [3])
+  stepRoom(made, made.startTick + 1)
+  assert.equal(made.phase, 'racing')
+  crossing = 0
+  stepRoom(made, made.startTick + 2)
+  assert.equal(made.phase, 'finished')
+  assert.deepEqual(made.order, [3, 0, 2, 1], 'the two still out, furthest round first')
+})
+
+test('Elimination: computer drivers do not race on for nobody, in a round or in a match', () => {
+  // Automated: the person's car is left on the grid, is left behind every round, and so loses all three lives.
+  const made = room('bathroom', 'elimination')
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  let tick = 0, rounds = 1, round = made.round
+  const lost = []
+  while (made.phase !== 'finished' && tick < 120 * second) {
+    stepRoom(made, ++tick)
+    if (made.round !== round) {
+      round = made.round
+      rounds++
+      // The round ended the moment the person was out of it: its leader won, and the computer drivers behind lost a life as well.
+      lost.push(made.lives.join())
+    }
+  }
+  assert.equal(made.phase, 'finished', 'well inside two minutes: three short rounds')
+  assert.equal(rounds, 3)
+  assert.equal(lost[0].split(',')[0], '2')
+  assert.equal(lost[0].split(',').filter(lives => lives === '3').length, 1, 'one computer driver won the first round: ' + lost[0])
+  assert.deepEqual([...made.order].sort(), [0, 1, 2, 3], 'everyone is placed')
+  assert.equal(made.lives[0], 0)
+  assert.notEqual(made.order[0], 0, 'a computer driver won')
+  const lives = made.order.map(slot => made.lives[slot])
+  assert.deepEqual(lives, [...lives].sort((a, b) => b - a), 'placed by the lives they kept: ' + lives)
+})
+
+function nextMessage(socket, matches) {
+  return new Promise(resolve => {
+    const listener = data => {
+      const wire = JSON.parse(data.toString())
+      const message = 's' in wire ? decodeSnapshot(wire) : wire
+      if (!matches(message)) return
+      socket.off('message', listener)
+      resolve(message)
+    }
+    socket.on('message', listener)
+  })
+}
+
+test('only whoever opens a room can ask for computer drivers; they fill it, race when the host starts, and go when the host goes', { timeout: 20000 }, async t => {
+  const server = createServer()
+  const closeRooms = attachRooms(server)
+  t.after(() => { closeRooms(); server.close() })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = `ws://127.0.0.1:${server.address().port}/rally-room?track=garden&room=`
+  const open = (query, key) => new WebSocket(address + query, key.repeat(32))
+  const lobby = message => message.players && message.race.phase === 'practice'
+
+  const host = open('0123456789abcdef&cpu=3', 'a')
+  const first = await nextMessage(host, message => lobby(message) && message.players.length === 4)
+  assert.deepEqual(first.players.map(player => player.name), [undefined, 'Computer 1', 'Computer 2', 'Computer 3'])
+  assert.deepEqual(first.race.setup.ready, [1, 2, 3])
+  const grid = first.players.map(({ car }) => [car.x, car.y])
+
+  // The grid is full: there is no place for anyone else.
+  const late = open('0123456789abcdef', 'b')
+  const [code, reason] = await once(late, 'close')
+  assert.deepEqual([code, reason.toString()], [4001, 'Room is full'])
+
+  host.send(JSON.stringify({ action: 'start', revision: first.race.setup.revision }))
+  await nextMessage(host, message => message.race?.phase === 'racing')
+  const racing = await nextMessage(host, message => message.race?.phase === 'racing' &&
+    message.players.filter(({ slot, car }) => slot > 0 && Math.hypot(car.x - grid[slot][0], car.y - grid[slot][1]) > 60).length === 3)
+  const mine = racing.players.find(player => player.slot === 0).car
+  assert.ok(Math.hypot(mine.x - grid[0][0], mine.y - grid[0][1]) < 150, 'the host, who has not touched the controls, was not pushed down the road')
+
+  // When the host leaves, the room goes with them: the same address opens a new, empty one.
+  host.close(1000, 'Left room')
+  await once(host, 'close')
+  const again = open('0123456789abcdef', 'c')
+  const fresh = await nextMessage(again, message => lobby(message))
+  assert.deepEqual(fresh.players.map(player => player.slot), [0])
+
+  // A guest cannot bring computer drivers into someone else's room, and a number that makes no sense brings none.
+  const guest = open('0123456789abcdef&cpu=3', 'd')
+  const joined = await nextMessage(guest, message => lobby(message) && message.players.length > 1)
+  assert.deepEqual(joined.players.map(player => player.name), [undefined, undefined])
+  for (const [index, cpu] of ['0', '4', '1.5', 'many', '-1'].entries()) {
+    const alone = open(`${index}000000000000000&cpu=${cpu}`, 'e')
+    const room = await nextMessage(alone, message => lobby(message))
+    assert.equal(room.players.length, 1, 'cpu=' + cpu)
+    alone.terminate()
+  }
+  guest.terminate()
+  again.terminate()
+})

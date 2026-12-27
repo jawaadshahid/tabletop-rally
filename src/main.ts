@@ -93,6 +93,8 @@ const shareMetrics = document.querySelector<HTMLButtonElement>('#share-metrics')
 const metricsFeedback = document.querySelector<HTMLElement>('#metrics-feedback')!
 
 const modeNames = { laps: 'Lap Race', elimination: 'Elimination' }
+/** "Race the computer" fills the grid: the host and three computer drivers. */
+const computerDrivers = 3
 const modeRules = { laps: 'Three laps. Each driver has their own camera.', elimination: 'Last driver standing. Shared camera.' }
 
 function changeSetup(command: RaceSetupCommand) {
@@ -494,10 +496,18 @@ stuckRecover.addEventListener('click', event => { if (!event.detail) resetReques
 if (online) {
   createRoom.hidden = false
   createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse)))
+  // A room of one's own with the rest of the grid taken by computer drivers. It is a room like any other, but a full one: there is
+  // no place left to invite a friend to.
+  const raceComputer = document.querySelector<HTMLButtonElement>('#menu-computer')!
+  raceComputer.hidden = false
+  raceComputer.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse, computerDrivers)))
   if (roomCode !== null) {
     const creating = pageUrl.hash === '#create'
     const requested = pageUrl.searchParams.get('track')
     const initialTrack = creating && isCourseId(requested) ? requested : undefined
+    // The server checks the number. Whoever follows an invite brings none.
+    const computers = creating ? Number(pageUrl.searchParams.get('cpu')) || 0 : 0
+    pageUrl.searchParams.delete('cpu')
     pageUrl.searchParams.delete('track')
     pageUrl.hash = ''
     history.replaceState(null, '', pageUrl)
@@ -606,7 +616,7 @@ if (online) {
 
     function openNameForm(editing: boolean) {
       document.getElementById('join-settings')!.hidden = editing
-      title.textContent = editing ? 'Edit name' : creating ? 'Create room' : 'Join race'
+      title.textContent = editing ? 'Edit name' : creating ? computers ? 'Race the computer' : 'Create room' : 'Join race'
       relabel(submit, editing ? 'Save name' : creating ? 'Create room' : 'Join room')
       relabel(skip, creating ? 'Create as guest' : 'Join as guest')
       document.getElementById('join-car')!.hidden = editing
@@ -627,7 +637,7 @@ if (online) {
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
       if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport)
+      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
     }
 
     document.getElementById('join-settings')!.onclick = () => {
@@ -654,7 +664,7 @@ if (online) {
       }
       useDriverName(name)
     })
-    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport)
+    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
     else openNameForm(false)
   }
 }
