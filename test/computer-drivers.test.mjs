@@ -11,7 +11,7 @@ import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
 import { officeRace } from '../server/office-race.ts'
-import { addComputerDrivers, attachRooms, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
+import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
@@ -51,6 +51,27 @@ test('a computer driver steers for the road ahead, slows for a bend, and backs o
   assert.equal(mind.drive(stuck).brake, false, 'put back on the grid, it has forgotten')
 })
 
+test('each computer driver has a pace of its own: one to chase, one to race and one to beat', () => {
+  assert.deepEqual(computerPaces, { 1: [.87], 2: [.95, .78], 3: [.95, .87, .78] })
+  for (const count of [1, 2, 3]) assert.deepEqual([...room('garden', 'laps', count).players.values()].slice(1).map(player => player.ai.pace), computerPaces[count])
+  // On a straight a slower one lifts sooner: at that share of the top speed. The quickest never lifts.
+  const race = gardenRace(), driver = race.join(0), along = speed => ({ car: { ...driver.car, vx: speed * Math.cos(driver.car.heading), vy: speed * Math.sin(driver.car.heading) }, sample: driver.sample })
+  assert.equal(aiDriver(race.course, 3, 1).drive(along(600)).gas, true)
+  assert.equal(aiDriver(race.course, 3, .78).drive(along(330)).gas, true)
+  assert.equal(aiDriver(race.course, 3, .78).drive(along(345)).gas, false)
+  // Automated race, nobody driving: on the Garden and the Nursery they come home in that order, well apart.
+  for (const track of ['garden', 'nursery']) {
+    const made = room(track), home = []
+    handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+    for (let tick = 1; tick < 400 * second && home.length < 3; tick++) {
+      stepRoom(made, tick)
+      for (const slot of [1, 2, 3]) if (made.players.get(slot).laps >= raceLaps && !home.some(([driver]) => driver === slot)) home.push([slot, tick / second])
+    }
+    assert.deepEqual(home.map(([slot]) => slot), [1, 2, 3], track)
+    assert.ok(home[1][1] - home[0][1] > 8 && home[2][1] - home[1][1] > 8, track + ': ' + home.map(([, at]) => Math.round(at)).join(', ') + ' s')
+  }
+})
+
 /** A room as the tests of rooms make one: a person in the host's place and, after a first grid, computer drivers in the rest. */
 function room(track, mode = 'laps', computers = 3) {
   const made = { lastSnapshotTick: 0, snapshotDirty: false, mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
@@ -76,6 +97,40 @@ test('computer drivers are ready as soon as they are on the grid, so the host al
   made.phase = 'finished'
   handleRoomAction(made, 500, 0, { action: 'rematch', revision: made.setup.revision })
   assert.equal(made.phase, 'countdown', 'the person asked, and that was enough')
+})
+
+test('the host chooses how many computer drivers there are, from none to as many as there are places, and only in the lobby', () => {
+  const made = room('garden')
+  const computers = () => [...made.players.values()].filter(player => player.ai).map(({ slot, name, ai }) => [slot, name, ai.pace])
+  const ask = (count, slot = 0) => handleRoomAction(made, 0, slot, { action: 'computers', count, revision: made.setup.revision })
+  assert.equal(made.setup.computers, 3)
+  ask(1)
+  assert.deepEqual(computers(), [[1, 'Computer', computerPaces[1][0]]], 'one to duel, at the middle pace')
+  assert.equal(made.setup.computers, 1)
+  assert.deepEqual(made.setup.ready, [1])
+  ask(2)
+  assert.deepEqual(computers(), [[1, 'Computer 1', computerPaces[2][0]], [2, 'Computer 2', computerPaces[2][1]]])
+  ask(0)
+  assert.deepEqual(computers(), [])
+  assert.equal(made.setup.computers, undefined)
+  ask(3)
+  assert.equal(computers().length, 3)
+  // Not a guest, not a number out of range, and not once the race is on.
+  for (const refused of [() => ask(1, 1), () => ask(4), () => ask(-1), () => ask(1.5), () => ask('2')]) {
+    refused()
+    assert.equal(computers().length, 3)
+  }
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  ask(1)
+  assert.equal(computers().length, 3, 'the grid is fixed once the countdown starts')
+
+  // A friend in the room keeps their place: computer drivers only take what is free.
+  const shared = room('garden', 'laps', 0)
+  shared.players.set(1, { slot: 1, laps: 0, nextGate: 0, controls: idleControls, inputExpires: 0, car: shared.desk.join(1).car, socket: { readyState: 3 } })
+  handleRoomAction(shared, 0, 0, { action: 'computers', count: 3, revision: shared.setup.revision })
+  assert.deepEqual([...shared.players.values()].map(player => !!player.ai), [false, false, true, true])
+  assert.equal(shared.setup.computers, 2)
+  assert.deepEqual([...shared.players.values()].filter(player => player.ai).map(player => player.ai.pace), computerPaces[2])
 })
 
 test('on the grid they wait, in a race they drive, and a room of one computer driver is named plainly', () => {

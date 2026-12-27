@@ -121,6 +121,13 @@
           <button type="button" data-mode="elimination" aria-pressed="false">Elimination</button>
         </div>
         <p id="mode-rule"></p>
+        <p class="label" id="lobby-computers-label">Computer drivers</p>
+        <div id="lobby-computers" class="segments" role="group" aria-labelledby="lobby-computers-label">
+          <button type="button" data-computers="0" aria-pressed="true">None</button>
+          <button type="button" data-computers="1" aria-pressed="false">1</button>
+          <button type="button" data-computers="2" aria-pressed="false">2</button>
+          <button type="button" data-computers="3" aria-pressed="false">3</button>
+        </div>
       </section>
       <p id="drivers-heading" class="label" hidden><span>Drivers</span><b id="driver-count"></b></p>
       <ul id="drivers" aria-label="Drivers" hidden></ul>

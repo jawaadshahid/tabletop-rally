@@ -43,9 +43,12 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; mind?: AiDriver; on?: Room['desk'] }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk'] }
 }
 
+/** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
+ *  chase, one to race and one to beat; one alone is the middle of those. Laps come out about 5%, 15% and 28% slower than at 1. */
+export const computerPaces: Record<number, number[]> = { 1: [.87], 2: [.95, .78], 3: [.95, .87, .78] }
 /** Most computer drivers a room can be opened with: the host has the other place. */
 export const maxComputerDrivers = maxDrivers - 1
 /** A computer driver has no connection. Whatever the room sends it goes nowhere. */
@@ -77,15 +80,32 @@ interface Room {
 /** Puts `count` computer drivers in the room's free places after the host's. They take the grid like anyone else.
  *  `seed` sets the line each one holds, a little different from the next: the same seed drives the same race. */
 export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.floor(Math.random() * 1e6)) {
+  // No more of them than there are places free.
+  count = Math.min(count, maxDrivers - room.players.size)
+  if (count > 0) room.setup.computers = count
   for (let slot = 1, added = 0; slot < maxDrivers && added < count; slot++) {
     if (room.players.has(slot)) continue
     added++
     room.players.set(slot, {
-      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount, ai: { seed: seed + slot },
+      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount,
+      ai: { seed: seed + slot, pace: computerPaces[count]?.[added - 1] ?? 1 },
       car: room.desk.join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
     })
   }
   readyComputers(room)
+}
+
+/** The host changes how many computer drivers there are: none to three, as far as there are places. They are seated afresh, so
+ *  that their paces suit their number. Only in the lobby. */
+export function setComputerDrivers(room: Room, count: number) {
+  for (const { ai, slot } of [...room.players.values()]) {
+    if (!ai) continue
+    room.players.delete(slot)
+    clearStartingLives(room.setup, slot)
+    room.desk.leave(slot)
+  }
+  delete room.setup.computers
+  addComputerDrivers(room, count)
 }
 
 /** A computer driver is always ready. */
@@ -103,7 +123,7 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
   if (ai.on !== room.desk) {
     // A new grid, perhaps on another track.
     ai.on = room.desk
-    ai.mind = aiDriver(room.desk.course, ai.seed)
+    ai.mind = aiDriver(room.desk.course, ai.seed, ai.pace)
   }
   if (racing) return ai.mind!.drive(room.desk.driver(player.slot), others)
   ai.mind!.rest()
@@ -112,6 +132,16 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
   const trackBefore = room.setup.track
+  if (command.action === 'computers') {
+    if (slot === 0 && room.phase === 'practice' && 'revision' in command && command.revision === room.setup.revision && 'count' in command &&
+        typeof command.count === 'number' && Number.isInteger(command.count) && command.count >= 0 && command.count <= maxComputerDrivers &&
+        command.count !== (room.setup.computers ?? 0)) {
+      setComputerDrivers(room, command.count)
+      resetReadiness(room.setup)
+      readyComputers(room)
+    }
+    return
+  }
   // After a race only a person asks for a rematch: a computer driver agrees to one, and is not shown wanting it.
   readyComputers(room)
   if (room.phase !== 'practice' && command.action === 'lobby' && 'revision' in command && command.revision === room.setup.revision) {

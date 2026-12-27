@@ -32,6 +32,8 @@ export interface RaceSetup {
   startingLivesBySlot?: Partial<Record<number, number>>
   /** Capsules on the road in the race. The host can switch them off. */
   powerUps?: boolean
+  /** How many computer drivers are in the room. The host sets it in the lobby. */
+  computers?: number
 }
 
 export type RaceSetupCommand =
@@ -39,6 +41,7 @@ export type RaceSetupCommand =
   | { action: 'track'; track: CourseId }
   | { action: 'lives'; driverSlot: number; lives: number }
   | { action: 'powerUps'; on: boolean }
+  | { action: 'computers'; count: number }
   | { action: 'ready'; ready: boolean }
   | { action: 'start' | 'rematch' | 'lobby' }
 
@@ -166,6 +169,7 @@ export interface WireSnapshot {
   startingLivesBySlot?: RaceSetup['startingLivesBySlot']
   /** Present, and true, while the host has power-ups on. */
   powerUps?: true
+  computers?: number
   reconnecting?: number[]
   outOfRound?: number[]
   garage?: GarageMotion
@@ -216,11 +220,12 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(setup.startingLivesBySlot && { startingLivesBySlot: setup.startingLivesBySlot }),
     ...(setup.powerUps && { powerUps: true as const }),
+    ...(setup.computers && { computers: setup.computers }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, computers, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
@@ -234,7 +239,7 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, 
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {
-      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }), ...(startingLivesBySlot && { startingLivesBySlot }), ...(powerUps && { powerUps }) }, phase, countdown, order, interrupted,
+      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }), ...(startingLivesBySlot && { startingLivesBySlot }), ...(powerUps && { powerUps }), ...(computers && { computers }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(roundVictory && { roundVictory }),

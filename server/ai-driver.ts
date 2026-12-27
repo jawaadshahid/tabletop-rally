@@ -2,6 +2,7 @@
 // same controls a person's hands send: steering, gas and brake. The race moves its car exactly as it moves anyone's.
 // It holds a lane of the road, wanders a little, slows for bends, goes round a slower car in front instead of pushing it along, and
 // backs out when it has come to a stop. It looks out for nothing else: what a track throws at a driver catches it too.
+import { maxRoadSpeed } from '../src/driving.ts'
 import type { Controls } from '../src/driving.ts'
 import type { GarageCar, GarageCourse } from '../src/garage/garage-physics.ts'
 
@@ -24,8 +25,9 @@ const stuckFor = 120              // steps, at 120 a second
 export type AiDriver = ReturnType<typeof aiDriver>
 type Other = { x: number; y: number; z?: number; vx: number; vy: number; phase?: string }
 
-/** `seed` gives each computer driver a line of its own, the same every time for the same seed. */
-export function aiDriver(course: GarageCourse, seed = 1) {
+/** `seed` gives each computer driver a line of its own, the same every time for the same seed. `pace` is how quick it is: 1 takes
+ *  every bend as fast as it dares and never lifts on a straight, and less than 1 is that much slower at both. */
+export function aiDriver(course: GarageCourse, seed = 1, pace = 1) {
   let state = seed * 7919 + 13
   const random = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296
   // How far apart the road's points are, to turn a distance ahead into a place on the road.
@@ -53,9 +55,9 @@ export function aiDriver(course: GarageCourse, seed = 1) {
       const ahead = course.pose(sample + (aim + speed * aimPerSpeed) / spacing)
       const turn = turned(Math.atan2(ahead.y + Math.cos(ahead.heading) * off - car.y, ahead.x - Math.sin(ahead.heading) * off - car.x) - car.heading)
       const bend = Math.abs(turned(course.pose(sample + (look + speed * lookPerSpeed) / spacing).heading - car.heading))
-      // Flat out on a straight: ramps and jumps need the speed. A belt running the other way is not a bend to slow for either: it
+      // The quickest are flat out on a straight, and the slower ones still quick enough for the ramps and jumps. A belt running the other way is not a bend to slow for either: it
       // takes all the car has.
-      const most = surface === 'treadmill' ? Infinity : bends.find(([turn]) => bend > turn)?.[1] ?? Infinity
+      const most = surface === 'treadmill' ? Infinity : (bends.find(([turn]) => bend > turn)?.[1] ?? (pace < 1 ? maxRoadSpeed : Infinity)) * pace
       // A slower car in front: steer for the side it is not on, and lift when about to run into the back of it.
       const cos = Math.cos(car.heading), sin = Math.sin(car.heading), reach = sight + speed * sightPerSpeed
       let round = 0, lift = false
