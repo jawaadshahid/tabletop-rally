@@ -23,15 +23,26 @@ nav{position:absolute;bottom:2%;width:100%}
 #jump:active{background:#ea6335}
 @media(pointer:fine){nav{opacity:.55}}
 @media(max-height:450px){#tip{top:56px}#race{bottom:10%}nav{bottom:0}}
+[hidden]{display:none!important}
+#pedals{display:flex;gap:14px}
+#pedals button{width:80px;height:88px;background:#14263aa6;border:2px solid #fffd}
+#pedals #gas{background:#167955cc}
+#pedals button:active{transform:scale(.91)}
+#count{position:absolute;top:32%;width:100%;text-align:center;font-size:clamp(36px,10vh,88px);text-shadow:0 4px 10px #132436}
+#tip{max-width:min(90%,440px)}
+#race{bottom:31%}
+@media(max-height:450px){#race{bottom:10%}}
 </style>
 </head>
 <body>
+<div id="game-loading" hidden></div><div hidden><span id="playing"></span></div>
 <canvas aria-label="Nursery play area"></canvas>
 <main>
 <header><div class="chip"><small>LEDGE GP</small>Nursery</div><div class="chip" style="color:#ffda7a" id="stars">★ 0 / 3</div><button id="reset">Restart</button></header>
 <div id="tip" class="chip">Loading the nursery…</div>
-<nav><div id="pad"><div id="stick"></div></div><button id="jump">Jump</button></nav>
-<a id="race" hidden>Race two rivals ↗</a>
+<nav><div id="pad"><div id="stick"></div></div><button id="jump">Jump</button><div id="pedals" hidden><button id="brake">Brake</button><button id="gas">Gas</button></div></nav>
+<button id="race" hidden>Start race · 1 lap</button>
+<div id="count"></div>
 </main>
 <script type="module" src="./src/campaign/main.ts"></script>
 </body>

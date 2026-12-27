@@ -50,3 +50,34 @@ export function move(p: ReturnType<typeof spawn>, dx: number, dz: number, dt: nu
     p.vy = 0
   }
 }
+
+// Frame-independent acceleration. Keep enough air control to correct a missed takeoff.
+export function runner() {
+  const p = spawn()
+  let vx = 0, vz = 0, heading = 0, grace = .09, buffer = 0
+  return {
+    p,
+    jump() { buffer = .13 },
+    step(dx: number, dz: number, dt: number) {
+      const x = p.x, z = p.z
+      for (let left=dt; left>0; left-=1/120) {
+        const h = Math.min(left,1/120)
+        grace = p.grounded ? .09 : grace-h
+        if (grace>0 && buffer>0) {
+          p.vy = 7.6
+          p.grounded = false
+          grace = buffer = 0
+        }
+        buffer -= h
+        const strength = Math.hypot(dx,dz)
+        const factor = Math.min(1,Math.max(0,(strength-.1)/.9)) / (strength || 1)
+        const blend = 1-Math.exp(-h*(p.grounded ? strength>.1 ? 14 : 22 : 9))
+        vx += (dx*factor-vx)*blend
+        vz += (dz*factor-vz)*blend
+        if (strength>.1) heading = Math.atan2(-dx,-dz)
+        move(p,vx,vz,h)
+      }
+      return { distance: Math.hypot(p.x-x,p.z-z), heading }
+    },
+  }
+}
