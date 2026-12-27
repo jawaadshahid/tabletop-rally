@@ -436,7 +436,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar }
+  return { draw, setCar, app }
 }
 
 type Kit = { instantiateRenderEntity(): Entity }

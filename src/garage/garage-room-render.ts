@@ -1,15 +1,17 @@
 import { roomModels } from '../driver-models.ts'
 import { roomCamera } from '../room-camera.ts'
 import { track, garageRoomCourse } from './garage-course.ts'
-import { garageWorld } from './garage-physics.ts'
+import { garageWorld, garageCourse } from './garage-physics.ts'
 import { garageCars } from './cars.ts'
 import { between } from './gym.ts'
 import { garageQuality, garageRenderer } from './garage-render.ts'
+import { powerUpView } from '../power-up-view.ts'
 
 export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
   const world = garageWorld(track)
   const models = colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint }))
-  const { draw, setCar } = await garageRenderer(canvas, track, models, garageQuality(), world.support)
+  const { draw, setCar, app } = await garageRenderer(canvas, track, models, garageQuality(), world.support)
+  const picks = powerUpView(app, garageCourse(track), world, 1 / track.unitsPerMetre)
   let elapsed = 0
   const camera = roomCamera((view, cars, desk, shared, marker, effect) => {
     const state = desk.garage
@@ -40,6 +42,7 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       return { ...car, ground: world.support(car.x, car.y, car.z, .5), lift, wreck }
     })
     const { x, y, z } = view
+    picks(state.pick, poses)
     return draw(view, poses, props, {
       sample: garageRoomCourse.locate(x, y, z).sample,
       shade: world.inZone(track.shade, x, y, z)?.level ?? 1,

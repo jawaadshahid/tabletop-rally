@@ -12,7 +12,7 @@ import { addComputerDrivers, startRace, stepRoom } from '../server/rooms.ts'
 import { fixedStep } from '../src/driving.ts'
 import { gardenSession } from '../src/garden/garden-course.ts'
 import { capsuleSpots, powerUpKinds, powerUps, slickRadius, stickyFor } from '../src/power-ups.ts'
-import { decodeSnapshot, encodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
+import { decodeSnapshot, encodeSnapshot, idleControls, powerUpWords, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
 // A straight, level road 6000 units round: a point every 20 units. Capsules stand every 1000 units from 500.
@@ -206,6 +206,14 @@ test('the host switches power-ups on and off in the lobby, and the choice travel
   assert.equal(picture(true).race.setup.powerUps, true)
   assert.equal(picture(false).race.setup.powerUps, undefined)
   assert.deepEqual(picture(true).garage.pick, { spots: [25, 75], ready: 0b10, slicks: [[466, 0, 0, 15]], held: { 1: [4, 1] }, events: [[1, 'oiled']] })
+})
+
+test('a driver is told in a few words about every power-up they take or meet, and both lobby choices travel together', () => {
+  for (const what of [...powerUpKinds, 'oiled', 'saved']) assert.match(powerUpWords[what], /\S+ \S+/, what)
+  assert.equal(Object.keys(powerUpWords).length, powerUpKinds.length + 2)
+  const { setup } = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ time: 0, round: 1, idle: false, players: [],
+    race: { mode: 'laps', setup: { mode: 'laps', revision: 1, ready: [], powerUps: true, computers: 2 }, phase: 'practice', countdown: 0, order: [], interrupted: false } })))).race
+  assert.deepEqual([setup.powerUps, setup.computers], [true, 2])
 })
 
 test('automated race: with power-ups on, three computer drivers still finish three laps of the Bathroom, taking capsules as they go', () => {

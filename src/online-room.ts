@@ -4,7 +4,7 @@ import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { parseViewport } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
-import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
+import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath , powerUpWords } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { afterTransit, inboundTransit } from './solo-network.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
@@ -45,6 +45,7 @@ export class OnlineRoom {
   private retryDelay = 250
   private leaving = false
   private readonly playback = new RoomPlayback()
+  private pickNote?: { words: string; until: number }
   private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
     ? new PlaytestMetrics() : undefined
   private slot: number | undefined
@@ -143,6 +144,14 @@ export class OnlineRoom {
           const driver = message.players.find(player => player.slot === recovering[0])
           status = (driver?.name ?? 'Another driver') + ' is outside the race boundary'
         } else if (recovering.length > 1) status = recovering.length + ' drivers are outside the race boundary'
+      }
+      // A power-up taken, or met, is told for a few seconds. What the driver goes on carrying is the ring under the car. Anything above
+      // comes first.
+      const pick = message.garage?.pick
+      const happened = pick?.events?.filter(([slot]) => slot === local.slot).pop()
+      if (happened) this.pickNote = { words: powerUpWords[happened[1]], until: arrival + 2600 }
+      if (!status && phase === 'racing' && pick) {
+        if (this.pickNote && arrival < this.pickNote.until) status = this.pickNote.words
       }
       this.lastUpdate = {
         message: status, snapshot: message, slot: local.slot,

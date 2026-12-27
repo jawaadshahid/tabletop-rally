@@ -476,7 +476,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar, measure }
+  return { draw, setCar, measure, app }
 }
 
 type Kit = { instantiateRenderEntity(): Entity }
