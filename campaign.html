@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Nursery • Ledge GP</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none}
+body{margin:0;background:#243444;color:white;font:600 15px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh}
+main{position:fixed;inset:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));pointer-events:none}
+header,nav{display:flex;gap:8px;align-items:center;justify-content:space-between}
+button,a,.chip{pointer-events:auto;background:#14263ae6;color:white;border:1px solid #ffffff40;border-radius:18px;padding:11px 14px;text-decoration:none;font:inherit;cursor:pointer}
+.chip{pointer-events:none}small{display:block;color:#ffda7a;font-size:10px;letter-spacing:2px}
+#tip,#race{position:absolute;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94%}
+#tip{top:66px;font-size:13px;padding:7px 13px}
+#race{bottom:22%;background:#ffca49;color:#19283b;box-shadow:0 4px 0 #bc671d;padding:14px 22px}
+nav{position:absolute;bottom:2%;width:100%}
+#pad,#jump{border-radius:50%;background:#14263a70;border:2px solid #fffe;display:grid;place-items:center;padding:0}
+#pad{width:116px;height:116px;pointer-events:auto}
+#stick{background:#fffd;width:48px;height:48px;border-radius:50%;box-shadow:0 3px 6px #0004}
+#jump{width:86px;height:86px;font-size:17px;text-shadow:0 1px 3px #000}
+#jump:active{background:#ea6335}
+@media(pointer:fine){nav{opacity:.55}}
+@media(max-height:450px){#tip{top:56px}#race{bottom:10%}nav{bottom:0}}
+</style>
+</head>
+<body>
+<canvas aria-label="Nursery play area"></canvas>
+<main>
+<header><div class="chip"><small>LEDGE GP</small>Nursery</div><div class="chip" style="color:#ffda7a" id="stars">★ 0 / 3</div><button id="reset">Restart</button></header>
+<div id="tip" class="chip">Loading the nursery…</div>
+<nav><div id="pad"><div id="stick"></div></div><button id="jump">Jump</button></nav>
+<a id="race" hidden>Race two rivals ↗</a>
+</main>
+<script type="module" src="./src/campaign/main.ts"></script>
+</body>
+</html>
