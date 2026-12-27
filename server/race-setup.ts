@@ -54,6 +54,13 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
         resetReadiness(setup)
       }
       return false
+    case 'powerUps':
+      if (slot === 0 && 'on' in command && typeof command.on === 'boolean' && command.on !== !!setup.powerUps) {
+        if (command.on) setup.powerUps = true
+        else delete setup.powerUps
+        resetReadiness(setup)
+      }
+      return false
     case 'ready':
       if (slot !== 0 && 'ready' in command && typeof command.ready === 'boolean') {
         setup.ready = setup.ready.filter(readySlot => readySlot !== slot)
