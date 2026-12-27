@@ -281,6 +281,9 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 #lobby-track:disabled { cursor: default; color: var(--cream); }
 #lobby-track:disabled > .icon { display: none; }
 #mode-rule { color: var(--muted); font-size: 14px; font-weight: 400; }
+#lobby-computers { grid-template-columns: repeat(4, 1fr); }
+#lobby-computers button:disabled:not([aria-pressed="true"]) { opacity: .4; }
+#lobby-computers-label { margin-top: 12px; }
 #drivers-heading { display: flex; justify-content: space-between; margin-top: 8px; }
 #drivers-heading b { color: var(--cream); }
 .pit-panel #drivers { gap: 9px; }
