@@ -43,9 +43,12 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; mind?: AiDriver; on?: Room['desk'] }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk'] }
 }
 
+/** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
+ *  chase, one to race and one to beat; one alone is the middle of those. Laps come out about 5%, 15% and 28% slower than at 1. */
+export const computerPaces: Record<number, number[]> = { 1: [.87], 2: [.95, .78], 3: [.95, .87, .78] }
 /** Most computer drivers a room can be opened with: the host has the other place. */
 export const maxComputerDrivers = maxDrivers - 1
 /** A computer driver has no connection. Whatever the room sends it goes nowhere. */
@@ -81,7 +84,8 @@ export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.fl
     if (room.players.has(slot)) continue
     added++
     room.players.set(slot, {
-      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount, ai: { seed: seed + slot },
+      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount,
+      ai: { seed: seed + slot, pace: computerPaces[count]?.[added - 1] ?? 1 },
       car: room.desk.join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
     })
   }
@@ -103,7 +107,7 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
   if (ai.on !== room.desk) {
     // A new grid, perhaps on another track.
     ai.on = room.desk
-    ai.mind = aiDriver(room.desk.course, ai.seed)
+    ai.mind = aiDriver(room.desk.course, ai.seed, ai.pace)
   }
   if (racing) return ai.mind!.drive(room.desk.driver(player.slot), others)
   ai.mind!.rest()

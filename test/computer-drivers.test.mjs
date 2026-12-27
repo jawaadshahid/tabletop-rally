@@ -11,7 +11,7 @@ import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
 import { officeRace } from '../server/office-race.ts'
-import { addComputerDrivers, attachRooms, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
+import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
@@ -49,6 +49,27 @@ test('a computer driver steers for the road ahead, slows for a bend, and backs o
   assert.ok(reversed > 30 && reversed < 2.5 * second, reversed + ' steps in reverse')
   mind.rest()
   assert.equal(mind.drive(stuck).brake, false, 'put back on the grid, it has forgotten')
+})
+
+test('each computer driver has a pace of its own: one to chase, one to race and one to beat', () => {
+  assert.deepEqual(computerPaces, { 1: [.87], 2: [.95, .78], 3: [.95, .87, .78] })
+  for (const count of [1, 2, 3]) assert.deepEqual([...room('garden', 'laps', count).players.values()].slice(1).map(player => player.ai.pace), computerPaces[count])
+  // On a straight a slower one lifts sooner: at that share of the top speed. The quickest never lifts.
+  const race = gardenRace(), driver = race.join(0), along = speed => ({ car: { ...driver.car, vx: speed * Math.cos(driver.car.heading), vy: speed * Math.sin(driver.car.heading) }, sample: driver.sample })
+  assert.equal(aiDriver(race.course, 3, 1).drive(along(600)).gas, true)
+  assert.equal(aiDriver(race.course, 3, .78).drive(along(330)).gas, true)
+  assert.equal(aiDriver(race.course, 3, .78).drive(along(345)).gas, false)
+  // Automated race, nobody driving: on the Garden and the Nursery they come home in that order, well apart.
+  for (const track of ['garden', 'nursery']) {
+    const made = room(track), home = []
+    handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+    for (let tick = 1; tick < 400 * second && home.length < 3; tick++) {
+      stepRoom(made, tick)
+      for (const slot of [1, 2, 3]) if (made.players.get(slot).laps >= raceLaps && !home.some(([driver]) => driver === slot)) home.push([slot, tick / second])
+    }
+    assert.deepEqual(home.map(([slot]) => slot), [1, 2, 3], track)
+    assert.ok(home[1][1] - home[0][1] > 8 && home[2][1] - home[1][1] > 8, track + ': ' + home.map(([, at]) => Math.round(at)).join(', ') + ' s')
+  }
 })
 
 /** A room as the tests of rooms make one: a person in the host's place and, after a first grid, computer drivers in the rest. */
