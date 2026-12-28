@@ -1,3 +1,4 @@
+import { rafters } from './path.ts'
 // Coordinates in driving units. X is continuous progress, Y runs down the screen.
 // The first and last two bays are level and clear for a four-car restart.
 export const bay = 100
@@ -18,6 +19,7 @@ const sections = [
   { id: 'bypass', name: 'Jump or detour', line: flat },
   { id: 'shelves', name: 'Shelf weave', line: [0,0,0,49,72,30,-34,-72,-33,22,0,0,0] },
   { id: 'island', name: 'Trunk fork', line: flat },
+  { id: 'rafters', name: 'Rafter climb', line: flat },
 ] as const
 export const span = 12 * bay
 
@@ -30,7 +32,7 @@ function mix(n: number) {
 
 // Keep ten hazards per twenty sections, separated by easier driving.
 function draw(seed: number, index: number) {
-  const bag = index & 1 ? [2,7,6,9,10,11,12,7,6,10] : [0,1,3,4,5,8,13,14,0,3]
+  const bag = index & 1 ? [2,7,6,9,10,11,12,7,6,10] : [0,1,3,4,5,8,13,14,15,3]
   let h = mix(seed ^ Math.imul(Math.floor(index/20),0x9e3779b1) ^ ((index & 1)*0x45d9f3b))
   for (let i=bag.length-1; i>0; i--) {
     h = mix(h + i)
@@ -54,18 +56,28 @@ export function section(seed: number, index: number) {
   const line = sections[kind].line.map(y => y ? sign * y : 0)
   const start = index * span
   const gap = id === 'joists' ? { left: start + 400, right: start + 800, y: line[5], half: 68 } : undefined
+  const path = id === 'rafters' ? rafters(sign) : undefined
   const walls = []
-  for (let i = 0; i < 12; i++) {
-    if (gap && i >= 4 && i < 8) continue
-    const extra = id === 'tunnel' || id === 'hatch' || id === 'island' ? [0,0,15,40,55,55,55,55,40,15,0,0][i] : 0
-    const dy = line[i+1] - line[i]
-    const heading = Math.atan2(dy, bay)
-    for (const side of [-1, 1]) {
-      walls.push({
-        x: start + (i + .5) * bay - side * Math.sin(heading) * 46,
-        y: line[i] + dy / 2 + side * (105 + extra + Math.cos(heading) * 46),
-        heading, length: Math.hypot(bay, dy) / 2 + 2, width: 46,
-      })
+  if (path) {
+    for (const s of path.segments) {
+      for (const side of [-1,1]) {
+        const mid = path.pose(s.at+s.size/2,side*132)
+        walls.push({...mid,x:start+mid.x,length:s.size/2+20,width:32})
+      }
+    }
+  } else {
+    for (let i = 0; i < 12; i++) {
+      if (gap && i >= 4 && i < 8) continue
+      const extra = id === 'tunnel' || id === 'hatch' || id === 'island' ? [0,0,15,40,55,55,55,55,40,15,0,0][i] : 0
+      const dy = line[i+1] - line[i]
+      const heading = Math.atan2(dy, bay)
+      for (const side of [-1, 1]) {
+        walls.push({
+          x: start + (i + .5) * bay - side * Math.sin(heading) * 46,
+          y: line[i] + dy / 2 + side * (105 + extra + Math.cos(heading) * 46),
+          heading, length: Math.hypot(bay, dy) / 2 + 2, width: 46,
+        })
+      }
     }
   }
   const obstacles = []
@@ -79,7 +91,7 @@ export function section(seed: number, index: number) {
   walls.push(...obstacles)
   const boards = (id === 'gaps' ? [390,790] : [420+(variant%41),680+((variant>>>8)%41)]).map((x,i) => ({ x, side:sign*(i ? -1 : 1), timer:id === 'gaps' ? 1 : -1 }))
   const rollers = [430,760].map((x,i) => ({ x, y:0, phase:i*2.5 + sign }))
-  return { index, start, kind, id, name, sign, line, walls, gap, boards, rollers }
+  return { index, start, path, kind, id, name, sign, line, walls, gap, boards, rollers }
 }
 export type Part = ReturnType<typeof section>
 
@@ -105,6 +117,11 @@ export class Loft {
   }
   at(x: number) {
     return this.active.get(Math.floor(x / span))!
+  }
+  progress({x,y}:{x:number;y:number}) {
+    const part = this.at(x)
+    if (part?.path) return part.start+span*part.path.project(x-part.start,y)/part.path.length
+    return x
   }
   centre(x: number) {
     const { start, line } = this.at(x)

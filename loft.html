@@ -7,26 +7,37 @@
 <style>
 body{margin:0;background:#201e21;color:#fff4da;font:600 14px system-ui;user-select:none;--cream:#fff4da;--navy:#142130;--amber:#ffba45;--rim:#fff9}
 canvas{display:block;touch-action:none}
-header,footer,.controls,aside{position:fixed;display:flex;align-items:center;gap:12px}
-header,footer,aside{background:#151720ea;padding:9px 15px;border-radius:10px}
+header,footer,.controls,#banner{position:fixed;display:flex;align-items:center;gap:12px}
+header,footer,#banner{background:#151720ea;padding:9px 15px;border-radius:10px}
 header{top:10px;left:12px} strong{color:var(--amber)}
 button{font:inherit;color:inherit;cursor:pointer;background:#ffffff18;border:0;border-radius:6px;padding:6px 10px}
-footer,aside{left:50%;transform:translateX(-50%);white-space:nowrap}
-footer{bottom:14px;font-size:12px}aside{top:25%;font-size:18px}aside:empty{display:none}
+footer,#banner{left:50%;transform:translateX(-50%);white-space:nowrap}
+footer{bottom:14px;font-size:12px}#banner{top:25%;font-size:18px}#banner:empty{display:none}
 .controls{display:none;bottom:14px;left:16px;right:16px;justify-content:space-between;touch-action:none}
 @media(pointer:coarse){.controls{display:flex}footer{display:none}}
 @media(max-width:640px){header{font-size:11px;gap:6px;padding:5px}header strong{display:none}}
+body:not(.online) #exit,.online :is(#reset,#new,#host,strong),.online footer{display:none}
+header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
+#lives{white-space:nowrap}button:disabled{opacity:.5}
+#bots{font:inherit;padding:5px;border-radius:5px}
+.metrics-dock{position:fixed;top:65px;right:6px;background:#101321cf;padding:6px;font:10px monospace;max-height:45vh;overflow:auto}
+.metrics-dock pre{margin:0}.metrics-reset{padding:2px}
+@media(max-width:700px){#banner{font-size:13px;max-width:90vw;white-space:normal}}
 </style>
 </head>
 <body>
+<main>
 <canvas id="game"></canvas>
-<header><strong>THE INFINITE LOFT</strong><span id="info"></span><span id="lives"></span><button id="reset">Replay</button><button id="new">New loft</button></header>
-<aside></aside>
+<header><strong>THE INFINITE LOFT</strong><span id="info"></span><span id="lives"></span><button id="reset">Replay</button><button id="new">New loft</button><button id="host">Multiplayer</button>
+<select id="bots" hidden aria-label="Computer drivers"><option value="0">0 AI</option><option value="1">1 AI</option><option value="2">2 AI</option><option value="3">3 AI</option></select>
+<button id="invite" hidden>Copy link</button><button id="action" hidden>Start</button><button id="exit">Exit</button></header>
+<aside id="banner"></aside>
 <footer>Steer ← → · Gas ↑ · Brake ↓ · Boost Shift · New loft R</footer>
 <div class="controls">
   <button class="drive-slider" data-drive-slider="steering" aria-label="Steering"><span class="drive-slider-cap"></span></button>
   <div class="pedals" data-drive-slider="pedals" role="group" aria-label="Brake, gas and boost"></div>
 </div>
+</main>
 <script type="module" src="/src/loft/preview.ts"></script>
 </body>
 </html>

@@ -60,7 +60,7 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0, private readonly jitter = 0, computers = 0) {
+    private readonly practiceRtt = 0, private readonly jitter = 0, computers = 0, preview?: 'loft') {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -68,7 +68,8 @@ export class OnlineRoom {
     if (initialTrack) this.url.searchParams.set('track', initialTrack)
     // Like the track, only the server's first sight of a room heeds this: computer drivers to open it with.
     if (computers) this.url.searchParams.set('cpu', String(computers))
-    this.resumeKey = roomResumeKey(code)
+    if (preview) this.url.searchParams.set('preview',preview)
+    this.resumeKey = roomResumeKey(preview ? preview + ':' + code : code)
     this.connect()
   }
 

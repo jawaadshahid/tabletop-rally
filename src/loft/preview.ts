@@ -1,3 +1,6 @@
+import { sectionArt } from './art.ts'
+import { connectLoft, present } from './network.ts'
+import { carModels } from './models.ts'
 import * as pc from 'playcanvas'
 import '../touch-controls.css'
 import { bindDrivingButtons } from '../driving-buttons.ts'
@@ -9,6 +12,7 @@ import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
+const decorate = sectionArt(app)
 const camera = new pc.Entity()
 camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
@@ -144,13 +148,17 @@ function build(part: Part) {
       for (const offset of [-34,34]) box(root,'#dfb57a',x,gap.y+offset,-6,100,67,12)
       continue
     }
-    box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,850,12)
-    if (i % 3 === 0 && (kind<4 || i===0)) {
+    box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,part.path ? 1700 : 850,12)
+    if (!part.path && i % 3 === 0 && (kind<4 || i===0)) {
       const angle = Math.atan2(part.line[i+1]-part.line[i],100)
       for (const side of [-1,1]) {
         box(root,'#ffe6a8',x - side*6*Math.sin(angle),(part.line[i]+part.line[i+1])/2 + side*6*Math.cos(angle),1,22,5,1,angle-side*.6)
       }
     }
+  }
+  if (part.path) for (let d=120; d<part.path.length; d+=140) {
+    const { x,y,heading } = part.path.pose(d)
+    for (const side of [-1,1]) box(root,'#ffe6a8',x-side*8*Math.sin(heading),y+side*8*Math.cos(heading),1,28,6,1,heading-side*.6)
   }
   for (const wall of part.walls) {
     const x = wall.x - part.start
@@ -162,6 +170,7 @@ function build(part: Part) {
   }
   app.root.addChild(root)
   features(root,part,updates)
+  void decorate(part,root)
   return { root, updates }
 }
 
@@ -182,17 +191,19 @@ function resize() {
 }
 window.addEventListener('resize',resize)
 resize()
-const buttons = bindDrivingButtons()
+const buttons = bindDrivingButtons((direction,time)=>network?.room.steeringPointer(direction,time))
 const keys = new Set<string>()
 function reset(seed: number) {
   for (const tile of tiles.values()) tile.root.destroy()
   tiles.clear()
   started = false
   race = createRace(seed)
-  info.setAttribute("title", "Seed " + seed)
+  info.setAttribute('title', 'Seed ' + seed)
   resize()
-  keys.clear()
-  buttons.clear()
+  if (!network) {
+    keys.clear()
+    buttons.clear()
+  }
 }
 document.querySelector('#reset')!.addEventListener('click',()=>reset(race.road.seed))
 function newLoft() {
@@ -203,14 +214,14 @@ function newLoft() {
 }
 document.querySelector('#new')!.addEventListener('click',newLoft)
 window.addEventListener('keydown', e => {
-  if (e.code === 'KeyR' && !e.repeat) newLoft()
+  if (!network && e.code === 'KeyR' && !e.repeat) newLoft()
   keys.add(e.code)
 })
 window.addEventListener('keyup', e => keys.delete(e.code))
 window.addEventListener('blur',()=>keys.clear())
 const info = document.querySelector('#info')!
 info.setAttribute('title', 'Seed ' + race.road.seed)
-const banner = document.querySelector('aside')!
+const banner = document.querySelector('#banner')!
 const lives = document.querySelector('#lives')!
 const counters = colours.map(colour => {
   const badge = document.createElement('span')
@@ -219,10 +230,12 @@ const counters = colours.map(colour => {
   return badge
 })
 const names = [auto?'Gold':'You','Blue','Red','Green']
+const network = connectLoft()
+const selectModel = carModels(app)
 let lag = 0
 let started = false
 app.on('update', (dt:number) => {
-  lag += Math.min(dt,.1)
+  lag += network ? fixedStep : Math.min(dt,.1)
   while (lag >= fixedStep) {
     const input: Controls = {
       gas:keys.has('ArrowUp') || keys.has('KeyW'), brake:keys.has('ArrowDown') || keys.has('KeyS'),
@@ -231,8 +244,17 @@ app.on('update', (dt:number) => {
     }
     buttons.apply(input)
     if (auto || input.gas || input.boost) started = true
-    if (started) race.tick(auto ? undefined : input)
+    if (network) network.room.sendControls(input)
+    else if (started) race.tick(auto ? undefined : input)
     lag -= fixedStep
+  }
+  if (network) {
+    const frame = network.room.frame(dt*1000)
+    if (!frame?.loft) return
+    if (frame.loft.state.seed !== race.road.seed) reset(frame.loft.state.seed)
+    const view = present(race,frame)
+    if (view) camera.camera!.orthoHeight = view.height/2 * Math.sin(70*Math.PI/180)
+    for (const p of frame.loft.players) void selectModel(models[p.slot].car,p.model ?? 0,colours[p.slot])
   }
   for (const [i,tile] of tiles) if (!race.road.active.has(i)) {
     tile.root.destroy()
@@ -243,7 +265,8 @@ app.on('update', (dt:number) => {
   for (const {car,active,slot,lives} of race.drivers) {
     const { car:model, shadow } = models[slot]
     model.enabled = shadow.enabled = active
-    if (!active) continue
+    counters[slot].textContent = lives ? (network?.read().slot===slot ? ' You ' : ' ●')+lives : ''
+    if (!active || !race.road.at(car.x)) continue
     model.setPosition(car.x,car.z ?? 0,car.y)
     const surface = race.road.at(car.x)
     const local = car.x - surface.start
@@ -254,13 +277,16 @@ app.on('update', (dt:number) => {
     shadow.setEulerAngles(0,-car.heading*180/Math.PI,0)
     const slope = car.vz === undefined ? (height(surface,local+2)-height(surface,local-2))/4 : car.vz/Math.max(100,car.vx)
     model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
-    counters[slot].textContent = ' ●'+lives
   }
   const {x,y} = race.camera
   camera.setPosition(x,1000,y+1000/Math.tan(70*Math.PI/180))
-  const me = race.drivers[0]
+  const me = race.drivers[network?.read().slot ?? 0]
   buttons.meter(me.car.charge)
   info.textContent = 'R'+race.round+' · '+(1+Math.floor(x/span))+' / '+race.road.at(x).name
+  if (network) {
+    if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms'
+    return
+  }
   banner.textContent = race.roundWinner !== undefined ?
     names[race.roundWinner]+' won the '+(race.winner === undefined?'round':'match') :
     !me.lives ? 'Out · Watching' : !me.active ? 'Life lost · Back next round' :

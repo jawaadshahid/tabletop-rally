@@ -1,3 +1,4 @@
+import { LoftRoom } from './server/loft-room.ts'
 import { profiles } from './server/profiles.ts'
 import { defineConfig } from 'vite'
 import { attachRooms } from './server/rooms.ts'
@@ -12,7 +13,7 @@ export default defineConfig({
       server.middlewares.use(api)
       server.httpServer?.once('close', api.close)
       if (server.httpServer) {
-        attachRooms(server.httpServer)
+        attachRooms(server.httpServer, () => new LoftRoom())
       }
     },
     configurePreviewServer(server) {

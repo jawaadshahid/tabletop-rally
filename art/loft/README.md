@@ -2,12 +2,21 @@
 
 Proposed ID `loft`. Elimination-only PlayCanvas greybox. Run `npm run dev` and open [the preview](http://localhost:5173/loft.html) on the printed port. Gold is yours. Hold gas through the countdown. Steer with the touch bar or arrow keys. Double-tap gas or hold Shift to boost. Each ordinary load rolls a new seed. New loft or R clears any fixed seed and section and starts a fresh layout. Replay repeats the current course. Hover over the section name to see its seed, then use `?seed=2` (substitute that number) to reproduce it. Add `?auto` to watch four pilots.
 
+## Playtest Stage 2 on the development server
+
+Run `npm run dev -- --host`. Open `/loft.html?network=1` on the printed LAN address from the host phone. Copy link shares the room, so use an address reachable by all phones. Guests press Ready. The host can fill vacant seats with AI and press Start. Each match has three lives by default. Rematch requires all humans and generates a new layout. Exit leaves the room. Reloading the room URL in the same tab within the reconnect grace period reclaims the slot.
+
+For practice use `/loft.html?rtt=0&metrics=1` or `/loft.html?rtt=80&metrics=1`. Each opens a server room with three computer drivers. Press Start and check the displayed added RTT. Test steering and release, jumping, both sides of a split, a board collapsing under a following car and the next grid. Record the metrics listed in CONTRIBUTING.md. Do this in landscape on physical phones before marking the PR ready.
+
+Network mode ignores local seed, section and autopilot overrides. The server runs the 120 Hz simulation. It sends the seed, hazard clock, board timers and airborne velocities alongside the room snapshots. Clients rebuild geometry and roller positions on the buffered playback clock. The Loft has a separate room namespace, uses the normal readiness and lives flow and rejects lap, track-switch and power-up commands. Only the Vite development server enables the Loft room factory. Normal track lists and public builds exclude it.
+
 ## Playtest a particular section
 
 Append `?section=jump` to start at the first storage jump in that seed. Replay repeats the approach. The section number is its position in the sequence. Remove the section parameter to begin at the first grid.
 
 | Section parameter | What to try |
 | --- | --- |
+| rafters | Follow four quarter-turns and two vertical straights. Try passing on the outside and restarting in a turn. |
 | box | Follow the second bend between cartons without lifting. |
 | luggage | Pass on the long outside line. |
 | joists | Hold a line on the narrow crossing. |
@@ -26,14 +35,26 @@ Append `?section=jump` to start at the first storage jump in that seed. Replay r
 
 ## Layout and art handoff
 
-Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Preserve X progression and clear entry and exit bays. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep deck heights in `hazards.ts` consistent with the mesh endpoints in `preview.ts`. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
+Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Keep entry and exit bays clear. For vertical stretches use an open path like Rafter Climb in `path.ts`. The section still exits to the right. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep deck heights in `hazards.ts` consistent with the mesh endpoints in `preview.ts`. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
 
-Each group of 20 alternates forgiving and hazardous sections. Each group contains all fifteen designs. The order, bend directions, bridge side and cracked panel positions depend on the seed. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
+Each group of 20 alternates forgiving and hazardous sections. Each group contains all sixteen designs. The order, bend directions, bridge side and cracked panel positions depend on the seed. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
 
 For finished art pick individual props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty surfaces, clean silhouettes and increasingly absurd storage labels. Keep dust cosmetic and distinguish packing spills from ordinary dust. Avoid rafters hiding cars.
 
-## Preview limits
+### Blender interface
 
-The local pilots, orthographic camera and three-life rounds are provisional. Progress follows X. A centre crossing a missing board or a hole counts as an immediate fall. A simultaneous wipeout favours the front car. Rolls follow timed paths. The jump uses a ballistic height with normal steering.
+Run `node art/loft/layout.mjs rafters 2 > rafters.json` from the repository root. Replace the ID and seed for another preview. The JSON gives a plan-view centreline, wall centres, full sizes and Z rotations in radians. It names the GLB to put under `src/assets/loft/`. Blender coordinates are metres with +X forward, −Y down the screen, +Z up. Use 545 driving units per metre. The origin is the section entrance at floor level. Apply object transforms and export standard glTF Y-up with embedded textures.
 
-Before integration, validate the layout by hand, add server-owned seed and progress, check reconnects and shared framing, and gate selection to Elimination. Run contributor network driveability checks at 0 and 80 ms added RTT with metrics on phones once room support exists. This page sits outside the course registry and production build and does not accept network practice parameters.
+The loader looks up `<id>-up.glb` or `<id>-down.glb` for the generated orientation. Model static scenery outside the road and clear of the camera. The kit is additive. Greybox barriers, collision, animated hazard meshes, deck heights and variable board positions still come from code. New solid objects need matching layout changes. Retiring a section destroys its scene root. Repeated sections share their loaded GLB. Test both signs and check seams, especially at the edges of elevated pieces.
+
+## Preview limits and next experiments
+
+The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb uses projected distance along its centreline and rotates restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and placeholder cars for local layout testing.
+
+After checking the new turn and network performance, try these one at a time within the existing hazard budget.
+
+- Swinging storage lamp. A moving shadow warns drivers before the lamp sweeps one side. Leave the opposite lane open.
+- Falling VHS tapes. A bump starts a staggered collapse along one edge, giving the next driver time to change lanes.
+- Loose insulation. A broad soft shoulder slows the inside line on a diagonal corner. Compare the time saved cutting it with the speed preserved outside.
+
+These are design candidates. No new hazards in this stage. Final art, dust, audio, power-ups and production selection remain outside this preview.

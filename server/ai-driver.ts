@@ -3,8 +3,8 @@
 // It holds a lane of the road, wanders a little, slows for bends, goes round a slower car in front instead of pushing it along, and
 // backs out when it has come to a stop. It looks out for nothing else: what a track throws at a driver catches it too.
 import { maxRoadSpeed } from '../src/driving.ts'
-import type { Controls } from '../src/driving.ts'
-import type { GarageCar, GarageCourse } from '../src/garage/garage-physics.ts'
+import type { Controls, CarState } from '../src/driving.ts'
+import type { GarageCourse } from '../src/garage/garage-physics.ts'
 
 const idle: Controls = { left: false, right: false, gas: false, brake: false }
 const turned = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -27,11 +27,12 @@ type Other = { x: number; y: number; z?: number; vx: number; vy: number; phase?:
 
 /** `seed` gives each computer driver a line of its own, the same every time for the same seed. `pace` is how quick it is: 1 takes
  *  every bend as fast as it dares and never lifts on a straight, and less than 1 is that much slower at both. */
-export function aiDriver(course: GarageCourse, seed = 1, pace = 1) {
+export function aiDriver(course: GarageCourse | { open: true; pose(x: number): { x:number; y:number; heading:number } }, seed = 1, pace = 1) {
   let state = seed * 7919 + 13
   const random = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296
   // How far apart the road's points are, to turn a distance ahead into a place on the road.
-  const spacing = course.points.reduce((sum, point, i) => {
+  const open = 'open' in course
+  const spacing = open ? 1 : course.points.reduce((sum, point, i) => {
     const next = course.points[(i + 1) % course.n]
     return sum + Math.hypot(next.x - point.x, next.y - point.y)
   }, 0) / course.n
@@ -41,10 +42,10 @@ export function aiDriver(course: GarageCourse, seed = 1, pace = 1) {
     /** On the grid, or put back on the road: forget being stuck. */
     rest() { back = slow = 0 },
     /** `surface` is what the car's wheels are on. `others` are the cars it shares the road with. */
-    drive({ car, sample, surface }: { car: GarageCar; sample: number; surface?: string }, others: readonly Other[] = []): Controls {
+    drive({ car, sample, surface }: { car: CarState & { phase?: string }; sample: number; surface?: string }, others: readonly Other[] = []): Controls {
       const speed = Math.hypot(car.vx, car.vy)
       if (steps++ % 60 === 0) wish = (random() * 2 - 1) * wander
-      off += (wish - off) * .02
+      if (!open) off += (wish - off) * .02
       if (back-- > 0) return { ...idle, brake: true, steering: steer }
       slow = speed < stopped && car.phase !== 'crashed' ? slow + 1 : 0
       if (slow > stuckFor) {

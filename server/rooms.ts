@@ -13,6 +13,7 @@ import { fixedStep } from '../src/driving.ts'
 import { stickSteering } from '../src/drive-stick.ts'
 import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
+import type { LoftRoom } from './loft-room.ts'
 import { applyRaceSetup, clearStartingLives, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
 import { negotiateSharedView, parseViewport } from '../src/track-camera.ts'
@@ -75,7 +76,8 @@ interface Room {
   round: number
   order: number[]
   interrupted: boolean
-  desk: ReturnType<typeof simulations[keyof typeof simulations]>
+  loft?: LoftRoom
+  desk?: ReturnType<typeof simulations[keyof typeof simulations]>
 }
 
 /** Puts `count` computer drivers in the room's free places after the host's. They take the grid like anyone else.
@@ -91,7 +93,7 @@ export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.fl
     room.players.set(slot, {
       slot, socket: nobody, name: names[added - 1], model: (slot * 4 + 1) % carCount,
       ai: { seed: seed + slot, pace: computerPaces[count]?.[added - 1] ?? 1 },
-      car: room.desk.join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
+      car: (room.loft ?? room.desk!).join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
     })
   }
   readyComputers(room)
@@ -104,7 +106,7 @@ export function setComputerDrivers(room: Room, count: number) {
     if (!ai) continue
     room.players.delete(slot)
     clearStartingLives(room.setup, slot)
-    room.desk.leave(slot)
+    room.desk?.leave(slot)
   }
   delete room.setup.computers
   addComputerDrivers(room, count)
@@ -128,6 +130,8 @@ function followed(car: Player['car'], other: Player['car']) {
 /** What a computer driver does with its controls this step: it drives in a race, and sits on the grid in the lobby. */
 function computerControls(room: Room, player: Player, racing: boolean, others: Array<Player['car']>) {
   const ai = player.ai!
+  if (room.loft) return racing ? room.loft.computer(player,others) : idleControls
+  if (!room.desk) return idleControls
   if (ai.on !== room.desk) {
     // A new grid, perhaps on another track.
     ai.on = room.desk
@@ -146,6 +150,7 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
 }
 
 export function handleRoomAction(room: Room, tick: number, slot: number, command: object & { action: unknown }) {
+  if (room.loft && (command.action === 'mode' || command.action === 'track' || command.action === 'powerUps')) return
   const trackBefore = room.setup.track
   if (command.action === 'computers') {
     if (slot === 0 && room.phase === 'practice' && 'revision' in command && command.revision === room.setup.revision && 'count' in command &&
@@ -187,6 +192,7 @@ export function handleRoomAction(room: Room, tick: number, slot: number, command
 }
 
 export function startRace(room: Room, tick: number, mode: RaceMode) {
+  if (room.loft) mode = 'elimination'
   room.mode = mode
   room.lives = mode === 'elimination'
     ? Array.from({ length: Math.max(...room.players.keys()) + 1 }, (_, slot) => room.players.has(slot) ? startingLivesFor(room.setup, slot) : 0)
@@ -194,8 +200,9 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundWinner = undefined
   room.roundVictory = undefined
   room.order = []
-  room.desk = simulations[room.setup.track ?? defaultCourse]()
-  if (room.setup.powerUps) room.desk.usePowerUps()
+  if (room.loft) room.loft.renew()
+  else room.desk = simulations[room.setup.track ?? defaultCourse]()
+  if (room.setup.powerUps) room.desk?.usePowerUps()
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -209,9 +216,10 @@ function resetPlayer(player: Player, car: PlayerState['car'], nextGate = 0) {
 }
 
 function resetGrid(room: Room) {
-  room.desk = simulations[room.setup.track ?? defaultCourse]()
+  if (room.loft) room.loft.renew()
+  else room.desk = simulations[room.setup.track ?? defaultCourse]()
   for (const player of room.players.values()) {
-    resetPlayer(player, room.desk.join(player.slot).car)
+    resetPlayer(player, (room.loft ?? room.desk!).join(player.slot).car)
   }
 }
 
@@ -233,11 +241,12 @@ function beginRound(room: Room, tick: number, site?: GridSite) {
   const entrants = [...room.players.values()].filter(({ slot }) => !isDriverOut(room, slot))
     .sort((a, b) => a.slot - b.slot)
   for (const [index, player] of entrants.entries()) {
-    resetPlayer(player, room.desk.join(player.slot, site, room.lives ? index : player.slot).car, site?.nextGate)
+    const driver = room.loft ? room.loft.join(player.slot,index) : room.desk!.join(player.slot, site, room.lives ? index : player.slot)
+    resetPlayer(player, driver.car, site?.nextGate)
   }
   const leader = entrants[0]?.car
   room.elimination = room.mode === 'elimination' && leader ? {
-    x: site?.x ?? course.start.x, y: site?.y ?? course.start.y, z: leader.z, outsideTicks: [],
+    x: room.loft?.race.camera.x ?? site?.x ?? course.start.x, y: room.loft?.race.camera.y ?? site?.y ?? course.start.y, z: leader.z, outsideTicks: [],
     // The camera is shared by the people watching it.
     boundary: negotiateSharedView(entrants.filter(player => !player.ai).map(player => player.viewport)),
   } : undefined
@@ -254,17 +263,24 @@ export function stepRoom(room: Room, tick: number) {
   const racing = room.phase === 'racing'
   const active = room.phase === 'practice' || racing
   const drivers = active ? [...room.players.values()].filter((player) => (!racing || (room.elimination ? !isDriverOut(room, player.slot) : player.laps < raceLaps))) : []
-  if (!active) return
+  if (!active || (room.loft && !racing)) return
   // What a computer driver looks out for: every car still on the road, its own apart.
-  const cars = drivers.some(player => player.ai) ? [...room.players.values()].map(player => player.car) : []
-  const finishers = room.desk.step(drivers.map(player => {
+  const cars = drivers.some(player => player.ai) ? (room.loft ? drivers : [...room.players.values()]).map(player => player.car) : []
+  const inputs = drivers.map(player => {
     const inputActive = tick < player.inputExpires
     if (inputActive && player.appliedSteeringProbe !== player.steeringProbe) {
       player.appliedSteeringProbe = player.steeringProbe
       player.steeringClock?.apply(performance.now())
     }
     return { slot: player.slot, controls: player.ai ? computerControls(room, player, racing, cars) : inputActive ? steered(player) : idleControls }
-  }), !racing || !room.elimination, racing)
+  })
+  if (room.loft && room.elimination) {
+    const result = room.loft.step(drivers,room.elimination,new Map(inputs.map(i=>[i.slot,i.controls])))
+    if (result) resolveElimination(room,tick,drivers,course,result)
+    return
+  }
+  if (!room.desk) return
+  const finishers = room.desk.step(inputs, !racing || !room.elimination, racing)
   for (const player of drivers) {
     const driver = room.desk.driver(player.slot)
     player.car = driver.car
@@ -309,7 +325,11 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
   // round, whoever leads it has won it.
   const unwatched = drivers.length > 1 && drivers.every(player => player.ai)
   const result = unwatched ? leaderWins(room.elimination, drivers, course) : stepElimination(room.elimination, drivers, course)
-  if (!result) return
+  if (result) resolveElimination(room,tick,drivers,course,result)
+}
+
+function resolveElimination(room: Room, tick:number, drivers:Player[], course:Course, result:{winner:PlayerState;losers:number[]}) {
+  if (!room.elimination || !room.lives) return
   const { winner, losers } = result
   room.outOfRound ??= []
   for (const slot of losers) {
@@ -335,16 +355,21 @@ function finishEliminationStep(room: Room, tick: number, drivers: Player[], cour
   const remaining = room.players.size - room.order.length
   if (remaining > 1) {
     const { x, y, z } = room.elimination
-    const motion = room.desk.driver(winner.slot)?.car
+    const motion = room.desk?.driver(winner.slot)?.car
     room.roundVictory = {
       car: { x: winner.car.x, y: winner.car.y, z: winner.car.z, heading: winner.car.heading, vx: 0, vy: 0 },
       camera: { x, y, z },
       ...(motion && { desk: { pitch: motion.pitch, roll: motion.roll, phase: motion.phase } }),
     }
+    if (room.loft) {
+      room.loft.begin(winner.car.x,winner.car.y)
+      beginRound(room,tick)
+      return
+    }
     const unwrapped = course.levels ? room.elimination.garageProgress?.[winner.slot] : undefined
     const n = course.points.length
     const progress = unwrapped === undefined ? course.locate(winner.car.x, winner.car.y, winner.car.z).sample : ((unwrapped % n) + n) % n
-    const site = progress!==undefined ? room.desk.restartNear(progress, remaining)
+    const site = progress!==undefined ? room.desk?.restartNear(progress, remaining)
       : undefined
     beginRound(room, tick, site)
   } else {
@@ -381,7 +406,7 @@ function isInput(value: unknown): value is DriveInput {
       (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }
 
-export function attachRooms(server: HttpServer) {
+export function attachRooms(server: HttpServer, createLoft?: () => LoftRoom) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 })
   const rooms = new Map<string, Room>()
   const awaitingPong = new Set<WebSocket>()
@@ -394,8 +419,10 @@ export function attachRooms(server: HttpServer) {
   server.on('upgrade', (request, socket, head) => {
     const url = URL.parse(request.url ?? '/', 'http://localhost')
     if (url?.pathname !== roomPath) return
-    const code = url.searchParams.get('room') ?? ''
-    if (!roomCodePattern.test(code) || (request.headers.origin &&
+    const key = url.searchParams.get('room') ?? ''
+    const loft = url.searchParams.get('preview') === 'loft'
+    const code = loft ? 'loft:' + key : key
+    if ((loft && !createLoft) || !roomCodePattern.test(key) || (request.headers.origin &&
         !['http://' + request.headers.host, 'https://' + request.headers.host].includes(request.headers.origin))) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return
@@ -414,7 +441,9 @@ export function attachRooms(server: HttpServer) {
       // Likewise only whoever opens the room can ask for computer drivers in it.
       const computers = rooms.has(code) ? 0 : Number(url.searchParams.get('cpu'))
       const room: Room = rooms.get(code) ?? {
-        desk: simulations[track](), players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, mode: 'laps', phase: 'practice', setup: { mode: 'laps', track, revision: 0, ready: [], powerUps: true }, startTick: 0, round: 0, order: [], interrupted: false,
+        ...(loft ? { loft:createLoft!(), mode:'elimination' as const, setup:{ mode:'elimination' as const, revision:0, ready:[] } }
+          : { desk:simulations[track](), mode:'laps' as const, setup:{ mode:'laps' as const, track, revision:0, ready:[], powerUps:true } }),
+        players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
       }
       rooms.set(code, room)
       const players = room.players
@@ -437,7 +466,7 @@ export function attachRooms(server: HttpServer) {
       }
       if (slot === 0 && resumeKey) room.hostKey = resumeKey
       const player: Player = previous || {
-        slot, resumeKey, socket: peer, car: room.desk.join(slot).car,
+        slot, resumeKey, socket: peer, car: (room.loft ?? room.desk!).join(slot).car,
         controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
       }
       const replacedSocket = previous ? previous.socket : undefined
@@ -483,7 +512,7 @@ export function attachRooms(server: HttpServer) {
       function removePlayer() {
         players.delete(player.slot)
         clearStartingLives(room.setup, player.slot)
-        room.desk.leave(player.slot)
+        room.desk?.leave(player.slot)
         room.snapshotDirty = true
         resetReadiness(room.setup)
         readyComputers(room)
@@ -569,7 +598,7 @@ export function attachRooms(server: HttpServer) {
         }
         if (inputs === 'start' || inputs === 'start-elimination') return
         if (inputs === 'reset') {
-          if (room.phase === 'practice') {
+          if (room.phase === 'practice' && room.desk) {
             const driver = room.desk.driver(slot)
             driver.recover()
             player.car = driver.car
@@ -626,7 +655,7 @@ export function attachRooms(server: HttpServer) {
     let activeBroadcast = false
     for (const room of rooms.values()) {
       const { players, phase, order, interrupted } = room
-      const idle = phase === 'finished' || (phase === 'practice' && !room.desk.moving &&
+      const idle = phase === 'finished' || (phase === 'practice' && !room.desk?.moving &&
         [...players.values()].every(({ car, controls, inputExpires }) =>
           Math.hypot(car.vx, car.vy, car.vz ?? 0) < 1 && (tick >= inputExpires || !controls.gas && !controls.brake && !controls.boost)))
       // Keep motion and race clocks at 20 Hz. Idle rooms still send status changes on the next broadcast.
@@ -653,13 +682,14 @@ export function attachRooms(server: HttpServer) {
         time: tick * stepMs,
         round: room.round,
         players: field.map(({ slot, model, name, car, laps, appliedSteeringProbe, disconnectTimer, ai }) => {
-          const driver = room.desk.driver(slot)
+          const driver = room.desk?.driver(slot)
           const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase,
             recovery: driver.recovery, missed: driver.missed, slide: driver.car.slide }
           return { slot, model, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, ...(ai && { computer: true }), desk }
         }),
-        deskProps: room.desk.propChanges(),
-        ...('garageState' in room.desk && { garage: room.desk.garageState() }),
+        deskProps: room.desk?.propChanges(),
+        ...(room.loft && { loft: room.loft.snapshot() }),
+        ...(room.desk && 'garageState' in room.desk && { garage: room.desk.garageState() }),
         race: { mode: room.mode, setup: room.setup, camera: room.elimination, phase, countdown: phase === 'countdown' ? Math.ceil((room.startTick - tick) * fixedStep) : 0,
           order, interrupted, lives: room.lives, roundWinner: room.roundWinner, outOfRound: room.outOfRound,
           roundVictory: phase === 'countdown' && room.roundWinner !== undefined ? room.roundVictory : undefined },

@@ -14,7 +14,7 @@ test('loft sections regenerate identically, meet at the seams and stay bounded',
     const part = road.at(i * span)
     assert.equal(part.line.at(-1), road.at((i+1)*span).line[0])
     assert.notEqual(part.kind, road.at((i+1)*span).kind)
-    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 15)
+    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 16)
   }
   road.stream(0)
   assert.deepEqual(road.at(0),start)
@@ -74,7 +74,8 @@ test('every section can be approached from a standing grid with all four pilots'
   for (let i = 0; i < 20; i++) {
     const race = new LoftRace(2,i)
     race.countdown = 0
-    for (let j = 0; j < 540; j++) race.tick()
+    const ticks = 540 + Math.ceil(((section(2,i).path?.length ?? span) - span) * 120 / 330)
+    for (let j = 0; j < ticks; j++) race.tick()
     for (const d of race.drivers) {
       assert.ok(d.active && d.car.x > (i+1)*span, section(2,i).id)
     }

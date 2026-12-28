@@ -89,6 +89,8 @@ export class RoomPlayback {
     const camera = from.race.camera
     const nextCamera = to?.race.camera
     return {
+      ...(from.loft && { loft: { state: from.loft, race: from.race, players: from.players, round: from.round,
+        time: to?.loft ? lerp(from.loft.time,to.loft.time,progress) : from.loft.time } }),
       holding, coasting, unstable: frame.unstable,
       bufferTargetMs,
       appliedSteeringProbe: from.players.find(({ slot }) => slot === localSlot)?.appliedSteeringProbe,
