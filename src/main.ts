@@ -894,6 +894,15 @@ class RaceView {
           else finishLoading()
         })
     } else finishLoading()
+    addEventListener('graphicslost', () => {
+      if (document.querySelector('.graphics-lost')) return
+      const notice = document.createElement('p')
+      notice.className = 'graphics-lost'
+      notice.setAttribute('role', 'alert')
+      notice.textContent = 'Your device ran out of graphics memory. Close other tabs, then reload the page.'
+      document.body.append(notice)
+      finishLoading()
+    })
   }
   async setCar(car: (typeof garageCars)[number], index: number) {
     if (this.solo) await this.solo.setCar(car)

@@ -5,6 +5,7 @@ import {
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
@@ -35,6 +36,7 @@ const colourOf = (hex: string) => new Color().fromString(hex)
 export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   const { support } = session.world
 
   // Light: a low, warm sun with shadows, and the open sky's soft fill.
@@ -271,5 +273,6 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       if (screen.z > 0 && screen.x > 12 && screen.x < w - 12 && screen.y > 16 && screen.y < h) return { x: screen.x, y: screen.y }
     }
   }
+  forgetPictures(app)
   return { draw, setCar, app }
 }

@@ -117,3 +117,5 @@ main {
   .solo-active header { left: 7px; right: 7px; gap: 3px; }
   .lap h1 { font-size: 10px; }
 }
+
+.graphics-lost { position: fixed; z-index: 50; left: 16px; right: 16px; top: 40%; margin: 0 auto; max-width: 420px; padding: 16px 20px; border-radius: 12px; background: #14181c; color: #fff; font: 600 16px/1.4 inherit; text-align: center; }

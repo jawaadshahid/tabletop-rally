@@ -1,3 +1,4 @@
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Renderer for tracks authored in Blender (see art/garage/README.md).
 //
@@ -134,6 +135,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   const metres = 1 / track.unitsPerMetre
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   // A car's model and baked shadow, fetched the first time it is wanted and kept for the next.
   const looks = new Map<string, Promise<Omit<CarLook, 'model'>>>()
   function carLook(model: GarageCarModel) {
@@ -659,6 +661,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         app.render()
       }
     }
+    forgetPictures(app)
     return { draw, setCar, app }
   } catch (error) {
     app.destroy()
