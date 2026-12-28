@@ -81,7 +81,7 @@ const indoors: Partial<Record<MaterialName, string>> = {
   plastic: `Ice cream, Ice tray, Bottle, Bank tray, Deed tray, Marble run side, Marble run post, Marble box, Air hockey side, Ball return, Chip case,
     Domino, House, Hotel, Die, Dice, Puck, Ear bud, Toothbrush, Shaver, Portable speaker, Work mouse, Phone, Camera, Desk organiser, Stapler,
     Highlighter, Tape dispenser, Gaming PC, Speaker, Controller, Headset, Shredder, Cable box, Subwoofer, Suitcase, Printer, USB stick, Toy brick,
-    Laundry basket, Basket, Tape roll, Office chair, Train, Barrier, Kettlebell handle, Robot`,
+    Laundry basket, Basket, Toothpaste tube, Toothpaste cap, Tape roll, Office chair, Train, Barrier, Kettlebell handle, Robot`,
   soft: `Towel stack, Rolled towels, Folded flannels, Bean bag, Floor cushion, Hand, Cat, Schoolbag, Guitar case, Rolled rug, Tripod bag, Paw,
     Mole, Frog, Rolled blind, Rolled projector screen`,
   rubber: 'Trainers, Extension lead, Yoga mat, Eraser, Cork',

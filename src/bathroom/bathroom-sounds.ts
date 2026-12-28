@@ -7,10 +7,9 @@ type Point = { x: number; y: number }
 
 /** Call every frame. */
 export function bathroomSounds(spec: BathroomHazards, sound: ReturnType<typeof hazardSounds>, { knock, hold }: ReturnType<typeof hazardVoices>) {
-  const { flush, sink, brush, shaver, shower, paste, scales, pads } = spec
-  const tube = { x: paste.pad.x, y: paste.pad.y }
+  const { flush, sink, brush, shaver, shower, scales, pads } = spec
   let newest = Infinity
-  return ({ time, squeezed, sprung, pressed, under }: BathroomClock, splashes: readonly Splash[], view: Point) => {
+  return ({ time, sprung, pressed, under }: BathroomClock, splashes: readonly Splash[], view: Point) => {
     /** On and off again this often, for what drips, gurgles or beeps. */
     const every = (seconds: number) => time % seconds < seconds / 2
 
@@ -34,8 +33,6 @@ export function bathroomSounds(spec: BathroomHazards, sound: ReturnType<typeof h
     sound('patter', rain.warning && every(.24), view, shower, 2600, 1500, .05, true)
     hold('shower', .6 * rain.spray, view, shower, 3100)
 
-    sound('squirt', squeezed > .12 && squeezed < .5, view, tube, 1500, 380, .42, true)
-    knock('tube', squeezed < .12, view, tube, 'plastic', .4, .8)
     knock('scales', pressed > .5, view, scales, 'steel', .35, .7)
     sound('spring', sprung < .25, view, scales, 260, 940, .3)
     // The bath toys squeak as a car's weight comes on them.

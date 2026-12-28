@@ -18,7 +18,7 @@ export const bathroomRace = () => trackRace(bathroom.track, ({ world, props, cou
       if (left) hazards.step(cars, props)
     },
     driver(session) {
-      // Everyone joins again for each round, and finds the bath toys up and the toothpaste dry.
+      // Everyone joins again for each round, and finds the bath toys up.
       hazards.settle()
       const unstick = officeUnstick(session), { car } = session.state
       return {
