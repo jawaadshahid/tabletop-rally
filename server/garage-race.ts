@@ -40,6 +40,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     const own = extras?.driver(session), route = routeRecovery(session, widthAt)
     const driver = {
       slot, car: state.car, tick: session.tick, recover: session.recover,
+      /** Has it come down from its jets somewhere it may not find its way back from? Most tracks have no edge to their floor, only barriers. */
+      lost: () => state.lost || !track.area && course.locate(state.car.x, state.car.y, state.car.z).score > course.halfWidth * 1.35,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
       get sample() { return route.blocked ? route.sample : state.sample },
@@ -80,13 +82,15 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   return {
     join,
     /** Puts capsules on the road for this race: power-ups.ts. Not on a slippery patch, nor where a car could not stand. */
-    usePowerUps(seed: number) {
-      picks = powerUps(course, seed, spot => standing({ ...spot, heading: course.pose(spot.sample).heading }) &&
+    usePowerUps() {
+      picks = powerUps(course, spot => standing({ ...spot, heading: course.pose(spot.sample).heading }) &&
         (world.support(spot.x, spot.y, spot.z + 2)?.grip ?? 0) >= 1)
     },
     /** The road, for whoever has to find their way round it without eyes: see ai-driver.ts. */
     course,
     driver: (slot: number) => drivers.get(slot)!,
+    /** What a driver's next press would use: power-ups.ts. */
+    carries: (slot: number) => picks?.carries(slot),
     leave: (slot: number) => drivers.delete(slot),
     restartNear(progress: number, size: number) {
       for (let back = 0; back < course.n; back++) {
@@ -137,7 +141,16 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       }
       world.hits.length = 0
       for (const { slot } of inputs) drivers.get(slot)!.route.step()
-      if (racing) picks?.step(inputs.map(({ slot }) => drivers.get(slot)!))
+      if (racing) picks?.step(inputs.map(({ slot, controls }) => {
+        const { car, recover, lost } = drivers.get(slot)!
+        // What is over it: a surface to drive on, or anything solid.
+        const over = (z: number) => {
+          const top = world.support(car.x, car.y, z, 160)?.height, solids = world.solidsNear(car.x, car.y).filter(s => s.z0 > z && s.z0 < z + 160 && boxOverlap({ ...carBody(car), z0: s.z0, z1: s.z0 + 1 }, s))
+          const low = Math.min(top !== undefined && top > z ? top : Infinity, ...solids.map(s => s.z0))
+          return low < Infinity ? low : undefined
+        }
+        return { slot, car, recover, lost, over, use: controls.use, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
+      }))
       return finishers
     },
     get moving() {

@@ -8,6 +8,8 @@ import { chooseCar, chooseTrack, closeTracks, mainMenu, menuOpen, relabel, segme
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
+import { carrying } from './carrying.ts'
+import { carriedKinds } from './power-ups.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
 import { bestLaps, lapWatch, layoutOf } from './best-laps.ts'
@@ -155,7 +157,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   lobbyPowerUps.hidden = powerUpsLabel.hidden = !host
   segments(lobbyPowerUps, 'powerUps', setup.powerUps ? 'on' : 'off')
   for (const button of lobbyPowerUps.querySelectorAll('button')) button.disabled = busy
-  powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through a capsule on the road to open it.' : host ? 'No capsules on the road.' : 'Power-ups off.'
+  powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through one on the road to take it.' : host ? 'No power-ups on the road.' : 'Power-ups off.'
   // How many computer drivers: the host's to choose, up to the places people have left free.
   const computers = setup.computers ?? 0, people = snapshot.players.length - computers
   lobbyComputers.hidden = computersLabel.hidden = !host
@@ -475,7 +477,7 @@ function configureSharing(url: string) {
 
 const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
-  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
+  ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['Space', 'use'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
@@ -520,6 +522,7 @@ document.querySelector('#confirm-reset-laps')!.addEventListener('click', () => {
   resetLaps.focus()
 })
 let resetRequested = false
+const showCarrying = carrying(document.querySelector<HTMLElement>('#carrying')!)
 const stuckPrompt = document.querySelector<HTMLElement>('#stuck-prompt')!
 // The fastest solo laps kept in this browser. Settings can clear them: see `resetLaps` below.
 const keptLaps = bestLaps()
@@ -1021,6 +1024,9 @@ class RaceView {
       const slot = lastRoomUpdate.slot
       const charge = snapshot.players.find(p => p.slot === slot)?.car.charge
       driveButtons.meter(charge)
+      showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot, delta / 1000)
+      // Its button is there only while there is something to use.
+      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? carriedKinds[snapshot.garage?.pick?.held?.[slot]?.[2] ?? 0] : undefined)
       if (failed) {
         gameArea.classList.remove('loading-desk')
         if (rtt !== undefined) this.status.textContent = failed
@@ -1049,7 +1055,7 @@ class RaceView {
           this.draw.syncModels(frame)
           return
         }
-        // Capsules not yet opened go on the corner map too.
+        // Power-ups not yet taken go on the corner map too.
         const pick = frame.desk?.garage?.pick, road = courses[track].points
         this.showPlace?.(frame.cars, slot, snapshot.race.mode === 'elimination', pick?.spots.filter((_, i) => pick.ready >> i & 1).map(spot => road[Math.floor(spot) % road.length]))
         const marker = this.draw(frame, slot, delta, identify)

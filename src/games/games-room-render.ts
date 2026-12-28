@@ -9,7 +9,7 @@ import { gamesBetween } from './games-motion.ts'
 import type { GamesMotion } from './games-motion.ts'
 import { gamesRenderer } from './games-render.ts'
 import { gamesHazards } from './hazards.ts'
-import { powerUpView } from '../power-up-view.ts'
+import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
 import { wreckBetween } from '../garage/in-between.ts'
 
 const { track } = games
@@ -18,7 +18,7 @@ export async function gamesRoomRenderer(canvas: HTMLCanvasElement, colours: numb
   // Its clock is only ever set from the server's, never stepped here.
   const world = garageWorld(track), hazards = gamesHazards(games.hazards, world)
   const { draw, setCar, app } = await gamesRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world, hazards })
-  const picks = powerUpView(app, garageCourse(games.track), world, 1 / games.track.unitsPerMetre)
+  const picks = powerUpView(app, garageCourse(games.track), world, 1 / games.track.unitsPerMetre, goneWith(roofsOf(games.shapes)))
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
@@ -38,7 +38,7 @@ export async function gamesRoomRenderer(canvas: HTMLCanvasElement, colours: numb
       const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
-    picks(state.pick, poses)
+    picks(state.pick, poses, shared ? undefined : mine)
     return draw(view, poses, props, { mine, shared, identify, effect })
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, follow: officeFollower(), victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {

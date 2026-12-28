@@ -49,6 +49,7 @@ function touchscreen(t) {
   const document = Object.assign(new EventTarget(), {
     createElement: () => ({ setAttribute() {} }),
     querySelectorAll: () => [steer, pedal],
+    querySelector: () => null, // no button for what a car carries
   })
   Object.assign(globalThis, { window, document })
   t.after(() => { delete globalThis.window; delete globalThis.document })
@@ -237,7 +238,7 @@ test('a double tap on gas boosts until the thumb lifts or leaves the pedal', t =
 })
 
 test('document zoom prevention leaves single touches and native input events alone', t => {
-  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [] })
+  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [], querySelector: () => null })
   Object.assign(globalThis, { window: new EventTarget(), document })
   t.after(() => { delete globalThis.window; delete globalThis.document })
   bindDrivingButtons()

@@ -12,8 +12,9 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
   const world = garageWorld(track)
   const models = colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint }))
   const { draw, setCar, app } = await garageRenderer(canvas, track, models, garageQuality(), world.support)
-  const picks = powerUpView(app, garageCourse(track), world, 1 / track.unitsPerMetre)
-  let elapsed = 0
+  const picks = powerUpView(app, garageCourse(track), world, 1 / track.unitsPerMetre, (p, watched) => beneath && !watched.some(car => car.z > p.z - 60))
+  let beneath = false
+  let elapsed = 0, mine = 0
   const camera = roomCamera((view, cars, desk, shared, marker, effect) => {
     const state = desk.garage
     if (!state) return
@@ -40,16 +41,19 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       return { ...car, ground: world.support(car.x, car.y, car.z, .5), lift, wreck }
     })
     const { x, y, z } = view
-    picks(state.pick, poses)
+    // The bench, and all on it, fades while any car is beneath it.
+    beneath = cars.some(car => car && world.inZone(track.overhead, car.x, car.y, car.z))
+    picks(state.pick, poses, shared ? undefined : mine)
     return draw(view, poses, props, {
       sample: garageRoomCourse.locate(x, y, z).sample,
       shade: world.inZone(track.shade, x, y, z)?.level ?? 1,
-      overhead: cars.some(car => car && world.inZone(track.overhead, car.x, car.y, car.z)),
+      overhead: beneath,
       blade: { angle: state.blade }, water: state.water,
       gym: between(state.gym, desk.nextGarage?.gym ?? state.gym, desk.progress),
     }, elapsed, shared, marker, effect)
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {
+    mine = args[1]
     elapsed = args[2]
     return camera(...args)
   }, setCar, colours, world, app)

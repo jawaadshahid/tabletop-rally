@@ -43,7 +43,7 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk'] }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: boolean }
 }
 
 /** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
@@ -117,6 +117,12 @@ function readyComputers(room: Room, ready = true) {
   }
 }
 
+/** Is `other` on the road close behind `car`, near enough that oil poured now is met? */
+function followed(car: Player['car'], other: Player['car']) {
+  const dx = other.x - car.x, dy = other.y - car.y, back = -(dx * Math.cos(car.heading) + dy * Math.sin(car.heading))
+  return back > 60 && back < 400 && Math.abs(dy * Math.cos(car.heading) - dx * Math.sin(car.heading)) < 70 && Math.abs((other.z ?? 0) - (car.z ?? 0)) < 20
+}
+
 /** What a computer driver does with its controls this step: it drives in a race, and sits on the grid in the lobby. */
 function computerControls(room: Room, player: Player, racing: boolean, others: Array<Player['car']>) {
   const ai = player.ai!
@@ -125,7 +131,14 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
     ai.on = room.desk
     ai.mind = aiDriver(room.desk.course, ai.seed, ai.pace)
   }
-  if (racing) return ai.mind!.drive(room.desk.driver(player.slot), others)
+  if (racing) {
+    // The button is let go between presses.
+    const controls = ai.mind!.drive(room.desk.driver(player.slot), others), carried = room.desk.carries(player.slot)
+    // It keeps oil for somebody close behind it, and the jets for when it is driving fast and straight.
+    ai.use = !ai.use && (carried === 'jets' ? Math.abs(controls.steering ?? 0) < .12 && Math.hypot(player.car.vx, player.car.vy) > 260
+      : carried === 'slick' && others.some(car => car !== player.car && followed(player.car, car)))
+    return { ...controls, use: ai.use }
+  }
   ai.mind!.rest()
   return idleControls
 }
@@ -180,7 +193,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundVictory = undefined
   room.order = []
   room.desk = simulations[room.setup.track ?? defaultCourse]()
-  if (room.setup.powerUps) room.desk.usePowerUps(1 + Math.floor(Math.random() * 1e9))
+  if (room.setup.powerUps) room.desk.usePowerUps()
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -358,6 +371,7 @@ function isInput(value: unknown): value is DriveInput {
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
     (controls.boost === undefined || typeof controls.boost === 'boolean') &&
+    (controls.use === undefined || typeof controls.use === 'boolean') &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
     (controls.aim === undefined || (Number.isFinite(controls.aim) && Math.abs(controls.aim) <= 4)) &&
