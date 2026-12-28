@@ -10,6 +10,7 @@ import { gardenRenderer } from './garden-render.ts'
 import { gardenSound } from './garden-sound.ts'
 import { gardenHazards } from './hazards.ts'
 import { powerUpView } from '../power-up-view.ts'
+import { wreckBetween } from '../garage/in-between.ts'
 
 const { track } = garden
 
@@ -29,7 +30,7 @@ export async function gardenRoomRenderer(canvas: HTMLCanvasElement, colours: num
       if (!car) return
       const flip = state.flips?.[i], nextFlip = next?.flips?.[i]
       // Angles accumulate beyond one turn. Never interpolate across a recovery.
-      const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
+      const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
     // Someone who is out hears what the shared view shows.

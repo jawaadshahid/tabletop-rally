@@ -653,20 +653,23 @@ test('a car that falls too far bounces, goes over and fades before it is put bac
   const session = garageSession(track)
   const { car } = session.state
   Object.assign(car, garageCar(session.world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
-  let bounced = 0, faded = 1, seconds = 0, wreck, flat
+  let bounced = 0, faded = 1, seconds = 0, wreck, flat, nose, before
   for (let i = 0; i < 120 * 6 && !session.state.recoveries; i++) {
     session.tick({ ...idle, gas: true })
+    if (car.phase === 'fall') before = car.pitch
     if (car.phase !== 'crashed' || !car.wreck) continue
+    nose ??= car.pitch
     seconds += 1 / 120
     wreck = car.wreck
     bounced = Math.max(bounced, car.z)
     faded = wreck.fade
-    if (faded === 1) flat = Math.abs(Math.sin(wreck.angle)) + Math.abs(car.pitch) + Math.abs(car.roll)
+    // How upright it stands: 1 on its wheels, -1 on its roof.
+    if (faded === 1) flat = heightOf(car, wreck.towards, wreck.angle, 0, 0, 1)
   }
   assert.equal(session.state.recoveries, 1)
   assert.ok(bounced > 8 && bounced < 60, 'bounced ' + bounced)
-  assert.equal(wreck.kind, 'nose', 'driven straight off, it goes end over end')
-  assert.ok(flat < .02, 'came to rest flat, on its roof or its wheels')
+  assert.ok(nose < -1 && Math.abs(nose - before) < .05, 'driven straight off, it strikes nose first, turned as it was in the air')
+  assert.ok(Math.abs(flat) > .98, 'came to rest flat, on its roof or its wheels')
   assert.ok(faded < .05, 'faded away')
   assert.ok(seconds > 1.5 && seconds < 2.9, seconds)
   assert.equal(car.phase, 'surface')
@@ -850,7 +853,7 @@ test('a room transmits the flipping car through fade-out and clears the flip on 
     assert.equal(garage.flips[1], undefined)
     assert.equal(garage.fade[0], fade)
     assert.equal(garage.lift[0], driver.car.lift)
-    turned ||= Math.cos(angle) < -.95
+    turned ||= heightOf(driver.car, towards, angle, 0, 0, 1) < -.95
     fading ||= fade < .1
   }
   assert.ok(turned && fading)
