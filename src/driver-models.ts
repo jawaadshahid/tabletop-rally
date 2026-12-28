@@ -1,6 +1,7 @@
-import { Application, Asset, Color, Entity, StandardMaterial, type RenderComponent } from 'playcanvas'
+import { Application, Color, Entity, StandardMaterial, type RenderComponent } from 'playcanvas'
 import { garageCars, type GarageCarModel } from './garage/cars.ts'
 import type { GarageWorld } from './garage/garage-physics.ts'
+import { loadModel } from './load-model.ts'
 import { releaseRenderer } from './release-renderer.ts'
 import type { roomCamera } from './room-camera.ts'
 
@@ -16,13 +17,9 @@ export async function driverModels(app: Application, colours: number[], scale: n
   const paints: StandardMaterial[][] = []
   async function setCar(i: number, model: GarageCarModel) {
     if (!kits.has(model.model)) {
-      const asset = new Asset(model.name, 'container', { url: model.model })
-      app.assets.add(asset)
-      kits.set(model.model, new Promise((resolve, reject) => {
-        asset.once('load', () => resolve(asset.resource as unknown as { instantiateRenderEntity(): Entity }))
-        asset.once('error', error => { kits.delete(model.model); reject(error) })
-        app.assets.load(asset)
-      }))
+      const kit = loadModel(app, model.name, model.model)
+      kits.set(model.model, kit)
+      kit.catch(() => kits.delete(model.model))
     }
     const body = (await kits.get(model.model)!).instantiateRenderEntity()
     const size = 10 * scale

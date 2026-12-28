@@ -1,6 +1,7 @@
 import { savedCar } from './garage/car-menu.ts'
 import type { GarageCarModel } from './garage/cars.ts'
 import { fixedStep } from './driving.ts'
+import { downloadAhead } from './download.ts'
 import { skippedWords } from './room-protocol.ts'
 import { stuckHint } from './stuck-hint.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
@@ -232,6 +233,10 @@ const adapters = {
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   loadingStage(20)
+  // The car comes down beside the room. The track asks for it only once the room is built.
+  const { model, shadow } = savedCar()
+  downloadAhead(model)
+  if (track === 'garage') downloadAhead(shadow)
   const adapter = await adapters[track](canvas)
   loadingStage(90)
   const { driver, tick, render, timing, setCar } = adapter
