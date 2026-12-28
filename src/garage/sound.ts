@@ -275,7 +275,7 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     if (next < ctx.currentTime) next = ctx.currentTime + .05
     while (next < ctx.currentTime + .35) next += box.play(next)
   }
-  setInterval(lineUp, 90)
+  const lining = setInterval(lineUp, 90)
   function adjust(value: Mix, joined: boolean) {
     mix = value
     voiceJoined = joined
@@ -408,5 +408,11 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     to(it.pitch, hz)
   }
 
-  return { ctx, adjust, follow, stop, beep, effect, knock, hold }
+  /** Silences it for good, when another is to take its place. */
+  function close() {
+    clearInterval(lining)
+    void ctx.close().catch(() => {})
+  }
+
+  return { ctx, close, adjust, follow, stop, beep, effect, knock, hold }
 }

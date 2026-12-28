@@ -65,9 +65,9 @@ same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| The baby, in the crib in the middle of the room | Its hand comes out between the bars, open, over a red ring, 1.65 s before it can take anybody. | Lifts a car, holds it a second or so and sets it down further on, rolling the right way | It only ever reaches the half of the road next to the crib. Take the far half, go between two reaches, or play it the lullaby |
+| The baby, in the crib in the middle of the room | Its hand comes out between the bars and drifts about, open, over the road, 1.2 s before it can take anybody. Nothing marks where it will strike | Snatches a car that stays near its hand for more than a moment (0.02 to 0.15 s, new for each reach), holds it a second or so and sets it down further on, rolling the right way | It never reaches the far side of the road. Keep to that, dash through while the hand is elsewhere, go between two reaches, or play it the lullaby |
 | Ball pit | Seen well ahead | Drifts of balls lie across the whole road: they drag a car down and jostle it, but never stop it | Aim from one empty pocket to the next, or save boost to plough through |
-| Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
+| Rocking horse, behind the doll's house | It tips over the edge of its stage; strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
 | Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
 | Spilt cream, changing table | A shiny white smear | No grip. Rolled nappies are a soft cushion | Steer round it |
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
@@ -112,6 +112,8 @@ its time: up to five grabs at each side, then across the mattress to another, wi
 - `src/nursery/baby-model.ts` draws it, as one skin over 27 bones. `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
   `src/nursery/baby-bones.json` says where the joints are, for both.
 - Keep the crib empty: it crawls over all of it.
+- `handAt` says where the hand drifts and `inDanger` how near it is dangerous. A car it has taken hangs in its fingers: `grip` in `nursery-render.ts`
+  says how the hand sits on it.
 - To watch it, open `/nursery.html?seed=1&look=4.5,1.4&slow=.2`.
 
 ## Sounds

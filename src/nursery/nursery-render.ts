@@ -290,7 +290,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   shadesOf('Room shadows', solid)
 
   // ---------------------------------------------------------------- what hides the car fades
-  const hiding = [...roofs(), { x: spec.horse.x, y: spec.horse.y1 + 60, z0: 90, z1: 290, halfX: 45, halfY: 160, heading: 0, g: 'horse' }] as (Box & { g?: string })[]
+  const hiding = roofs() as (Box & { g?: string })[]
   const toCamera = [Math.cos(cameraPitch) * Math.SQRT1_2, Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch)] as const
   function hides(b: Box, car: View) {
     const cos = Math.cos(b.heading), sin = Math.sin(b.heading), dx = car.x - b.x, dy = car.y - b.y
@@ -418,14 +418,13 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     node.render!.castShadows = false
     return node
   })
-  // The rocking horse tips about a line across the lane's edge, so that its ends come down on the road.
-  const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y, horseGlass = new Map<StandardMaterial, StandardMaterial>()
-  for (const render of horse.findComponents('render') as RenderComponent[]) fades('horse', render, render.meshInstances.map(instance => {
-    const solid = instance.material as StandardMaterial
-    if (!horseGlass.has(solid)) horseGlass.set(solid, seeThrough(solid))
-    return { instance, solid, glass: horseGlass.get(solid)! }
-  }))
-  // Where its ends will land.
+  // The rocking horse stands on its low stage and tips over the edge of it: forwards until its ends are down on the road, and back
+  // until it lies on its rockers. It never fades: the far side of the lane is always in sight past its head.
+  const horse = part('Rocking horse'), { apart } = spec.horse, length = spec.horse.y1 - spec.horse.y
+  const stage = shapes.find((s): s is Box & NurseryShape => s.k === 'box' && s.n === 'Rocking horse stand')!
+  const stageTop = stage.z1 * metres + .0025, stageEdge = spec.horse.y1 * metres - (stage.y - stage.halfY) * metres
+  /** How high the horse has to be, tipped this far, for its rockers to lie on the stage and the road and go through neither. */
+  const horseHigh = (tipped: number) => Math.max(...rockerSoles.map(([y, z]) => { const ahead = y * Math.cos(tipped) - z * Math.sin(tipped), high = y * Math.sin(tipped) + z * Math.cos(tipped); return (ahead < stageEdge ? stageTop : 0) - high }))
   // Where the rockers come down: a soft dark stripe that the floor shows through, not a painted one.
   const shadowy = seeThrough(materialFor('#3d3128'))
   shadowy.opacity = .42
@@ -433,8 +432,6 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   shadowy.update()
   const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, shadowy); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
   const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, knitted, seeThrough)
-  // Where the hand will come down.
-  const landing = (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), 0]; s.face(at(a, .8), at(a, 1), at(b, 1), at(b, .8)) } const node = add('Landing', s, glowing('#e8604a')); node.render!.castShadows = false; return node })()
 
   // The bubble machine blows from a hoop on its side.
   const hoop = part('Hoop')
@@ -547,7 +544,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return hides({ x, y, z0: baby.floor, z1: baby.floor + high, halfX: 60, halfY: 60, heading: 0 } as Box, car)
   }
   let sunk = 0
-  const reaching = { x: 0, y: 0, z: 0, held: 0 }
+  const reaching = { x: 0, y: 0, z: 0, held: 0 }, grip = { back: 13, over: 19 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
   const sound = hazardSounds(), { knock, hold } = hazardVoices(), clack = studSounds(spec.studs, sound)
   function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
@@ -567,19 +564,13 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       place(node, x + 14 * Math.sin(k * 5 + i * 2) + (i % 3 - 1) * (byCrib ? 44 : 26), y, z + 70 * k)
       node.setLocalScale(big, big, big)
     })
-    // It holds a car from behind, by its fingertips, or its driver would lose sight of it. The hand glides from one job to the next.
+    // It has a car by its roof, the palm over the near side and the fingers round the far one. The hand darts down to it, and glides back afterwards.
     const about = handAt(baby, life, time), holding = taken?.ride?.spot
-    if (taken && holding) Object.assign(reaching, { x: taken.x - holding.out[0] * 27, y: taken.y - holding.out[1] * 27, z: taken.z + 17 })
-    reaching.held = holding ? 1 : Math.max(0, reaching.held - seconds * 4)
-    const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide } : undefined
+    if (taken && holding) Object.assign(reaching, { x: taken.x - holding.out[0] * grip.back, y: taken.y - holding.out[1] * grip.back, z: taken.z + grip.over })
+    reaching.held = Math.max(0, Math.min(1, reaching.held + (holding ? seconds / .13 : -seconds * 4)))
+    const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide, grip: glide } : undefined
     const looksAt = taken ?? watched[0] ?? spec.monitor
     doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
-    landing.enabled = !!about && !holding && (about.warning || about.grabbing)
-    if (landing.enabled) {
-      const size = baby.radius * (about!.grabbing ? 1.1 : 1.9 - .8 * Math.min(1, about!.open)), { grab, put, ahead } = about!.spot
-      place(landing, grab.x, grab.y, grab.z + 2, Math.atan2(ahead[1], ahead[0]), Math.atan((put.z - grab.z) / Math.hypot(put.x - grab.x, put.y - grab.y)))
-      landing.setLocalScale(size, 1, size)
-    }
 
     const blown = bubblesAt(spec.bubbles, time)
     bubbles.forEach((node, i) => {
@@ -591,8 +582,9 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       node.setLocalScale(size, size, size)
     })
     const { up, falling } = horseAt(time)
-    place(horse, spec.horse.x, spec.horse.y1, 0)
-    horse.setRotation(tip.setFromAxisAngle(Vec3.RIGHT, up * 33))
+    const tipped = horseTips.down + (horseTips.back - horseTips.down) * up
+    place(horse, spec.horse.x, spec.horse.y1, horseHigh(tipped) / metres)
+    horse.setRotation(tip.setFromAxisAngle(Vec3.RIGHT, tipped * deg))
     footprints.forEach(node => { node.enabled = falling && up < .8 })
     const hung = mobileAt(spec.mobile, time)
     hung.forEach((shape, i) => place(felt[i], shape.x, shape.y, spec.mobile.z, time * .7 + i))
@@ -636,7 +628,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     sound('float', poses.some(pose => pose?.ride?.by === 'bubble'), ear, spec.bubbles, 520, 900, .3)
     if (about) {
       sound('coo', about.warning, ear, about, 420, 650, .34)
-      sound('squeal', about.grabbing || !!holding, ear, about, 720, 1080, .24)
+      sound('squeal', !!holding, ear, about, 720, 1080, .24)
     } else { sound('coo', false, ear, ear, 0, 0, 0); sound('squeal', !!holding, ear, ear, 720, 1080, .24) }
     watched.forEach((pose, i) => {
       const fast = Math.hypot(pose.vx, pose.vy)
@@ -814,4 +806,9 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   return { draw, setCar, app }
 }
 
+/** The undersides of the rocking horse's rockers, in metres forward of the line it hangs from and up (`horse` in art/nursery/moving.py). */
+const rockerSoles = [[.240, -.011], [.225, -.011], [.12, .003], [0, .003], [-.12, .005], [-.22, .013], [-.32, .031], [-.40, .057]]
+  .flatMap(([y, z], i, all) => Array.from({ length: 12 }, (_, k) => { const [y1, z1] = all[i + 1] ?? [y, z]; return [y + (y1 - y) * k / 12, z + (z1 - z) * k / 12] }))
+/** How far it tips, in radians: forwards on to the road, and back. */
+const horseTips = { down: -.28, back: .21 }
 const roofs = () => shapes.filter((s): s is Box & NurseryShape => !!s.roof && s.k === 'box')

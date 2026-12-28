@@ -240,10 +240,12 @@ function keptIn(place: BabyPlace, { pen }: BabySpec, before: number, behind: num
   const push = (v: number[], lo: number, hi: number) => Math.max(0, lo + edge - Math.min(...v)) - Math.max(0, Math.max(...v) - hi + edge)
   return { ...place, x: place.x + push(ends.map(e => e[0]), pen.x0, pen.x1), y: place.y + push(ends.map(e => e[1]), pen.y0, pen.y1) }
 }
+/** How far open its fingers are round a car. */
+const gripped = .30
 const point = (p: { x: number; y: number; z: number }): V => [p.x / metre, -p.y / metre, p.z / metre]
 
-export type Holding = { x: number; y: number; z: number }
-/** The baby at one moment. `watching` is what it looks at if that is not far off, `holding` a car that hangs from its hand. */
+export type Holding = { x: number; y: number; z: number; /** 0 for an open hand to 1 for one closed round a car. */ grip?: number }
+/** The baby at one moment. `watching` is what it looks at if that is not far off, `holding` where its hand is when it has hold of a car, or is on its way to or from one. */
 export function babyRig(spec: BabySpec, life: BabyLife) {
   const floor = spec.floor / metre
   let onNow: { act: BabyAct; across: Crossing } | undefined
@@ -281,7 +283,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     // A foot that comes round by the bars stays on its own side of them.
     const { x0, x1, y0, y1 } = spec.pen, inside = (v: V): V => [Math.max(x0 / metre + .045, Math.min(x1 / metre - .045, v[0])), Math.max(-y1 / metre + .045, Math.min(-y0 / metre - .045, v[1])), v[2]]
     pose = { ...pose, legs: both((_, i) => ({ ...pose.legs[i], ankle: inside(pose.legs[i].ankle) })) }
-    if (holding && act.kind === 'reach') { const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; pose = reaching(pose, act.arm, point(holding), .42, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)) }
+    if (holding && act.kind === 'reach') { const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; const grip = holding.grip ?? 1; pose = reaching(pose, act.arm, point(holding), .88 + (gripped - .88) * grip, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)) }
     // It looks at what goes by: first with its eyes, then with its head, no further round than a neck goes.
     let gaze: [number, number] = [.10 * wave(time, 5.3) * wave(time, 1.7), .04 * wave(time, 4.1)]
     const aim = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0 }

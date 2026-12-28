@@ -3,8 +3,8 @@
 // One thing a car does changes it: the lullaby (hazards.ts), which sends it to sleep for a while. How it moves to do these things is drawn by baby-rig.ts.
 type Spot = { x: number; y: number; z: number }
 type Way = [number, number]
-/** A place where the hand can come down on the road beside the crib: `rail` is where the arm comes out, `out` and `ahead` which way
- *  that is and which way cars go. The hand comes down at `grab`, and leaves a car at `put`. */
+/** A place where the hand can reach out over the road beside the crib: `rail` is where the arm comes out, `out` and `ahead` which way
+ *  that is and which way cars go. The hand drifts about over `grab`, and leaves a car at `put`. */
 export type BabySpot = { side: string; rail: Way; out: Way; ahead: Way; grab: Spot; put: Spot }
 export type BabySpec = { floor: number; pen: { x0: number; y0: number; x1: number; y1: number }; radius: number; spots: BabySpot[] }
 /** Where it is: the middle of its chest over the mattress, and which way it faces; lying down, that is where its head points. */
@@ -17,9 +17,9 @@ const metre = 545
 export const crawlSpeed = .34 * metre
 /** s it takes to get on to its hands and knees and to settle again, half at each end of a crawl. */
 export const crawlRests = 1.5
-/** Reaching: s to lie down, for each go at a car, and to get up again. Within a go: hand out, hanging open over the road, down, up. */
+/** Reaching: s to lie down, for each go at a car, and to get up again. Within a go: hand out, after cars, on its way back in, in. */
 export const lieDown = .9, eachGo = 4.5, getUp = .5
-export const go = { out: .55, down: 1.65, up: 3.2, in: 3.85, along: 4.25 }
+export const go = { out: .55, hunts: 1.2, back: 3.05, in: 3.85 }
 /** Its shoulders, lying on its front: how far inside the bars, over the mattress, and to either side of its chest. */
 export const shoulder = { inside: 24, high: 41, wide: 42 }
 
@@ -121,16 +121,29 @@ export function babyLife(spec: BabySpec, seed: number, lulls: readonly number[] 
 export type BabyLife = ReturnType<typeof babyLife>
 
 const mix = (a: Spot, b: Spot, k: number, rise = 0): Spot => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k + rise * Math.sin(Math.PI * k) })
-const hover = 52
-/** The hand that reaches out, while it does: it comes out open over the road and hangs there, comes down, feels about, and goes back. */
+/** The hand hangs this high over the road, and wanders this far along it and across it; `middle` is how far along from `grab` it does so. */
+const hover = { high: 50, along: 48, across: 11, middle: 21 }
+/** How far from the hand a car is in danger, and how far from the bars the arm still gets hold of one: the far side of the road is always free. */
+const danger = { round: 58, out: 145 }
+/** A number from 0 to 1 that depends only on n. */
+const chance = (n: number) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) }
+/** The hand that reaches out, while it does. It comes out open over the road and drifts about there, never the same way twice, until it
+ *  goes back in. It is after whatever comes near for as long as it is `grabbing`; `quick` is how many s a car has to be near before it snatches. */
 export function handAt(spec: BabySpec, life: BabyLife, time: number) {
   const { act, t } = life.actAt(time), k = Math.floor((t - lieDown) / eachGo)
   if (act.kind !== 'reach' || t < lieDown || k >= act.spots.length) return undefined
-  const { spot } = act.spots[k], s = t - lieDown - k * eachGo, { rail, out, grab } = spot
-  const rest = { x: rail[0] + out[0] * 14, y: rail[1] + out[1] * 14, z: spec.floor + 26 }, over = { ...grab, z: grab.z + hover }, low = { ...grab, z: grab.z + 13 }
-  const at = s < go.out ? mix(rest, over, smooth(s / go.out), 12) : s < go.down ? { ...over, x: over.x + 3 * Math.sin(s * 9), y: over.y + 2 * Math.sin(s * 7) }
-    : s < go.up ? mix(over, low, smooth((s - go.down) / .14)) : mix(low, rest, smooth((s - go.up) / (go.in - go.up)), 30)
-  return { ...at, spot, open: s < go.down ? smooth(s / go.out) : s < go.up ? .35 + .25 * Math.sin(s * 11) : .3 * smooth((s - go.up) / .5), warning: s < go.down + .08, grabbing: s >= go.down + .08 && s < go.up }
+  const { spot } = act.spots[k], s = t - lieDown - k * eachGo, { rail, out, ahead, grab } = spot, mood = Math.round(act.from * 100) + k * 7.3
+  const [a, b, c, d] = [0, 1, 2, 3].map(i => chance(mood + i * 1.7)), turn = 2 * Math.PI
+  const along = hover.middle + hover.along * (.7 * Math.sin(s * (1.5 + a) + b * turn) + .3 * Math.sin(s * (3.4 + b) + c * turn)), across = hover.across * Math.sin(s * (2 + c) + d * turn)
+  const over = { x: grab.x + ahead[0] * along + out[0] * across, y: grab.y + ahead[1] * along + out[1] * across, z: grab.z + hover.high + 5 * Math.sin(s * 3.1 + a * turn) }
+  const rest = { x: rail[0] + out[0] * 14, y: rail[1] + out[1] * 14, z: spec.floor + 26 }
+  const at = s < go.out ? mix(rest, over, smooth(s / go.out), 12) : s < go.back ? over : mix(over, rest, smooth((s - go.back) / (go.in - go.back)), 14)
+  return { ...at, spot, open: s < go.back ? smooth(s / go.out) * (.88 + .12 * Math.sin(s * 7 + d * turn)) : .88 - .5 * smooth((s - go.back) / .5), warning: s < go.hunts, grabbing: s >= go.hunts && s < go.back, quick: .02 + .13 * d }
+}
+/** Is a car here near enough to this hand to be snatched? */
+export function inDanger(hand: NonNullable<ReturnType<typeof handAt>>, car: Spot) {
+  const { rail, out, grab } = hand.spot
+  return Math.abs(car.z - grab.z) < 40 && Math.hypot(car.x - hand.x, car.y - hand.y) < danger.round && (car.x - rail[0]) * out[0] + (car.y - rail[1]) * out[1] < danger.out
 }
 /** The button by the monitor: whether it is `ready`, how much of the calm is `left` (1 to 0), how far it is on the way to being ready
  *  again, and the seconds `since` the lullaby began. */
