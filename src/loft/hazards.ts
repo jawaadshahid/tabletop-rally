@@ -5,37 +5,20 @@ export const spill = [{x:420,y:52},{x:730,y:-52}]
 export const broken = .42
 export const opening = { left:500, right:612, height:68 }
 
-export function advance(part: Part, cars: CarState[], time: number) {
+export function advance(part: Part, time: number) {
   if (part.id === 'boards') {
     for (const board of part.boards) if (board.timer >= 0) board.timer += dt
   } else if (part.id === 'rollers') {
     for (const roll of part.rollers) roll.y = 76 * Math.sin(2.8*time + roll.phase)
-  } else if (part.id === 'seesaw') {
-    let torque = 0
-    for (const car of cars) {
-      const offset = car.x - part.start - 600
-      if (Math.abs(offset) <= 200) torque -= offset / 200
-    }
-    part.speed += (12*torque - 22*part.tilt - 6*part.speed)*dt
-    part.tilt += part.speed*dt
-    if (Math.abs(part.tilt) > .19) {
-      part.tilt = Math.sign(part.tilt)*.19
-      part.speed = 0
-    }
   }
 }
 
 // Heights shared by mesh endpoints, wheels and shadows.
 export function height(p: Part, x: number) {
-  if (p.id === 'jump') {
+  if (p.id === 'jump' || p.id === 'bypass') {
     if (x <= 440) return Math.max(0,x-200)*.2
     if (x <= 500) return 48 + (x-440)/3
     return Math.max(0, Math.min(68,(1040-x)*.34))
-  }
-  if (p.id === 'seesaw') {
-    if (x < 400) return Math.max(0,x-200)/200*(44-200*p.tilt)
-    if (x > 800) return Math.max(0,1000-x)/200*(44+200*p.tilt)
-    return 44+(x-600)*p.tilt
   }
   return 0
 }
@@ -43,6 +26,7 @@ export function height(p: Part, x: number) {
 export function laneOffset(p: Part, x: number, side: number) {
   const ramp = Math.max(0, Math.min(1,(x-150)/240,(1050-x)/240))
   switch (p.id) {
+    case 'island':
     case 'hatch': return side*(20 + 79*ramp)
     case 'tunnel': return side*(19 + 85*ramp)
     case 'slalom': {
@@ -53,6 +37,8 @@ export function laneOffset(p: Part, x: number, side: number) {
       return turn*p.sign*66 + side*15
     }
     case 'packing': return 60*Math.sin((x-575)/100)*ramp + side*18
+    case 'bypass': return side*(20+32*ramp)
+    case 'gaps': return p.sign*Math.max(-1,Math.min(1,(x-590)/135))*57*ramp + side*17
     case 'boards': return p.sign*Math.max(-1,Math.min(1,(x-550)/95))*52*ramp + side*17
     default: return side*19
   }
@@ -69,6 +55,7 @@ export function traverse(p: Part, car: CarState, previous: number) {
         car.vy *= Math.exp(-2.2*dt)
       }
       break
+    case 'gaps':
     case 'boards':
       for (const board of p.boards) {
         if (Math.abs(x-board.x)>70 || y*board.side < 0) continue
@@ -89,14 +76,15 @@ export function traverse(p: Part, car: CarState, previous: number) {
         car.vy += impulse*ny
       }
       break
-    case 'seesaw': {
-      // Project gravity down the shared deck, including the two hinged approaches.
-      const slope = (height(p,x+1)-height(p,x-1))/2
-      car.vx -= 520*slope/(1+slope*slope)*dt
-      break
-    }
+    case 'bypass':
     case 'jump': {
       const { left,right,height:lip } = opening
+      // The padded bridge stays at lip height. Keep momentum by jumping instead.
+      if (p.id === 'bypass' && y*p.sign > 0 && x >= left && x <= right && car.vz === undefined) {
+        car.z = lip
+        car.vx *= Math.exp(-2.6*dt)
+        return true
+      }
       if (previous-p.start <= left && x > left) {
         car.z = lip
         car.vz = car.vx*.5

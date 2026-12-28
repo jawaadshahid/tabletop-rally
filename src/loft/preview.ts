@@ -66,9 +66,8 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       }
     }
     position()
-    if (id === 'seesaw') updates.push(position)
   }
-  if (id === 'jump') {
+  if (id === 'jump' || id === 'bypass') {
     box(root,'#573824',380,0,13,120,200,26)
     box(root,'#76442c',726,0,30,228,202,60)
     plank(200,440,'#c59258')
@@ -79,12 +78,10 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       for (const side of [-1,1]) box(root,'#fff2b4',x,side*14,height(part,x)+4,45,7,2,-side*.66)
     }
   }
-  if (id === 'seesaw') {
-    box(root,'#562e1c',600,0,17,40,243,34)
-    for (const side of [-1,1]) box(root,'#ffa545',600,side*112,36,28,22,10)
-    plank(200,400,'#c7975c')
-    plank(400,800,'#779fa0')
-    plank(800,1000,'#c7975c')
+  if (id === 'bypass') {
+    const { left, right, height } = opening
+    box(root,'#a66638',(left+right)/2,part.sign*52.5,height-6,right-left,105,12)
+    for (let i=0;i<6;i++) box(root,'#ffe799',left+9+i*18,part.sign*52,height+1,8,100,2)
   }
   if (id === 'tunnel') {
     const lid = box(root,'#bc7742',600,0,49,310,142,8)
@@ -101,13 +98,13 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       }
     }
   }
-  if (id === 'hatch' || id === 'jump') {
+  if (id === 'hatch' || id === 'jump' || id === 'bypass') {
     const [a,b,w] = id === 'hatch' ? [420,780,54] : [opening.left,opening.right,105]
     box(root,'#241b1b',(a+b)/2,0,1,b-a,w*2,2)
     for (const side of [-1,1]) box(root,'#ed963f',(a+b)/2,side*w,3,b-a,6,4)
     for (const x of [a,b]) for (let y=-w+9;y<w;y+=19) box(root,'#ffbc51',x,y,3,15,9,3,.5)
   }
-  if (id === 'boards') {
+  if (id === 'boards' || id === 'gaps') {
     for (const board of part.boards) {
       const y = board.side*52
       box(root,'#261b17',board.x,y,1,140,105,2)
@@ -173,7 +170,9 @@ const auto = params.has('auto')
 function createRace(seed: number) {
   return new LoftRace(seed,firstSection(seed,params.get('section')))
 }
-let race = createRace(Number(params.get('seed') ?? 42) | 0)
+const randomSeed = () => crypto.getRandomValues(new Int32Array(1))[0]
+const supplied = params.get('seed')
+let race = createRace(supplied && /^-?\d+$/.test(supplied) ? Number(supplied) | 0 : randomSeed())
 const tiles = new Map<number,ReturnType<typeof build>>()
 function resize() {
   app.resizeCanvas(innerWidth,innerHeight)
@@ -190,24 +189,27 @@ function reset(seed: number) {
   tiles.clear()
   started = false
   race = createRace(seed)
+  info.setAttribute("title", "Seed " + seed)
   resize()
   keys.clear()
   buttons.clear()
 }
 document.querySelector('#reset')!.addEventListener('click',()=>reset(race.road.seed))
-document.querySelector('#new')!.addEventListener('click',()=>{
-  const seed = crypto.getRandomValues(new Int32Array(1))[0]
-  params.set('seed',String(seed))
-  history.replaceState(null,'','?'+params)
-  reset(seed)
-})
+function newLoft() {
+  params.delete('seed')
+  params.delete('section')
+  history.replaceState(null,'',location.pathname + (params.size ? '?' + params : ''))
+  reset(randomSeed())
+}
+document.querySelector('#new')!.addEventListener('click',newLoft)
 window.addEventListener('keydown', e => {
-  if (e.code === 'KeyR' && !e.repeat) reset(race.road.seed)
+  if (e.code === 'KeyR' && !e.repeat) newLoft()
   keys.add(e.code)
 })
 window.addEventListener('keyup', e => keys.delete(e.code))
 window.addEventListener('blur',()=>keys.clear())
 const info = document.querySelector('#info')!
+info.setAttribute('title', 'Seed ' + race.road.seed)
 const banner = document.querySelector('aside')!
 const lives = document.querySelector('#lives')!
 const counters = colours.map(colour => {
@@ -245,7 +247,7 @@ app.on('update', (dt:number) => {
     model.setPosition(car.x,car.z ?? 0,car.y)
     const surface = race.road.at(car.x)
     const local = car.x - surface.start
-    const overGap = surface.id === 'jump' && local > opening.left && local < opening.right
+    const overGap = (surface.id === 'jump' || (surface.id === 'bypass' && car.y*surface.sign <= 0)) && local > opening.left && local < opening.right
     const floor = overGap ? 2 : height(surface,local)
     const air = Math.max(0,(car.z ?? 0)-floor)
     shadow.setPosition(car.x+2+air*.12,floor+1,car.y+2+air*.15)

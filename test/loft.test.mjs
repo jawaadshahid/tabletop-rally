@@ -14,7 +14,7 @@ test('loft sections regenerate identically, meet at the seams and stay bounded',
     const part = road.at(i * span)
     assert.equal(part.line.at(-1), road.at((i+1)*span).line[0])
     assert.notEqual(part.kind, road.at((i+1)*span).kind)
-    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 12)
+    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 15)
   }
   road.stream(0)
   assert.deepEqual(road.at(0),start)
@@ -119,22 +119,30 @@ test('a board waits before breaking and leaves the opposite lane intact', () => 
   const board = part.boards[0]
   const car = {x:part.start+board.x,y:board.side*40}
   assert.ok(traverse(part,car,car.x))
-  for (let i=0;i<broken*120+1;i++) advance(part,[],i/120)
+  for (let i=0;i<broken*120+1;i++) advance(part,i/120)
   assert.equal(traverse(part,car,car.x),false)
   car.y *= -1
   assert.ok(traverse(part,car,car.x))
 })
 
-test('opposing weights balance the plank and a single load changes the slope and speed', () => {
-  const part = section(42,firstSection(42,'seesaw'))
-  const left = {x:part.start+450,vx:300}
-  const right = {x:part.start+750}
-  advance(part,[left,right],0)
-  assert.equal(part.tilt,0)
-  for (let i=0;i<60;i++) advance(part,[left],i/120)
-  assert.ok(part.tilt>0 && part.tilt<=.19)
-  traverse(part,left,left.x)
-  assert.ok(left.vx<300)
+test('missing planks force a lane change, with a safe side at each opening', () => {
+  const p = section(2,firstSection(2,'gaps'))
+  for (const {x,side} of p.boards) {
+    const car = {x:p.start+x,y:side*50}
+    assert.equal(traverse(p,car,car.x),false)
+    car.y *= -1
+    assert.ok(traverse(p,car,car.x))
+  }
+  assert.equal(p.boards[0].side,-p.boards[1].side)
+})
+
+test('a slow car can cross the padded bypass at the cost of speed', () => {
+  const p = section(2,firstSection(2,'bypass'))
+  const car = {x:p.start+550,y:p.sign*50,vx:180}
+  assert.ok(traverse(p,car,car.x-1))
+  assert.ok(car.vx<180)
+  car.y *= -1
+  assert.equal(traverse(p,car,car.x-1),false)
 })
 
 test('packing slows a car and a moving roll deflects it', () => {
@@ -143,11 +151,23 @@ test('packing slows a car and a moving roll deflects it', () => {
   traverse(packing,car,car.x)
   assert.ok(car.vx<400)
   const rolls = section(2,firstSection(2,'rollers'))
-  advance(rolls,[],.5)
+  advance(rolls,.5)
   const roll = rolls.rollers[0]
   assert.notEqual(roll.y,0)
   car.x = rolls.start+roll.x-20
   car.y = roll.y+10
   traverse(rolls,car,car.x)
   assert.ok(car.vy>0)
+})
+
+test('different seeds shuffle hazards, with the same density and no adjacent hazards', () => {
+  const orders = new Set()
+  const hazards = new Set(['joists','jump','hatch','rollers','boards','gaps','bypass'])
+  for (let seed=0; seed<100; seed++) {
+    const ids = Array.from({length:40},(_,i) => section(seed,i).id)
+    assert.equal(ids.filter(id => hazards.has(id)).length,20)
+    for (let i=1; i<ids.length; i++) assert.ok(!hazards.has(ids[i]) || !hazards.has(ids[i-1]))
+    orders.add(ids.slice(0,20).filter(id => hazards.has(id)).join(','))
+  }
+  assert.ok(orders.size >= 95)
 })

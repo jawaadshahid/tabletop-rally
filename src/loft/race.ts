@@ -94,8 +94,7 @@ export class LoftRace {
     if (this.countdown > 0) { this.countdown -= fixedStep; return }
     const pack = this.drivers.filter(d => d.active)
     this.time += fixedStep
-    const cars = pack.map(d => d.car)
-    for (const part of this.road.active.values()) advance(part,cars,this.time)
+    for (const part of this.road.active.values()) advance(part,this.time)
     const previous = this.drivers.map(d => d.car.x)
     for (const d of pack) {
       stepCar(d.car, d.slot === 0 && input ? input : this.pilot(d.car, d.slot))
@@ -110,7 +109,7 @@ export class LoftRace {
     this.camera.x += (leader.car.x - this.camera.x) * follow
     // Keep both paths on screen when the leader takes an outside lane.
     const route = this.road.at(leader.car.x)
-    const split = route.id === 'hatch' || route.id === 'tunnel'
+    const split = route.id === 'hatch' || route.id === 'tunnel' || route.id === 'island'
     const targetY = split ? 0 : leader.car.y
     this.camera.y += (targetY - this.camera.y) * follow
     for (const d of pack) {
