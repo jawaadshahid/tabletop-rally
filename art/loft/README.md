@@ -1,22 +1,36 @@
 # The Infinite Loft
 
-Proposed ID `loft`. Development-only PlayCanvas greybox, outside the course registry and production build. Elimination only. Run `npm run dev` and open [the preview](http://localhost:5173/loft.html?seed=2) on the printed port. Hold gas through the countdown. Gold is yours. The three local pilots have different target speeds. Retry or R repeats the seed. New loft writes a new seed into the URL. Add `&auto` to watch all four pilots.
+Proposed ID `loft`. Elimination-only PlayCanvas greybox. Run `npm run dev` and open [the preview](http://localhost:5173/loft.html?seed=2) on the printed port. Gold is yours. Hold gas through the countdown. Steer with the touch bar or arrow keys. Double-tap gas or hold Shift to boost. Retry or R repeats the seed. New loft writes a new seed into the URL. Add `&auto` to watch four pilots.
+
+## Playtest a particular section
+
+Append `&section=jump` to start at the first storage jump in that seed. Retry repeats the approach. The section number is its position in the sequence. Remove the section parameter to begin at the first grid.
+
+| Section parameter | What to try |
+| --- | --- |
+| box | Follow the second bend between cartons without lifting. |
+| luggage | Pass on the long outside line. |
+| joists | Hold a line on the narrow crossing. |
+| sprint | Use boost and leave room to brake. |
+| slalom | Thread three alternating crates. |
+| tunnel | Take either outside lane or aim between the supports. The lid hides on approach. |
+| hatch | Choose a side early. The camera holds both lanes in view. |
+| jump | Carry speed up the ramp. A slow launch drops into the gap. |
+| packing | Cut through loose packing material or steer round it to preserve speed. |
+| rollers | Pass behind the moving rolls. Contact can knock you into the other lane. |
+| boards | Cracked panels shake for 0.42 seconds after first contact, then fall. The solid side alternates. |
+| seesaw | Compare crossing alone and with a rival on the opposite end. Weight changes the gradient and speed. |
 
 ## Layout and art handoff
 
-Edit the centre samples in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Keep the first and last two bays straight at zero, leave the grid clear and preserve X progression. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
+Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Preserve X progression and clear entry and exit bays. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep deck heights in `hazards.ts` consistent with the mesh endpoints in `preview.ts`. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
 
-| Section | Driving question | Later art |
-| --- | --- | --- |
-| Box canyon | Can a trailing driver spot the second bend in time? | Moving boxes marked Keep for now and Empty boxes |
-| Old luggage | Can two drivers hold separate lines around the sweep? | Suitcases, straps and old games |
-| Joist crossing | Is the exposed edge visible before committing? | Boards over insulation, timber joists and daylight |
-| Storage sprint | Does the pack have room to pass before the next bend? | Storage tubs and forgotten toys |
+Each group of 20 alternates forgiving and hazardous sections. It includes six ordinary sections, four route choices, four jumps or crossings, three moving challenges and three surface hazards. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
 
-For finished art, pick individual indoor props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty horizontal surfaces, clean silhouettes and progressively more absurd storage labels. Keep dust cosmetic. Avoid rafters hiding vehicles.
+For finished art pick individual props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty surfaces, clean silhouettes and increasingly absurd storage labels. Keep dust cosmetic and distinguish packing spills from ordinary dust. Avoid rafters hiding cars.
 
-## Scope and next checks
+## Preview limits
 
-The rolling window keeps the previous, current and next sections. Random access lets the same seed rebuild scenery after retirement. X ranks cars because the road never doubles back. The local camera follows the leader with a one-second grace outside the frame. A centre crossing a missing board edge counts as an immediate fall. A simultaneous wipeout favours the front car. A crossing restart moves onto solid flooring. Three lives each.
+The local pilots, orthographic camera and three-life rounds are provisional. Progress follows X. A centre crossing a missing board or a hole counts as an immediate fall. A simultaneous wipeout favours the front car. Rolls follow timed paths. The seesaw uses a damped pivot with flexible approach ramps. The jump uses a ballistic height with normal steering.
 
-The local pilots, orthographic camera and round logic are preview stand-ins. Before integration, validate the layout by hand, review restart fairness near the bridge, add server-owned seed and progress, check reconnects and shared framing, and gate selection to Elimination. Run the contributor network driveability checks at 0 and 80 ms added RTT with metrics on phones once room support exists. The preview does not accept network practice parameters.
+Before integration, validate the layout by hand, add server-owned seed and progress, check reconnects and shared framing, and gate selection to Elimination. Run contributor network driveability checks at 0 and 80 ms added RTT with metrics on phones once room support exists. This page sits outside the course registry and production build and does not accept network practice parameters.

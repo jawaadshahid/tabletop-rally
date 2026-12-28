@@ -4,7 +4,8 @@ import { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep, type Controls } from '../driving.ts'
 import { negotiateSharedView } from '../track-camera.ts'
 import { LoftRace } from './race.ts'
-import { span, type section } from './route.ts'
+import { broken, height, opening, spill } from './hazards.ts'
+import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
@@ -32,22 +33,111 @@ function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:nu
   node.setLocalScale(w,h,d)
   node.setLocalEulerAngles(0,-angle*180/Math.PI,0)
   parent.addChild(node)
+  return node
 }
 
 const colours = ['#ffb51b','#55baff','#f95d52','#72da98']
 const models = colours.map(colour => {
   const car = new pc.Entity()
-  box(car,'#312323',2,2,.6,41,23,1)
+  const shadow = box(app.root,'#312323',2,2,.6,41,23,1)
   box(car,'#23212a',0,0,4,31,22,7)
   box(car,colour,0,0,8,38,19,8)
   box(car,'#293649',-3,0,14,20,16,6)
   box(car,colour,-5,0,17,10,15,2)
   for (const side of [-6,6]) box(car,'#fff8ce',17,side,12,4,5,2)
   app.root.addChild(car)
-  return car
+  return { car, shadow }
 })
 
-function build(part: ReturnType<typeof section>) {
+function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
+  const id = part.id
+  function plank(a: number,b: number,tint: string) {
+    const deck = box(root,tint,0,0,0,1,1,1)
+    const rails = [-99,99].map(y => box(root,'#ffca5b',0,y,0,1,1,1))
+    function position() {
+      const from = height(part,a), to = height(part,b)
+      const angle = Math.atan2(to-from,b-a)
+      for (const node of [deck,...rails]) {
+        const main = node === deck
+        const offset = main ? -5 : 1
+        node.setLocalScale(Math.hypot(b-a,to-from),main?10:2,main?210:9)
+        node.setLocalPosition((a+b)/2-Math.sin(angle)*offset,(from+to)/2+Math.cos(angle)*offset,node.getLocalPosition().z)
+        node.setLocalEulerAngles(0,0,angle*180/Math.PI)
+      }
+    }
+    position()
+    if (id === 'seesaw') updates.push(position)
+  }
+  if (id === 'jump') {
+    box(root,'#573824',380,0,13,120,200,26)
+    box(root,'#76442c',726,0,30,228,202,60)
+    plank(200,440,'#c59258')
+    plank(440,opening.left,'#df8737')
+    plank(opening.right,840,'#c99f64')
+    plank(840,1040,'#af7542')
+    for (const x of [318,374,430,685,744]) {
+      for (const side of [-1,1]) box(root,'#fff2b4',x,side*14,height(part,x)+4,45,7,2,-side*.66)
+    }
+  }
+  if (id === 'seesaw') {
+    box(root,'#562e1c',600,0,17,40,243,34)
+    for (const side of [-1,1]) box(root,'#ffa545',600,side*112,36,28,22,10)
+    plank(200,400,'#c7975c')
+    plank(400,800,'#779fa0')
+    plank(800,1000,'#c7975c')
+  }
+  if (id === 'tunnel') {
+    const lid = box(root,'#bc7742',600,0,49,310,142,8)
+    const tape = box(root,'#ffcf88',600,0,54,32,142,2)
+    updates.push(() => {
+      lid.enabled = tape.enabled = !race.drivers.some(d => d.active && Math.abs(d.car.x-part.start-600)<260)
+    })
+  }
+  if (id === 'packing') {
+    for (const patch of spill) {
+      box(root,'#d8b88e',patch.x,patch.y,1,180,106,2)
+      for (let i=0;i<28;i++) {
+        box(root,i%3?'#f4ecd9':'#fffbee',patch.x+(i*71)%166-83,patch.y+(i*33)%92-46,4,16,8,6,i)
+      }
+    }
+  }
+  if (id === 'hatch' || id === 'jump') {
+    const [a,b,w] = id === 'hatch' ? [420,780,54] : [opening.left,opening.right,105]
+    box(root,'#241b1b',(a+b)/2,0,1,b-a,w*2,2)
+    for (const side of [-1,1]) box(root,'#ed963f',(a+b)/2,side*w,3,b-a,6,4)
+    for (const x of [a,b]) for (let y=-w+9;y<w;y+=19) box(root,'#ffbc51',x,y,3,15,9,3,.5)
+  }
+  if (id === 'boards') {
+    for (const board of part.boards) {
+      const y = board.side*52
+      box(root,'#261b17',board.x,y,1,140,105,2)
+      const panel = new pc.Entity()
+      root.addChild(panel)
+      box(panel,'#9c6542',0,0,3,140,104,4)
+      for (let i=0;i<5;i++) box(panel,'#45271c',i%2*9-5,i*20-40,6,34,5,2,i%2 ? .87 : -.87)
+      for (const side of [-1,1]) box(panel,'#ffc059',side*64,0,6,7,103,2)
+      updates.push(() => {
+        panel.enabled = board.timer < broken
+        panel.setLocalPosition(board.x,board.timer<0 ? 0 : Math.abs(5*Math.sin(board.timer*50)),y)
+      })
+    }
+  }
+  if (id === 'rollers') {
+    for (const roll of part.rollers) {
+      const drum = box(root,'#c64d32',roll.x,0,16,32,32,32)
+      drum.render!.type = 'cylinder'
+      const band = box(root,'#ffdc8a',roll.x,0,16,34,8,34)
+      band.render!.type = 'cylinder'
+      for (const node of [drum,band]) {
+        node.setLocalEulerAngles(0,0,90)
+        updates.push(() => node.setLocalPosition(roll.x,16,roll.y))
+      }
+    }
+  }
+}
+
+function build(part: Part) {
+  const updates: Array<() => void> = []
   const root = new pc.Entity()
   const { gap, kind } = part
   root.setPosition(part.start,0,0)
@@ -58,7 +148,7 @@ function build(part: ReturnType<typeof section>) {
       continue
     }
     box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,850,12)
-    if (i % 3 === 0) {
+    if (i % 3 === 0 && (kind<4 || i===0)) {
       const angle = Math.atan2(part.line[i+1]-part.line[i],100)
       for (const side of [-1,1]) {
         box(root,'#ffe6a8',x - side*6*Math.sin(angle),(part.line[i]+part.line[i+1])/2 + side*6*Math.cos(angle),1,22,5,1,angle-side*.6)
@@ -68,19 +158,23 @@ function build(part: ReturnType<typeof section>) {
   for (const wall of part.walls) {
     const x = wall.x - part.start
     const { y, heading, length } = wall
-    const colour = ['#9f603b','#735054','#946138','#578486'][kind]
-    box(root,'#694a37',x+2,y+4,1,length*2,94,2,heading)
-    box(root,colour,x,y,19,length*2-5,91,36,heading)
-    box(root,kind===1?'#bb9161':'#deae74',x,y,38,13,90,2,heading)
+    const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
+    box(root,'#694a37',x+2,y+4,1,length*2,wall.width*2+2,2,heading)
+    box(root,colour,x,y,19,length*2-5,wall.width*2-1,36,heading)
+    box(root,kind===1?'#bb9161':'#deae74',x,y,38,13,wall.width*2-2,2,heading)
   }
   app.root.addChild(root)
-  return root
+  features(root,part,updates)
+  return { root, updates }
 }
 
 const params = new URLSearchParams(location.search)
 const auto = params.has('auto')
-let race = new LoftRace(Number(params.get('seed') ?? 42) | 0)
-const tiles = new Map<number,pc.Entity>()
+function createRace(seed: number) {
+  return new LoftRace(seed,firstSection(seed,params.get('section')))
+}
+let race = createRace(Number(params.get('seed') ?? 42) | 0)
+const tiles = new Map<number,ReturnType<typeof build>>()
 function resize() {
   app.resizeCanvas(innerWidth,innerHeight)
   app.setCanvasResolution(pc.RESOLUTION_AUTO)
@@ -92,10 +186,10 @@ resize()
 const buttons = bindDrivingButtons()
 const keys = new Set<string>()
 function reset(seed: number) {
-  for (const tile of tiles.values()) tile.destroy()
+  for (const tile of tiles.values()) tile.root.destroy()
   tiles.clear()
   started = false
-  race = new LoftRace(seed)
+  race = createRace(seed)
   resize()
   keys.clear()
   buttons.clear()
@@ -139,15 +233,25 @@ app.on('update', (dt:number) => {
     lag -= fixedStep
   }
   for (const [i,tile] of tiles) if (!race.road.active.has(i)) {
-    tile.destroy()
+    tile.root.destroy()
     tiles.delete(i)
   }
   for (const [i,part] of race.road.active) if (!tiles.has(i)) tiles.set(i,build(part))
+  for (const tile of tiles.values()) for (const update of tile.updates) update()
   for (const {car,active,slot,lives} of race.drivers) {
-    const model = models[slot]
-    model.enabled = active
-    model.setPosition(car.x,0,car.y)
-    model.setEulerAngles(0,-car.heading*180/Math.PI,0)
+    const { car:model, shadow } = models[slot]
+    model.enabled = shadow.enabled = active
+    if (!active) continue
+    model.setPosition(car.x,car.z ?? 0,car.y)
+    const surface = race.road.at(car.x)
+    const local = car.x - surface.start
+    const overGap = surface.id === 'jump' && local > opening.left && local < opening.right
+    const floor = overGap ? 2 : height(surface,local)
+    const air = Math.max(0,(car.z ?? 0)-floor)
+    shadow.setPosition(car.x+2+air*.12,floor+1,car.y+2+air*.15)
+    shadow.setEulerAngles(0,-car.heading*180/Math.PI,0)
+    const slope = car.vz === undefined ? (height(surface,local+2)-height(surface,local-2))/4 : car.vz/Math.max(100,car.vx)
+    model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
     counters[slot].textContent = ' ●'+lives
   }
   const {x,y} = race.camera
