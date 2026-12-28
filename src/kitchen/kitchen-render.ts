@@ -7,6 +7,7 @@ import {
   TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/kitchen/kitchen-env.webp?url&no-inline'
 import lightUrl from '../assets/kitchen/kitchen-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
@@ -53,6 +54,7 @@ const colourOf = (hex: string) => new Color().fromString(hex)
 export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   const { support } = session.world
   const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Kitchen', roomUrl), loadKit(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
@@ -476,6 +478,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
+  forgetPictures(app)
   return { draw, setCar, measure, app }
 }
 

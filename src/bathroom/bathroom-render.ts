@@ -4,6 +4,7 @@ import {
   Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
@@ -30,6 +31,7 @@ const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * met
 export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session, water = true) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   const { support } = session.world
 
   // Light: a window's sun with shadows, and a soft fill.
@@ -204,6 +206,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
+  forgetPictures(app)
   return { draw, setCar, app }
 }
 

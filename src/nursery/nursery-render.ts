@@ -11,6 +11,7 @@ import { ballPit, ballStep } from './balls.ts'
 import { handAt, lullabyAt } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, onStuds, studSounds } from './bricks.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, onRails, trainAt } from './hazards.ts'
@@ -137,6 +138,7 @@ const plainPicture = async (url: string) => createImageBitmap(await (await fetch
 export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   const { support } = session.world, route = garageCourse(track)
   const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadKit(app, 'Nursery', roomUrl), loadKit(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), fetch(babyUrl).then(answer => answer.arrayBuffer())])
 
@@ -818,6 +820,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const { x, y, z, heading } = track.start, atStart: NurseryPose = { x, y, z: z ?? 0, heading, pitch: 0, roll: 0, vx: 0, vy: 0, phase: 'surface' }
   draw(atStart, cars.map(() => atStart), track.loose.map(({ name, x, y, z, heading }) => ({ name, x, y, z0: z, heading, fallen: false })))
   warm()
+  forgetPictures(app)
   return { draw, setCar, app }
 }
 
