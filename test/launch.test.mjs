@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { opensMenu, soloTrack, newRoomUrl, soloRaceIn, soloRaceUrl } from '../src/launch.ts'
-import { readSoloSetup } from '../src/solo-setup.ts'
+import { readSoloSetup, soloRaceDropped } from '../src/solo-setup.ts'
 
 test('launch suggests Nursery or Garden and respects an explicit choice', () => {
   assert.equal(soloTrack(null, () => 0), 'nursery')
@@ -49,4 +49,11 @@ test('the Solo screen remembers its choices and shrugs off anything it does not 
   for (const saved of [null, '', 'null', '7', '{broken', '{"track":"nowhere","opponents":9,"mode":"chess","powerUps":"no"}']) assert.deepEqual(readSoloSetup(saved), usual, String(saved))
   const chosen = { track: 'garden', opponents: 2, mode: 'elimination', powerUps: false }
   assert.deepEqual(readSoloSetup(JSON.stringify(chosen)), chosen)
+})
+
+test('a solo race back in its lobby is one the server has lost', () => {
+  for (const before of ['countdown', 'racing', 'finished']) assert.equal(soloRaceDropped(before, 'practice'), true, before)
+  // Opening the room, waiting for the track, starting, racing again, and a connection that comes back to the same race.
+  for (const [before, now] of [[undefined, 'practice'], ['practice', 'practice'], ['practice', 'countdown'], ['finished', 'countdown'],
+    ['racing', 'racing'], ['racing', 'finished'], ['racing', undefined]]) assert.equal(soloRaceDropped(before, now), false, `${before} to ${now}`)
 })

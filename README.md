@@ -67,7 +67,7 @@ Where a table goes see-through for a car beneath it, the power-ups and oil on it
 
 ### Computer drivers
 
-Pick one to three **Opponents** on the **Solo** screen to race computer drivers. The server runs the race in a room, as it does for friends, but the driver never sees one: **Start race** goes straight to the countdown, with no name to enter, lobby, invite or voice chat. The room's address carries the choices (`cpu`, `mode` and `powerUps`), so reloading a race the server has dropped starts it afresh. Afterwards **Race again** keeps the same opponents and **Change setup** returns to the Solo screen. It needs a connection to the server, so the standalone archive offers only the solo drive.
+Pick one to three **Opponents** on the **Solo** screen to race computer drivers. The server runs the race in a room, as it does for friends, but the driver never sees one: **Start race** goes straight to the countdown, with no name to enter, lobby, invite or voice chat. The room's address carries the choices (`cpu`, `mode` and `powerUps`), so reloading a race the server has dropped starts it afresh. If the server restarts mid-race, as it does on a deploy, the game says that the race was lost and **Race again** reloads it with the same setup. Afterwards **Race again** keeps the same opponents and **Change setup** returns to the Solo screen. It needs a connection to the server, so the standalone archive offers only the solo drive.
 
 Each computer driver has a name picked at random from `server/ai-names.ts`, never the same as another in the room when it is seated, and an **AI** tag beside it.
 
