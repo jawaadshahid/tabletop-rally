@@ -1,3 +1,4 @@
+import { pickAiNames } from './ai-names.ts'
 import { SteeringClock } from '../src/steering-timing.ts'
 import { garageRace } from './garage-race.ts'
 import { compareTrackProgress } from './laps.ts'
@@ -83,11 +84,12 @@ export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.fl
   // No more of them than there are places free.
   count = Math.min(count, maxDrivers - room.players.size)
   if (count > 0) room.setup.computers = count
+  const names = pickAiNames(count, [...room.players.values()].map(player => player.name))
   for (let slot = 1, added = 0; slot < maxDrivers && added < count; slot++) {
     if (room.players.has(slot)) continue
     added++
     room.players.set(slot, {
-      slot, socket: nobody, name: count > 1 ? 'Computer ' + added : 'Computer', model: (slot * 4 + 1) % carCount,
+      slot, socket: nobody, name: names[added - 1], model: (slot * 4 + 1) % carCount,
       ai: { seed: seed + slot, pace: computerPaces[count]?.[added - 1] ?? 1 },
       car: room.desk.join(slot).car, controls: idleControls, inputExpires: 0, laps: 0, nextGate: 0,
     })
@@ -636,11 +638,11 @@ export function attachRooms(server: HttpServer) {
         idle,
         time: tick * stepMs,
         round: room.round,
-        players: field.map(({ slot, model, name, car, laps, appliedSteeringProbe, disconnectTimer }) => {
+        players: field.map(({ slot, model, name, car, laps, appliedSteeringProbe, disconnectTimer, ai }) => {
           const driver = room.desk.driver(slot)
           const desk = driver && { pitch: driver.car.pitch, roll: driver.car.roll, phase: driver.car.phase,
             recovery: driver.recovery, missed: driver.missed, slide: driver.car.slide }
-          return { slot, model, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, desk }
+          return { slot, model, name, car, laps, appliedSteeringProbe, reconnecting: !!disconnectTimer, ...(ai && { computer: true }), desk }
         }),
         deskProps: room.desk.propChanges(),
         ...('garageState' in room.desk && { garage: room.desk.garageState() }),
