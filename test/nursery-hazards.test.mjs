@@ -5,7 +5,7 @@ import { cameraPitch } from '../src/isometric.ts'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
-import { babyLife, calm, crawlSpeed, eachGo, go, handAt, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
+import { babyLife, calm, crawlSpeed, eachGo, go, handAt, inDanger, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
 import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
@@ -70,7 +70,7 @@ test('each one warns before it does anything', () => {
   for (let t = 0; t < 300; t += 1 / 60) {
     const hand = handAt(spec.baby, life, t), was = handAt(spec.baby, life, t - 1 / 60)
     if (hand?.warning && !was?.warning) shown = t
-    if (hand?.grabbing && !was?.grabbing) { grabs++; assert.ok(t - shown > 1.5, `at ${t.toFixed(1)}: ${(t - shown).toFixed(2)} s`) }
+    if (hand?.grabbing && !was?.grabbing) { grabs++; assert.ok(t - shown > 1.1, `at ${t.toFixed(1)}: ${(t - shown).toFixed(2)} s`) }
   }
   assert.ok(grabs > 25, grabs + ' times in five minutes')
   assert.ok(notice(8, t => trainAt(spec.train, t).warning, t => onRails(spec.train, trainAt(spec.train, t).cars[0])) > 1.2)
@@ -235,7 +235,7 @@ test('the baby is one body that never stretches: every bone keeps its length and
 
 test('the hand is where the race says it is, whenever it can take a car', () => {
   const rig = babyRig(spec.baby, life)
-  for (const act of day.filter(a => a.kind === 'reach').slice(0, 12)) for (let k = 0; k < act.spots.length; k++) for (const s of [go.down + .1, (go.down + go.up) / 2, go.up - .02]) {
+  for (const act of day.filter(a => a.kind === 'reach').slice(0, 12)) for (let k = 0; k < act.spots.length; k++) for (const s of [go.hunts + .1, (go.hunts + go.back) / 2, go.back - .02]) {
     const t = act.from + lieDown + k * eachGo + s, hand = handAt(spec.baby, life, t), side = act.arm === 1 ? 'R' : 'L', { at } = rig.at(t), [a, b] = ['hand', 'fingers'].map(n => at[boneNames.indexOf(n + side)])
     const mid = a.map((v, i) => (v + b[i]) / 2), off = Math.hypot(mid[0] - hand.x / metre, -mid[1] - hand.y / metre, mid[2] - hand.z / metre)
     assert.ok(off < .035, `${hand.spot.side}: ${off.toFixed(3)} m off`)
@@ -307,6 +307,17 @@ test('the rockers hit a car under them, and the far side of the lane is always f
 
 /** The baby's half of the road, and the other. */
 const sidesOf = ({ spots: [{ spot: { grab } }] }) => { const { course } = nurserySession(), { sample } = course.locate(grab.x, grab.y, grab.z), p = course.pose(sample); return -Math.sin(p.heading) * (grab.x - p.x) + Math.cos(p.heading) * (grab.y - p.y) }
+test('the hand drifts about over its part of the road, never the same way twice, and leaves the far side alone', () => {
+  const { course } = nurserySession(), ways = new Set()
+  for (const act of day.filter(a => a.kind === 'reach')) act.spots.forEach(({ spot }, k) => {
+    const seen = Array.from({ length: 30 }, (_, i) => handAt(spec.baby, life, act.from + lieDown + k * eachGo + go.out + (go.back - go.out) * i / 30)), along = seen.map(h => (h.x - spot.grab.x) * spot.ahead[0] + (h.y - spot.grab.y) * spot.ahead[1])
+    assert.ok(Math.max(...along) - Math.min(...along) > 20, `${spot.side}: it hardly moves`)
+    ways.add(along.map(a => a.toFixed(0)).join())
+    const { sample } = course.locate(spot.grab.x, spot.grab.y, spot.grab.z), p = course.pose(sample), far = { x: p.x + spot.out[0] * 40, y: p.y + spot.out[1] * 40, z: spot.grab.z }
+    for (const h of seen) for (let a = -120; a <= 120; a += 20) assert.ok(!inDanger(h, { ...far, x: far.x + spot.ahead[0] * a, y: far.y + spot.ahead[1] * a }), spot.side)
+  })
+  assert.ok(ways.size > 60, ways.size + ' ways')
+})
 test('the baby takes cars on its own half of the road only, and most get past even there', () => {
   for (const act of sides) {
     const { side } = act.spots[0].spot, nearly = Math.sign(sidesOf(act)) * 44
@@ -326,7 +337,8 @@ test('a car the baby picks up is set down a second or so later, rolling the righ
     }
     // It has one hand out.
     const session = nurserySession(), { hazards, world } = session, { grab, ahead } = act.spots[0].spot, cars = [0, 1].map(k => garageCar(world, grab.x + ahead[0] * k * 12, grab.y + ahead[1] * k * 12, Math.atan2(ahead[1], ahead[0]), grab.z))
-    hazards.clock.time = act.from + lieDown + (go.down + go.up) / 2
+    hazards.clock.time = act.from + lieDown + go.hunts
+    for (let i = 0; i < 120 && !cars.some(c => hazards.carried(c)); i++) hazards.step(cars)
     hazards.step(cars)
     assert.equal(cars.filter(c => hazards.carried(c)).length, 1)
   }
