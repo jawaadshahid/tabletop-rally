@@ -117,3 +117,6 @@ main {
 }
 
 .graphics-lost { position: fixed; z-index: 50; left: 16px; right: 16px; top: 40%; margin: 0 auto; max-width: 420px; padding: 16px 20px; border-radius: 12px; background: #14181c; color: #fff; font: 600 16px/1.4 inherit; text-align: center; }
+
+/* Where the loading time went, for a link with loadtimes=1 (load-times.ts). */
+.load-times{position:fixed;z-index:1001;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;margin:0;padding:14px;background:#0c111cf2;color:#fff8eb;font:14px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap}

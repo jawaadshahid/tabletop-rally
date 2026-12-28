@@ -73,6 +73,12 @@ export function loadingFailed() {
   offerRetry(loading + ' didn’t load')
 }
 
+let whenDone: (() => void) | undefined
+/** Calls back once, when the loading screen first goes. For load-times.ts. */
+export function onLoadingDone(heard: () => void) {
+  whenDone = heard
+}
+
 /** Everything is ready, but the browser stays silent until it is touched. The loading screen waits for that, anywhere on it. */
 export function waitForStart() {
   const start = splash.querySelector<HTMLButtonElement>('#loading-start')
@@ -93,6 +99,8 @@ export function finishLoading() {
   show(100)
   if (splash.matches('[popover]') && splash.togglePopover) splash.togglePopover(false)
   splash.hidden = true
+  whenDone?.()
+  whenDone = undefined
 }
 
 function cover() {
