@@ -1,5 +1,7 @@
 import { isCourseId, starterCourses } from './courses.ts'
 import type { CourseId } from './courses.ts'
+import { isOpponents } from './solo-setup.ts'
+import type { SoloRace } from './solo-setup.ts'
 
 /** A track named in the address starts driving at once. Otherwise the game opens on its main menu. */
 export function opensMenu(page: URL) {
@@ -11,13 +13,29 @@ export function soloTrack(requested: string | null, random = Math.random): Cours
   return isCourseId(requested) ? requested : starterCourses[Math.floor(random() * starterCourses.length)]
 }
 
-/** `computers`: how many computer drivers the new room opens with. None unless asked for. */
-export function newRoomUrl(page: URL, track: CourseId, computers = 0) {
+export function newRoomUrl(page: URL, track: CourseId) {
   const url = new URL('./', page)
   const bytes = crypto.getRandomValues(new Uint8Array(8))
   url.searchParams.set('room', Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''))
   url.searchParams.set('track', track)
-  if (computers) url.searchParams.set('cpu', String(computers))
   url.hash = 'create'
   return url
+}
+
+/** The server runs races, so a solo race has a room too. The driver never sees one: its address says that it is theirs alone, and
+ *  what race to start. */
+export function soloRaceUrl(page: URL, track: CourseId, { opponents, mode, powerUps }: SoloRace) {
+  const url = newRoomUrl(page, track)
+  url.searchParams.set('cpu', String(opponents))
+  if (mode !== 'laps') url.searchParams.set('mode', mode)
+  if (!powerUps) url.searchParams.set('powerUps', 'off')
+  url.hash = ''
+  return url
+}
+
+/** The solo race a room's address asks for, if it is one. */
+export function soloRaceIn(page: URL): SoloRace | undefined {
+  const opponents = Number(page.searchParams.get('cpu'))
+  if (!opponents || !isOpponents(opponents)) return
+  return { opponents, mode: page.searchParams.get('mode') === 'elimination' ? 'elimination' : 'laps', powerUps: page.searchParams.get('powerUps') !== 'off' }
 }

@@ -11,6 +11,7 @@ import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
 import { officeRace } from '../server/office-race.ts'
+import { aiNames, pickAiNames } from '../server/ai-names.ts'
 import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
@@ -84,7 +85,10 @@ function room(track, mode = 'laps', computers = 3) {
 
 test('computer drivers are ready as soon as they are on the grid, so the host alone starts the race and the rematch', () => {
   const made = room('nursery')
-  assert.deepEqual([...made.players.values()].map(player => player.name), [undefined, 'Computer 1', 'Computer 2', 'Computer 3'])
+  const names = [...made.players.values()].map(player => player.name)
+  assert.equal(names[0], undefined)
+  assert.ok(names.slice(1).every(name => aiNames.includes(name)), names.join())
+  assert.equal(new Set(names).size, 4, 'no two alike')
   assert.deepEqual(made.setup.ready, [1, 2, 3])
   // Changing the mode clears everyone's "ready". The computer drivers are ready again at once.
   handleRoomAction(made, 0, 0, { action: 'mode', mode: 'elimination', revision: made.setup.revision })
@@ -97,19 +101,20 @@ test('computer drivers are ready as soon as they are on the grid, so the host al
   made.phase = 'finished'
   handleRoomAction(made, 500, 0, { action: 'rematch', revision: made.setup.revision })
   assert.equal(made.phase, 'countdown', 'the person asked, and that was enough')
+  assert.deepEqual([...made.players.values()].map(player => player.name), names, 'the same drivers race again')
 })
 
 test('the host chooses how many computer drivers there are, from none to as many as there are places, and only in the lobby', () => {
   const made = room('garden')
-  const computers = () => [...made.players.values()].filter(player => player.ai).map(({ slot, name, ai }) => [slot, name, ai.pace])
+  const computers = () => [...made.players.values()].filter(player => player.ai).map(({ slot, ai }) => [slot, ai.pace])
   const ask = (count, slot = 0) => handleRoomAction(made, 0, slot, { action: 'computers', count, revision: made.setup.revision })
   assert.equal(made.setup.computers, 3)
   ask(1)
-  assert.deepEqual(computers(), [[1, 'Computer', computerPaces[1][0]]], 'one to duel, at the middle pace')
+  assert.deepEqual(computers(), [[1, computerPaces[1][0]]], 'one to duel, at the middle pace')
   assert.equal(made.setup.computers, 1)
   assert.deepEqual(made.setup.ready, [1])
   ask(2)
-  assert.deepEqual(computers(), [[1, 'Computer 1', computerPaces[2][0]], [2, 'Computer 2', computerPaces[2][1]]])
+  assert.deepEqual(computers(), [[1, computerPaces[2][0]], [2, computerPaces[2][1]]])
   ask(0)
   assert.deepEqual(computers(), [])
   assert.equal(made.setup.computers, undefined)
@@ -133,7 +138,7 @@ test('the host chooses how many computer drivers there are, from none to as many
   assert.deepEqual([...shared.players.values()].filter(player => player.ai).map(player => player.ai.pace), computerPaces[2])
 })
 
-test('on the grid they wait, in a race they drive, and a room of one computer driver is named plainly', () => {
+test('on the grid they wait and in a race they drive', () => {
   const made = room('garden')
   const places = () => [...made.players.values()].map(({ car }) => [car.x, car.y])
   const moved = (from, to) => from.map(([x, y], slot) => Math.hypot(to[slot][0] - x, to[slot][1] - y))
@@ -148,7 +153,6 @@ test('on the grid they wait, in a race they drive, and a room of one computer dr
   // The person has not touched the controls, with a computer driver lined up right behind. It goes round. Before it looked where it
   // was going it pushed the parked car 600 units down the road in these four seconds.
   assert.ok(person < 150, 'the parked car was moved ' + Math.round(person) + ' units')
-  assert.equal(room('garden', 'laps', 1).players.get(1).name, 'Computer')
 })
 
 test('a Lap Race ends when the person finishes: computer drivers still out are placed as they run, and one that finishes first waits', () => {
@@ -231,7 +235,7 @@ test('only whoever opens a room can ask for computer drivers; they fill it, race
 
   const host = open('0123456789abcdef&cpu=3', 'a')
   const first = await nextMessage(host, message => lobby(message) && message.players.length === 4)
-  assert.deepEqual(first.players.map(player => player.name), [undefined, 'Computer 1', 'Computer 2', 'Computer 3'])
+  assert.deepEqual(first.players.map(player => player.computer), [undefined, true, true, true], 'everyone can be told who is a computer driver')
   assert.deepEqual(first.race.setup.ready, [1, 2, 3])
   const grid = first.players.map(({ car }) => [car.x, car.y])
 
@@ -266,4 +270,14 @@ test('only whoever opens a room can ask for computer drivers; they fill it, race
   }
   guest.terminate()
   again.terminate()
+})
+
+test('computer drivers get different names, and none that a person in the room goes by', () => {
+  for (const random of [() => 0, () => .5, () => .999]) {
+    const names = pickAiNames(3, [undefined, ' dusty ', 'Sam'], random)
+    assert.equal(new Set(names).size, 3)
+    for (const name of names) assert.ok(aiNames.includes(name) && name !== 'Dusty', name)
+  }
+  const all = new Set(Array.from({ length: 500 }, () => pickAiNames(3)).flat())
+  assert.equal(all.size, aiNames.length, 'every name turns up')
 })

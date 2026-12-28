@@ -131,6 +131,7 @@ export function chooseCar(choice: CarChoice) {
   setIcon(garageNext, choice.icon)
   markCar(choice.current)
   if (!garage.open) garage.showModal()
+  garage.dispatchEvent(new Event('opened'))
   cars ??= showroom(garage, markCar)
   cars.show(choice.current)
   garageNext.focus()
