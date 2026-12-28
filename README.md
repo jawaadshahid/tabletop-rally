@@ -53,14 +53,17 @@ Use the Network URL even when creating the room from the development computer. T
 
 ### Power-ups
 
-Room races have toy capsules on the road: five or six a lap, hovering and turning over calm, level stretches clear of the grid. Each is a pink and yellow ball over a turning pink and white ring, in colours no room is painted in, and the ones still to open are pink marks on the corner map. Drive through one to open it. There is nothing to press. A taken capsule is back ten seconds later. What it held is told in the room's status line, and a ring under a car shows what it is carrying.
+Room races have five power-ups on the road, one of each kind, over calm, level stretches clear of the grid. Each has a place of its own on every track, the same in every race and suited to the road after it: the safety catch before a high stretch, sticky tyres before bends, the battery before a straight, the jet pack where the way is level and open. Each is a toy turning in a shaft of coloured light with sparkles rising from it. The ones there to be taken are pink marks on the corner map. Drive through one to take it. It is back ten seconds later. What it was is told in the room's status line, and a ring under a car shows what it is carrying. A small mark at the left of the picture shows the driver the same, with a ring round the tyre that ticks away over its ten seconds.
 
-- **Boost battery** fills the boost.
-- **Sticky tyres** (green ring) stop the car sliding for ten seconds, whatever is on the road or the tyres.
-- **Safety catch** (blue ring) puts the car straight back on the road after its next fall, once.
-- **Oil slick** is left on the road behind the car for fifteen seconds. It slows and oils the tyres of anyone else who drives through it, once each. Whoever dropped it, and anyone on sticky tyres, crosses it unharmed.
+- **Boost battery** (a battery, yellow light) fills the boost.
+- **Sticky tyres** (a tyre in green goo, green light and ring) stop the car sliding for ten seconds, whatever is on the road or the tyres.
+- **Safety catch** (a parachute, blue light and ring) puts the car straight back on the road after its next fall, once.
+- **Oil slick** (a jerry can, purple light and ring) is carried until its driver presses **Oil**. It then pours out behind the car as it drives, in a black streak about 620 units long that lies there for fifteen seconds. It slows and oils the tyres of anyone else who drives over it, once each. Whoever poured it, and anyone on sticky tyres, crosses it unharmed.
+- **Jet pack** (twin tanks, red light and ring) is carried until its driver presses **Jump**. A jet at each wheel lifts the car about 95 units, holds it there for most of a second with the driver still steering, and lets it drop: over a car, oil or a gap. Beneath a table it stays beneath it. A long drop still wrecks a car, and flying past a checkpoint is still a cut. A car that comes down off the course and is still off it two seconds later is put back.
 
-All capsules look the same: what one holds is decided when it is opened. Computer drivers take them as they pass and do not aim for or avoid anything. The host switches power-ups under **Power-ups** in the lobby; new rooms start with them on. Solo drives have none. The rules are in `src/power-ups.ts` and the drawing, shared by every track, in `src/power-up-view.ts`.
+Oil and jets wait for one button, over the pedals while there is something to use, or Space on a keyboard. It shows what the next press will use. A driver can carry one of each, and the newest goes first.
+
+Where a table goes see-through for a car beneath it, the power-ups and oil on it go too, so that they are not taken for something on the road below. Computer drivers take power-ups as they pass and do not aim for or avoid anything. They pour their oil when another car is close behind and use their jets when driving fast and straight. The host switches power-ups under **Power-ups** in the lobby; new rooms start with them on. Solo drives have none. The rules are in `src/power-ups.ts`. The drawing, shared by every track, is in `src/power-up-view.ts`, the toys in `src/power-up-models.ts` the oil in `src/oil-streaks.ts` and the smoke of the jets in `src/jet-smoke.ts`.
 
 ### Computer drivers
 
@@ -117,6 +120,7 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 | Accelerate | ↑ or W | Gas |
 | Brake / reverse | ↓ or S | REV |
 | Boost | Left Shift | Double tap Gas and hold, or press the top of the Gas pedal |
+| Use oil or jets, in a room race while carrying them | Space | Press Oil or Jump, over the pedals |
 | Recover | R | Recover car |
 
 **Steering stick** — Touch screens steer with a ring, in solo drive and in rooms. Push or tap it on the side you want the car to go on screen, and the car turns to face that way and holds it. A thumb in the middle steers nowhere. While reversing, an aim behind the car backs it that way. Gas, REV, boost and drifting are unchanged. To steer with the bar instead, open Settings, then Controls, and pick Bar. The choice is kept in the browser. In a room the ring sends the direction and the server steers the car towards it, so a slow connection delays a turn but does not make the car weave.

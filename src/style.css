@@ -80,7 +80,7 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
   @media (max-width: 1250px) {
     .keyboard-help { margin-bottom: 76px; }
   }
-  .room-active .keyboard-reset { display: none; }
+  .room-active .keyboard-reset, main:not(.room-active) .keyboard-use { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .keyboard-help { transition: none; } }
 
@@ -233,6 +233,25 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 .room-panel-open .connection-notice { display: none; }
 
 /* Offered to a solo driver who is lost: see-through, and just above the car, which is always in the middle. */
+/* What the car carries: small, at the left edge, clear of the map, the road ahead and both thumbs. */
+#carrying { position: absolute; z-index: 1; left: max(14px, env(safe-area-inset-left)); top: 34%; display: grid; gap: 8px; pointer-events: none; opacity: .85; }
+/* Upright, the map and the order of the cars are down the left. */
+@media (orientation: portrait) { #carrying { left: auto; right: max(14px, env(safe-area-inset-right)); top: 28%; } }
+#carrying[hidden], #carrying [hidden] { display: none; }
+#carrying span { display: block; width: 36px; height: 36px; border-radius: 50%; background: #0c111c99; }
+#carrying svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#carrying .solid { fill: currentColor; stroke: none; }
+#carrying .whole { opacity: .55; }
+#carrying .track { opacity: .22; }
+#carrying .left { stroke-dasharray: 100; stroke-width: 3; transform: rotate(-90deg); transform-origin: center; }
+#carrying [data-carrying="sticky"] { color: #46e68c; }
+#carrying [data-carrying="catch"] { color: #7ab8ff; }
+#carrying [data-carrying="battery"] { color: #ffce1e; }
+@media (prefers-reduced-motion: no-preference) {
+  #carrying span { animation: stuck-in .25s ease-out; }
+  #carrying .ending { animation: carrying-ends .5s ease-in-out infinite alternate; }
+}
+@keyframes carrying-ends { to { opacity: .45; } }
 .stuck { position: absolute; z-index: 1; left: 50%; top: calc(50% - 88px); transform: translate(-50%, -50%); pointer-events: none; }
 #stuck-prompt { display: flex; align-items: center; gap: 12px; opacity: .6; color: var(--cream); font-size: 1.25rem; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 9px #000; }
 #stuck-prompt[hidden] { display: none; }

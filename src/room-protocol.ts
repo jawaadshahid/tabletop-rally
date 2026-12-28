@@ -30,7 +30,7 @@ export interface RaceSetup {
   ready: number[]
   /** Overrides for currently occupied driver slots; missing slots use the default. */
   startingLivesBySlot?: Partial<Record<number, number>>
-  /** Capsules on the road in the race. The host can switch them off. */
+  /** Power-ups on the road in the race. The host can switch them off. */
   powerUps?: boolean
   /** How many computer drivers are in the room. The host sets it in the lobby. */
   computers?: number
@@ -262,7 +262,8 @@ export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string>
   battery: 'Boost battery · Boost is full',
   sticky: 'Sticky tyres · No sliding for 10 seconds',
   catch: 'Safety catch · Saves your next fall',
-  slick: 'Oil slick · Dropped behind you',
+  slick: 'Oil slick · Press Oil to pour it behind you',
+  jets: 'Jet pack · Press Jump to fly',
   oiled: 'Oil! Hold on',
   saved: 'Safety catch · Back on the road',
 }

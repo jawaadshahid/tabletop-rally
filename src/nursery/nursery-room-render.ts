@@ -8,7 +8,7 @@ import { nursery } from './nursery-course.ts'
 import { nurseryBetween } from './nursery-motion.ts'
 import { nurseryRenderer } from './nursery-render.ts'
 import { nurseryHazards } from './hazards.ts'
-import { powerUpView } from '../power-up-view.ts'
+import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
 import { wreckBetween } from '../garage/in-between.ts'
 
 const { track } = nursery
@@ -17,7 +17,7 @@ export async function nurseryRoomRenderer(canvas: HTMLCanvasElement, colours: nu
   // Its clock is only ever set from the server's, never stepped here.
   const world = garageWorld(track), hazards = nurseryHazards(nursery.hazards)
   const { draw, setCar, app } = await nurseryRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world, hazards })
-  const picks = powerUpView(app, garageCourse(nursery.track), world, 1 / nursery.track.unitsPerMetre)
+  const picks = powerUpView(app, garageCourse(nursery.track), world, 1 / nursery.track.unitsPerMetre, goneWith(roofsOf(nursery.shapes)))
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
@@ -38,7 +38,7 @@ export async function nurseryRoomRenderer(canvas: HTMLCanvasElement, colours: nu
       const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, wreck, ride: rides[i], lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
-    picks(state.pick, poses)
+    picks(state.pick, poses, shared ? undefined : mine)
     return draw(view, poses, props, { mine, shared, identify, effect })
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, follow: officeFollower(), victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {
