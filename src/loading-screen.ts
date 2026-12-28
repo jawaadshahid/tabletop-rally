@@ -79,6 +79,20 @@ export function onLoadingDone(heard: () => void) {
   whenDone = heard
 }
 
+/** Everything is ready, but the browser stays silent until it is touched. The loading screen waits for that, anywhere on it. */
+export function waitForStart() {
+  const start = splash.querySelector<HTMLButtonElement>('#loading-start')
+  if (!start || splash.hidden) return Promise.resolve()
+  show(100)
+  if (label) label.textContent = 'Ready'
+  start.hidden = false
+  start.focus({ preventScroll: true })
+  return new Promise<void>(done => splash.addEventListener('click', () => {
+    start.hidden = true
+    done()
+  }, { once: true }))
+}
+
 export function finishLoading() {
   clearInterval(watch)
   if (retry) retry.hidden = true

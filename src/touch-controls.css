@@ -147,7 +147,7 @@ button.drive-slider {
 
 .boost-meter { display: none; }
 
-/* Over the gas pedal, under the same thumb, while the car carries oil or jets. */
+/* Over the gas pedal, under the same thumb, while the car carries oil, jets or a horn. */
 #use-button {
   position: absolute;
   right: 0;
@@ -177,8 +177,9 @@ button.drive-slider {
   user-select: none;
 }
 #use-button[data-carried="jets"] { --tone: #ff9d84; --glow: #ff5a3c; background: #40160ed9; }
+#use-button[data-carried="horn"] { --tone: #86f0b4; --glow: #2fd67c; background: #0d3a24d9; }
 #use-button span { display: none; justify-items: center; gap: 1px; pointer-events: none; }
-#use-button[data-carried="slick"] .slick, #use-button[data-carried="jets"] .jets { display: grid; }
+#use-button[data-carried="slick"] .slick, #use-button[data-carried="jets"] .jets, #use-button[data-carried="horn"] .horn { display: grid; }
 #use-button[hidden] { display: none; }
 #use-button svg { width: 32px; height: 32px; pointer-events: none; }
 #use-button kbd { display: none; }

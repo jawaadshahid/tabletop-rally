@@ -13,6 +13,10 @@ type Drag = {
   pedal?: Pedal; action?: Pedal; doubleTap?: boolean
 }
 
+const carriedLabels: Record<CarriedKind, string> = {
+  slick: 'Pour the oil behind you', jets: 'Fire the jets and jump', horn: 'Sound the horn and spin out cars close by',
+}
+
 export function bindDrivingButtons(pointer?: (direction: number, time: number) => void) {
   const sliders = document.querySelectorAll<HTMLElement>('[data-drive-slider]')
   const held = new Map<number, Drag>()
@@ -169,7 +173,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
       if (!useButton || useButton.dataset.carried === (what ?? '')) return
       useButton.dataset.carried = what ?? ''
       useButton.hidden = !what
-      if (what) useButton.setAttribute('aria-label', what === 'jets' ? 'Fire the jets and jump' : 'Pour the oil behind you')
+      if (what) useButton.setAttribute('aria-label', carriedLabels[what])
     },
     apply(controls: Controls, enabled = true) {
       if (enabled) {

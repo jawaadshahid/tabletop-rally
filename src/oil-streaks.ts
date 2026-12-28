@@ -135,7 +135,7 @@ export function oilStreaks(app: AppBase, world: Ground, scale: number) {
       for (let i = 0; i < line.length; i += 3) points.push(lying(line[i], line[i + 1], line[i + 2]))
       // While it is still pouring it reaches all the way to the car.
       const car = cars[slot]
-      if ((pick!.held?.[slot]?.[3] ?? 0) & 1 && car?.heading !== undefined) {
+      if ((pick!.held?.[slot]?.[2] ?? 0) & 1 && car?.heading !== undefined) {
         const x = car.x - Math.cos(car.heading) * slickBehind, y = car.y - Math.sin(car.heading) * slickBehind, end = points.at(-1)!
         const away = Math.hypot(x - end.x, y - end.y)
         if (away > 2 && away < slickBreak && Math.abs(car.z - end.z) < 12) points.push({ x, y, z: car.z })

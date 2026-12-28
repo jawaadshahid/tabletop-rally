@@ -1,3 +1,4 @@
+import { hornReach } from '../src/power-ups.ts'
 import { pickAiNames } from './ai-names.ts'
 import { SteeringClock } from '../src/steering-timing.ts'
 import { garageRace } from './garage-race.ts'
@@ -119,6 +120,10 @@ function readyComputers(room: Room, ready = true) {
   }
 }
 
+/** Is `other` well inside the reach of `car`'s horn, and still on its wheels? */
+const inEarshot = (car: Player['car'], other: Player['car']) =>
+  Math.hypot(other.x - car.x, other.y - car.y) < .75 * hornReach && Math.abs((other.z ?? 0) - (car.z ?? 0)) < 20
+
 /** Is `other` on the road close behind `car`, near enough that oil poured now is met? */
 function followed(car: Player['car'], other: Player['car']) {
   const dx = other.x - car.x, dy = other.y - car.y, back = -(dx * Math.cos(car.heading) + dy * Math.sin(car.heading))
@@ -136,10 +141,13 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
   if (racing) {
     // The button is let go between presses.
     const controls = ai.mind!.drive(room.desk.driver(player.slot), others), carried = room.desk.carries(player.slot)
-    // It keeps oil for somebody close behind it, and the jets for when it is driving fast and straight.
+    // It keeps oil for somebody close behind it, the horn for somebody beside it, and the jets for when it is driving fast and straight.
     ai.use = !ai.use && (carried === 'jets' ? Math.abs(controls.steering ?? 0) < .12 && Math.hypot(player.car.vx, player.car.vy) > 260
+      : carried === 'horn' ? others.some(car => car !== player.car && inEarshot(player.car, car))
       : carried === 'slick' && others.some(car => car !== player.car && followed(player.car, car)))
-    return { ...controls, use: ai.use }
+    // A supercharged boost is for the straights.
+    const boost = !!room.desk.driver(player.slot).car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
+    return { ...controls, use: ai.use, ...(boost && { boost }) }
   }
   ai.mind!.rest()
   return idleControls

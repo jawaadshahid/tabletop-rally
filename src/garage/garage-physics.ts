@@ -8,7 +8,7 @@
 // can run underneath one surface while another passes overhead, launches off
 // slopes and falls off edges. Rails exist only where Blender placed them.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
-import { clearDrift, fixedStep, stepCar } from '../driving.ts'
+import { boostedMost, clearDrift, fixedStep, stepCar } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { bodyHeight, leanOf, planTumble, restingLift, tumbleAt } from './tumble.ts'
 import { crashBody, fallGravity, leanFrom, lies, placeOf, stepCrashBody, turnOf } from './crash-body.ts'
@@ -68,12 +68,12 @@ export type GarageCar = {
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
   tyres?: (Coating | undefined)[]
-  sticky?: boolean         // a power-up: nothing underfoot or on the tyres makes it slide (power-ups.ts)
   /** In a fall that it will not survive: it drops and turns as a toy does. This is how it was moving a step ago. */
   doomed?: [vx: number, vy: number, vz: number]
   foretold?: boolean       // whether that has been worked out for this flight
   tipped?: { pitch: number; roll: number }     // how it was turned as it touched down
   wreck?: GarageWreck      // while it is crashed: how the crash is playing out
+  supercharge?: number     // a power-up: seconds of supercharged boost left (driving.ts)
   charge?: number; slide?: number; rearSlip?: number; brakeHeld?: boolean   // boost and drift, kept by the shared stepCar
 }
 /** `fade` is how much of the car is still to be seen, 1 to 0; `angle` how far it has gone over, on top of its own pitch and roll. */
@@ -720,7 +720,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.turn += .08 * (Math.atan2(Math.sin(car.heading - heading), Math.cos(car.heading - heading)) / fixedStep - car.turn)
     const wet = wetFloor(world.washer, world.water, fromX, fromY, car.z)
     const film = residue(car.tyres)
-    const grip = car.sticky ? 1 : Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
+    const grip = Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
     if (before && grip < 1) {
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
@@ -794,6 +794,12 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (onGround) {
     // Leaving a surface: a slope that rises along the direction of travel throws the car up.
     clearDrift(car)
+    // A supercharged car takes off no faster than any other can, or it would fly past where every jump comes down.
+    const speed = Math.hypot(car.vx, car.vy)
+    if (speed > boostedMost) {
+      car.vx *= boostedMost / speed
+      car.vy *= boostedMost / speed
+    }
     const launch = before ? Math.max(0, before.gx * car.vx + before.gy * car.vy) : 0
     car.phase = launch > 1 ? 'jump' : 'fall'
     car.vz = launch

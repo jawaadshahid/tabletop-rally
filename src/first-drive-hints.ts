@@ -1,5 +1,6 @@
 // Solo drive: a new driver is told, one short line at a time, what the controls do not show: that a steering bar can be had instead of
 // the ring, and how to boost. A line goes for good once the driver has done the thing, and is given up on after a few showings.
+// The driver sees an arrow at the control itself (hint-cues.css); the words are for a screen reader.
 // It only watches the car and the controls; handling is untouched.
 import type { Controls } from './driving.ts'
 import type { Steering } from './drive-stick.ts'

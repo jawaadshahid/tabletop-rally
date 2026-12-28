@@ -1453,37 +1453,6 @@ test('everything a car can hit sounds like what it is made of', async () => {
     assert.equal(hitLevel(name, 4), 0)
   }
 })
-test('the playlist plays every song in turn, or the one picked, and no bar is empty', async () => {
-  const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
-  assert.equal(songs.length, 7)
-  assert.equal(new Set(songs.map(song => song.name)).size, 7)
-  for (const song of songs) {
-    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass || partAt(song, bar).wobble || partAt(song, bar).roll, song.name + ' bar ' + bar)
-    // A riff is two bars long, in order.
-    for (const { bass = [], lead = [], answer = [], wobble = [], roll = [] } of song.parts) for (const riff of [bass, lead, answer, ...wobble, ...roll]) {
-      riff.forEach(([on], i) => assert.ok(on < 2 * barSteps && (!i || on > riff[i - 1][0]), song.name))
-    }
-  }
-  // A stand-in for the browser's synthesiser: every node takes any setting and any connection.
-  const quiet = () => {}
-  const node = () => new Proxy({}, { get: (o, key) => o[key] ??= key === 'connect' ? to => to
-    : key === 'getChannelData' ? () => new Float32Array(8) : Object.assign(() => node(), { setValueAtTime: quiet,
-      linearRampToValueAtTime: quiet, exponentialRampToValueAtTime: quiet, setTargetAtTime: quiet }) })
-  const ctx = new Proxy({ sampleRate: 100 }, { get: (o, key) => o[key] ?? node })
-  const heard = []
-  const box = jukebox(ctx, node(), 0, song => heard.push(song))
-  for (const song of songs) {
-    let seconds = 0
-    for (let i = 0; i < song.bars * barSteps; i++) {
-      assert.equal(songs[box.current], song)
-      seconds += box.play(seconds)
-    }
-    assert.ok(Math.abs(seconds - song.bars * barSteps * stepSeconds(song)) < 1e-6)
-  }
-  box.choose(3)
-  assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 0, 3], 'round to the first again, then the one picked')
-})
-
 test('a room reports a tin impact once, even across multiple ticks between snapshots', () => {
   const race = garageRace()
   const driver = race.join(0)

@@ -1,24 +1,49 @@
-import { initialMix, levels, startingSong, type Mix } from './preferences.ts'
+import { initialMix, levels, matchMap, raceSong, type Mix } from './preferences.ts'
+import { fetchAhead } from './music.ts'
+import { menuSongs } from './songs.ts'
+import { defaultCourse } from './courses.ts'
 import type { CourseId } from './route.ts'
 import type { Controls } from './driving.ts'
 import type { GarageWorld } from './garage/garage-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
 import type { Engine } from './garage/engine-sound.ts'
 import { garageCars } from './garage/cars.ts'
-import { garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
+import { side, garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
 import { soundKeeper } from './sound-keeper.ts'
 import type { MaterialName } from './garage/impacts.ts'
 
 type Point = { x: number; y: number }
 let mix = initialMix, voice = false, driving = false, boosted = false
 let map: CourseId | undefined
-/** The settings, with the song this map starts on filled in. */
-const heardMix = () => ({ ...mix, song: startingSong(mix.song, map) })
+/** Where the player is. Each place has its own music, and only the race's can be picked. */
+export type Scene = keyof typeof menuSongs | 'race'
+let scene: Scene = 'race', trying = false
+function songNow() {
+  if (trying && mix.song !== matchMap) return mix.song
+  return scene === 'race' ? raceSong(mix.song, map ?? defaultCourse) : menuSongs[scene].name
+}
+/** The settings, with the song for this moment filled in. */
+const heardMix = () => ({ ...mix, song: songNow() })
 const keeper = soundKeeper(() => garageSound(garageCars[0].engine, heardMix(), voice))
 
 export function setMix(value: Mix) { mix = value; keeper.current?.adjust(heardMix(), voice) }
-/** Moves the music to a map's own song, unless the player picked one. */
-export function setMap(value: CourseId) { map = value; keeper.current?.adjust(heardMix(), voice) }
+/** The map to be raced. Its song is downloaded now, so that it is there when the race starts. */
+export function setMap(value: CourseId) {
+  map = value
+  if (scene !== 'race' && levels(mix, voice).music) fetchAhead(raceSong(mix.song, map))
+  keeper.current?.adjust(heardMix(), voice)
+}
+export function setScene(value: Scene) {
+  if (scene === value) return
+  scene = value
+  keeper.current?.adjust(heardMix(), voice)
+}
+/** While a driver chooses a race song in Settings, it plays there and then, wherever they are. */
+export function trySong(on: boolean) {
+  if (trying === on) return
+  trying = on
+  keeper.current?.adjust(heardMix(), voice)
+}
 export function setVoice(joined: boolean) {
   voice = joined
   document.getElementById('voice-mix')!.hidden = !voice
@@ -57,6 +82,7 @@ export function driveAudio(world: GarageWorld, car: HeardCar, engine: Engine, co
 export const trackMix = () => ({ level: driving ? levels(mix, voice).effects : 0, cars: mix.sound === 'full' })
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
+const honking = new Set<number>()
 let previous: NonNullable<Frame['desk']>['garage']
 export function roomAudio(world: GarageWorld, frame: Frame, slot: number, controls: Controls, delta: number) {
   const desk = frame.desk, state = desk?.garage
@@ -83,6 +109,15 @@ export function roomAudio(world: GarageWorld, frame: Frame, slot: number, contro
     }
   }
   driveAudio(world, mine, engine, controls, delta, others, heard)
+  // The air horns (power-ups.ts), each once as it starts.
+  for (const pose of frame.cars.keys()) {
+    if (!((state.pick?.held?.[pose]?.[2] ?? 0) & 8)) honking.delete(pose)
+    else if (!honking.has(pose)) {
+      honking.add(pose)
+      const from = frame.cars[pose]
+      if (from && mix.effects) keeper.current?.horn(.3 * (pose === slot ? 1 : near(mine, from)), side(mine, from.x, from.y))
+    }
+  }
 }
 
 /** How far off a hazard can be heard. */
