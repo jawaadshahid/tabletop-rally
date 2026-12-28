@@ -1,7 +1,7 @@
 // The Bathroom as Blender made it, with its soft light and the shadows of all that stands still baked on
 // (art/bathroom/build_bathroom_art.py). The sun is live, as in the home office, so whatever moves throws a true shadow.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Asset, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec3,
+  ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec3,
 } from 'playcanvas'
 import type { Application, RenderComponent } from 'playcanvas'
 import lightUrl from '../assets/bathroom/bathroom-lightmap.webp?url&no-inline'
@@ -9,6 +9,8 @@ import roomUrl from '../assets/bathroom/bathroom-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/bathroom/bathroom-shade.webp?url&no-inline'
 import thingsUrl from '../assets/bathroom/bathroom-things.glb?url'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { bathroom } from './bathroom-course.ts'
@@ -37,17 +39,8 @@ const roomLines = [
 ] as const
 
 type Kit = { instantiateRenderEntity(): Entity }
-function loadKit(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Kit>((resolve, reject) => {
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
-}
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
 type Part = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial; front: MeshInstance }
 const faded = .08, fadeTime = 200
@@ -55,7 +48,7 @@ const faded = .08, fadeTime = 200
 /** The room, and the things in it that move. `sun` is the light on what moves: the room shades that. */
 export async function bathroomArt(app: Application, sun: Entity, reflections: Texture) {
   const device = app.graphicsDevice
-  const [room, kit, lightPicture, shadePicture] = await Promise.all([loadKit(app, 'Bathroom', roomUrl), loadKit(app, 'Bathroom things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
+  const [room, kit, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Bathroom', roomUrl), loadModel(app, 'Bathroom things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
   const picture = (name: string, source: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: source.width, height: source.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
     texture.setSource(source)
