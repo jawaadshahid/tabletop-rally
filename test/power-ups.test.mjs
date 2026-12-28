@@ -14,7 +14,7 @@ import { track as shed } from '../src/garage/garage-course.ts'
 import { garageSession, stepGarageCar } from '../src/garage/garage-physics.ts'
 import { office } from '../src/office/office-course.ts'
 import { gardenSession } from '../src/garden/garden-course.ts'
-import { capsuleSpots, jetHigh, ownPlaces, powerUpKinds, powerUps, slickLength, slickReach, spinFor, superFor } from '../src/power-ups.ts'
+import { capsuleSpots, hornReach, jetHigh, ownPlaces, powerUpKinds, powerUps, slickLength, slickReach, spinFor, superFor } from '../src/power-ups.ts'
 import { goneWith, roofsOf } from '../src/power-up-view.ts'
 import { powerUpModels } from '../src/power-up-models.ts'
 import { jetSmoke } from '../src/jet-smoke.ts'
@@ -57,7 +57,7 @@ test('every track has one of each power-up, always in the same place, each where
     assert.equal(race.garageState().pick, undefined, track + ': none until the race asks for them')
     race.usePowerUps()
     const { spots, ready, holds } = race.garageState().pick, n = race.course.n
-    assert.deepEqual([...holds].sort(), [0, 1, 2, 3], track + ' has one of each')
+    assert.deepEqual([...holds].sort(), [0, 1, 2, 3, 4], track + ' has one of each')
     const again = start()
     again.usePowerUps()
     assert.deepEqual([again.garageState().pick.spots, again.garageState().pick.holds], [spots, holds], track + ': where they always are')
@@ -261,7 +261,7 @@ test('each power-up stands where the road ahead suits it, and the same one comes
   assert.ok(kinds.indexOf('catch') >= 4, 'the safety catch where the road is high')
   assert.ok(![2, 3].includes(kinds.indexOf('battery')), 'the battery not before the bends')
   const picks = powerUps(straight), { spots: places, holds } = picks.motion()
-  assert.equal(places.length, 4)
+  assert.equal(places.length, 5)
   for (let i = 0; i < 3; i++) {
     picks.step([driver(0, places[0] * 20)])
     assert.equal(picks.motion().events[0][1], powerUpKinds[holds[0]])
@@ -334,6 +334,31 @@ test('oil and jets can both be carried: the newest goes first', () => {
   me.use = true
   picks.step([me])
   assert.deepEqual(picks.motion().held, { 0: [0, 1, 2] }, 'flying, with the oil still to come')
+})
+
+test('the horn spins out every car close by on the same level, and nobody else', () => {
+  const picks = holding('horn'), me = driver(0, 500)
+  picks.step([me])
+  assert.deepEqual(picks.motion().held, { 0: [0, 3, 0] }, 'carried')
+  me.car.x = 700
+  const at = (slot, x, more) => driver(slot, x, { heading: 0, ...more })
+  const ahead = at(1, 700 + hornReach - 5), behind = at(2, 700 - hornReach + 5), far = at(3, 700 + hornReach + 5), above = at(4, 720, { z: 95 }), flying = at(5, 680, { phase: 'jump' })
+  const all = [me, ahead, behind, far, above, flying]
+  picks.step(all)
+  me.use = true
+  picks.step(all)
+  const told = picks.motion()
+  assert.deepEqual(told.events, [[1, 'honked'], [2, 'honked']])
+  assert.equal(told.held[0][2], 8, 'seen and heard')
+  assert.equal(ahead.car.vx, 240)
+  assert.equal(me.car.vx, 300, 'not its own driver')
+  me.use = false
+  let most = 0
+  for (let i = 0; i < spinFor * second + 2; i++) { picks.step(all); most = Math.max(most, Math.abs(behind.car.heading)) }
+  assert.ok(Math.abs(most - 2 * Math.PI) < 1e-6, 'once right round')
+  assert.equal(far.car.heading + above.car.heading + flying.car.heading + me.car.heading, 0)
+  assert.equal(picks.motion().held, undefined, 'over')
+  assert.equal(picks.carries(0), undefined, 'used up')
 })
 
 test('the smoke of the jets starts at each wheel and is gone soon after they stop', () => {
@@ -429,8 +454,8 @@ test('in a room: a driver who takes the oil and presses the button pours it, and
 })
 
 test('a driver is told in a few words about every power-up they take or meet, and both lobby choices travel together', () => {
-  for (const what of [...powerUpKinds, 'oiled', 'saved']) assert.match(powerUpWords[what], /\S+ \S+/, what)
-  assert.equal(Object.keys(powerUpWords).length, powerUpKinds.length + 2)
+  for (const what of [...powerUpKinds, 'oiled', 'honked', 'saved']) assert.match(powerUpWords[what], /\S+ \S+/, what)
+  assert.equal(Object.keys(powerUpWords).length, powerUpKinds.length + 3)
   const { setup } = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ time: 0, round: 1, idle: false, players: [],
     race: { mode: 'laps', setup: { mode: 'laps', revision: 1, ready: [], powerUps: true, computers: 2 }, phase: 'practice', countdown: 0, order: [], interrupted: false } })))).race
   assert.deepEqual([setup.powerUps, setup.computers], [true, 2])
@@ -450,7 +475,7 @@ test('automated race: with power-ups on, three computer drivers still finish thr
   }
   assert.equal(room(false).desk.garageState().pick, undefined)
   const made = room(true), seen = {}
-  assert.equal(made.desk.garageState().pick.ready, 0b1111)
+  assert.equal(made.desk.garageState().pick.ready, 0b11111)
   let tick = 0
   for (; tick < made.startTick; tick++) stepRoom(made, tick)
   assert.equal(made.desk.garageState().pick.events, undefined, 'nothing is taken on the grid during the countdown')

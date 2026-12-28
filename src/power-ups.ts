@@ -1,20 +1,21 @@
 // Power-ups for room races. Toys hover over calm, flat stretches of the road, each showing what it gives and each in a place of its own on
 // the track, the same every race, so that a driver can learn where to go for what. Driving through one takes it. Two work at once and
-// help whoever took them. Two are carried until their driver presses for them: the oil, poured out behind the car as it drives, for the
-// cars that follow, and the jets, which lift the car off the road for about a second. The room moves every car exactly as before; a
+// help whoever took them. Three are carried until their driver presses for them: the oil, poured out behind the car as it drives, for the
+// cars that follow; the jets, which lift the car off the road for about a second; and the air horn, whose blast spins out every car close
+// by. The room moves every car exactly as before; a
 // power-up only changes what the car carries into that step.
 import { clearDrift, fixedStep } from './driving.ts'
 import { wheels } from './garage/garage-physics.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 
 /** What can stand on the road. */
-export const powerUpKinds = ['catch', 'battery', 'slick', 'jets'] as const
+export const powerUpKinds = ['catch', 'battery', 'slick', 'jets', 'horn'] as const
 export type PowerUpKind = typeof powerUpKinds[number]
 /** Those that wait for their driver's press, by the number the room tells them as. */
-export const carriedKinds = [undefined, 'slick', 'jets'] as const
-export type CarriedKind = 'slick' | 'jets'
-/** What happened to a driver: a capsule taken, oil driven through, or a fall the safety catch saved. */
-export type PowerUpEvent = PowerUpKind | 'oiled' | 'saved'
+export const carriedKinds = [undefined, 'slick', 'jets', 'horn'] as const
+export type CarriedKind = 'slick' | 'jets' | 'horn'
+/** What happened to a driver: a capsule taken, oil driven through, another's horn, or a fall the safety catch saved. */
+export type PowerUpEvent = PowerUpKind | 'oiled' | 'honked' | 'saved'
 /** What a room tells its drivers about the power-ups, with each picture of the race. */
 export type PowerUpMotion = {
   /** Where the capsules stand, as samples of the track's road. */
@@ -27,13 +28,13 @@ export type PowerUpMotion = {
   slicks?: Array<[slot: number, left: number, line: number[]]>
   /** By slot: 1 while a safety catch is armed, what the next press uses, as a place in
    *  `carriedKinds`, and what is at work, added up: 1 while oil pours, 2 while the jets fire,
-   *  4 while the boost is supercharged. Then the seconds of that left, if any. */
-  held?: Record<number, [caught: 0 | 1, next: 0 | 1 | 2, busy: number, supercharge?: number]>
+   *  4 while the boost is supercharged, 8 while the horn sounds. Then the seconds of that left, if any. */
+  held?: Record<number, [caught: 0 | 1, next: 0 | 1 | 2 | 3, busy: number, supercharge?: number]>
   /** Since the last picture: who, and what. */
   events?: Array<[slot: number, what: PowerUpEvent]>
 }
 
-export const capsules = 6             // spots looked for round a lap. Four are used: see `ownPlaces`
+export const capsules = 6             // spots looked for round a lap. Five are used: see `ownPlaces`
 export const capsuleHover = 9         // units above the road
 // A capsule wants a calm stretch: so many units of road either side over which it turns no more than so many radians and climbs no
 // more than so many units. Where a sixth of the lap has none that calm, the second, looser measure is tried.
@@ -57,11 +58,15 @@ const jetGap = 34                     // units kept clear between the car's whee
 const strayFor = 2                    // s off the course after coming down before the car is put back on it
 // Oil spins a car right round, once, while it slides on the way it was going. It then has oily tyres until it has rolled them clean.
 export const spinFor = 1.1            // s
-const oilSlows = .8                   // what is left of the car's speed as it meets the oil
+const spinSlows = .8                  // what is left of the car's speed as it starts to spin
 const spinDrag = .55                  // 1/s of speed lost as it spins: it leaves the oil with a bit under half of what it had
 const spinSteer = .5                  // rad/s: how fast a driver can bend its way meanwhile
-const spinRest = 2.5                  // s after a spin in which no oil spins it again
+const spinRest = 2.5                  // s after a spin in which nothing spins it again
 const ownOil = 1.5                    // s after the last of it is out before a driver's own oil works on them too
+// The air horn spins out every other car this near on the same level, whichever side it is on.
+export const hornReach = 200          // units, about five cars long
+const hornHigh = 45                   // units above or below. A car up on its jets is out of it
+const hornFor = .5                    // s it is seen and heard
 export const superFor = 6             // s of supercharged boost in a battery, twice a full charge, used only while boosting
 type Road = { n: number; pose(sample: number): { x: number; y: number; z: number; heading: number } }
 export type CapsuleSpot = { x: number; y: number; z: number; sample: number }
@@ -113,10 +118,9 @@ type Driver = { slot: number; car: GarageCar; use?: boolean; boost?: boolean; st
 const ahead = 1300 // units of road after a spot that say what would be useful there, about three seconds' driving
 
 /** Which power-up stands where: one of each a lap, each in a place of its own, the same in every race on a track, so that drivers learn
- *  where to go for what. Each stands before the road it helps with most: the safety catch before a high stretch,
- *  the battery before a straight, the
- *  jets where it neither climbs far nor turns hard, and the oil where the road is low and winding, to be hard to steer round. A spot nothing needs is
- *  left empty. */
+ *  where to go for what. Each stands before the road it helps with most: the safety catch before a high stretch, the battery before
+ *  a straight, the jets where it neither climbs far nor turns hard, and the oil where the road is low and winding, to be hard to steer
+ *  round. The horn is good anywhere and takes what they leave. Any other spot is left empty. */
 export function ownPlaces(road: Road, spots: readonly CapsuleSpot[]): (PowerUpKind | undefined)[] {
   const measures = spots.map(({ sample }) => {
     let long = 0, turn = 0, high = 0, count = 0
@@ -137,9 +141,9 @@ export function ownPlaces(road: Road, spots: readonly CapsuleSpot[]): (PowerUpKi
   const bends = scaled('turn'), high = scaled('high')
   const suits: Record<PowerUpKind, (i: number) => number> = {
     catch: i => 1.5 * high[i], battery: i => 1 - bends[i], slick: i => .5 * (1 - high[i]) + .3 * bends[i],
-    jets: i => .4 * (1 - high[i]) + .5 * (1 - bends[i]),
+    jets: i => .4 * (1 - high[i]) + .5 * (1 - bends[i]), horn: i => .1 * bends[i],
   }
-  // Every way of handing them out is tried: six spots and four kinds make 360.
+  // Every way of handing them out is tried: six spots and five kinds make 720.
   let best: number[] = [], most = -Infinity
   const hand = (given: number[], sum: number) => {
     if (given.length === Math.min(powerUpKinds.length, spots.length)) {
@@ -162,9 +166,9 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   const slicks: Slick[] = []
   /** `loads` is what waits for a press, the newest first. `pouring` is the streak a car is laying: how much road it has still to cover, and
    *  for how long at most. `jets` is the flight it is on, from the road it left. `down` counts the seconds since it landed from one. */
-  type Held = { car: GarageCar; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; spin?: { time: number; way: number; speed: number; askew: number; going: number }; rest: number; boosting: boolean; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
+  type Held = { car: GarageCar; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; spin?: { time: number; way: number; speed: number; askew: number; going: number }; rest: number; boosting: boolean; blast: number; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
   const held = new Map<number, Held>()
-  const nothing = (car: GarageCar, pressed: boolean): Held => ({ car, caught: false, loads: [], pressed, stray: 0, rest: 0, boosting: false })
+  const nothing = (car: GarageCar, pressed: boolean): Held => ({ car, caught: false, loads: [], pressed, stray: 0, rest: 0, boosting: false, blast: 0 })
   let events: NonNullable<PowerUpMotion['events']> = []
 
   function take({ slot, car, use }: Driver, kind: PowerUpKind) {
@@ -239,7 +243,30 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
     }
   }
 
-  /** Turns a car that has met oil round once, quickly at first. Its tyres hold nothing meanwhile, so it slides on, its driver able to bend its
+  /** Starts a car spinning, unless it has only just done so. */
+  function loseGrip({ slot, car, steer, use }: Driver, why: 'oiled' | 'honked') {
+    const mine = held.get(slot) ?? nothing(car, !!use)
+    if (mine.rest) return
+    held.set(slot, mine)
+    clearDrift(car)
+    car.vx *= spinSlows
+    car.vy *= spinSlows
+    const speed = Math.hypot(car.vx, car.vy), going = speed > 20 ? Math.atan2(car.vy, car.vx) : car.heading
+    mine.spin = { time: spinFor, way: (steer || car.turn) < 0 ? -1 : 1, speed, going, askew: turned(car.heading - going) }
+    mine.rest = spinFor + spinRest
+    events.push([slot, why])
+  }
+
+  function honk({ slot, car }: Driver, mine: Held, drivers: readonly Driver[]) {
+    mine.blast = hornFor
+    for (const other of drivers) {
+      const { phase, x, y, z } = other.car
+      if (other.slot === slot || phase !== 'surface' && phase !== 'landed') continue
+      if (Math.abs(z - car.z) < hornHigh && Math.hypot(x - car.x, y - car.y) < hornReach) loseGrip(other, 'honked')
+    }
+  }
+
+  /** Turns a car that has lost its grip round once, quickly at first. Its tyres hold nothing meanwhile, so it slides on, its driver able to bend its
    *  way only a little, and comes out facing the way it is going. */
   function spinOut({ car, steer = 0 }: Driver, mine: Held) {
     mine.rest = Math.max(0, mine.rest - fixedStep)
@@ -289,6 +316,7 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         // One press uses one load, the newest. A button held down since before it was taken does nothing.
         const next = driver.use && !mine.pressed && (car.phase === 'surface' || car.phase === 'landed') ? mine.loads.shift() : undefined
         if (next === 'jets') takeOff(driver, mine)
+        else if (next === 'horn') honk(driver, mine, drivers)
         else if (next === 'slick') {
           const slick: Slick = { line: [], left: slickFor, owner: slot, through: new Set() }
           slicks.push(slick)
@@ -298,6 +326,7 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         fly(driver, mine)
         pour(driver, mine)
         spinOut(driver, mine)
+        if (!next) mine.blast = Math.max(0, mine.blast - fixedStep)
         mine.boosting = !!driver.boost && !!car.supercharge
       }
       // The safety catch: a fall that would have wrecked the car puts it back on the road at once, the one time.
@@ -317,16 +346,8 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         // A driver's own oil lets them drive clear of it first.
         if (slick.through.has(slot) || held.get(slot)?.rest || slick.owner === slot && slick.left > slickFor - ownOil) continue
         if (!on(slick, car)) continue
-        const met = held.get(slot) ?? nothing(car, !!driver.use)
-        held.set(slot, met)
         slick.through.add(slot)
-        clearDrift(car)
-        car.vx *= oilSlows
-        car.vy *= oilSlows
-        const going = Math.hypot(car.vx, car.vy) > 20 ? Math.atan2(car.vy, car.vx) : car.heading
-        met.spin = { time: spinFor, way: (driver.steer || car.turn) < 0 ? -1 : 1, speed: Math.hypot(car.vx, car.vy), going, askew: turned(car.heading - going) }
-        met.rest = spinFor + spinRest
-        events.push([slot, 'oiled'])
+        loseGrip(driver, 'oiled')
       }
     }
   }
@@ -335,15 +356,15 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   function motion(): PowerUpMotion {
     const told = events
     events = []
-    const carried = [...held].filter(([, { caught, loads, pouring, jets, boosting, car }]) => caught || loads.length || pouring || jets || boosting || car.supercharge)
+    const carried = [...held].filter(([, { caught, loads, pouring, jets, boosting, blast, car }]) => caught || loads.length || pouring || jets || boosting || blast || car.supercharge)
     return {
       spots: spots.map(spot => spot.sample),
       ready: spots.reduce((bits, spot, i) => spot.back ? bits : bits | 1 << i, 0),
       holds: spots.map(spot => powerUpKinds.indexOf(spot.kind)),
       ...(slicks.length && { slicks: slicks.map(({ owner, left, line }) => [owner, Math.ceil(left), [...line]] as [number, number, number[]]) }),
-      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { caught, loads, pouring, jets, boosting, car }]) => [slot, [caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
-        (pouring ? 1 : 0) + (jets ? 2 : 0) + (boosting ? 4 : 0),
-        ...(car.supercharge ? [Math.ceil(car.supercharge * 10) / 10] : [])] as [0 | 1, 0 | 1 | 2, number, number?]])) }),
+      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { caught, loads, pouring, jets, boosting, blast, car }]) => [slot, [caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
+        (pouring ? 1 : 0) + (jets ? 2 : 0) + (boosting ? 4 : 0) + (blast ? 8 : 0),
+        ...(car.supercharge ? [Math.ceil(car.supercharge * 10) / 10] : [])] as [0 | 1, 0 | 1 | 2 | 3, number, number?]])) }),
       ...(told.length && { events: told }),
     }
   }

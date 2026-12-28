@@ -7,7 +7,7 @@ import { cameraPitch } from './isometric.ts'
 import { powerUpModels } from './power-up-models.ts'
 import { oilStreaks } from './oil-streaks.ts'
 import { jetSmoke } from './jet-smoke.ts'
-import { capsuleHover, carriedKinds, powerUpKinds } from './power-ups.ts'
+import { capsuleHover, carriedKinds, hornReach, powerUpKinds } from './power-ups.ts'
 import type { PowerUpKind, PowerUpMotion } from './power-ups.ts'
 
 type Point = { x: number; y: number; z: number }
@@ -18,8 +18,9 @@ const middle = 32                    // units from the road to a toy's middle: i
 const white: Colour = [255, 255, 255], dark: Colour = [16, 10, 24]
 const catchBlue: Colour = [90, 170, 255]
 /** The light each stands in. The safety catch matches the ring under a car that carries it. */
-const glows: Record<PowerUpKind, Colour> = { slick: [176, 84, 255], battery: [255, 206, 30], catch: catchBlue, jets: [255, 92, 56] }
+const glows: Record<PowerUpKind, Colour> = { slick: [176, 84, 255], battery: [255, 206, 30], catch: catchBlue, jets: [255, 92, 56], horn: [60, 232, 140] }
 const popFor = 450, returnFor = 320  // ms: one just taken bursts, and one that is back grows in
+const blastFor = 480                 // ms the rings of a horn are seen
 const beamHigh = 190, sparkles = 12  // units, and how many rise from each
 const around = 20, rim = Array.from({ length: around + 1 }, (_, i) => [Math.cos(i * 2 * Math.PI / around), Math.sin(i * 2 * Math.PI / around)])
 const pale = ([r, g, b]: Colour, by: number): Colour => [r + (255 - r) * by, g + (255 - g) * by, b + (255 - b) * by]
@@ -212,6 +213,19 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
     const [gx, gy] = at(-34, 0)
     ring({ x: car.x + gx, y: car.y + gy, z: car.z }, .9, 0, 40, amber, .3, 0)
   }
+  /** The air horn's blast: rings racing out from the car to as far as it reaches. `age` runs from 0 to 1. */
+  function blast(car: Point, age: number) {
+    ring(car, .9, 0, hornReach * Math.min(1, age * 1.6), glows.horn, .05 * (1 - age), .3 * (1 - age))
+    for (let i = 0; i < 4; i++) {
+      const out = age * 1.6 - i * .16
+      if (out <= 0 || out >= 1) continue
+      const far = hornReach * out, wide = 9 + 9 * out, alpha = .95 * (1 - out) ** .6
+      ring(car, 1, Math.max(0, far - wide - 3), far + 3, dark, 0, .3 * alpha)
+      ring(car, 1.1, Math.max(0, far - wide), far, pale(glows.horn, .25), 0, alpha)
+      ring(car, 1.1, far, far + 3, white, alpha, 0)
+    }
+  }
+  const honks = new Map<number, number>()
   let places: Point[] = [], placed = ''
   let was = 0, warmed = 0
   const taken: number[] = [], back: number[] = []
@@ -293,8 +307,15 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
         if (next) ring(car, 1, 26, 28.5, glows[next], beat, beat)
         if (busy & 2) firing.set(Number(slot), car)
         if (busy & 4) blaze(car, seconds + Number(slot))
+        if (!(busy & 8)) honks.delete(Number(slot))
+        else if (!honks.has(Number(slot))) honks.set(Number(slot), now)
       }
-    }
+      for (const [slot, from] of honks) {
+        const car = cars[slot], age = (now - from) / blastFor
+        if (!pick.held?.[slot]) honks.delete(slot)
+        else if (car && age < 1 && !gone(car, watched)) blast(car, age)
+      }
+    } else honks.clear()
     smoke(firing, since, vertex)
     pour(pick, cars, p => gone(p, watched))
     if (!count) {
