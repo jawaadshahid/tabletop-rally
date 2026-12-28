@@ -771,7 +771,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       instance.setParameter('material_opacity', .5)
       front.visible = true
     }
+    // The skinned baby fades independently of the furniture and needs its own shader variants.
+    doll.applyFade(.5)
     app.render()
+    doll.applyFade()
     // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
     // (the engine never clears it). So each is made both ways, or some would be built again on the road.
     const bothWays = () => {

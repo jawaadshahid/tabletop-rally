@@ -85,13 +85,17 @@ export function babyModel(app: Application, file: ArrayBuffer, knit: StandardMat
     const step = Math.min(1, (now - drawnAt) / 200)
     drawnAt = now
     thin = faint > thin ? Math.min(faint, thin + step) : Math.max(faint, thin - step)
+    applyFade()
+  }
+  // Warm-up can draw the transparent materials without advancing the live fade or the rig.
+  function applyFade(amount = thin) {
     for (const { instance, solid, glass } of parts) {
-      instance.material = thin ? glass : solid
-      instance.drawBucket = thin ? 101 : 127
-      if (thin) instance.setParameter('material_opacity', 1 - thin)
+      instance.material = amount ? glass : solid
+      instance.drawBucket = amount ? 101 : 127
+      if (amount) instance.setParameter('material_opacity', 1 - amount)
       else instance.deleteParameter('material_opacity')
     }
-    root.enabled = thin < .95
+    root.enabled = amount < .95
   }
-  return { draw }
+  return { draw, applyFade }
 }
