@@ -1,14 +1,14 @@
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
-import { jukebox, songs } from './music.ts'
 import { jetOn, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import { groundPoint } from '../isometric.ts'
+import { musicPlayer } from '../music.ts'
 import { levels, type Mix } from '../preferences.ts'
 import { hitLevel, impact, materialOf, materials } from './impacts.ts'
 import type { MaterialName } from './impacts.ts'
 
-const effectsLevel = .5, musicLevel = .2
+const effectsLevel = .5, musicLevel = .5
 const ease = .06                      // seconds for a level or a pitch to follow the car
 
 /** As much of a car as can be heard, so a car in a room will do as well as the one being simulated. */
@@ -57,7 +57,6 @@ function pedals() {
 
 // One shared audio context across track changes, voice sessions and rematches.
 export function garageSound(first: Engine, initial: Mix, joined: boolean) {
-  let song = initial.song
   let mix = initial, voiceJoined = joined, driving = false
   let motor = revCounter(first)
   // Friends' engines. Nobody tells us when they press the gas: a car that is not slowing down is taken to be on it.
@@ -262,20 +261,8 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
 
 
   const to = (param: AudioParam, value: number, time = ease) => param.setTargetAtTime(value, ctx.currentTime, time)
-  const index = () => Math.max(0, songs.findIndex(track => track.name === song))
   const playing = document.getElementById('playing')!
-  function show(i: number) {
-    playing.hidden = !mix.music || voiceJoined
-    playing.textContent = 'Now playing · ' + songs[i].name
-  }
-  const box = jukebox(ctx, musicBus, index(), show)
-  let next = 0
-  function lineUp() {
-    if (ctx.state !== 'running' || !mix.music || voiceJoined) return
-    if (next < ctx.currentTime) next = ctx.currentTime + .05
-    while (next < ctx.currentTime + .35) next += box.play(next)
-  }
-  const lining = setInterval(lineUp, 90)
+  const music = musicPlayer(ctx, musicBus)
   function adjust(value: Mix, joined: boolean) {
     mix = value
     voiceJoined = joined
@@ -283,13 +270,11 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     to(effectsBus.gain, effectsLevel * level.effects, .012)
     to(musicBus.gain, musicLevel * level.music, .012)
     to(carsBus.gain, mix.sound === 'full' ? 1 : 0, .012)
-    if (song !== mix.song) {
-      song = mix.song
-      box.choose(index())
-      next = 0
-    }
-    show(box.current)
-    lineUp()
+    // Nothing is downloaded for a driver who has the music off.
+    const heard = level.music > 0
+    music.play(heard ? mix.song : undefined)
+    playing.hidden = !heard
+    playing.textContent = 'Now playing · ' + mix.song
   }
   effectsBus.gain.value = musicBus.gain.value = 0
   adjust(initial, joined)
@@ -410,7 +395,6 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
 
   /** Silences it for good, when another is to take its place. */
   function close() {
-    clearInterval(lining)
     void ctx.close().catch(() => {})
   }
 

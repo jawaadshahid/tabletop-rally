@@ -1,4 +1,7 @@
-import { initialMix, levels, startingSong, type Mix } from './preferences.ts'
+import { initialMix, levels, matchMap, raceSong, type Mix } from './preferences.ts'
+import { fetchAhead } from './music.ts'
+import { menuSongs } from './songs.ts'
+import { defaultCourse } from './courses.ts'
 import type { CourseId } from './route.ts'
 import type { Controls } from './driving.ts'
 import type { GarageWorld } from './garage/garage-physics.ts'
@@ -12,13 +15,35 @@ import type { MaterialName } from './garage/impacts.ts'
 type Point = { x: number; y: number }
 let mix = initialMix, voice = false, driving = false, boosted = false
 let map: CourseId | undefined
-/** The settings, with the song this map starts on filled in. */
-const heardMix = () => ({ ...mix, song: startingSong(mix.song, map) })
+/** Where the player is. Each place has its own music, and only the race's can be picked. */
+export type Scene = keyof typeof menuSongs | 'race'
+let scene: Scene = 'race', trying = false
+function songNow() {
+  if (trying && mix.song !== matchMap) return mix.song
+  return scene === 'race' ? raceSong(mix.song, map ?? defaultCourse) : menuSongs[scene].name
+}
+/** The settings, with the song for this moment filled in. */
+const heardMix = () => ({ ...mix, song: songNow() })
 const keeper = soundKeeper(() => garageSound(garageCars[0].engine, heardMix(), voice))
 
 export function setMix(value: Mix) { mix = value; keeper.current?.adjust(heardMix(), voice) }
-/** Moves the music to a map's own song, unless the player picked one. */
-export function setMap(value: CourseId) { map = value; keeper.current?.adjust(heardMix(), voice) }
+/** The map to be raced. Its song is downloaded now, so that it is there when the race starts. */
+export function setMap(value: CourseId) {
+  map = value
+  if (scene !== 'race' && levels(mix, voice).music) fetchAhead(raceSong(mix.song, map))
+  keeper.current?.adjust(heardMix(), voice)
+}
+export function setScene(value: Scene) {
+  if (scene === value) return
+  scene = value
+  keeper.current?.adjust(heardMix(), voice)
+}
+/** While a driver chooses a race song in Settings, it plays there and then, wherever they are. */
+export function trySong(on: boolean) {
+  if (trying === on) return
+  trying = on
+  keeper.current?.adjust(heardMix(), voice)
+}
 export function setVoice(joined: boolean) {
   voice = joined
   document.getElementById('voice-mix')!.hidden = !voice
