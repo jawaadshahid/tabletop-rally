@@ -8,7 +8,7 @@ import { bathroom } from './bathroom-course.ts'
 import { bathroomBetween } from './bathroom-motion.ts'
 import { bathroomRenderer } from './bathroom-render.ts'
 import { bathroomHazards } from './hazards.ts'
-import { powerUpView } from '../power-up-view.ts'
+import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
 
 const { track } = bathroom
 
@@ -16,7 +16,7 @@ export async function bathroomRoomRenderer(canvas: HTMLCanvasElement, colours: n
   // Its clock is only ever set from the server's, never stepped here.
   const world = garageWorld(track), hazards = bathroomHazards(bathroom.hazards)
   const { draw, setCar, app } = await bathroomRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), { world, hazards })
-  const picks = powerUpView(app, garageCourse(bathroom.track), world, 1 / bathroom.track.unitsPerMetre)
+  const picks = powerUpView(app, garageCourse(bathroom.track), world, 1 / bathroom.track.unitsPerMetre, goneWith(roofsOf(bathroom.shapes)))
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
@@ -36,7 +36,7 @@ export async function bathroomRoomRenderer(canvas: HTMLCanvasElement, colours: n
       const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
-    picks(state.pick, poses)
+    picks(state.pick, poses, shared ? undefined : mine)
     return draw(view, poses, props, { mine, shared, identify, effect })
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, follow: officeFollower(), victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {

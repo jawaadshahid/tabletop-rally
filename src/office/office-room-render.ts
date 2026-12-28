@@ -7,14 +7,14 @@ import { officeFollower } from './office-camera.ts'
 import { office } from './office-course.ts'
 import { officeBetween } from './office-motion.ts'
 import { officeRenderer } from './office-render.ts'
-import { powerUpView } from '../power-up-view.ts'
+import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
 
 const { track } = office
 
 export async function officeRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
   const world = garageWorld(track)
   const { draw, setCar, app } = await officeRenderer(canvas, colours.map((tint, i) => ({ ...garageCars[0], id: 'grid-' + i, tint })), world.support)
-  const picks = powerUpView(app, garageCourse(office.track), world, 1 / office.track.unitsPerMetre)
+  const picks = powerUpView(app, garageCourse(office.track), world, 1 / office.track.unitsPerMetre, goneWith(roofsOf(office.shapes)))
   let mine = 0
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
@@ -33,7 +33,7 @@ export async function officeRoomRenderer(canvas: HTMLCanvasElement, colours: num
       const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
-    picks(state.pick, poses)
+    picks(state.pick, poses, shared ? undefined : mine)
     return draw(view, poses, props, { ...officeBetween(state.office, desk.nextGarage?.office, desk.progress), mine, shared, identify, effect })
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, follow: officeFollower(), victoryLift: 8, useVictoryOrigin: true })
   return roomModels((...args: Parameters<typeof camera>) => {
