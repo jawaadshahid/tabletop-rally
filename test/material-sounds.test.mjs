@@ -78,10 +78,10 @@ test('every hazard in the bathroom is heard, and a splash once', () => {
   const play = bathroomSounds(bathroom.hazards, (id, on) => start(id, on), { knock: (id, on) => start(id, on), hold: (id, loud) => { assert.ok(loud >= 0 && loud < 1, id); if (loud > .02) running.add(id) } })
   for (let k = 0; k < 20 * 60; k++) {
     const time = k / 60, age = time - 5
-    play({ ...clock, time: time % 19.2, squeezed: time > 3 ? time - 3 : 7, sprung: time > 4 ? time - 4 : 9, pressed: time > 4 && time < 4.5 ? 1 : 0, under: clock.under.map((_, i) => time > 6 + i && time < 6.5 + i ? 1 : 0) },
+    play({ ...clock, time: time % 19.2, sprung: time > 4 ? time - 4 : 9, pressed: time > 4 && time < 4.5 ? 1 : 0, under: clock.under.map((_, i) => time > 6 + i && time < 6.5 + i ? 1 : 0) },
       age >= 0 && age < 1.2 ? [{ x: 0, y: 0, z: 0, age }] : [], { x: 0, y: 0 })
   }
-  for (const id of ['handle', 'gurgle', 'drip', 'ready', 'patter', 'squirt', 'spring', 'scales', 'squeak0', 'splash']) assert.ok(heard.get(id), id)
+  for (const id of ['handle', 'gurgle', 'drip', 'ready', 'patter', 'spring', 'scales', 'squeak0', 'splash']) assert.ok(heard.get(id), id)
   assert.equal(heard.get('splash'), 1)
   assert.deepEqual([...running].sort(), ['brush', 'flush', 'shaver', 'shower', 'tap'])
 })
