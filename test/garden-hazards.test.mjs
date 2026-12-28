@@ -233,6 +233,42 @@ test('no step, gap or drop between the boards and the seesaw', () => {
   }
 })
 
+test('the bough runs on to the rope bridge with no step or gap, all over its width', () => {
+  const { world } = gardenSession(), { path, half, join } = garden.shortcut, [knee, from] = [path[3], path[2]]
+  const long = Math.hypot(knee[0] - from[0], knee[1] - from[1]), ux = (knee[0] - from[0]) / long, uy = (knee[1] - from[1]) / long
+  // The bridge climbs across the mouth: a car on either side of the fan has to come up level with it there. A car climbs a lip of 6 at most.
+  for (const off of [-half + 5, 0, half - 5]) for (const part of [.06, .25, .5, .75, .94]) {
+    const [, [x1, y1]] = join[Math.round(part * (join.length - 1))], x0 = knee[0] - uy * off - ux * 40, y0 = knee[1] + ux * off - uy * 40
+    const xm = knee[0] - uy * half * (2 * part - 1) * .9, ym = knee[1] + ux * half * (2 * part - 1) * .9
+    // Along the bough, to this board's own place in the fan, and on to the bridge.
+    let was
+    for (const [ax, ay, bx, by] of [[x0, y0, xm, ym], [xm, ym, x1, y1], [x1, y1, x1 - 60, y1]]) for (let t = 0; t <= 1; t += .01) {
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, under = world.support(x, y, (was ?? .47 * metre) + 6)
+      assert.ok(under && under.height > .4 * metre, `falls at ${(x / metre + 4.375).toFixed(2)}, ${(y / metre + 3.385).toFixed(2)}`)
+      if (was !== undefined) assert.ok(Math.abs(under.height - was) < 5, `a step from ${was.toFixed(1)} to ${under.height.toFixed(1)}`)
+      was = under.height
+    }
+  }
+})
+
+test('a car that turns off the bough early or late, slow or fast, gets on to the rope bridge', () => {
+  const { path: [, , a, b] } = garden.shortcut, heading = Math.atan2(b[1] - a[1], b[0] - a[0])
+  for (const off of [-25, 0, 25]) for (const top of [180, 300, 400]) for (const turnAt of [1, .85, .7]) {
+    const session = gardenSession(), { car } = session.state, middle = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * .35)
+    session.startAt(0)
+    session.state.sample = session.course.locate(...plan(.55, 2.6), .8 * metre).sample
+    session.state.nextGate = session.course.gates.findIndex(gate => gate.label === 'the tree house')
+    Object.assign(car, { x: middle[0] - Math.sin(heading) * off, y: middle[1] + Math.cos(heading) * off, z: middle[2], heading, vx: Math.cos(heading) * top, vy: Math.sin(heading) * top, vz: 0, phase: 'surface' })
+    const there = () => car.z > metre && car.y < plan(0, 1.95)[1]
+    for (let k = 0; k < 120 * 6 && !there(); k++) {
+      const aim = car.x > plan(turnAt, 0)[0] ? plan(.6, 2.6) : [plan(.55, 0)[0], Math.min(car.y - .35 * metre, plan(0, 2.2)[1])], speed = Math.hypot(car.vx, car.vy)
+      session.tick({ ...idle, steering: limit(turned(Math.atan2(aim[1] - car.y, aim[0] - car.x) - car.heading) * 3), gas: speed < top, brake: speed > top + 50 })
+      assert.ok(car.z > .4 * metre && car.phase !== 'crashed', `${off} aside at ${top}, turning at ${turnAt}: fell at ${(car.x / metre + 4.375).toFixed(2)}, ${(car.y / metre + 3.385).toFixed(2)}`)
+    }
+    assert.ok(there(), `${off} aside at ${top}, turning at ${turnAt}: got no further than ${(car.x / metre + 4.375).toFixed(2)}, ${(car.y / metre + 3.385).toFixed(2)}`)
+  }
+})
+
 test('the pigeon leaves an empty seesaw as it is, so that its foot is down whenever a car comes', () => {
   const session = gardenSession(), { hazards, state } = session
   for (let k = 0; k < 120 * 9; k++) { session.tick(idle); assert.equal(hazards.clock.tilt, 1) }
