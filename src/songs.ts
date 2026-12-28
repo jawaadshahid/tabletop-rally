@@ -11,7 +11,7 @@ export type Song = {
 
 /** What players pick from in Settings: one for each track, to race to. */
 export const raceSongs: readonly Song[] = [
-  { name: 'Grand Toy Box', file: 'nursery', from: 0, to: 144 * 60 / 110 },
+  { name: 'Gearbox Windup', file: 'nursery', from: 0, to: 160 * 60 / 110 },
   { name: 'Micro Turbo Cup', file: 'garden', from: 0, to: 89.6 },
   { name: 'Redline Clatter', file: 'garage', from: 0, to: 196 * 60 / 130 },
   { name: 'Dinner Rush', file: 'kitchen', from: 0, to: 69.12 },
