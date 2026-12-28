@@ -6,6 +6,7 @@ import { garageCars } from './cars.ts'
 import { between } from './gym.ts'
 import { garageQuality, garageRenderer } from './garage-render.ts'
 import { powerUpView } from '../power-up-view.ts'
+import { wreckBetween } from './in-between.ts'
 
 export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: number[]) {
   const world = garageWorld(track)
@@ -36,10 +37,7 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       // Angles accumulate beyond one turn. Never interpolate across a recovery.
       const continuous = !!flip === !!nextFlip
       const lift = mix(state.lift[i] ?? 0, continuous ? next?.lift[i] : undefined)
-      const wreck = flip && {
-        towards: flip[0], angle: mix(flip[1], nextFlip?.[1]),
-        fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined),
-      }
+      const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, ground: world.support(car.x, car.y, car.z, .5), lift, wreck }
     })
     const { x, y, z } = view

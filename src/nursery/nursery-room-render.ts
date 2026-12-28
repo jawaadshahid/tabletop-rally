@@ -9,6 +9,7 @@ import { nurseryBetween } from './nursery-motion.ts'
 import { nurseryRenderer } from './nursery-render.ts'
 import { nurseryHazards } from './hazards.ts'
 import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
+import { wreckBetween } from '../garage/in-between.ts'
 
 const { track } = nursery
 
@@ -34,7 +35,7 @@ export async function nurseryRoomRenderer(canvas: HTMLCanvasElement, colours: nu
       if (!car) return
       const next = desk.nextGarage, flip = state.flips?.[i], nextFlip = next?.flips?.[i]
       // Angles accumulate beyond one turn. Never interpolate across a recovery.
-      const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
+      const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, wreck, ride: rides[i], lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
     picks(state.pick, poses, shared ? undefined : mine)

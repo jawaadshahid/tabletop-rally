@@ -8,6 +8,7 @@ import { office } from './office-course.ts'
 import { officeBetween } from './office-motion.ts'
 import { officeRenderer } from './office-render.ts'
 import { goneWith, powerUpView, roofsOf } from '../power-up-view.ts'
+import { wreckBetween } from '../garage/in-between.ts'
 
 const { track } = office
 
@@ -30,7 +31,7 @@ export async function officeRoomRenderer(canvas: HTMLCanvasElement, colours: num
       if (!car) return
       const next = desk.nextGarage, flip = state.flips?.[i], nextFlip = next?.flips?.[i]
       // Angles accumulate beyond one turn. Never interpolate across a recovery.
-      const wreck = flip && { towards: flip[0], angle: mix(flip[1], nextFlip?.[1]), fade: mix(state.fade[i], nextFlip ? next?.fade[i] : undefined) }
+      const wreck = wreckBetween(flip, nextFlip, state.fade[i], next?.fade[i], desk.progress)
       return { ...car, wreck, lift: mix(state.lift[i] ?? 0, !!flip === !!nextFlip ? next?.lift[i] : undefined) }
     })
     picks(state.pick, poses, shared ? undefined : mine)
