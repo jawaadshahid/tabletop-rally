@@ -1,11 +1,13 @@
 // Draws the Garden preview: what stands still (garden-look.ts), what moves (garden-things.ts) and the cars. The camera is the shared one
 // (track-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
+  Application, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -48,7 +50,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   app.root.addChild(camera)
 
   // The sky, for what mirrors it.
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const picture = await createImageBitmap(await download(envUrl), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(picture)
   const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
@@ -154,16 +156,9 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   })
   type Kit = { instantiateRenderEntity(): Entity }
   const kits = new Map<string, Promise<Kit>>()
-  const loadCar = ({ name, model: url }: GarageCarModel) => new Promise<Kit>((resolve, reject) => {
-    const asset = new Asset(name, 'container', { url })
-    app.assets.add(asset)
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
   /** Give a driver another car, on the spot. */
   async function setCar(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadCar(model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)

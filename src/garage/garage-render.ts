@@ -15,7 +15,7 @@ import { hazardSounds, hazardVoices } from '../audio.ts'
 //
 // The shared camera: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
   FILTER_LINEAR, LAYERID_SKYBOX, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -28,6 +28,8 @@ import envUrl from '../assets/garage/garage-car-env.webp?url&no-inline'
 import floorWearUrl from '../assets/garage/garage-floor-wear.webp?url&no-inline'
 import groundUrl from '../assets/garage/garage-ground.webp?url&no-inline'
 import floorCracksUrl from '../assets/garage/garage-floor-cracks.webp?url&no-inline'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -109,7 +111,7 @@ function pixelsOf(picture: ImageBitmap) {
 }
 
 async function image(url: string, scale = 1) {
-  const blob = await (await fetch(url)).blob()
+  const blob = await download(url)
   // RGBM data must reach the GPU untouched: no premultiplied alpha, no colour management.
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
   const picture = await createImageBitmap(blob, options)
@@ -117,16 +119,6 @@ async function image(url: string, scale = 1) {
   const smaller = await createImageBitmap(picture, { ...options, resizeWidth: picture.width * scale, resizeHeight: picture.height * scale, resizeQuality: 'high' })
   picture.close()
   return smaller
-}
-
-function loadContainer(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Asset>((resolve, reject) => {
-    asset.once('load', () => resolve(asset))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
 }
 
 type Container = { instantiateRenderEntity(): Entity }
@@ -147,14 +139,14 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   function carLook(model: GarageCarModel) {
     const known = looks.get(model.model)
     if (known) return known.then(look => ({ ...look, model }))
-    const look = Promise.all([loadContainer(app, model.name, model.model), image(model.shadow)]).then(([asset, picture]) => {
+    const look = Promise.all([loadModel(app, model.name, model.model), image(model.shadow)]).then(([kit, picture]) => {
       const shadow = new Texture(device, {
         name: model.name + ' shadow', width: picture.width, height: picture.height, format: PIXELFORMAT_R8,
         mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR,
         addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
       })
       shadow.setSource(picture)
-      return { kit: asset.resource as unknown as Container, shadow }
+      return { kit, shadow }
     })
     looks.set(model.model, look)
     // A failed download must not stick: the next pick tries again.
@@ -163,7 +155,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   }
   try {
     const [kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, groundImage, carLooks] = await Promise.all([
-      loadContainer(app, 'Garage Shed', sceneUrl), loadContainer(app, 'Garage loose props', looseUrl),
+      loadModel(app, 'Garage Shed', sceneUrl), loadModel(app, 'Garage loose props', looseUrl),
       image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(floorWearUrl), image(floorCracksUrl), image(groundUrl),
       Promise.all(models.map(carLook)),
     ])
@@ -175,7 +167,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     })
     lightmap.setSource(lightmapImage)
 
-    const shedKit = kit.resource as Container | undefined, propKit = looseKit.resource as Container | undefined
+    const shedKit: Container | undefined = kit, propKit: Container | undefined = looseKit
     if (!shedKit || !propKit) throw new Error('Garage Shed GLB did not load')
     const shed = shedKit.instantiateRenderEntity()
     app.root.addChild(shed)

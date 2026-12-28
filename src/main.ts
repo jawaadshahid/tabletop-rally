@@ -23,7 +23,7 @@ import './menus.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
-import { finishLoading, loadingStage, navigateTo, startupError } from './loading-screen.ts'
+import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
@@ -859,13 +859,15 @@ class RaceView {
       canvas.className = 'desk-room-canvas'
       gameArea.append(canvas)
       this.showPlace = courseMap(courses[soloCourse].points)
-      loadingStage(12, 'Loading ' + courses[soloCourse].name)
+      loadingTrack(courses[soloCourse].name)
       void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
         .then(drive => { this.solo = drive })
         .catch(error => {
           console.error(error)
           this.status.textContent = startupError(canvas, courses[soloCourse].name)
-          finishLoading()
+          // Another try will not help a browser that cannot draw it.
+          if (canvas.getContext('webgl2')) loadingFailed()
+          else finishLoading()
         })
     } else finishLoading()
   }
