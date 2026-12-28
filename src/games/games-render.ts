@@ -1,11 +1,12 @@
 import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
   TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -51,14 +52,14 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
   const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 

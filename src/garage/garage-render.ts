@@ -1,3 +1,4 @@
+import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Renderer for tracks authored in Blender (see art/garage/README.md).
@@ -16,7 +17,7 @@ import { hazardSounds, hazardVoices } from '../audio.ts'
 //
 // The shared camera: same pitch, orbit, distance and field of view.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity, EnvLighting,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, CameraFrame, Color, DEVICETYPE_WEBGL2, DITHER_BAYER8, DITHER_NONE, Entity,
   FILTER_LINEAR, LAYERID_SKYBOX, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Quat,
   StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_AGX, Texture, Vec2, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -136,6 +137,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: false })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   // A car's model and baked shadow, fetched the first time it is wanted and kept for the next.
   const looks = new Map<string, Promise<Omit<CarLook, 'model'>>>()
   function carLook(model: GarageCarModel) {
@@ -238,9 +240,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
     })
     panorama.setSource(envImage)
-    const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 })
-    const reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-    lighting.destroy()
+    const reflections = app.scene.envAtlas = roomReflections(device, panorama)
     panorama.destroy()
     app.scene.skyboxIntensity = 1.1
     app.scene.ambientLight = new Color(0, 0, 0)

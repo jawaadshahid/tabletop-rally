@@ -73,12 +73,20 @@ export function loadingFailed() {
   offerRetry(loading + ' didn’t load')
 }
 
+let whenDone: (() => void) | undefined
+/** Calls back once, when the loading screen first goes. For load-times.ts. */
+export function onLoadingDone(heard: () => void) {
+  whenDone = heard
+}
+
 export function finishLoading() {
   clearInterval(watch)
   if (retry) retry.hidden = true
   show(100)
   if (splash.matches('[popover]') && splash.togglePopover) splash.togglePopover(false)
   splash.hidden = true
+  whenDone?.()
+  whenDone = undefined
 }
 
 function cover() {

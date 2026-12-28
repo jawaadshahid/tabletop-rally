@@ -881,7 +881,8 @@ class RaceView {
       gameArea.append(canvas)
       this.showPlace = courseMap(courses[soloCourse].points)
       loadingTrack(courses[soloCourse].name)
-      void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
+      const times = pageUrl.searchParams.get('loadtimes') === '1' ? import('./load-times.ts') : undefined
+      void Promise.resolve(times).then(() => import('./solo-drive.ts')).then(({ soloDrive }) => soloDrive(canvas, soloCourse))
         .then(async drive => {
           this.silent = !await soundReady()
           this.solo = drive

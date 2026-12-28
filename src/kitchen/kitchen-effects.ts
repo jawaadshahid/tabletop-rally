@@ -128,7 +128,8 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   place(slots, toaster.x, toaster.y, toaster.z + .5)
   const lever = model('lever'), slices = [model('toast'), model('toast')]
 
-  // Two small lights without shadows, for what moves; the room's own light is baked. Only those near a car in view are ever on.
+  // Two small lights without shadows, for what moves; the room's own light is baked. Only those near a car in view shine. The others are
+  // dark and not off: with one light more or fewer the engine builds its shaders again, which stops the game.
   const lightOf = (name: string, c: [number, number, number], x: number, y: number, z: number, range: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'omni', color: new Color(...c), intensity: 0, range: range * metres, castShadows: false })
@@ -155,10 +156,8 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
       fires(i, now, time)
     }
     const near = (x: number, y: number, r: number) => cars.some(car => Math.hypot(car.x - x, car.y - y) < r)
-    hobLight.enabled = near(middle.x, middle.y, 900)
-    hobLight.light!.intensity = 1.6 * fire
-    cold.enabled = near(fridge.x, fridge.y, 900)
-    cold.light!.intensity = .45
+    hobLight.light!.intensity = near(middle.x, middle.y, 900) ? 1.6 * fire : 0
+    cold.light!.intensity = near(fridge.x, fridge.y, 900) ? .45 : 0
 
     // Smoke, as off burnt toast, curls up off each car that is toasted, thicker the blacker it gets.
     for (const [i, node] of smoke.entries()) {
