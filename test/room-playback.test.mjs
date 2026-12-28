@@ -277,3 +277,30 @@ test('the longer wait for a stalling connection goes once it has been steady', (
 test('one long gap by itself does not make steering later', () => {
   assert.ok(stalling(600, 8, 5000).buffer <= 150)
 })
+
+test('updates that come late one by one do not make the cars slow down and hurry on', () => {
+  // About one update in twenty 50 to 90 ms late and the next on time: measured in a race on a laptop.
+  const playback = new RoomPlayback()
+  let next = 0, last = 0, x, held = 0
+  const speeds = []
+  for (let i = 0; i < 40 * 120; i++) {
+    const now = i * 1000 / 120
+    while (true) {
+      const turn = next / 50
+      const arrival = Math.max(last, next + (turn % 19 === 18 ? 50 + turn * 7 % 40 : 0))
+      if (arrival > now) break
+      playback.push(straight(next), arrival)
+      last = arrival
+      next += 50
+    }
+    const frame = playback.frame(1000 / 120, 0, now)
+    if (now > 10_000) {
+      if (frame.holding) held++
+      speeds.push((frame.cars[0].x - x) / (1000 / 120) / .4)
+    }
+    x = frame.cars[0].x
+  }
+  assert.equal(held, 0)
+  assert.ok(Math.min(...speeds) > .95, `slowest ${Math.min(...speeds)}`)
+  assert.ok(Math.max(...speeds) < 1.05, `fastest ${Math.max(...speeds)}`)
+})
