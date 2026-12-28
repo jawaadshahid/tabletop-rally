@@ -45,6 +45,12 @@ Each group of 20 alternates forgiving and hazardous sections. Each group contain
 
 For finished art pick individual props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty surfaces, clean silhouettes and increasingly absurd storage labels. Keep dust cosmetic and distinguish packing spills from ordinary dust. Avoid rafters hiding cars.
 
+### Storage artwork preview
+
+Open `/loft.html?section=box&seed=4` and use Try section to compare Old luggage and Joists. Edit `src/loft/storage.ts` and refresh Vite to regenerate the pine boards, finishes, labels, dust and shadows. The textures are generated once per application and shared between sections. Dust is cosmetic. The wood approaches stop at the joist crossing. Keep the path barriers simple until the custom curved scenery is ready.
+
+Stored toys use Engine and Rocking horse from Nursery and thrown_die.0 from Games Room. They sit on solid boxes outside the driving lane. The original scene files and exports are unchanged. The Garage coupe is shared by the four local cars. Low-detail fallback cars remain available while it loads.
+
 ### Blender interface
 
 Run `node art/loft/layout.mjs rafters 2 > rafters.json` from the repository root. Replace the ID and seed for another preview. The JSON gives a plan-view centreline, wall centres, full sizes and Z rotations in radians. It names the GLB to put under `src/assets/loft/`. Blender coordinates are metres with +X forward, −Y down the screen, +Z up. Use 545 driving units per metre. The origin is the section entrance at floor level. Apply object transforms and export standard glTF Y-up with embedded textures.
@@ -53,6 +59,6 @@ The loader looks up `<id>-up.glb` or `<id>-down.glb` for the generated orientati
 
 ## Preview limits
 
-The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb and Diagonal Chicane use projected distance along its centreline and rotate restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and placeholder cars for local layout testing.
+The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb and Diagonal Chicane use projected distance along its centreline and rotate restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and the Garage coupe with matching slot colours for local layout testing.
 
-Use Try section in the local preview to jump to a new feature. Replay keeps the current layout. New loft starts a fresh course. The server sends the VHS trigger index and elapsed time to reconstruct the cascade. Lamp motion uses the same clock as the rollers. Final art, dust, audio, power-ups and production selection remain outside this preview.
+Use Try section in the local preview to jump to a new feature. Replay keeps the current layout. New loft starts a fresh course. The server sends the VHS trigger index and elapsed time to reconstruct the cascade. Lamp motion uses the same clock as the rollers. Final scenery, audio, power-ups and production selection remain outside this preview.

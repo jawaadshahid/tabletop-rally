@@ -1,3 +1,4 @@
+import { loftStorage } from './storage.ts'
 import { sectionArt } from './art.ts'
 import { connectLoft, present } from './network.ts'
 import { carModels } from './models.ts'
@@ -13,6 +14,7 @@ import { span, firstSection, type Part } from './route.ts'
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
 const decorate = sectionArt(app)
+const storage = loftStorage(app)
 const camera = new pc.Entity()
 camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
@@ -43,7 +45,7 @@ function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:nu
 const colours = ['#ffb51b','#55baff','#f95d52','#72da98']
 const models = colours.map(colour => {
   const car = new pc.Entity()
-  const shadow = box(app.root,'#312323',2,2,.6,41,23,1)
+  const shadow = storage.carShadow()
   box(car,'#23212a',0,0,4,31,22,7)
   box(car,colour,0,0,8,38,19,8)
   box(car,'#293649',-3,0,14,20,16,6)
@@ -189,6 +191,7 @@ function build(part: Part) {
   const root = new pc.Entity()
   const { gap, kind } = part
   root.setPosition(part.start,0,0)
+  storage.floor(root,part)
   for (let i = 0; i < 12; i++) {
     const x = i * 100 + 50
     if (gap && i >= 4 && i < 8) {
@@ -212,8 +215,9 @@ function build(part: Part) {
     const { y, heading, length } = wall
     const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
     box(root,'#694a37',x+2,y+4,1,length*2,wall.width*2+2,2,heading)
-    const lift = part.path ? (Math.floor(i/2)%5)*.24 : 0
+    const lift = (Math.floor(i/2)%5)*.24
     box(root,colour,x,y,19+lift,length*2-5,wall.width*2-1,36,heading)
+    if (storage.lid(root,part,i,lift)) continue
     if (part.path && part.walls.slice(Math.max(0,i-6),i).some(w=>Math.hypot(w.x-wall.x,w.y-wall.y)<24)) continue
     box(root,kind===1?'#bb9161':'#deae74',x,y,38+lift,13,wall.width*2-2,2,heading)
   }
@@ -287,6 +291,7 @@ const counters = colours.map(colour => {
 const names = [auto?'Gold':'You','Blue','Red','Green']
 const network = connectLoft()
 const selectModel = carModels(app)
+if (!network) models.forEach(({car},slot)=>void selectModel(car,0,colours[slot]))
 let lag = 0
 let started = false
 app.on('update', (dt:number) => {
