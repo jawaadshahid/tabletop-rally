@@ -1,4 +1,4 @@
-import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setVoice } from './audio.ts'
+import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setScene, setVoice, trySong } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
@@ -219,6 +219,8 @@ function renderRoom(update: RoomUpdate) {
     gameShell.classList.remove('keyboard-help-faded')
   }
   const phase = snapshot?.race.phase
+  // A race against the AI has no lobby to wait in. While the room is out of reach, the music stays as it was.
+  if (phase) setScene(phase === 'finished' ? 'results' : phase === 'practice' && !soloRace ? 'lobby' : 'race')
   // Changing name, car or track belongs to the lobby. The race may start while one of them is open.
   if (phase !== 'practice' && previous?.phase === 'practice') {
     for (const id of ['track-screen', 'garage-screen']) document.querySelector<HTMLDialogElement>('#' + id)!.close()
@@ -1163,7 +1165,16 @@ class RaceView {
   }
 }
 
-if (!roomCode && !atMenu) setMap(soloCourse)
+if (atMenu) {
+  setScene('menu')
+  const garage = document.querySelector('#garage-screen')!
+  garage.addEventListener('opened', () => setScene('lobby'))
+  garage.addEventListener('close', () => setScene('menu'))
+} else if (!roomCode) setMap(soloCourse)
+else if (soloRace) setMap(soloCourse)
+else if (!lastRoomUpdate.snapshot) setScene('lobby')
+document.querySelector('#song')!.addEventListener('input', () => trySong(true))
+document.querySelector('#settings')!.addEventListener('close', () => trySong(false))
 enableAudio(mix)
 const profileCar = document.querySelector<HTMLElement>('#profile-car')!
 const profileModel = document.querySelector<HTMLSelectElement>('#profile-model')!
