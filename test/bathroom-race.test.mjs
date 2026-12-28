@@ -157,7 +157,7 @@ test('cars that stop on a bath toy both go in: put back clear of each other in a
   for (let i = 1; i < 4 / fixedStep && room.phase === 'racing'; i++) stepRoom(room, room.startTick + i)
   assert.deepEqual(room.lives, [2, 3])
   assert.equal(room.phase, 'countdown')
-  assert.deepEqual(room.desk.garageState().bathroom.clock.slice(4), Array(8).fill(0), 'the next round finds the pads up')
+  assert.deepEqual(room.desk.garageState().bathroom.clock.slice(3), Array(8).fill(0), 'the next round finds the pads up')
 })
 
 test('cutting across to a later piece of road never takes the lead, and the driver is put back and told', () => {
@@ -208,10 +208,9 @@ test('everyone is told where the hazards are, and nothing runs backwards', () =>
   assert.deepEqual(got.garage.bathroom, room.desk.garageState().bathroom)
   assert.ok(JSON.stringify(got.garage).length < 400)
   const zero = [0, 0, 0, 0]
-  const from = { clock: [cycle - .02, 7, 1, 0, ...zero, ...zero], splashes: [[1, 2, 3, .5]] }, to = { clock: [.03, .02, 1.05, 1, .1, 0, 0, 0, .4, 0, 0, 0] }
+  const from = { clock: [cycle - .02, 1, 0, ...zero, ...zero], splashes: [[1, 2, 3, .5]] }, to = { clock: [.03, 1.05, 1, .1, 0, 0, 0, .4, 0, 0, 0] }
   const half = bathroomBetween(from, to, .5)
   assert.ok(Math.abs(half.clock.time - .005) < .002, 'over the end of its cycle')
-  assert.equal(half.clock.squeezed, 7, 'squeezed again in between')
   assert.ok(Math.abs(half.clock.sprung - 1.025) < .001 && Math.abs(half.clock.pressed - .5) < .001)
   assert.ok(Math.abs(half.clock.dips[0] - .05) < .001 && Math.abs(half.clock.under[0] - .2) < .001)
   assert.ok(Math.abs(half.splashes[0].age - .525) < .001)

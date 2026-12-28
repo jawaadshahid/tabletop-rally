@@ -4,7 +4,7 @@ import { hazardSounds, hazardVoices } from '../audio.ts'
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
 // The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
   PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { GraphNode, RenderComponent } from 'playcanvas'
@@ -15,6 +15,8 @@ import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import '../model-decoder.ts'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -212,24 +214,15 @@ const roomLines = [
 ] as const
 
 type Kit = { instantiateRenderEntity(): Entity }
-function loadKit(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Kit>((resolve, reject) => {
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
-}
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
 export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], support: GarageWorld['support']) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
 
-  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Home office', roomUrl), loadModel(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -909,9 +902,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
       lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
   })
-  const kits = new Map<string, ReturnType<typeof loadKit>>()
+  const kits = new Map<string, Promise<Kit>>()
   async function wear(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)

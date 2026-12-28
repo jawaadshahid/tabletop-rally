@@ -50,6 +50,7 @@ FINISHES.update({
     "paintwork": dict(tex="painted", tile=.6, uv="grain", relief=.5, long=1.4, shine=.7),
     "mirror": dict(rough=.03, metal=1),
     "fern": dict(rough=.5),
+    "laminate": dict(rough=.24),
     "teak": dict(tex="planks", tile=1.24, uv="grain", relief=.9, long=2.097, boards=8),
     "frosted": dict(rough=.5),
 })
@@ -1826,63 +1827,94 @@ def moving():
     m.cut("satin", "#e5402f", [(-.008, -.0022), (.034, -.0006), (.034, .0006), (-.008, .0022)], .0010, (0, 0, .0014))
     m.turned("satin", "#e5402f", [(0, 0), (.0045, 0), (.0040, .0022), (0, .0024)], (0, 0, .0012), sides=14)
 
-    # The toothpaste: a half-used tube, flat where it is crimped and fat at its shoulder. The game's road over it has the same shape.
-    s, high = spec["paste"]["pad"], spec["paste"]["high"] * U
-    w = 2 * s["halfX"] * U
+    # The toothpaste: a tube about half used, flat at its crimp and round at its shoulder, dented where it was squeezed. The game builds
+    # the paste itself (src/bathroom/toothpaste.ts), out of the nozzle.
+    s = {k: v if k == "heading" else v * U for k, v in spec["paste"]["tube"].items()}
+    half, back, front, neck, high = (s[k] for k in ("half", "back", "front", "neck", "high"))
     m = new("Toothpaste tube")
-    def skin(u, v):
-        """A spot on its upper side: u from the crimp to the shoulder, v across."""
-        half = (.070 + (.052 - .070) * u)
-        dent = .0011 * noise.noise(Vector((u * 5, v * 1.6, 2))) * math.sin(math.pi * min(1, u * 1.1)) + .0006 * max(0, math.sin(u * 21 + v * 1.2)) * max(0, 1 - u * 1.8)
-        return Vector((w * (u - .5), v * half, .0006 + (.0016 + (high - .0016) * u ** .8) * max(0, 1 - abs(v) ** 2.6) ** .5 + dent * (1 - v * v)))
-    def patch(material, colour, u0, u1, v0, v1, lift=0.0, n=20, k=16):
+    ease = lambda t: t * t * (3 - 2 * t)
+    def skin(u, a):
+        """A spot on its skin: u from the crimp to the shoulder, a round it, 0 to pi over the top from right to left."""
+        side, up = math.cos(a), math.sin(a)
+        wide = back + (front - back) * ease(u)
+        tall = .0026 + (high - .0026) * (1 - (1 - u) ** 1.7) * (1 - .10 * math.exp(-((u - .42) / .16) ** 2))
+        # Sagging on the counter it is flatter underneath.
+        x, y, z = 2 * half * (u - .5), wide * side, tall * (.44 + .56 * up if up > 0 else .44 * (1 - abs(up) ** .7))
+        if up > 0:
+            hollow = .0135 * math.exp(-((u - .40) / .105) ** 2 - ((side - .24) / .34) ** 2) + .0095 * math.exp(-((u - .63) / .075) ** 2 - ((side + .42) / .26) ** 2)
+            rumple = noise.noise(Vector((u * 7, side * 2.4, 3.1)))
+            fold = .0019 * math.exp(-u * 4.2) * math.sin(side * 19 + 5 * u + 2.2 * rumple) * min(1, u * 14)
+            crease = -.0034 * math.exp(-((u - .27 - .10 * side + .02 * rumple) / .013) ** 2) - .0030 * math.exp(-((u - .87 + .05 * side) / .011) ** 2) * (side > -.3) * min(1, (side + .3) * 4)
+            z += up ** .8 * (-hollow + fold + crease + .0007 * rumple * math.sin(math.pi * u))
+        return Vector((x, y, max(0, z)))
+    def over(u, y):
+        """The top of it, this far to one side of its middle."""
+        wide = back + (front - back) * ease(u)
+        return skin(u, math.acos(max(-1, min(1, y / wide))))
+    def patch(material, colour, u0, u1, a0, a1, lift=0.0, n=20, k=16, bend=lambda u: 0):
         bm = bmesh.new()
-        grid = [[bm.verts.new(skin(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * q / k) + Vector((0, 0, lift))) for q in range(k + 1)] for i in range(n + 1)]
+        grid = []
+        for i in range(n + 1):
+            u = u0 + (u1 - u0) * i / n
+            grid.append([bm.verts.new(skin(u, a0 + (a1 - a0) * q / k + bend(u)) + Vector((0, 0, lift))) for q in range(k + 1)])
         for i in range(n):
             for q in range(k):
-                bm.faces.new((grid[i][q], grid[i + 1][q], grid[i + 1][q + 1], grid[i][q + 1]))
+                bm.faces.new((grid[i][q], grid[i][q + 1], grid[i + 1][q + 1], grid[i + 1][q]))
         bm.normal_update()
-        for face in bm.faces:
-            face.smooth = True
         m.add(bm, material, colour, as_drawn=True)
-    patch("gloss", "#1a9aa6", 0, 1, -1, 1)
-    patch("gloss", "#fdfefd", .16, .97, -.40, .62, .00025, 20, 8)        # its print: a white band with a name, and two stripes
-    patch("gloss", "#e5484d", .16, .97, -.62, -.47, .00025, 20, 1)
-    patch("gloss", "#8fe0d6", .16, .97, .69, .78, .00025, 20, 1)
-    m.box("satin", "#e9eff0", (.014, .140, .0030), (-w / 2 + .003, 0, .0002), .0008)          # the crimp, with its ridges
-    for q in range(5):
-        m.box("satin", "#c5d0d3", (.0010, .138, .0006), (-w / 2 - .0016 + q * .0024, 0, .0031), 0)
-    top = skin(.56, .11)
-    m.text("gloss", "#17a398", "MINT", .046, (top.x, top.y, top.z + .0012), turn=(0, -.028, 0), wide=.100)
-    shoulder = []                                                         # it closes in a cone, with a threaded neck
-    for part, x, thick in ((1, .5, high), (.86, .515, high * .98), (.50, .545, .0105), (.24, .56, .0100)):
-        shoulder.append([Vector((w * x, part * .052 * math.cos(a), max(.0004, thick * (.5 + .5 * math.sin(a))))) for a in (2 * math.pi * q / 28 for q in range(28))])
-    lofted(m, "gloss", "#167f8a", shoulder, close=True)
-    m.rod("satin", "#f3f6f6", (w * .555, 0, .0056), (w * .555 + .016, 0, .0056), .0052, 18)
-    for q in range(3):
-        m.rod("satin", "#dbe3e5", (w * .555 + .004 + q * .004, 0, .0056), (w * .555 + .0054 + q * .004, 0, .0056), .0058, 18)
+    patch("laminate", "#1597a5", 0, 1, -.35, math.pi + .35, 0, 92, 44)
+    # Its print: a white panel swelling towards the shoulder, a red line under it and a mint one over it.
+    sway = lambda u: .10 * math.sin(u * 2.6 + .4)
+    patch("laminate", "#c6d0d0", .13, 1, .86, 2.16, .0012, 64, 26, sway)
+    patch("laminate", "#e23d45", .13, 1, 2.22, 2.40, .0012, 64, 4, sway)
+    patch("laminate", "#8ee6d6", .13, 1, .70, .80, .0012, 64, 2, sway)
+    def printed(words, tall, u, y, colour, long):
+        """Lettering that lies on the skin."""
+        o = m.text("laminate", colour, words, tall, (0, 0, 0), wide=long)
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        for _ in range(4):
+            bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > .0032], cuts=1)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        lie = m.at.inverted() @ o.matrix_world
+        for v in bm.verts:
+            q = lie @ v.co
+            v.co = over(u + q.x / (2 * half), y + q.y) + Vector((0, 0, .0021))
+        bm.normal_update()
+        for f in bm.faces:
+            f.smooth = True
+            if f.normal.z < 0:
+                f.normal_flip()
+        bm.to_mesh(o.data)
+        bm.free()
+        o.matrix_world = m.at.copy()
+    printed("MINT", .030, .56, .003, "#0f8f98", .105)
+    printed("FRESH  &  BRIGHT", .0058, .56, -.0195, "#e23d45", .080)
+    # The crimp: folded over once and pressed into ridges.
+    m.box("laminate", "#dfe8ea", (.013, 2 * back + .003, .0036), (-half + .0005, 0, 0), .0009, steps=2)
+    for q in range(6):
+        m.box("satin", "#b9c7cb", (.0008, 2 * back, .0007), (-half - .0042 + q * .0019, 0, .0034), 0)
+    # Its shoulder is moulded: from the skin's own shape in to a round neck with a thread.
+    around, middle = [i * 2 * math.pi / 44 for i in range(44)], .0128
+    rings = []
+    for far, share in ((0, 0), (.0022, .03), (.0050, .16), (.0085, .52), (.0110, .82), (.0125, .96), (.0132, 1)):
+        ring = []
+        for a in around:
+            p, r = skin(1, a), .0112
+            c = Vector((p.x, r * math.cos(a), middle + r * math.sin(a)))
+            q = p.lerp(c, share)
+            ring.append(Vector((half + far, q.y, max(.0002, q.z))))
+        rings.append(ring)
+    lofted(m, "satin", "#f4f7f7", rings, close=True)
+    upright = (0, math.pi / 2, 0)
+    m.turned("satin", "#f4f7f7", [(.0088, .010), (.0088, neck - .0012), (.0080, neck), (.0056, neck), (.0052, neck - .003)], (half, 0, middle), upright, sides=36)
+    m.hose("satin", "#e6ecee", [Vector((half + .0148 + .0145 * t / 46, .0092 * math.cos(t * math.pi / 8), middle + .0092 * math.sin(t * math.pi / 8))) for t in range(47)], .0010, 6)
     m = new("Toothpaste cap")                                              # stands where somebody left it, ribbed all round
-    m.turned("satin", "#17a398", [(0, 0), (.0150, 0), (.0150, .002), (.0132, .019), (.0118, .0205), (0, .0205)], sides=24)
-    for q in range(16):
-        a = q * math.pi / 8
-        m.rod("satin", "#128a80", (.0147 * math.cos(a), .0147 * math.sin(a), .003), (.0133 * math.cos(a), .0133 * math.sin(a), .0175), .0010, 5)
-    g = spec["paste"]["gel"]
-    m = new("Toothpaste")                                                  # a squiggle from the nozzle, striped all along
-    reach, side = 2 * g["halfX"] * U, g["halfY"] * U
-    line = []
-    for q in range(49):
-        u = q / 48
-        line.append(Vector((.004 + (reach - .02) * u, (side - .014) * min(1, u * 3.2) * math.sin(u * 5 * math.pi), .0062)))
-    m.hose("gloss", "#5fcfe0", line, .0100, 10)
-    for paint, start in (("#ffffff", .75), ("#e5484d", 2.4)):
-        strand = []
-        for q, p in enumerate(line):
-            ahead = (line[min(48, q + 1)] - line[max(0, q - 1)]).normalized()
-            aside, a = Vector((-ahead.y, ahead.x, 0)), start + .35 * math.sin(q * .45)
-            strand.append(p + aside * (.0078 * math.cos(a)) + Vector((0, 0, .0078 * math.sin(a))))
-        m.hose("gloss", paint, strand, .0032, 5)
-    for p in (line[0], line[-1]):
-        m.pebble("gloss", "#5fcfe0", (.020, .020, .017), (p.x, p.y, -.0022), .1, cuts=4)
+    r, tall = spec["paste"]["cap"]["radius"] * U, spec["paste"]["cap"]["high"] * U
+    m.turned("satin", "#17a398", [(0, 0), (r * .97, 0), (r * .97, .002), (r * .86, tall - .003), (r * .80, tall - .0008), (r * .70, tall), (r * .60, tall - .0006), (0, tall - .0008)], sides=40)
+    for q in range(28):
+        a = q * math.pi / 14
+        m.rod("satin", "#128a80", (r * .955 * math.cos(a), r * .955 * math.sin(a), .0025), (r * .865 * math.cos(a), r * .865 * math.sin(a), tall - .0042), .0007, 5)
 
     for name, paint in (("Ear bud", "#f0607f"), ("Ear bud blue", "#2f9fd6")):
         m = new(name)

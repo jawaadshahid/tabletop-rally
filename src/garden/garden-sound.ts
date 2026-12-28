@@ -1,6 +1,7 @@
 // What the Garden sounds like: real recordings, cut and packed by art/garden/make_sounds.py. Each hazard is heard before it strikes, from
 // where it is and louder as a car comes near. Sound starts at the first key or touch, since browsers allow none before.
 import { trackMix } from '../audio.ts'
+import { soundKeeper } from '../sound-keeper.ts'
 import table from '../assets/garden/garden-sounds.json' with { type: 'json' }
 import soundsUrl from '../assets/garden/garden-sounds.m4a?url'
 import { garden } from './garden-course.ts'
@@ -20,22 +21,20 @@ const onWood: [number, number, number, number] = [.6, 0, 0, .85]
 const wooden = new Set(['boards', 'climb', 'planks', 'table', 'bough', 'seesaw'])
 
 // One set for the whole visit: a room may leave this track and come back to it.
-let sound: ReturnType<typeof instruments> | undefined, resting: ReturnType<typeof setTimeout> | undefined
+let keeper: ReturnType<typeof soundKeeper<ReturnType<typeof instruments>>> | undefined, resting: ReturnType<typeof setTimeout> | undefined
 
 /** In the game it follows the player's sound settings, and leaves the cars' engines, slides and knocks to the game. The `preview` page
  *  has none of those: there it has a button and a toy car's rolling of its own. */
 export function gardenSound({ world }: Session, preview = false) {
-  const wake = () => {
-    if (!sound) {
-      try { sound = instruments() } catch { return }
-      if (preview) sound.volume(muted ? 0 : .9)
-    }
-    if (sound.context.state !== 'running' && !document.hidden) void sound.context.resume()
-  }
   let muted = false
-  for (const event of ['keydown', 'pointerdown', 'touchend']) addEventListener(event, wake, { passive: true })
-  document.addEventListener('visibilitychange', () => { if (document.hidden) void sound?.context.suspend(); else if (sound) void sound.context.resume() })
+  keeper ??= soundKeeper(() => {
+    const made = instruments()
+    if (preview) made.volume(muted ? 0 : .9)
+    return made
+  })
+  const heard = keeper
   if (preview) soundButton()
+  else void heard.ready()
   function soundButton() {
     try { muted = localStorage.getItem(kept) === 'off' } catch { /* private browsing */ }
 
@@ -52,7 +51,7 @@ export function gardenSound({ world }: Session, preview = false) {
       muted = !muted
       label()
       button.blur()
-      sound?.volume(muted ? 0 : .9)
+      heard.current?.volume(muted ? 0 : .9)
       try { localStorage.setItem(kept, muted ? 'off' : 'on') } catch { /* private browsing */ }
     })
     document.body.append(button)
@@ -66,7 +65,8 @@ export function gardenSound({ world }: Session, preview = false) {
   }
   /** To be called for each frame. */
   return (clock: GardenClock, car: Listener, still: boolean) => {
-    if (!sound || sound.context.state !== 'running') return
+    const sound = heard.current
+    if (sound?.ctx.state !== 'running') return
     const now = state(clock, car), before = was ?? now, { play, loops, volume } = sound
     was = now
     let cars = true
@@ -202,5 +202,5 @@ function instruments() {
       for (const start of arrived) start()
     } catch { /* no sound, and the game goes on */ }
   })()
-  return { context, play, loops, volume: (to: number) => ease(master.gain, to, .03) }
+  return { ctx: context, close: () => void context.close().catch(() => {}), play, loops, volume: (to: number) => ease(master.gain, to, .03) }
 }

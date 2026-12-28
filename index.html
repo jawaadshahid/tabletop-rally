@@ -22,6 +22,10 @@
     .splash-bar i{display:block;height:100%;width:var(--done);background:#ff9809;transition:width .3s ease-out}
     .splash-progress p{display:flex;justify-content:space-between;align-items:center;height:24px;margin:0}
     #loading-percent{color:#ff9809;font-size:15px;font-style:italic;letter-spacing:0}
+    #loading-retry{position:absolute;right:0;bottom:78px;left:0;display:flex;justify-content:center;align-items:center;gap:22px}
+    #loading-retry[hidden]{display:none}
+    #loading-retry button{min-height:48px;padding:0 26px;border:0;background:#ff9809;color:#0c111c;font:italic 700 15px/1 Arial,Helvetica,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+    #loading-retry a{padding:16px 4px;color:#fff8eb}
     @media(prefers-reduced-motion:reduce){.splash-car,.splash-bar i{transition:none}}
   </style>
 </head>
@@ -70,6 +74,7 @@
 </g></svg>
       <div class="splash-bar"><i></i></div>
       <p><span id="loading-what">Loading</span><span id="loading-percent" aria-hidden="true">0%</span></p>
+      <div id="loading-retry" hidden><button type="button" id="loading-again">Tap to retry</button><a href="./">Main menu</a></div>
     </div>
   </div>
   <main>
@@ -191,6 +196,9 @@
         <button type="button" id="car-next" aria-label="Next car"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
       </nav>
       <div class="screen-foot"><p class="screen-note" role="status"></p><button type="button" class="cta" data-next><span>Confirm car</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></div>
+    </dialog>
+    <dialog id="sound-gate" aria-labelledby="sound-gate-title">
+      <button type="button" data-close><strong id="sound-gate-title">Tap to start</strong></button>
     </dialog>
     <dialog id="pause-screen" aria-labelledby="pause-title">
       <svg class="pause-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg>
