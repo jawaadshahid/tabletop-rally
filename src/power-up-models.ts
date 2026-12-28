@@ -1,4 +1,4 @@
-// The toys that stand for the power-ups (power-ups.ts), one for each: a dripping jerry can, a battery, a parachute and a jet pack.
+// The toys that stand for the power-ups (power-ups.ts), one for each: a dripping jerry can, a battery, a parachute, a jet pack and an air horn.
 // Made here from a few shapes, so there is nothing to download. Nothing in a room lights them: their shading is painted on, lighter
 // where they face up, so that they look the same on every track. The camera looks down steeply, so each leans to show its best side.
 import type { PowerUpKind } from './power-ups.ts'
@@ -156,4 +156,18 @@ function jetPack() {
   return model
 }
 
-export const powerUpModels: Record<PowerUpKind, () => PowerUpModel> = { slick: jerryCan, battery, catch: parachute, jets: jetPack }
+const mint: Colour = [40, 206, 120], deep: Colour = [16, 96, 58]
+function airHorn() {
+  const { model, turned, slab, rod } = sculpture(.5)
+  // The can, on its back, with a green band round it.
+  turned([-3, 0, 1], [0, 0, 1], [[0, 0], [5, 0], [9, 3.5], [9, 24], [7.5, 26], [0, 26]], (_, step) => step < 2 ? metal : snow, 22)
+  turned([-3, 0, 1], [0, 0, 1], [[9.4, 8], [9.4, 19]], () => mint, 22)
+  // The button on top of it, and the trumpet across, opening wide at its end.
+  slab([[-9, -5], [3, -5], [3, 2], [-9, 2]], -5, 5, 1.4, red)
+  turned([-14, 1, -9], [1, 0, 0], [[0, 0], [4.6, 0], [4.6, 5], [3.6, 7], [4.4, 18], [7, 26], [12.5, 33], [13.6, 33.6]], (_, step) => step < 2 ? deep : mint, 22)
+  turned([-14, 1, -9], [1, 0, 0], [[13.6, 33.6], [6, 27], [2.6, 20], [0, 20]], (_, step) => step ? jacket : deep, 22)
+  rod([-3, 0, -6], [-3, 0, 2], 3, metal)
+  return model
+}
+
+export const powerUpModels: Record<PowerUpKind, () => PowerUpModel> = { slick: jerryCan, battery, catch: parachute, jets: jetPack, horn: airHorn }
