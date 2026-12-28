@@ -23,6 +23,7 @@ import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesF
 import './style.css'
 import './garage/garage-ui.css'
 import './menus.css'
+import './hint-cues.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
@@ -911,6 +912,7 @@ class RaceView {
   private time = document.querySelector('#lap-time')!
   private best = document.querySelector('#best-lap')!
   private status = document.querySelector('#status')!
+  private hintWords = document.querySelector('#hint-words')!
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
   /** The browser is holding the sound back, so the drive starts with a tap. */
   private silent = false
@@ -1079,11 +1081,17 @@ class RaceView {
       const news = car.phase === 'crashed' ? 'Recovering to the last safe section…'
         : missed ? 'Lap didn’t count. Missed ' + missed + '.'
         : (stuck ? undefined : hint) ?? (last !== undefined && time < 2.5 ? 'Lap complete · ' + clock(last) + (beaten ? ' · New best' : '') : '')
-      // A new driver's hints take the line only when the drive has nothing to say.
+      // A new driver's hints wait while the drive has something to say.
       // The clock the car is driven by: solo-drive.ts takes no more than 50 ms from a slow picture.
       const tip = driveHints.step(car, controls, paused ? 0 : Math.min(50, delta) / 1000, !news && !stuck)
-      write(this.status, news || (tip ?? ''))
-      if (this.status.classList.contains('tip') !== (!news && !!tip)) this.status.classList.toggle('tip')
+      write(this.status, news)
+      // Shown as an arrow at the control (hint-cues.css), and read out in words.
+      write(this.hintWords, tip ?? '')
+      const cue = tip && driveHints.showing
+      if (gameShell.dataset.cue !== cue) {
+        if (cue) gameShell.dataset.cue = cue
+        else delete gameShell.dataset.cue
+      }
       if (stuckPrompt.hidden === stuck) stuckPrompt.hidden = !stuck
       return
     }
