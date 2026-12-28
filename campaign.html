@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Nursery • Ledge GP</title>
+<link rel="stylesheet" href="./src/touch-controls.css">
+<style>
+:root{--navy:#0c111c;--rim:#343e50;--cream:#fff8eb;--amber:#ff9809}
+footer{position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:18px;pointer-events:none}
+.controls{display:flex;justify-content:space-between}
+@media (hover:hover) and (pointer:fine){.controls,#steering{display:none}}
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none}
+body{margin:0;background:#243444;color:white;font:600 15px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;inset:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));pointer-events:none}
+header,nav{display:flex;gap:8px;align-items:center;justify-content:space-between}
+button,a,.chip{pointer-events:auto;background:#14263ae6;color:white;border:1px solid #ffffff40;border-radius:18px;padding:11px 14px;text-decoration:none;font:inherit;cursor:pointer}
+.chip{pointer-events:none}small{display:block;color:#ffda7a;font-size:10px;letter-spacing:2px}
+#tip,#race{position:absolute;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94%}
+#tip{top:66px;font-size:13px;padding:7px 13px}
+#race{bottom:22%;background:#ffca49;color:#19283b;box-shadow:0 4px 0 #bc671d;padding:14px 22px}
+nav{position:absolute;bottom:2%;width:100%}
+#pad,#jump{border-radius:50%;background:#14263a70;border:2px solid #fffe;display:grid;place-items:center;padding:0}
+#pad{width:116px;height:116px;pointer-events:auto}
+#stick{background:#fffd;width:48px;height:48px;border-radius:50%;box-shadow:0 3px 6px #0004}
+#jump{width:86px;height:86px;font-size:17px;text-shadow:0 1px 3px #000}
+#jump:active{background:#ea6335}
+@media(pointer:fine){nav{opacity:.55}}
+@media(max-height:450px){#tip{top:56px}#race{bottom:10%}nav{bottom:0}}
+[hidden]{display:none!important}
+#count{position:absolute;top:32%;width:100%;text-align:center;font-size:clamp(36px,10vh,88px);text-shadow:0 4px 10px #132436}
+#tip{max-width:min(90%,440px)}
+#race{bottom:31%}
+@media(max-height:450px){#race{bottom:10%}}
+@media(max-width:410px){header{gap:4px}header :is(button,.chip){padding:9px 8px;font-size:13px}}
+#arrow{position:absolute;top:108px;left:calc(50% - 15px);width:30px;height:30px;border-radius:50%;background:#152738dc;color:#ffcd51;text-align:center;line-height:28px;font-size:23px}
+#actions{position:absolute;bottom:25%;display:flex;gap:10px;justify-content:center;width:100%}
+#actions #race{position:static;transform:none;width:auto;padding:12px 16px}
+#retry{background:#fff4d6;color:#14263a}
+#leave{padding:9px}
+@media(max-height:450px){#actions{bottom:9%}#arrow{top:93px}}
+@media(max-width:450px){#hud:has(#leave:not([hidden])) header .chip:first-child{display:none}}
+#chest{background:#10695e;color:#fff8eb;border-color:#84d1b9}
+@media(max-height:450px) and (max-width:620px){#actions:has(#chest:not([hidden])){bottom:39%}#actions button{font-size:12px}}
+#arrow{padding:0;border:0}
+#arrow:disabled{pointer-events:none}
+#arrow:enabled{width:42px;height:42px;margin-left:-6px;box-shadow:0 0 0 2px #ffca49}
+@media(max-height:400px){#arrow:enabled{top:66px;left:calc(100% - 42px)}}
+</style>
+</head>
+<body>
+<div id="game-loading" hidden></div><div hidden><span id="playing"></span></div>
+<canvas aria-label="Nursery play area"></canvas>
+<section id="hud">
+<header><div class="chip"><small>LEDGE GP</small>Nursery</div><div class="chip" style="color:#ffda7a" id="stars">★ 0 / 3</div><button hidden id="steering"></button><button hidden id="leave">Exit race</button><button id="reset">Restart</button></header>
+<div id="tip" class="chip">Loading the nursery…</div>
+<nav id="walking"><div id="pad"><div id="stick"></div></div><button id="jump">Jump</button></nav>
+<button type="button" hidden disabled id="arrow" aria-label="Face the route">↑</button>
+<div id="actions"><button id="chest" hidden>Toy chest</button><button id="retry" hidden>Retry</button><button id="race" hidden>Start race · 1 lap</button></div>
+<div id="count"></div>
+</section>
+<main id="driving" hidden><footer>
+<div class="controls" aria-label="Driving controls">
+        <div class="drive-stick" data-drive-stick role="group" aria-label="Steering stick. Push or tap the way you want to go."></div>
+        <button type="button" class="drive-slider" data-drive-slider="steering" aria-label="Steering. Slide left or right."><span class="drive-slider-cap" aria-hidden="true"></span></button>
+        <div class="pedals" data-drive-slider="pedals" role="group" aria-label="Brake, gas and boost"></div>
+      </div>
+    </footer></main>
+<script type="module" src="./src/campaign/main.ts"></script>
+</body>
+</html>

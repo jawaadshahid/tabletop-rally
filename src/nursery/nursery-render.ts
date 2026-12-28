@@ -45,7 +45,7 @@ type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType
 export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
   & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
-export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+export type NurseryDrawing = { beforeRender?: (camera: Entity) => void; mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
 /** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
@@ -750,6 +750,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
+    scene.beforeRender?.(camera)
     app.render()
     if (identify) {
       const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)
