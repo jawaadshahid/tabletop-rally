@@ -154,7 +154,8 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through a capsule on the road to open it.' : host ? 'No capsules on the road.' : 'Power-ups off.'
   // How many computer drivers: the host's to choose, up to the places people have left free.
   const computers = setup.computers ?? 0, people = snapshot.players.length - computers
-  lobbyComputers.hidden = computersLabel.hidden = !host
+  // Racing them alone is what Solo is for, so the choice waits for a friend. If the friend goes, it stays while any are seated.
+  lobbyComputers.hidden = computersLabel.hidden = !host || (people < 2 && !computers)
   segments(lobbyComputers, 'computers', String(computers))
   for (const button of lobbyComputers.querySelectorAll('button')) button.disabled = busy || people + Number(button.dataset.computers) > maxDrivers
   const allGuestsReady = snapshot.players.length >= 2 &&
