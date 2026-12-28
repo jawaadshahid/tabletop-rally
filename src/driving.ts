@@ -28,8 +28,7 @@ export interface CarState {
   driftDirection?: number
   driftGrace?: number
   skidTime?: number
-  /** Power-ups (power-ups.ts): on sticky tyres, and the seconds of supercharged boost left. */
-  sticky?: boolean
+  /** A power-up (power-ups.ts): the seconds of supercharged boost left. */
   supercharge?: number
 }
 
@@ -42,8 +41,6 @@ export const boostedMost = 570
 /** Supercharged by the boost battery: the boost pulls harder, goes faster and uses none of the usual charge. */
 export const superSpeed = 640
 const superPull = 950
-/** Sticky tyres: how much quicker the car turns, how much harder it grips, and how much less it runs wide. */
-const stickyTurn = 1.35, stickyGrip = 2.2, stickyWide = .35
 const driftHandoff = .26
 
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
@@ -90,9 +87,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const pedal = controls.pedal ?? 1
   const entrySpeed = Math.hypot(car.vx, car.vy)
   const atSpeed = forward > 0 && entrySpeed >= maxRoadSpeed
-  // Sticky tyres do not slide, even when asked to.
-  if (car.sticky) clearDrift(car)
-  const drift = car.sticky ? 0 : brakeDrift(car, controls, forward, steering, atSpeed) * pedal
+  const drift = brakeDrift(car, controls, forward, steering, atSpeed) * pedal
   // A straight wheel lock leaves rubber, but only lateral slip earns charge.
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
   const skid = ramp((car.skidTime ?? 0) / .1) * pedal
@@ -132,9 +127,9 @@ export function stepCar(car: CarState, controls: Controls) {
   const frontGrip = 7.5 - 2.6 * drift
   // The brake tap reduces rear traction immediately. Residual slip fades after lifting.
   const rearGrip = 7.5 - 4.6 * drift - 2 * rearSlip
-  sideways *= Math.exp(-.5 * (frontGrip + rearGrip) * (car.sticky ? stickyGrip : 1) * dt)
+  sideways *= Math.exp(-.5 * (frontGrip + rearGrip) * dt)
 
-  const steeringRate = 3.15 * (1 + .25 * steering ** 4) * (car.sticky ? stickyTurn : 1)
+  const steeringRate = 3.15 * (1 + .25 * steering ** 4)
   const steerRate = steering * steeringRate * Math.sign(forward) * Math.min(1, Math.abs(forward) / 115)
   // Extra yaw comes from the grip imbalance. Steer gently towards the velocity
   // at large slip angles, leaving the driver in charge when countersteering.
@@ -149,7 +144,7 @@ export function stepCar(car: CarState, controls: Controls) {
   // Tighten the drift radius by 3% without changing lateral slip or speed.
   const radiusScale = drift > 0 ? .97 : 1
   car.heading += (turn + cornering * dt) / radiusScale
-  sideways -= forward * turn * (car.sticky ? stickyWide : .8 + .25 * drift)
+  sideways -= forward * turn * (.8 + .25 * drift)
   // Lateral slip should not turn a sustained drift into a free speed boost.
   if (drift > 0) {
     const speed = Math.hypot(forward, sideways)

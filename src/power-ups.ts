@@ -1,5 +1,5 @@
 // Power-ups for room races. Toys hover over calm, flat stretches of the road, each showing what it gives and each in a place of its own on
-// the track, the same every race, so that a driver can learn where to go for what. Driving through one takes it. Three work at once and
+// the track, the same every race, so that a driver can learn where to go for what. Driving through one takes it. Two work at once and
 // help whoever took them. Two are carried until their driver presses for them: the oil, poured out behind the car as it drives, for the
 // cars that follow, and the jets, which lift the car off the road for about a second. The room moves every car exactly as before; a
 // power-up only changes what the car carries into that step.
@@ -8,7 +8,7 @@ import { wheels } from './garage/garage-physics.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 
 /** What can stand on the road. */
-export const powerUpKinds = ['sticky', 'catch', 'battery', 'slick', 'jets'] as const
+export const powerUpKinds = ['catch', 'battery', 'slick', 'jets'] as const
 export type PowerUpKind = typeof powerUpKinds[number]
 /** Those that wait for their driver's press, by the number the room tells them as. */
 export const carriedKinds = [undefined, 'slick', 'jets'] as const
@@ -25,15 +25,15 @@ export type PowerUpMotion = {
   holds: number[]
   /** Oil on the road, a streak each time some was poured: who poured it, the seconds it has left, and its middle line, x, y, z after x, y, z. */
   slicks?: Array<[slot: number, left: number, line: number[]]>
-  /** By slot: seconds of sticky tyres left, 1 while a safety catch is armed, what the next press uses, as a place in
+  /** By slot: 1 while a safety catch is armed, what the next press uses, as a place in
    *  `carriedKinds`, and what is at work, added up: 1 while oil pours, 2 while the jets fire,
    *  4 while the boost is supercharged. Then the seconds of that left, if any. */
-  held?: Record<number, [sticky: number, caught: 0 | 1, next: 0 | 1 | 2, busy: number, supercharge?: number]>
+  held?: Record<number, [caught: 0 | 1, next: 0 | 1 | 2, busy: number, supercharge?: number]>
   /** Since the last picture: who, and what. */
   events?: Array<[slot: number, what: PowerUpEvent]>
 }
 
-export const capsules = 6             // spots looked for round a lap. Five are used: see `ownPlaces`
+export const capsules = 6             // spots looked for round a lap. Four are used: see `ownPlaces`
 export const capsuleHover = 9         // units above the road
 // A capsule wants a calm stretch: so many units of road either side over which it turns no more than so many radians and climbs no
 // more than so many units. Where a sixth of the lap has none that calm, the second, looser measure is tried.
@@ -41,7 +41,6 @@ const stretches = [{ either: 220, turn: .2, climb: 5 }, { either: 140, turn: .42
 const gridBehind = 190, gridAhead = 70 // units of road round the line kept clear: the grid stands there
 const reach = 26                      // units from a capsule's middle to a car's: about a car's width either side
 const comesBack = 10                  // s until a taken capsule is there again
-export const stickyFor = 10           // s of sticky tyres
 const slickFor = 15                   // s the oil lies there once it has all been poured
 export const slickBehind = 24         // units from a car's middle to where its oil comes out
 export const slickLength = 620        // units of road one load covers, about ten cars long...
@@ -114,8 +113,8 @@ type Driver = { slot: number; car: GarageCar; use?: boolean; boost?: boolean; st
 const ahead = 1300 // units of road after a spot that say what would be useful there, about three seconds' driving
 
 /** Which power-up stands where: one of each a lap, each in a place of its own, the same in every race on a track, so that drivers learn
- *  where to go for what. Each stands before the road it helps with most: the safety catch before a high stretch, sticky tyres before the
- *  bends, the battery before a straight, the
+ *  where to go for what. Each stands before the road it helps with most: the safety catch before a high stretch,
+ *  the battery before a straight, the
  *  jets where it neither climbs far nor turns hard, and the oil where the road is low and winding, to be hard to steer round. A spot nothing needs is
  *  left empty. */
 export function ownPlaces(road: Road, spots: readonly CapsuleSpot[]): (PowerUpKind | undefined)[] {
@@ -137,10 +136,10 @@ export function ownPlaces(road: Road, spots: readonly CapsuleSpot[]): (PowerUpKi
   }
   const bends = scaled('turn'), high = scaled('high')
   const suits: Record<PowerUpKind, (i: number) => number> = {
-    catch: i => 1.5 * high[i], sticky: i => bends[i], battery: i => 1 - bends[i], slick: i => .5 * (1 - high[i]) + .3 * bends[i],
+    catch: i => 1.5 * high[i], battery: i => 1 - bends[i], slick: i => .5 * (1 - high[i]) + .3 * bends[i],
     jets: i => .4 * (1 - high[i]) + .5 * (1 - bends[i]),
   }
-  // Every way of handing them out is tried: six spots and five kinds make 720.
+  // Every way of handing them out is tried: six spots and four kinds make 360.
   let best: number[] = [], most = -Infinity
   const hand = (given: number[], sum: number) => {
     if (given.length === Math.min(powerUpKinds.length, spots.length)) {
@@ -163,9 +162,9 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   const slicks: Slick[] = []
   /** `loads` is what waits for a press, the newest first. `pouring` is the streak a car is laying: how much road it has still to cover, and
    *  for how long at most. `jets` is the flight it is on, from the road it left. `down` counts the seconds since it landed from one. */
-  type Held = { car: GarageCar; sticky: number; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; spin?: { time: number; way: number; speed: number; askew: number; going: number }; rest: number; boosting: boolean; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
+  type Held = { car: GarageCar; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; spin?: { time: number; way: number; speed: number; askew: number; going: number }; rest: number; boosting: boolean; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
   const held = new Map<number, Held>()
-  const nothing = (car: GarageCar, pressed: boolean): Held => ({ car, sticky: 0, caught: false, loads: [], pressed, stray: 0, rest: 0, boosting: false })
+  const nothing = (car: GarageCar, pressed: boolean): Held => ({ car, caught: false, loads: [], pressed, stray: 0, rest: 0, boosting: false })
   let events: NonNullable<PowerUpMotion['events']> = []
 
   function take({ slot, car, use }: Driver, kind: PowerUpKind) {
@@ -176,11 +175,7 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
       car.supercharge = superFor
     }
     else if (kind === 'catch') mine.caught = true
-    else if (kind === 'sticky') {
-      mine.sticky = stickyFor
-      car.sticky = true
-      car.tyres = undefined // Whatever was on them is wiped off.
-    } else mine.loads = [kind, ...mine.loads.filter(load => load !== kind)]
+    else mine.loads = [kind, ...mine.loads.filter(load => load !== kind)]
     events.push([slot, kind])
   }
 
@@ -290,10 +285,6 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
     for (let i = slicks.length - 1; i >= 0; i--) if ((slicks[i].left -= fixedStep) <= 0) slicks.splice(i, 1)
     for (const driver of drivers) {
       const { slot, car } = driver, mine = held.get(slot)
-      if (mine?.sticky) {
-        mine.sticky = Math.max(0, mine.sticky - fixedStep)
-        if (!mine.sticky) car.sticky = false
-      }
       if (mine) {
         // One press uses one load, the newest. A button held down since before it was taken does nothing.
         const next = driver.use && !mine.pressed && (car.phase === 'surface' || car.phase === 'landed') ? mine.loads.shift() : undefined
@@ -323,8 +314,8 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         take(driver, spot.kind)
       }
       for (const slick of slicks) {
-        // Sticky tyres roll straight over it. A driver's own oil lets them drive clear of it first.
-        if (slick.through.has(slot) || car.sticky || held.get(slot)?.rest || slick.owner === slot && slick.left > slickFor - ownOil) continue
+        // A driver's own oil lets them drive clear of it first.
+        if (slick.through.has(slot) || held.get(slot)?.rest || slick.owner === slot && slick.left > slickFor - ownOil) continue
         if (!on(slick, car)) continue
         const met = held.get(slot) ?? nothing(car, !!driver.use)
         held.set(slot, met)
@@ -344,15 +335,15 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   function motion(): PowerUpMotion {
     const told = events
     events = []
-    const carried = [...held].filter(([, { sticky, caught, loads, pouring, jets, boosting, car }]) => sticky > 0 || caught || loads.length || pouring || jets || boosting || car.supercharge)
+    const carried = [...held].filter(([, { caught, loads, pouring, jets, boosting, car }]) => caught || loads.length || pouring || jets || boosting || car.supercharge)
     return {
       spots: spots.map(spot => spot.sample),
       ready: spots.reduce((bits, spot, i) => spot.back ? bits : bits | 1 << i, 0),
       holds: spots.map(spot => powerUpKinds.indexOf(spot.kind)),
       ...(slicks.length && { slicks: slicks.map(({ owner, left, line }) => [owner, Math.ceil(left), [...line]] as [number, number, number[]]) }),
-      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { sticky, caught, loads, pouring, jets, boosting, car }]) => [slot, [Math.ceil(sticky), caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
+      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { caught, loads, pouring, jets, boosting, car }]) => [slot, [caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
         (pouring ? 1 : 0) + (jets ? 2 : 0) + (boosting ? 4 : 0),
-        ...(car.supercharge ? [Math.ceil(car.supercharge * 10) / 10] : [])] as [number, 0 | 1, 0 | 1 | 2, number, number?]])) }),
+        ...(car.supercharge ? [Math.ceil(car.supercharge * 10) / 10] : [])] as [0 | 1, 0 | 1 | 2, number, number?]])) }),
       ...(told.length && { events: told }),
     }
   }

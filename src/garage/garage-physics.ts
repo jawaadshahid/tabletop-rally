@@ -68,7 +68,6 @@ export type GarageCar = {
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
   tyres?: (Coating | undefined)[]
-  sticky?: boolean         // a power-up: nothing makes it slide, and it turns tighter (driving.ts, power-ups.ts)
   /** In a fall that it will not survive: it drops and turns as a toy does. This is how it was moving a step ago. */
   doomed?: [vx: number, vy: number, vz: number]
   foretold?: boolean       // whether that has been worked out for this flight
@@ -721,7 +720,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.turn += .08 * (Math.atan2(Math.sin(car.heading - heading), Math.cos(car.heading - heading)) / fixedStep - car.turn)
     const wet = wetFloor(world.washer, world.water, fromX, fromY, car.z)
     const film = residue(car.tyres)
-    const grip = car.sticky ? 1 : Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
+    const grip = Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
     if (before && grip < 1) {
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep

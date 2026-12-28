@@ -1109,9 +1109,9 @@ class RaceView {
       const slot = lastRoomUpdate.slot
       const charge = snapshot.players.find(p => p.slot === slot)?.car.charge
       driveButtons.meter(charge)
-      showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot, delta / 1000)
+      showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot)
       // Its button is there only while there is something to use.
-      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? carriedKinds[snapshot.garage?.pick?.held?.[slot]?.[2] ?? 0] : undefined)
+      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? carriedKinds[snapshot.garage?.pick?.held?.[slot]?.[1] ?? 0] : undefined)
       if (failed) {
         gameArea.classList.remove('loading-desk')
         if (rtt !== undefined) this.status.textContent = failed
