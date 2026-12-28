@@ -1,4 +1,4 @@
-import { countdownAudio, driveAudio, roomAudio, stopDriving, enableAudio, setMap, setMix, setVoice } from './audio.ts'
+import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setVoice } from './audio.ts'
 import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
@@ -778,6 +778,20 @@ function pause() {
   pauseScreen.showModal()
 }
 
+// Solo waits here when the browser wants a touch before it plays any sound. The touch starts it (sound-keeper.ts).
+const soundGate = document.querySelector<HTMLDialogElement>('#sound-gate')!
+function waitForTouch(words: string) {
+  if (menuOpen()) return
+  clearControls()
+  soundGate.querySelector('strong')!.textContent = words
+  soundGate.showModal()
+}
+soundGate.addEventListener('keydown', event => {
+  // Any key is as good as a tap, and a driving key held from here drives. Escape does not count as a touch, so it starts nothing.
+  event.preventDefault()
+  if (event.code !== 'Escape' && !event.repeat) soundGate.close()
+})
+
 window.addEventListener('keydown', (event) => {
   if (event.isComposing || atMenu || menuOpen()) return
   if (event.code === 'Escape' && !event.repeat && (!roomCode || !leaveRace.hidden)) {
@@ -808,6 +822,7 @@ window.addEventListener('pagehide', clearControls)
 document.addEventListener('fullscreenchange', clearControls)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearControls()
+  else if (raceView?.driving) void soundReady().then(ready => { if (!ready && !document.hidden) waitForTouch('Tap to resume') })
 })
 
 const renderers = {
@@ -832,6 +847,9 @@ class RaceView {
   private best = document.querySelector('#best-lap')!
   private status = document.querySelector('#status')!
   private solo?: Awaited<ReturnType<typeof import('./solo-drive.ts').soloDrive>>
+  /** The browser is holding the sound back, so the drive starts with a tap. */
+  private silent = false
+  get driving() { return !!this.solo }
   /** The solo car after its last step, for the steering stick to aim by. */
   private soloCar?: { heading: number; vx: number; vy: number }
   /** Solo: keeps the fastest lap on this track, in this browser. */
@@ -864,7 +882,10 @@ class RaceView {
       this.showPlace = courseMap(courses[soloCourse].points)
       loadingStage(12, 'Loading ' + courses[soloCourse].name)
       void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
-        .then(drive => { this.solo = drive })
+        .then(async drive => {
+          this.silent = !await soundReady()
+          this.solo = drive
+        })
         .catch(error => {
           console.error(error)
           this.status.textContent = startupError(canvas, courses[soloCourse].name)
@@ -960,9 +981,14 @@ class RaceView {
     if (this.solo) {
       if (resetRequested) this.solo.reset()
       resetRequested = false
-      const paused = menuOpen()
+      const paused = this.silent || menuOpen()
       const { car, engine, world, laps, time, missed, hint, stuck, last } = this.solo.frame(controls, paused ? 0 : delta)
       this.soloCar = car
+      // Only now that the track is drawn and the loading screen has gone.
+      if (this.silent) {
+        this.silent = false
+        waitForTouch('Tap to start')
+      }
       if (paused) stopDriving()
       else driveAudio(world, car, engine, controls, delta)
       this.showPlace?.([car], 0)

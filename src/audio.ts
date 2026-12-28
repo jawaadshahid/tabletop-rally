@@ -6,56 +6,50 @@ import type { RoomPlayback } from './room-playback.ts'
 import type { Engine } from './garage/engine-sound.ts'
 import { garageCars } from './garage/cars.ts'
 import { garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
+import { soundKeeper } from './sound-keeper.ts'
 import type { MaterialName } from './garage/impacts.ts'
 
 type Point = { x: number; y: number }
-let audio: ReturnType<typeof garageSound> | undefined
 let mix = initialMix, voice = false, driving = false, boosted = false
 let map: CourseId | undefined
 /** The settings, with the song this map starts on filled in. */
 const heardMix = () => ({ ...mix, song: startingSong(mix.song, map) })
+const keeper = soundKeeper(() => garageSound(garageCars[0].engine, heardMix(), voice))
 
-export function setMix(value: Mix) { mix = value; audio?.adjust(heardMix(), voice) }
+export function setMix(value: Mix) { mix = value; keeper.current?.adjust(heardMix(), voice) }
 /** Moves the music to a map's own song, unless the player picked one. */
-export function setMap(value: CourseId) { map = value; audio?.adjust(heardMix(), voice) }
+export function setMap(value: CourseId) { map = value; keeper.current?.adjust(heardMix(), voice) }
 export function setVoice(joined: boolean) {
   voice = joined
   document.getElementById('voice-mix')!.hidden = !voice
-  audio?.adjust(heardMix(), voice)
+  keeper.current?.adjust(heardMix(), voice)
 }
 export function enableAudio(value: Mix) {
   setMix(value)
-  function unlock() {
-    if (!window.AudioContext || document.hidden) return
-    try {
-      audio ??= garageSound(garageCars[0].engine, heardMix(), voice)
-      if (audio.ctx.state !== 'running') void audio.ctx.resume().catch(() => {})
-    } catch { /* Driving remains available without Web Audio. */ }
-  }
-  for (const event of ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown']) window.addEventListener(event, unlock, true)
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void audio?.ctx.suspend()
-    else if (audio) unlock()
-  })
 }
 
+/** Whether the driver can hear the game, or has turned it all down and will not miss it. Tries to start the sound first. */
+export async function soundReady() {
+  const { effects, music } = levels(mix, voice)
+  return !effects && !music || keeper.ready()
+}
 
 export function countdownAudio(go: boolean) {
-  if (mix.sound === 'full') audio?.beep(go)
+  if (mix.sound === 'full') keeper.current?.beep(go)
 }
 
 export function stopDriving() {
   driving = false
   boosted = false
-  audio?.stop()
+  keeper.current?.stop()
 }
 
 export function driveAudio(world: GarageWorld, car: HeardCar, engine: Engine, controls: Controls,
                            delta: number, others: OtherCar[] = [], heard: Knock[] = []) {
   driving = true
-  audio?.follow(world, car, engine, controls.gas || !!controls.boost, controls.brake, delta / 1000, others, heard)
+  keeper.current?.follow(world, car, engine, controls.gas || !!controls.boost, controls.brake, delta / 1000, others, heard)
   world.hits.length = 0
-  if (mix.sound === 'full' && controls.boost && !boosted) audio?.effect(300, 3000, .45, .35, true)
+  if (mix.sound === 'full' && controls.boost && !boosted) keeper.current?.effect(300, 3000, .45, .35, true)
   boosted = !!controls.boost
 }
 
@@ -102,9 +96,9 @@ export function hazardSounds() {
     if (!on) { active.delete(id); return }
     if (active.has(id)) return
     active.add(id)
-    if (!driving || !audio || !mix.effects) return
+    if (!driving || !keeper.current || !mix.effects) return
     const close = near(view, source)
-    if (close) audio.effect(hz, end, seconds, close * (noise ? .65 : .36), noise)
+    if (close) keeper.current.effect(hz, end, seconds, close * (noise ? .65 : .36), noise)
   }
 }
 
@@ -117,13 +111,13 @@ export function hazardVoices() {
       if (!on) { active.delete(id); return }
       if (active.has(id)) return
       active.add(id)
-      if (!driving || !audio || !mix.effects) return
+      if (!driving || !keeper.current || !mix.effects) return
       const close = near(view, source)
-      if (close) audio.knock(material, close * loud, pace)
+      if (close) keeper.current.knock(material, close * loud, pace)
     },
     /** To be called every frame, with nothing for `loud` while it is quiet. */
     hold(id: string, loud: number, view: Point, source: Point, hz: number, kind: HeldKind = 'noise') {
-      if (driving && audio && mix.effects) audio.hold(id, hz, loud * near(view, source), kind)
+      if (driving && keeper.current && mix.effects) keeper.current.hold(id, hz, loud * near(view, source), kind)
     },
   }
 }
