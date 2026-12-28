@@ -259,11 +259,10 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, 
 
 /** What a driver is told when a power-up does something to them. */
 export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string> = {
-  battery: 'Boost battery · Boost is full',
-  sticky: 'Sticky tyres · No sliding for 10 seconds',
+  battery: 'Boost battery · Hold boost: faster, for twice as long',
   catch: 'Safety catch · Saves your next fall',
   slick: 'Oil slick · Press Oil to pour it behind you',
   jets: 'Jet pack · Press Jump to fly',
-  oiled: 'Oil! Hold on',
+  oiled: 'Oil! Spinning out',
   saved: 'Safety catch · Back on the road',
 }

@@ -16,9 +16,9 @@ type Colour = readonly [r: number, g: number, b: number]
 const toySize = 1.35                 // how much bigger than drawn (power-up-models.ts) they stand on the road
 const middle = 32                    // units from the road to a toy's middle: its lowest corner clears the road as it turns
 const white: Colour = [255, 255, 255], dark: Colour = [16, 10, 24]
-const stickyGreen: Colour = [70, 230, 140], catchBlue: Colour = [90, 170, 255]
-/** The light each stands in. Sticky tyres and the safety catch match the ring under a car that carries them. */
-const glows: Record<PowerUpKind, Colour> = { slick: [176, 84, 255], battery: [255, 206, 30], sticky: stickyGreen, catch: catchBlue, jets: [255, 92, 56] }
+const catchBlue: Colour = [90, 170, 255]
+/** The light each stands in. The safety catch matches the ring under a car that carries it. */
+const glows: Record<PowerUpKind, Colour> = { slick: [176, 84, 255], battery: [255, 206, 30], catch: catchBlue, jets: [255, 92, 56] }
 const popFor = 450, returnFor = 320  // ms: one just taken bursts, and one that is back grows in
 const beamHigh = 190, sparkles = 12  // units, and how many rise from each
 const around = 20, rim = Array.from({ length: around + 1 }, (_, i) => [Math.cos(i * 2 * Math.PI / around), Math.sin(i * 2 * Math.PI / around)])
@@ -194,6 +194,24 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
   const smoke = jetSmoke((x, y, z) => world.support(x, y, z)?.height)
   let last = performance.now()
   const pour = oilStreaks(app, world, scale)
+  /** A supercharged boost: two long flames behind the car, white to amber, flickering, over a glow on the road. */
+  function blaze(car: Point & { heading?: number }, seconds: number) {
+    const cos = Math.cos(car.heading ?? 0), sin = Math.sin(car.heading ?? 0), amber: Colour = [255, 158, 24]
+    const at = (along: number, across: number) => [along * cos - across * sin, along * sin + across * cos] as const
+    const tongue = (across: number, long: number, wide: number, colour: Colour, tip: Colour, alpha: number) => {
+      const [ax, ay] = at(-17, across - wide), [bx, by] = at(-17, across + wide), [cx, cy] = at(-17 - long * .35, across - wide * 1.5), [dx, dy] = at(-17 - long * .35, across + wide * 1.5), [ex, ey] = at(-17 - long, across)
+      vertex(car, ax, ay, 6, colour, alpha); vertex(car, bx, by, 6, colour, alpha); vertex(car, dx, dy, 6, tip, alpha * .8)
+      vertex(car, ax, ay, 6, colour, alpha); vertex(car, dx, dy, 6, tip, alpha * .8); vertex(car, cx, cy, 6, tip, alpha * .8)
+      vertex(car, cx, cy, 6, tip, alpha * .8); vertex(car, dx, dy, 6, tip, alpha * .8); vertex(car, ex, ey, 6, tip, 0)
+    }
+    for (const across of [-5, 5]) {
+      const flicker = 1 + .22 * Math.sin(seconds * 47 + across) + .13 * Math.sin(seconds * 83)
+      tongue(across, 62 * flicker, 4.2, amber, [255, 84, 16], .85)
+      tongue(across, 34 * flicker, 2.2, white, [255, 236, 130], .95)
+    }
+    const [gx, gy] = at(-34, 0)
+    ring({ x: car.x + gx, y: car.y + gy, z: car.z }, .9, 0, 40, amber, .3, 0)
+  }
   let places: Point[] = [], placed = ''
   let was = 0, warmed = 0
   const taken: number[] = [], back: number[] = []
@@ -266,16 +284,15 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
           if (burst < 1) ring(place, capsuleHover * (1 - burst * .6), 6 + 40 * burst, 12 + 46 * burst, pale(glow, .4), 0, .9 * (1 - burst))
         }
       }
-      for (const [slot, [sticky, caught, carried, busy]] of Object.entries(pick.held ?? {})) {
+      for (const [slot, [caught, carried, busy]] of Object.entries(pick.held ?? {})) {
         const car = cars[Number(slot)]
         if (!car) continue
         const beat = .55 + .25 * Math.sin(seconds * 7)
-        // Sticky tyres about to run out blink.
-        if (sticky && (sticky > 2 || seconds * 4 % 1 < .6)) ring(car, .8, 15, 18.5, stickyGreen, beat, beat)
         if (caught) ring(car, .9, 21, 23.5, catchBlue, .7, .7)
         const next = carriedKinds[carried]
         if (next) ring(car, 1, 26, 28.5, glows[next], beat, beat)
         if (busy & 2) firing.set(Number(slot), car)
+        if (busy & 4) blaze(car, seconds + Number(slot))
       }
     }
     smoke(firing, since, vertex)
