@@ -7,6 +7,12 @@ const recoveryWaitMs = 3000
 const recoveryPerSecondMs = 10
 const maxBacklogMs = 500
 const fastCatchUpAfterMs = 250
+// Two gaps this much longer than they should be, up to this far apart, are a connection that keeps
+// stalling. Wait far enough behind it for the next one to pass unseen, at the cost of later steering.
+const stallMs = 100
+const stallMemoryMs = 10_000
+const maxStallBufferMs = 250
+const stallRecoveryPerSecondMs = 50
 
 type TimedSnapshot = { time: number; round: number; idle?: boolean }
 
@@ -22,6 +28,7 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
   private lastArrival: number | undefined
   private activeSince = 0
   private lastLateArrival = -Infinity
+  private stall?: { at: number; excess: number }
 
   push(snapshot: Snapshot, arrival = performance.now()) {
     const latest = this.snapshots.at(-1)
@@ -58,7 +65,20 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
       } else {
         const quietStart = Math.max(this.activeSince, this.lastLateArrival)
         const recoveryTime = Math.max(0, arrival - Math.max(this.lastArrival, quietStart + recoveryWaitMs))
-        this.bufferMs = Math.max(steadyBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
+        if (this.bufferMs <= maxBufferMs) {
+          this.bufferMs = Math.max(steadyBufferMs, this.bufferMs - recoveryTime * recoveryPerSecondMs / 1000)
+        } else if (!this.stall || arrival - this.stall.at > stallMemoryMs) {
+          this.bufferMs = Math.max(maxBufferMs, this.bufferMs - recoveryTime * stallRecoveryPerSecondMs / 1000)
+        }
+      }
+      if (excess >= stallMs) {
+        const recent = this.stall && arrival - this.stall.at <= stallMemoryMs ? this.stall : undefined
+        if (recent) {
+          // The smaller of the two: one freak gap must not set the wait by itself.
+          const needed = Math.min(maxStallBufferMs, Math.min(recent.excess, excess) + 45)
+          this.bufferMs = Math.max(this.bufferMs, needed)
+        }
+        this.stall = { at: arrival, excess }
       }
     }
     this.lastArrival = arrival
@@ -76,7 +96,7 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
     // Keep one clock as packets arrive. Brief bursts change playback rate, never direction.
     const start = Math.max(latest.time - maxBacklogMs, this.time)
     const delay = latest.time - start
-    const extraRate = Math.max(0, delay - fastCatchUpAfterMs) / 1000
+    const extraRate = Math.max(0, delay - Math.max(fastCatchUpAfterMs, this.bufferMs + 100)) / 1000
     const rate = Math.max(0.85, Math.min(1.15, 1 + (delay - this.bufferMs) / 300) + extraRate)
     this.time = Math.min(latest.time, start + Math.min(delta, 50) * rate)
     while (this.snapshots.length > 1 && this.snapshots[1].time <= this.time) this.previous = this.snapshots.shift()
@@ -93,5 +113,6 @@ export class SnapshotTimeline<Snapshot extends TimedSnapshot> {
     this.bufferMs = baseBufferMs
     this.lastArrival = undefined
     this.lastLateArrival = -Infinity
+    this.stall = undefined
   }
 }

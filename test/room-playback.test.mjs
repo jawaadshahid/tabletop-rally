@@ -243,3 +243,37 @@ test('60 Hz playback of a steady 20 Hz stream sheds latency without underruns', 
     assert.equal(final.bufferTargetMs, jitter === 0 ? 60 : jitter + 45)
   }
 })
+
+// A connection that goes quiet for `gap` ms every three seconds, then delivers all it held back at once.
+function stalling(gap, seconds, quietAfter = Infinity) {
+  const playback = new RoomPlayback()
+  let next = 0, held = 0, late = 0, final
+  for (let i = 0; i < seconds * 60; i++) {
+    const now = i * 1000 / 60
+    while (true) {
+      const into = next % 3000
+      const arrival = next >= 3000 && next < quietAfter && into < gap ? next - into + gap : next
+      if (arrival > now) break
+      playback.push(straight(next), arrival)
+      next += 50
+    }
+    final = playback.frame(1000 / 60, 0, now)
+    held = final.holding ? held + 1 : 0
+    // The first stalls are how it finds out.
+    if (now > 9000 && held > 1) late++
+  }
+  return { late, buffer: final.bufferTargetMs }
+}
+
+test('a connection that stalls every few seconds stops freezing the cars once it is known', () => {
+  assert.deepEqual(stalling(200, 40), { late: 0, buffer: 245 })
+  assert.equal(stalling(900, 40).buffer, 250)
+})
+
+test('the longer wait for a stalling connection goes once it has been steady', () => {
+  assert.equal(stalling(200, 60, 12_000).buffer, 60)
+})
+
+test('one long gap by itself does not make steering later', () => {
+  assert.ok(stalling(600, 8, 5000).buffer <= 150)
+})

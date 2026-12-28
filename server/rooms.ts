@@ -56,6 +56,10 @@ export const maxComputerDrivers = maxDrivers - 1
 /** A computer driver has no connection. Whatever the room sends it goes nowhere. */
 const nobody = { readyState: WebSocket.CLOSED, bufferedAmount: 0, send() {}, close() {}, terminate() {} } as unknown as WebSocket
 
+/** Seconds a car goes on doing what its driver last asked when nothing more arrives from them. Shorter than the gaps a poor
+ *  connection leaves, the gas would let go and catch again by itself. Letting go of a pedal is a message of its own. */
+const inputHold = .6
+
 const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
@@ -598,7 +602,7 @@ export function attachRooms(server: HttpServer) {
           player.steeringClock.receive(inputs.steeringProbe, performance.now())
         }
         player.steeringProbe = inputs.steeringProbe
-        player.inputExpires = tick + Math.round(0.25 / fixedStep)
+        player.inputExpires = tick + Math.round(inputHold / fixedStep)
       })
       peer.send(JSON.stringify({ slot }))
     })
