@@ -1,4 +1,5 @@
 import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
@@ -49,6 +50,7 @@ const carLeast = .8
 export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
   const { support } = session.world
   const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
@@ -455,6 +457,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
+  forgetPictures(app)
   return { draw, setCar, app }
 }
 

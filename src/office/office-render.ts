@@ -1,3 +1,4 @@
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
@@ -219,6 +220,7 @@ const plainPicture = async (url: string) => createImageBitmap(await download(url
 export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], support: GarageWorld['support']) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
 
   const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Home office', roomUrl), loadModel(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
@@ -1281,5 +1283,6 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     await wear(driver, model)
     app.render()
   }
+  forgetPictures(app)
   return { draw, setCar, app }
 }
