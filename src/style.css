@@ -132,6 +132,7 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 #room-status { overflow-wrap: anywhere; }
 #drivers li { min-width: 0; }
 .you { color: var(--amber); font-size: .7rem; font-weight: 700; }
+.ai { flex: none; padding: 1px 4px; border: 1px solid currentColor; border-radius: 3px; color: var(--muted); font-size: 10px; font-weight: 700; line-height: 1.2; letter-spacing: .06em; }
 .lives { letter-spacing: .08em; color: var(--amber); font-size: .83em; }
 .metrics-reset { pointer-events: auto; min-height: 36px; padding: 5px 8px; font-size: .7rem; }
 

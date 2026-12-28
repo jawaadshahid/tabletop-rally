@@ -76,7 +76,7 @@ dialog::backdrop { background: #040812b8; }
   -webkit-mask: linear-gradient(244deg, #000a, #0000 56%); mask: linear-gradient(244deg, #000a, #0000 56%);
 }
 .screen { isolation: isolate; --gutter: max(var(--side), calc((100% - 940px) / 2)); }
-#settings, #driver-prompt { --gutter: max(var(--side), calc((100% - 480px) / 2)); }
+#settings, #driver-prompt, #solo-screen { --gutter: max(var(--side), calc((100% - 480px) / 2)); }
 .screen-head { flex: none; padding: max(20px, env(safe-area-inset-top)) var(--gutter) 0; }
 .screen-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: 18px var(--gutter); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rim) #0000; }
 .screen-foot { flex: none; display: grid; gap: 10px; padding: 12px var(--gutter) max(24px, calc(env(safe-area-inset-bottom) + 10px)); }
@@ -208,7 +208,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 
 /* Forms: settings, create room, join race */
 #settings-tabs { margin-top: 14px; grid-template-columns: repeat(3, 1fr); }
-#settings-audio, #settings-controls, #settings-profile, #driver-form .screen-body { display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+#settings-audio, #settings-controls, #settings-profile, #driver-form .screen-body, #solo-screen .screen-body { display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .screen-body > * { flex: none; }
 .screen-body label { display: grid; gap: 9px; }
 .screen-body input:not([type=range]), .screen-body select { width: 100%; min-width: 0; min-height: 54px; padding: 0 15px; font: 700 16px Arial, Helvetica, sans-serif; letter-spacing: normal; color: var(--cream); user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
@@ -232,7 +232,7 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 .screen-body details p { margin: 8px 0; }
 .screen-body summary { padding: 8px 0; color: var(--cream); font-weight: 700; cursor: pointer; }
 .screen-body summary::marker { color: var(--amber); }
-.screen-body button:not(.car-card, .segments button), .dialog-actions button { min-height: 44px; padding: 6px 14px; font-weight: 700; }
+.screen-body button:not(.car-card, .track-card, .segments button), .dialog-actions button { min-height: 44px; padding: 6px 14px; font-weight: 700; }
 .screen-body #join-settings { min-height: 34px; margin: -8px 0; padding: 0; align-self: start; border: 0; background: none; color: var(--amber); font-size: 14px; }
 #login-code { margin: 8px 0; }
 #voice-mix, .screen-body #delete-impact { color: var(--amber); }
@@ -243,7 +243,14 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 .car-card .car-art { flex: none; width: 138px; }
 .car-card span { display: grid; gap: 7px; flex: 1; min-width: 0; }
 .car-card strong { font: var(--display); font-size: 17px; font-stretch: 112%; }
-#create-mode { display: grid; gap: 10px; }
+.setup-choice { display: grid; gap: 10px; }
+.setup-choice[hidden] { display: none; }
+/* A phone on its side has room for the choices in pairs. */
+@media (min-aspect-ratio: 1) and (max-height: 480px) {
+  #solo-screen { --gutter: max(var(--side), calc((100% - 720px) / 2)); }
+  #solo-screen .screen-body { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+  #solo-screen .setup-track { min-height: 90px; }
+}
 
 /* Small questions over the game */
 #voice-dialog, #leave-race-prompt { width: min(26rem, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 20px; border: 1px solid var(--rim); border-radius: 10px; background: var(--navy); }
@@ -276,14 +283,14 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
 .pit-panel #room-status { margin: 0; color: var(--cream); font-size: 15px; }
 .results #room-status:not(:empty) { font: var(--display); font-size: 22px; color: var(--amber); }
 #race-setup { display: grid; gap: 10px; }
-#lobby-track { min-height: 108px; }
-#lobby-track .kicker-line { color: var(--amber); }
-#lobby-track small { font-weight: 700; }
-#lobby-track > .icon { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); filter: drop-shadow(0 0 4px #000); }
-#lobby-track:disabled { cursor: default; color: var(--cream); }
-#lobby-track:disabled > .icon { display: none; }
+.setup-track { min-height: 108px; }
+.setup-track .kicker-line { color: var(--amber); }
+.setup-track small { font-weight: 700; }
+.setup-track > .icon { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); filter: drop-shadow(0 0 4px #000); }
+.setup-track:disabled { cursor: default; color: var(--cream); }
+.setup-track:disabled > .icon { display: none; }
 #mode-rule { color: var(--muted); font-size: 14px; font-weight: 400; }
-#lobby-computers { grid-template-columns: repeat(4, 1fr); }
+.segments.four { grid-template-columns: repeat(4, 1fr); }
 #lobby-computers button:disabled:not([aria-pressed="true"]) { opacity: .4; }
 #lobby-computers-label, #lobby-power-ups-label { margin-top: 12px; }
 #power-ups-rule { color: var(--muted); font-size: 14px; font-weight: 400; }

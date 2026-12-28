@@ -101,6 +101,8 @@ export interface PlayerState {
   model?: number
   name?: string
   reconnecting?: boolean
+  /** Is this a computer driver? */
+  computer?: boolean
   car: CarState
   laps: number
   appliedSteeringProbe?: number
@@ -170,6 +172,8 @@ export interface WireSnapshot {
   /** Present, and true, while the host has power-ups on. */
   powerUps?: true
   computers?: number
+  /** The places computer drivers have. */
+  ai?: number[]
   reconnecting?: number[]
   outOfRound?: number[]
   garage?: GarageMotion
@@ -205,6 +209,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
+  const ai = players.filter(player => player.computer).map(player => player.slot)
   const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
     if (!desk) return []
     const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
@@ -221,11 +226,12 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(setup.startingLivesBySlot && { startingLivesBySlot: setup.startingLivesBySlot }),
     ...(setup.powerUps && { powerUps: true as const }),
     ...(setup.computers && { computers: setup.computers }),
+    ...(ai.length && { ai }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, computers, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, computers, ai, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
@@ -234,7 +240,7 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, 
         const motion = deskCars?.find(row => row[0] === slot)
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
           ...(motion[5] && { missed: motion[5] }), ...(motion[6] && { slide: motion[6] / 100 }) }
-        return { slot, ...(model && { model }), name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
+        return { slot, ...(model && { model }), name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }), ...(ai?.includes(slot) && { computer: true }),
           laps, car: { x, y, heading, vx, vy, ...(z != null && {z}), ...(charge != null && { charge: charge / 100 }) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
