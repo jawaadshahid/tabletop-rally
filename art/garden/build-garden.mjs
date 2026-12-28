@@ -39,7 +39,7 @@ const route = [
 ]
 /** The shortcut: on to the seesaw as the pigeon comes down on its far end, through the air, and along a bough into the climb. Whoever is
  *  not thrown tips it over, and comes down in the `pocket`: a bit of lawn, round spots with a radius, that leads back to the road. */
-const shortcut = { half: .085, mouth: [.12, .15, .2], ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]],
+const shortcut = { half: .085, mouth: [.12, .15, .2], ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]], join: [[2.88, .72], [2.30, .92]],
   pocket: [[1.72, 2.94, .17], [1.45, 2.98, .26], [1.32, 3.2, .27], [1.6, 3.33, .22], [1.9, 3.36, .17], [2.12, 3.45, .16], [2.2, 3.62, .15]] }
 
 // ---------------------------------------------------------------- the middle of the road
@@ -280,7 +280,21 @@ const inPocket = (x, y, more = 0) => shortcut.pocket.some(([px, py, r]) => Math.
 // The border inside the climb: whoever falls into its bushes is put back.
 surface('pit', squares((x, y) => x > .76 && x < 2.8 && y > 1.95 && y < 3.58 && offLine(X(x), Y(y), [[2.9, 3.31], shortcut.ramp[0]]) > 62 && !inPond(x, y) && !inPocket(x, y) && points.every((p, i) => p[2] > 60 || Math.hypot(p[0] - X(x), p[1] - Y(y)) > edges[i] + 42), .7, 1.9, 2.85, 3.6).map(q => flat(...q, .004)), '#3f6d3a', { noRecover: true })
 // Cars land on its first, nearly level piece: one that is still rising would fly through a steeper one.
-for (const k of [0, 1]) ramp('bough', shortcut.bough[k], shortcut.bough[k + 1], shortcut.half * 2, bark, { noRecover: true })
+ramp('bough', shortcut.bough[0], shortcut.bough[1], shortcut.half * 2, bark, { noRecover: true })
+// From there it widens into a fan of boards that ends all along the bridge's edge, at the bridge's own height. The bridge climbs across its
+// mouth, so a level end would leave a lip there that a car cannot get over: it would go in under the bridge and fall.
+const join = []
+{
+  const [a, b] = shortcut.bough, l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * shortcut.half, ny = (b[0] - a[0]) / l * shortcut.half
+  const [low, high] = shortcut.join.map(([y, z]) => nearest(.55, y, z))
+  for (let i = low; i <= high; i++) {
+    const part = 1 - 2 * (i - low) / (high - low), [x, y] = beside(i, 1, edges[i] - 4)
+    join.push([[X(b[0] - nx * part), Y(b[1] - ny * part), Z(b[2])], [x, y, points[i][2] + .5]].map(q => q.map(r2)))
+  }
+  // Cut across as well: each piece is twisted, and in one go it would fold along its diagonal.
+  const row = ([p, q]) => Array.from({ length: 9 }, (_, k) => p.map((v, c) => v + (q[c] - v) * k / 8)), rows = join.map(row)
+  faces('bough', rows.slice(1).flatMap((r, i) => r.slice(1).map((_, k) => [rows[i][k], rows[i][k + 1], r[k + 1], r[k]])), wood, { noRecover: true, draw: false })
+}
 // Logs along the far side of the pocket, where cars come off the seesaw. They stop short of the bough overhead.
 for (const [x, y, w, h] of [[1.42, 2.69, .5, .1], [1.12, 2.86, .32, 2.2], [1.03, 3.14, .34, 1.6], [1.1, 3.42, .3, .9]]) box('Pocket log', x, y, 0, w, .05, .07, bark, { heading: h })
 
@@ -427,7 +441,7 @@ const track = {
   toSun: [.5, .66, -.35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, hazards, roofs: shapes.filter(s => s.roof && s.k === 'box').map(({ x, y, z0, z1, halfX, halfY, heading }) => ({ x, y, z0, z1, halfX, halfY, heading })),
-  shortcut: { half: r2(shortcut.half * metre), landing, pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
+  shortcut: { half: r2(shortcut.half * metre), landing, join, pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
 // Every shape, and what each edge of the road is (H hard objects, W a wall, D a drop, O open; left, then right): only the art scripts need these.
 writeFileSync(new URL('garden-layout.json', import.meta.url), JSON.stringify({ kinds, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)

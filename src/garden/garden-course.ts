@@ -12,9 +12,10 @@ import { gardenUnstick } from './unstick.ts'
 export type GardenRoof = { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number; heading: number }
 /** `edges` is how far the road's edge lies from its middle at each point. `shortcut` runs over the seesaw and through the air to a bough;
  *  `pocket` is the bit of lawn (round spots: x, y, radius) where a car comes down that was not thrown; `landing` the boards between
- *  the road and the seesaw's foot, each line of them from the road to the foot, for the art. */
+ *  the road and the seesaw's foot, each line of them from the road to the foot, for the art; `join` the fan of boards from the bough to the
+ *  rope bridge, each line from the bough to the bridge's edge, going up the bridge. */
 export const garden = data as unknown as { track: GarageTrack; edges: number[]; roofs: GardenRoof[]; hazards: GardenHazards
-  shortcut: { path: [number, number, number][]; half: number; pocket: [number, number, number][]; landing: [[number, number, number], [number, number, number]][] } }
+  shortcut: { path: [number, number, number][]; half: number; pocket: [number, number, number][]; landing: [[number, number, number], [number, number, number]][]; join: [[number, number, number], [number, number, number]][] } }
 
 export function gardenSession() {
   const session = garageSession(garden.track), hazards = gardenHazards(garden.hazards, session.world, session.course, garden.edges), unstick = gardenUnstick(session), skips = routeRecovery(session, sample => garden.edges[sample])
