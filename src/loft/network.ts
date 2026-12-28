@@ -85,7 +85,12 @@ export function present(race:LoftRace, frame:Frame) {
   race.round = round
   race.road.stream(camera.x)
   for (const part of race.road.active.values()) {
-    if (part.id==='rollers') advance(part,time)
+    if (part.id==='rollers' || part.id==='lamps') advance(part,time)
+    if (part.id==='tapes') {
+      const row = state.tapes?.find(([i])=>i===part.index)
+      part.cascade = row?.[1] ?? -1
+      part.trigger = row?.[2] ?? 0
+    }
     if (part.id==='boards') {
       const row = state.boards.find(([i])=>i===part.index)
       part.boards.forEach((b,i)=>{ b.timer = row?.[i+1] ?? -1 })

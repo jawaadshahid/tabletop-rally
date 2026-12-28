@@ -151,6 +151,7 @@ export const skippedWords = (what: string) => 'You skipped ' + what + ', so youâ
 export interface LoftState {
   seed: number
   time: number
+  tapes?: [section:number, elapsed:number, trigger:number][]
   boards: [section: number, first: number, second: number][]
   vertical: [slot:number, speed:number][]
 }

@@ -16,6 +16,10 @@ Append `?section=jump` to start at the first storage jump in that seed. Replay r
 
 | Section parameter | What to try |
 | --- | --- |
+| chicane | Link both diagonals and straighten the car for the exit. |
+| lamps | Watch each shadow and cross on the open side of the swinging shade. |
+| tapes | Use seed 4 and hold gas to hit the row. Check the staggered fall and the outside escape lane. |
+| insulation | Cut across the pink shoulder, then replay and compare speed on the wider wooden line. |
 | rafters | Follow four quarter-turns and two vertical straights. Try passing on the outside and restarting in a turn. |
 | box | Follow the second bend between cartons without lifting. |
 | luggage | Pass on the long outside line. |
@@ -37,7 +41,7 @@ Append `?section=jump` to start at the first storage jump in that seed. Replay r
 
 Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Keep entry and exit bays clear. For vertical stretches use an open path like Rafter Climb in `path.ts`. The section still exits to the right. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep deck heights in `hazards.ts` consistent with the mesh endpoints in `preview.ts`. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
 
-Each group of 20 alternates forgiving and hazardous sections. Each group contains all sixteen designs. The order, bend directions, bridge side and cracked panel positions depend on the seed. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
+Each group of 20 alternates forgiving and hazardous sections. Each group contains all twenty designs once. The order, bend directions, bridge side and cracked panel positions depend on the seed. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
 
 For finished art pick individual props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty surfaces, clean silhouettes and increasingly absurd storage labels. Keep dust cosmetic and distinguish packing spills from ordinary dust. Avoid rafters hiding cars.
 
@@ -47,14 +51,8 @@ Run `node art/loft/layout.mjs rafters 2 > rafters.json` from the repository root
 
 The loader looks up `<id>-up.glb` or `<id>-down.glb` for the generated orientation. Model static scenery outside the road and clear of the camera. The kit is additive. Greybox barriers, collision, animated hazard meshes, deck heights and variable board positions still come from code. New solid objects need matching layout changes. Retiring a section destroys its scene root. Repeated sections share their loaded GLB. Test both signs and check seams, especially at the edges of elevated pieces.
 
-## Preview limits and next experiments
+## Preview limits
 
-The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb uses projected distance along its centreline and rotates restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and placeholder cars for local layout testing.
+The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb and Diagonal Chicane use projected distance along its centreline and rotate restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and placeholder cars for local layout testing.
 
-After checking the new turn and network performance, try these one at a time within the existing hazard budget.
-
-- Swinging storage lamp. A moving shadow warns drivers before the lamp sweeps one side. Leave the opposite lane open.
-- Falling VHS tapes. A bump starts a staggered collapse along one edge, giving the next driver time to change lanes.
-- Loose insulation. A broad soft shoulder slows the inside line on a diagonal corner. Compare the time saved cutting it with the speed preserved outside.
-
-These are design candidates. No new hazards in this stage. Final art, dust, audio, power-ups and production selection remain outside this preview.
+Use Try section in the local preview to jump to a new feature. Replay keeps the current layout. New loft starts a fresh course. The server sends the VHS trigger index and elapsed time to reconstruct the cascade. Lamp motion uses the same clock as the rollers. Final art, dust, audio, power-ups and production selection remain outside this preview.

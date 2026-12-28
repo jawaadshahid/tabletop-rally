@@ -14,7 +14,7 @@ test('loft sections regenerate identically, meet at the seams and stay bounded',
     const part = road.at(i * span)
     assert.equal(part.line.at(-1), road.at((i+1)*span).line[0])
     assert.notEqual(part.kind, road.at((i+1)*span).kind)
-    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 16)
+    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 20)
   }
   road.stream(0)
   assert.deepEqual(road.at(0),start)
@@ -163,7 +163,7 @@ test('packing slows a car and a moving roll deflects it', () => {
 
 test('different seeds shuffle hazards, with the same density and no adjacent hazards', () => {
   const orders = new Set()
-  const hazards = new Set(['joists','jump','hatch','rollers','boards','gaps','bypass'])
+  const hazards = new Set(['joists','jump','hatch','rollers','boards','gaps','bypass','lamps','tapes','insulation'])
   for (let seed=0; seed<100; seed++) {
     const ids = Array.from({length:40},(_,i) => section(seed,i).id)
     assert.equal(ids.filter(id => hazards.has(id)).length,20)
@@ -171,4 +171,46 @@ test('different seeds shuffle hazards, with the same density and no adjacent haz
     orders.add(ids.slice(0,20).filter(id => hazards.has(id)).join(','))
   }
   assert.ok(orders.size >= 95)
+})
+
+test('mirrored chicanes sweep across both sides and preserve progress',()=>{
+  for (const seed of [1,4]) {
+    const road = new Loft(seed)
+    const start = firstSection(seed,'chicane')*span
+    road.stream(start)
+    const {path,sign} = road.at(start)
+    assert.ok(path.pose(path.length*.32).y*sign>85)
+    assert.ok(path.pose(path.length*.68).y*sign< -85)
+    for (let d=0;d<path.length;d+=25) {
+      const pos = path.pose(d)
+      assert.ok(Math.abs(road.progress({x:start+pos.x,y:pos.y})-start-span*d/path.length)<.01)
+    }
+  }
+})
+
+test('lamps deflect a hit but leave the opposite edge clear',()=>{
+  const p = section(2,firstSection(2,'lamps'))
+  for (let t=0;t<2;t+=.05) {
+    advance(p,t)
+    for (const lamp of p.lamps) {
+      const car = {x:p.start+lamp.x,y:-lamp.side*75,vx:350,vy:0}
+      traverse(p,car,car.x)
+      assert.equal(car.vx,350)
+      car.y = lamp.y
+      traverse(p,car,car.x)
+      assert.ok(car.vx<350 && Math.abs(car.vy)>0 && Math.abs(car.y)<90)
+    }
+  }
+})
+
+test('the inside insulation costs speed while the outside line stays fast',()=>{
+  for (const seed of [1,4]) {
+    const p = section(seed,firstSection(seed,'insulation'))
+    const car = {x:p.start+600,y:p.sign*180,vx:400,vy:0}
+    traverse(p,car,car.x)
+    assert.equal(car.vx,400)
+    car.y = p.sign*96
+    traverse(p,car,car.x)
+    assert.ok(car.vx<400)
+  }
 })

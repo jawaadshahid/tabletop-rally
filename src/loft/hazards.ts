@@ -5,9 +5,25 @@ export const spill = [{x:420,y:52},{x:730,y:-52}]
 export const broken = .42
 export const opening = { left:500, right:612, height:68 }
 
+export const tapes = Array.from({length:8},(_,i)=>360+i*68)
+export function tilt(p:Part,i:number) {
+  return p.cascade < 0 ? 0 : Math.min(1,Math.max(0,(p.cascade-Math.abs(p.trigger-i)*.135)/.19))**2
+}
+export function insulation(x:number) {
+  return 84-32*((x-600)/160)**2
+}
+
 export function advance(part: Part, time: number) {
   if (part.id === 'boards') {
     for (const board of part.boards) if (board.timer >= 0) board.timer += dt
+  } else if (part.id === 'tapes' && part.cascade >= 0) {
+    part.cascade += dt
+  } else if (part.id === 'lamps') {
+    for (const lamp of part.lamps) {
+      const phase = time*3.4 + (lamp.x-425)/350
+      lamp.y = lamp.side*(39+52*Math.sin(phase))
+      lamp.speed = lamp.side*52*3.4*Math.cos(phase)
+    }
   } else if (part.id === 'rollers') {
     for (const roll of part.rollers) roll.y = 76 * Math.sin(2.8*time + roll.phase)
   }
@@ -36,6 +52,9 @@ export function laneOffset(p: Part, x: number, side: number) {
       })
       return turn*p.sign*66 + side*15
     }
+    case 'lamps': return p.sign*Math.max(-1,Math.min(1,(x-600)/162))*52*ramp + side*19
+    case 'tapes': return -p.sign*26*ramp + side*20
+    case 'insulation': return p.sign*28*ramp + side*22
     case 'packing': return 60*Math.sin((x-575)/100)*ramp + side*18
     case 'bypass': return side*(20+32*ramp)
     case 'gaps': return p.sign*Math.max(-1,Math.min(1,(x-590)/135))*57*ramp + side*17
@@ -49,6 +68,37 @@ export function traverse(p: Part, car: CarState, previous: number) {
   const y = car.y
   switch (p.id) {
     case 'hatch': return x < 420 || x > 780 || Math.abs(y) >= 54
+    case 'insulation':
+      if (Math.abs(x-600)<160 && Math.abs(y*p.sign-insulation(x))<42) {
+        car.vx *= Math.exp(-3.5*dt)
+        car.vy *= Math.exp(-3.5*dt)
+      }
+      break
+    case 'lamps':
+      for (const lamp of p.lamps) {
+        if (Math.abs(x-lamp.x)>35 || Math.abs(y-lamp.y)>32) continue
+        // Deflect into the open lane. A glancing hit cannot pin a car to a wall.
+        const side = Math.abs(lamp.y)>54 ? -lamp.side : Math.sign(y-lamp.y) || -lamp.side
+        car.y = lamp.y+side*32.1
+        car.vy = side*Math.max(100,side*lamp.speed+65)
+        car.vx *= .82
+      }
+      break
+    case 'tapes':
+      for (const [i,centre] of tapes.entries()) {
+        if (Math.abs(x-centre)>=34) continue
+        if (p.cascade < 0 && Math.abs(y*p.sign-43)<22) {
+          p.trigger = i
+          p.cascade = 0
+          car.vx *= .76
+        }
+        const fall = tilt(p,i)
+        if (fall>0 && y*p.sign>31-70*Math.sin(fall*Math.PI/2) && y*p.sign<60) {
+          car.vx *= Math.exp(-(fall<1 ? 4 : 1.4)*dt)
+          car.vy -= p.sign*dt*(fall<1 ? 380 : 80)
+        }
+      }
+      break
     case 'packing':
       if (spill.some(s => Math.abs(x-s.x)<90 && Math.abs(y-s.y)<54)) {
         car.vx *= Math.exp(-2.2*dt)

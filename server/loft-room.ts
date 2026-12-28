@@ -68,9 +68,11 @@ export class LoftRoom {
   snapshot(): LoftState {
     const { road,time,drivers } = this.race
     const boards: LoftState['boards'] = []
+    const tapes: [number,number,number][] = []
     for (const part of road.active.values()) {
+      if (part.id === 'tapes' && part.cascade>=0) tapes.push([part.index,part.cascade,part.trigger])
       if (part.id === 'boards') boards.push([part.index,part.boards[0].timer,part.boards[1].timer])
     }
-    return { seed:road.seed,time,boards,vertical:drivers.flatMap(d=>d.car.vz===undefined ? [] : [[d.slot,d.car.vz]]) }
+    return { seed:road.seed,time,boards,tapes,vertical:drivers.flatMap(d=>d.car.vz===undefined ? [] : [[d.slot,d.car.vz]]) }
   }
 }

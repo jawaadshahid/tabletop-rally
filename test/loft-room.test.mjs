@@ -1,3 +1,4 @@
+import { advance, tilt, traverse, tapes } from "../src/loft/hazards.ts"
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -109,4 +110,24 @@ test('the room AI drives the open path and room rounds keep their seed and retir
   assert.equal(room.lives[0],0)
   assert.ok(room.round>=3)
   assert.ok(room.elimination.x>100)
+})
+
+test('VHS propagates from the struck tape and a room snapshot preserves the cascade',()=>{
+  const room = new LoftRoom()
+  const index = firstSection(4,'tapes')
+  room.race = new LoftRace(4,index)
+  const p = room.race.road.at(index*span)
+  const car = {x:p.start+tapes[3],y:p.sign*43,vx:400,vy:0}
+  traverse(p,car,car.x)
+  assert.ok(car.vx<400)
+  for (let i=0;i<25;i++) advance(p,i/120)
+  assert.equal(tilt(p,3),1)
+  assert.ok(tilt(p,2)>0 && tilt(p,2)<1)
+  assert.equal(tilt(p,5),0)
+  assert.deepEqual(room.snapshot().tapes,[[index,p.cascade,3]])
+  car.y = -p.sign*70
+  car.vx = 400
+  traverse(p,car,car.x)
+  assert.equal(car.vx,400)
+  assert.equal(room.race.road.at(index*span).trigger,3)
 })

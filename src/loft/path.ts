@@ -47,3 +47,25 @@ export function rafters(sign:number) {
   points.push({x:1200,y:0})
   return openPath(points)
 }
+
+// Constant-radius bends keep the inner wall clear through the direction change.
+export function chicane(sign:number) {
+  const points = [{x:0,y:0},{x:150,y:0}]
+  const radius = 145
+  const angle = Math.asin(900/(8*radius))
+  let heading = 0
+  for (const side of [sign,-sign]) {
+    for (const turn of [side,-side,-side,side]) {
+      const from = points.at(-1)!
+      for (let i=1;i<=4;i++) {
+        const a = heading+turn*angle*i/4
+        points.push({
+          x:from.x+radius*turn*(Math.sin(a)-Math.sin(heading)),
+          y:from.y+radius*turn*(Math.cos(heading)-Math.cos(a)),
+        })
+      }
+      heading += turn*angle
+    }
+  }
+  return openPath([...points,{x:1200,y:0}])
+}

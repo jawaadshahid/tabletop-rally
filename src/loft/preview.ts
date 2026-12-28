@@ -7,7 +7,7 @@ import { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep, type Controls } from '../driving.ts'
 import { negotiateSharedView } from '../track-camera.ts'
 import { LoftRace } from './race.ts'
-import { broken, height, opening, spill } from './hazards.ts'
+import { broken, height, opening, spill, insulation, tapes, tilt } from './hazards.ts'
 import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
@@ -94,6 +94,53 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       lid.enabled = tape.enabled = !race.drivers.some(d => d.active && Math.abs(d.car.x-part.start-600)<260)
     })
   }
+  if (id === 'lamps') {
+    for (const lamp of part.lamps) {
+      const shade = new pc.Entity()
+      root.addChild(shade)
+      box(shade,'#ffdb64',0,0,0,34,34,24).render!.type = 'sphere'
+      box(shade,'#ce4826',0,0,12,48,48,14).render!.type = 'cylinder'
+      box(shade,'#ffd376',0,0,6,50,50,3).render!.type = 'cylinder'
+      box(shade,'#403137',0,0,23,16,16,10).render!.type = 'cylinder'
+      const shadow = box(root,'#714535',lamp.x,0,1,52,50,1)
+      shadow.render!.type = 'cylinder'
+      const cord = box(root,'#30272c',lamp.x,0,0,3,3,1)
+      updates.push(()=>{
+        const swing = lamp.y-lamp.side*39
+        const rise = Math.sqrt(130**2-swing**2)
+        shade.setLocalPosition(lamp.x,144-rise,lamp.y)
+        shadow.setLocalPosition(lamp.x,1,lamp.y+lamp.speed*.075)
+        cord.setLocalPosition(lamp.x,170-rise/2,lamp.y-swing/2)
+        cord.setLocalScale(3,130,3)
+        cord.setLocalEulerAngles(-Math.asin(swing/130)*180/Math.PI,0,0)
+      })
+    }
+  }
+  if (id === 'tapes') {
+    for (const [i,x] of tapes.entries()) {
+      const tape = new pc.Entity()
+      root.addChild(tape)
+      tape.setLocalPosition(x,6,43*part.sign)
+      box(tape,'#21202a',0,0,29,65,12,70)
+      box(tape,['#ef6949','#53afa6','#eeaf3f'][i%3],0,0,65,62,10,2)
+      box(tape,'#eee0bf',0,-part.sign*6.5,49,48,1,14)
+      box(tape,'#fff3d9',0,part.sign*6.5,48,45,1,13)
+      for (const offset of [-17,17]) {
+        box(tape,'#b4aea1',offset,part.sign*6.5,24,16,1,16)
+        box(tape,'#38343c',offset,part.sign*7.5,24,8,1,8)
+      }
+      updates.push(()=>tape.setLocalEulerAngles(-part.sign*90*tilt(part,i),0,0))
+    }
+  }
+  if (id === 'insulation') {
+    for (let x=460;x<760;x+=40) {
+      const y = insulation(x)*part.sign
+      box(root,'#df847c',x,y,1,40,84,2)
+      for (let i=0;i<4;i++) {
+        box(root,i%2?'#ffa998':'#ffc1a8',x,y+i*20-30,4,39,25,9,(x+i)*.07).render!.type='sphere'
+      }
+    }
+  }
   if (id === 'packing') {
     for (const patch of spill) {
       box(root,'#d8b88e',patch.x,patch.y,1,180,106,2)
@@ -160,13 +207,15 @@ function build(part: Part) {
     const { x,y,heading } = part.path.pose(d)
     for (const side of [-1,1]) box(root,'#ffe6a8',x-side*8*Math.sin(heading),y+side*8*Math.cos(heading),1,28,6,1,heading-side*.6)
   }
-  for (const wall of part.walls) {
+  for (const [i,wall] of part.walls.entries()) {
     const x = wall.x - part.start
     const { y, heading, length } = wall
     const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
     box(root,'#694a37',x+2,y+4,1,length*2,wall.width*2+2,2,heading)
-    box(root,colour,x,y,19,length*2-5,wall.width*2-1,36,heading)
-    box(root,kind===1?'#bb9161':'#deae74',x,y,38,13,wall.width*2-2,2,heading)
+    const lift = part.path ? (Math.floor(i/2)%5)*.24 : 0
+    box(root,colour,x,y,19+lift,length*2-5,wall.width*2-1,36,heading)
+    if (part.path && part.walls.slice(Math.max(0,i-6),i).some(w=>Math.hypot(w.x-wall.x,w.y-wall.y)<24)) continue
+    box(root,kind===1?'#bb9161':'#deae74',x,y,38+lift,13,wall.width*2-2,2,heading)
   }
   app.root.addChild(root)
   features(root,part,updates)
@@ -175,6 +224,12 @@ function build(part: Part) {
 }
 
 const params = new URLSearchParams(location.search)
+const picker = document.querySelector<HTMLSelectElement>('#sections')!
+picker.onchange = () => {
+  params.set('section',picker.value)
+  params.delete('seed')
+  location.search = params.toString()
+}
 const auto = params.has('auto')
 function createRace(seed: number) {
   return new LoftRace(seed,firstSection(seed,params.get('section')))

@@ -1,4 +1,4 @@
-import { rafters } from './path.ts'
+import { chicane, rafters } from './path.ts'
 // Coordinates in driving units. X is continuous progress, Y runs down the screen.
 // The first and last two bays are level and clear for a four-car restart.
 export const bay = 100
@@ -20,6 +20,10 @@ const sections = [
   { id: 'shelves', name: 'Shelf weave', line: [0,0,0,49,72,30,-34,-72,-33,22,0,0,0] },
   { id: 'island', name: 'Trunk fork', line: flat },
   { id: 'rafters', name: 'Rafter climb', line: flat },
+  { id: 'chicane', name: 'Diagonal chicane', line: flat },
+  { id: 'lamps', name: 'Swinging lamps', line: flat },
+  { id: 'tapes', name: 'VHS cascade', line: flat },
+  { id: 'insulation', name: 'Insulation bend', line: [0,0,0,36,100,144,160,144,100,36,0,0,0] },
 ] as const
 export const span = 12 * bay
 
@@ -32,16 +36,11 @@ function mix(n: number) {
 
 // Keep ten hazards per twenty sections, separated by easier driving.
 function draw(seed: number, index: number) {
-  const bag = index & 1 ? [2,7,6,9,10,11,12,7,6,10] : [0,1,3,4,5,8,13,14,15,3]
+  const bag = index & 1 ? [2,7,6,9,10,11,12,17,18,19] : [0,1,3,4,5,8,13,14,15,16]
   let h = mix(seed ^ Math.imul(Math.floor(index/20),0x9e3779b1) ^ ((index & 1)*0x45d9f3b))
   for (let i=bag.length-1; i>0; i--) {
     h = mix(h + i)
     const j = h % (i+1)
-    ;[bag[i],bag[j]] = [bag[j],bag[i]]
-  }
-  for (let i=1; i<bag.length; i++) {
-    if (bag[i] !== bag[i-1]) continue
-    const j = i+1 < bag.length ? i+1 : 0
     ;[bag[i],bag[j]] = [bag[j],bag[i]]
   }
   return bag[Math.floor(((index % 20 + 20) % 20) / 2)]
@@ -56,7 +55,7 @@ export function section(seed: number, index: number) {
   const line = sections[kind].line.map(y => y ? sign * y : 0)
   const start = index * span
   const gap = id === 'joists' ? { left: start + 400, right: start + 800, y: line[5], half: 68 } : undefined
-  const path = id === 'rafters' ? rafters(sign) : undefined
+  const path = id === 'rafters' ? rafters(sign) : id === 'chicane' ? chicane(sign) : undefined
   const walls = []
   if (path) {
     for (const s of path.segments) {
@@ -91,7 +90,8 @@ export function section(seed: number, index: number) {
   walls.push(...obstacles)
   const boards = (id === 'gaps' ? [390,790] : [420+(variant%41),680+((variant>>>8)%41)]).map((x,i) => ({ x, side:sign*(i ? -1 : 1), timer:id === 'gaps' ? 1 : -1 }))
   const rollers = [430,760].map((x,i) => ({ x, y:0, phase:i*2.5 + sign }))
-  return { index, start, path, kind, id, name, sign, line, walls, gap, boards, rollers }
+  const lamps = [425,775].map((x,i)=>({ x, side:sign*(i?-1:1), y:sign*(i?-1:1)*(39+52*Math.sin(i)), speed:0 }))
+  return { lamps, trigger:0, cascade:-1, index, start, path, kind, id, name, sign, line, walls, gap, boards, rollers }
 }
 export type Part = ReturnType<typeof section>
 

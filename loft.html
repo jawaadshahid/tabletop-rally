@@ -19,7 +19,9 @@ footer{bottom:14px;font-size:12px}#banner{top:25%;font-size:18px}#banner:empty{d
 body:not(.online) #exit,.online :is(#reset,#new,#host,strong),.online footer{display:none}
 header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
 #lives{white-space:nowrap}button:disabled{opacity:.5}
-#bots{font:inherit;padding:5px;border-radius:5px}
+#sections{background:#433e3a;color:white;border:0;max-width:115px}.online #sections{display:none}
+@media(pointer:coarse){header strong{display:none}header{font-size:12px;padding:5px;left:max(10px,env(safe-area-inset-left))}}
+#sections,#bots{font:inherit;padding:5px;border-radius:5px}
 .metrics-dock{position:fixed;top:65px;right:6px;background:#101321cf;padding:6px;font:10px monospace;max-height:45vh;overflow:auto}
 .metrics-dock pre{margin:0}.metrics-reset{padding:2px}
 @media(max-width:700px){#banner{font-size:13px;max-width:90vw;white-space:normal}}
@@ -29,6 +31,7 @@ header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
 <main>
 <canvas id="game"></canvas>
 <header><strong>THE INFINITE LOFT</strong><span id="info"></span><span id="lives"></span><button id="reset">Replay</button><button id="new">New loft</button><button id="host">Multiplayer</button>
+<select id="sections" aria-label="Try a section"><option value="" disabled selected>Try section</option><option value="chicane">Chicane</option><option value="lamps">Lamps</option><option value="tapes">VHS tapes</option><option value="insulation">Insulation</option><option value="rafters">Rafters</option><option value="jump">Jump</option><option value="boards">Boards</option></select>
 <select id="bots" hidden aria-label="Computer drivers"><option value="0">0 AI</option><option value="1">1 AI</option><option value="2">2 AI</option><option value="3">3 AI</option></select>
 <button id="invite" hidden>Copy link</button><button id="action" hidden>Start</button><button id="exit">Exit</button></header>
 <aside id="banner"></aside>
