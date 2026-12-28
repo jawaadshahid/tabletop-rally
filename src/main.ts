@@ -5,7 +5,7 @@ import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
 import { newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
 import { savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
-import { chooseCar, chooseTrack, closeTracks, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
+import { chooseCar, chooseTrack, closeTracks, fromGame, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
@@ -27,7 +27,7 @@ import './hint-cues.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
-import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError } from './loading-screen.ts'
+import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError, waitForStart } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
@@ -818,7 +818,12 @@ if (atMenu) {
     next: 'Confirm car', icon: 'check', current: garageCars.indexOf(savedCar()), pick: saveCar,
   }))
   loadingStage(40)
-  void mainMenu(invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.').then(() => {
+  const shown = mainMenu(invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.')
+  // Once the rest of this file has run, and the menu's music and the volumes are set.
+  const heard = Promise.resolve().then(soundReady)
+  void shown.then(async () => {
+    // Asked once, on the way in. Someone back from a race gets the music at their first touch, if not sooner.
+    if (!await heard && !fromGame()) await waitForStart()
     finishLoading()
     if (pageUrl.searchParams.get('chooseTrack') === '1') planDrive()
   })
@@ -1176,6 +1181,8 @@ else if (!lastRoomUpdate.snapshot) setScene('lobby')
 document.querySelector('#song')!.addEventListener('input', () => trySong(true))
 document.querySelector('#settings')!.addEventListener('close', () => trySong(false))
 enableAudio(mix)
+// Many browsers allow sound here after a touch on the page before. Where they do not, the next touch starts it.
+if (roomCode) void soundReady()
 const profileCar = document.querySelector<HTMLElement>('#profile-car')!
 const profileModel = document.querySelector<HTMLSelectElement>('#profile-model')!
 const settingsPanel = settings(clearControls, garageCars, () => garageCars.indexOf(savedCar()), setMix, model => showCarCard(profileCar, model))
