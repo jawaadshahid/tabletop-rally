@@ -8,6 +8,7 @@ import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
+import { paintTracks } from '../garage/paint-tracks.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
@@ -17,6 +18,7 @@ import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
 import { bathroomArt } from './bathroom-art.ts'
 import { hazardRenderer } from './hazard-render.ts'
+import { inPaste } from './hazards.ts'
 
 type View = { x: number; y: number; z: number }
 type Session = Pick<ReturnType<typeof bathroomSession>, 'world' | 'hazards'>
@@ -85,7 +87,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   }))
   for (const name of ['Ear bud', 'Ear bud blue']) art.things.get(name)!.enabled = false
 
-  const showHazards = water ? hazardRenderer(app, place, session.hazards, art.things) : undefined
+  const showHazards = water ? hazardRenderer(app, place, session.hazards, art.things, reflections) : undefined
 
   // ---------------------------------------------------------------- the cars
   const cars = chosen.map((_, i) => {
@@ -132,8 +134,14 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
 
   // Each car's tyre marks lie on the level that car is on.
   const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
+  // Toothpaste comes off on the tyres, as paint does in the Garage Shed.
+  const pasty: typeof support = (x, y, z, reach) => {
+    const on = support(x, y, z, reach)
+    return on && inPaste(bathroom.hazards, x, y, on.height) ? { ...on, paint: [.80, .92, .90] } : on
+  }
+  const prints = paintTracks(app, () => [1, 1, 1], pasty, metres, cars.length)
   /** Above this a car is on the vanity or the shelf, among the hazards there. */
-  const { brush, shaver, paste, sink } = bathroom.hazards, upThere = Math.min(brush.z, shaver.z, paste.pad.z, sink.z) - 20
+  const { brush, shaver, paste, sink } = bathroom.hazards, upThere = Math.min(brush.z, shaver.z, paste.gel.z, sink.z) - 20
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
@@ -172,6 +180,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
         node.setRotation(over.mul(node.getRotation()))
       }
     }
+    prints(poses, under && !watched.some(pose => pose.z > upThere) ? 0 : 1)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
