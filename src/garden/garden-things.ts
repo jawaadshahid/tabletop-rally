@@ -1,7 +1,8 @@
 // What moves in the Garden, each a small model from art/garden/build_garden_things.py, and the water and shadows that go with it. Every
 // swarm and every band of ants is one mesh.
-import { Asset, CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3 } from 'playcanvas'
+import { CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
+import { loadModel } from '../load-model.ts'
 import thingsUrl from '../assets/garden/garden-things.glb?url'
 import { garden } from './garden-course.ts'
 import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, moleEvery, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
@@ -28,13 +29,7 @@ type Kit3 = { instantiateRenderEntity(): Entity }
 
 export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) {
   const { sprinkler, ball, moles, ants, frog, seesaw, bees } = spec
-  const kit = await new Promise<Kit3>((resolve, reject) => {
-    const asset = new Asset('Garden things', 'container', { url: thingsUrl })
-    app.assets.add(asset)
-    asset.once('load', () => resolve(asset.resource as unknown as Kit3))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
+  const kit = await loadModel<Kit3>(app, 'Garden things', thingsUrl)
   const meshes = new Map((kit.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances[0].mesh as Mesh]))
   const painted = new StandardMaterial()
   painted.diffuse = Color.WHITE
