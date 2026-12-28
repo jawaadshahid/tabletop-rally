@@ -4,7 +4,7 @@ import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
 import { newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
-import { savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
+import { soloRaceDropped, savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
 import { chooseCar, chooseTrack, closeTracks, fromGame, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
@@ -70,6 +70,8 @@ const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
 /** The setup a solo race was last asked to start with, so that it is asked once. */
 let soloStarted: number | undefined
+/** The server no longer has the race this driver was in. */
+let soloDropped = false
 const soloCourse = roomCode && !soloRace ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
@@ -164,9 +166,9 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : !host
-  startRace.disabled = startRace.hidden || loading || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
-  const startLabel = finished ? soloRace ? 'Race again' : setup.ready.length ? 'Accept rematch' : 'Rematch' : 'Start race'
-  relabel(startRace, loading ? trackLabel : startLabel)
+  startRace.disabled = startRace.hidden || (loading && !soloDropped) || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
+  const startLabel = soloDropped ? 'Race again' : finished ? soloRace ? 'Race again' : setup.ready.length ? 'Accept rematch' : 'Rematch' : 'Start race'
+  relabel(startRace, loading && !soloDropped ? trackLabel : startLabel)
   if (soloRace && !finished) startSoloRace(trackState)
   return setup
 }
@@ -174,6 +176,8 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
 /** Gives the room what was chosen on the Solo screen and starts as soon as the track is drawn, all behind the loading screen. */
 function startSoloRace(track: 'drawn' | 'failed' | undefined) {
   const { snapshot, reconnecting } = lastRoomUpdate
+  // The driver was in the middle of a race: say so, and let them choose when the next one starts.
+  if (soloDropped) return
   // As on a solo drive: another try may help, unless this browser cannot draw the track at all.
   if (track === 'failed') return document.createElement('canvas').getContext('webgl2') ? loadingFailed() : finishLoading()
   if (!soloRace || !snapshot || reconnecting || expectedSetupRevision !== undefined) return
@@ -201,6 +205,9 @@ function renderRoom(update: RoomUpdate) {
   if (previous?.phase === 'countdown' && current?.phase === 'racing') countdownAudio(true)
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
+  if (soloRace && soloRaceDropped(previous?.phase, current?.phase)) soloDropped = true
+  // What was asked of a room before the connection went may never have reached it, or the room may be a new one.
+  if (soloRace && update.reconnecting) soloStarted = expectedSetupRevision = undefined
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
   voiceButton.hidden = slot === undefined || !!soloRace
@@ -271,7 +278,7 @@ function renderRoom(update: RoomUpdate) {
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = soloRace && update.closed ? 'Lost touch with the race. Check your connection, then reload the page.' : update.reconnecting ? message ?? '' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
+  const status = soloRace && update.closed ? 'Lost touch with the race. Check your connection, then reload the page.' : update.reconnecting ? message ?? '' : soloDropped ? 'The connection to this race was lost, most likely because the game was just updated. It can’t be picked up where it left off.' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
@@ -664,6 +671,11 @@ if (online) {
     startRace.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       if (!setup || startRace.disabled) return
+      if (soloDropped) {
+        // The address starts the same race afresh. Reloading also fetches the game as it now is, in step with the updated server.
+        room?.leave()
+        return location.reload()
+      }
       room?.updateRaceSetup(setup.revision, { action: lastRoomUpdate.snapshot?.race.phase === 'finished' ? 'rematch' : 'start' })
     })
 
