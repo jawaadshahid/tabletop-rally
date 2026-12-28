@@ -67,7 +67,7 @@ const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
 /** The setup a solo race was last asked to start with, so that it is asked once. */
 let soloStarted: number | undefined
-const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+const soloCourse = roomCode && !soloRace ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
@@ -171,7 +171,8 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
 /** Gives the room what was chosen on the Solo screen and starts as soon as the track is drawn, all behind the loading screen. */
 function startSoloRace(track: 'drawn' | 'failed' | undefined) {
   const { snapshot, reconnecting } = lastRoomUpdate
-  if (track === 'failed') return finishLoading()
+  // As on a solo drive: another try may help, unless this browser cannot draw the track at all.
+  if (track === 'failed') return document.createElement('canvas').getContext('webgl2') ? loadingFailed() : finishLoading()
   if (!soloRace || !snapshot || reconnecting || expectedSetupRevision !== undefined) return
   const { setup } = snapshot.race
   if (setup.mode !== soloRace.mode) return changeSetup({ action: 'mode', mode: soloRace.mode })
@@ -954,7 +955,7 @@ class RaceView {
           if (canvas.getContext('webgl2')) loadingFailed()
           else finishLoading()
         })
-    } else if (soloRace) loadingStage(12, 'Loading race')
+    } else if (soloRace) loadingTrack(courses[soloCourse].name)
     else finishLoading()
   }
   async setCar(car: (typeof garageCars)[number], index: number) {
