@@ -26,8 +26,9 @@ export type PowerUpMotion = {
   /** Oil on the road, a streak each time some was poured: who poured it, the seconds it has left, and its middle line, x, y, z after x, y, z. */
   slicks?: Array<[slot: number, left: number, line: number[]]>
   /** By slot: seconds of sticky tyres left, 1 while a safety catch is armed, what the next press uses, as a place in
-   *  `carriedKinds`, and what is at work: 1 while oil pours, 2 while the jets fire, 3 both. */
-  held?: Record<number, [sticky: number, caught: 0 | 1, next: 0 | 1 | 2, busy: number]>
+   *  `carriedKinds`, and what is at work, added up: 1 while oil pours, 2 while the jets fire,
+   *  4 while the boost is supercharged. Then the seconds of that left, if any. */
+  held?: Record<number, [sticky: number, caught: 0 | 1, next: 0 | 1 | 2, busy: number, supercharge?: number]>
   /** Since the last picture: who, and what. */
   events?: Array<[slot: number, what: PowerUpEvent]>
 }
@@ -55,7 +56,14 @@ const jetPush = 3600                  // units/s² at most, gravity included
 const jetTurn = 1.9                   // rad/s: how fast the driver can still turn it up there
 const jetGap = 34                     // units kept clear between the car's wheels and the top of whatever it is flying beneath
 const strayFor = 2                    // s off the course after coming down before the car is put back on it
-const oilOnTyres = .7, oilSlows = .8  // how thickly it coats the tyres, 0 to 1, and what is left of the car's speed
+// Oil spins a car right round, once, while it slides on the way it was going. It then has oily tyres until it has rolled them clean.
+export const spinFor = 1.1            // s
+const oilSlows = .8                   // what is left of the car's speed as it meets the oil
+const spinDrag = .55                  // 1/s of speed lost as it spins: it leaves the oil with a bit under half of what it had
+const spinSteer = .5                  // rad/s: how fast a driver can bend its way meanwhile
+const spinRest = 2.5                  // s after a spin in which no oil spins it again
+const ownOil = 1.5                    // s after the last of it is out before a driver's own oil works on them too
+export const superFor = 6             // s of supercharged boost in a battery, twice a full charge, used only while boosting
 type Road = { n: number; pose(sample: number): { x: number; y: number; z: number; heading: number } }
 export type CapsuleSpot = { x: number; y: number; z: number; sample: number }
 const turned = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -101,7 +109,7 @@ export function capsuleSpots(road: Road, safe: (spot: CapsuleSpot) => boolean = 
 
 /** `use` is whether its driver is pressing for what it carries, and `steer` how far they steer, -1 to 1. `lost` says whether it is off the
  *  course, and `over` how high the nearest thing above a height is, for the jets. */
-type Driver = { slot: number; car: GarageCar; use?: boolean; steer?: number; lost?(): boolean; over?(z: number): number | undefined; recover(): void }
+type Driver = { slot: number; car: GarageCar; use?: boolean; boost?: boolean; steer?: number; lost?(): boolean; over?(z: number): number | undefined; recover(): void }
 
 const ahead = 1300 // units of road after a spot that say what would be useful there, about three seconds' driving
 
@@ -155,14 +163,18 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   const slicks: Slick[] = []
   /** `loads` is what waits for a press, the newest first. `pouring` is the streak a car is laying: how much road it has still to cover, and
    *  for how long at most. `jets` is the flight it is on, from the road it left. `down` counts the seconds since it landed from one. */
-  type Held = { sticky: number; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
+  type Held = { car: GarageCar; sticky: number; caught: boolean; loads: CarriedKind[]; pressed: boolean; jets?: { time: number; road: number }; down?: number; stray: number; spin?: { time: number; way: number; speed: number; askew: number; going: number }; rest: number; boosting: boolean; pouring?: { slick: Slick; road: number; time: number; x: number; y: number } }
   const held = new Map<number, Held>()
+  const nothing = (car: GarageCar, pressed: boolean): Held => ({ car, sticky: 0, caught: false, loads: [], pressed, stray: 0, rest: 0, boosting: false })
   let events: NonNullable<PowerUpMotion['events']> = []
 
   function take({ slot, car, use }: Driver, kind: PowerUpKind) {
-    const mine: Held = held.get(slot) ?? { sticky: 0, caught: false, loads: [], pressed: !!use, stray: 0 }
+    const mine: Held = held.get(slot) ?? nothing(car, !!use)
     held.set(slot, mine)
-    if (kind === 'battery') car.charge = 1
+    if (kind === 'battery') {
+      car.charge = 1
+      car.supercharge = superFor
+    }
     else if (kind === 'catch') mine.caught = true
     else if (kind === 'sticky') {
       mine.sticky = stickyFor
@@ -232,6 +244,35 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
     }
   }
 
+  /** Turns a car that has met oil round once, quickly at first. Its tyres hold nothing meanwhile, so it slides on, its driver able to bend its
+   *  way only a little, and comes out facing the way it is going. */
+  function spinOut({ car, steer = 0 }: Driver, mine: Held) {
+    mine.rest = Math.max(0, mine.rest - fixedStep)
+    const { spin } = mine
+    if (!spin) return
+    if (car.phase !== 'surface' && car.phase !== 'landed') {
+      mine.spin = undefined
+      return
+    }
+    spin.time = Math.max(0, spin.time - fixedStep)
+    const left = spin.time / spinFor
+    car.tyres = wheels.map(() => ({ kind: 'oil' as const, amount: 1 }))
+    // A car going round loses speed to its own drag and steering. It keeps most here, unless it has hit something.
+    const speed = Math.hypot(car.vx, car.vy)
+    if (speed > 20 && spin.speed - speed < 30) {
+      const kept = Math.min(spin.speed, Math.max(speed, spin.speed * Math.exp(-spinDrag * fixedStep))) / speed
+      car.vx *= kept
+      car.vy *= kept
+    }
+    spin.speed = Math.hypot(car.vx, car.vy)
+    if (spin.speed > 20) spin.going = Math.atan2(car.vy, car.vx)
+    const bend = steer * spinSteer * fixedStep, cos = Math.cos(bend), sin = Math.sin(bend)
+    ;[car.vx, car.vy] = [car.vx * cos - car.vy * sin, car.vx * sin + car.vy * cos]
+    car.heading = spin.going + spin.askew * left + spin.way * 2 * Math.PI * (1 - left ** 1.7)
+    car.slide = 1 // Black marks, smoke and a squeal.
+    if (!spin.time) mine.spin = undefined
+  }
+
   const on = ({ line }: Slick, { x, y, z }: GarageCar) => {
     for (let i = 0; i < line.length; i += 3) {
       const ax = line[i], ay = line[i + 1], az = line[i + 2]
@@ -265,6 +306,8 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         mine.pressed = !!driver.use
         fly(driver, mine)
         pour(driver, mine)
+        spinOut(driver, mine)
+        mine.boosting = !!driver.boost && !!car.supercharge
       }
       // The safety catch: a fall that would have wrecked the car puts it back on the road at once, the one time.
       if (mine?.caught && car.phase === 'crashed') {
@@ -280,14 +323,18 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         take(driver, spot.kind)
       }
       for (const slick of slicks) {
-        // Whoever poured it knows where it is. Sticky tyres roll straight over it.
-        if (slick.owner === slot || slick.through.has(slot) || car.sticky) continue
+        // Sticky tyres roll straight over it. A driver's own oil lets them drive clear of it first.
+        if (slick.through.has(slot) || car.sticky || held.get(slot)?.rest || slick.owner === slot && slick.left > slickFor - ownOil) continue
         if (!on(slick, car)) continue
+        const met = held.get(slot) ?? nothing(car, !!driver.use)
+        held.set(slot, met)
         slick.through.add(slot)
-        // The physics already knows oil on tyres: the car slides until it has rolled it off.
-        car.tyres = wheels.map(() => ({ kind: 'oil' as const, amount: oilOnTyres }))
+        clearDrift(car)
         car.vx *= oilSlows
         car.vy *= oilSlows
+        const going = Math.hypot(car.vx, car.vy) > 20 ? Math.atan2(car.vy, car.vx) : car.heading
+        met.spin = { time: spinFor, way: (driver.steer || car.turn) < 0 ? -1 : 1, speed: Math.hypot(car.vx, car.vy), going, askew: turned(car.heading - going) }
+        met.rest = spinFor + spinRest
         events.push([slot, 'oiled'])
       }
     }
@@ -297,14 +344,15 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
   function motion(): PowerUpMotion {
     const told = events
     events = []
-    const carried = [...held].filter(([, { sticky, caught, loads, pouring, jets }]) => sticky > 0 || caught || loads.length || pouring || jets)
+    const carried = [...held].filter(([, { sticky, caught, loads, pouring, jets, boosting, car }]) => sticky > 0 || caught || loads.length || pouring || jets || boosting || car.supercharge)
     return {
       spots: spots.map(spot => spot.sample),
       ready: spots.reduce((bits, spot, i) => spot.back ? bits : bits | 1 << i, 0),
       holds: spots.map(spot => powerUpKinds.indexOf(spot.kind)),
       ...(slicks.length && { slicks: slicks.map(({ owner, left, line }) => [owner, Math.ceil(left), [...line]] as [number, number, number[]]) }),
-      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { sticky, caught, loads, pouring, jets }]) => [slot, [Math.ceil(sticky), caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
-        (pouring ? 1 : 0) + (jets ? 2 : 0)] as [number, 0 | 1, 0 | 1 | 2, number]])) }),
+      ...(carried.length && { held: Object.fromEntries(carried.map(([slot, { sticky, caught, loads, pouring, jets, boosting, car }]) => [slot, [Math.ceil(sticky), caught ? 1 : 0, (loads.length ? carriedKinds.indexOf(loads[0]) : 0),
+        (pouring ? 1 : 0) + (jets ? 2 : 0) + (boosting ? 4 : 0),
+        ...(car.supercharge ? [Math.ceil(car.supercharge * 10) / 10] : [])] as [number, 0 | 1, 0 | 1 | 2, number, number?]])) }),
       ...(told.length && { events: told }),
     }
   }

@@ -137,7 +137,9 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
     // It keeps oil for somebody close behind it, and the jets for when it is driving fast and straight.
     ai.use = !ai.use && (carried === 'jets' ? Math.abs(controls.steering ?? 0) < .12 && Math.hypot(player.car.vx, player.car.vy) > 260
       : carried === 'slick' && others.some(car => car !== player.car && followed(player.car, car)))
-    return { ...controls, use: ai.use }
+    // A supercharged boost is for the straights.
+    const boost = !!room.desk.driver(player.slot).car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
+    return { ...controls, use: ai.use, ...(boost && { boost }) }
   }
   ai.mind!.rest()
   return idleControls

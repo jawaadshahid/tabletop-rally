@@ -149,7 +149,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
           const low = Math.min(top !== undefined && top > z ? top : Infinity, ...solids.map(s => s.z0))
           return low < Infinity ? low : undefined
         }
-        return { slot, car, recover, lost, over, use: controls.use, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
+        return { slot, car, recover, lost, over, use: controls.use, boost: controls.boost && !controls.brake, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
       }))
       return finishers
     },

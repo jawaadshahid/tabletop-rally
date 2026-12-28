@@ -242,7 +242,7 @@ footer { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-a
 #carrying .solid { fill: currentColor; stroke: none; }
 #carrying .whole { opacity: .55; }
 #carrying .track { opacity: .22; }
-#carrying .left { stroke-dasharray: 100; stroke-width: 3; transform: rotate(-90deg); transform-origin: center; }
+#carrying .left { transition: stroke-dashoffset .1s linear; stroke-dasharray: 100; stroke-width: 3; transform: rotate(-90deg); transform-origin: center; }
 #carrying [data-carrying="sticky"] { color: #46e68c; }
 #carrying [data-carrying="catch"] { color: #7ab8ff; }
 #carrying [data-carrying="battery"] { color: #ffce1e; }

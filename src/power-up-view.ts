@@ -194,6 +194,24 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
   const smoke = jetSmoke((x, y, z) => world.support(x, y, z)?.height)
   let last = performance.now()
   const pour = oilStreaks(app, world, scale)
+  /** A supercharged boost: two long flames behind the car, white to amber, flickering, over a glow on the road. */
+  function blaze(car: Point & { heading?: number }, seconds: number) {
+    const cos = Math.cos(car.heading ?? 0), sin = Math.sin(car.heading ?? 0), amber: Colour = [255, 158, 24]
+    const at = (along: number, across: number) => [along * cos - across * sin, along * sin + across * cos] as const
+    const tongue = (across: number, long: number, wide: number, colour: Colour, tip: Colour, alpha: number) => {
+      const [ax, ay] = at(-17, across - wide), [bx, by] = at(-17, across + wide), [cx, cy] = at(-17 - long * .35, across - wide * 1.5), [dx, dy] = at(-17 - long * .35, across + wide * 1.5), [ex, ey] = at(-17 - long, across)
+      vertex(car, ax, ay, 6, colour, alpha); vertex(car, bx, by, 6, colour, alpha); vertex(car, dx, dy, 6, tip, alpha * .8)
+      vertex(car, ax, ay, 6, colour, alpha); vertex(car, dx, dy, 6, tip, alpha * .8); vertex(car, cx, cy, 6, tip, alpha * .8)
+      vertex(car, cx, cy, 6, tip, alpha * .8); vertex(car, dx, dy, 6, tip, alpha * .8); vertex(car, ex, ey, 6, tip, 0)
+    }
+    for (const across of [-5, 5]) {
+      const flicker = 1 + .22 * Math.sin(seconds * 47 + across) + .13 * Math.sin(seconds * 83)
+      tongue(across, 62 * flicker, 4.2, amber, [255, 84, 16], .85)
+      tongue(across, 34 * flicker, 2.2, white, [255, 236, 130], .95)
+    }
+    const [gx, gy] = at(-34, 0)
+    ring({ x: car.x + gx, y: car.y + gy, z: car.z }, .9, 0, 40, amber, .3, 0)
+  }
   let places: Point[] = [], placed = ''
   let was = 0, warmed = 0
   const taken: number[] = [], back: number[] = []
@@ -276,6 +294,7 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
         const next = carriedKinds[carried]
         if (next) ring(car, 1, 26, 28.5, glows[next], beat, beat)
         if (busy & 2) firing.set(Number(slot), car)
+        if (busy & 4) blaze(car, seconds + Number(slot))
       }
     }
     smoke(firing, since, vertex)
