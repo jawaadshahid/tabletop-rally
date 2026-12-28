@@ -130,14 +130,14 @@ test('a round can start again near any part of the road, for as many as are left
   }
 })
 
-/** Until the baby's hand is about to come down, with one car waiting under it and any others parked far away. */
+/** Until the baby's hand is out over the road, with one car waiting under it and any others parked far away. */
 function caught(race, others = 0) {
   const watch = nurseryHazards(spec, race.garageState().nursery.clock[1]), drivers = Array.from({ length: 1 + others }, (_, slot) => race.join(slot))
   const inputs = drivers.map((_, slot) => ({ slot, controls: idleControls }))
   for (let i = 0; i < 90 / fixedStep; i++) {
     race.step(inputs, true, true)
     const { clock: [time] } = race.garageState().nursery, hand = handAt(spec.baby, watch.baby(), time)
-    if (!hand?.warning || hand.open < 1) continue
+    if (!hand?.warning || hand.open < .7) continue
     const { grab, ahead } = hand.spot, { car } = drivers[0]
     Object.assign(car, { x: grab.x, y: grab.y, z: grab.z, heading: Math.atan2(ahead[1], ahead[0]), vx: 0, vy: 0, vz: 0, phase: 'surface' })
     for (let k = 0; k < 2 / fixedStep; k++) {
@@ -173,7 +173,7 @@ test('a driver who leaves, or joins the next round, while the baby holds their c
     let again = false
     for (let i = 0; i < 90 / fixedStep && !again; i++) {
       const hand = handAt(spec.baby, watch.baby(), race.garageState().nursery.clock[0])
-      if (hand?.warning && hand.open >= 1) Object.assign(car, { x: hand.spot.grab.x, y: hand.spot.grab.y, z: hand.spot.grab.z, vx: 0, vy: 0, vz: 0, phase: 'surface' })
+      if (hand?.warning && hand.open >= .7) Object.assign(car, { x: hand.spot.grab.x, y: hand.spot.grab.y, z: hand.spot.grab.z, vx: 0, vy: 0, vz: 0, phase: 'surface' })
       race.step([{ slot: 1, controls: idleControls }], true, true)
       again = !!race.garageState().nursery.rides?.[1]
     }
