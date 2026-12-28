@@ -3,7 +3,8 @@ import { chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
-import { newRoomUrl, opensMenu, soloTrack } from './launch.ts'
+import { newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
+import { savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
 import { chooseCar, chooseTrack, closeTracks, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
@@ -17,7 +18,7 @@ import { firstDriveHints } from './first-drive-hints.ts'
 import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
-import type { RaceMode, RaceSetupCommand } from './room-protocol.ts'
+import type { RaceSetupCommand } from './room-protocol.ts'
 import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesFor, maxStartingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
 import './garage/garage-ui.css'
@@ -38,6 +39,8 @@ if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
 const online = location.protocol === 'http:' || location.protocol === 'https:'
 const invited = online ? pageUrl.searchParams.get('room') : null
 const roomCode = invited !== null && roomCodePattern.test(invited) ? invited : null
+/** Racing computer drivers alone. The room it takes is never shown: no lobby, invite or voice chat. */
+const soloRace = roomCode ? soloRaceIn(pageUrl) : undefined
 const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const atMenu = !roomCode && rtt === undefined && opensMenu(pageUrl)
@@ -64,9 +67,9 @@ const lobbyComputers = document.querySelector<HTMLElement>('#lobby-computers')!,
 const lobbyActions = document.querySelector<HTMLElement>('#lobby-actions')!
 const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
-/** The race mode picked while creating the room, until the room has opened and can be told. */
-let createMode: RaceMode | undefined
-const soloCourse = roomCode ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
+/** The setup a solo race was last asked to start with, so that it is asked once. */
+let soloStarted: number | undefined
+const soloCourse = roomCode && !soloRace ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
 const leaveRace = document.querySelector<HTMLButtonElement>('#leave-race')!
@@ -99,8 +102,6 @@ const shareMetrics = document.querySelector<HTMLButtonElement>('#share-metrics')
 const metricsFeedback = document.querySelector<HTMLElement>('#metrics-feedback')!
 
 const modeNames = { laps: 'Lap Race', elimination: 'Elimination' }
-/** "Race the computer" fills the grid: the host and three computer drivers. */
-const computerDrivers = 3
 const modeRules = { laps: 'Three laps. Each driver has their own camera.', elimination: 'Last driver standing. Shared camera.' }
 
 function changeSetup(command: RaceSetupCommand) {
@@ -126,11 +127,6 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   if (expectedSetupRevision !== undefined && expectedSetupRevision !== setup.revision) expectedSetupRevision = undefined
   const finished = snapshot.race.phase === 'finished'
   const host = slot === 0
-  if (createMode && !finished) {
-    const mode = createMode
-    createMode = undefined
-    if (host && mode !== setup.mode) changeSetup({ action: 'mode', mode })
-  }
   const driverAway = snapshot.players.some(player => player.reconnecting)
   readyButton.hidden = host || finished || snapshot.players.length < 2
   const trackState = roomTracks.get(setup.track ?? defaultCourse)
@@ -141,7 +137,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
     readyButton.setAttribute('aria-pressed', String(localReady))
   }
   relabel(readyButton, localReady ? 'Cancel ready' : loading ? trackLabel : 'Ready up')
-  raceSetupPanel.hidden = finished
+  raceSetupPanel.hidden = finished || !!soloRace
   const busy = !!reconnecting || expectedSetupRevision !== undefined
   const selectedTrack = courses[setup.track ?? defaultCourse]
   lobbyTrack.disabled = !host || busy
@@ -160,16 +156,32 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through one on the road to take it.' : host ? 'No power-ups on the road.' : 'Power-ups off.'
   // How many computer drivers: the host's to choose, up to the places people have left free.
   const computers = setup.computers ?? 0, people = snapshot.players.length - computers
-  lobbyComputers.hidden = computersLabel.hidden = !host
+  // Racing them alone is what Solo is for, so the choice waits for a friend. If the friend goes, it stays while any are seated.
+  lobbyComputers.hidden = computersLabel.hidden = !host || (people < 2 && !computers)
   segments(lobbyComputers, 'computers', String(computers))
   for (const button of lobbyComputers.querySelectorAll('button')) button.disabled = busy || people + Number(button.dataset.computers) > maxDrivers
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : !host
   startRace.disabled = startRace.hidden || loading || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
-  const startLabel = finished ? (setup.ready.length ? 'Accept rematch' : 'Rematch') : 'Start race'
+  const startLabel = finished ? soloRace ? 'Race again' : setup.ready.length ? 'Accept rematch' : 'Rematch' : 'Start race'
   relabel(startRace, loading ? trackLabel : startLabel)
+  if (soloRace && !finished) startSoloRace(trackState)
   return setup
+}
+
+/** Gives the room what was chosen on the Solo screen and starts as soon as the track is drawn, all behind the loading screen. */
+function startSoloRace(track: 'drawn' | 'failed' | undefined) {
+  const { snapshot, reconnecting } = lastRoomUpdate
+  // As on a solo drive: another try may help, unless this browser cannot draw the track at all.
+  if (track === 'failed') return document.createElement('canvas').getContext('webgl2') ? loadingFailed() : finishLoading()
+  if (!soloRace || !snapshot || reconnecting || expectedSetupRevision !== undefined) return
+  const { setup } = snapshot.race
+  if (setup.mode !== soloRace.mode) return changeSetup({ action: 'mode', mode: soloRace.mode })
+  if (!!setup.powerUps !== soloRace.powerUps) return changeSetup({ action: 'powerUps', on: soloRace.powerUps })
+  if (!track || soloStarted === setup.revision) return
+  soloStarted = setup.revision
+  room?.updateRaceSetup(setup.revision, { action: 'start' })
 }
 
 const carIcon = '<svg class="driver-car" viewBox="0 0 40 24" aria-hidden="true">' +
@@ -190,7 +202,8 @@ function renderRoom(update: RoomUpdate) {
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
-  voiceButton.hidden = slot === undefined
+  voiceButton.hidden = slot === undefined || !!soloRace
+  if (soloRace && (update.closed || (current && current.phase !== 'practice'))) finishLoading()
   const setup = renderRaceSetup(update)
   const sittingOut = snapshot?.race.mode === 'elimination' && slot !== undefined && isDriverOut(snapshot.race, slot)
   const locked = !!update.reconnecting || snapshot?.race.phase !== 'racing' || sittingOut
@@ -224,8 +237,8 @@ function renderRoom(update: RoomUpdate) {
   lobbyHeading.hidden = !panel
   const toolsParent = panel ? lobbyTools : gameShell
   if (raceTools.parentElement !== toolsParent) toolsParent.append(raceTools)
-  panelTitle.textContent = finished ? 'Race results' : 'Race lobby'
-  resultActions.hidden = !finished
+  panelTitle.textContent = finished ? 'Race results' : soloRace ? 'Solo race' : 'Race lobby'
+  resultActions.hidden = !finished && !soloRace
   backLobby.disabled = !!update.reconnecting
   shareMetrics.hidden = !finished || !room?.metricsReport
   if (!finished) {
@@ -255,7 +268,7 @@ function renderRoom(update: RoomUpdate) {
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = update.reconnecting ? message ?? '' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
+  const status = soloRace && update.closed ? 'Lost touch with the race. Check your connection, then reload the page.' : update.reconnecting ? message ?? '' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
@@ -264,7 +277,7 @@ function renderRoom(update: RoomUpdate) {
   else if (!ranked) sorted.sort((a, b) => a.slot - b.slot)
   const showLifeSetup = phase === 'practice' && setup?.mode === 'elimination'
   const editLifeSetup = showLifeSetup && slot === 0
-  driversHeading.hidden = !panel || !players.length
+  driversHeading.hidden = !panel || !players.length || (!!soloRace && !finished)
   document.querySelector('#driver-count')!.textContent = String(players.length).padStart(2, '0')
   const roster = sorted.map((player, index) => ({
     model: player.model ?? 0,
@@ -277,6 +290,7 @@ function renderRoom(update: RoomUpdate) {
     slot: player.slot,
     ready: setup?.ready.includes(player.slot),
     remote: player.slot !== slot,
+    ai: player.computer,
     host: player.slot === 0,
     lap: race?.mode === 'laps' && (race.phase === 'racing' || race.phase === 'finished')
       ? Math.min(player.laps + 1, raceLaps) : undefined,
@@ -286,8 +300,8 @@ function renderRoom(update: RoomUpdate) {
     const ownFocused = (document.activeElement as HTMLElement | null)?.dataset.own
     const focusedLifeSlot = (document.activeElement as HTMLSelectElement | null)?.dataset.lifeSlot
     lastRoster = rosterKey
-    drivers.hidden = roster.length === 0
-    drivers.replaceChildren(...roster.map(({ name, model, slot: driverSlot, ready, remote, host, lap, lives, initialLives, rank, reconnecting, sittingOut }) => {
+    drivers.hidden = roster.length === 0 || (!!soloRace && phase === 'practice')
+    drivers.replaceChildren(...roster.map(({ name, model, slot: driverSlot, ready, remote, ai, host, lap, lives, initialLives, rank, reconnecting, sittingOut }) => {
       const row = document.createElement('li')
       row.style.setProperty('--driver-colour', carColours[driverSlot])
       if (panel) {
@@ -333,6 +347,12 @@ function renderRoom(update: RoomUpdate) {
         you.className = 'you'
         you.textContent = 'You'
         words.append(you)
+      }
+      if (ai) {
+        const tag = document.createElement('span')
+        tag.className = 'ai'
+        tag.textContent = 'AI'
+        words.append(tag)
       }
       if (reconnecting) {
         const status = document.createElement('span')
@@ -407,7 +427,7 @@ function renderRoom(update: RoomUpdate) {
     select.disabled = !!update.reconnecting || expectedSetupRevision !== undefined
   }
 
-  const inviting = phase === 'practice' && slot === 0 && players.length < maxDrivers
+  const inviting = !soloRace && phase === 'practice' && slot === 0 && players.length < maxDrivers
   shareButton.hidden = !inviting
   if (shareButton.hidden) {
     shareOptions.hidden = true
@@ -536,26 +556,29 @@ stuckRecover.addEventListener('click', event => { if (!event.detail) resetReques
 if (online) {
   createRoom.hidden = false
   createRoom.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse)))
-  // A room of one's own with the rest of the grid taken by computer drivers. It is a room like any other, but a full one: there is
-  // no place left to invite a friend to.
-  const raceComputer = document.querySelector<HTMLButtonElement>('#menu-computer')!
-  raceComputer.hidden = false
-  raceComputer.addEventListener('click', () => navigateTo(newRoomUrl(pageUrl, soloCourse, computerDrivers)))
   if (roomCode !== null) {
     const creating = pageUrl.hash === '#create'
     const requested = pageUrl.searchParams.get('track')
-    const initialTrack = creating && isCourseId(requested) ? requested : undefined
-    // The server checks the number. Whoever follows an invite brings none.
-    const computers = creating ? Number(pageUrl.searchParams.get('cpu')) || 0 : 0
-    pageUrl.searchParams.delete('cpu')
-    pageUrl.searchParams.delete('track')
+    const initialTrack = (creating || soloRace) && isCourseId(requested) ? requested : undefined
+    const computers = soloRace?.opponents ?? 0
     pageUrl.hash = ''
-    history.replaceState(null, '', pageUrl)
+    // A solo race keeps its address, so that reloading a race the server has dropped starts it afresh.
+    const soloAddress = soloRace && pageUrl.href
+    for (const choice of ['track', 'cpu', 'mode', 'powerUps']) pageUrl.searchParams.delete(choice)
+    history.replaceState(null, '', soloAddress ?? pageUrl.href)
     configureSharing(pageUrl.href)
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
     gameShell.classList.add('room-active')
+    if (soloRace) {
+      document.querySelector('#panel-kicker')!.textContent = 'Solo'
+      relabel(leaveRoom, 'Main menu')
+      relabel(backLobby, 'Change setup')
+      document.querySelector('#leave-race-description')!.textContent = 'Leaving ends this race. Change the setup to pick another track, car or opponents.'
+      relabel(leavePrompt.querySelector<HTMLButtonElement>('[value="lobby"]')!, 'Change setup')
+      relabel(leavePrompt.querySelector<HTMLButtonElement>('[value="leave"]')!, 'Main menu')
+    }
     document.querySelector<HTMLElement>('#game-title')!.hidden = true
     drivers.addEventListener('click', event => {
       const own = (event.target as Element).closest<HTMLElement>('[data-own]')?.dataset.own
@@ -580,6 +603,10 @@ if (online) {
       navigateTo(leaveRoom.href)
     })
     backLobby.addEventListener('click', () => {
+      if (soloRace) {
+        room?.leave()
+        return navigateTo(new URL('./?chooseTrack=1', pageUrl))
+      }
       const setup = lastRoomUpdate.snapshot?.race.setup
       if (setup) room?.updateRaceSetup(setup.revision, { action: 'lobby' })
     })
@@ -648,17 +675,6 @@ if (online) {
     const cancelEdit = document.querySelector<HTMLButtonElement>('#cancel-driver-edit')!
     const cancelJoin = document.querySelector<HTMLAnchorElement>('#cancel-join')!
     const joinCar = document.getElementById('join-car-card')!
-    const createModes = document.getElementById('create-modes')!
-    const pickMode = (mode: RaceMode) => {
-      createMode = mode
-      segments(createModes, 'mode', mode)
-      document.getElementById('create-rule')!.textContent = modeRules[mode]
-    }
-    if (creating) pickMode('laps')
-    createModes.addEventListener('click', event => {
-      const mode = (event.target as HTMLElement).dataset.mode
-      if (mode === 'laps' || mode === 'elimination') pickMode(mode)
-    })
     joinCar.addEventListener('click', () => chooseCar({ next: 'Confirm car', icon: 'check', current: garageCars.indexOf(savedCar()), pick(car, index) {
       saveCar(car)
       showCarCard(joinCar, index)
@@ -668,11 +684,10 @@ if (online) {
 
     function openNameForm(editing: boolean) {
       document.getElementById('join-settings')!.hidden = editing
-      title.textContent = editing ? 'Edit name' : creating ? computers ? 'Race the computer' : 'Create room' : 'Join race'
+      title.textContent = editing ? 'Edit name' : creating ? 'Create room' : 'Join race'
       relabel(submit, editing ? 'Save name' : creating ? 'Create room' : 'Join room')
       relabel(skip, creating ? 'Create as guest' : 'Join as guest')
       document.getElementById('join-car')!.hidden = editing
-      document.getElementById('create-mode')!.hidden = editing || !creating
       showCarCard(joinCar, garageCars.indexOf(savedCar()))
       skip.hidden = cancelJoin.hidden = editing
       cancelEdit.hidden = !editing
@@ -716,7 +731,7 @@ if (online) {
       }
       useDriverName(name)
     })
-    if (driverName || saved === '') room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
+    if (driverName || saved === '' || soloRace) room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
     else openNameForm(false)
   }
 }
@@ -734,15 +749,65 @@ function startDrive(track: Course['id']) {
   navigateTo(next)
 }
 
-/** Track, then car, then drive. */
-function planDrive() {
-  chooseTrack({ kicker: 'Solo drive', next: 'Choose car', icon: 'go', current: soloCourse, pick: track => chooseCar({
-    next: 'Start drive', icon: 'flag', current: garageCars.indexOf(savedCar()), stay: true, pick(car) {
-      saveCar(car)
-      startDrive(track)
-    },
-  }) })
+/** Computer drivers need the server, which the standalone game and network practice do without. */
+const canRace = online && rtt === undefined
+// While driving, the screen opens on that drive. From the menu it opens on whatever was chosen last.
+const soloSetup = atMenu ? savedSoloSetup() : { ...savedSoloSetup(), track: soloCourse, opponents: 0 }
+const soloScreen = document.querySelector<HTMLDialogElement>('#solo-screen')!
+const soloTrackCard = document.querySelector<HTMLElement>('#solo-track')!, soloCarCard = document.querySelector<HTMLElement>('#solo-car')!
+const soloOpponents = document.querySelector<HTMLElement>('#solo-opponents')!
+const soloModes = document.querySelector<HTMLElement>('#solo-modes')!, soloPowerUps = document.querySelector<HTMLElement>('#solo-power-ups')!
+const soloStart = document.querySelector<HTMLButtonElement>('#solo-start')!
+
+function showSoloSetup() {
+  const track = courses[soloSetup.track ?? soloCourse], racing = canRace && soloSetup.opponents > 0
+  soloTrackCard.querySelector<HTMLElement>('.room-art')!.dataset.track = track.id
+  soloTrackCard.querySelector('strong')!.textContent = track.name
+  showCarCard(soloCarCard, garageCars.indexOf(savedCar()))
+  document.querySelector<HTMLElement>('#solo-opponents-choice')!.hidden = !canRace
+  segments(soloOpponents, 'opponents', String(soloSetup.opponents))
+  segments(soloModes, 'mode', soloSetup.mode)
+  segments(soloPowerUps, 'powerUps', soloSetup.powerUps ? 'on' : 'off')
+  for (const choice of soloScreen.querySelectorAll<HTMLElement>('[data-race]')) choice.hidden = !racing
+  document.querySelector('#solo-rule')!.textContent = !racing ? 'Just you and the clock. Chase your best lap.' : soloSetup.mode === 'laps'
+    ? 'Three laps against the AI.' : 'Last driver standing. Keep up, or lose a life.'
+  relabel(soloStart, racing ? 'Start race' : 'Start drive')
 }
+
+/** Track, car and opponents on one screen. */
+function planDrive() {
+  showSoloSetup()
+  soloScreen.showModal()
+  soloStart.focus()
+}
+soloTrackCard.addEventListener('click', () => chooseTrack({
+  kicker: 'Solo', next: 'Confirm track', icon: 'check', current: soloSetup.track ?? soloCourse, pick(track) {
+    soloSetup.track = track
+    showSoloSetup()
+    closeTracks()
+  },
+}))
+soloCarCard.addEventListener('click', () => chooseCar({
+  next: 'Confirm car', icon: 'check', current: garageCars.indexOf(savedCar()), pick(car) {
+    saveCar(car)
+    showSoloSetup()
+  },
+}))
+soloScreen.addEventListener('click', event => {
+  const { opponents, mode, powerUps } = (event.target as HTMLElement).dataset
+  if (opponents) soloSetup.opponents = Number(opponents)
+  else if (mode === 'laps' || mode === 'elimination') soloSetup.mode = mode
+  else if (powerUps) soloSetup.powerUps = powerUps === 'on'
+  else return
+  showSoloSetup()
+})
+soloStart.addEventListener('click', () => {
+  const track = soloSetup.track ??= soloCourse
+  // Practice leaves the choice of opponents alone: it cannot be made there.
+  saveSoloSetup(canRace ? soloSetup : { ...savedSoloSetup(), track })
+  if (canRace && soloSetup.opponents) navigateTo(soloRaceUrl(pageUrl, track, soloSetup))
+  else startDrive(track)
+})
 
 if (atMenu) {
   document.querySelector('#menu-solo')!.addEventListener('click', planDrive)
@@ -894,7 +959,8 @@ class RaceView {
           if (canvas.getContext('webgl2')) loadingFailed()
           else finishLoading()
         })
-    } else finishLoading()
+    } else if (soloRace) loadingTrack(courses[soloCourse].name)
+    else finishLoading()
     addEventListener('graphicslost', () => {
       if (document.querySelector('.graphics-lost')) return
       const notice = document.createElement('p')

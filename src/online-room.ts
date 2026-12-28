@@ -19,6 +19,8 @@ export interface RoomUpdate {
   canReset?: boolean
   rematch?: boolean
   reconnecting?: boolean
+  /** The connection has gone for good. */
+  closed?: boolean
 }
 
 function roomResumeKey(code: string) {
@@ -181,7 +183,7 @@ export class OnlineRoom {
     const message = code === 4001 ? 'Room is full' : code === 4002
       ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
         ? 'You joined this room in another tab.' : 'Disconnected. Reload to rejoin.'
-    this.report({ message })
+    this.report({ message, closed: true })
   }
 
   steeringPointer(direction: number, time: number) {
