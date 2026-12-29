@@ -22,6 +22,7 @@ import type { SharedView } from '../src/track-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { bathroomRace } from './bathroom-race.ts'
+import { beachRace } from './beach-race.ts'
 import { gardenRace } from './garden-race.ts'
 import { gamesRace } from './games-race.ts'
 import { kitchenRace } from './kitchen-race.ts'
@@ -64,7 +65,7 @@ const nobody = { readyState: WebSocket.CLOSED, bufferedAmount: 0, send() {}, clo
  *  connection leaves, the gas would let go and catch again by itself. Letting go of a pedal is a message of its own. */
 const inputHold = .6
 
-const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace, bedroom: bedroomRace, living: livingRace, supermarket: supermarketRace } satisfies Record<Course['id'], typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace, bedroom: bedroomRace, living: livingRace, supermarket: supermarketRace, beach: beachRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number

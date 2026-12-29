@@ -7,6 +7,7 @@ import { gamesRace } from '../server/games-race.ts'
 import { garageRace } from '../server/garage-race.ts'
 import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
+import { beachRace } from '../server/beach-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
 import { livingRace } from '../server/living-race.ts'
 import { supermarketRace } from '../server/supermarket-race.ts'
@@ -56,7 +57,7 @@ test('capsules stand spread round the lap on calm, level road, clear of the grid
 })
 
 test('every track has one of each power-up, always in the same place, each where a car could stand, on dry road and apart from the others', () => {
-  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7), living: () => livingRace(7), supermarket: () => supermarketRace(7) }
+  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7), living: () => livingRace(7), supermarket: () => supermarketRace(7), beach: () => beachRace(7) }
   for (const [track, start] of Object.entries(races)) {
     const race = start()
     assert.equal(race.garageState().pick, undefined, track + ': none until the race asks for them')

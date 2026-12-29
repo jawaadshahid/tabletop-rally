@@ -55,8 +55,8 @@ test('each map has its own race song unless the player picked one', async () => 
   const { courses } = await import('../src/courses.ts')
   assert.equal(initialMix.song, matchMap)
   assert.deepEqual(Object.keys(mapSongs).sort(), Object.keys(courses).sort())
-  // Until it has a song of its own, the Supermarket borrows the Kitchen's.
-  const borrowers = ['supermarket'], own = Object.entries(mapSongs).filter(([map]) => !borrowers.includes(map)).map(([, song]) => song)
+  // Until it has a song of its own, the Supermarket borrows the Kitchen's, and the Beach the Bathroom's.
+  const borrowers = ['supermarket', 'beach'], own = Object.entries(mapSongs).filter(([map]) => !borrowers.includes(map)).map(([, song]) => song)
   assert.equal(new Set(own).size, own.length, 'no two maps share a song')
   assert.equal(raceSongs.length, own.length)
   for (const [map, song] of Object.entries(mapSongs)) {

@@ -7,7 +7,7 @@ import { readdir, readFile } from 'node:fs/promises'
 const assets = new URL('../dist/assets/', import.meta.url)
 // Every built file, so that a new kind of asset the server does not know about fails here and not once hosted.
 const files = (await readdir(assets, { withFileTypes: true })).filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => entry.name)
-for (const room of ['games-room-', 'bathroom-room-', 'garden-room-', 'kitchen-room-', 'nursery-room-', 'bedroom-room-', 'living-room-', 'supermarket-room-']) assert.ok(files.some(file => file.startsWith(room) && file.endsWith('.glb')), room)
+for (const room of ['games-room-', 'bathroom-room-', 'garden-room-', 'kitchen-room-', 'nursery-room-', 'bedroom-room-', 'living-room-', 'supermarket-room-', 'beach-room-']) assert.ok(files.some(file => file.startsWith(room) && file.endsWith('.glb')), room)
 assert.ok(files.some(file => file.startsWith('garden-sounds-') && file.endsWith('.m4a')), 'garden-sounds')
 assert.equal(files.filter(file => file.endsWith('.m4a')).length, 17, 'garden-sounds, thirteen songs and the Living Room\'s three record sounds')
 const port = 5197

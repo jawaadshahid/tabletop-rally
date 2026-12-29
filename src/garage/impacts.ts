@@ -59,6 +59,11 @@ const madeOf: readonly (readonly [RegExp, MaterialName])[] = [
   [/^(Garden edge|Log pile|Bed log|Pocket log|Slide edge|Climb post|Landing rail|Railing|Table leg|Vegetable bed|Fence |Tree trunk|Hive post|Bench seat|Flower (row|bed))/, 'wood'],
   [/^(Patio (kerb|step)|Pond kerb|Bed (kerb|stone)|Nest stone)/, 'wall'], [/^(Nest wall|Goal net|Flower stem)/, 'soft'],
   [/^(Goal post|Little goal|Plant label|Sprinkler)/, 'plastic'],
+  // The Beach's: timber the sea has had, rock, sand that has been patted into shape, and what a family brought with it.
+  [/^(Dune fence|Groyne|Old groyne|Duckboards|Driftwood log|Deckchair)|^Plank$/, 'wood'], [/^(Rock|Boulder|Slab|Pebble)(\.\d+)?$/, 'wall'],
+  [/^(Castle (wall|tower|keep|bank)|Sand pie|Spoil heap|Beach bag|Jellyfish|Windbreak|Edge sun hat)|^Sea$/, 'soft'], [/^(Lilo|Flip-flop)/, 'rubber'],
+  [/^(Fish boxes|Cool box|Spade|Bodyboard|Fishing net|Edge (sunglasses|sun cream|snorkel))/, 'plastic'], [/^Edge (paperback|chips)/, 'card'],
+  [/^Parasol/, 'tin'], [/^Shell\.\d+$/, 'china'],
 ]
 // Everything else indoors, by what it is called in its room's layout, less the numbers. A name that is in neither list rings like
 // steel, so a new thing belongs in here: test/material-sounds.test.mjs says so if it is missing.
