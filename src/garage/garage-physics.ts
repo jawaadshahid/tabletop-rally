@@ -21,7 +21,7 @@ export type GarageBox = { name?: string; x: number; y: number; halfX: number; ha
 /** A solid: a box, or anything convex and upright when it has an outline (its corners, measured from x, y). */
 export type GarageCollider = GarageBox & { outline?: [number, number][] }
 export type GarageZone = GarageBox & { level?: number }
-export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
+export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; ice?: boolean; tris: number[]
   /** Wet paint or oil: the linear colour tyres pick up here. */
   paint?: [number, number, number] }
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
@@ -185,7 +185,7 @@ export function garageWorld(track: GarageTrack) {
     }
     if (!best) return
     return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover,
-      paint: best.group.paint }
+      paint: best.group.paint, ice: best.group.ice }
   }
 
   function inZone(zones: GarageZone[], x: number, y: number, z: number) {
