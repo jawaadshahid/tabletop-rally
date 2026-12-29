@@ -51,6 +51,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Garden (not the Garage Shed) | [Garden guide](art/garden/README.md), `art/garden/`, `src/garden/`, `server/garden-race.ts` |
 | Kitchen | [Kitchen guide](art/kitchen/README.md), `art/kitchen/`, `src/kitchen/`, `server/kitchen-race.ts` |
 | Nursery | [Nursery guide](art/nursery/README.md), `art/nursery/`, `src/nursery/`, `server/nursery-race.ts` |
+| Bedroom | [Bedroom guide](art/bedroom/README.md), `art/bedroom/`, `src/bedroom/`, `server/bedroom-race.ts` |
 | Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
 | Garage Shed simulation and rendering | `src/garage/garage-physics.ts`, `src/garage/garage-render.ts`, `server/garage-race.ts`, `src/garage/garage-room-render.ts` |

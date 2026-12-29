@@ -12,7 +12,7 @@ const packed = files(assets, '.glb').filter(name => {
 test('the rooms are packed, and whatever loads a packed model brings the decoder that unpacks it', () => {
   // Packed by scripts/compress-models.mjs. Without src/model-decoder.ts the engine cannot read them, and the room fails to load.
   for (const room of ['garage/garage-shed', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
-    'nursery/nursery-room', 'bathroom/bathroom-room']) assert.ok(packed.includes(room + '.glb'), room + ': run node scripts/compress-models.mjs')
+    'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room']) assert.ok(packed.includes(room + '.glb'), room + ': run node scripts/compress-models.mjs')
   const code = files(source, '.ts').map(name => [name, readFileSync(new URL(name, source), 'utf8')])
   for (const model of packed) {
     const loaders = code.filter(([, text]) => text.includes(`assets/${model}?url`))

@@ -229,6 +229,38 @@ const adapters = {
       },
     }
   },
+  async bedroom(canvas: HTMLCanvasElement) {
+    const { bedroom, bedroomSession } = await import('./bedroom/bedroom-course.ts')
+    const { bedroomRenderer } = await import('./bedroom/bedroom-render.ts')
+    const { bedroomHazards } = await import('./bedroom/hazards.ts')
+    const { bedroomBetween, packBedroom } = await import('./bedroom/bedroom-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    // Whoever is asleep has a different night every time.
+    const session = bedroomSession(1 + Math.floor(Math.random() * 1e9)), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const hazards = bedroomHazards(bedroom.hazards), now = () => packBedroom(session.hazards.clock)
+    let was = now()
+    const { draw, setCar } = await bedroomRenderer(canvas, [savedCar()], { world: session.world, hazards })
+    return {
+      session, widthAt: (sample: number) => bedroom.edges[sample], shortcut: undefined, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        hazards.show(bedroomBetween(was, now(), part, bedroom.hazards.dust.length))
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
+      },
+    }
+  },
 }
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
