@@ -22,7 +22,7 @@ export type LivingHazards = {
   /** White keys from x on, each `key` wide. */
   piano: { x: number; y0: number; y1: number; z: number; key: number; keys: number }
   speaker: Patch
-  record: Spot & { radius: number }
+  record: Spot & { radius: number; arm: Spot; needle: Spot }
   clock: Spot
 }
 /** Which of its spots the ember is at in this turn and where it was in the one before, and the same for the book: -1 for nowhere. */
@@ -70,10 +70,11 @@ export function vacuumAt(spec: LivingHazards['vacuum'], time: number) {
 export const emberEvery = 3
 const emberFlares = .8, emberFlies = .45, emberGlows = 1.45
 /** The fire's turn: it flares, spits an ember, and that glows on the hearth for a while. `flare` and `glow` are 0 to 1; `fly` is how
- *  far the ember is on its way, or 1 once it has landed; `hot` says whether it still burns whoever touches it. */
+ *  far the ember is on its way, or 1 once it has landed; `since` is how many seconds ago that was (before it, less than 0); `hot` says
+ *  whether it still burns whoever touches it. */
 export function emberAt(time: number) {
   const t = part(time, emberEvery), landed = emberFlares + emberFlies
-  return { flare: Math.min(rise(t, 0, emberFlares * .8), 1 - rise(t, landed, landed + .5)), fly: rise(t, emberFlares, landed), out: t >= emberFlares,
+  return { flare: Math.min(rise(t, 0, emberFlares * .8), 1 - rise(t, landed, landed + .5)), fly: rise(t, emberFlares, landed), out: t >= emberFlares, since: t - landed,
     hot: t >= landed && t < landed + emberGlows, glow: t < landed ? 0 : 1 - smooth((t - landed - emberGlows * .6) / (emberEvery - landed - emberGlows * .6)) }
 }
 /** Where an ember is on its way from the fire to its spot: a low arc. */

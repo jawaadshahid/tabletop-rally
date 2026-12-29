@@ -66,6 +66,7 @@ export function countdownAudio(go: boolean) {
 export function stopDriving() {
   driving = false
   boosted = false
+  keeper.current?.bend(1, 1)
   keeper.current?.stop()
 }
 
@@ -153,6 +154,19 @@ export function hazardVoices() {
     /** To be called every frame, with nothing for `loud` while it is quiet. */
     hold(id: string, loud: number, view: Point, source: Point, hz: number, kind: HeldKind = 'noise') {
       if (driving && keeper.current && mix.effects) keeper.current.hold(id, hz, loud * near(view, source), kind)
+    },
+    /** How fast the race's song plays, 1 being as it was recorded: the Living Room's record player bends it under the
+     *  driver's own car. `loud` is how much of its level it keeps. */
+    bend(pace: number, loud: number) {
+      if (driving) keeper.current?.bend(pace, loud)
+    },
+    /** Fetches a track's own short recordings. Call it as often as you like. */
+    ready(urls: readonly string[]) {
+      keeper.current?.ready(urls)
+    },
+    /** Plays one of them at the driver's own car, and says whether they could hear it. */
+    play(url: string, loud: number, pace: number) {
+      return driving && !!keeper.current && mix.effects > 0 && keeper.current.play(url, loud, pace)
     },
   }
 }

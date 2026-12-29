@@ -16,7 +16,7 @@ export const raceSongs: readonly Song[] = [
   { name: 'Wake the House', file: 'bedroom', from: 0, to: 144 * 60 / 100.49 },
   { name: 'Redline Clatter', file: 'garage', from: 0, to: 196 * 60 / 130 },
   { name: 'Dinner Rush', file: 'kitchen', from: 0, to: 84.48 },
-  { name: 'Cosy Joyride', file: 'living', from: 0, to: 88 },
+  { name: 'Living Room Grand Prix', file: 'living', from: 0, to: 88 },
   { name: 'Bathtub Grand Prix', file: 'bathroom', from: 0, to: 152 * 60 / 105 },
   { name: 'Cue Ball Grand Prix', file: 'games', from: 0, to: 78 },
   { name: 'Desktop Derby', file: 'study', from: 0, to: 90 },

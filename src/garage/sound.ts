@@ -426,5 +426,28 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     void ctx.close().catch(() => {})
   }
 
-  return { ctx, close, adjust, follow, stop, beep, effect, knock, hold, horn }
+  // Short recordings, by address. Each is unpacked once, ahead of its moment.
+  const recordings = new Map<string, AudioBuffer | undefined>()
+  function ready(urls: readonly string[]) {
+    for (const url of urls) {
+      if (recordings.has(url)) continue
+      recordings.set(url, undefined)
+      fetch(url).then(got => { if (!got.ok) throw Error(url + ' did not load: ' + got.status); return got.arrayBuffer() })
+        .then(packed => ctx.decodeAudioData(packed)).then(buffer => { recordings.set(url, buffer) }).catch(error => console.warn(error))
+    }
+  }
+  /** Plays one, and says whether it could. */
+  function play(url: string, volume: number, pace: number) {
+    const buffer = recordings.get(url)
+    if (!buffer) return false
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = buffer
+    source.playbackRate.value = pace
+    gain.gain.value = volume
+    source.connect(gain).connect(road)
+    source.start()
+    return true
+  }
+
+  return { ctx, close, adjust, bend: music.bend, ready, play, follow, stop, beep, effect, knock, hold, horn }
 }

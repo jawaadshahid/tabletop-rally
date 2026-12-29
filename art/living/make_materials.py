@@ -5,7 +5,8 @@ parquet   the floor: oak blocks in a herringbone, 70 by 350 mm, waxed and walked
 twill     a woven cloth, for the upholstery, the pillow and the guitar case
 basket    split willow, woven over and under, for the hamper and the baskets
 hide      leather, with its grain and creases
-Each comes with its relief (-nrm); the floor also with how dull it is (-orm). Cloth, willow and leather are pale, since the
+slate     the hearth: riven flags half a metre across, split along their layers, with worn edges and sandy joints. One picture is 1 m.
+Each comes with its relief (-nrm); the floor and the slate also with how dull they are (-orm). Cloth, willow and leather are pale, since the
 colour of each thing is put on by its model."""
 import os
 
@@ -148,7 +149,46 @@ def hide():
     save("hide-nrm", normals(-crease - 1.1 * fold, 1.0))
 
 
+# ------------------------------------------------------------------ stone
+def slate():
+    """Riven slate: a flag splits along its layers, so its face is flat shelves with ragged little cliffs between them."""
+    size = 1024
+    y, x = np.mgrid[0:size, 0:size] / size
+    row = np.floor(y * 2).astype(int)
+    fx, fy = (x * 2 + .5 * row) % 2, y * 2
+    flag = np.floor(fx).astype(int) + 2 * row                              # four flags to a picture, the second row half a flag along
+    mm = 500.0
+    ragged = .9 * smooth(size, 5) + .5 * smooth(size, 1.6)
+    side = np.minimum(np.minimum(fx % 1, 1 - fx % 1), np.minimum(fy % 1, 1 - fy % 1)) * mm + ragged
+    joint = np.clip((4.2 - side) / 1.6, 0, 1)
+    worn = np.exp(-np.maximum(side - 4, 0) / 5)
+    # The layers: the contours of a lumpy field, pulled out along the grain and torn at their edges, each flag its own.
+    field = np.zeros((size, size))
+    for k in range(4):
+        lie = (150, 60) if k % 2 else (60, 150)
+        one = .72 * smooth(size, lie) + .22 * smooth(size, 24) + .05 * smooth(size, 6) + .03 * smooth(size, 1.5)
+        field = np.where(flag == k, one * (1.0, 1.35, .8, 1.15)[k], field)
+    level = field * 1.7
+    step = np.floor(level) + np.clip((level % 1 - .90) / .10, 0, 1)
+    cliff = np.exp(-np.abs(level % 1 - .95) / .05)
+    fine, dust, broad = smooth(size, (.7, 2.6)), smooth(size, .8), smooth(size, 70)
+    chips = np.clip(smooth(size, 3) - 2.5, 0, 1)
+    height = 2.2 * step + .20 * fine + .12 * smooth(size, 4) + .10 * dust - 1.4 * chips - 9 * joint - 2.4 * worn
+    tone = np.array([[.70, .74, .80], [.76, .74, .77], [.66, .73, .73], [.80, .80, .81]])[flag]
+    shade = 1 + .05 * (step - step.mean()) + .035 * broad + .035 * fine + .03 * dust - .16 * cliff + .09 * worn * (1 - joint) - .2 * chips
+    rust = np.clip(smooth(size, (26, 40)) - 1.05, 0, 1) * np.clip(.7 + .5 * smooth(size, 3), 0, 1)
+    rgb = tone * shade[..., None] * (1 - rust[..., None] * np.array([-.03, .035, .10]))
+    vein = np.exp(-np.abs(smooth(size, (90, 40)) - .5) * 70) * np.clip(broad, 0, 1)
+    rgb += .10 * vein[..., None]
+    rgb = rgb * (1 - joint)[..., None] + (np.array([.44, .41, .37]) * (1 + .08 * dust)[..., None]) * joint[..., None]
+    save("slate", rgb)
+    save("slate-nrm", normals(height, .26))
+    rough = np.clip(.50 + .05 * broad + .05 * fine + .16 * cliff + .42 * joint - .05 * worn, .3, .97)
+    dull = np.stack([1 - .55 * joint - .2 * cliff, rough, np.zeros_like(rough)], -1)
+    save("slate-orm", dull.reshape(size // 2, 2, size // 2, 2, 3).mean((1, 3)))
+
+
 if __name__ == "__main__":
-    for make in (parquet, twill, basket, hide):
+    for make in (parquet, twill, basket, hide, slate):
         make()
         print(make.__name__)

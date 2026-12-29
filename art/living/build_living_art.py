@@ -37,6 +37,8 @@ FILES = ("room.glb", "lightmap.webp", "shade.webp", "env.webp")
 # The borrowed functions work on this room, and write where this script picks their files up.
 office.OUT, office.track, office.shapes = DRAFT, track, shapes
 office.data = {**data, "hazards": {"cradle": dict(zip("xyz", (*PLAN(4.4, 3.5), .5 / U)))}}        # where the panorama is taken from: over the coffee table
+if not office.QUICK:
+    office.SIZE, office.SAMPLES = 3072, 160                             # sharper shadows under things, and less to clean up
 office.SKY, office.SKY_COLOUR = .2, (.55, .68, 1)                      # dusk: the last of a low sun, the fire, the lamps and the candles lit
 office.SUN, office.SUN_COLOUR = .85, (1, .66, .4)                      # the game's sun: living-render.ts
 
@@ -255,7 +257,7 @@ def lamps():
         o.rotation_euler = turn
         bpy.context.scene.collection.objects.link(o)
         office.LAMPS.append(o)
-    lamp("Fire", "AREA", (.27, 3.3, .3), 54, (1, .42, .12), (.9, .4), (0, -math.pi / 2, 0))
+    lamp("Fire", "AREA", (.27, 3.3, .3), 44, (1, .42, .12), (.9, .4), (0, -math.pi / 2, 0))
     lamp("Embers", "POINT", (.2, 3.3, .2), 5, (1, .3, .06), .08)
     lamp("Table lamp", "POINT", (6.08, .34, 1.0), 26, (1, .78, .5), .06)
     lamp("Floor lamp", "POINT", (.755, .2, 1.44), 44, (1, .8, .54), .1)
@@ -303,7 +305,11 @@ if "--keep-light" in ARGS:
     office.SIZE = light.shape[0]
 else:
     light, shadows = office.bake(room)
-    office.save_shade(shadows)
+    office.save_shade(shadows, 72)
+    # Beside the fire the light is far brighter than a picture can keep. Bring the brightest down gently, all three colours together:
+    # cut off one by one, the red goes first and the stone turns green.
+    most = light.max(2, keepdims=True)
+    light *= np.where(most > 1.5, 1.5 + 1.9 * (1 - np.exp(-(most - 1.5) / 1.9)), most) / np.maximum(most, 1e-6)
     light = np.maximum(light, .06)
     office.kit.save_light(os.path.join(DRAFT, "office-lightmap.webp"), light)
 office.lay_down(room, lying)
@@ -312,6 +318,9 @@ if not office.QUICK or not os.path.exists(os.path.join(OUT, "living-env.webp")):
         lamp.hide_render = False
     office.render_env()
 json.dump({"layout": layout_mark(), "every": 4, "light": office.light_along(room, light)}, open(os.path.join(OUT, "living-light.json"), "w"), separators=(",", ":"))
+for image in bpy.data.images:                                           # how dull a board is needs no fine print: half the size, a quarter of the download
+    if "-orm" in image.name and image.size[0] >= 1024:
+        image.scale(image.size[0] // 2, image.size[1] // 2)
 office.export(room)
 for name in FILES:
     if os.path.exists(os.path.join(DRAFT, "office-" + name)):

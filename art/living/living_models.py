@@ -33,7 +33,8 @@ FINISHES.update({
     "weave": dict(tex="mat", tile=.07, uv="vary", relief=.9),             # the nursery's woven mat, for upholstery
     "felt": dict(tex="felt", tile=.2, uv="vary", relief=.4),
     "knit": dict(tex="knit", tile=.09, uv="vary", relief=1),
-    "slate": dict(tex="paving", tile=.9, uv="", relief=.9),
+    "slate": dict(tex="slate", tile=1, uv="", relief=1),
+    "brick": dict(tex="slate", tile=.62, uv="", relief=1),              # firebrick is as rough, and takes its colour from its model
     "brass": dict(rough=.26, metal=.92),
     "iron": dict(rough=.6, metal=.4),
     "ivory": dict(rough=.22),
@@ -497,10 +498,10 @@ def chimney_breast(m, s, w, d, h):
         m.box("wall", "#b9c2ae", (w, (d - open_w) / 2, TALL), (0, side * (d + open_w) / 4, 0), soft=0)
     m.box("wall", "#b9c2ae", (w, open_w, TALL - open_h), (0, 0, open_h), soft=0)
     # The firebox: sooty brick, darker towards the back.
-    m.box("matte", "#1d1917", (.02, open_w, open_h - floor_z), (-w / 2 + .01, 0, floor_z), 0)
-    m.box("matte", "#262019", (w, open_w, .004), (0, 0, floor_z), 0)
+    m.box("brick", "#2b2521", (.02, open_w, open_h - floor_z), (-w / 2 + .01, 0, floor_z), 0)
+    m.box("brick", "#3a322b", (w, open_w, .004), (0, 0, floor_z), 0)
     for side in (-1, 1):
-        m.box("matte", "#2a231d", (w - .02, .012, open_h - floor_z), (.01, side * (open_w / 2 - .006), floor_z), 0)
+        m.box("brick", "#3a3028", (w - .02, .012, open_h - floor_z), (.01, side * (open_w / 2 - .006), floor_z), 0)
     # The surround: stone jambs and a lintel, proud of the plaster.
     stone = "#d9d2c2"
     for side in (-1, 1):
@@ -517,7 +518,7 @@ def chimney_breast(m, s, w, d, h):
     # Firebricks in the back of the firebox, picked out by the flames.
     for row in range(5):
         for col in range(5):
-            m.box("matte", ("#3a2b22", "#33261e", "#40302a")[(row + col) % 3], (.004, open_w / 5 - .008, (open_h - floor_z) / 5 - .008),
+            m.box("brick", ("#5c4335", "#50392c", "#664a3c")[(row + col) % 3], (.004, open_w / 5 - .008, (open_h - floor_z) / 5 - .008),
                   (-w / 2 + .022, -open_w / 2 + (col + .5 + .5 * (row % 2)) * open_w / 5 - (open_w / 5 if col == 4 and row % 2 else 0), floor_z + .004 + row * (open_h - floor_z) / 5), 0)
 
 
@@ -530,10 +531,8 @@ def mantel(m, s, w, d, h):
 
 @model("Hearth")
 def hearth_slab(m, s, w, d, h):
-    stone = m.box("slate", "#6b6f75", (w, d, h + .004), soft=.004, steps=2)
+    stone = m.box("slate", "#7d8188", (w, d, h + .004), soft=.004, steps=2)
     tinted(stone, lambda x, y, z: 1 + .08 * lumps((x, y, 0), .25, 4))
-    for k in range(1, 4):                                                # it is laid in four pieces
-        m.box("matte", "#2b2d30", (w - .01, .004, .0006), (0, -d / 2 + k * d / 4, h + .004), 0)
 
 
 MODELS["Hearth kerb"] = nothing                                        # drawn with the slates they stand beside: hearth_kerbs
@@ -906,14 +905,16 @@ def fire_logs(m, s, w, d, h):
         for y in (-d / 2 + .02, d / 2 - .02):
             m.rod("iron", iron, (x, y, 0), (x, y, .05), .008, 6)
     # Ash under the grate, and the bed of embers on it, brightest in the middle.
-    ash = m.pebble("coal", "#6a645e", (w * 1.1, d * .92, .03), (0, 0, -.004), square=.4, cuts=7)
+    ash = m.pebble("coal", "#3f3a36", (w * 1.1, d * .92, .03), (0, 0, -.004), square=.4, cuts=7)
     tinted(ash, lambda x, y, z: 1 + .35 * lumps((x, y, z), .015, 2))
     for k in range(120):
         a, far = k * 2.4, math.sqrt((k + .5) / 120)
         x, y = w * .42 * far * math.cos(a), d * .44 * far * math.sin(a)
-        size = .011 + .009 * ((k * 7) % 5) / 4
+        size = .012 + .011 * ((k * 7) % 5) / 4
         hot = far < .5 or k % 3 == 0
-        m.pebble("glow" if hot else "coal", ("#ff8a24", "#ff5a12", "#e23c0c", "#ffb04a")[k % 4] if hot else ("#2a1a14", "#4a4440")[k % 2], (size * 1.3, size * 1.2, size), (x, y, .053 + .005 * (k % 3)), square=.8, cuts=1, turn=(.4 * (k % 3), .3 * (k % 4), k))
+        coal = m.pebble("glow" if hot else "coal", ("#ff7a1c", "#ff5a12", "#f0480e", "#ff9430")[k % 4] if hot else ("#2a1a14", "#4a4440")[k % 2], (size * 1.3, size * 1.2, size), (x, y, .053 + .005 * (k % 3)), square=.86, cuts=4, turn=(.4 * (k % 3), .3 * (k % 4), k))
+        if hot:                                                           # a grey crust on top, and the fire showing low down and in its cracks
+            tinted(coal, lambda px, py, pz: max(.05, min(1, 1.15 * max(0, min(1, 1.15 - pz / size * 1.5)) * (.35 + .65 * abs(lumps((px, py, pz), .0035, k))) + .9 * max(0, abs(lumps((px, py, pz), .0025, k + 7)) - .55))))
     for k, (x, y, z, long, r, turn, roll) in enumerate(((-.05, .0, .105, .46, .042, .05, 0), (.045, -.03, .1, .40, .036, -.12, 0), (-.005, .03, .172, .34, .037, .62, .10), (.0, -.12, .168, .25, .028, -.75, -.12))):
         with m.moved((x, y, z), turn, 0, roll):
             firelog(m, long, r, k + 1, True)
@@ -1382,20 +1383,16 @@ def sideboard(m, s, w, d, h):
 
 @model("Record deck")
 def record_deck(m, s, w, d, h):
-    """The record player's plinth: its platter mat under the record (which the game turns), the arm on its rest, and its knobs."""
+    """The record player's plinth: its platter mat under the record (which the game turns), the arm's post, and its knobs."""
     top = h + .004
     m.box("walnut", "#3a332f", (w, d, top - .004), soft=.004, steps=2, corner=.01)
     m.box("alloy", "#c9ccd1", (w - .014, d - .014, .004), (0, 0, top - .004), .001, corner=.008)
     rec = data["hazards"]["record"]
     x, y, r = (rec["x"] - s["x"]) * U, -(rec["y"] - s["y"]) * U, rec["radius"] * U
     m.turned("steel", "#aeb2b8", [(r + .008, 0), (r + .008, .0008), (r + .002, .0012), (r - .004, .0012)], (x, y, top), sides=64)
-    # The arm, parked: its pivot in the corner by the wall, the head on its rest beside the record.
-    px, py = w / 2 - .035, d / 2 - .05
-    m.turned("alloy", "#8f949c", [(.026, 0), (.026, .006), (.016, .01), (.014, .04), (0, .04)], (px, py, top), sides=24)
-    tip = Vector((px - .004, -d / 2 + .075, top + .045))
-    m.hose("steel", "#d6d9de", [(px, py + .03, top + .05), (px, py, top + .05), (px + .002, 0, top + .048), tip], .0042, 8)
-    m.box("satin", "#1b1c1f", (.018, .04, .01), (tip.x, tip.y - .01, tip.z - .012), .002)
-    m.box("satin", "#1b1c1f", (.012, .012, .03), (px - .004, -d / 2 + .08, top), .003)
+    # The arm turns, and lifts when a car comes: the game draws it (build_living_things.py). Here is what it stands on.
+    arm = data["hazards"]["record"]["arm"]
+    m.turned("alloy", "#8f949c", [(.026, 0), (.026, .006), (.016, .01), (.014, .036), (0, .036)], ((arm["x"] - s["x"]) * U, -(arm["y"] - s["y"]) * U, top), sides=24)
     for k in range(2):
         m.turned("alloy", "#dfe2e6", [(.013, 0), (.013, .008), (0, .01)], (-w / 2 + .04 + k * .04, -d / 2 + .035, top), sides=16)
     m.turned("gloss", "#c4342c", [(.005, 0), (.004, .003), (0, .004)], (-w / 2 + .12, -d / 2 + .035, top), sides=10)
@@ -1441,9 +1438,7 @@ def coffee_table(m, s, w, d, h):
         office.magazines(m, s, .22, .3, .05)
 
 
-@model("Plank bridge")
-def plank_bridge(m, s, w, d, h):
-    m.box("timber", "#f3dcb8", (w, d, h + .004), soft=.002)
+MODELS["Plank bridge"] = nothing                                       # the shelf plank that the road's own face makes: two boards in one place shade each other black
 
 
 @model("Mug")

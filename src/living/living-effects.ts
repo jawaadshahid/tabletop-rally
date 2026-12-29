@@ -4,8 +4,9 @@ import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, S
 import type { AppBase } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
 import { lit, painted, soft } from '../kitchen/fire.ts'
-import { bassAt, bookAt, bookWay, emberAt, emberWay, footrestAt, keyUnder, pendulumAt, recordTurns, vacuumAt } from './hazards.ts'
+import { bassAt, bookAt, bookWay, emberAt, emberEvery, emberWay, footrestAt, keyUnder, pendulumAt, recordTurns, vacuumAt } from './hazards.ts'
 import type { LivingClock, LivingHazards } from './hazards.ts'
+import { emberChip, sparkField } from './embers.ts'
 import { living } from './living-course.ts'
 import type { Sketch } from './sketch.ts'
 
@@ -68,8 +69,9 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
   const robot = model('vacuum')
   const { material: beam, make: glowing } = soft(app, 'glow', '#ff5a3c', metres), warning = glowing('Vacuum lamp', vacuum.radius * 1.5, vacuum.radius * 1.5)
 
-  // The record, turning on its deck.
-  const disc = model('record')
+  // The record, turning on its deck. It plays the room's song, and goes as fast as the driver hears it (record-player.ts).
+  const disc = model('record'), arm = model('arm'), reach = Math.atan2(record.needle.y - record.arm.y, record.needle.x - record.arm.x)
+  let turned = 0, sung = 0, lifted = 0
 
   // The footrest, hinged at the chair's front, and a red glow on it while its lever shakes.
   const rest = model('footrest')
@@ -96,10 +98,9 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     node.setPosition((embers.from.x - 30 + 14 * (i % 2)) * metres, (embers.from.z - 45) * metres, (embers.from.y + (i - 2) * 62) * metres)
     return node
   }))
-  const { material: hot, make: glow } = soft(app, 'glow', '#ff7a1c', metres), coalGlow = glow('Ember glow', embers.radius * 2.6, embers.radius * 2.6), hearthGlow = glow('Hearth glow', 230, 330)
-  const coal = thing('Ember', undefined, [shine('#ffb347'), s => s.ball(7)], [shine('#ff5a1c'), s => s.ball(4.5)])
+  const { material: hot, make: glow } = soft(app, 'glow', '#ff6a1c', metres), coalGlow = glow('Ember glow', embers.radius * 2.3, embers.radius * 2.3), hearthGlow = glow('Hearth glow', 230, 330)
+  const chip = emberChip(app, metres), sparks = sparkField(app, metres), scorch = shadowy('Ember scorch', 21, 17)
   place(hearthGlow, embers.from.x + 150, embers.from.y, embers.spots[0].z + 1.5)
-  const { make: smoky } = soft(app, 'puff', '#9a938b', metres), smoke = Array.from({ length: 6 }, (_, i) => smoky('Ember smoke ' + i, 13, 13))
 
   // The clock's pendulum, behind its glass.
   const bob = model('pendulum')
@@ -127,8 +128,8 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
   const fireLight = lightOf('Fire light', [1, .42, .14], embers.from.x + 120, embers.from.y, embers.from.z + 90, 900)
 
   let seenAt = -1
-  /** `cars`: those whose view this is. `all`: every car there is, for the keys. */
-  function draw(clock: LivingClock, cars: Seen[], all: Seen[] = cars) {
+  /** `cars`: those whose view this is. `all`: every car there is, for the keys. `spin`: how fast the record plays (record-player.ts). */
+  function draw(clock: LivingClock, cars: Seen[], all: Seen[] = cars, spin = { pace: 1 }) {
     const { time } = clock, tick = time * 60, passed = seenAt < 0 ? 0 : Math.min(.1, Math.abs(time - seenAt))
     seenAt = time
     const near = (x: number, y: number, r: number) => cars.some(car => Math.hypot(car.x - x, car.y - y) < r)
@@ -141,7 +142,13 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     warning.enabled = crossing
     place(warning, at.x + Math.cos(at.heading) * vacuum.radius, at.y + Math.sin(at.heading) * vacuum.radius, 1.6)
 
-    place(disc, record.x, record.y, record.z, recordTurns * time)
+    turned = (turned + recordTurns * passed * spin.pace) % (2 * Math.PI)
+    sung += passed * spin.pace
+    place(disc, record.x, record.y, record.z, turned)
+    // The arm creeps inwards as the song goes by, and lifts out of the way of a car on the record.
+    const above = all.some(car => Math.abs(car.z - record.z) < 60 && Math.hypot(car.x - record.x, car.y - record.y) < record.radius + 70)
+    lifted += ((above ? 1 : 0) - lifted) * (1 - Math.exp(-(above ? 16 : 5) * passed))
+    place(arm, record.arm.x, record.arm.y, record.arm.z, reach + .1 * ((sung / 88) % 1) + .012 * lifted, .17 * lifted)
 
     const kick = footrestAt(time), shake = kick.warn ? .03 * kick.warn * Math.sin(tick * 1.3) : 0
     place(rest, footrest.hinge, footrest.y, footrest.z, Math.PI, kick.up * 1.05 + Math.max(0, shake))
@@ -177,7 +184,7 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
 
     // The fire flickers, and burns up before it spits. Its glow on the hearth wavers gently: a few slow waves that never
     // line up, not a strobe.
-    const fire = emberAt(time), landing = embers.spots[clock.embers[0]] ?? embers.spots[0]
+    const fire = emberAt(time), landing = embers.spots[clock.embers[0]] ?? embers.spots[0], watched = near(embers.from.x, embers.from.y, 1500)
     for (const [i, set] of tongues.entries()) {
       const frame = Math.floor(time * (13 + i % 3) + i * 5) % frames, tall = .82 + .1 * Math.sin(time * 2.9 + i * 2.1) + .06 * Math.sin(time * 5.3 + i) + .45 * fire.flare * (i === 2 ? 1 : .5)
       for (const [k, node] of set.entries()) {
@@ -187,26 +194,26 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     }
     fade(hot, 1)
     hearthGlow.render!.meshInstances[0].setParameter('material_opacity', .24 + .035 * Math.sin(time * 5.3) + .022 * Math.sin(time * 11.7) + .012 * Math.sin(time * 19.3) + .12 * fire.flare)
-    fireLight.light!.intensity = near(embers.from.x, embers.from.y, 1500) ? 1.1 + .1 * Math.sin(time * 5.3) + .06 * Math.sin(time * 11.7) + .3 * fire.flare : 0
-    coal.enabled = fire.out && fire.glow > .05
-    coalGlow.enabled = fire.fly >= 1 && fire.glow > .03
-    if (coal.enabled) {
-      const p = fire.fly < 1 ? emberWay(embers, landing, fire.fly) : { ...landing, z: landing.z + 4 }
-      place(coal, p.x, p.y, p.z)
-      grow(coal, fire.fly < 1 ? 1 : .5 + .5 * fire.glow)
+    fireLight.light!.intensity = watched ? 1.1 + .1 * Math.sin(time * 5.3) + .06 * Math.sin(time * 11.7) + .3 * fire.flare : 0
+    // The ember: a chip of burning wood that tumbles out over the bar, bounces where it lands and goes out there.
+    const round = Math.floor(time / emberEvery)
+    chip.node.enabled = watched && fire.out
+    coalGlow.enabled = scorch.enabled = chip.node.enabled && fire.fly >= 1
+    if (chip.node.enabled) {
+      const settled = clamp(fire.since / .42), hop = fire.since > 0 ? (fire.since < .24 ? 15 * Math.sin(Math.PI * fire.since / .24) : fire.since < .4 ? 4 * Math.sin(Math.PI * (fire.since - .24) / .16) : 0) : 0
+      const p = fire.fly < 1 ? emberWay(embers, landing, fire.fly) : landing, spin = (1 - settled) * (fire.since - .42)
+      place(chip.node, p.x, p.y, p.z + 6 + hop, round * 2.4 + 5 * spin, 13 * spin, 9 * spin)
+      // It breathes while it burns, then cools: white-orange, red, and at last a grey crust.
+      const breath = .86 + .09 * Math.sin(time * 6.1) + .05 * Math.sin(time * 14.3)
+      chip.burn(fire.fly < 1 ? 1.15 : fire.glow * breath + .35 * Math.max(0, 1 - fire.since * 4), fire.fly < 1 ? 0 : 1 - fire.glow)
+      if (coalGlow.enabled) {
+        place(coalGlow, landing.x, landing.y, landing.z + 2)
+        coalGlow.render!.meshInstances[0].setParameter('material_opacity', .7 * fire.glow * breath)
+        place(scorch, landing.x, landing.y, landing.z + 1.4)
+        scorch.render!.meshInstances[0].setParameter('material_opacity', .5 * clamp(fire.since * 5) * clamp((emberEvery - 1.25 - fire.since) * 4))
+      }
     }
-    if (coalGlow.enabled) {
-      place(coalGlow, landing.x, landing.y, landing.z + 2)
-      coalGlow.render!.meshInstances[0].setParameter('material_opacity', (fire.hot ? .75 + .2 * Math.sin(tick * .7) : .7 * fire.glow))
-    }
-    for (const [i, node] of smoke.entries()) {
-      const on = (time * .9 + i / smoke.length) % 1
-      node.enabled = fire.fly >= 1 && fire.glow > .2
-      if (!node.enabled) continue
-      place(node, landing.x + 6 * Math.sin(5 * on + i), landing.y, landing.z + 8 + 70 * on)
-      grow(node, .4 + on)
-      node.render!.meshInstances[0].setParameter('material_opacity', .3 * fire.glow * Math.min(1, 5 * on, 1.5 * (1 - on)))
-    }
+    sparks.draw(watched, time, round, fire, fly => emberWay(embers, landing, fly), landing, embers.from)
 
     place(bob, longcase.x, longcase.y, longcase.z + 300, 0, pendulumAt(time))
 

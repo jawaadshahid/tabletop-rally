@@ -56,14 +56,23 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
   height of whatever is under them: the road itself is measured on the boards, a hair below the rug's pile.
 - The light is `lamps` and the two lines above it in `build_living_art.py`; the game's own sun (`living-render.ts`) has to be
   kept as strong and as warm as `office.SUN` there. Outside the cut-away walls it is dark.
-- `build_living_things.py`, run the same way, makes what moves: the vacuum, the record, the footrest, the books, the
+- `slate`, from the same script, is the hearth's riven stone and the firebricks. Baked light is flat, so `reliefLines` in
+  `living-render.ts` tells every surface roughly where its light comes from (the windows, the fire, two lamps): move one of
+  those and move it there too.
+- `build_living_things.py`, run the same way, makes what moves: the vacuum, the record and its arm, the footrest, the books, the
   pendulum, the speaker's cone, a white key, popcorn and wool. `build_menu_picture.py` makes the card for the menus,
   `src/assets/brand/living.webp`.
 - `src/living/living-render.ts` draws the room with the shared camera and cars, and the Kitchen's way with baked light.
   `living-effects.ts` moves the models and draws the fire, and `living-sounds.ts` makes the hazards' sounds from the same
   clock. Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the
   camera and the help for stuck cars are Home Office's.
-- The music is Cosy Joyride (`mapSongs` in `src/preferences.ts`), at the pace of the speaker's thumps, two a second.
+- `src/living/embers.ts` draws what the fire spits: a chip of charred wood with fire in its cracks, its sparks and its smoke.
+- The music is Living Room Grand Prix (`mapSongs` in `src/preferences.ts`), at the pace of the speaker's thumps, two a second.
+- The record player plays the race's song, whichever that is. `src/living/record-player.ts` bends it under the listener's own
+  car: up to 1.45 times as fast with `record-scratch-fast.m4a` where the record carries the car the way it points, down to 0.55
+  with `record-scratch-slow.m4a` where it carries it back, and `record-needle.m4a` as it drives off. Which it is comes from
+  the car's heading, not from the side of the road. Nobody else hears it and nothing is sent. The numbers to tune are at the
+  top of that file. A bend that is no longer asked for wears off by itself (`src/music.ts`), so the song cannot stay bent.
 
 ## Hazards
 
@@ -79,7 +88,7 @@ only where the next ember and the next book land is chance, and the server decid
 | Seat cushions | - | Soft: a car loses speed along the sofa. Popcorn and balls of wool are knocked away for next to nothing | - |
 | Piano | - | Each white key goes down and sounds its note as a car comes on to it: the scale of C, upwards. The black keys are the road's edge | - |
 | Speaker | Its lights climb for a second | The bass thumps twice a second for four seconds in eight. Each thump lifts whoever is on the speaker, on the turn, and shakes it to one side | Cross between thumps, or keep the wheels straight |
-| Record | Always turning | Carries a car round with it: onwards on the wall's side, backwards on the open side, and it turns the car's nose | The wall's side; steer against it as you leave |
+| Record | Always turning | Carries a car round with it: onwards on the wall's side, backwards on the open side, and it turns the car's nose. The driver hears their music bend with it | The wall's side; steer against it as you leave |
 
 The grandfather clock's pendulum only swings and ticks.
 `test/living-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.

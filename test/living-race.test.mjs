@@ -87,7 +87,8 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
 })
 
 for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
-  const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
+  // Sloppy enough to make mistakes: two tidy drivers of the same pace can lap together for longer than this waits.
+  const { room, step } = roomOf(4, 'elimination', { seed, lives: 3, rough: 60 })
   let { round } = room, rounds = 0, view
   for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
     step()
