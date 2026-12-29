@@ -1,5 +1,5 @@
-// The page behind campaign.html: the campaign in rough, with two rooms of nine to play. It opens on last summer's mower run
-// (long-grass.html), then the house map, the comic as sketches, and a race, a task and a boss in the Bedroom and the Nursery. Stars are
+// The page behind campaign.html: the campaign in rough, with two rooms of nine to play. It opens on last summer's final
+// (opening-page.ts), then the house map, the comic as sketches, and a race, a task and a boss in the Bedroom and the Nursery. Stars are
 // kept on this device and open the next door. No menu leads here.
 // ?room=bedroom or nursery opens on that room's card, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it and ?demo=careless has it driven without looking.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
@@ -94,7 +94,7 @@ function house() {
     <div><div class="roof"></div><div class="house">${rooms.map(room => `<button type="button" data-room="${room.id}" class="${open.has(room.id) ? 'open' : ''} ${room.id === justOpened ? 'just-opened' : ''}" aria-label="${room.name}, ${open.has(room.id) ? 'open, ' + starsIn(progress, room.id) + ' stars' : 'locked'}">
       <span class="picture"></span><span class="label"><span>${room.name}</span>${open.has(room.id) ? room.built ? `<span>${starsIn(progress, room.id)} / 9 ★</span>` : '<span>Open</span>' : '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'}</span></button>`).join('')}</div></div>
     <div class="row"><button type="button" class="plain" id="opening">Play the opening again</button></div><p class="soft">A rough test of the campaign. The Bedroom and the Nursery can be played.</p></div>`)
-  on('#opening', () => { location.href = './long-grass.html?campaign=1' })
+  on('#opening', () => { location.href = './campaign.html?opening=1' })
   for (const button of screen.querySelectorAll<HTMLElement>('[data-room]')) {
     const room = rooms.find(({ id }) => id === button.dataset.room)!, picture = button.querySelector<HTMLElement>('.picture')!
     const position = pictures[room.id]
@@ -360,16 +360,45 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   on('#card', card)
 }
 
+/** Last summer's final. It has a page to itself: the Garden is a room like any other, and a phone should hold only one. */
+async function lastSummer() {
+  show('<div class="column result"><h2>Last summer</h2><p class="soft">Getting the Garden ready…</p></div>')
+  const onward = () => { location.href = './campaign.html?from=opening' }
+  try {
+    const { playOpening } = await import('./opening-page.ts')
+    let playing: Awaited<ReturnType<typeof playOpening>> | undefined
+    leave.replaceWith(skip)
+    skip.addEventListener('click', () => playing ? playing.stop() : onward())
+    const recover = find('#solo-recover').cloneNode(true) as HTMLElement
+    find('#solo-recover').replaceWith(recover)
+    recover.addEventListener('click', () => playing?.recover())
+    addEventListener('keydown', event => { if (screen.hidden && actions.has(event.code)) { event.preventDefault(); if (!event.repeat) keys.add(event.code) } })
+    playing = await playOpening({ canvas, keys, actions, buttons }, () => {
+      screen.hidden = true
+      shell.classList.add('solo-active', 'in-event')
+      find('.game-menu').hidden = false
+      find('#car-toggle').hidden = true
+    }, onward, { demo: !!demo, skip: demo ? Number(asked.get('skip')) || 0 : 0 })
+  } catch (error) {
+    // The story goes on without it.
+    console.error(error)
+    comic('opening', house)
+  }
+}
+const skip = document.createElement('button')
+Object.assign(skip, { type: 'button', className: 'round', id: 'campaign-skip', textContent: 'Skip' })
+
 enableAudio(mix)
 const straight = asked.get('event') as EventId | null, first = asked.get('room')
 if (first === 'nursery' || first === 'bedroom' || straight) {
   here = first === 'nursery' ? 'nursery' : 'bedroom'
   if (straight && eventIds.includes(straight)) void play(straight)
   else comic(`${here}/open`, card)
-} else if (asked.get('from') === 'opening') comic('opening', house)
+} else if (asked.get('opening') === '1') void lastSummer()
+else if (asked.get('from') === 'opening') comic('opening', house, true)
 else if (!progress.seen.includes('opening')) {
-  show('<div class="column result"><p class="soft">The Garden, one year ago</p><h2 class="big">Last summer</h2><p>You are Nine, the champion, leading the final. Then you hear the mower.</p><button type="button" class="go" id="drive">Drive</button><button type="button" class="plain" id="later">Skip the opening</button></div>')
-  on('#drive', () => { location.href = './long-grass.html?campaign=1' })
+  show('<div class="column result"><p class="soft">The Garden, one year ago</p><h2 class="big">Last summer</h2><p>The Ledge GP final. You are Nine, number 9, and nobody has beaten you yet.</p><button type="button" class="go" id="drive">Drive</button><button type="button" class="plain" id="later">Skip the opening</button></div>')
+  on('#drive', lastSummer)
   on('#later', () => comic('opening', house))
 } else house()
 finishLoading()

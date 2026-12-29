@@ -59,6 +59,8 @@ main:not(.in-event) #noise-bar { display: none; }
 .result .stars svg:nth-child(2) { animation-delay: .25s; } .result .stars svg:nth-child(3) { animation-delay: .5s; }
 @keyframes pop { from { transform: scale(0); } }
 #campaign.over { background: #0e1420c9; }
+@media (orientation: portrait) { main.last-summer #status { top: 25dvh; bottom: auto; } }
+#campaign-skip { width: auto; padding: 0 14px; font-size: 14px; }
 #campaign-leave svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
 @media (orientation: landscape) and (max-height: 520px) {
   #campaign .column { max-width: 860px; }

@@ -1,7 +1,6 @@
 // The page behind long-grass.html: the mower chase as a run seen from behind the car, in rough shapes, to find out whether it is fun
 // before a lawn is drawn for it. The car drives itself down four stripes of lawn and round the turns between them: the driver steers
 // from side to side, boosts and jumps. No menu leads here.
-// ?campaign=1 is the campaign's opening: a red car, number 9 to be, and on to campaign.html after two stripes or a catch.
 // ?pace=1.1 makes everything a tenth quicker, ?pace=.9 a tenth slower. ?fps=1 shows how many pictures a second this device is drawing.
 // ?demo=1 lets the page drive itself the bold way, shaving everything, to see the whole run. ?demo=steady keeps clear of things but
 // uses its boost, and ?demo=careful only boosts to cross drops and is caught up. ?demo=still never steers and ?demo=dry never boosts
@@ -13,7 +12,6 @@ import { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
-import { garageCars } from '../garage/cars.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { lawn, longGrass, place, running, stripes, turnRadius, unitsPerMetre, where } from './long-grass.ts'
 import { longGrassRenderer } from './long-grass-render.ts'
@@ -63,24 +61,16 @@ function cornerButton(label: string, right: number) {
 
 async function start() {
   const asked = new URLSearchParams(location.search), pace = Math.max(.5, Math.min(1.5, Number(asked.get('pace')) || 1))
-  const game = longGrass({ pace }), { run } = game, opening = asked.get('campaign') === '1', chosen = opening ? { ...garageCars.find(car => car.id === 'classic')!, tint: 0xc8202a } : savedCar(), engine = roughEngine(), redden = dangerEdge()
+  const game = longGrass({ pace }), { run } = game, chosen = savedCar(), engine = roughEngine(), redden = dangerEdge()
   const { draw, setCar, mower } = await longGrassRenderer(canvas, chosen, game.things)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
-  toggle.hidden = toggle.disabled = opening
+  toggle.hidden = toggle.disabled = false
 
   const boost = cornerButton('Boost', 14), jump = cornerButton('Jump', 108), again = document.createElement('button')
   again.type = 'button'
   again.textContent = 'Start again'
   Object.assign(again.style, { position: 'fixed', right: '14px', top: '118px', zIndex: '6', padding: '9px 13px', border: '0', borderRadius: '18px', background: 'rgba(20,24,30,.78)', color: '#fff', font: '600 12px/1 inherit', cursor: 'pointer' })
   document.body.append(again)
-  // As the campaign's opening it is over when the second turn comes, or the mower does, or the player has seen enough: it is there to be
-  // felt, not beaten.
-  let left = false
-  const onward = () => { if (!left) { left = true; location.href = './campaign.html?from=opening' } }
-  if (opening) {
-    again.textContent = 'Skip'
-    find('#game-title h1').textContent = 'Last summer'
-  }
 
   let boostHeld = false, jumpDown = false
   const hold = (event: PointerEvent) => { event.preventDefault(); boostHeld = true; boost.setPointerCapture(event.pointerId) }
@@ -108,7 +98,7 @@ async function start() {
     told = ''
     near = 0, fell = 0
   }
-  again.addEventListener('click', () => { if (opening) return onward(); startAgain(); again.blur() })
+  again.addEventListener('click', () => { startAgain(); again.blur() })
   addEventListener('keydown', event => {
     if (lefts.has(event.code) || rights.has(event.code) || boosts.has(event.code) || event.code === 'Space') {
       event.preventDefault()
@@ -153,7 +143,6 @@ async function start() {
       if (run.phase === 'caught') {
         // The mower has the car: the scene plays, and then the car is back at the start of the stripe it was on.
         caughtAt += fixedStep
-        if (opening && caughtAt >= catchTimes.end) { onward(); break }
         if (!boosting) letGo = true
         if (caughtAt >= catchTimes.end || watched && letGo && boosting && caughtAt > watchFor) {
           watched = true
@@ -183,7 +172,6 @@ async function start() {
       if (run.jets < before.jets) engine.note(260, 620, .28, 'sine', .35)
       if (phase === 'fallen' && before.phase === 'running') engine.note(420, 70, .5, 'sine', .5)
       if (run.leg > before.leg) run.leg === 1 ? tip('Boost or jump across the drops.', 3.2) : say('Stripe ' + (run.leg + 1) + ' of ' + stripes.length)
-      if (opening && (phase === 'safe' || run.leg === 1 && run.turn !== undefined && run.turn > .5)) onward()
       if (phase === 'caught') {
         caughtAt = 0
         letGo = false

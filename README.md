@@ -57,7 +57,7 @@ A second rough try at the mower chase, seen from just behind the car. Run `npm r
 
 ### Campaign preview
 
-The campaign in rough, with two of its nine rooms to play. Run `npm run dev` and open `/campaign.html`. It opens on last summer's final, which is [the long grass](#the-long-grass-preview) with a red car, then a few comic panels (placeholder sketches), then the house. Tap a lit room to play it. Stars are kept in this browser, and three for each room so far open the next door, once that room's boss has been faced, won or lost.
+The campaign in rough, with two of its nine rooms to play. Run `npm run dev` and open `/campaign.html`. It opens on the end of last summer's final: half a lap of the Garden as Nine, an ordinary race until the mower comes down the road behind everyone. Then come a few comic panels (placeholder sketches) and the house. The run seen from behind the car ([the long grass](#the-long-grass-preview)) is kept for the finale. Tap a lit room to play it. Stars are kept in this browser, and three for each room so far open the next door, once that room's boss has been faced, won or lost.
 
 - **Bedroom.** The race is two laps against Button, Ace and Pip. Glow run is a trail of stars that each add time. In the sleeping giant, bumps make noise anywhere and speed makes noise on the bed, and on the last lap the alarm rings until you reach the phone.
 - **Nursery.** The race is against Wobble, Ace and Pip. Bubble trouble is ten bubbles in 80 seconds. In Nap time the baby is awake and goes to whichever side of the crib you pass next. The far side of the road is out of its reach, and the lullaby button buys you one side.

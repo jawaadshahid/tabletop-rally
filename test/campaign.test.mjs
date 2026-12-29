@@ -5,6 +5,8 @@ import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { eventIds, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { openingRace } from '../src/campaign/opening.ts'
+import { aiDriver } from '../server/ai-driver.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
 import { strip } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
@@ -17,6 +19,27 @@ function play(room, event, driver = {}, options = { seed: 3 }) {
   assert.equal(game.run.phase, 'done', room + ' ' + event)
   return { game, run: game.run, stars: game.run.result.stars, moments }
 }
+
+test('the opening is a race, then the mower: every kind of driver gets to the end of it, and Ace gets away', () => {
+  for (const pace of [1, .85, .65]) {
+    const game = openingRace(), { run, me, rules, rivals } = game, mind = aiDriver(game.race.course, 4, pace), moments = []
+    let started = 0, closest = Infinity
+    for (let k = 0; k < 120 * 120 && run.phase !== 'done'; k++) {
+      game.step(mind.drive(me))
+      for (const moment of run.moments.splice(0)) { moments.push(moment); if (moment === 'mower') started = run.time }
+      if (run.phase === 'chased') closest = Math.min(closest, rules.chase.gap)
+    }
+    assert.equal(run.phase, 'done')
+    assert.deepEqual(moments, ['beep', 'beep', 'go', 'mower', 'end'])
+    assert.ok(started > 25 && run.time - started > 6 && run.time - started < 20 && run.time < 75, `raced ${started.toFixed(0)} s of ${run.time.toFixed(0)}`)
+    assert.ok(closest < 620, 'the mower came within ' + closest.toFixed(0))
+    assert.equal(rivals[0].gone, false, 'Ace drove on')
+  }
+  // Nobody has to win it: a driver who stops when the mower comes is caught, and the story goes on just the same.
+  const game = openingRace(), mind = aiDriver(game.race.course, 4, 1)
+  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) game.step(game.run.phase === 'racing' || game.run.phase === 'countdown' ? mind.drive(game.me) : { ...idle, brake: true })
+  assert.deepEqual([game.run.phase, game.rules.chase.phase], ['done', 'caught'])
+})
 
 test('the house starts in the Bedroom, and finishing each event once always opens the next door', () => {
   const progress = nothingYet()
@@ -151,6 +174,7 @@ test('the campaign is a test page that is built and served, and that no menu lea
   assert.match(read('../vite.config.ts'), /campaign: 'campaign\.html'/)
   assert.match(read('../server/start.ts'), /path === '\/campaign\.html' \? campaign/)
   for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/menus.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /campaign/i, file)
-  assert.match(read('../src/campaign/campaign-page.ts'), /long-grass\.html\?campaign=1/)
-  assert.match(read('../src/campaign/long-grass-page.ts'), /campaign\.html\?from=opening/)
+  // It opens on a race, not on the run seen from behind the car: that is kept for the finale.
+  assert.match(read('../src/campaign/campaign-page.ts'), /opening-page\.ts/)
+  assert.doesNotMatch(read('../src/campaign/campaign-page.ts'), /long-grass\.html/)
 })
