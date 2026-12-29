@@ -28,6 +28,7 @@ import { nursery } from '../nursery/nursery-course.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
+import { cutOff, nowPlaying, pauseSheet, pictureCare } from './care.ts'
 import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen } from './house.ts'
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, rules } from './events.ts'
@@ -184,7 +185,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -204,9 +205,10 @@ addEventListener('keydown', event => {
 addEventListener('keyup', event => keys.delete(event.code))
 find('#solo-recover').addEventListener('click', () => playing?.me.recover())
 const leave = document.createElement('button')
-Object.assign(leave, { type: 'button', className: 'round', id: 'campaign-leave', title: 'Leave this event', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>' })
-leave.setAttribute('aria-label', 'Leave this event')
-leave.addEventListener('click', () => card())
+Object.assign(leave, { type: 'button', className: 'round', id: 'campaign-leave', title: 'Pause', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>' })
+leave.setAttribute('aria-label', 'Pause')
+leave.addEventListener('click', () => pause.open())
+const pause = pauseSheet(shell)
 find('.game-menu').prepend(leave)
 
 /** How near the sleeping giant is to waking. */
@@ -240,6 +242,8 @@ function stop() {
   looping = 0
   playing = undefined
   waiting = undefined
+  nowPlaying()
+  pause.during()
   release()
   stopDriving()
 }
@@ -256,9 +260,11 @@ async function play(event: EventId) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, draw, drawPickups, note, tell } = ready, help = helped(progress, room, event)
+  const { world, draw, drawPickups, note, tell, care } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help }), { run, me } = game
   const drive = demo ? campaignPilot(game, { careless: demo === 'careless' }) : undefined
+  nowPlaying(room + '/' + event)
+  pause.during({ leave: card, again: () => void play(event) }, 'Leave this event')
   screen.hidden = true
   shell.classList.add('solo-active', 'in-event')
   find('.game-menu').hidden = false
@@ -273,20 +279,25 @@ async function play(event: EventId) {
 
   noiseBar.hidden = game.boss !== 'sleeper'
   const follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
-  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0
+  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)
-    const delta = Math.min(50, now - last), menuOpen = !find('#car-menu').hidden
+    const took = now - last, delta = Math.min(50, took), menuOpen = !find('#car-menu').hidden
     last = now
+    if (pause.on) { if (!quiet) { quiet = true; stopDriving() } return }
+    quiet = false
     if (showRate && (pictures++, now - since >= 1000)) { rate = Math.round(pictures * 1000 / (now - since)) + ' fps'; pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
     if (!menuOpen) carry += delta / 1000
     while (carry >= fixedStep && run.phase !== 'done') {
-      was = game.cars().map(car => car && { ...car })
-      note(game)
+      // Only the last step's start is needed, to draw between it and its end.
+      if (carry < fixedStep * 2) {
+        was = game.cars().map(car => car && { ...car })
+        note(game)
+      }
       if (drive) controls = drive()
       game.step(controls)
       carry -= fixedStep
@@ -308,6 +319,7 @@ async function play(event: EventId) {
     tell(game, part)
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
     draw(view, poses as Parameters<typeof draw>[1], game.props, { mine: 0 })
+    care(took)
     // The next thing to collect is on the map as well: it is often still out of the picture.
     showPlace([...cars.map(car => car ?? nowhere), game.next() ?? nowhere], 0)
     driveAudio(world, me.car, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
@@ -345,6 +357,8 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   cancelAnimationFrame(looping)
   stopDriving()
   release()
+  nowPlaying()
+  pause.during()
   setScene('results')
   const room = here!, own = rooms.find(({ id }) => id === room)!, ending = `${room}/end` as const, firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
   const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
@@ -363,34 +377,49 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
 /** Last summer's final. It has a page to itself: the Garden is a room like any other, and a phone should hold only one. */
 async function lastSummer() {
   show('<div class="column result"><h2>Last summer</h2><p class="soft">Getting the Garden ready…</p></div>')
-  const onward = () => { location.href = './campaign.html?from=opening' }
+  const onward = () => { nowPlaying(); location.href = './campaign.html?from=opening' }
   try {
     const { playOpening } = await import('./opening-page.ts')
     let playing: Awaited<ReturnType<typeof playOpening>> | undefined
-    leave.replaceWith(skip)
-    skip.addEventListener('click', () => playing ? playing.stop() : onward())
     const recover = find('#solo-recover').cloneNode(true) as HTMLElement
     find('#solo-recover').replaceWith(recover)
     recover.addEventListener('click', () => playing?.recover())
     addEventListener('keydown', event => { if (screen.hidden && actions.has(event.code)) { event.preventDefault(); if (!event.repeat) keys.add(event.code) } })
     playing = await playOpening({ canvas, keys, actions, buttons }, () => {
+      nowPlaying('opening')
+      pause.during({ leave: () => playing ? playing.stop() : onward(), again: () => { location.href = './campaign.html?opening=1' } }, 'Skip the opening')
       screen.hidden = true
       shell.classList.add('solo-active', 'in-event')
       find('.game-menu').hidden = false
       find('#car-toggle').hidden = true
-    }, onward, { demo: !!demo, skip: demo ? Number(asked.get('skip')) || 0 : 0 })
+    }, onward, { paused: () => pause.on, showRate, demo: !!demo, skip: demo ? Number(asked.get('skip')) || 0 : 0 })
   } catch (error) {
     // The story goes on without it.
     console.error(error)
     comic('opening', house)
   }
 }
-const skip = document.createElement('button')
-Object.assign(skip, { type: 'button', className: 'round', id: 'campaign-skip', textContent: 'Skip' })
+/** The phone let go of the picture, or the page had to load again half way. Say so, and offer it again with less to draw. */
+function interrupted(what: string) {
+  const [room, event] = what.split('/') as [BuiltRoom, EventId | undefined]
+  show('<div class="column result"><h2>That race was cut off</h2><p>The page had to start again part way through. Nothing you have won is lost. It will use a lighter picture this time.</p><button type="button" class="go" id="retry">Race again</button><button type="button" class="plain" id="home">' + (event ? 'House' : 'Skip the opening') + '</button></div>')
+  // Always on a new page, which starts with all the memory there is.
+  on('#retry', () => { location.href = event ? `./campaign.html?room=${room}&event=${event}` : './campaign.html?opening=1' })
+  on('#home', () => { location.href = event ? './campaign.html' : './campaign.html?from=opening' })
+}
+addEventListener('graphicslost', () => {
+  const what = cutOff()
+  cancelAnimationFrame(looping)
+  stopDriving()
+  pause.during()
+  interrupted(what ?? here + '/race')
+})
 
 enableAudio(mix)
 const straight = asked.get('event') as EventId | null, first = asked.get('room')
-if (first === 'nursery' || first === 'bedroom' || straight) {
+const cut = cutOff()
+if (cut) interrupted(cut)
+else if (first === 'nursery' || first === 'bedroom' || straight) {
   here = first === 'nursery' ? 'nursery' : 'bedroom'
   if (straight && eventIds.includes(straight)) void play(straight)
   else comic(`${here}/open`, card)

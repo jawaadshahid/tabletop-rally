@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
+import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { eventIds, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { openingRace } from '../src/campaign/opening.ts'
@@ -157,6 +158,19 @@ test('the sleeping giant: tiptoeing on the bed keeps them asleep, tearing over i
   assert.equal(parked.run.noise, 0)
   assert.equal(onBed({ x: -400, y: -900, z: 280 }), true)
   assert.equal(onBed({ x: -400, y: -1160, z: 0 }), false, 'under it')
+})
+
+test('a picture drawn too slowly gets lighter a step at a time, and a pause or one long hold does not count', () => {
+  const run = (meter, ms, pictures) => { let steps = 0; for (let i = 0; i < pictures; i++) steps += meter.tick(ms); return steps }
+  const good = pace()
+  assert.deepEqual([run(good, 16.7, 3000), good.level], [0, 0], 'sixty a second is left alone')
+  good.tick(9000)
+  assert.deepEqual([run(good, 16.7, 300), good.level], [0, 0])
+  const slow = pace()
+  assert.equal(run(slow, 33, 30), 0, 'not in the first second')
+  assert.equal(run(slow, 33, 100), 1)
+  assert.equal(run(slow, 33, 3000), 1, 'and no further than the lightest')
+  assert.equal(slow.level, sharpness.length - 1)
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {

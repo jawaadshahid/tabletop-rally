@@ -60,7 +60,13 @@ main:not(.in-event) #noise-bar { display: none; }
 @keyframes pop { from { transform: scale(0); } }
 #campaign.over { background: #0e1420c9; }
 @media (orientation: portrait) { main.last-summer #status { top: 25dvh; bottom: auto; } }
-#campaign-skip { width: auto; padding: 0 14px; font-size: 14px; }
+#campaign-pause { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: #0e1420c9; }
+#campaign-pause[hidden] { display: none; }
+#campaign-pause > div { display: grid; gap: 12px; width: min(300px, 80vw); text-align: center; }
+#campaign-pause h2 { margin: 0 0 6px; font: var(--display); font-size: 30px; }
+#campaign-pause .go { min-height: 54px; border: 0; border-radius: 10px; background: var(--amber); color: var(--ink); font: var(--display); font-size: 18px; }
+#campaign-pause .plain { min-height: 48px; font-size: 15px; }
+#campaign-pause button[hidden] { display: none; }
 #campaign-leave svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
 @media (orientation: landscape) and (max-height: 520px) {
   #campaign .column { max-width: 860px; }

@@ -19,8 +19,8 @@ export const opening = {
   from: 400, mower: 962, stalled: 1108,
   /** units to the right of the middle of the road that the small car stands, clear of the way through. */
   aside: 62,
-  /** Ace, and two more to fill the grid. */
-  rivals: [{ name: 'Ace', pace: 1 }, { name: 'Scuff', pace: .9 }, { name: 'Domino', pace: .84 }],
+  /** Ace, and one more to fill the grid: a phone drives them all itself. */
+  rivals: [{ name: 'Ace', pace: 1 }, { name: 'Domino', pace: .84 }],
   /** The mower goes easier on Nine than the boss does on the player: this is the first minute of the game. */
   tuning: { ...chaseTuning, wake: .15, headStart: 560, cruise: 385, keep: 330, slowest: 290, fastest: 450 },
   /** s that the last moment is drawn out for, and how slowly time runs in it, before the picture is black. */
@@ -78,7 +78,7 @@ export function openingRace(seed = 9) {
     for (const rival of racing) if (rival.name !== 'Ace' && along(race.driver(rival.slot).sample) < chase.mower + 60) rival.gone = true
     if (now === 'escaped' || now === 'caught') { run.phase = 'ending'; run.moments.push('end') }
   }
-  const cars = (): (GarageCar | undefined)[] => [0, 1, 2, 3].map(slot => rivals.some(rival => rival.slot === slot && rival.gone) ? undefined : race.driver(slot).car)
+  const cars = (): (GarageCar | undefined)[] => [0, ...rivals.map(({ slot }) => slot)].map(slot => rivals.some(rival => rival.slot === slot && rival.gone) ? undefined : race.driver(slot).car)
   return { run, race, me, rivals, rules, along, place, stalled, step, cars, props, hazards, world }
 }
 export type Opening = ReturnType<typeof openingRace>
