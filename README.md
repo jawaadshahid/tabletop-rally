@@ -59,13 +59,14 @@ A second rough try at the mower chase, seen from just behind the car. Run `npm r
 
 ### Campaign preview
 
-The campaign in rough, with two of its nine rooms to play. Run `npm run dev` and open `/campaign.html`. It opens on the end of last summer's final: half a lap of the Garden as Nine, an ordinary race until the mower comes down the road behind everyone. Then come a few comic panels (placeholder sketches) and the house. The run seen from behind the car ([the long grass](#the-long-grass-preview)) is kept for the finale. Tap a lit room to play it. Stars are kept in this browser, and three for each room so far open the next door, once that room's boss has been faced, won or lost.
+The whole campaign in rough. Run `npm run dev` and open `/campaign.html`. It opens on the end of last summer's final, half a lap of the Garden as Nine that the mower cuts short. Then comes the house: nine rooms and two trips out, each with a race, a task and a boss, told in placeholder sketches. The finale starts with the run down the stripes (`/long-grass.html?finale=1`) and ends in the Garden.
 
-- **Bedroom.** The race is two laps against Button, Ace and Pip. Glow run is a trail of stars that each add time. In the sleeping giant, bumps make noise anywhere and speed makes noise on the bed, and on the last lap the alarm rings until you reach the phone.
-- **Nursery.** The race is against Wobble, Ace and Pip. Bubble trouble is ten bubbles in 80 seconds. In Nap time the baby is awake and goes to whichever side of the crib you pass next. The far side of the road is out of its reach, and the lullaby button buys you one side.
-- After three losses in a row a boss gets easier, for two stars at most.
-- `?room=nursery` opens a room, and with `&event=race`, `task` or `boss` goes straight to an event. `&demo=1` has the game drive it, `&demo=careless` drives it badly and `&skip=60` starts a minute in. `?fps=1` shows the pictures drawn each second and `?fresh=1` forgets the stars.
-- Everything runs on the device: `src/campaign/events.ts` runs the server's own race code with the campaign's rules and numbers over it. The house and its stars are in `house.ts`, the boss baby in `awake-baby.ts`, the comic in `strips.ts` and the page in `campaign-page.ts`. `test/campaign.test.mjs` plays it.
+- Three stars for each room so far open the next door, once its boss has been faced. Beating the Kitchen's boss opens the Supermarket. A piece of a holiday ticket at the edge of the road in each of the nine rooms opens the Beach, after the finale. Stars stay in this browser.
+- `?all=1` opens every door, as does the button at the foot of the house. `?room=` with a track's ID opens a room, and `&event=race`, `task` or `boss` goes straight to one. `?fresh=1` forgets the stars, `?fps=1` shows pictures a second, `?opening=1` plays the opening, and `?demo=1` (or `careless`) with `&skip=` and a number of seconds has the game drive.
+- Everything runs on the device. `src/campaign/events.ts` runs the server's own race code, with the campaign's races and collecting tasks over it. The other tasks and bosses are in `rules.ts`, and whatever chases the car is `chase.ts`. The house is `house.ts`, the opening `opening.ts`, and the computer drivers `pilot.ts`.
+- `campaign-page.ts` is the page. From the Bathroom on, `room-view.ts` draws a room with the renderer that online rooms use. `thing-view.ts` draws the wave, dominoes, trolley and the rest out of plain shapes. The sketches are in `strips.ts` and `more-strips.ts`.
+- Steering is the game's: the stick, or the bar for whoever chose it. The pause menu has the choice.
+- `test/campaign.test.mjs` has computer drivers play every event. Nobody has tuned them by hand yet.
 - No menu leads to the page. It is built and served at `/campaign.html` so that it can be tried from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
 
 ### Solo network practice

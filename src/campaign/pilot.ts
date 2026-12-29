@@ -6,7 +6,7 @@ import { onBed, rules } from './events.ts'
 import type { CampaignEvent } from './events.ts'
 
 /** `careless` never moves over. */
-export function campaignPilot({ boss, race, pickups, me }: CampaignEvent, { pace = 1, careless = false } = {}) {
+export function campaignPilot({ boss, race, pickups, me, rule }: CampaignEvent, { pace = 1, careless = false } = {}) {
   const { course } = race, { n } = course, wrap = (value: number) => ((value % n) + n) % n
   // Which side of the road the crib is on, at each of the baby's spots.
   const spots = boss !== 'baby' ? [] : nursery.hazards.baby.spots.map(({ grab }) => {
@@ -15,6 +15,7 @@ export function campaignPilot({ boss, race, pickups, me }: CampaignEvent, { pace
   })
   const off = (sample: number) => {
     if (careless) return 0
+    if (rule) return rule.advice?.off?.(sample) ?? 0
     if (boss) return (spots.find(spot => wrap(spot.sample - sample + 8) < 26)?.away ?? 0) * 62
     const next = pickups.filter(pickup => !pickup.taken && pickup.shown).map(pickup => ({ off: pickup.off, ahead: wrap(pickup.sample - sample + 4) })).reduce((a, b) => b.ahead < a.ahead ? b : a, { off: 0, ahead: 60 })
     return next.off
@@ -24,7 +25,10 @@ export function campaignPilot({ boss, race, pickups, me }: CampaignEvent, { pace
     return { ...pose, x: pose.x - Math.sin(pose.heading) * side, y: pose.y + Math.cos(pose.heading) * side }
   } }, 5, pace)
   return () => {
-    const controls = mind.drive(me)
+    const own = !careless && rule?.advice?.drive?.()
+    if (own) return own
+    const controls = mind.drive(me), most = careless ? Infinity : rule?.advice?.most?.() ?? Infinity
+    if (Math.hypot(me.car.vx, me.car.vy) > most) Object.assign(controls, { gas: false, boost: false, brake: true })
     // On tiptoe across the bed.
     if (boss === 'sleeper' && !careless && onBed(me.car) && Math.hypot(me.car.vx, me.car.vy) > rules.sleeper.tiptoe - 15) controls.gas = false
     return controls

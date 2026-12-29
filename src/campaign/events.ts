@@ -1,21 +1,43 @@
 // The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
 import { aiDriver } from '../../server/ai-driver.ts'
-import { trackRace } from '../../server/garage-race.ts'
+import { bathroomRace } from '../../server/bathroom-race.ts'
+import { beachRace } from '../../server/beach-race.ts'
+import { gamesRace } from '../../server/games-race.ts'
+import { garageRace, trackRace } from '../../server/garage-race.ts'
+import { gardenRace } from '../../server/garden-race.ts'
+import { kitchenRace } from '../../server/kitchen-race.ts'
+import { livingRace } from '../../server/living-race.ts'
+import { officeRace } from '../../server/office-race.ts'
+import { supermarketRace } from '../../server/supermarket-race.ts'
+import { bathroom } from '../bathroom/bathroom-course.ts'
+import { packBathroom } from '../bathroom/bathroom-motion.ts'
+import { bathroomHazards } from '../bathroom/hazards.ts'
 import { bedroom } from '../bedroom/bedroom-course.ts'
 import { bedroomHazards } from '../bedroom/hazards.ts'
 import { bedroomRescue } from '../bedroom/rescue.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { GarageCar, GarageTrack, LooseProp } from '../garage/garage-physics.ts'
+import { officeHazards } from '../office/hazards.ts'
+import { officeLedges } from '../office/ledges.ts'
+import { office } from '../office/office-course.ts'
+import { packOffice } from '../office/office-motion.ts'
+import { officeUnstick } from '../office/unstick.ts'
 import { nurseryHazards } from '../nursery/hazards.ts'
 import { nursery } from '../nursery/nursery-course.ts'
 import { nurseryRescue } from '../nursery/rescue.ts'
 import { awakeBaby } from './awake-baby.ts'
-import { helpedStars } from './house.ts'
+import { helpedStars, hidesTicket } from './house.ts'
 import type { EventId } from './house.ts'
+import { roomRules, starts } from './rules.ts'
+import type { Hit, Rule } from './rules.ts'
+import type { CourseId } from '../route.ts'
 
-export type BuiltRoom = 'bedroom' | 'nursery'
+export type BuiltRoom = CourseId
+/** The first two rooms are drawn from their own hazards. The others are drawn as a room online is, from what the race says of itself. */
+export type DirectRoom = 'bedroom' | 'nursery'
+type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; offs: number[]; /** Only the next two are lit. */ ordered?: boolean; /** One is lost for good every so many seconds, the first after `first`. */ lost?: { first: number; every: number } }
 export const rules = {
   countdown: 3,
   /** Two laps, at about a minute each: this is played standing at a bus stop. */
@@ -24,13 +46,28 @@ export const rules = {
   rivals: {
     bedroom: [{ name: 'Button', pace: .83 }, { name: 'Ace', pace: .92 }, { name: 'Pip', pace: .75 }],
     nursery: [{ name: 'Wobble', pace: .87 }, { name: 'Ace', pace: .95 }, { name: 'Pip', pace: .78 }],
-  },
+    bathroom: [{ name: 'Socks', pace: .87 }, { name: 'Ace', pace: .95 }, { name: 'Pip', pace: .78 }],
+    desk: [{ name: 'Scuff', pace: .87 }, { name: 'Ace', pace: .95 }, { name: 'Pip', pace: .78 }],
+    games: [{ name: 'Domino', pace: .88 }, { name: 'Ace', pace: .95 }, { name: 'Pip', pace: .79 }],
+    living: [{ name: 'Teacup', pace: .87 }, { name: 'Ace', pace: .92 }, { name: 'Pip', pace: .79 }],
+    kitchen: [{ name: 'Crumbs', pace: .89 }, { name: 'Ace', pace: .96 }, { name: 'Pip', pace: .8 }],
+    garage: [{ name: 'Dusty', pace: .89 }, { name: 'Ace', pace: .96 }, { name: 'Pip', pace: .8 }],
+    garden: [{ name: 'Sprout', pace: .9 }, { name: 'Ace', pace: .97 }, { name: 'Pip', pace: .8 }],
+    supermarket: [{ name: 'Trundle', pace: .85 }, { name: 'Ace', pace: .91 }, { name: 'Pip', pace: .78 }],
+    beach: [{ name: 'Sandy', pace: .88 }, { name: 'Ace', pace: .96 }, { name: 'Pip', pace: .8 }],
+  } as Record<BuiltRoom, { name: string; pace: number }[]>,
   /** How near a car's middle has to come to a thing to collect it, in units, and what that gives the boost meter. */
   reach: 34, charge: .25,
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
-  bubbles: { clock: 80, count: 16, stars: [10, 13, 16] },
+  bubbles: { what: 'bubble', clock: 80, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
   /** Glow run: s on the clock at the start and for each glow star; how many there are; and how many earn one, two and three stars. */
-  glow: { clock: 14, each: 3.7, count: 16, stars: [8, 12, 16] },
+  glow: { what: 'glow star', clock: 14, each: 3.7, count: 16, stars: [8, 12, 16], offs: [48, -46, 38, -50, 0], ordered: true } as Collect,
+  /** The paper round: photos of last summer, one of which goes into the shredder every so often. */
+  photos: { what: 'photo', clock: 150, count: 8, stars: [4, 6, 8], offs: [48, -46, 38, -50], lost: { first: 21, every: 11 } } as Collect,
+  /** The shopping list. */
+  shopping: { what: 'item', clock: 88, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
+  /** Shells along the beach, a few seconds for each. */
+  shells: { what: 'shell', clock: 13, each: 4.4, count: 13, stars: [7, 10, 13], offs: [44, -40, 30, -46], ordered: true } as Collect,
   /** The baby: this many grabs and no more, or `eased` once it has won three times running; and the most grabs for three stars and two. */
   baby: { grabs: 3, eased: 5, clean: [0, 1] },
   /** The sleeping giant: they wake when the noise reaches 1. Driving into something at `loudest` units/s is worth all of it, and on the
@@ -43,7 +80,7 @@ export const rules = {
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
 export type Result = { stars: number; line: string }
-export type Moment = 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir'
+export type Moment = 'good' | 'warn' | 'bang' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
@@ -52,14 +89,14 @@ type Pose = (sample: number) => { x: number; y: number; z: number; heading: numb
 /** Things to collect all the way round the lap, each on one side of the road or the other, so that there is a line to find. */
 export function lay(pose: Pose, n: number, start: number, count: number, offs: number[]): Pickup[] {
   return Array.from({ length: count }, (_, i) => {
-    const sample = wrap(start + 45 + i * (n - 90) / (count - 1), n), off = offs[i % offs.length], { x, y, z, heading } = pose(sample)
+    const sample = wrap(start + 45 + i * (n - 90) / Math.max(1, count - 1), n), off = offs[i % offs.length], { x, y, z, heading } = pose(sample)
     return { sample, off, x: x - Math.sin(heading) * off, y: y + Math.cos(heading) * off, z, taken: false, shown: true }
   })
 }
 
 type Coming = () => { side: string; eta: number }
 /** What a room brings: its track, and its hazards run for whoever is in this try. */
-const kits = {
+const direct = {
   bedroom: {
     track: bedroom.track as GarageTrack, edges: bedroom.edges,
     run(scene: Scene, seed: number) {
@@ -75,6 +112,12 @@ const kits = {
     },
   },
 }
+/** Every other room is the race that its server runs, but for the Bathroom, whose rules ask about its water, and the Study with its cat on the loose. */
+const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
+  bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: kitchenRace, garage: garageRace, garden: gardenRace, supermarket: supermarketRace, beach: beachRace,
+}
+const collects: Partial<Record<BuiltRoom, Collect>> = { bedroom: rules.glow, nursery: rules.bubbles, desk: rules.photos, supermarket: rules.shopping, beach: rules.shells }
+export const collecting = (room: BuiltRoom) => collects[room]
 type Extras = NonNullable<Parameters<typeof trackRace>[1]>
 type Scene = Parameters<Extras>[0]
 type Session = Parameters<ReturnType<Extras>['driver']>[0]
@@ -84,19 +127,34 @@ const { bed, phone } = bedroom.hazards
 export const onBed = (car: { x: number; y: number; z: number }) => car.z > bed.z - 30 && car.x > bed.x0 && car.x < bed.x1 && car.y > bed.y0 && car.y < bed.y1
 
 /** One try. Call `step` 120 times a second. `help` is for a driver who has lost three times running. */
-export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help = false } = {}) {
-  const kit = kits[room], { track, edges } = kit, boss = event === 'boss' ? room === 'nursery' ? 'baby' : 'sleeper' : undefined
-  let hazards!: ReturnType<(typeof kits)[BuiltRoom]['run']>, props!: LooseProp[]
+export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false } = {}) {
+  const drawn = room === 'bedroom' || room === 'nursery' ? room : undefined, boss = event !== 'boss' ? undefined : room === 'nursery' ? 'baby' : room === 'bedroom' ? 'sleeper' : 'room'
+  // Only the bosses have an easier way through, so only they cost a star for it.
+  const help = asked && event === 'boss'
+  let hazards: ReturnType<(typeof direct)[DirectRoom]['run']> | undefined, props: LooseProp[] = [], water: ReturnType<typeof bathroomHazards> | undefined, support: Scene['world']['support'] | undefined, rule: Rule | undefined
   /** The side of the crib the car gets to next, and in how long. */
   const coming: Coming = () => {
     const { car, sample } = race.driver(0), speed = Math.max(180, Math.hypot(car.vx, car.vy)), per = race.course.length / n
     return sides.map(({ side, sample: there }) => ({ side, eta: wrap(there - sample, n) * per / speed })).reduce((a, b) => a.eta < b.eta ? a : b)
   }
-  const race = trackRace(track, scene => {
+  const race = drawn ? trackRace(direct[drawn].track, scene => {
     props = scene.props
-    hazards = kit.run(scene, seed, boss === 'baby' ? () => coming() : undefined)
-    return { step: cars => hazards.step(cars), driver: hazards.rescue, clear: () => true, moving: true, state: () => ({}) }
-  }, sample => edges[sample])
+    const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined)
+    return { step: cars => run.step(cars), driver: run.rescue, clear: () => true, moving: true, state: () => ({}) }
+  }, sample => direct[drawn].edges[sample])
+    : room === 'bathroom' ? trackRace(bathroom.track, scene => {
+      const run = water = bathroomHazards(bathroom.hazards, scene.world)
+      support = scene.world.support
+      return { step: cars => run.step(cars, scene.props), clear: () => true, moving: true, state: () => ({ bathroom: packBathroom(run) }),
+        // The race leaves crashed cars out of what the hazards are given.
+        driver(session) { const unstick = officeUnstick(session), { car } = session.state; return { step(controls) { if (car.phase === 'crashed') run.gone(car); unstick.step(controls) } } } }
+    }, sample => bathroom.edges[sample])
+    : room === 'desk' && boss ? trackRace(office.track, scene => {
+      const run = officeHazards(office.hazards, scene.world), ledges = officeLedges(office.shapes)
+      return { step(cars) { ledges.step(cars, scene.props); run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? { spot: 0, mood: 'play', since: 0, bearing: 0 } }) }),
+        driver(session) { const unstick = officeUnstick(session); return { step(controls) { unstick.step(controls) } } } }
+    }, sample => office.edges[sample])
+    : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
@@ -104,9 +162,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help 
   })
   const rivals = event === 'race' ? rules.rivals[room].map((rival, i) => ({ ...rival, slot: i + 1, mind: aiDriver(race.course, seed * 10 + i, rival.pace), home: 0 })) : []
   // The player starts at the back, with everyone to pass.
-  if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) } else race.join(0)
-  const me = race.driver(0), task = room === 'nursery' ? rules.bubbles : rules.glow, ordered = room === 'bedroom'
-  const pickups = event !== 'task' ? [] : ordered ? lay(race.course.pose, n, finishSample, task.count, [48, -46, 38, -50, 0]).map(star => onBed(star) ? { ...star, z: star.z + 50 } : star) : lay(race.course.pose, n, finishSample, task.count, [-56, 50, -24, 56, -50])
+  if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) } else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
+  const me = race.driver(0), task = collects[room] ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
+  const pickups = event !== 'task' || !collects[room] ? [] : lay(race.course.pose, n, finishSample, task.count, task.offs).map(pickup => room === 'bedroom' && onBed(pickup) ? { ...pickup, z: pickup.z + 50 } : pickup)
+  // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found.
+  const hidden = ticket ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
   const run = {
     phase: 'countdown' as 'countdown' | 'running' | 'done', left: rules.countdown, time: 0,
     /** s left of a task. */
@@ -116,10 +176,21 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help 
     /** How near the sleeper is to waking, 0 to 1, the loudest it has been, and whether the last lap's alarm is ringing. */
     noise: 0, loudest: 0, alarm: 'waiting' as 'waiting' | 'ringing' | 'stopped',
     result: undefined as Result | undefined,
+    /** Something to tell the player, and for how many seconds. */
+    said: undefined as { text: string; seconds: number } | undefined, found: false,
+    state: race.garageState(),
     /** What has happened since they were last read, for the sounds, and what each car has run into. */
     moments: [] as Moment[], heard: [] as NonNullable<ReturnType<typeof race.garageState>['hits']>,
   }
-  let riding: string | undefined, laps = 0, stirred = false, upTo = 0
+  // How far the player has come by the road, in units, however the lap is counted. Going back counts backwards.
+  const per = race.course.length / n, from = me.sample
+  let came = 0, before = from
+  rule = event === 'race' || collects[room] && event === 'task' ? undefined : roomRules[`${room}/${event}`]?.({
+    race, seed, ease: help, per, water: () => run.state.water, support, bathroom: water,
+    along: () => came * per, place: units => race.course.pose(wrap(from + units / per, n)), lap: () => Math.max(0, Math.floor((came * per + 60) / race.course.length)),
+    moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
+  })
+  let riding: string | undefined, laps = 0, stirred = false, upTo = 0, shredded = 0
   // The next two glow stars are lit. Taking the second gives up the first.
   const show = () => { if (ordered) pickups.forEach((pickup, i) => { pickup.shown = i >= upTo && i < upTo + 2 }) }
   show()
@@ -136,15 +207,18 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help 
     run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line }
   }
   function judge() {
+    const over = rule?.outcome()
+    if (over) finish(over.stars, over.line)
+    if (rule) return
     if (event === 'race') {
       if (me.laps < rules.laps) return
       const [own, ace] = rivals, { name } = own
       finish(1 + Number(!own.home) + Number(!ace.home), !own.home && !ace.home ? `You beat ${name} and Ace!` : !own.home ? `You beat ${name}. Ace got away.`
         : !ace.home ? `You beat Ace, but not ${name}.` : `You came ${position() === 3 ? 'third' : 'last'}. ${name} is still ahead of you.`)
     } else if (event === 'task') {
-      if (run.taken < task.count && upTo < task.count && run.clock > 0) return
-      const stars = task.stars.filter(least => run.taken >= least).length, one = ordered ? 'glow star' : 'bubble'
-      finish(stars, stars === 3 ? `Every ${one}, with ${run.clock.toFixed(1)} s to spare!` : stars ? plural(run.taken, one) + '.' : `${plural(run.taken, one)}. You need ${task.stars[0]}.`)
+      if (pickups.some(pickup => !pickup.taken) && upTo < task.count && run.clock > 0) return
+      const stars = task.stars.filter(least => run.taken >= least).length, one = task.what
+      finish(stars, stars === 3 ? task.lost ? 'Every photo saved!' : `Every ${one}, with ${run.clock.toFixed(1)} s to spare!` : stars ? plural(run.taken, one) + '.' : `${plural(run.taken, one)}. You need ${task.stars[0]}.`)
     } else if (boss === 'baby') {
       if (run.grabs > run.allowed) finish(0, 'The baby has decided to keep you.')
       else if (me.laps >= rules.laps) finish(3 - rules.baby.clean.filter(most => run.grabs > most).length, run.grabs ? `You got past the baby. ${plural(run.grabs, 'grab')}.` : 'Never touched! The baby is baffled.')
@@ -182,22 +256,29 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help 
     }
     run.time += fixedStep
     const racing = rivals.filter(rival => !rival.home), cars = [0, ...racing.map(({ slot }) => slot)].map(slot => race.driver(slot).car)
-    race.step([{ slot: 0, controls }, ...racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))], true, true)
+    race.step([{ slot: 0, controls: rule?.before?.(controls) ?? controls }, ...racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))], true, true)
     for (const rival of racing) if (race.driver(rival.slot).laps >= rules.laps && me.laps < rules.laps) rival.home = run.time
+    const { sample } = me, moved = wrap(sample - before, n)
+    came += moved > n / 2 ? moved - n : moved
+    before = sample
     if (me.laps > laps) { laps = me.laps; run.moments.push('lap') }
 
-    const { car } = me, by = hazards.riding(car), hits = race.garageState().hits
+    const { car } = me, by = hazards?.riding(car), { hits } = run.state = race.garageState()
     // Ones nobody has read yet are kept, but not for ever.
     if (hits) run.heard = [...run.heard, ...hits].slice(-12)
     if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
     riding = by
     if (boss === 'sleeper') listen(car, hits?.find(([slot]) => slot === 0))
+    rule?.step((hits ?? []) as unknown as Hit[])
+    if (piece && !run.found && car.phase !== 'crashed' && Math.abs(car.z - piece.z) < 60 && Math.hypot(car.x - piece.x, car.y - piece.y) < 42) { run.found = true; run.moments.push('ticket') }
+    // The next photo goes into the shredder, whichever is still there.
+    if (task.lost && event === 'task' && run.time > task.lost.first + shredded * task.lost.every) { const next = pickups[shredded++]; if (next && !next.taken) { next.taken = true; next.shown = false; run.moments.push('grab'); run.said = { text: 'One went in the shredder!', seconds: 1.6 } } }
     if (event === 'task') run.clock = Math.max(0, run.clock - fixedStep)
     for (const [i, pickup] of pickups.entries()) {
-      if (pickup.taken || !pickup.shown || car.phase === 'crashed' || Math.abs(car.z - pickup.z) > (ordered ? 80 : 45) || Math.hypot(car.x - pickup.x, car.y - pickup.y) > rules.reach + (ordered ? 8 : 0)) continue
+      if (pickup.taken || !pickup.shown || car.phase === 'crashed' || Math.abs(car.z - pickup.z) > high || Math.hypot(car.x - pickup.x, car.y - pickup.y) > rules.reach + (ordered ? 8 : 0)) continue
       pickup.taken = true
       run.taken++
-      if (ordered) { run.clock += rules.glow.each * (i + 1 - upTo); upTo = i + 1 }
+      if (ordered) { run.clock += task.each! * (i + 1 - upTo); upTo = i + 1 }
       car.charge = Math.min(1, (car.charge ?? 1) + rules.charge)
       run.moments.push('take')
       show()
@@ -208,7 +289,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help 
   /** Every car still on the track, by slot. */
   const cars = (): (GarageCar | undefined)[] => [me.car, ...[1, 2, 3].map(slot => rivals.find(rival => rival.slot === slot && !rival.home) && race.driver(slot).car)]
   /** The next thing on the road to collect. */
-  const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0]
-  return { room, event, boss, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
+  const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
+  return { room, event, boss, rule, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
 }
 export type CampaignEvent = ReturnType<typeof campaignEvent>

@@ -256,6 +256,15 @@ async function start() {
   }
   frame(last)
   finishLoading()
+  // As the first part of the campaign's finale it goes back there for the rest. Nobody is held up by it.
+  if (asked.get('finale') === '1') {
+    const onward = () => { location.href = './campaign.html?room=garden&event=boss' }, skip = document.createElement('button')
+    Object.assign(skip, { type: 'button', className: 'plain', textContent: 'Skip this part' })
+    Object.assign(skip.style, { position: 'fixed', zIndex: '6', left: '50%', top: 'calc(max(12px, env(safe-area-inset-top)) + 74px)', transform: 'translateX(-50%)', padding: '9px 14px', fontSize: '13px' })
+    skip.addEventListener('click', onward)
+    document.body.append(skip)
+    const waiting = setInterval(() => { if (run.phase === 'safe') { clearInterval(waiting); setTimeout(onward, 1800) } }, 200)
+  }
 }
 start().catch(error => {
   console.error(error)

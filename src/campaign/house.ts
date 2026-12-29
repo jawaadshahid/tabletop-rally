@@ -1,14 +1,14 @@
 // The house as the campaign knows it: its nine rooms in the order the story goes through them, what there is to win in each, and what
-// this browser remembers of it. No drawing here, so that a test can read it. The Bedroom and the Nursery can be played so far (`built`).
+// this browser remembers of it, and the two trips out. No drawing here, so that a test can read it.
 import type { CourseId } from '../route.ts'
 
 export type EventId = 'race' | 'task' | 'boss'
 export const eventIds: readonly EventId[] = ['race', 'task', 'boss']
-export type Room = { id: CourseId; name: string; hour: number; rival: string; boss: string; built?: boolean }
+export type Room = { id: CourseId; name: string; hour: number; rival: string; boss: string }
 
 export const rooms: readonly Room[] = [
-  { id: 'bedroom', name: 'Bedroom', hour: 7, rival: 'Button', boss: 'The sleeping giant', built: true },
-  { id: 'nursery', name: 'Nursery', hour: 8, rival: 'Wobble', boss: 'The baby', built: true },
+  { id: 'bedroom', name: 'Bedroom', hour: 7, rival: 'Button', boss: 'The sleeping giant' },
+  { id: 'nursery', name: 'Nursery', hour: 8, rival: 'Wobble', boss: 'The baby' },
   { id: 'bathroom', name: 'Bathroom', hour: 9, rival: 'Socks', boss: 'The big wave' },
   { id: 'desk', name: 'Study', hour: 10, rival: 'Scuff', boss: 'The cat' },
   { id: 'games', name: 'Games Room', hour: 11, rival: 'Domino', boss: 'The domino rally' },
@@ -17,6 +17,15 @@ export const rooms: readonly Room[] = [
   { id: 'garage', name: 'Garage', hour: 14, rival: 'Dusty', boss: 'The robot vacuum' },
   { id: 'garden', name: 'Garden', hour: 15, rival: 'Sprout', boss: 'The mower' },
 ]
+/** The two trips out, beside the house: neither is needed for the story. The bag in the Kitchen goes to one, a suitcase to the other. */
+export const trips: readonly Room[] = [
+  { id: 'supermarket', name: 'Supermarket', hour: 13, rival: 'Trundle', boss: 'The runaway trolley' },
+  { id: 'beach', name: 'Beach', hour: 10, rival: 'Sandy', boss: 'The tide' },
+]
+/** Where the nine pieces of the holiday ticket are: how far on from the start a room's is, in points of its road, and how far to the side. */
+export const hidesTicket: Partial<Record<CourseId, [sample: number, off: number]>> = {
+  bedroom: [330, 70], nursery: [420, -70], bathroom: [180, 72], desk: [440, -70], games: [560, 72], living: [130, -72], kitchen: [330, 72], garage: [150, -72], garden: [130, 72],
+}
 /** The hour the lawn is mown. */
 export const mowingAt = 16
 /** Stars held for each open room before the next one opens: finishing all three events once is always enough. The room's boss has to have
@@ -28,7 +37,7 @@ const stored = 'rally-campaign'
 export type Progress = { stars: Record<string, number>; lost: Record<string, number>; seen: string[] }
 export const nothingYet = (): Progress => ({ stars: {}, lost: {}, seen: [] })
 
-const known = new Set(rooms.flatMap(room => eventIds.map(event => room.id + '/' + event)))
+const known = new Set([...rooms, ...trips].flatMap(room => eventIds.map(event => room.id + '/' + event)))
 /** Whatever was saved, with anything that is not ours left out and not trusted. */
 export function readProgress(text: string | null): Progress {
   const progress = nothingYet()
@@ -69,6 +78,9 @@ export function openRooms(progress: Progress): Room[] {
   const all = rooms.reduce((sum, room) => sum + starsIn(progress, room.id), 0)
   return rooms.filter((_, i) => all >= i * starsToOpen && rooms.slice(0, i).every(room => bossFaced(progress, room.id)))
 }
+export const ticketsFound = (progress: Progress) => rooms.filter(({ id }) => progress.seen.includes('ticket/' + id)).length
+/** Is this trip on? The Supermarket once the dinner rush is beaten, the Beach once the ticket is whole and the story is over. */
+export const tripOpen = (progress: Progress, id: CourseId) => id === 'supermarket' ? !!progress.stars['kitchen/boss'] : ticketsFound(progress) === rooms.length && !!progress.stars['garden/boss']
 /** What the hall clock says: the hour of the last room with its door open. */
 export const hourNow = (progress: Progress) => openRooms(progress).at(-1)!.hour
 

@@ -1,11 +1,14 @@
 // The comic, as placeholder sketches: enough to judge the story and its timing by, and to be replaced panel by panel with real drawings.
 // Nobody speaks. What a car means is a picture in a bubble. `you` is the colour of the player's car, whose door is always blank.
-type Panel = { alt: string; art: string }
-export type StripId = 'opening' | `${'bedroom' | 'nursery'}/${'open' | 'boss' | 'end'}`
+import type { CourseId } from '../route.ts'
+import { moreStrips } from './more-strips.ts'
 
-const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
+export type Panel = { alt: string; art: string }
+export type StripId = 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}`
+
+export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
-function car(x: number, y: number, colour: string, { size = 1, way = 1, number = '', eyes = 0, tilt = 0 } = {}) {
+export function car(x: number, y: number, colour: string, { size = 1, way = 1, number = '', eyes = 0, tilt = 0 } = {}) {
   return `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${size * way} ${size})">
     <path d="M-34 -8 Q-35 -19 -23 -20 L-13 -21 Q-7 -33 5 -33 Q17 -33 21 -21 L29 -18 Q35 -16 34 -8 Z" fill="${colour}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
     <path d="M-8 -21 Q-4 -29 5 -29 Q13 -29 16 -21 Z" fill="#cfe6f2" stroke="${ink}" stroke-width="1.5"/>
@@ -13,12 +16,12 @@ function car(x: number, y: number, colour: string, { size = 1, way = 1, number =
     <circle cx="0" cy="-13" r="6.2" fill="#fff" stroke="${ink}" stroke-width="1"/>${number && `<text x="0" y="-9.4" font-size="10" font-weight="900" text-anchor="middle" fill="${ink}" transform="scale(${way} 1)">${number}</text>`}
     ${eyes ? `<circle cx="29" cy="-13" r="3.6" fill="#fff6c8"/>` : ''}</g>`
 }
-const bubble = (x: number, y: number, inside: string, tail = 1) => `<g transform="translate(${x} ${y})"><path d="M${-8 * tail} 20 L${-24 * tail} 40 L${8 * tail} 24 Z" fill="#fff"/><ellipse rx="38" ry="27" fill="#fff"/>${inside}</g>`
-const nine = (x: number, y: number, size: number, fill = '#c8202a') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" text-anchor="middle" fill="${fill}">9</text>`
-const trophy = (x: number, y: number) => `<g transform="translate(${x} ${y})" stroke="${ink}" stroke-width="2"><path d="M-16 -46 H16 Q16 -20 0 -18 Q-16 -20 -16 -46 Z" fill="#f4cf5a"/><path d="M-16 -42 Q-28 -40 -14 -26 M16 -42 Q28 -40 14 -26" fill="none"/><path d="M-4 -18 H4 V-8 H12 V0 H-12 V-8 H-4 Z" fill="#c9962a"/></g>${nine(x, y - 27, 17)}`
+export const bubble = (x: number, y: number, inside: string, tail = 1) => `<g transform="translate(${x} ${y})"><path d="M${-8 * tail} 20 L${-24 * tail} 40 L${8 * tail} 24 Z" fill="#fff"/><ellipse rx="38" ry="27" fill="#fff"/>${inside}</g>`
+export const nine = (x: number, y: number, size: number, fill = '#c8202a') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" text-anchor="middle" fill="${fill}">9</text>`
+export const trophy = (x: number, y: number) => `<g transform="translate(${x} ${y})" stroke="${ink}" stroke-width="2"><path d="M-16 -46 H16 Q16 -20 0 -18 Q-16 -20 -16 -46 Z" fill="#f4cf5a"/><path d="M-16 -42 Q-28 -40 -14 -26 M16 -42 Q28 -40 14 -26" fill="none"/><path d="M-4 -18 H4 V-8 H12 V0 H-12 V-8 H-4 Z" fill="#c9962a"/></g>${nine(x, y - 27, 17)}`
 const shelf = (y: number) => `<rect y="${y}" width="320" height="10" fill="#8a5a34"/><rect y="${y + 10}" width="320" height="4" fill="#5c3a20"/>`
-const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#2f7a3b"/><rect x="-12" y="-18" width="46" height="13" fill="#c9302c"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
-const grass = (y: number, height: number, colour: string) => `<path d="M0 200 ${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${y - (i % 2 ? height * (.6 + .4 * Math.abs(Math.sin(i * 1.7))) : 0)}`).join(' ')} L320 200 Z" fill="${colour}"/>`
+export const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#2f7a3b"/><rect x="-12" y="-18" width="46" height="13" fill="#c9302c"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
+export const grass = (y: number, height: number, colour: string) => `<path d="M0 200 ${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${y - (i % 2 ? height * (.6 + .4 * Math.abs(Math.sin(i * 1.7))) : 0)}`).join(' ')} L320 200 Z" fill="${colour}"/>`
 
 export function strip(id: StripId, you: string): Panel[] {
   if (id === 'opening') return [
@@ -55,6 +58,7 @@ export function strip(id: StripId, you: string): Panel[] {
     { alt: 'Behind the bars of the crib, two eyes open.', art: `<rect width="320" height="200" fill="#1d1a2b"/><ellipse cx="160" cy="118" rx="82" ry="70" fill="#5b4152"/><circle cx="130" cy="108" r="17" fill="#fff"/><circle cx="190" cy="108" r="17" fill="#fff"/><circle cx="133" cy="112" r="9" fill="${ink}"/><circle cx="187" cy="112" r="9" fill="${ink}"/>
       ${Array.from({ length: 8 }, (_, i) => `<rect x="${12 + i * 42}" width="9" height="200" fill="#d8c3a4"/>`).join('')}<rect y="8" width="320" height="16" fill="#e7d5b8"/>${car(60, 196, you, { size: .8 })}` },
   ]
+  if (id !== 'nursery/end') return moreStrips(id, you)
   return [
     { alt: 'Gold tyre tracks lead along the landing to the Bathroom. Steam rolls out from under the door.', art: `<rect width="320" height="200" fill="#33304a"/><path d="M0 200 L110 118 H320 V200 Z" fill="#7b5a43"/><rect x="176" y="14" width="86" height="122" fill="#7fc4c9" stroke="${ink}" stroke-width="3"/><circle cx="188" cy="80" r="4" fill="#fff"/><path d="M219 40 q16 20 0 32 q-16 -12 0 -32 z" fill="#fff"/><g fill="#fff" opacity=".75"><circle cx="190" cy="138" r="13"/><circle cx="214" cy="144" r="17"/><circle cx="244" cy="138" r="14"/><circle cx="268" cy="142" r="9"/></g>
       <path d="M22 200 Q130 172 190 150 M52 200 Q150 176 214 154" stroke="${gold}" stroke-width="6" stroke-dasharray="9 5" fill="none"/>${car(92, 166, you, { size: .95, eyes: 1 })}${car(44, 180, button, { size: .85 })}${car(8, 194, wobble, { size: .8 })}` },

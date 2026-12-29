@@ -5,7 +5,7 @@ import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
-import { eventIds, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
@@ -84,22 +84,23 @@ test('progress from two devices is made into one, the same whichever way round, 
   // Everything won and seen still fits in what the profile service accepts in one request (server/profiles.ts).
   const everything = nothingYet()
   for (const room of rooms) for (const event of eventIds) everything.stars[room.id + '/' + event] = 3
-  everything.seen = ['opening', ...rooms.flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
-  assert.ok(JSON.stringify(everything).length < 1500, JSON.stringify(everything).length + ' characters')
+  for (const trip of trips) for (const event of eventIds) everything.stars[trip.id + '/' + event] = 3
+  everything.seen = ['opening', 'ending', 'loft', ...rooms.map(({ id }) => 'ticket/' + id), ...[...rooms, ...trips].flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
+  assert.ok(JSON.stringify(everything).length < 1900, JSON.stringify(everything).length + ' characters')
 })
 
-test('races: in both rooms a quick driver beats the rival and Ace, and a slow one still finishes with a star', () => {
-  for (const room of ['bedroom', 'nursery']) {
+test('races: in every room a quick driver beats the rival and Ace, and a slow one still finishes with a star', () => {
+  for (const { id: room } of [...rooms, ...trips]) {
     const quick = play(room, 'race'), slow = play(room, 'race', { pace: .72 })
     assert.equal(quick.stars, 3, room)
     assert.equal(slow.stars, 1, room)
-    assert.ok(quick.run.time > 90 && quick.run.time < 160, room + ' ' + quick.run.time.toFixed(0) + ' s')
+    assert.ok(quick.run.time > 85 && quick.run.time < 175, room + ' ' + quick.run.time.toFixed(0) + ' s')
     assert.deepEqual(quick.moments.slice(0, 3), ['beep', 'beep', 'go'])
   }
 })
 
 test('tasks: steering for each thing wins all of them, and driving down the middle is not enough', () => {
-  for (const [room, { stars, count }] of [['nursery', rules.bubbles], ['bedroom', rules.glow]]) {
+  for (const [room, { stars, count }] of [['nursery', rules.bubbles], ['bedroom', rules.glow], ['desk', rules.photos], ['supermarket', rules.shopping], ['beach', rules.shells]]) {
     const good = play(room, 'task'), lazy = play(room, 'task', { careless: true })
     assert.deepEqual([good.stars, good.run.taken], [3, count], room)
     assert.ok(lazy.stars === 0 && lazy.run.taken < stars[0], room + ' ' + lazy.run.taken)
@@ -160,6 +161,58 @@ test('the sleeping giant: tiptoeing on the bed keeps them asleep, tearing over i
   assert.equal(onBed({ x: -400, y: -1160, z: 0 }), false, 'under it')
 })
 
+test('every other task and boss: a driver who knows its rules gets through, and one who takes no notice does not where that is the point', () => {
+  const won = (room, event, driver = {}) => play(room, event, driver).stars
+  for (const name of ['bathroom/task', 'bathroom/boss', 'desk/boss', 'games/task', 'games/boss', 'living/task', 'living/boss', 'kitchen/task', 'garage/task', 'garage/boss', 'garden/task', 'garden/boss', 'supermarket/boss', 'beach/boss']) {
+    const [room, event] = name.split('/')
+    assert.ok(won(room, event) >= 1, name)
+  }
+  for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'living/boss', 'kitchen/boss', 'garage/task', 'garden/boss', 'beach/boss']) {
+    const [room, event] = name.split('/')
+    assert.equal(won(room, event, { careless: true }), 0, name + ' without looking')
+  }
+})
+
+test('the ones that chase catch a car that stops, throw it on, and are over once it has had it too often', () => {
+  for (const [name, times] of [['bathroom/boss', 3], ['games/boss', 3], ['garden/task', 3], ['supermarket/boss', 4]]) {
+    const [room, event] = name.split('/'), game = campaignEvent(room, event)
+    let caught = 0
+    for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) { game.step(idle); caught += game.run.moments.splice(0).filter(moment => moment === 'grab').length }
+    assert.deepEqual([game.run.phase, game.run.result.stars, caught], ['done', 0, times], name)
+  }
+})
+
+test('driving on without Ace is not the ending', () => {
+  const { run } = play('garden', 'boss', { careless: true })
+  assert.match(run.result.line, /Nine would have turned back/)
+})
+
+test('a piece of the ticket is within reach of the road in every room, and the two trips open when they should', () => {
+  assert.deepEqual(Object.keys(hidesTicket).sort(), rooms.map(({ id }) => id).sort())
+  for (const { id } of rooms) {
+    const game = campaignEvent(id, 'race', { ticket: true }), { course } = game.race, { piece } = game
+    const at = course.locate(piece.x, piece.y, piece.z)
+    assert.ok(at.score < course.halfWidth, id + ' ' + at.score.toFixed(0))
+    while (game.run.phase === 'countdown') game.step(idle)
+    Object.assign(game.me.car, { x: piece.x, y: piece.y, z: piece.z })
+    game.step(idle)
+    assert.ok(game.run.found, id)
+    assert.equal(campaignEvent(id, 'race').piece, undefined)
+  }
+  const progress = nothingYet()
+  assert.deepEqual([tripOpen(progress, 'supermarket'), tripOpen(progress, 'beach')], [false, false])
+  record(progress, 'kitchen', 'boss', 1)
+  assert.equal(tripOpen(progress, 'supermarket'), true)
+  for (const { id } of rooms) progress.seen.push('ticket/' + id)
+  assert.deepEqual([ticketsFound(progress), tripOpen(progress, 'beach')], [9, false])
+  record(progress, 'garden', 'boss', 1)
+  assert.equal(tripOpen(progress, 'beach'), true)
+  assert.ok(bossFaced(progress, 'garden'))
+  const open = openRooms(progress).length
+  for (const event of eventIds) record(progress, 'supermarket', event, 3)
+  assert.equal(openRooms(progress).length, open, 'a trip opens no doors in the house')
+})
+
 test('a picture drawn too slowly gets lighter a step at a time, and a pause or one long hold does not count', () => {
   const run = (meter, ms, pictures) => { let steps = 0; for (let i = 0; i < pictures; i++) steps += meter.tick(ms); return steps }
   const good = pace()
@@ -181,7 +234,7 @@ test('the campaign steers as the game does: the stick, or the bar for whoever ch
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {
-  for (const id of ['opening', ...['bedroom', 'nursery'].flatMap(room => ['open', 'boss', 'end'].map(part => room + '/' + part))]) {
+  for (const id of ['opening', 'ending', 'loft', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
     const panels = strip(id, '#ffffff')
     assert.ok(panels.length >= 1 && panels.length <= 4, id)
     for (const { alt, art } of panels) {
@@ -197,7 +250,8 @@ test('the campaign is a test page that is built and served, and that no menu lea
   for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/menus.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /campaign/i, file)
   // It opens on a race, not on the run seen from behind the car: that is kept for the finale.
   assert.match(read('../src/campaign/campaign-page.ts'), /opening-page\.ts/)
-  assert.doesNotMatch(read('../src/campaign/campaign-page.ts'), /long-grass\.html/)
+  assert.equal(read('../src/campaign/campaign-page.ts').match(/long-grass\.html/g).length, 1)
+  assert.match(read('../src/campaign/campaign-page.ts'), /here === 'garden'\) return comic\('garden\/boss', .*long-grass\.html\?finale=1/)
 })
 
 test('a page without a "Now playing" line still gets its sound, once', () => {

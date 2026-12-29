@@ -21,7 +21,9 @@ main:not(.in-event) > header, main:not(.in-event) > footer, main:not(.in-event) 
 .house { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; background: #6e4a30; border-radius: 0 0 6px 6px; }
 .roof { height: 44px; margin-bottom: -14px; background: #a8452f; clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); }
 .house button { position: relative; height: clamp(86px, 13.5dvh, 128px); padding: 0; overflow: hidden; border: 0; border-radius: 3px; text-align: left; background: #0a0d14; }
-.house button:last-child { grid-column: 1 / -1; }
+.house:not(.trips) button:last-child { grid-column: 1 / -1; }
+.house.trips { border-radius: 6px; }
+#campaign h3 { margin: 14px 0 8px; font: var(--display); font-size: 17px; }
 .house .picture { position: absolute; inset: 0; background-size: cover; background-position: 50% 62%; filter: brightness(.16) saturate(.4); transition: filter 1.2s; }
 .house .open .picture { filter: none; }
 .house .open::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0000 45%, #000c); }
