@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector
 
 import making
 from making import FRONT, RIGHT, U, Maker, linear, ring, toned
-from pieces import MID, MODELS, OAK, PINE, ROOM, WHITE, data, grid, model, on, plan, room_kit, where, wrapped
+from pieces import MID, mixed, MODELS, OAK, PINE, ROOM, WHITE, data, grid, model, on, plan, room_kit, where, wrapped
 import bedding
 
 pick = random.Random(17)
@@ -22,13 +22,69 @@ WHITE_PAINT, STEEL = "#eeeae2", "#3a3d44"
 MODELS.update({"bench": skip, "Skirting": skip, "Longboard": skip, "Snowboard": skip, "Mirror": skip, "mirror": skip, "Low wall": skip})
 
 
+CARPET = "#a89c8e"
+making.FINISHES["void"] = dict(rough=1, shiny=0)             # past the edge of the stage
+
+
 @model("floor")
 def floor(m, s, *_):
+    """Fitted carpet, wall to wall: a short twist pile in a warm grey. It is paler where it is walked on and where the cars go round, darker and
+    dustier under the bed and along the skirting, and it keeps the marks of what has stood on it. One sheet, so that the light on it is baked in one piece."""
     m = Maker("floor", "")
-    room_kit.floor(m, s, *ROOM, 0)
-    tint = m.made[-1].data.color_attributes["Tint"].data
-    for corner in tint:                                                 # a shade darker and cooler than the office's oak
-        corner.color = (*(min(1.35, c * k) for c, k in zip(corner.color[:3], (.95, .92, .88))), 1)
+    points, pick = data["track"]["points"][::6], random.Random(8)
+    w, d, step = ROOM[0], ROOM[1], .07
+    nx, ny = round(w / step), round(d / step)
+    rows = [[((-w / 2 + w * i / nx, d / 2 - d * j / ny, 0), (w * i / nx, d * j / ny)) for j in range(ny + 1)] for i in range(nx + 1)]
+    sheet = grid(m, "pile", "#ffffff", rows)
+    b = data["hazards"]["bed"]
+    worn = [(pick.uniform(.5, w - .5), pick.uniform(.5, d - .5), pick.uniform(.25, .6), pick.uniform(-.05, .06)) for _ in range(26)]
+    # Where a hoover last went: broad lanes, the pile brushed one way and then the other. Where feet go: from the door, at the front left, to the bed, the desk and the wardrobe.
+    lanes = lambda x, y: .035 * math.tanh(3 * math.sin((x * .8 + y * .6) * 2 * math.pi / .62 + .8 * math.sin(y * 2.1))) * (.5 + .5 * math.sin(x * 1.3 + 2) * math.sin(y * 1.1))
+    trodden = [((1.4, 6.2), (2.4, 4.6)), ((2.4, 4.6), (4.6, 3.2)), ((2.4, 4.6), (1.5, 3.3)), ((1.5, 3.3), (1.9, 1.2)), ((4.6, 3.2), (5.2, 1.7))]
+    def path(x, y):
+        best = 9
+        for (ax, ay), (bx, by) in trodden:
+            t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+            best = min(best, math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t))
+        return best
+    tint, verts = sheet.data.color_attributes["Tint"].data, sheet.data.vertices
+    base = linear(CARPET)
+    for loop in sheet.data.loops:
+        co = verts[loop.vertex_index].co
+        x, y = co.x + MID[0], MID[1] - co.y
+        ux, uy = co.x / U, -co.y / U
+        road = min(math.hypot(p[0] - ux, p[1] - uy) for p in points if abs(p[2]) < 30) * U
+        k = 1 + .07 * math.exp(-(road / .16) ** 2)                                           # flattened where the cars go round
+        k -= .16 * (b["x0"] - 20 < ux < b["x1"] + 20 and b["y0"] - 20 < uy < b["y1"] + 20)       # dust and dark under the bed
+        k -= .07 * math.exp(-min(x, y, w - x, d - y) / .09)                                  # where no hoover reaches
+        k += lanes(x, y) - .10 * math.exp(-(path(x, y) / .20) ** 2)                          # grey where feet go
+        k += sum(deep * math.exp(-((x - px) ** 2 + (y - py) ** 2) / r ** 2) for px, py, r, deep in worn)
+        tint[loop.index].color = (*(c * k * f for c, f in zip(base, (1, 1 - .02 * (k < .95), 1 - .05 * (k < .95)))), 1)
+    # What has been spilt over the years and never came out: rings and splashes, soaked into the same pile.
+    size, stain = making.FINISHES["pile"]["tile"], random.Random(77)
+    for cx, cy, r, ink, ring_ in ((2.05, 5.6, .085, "#6f5a45", 1), (3.5, 5.62, .11, "#7a6a58", 0), (4.45, 5.6, .06, "#5f4a3c", 1), (5.95, 5.62, .12, "#7c5f58", 0), (3.05, 4.55, .10, "#6b665c", 0), (1.62, 5.45, .05, "#4d4a55", 0),
+                                 (2.0, 3.25, .13, "#73614c", 1), (4.9, 4.55, .09, "#6d5a4d", 1), (7.25, 5.6, .10, "#6a6f60", 0), (3.6, 3.75, .10, "#77624c", 0), (7.2, .82, .07, "#6b5a48", 1), (5.05, 2.75, .08, "#5d5f68", 0)):
+        wobble = [stain.uniform(.8, 1.2) for _ in range(9)]
+        edge = lambda a: r * (1 + .16 * math.sin(3 * a + wobble[0] * 9) + .09 * math.sin(5 * a + wobble[1] * 7) + .05 * math.sin(9 * a + wobble[2] * 5))
+        rings = [(0, .16 if ring_ else .34), (.55, .20 if ring_ else .36), (.80, .30 if ring_ else .34), (.90, .62), (.96, .50), (1.0, .0)]
+        rows = [[(on(cx + edge(a) * f - MID[0], cy + edge(a) * .8 * f - MID[1], .0009), (cx + edge(a) * f, cy + edge(a) * .8 * f)) for a in (k * 2 * math.pi / 30 for k in range(31))] for f, _ in rings]
+        blot = grid(m, "pile", "#ffffff", rows[1:], flip=True)
+        tones = blot.data.color_attributes["Tint"].data
+        for loop in blot.data.loops:
+            co = blot.data.vertices[loop.vertex_index].co
+            px, py = co.x + MID[0] - cx, MID[1] - co.y - cy
+            f = math.hypot(px, py / .8) / edge(math.atan2(py / .8, px))
+            hard = np.interp(f, [q for q, _ in rings], [q for _, q in rings])
+            tones[loop.index].color = (*(p_ + (q_ - p_) * float(hard) for p_, q_ in zip(base, linear(ink))), 1)
+        middle = bmesh.new()
+        layer = middle.loops.layers.uv.new("UVMap")
+        face = middle.faces.new([middle.verts.new(p) for p, _ in rows[1][:-1]])
+        for loop in face.loops:
+            loop[layer].uv = (loop.vert.co.x + MID[0]) / size, (MID[1] - loop.vert.co.y) / size
+        face.normal_update()
+        if face.normal.z < 0:
+            face.normal_flip()
+        m.add(middle, "pile", [((p_ + (q_ - p_) * rings[1][1]) * 12.92 if p_ + (q_ - p_) * rings[1][1] < .0031308 else 1.055 * (p_ + (q_ - p_) * rings[1][1]) ** (1 / 2.4) - .055) for p_, q_ in zip(base, linear(ink))], own_uv=True, as_drawn=True)
 
 
 # ------------------------------------------------------------------ the walls
@@ -146,8 +202,8 @@ def ledges():
     m.box("painted", "#f4f1ea", (w, .016, .11), on(w / 2, d - .008, 0), .005)
     # Beyond them, the boards of the landing.
     # Beyond them nothing: dark, as past the edge of a stage.
-    m.box("matte", "#1d2027", (w + 2.4, 1.2, .01), on(w / 2 + .6, d + thick + .6, -.01), 0)
-    m.box("matte", "#1d2027", (1.2, d + .3, .01), on(w + thick + .6, d / 2, -.01), 0)
+    m.box("void", "#17191f", (w + 2.4, 1.2, .01), on(w / 2 + .6, d + thick + .6, -.01), 0)
+    m.box("void", "#17191f", (1.2, d + .3, .01), on(w + thick + .6, d / 2, -.01), 0)
 
 
 # ------------------------------------------------------------------ the wardrobe
@@ -376,9 +432,9 @@ def phone(m, s, w, d, h):
 
 
 # ------------------------------------------------------------------ boards to drive up, and what they are propped on
-def stack(m, pick, x, y, w, d, high, kind):
+def stack(m, pick, x, y, w, d, high, kind, aim=0.0):
     """A pile that stands so high, on the floor at this spot on the plan: books and folders, or boxes."""
-    z, turn = 0.0, pick.uniform(-.12, .12)
+    z, turn = 0.0, aim + pick.uniform(-.12, .12)
     while z < high - .004:
         if kind == "books":
             thick = min(high - z, pick.uniform(.018, .04))
@@ -392,7 +448,7 @@ def stack(m, pick, x, y, w, d, high, kind):
             colour = pick.choice(["#c9a777", "#b98f63", "#d9d4c9", "#6f7f93"])
             m.box("card" if colour[1] in "cb" else "plastic", colour, (w * pick.uniform(.9, 1), d * pick.uniform(.9, 1), thick - .002), on(x, y, z), .004, turn=(0, 0, turn))
         z += thick
-        turn += pick.uniform(-.14, .14)
+        turn = aim + (turn - aim) * .5 + pick.uniform(-.12, .12)
 
 
 def propped(name, top, kind, seed, gap=.02, piles=None):
@@ -408,7 +464,7 @@ def propped(name, top, kind, seed, gap=.02, piles=None):
         p = low.lerp(high, t)
         under = low.lerp(high, t - .5 / n).z - gap
         if under > .03:
-            stack(m, pick, p.x, p.y, long / n - .02, wide - .05, under, kind)
+            stack(m, pick, p.x, p.y, long / n - .02, wide - .05, under, kind, math.atan2(low.y - high.y, high.x - low.x))
     return m
 
 
@@ -417,7 +473,7 @@ def board(m, corners, thick, material, colour, round_ends=.5, n=28, tile=None, u
     a, b, c, d = (Vector(on(*p)) for p in corners)
     rows = []
     for i in range(n + 1):
-        t = i / n
+        t = (1 - math.cos(math.pi * i / n)) / 2                         # closer together where its ends are round
         ends = min(t, 1 - t) * (b - a).length
         squeeze = math.sqrt(max(0, 1 - (1 - min(1, ends / max(1e-6, round_ends * (d - a).length / 2))) ** 2)) if round_ends else 1
         left, right = a.lerp(b, t), d.lerp(c, t)
@@ -441,7 +497,12 @@ def ramp(m, s, *_):
         corners = [foot[1], head[1], head[0], foot[0]]
         m = plan("Longboard")
         grow = lambda q, k: tuple(q)                                    # the deck is as long as the road on it
-        board(m, corners, .014, "grip", "#3a3c41", round_ends=.9)
+        deck, _ = board(m, corners, .014, "grip", "#5d6067", round_ends=.9)
+        for loop in deck.data.loops:                                    # scuffed grey where feet and wheels have been
+            co = deck.data.vertices[loop.vertex_index].co
+            off = abs(co.y + .52) if co.y < 0 else 0
+            k = 1.0 + .9 * math.exp(-(off / .07) ** 2) + .25 * math.sin(co.x * 9)
+            deck.data.color_attributes["Tint"].data[loop.index].color = (*(c * k for c in linear("#5d6067")), 1)
         mid = lambda t, side: tuple((foot[0][i] + foot[1][i]) / 2 * (1 - t) + (head[0][i] + head[1][i]) / 2 * t for i in range(3))
         # A stripe and a sticker on the tape, the trucks under it, and four orange wheels.
         a, b = Vector(on(*mid(.08, 0))), Vector(on(*mid(.92, 0)))
@@ -467,6 +528,9 @@ def ramp(m, s, *_):
         lift = Vector((0, 0, .0012))
         def stripe(t0, t1, off, wide, colour, high=1):
             grid(m, "gloss", colour, [[(mid(t) + side * (off + e * wide / 2) + lift * high, (0, 0)) for t in (t0, t1)] for e in (-1, 1)], tile=1)
+        for p0, p1 in ((corners[0], corners[1]), (corners[3], corners[2])):      # its steel edges
+            p, q = Vector(on(*p0)), Vector(on(*p1))
+            m.rod("alloy", "#b4bac2", p.lerp(q, .10), p.lerp(q, .90), .0035, 6)
         # Its base, which is what shows: three stripes the length of it, a block of colour at each end, and the screws of the bindings.
         stripe(.1, .9, -.062, .052, "#e8793f")
         stripe(.1, .9, -.012, .02, "#2b426b")
@@ -488,20 +552,22 @@ def mirror():
     m = plan("Mirror", "mirror")
     glass = [Vector(on(*q)) for q in (a, b, c, d)]
     # Glass shows the ceiling and the window: pale where it faces the light, deeper towards its foot, with the window's bright bars across it.
-    n = 10
-    rows = [[(glass[0].lerp(glass[3], i / n), (0, i / n)), (glass[1].lerp(glass[2], i / n), (1, i / n))] for i in range(n + 1)]
-    grid(m, "gloss", "#ffffff", rows, tile=1, flip=True, tints=[making.toned("#d9e8f2", 1 - .3 * (i / n) ** 1.4) for i in range(n)])
-    lift = Vector((0, 0, .0012))
-    for t0, t1, bright in ((.12, .2, "#f6fbff"), (.24, .27, "#eef6fb"), (.52, .64, "#e6f1f8"), (.7, .72, "#dfecf5")):
-        left = lambda t, skew: glass[0].lerp(glass[3], min(1, max(0, t + skew)))
-        right = lambda t, skew: glass[1].lerp(glass[2], min(1, max(0, t - skew)))
-        grid(m, "gloss", bright, [[(left(t0, .05) + lift, (0, 0)), (right(t0, .05) + lift, (1, 0))], [(left(t1, .05) + lift, (0, 1)), (right(t1, .05) + lift, (1, 1))]], tile=1, flip=True)
-    slab = [q - Vector((0, 0, .016)) for q in glass]
-    grid(m, "painted", "#f4f1ea", [[(slab[0], (0, 0)), (slab[1], (1, 0))], [(slab[3], (0, 1)), (slab[2], (1, 1))]], tile=1)
+    n, wide = 72, 14
+    glow = lambda t, mid, half, soft: 1 / (1 + math.exp((abs(t - mid) - half) / soft))
+    rows = [[(glass[0].lerp(glass[3], i / n).lerp(glass[1].lerp(glass[2], i / n), k / wide), (k / wide, i / n)) for k in range(wide + 1)] for i in range(n + 1)]
+    pane = grid(m, "gloss", "#ffffff", rows, tile=1, flip=True)
+    tint, at = pane.data.color_attributes["Tint"].data, pane.data.uv_layers["UVMap"].data
+    for loop in pane.data.loops:
+        u, v = at[loop.index].uv
+        t = v + (u - .5) * .10                                          # what it shows lies a little askew in it, and is soft
+        sky = max(glow(t, .17, .075, .010), .8 * glow(t, .33, .030, .010), .55 * glow(t, .62, .085, .016), .4 * glow(t, .76, .018, .012)) * (1 - .35 * glow(u, .5, .012, .006))
+        edge = 1 - .16 * math.exp(-min(u, 1 - u) / .035)
+        ink = linear(mixed("#c3d4e2", "#7e96ab", v ** 1.1))
+        tint[loop.index].color = (*(min(1, (c + (b - c) * .62 * sky) * edge) for c, b in zip(ink, linear("#f7fbff"))), 1)
     # Its frame is what keeps cars on it: the low walls along its sides, in low_walls(). Here only its two ends.
     for p0, p1 in ((glass[0], glass[1]), (glass[3], glass[2])):
         m.rod("painted", "#f4f1ea", p0 + Vector((0, 0, -.004)), p1 + Vector((0, 0, -.004)), .012, 8)
-    bedding.heap("Clothes under the mirror", "", [a, b, c, d], 12, lift=.05, spread=.08, loose=6)
+    propped("Boxes under the mirror", [d, a, b, c], "boxes", 14, gap=.03)
 
 
 # ------------------------------------------------------------------ low walls: one smooth rail along each

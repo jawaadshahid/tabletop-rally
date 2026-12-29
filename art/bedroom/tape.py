@@ -10,6 +10,7 @@ from making import U, Maker, linear
 
 FLOOR, RAISED = "#f26a2e", "#f6f1e4"                       # orange on the boards and the rug; white on the desk and the bedside table
 ARROW, ARROW_RAISED = "#f6f1e4", "#f26a2e"                 # and the other way round for the arrows
+ARROW_CARPET = "#2c3140"                                   # cream is lost on a pale carpet: there the arrows are dark
 WIDE, ARROW_WIDE = 6.5 * U, 8.5 * U
 
 
@@ -105,15 +106,18 @@ def lay(data, group_at):
     # Arrows: on the level only, not on the keys, in the spilt drink or on the bed, where nothing would stay stuck.
     keys, bed = data["hazards"]["keyboard"], data["hazards"]["bed"]
     wet = [(sum(p[0] for p in s["p"]) / len(s["p"]), sum(p[1] for p in s["p"]) / len(s["p"])) for s in data["shapes"] if s["n"] == "sticky"]
+    tank = data["hazards"]["snake"]["tank"]              # the bark in it hides the floor: tank.py lays its own
     for i in range(13, n, 26):
         x, y, z = points[i]
+        if z < 20 and tank["x0"] - 190 < x < tank["x1"] + 190 and tank["y0"] < y < tank["y1"]:
+            continue
         if not all(abs(points[(i + d) % n][2] - z) < .5 for d in (-3, -2, -1, 1, 2, 3)) \
                 or z > 20 and keys["x0"] - 30 < x < keys["x1"] + 30 and keys["y0"] - 60 < y < keys["y1"] + 60 \
                 or z > 20 and bed["x0"] < x < bed["x1"] and bed["y0"] < y < bed["y1"] or any(math.hypot(x - a, y - b) < 150 for a, b in wet):
             continue
         a, tip = metres(place(i - 1, 0)), metres(place(i + 2, 0))
         way = (tip - a).normalized()
-        across, g, ink = Vector((-way.y, way.x, 0)), group_at(x, y, z), ARROW_RAISED if z > 20 else ARROW
+        across, g, ink = Vector((-way.y, way.x, 0)), group_at(x, y, z), ARROW_RAISED if z > 20 else ARROW if on_rug(tip) else ARROW_CARPET
         point = lambda back, aside: tip - way * back * U + across * aside * U
         strip(g, ink, point(58, 0), point(5, 0), ARROW_WIDE, .0003)
         for k, aside in enumerate((-1, 1)):

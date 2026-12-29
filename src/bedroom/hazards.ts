@@ -7,7 +7,7 @@ import { boostedMost, clearDrift, fixedStep } from '../driving.ts'
 import { noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageCourse, GarageWorld } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
-import { alarmAt, duvetAt, duvetOver, headOf, sleeperLife, smooth } from './sleeper.ts'
+import { alarmAt, armLong, bodyOf, duvetAt, duvetOver, framesOf, headOf, joints, sleeperLife, smooth } from './sleeper.ts'
 import type { BedSpec, Duvet, SleeperSpec } from './sleeper.ts'
 
 type Spot = { x: number; y: number; z: number }
@@ -32,6 +32,8 @@ export type BedroomHazards = {
   blaster: Spot & { muzzle: number; reach: number; aim: number }
   /** The computer's fans, blowing to the right across the desk. */
   fans: Spot & { reach: number; wide: number }
+  /** The snake: how long and how thick it is, the loop it goes round its tank by, and which of the loop's corners its nose stops at; the middle of the road through the tank, and the tank. */
+  snake: { long: number; radius: number; path: Way[]; rests: number[]; lane: number; tank: { x0: number; y0: number; x1: number; y1: number; high: number } }
   /** The can of body spray, spurting to the left down the back lane. */
   spray: Spot & { reach: number; wide: number }
 }
@@ -41,9 +43,9 @@ export type BedroomClock = { time: number; seed: number; ball: { x: number; y: n
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 
 // ---------------------------------------------------------------- where everything is at a moment
-const loops = new WeakMap<BedroomHazards['hamster'], { points: Way[]; far: number[]; long: number }>()
-/** The hamster's round, smoothed off through its corners. */
-function loopOf(spec: BedroomHazards['hamster']) {
+const loops = new WeakMap<{ path: Way[] }, { points: Way[]; far: number[]; long: number }>()
+/** The hamster's round, or the snake's, smoothed off through its corners. */
+function loopOf(spec: { path: Way[] }) {
   let loop = loops.get(spec)
   if (!loop) {
     const { path } = spec, n = path.length, points: Way[] = [], far = [0]
@@ -129,18 +131,72 @@ export function blasterAt(spec: BedroomHazards['blaster'], time: number) {
     kick: Math.max(0, ...flying.map((_, i) => { const s = t - blastFrom - i * dartGap; return s >= 0 && s < .12 ? 1 - s / .12 : 0 })), dot: { x: from.x + spec.reach * .74 * Math.cos(turn), y: from.y + spec.reach * .74 * Math.sin(turn), z: 0 }, darts: flying }
 }
 
+/** The snake: every half turn it glides to the other side of its tank, its body following over the road; lies still; draws its neck back into a coil and flickers its tongue for a second; and strikes across the road. */
+export const snakeEvery = 8.4
+export const snakeTimes = { glides: 2.6, rests: 2.6, coils: 1.1, strikes: .15, holds: .22, draws: .6 }
+/** How much of it, from the nose, rears up to strike, in parts of its length; and into how many joints it is cut. */
+const snakeNeck = .36, snakeJoints = 44
+/** `body` runs from its nose to the tip of its tail, each with the height of its underside. `coil` is how far it is drawn back, `strike` how far out, both 0 to 1. `struck`: its head is on the way out. `way` is where it strikes: 1 towards the player. */
+export function snakeAt(spec: BedroomHazards['snake'], time: number) {
+  const { points, far, long: round } = loopOf(spec), { glides, rests, coils, strikes, holds, draws } = snakeTimes, n = spec.rests.length
+  const turn = Math.floor(time / snakeEvery), t = time - turn * snakeEvery, stop = (k: number) => { const i = (k % n + n) % n; return far[spec.rests[i] * 12] + Math.floor(k / n) * round }
+  const from = stop(turn), to = stop(turn + 1), gone = clamp(t / glides), nose = from + (to - from) * (gone * gone * (3 - 2 * gone))
+  const at = (d: number): Way => {
+    const s = (d % round + round) % round
+    let i = 0, top = points.length
+    while (top - i > 1) { const mid = i + top >> 1; if (far[mid] <= s) i = mid; else top = mid }
+    const a = points[i], b = points[(i + 1) % points.length], k = (s - far[i]) / (far[i + 1] - far[i] || 1)
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+  }
+  const since = t - glides - rests, out = since - coils
+  const strike = out < 0 ? 0 : out < strikes ? smooth(out / strikes) : out < strikes + holds ? 1 : 1 - smooth((out - strikes - holds) / draws)
+  const coil = since < 0 ? 0 : since < coils ? smooth(since / (coils * .55)) : 1 - smooth((out - strikes - holds - draws * .4) / draws)
+  const neck = spec.long * snakeNeck, held = at(nose - neck), tip = at(nose), way = Math.sign(spec.lane - tip[1]) || 1
+  // Drawn back, its head is over its own body, a little towards the road. Struck, it is over the far side of the lane.
+  const back: Way = [held[0] + (tip[0] - held[0]) * .30, held[1] + (tip[1] - held[1]) * .30 + way * 26], hit: Way = [held[0] + (tip[0] - held[0]) * .62, spec.lane + way * 66]
+  const head: Way = [back[0] + (hit[0] - back[0]) * strike, back[1] + (hit[1] - back[1]) * strike], cx = head[0] - held[0], cy = head[1] - held[1], chord = Math.hypot(cx, cy) || 1
+  // It leaves the rest of its body the way that lies, and bends round to its head: no corner where the one becomes the other.
+  const on = at(nose - neck + 12), tl = Math.hypot(on[0] - held[0], on[1] - held[1]) || 1, bow = Math.min(chord * .5, 90)
+  const slack = Math.sqrt(Math.max(0, (neck / chord) ** 2 - 1)) * chord * .23
+  const body = Array.from({ length: snakeJoints + 1 }, (_, i) => {
+    const u = (i / snakeJoints) ** 1.15, d = u * spec.long, [x, y] = at(nose - d)
+    if (d >= neck || coil <= 0) return { x, y, z: 0 }
+    // Its neck in an S between where it is held and its head, which rears up.
+    const k = 1 - d / neck, side = Math.sin(k * 2 * Math.PI) * slack * (1 - .25 * k), kink = bow * 3 * k * (1 - k) ** 2, ease = 1 - (1 - k) ** 3 - 3 * k * (1 - k) ** 2 * .5, sx = held[0] + cx * ease + (on[0] - held[0]) / tl * kink - cy / chord * side, sy = held[1] + cy * ease + (on[1] - held[1]) / tl * kink + cx / chord * side + way * Math.abs(side) * .45       // away from the glass
+    return { x: x + (sx - x) * coil, y: y + (sy - y) * coil, z: coil * (k ** 1.6 * (34 - 16 * strike) + Math.abs(side) * .12) }
+  })
+  return { body, coil, strike, way, gliding: gone > 0 && gone < 1, struck: out >= 0 && out < strikes + holds * .5, since: out, warns: since >= 0 && out < 0 }
+}
+
 export const onKeys = (keys: BedroomHazards['keyboard'], car: Spot) => Math.abs(car.z - keys.z) < 14 && car.x > keys.x0 && car.x < keys.x1 && car.y > keys.y0 && car.y < keys.y1
 
-/** The arm that comes over the pillow to stop the alarm: its shoulder, elbow and hand, in the game's units. `reach` is how far out it is. */
+/** Their left arm, which comes over the pillow to stop the alarm and otherwise lies along them, under the duvet or on the sheet: its shoulder, elbow, wrist and the
+ *  middle of its hand, in the game's units. `reach` is how far out it is. An arm is as long as it is, so where its elbow goes follows from the other two. */
 export function armAt({ phone, sleeper, bed, pillow }: BedroomHazards, seed: number, time: number, side = 0) {
-  const ring = alarmAt(seed, time), k = ring.reach, head = headOf(sleeper, { side })
-  const shoulder = { x: head.x + 74, y: sleeper.shoulders + 12, z: bed.z + 48 }, rest = { x: shoulder.x + 26, y: shoulder.y + 150, z: bed.z + 30 }
-  // Up and over the pillow in an arc, and flat down on the phone.
-  const over = { x: (shoulder.x + phone.x) / 2 + 30, y: (shoulder.y + phone.y) / 2, z: pillow.z + 120 }, down = { x: phone.x, y: phone.y, z: bed.z + 9 }
+  const ring = alarmAt(seed, time), k = ring.reach, { spot } = framesOf(sleeper, { side }), body = bodyOf(sleeper, { side, knee: 0 }), { upper, fore, palm } = armLong
+  const joint = spot(joints.shoulder), along = smooth(k * 1.4)
+  // The whole shoulder goes with it as it stretches.
+  const shoulder = { x: joint.x + 12 * along, y: joint.y - 34 * along, z: bed.z + Math.max(22, joint.z - 12 + 22 * along) }
   const to = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t })
-  const hand = k < .5 ? to(rest, over, smooth(k * 2)) : to(over, down, ((k - .5) * 2) ** 2), middle = to(shoulder, hand, .5)
-  const elbow = { ...middle, x: middle.x + 34 * (1 - k), z: Math.max(middle.z, pillow.z + 22) + 40 * Math.sin(Math.PI * k) }
-  return { ...ring, shoulder, elbow, hand }
+  const rest = { x: body[6].bx, y: body[6].by, z: bed.z + 11 }, bent = { x: body[5].bx, y: body[5].by, z: bed.z + 6 }
+  const hx = phone.x - shoulder.x, hy = phone.y - shoulder.y, far = Math.hypot(hx, hy) || 1
+  const over = { x: shoulder.x + hx * .55 + 34, y: shoulder.y + hy * .55, z: pillow.z + 105 - 45 * smooth(side) }, down = { x: phone.x - hx / far * palm, y: phone.y - hy / far * palm, z: bed.z + 17 }
+  const lift = { x: shoulder.x + 95, y: shoulder.y + 60, z: bed.z + 120 }
+  let wrist = k < .35 ? to(rest, lift, smooth(k / .35)) : k < .65 ? to(lift, over, smooth((k - .35) / .3)) : to(over, down, ((k - .65) / .35) ** 2)
+  // On that side the arm comes out from under them, low, in front of their face and not across it.
+  const low = smooth(side)
+  const pole = to(bent, { x: shoulder.x + 60 + 240 * low, y: shoulder.y - 60 + 40 * low, z: bed.z + 330 - 270 * low }, smooth(k * 2.2))
+  const wx = wrist.x - shoulder.x, wy = wrist.y - shoulder.y, wz = wrist.z - shoulder.z, away = Math.hypot(wx, wy, wz) || 1, long = Math.max(50, Math.min(away, (upper + fore) * .992))
+  const [ux, uy, uz] = [wx / away, wy / away, wz / away]
+  wrist = { x: shoulder.x + ux * long, y: shoulder.y + uy * long, z: shoulder.z + uz * long }
+  // Out to the side the elbow points to, by as much as the two lengths leave.
+  const a = (long * long + upper * upper - fore * fore) / (2 * long), out = Math.sqrt(Math.max(0, upper * upper - a * a))
+  let px = pole.x - shoulder.x, py = pole.y - shoulder.y, pz = pole.z - shoulder.z
+  const s = px * ux + py * uy + pz * uz
+  px -= s * ux; py -= s * uy; pz -= s * uz
+  const p = Math.hypot(px, py, pz) || 1, elbow = { x: shoulder.x + ux * a + px / p * out, y: shoulder.y + uy * a + py / p * out, z: shoulder.z + uz * a + pz / p * out }
+  const fx = wrist.x - elbow.x, fy = wrist.y - elbow.y, flat = Math.hypot(fx, fy) || 1
+  return { ...ring, shoulder, elbow, wrist, bend: { x: px / p, y: py / p, z: pz / p }, hand: k === 1 ? { x: wrist.x + fx / flat * palm, y: wrist.y + fy / flat * palm, z: bed.z + 9 } : { x: wrist.x + fx / fore * palm, y: wrist.y + fy / fore * palm, z: wrist.z } }
 }
 
 // ---------------------------------------------------------------- what they do to cars
@@ -157,6 +213,7 @@ const thumpPush = 2300, thumpWide = 95       // units/s² straight in front of t
 const keyDrag = .3, keyTurn = .45
 const fanPush = 1150, sprayPush = 1500, sprayMost = 560     // units/s², straight in front; and no faster than about a boost
 const dartKnock = 95, dartTurn = .13
+const snakeKnock = 260, snakeKeeps = .45, snakeTurn = .5, snakeBump = 95, snakeSlows = .86     // struck: units/s away from it, how much of its own speed a car keeps, and how far round it is thrown; and going over its body
 const again = 1.2
 
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
@@ -320,7 +377,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     // On the exact step each time, so that everyone who counts from the same start has the same duvet under them.
     clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep
     lies()
-    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose), thump = thumpAt(time), fan = fansAt(time), jet = sprayAt(time), shooter = blasterAt(blaster, time)
+    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose), thump = thumpAt(time), fan = fansAt(time), jet = sprayAt(time), shooter = blasterAt(blaster, time), viper = snakeAt(spec.snake, time), { tank } = spec.snake
     // All of the dust gathers again together, every so often.
     if (Math.floor(time / dustGathers) !== Math.floor((time - fixedStep) / dustGathers)) clock.dust.fill(false)
     for (const car of cars) {
@@ -357,6 +414,27 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
         const along = (dart.x - car.x) * Math.cos(car.heading) + (dart.y - car.y) * Math.sin(car.heading)
         car.heading += dartTurn * Math.max(-1, Math.min(1, along / 14)) * Math.sign(Math.sin(dart.turn - car.heading))
       }
+      if (car.z < 70 && car.x > tank.x0 - 40 && car.x < tank.x1 + 40 && car.y > tank.y0 && car.y < tank.y1) {
+        const head = viper.body[0]
+        if (viper.struck && car.z < 40 && apart(car, head.x, head.y) < 17 && ready(car, 'bitten')) {
+          noteHit(world ?? { hits: [] }, 'Snake', 330, car)
+          car.vx *= snakeKeeps
+          car.vy = car.vy * snakeKeeps + viper.way * snakeKnock
+          car.heading += snakeTurn * Math.sign((head.x - car.x) * Math.cos(car.heading) || 1) * viper.way * Math.sign(Math.cos(car.heading) || 1)
+        } else if (ground) {
+          // Its body is a rope in the road: a car bumps over it.
+          for (let i = 2; i < viper.body.length - 3; i++) {
+            const part = viper.body[i]
+            if (part.z > 12 || apart(car, part.x, part.y) > spec.snake.radius * .6 || !ready(car, 'snake', .7)) continue
+            noteHit(world ?? { hits: [] }, 'Snake', 90, car)
+            const speed = Math.hypot(car.vx, car.vy)
+            car.vx *= snakeSlows
+            car.vy *= snakeSlows
+            throwUp(car, Math.min(snakeBump, 40 + speed * .2), 'snake')
+            break
+          }
+        }
+      }
       if (onBed) {
         // Nobody drives over their face.
         const hit = knockOff(car, { ...head, vx: 0, vy: 0, radius: headRound })
@@ -390,11 +468,12 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
 }
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again. */
-export function hazardFree({ bed, door, hamster, dust, phone, sticky, speaker, blaster, spray, fans }: BedroomHazards, car: Spot) {
+export function hazardFree({ bed, door, hamster, dust, phone, sticky, speaker, blaster, spray, fans, snake: { tank } }: BedroomHazards, car: Spot) {
   const far = (at: { x: number; y: number }, reach: number) => Math.hypot(car.x - at.x, car.y - at.y) > reach + 24
   // Nobody starts a round on the duvet: it will not be lying as it does now.
   if (car.z > bed.z - 40 && (car.y > phone.y + 60 || Math.abs(car.x - phone.x) < 130)) return false
   if (car.z > 20 && car.y > bed.y1) return false
+  if (car.z < 40 && car.x > tank.x0 - 45 && car.x < tank.x1 + 45 && car.y > tank.y0 && car.y < tank.y1) return false
   if (speaker.x - car.x < speaker.reach && Math.abs(car.y - speaker.y) < thumpWide + 24) return false
   if (car.y > blaster.y && Math.abs(car.x - blaster.x) < blaster.reach * .55 + 30) return false
   if (car.x > spray.x - spray.reach - 30 && Math.abs(car.y - spray.y) < spray.wide + 24) return false
