@@ -339,24 +339,48 @@ test('under something low the jets keep the car beneath it, and from high up the
   assert.ok(down.fall > -480, 'off a table no faster than ' + down.fall)
 })
 
-test('a leap that comes down on a road further on counts, with every checkpoint it flew past, and is not put back as a cut', () => {
-  const race = garageRace(), { me, car, course, step, move } = jetCar(race)
-  const gate = course.gates[me.gate], next = course.gates[me.gate + 1], before = me.gate
-  move(gate.sample - 15)
+/** Flies a car on its jets, then brings it down on a sample of the road. */
+function leapTo({ car, course, step }, to) {
   step({ use: 'jets' })
   for (let i = 0; i < 118; i++) step({})
   assert.ok(car.leaping)
-  assert.equal(me.gate, before, 'its place waits while it flies')
-  assert.equal(me.blockedBranch, true, 'and so does the shared picture')
-  // Brought down past two checkpoints at once.
-  Object.assign(car, course.pose(next.sample + 25), { vx: 0, vy: 0, vz: -10 })
+  Object.assign(car, course.pose(to), { vx: 0, vy: 0, vz: -10 })
   car.z += 1
   for (let i = 0; i < 60; i++) step({})
   assert.equal(car.leaping, undefined)
-  assert.equal(me.gate, before + 2)
-  assert.ok(Math.abs(me.sample - next.sample - 25) < 3)
+}
+
+test('a leap along the road counts, with the checkpoint it flew over', () => {
+  const race = garageRace(), jets = jetCar(race), { me, course } = jets
+  const gate = course.gates[me.gate], before = me.gate
+  jets.move(gate.sample - 15)
+  leapTo(jets, gate.sample + 15)
+  assert.equal(me.gate, before + 1)
+  assert.ok(Math.abs(me.sample - gate.sample - 15) < 3)
   assert.equal(race.garageState().skipped, undefined)
   assert.equal(me.recovery, 0)
+})
+
+test('a leap on to another part of the track, however near, skips none of it: the car is put back on the road before it, and told', () => {
+  for (const together of [false, true]) {
+    const race = garageRace(), jets = jetCar(race, together), { me, car, course } = jets, unit = course.length / course.n
+    // Where two stretches of road pass closest, for how much lies between them.
+    let best = { gain: 0 }
+    for (let a = 0; a < course.n; a += 4) for (let ahead = 60; ahead < course.n * .5; ahead += 4) {
+      const p = course.pose(a), q = course.pose(a + ahead), flat = Math.hypot(p.x - q.x, p.y - q.y)
+      if (flat > 200 && flat < 1200 && ahead * unit / flat > best.gain) best = { gain: ahead * unit / flat, from: a, to: (a + ahead) % course.n, flat }
+    }
+    assert.ok(best.gain > 2)
+    jets.move(best.from)
+    const from = me.sample, gate = me.gate
+    leapTo(jets, best.to)
+    const on = (me.sample - from + course.n * 1.5) % course.n - course.n / 2
+    assert.ok(on * unit < best.flat * 1.25 + 150 + 2 * unit, `${on * unit} of road for ${best.flat} flown`)
+    assert.ok(on > -45, 'and not sent far back')
+    assert.ok(course.locate(car.x, car.y, car.z).score < course.halfWidth, 'on a road')
+    assert.equal(race.garageState().skipped?.[0], 'leap')
+    assert.ok(me.gate <= gate + 1)
+  }
 })
 
 test('a leap over the line finishes the lap, as driving over it would', () => {
@@ -376,7 +400,7 @@ test('a leap over the line finishes the lap, as driving over it would', () => {
   assert.equal(me.gate, 0)
 })
 
-test('a leap that ends off every road is soon put on the nearest one ahead, and in Elimination skips no more than a little', () => {
+test('a leap that ends off every road is soon put on the nearest one it could have come to', () => {
   const race = garageRace(), { me, car, course, step } = jetCar(race), from = me.sample
   step({ use: 'jets' })
   for (let i = 0; i < 118; i++) step({})
@@ -388,13 +412,6 @@ test('a leap that ends off every road is soon put on the nearest one ahead, and 
   const on = course.locate(car.x, car.y, car.z)
   assert.ok(on.score < course.halfWidth, 'on a road')
   assert.ok((me.sample - from + course.n) % course.n < course.n / 2, 'no further back than it was')
-  const shared = garageRace(), leaper = jetCar(shared, true), start = leaper.me.sample
-  leaper.step({ use: 'jets' })
-  for (let i = 0; i < 118; i++) leaper.step({})
-  Object.assign(leaper.car, course.pose(start + 200), { vx: 0, vy: 0, vz: -10 })
-  leaper.car.z += 1
-  for (let i = 0; i < 60; i++) leaper.step({})
-  assert.ok(Math.abs(leaper.me.sample - start) < 45, 'back near where it took off')
 })
 
 test('driving over any part of the ring takes what stands in it', () => {

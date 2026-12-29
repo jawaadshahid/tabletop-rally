@@ -1,7 +1,7 @@
 import { materialOf, hitLevel } from '../src/garage/impacts.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import { track as shed } from '../src/garage/garage-course.ts'
-import { garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
+import { leapGain, garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
 import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
 import { inHarmsWay } from '../src/garage/gym.ts'
 import type { Controls } from '../src/driving.ts'
@@ -23,8 +23,6 @@ export type Extras = (scene: Scene) => {
   readonly moving: boolean
   state(drivers: ReadonlyMap<number, { car: GarageCar }>): Pick<GarageMotion, 'office' | 'games' | 'bathroom' | 'garden' | 'kitchen' | 'nursery'>
 }
-
-const togetherLeap = 1100 // units of road a leap may skip in Elimination: what the others drive in about two and a half seconds
 
 export const garageRace = () => trackRace(shed)
 
@@ -82,9 +80,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   return {
     join,
     /** Puts capsules on the road for this race: power-ups.ts. Not on a slippery patch, nor where a car could not stand.
-     *  `together` is for Elimination, with everybody in one picture: a leap is shorter there, and skips little road. */
+     *  `together` is for Elimination, with everybody in one picture: a leap is shorter there. */
     usePowerUps(together = false) {
-      course.leapMost = together ? Math.round(course.n * togetherLeap / course.length) : course.n / 2
       picks = powerUps(course, spot => standing({ ...spot, heading: course.pose(spot.sample).heading }) &&
         (world.support(spot.x, spot.y, spot.z + 2)?.grip ?? 0) >= 1, undefined, together)
     },
@@ -101,7 +98,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         const x = car.x + cos * (leapLength + off), y = car.y + sin * (leapLength + off), ground = world.support(x, y, car.z + 100, 0)
         if (!ground || ground.noRecover) return false
         const spot = course.locate(x, y, ground.height), forward = (spot.sample - sample + course.n) % course.n, along = course.pose(spot.sample).heading - car.heading
-        return spot.score < course.halfWidth * .7 && forward > 20 && forward < course.n / 2 && Math.cos(along) > .8
+        return spot.score < course.halfWidth * .7 && forward > 20 && forward < course.n * leapGain(leapLength) / course.length && Math.cos(along) > .8
       })
     },
     leave: (slot: number) => drivers.delete(slot),

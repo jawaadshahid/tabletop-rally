@@ -96,7 +96,8 @@ const bladeDrop = 400       // ...except off the tip of the mower blade, which i
 const wreckRest = .3        // a crashed car tumbles, lies there for this many seconds
 const wreckTime = 1.9       // s it is given to come to rest
 const wreckFade = .45       // ...then fades away, and is put back on the course
-const strayNear = 350       // units from it to a road ahead that it may be put on
+/** The most units of road a car on its jets may gain by flying so far: enough to leap what stands on a bend, and too little to skip any of the track. */
+export const leapGain = (flown: number) => flown * 1.25 + 150
 const strayFor = 1          // s a car that has come down from its jets off every road has to find one
 const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
@@ -950,8 +951,7 @@ export function garageCourse(track: GarageTrack) {
     return { ...g, sample: locate(g.x, g.y, g.z ?? near.z).sample }
   }).sort((a, b) => ahead(a.sample) - ahead(b.sample))
   const length = points.reduce((sum, p, i) => sum + Math.hypot(points[(i + 1) % n].x - p.x, points[(i + 1) % n].y - p.y), 0)
-  /** `leapMost`: the most samples of road a car may skip on its jets (power-ups.ts). */
-  return { points, n, length, leapMost: n / 2, locate, pose, finishSample, ahead, gates, halfWidth: track.halfWidth }
+  return { points, n, length, locate, pose, finishSample, ahead, gates, halfWidth: track.halfWidth }
 }
 export type GarageCourse = ReturnType<typeof garageCourse>
 
@@ -972,12 +972,13 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
   const state = {
     car, sample: course.locate(car.x, car.y, car.z).sample, laps: 0, nextGate: 0,
     time: 0, best: undefined as number | undefined, last: undefined as number | undefined,
-    missed: undefined as string | undefined, missedUntil: 0, recoveries: 0, leaps: 0,
+    missed: undefined as string | undefined, missedUntil: 0, recoveries: 0, leaps: 0, leapTooFar: false,
     shade: 1, overhead: false, surface: 'floor', lost: false, blade: world.blade, water: world.water, gym: world.gymClock,
   }
   let clock = 0, lapAt = 0, started = false
   let checkpoint = state.sample, sampledAt = 0
   let left: number | undefined   // where the car was on its road, when its place jumped past a checkpoint to another
+  let flown: number | undefined // units from where it took off on its jets to where it came down
   let strayed = 0      // s a car has been down from its jets and off every road
   let farRound = false // Ignore the grid crossing until the driver reaches the far side of the course.
   const fromFinish = (sample: number) => course.ahead(sample)
@@ -1030,14 +1031,17 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
   const sitsWell = (support: Support | undefined, spot: ReturnType<typeof course.locate>) => !!support && !support.noRecover && Math.abs(spot.dz) < 12 &&
     Math.abs(spot.lateral) < course.halfWidth * .8 && !world.inZone(track.noRecover, car.x, car.y, car.z)
 
-  /** A car on its jets (power-ups.ts), and after it has come down until it is on a road. Its place in the lap waits. Whatever road it then
-   *  finds itself on, up to `leapMost` ahead, is where it is, and every checkpoint it flew past counts as passed. If it is not on one before
-   *  long it is put on the nearest. Any further ahead, it goes back to where it took off. */
+  /** A car on its jets (power-ups.ts), and after it has come down until it is on a road. Its place in the lap waits. It may leap whatever
+   *  stands on the road, but not skip any of the track: the road it comes down on counts if it is hardly further on than the car flew
+   *  (`leapGain`), and so do the checkpoints on the way. Otherwise, or if it is not on a road before long, it is put on the nearest
+   *  road that it could have come to. */
   function leap() {
     const airborne = car.phase === 'jump' || car.phase === 'fall', support = world.support(car.x, car.y, car.z)
     state.surface = support?.kind ?? 'air'
     state.lost = false
     if (airborne) return
+    const from = state.sample, takeOff = course.pose(from)
+    flown ??= Math.hypot(car.x - takeOff.x, car.y - takeOff.y)
     let spot = course.locate(car.x, car.y, car.z)
     const onRoad = spot.score <= course.halfWidth * .9 && Math.abs(spot.dz) < 12
     if (!onRoad && (strayed += fixedStep) < strayFor) return
@@ -1045,22 +1049,18 @@ export function garageSession(track: GarageTrack, shared?: ReturnType<typeof gar
     car.leaping = undefined
     state.leaps++
     left = undefined
-    const from = state.sample
-    let reach = (spot.sample - from + n) % n
-    if (!onRoad && reach > course.leapMost) {
-      // The nearest road is behind it. Is there one ahead that is nearly as near?
-      const most = Math.min(course.leapMost, n / 4), ahead = course.locate(car.x, car.y, car.z, from + most / 2, Math.floor(most / 2))
-      if (ahead.score < strayNear) {
-        spot = ahead
-        reach = (spot.sample - from + n) % n
-      }
+    const most = Math.min(n / 4, Math.ceil(n * leapGain(flown) / course.length)), forwards = (spot.sample - from + n) % n
+    flown = undefined
+    const counts = onRoad && (forwards <= most || forwards > n / 2)
+    state.leapTooFar = onRoad && !counts
+    if (!counts) {
+      spot = course.locate(car.x, car.y, car.z, from + most / 2, Math.floor(most / 2))
+      if (!recoverNear(spot.sample, Math.max(40, (spot.sample - from + n) % n))) return void recover()
     }
-    if (reach > course.leapMost && (reach <= n / 2 || !onRoad)) return void recover()
-    if (!onRoad && !recoverNear(spot.sample, Math.max(40, reach))) return void recover()
     // Where it is now: put back on the road it may be a little short of where it came down.
-    const to = onRoad ? spot.sample : state.sample, before = fromFinish(from), forward = (to - from + n) % n
+    const to = counts ? spot.sample : state.sample, before = fromFinish(from), forward = (to - from + n) % n
     state.sample = to
-    if (onRoad && sitsWell(support, spot)) checkpoint = spot.sample
+    if (counts && sitsWell(support, spot)) checkpoint = spot.sample
     if (forward > n / 2) {
       // It came down behind where it was. Back over the line, this lap can no longer count.
       if (before - (n - forward) < 0) state.nextGate = course.gates.length + 1

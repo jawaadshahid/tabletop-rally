@@ -9,6 +9,8 @@ import { garageSession, type GarageTrack } from './garage-physics.ts'
 const window = 16
 const sureAfter = .2
 const tellFor = 3.5
+/** Told in place of what was skipped, when a leap on the jets came down too far on. */
+export const tooFar = 'leap'
 
 export function routeRecovery(session: ReturnType<typeof garageSession>, widthAt = (_sample: number) => session.course.halfWidth) {
   const { state, course } = session, { car } = state, { n } = course
@@ -36,8 +38,11 @@ export function routeRecovery(session: ReturnType<typeof garageSession>, widthAt
     told.left = Math.max(0, told.left - fixedStep)
     if (!told.left) told.missed = undefined
     // Recovery, preview spawn or test placement is not a driven transition.
-    if (leaps !== state.leaps) reset(state.sample)
-    // Thrown by its jets it may cut across the map. Its place waits until it is on a road again: see garageSession.
+    if (leaps !== state.leaps) {
+      reset(state.sample)
+      if (state.leapTooFar) Object.assign(told, { missed: tooFar, left: tellFor, count: told.count + 1 })
+    }
+    // Thrown by its jets it may leap what is in the way. Its place waits until it is on a road again: see garageSession.
     if (car.leaping) {
       wasX = car.x
       wasY = car.y
