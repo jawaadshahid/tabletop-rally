@@ -182,3 +182,23 @@ test('the same seed opens the same lids, and what is told of them fits in three 
   assert.deepEqual(half.lids, [5, 3], 'the new lid has its turn from the moment that turn begins')
   assert.deepEqual(supermarketBetween([2.9, 3, 1], [2.95, 3, 1], .5).lids, [3, 1])
 })
+
+test('the freezer lids cost a car its steering and not its speed', () => {
+  const drive = (x, y, z, steer) => {
+    const session = supermarketSession(true, () => .5), { car } = session.state
+    Object.assign(car, { x, y, z, heading: 0, vx: 300, vy: 0, phase: 'surface' })
+    let slip = 0
+    for (let i = 0; i < 84; i++) {
+      session.tick({ ...gas, steering: i < 36 ? steer : 0 })
+      slip = Math.max(slip, Math.abs(Math.atan2(car.vy, car.vx) - car.heading))
+    }
+    assert.equal(car.phase, 'surface')
+    return { speed: Math.hypot(car.vx, car.vy), across: car.y - y, slip }
+  }
+  const lid = [lids.x + 55, lids.y + lids.deep * .6, lids.z], floor = [(4.2 - 4.6) * 545, (5 - 3.5) * 545, 0]
+  assert.ok(Math.abs(drive(...lid, 0).speed - drive(...floor, 0).speed) < 1, 'as fast in a straight line')
+  const ice = drive(...lid, .6), road = drive(...floor, .6)
+  assert.ok(ice.speed > road.speed * .97, 'and through a swerve')
+  assert.ok(ice.across < road.across * .75, `${ice.across.toFixed()} across on ice, ${road.across.toFixed()} on the floor`)
+  assert.ok(ice.slip > road.slip * 1.7, 'sliding as it goes')
+})

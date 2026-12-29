@@ -21,7 +21,7 @@ export type GarageBox = { name?: string; x: number; y: number; halfX: number; ha
 /** A solid: a box, or anything convex and upright when it has an outline (its corners, measured from x, y). */
 export type GarageCollider = GarageBox & { outline?: [number, number][] }
 export type GarageZone = GarageBox & { level?: number }
-export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; tris: number[]
+export type GarageSurfaceGroup = { kind: string; grip: number; noRecover: boolean; ice?: boolean; tris: number[]
   /** Wet paint or oil: the linear colour tyres pick up here. */
   paint?: [number, number, number] }
 export type GarageLooseSpec = { name: string; x: number; y: number; z: number; heading: number; halfX: number; halfY: number; top: number }
@@ -79,7 +79,8 @@ export type GarageCar = {
 }
 /** `fade` is how much of the car is still to be seen, 1 to 0; `angle` how far it has gone over, on top of its own pitch and roll. */
 export type GarageWreck = Tumble & { body?: CrashBody; stuck?: boolean; clock: number; fade: number; angle: number; from: { pitch: number; roll: number; heading: number } }
-export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
+/** `ice`: slippery to steer on, but nothing to slow a car down. */
+export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean; ice?: boolean
   paint?: [number, number, number] }
 type Solid = { name?: string; x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number
   outline?: [number, number][]
@@ -184,7 +185,7 @@ export function garageWorld(track: GarageTrack) {
     }
     if (!best) return
     return { height, gx: best.gx, gy: best.gy, kind: best.group.kind, grip: best.group.grip, noRecover: best.group.noRecover,
-      paint: best.group.paint }
+      paint: best.group.paint, ice: best.group.ice }
   }
 
   function inZone(zones: GarageZone[], x: number, y: number, z: number) {
@@ -726,7 +727,16 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     const wet = wetFloor(world.washer, world.water, fromX, fromY, car.z)
     const film = residue(car.tyres)
     const grip = Math.min(film.grip, before?.grip ?? 1, 1 - (1 - wetGrip) * wet)
-    if (before && grip < 1) {
+    if (before?.ice && !wet && grip === before.grip) {
+      // Frozen: the engine and the brakes work as they do on the road, but the tyres are slow to turn the way the car is going.
+      car.x -= car.vx * fixedStep
+      car.y -= car.vy * fixedStep
+      const cos = Math.cos(car.heading), sin = Math.sin(car.heading), across = ((car.vy - vy) * cos - (car.vx - vx) * sin) * (1 - grip)
+      car.vx += across * sin
+      car.vy -= across * cos
+      car.x += car.vx * fixedStep
+      car.y += car.vy * fixedStep
+    } else if (before && grip < 1) {
       // Slippery: only part of the grip the tyres would normally find, and a little drag.
       car.x -= car.vx * fixedStep
       car.y -= car.vy * fixedStep
