@@ -317,4 +317,32 @@ def litter():
     print("LITTER:", made, "scraps")
 
 
+@model("Dart blaster")
+def tripod(m, s, w, d, h):
+    """What the dart blaster stands on: three legs, a collar, and a box of spare darts under it. The game draws the blaster (moving.py)."""
+    high = data["hazards"]["blaster"]["z"] * U - .055
+    m.turned("plastic", "#3b4049", [(0, high - .03), (.02, high - .03), (.022, high - .02), (.022, high + .008), (.012, high + .014), (0, high + .014)], sides=16)
+    for k in range(3):
+        a = k * 2 * math.pi / 3 + .4
+        foot, knee = (.105 * math.cos(a), .105 * math.sin(a), .006), (.06 * math.cos(a), .06 * math.sin(a), high * .5)
+        m.rod("alloy", "#8d939c", (.012 * math.cos(a), .012 * math.sin(a), high - .015), knee, .0065, 8)
+        m.rod("alloy", "#c9cdd3", knee, foot, .0045, 8)
+        m.turned("plastic", "#e8703a", [(0, 0), (.0095, 0), (.0085, .012), (0, .014)], (foot[0], foot[1], 0), sides=10)
+        m.box("plastic", "#e8703a", (.016, .016, .012), (knee[0], knee[1], knee[2] - .006), .003)
+
+
+@model("Body spray")
+def body_spray(m, s, w, d, h):
+    """On its side on the shoe box, its button held down by a rubber band: black, with a stripe of neon and a name that tries hard."""
+    r, long = d / 2, w - .024
+    lie = lambda material, colour, profile, sides=26: m.turned(material, colour, profile, (-w / 2, 0, r), (0, math.pi / 2, 0), sides=sides)
+    lie("alloy", "#c9cdd3", [(0, .002), (r * .86, .002), (r, .008), (r, long * .82), (r * .82, long * .9), (r * .5, long * .93), (0, long * .93)])
+    lie("gloss", "#15171c", [(r + .0004, .012), (r + .0004, long * .8)])
+    lie("gloss", "#35e0c0", [(r + .0008, long * .16), (r + .0008, long * .22)])
+    lie("gloss", "#35e0c0", [(r + .0008, long * .62), (r + .0008, long * .645)])
+    lie("plastic", "#23262d", [(r * .52, long * .92), (r * .6, long * .94), (r * .6, long + .008), (r * .45, long + .014), (0, long + .014)])
+    m.hose("matte", "#e2574c", [(-w / 2 + long * 1.0, r * .66 * math.cos(a), r + r * .66 * math.sin(a)) for a in (k * math.pi / 8 for k in range(16))], .0022, sides=5, closed=True)
+    m.text("matte", "#35e0c0", "BRUTE", .02, (-w / 2 + long * .42, 0, 2 * r + .001), (0, 0, math.pi / 2 * 0))
+
+
 MORE = [litter]

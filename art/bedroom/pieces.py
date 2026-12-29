@@ -57,7 +57,7 @@ making.FINISHES.update({
     "skin": dict(rough=.55),
     "lit": dict(rough=.2),
     "mirror": dict(rough=.03, metal=1),
-    "duvet": dict(tex="duvet", tile=.36, uv="own", relief=.7, rough=.9),     # as wide as `repeat` in src/bedroom/duvet-view.ts
+    "duvet": dict(tex="duvet", tile=1.44, uv="own", relief=.7, rough=.9),     # as wide as `repeat` in src/bedroom/duvet-view.ts
     "cord": dict(tex="cord", tile=.11, uv="own", relief=1, rough=.92),
     "denim": dict(tex="denim", tile=.16, uv="own", relief=.8, rough=.9),
     "carpet": dict(tex="carpet", tile=1.1, uv="own", relief=1, rough=.96),

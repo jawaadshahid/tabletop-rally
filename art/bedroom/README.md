@@ -25,6 +25,11 @@ Before each they stir for most of a second: the duvet twitches and they stop sno
   a raised knee is a steep one: a car that meets it at speed leaves the top of it and lands on the duvet where it runs down off the bed.
   Lying flat, their legs are a hump worth a short hop. `kneeLifts` is how high a knee comes; `test/bedroom.test.mjs` holds the jump to
   more than 200 units at top speed, further on boost, and no crash on landing.
+- Head, neck, shoulders and chest are one model (`bust` in `moving.py`) that turns about the line of their spine, so nothing can come
+  apart. The duvet is drawn over their shoulders wherever those are; the arm comes out from under it at the shoulder.
+- The road over the bed and down the duvet is marked in the same tape as the floor: a line down each side and arrows along it. The game
+  lays it on the cloth (`markings` in `duvet-view.ts`), so it rises and falls with whoever is under it. It stays where the road is when
+  the duvet is pulled.
 - The duvet is ground that moves. `src/bedroom/hazards.ts` gives the Garage Shed's physics a `support` that adds the duvet's height and
   slope to any surface of kind `duvet`, and a `locate` that takes it away again, so that progress, checkpoints and recovery see the bed as
   flat. A car on cloth that is being pulled goes with it: a roll carries it across the bed, a tug towards the pillow.
@@ -44,6 +49,12 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 - **The keyboard** lies in the middle of the road on the desk, the size a keyboard is. A car that drives over the keys is rattled and
   slowed; there is room to pass it on either side.
 - **The speaker** thumps. On each beat it pushes a car that is in front of it out across the road.
+- **The dart blaster** stands on a tripod by the front straight. A lamp blinks and a red dot sweeps the road for just over a second, then
+  four foam darts come one after another. Each knocks a car sideways and turns it a little. `blasterAt`.
+- **The computer overheats.** Its fans rev and then blow for a second and a half across the corner of the desk, towards the edge. The
+  light bar keeps a car on. `fansAt`.
+- **The body spray** has its button held down by a rubber band. It spurts along the back lane, the way the road goes: catch it and it is as
+  good as a boost up the longboard. `sprayAt`.
 - Loose things lie where they were dropped and go where they are knocked: two cans, a tennis ball, a paper cup, a foam die, a rubber
   duck, a ball of socks, a roll of tape and a pot of pens. Each kind has a model of its own in `moving.py`.
 
@@ -77,6 +88,7 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
   it, bedside table, the boards and the mirror), `clutter.py` (rug, beanbag, console, amp, guitar, hamster cage and the rest of the floor),
   `edges.py` (what lies along the road) and `moving.py` (the sleeper's head, shoulders and arm, the wardrobe door, the hamster and its
   ball, the cans). `pieces.py` has what they share, `tape.py` the tape and arrows, `make_textures.py` the cloth and carpet.
+- The duvet's cover is one 1.44 m picture with its folds in it (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
 - The duvet is not in the room model. The game makes it each time the sleeper moves (`src/bedroom/duvet-view.ts`), with the room's
   `duvet` material, so that what a car drives over is what is seen. It shades its own folds, since no light is baked for it, and
   where it has slid off the foot of the bed it drapes out over the heap of clothes to the floor on both sides of the road.

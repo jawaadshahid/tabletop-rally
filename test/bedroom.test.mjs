@@ -7,9 +7,10 @@ import { courses } from '../src/courses.ts'
 import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
 import { bedroomBetween, packBedroom } from '../src/bedroom/bedroom-motion.ts'
 import { alarmAt, alarmEvery, duvetAt, duvetOver, poseAt, sleeperLife } from '../src/bedroom/sleeper.ts'
-import { doorEvery, doorWants, hamsterAt } from '../src/bedroom/hazards.ts'
+import { blastEvery, blasterAt, darts, doorEvery, doorWants, fansAt, hamsterAt, sprayAt } from '../src/bedroom/hazards.ts'
 import { bedroomRace } from '../server/bedroom-race.ts'
 import { idleControls } from '../src/room-protocol.ts'
+import { garageCar } from '../src/garage/garage-physics.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -146,6 +147,48 @@ test('what else goes on: the alarm, the wardrobe door and the hamster keep their
   assert.deepEqual(doorWants(0), { rattle: 0, open: false }, 'and is shut when the race starts')
   const a = hamsterAt(hazards.hamster, { time: 2, ball: { x: 0, y: 0, vx: 0, vy: 0 } }), b = hamsterAt(hazards.hamster, { time: 6, ball: { x: 0, y: 0, vx: 0, vy: 0 } })
   assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 100, 'the hamster’s ball rolls on round the rug')
+})
+
+/** A car stood still at a spot on the plan, in metres, while the hazards run from one time to another. */
+function stood(x, y, z, heading, from, long) {
+  const session = bedroomSession(1), { world, state } = session, { car } = state
+  Object.assign(car, garageCar(world, (x - 4.2) * metre, (y - 3.2) * metre, heading, z * metre), { wreck: undefined })
+  session.hazards.clock.time = from
+  const start = { x: car.x, y: car.y }
+  let quickest = 0
+  for (let i = 0; i < long * 120; i++) { session.tick(idle); quickest = Math.max(quickest, Math.hypot(car.vx, car.vy)) }
+  return { dx: car.x - start.x, dy: car.y - start.y, quickest, car }
+}
+const first = (is, long = 40) => { for (let t = 0; t < long; t += .02) if (is(t)) return t; assert.fail('never') }
+
+test('the dart blaster winds up before it fires, and its darts knock a car across the straight without wrecking it', () => {
+  const { blaster } = hazards, fires = first(t => blasterAt(blaster, t).firing)
+  assert.ok(blasterAt(blaster, fires - .5).winding > .3 && blasterAt(blaster, fires - .5).darts.every(d => !d), 'a red dot before any dart')
+  const seen = new Set()
+  for (let t = fires; t < fires + 2; t += .02) blasterAt(blaster, t).darts.forEach((d, i) => { if (d?.flying) seen.add(i) })
+  assert.equal(seen.size, darts)
+  assert.ok(blasterAt(blaster, fires - 1.6 + blastEvery).darts.every(d => !d), 'the last lot is gone before the next')
+  // Stood where the first dart comes down.
+  const dart = blasterAt(blaster, fires + .3).darts[0], hit = stood(dart.x / metre + 4.2, dart.y / metre + 3.2, 0, Math.PI, fires - .3, 2)
+  assert.ok(hit.dy > 6 && hit.dy < 160, `moved ${hit.dy.toFixed(0)} units`)
+  assert.notEqual(hit.car.phase, 'crashed')
+})
+
+test('the computer’s fans rev, then push a car on the desk towards its edge and never over it', () => {
+  const blows = first(t => fansAt(t).blows > 0)
+  assert.ok(fansAt(blows - .6).warn > .3)
+  const { dx, car } = stood(.52, 2.8, .74, -Math.PI / 2, blows - .1, 2.2)
+  assert.ok(dx > 10, `pushed ${dx.toFixed(0)} units`)
+  assert.ok(car.phase !== 'crashed' && car.phase !== 'fall')
+})
+
+test('the body spray is a push along the road: quicker with it than without', () => {
+  const blows = first(t => sprayAt(t).blows > 0), quiet = first(t => t > blows + 2.2 && !sprayAt(t).warn && !sprayAt(t).blows)
+  assert.ok(sprayAt(blows - .4).warn > .2)
+  const pushed = stood(7.6, .5, 0, Math.PI, blows - .1, 1.6), left = stood(7.6, .5, 0, Math.PI, quiet, 1.6)
+  assert.ok(pushed.dx < -80 && pushed.quickest > 100, `sent ${(-pushed.dx).toFixed(0)} units along at up to ${pushed.quickest.toFixed(0)}`)
+  assert.ok(pushed.quickest <= 580)
+  assert.ok(Math.abs(left.dx) < 5)
 })
 
 test('a car left on the grid is left alone, and what is sent to a room is enough to show the same night', () => {

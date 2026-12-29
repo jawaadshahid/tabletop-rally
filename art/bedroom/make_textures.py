@@ -74,26 +74,65 @@ def creases(n, seeds=(41, 43), lean=1):
     return out * np.clip(noise(n, 3, 51) * 2.2 - .5, 0, 1)
 
 
+def rucked(n, seed=5, many=150):
+    """Cloth that has been slept under, as heights in dots: long soft folds that wander, lie mostly one way and split, with short
+    pinched ones between them; steeper on one side than on the other, as folds that have fallen over are. It repeats."""
+    pick, out = np.random.default_rng(seed), np.zeros((n, n))
+    flow = noise(n, 3, seed + 1) * 2.2 + noise(n, 5, seed + 2) * 1.1
+    for k in range(many):
+        big = k < many * .3
+        long, wide = (pick.uniform(.22, .55) if big else pick.uniform(.05, .2)) * n, (pick.uniform(.012, .026) if big else pick.uniform(.0045, .011)) * n
+        high = wide * pick.uniform(.28, .5)
+        x, y = pick.uniform(0, n, 2)
+        side, own = pick.choice((-1, 1)), pick.normal(0, .35) + (pick.choice((0, 1.45)) if not big else 0)
+        steps = max(6, int(long / (wide * .55)))
+        reach = int(wide * 3.4)
+        gy, gx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
+        fold, count = np.zeros((n, n)), 0
+        for i in range(steps):
+            t = i / (steps - 1)
+            a = flow[int(y) % n, int(x) % n] * 1.5 + own
+            across = -gx * math.sin(a) + gy * math.cos(a)
+            along = gx * math.cos(a) + gy * math.sin(a)
+            w = np.where(across * side > 0, wide * .62, wide * 1.35)
+            bump = high * math.sin(math.pi * t) ** .7 * np.exp(-(across / w) ** 2 - (along / (wide * .9)) ** 2)
+            rows, cols = (int(y) + gy) % n, (int(x) + gx) % n
+            fold[rows, cols] = np.maximum(fold[rows, cols], bump)
+            x, y = x + math.cos(a) * long / steps, y + math.sin(a) * long / steps
+        out = np.maximum(out, fold) + .35 * np.minimum(out, fold)
+    return out
+
+
+def blurred(field, wide):
+    """Softened, round the edges as well."""
+    n = field.shape[0]
+    f = np.fft.fftfreq(n) * n
+    fall = np.exp(-2 * (math.pi * wide / n) ** 2 * f ** 2)
+    return np.fft.ifft2(np.fft.fft2(field) * fall[:, None] * fall[None, :]).real
+
+
 def duvet(n=1024):
-    """A check: broad bands of two blues that darken where they cross, with a fine line of orange and one of cream through each square."""
+    """The duvet's cover, 1.44 m of it, so that it hardly repeats across a bed: washed slate-blue cotton with a wide, faint check woven in
+    tone on tone, rucked up, over the soft squares its filling is stitched into. Quiet on purpose: the tape on it has to read first."""
     t = np.arange(n) / n
-    def bands(t):
-        wide = (np.abs((t * 2) % 1 - .5) < .25).astype(float)                 # two broad bands to the picture
-        soft = np.clip((.25 - np.abs((t * 2) % 1 - .5)) * n / 2 / 1.5 + .5, 0, 1)
-        fine = lambda at, half: np.clip((half - np.abs((t - at + .5) % 1 - .5)) * n / 1.2 + .5, 0, 1)
-        return soft * wide + (1 - wide) * soft, fine(.125, .009) + fine(.625, .009), fine(.375, .006) + fine(.875, .006)
-    bx, ox, cx = bands(t)
-    by, oy, cy = (v[:, None] for v in bands(t))
-    bx, ox, cx = bx[None, :], ox[None, :], cx[None, :]
-    base, band, cross = colour("#6f8fb5"), colour("#3f5f8a"), colour("#2b426b")
-    both = bx * by
-    rgb = base * (1 - np.maximum(bx, by))[:, :, None] + band * (np.maximum(bx, by) - both)[:, :, None] + cross * both[:, :, None]
-    for line, ink in ((np.maximum(ox, oy), "#e8793f"), (np.maximum(cx, cy), "#efe6d2")):
-        cover = np.clip(line, 0, 1)[:, :, None] * .9
-        rgb = rgb * (1 - cover) + colour(ink) * cover
+    band = np.clip((.25 - np.abs((t * 5) % 1 - .5)) * n / 5 / 2 + .5, 0, 1)
+    pin = np.clip((.012 - np.abs((t * 5 + .5) % 1 - .5)) * n / 5 / 1.4 + .5, 0, 1)
+    base = colour("#6b86a6")
+    tone = 1 - .10 * (band[None, :] + band[:, None]) + .035
+    rgb = base * tone[:, :, None]
+    lines = np.maximum(pin[None, :], pin[:, None])[:, :, None] * .30
+    rgb = rgb * (1 - lines) + colour("#c3d0dc") * lines
+    # The filling's squares, 36 cm each, plump in the middle and drawn down along the stitching.
+    u = np.abs(np.sin(np.arange(n) / n * 4 * math.pi))
+    plump = (u[None, :] * u[:, None]) ** .42
+    folds = blurred(rucked(n), 1.6)
+    height = folds + plump * 9 + noise(n, 6, 5) * 7
+    # Folds are paler where they stand up and darker down beside them.
+    crest = np.clip((folds - blurred(folds, 14)) / 5, -1, 1)
     weave, nap = twill(n), noise(n, 220, 3)
-    save("duvet", rgb * (.93 + .07 * weave[:, :, None]) * (.97 + .06 * (nap[:, :, None] - .5)) * (.985 + .03 * noise(n, 6, 5)[:, :, None]))
-    save("duvet-nrm", relief(weave * .3 + noise(n, 9, 7) * 5 + noise(n, 23, 8) * 2.5 + creases(n) * 16, 1)[::2, ::2], True)
+    fade = 1 + .10 * np.clip(crest, 0, 1) - .24 * np.clip(-crest * 1.6, 0, 1) - .10 * (1 - plump) ** 2
+    save("duvet", rgb * fade[:, :, None] * (.955 + .045 * weave[:, :, None]) * (.965 + .07 * (nap[:, :, None] - .5)) * (.97 + .06 * noise(n, 7, 9)[:, :, None]))
+    save("duvet-nrm", relief(height + weave * .22, .95), True)
 
 
 def sheet(n=1024):

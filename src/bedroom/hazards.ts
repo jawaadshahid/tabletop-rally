@@ -28,6 +28,12 @@ export type BedroomHazards = {
   keyboard: { x0: number; y0: number; x1: number; y1: number; z: number }
   /** By the right wall, facing into the room: its bass reaches this far across the road. */
   speaker: Spot & { reach: number }
+  /** On its tripod: `aim` is the way it points at rest, `muzzle` how far in front of its middle the darts leave it and `reach` how far they fly. */
+  blaster: Spot & { muzzle: number; reach: number; aim: number }
+  /** The computer's fans, blowing to the right across the desk. */
+  fans: Spot & { reach: number; wide: number }
+  /** The can of body spray, spurting to the left down the back lane. */
+  spray: Spot & { reach: number; wide: number }
 }
 /** `time` is the seconds since the start and `seed` what the sleeper's night comes from. `ball` is how far the hamster's ball is off its path, and how fast that
  *  changes; `door` how far the wardrobe's door stands open, in radians; `dust` which balls of fluff are gone until they gather again. */
@@ -96,12 +102,39 @@ export function thumpAt(time: number) {
   return { since, out: since < thumpLasts ? Math.sin(Math.PI * since / thumpLasts) : soft !== undefined ? .35 * Math.sin(Math.PI * soft / thumpLasts) : 0, pushing: since < thumpLasts }
 }
 /** Is a car here on the keys? */
+/** Something that builds up for `warns` seconds and then blows for `lasts`, once every so often: how far built up it is and how hard it blows, both 0 to 1. */
+function gust(time: number, every: number, warns: number, lasts: number, late: number) {
+  const t = (time + every - late) % every, quiet = every - warns - lasts, out = t - quiet - warns
+  return { warn: t > quiet && out < 0 ? (t - quiet) / warns : 0, blows: out >= 0 ? Math.min(1, out / .15, (lasts - out) / .25) : 0, since: out }
+}
+export const fansAt = (time: number) => gust(time, 7.5, 1.3, 1.6, 0)
+export const sprayAt = (time: number) => gust(time, 6, .9, 1.8, 2)
+
+/** The blaster: it winds up for a second, sweeping, with a red dot where it is pointing; then four darts, one after another. */
+export const blastEvery = 6.5, darts = 4
+const blastWinds = 1.2, blastFrom = 3.6, dartGap = .24, dartFlies = .34, dartFalls = .75
+export function blasterAt(spec: BedroomHazards['blaster'], time: number) {
+  const t = time % blastEvery, aimed = (when: number) => spec.aim + .42 * Math.sin(when * 1.15)
+  const muzzle = (when: number): Spot => ({ x: spec.x + spec.muzzle * Math.cos(aimed(when)), y: spec.y + spec.muzzle * Math.sin(aimed(when)), z: spec.z })
+  const flying = Array.from({ length: darts }, (_, i) => {
+    const since = t - blastFrom - i * dartGap
+    if (since < 0 || since > dartFlies + dartFalls) return
+    // Straight, and down towards the road, from where it was pointing as it went off. Whatever it meets, it springs back from and drops.
+    const shot = time - since, turn = aimed(shot), from = muzzle(shot), k = Math.min(1, since / dartFlies), after = Math.max(0, since - dartFlies), back = Math.min(1, after / .3)
+    const out = spec.reach * (k - .16 * back * (2 - back)), end = 9
+    return { x: from.x + out * Math.cos(turn), y: from.y + out * Math.sin(turn), z: after ? Math.max(4, end + 60 * after - 420 * after * after) : from.z + (end - from.z) * k, turn, flying: !after, after, tumbles: after * 9 }
+  })
+  const turn = aimed(time), from = muzzle(time)
+  return { turn, winding: t > blastFrom - blastWinds && t < blastFrom ? (t - blastFrom + blastWinds) / blastWinds : 0, firing: t >= blastFrom && t < blastFrom + darts * dartGap, shots: Math.max(0, Math.min(darts, Math.ceil((t - blastFrom) / dartGap))),
+    kick: Math.max(0, ...flying.map((_, i) => { const s = t - blastFrom - i * dartGap; return s >= 0 && s < .12 ? 1 - s / .12 : 0 })), dot: { x: from.x + spec.reach * .74 * Math.cos(turn), y: from.y + spec.reach * .74 * Math.sin(turn), z: 0 }, darts: flying }
+}
+
 export const onKeys = (keys: BedroomHazards['keyboard'], car: Spot) => Math.abs(car.z - keys.z) < 14 && car.x > keys.x0 && car.x < keys.x1 && car.y > keys.y0 && car.y < keys.y1
 
 /** The arm that comes over the pillow to stop the alarm: its shoulder, elbow and hand, in the game's units. `reach` is how far out it is. */
 export function armAt({ phone, sleeper, bed, pillow }: BedroomHazards, seed: number, time: number, side = 0) {
   const ring = alarmAt(seed, time), k = ring.reach, head = headOf(sleeper, { side })
-  const shoulder = { x: head.x + 100, y: sleeper.shoulders + 8, z: bed.z + 55 }, rest = { x: shoulder.x + 26, y: shoulder.y + 150, z: bed.z + 30 }
+  const shoulder = { x: head.x + 74, y: sleeper.shoulders + 12, z: bed.z + 48 }, rest = { x: shoulder.x + 26, y: shoulder.y + 150, z: bed.z + 30 }
   // Up and over the pillow in an arc, and flat down on the phone.
   const over = { x: (shoulder.x + phone.x) / 2 + 30, y: (shoulder.y + phone.y) / 2, z: pillow.z + 120 }, down = { x: phone.x, y: phone.y, z: bed.z + 9 }
   const to = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t })
@@ -122,6 +155,8 @@ const doorMost = 430                              // the door never sends a car 
 const dustDrag = 4.5, dustCrawl = 190, dustClings = 1.1
 const thumpPush = 2300, thumpWide = 95       // units/s² straight in front of the speaker, and how far to either side of that it reaches
 const keyDrag = .3, keyTurn = .45
+const fanPush = 1150, sprayPush = 1500, sprayMost = 560     // units/s², straight in front; and no faster than about a boost
+const dartKnock = 95, dartTurn = .13
 const again = 1.2
 
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
@@ -145,7 +180,7 @@ export const newClock = (spec: BedroomHazards, seed: number): BedroomClock => ({
 
 /** `world` and `course` are the track's own: the duvet becomes the ground on the bed, however it lies, and a car's place on the road is told from the sheet under it. */
 export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWorld, course?: GarageCourse) {
-  const clock = newClock(spec, seed), { bed, sleeper, door, hamster, speaker } = spec
+  const clock = newClock(spec, seed), { bed, sleeper, door, hamster, speaker, fans, spray, blaster } = spec
   let now = 0, life = sleeperLife(seed), lifeOf = seed, duvet: Duvet = duvetAt(bed, sleeper, life, 0)
   /** The duvet as it lies at the clock's time: made again whenever that has moved on, or the sleeper is another. */
   let duvetFor = 0
@@ -285,7 +320,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     // On the exact step each time, so that everyone who counts from the same start has the same duvet under them.
     clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep
     lies()
-    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose), thump = thumpAt(time)
+    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose), thump = thumpAt(time), fan = fansAt(time), jet = sprayAt(time), shooter = blasterAt(blaster, time)
     // All of the dust gathers again together, every so often.
     if (Math.floor(time / dustGathers) !== Math.floor((time - fixedStep) / dustGathers)) clock.dust.fill(false)
     for (const car of cars) {
@@ -302,6 +337,25 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
       if (thump.pushing && car.z < 60) {
         const out = speaker.x - car.x, off = Math.abs(car.y - speaker.y)
         if (out > 0 && out < speaker.reach && off < thumpWide) car.vx -= thumpPush * (1 - out / speaker.reach) * (1 - off / thumpWide) * Math.sin(Math.PI * thump.since / thumpLasts) * fixedStep
+      }
+      // The computer's fans blow whoever is on the desk in front of them towards its edge.
+      if (fan.blows && Math.abs(car.z - fans.z) < 45) {
+        const out = car.x - fans.x, off = Math.abs(car.y - fans.y)
+        if (out > 0 && out < fans.reach && off < fans.wide) car.vx += fanPush * fan.blows * (1 - out / fans.reach) * (1 - (off / fans.wide) ** 2) * fixedStep
+      }
+      // The body spray is worth waiting for: it pushes a car along the way it is going, down the lane.
+      if (jet.blows && car.z < 60) {
+        const out = spray.x - car.x, off = Math.abs(car.y - spray.y)
+        if (out > 0 && out < spray.reach && off < spray.wide && car.vx > -sprayMost) car.vx -= sprayPush * jet.blows * (1 - .6 * out / spray.reach) * (1 - (off / spray.wide) ** 2) * fixedStep
+      }
+      for (const [i, dart] of shooter.darts.entries()) {
+        if (!dart?.flying || dart.z > car.z + 18 || dart.z < car.z - 4 || apart(car, dart.x, dart.y) > 9 || !ready(car, 'dart' + i, .6)) continue
+        noteHit(world ?? { hits: [] }, 'Foam dart', 190, car)
+        car.vx += dartKnock * Math.cos(dart.turn)
+        car.vy += dartKnock * Math.sin(dart.turn)
+        // It turns a car it catches off its middle: by the nose one way, by the tail the other.
+        const along = (dart.x - car.x) * Math.cos(car.heading) + (dart.y - car.y) * Math.sin(car.heading)
+        car.heading += dartTurn * Math.max(-1, Math.min(1, along / 14)) * Math.sign(Math.sin(dart.turn - car.heading))
       }
       if (onBed) {
         // Nobody drives over their face.
@@ -336,12 +390,15 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
 }
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again. */
-export function hazardFree({ bed, door, hamster, dust, phone, sticky, speaker }: BedroomHazards, car: Spot) {
+export function hazardFree({ bed, door, hamster, dust, phone, sticky, speaker, blaster, spray, fans }: BedroomHazards, car: Spot) {
   const far = (at: { x: number; y: number }, reach: number) => Math.hypot(car.x - at.x, car.y - at.y) > reach + 24
   // Nobody starts a round on the duvet: it will not be lying as it does now.
   if (car.z > bed.z - 40 && (car.y > phone.y + 60 || Math.abs(car.x - phone.x) < 130)) return false
   if (car.z > 20 && car.y > bed.y1) return false
   if (speaker.x - car.x < speaker.reach && Math.abs(car.y - speaker.y) < thumpWide + 24) return false
+  if (car.y > blaster.y && Math.abs(car.x - blaster.x) < blaster.reach * .55 + 30) return false
+  if (car.x > spray.x - spray.reach - 30 && Math.abs(car.y - spray.y) < spray.wide + 24) return false
+  if (Math.abs(car.z - fans.z) < 60 && car.x < fans.x + fans.reach && Math.abs(car.y - fans.y) < fans.wide + 24) return false
   const { points } = loopOf(hamster)
   return far(door, door.wide + 30) && far(sticky, sticky.rx) && dust.every(d => far(d, d.radius + 15)) && points.every(([x, y]) => far({ x, y }, hamster.radius + ballStray))
 }

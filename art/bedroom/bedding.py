@@ -137,6 +137,7 @@ def bolster(m, s, w, d, h):
         y = -d / 2 + d * t
         ends = min(t, 1 - t) * d
         fat = math.sqrt(max(0, 1 - (1 - min(1, ends / .07)) ** 2)) * (1 - .10 * math.exp(-((t - .42) / .12) ** 2) + .03 * math.sin(t * 23))
+        fat *= 1 - .45 * max(0, .5 - t) / .5 if s["y"] else 1               # lower towards the foot of the bed, where the duvet lies over it
         row = []
         for k in range(17):
             a = math.pi * k / 16
@@ -230,4 +231,4 @@ def spill_heap():
     heap("Clothes heap", "", [(ax, ay, TOP), (bx, by, TOP), (bx + (cx - bx) * k, by + (cy - by) * k, 0), (ax + (dx - ax) * k, ay + (dy - ay) * k, 0)], 5, lift=.05)
 
 
-MORE = [spill_heap]
+MORE = []                                              # spill_heap() is what the duvet used to show under its edge: now it reaches the floor

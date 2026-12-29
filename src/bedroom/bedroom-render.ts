@@ -11,9 +11,10 @@ import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, studSounds } from '../nursery/bricks.ts'
-import { armAt, doorWants, doorWay, dustAt, hamsterAt, onKeys, thumpAt, thumpEvery } from './hazards.ts'
+import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, sprayAt, thumpAt, thumpEvery } from './hazards.ts'
 import type { bedroomHazards } from './hazards.ts'
 import { headOf } from './sleeper.ts'
+import type { Limb } from './sleeper.ts'
 import { duvetView } from './duvet-view.ts'
 import envUrl from '../assets/bedroom/bedroom-env.webp?url&no-inline'
 import lightUrl from '../assets/bedroom/bedroom-lightmap.webp?url&no-inline'
@@ -383,7 +384,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // ---------------------------------------------------------------- what moves
   const glowing = (c: string, strength = 1) => { const material = materialFor(c); material.emissive = colourOf(c); material.emissiveIntensity = strength; material.update(); return material }
-  const { bed, sleeper, phone, door, hamster, speaker } = spec
+  const { bed, sleeper, phone, door, hamster, speaker, blaster, fans, spray } = spec
   /** Something that moves and has a model (art/bedroom/moving.py), or until it has one, a plain shape in its place. */
   const made = (name: string, c: string, plain: (sketch: Sketch) => void) => modelled(name) ? part(name) : thing(name, undefined, [c, plain])
   /** Whatever of a thing that moves can go see-through, with something else: the sleeper with the bed, the door when it hides a car. */
@@ -405,21 +406,33 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // The duvet: its cover is the same cloth as the pillowcases', which came with the room.
   const cover = [...looks.keys()].find(look => look.name === 'duvet'), quilt = materialFor('#5d7ea6')
-  if (cover) { quilt.diffuse = Color.WHITE; quilt.diffuseMap = cover.diffuseMap; quilt.normalMap = cover.normalMap; quilt.bumpiness = .7 }
+  if (cover) { quilt.diffuse = Color.WHITE; quilt.diffuseMap = cover.diffuseMap; quilt.normalMap = cover.normalMap; quilt.bumpiness = 1 }
   quilt.diffuseVertexColor = true
   quilt.gloss = .16
   quilt.cull = CULLFACE_NONE
   quilt.update()
-  const duvet = duvetView(app, bed, quilt, metres)
+  // The road goes over it in the same tape as over the floor.
+  const masking = [...looks.keys()].find(look => look.name === 'tape'), stuck = materialFor('#ffffff')
+  if (masking) { stuck.diffuseMap = masking.diffuseMap; stuck.normalMap = masking.normalMap; stuck.bumpiness = .5 }
+  stuck.diffuseVertexColor = stuck.vertexColorGamma = true
+  stuck.gloss = .3
+  stuck.cull = CULLFACE_NONE
+  stuck.depthBias = -2
+  stuck.slopeDepthBias = -1
+  stuck.update()
+  const duvet = duvetView(app, bed, quilt, metres, { points: track.points, edges: bedroom.edges, tape: stuck })
   for (const node of duvet.nodes) canFade('bed', node)
 
   // Whoever is under it: their head on the pillow, their shoulders above the duvet's edge, and the arm that comes out for the phone.
   const skin = '#e2b596', shirt = '#d9d4c9'
-  const head = made('Sleeper head', '#4a3527', s => { s.blob(0, 0, 0, 52, 46, 44, 16) })
-  const shoulders = made('Sleeper shoulders', shirt, s => { s.blob(0, 60, -6, 112, 70, 58, 16) })
+  // Head, neck and shoulders are one model, so that they stay together however they lie. It turns about the line of their spine.
+  const bust = made('Sleeper', skin, s => { s.blob(0, 0, 50, 54, 42, 50, 16); s.blob(150, 0, 10, 80, 105, 58, 16) })
   const upperArm = made('Sleeper upper arm', shirt, s => { s.blob(50, 0, 0, 62, 24, 24, 12) }), foreArm = made('Sleeper forearm', skin, s => { s.blob(50, 0, 0, 60, 19, 19, 12) })
   const hand = made('Sleeper hand', skin, s => { s.blob(0, 0, 0, 34, 24, 9, 12) })
-  for (const node of [head, shoulders, upperArm, foreArm, hand]) canFade('bed', node)
+  for (const node of [bust, upperArm, foreArm, hand]) canFade('bed', node)
+  /** Their spine, which the model turns about, is this far over the sheet, and this far up the model. */
+  const spineHigh = 52, spineIn = 30, bustAt = new Vec3()
+  for (const child of bust.children) child.translateLocal(0, -spineIn * metres, 0)
   // Sleep, as it is drawn: three letters that drift up from the pillow, each bigger than the last. They face the camera.
   const [cx, cy, cz] = toCamera, level = Math.hypot(cx, cy), facing = { u: [-cy / level, cx / level, 0], v: [-cz * cx / level, -cz * cy / level, level] }
   const onScreen = (a: number, b: number): Point => [0, 1, 2].map(k => a * facing.u[k] + b * facing.v[k]) as unknown as Point
@@ -479,6 +492,46 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   keyGlow.render!.castShadows = false
   place(keyGlow, 0, 0, spec.keyboard.z + 8.5)
 
+  // The dart blaster turns on its tripod; a red dot shows where it points; and its four darts.
+  const gun = made('Blaster head', '#e8703a', s => { s.box({ x: 0, y: 0, z0: -20, z1: 20, halfX: 55, halfY: 17, heading: 0 }) })
+  const disc = (r: number) => { const s = new Sketch(); for (let i = 0; i < 20; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 10); s.face([0, 0, 0], [r * Math.cos(a), r * Math.sin(a), 0], [r * Math.cos(b), r * Math.sin(b), 0]) } return s }
+  const dot = add('Dart dot', disc(7), glowing('#ff2f2f', 1.8)), halo = add('Dart dot glow', ringOf(.62, 1, 0), faint('#ff2f2f', .55)), lamp = add('Blaster lamp', disc(5), glowing('#ff3b30', 2))
+  for (const node of [dot, halo, lamp]) node.render!.castShadows = false
+  const oneDart = made('Foam dart', '#2f7fd0', s => { s.box({ x: 0, y: 0, z0: -4, z1: 4, halfX: 20, halfY: 4, heading: 0 }) })
+  const dartNodes = Array.from({ length: dartCount }, (_, i) => { if (!i) return oneDart; const node = new Entity('Foam dart ' + i, app); app.root.addChild(node); for (const child of oneDart.children) node.addChild((child as Entity).clone()); return node })
+  // The computer's three fans, and the draught when they race: streaks of air across the desk.
+  const oneFan = made('Fan', '#aab4c2', s => { s.box({ x: 0, y: 0, z0: -20, z1: 20, halfX: 1, halfY: 4, heading: 0 }) })
+  const fanNodes = [-1, 0, 1].map(side => { const node = side ? new Entity('Fan ' + side, app) : oneFan; if (side) { app.root.addChild(node); for (const child of oneFan.children) node.addChild((child as Entity).clone()) } return { node, side } })
+  let fanTurn = 0
+  const streak = (() => { const s = new Sketch(); s.face([-40, -.5, 0], [22, -1.7, 0], [30, 0, 0], [22, 1.7, 0], [-40, .5, 0]); return s })()
+  const draughts = Array.from({ length: 18 }, (_, i) => { const node = add('Draught ' + i, streak, faint('#ffffff', .5)); node.render!.castShadows = false; return node })
+  // The body spray: a jet of mist, in soft round puffs that face the camera.
+  const mist = (() => {
+    const canvas = document.createElement('canvas'), size = canvas.width = canvas.height = 64, ink = canvas.getContext('2d')!, fade = ink.createRadialGradient(32, 32, 2, 32, 32, 32)
+    for (const [at, a] of [[0, .95], [.35, .6], [.7, .16], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`)
+    ink.fillStyle = fade
+    ink.fillRect(0, 0, size, size)
+    const picture = new Texture(device, { width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+    picture.setSource(canvas)
+    const material = glowing('#e9f3f6', .95)
+    Object.assign(material, { diffuse: Color.BLACK, opacityMap: picture, opacityMapChannel: 'a', opacity: .5, blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE })
+    material.update()
+    return material
+  })()
+  const puffs = Array.from({ length: 34 }, (_, i) => {
+    const mesh = new Mesh(device), at = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => onScreen(a, b))
+    mesh.setPositions(at.flatMap(([x, y, z]) => [x * metres, z * metres, y * metres]))
+    mesh.setNormals(at.flatMap(() => [0, 1, 0]))
+    mesh.setUvs(0, [0, 0, 1, 0, 1, 1, 0, 1])
+    mesh.setIndices([0, 1, 2, 0, 2, 3])
+    mesh.update()
+    const node = new Entity('Mist ' + i, app)
+    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, mist)], castShadows: false })
+    app.root.addChild(node)
+    return node
+  })
+  let shotsWere = 0
+
   const sound = hazardSounds(), { knock, hold } = hazardVoices()
   /** Each car's place when it last clacked over a key. */
   const typed: { x: number; y: number; gone: number; count: number }[] = []
@@ -486,12 +539,19 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   /** `watched`: whose view this is. */
   function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number) {
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
-    duvet.draw(lying, time)
+    // The duvet lies over their shoulders as they are drawn, too, or those would come through it.
+    const turned = headOf(sleeper, pose).turn, lifted = Math.abs(Math.sin(turned)), spine = spineHigh + 18 * lifted, joint = (side: number, y: number, r: number): Limb => {
+      const x = sleeper.x + side * 96 * Math.cos(turned) + 12 * Math.sin(turned), z = spine - 22 + 96 * lifted
+      return { ax: x, ay: sleeper.head + y, az: z, bx: x, by: sleeper.head + y + 40 + 30 * lifted, bz: z, r }
+    }
+    duvet.draw(lying, time, [joint(-1, 112 - 12 * lifted, 38 + 17 * lifted), joint(1, 112 - 12 * lifted, 38 + 17 * lifted), { ax: sleeper.x, ay: sleeper.head + 112, az: spine - 24, bx: sleeper.x, by: sleeper.head + 220, bz: spine - 24, r: 52 },
+      // And over the foot of the long pillow down the bed's left edge.
+      { ax: bed.x0 + 40, ay: bed.y1 - 260, az: 34, bx: bed.x0 + 40, by: bed.y1 - 30, bz: 30, r: 42 }])
 
-    // Their head turns as they do, a little after their body; their shoulders roll over.
-    const at = headOf(sleeper, pose), breath = Math.sin(time * 1.9)
-    place(head, at.x, at.y, spec.pillow.z + 30 + breath * .6, Math.PI / 2, 0, at.turn)
-    place(shoulders, at.x - Math.sin(at.turn) * 14, sleeper.shoulders - 22, bed.z - 14 + breath * 1.4 + 16 * Math.abs(Math.sin(at.turn)), Math.PI / 2, 0, at.turn)
+    // They turn as one, and come up on to a shoulder as they do.
+    const at = headOf(sleeper, pose), breath = Math.sin(time * 1.9), lean = Math.abs(Math.sin(at.turn))
+    bustAt.set(at.x, sleeper.head, bed.z + spineHigh + breath * .7 + 18 * lean)
+    place(bust, bustAt.x, bustAt.y, bustAt.z, Math.PI / 2, 0, at.turn)
     const arm = armAt(spec, clock.seed, time, pose.side)
     for (const node of [upperArm, foreArm, hand]) node.enabled = arm.reach > .02 && !isHidden('bed')
     if (arm.reach > .02) {
@@ -561,6 +621,48 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const [glow] = keyGlow.render!.meshInstances
     glow.setParameter('material_opacity', .16 + .14 * Math.sin(time * 2.2))
 
+    // The blaster sweeps, winds up and lets fly. A dart that meets a car is seen to stop there.
+    const shooter = blasterAt(blaster, time), pointing = shooter.winding > 0 || shooter.firing, blink = shooter.firing || Math.floor(time * (6 + 10 * shooter.winding)) % 2 === 0
+    place(gun, blaster.x - 7 * shooter.kick * Math.cos(shooter.turn), blaster.y - 7 * shooter.kick * Math.sin(shooter.turn), blaster.z - 6, shooter.turn, -.12)
+    dot.enabled = halo.enabled = pointing
+    lamp.enabled = pointing && blink
+    place(lamp, blaster.x - 34 * Math.cos(shooter.turn), blaster.y - 34 * Math.sin(shooter.turn), blaster.z + 16, shooter.turn)
+    place(dot, shooter.dot.x, shooter.dot.y, 1.6)
+    place(halo, shooter.dot.x, shooter.dot.y, 1.5)
+    const wide = 26 - 14 * shooter.winding
+    halo.setLocalScale(wide, 1, wide)
+    dartNodes.forEach((node, i) => {
+      const dart = shooter.darts[i]
+      node.enabled = !!dart && !poses.some(car => car && car.z < 40 && Math.abs((dart.x - car.x) * Math.cos(dart.turn) + (dart.y - car.y) * Math.sin(dart.turn)) < 17 && Math.abs((dart.y - car.y) * Math.cos(dart.turn) - (dart.x - car.x) * Math.sin(dart.turn)) < 17)
+      if (!dart) return
+      place(node, dart.x, dart.y, dart.z, dart.turn + dart.tumbles, dart.flying ? -.3 : .9 * Math.max(0, 1 - dart.after * 2))
+      const left = Math.min(1, (.75 - dart.after) * 6)                         // gone by the time the next lot comes
+      node.setLocalScale(left, left, left)
+    })
+    const wind = fansAt(time), racing = Math.max(wind.warn ** 2 * .8, wind.blows)
+    fanTurn += Math.min(seconds, .1) * (5 + 46 * racing)
+    for (const { node, side } of fanNodes) {
+      node.setPosition((fans.x + 1.2) * metres, (fans.z + 121) * metres, (fans.y + side * 60 + racing * .5 * Math.sin(time * 90 + side)) * metres)
+      node.setRotation(rolling.setFromAxisAngle(Vec3.RIGHT, fanTurn * deg + side * 40))
+    }
+    draughts.forEach((node, i) => {
+      const k = (time * 1.9 + i * .37) % 1
+      node.enabled = wind.blows > .05
+      if (!node.enabled) return
+      place(node, fans.x + 20 + fans.reach * .92 * k, fans.y + fans.wide * (((i * 7) % 11) / 5.5 - .95) * (.55 + .4 * k), fans.z + 4 + (i * 5 % 7) * 6, .03 * Math.sin(i * 3 + time * 4))
+      node.render!.meshInstances[0].setParameter('material_opacity', .8 * wind.blows * Math.sin(Math.PI * k))
+    })
+    const jet = sprayAt(time), spurting = Math.max(jet.blows, jet.warn > 0 && Math.sin(time * 38) > .3 ? .28 : 0), trailing = jet.blows || (jet.since > 0 && jet.since < 2.4) ? 1 : 0
+    puffs.forEach((node, i) => {
+      const k = (time * 1.25 + i / puffs.length) % 1, strength = jet.blows ? jet.blows : k < .16 ? spurting : trailing && k > .3 ? Math.max(0, 1 - (jet.since - 1.8) / .6) : 0
+      node.enabled = strength > .03
+      if (!node.enabled) return
+      const far = spray.reach * k, big = 14 + 84 * k ** .85, sway = Math.sin(i * 2.4 + time * 1.7) * 26 * k
+      node.setPosition((spray.x - far) * metres, (spray.z - 40 * k + 20 * k * k + Math.sin(i * 1.7) * 8 * k) * metres, (spray.y + sway) * metres)
+      node.setLocalScale(big, big, big)
+      node.render!.meshInstances[0].setParameter('material_opacity', .85 * strength * (1 - k) ** .7)
+    })
+
     // What each of them sounds like, to whoever is near enough to hear.
     const pillow = { x: at.x, y: at.y }
     // A snore: in through the nose, and a longer breath out.
@@ -583,6 +685,11 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     hold('ball', pet.running ? .16 : 0, ear, pet, 1500)
     knock('paws' + Math.floor(time * 9) % 2, pet.running, ear, pet, 'plastic', .16, 1.5)
     sound('squeak', !pet.running && time % 4.3 > 3.5 && time % 4.3 < 3.6, ear, pet, 2900, 3600, .08)
+    hold('whir', shooter.winding * .2 + (shooter.firing ? .2 : 0), ear, blaster, 700 + 900 * shooter.winding)
+    if (shooter.shots > shotsWere) knock('dart' + shooter.shots, true, ear, blaster, 'plastic', .9, 1.7)
+    shotsWere = shooter.shots
+    hold('fans', .05 + .3 * racing, ear, fans, 500 + 1300 * racing)
+    hold('hiss', .34 * spurting, ear, spray, 5200)
     clock.dust.forEach((gone, i) => sound('fluff' + i, gone, ear, spec.dust[i], 1900, 600, .18, true))
     knock('thump' + Math.floor(time / thumpEvery), thump.pushing, ear, speaker, 'drum', 1, .55)
     knock('beat' + Math.floor(time / thumpEvery * 4), thump.out > .1 && !thump.pushing, ear, speaker, 'drum', .35, .7)

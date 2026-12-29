@@ -140,19 +140,24 @@ const drape = .95, thick = 5
 const hem = { high: 6, wide: 26 }, rucks = { high: 9, wide: 30, at: [.36, .72] }
 /** How high the duvet stands over the sheet at a spot on the bed, with these limbs under it: the same anywhere, whether it covers that spot or not. */
 export function tentOver(limbs: readonly Limb[], x: number, y: number) {
+  // Worked out ten thousand times over whenever the duvet moves, so it makes nothing new and leaves out what cannot count.
   let most = -Infinity, sum = 0
-  const tops: number[] = []
-  for (const { ax, ay, az, bx, by, bz, r } of limbs) {
-    const ex = bx - ax, ey = by - ay, t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)), d = Math.hypot(x - ax - ex * t, y - ay - ey * t), round = .8 * r + 10
-    const top = az + (bz - az) * t + r + thick - drape * (Math.sqrt(d * d + round * round) - round)
-    tops.push(top)
+  const n = limbs.length
+  for (let i = 0; i < n; i++) {
+    const { ax, ay, az, bx, by, bz, r } = limbs[i], ex = bx - ax, ey = by - ay, wx = x - ax, wy = y - ay
+    let t = (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)
+    t = t < 0 ? 0 : t > 1 ? 1 : t
+    const dx = wx - ex * t, dy = wy - ey * t, round = .8 * r + 10
+    const top = tops[i] = az + (bz - az) * t + r + thick - drape * (Math.sqrt(dx * dx + dy * dy + round * round) - round)
     if (top > most) most = top
   }
+  if (most < -90) return 0
   // Rounded off where two of them meet, and where the duvet comes down to the sheet.
-  for (const top of tops) sum += Math.exp((top - most) / 9)
+  for (let i = 0; i < n; i++) if (tops[i] > most - 80) sum += Math.exp((tops[i] - most) / 9)
   const over = most + 9 * Math.log(sum)
   return over > 60 ? over : 7 * Math.log1p(Math.exp(over / 7))
 }
+const tops = new Float64Array(24)
 
 /** Everything that says where the duvet is at a moment. */
 export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose }

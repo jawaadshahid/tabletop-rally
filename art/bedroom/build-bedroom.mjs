@@ -125,6 +125,12 @@ const hamster = { radius: .075, path: [[5.55, 3.05], [5.62, 2.5], [6.3, 2.3], [7
 const dust = [[2.9, .97], [3.25, 1.14], [3.6, .95], [3.95, 1.12], [4.3, .99]].map(([x, y]) => ({ x, y, radius: .05 }))
 /** The speaker by the right wall has been left on: each thump of its bass shoves whatever is in front of it across the road. */
 const speaker = { x: 8.14, y: 3.55, reach: .62 }
+/** A foam-dart blaster on a tripod, set to go off by itself: every few seconds it sweeps the front straight and lets off four darts across it. Its muzzle, and how far they fly. */
+const blaster = { x: 6.0, y: 5.36, muzzle: .17, z: .2, reach: .62, aim: Math.PI / 2 }
+/** The computer on the desk overheats: its fans spin up and blow whatever is passing towards the desk's edge. */
+const fans = { x: .345, y: 2.78, z: top + .02, reach: .62, wide: .24 }
+/** A can of body spray on its side on a shoe box, jammed on: when it spurts, it sends a car off down the back lane and up the longboard. */
+const spray = { x: 8.12, y: .5, z: .135, reach: 1.35, wide: .15 }
 
 // The room.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], '#b9966b')
@@ -214,16 +220,18 @@ box('Speaker', speaker.x + .06, speaker.y, 0, .22, .3, .36, charcoal)
 
 // ---- Along the walls, and big things in the middles of the bends, so that nobody sees straight through to the road beyond.
 box('Backpack', .45, 5.2, 0, .34, .24, .42, navy, { heading: .5 })
-box('Shoe box', 5.45, .16, 0, .3, .18, .11, brick, { heading: .05 })
+box('Shoe box', 8.26, .56, 0, .34, .2, .11, brick, { heading: r4(Math.PI / 2 + .04) })
+box('Body spray', spray.x + .105, spray.y, .11, .19, .054, .054, navy, { heading: r4(Math.PI) })
+box('Dart blaster', blaster.x, blaster.y, 0, .24, .24, .3, '#e8793f', { heading: r4(blaster.aim) })
 box('Bookcase', 8.24, 2.35, 0, .28, .8, .5, pine)
 can('Laundry basket', 8.2, 4.9, 0, .17, .42, lilac)
 can('Football', 3.25, 4.62, 0, .11, .22, white)
 box('Sports bag', 2.75, 3.3, 0, .6, .3, .26, navy, { heading: .5 })
 box('Schoolbooks', 1.75, 4.62, 0, .3, .22, .09, brick, { heading: .3 })
 box('Hoodie', 4.6, 4.95, 0, .5, .42, .08, lilac, { heading: -.3 })
-box('Dumbbell', 5.6, 5.42, 0, .3, .13, .13, charcoal, { heading: .25 })
-box('Trainer', 6.35, 5.2, 0, .28, .11, .1, white, { heading: -.4 })
-box('Trainer', 6.62, 5.36, 0, .28, .11, .1, white, { heading: .3 })
+box('Dumbbell', 5.35, 5.45, 0, .3, .13, .13, charcoal, { heading: .25 })
+box('Trainer', 6.72, 5.08, 0, .28, .11, .1, white, { heading: -.4 })
+box('Trainer', 6.95, 5.27, 0, .28, .11, .1, white, { heading: .3 })
 box('Storage box', 3.4, 1.62, 0, .7, .42, .22, grey, { g: 'under' })
 box('Storage box', 3.42, .6, 0, .9, .3, .2, grey, { g: 'under' })
 
@@ -395,6 +403,9 @@ const hazards = {
   dust: dust.map(d => ({ ...spot(d, 0), radius: u(d.radius) })),
   keyboard: { x0: r2(X(keyboard.x0)), y0: r2(Y(keyboard.y0)), x1: r2(X(keyboard.x1)), y1: r2(Y(keyboard.y1)), z: r2(Z(top)) },
   speaker: { ...spot(speaker, 0), reach: u(speaker.reach) },
+  blaster: { ...spot(blaster, blaster.z), muzzle: u(blaster.muzzle), reach: u(blaster.reach), aim: r4(blaster.aim) },
+  fans: { ...spot(fans, fans.z), reach: u(fans.reach), wide: u(fans.wide) },
+  spray: { ...spot(spray, spray.z), reach: u(spray.reach), wide: u(spray.wide) },
 }
 mkdirSync(new URL('../../src/assets/bedroom/', import.meta.url), { recursive: true })
 writeFileSync(new URL('../../src/assets/bedroom/bedroom-track.json', import.meta.url), JSON.stringify({ track, edges, kinds, hazards, shapes }) + '\n')
