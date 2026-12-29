@@ -19,6 +19,22 @@ try {
     once(server.stdout, 'data'),
     once(server, 'exit').then(() => { throw Error('Server exited during startup') }),
   ])
+  const origin = 'http://127.0.0.1:' + port
+  const html = await (await fetch(origin + '/?room=test')).text()
+  assert.match(html, /rel="manifest" href="(?:\.\/|\/)ledge\.webmanifest"/)
+  const response = await fetch(origin + '/ledge.webmanifest')
+  assert.equal(response.headers.get('content-type'), 'application/manifest+json')
+  const manifest = await response.json()
+  assert.equal(manifest.start_url, '/')
+  assert.equal(manifest.display, 'standalone')
+  assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512'])
+  for (const icon of manifest.icons) {
+    const image = await fetch(origin + icon.src)
+    assert.equal(image.headers.get('content-type'), 'image/png')
+    const bytes = Buffer.from(await image.arrayBuffer())
+    assert.equal(bytes.readUInt32BE(16) + 'x' + bytes.readUInt32BE(20), icon.sizes)
+    if (icon.sizes === '512x512') assert.deepEqual(bytes, await readFile('src/assets/brand/ledge-gp-icon.png'))
+  }
   for (const file of files) {
     const response = await fetch('http://127.0.0.1:' + port + '/assets/' + encodeURIComponent(file))
     assert.equal(response.status, 200, file)
