@@ -34,10 +34,10 @@ Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the
 
 ### Mower chase preview
 
-A rough first try at the campaign's mower chase, to find out whether being chased is fun before anything is modelled. Run `npm run dev` and open `/mower-chase.html`. A mower built of boxes comes down the Garden's road behind you, from the grid to the mouth of the ants' nest, where it cannot follow. It speeds up when you get away and eases off when it is close, so it is always in the picture. If it reaches you, you are back on the grid in under two seconds. After three catches each further try is a little easier. **Try again** or Enter starts over.
+A rough first try at the campaign's mower chase, to find out whether being chased is fun before anything is modelled. Run `npm run dev` and open `/mower-chase.html`. A mower built of boxes comes down the Garden's road behind you, from the grid to the mouth of the ants' nest, where it cannot follow. It speeds up when you get away and eases off when it is close, so it is always in the picture. If it reaches you, it rolls over the car, chokes, throws it up out of the grass box and shuts the lid on it: a little over two seconds, and once you have seen it, pressing the gas again cuts it short. After three catches each further try is a little easier. **Try again** or Enter starts over.
 
-- `?pace=1.1` makes the mower a tenth quicker and `?pace=.9` a tenth slower. `?part=.6` starts six tenths of the way to the nest.
-- The rules and their numbers are in `src/campaign/mower-chase.ts`, the road it runs on in `src/campaign/mower-run.ts`, and the page in `src/campaign/mower-chase-page.ts`. `test/mower-chase.test.mjs` drives it.
+- `?pace=1.1` makes the mower a tenth quicker and `?pace=.9` a tenth slower. `?part=.6` starts six tenths of the way to the nest. `?fps=1` shows the pictures drawn each second and the slowest of them, under the timer.
+- The rules and their numbers are in `src/campaign/mower-chase.ts`, the timing of the catch in `src/campaign/mower-catch.ts`, the road it runs on in `src/campaign/mower-run.ts`, and the page in `src/campaign/mower-chase-page.ts`. `test/mower-chase.test.mjs` drives it.
 - No menu leads to the page. It is built and served at `/mower-chase.html` so that it can be tried on a phone from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
 
 ### Solo network practice

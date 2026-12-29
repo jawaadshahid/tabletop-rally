@@ -177,3 +177,32 @@ test('a try can start part of the way to the nest, with the mower as far behind 
   assert.ok(Math.abs(run.car() - .6 * length) < 25 && chase.phase === 'waiting')
   assert.ok(mowerRun({ part: 3 }).car() < length, 'never past the end')
 })
+
+test('caught: the mower rolls over the car, chokes, throws it up out of the grass box and shuts the lid on it', async () => {
+  const { catchScene, catchTimes, rollOn, thrown, watchFor } = await import('../src/campaign/mower-catch.ts')
+  const { over, pop, land, end } = catchTimes
+  assert.ok(over < pop && pop < land && land < end && end <= 2.3, 'a little over two seconds, start to finish')
+  assert.ok(watchFor < over, 'seen once, it can be cut short before the mower has even stopped')
+  assert.ok(rollOn > chaseTuning.bite + 60, 'the deck ends up over the car')
+  const first = catchScene(0)
+  assert.deepEqual([first.car, first.roll, first.lid, first.height, first.shudder, first.done], ['hit', 0, 0, 0, 0, false])
+  let rolled = 0, highest = 0
+  const seen = []
+  for (let t = 0; t <= end + .1; t += 1 / 120) {
+    const scene = catchScene(t)
+    assert.ok(scene.roll >= rolled - 1e-9 && scene.roll <= rollOn + 1e-9, 'it never rolls back')
+    rolled = scene.roll
+    if (seen.at(-1) !== scene.car) seen.push(scene.car)
+    highest = Math.max(highest, scene.height)
+    assert.equal(scene.height > 0, scene.car === 'thrown' && t > pop + 1e-9, 'only a thrown car is off the ground at ' + t.toFixed(2))
+    if (scene.car === 'under') assert.ok(scene.lid === 0 && (t < over || scene.shudder > .3), 'once stopped it chokes, with the lid shut')
+    if (scene.car === 'thrown' && t > pop + .12) assert.equal(scene.lid, 1, 'the lid is open while the car is out')
+    assert.ok(scene.revs <= 1 && scene.revs >= .3)
+    assert.equal(scene.done, t >= end)
+  }
+  assert.deepEqual(seen, ['hit', 'under', 'thrown', 'boxed'])
+  assert.ok(Math.abs(rolled - rollOn) < 1e-9, 'stopped over the car')
+  assert.ok(highest > thrown * .98 && highest <= thrown)
+  const last = catchScene(end)
+  assert.deepEqual([last.car, last.lid, last.height], ['boxed', 0, 0], 'it ends in the box with the lid shut')
+})
