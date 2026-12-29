@@ -66,6 +66,9 @@ main:not(.in-event) #noise-bar { display: none; }
 #campaign-pause h2 { margin: 0 0 6px; font: var(--display); font-size: 30px; }
 #campaign-pause .go { min-height: 54px; border: 0; border-radius: 10px; background: var(--amber); color: var(--ink); font: var(--display); font-size: 18px; }
 #campaign-pause .plain { min-height: 48px; font-size: 15px; }
+#campaign-pause p { margin: 10px 0 -4px; color: var(--muted); font-size: 13px; }
+#campaign-pause .steer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#campaign-pause .steer [aria-pressed=true] { border-color: var(--amber); color: var(--amber); }
 #campaign-pause button[hidden] { display: none; }
 #campaign-leave svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
 @media (orientation: landscape) and (max-height: 520px) {

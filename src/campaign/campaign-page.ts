@@ -13,7 +13,6 @@ import livingPicture from '../assets/brand/living.webp'
 import roomsPicture from '../assets/brand/rooms.webp'
 import gardenPicture from '../assets/garden/garden-card.webp'
 import { countdownAudio, driveAudio, enableAudio, setMap, setScene, stopDriving } from '../audio.ts'
-import { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
@@ -33,6 +32,7 @@ import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, nothingY
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
+import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
 import { campaignPilot } from './pilot.ts'
 import { strip } from './strips.ts'
@@ -81,7 +81,7 @@ function show(html: string, over = false) {
 }
 const on = (selector: string, act: () => void) => screen.querySelector<HTMLElement>(selector)?.addEventListener('click', act)
 
-const pictures: Record<CourseId, string> = {
+const pictures: Partial<Record<CourseId, string>> = {
   nursery: `url(${nurseryPicture})`, bedroom: `url(${bedroomPicture})`, kitchen: `url(${kitchenPicture})`, living: `url(${livingPicture})`, garden: `url(${gardenPicture})`,
   desk: `url(${roomsPicture}) 0 12% / 200% auto`, games: `url(${roomsPicture}) 100% 12% / 200% auto`, garage: `url(${roomsPicture}) 0 88% / 200% auto`, bathroom: `url(${roomsPicture}) 100% 88% / 200% auto`,
 }
@@ -98,7 +98,7 @@ function house() {
   on('#opening', () => { location.href = './campaign.html?opening=1' })
   for (const button of screen.querySelectorAll<HTMLElement>('[data-room]')) {
     const room = rooms.find(({ id }) => id === button.dataset.room)!, picture = button.querySelector<HTMLElement>('.picture')!
-    const position = pictures[room.id]
+    const position = pictures[room.id]!
     if (position.includes(' ')) picture.style.background = position
     else picture.style.backgroundImage = position
     button.addEventListener('click', () => enter(room, open.has(room.id)))
@@ -193,8 +193,8 @@ stage.failed = (error: unknown) => { console.error(error); show('<div class="col
 
 // ---------------------------------------------------------------- playing an event
 const actions = new Map<string, DigitalControl>([['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'], ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake']])
-const keys = new Set<string>(), buttons = bindDrivingButtons()
-const release = () => { keys.clear(); buttons.clear() }
+const keys = new Set<string>(), hands = drivingHands(shell)
+const release = () => { keys.clear(); hands.clear() }
 addEventListener('blur', release)
 document.addEventListener('visibilitychange', () => { if (document.hidden) release() })
 addEventListener('keydown', event => {
@@ -208,7 +208,7 @@ const leave = document.createElement('button')
 Object.assign(leave, { type: 'button', className: 'round', id: 'campaign-leave', title: 'Pause', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>' })
 leave.setAttribute('aria-label', 'Pause')
 leave.addEventListener('click', () => pause.open())
-const pause = pauseSheet(shell)
+const pause = pauseSheet(shell, hands)
 find('.game-menu').prepend(leave)
 
 /** How near the sleeping giant is to waking. */
@@ -290,7 +290,7 @@ async function play(event: EventId) {
     if (showRate && (pictures++, now - since >= 1000)) { rate = Math.round(pictures * 1000 / (now - since)) + ' fps'; pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
-    buttons.apply(controls, true)
+    hands.apply(controls, me.car)
     if (!menuOpen) carry += delta / 1000
     while (carry >= fixedStep && run.phase !== 'done') {
       // Only the last step's start is needed, to draw between it and its end.
@@ -338,7 +338,7 @@ async function play(event: EventId) {
       if (moment === 'lap' && run.phase === 'running' && event !== 'task') { told = 'Last lap!'; toldFor = 2 }
     }
     if (run.alarm === 'ringing' && run.phase === 'running' && now - beeped > 420) { beeped = now; blip(1760, 1760, .12) }
-    buttons.meter(me.car.charge)
+    hands.meter(me.car.charge)
     const lap = 'Lap ' + Math.min(rules.laps, me.laps + 1) + ' of ' + rules.laps
     write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : event === 'task' ? run.taken + ' of ' + game.task.stars[0] + (room === 'nursery' ? ' bubbles' : ' stars')
       : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
@@ -385,7 +385,7 @@ async function lastSummer() {
     find('#solo-recover').replaceWith(recover)
     recover.addEventListener('click', () => playing?.recover())
     addEventListener('keydown', event => { if (screen.hidden && actions.has(event.code)) { event.preventDefault(); if (!event.repeat) keys.add(event.code) } })
-    playing = await playOpening({ canvas, keys, actions, buttons }, () => {
+    playing = await playOpening({ canvas, keys, actions, hands }, () => {
       nowPlaying('opening')
       pause.during({ leave: () => playing ? playing.stop() : onward(), again: () => { location.href = './campaign.html?opening=1' } }, 'Skip the opening')
       screen.hidden = true

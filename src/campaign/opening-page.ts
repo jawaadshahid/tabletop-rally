@@ -1,7 +1,6 @@
 // Plays the campaign's opening (opening.ts) on campaign.html: the Garden as it is raced, seen as every race is seen, with Nine to drive.
 import type { Entity } from 'playcanvas'
 import { countdownAudio, driveAudio, setMap, setMix, setScene, stopDriving } from '../audio.ts'
-import type { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { savedCar } from '../garage/car-menu.ts'
@@ -16,10 +15,11 @@ import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { pictureCare } from './care.ts'
+import type { DrivingHands } from './hands.ts'
 import { opening, openingRace } from './opening.ts'
 import { dangerEdge, roughEngine, roughMower, wheelbase } from './rough-mower.ts'
 
-type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string, DigitalControl>; buttons: ReturnType<typeof bindDrivingButtons> }
+type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string, DigitalControl>; hands: DrivingHands }
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 const model = (id: string, tint: number) => ({ ...garageCars.find(car => car.id === id)!, tint })
@@ -27,7 +27,7 @@ const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t 
 
 /** `ready` is called once the Garden can be shown, and `over` once the picture is black. `skip` is how many seconds in to start, driven by
  *  the game, and `demo` has the game drive it all. */
-export async function playOpening({ canvas, keys, actions, buttons }: Hands, ready: () => void, over: () => void, { demo = false, skip = 0, showRate = false, paused = () => false }: { demo?: boolean; showRate?: boolean; skip?: number; paused?: () => boolean } = {}) {
+export async function playOpening({ canvas, keys, actions, hands }: Hands, ready: () => void, over: () => void, { demo = false, skip = 0, showRate = false, paused = () => false }: { demo?: boolean; showRate?: boolean; skip?: number; paused?: () => boolean } = {}) {
   const game = openingRace(1 + Math.floor(Math.random() * 1e6)), { run, me, rules, place } = game, { chase } = rules
   // Nine, Ace and the other two, and last the small car that has stalled: it is the player's own.
   const nine = model('classic', 0xc8202a), cars = [nine, model('dome', 0xe0a326), model('hyper', 0x22252c)]
@@ -89,7 +89,7 @@ export async function playOpening({ canvas, keys, actions, buttons }: Hands, rea
     if (showRate && (pictures++, now - since >= 1000)) { write(find('#best-lap'), Math.round(pictures * 1000 / (now - since)) + ' fps'); pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
-    buttons.apply(controls, true)
+    hands.apply(controls, me.car)
     // The last moment is drawn out.
     carry += delta / 1000 * (run.phase === 'ending' ? opening.slow : 1)
     while (carry >= fixedStep && run.phase !== 'done') {
@@ -144,7 +144,7 @@ export async function playOpening({ canvas, keys, actions, buttons }: Hands, rea
       // The music stops dead.
       if (moment === 'mower') { setMix({ ...mix, music: 0 }); engine.note(70, 130, .8, 'sawtooth', .5); told = 'The mower!'; toldFor = 2 }
     }
-    buttons.meter(me.car.charge)
+    hands.meter(me.car.charge)
     const ahead = game.rivals.filter(({ slot, gone }) => !gone && game.along(game.race.driver(slot).sample) > game.along(me.sample)).length
     write(find('#lap-number'), chased ? 'Get to the line!' : 'Last lap · ' + (run.phase === 'countdown' ? '1st' : ['1st', '2nd', '3rd'][ahead]))
     write(find('#lap-time'), (tenths => Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10)(Math.floor(run.time * 10)))

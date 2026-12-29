@@ -1,6 +1,8 @@
 // What keeps the campaign's races going on a phone that is struggling: a picture that gets lighter when it is drawn too slowly, a pause, and
 // a note of what was being played, for when the phone runs out of graphics memory and the page has to load again.
 
+import type { DrivingHands } from './hands.ts'
+
 /** Points drawn for each point of the screen, at most, from the start and then after each time the picture has been too slow. */
 export const sharpness = [1.5, 1.2, 1]
 /** Slower than this many ms a picture, on average over `over` of them, and it is made lighter. The first `settling` ms do not count. */
@@ -49,15 +51,19 @@ export function cutOff() {
 }
 
 /** A pause. `leave` says what the way out is called. Going to another app pauses as well. */
-export function pauseSheet(shell: HTMLElement) {
+export function pauseSheet(shell: HTMLElement, hands: Pick<DrivingHands, 'steering' | 'choose'>) {
   const sheet = document.createElement('div')
   sheet.id = 'campaign-pause'
   sheet.hidden = true
-  sheet.innerHTML = '<div><h2>Paused</h2><button type="button" class="go" data-do="on">Carry on</button><button type="button" class="plain" data-do="again">Start again</button><button type="button" class="plain" data-do="leave"></button></div>'
+  sheet.innerHTML = '<div><h2>Paused</h2><button type="button" class="go" data-do="on">Carry on</button><button type="button" class="plain" data-do="again">Start again</button><button type="button" class="plain" data-do="leave"></button><p>Steering</p><div class="steer"><button type="button" class="plain" data-steer="stick">Stick</button><button type="button" class="plain" data-steer="bar">Bar</button></div></div>'
   shell.append(sheet)
   const button = (name: string) => sheet.querySelector<HTMLButtonElement>(`[data-do=${name}]`)!
   let ways: { leave: () => void; again?: () => void } | undefined
   const close = () => { sheet.hidden = true }
+  const steers = [...sheet.querySelectorAll<HTMLButtonElement>('[data-steer]')]
+  const chosen = () => { for (const each of steers) each.setAttribute('aria-pressed', String(each.dataset.steer === hands.steering)) }
+  for (const each of steers) each.addEventListener('click', () => { hands.choose(each.dataset.steer as 'stick' | 'bar'); chosen() })
+  chosen()
   button('on').addEventListener('click', close)
   button('again').addEventListener('click', () => { close(); ways?.again?.() })
   button('leave').addEventListener('click', () => { close(); ways?.leave() })

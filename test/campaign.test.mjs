@@ -173,6 +173,13 @@ test('a picture drawn too slowly gets lighter a step at a time, and a pause or o
   assert.equal(slow.level, sharpness.length - 1)
 })
 
+test('the campaign steers as the game does: the stick, or the bar for whoever chose it', () => {
+  assert.match(read('../campaign.html'), /data-drive-stick/)
+  const hands = read('../src/campaign/hands.ts')
+  assert.match(hands, /savedSteering\(\)/)
+  for (const file of ['campaign-page', 'opening-page']) assert.match(read(`../src/campaign/${file}.ts`), /hands\.apply\(controls, me\.car\)/)
+})
+
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {
   for (const id of ['opening', ...['bedroom', 'nursery'].flatMap(room => ['open', 'boss', 'end'].map(part => room + '/' + part))]) {
     const panels = strip(id, '#ffffff')
