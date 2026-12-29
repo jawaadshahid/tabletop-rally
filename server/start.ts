@@ -11,6 +11,8 @@ const garage = await readFile(new URL('garage-shed.html', dist))
 // The campaign's mower chase in rough, in two versions, to try on a phone from a hosted preview. No menu leads to either.
 const mowerChase = await readFile(new URL('mower-chase.html', dist))
 const longGrass = await readFile(new URL('long-grass.html', dist))
+// The campaign in rough, for the same reason.
+const campaign = await readFile(new URL('campaign.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
@@ -45,8 +47,8 @@ const server = createServer((request, response) => profile(request, response, ()
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html' || path === '/mower-chase.html' || path === '/long-grass.html') {
-    const page = path === '/garage-shed.html' ? garage : path === '/mower-chase.html' ? mowerChase : path === '/long-grass.html' ? longGrass : index
+  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html' || path === '/mower-chase.html' || path === '/long-grass.html' || path === '/campaign.html') {
+    const page = path === '/garage-shed.html' ? garage : path === '/mower-chase.html' ? mowerChase : path === '/long-grass.html' ? longGrass : path === '/campaign.html' ? campaign : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': page.length,

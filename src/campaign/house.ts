@@ -1,5 +1,5 @@
 // The house as the campaign knows it: its nine rooms in the order the story goes through them, what there is to win in each, and what
-// this browser remembers of it. No drawing here, so that a test can read it. Only the Nursery can be played so far (`built`).
+// this browser remembers of it. No drawing here, so that a test can read it. The Bedroom and the Nursery can be played so far (`built`).
 import type { CourseId } from '../route.ts'
 
 export type EventId = 'race' | 'task' | 'boss'
@@ -7,8 +7,8 @@ export const eventIds: readonly EventId[] = ['race', 'task', 'boss']
 export type Room = { id: CourseId; name: string; hour: number; rival: string; boss: string; built?: boolean }
 
 export const rooms: readonly Room[] = [
-  { id: 'nursery', name: 'Nursery', hour: 7, rival: 'Wobble', boss: 'The baby', built: true },
-  { id: 'bedroom', name: 'Bedroom', hour: 8, rival: 'Button', boss: 'The sleeping giant' },
+  { id: 'bedroom', name: 'Bedroom', hour: 7, rival: 'Button', boss: 'The sleeping giant', built: true },
+  { id: 'nursery', name: 'Nursery', hour: 8, rival: 'Wobble', boss: 'The baby', built: true },
   { id: 'bathroom', name: 'Bathroom', hour: 9, rival: 'Socks', boss: 'The big wave' },
   { id: 'desk', name: 'Study', hour: 10, rival: 'Scuff', boss: 'The cat' },
   { id: 'games', name: 'Games Room', hour: 11, rival: 'Domino', boss: 'The domino rally' },

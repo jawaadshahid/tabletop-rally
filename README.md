@@ -55,6 +55,17 @@ A second rough try at the mower chase, seen from just behind the car. Run `npm r
 - The page draws its own plain lawn. The layout needs about 7.7 m by 2.4 m of grass at the Garden's scale, far more than the Garden has now, so the Garden would be redrawn around it if this version is chosen.
 - No menu leads to the page. It is built and served at `/long-grass.html` for the same reason as the mower chase.
 
+### Campaign preview
+
+The campaign in rough, with two of its nine rooms to play. Run `npm run dev` and open `/campaign.html`. It opens on last summer's final, which is [the long grass](#the-long-grass-preview) with a red car, then a few comic panels (placeholder sketches), then the house. Tap a lit room to play it. Stars are kept in this browser, and three for each room so far open the next door.
+
+- **Bedroom.** The race is two laps against Button, Ace and Pip. Glow run is a trail of stars that each add time. In the sleeping giant, bumps make noise anywhere and speed makes noise on the bed, and on the last lap the alarm rings until you reach the phone.
+- **Nursery.** The race is against Wobble, Ace and Pip. Bubble trouble is ten bubbles in 80 seconds. In Nap time the baby is awake and goes to whichever side of the crib you pass next. The far side of the road is out of its reach, and the lullaby button buys you one side.
+- After three losses in a row a boss gets easier, for two stars at most.
+- `?room=nursery` opens a room, and with `&event=race`, `task` or `boss` goes straight to an event. `&demo=1` has the game drive it, `&demo=careless` drives it badly and `&skip=60` starts a minute in. `?fps=1` shows the pictures drawn each second and `?fresh=1` forgets the stars.
+- Everything runs on the device: `src/campaign/events.ts` runs the server's own race code with the campaign's rules and numbers over it. The house and its stars are in `house.ts`, the boss baby in `awake-baby.ts`, the comic in `strips.ts` and the page in `campaign-page.ts`. `test/campaign.test.mjs` plays it.
+- No menu leads to the page. It is built and served at `/campaign.html` so that it can be tried from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
+
 ### Solo network practice
 
 For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.

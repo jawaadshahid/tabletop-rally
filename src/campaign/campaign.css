@@ -43,11 +43,16 @@ main:not(.in-event) > header, main:not(.in-event) > footer, main:not(.in-event) 
 
 /* The comic. */
 .comic { display: grid; gap: 8px; }
-.comic svg { display: block; width: 100%; max-height: 22dvh; border: 3px solid #fff; border-radius: 3px; background: #222; opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s; }
+.comic svg { display: block; width: auto; max-width: 100%; height: auto; max-height: 21dvh; aspect-ratio: 8 / 5; margin: 0 auto; border: 3px solid #fff; border-radius: 3px; background: #222; opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s; }
 .comic svg.shown { opacity: 1; transform: none; }
 .comic.few svg { max-height: 36dvh; }
 
+#noise-bar { position: absolute; z-index: 2; left: calc(max(12px, env(safe-area-inset-left)) + 116px); top: calc(max(12px, env(safe-area-inset-top)) + 92px); display: grid; gap: 5px; width: min(46vw, 230px); padding: 8px 11px; border-radius: 9px; background: #0c111cb8; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
+main:not(.in-event) #noise-bar { display: none; }
+#noise-bar i { height: 9px; border-radius: 5px; background: linear-gradient(90deg, #69d7b0, #ffc83d 60%, #ff4b3a) 0 0 / min(46vw, 230px) 100%; clip-path: inset(0 calc(100% - var(--noise, 0) * 1%) 0 0 round 5px); box-shadow: none; }
+
 /* The results. */
+#campaign h2.big { font-size: 46px; }
 .result { min-height: 100%; align-content: center; text-align: center; }
 .result .stars { justify-content: center; font-size: 54px; }
 .result .stars svg.won { animation: pop .45s cubic-bezier(.3, 1.8, .5, 1) backwards; }

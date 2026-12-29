@@ -1,0 +1,214 @@
+// The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
+// a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
+import { aiDriver } from '../../server/ai-driver.ts'
+import { trackRace } from '../../server/garage-race.ts'
+import { bedroom } from '../bedroom/bedroom-course.ts'
+import { bedroomHazards } from '../bedroom/hazards.ts'
+import { bedroomRescue } from '../bedroom/rescue.ts'
+import { fixedStep } from '../driving.ts'
+import type { Controls } from '../driving.ts'
+import type { GarageCar, GarageTrack, LooseProp } from '../garage/garage-physics.ts'
+import { nurseryHazards } from '../nursery/hazards.ts'
+import { nursery } from '../nursery/nursery-course.ts'
+import { nurseryRescue } from '../nursery/rescue.ts'
+import { awakeBaby } from './awake-baby.ts'
+import { helpedStars } from './house.ts'
+import type { EventId } from './house.ts'
+
+export type BuiltRoom = 'bedroom' | 'nursery'
+export const rules = {
+  countdown: 3,
+  /** Two laps, at about a minute each: this is played standing at a bus stop. */
+  laps: 2,
+  /** The rivals, and how quick each is: 1 never lifts (ai-driver.ts). The first is the room's own, the second always Ace. */
+  rivals: {
+    bedroom: [{ name: 'Button', pace: .83 }, { name: 'Ace', pace: .92 }, { name: 'Pip', pace: .75 }],
+    nursery: [{ name: 'Wobble', pace: .87 }, { name: 'Ace', pace: .95 }, { name: 'Pip', pace: .78 }],
+  },
+  /** How near a car's middle has to come to a thing to collect it, in units, and what that gives the boost meter. */
+  reach: 34, charge: .25,
+  /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
+  bubbles: { clock: 80, count: 16, stars: [10, 13, 16] },
+  /** Glow run: s on the clock at the start and for each glow star; how many there are; and how many earn one, two and three stars. */
+  glow: { clock: 14, each: 3.7, count: 16, stars: [8, 12, 16] },
+  /** The baby: this many grabs and no more, or `eased` once it has won three times running; and the most grabs for three stars and two. */
+  baby: { grabs: 3, eased: 5, clean: [0, 1] },
+  /** The sleeping giant: they wake when the noise reaches 1. Driving into something at `loudest` units/s is worth all of it, and on the
+   *  bed `onBed` times that; ramps and landings are free, since nobody can help those. On the bed a car is silent up to `tiptoe` units/s and
+   *  makes `engine` a second for each 100 above it. Noise dies down slowly by itself. On the last lap the alarm rings from the time the car
+   *  is under the bed until it reaches the phone. `eased` is what all noise is multiplied by after three losses. The loudest it may have
+   *  been for three stars and two. */
+  sleeper: { loudest: 1300, least: 90, onBed: 1.6, tiptoe: 270, engine: .085, fades: .006, alarm: .04, eased: .7, quiet: [.6, .8] },
+}
+
+export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
+export type Result = { stars: number; line: string }
+export type Moment = 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir'
+
+const wrap = (value: number, n: number) => ((value % n) + n) % n
+const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
+type Pose = (sample: number) => { x: number; y: number; z: number; heading: number }
+
+/** Things to collect all the way round the lap, each on one side of the road or the other, so that there is a line to find. */
+export function lay(pose: Pose, n: number, start: number, count: number, offs: number[]): Pickup[] {
+  return Array.from({ length: count }, (_, i) => {
+    const sample = wrap(start + 45 + i * (n - 90) / (count - 1), n), off = offs[i % offs.length], { x, y, z, heading } = pose(sample)
+    return { sample, off, x: x - Math.sin(heading) * off, y: y + Math.cos(heading) * off, z, taken: false, shown: true }
+  })
+}
+
+type Coming = () => { side: string; eta: number }
+/** What a room brings: its track, and its hazards run for whoever is in this try. */
+const kits = {
+  bedroom: {
+    track: bedroom.track as GarageTrack, edges: bedroom.edges,
+    run(scene: Scene, seed: number) {
+      const hazards = bedroomHazards(bedroom.hazards, seed, scene.world, scene.course)
+      return { bedroom: hazards, nursery: undefined, step: hazards.step, rescue: (session: Session) => bedroomRescue(session), riding: (_car: GarageCar): string | undefined => undefined }
+    },
+  },
+  nursery: {
+    track: nursery.track as GarageTrack, edges: nursery.edges,
+    run(scene: Scene, seed: number, hunted?: Coming) {
+      const awake = hunted && awakeBaby(nursery.hazards.baby, hunted), hazards = nurseryHazards(nursery.hazards, seed, scene.world, awake && (clock => awake(clock.lulls)))
+      return { bedroom: undefined, nursery: hazards, step: hazards.step, rescue: (session: Session) => nurseryRescue(session, sample => nursery.edges[sample]), riding: (car: GarageCar): string | undefined => hazards.carried(car)?.by }
+    },
+  },
+}
+type Extras = NonNullable<Parameters<typeof trackRace>[1]>
+type Scene = Parameters<Extras>[0]
+type Session = Parameters<ReturnType<Extras>['driver']>[0]
+
+const { bed, phone } = bedroom.hazards
+/** Is this car up on the bed? */
+export const onBed = (car: { x: number; y: number; z: number }) => car.z > bed.z - 30 && car.x > bed.x0 && car.x < bed.x1 && car.y > bed.y0 && car.y < bed.y1
+
+/** One try. Call `step` 120 times a second. `help` is for a driver who has lost three times running. */
+export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help = false } = {}) {
+  const kit = kits[room], { track, edges } = kit, boss = event === 'boss' ? room === 'nursery' ? 'baby' : 'sleeper' : undefined
+  let hazards!: ReturnType<(typeof kits)[BuiltRoom]['run']>, props!: LooseProp[]
+  /** The side of the crib the car gets to next, and in how long. */
+  const coming: Coming = () => {
+    const { car, sample } = race.driver(0), speed = Math.max(180, Math.hypot(car.vx, car.vy)), per = race.course.length / n
+    return sides.map(({ side, sample: there }) => ({ side, eta: wrap(there - sample, n) * per / speed })).reduce((a, b) => a.eta < b.eta ? a : b)
+  }
+  const race = trackRace(track, scene => {
+    props = scene.props
+    hazards = kit.run(scene, seed, boss === 'baby' ? () => coming() : undefined)
+    return { step: cars => hazards.step(cars), driver: hazards.rescue, clear: () => true, moving: true, state: () => ({}) }
+  }, sample => edges[sample])
+  const { n, finishSample } = race.course
+  const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
+    const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
+    return { side, sample: race.course.locate(grab.x, grab.y, grab.z).sample }
+  })
+  const rivals = event === 'race' ? rules.rivals[room].map((rival, i) => ({ ...rival, slot: i + 1, mind: aiDriver(race.course, seed * 10 + i, rival.pace), home: 0 })) : []
+  // The player starts at the back, with everyone to pass.
+  if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) } else race.join(0)
+  const me = race.driver(0), task = room === 'nursery' ? rules.bubbles : rules.glow, ordered = room === 'bedroom'
+  const pickups = event !== 'task' ? [] : ordered ? lay(race.course.pose, n, finishSample, task.count, [48, -46, 38, -50, 0]).map(star => onBed(star) ? { ...star, z: star.z + 50 } : star) : lay(race.course.pose, n, finishSample, task.count, [-56, 50, -24, 56, -50])
+  const run = {
+    phase: 'countdown' as 'countdown' | 'running' | 'done', left: rules.countdown, time: 0,
+    /** s left of a task. */
+    clock: task.clock, taken: 0,
+    /** The most grabs there may be, and how many there have been. */
+    allowed: help ? rules.baby.eased : rules.baby.grabs, grabs: 0,
+    /** How near the sleeper is to waking, 0 to 1, the loudest it has been, and whether the last lap's alarm is ringing. */
+    noise: 0, loudest: 0, alarm: 'waiting' as 'waiting' | 'ringing' | 'stopped',
+    result: undefined as Result | undefined,
+    /** What has happened since they were last read, for the sounds, and what each car has run into. */
+    moments: [] as Moment[], heard: [] as NonNullable<ReturnType<typeof race.garageState>['hits']>,
+  }
+  let riding: string | undefined, laps = 0, stirred = false, upTo = 0
+  // The next two glow stars are lit. Taking the second gives up the first.
+  const show = () => { if (ordered) pickups.forEach((pickup, i) => { pickup.shown = i >= upTo && i < upTo + 2 }) }
+  show()
+
+  /** How far a car has come, in laps. The grid is behind the line. */
+  function far(slot: number) {
+    const { laps, gate, sample } = race.driver(slot), ahead = wrap(sample - finishSample, n) / n
+    return laps + (gate === 0 && ahead > .5 ? ahead - 1 : ahead)
+  }
+  const position = () => 1 + rivals.filter(({ slot, home }) => home || far(slot) > far(0)).length
+
+  function finish(stars: number, line: string) {
+    run.phase = 'done'
+    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line }
+  }
+  function judge() {
+    if (event === 'race') {
+      if (me.laps < rules.laps) return
+      const [own, ace] = rivals, { name } = own
+      finish(1 + Number(!own.home) + Number(!ace.home), !own.home && !ace.home ? `You beat ${name} and Ace!` : !own.home ? `You beat ${name}. Ace got away.`
+        : !ace.home ? `You beat Ace, but not ${name}.` : `You came ${position() === 3 ? 'third' : 'last'}. ${name} is still ahead of you.`)
+    } else if (event === 'task') {
+      if (run.taken < task.count && upTo < task.count && run.clock > 0) return
+      const stars = task.stars.filter(least => run.taken >= least).length, one = ordered ? 'glow star' : 'bubble'
+      finish(stars, stars === 3 ? `Every ${one}, with ${run.clock.toFixed(1)} s to spare!` : stars ? plural(run.taken, one) + '.' : `${plural(run.taken, one)}. You need ${task.stars[0]}.`)
+    } else if (boss === 'baby') {
+      if (run.grabs > run.allowed) finish(0, 'The baby has decided to keep you.')
+      else if (me.laps >= rules.laps) finish(3 - rules.baby.clean.filter(most => run.grabs > most).length, run.grabs ? `You got past the baby. ${plural(run.grabs, 'grab')}.` : 'Never touched! The baby is baffled.')
+    } else if (run.noise >= 1) finish(0, run.alarm === 'ringing' ? 'The alarm woke them.' : 'You woke them up.')
+    else if (me.laps >= rules.laps) {
+      const stars = 3 - rules.sleeper.quiet.filter(most => run.loudest > most).length
+      finish(stars, stars === 3 ? 'Silent as a sock. Still snoring!' : stars === 2 ? 'They stirred, and slept on.' : 'That was close. One eye was open.')
+    }
+  }
+  /** The sleeping giant's rules: what makes noise, and the alarm on the last lap. */
+  function listen(car: GarageCar, hit?: (typeof run.heard)[number]) {
+    const { loudest, least, onBed: louder, tiptoe, engine, fades, alarm, eased } = rules.sleeper, here = onBed(car)
+    let noise = 0
+    if (hit && hit[1] !== 'bump' && hit[1] !== 'landing' && hit[2] > least) noise += hit[2] / loudest * (here ? louder : 1)
+    if (here) noise += engine * Math.max(0, Math.hypot(car.vx, car.vy) - tiptoe) / 100 * fixedStep
+    if (run.alarm === 'waiting' && me.laps === rules.laps - 1 && wrap(me.sample - alarmFrom, n) < 60) { run.alarm = 'ringing'; run.moments.push('alarm') }
+    if (run.alarm === 'ringing') {
+      noise += alarm * fixedStep
+      if (here && Math.hypot(car.x - phone.x, car.y - phone.y) < 95) { run.alarm = 'stopped'; run.moments.push('snooze') }
+    }
+    run.noise = Math.max(0, Math.min(1, run.noise + noise * (help ? eased : 1) - fades * fixedStep))
+    run.loudest = Math.max(run.loudest, run.noise)
+    if (run.noise > .6 !== stirred) { stirred = !stirred; if (stirred) run.moments.push('stir') }
+  }
+  const alarmFrom = room === 'bedroom' ? race.course.locate((bed.x0 + bed.x1) / 2 - 300, -1160, 0).sample : 0
+
+  function step(controls: Controls) {
+    if (run.phase === 'done') return
+    if (run.phase === 'countdown') {
+      const before = Math.ceil(run.left)
+      run.left -= fixedStep
+      if (run.left > 0) { if (Math.ceil(run.left) < before) run.moments.push('beep'); return }
+      run.phase = 'running'
+      run.moments.push('go')
+    }
+    run.time += fixedStep
+    const racing = rivals.filter(rival => !rival.home), cars = [0, ...racing.map(({ slot }) => slot)].map(slot => race.driver(slot).car)
+    race.step([{ slot: 0, controls }, ...racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))], true, true)
+    for (const rival of racing) if (race.driver(rival.slot).laps >= rules.laps && me.laps < rules.laps) rival.home = run.time
+    if (me.laps > laps) { laps = me.laps; run.moments.push('lap') }
+
+    const { car } = me, by = hazards.riding(car), hits = race.garageState().hits
+    // Ones nobody has read yet are kept, but not for ever.
+    if (hits) run.heard = [...run.heard, ...hits].slice(-12)
+    if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
+    riding = by
+    if (boss === 'sleeper') listen(car, hits?.find(([slot]) => slot === 0))
+    if (event === 'task') run.clock = Math.max(0, run.clock - fixedStep)
+    for (const [i, pickup] of pickups.entries()) {
+      if (pickup.taken || !pickup.shown || car.phase === 'crashed' || Math.abs(car.z - pickup.z) > (ordered ? 80 : 45) || Math.hypot(car.x - pickup.x, car.y - pickup.y) > rules.reach + (ordered ? 8 : 0)) continue
+      pickup.taken = true
+      run.taken++
+      if (ordered) { run.clock += rules.glow.each * (i + 1 - upTo); upTo = i + 1 }
+      car.charge = Math.min(1, (car.charge ?? 1) + rules.charge)
+      run.moments.push('take')
+      show()
+      break
+    }
+    judge()
+  }
+  /** Every car still on the track, by slot. */
+  const cars = (): (GarageCar | undefined)[] => [me.car, ...[1, 2, 3].map(slot => rivals.find(rival => rival.slot === slot && !rival.home) && race.driver(slot).car)]
+  /** The next thing on the road to collect. */
+  const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0]
+  return { room, event, boss, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
+}
+export type CampaignEvent = ReturnType<typeof campaignEvent>
