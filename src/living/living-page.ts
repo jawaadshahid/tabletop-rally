@@ -10,6 +10,7 @@ import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
 import { living, livingSession } from './living-course.ts'
+import { livingDriver } from './living-drivers.ts'
 import { livingRenderer } from './living-render.ts'
 
 const clock = (seconds: number) => {
@@ -40,6 +41,11 @@ async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place, ?off= that many units to a driver's right. ?time= sets the hazards' clock, in seconds,
   // ?hold stops everything there, and ?speed measures how long pictures take in a few places instead of driving.
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at'))
+  // ?look=<x,y> stands the camera over that spot of the plan, in metres (a third number is how high), ?zoom=<.2 to 4> goes closer or
+  // further off, and ?bare takes the lap clock and the buttons out of the picture.
+  const spot = asked.get('look')?.split(',').map(Number), zoom = Number(asked.get('zoom')) || 1, { unitsPerMetre } = living.track
+  const looked = spot && { x: (spot[0] - 4.3) * unitsPerMetre, y: (spot[1] - 3.3) * unitsPerMetre, z: (spot[2] ?? 0) * unitsPerMetre }
+  if (asked.has('bare')) for (const part of document.querySelectorAll<HTMLElement>('header, footer, .course-map')) part.style.display = 'none'
   const session = livingSession(), { car } = session.state, chosen = savedCar()
   if (at > 0 && at < 1) session.startAt(at)
   if (asked.has('off')) {
@@ -73,6 +79,8 @@ async function start() {
     return
   }
 
+  // ?auto lets a computer driver take the wheel, to watch a lap being driven.
+  const robot = asked.has('auto') ? livingDriver(Number(asked.get('auto')) || 3) : undefined
   const showPlace = courseMap(session.course.points)
   const view = followerOf(car), before = { ...car }, shown = { ...car }
   let carry = 0, last = performance.now()
@@ -80,9 +88,10 @@ async function start() {
     requestAnimationFrame(frame)
     const delta = Math.min(50, now - last)
     last = now
-    const controls: Controls = { left: false, right: false, gas: false, brake: false }
+    let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
     buttons.apply(controls, true)
+    if (robot) controls = robot(car, session.state.sample, true)
     if (controls.gas || controls.brake) shell.classList.add('keyboard-help-faded')
     if (!menu.open && !asked.has('hold')) carry += delta / 1000
     while (carry >= fixedStep) {
@@ -101,7 +110,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(view, [shown], session.props)
+    draw(looked ?? view, [shown], session.props, zoom === 1 ? {} : { effect: { orbit: 0, zoom } })
     showPlace([car], 0)
     buttons.meter(car.charge)
     write(find('#lap-number'), 'Lap ' + (laps + 1))

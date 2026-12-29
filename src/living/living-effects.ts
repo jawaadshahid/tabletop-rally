@@ -164,7 +164,8 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
       fade(markGlow, .1 + .32 * turn.out * (.6 + .4 * Math.sin(tick * .55)))
     }
 
-    // The fire flickers, and burns up before it spits.
+    // The fire flickers, and burns up before it spits. Its glow on the hearth wavers gently: a few slow waves that never
+    // line up, not a strobe.
     const fire = emberAt(time), landing = embers.spots[clock.embers[0]] ?? embers.spots[0]
     for (const [i, set] of tongues.entries()) {
       const frame = Math.floor(time * 9 + i * 1.7) % frames, tall = .75 + .2 * Math.sin(time * 7.3 + i * 2.1) + .12 * Math.sin(time * 13.1 + i) + .5 * fire.flare * (i === 2 ? 1 : .5)
@@ -174,8 +175,8 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
       }
     }
     fade(hot, 1)
-    hearthGlow.render!.meshInstances[0].setParameter('material_opacity', .2 + .08 * Math.sin(time * 9.1) + .05 * Math.sin(time * 23) + .2 * fire.flare)
-    fireLight.light!.intensity = near(embers.from.x, embers.from.y, 1500) ? 1.1 + .25 * Math.sin(time * 9.1) + .5 * fire.flare : 0
+    hearthGlow.render!.meshInstances[0].setParameter('material_opacity', .24 + .035 * Math.sin(time * 5.3) + .022 * Math.sin(time * 11.7) + .012 * Math.sin(time * 19.3) + .12 * fire.flare)
+    fireLight.light!.intensity = near(embers.from.x, embers.from.y, 1500) ? 1.1 + .1 * Math.sin(time * 5.3) + .06 * Math.sin(time * 11.7) + .3 * fire.flare : 0
     coal.enabled = fire.out && fire.glow > .05
     coalGlow.enabled = fire.fly >= 1 && fire.glow > .03
     if (coal.enabled) {

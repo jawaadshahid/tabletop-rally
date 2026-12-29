@@ -6,6 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
+import { madeFrom } from '../src/garage/impacts.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
@@ -162,6 +163,29 @@ test('the road is made of tape, objects, drops and furniture, and nothing stands
     const x = p[0] - (q[1] - p[1]) / l * off, y = p[1] + (q[0] - p[0]) / l * off
     assert.ok(!world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 3, z1: 12, halfX: 9, halfY: 9, cos: 1, sin: 0 }, s)), `point ${i}, side ${side}`)
   }
+})
+
+test('nothing that lines the road comes twice: every hard edge is a row of one-off things, each with something to hit and a sound', () => {
+  const runs = living.shapes.filter(s => s.n === 'Edge run'), small = living.shapes.filter(s => s.n === 'Edge block')
+  const names = [...runs.map(s => s.kind), ...small.map(s => s.thing)]
+  assert.ok(runs.length > 20 && small.length > 8, `${runs.length} long things, ${small.length} small ones`)
+  assert.equal(new Set(names).size, names.length, names.filter((name, i) => names.indexOf(name) !== i).join(', ') + ' twice')
+  assert.ok(names.every(Boolean), 'each has a name')
+  for (const run of runs) {
+    const solid = living.track.colliders.filter(c => c.name === 'Edge ' + run.kind)
+    assert.ok(solid.length >= run.path.length - 1, run.kind + ' is solid all along')
+    assert.ok(madeFrom('Edge ' + run.kind), run.kind + ' has a sound')
+    // Its line stays off the road: the nearest point of the middle is further away than the road is wide there.
+    for (const [x, y] of run.path) {
+      const near = points.reduce((best, p, i) => Math.abs(p[2] - run.z0) < 60 && Math.hypot(p[0] - x, p[1] - y) < best[0] ? [Math.hypot(p[0] - x, p[1] - y), i] : best, [Infinity, 0])
+      assert.ok(near[0] > living.edges[near[1]] + 2, `${run.kind} at ${x}, ${y}`)
+    }
+  }
+  // Nothing else in the layout is there more than once but what a piece of furniture is made of, or what belongs in numbers.
+  const many = new Set(['Sofa arm', 'Seat cushion', 'Back cushion', 'Side table leg', 'Piano leg', 'Black key', 'Coffee table leg', 'Armchair arm', 'Candlestick', 'Hearth kerb', 'Skirting', 'Rug fringe'])
+  const counts = new Map()
+  for (const s of living.shapes) if (s.k !== 'sheet' && !/^(Edge|Popcorn|Wool|Toboggan|Guitar case|Flat pack|Music book|Pillow)/.test(s.n)) counts.set(s.n, (counts.get(s.n) ?? 0) + 1)
+  assert.deepEqual([...counts].filter(([name, count]) => count > 1 && !many.has(name)).map(([name]) => name), [])
 })
 
 test('a car may cross the tape and come back, but one that cuts over the rug to a later stretch goes back to where it left', () => {

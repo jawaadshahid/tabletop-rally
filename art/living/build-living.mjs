@@ -172,19 +172,18 @@ span('Firebox', breast.x1 - .01, 2.8, breast.x1, 3.8, hearth, .62, '#24201d', { 
 span('Mantel', 0, breast.y0 - .1, breast.x1 + .1, breast.y1 + .1, 1.1, .06, walnut, { solid: false })
 surface('hearth', [flat(breast.x1, slab.y0, slab.x1, slab.y1, hearth), flat(0, slab.y0, breast.x1, breast.y0, hearth), flat(0, breast.y1, breast.x1, slab.y1, hearth)], slate)
 span('Hearth', 0, slab.y0, slab.x1, slab.y1, 0, hearth - .004, '#3d4044', { top: true })
-span('Fender', breast.x1 + .05, slab.y0 + .04, breast.x1 + .09, slab.y1 - .04, hearth, .09, brass)
+span('Fire front', breast.x1 + .05, slab.y0 + .04, breast.x1 + .09, slab.y1 - .04, hearth, .07, '#2a2a2c')
 // A slate leans against each end of the slab: the way up and the way down.
 for (const [from, to] of [[nearest(fire, 4.9, 0), nearest(fire, 4.55, hearth)], [nearest(fire, 2.05, hearth), nearest(fire, 1.7, 0)]]) {
   ribbon('hearth', from, to, slate, { wider: 8, up: .2 })
   for (const s of [-1, 1]) wall('Hearth kerb', from, to, s, '#3d4044')
 }
 span('Fire logs', .04, 3.0, .26, 3.6, hearth, .16, '#3a2a20', { solid: false })
-// What stands on the hearth's outer edge: the road is between these and the fender.
-can('Log basket', .985, 2.42, hearth, .1, .2, '#9c7446')
-can('Coal scuttle', .99, 3.28, hearth, .085, .17, '#3a3c40')
-can('Fire irons', 1.0, 4.16, hearth, .07, .42, brass)
-span('Bellows', .93, 3.68, 1.07, 3.88, hearth, .05, '#7a3b2a')
-span('Matchbox', .94, 2.82, 1.05, 2.9, hearth, .035, '#c8483c')
+// Beside the slab, on the boards: the logs, the coal and the irons. The hearth's own outer edge is its fender (the edges, below).
+can('Log basket', 1.36, 2.3, 0, .15, .26, '#9c7446')
+can('Coal scuttle', 1.3, 4.36, 0, .1, .2, '#3a3c40')
+can('Fire irons', .2, 4.78, 0, .08, .5, brass)
+span('Bellows', 1.2, 3.86, 1.34, 4.1, 0, .05, '#7a3b2a')
 // On the mantelpiece, and over it: out of every car's way.
 span('Mantel clock', .08, 3.18, .24, 3.42, 1.16, .2, walnut, { solid: false })
 for (const y of [2.5, 4.1]) can('Candlestick', .16, y, 1.16, .03, .22, brass, { solid: false })
@@ -196,7 +195,6 @@ const shelves = { x0: .95, x1: 2.62, y1: .34 }
 span('Bookcase', shelves.x0, 0, shelves.x1, shelves.y1, 0, 1.9, oak)
 can('Plant pot', 2.86, .2, 0, .13, .24, '#b5653c')
 // Books that have come down already, in a pile by the corner.
-span('Book pile', 1.02, 1.12, 1.3, 1.32, 0, .11, '#3f7fbf')
 
 // ---- 8: the sofa: its base, back and arms, two seat cushions to drive on, and what is lying about on them.
 const sofa = { x0: 3.1, x1: 5.7, y1: .9, in0: 3.35, in1: 5.45, crack: .3 }
@@ -227,7 +225,6 @@ span('Paperback', sofa.x1 - .04, .46, sideTable.x0 + .04, .78, arm - .024, .02, 
 can('Table lamp', 6.08, .34, arm, .07, .5, brass)
 span('Framed photo', 5.84, .28, 5.98, .31, arm, .13, '#3a3c40')
 span('Sheet music', 6.14, .26, 6.2, .44, arm, .05, paper)
-can('Teacup', 6.26, .37, arm, .04, .055, ivory)
 
 // ---- 9: the piano: its case against the wall, the black keys along the back of the road and the white ones under it.
 const piano = { x0: 6.42, x1: 7.92, case: .3, y1: .78, k0: 6.5, k1: 7.85 }
@@ -255,8 +252,8 @@ span('Hi-fi lights', speaker.x0 + .06, speaker.y1, speaker.x0 + .3, speaker.y1 +
 
 // ---- 10: the sideboard along the right wall, with the record player on it and a plank at either end.
 const sb = { x0: 8.0, x1: 8.6, y0: 1.9, y1: 4.12 }, platter = { x: side, y: 3.0, r: .19 }
-ramp('ramp', [side, .92, keys], [side, 1.95, board], .36, oak)
-propped('Shelf plank', [side, .92, keys], [side, 1.9, board + .012], .36, 0, '#9c7446')
+ramp('ramp', [side, .92, keys], [side, 1.95, board], .36, '#b89a62')
+propped('Guitar case', [side, .92, keys], [side, 1.9, board + .012], .36, 0, '#9c7446')
 surface('sideboard', [flat(sb.x0, sb.y0, sb.x1, sb.y1, board)], walnut)
 span('Sideboard', sb.x0, sb.y0, sb.x1, sb.y1, 0, board - .004, '#5a3b28', { top: true })
 // The deck stands a little above the sideboard: a record sleeve leans against it on either side.
@@ -269,9 +266,12 @@ span('Amplifier', 8.47, 2.02, 8.59, 2.6, board, .12, '#3a3c40')
 span('Record sleeves', 8.48, 3.42, 8.59, 4.02, board, .2, '#3f7fbf')
 // Its lid stands open against the wall.
 span('Dust cover', 8.475, 2.8, 8.515, 3.2, deck, .3, '#aab4bb')
-ramp('ramp', [side, 4.1, board], [side, 5.42, 0], .36, oak, { noRecover: false })
-propped('Shelf plank', [side, 4.12, board - .008], [side, 5.3, .045], .36, 0, '#9c7446')
+ramp('ramp', [side, 4.1, board], [side, 5.42, 0], .36, '#b08d5f', { noRecover: false })
+propped('Flat pack', [side, 4.12, board - .008], [side, 5.3, .045], .36, 0, '#9c7446')
 
+// And at the last one's: a tall vase in the corner, and a tambourine.
+can('Floor vase', 8.525, 5.37, 0, .07, .42, '#54707a')
+can('Tambourine', 8.03, 5.37, 0, .07, .05, '#c8483c')
 // ---- 4 to 6: the rug, a hair above the boards, with a ruck across the road and fringes at its ends.
 const rug = { x0: 2.45, x1: 7.05, y0: 1.72, y1: 4.98 }, pile = .002
 surface('rug', [flat(rug.x0, rug.y0, rug.x1, rug.y1, pile)], wool)
@@ -281,17 +281,20 @@ surface('rug', [flat(rug.x0, rug.y0, rug.x1, rug.y1, pile)], wool)
   ribbon('ruck', from, top, '#7d3733', { wider: 70, up: 1.2 })
   ribbon('ruck', top, to, '#7d3733', { wider: 70, up: 1.2 })
 }
-for (const y of [rug.y0 - .07, rug.y1]) span('Rug fringe', rug.x0, y, rug.x1, y + .07, 0, .003, cream, { solid: false })
+for (const x of [rug.x0 - .07, rug.x1]) span('Rug fringe', x, rug.y0, x + .07, rug.y1, 0, .003, cream, { solid: false })
 
 // ---- 7: the coffee table, the atlas that leans up to it, and the plank from it to the sofa.
 const ct = { x0: 3.6, x1: 5.1, y0: 3.2, y1: 3.8 }
 surface('table', [flat(ct.x0, ct.y0, ct.x1, ct.y1, table)], oak)
 span('Coffee table', ct.x0, ct.y0, ct.x1, ct.y1, table - .05, .046, oak, { top: true })
 for (const x of [ct.x0 + .06, ct.x1 - .06]) for (const y of [ct.y0 + .06, ct.y1 - .06]) box('Coffee table leg', x, y, 0, .06, .06, table - .05, walnut)
-ramp('ramp', [6.3, 3.5, 0], [5.1, 3.5, table], .38, '#3d6f8f', { noRecover: false })
-propped('Atlas', [6.3, 3.5, 0], [5.14, 3.5, table - .014], .38, 0, '#2f5873')
+ramp('ramp', [6.3, 3.5, 0], [5.1, 3.5, table], .38, '#c08a4a', { noRecover: false })
+propped('Toboggan', [6.3, 3.5, 0], [5.14, 3.5, table - .014], .38, 0, '#2f5873')
 ramp('ramp', [4.15, ct.y0, table], [4.15, sofa.y1, seat], .32, oak, { noRecover: false })
 span('Plank bridge', 4.0, sofa.y1, 4.3, ct.y0, table - .024, .02, '#9c7446', { solid: false })
+// At the toboggan's foot, a globe on one side and a brass bookend on the other: nobody gets round it.
+can('Globe', 6.31, 3.77, pile, .085, .26, '#3d6f8f')
+span('Bookend', 6.24, 3.2, 6.36, 3.29, pile, .16, brass)
 // What is on the table stands at its far end, past the turn: that is the road's edge there.
 can('Mug', 3.9, 3.3, table, .042, .09, '#3f7fbf')
 can('Candle', 3.72, 3.72, table, .04, .08, cream)
@@ -308,16 +311,22 @@ span('Armchair back', chair.x1 - .16, chair.y0 + .14, chair.x1, chair.y1 - .14, 
 
 // ---- Big things on the floor, to steer by.
 span('Magazine pile', 3.5, 3.98, 3.82, 4.26, pile, .1, '#d9534a')
-can('Pouffe', 5.0, 4.74, pile, .2, .34, mustard, { g: 'pouffe', roof: true })
-can('Knitting basket', 2.2, 3.6, 0, .17, .2, '#b48a56')
-span('Slippers', 1.5, 4.9, 1.72, 5.16, 0, .07, '#8a5fb0')
-can('Floor lamp', 2.3, 1.42, 0, .13, .04, brass)
-span('Toy box', 1.42, 2.3, 2.0, 2.72, 0, .28, '#3f7fbf')
+can('Pouffe', 5.05, 4.6, pile, .2, .34, mustard, { g: 'pouffe', roof: true })
+can('Knitting basket', 2.22, 3.2, 0, .17, .2, '#b48a56')
+can('Floor lamp', .755, .2, 0, .13, .04, brass)
+span('Toy box', 1.42, 2.5, 2.0, 2.92, 0, .28, '#3f7fbf')
+
+// Where the robot vacuum goes home to: its dock against the front wall, clear of its round.
+span('Vacuum dock', 2.54, 6.4, 2.8, 6.58, 0, .1, '#e9e2d3')
+
+// Along the front wall, out of everybody's way: a waste-paper basket, and the mat by the door.
+can('Waste basket', 1.5, 6.36, 0, .13, .3, '#b48a56')
+span('Door mat', 6.2, 6.28, 7.0, 6.58, 0, .012, '#6a5a44', { solid: false })
 
 // ---- Loose things: popcorn that has spilt over the sofa and the table, and balls of wool on the rug.
 for (const [i, [x, y]] of [[4.3, .56], [4.42, .7], [4.5, .52], [4.62, .66], [4.36, .64], [4.56, .58], [4.7, .72], [4.48, .62]].entries()) knick('Popcorn.' + i, x, y, seat, .024, .022, .02, i % 3 ? '#f4ecd0' : '#f0dd9c', i * 1.3)
 for (const [i, [x, y]] of [[4.5, 3.42], [4.66, 3.58], [4.4, 3.6]].entries()) knick('Popcorn.' + (i + 8), x, y, table, .024, .022, .02, '#f4ecd0', i)
-for (const [i, [x, y, c]] of [[2.74, 3.62, '#3f7fbf'], [2.96, 3.9, '#d9a53a'], [2.72, 4.14, '#c8483c']].entries()) knick('Wool.' + i, x, y, pile, .07, .07, .065, c, i)
+for (const [i, [x, y, c]] of [[2.44, 3.46, '#3f7fbf'], [2.36, 3.62, '#d9a53a'], [2.06, 3.48, '#c8483c']].entries()) knick('Wool.' + i, x, y, pile, .07, .07, .065, c, i)
 
 // ---------------------------------------------------------------- hazards (src/living/hazards.ts)
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), m = v => r2(v * metre)
@@ -361,35 +370,75 @@ const vacuumLane = (x, y) => { const p = hazards.vacuum.path, r = hazards.vacuum
 const keptClear = (x, y, z) => z < 20 && (x > X(flap.x0) - 16 && x < X(flap.x1) + 16 && y > Y(flap.y0) - 16 && y < Y(3.85) || vacuumLane(x, y))
 const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < edges[i]) || keptClear(x, y, z)
 {
-  const paints = ['#c8483c', '#e8b83a', '#3f7fbf', '#4f9a63', '#e9e2d3', '#8a5fb0']
   let made = 0
-  /** Something small beside the road, if it fits there. At the foot of a ramp it stands on the floor. */
-  function block(i, s, x, y, long, deep, tall, clear) {
-    const road = points[wrap(i)][2], z = stands(x, y, road) ? road : road < 125 && stands(x, y, 0) ? 0 : undefined, [dx, dy] = along(i)
-    if (z === undefined) return false
-    const spots = [-1, -.5, 0, .5, 1].flatMap(a => [-1, 0, 1].map(b => [x + dx * a * long / 2 - dy * b * deep / 2, y + dy * a * long / 2 + dx * b * deep / 2]))
-    if (spots.some(([px, py]) => !stands(px, py, z) || onRoad(px, py, road) || solidNear(px, py, z, clear))) return false
-    const item = { x: r2(x), y: r2(y), z0: r2(z), z1: r2(road + tall), halfX: long / 2, halfY: deep / 2, heading: r2(Math.atan2(dy, dx)) }
-    shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
-    colliders.push({ name: 'Edge block', ...item })
-    return true
-  }
+  const hard = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'H'
   /** Is this spot, beside this point of the road, on the side where its edge is tape? */
   const overTape = (x, y, i) => { const [dx, dy] = along(i), [px, py] = points[i]; return kinds[i][(y - py) * dx - (x - px) * dy < 0 ? 0 : 1] === 'T' }
-  const hard = (i, s) => kinds[wrap(i)][s < 0 ? 0 : 1] === 'H'
-  for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
-    if (!hard(i, s)) continue
-    for (const long of [110, 84, 56, 30]) {
-      const deep = 28, i2 = i + Math.round(long / 2 / gap)
-      if (hard(i2, s) && block(i2, s, ...beside(i2, s, edges[wrap(i2)] + deep / 2 + 3), long, deep, [26, 38, 32, 46][made % 4], 4)) break
-    }
+  /** What a hard edge stands on at this point of the road: the road's own level, or the floor at a ramp's foot. */
+  const ground = (i, s) => {
+    const road = points[wrap(i)][2], [x, y] = beside(i, s, edges[wrap(i)] + 16), z = stands(x, y, road) ? road : road < 125 && stands(x, y, 0) ? 0 : undefined
+    // Furniture that stands back from the road leaves room for a car to get behind it: that wants things along it too.
+    const wants = hard(i, s) || kinds[wrap(i)][s < 0 ? 0 : 1] === 'W' && road < 20 && !solidNear(x, y, road, 34)
+    return wants && z !== undefined && !onRoad(x, y, road) && !solidNear(x, y, z, 6) ? z : undefined
   }
-  // Close whatever a car could still slip through with smaller ones, pushed up against their neighbours.
-  for (const reach of [0, 14, 28]) for (const s of [-1, 1]) for (let i = 0; i < count * 2; i++) {
-    const a = wrap(Math.floor(i / 2)), off = edges[a] + 16 + reach, p = beside(a, s, off), q = beside(a + 1, s, off)
-    if (!hard(a, s)) continue
-    const [x, y] = i % 2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : p
-    if (!solidNear(x, y, points[a][2], 12.5 + reach * .4)) block(a, s, x, y, 26, 26, [24, 34, 28][made % 3], -1)
+  // Every stretch of hard edge is a row of different things, each of them one of a kind: `lines` says which, and how many metres of
+  // the stretch each takes, from where a driver meets it. The last takes what is left. No kind comes twice (the test checks).
+  // [kind, metres, how high a car finds it in units]: living_models.py has a model for each kind, bent along its line.
+  const lines = {
+    L183: [['dominoes', 0, 26]], R183: [['train', 0, 40]],
+    R224: [['fender', 0, 60]],
+    L295: [['umbrella', .56, 30], ['chess', .62, 34], ['books', 1.72, 60], ['plants', .8, 60], ['games', .62, 50], ['tote bag', .42, 60], ['radio', 0, 40]],
+    R295: [['woollens', .9, 40], ['snake', 1.45, 44], ['cushions', 1.3, 70], ['records', .85, 60], ['yoga mat', .75, 50], ['dolls', .66, 50], ['cards', .75, 40], ['tea tray', .58, 44],
+      ['newspapers', .46, 40], ['slippers', 0, 36]],
+    R516: [['skittles', .56, 44], ['hamper', .85, 50], ['boots', .46, 60], ['lanterns', 0, 50]],
+  }
+  // The short stretches on the furniture take small things, each named here for its place; `spare` plugs whatever is still open.
+  const small = { L636: ['dice cup', 'binoculars', 'jar'], L741: ['wallet'], R741: ['glasses case'], L750: ['clock'], R750: ['torch'], L810: ['cassettes', 'harmonica'], L844: ['camera'],
+    L860: ['marbles'], L876: ['polydice'], L896: ['reels'], L931: ['string'], R931: ['tape measure'] }
+  const spare = ['mug', 'coin plant', 'succulent', 'candle']
+  const used = new Set()
+  const use = kind => { if (used.has(kind)) console.log('  TWICE:', kind); used.add(kind); return kind }
+  for (const s of [-1, 1]) for (let i = 0, from = -1, z0; i <= count; i++) {
+    const z = i < count ? ground(i, s) : undefined
+    if (z !== undefined && from < 0) { from = i; z0 = z }
+    if (z !== undefined || from < 0) continue
+    const to = i - 1, name = (s < 0 ? 'L' : 'R') + from, off = k => edges[wrap(k)] + 16
+    const steps = Array.from({ length: to - from }, (_, k) => { const a = beside(from + k, s, off(from + k)), b = beside(from + k + 1, s, off(from + k + 1)); return Math.hypot(b[0] - a[0], b[1] - a[1]) })
+    const long = steps.reduce((sum, l) => sum + l, 0) / metre
+    const want = lines[name]
+    console.log(`  edge ${name}: ${long.toFixed(2)} m at ${place(points[from])} to ${place(points[to])}, height ${z0}: ${want ? want.map(w => w[0]).join(', ') : 'small things'}`)
+    if (!want) {
+      // A short stretch on the furniture: one small thing, or two.
+      const parts = Math.max(1, Math.round(long / .22))
+      for (let k = 0; k < parts; k++) {
+        const a = from + (to - from) * k / parts, b = from + (to - from) * (k + 1) / parts, mid = Math.round((a + b) / 2), [dx, dy] = along(mid), [x, y] = beside(mid, s, off(mid))
+        const item = { x: r2(x), y: r2(y), z0: r2(z0), z1: r2(points[from][2] + [26, 34, 30][made % 3]), halfX: r2(Math.max(13, (b - a) * gap / 2 + (parts > 1 ? -2 : 6))), halfY: 13, heading: r2(Math.atan2(dy, dx)) }
+        shapes.push({ k: 'box', n: 'Edge block', thing: use((small[name] ?? []).shift() ?? spare.shift()), ...item, c: '#c8483c' })
+        colliders.push({ name: 'Edge block', ...item })
+        made++
+      }
+      from = -1
+      continue
+    }
+    let at = from, total = long
+    for (const [n, [kind, metres, tall]] of want.entries()) {
+      let end = at, run = 0
+      if (n === want.length - 1 || !metres) end = to
+      else while (end < to && run < metres * metre) run += steps[end++ - from]
+      if (to - end < 4) end = to
+      const path = []
+      for (let k = at; k <= end; k++) path.push(beside(k, s, off(k)).map(r2))
+      for (let k = at; k < end; k++) {
+        const a = beside(k, s, off(k)), b = beside(k + 1, s, off(k + 1)), l = Math.hypot(b[0] - a[0], b[1] - a[1])
+        colliders.push({ name: 'Edge ' + kind, x: r2((a[0] + b[0]) / 2), y: r2((a[1] + b[1]) / 2), z0: r2(z0), z1: r2(points[wrap(k)][2] + tall), halfX: r2(l / 2 + 9), halfY: 13, heading: r2(Math.atan2(b[1] - a[1], b[0] - a[0])) })
+      }
+      // The line is given with the road on a driver's-eye right of it, so that every model has one front.
+      shapes.push({ k: 'run', n: 'Edge run', kind: use(kind), path: s > 0 ? path.reverse() : path, z0: r2(z0), high: tall, c: '#c8483c' })
+      made++
+      at = end
+      if (end === to) break
+    }
+    from = -1
   }
   // Then roll something a car wide round the floor, and plug every hole it finds a way out by.
   const ball = 7, low = points.map((p, i) => [...p, edges[i], i]).filter(p => p[2] < 40), standing = colliders.filter(c => c.z1 > 2 && c.z0 < 12)
@@ -409,13 +458,15 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
       if (off <= 26) { next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); continue }
       holes++
       const item = { x: r2(x), y: r2(y), z0: 0, z1: 30, halfX: 13, halfY: 13, heading: r2(Math.atan2(y - near[1], x - near[0])) }
-      shapes.push({ k: 'box', n: 'Edge block', ...item, c: paints[made++ % paints.length] })
+      console.log(`  a way out at ${place([x, y])}: plugged with ${spare[0]}`)
+      shapes.push({ k: 'box', n: 'Edge block', thing: use(spare.shift()), ...item, c: '#c8483c' })
       colliders.push({ name: 'Edge block', ...item })
+      made++
       standing.push(item)
     }
     if (pass === 5 && holes) console.log('  THE FLOOR STILL HAS WAYS OUT')
   }
-  console.log(made, 'edge blocks')
+  console.log(made, 'things along the edges')
   const lengths = { T: 0, H: 0, D: 0, W: 0 }
   for (const s of [-1, 1]) {
     let gone = 0, safe = 0

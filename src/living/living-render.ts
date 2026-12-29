@@ -70,7 +70,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   // on the room, past only what moves, since the still things' soft shadows are baked.
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
-    node.addComponent('light', { type: 'directional', color: new Color(1, .903, .781), intensity: 1.4, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
+    node.addComponent('light', { type: 'directional', color: new Color(1, .828, .659), intensity: .85, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
       shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)

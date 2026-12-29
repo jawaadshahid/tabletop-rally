@@ -6,6 +6,8 @@ import math
 import os
 import sys
 
+from contextlib import contextmanager
+
 import bmesh
 import bpy
 from mathutils import Matrix, Vector, noise
@@ -15,16 +17,22 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
 import build_office_art as office                                       # noqa: E402
 import desk_things as things                                            # noqa: E402
 import making                                                           # noqa: E402
-from making import FINISHES, FRONT, RIGHT, Maker, U, linear, toned      # noqa: E402
+import living_edges                                                     # noqa: E402
+from making import FINISHES, FRONT, RIGHT, Maker, U, linear, ring, toned      # noqa: E402
 
 data = json.load(open(os.path.join(HERE, "..", "..", "src", "assets", "living", "living-track.json")))
 track, shapes = data["track"], data["shapes"]
 ROOM = (8.6, 6.6)
+PI = math.pi
 PLAN = lambda x, y: ((x - ROOM[0] / 2) / U, (y - ROOM[1] / 2) / U)       # metres on the plan, as build-living.mjs has them
 TALL = 2.5                                                              # the walls, which the layout stops short, up to the ceiling
 # Lettering that is in the repository, so that the room comes out the same on any computer.
 making.lettering = lambda: bpy.data.fonts.load(os.path.join(HERE, "..", "nursery", "textures", "Fredoka-SemiBold.ttf"), check_existing=True)
 FINISHES.update({
+    "carpet": dict(tex="carpet", tile=1, uv="own", rough=.92),
+    "weave": dict(tex="mat", tile=.07, uv="vary", relief=.9),             # the nursery's woven mat, for upholstery
+    "felt": dict(tex="felt", tile=.2, uv="vary", relief=.4),
+    "knit": dict(tex="knit", tile=.09, uv="vary", relief=1),
     "slate": dict(tex="paving", tile=.9, uv="", relief=.9),
     "brass": dict(rough=.26, metal=.92),
     "iron": dict(rough=.6, metal=.4),
@@ -37,6 +45,21 @@ FINISHES.update({
 })
 BRASS, WALNUT, OAK, BLACK, LINEN, MUSTARD, SAGE = "#c9a24a", "#8a6a55", "#fff3e2", "#101012", "#8d9aa5", "#d9a53a", "#a9b5a2"
 MODELS, SHEETS = {}, {}
+_picture = making.picture
+
+
+def picture(name, plain=False):
+    """The room's own pictures are beside it (textures/), the rest are the home office's."""
+    path = next((q for q in (os.path.join(HERE, folder, name + ".png") for folder in ("textures", os.path.join("..", "nursery", "textures"))) if os.path.exists(q)), None)
+    if not path:
+        return _picture(name, plain)
+    image = bpy.data.images.load(path, check_existing=True)
+    if plain:
+        image.colorspace_settings.name = "Non-Color"
+    return image
+
+
+making.picture = picture
 
 
 def model(*names):
@@ -118,7 +141,7 @@ def wall(m, s, w, d, h):
         # A window over the sofa, with curtains drawn back, and a picture over the piano.
         u, z, wide, high = PLAN(4.4, 0)[0], 1.62, 1.5, .98
         on_wall("satin", "#f4f0e6", u, z, wide + .12, high + .12, .03)
-        on_wall("glint", "#cfe3f2", u, z, wide, high, .004, .02, 0)
+        on_wall("gloss", "#1c2a44", u, z, wide, high, .004, .02, 0)
         for k in (-1, 1):
             on_wall("satin", "#f4f0e6", u + k * wide / 6 / U, z, .03, high, .012, .02)
         on_wall("satin", "#f4f0e6", u, z, wide, .03, .012, .02)
@@ -134,7 +157,12 @@ def wall(m, s, w, d, h):
 
 @model("Skirting")
 def skirting(m, s, w, d, h):
+    before = set(bpy.data.objects)
     office.skirting(m, s, w, d, h)
+    for o in set(bpy.data.objects) - before:                              # outside the room it is nearly dark
+        if o.data.materials and o.data.materials[0].name == "ground":
+            for c in o.data.color_attributes["Tint"].data:
+                c.color = (.03, .035, .05, 1)
 
 
 def floor(name, g, faces):
@@ -142,33 +170,51 @@ def floor(name, g, faces):
     office.floor(m, None, *ROOM, 0)
 
 
+def laid(m, material, colour, points, box, smooth=True):
+    """A sheet with the rug's own picture on it, each corner taking the picture from where it lies on the plan."""
+    x0, x1, y0, y1 = box
+    bm = bmesh.new()
+    layer = bm.loops.layers.uv.new("UVMap")
+    for face in points:
+        f = bm.faces.new([bm.verts.new(p) for p in face])
+        for loop in f.loops:
+            loop[layer].uv = ((loop.vert.co.x - x0) / (x1 - x0), (loop.vert.co.y - y0) / (y1 - y0))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    return m.add(bm, material, colour, smooth=smooth, own_uv=True, as_drawn=True)
+
+
+RUG = {}
+
+
 def rug(name, g, faces):
-    """A wool rug, red, with a border woven in and a fringe at both ends."""
+    """A hand-knotted wool rug (make_rug.py weaves its picture), with a fringe of warp ends at both ends."""
     xs, ys = [p[0] * U for f in faces for p in f], [-p[1] * U for f in faces for p in f]
     x0, x1, y0, y1, z = min(xs), max(xs), min(ys), max(ys), faces[0][0][2] * U
+    RUG["box"] = (x0, x1, y0, y1)
     m = Maker("Rug", g)
     w, d = x1 - x0, y1 - y0
+    # Its pile, cut into squares so that the light picture has something to hold on to, and its edge turned down to the boards.
+    n, k = 24, 16
+    grid = [[(x0 + w * i / n, y0 + d * j / k, z) for i in range(n + 1)] for j in range(k + 1)]
+    laid(m, "carpet", "#ffffff", [(grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]) for j in range(k) for i in range(n)], RUG["box"])
+    rim = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    laid(m, "carpet", "#b9a98a", [((a[0], a[1], z), (b[0], b[1], z), (b[0] + .004 * (b[0] > 0 and 1 or -1) * (a[0] == b[0]), b[1] + .004 * (b[1] > 0 and 1 or -1) * (a[1] == b[1]), 0),
+                                    (a[0] + .004 * (a[0] > 0 and 1 or -1) * (a[0] == b[0]), a[1] + .004 * (a[1] > 0 and 1 or -1) * (a[1] == b[1]), 0)) for a, b in zip(rim, rim[1:] + rim[:1])], RUG["box"])
     with m.moved(((x0 + x1) / 2, (y0 + y1) / 2, 0)):
-        pile = m.box("rug", "#a5483f", (w, d, z), soft=0)
-        tinted(pile, lambda x, y, zz: 1 + .06 * lumps((x, y, 0), .4, 1))
-        for inset, wide, c in ((.07, .05, "#e2d3b3"), (.16, .012, "#2f4a5e"), (.2, .03, "#d9a53a"), (.26, .012, "#2f4a5e")):
-            for side in (-1, 1):
-                for (a, b), (x, y) in (((w - 2 * inset, wide), (0, side * (d / 2 - inset - wide / 2))), ((wide, d - 2 * inset), (side * (w / 2 - inset - wide / 2), 0))):
-                    m.sheet("rug", c, [(x - a / 2, y - b / 2, z + .0003), (x + a / 2, y - b / 2, z + .0003), (x + a / 2, y + b / 2, z + .0003), (x - a / 2, y + b / 2, z + .0003)])["lies"] = True
-        # A medallion in the middle, under the coffee table, and one in each corner.
-        for cx, cy, r in ((0, 0, .5), *((sx * (w / 2 - .62), sy * (d / 2 - .62), .2) for sx in (-1, 1) for sy in (-1, 1))):
-            for k, (share, c) in enumerate(((1, "#e2d3b3"), (.8, "#2f4a5e"), (.62, "#d9a53a"), (.4, "#8c3f3a"))):
-                ring = [(cx + r * share * (1 + .12 * math.cos(8 * a)) * math.cos(a) * 1.5, cy + r * share * (1 + .12 * math.cos(8 * a)) * math.sin(a), z + .0004 + .0001 * k) for a in (i * math.pi / 32 for i in range(64))]
-                m.sheet("rug", c, ring)["lies"] = True
+        # The fringe is at the rug's short ends, as it is on a loom: the warp runs the length of the rug.
         for side in (-1, 1):
             for shade in range(2):
                 bm = bmesh.new()
-                n = int(w / .014)
-                for i in range(shade, n, 2):
-                    x, long, lean = -w / 2 + (i + .5) * w / n, m.random.uniform(.05, .066), m.random.gauss(0, .12)
-                    a, b = (x - .004, side * d / 2), (x + .004, side * d / 2)
-                    c, e = (x + .005 + lean * long, side * (d / 2 + long)), (x - .005 + lean * long, side * (d / 2 + long))
-                    f = bm.faces.new([bm.verts.new((px, py, .0012)) for px, py in ((a, b, c, e) if side < 0 else (e, c, b, a))])
+                count = int(d / .012)
+                for i in range(shade, count, 2):
+                    y, long, lean = -d / 2 + (i + .5) * d / count, m.random.uniform(.05, .07), m.random.gauss(0, .14)
+                    a, b = (side * w / 2, y - .0035), (side * w / 2, y + .0035)
+                    c, e = (side * (w / 2 + long), y + .0045 + lean * long), (side * (w / 2 + long), y - .0045 + lean * long)
+                    f = bm.faces.new([bm.verts.new((px, py, .0012)) for px, py in (a, b, c, e)])
                     f.normal_update()
                     if f.normal.z < 0:
                         f.normal_flip()
@@ -176,10 +222,28 @@ def rug(name, g, faces):
 
 
 def ruck(name, g, faces):
-    """The fold across the road: the same wool, lifted."""
+    """The fold across the road: the same rug, pushed up into a soft hump that dies away at either side of the road."""
     m = Maker("Rug ruck", g)
-    for p in faces:
-        m.sheet("rug", "#a5483f", [(x * U, -y * U, z * U) for x, y, z in p])
+    quads = [[Vector((x * U, -y * U, z * U)) for x, y, z in p] for p in faces]
+    top = max(v.z for q in quads for v in q)
+    low = min(v.z for q in quads for v in q)
+    # The layout gives it as strips across the road, one after the next: corners 0 and 1 of each are one side of a strip.
+    lines = [(q[0], q[1]) for q in quads] + [(quads[-1][3], quads[-1][2])]
+    rows, across, fine = [], 16, 3
+    for i in range((len(lines) - 1) * fine + 1):
+        k, f = divmod(i, fine)
+        a, b = (lines[k][0].lerp(lines[k + 1][0], f / fine), lines[k][1].lerp(lines[k + 1][1], f / fine)) if k + 1 < len(lines) else lines[k]
+        share = i / ((len(lines) - 1) * fine)
+        row = []
+        for n in range(across + 1):
+            p = a.lerp(b, n / across)
+            fade = min(1, min(n, across - n) / across / .2)
+            fade = fade * fade * (3 - 2 * fade)
+            row.append((p.x, p.y, low + (top - low) * (.5 - .5 * math.cos(2 * math.pi * share)) * fade + .0005))
+        rows.append(row)
+    out = [(r0[n], r0[n + 1], r1[n + 1], r1[n]) for r0, r1 in zip(rows, rows[1:]) for n in range(across)]
+    # It takes its light from the rug it is part of, so that no seam shows round it: the sun in the game still picks out its rise.
+    laid(m, "carpet", "#ffffff", out, RUG["box"])["lies"] = True
 
 
 def slab(material, colour, thick, soft=.0015, name="Ramp", edge=None, lip=0.0):
@@ -225,14 +289,147 @@ def pillow(name, g, faces):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = m.add(bm, "cloth", MUSTARD)
     tinted(obj, lambda x, y, z: 1 + .06 * lumps((x, y, z), .04, 3))
+    lift = Vector((0, 0, .003))
+    m.hose("cloth", "#8f6a1c", [c + lift for a, b in zip(top, top[1:] + top[:1]) for c in (a.lerp(b, .04), a.lerp(b, .5), a.lerp(b, .96))], .0055, 6, closed=True)
+    for corner in top:
+        out = (corner - (top[0] + top[1] + top[2] + top[3]) / 4).normalized()
+        m.hose("cloth", "#8f6a1c", [corner + lift, corner + out * .03 + lift, corner + out * .05 - Vector((0, 0, .03))], [.006, .009, .004], 6)
+    stripes = tinted(obj, lambda x, y, z: 1.0)
     mid = (top[0] + top[1] + top[2] + top[3]) / 4
     m.turned("cloth", "#b9862a", [(.012, 0), (.01, .003), (0, .004)], (mid.x, mid.y, mid.z - .001), (0, -math.atan2(top[1].z - top[0].z, (top[1] - top[0]).xy.length), 0), 12)
 
 
+@contextmanager
+def on_slope(m, p):
+    """Inside, x runs up the slope from its foot, y across it from its middle, and z out of its face. Gives its length and width."""
+    top = [Vector((x * U, -y * U, z * U)) for x, y, z in p]
+    way, across = top[1] - top[0], top[3] - top[0]
+    if way.cross(across).z < 0:
+        top = [top[3], top[2], top[1], top[0]]
+        way, across = top[1] - top[0], top[3] - top[0]
+    x, y = way.normalized(), across.normalized()
+    z = x.cross(y)
+    was = m.at
+    m.at = Matrix.Translation(top[0] + across / 2) @ Matrix((x, y, z)).transposed().to_4x4()
+    yield way.length, across.length
+    m.at = was
+
+
+def toboggan(kind, g, faces):
+    """A wooden sledge brought in from the snow and leant on the coffee table: slats to drive up, runners shod with steel, horns
+    and a rope at its foot."""
+    m = Maker("Toboggan", g)
+    wood, dark = "#e2b77c", "#b98a52"
+    with on_slope(m, faces[0]) as (long, wide):
+        slats = 5
+        gap = .006
+        each = (wide - .03 - gap * (slats - 1)) / slats
+        for k in range(slats):
+            y = -wide / 2 + .015 + each / 2 + k * (each + gap)
+            m.box("timber", (wood, toned(wood, .94), toned(wood, 1.05))[k % 3], (long + .02, each, .016), (long / 2, y, -.016), .003)
+        for x in (.12, long * .5, long - .1):                              # the bearers the slats are screwed to
+            m.box("timber", dark, (.045, wide, .022), (x, 0, -.038), .003)
+            for k in range(slats):
+                y = -wide / 2 + .015 + each / 2 + k * (each + gap)
+                m.turned("steel", "#8f949c", [(0, 0), (.004, 0), (.003, .0012), (0, .0015)], (x, y, 0), sides=8)
+        for side in (-1, 1):
+            y = side * (wide / 2 - .012)
+            m.box("timber", dark, (long - .1, .024, .09), (long / 2 + .04, y, -.128), .004)     # a runner, on its edge
+            m.box("steel", "#9a9fa6", (long - .1, .012, .004), (long / 2 + .04, y, -.132), .001)
+            # Its horn: the runner turns up in front and comes back to the deck.
+            horn = [(.09 - .1 * math.sin(a) * 1.0, -.07 - .058 * math.cos(a)) for a in (i * PI / 10 for i in range(11))]
+            m.hose("timber", dark, [(px, y, pz) for px, pz in horn], .013, 8, flat=1.6)
+            m.box("timber", dark, (.03, .024, .05), (.11, y, -.05), .003)
+        m.rod("timber", dark, (.005, -wide / 2 + .012, -.012), (.005, wide / 2 - .012, -.012), .011, 10)
+    # The rope, tied to the horns and lying where it fell.
+    foot = Vector([sum(c) / 2 for c in zip(faces[0][0], faces[0][3])])
+    fx, fy = foot[0] * U, -foot[1] * U
+    ahead = Vector(((faces[0][0][0] - faces[0][1][0]), -(faces[0][0][1] - faces[0][1][1]))).normalized()
+    side = Vector((-ahead.y, ahead.x))
+    rope = making.curved([Vector(p) for p in ((-.5, .0, 0), (-.44, .06, 0), (-.24, .13, 0), (0, .15, 0), (.14, .1, 0), (.28, .14, 0), (.44, .07, 0), (.5, 0, 0))], 5)
+    m.hose("cloth", "#d9c9a2", [(fx + side.x * a * .34 + ahead.x * (.02 + b * .8), fy + side.y * a * .34 + ahead.y * (.02 + b * .8), .012) for a, b, _ in rope], .006, 6)
+
+
+def guitar_case(kind, g, faces):
+    """A tweed guitar case laid from the speaker to the sideboard: leather ends, brass catches, a handle and its stitching."""
+    m = Maker("Guitar case", g)
+    tweed, hide = "#c9a86a", "#5a3423"
+    with on_slope(m, faces[0]) as (long, wide):
+        thick = .1
+        body = m.box("cloth", tweed, (long + .03, wide, thick), (long / 2, 0, -thick), .012, steps=2)
+        tinted(body, lambda x, y, z: 1 + .07 * math.sin((x + y) * 260) * math.sin((x - y) * 260))
+        for x in (-.006, long + .006):
+            m.box("leather", hide, (.07, wide + .006, thick + .003), (x + (.02 if x < .1 else -.02), 0, -thick - .0015), .014, steps=2)
+        for y in (-1, 1):
+            m.box("leather", hide, (long - .1, .004, .012), (long / 2, y * (wide / 2 + .0005), -thick * .42), .001)
+            m.hose("matte", "#efe6d2", [(.06 + k * .012, y * (wide / 2 - .016), .0008) for k in range(int((long - .12) / .012))][::2], .0009, 3)
+        for x in (long * .2, long * .5, long * .8):
+            m.box("brass", BRASS, (.036, .008, .03), (x, -wide / 2 - .003, -thick * .62), .002)
+            m.box("brass", toned(BRASS, .8), (.018, .01, .014), (x, -wide / 2 - .005, -thick * .42), .002)
+        m.hose("leather", hide, [(long * .5 - .07, -wide / 2 - .004, -thick * .7), (long * .5 - .05, -wide / 2 - .034, -thick * .7), (long * .5 + .05, -wide / 2 - .034, -thick * .7),
+                                 (long * .5 + .07, -wide / 2 - .004, -thick * .7)], .009, 8, flat=.7)
+        for y in (-1, 1):
+            m.box("leather", hide, (long - .1, .014, .0016), (long / 2, y * (wide / 2 - .007), 0), .0006)
+            for x in (.058, long - .058):
+                m.box("brass", BRASS, (.03, .03, .003), (x, y * (wide / 2 - .014), 0), .001, corner=.008)
+        # Two stickers from the road, well worn.
+        m.turned("matte", "#c4342c", [(0, .0006), (.05, .0006)], (long * .3, wide * .2, 0), sides=28)
+        m.turned("matte", "#efe6d2", [(0, .0008), (.034, .0008)], (long * .3, wide * .2, 0), sides=24)
+        m.box("matte", "#2f5f9e", (.12, .055, .0003), (long * .68, -wide * .22, .0004), 0, turn=(0, 0, .2))
+        m.text("matte", "#efe6d2", "ON TOUR", .022, (long * .68, -wide * .22, .0009), (0, 0, .2), wide=.1)
+
+
+def flat_pack(kind, g, faces):
+    """The box a new bookcase came flat in, leant from the sideboard down to the floor: brown tape, a label, and which way is up."""
+    m = Maker("Flat pack", g)
+    with on_slope(m, faces[0]) as (long, wide):
+        thick = .075
+        m.box("board", "#c9a877", (long + .03, wide, thick), (long / 2, 0, -thick), .004)
+        m.box("matte", "#a9844f", (long + .03, .05, .0003), (long / 2, 0, .0003), 0)                     # tape down its middle
+        for x in (.0, long + .0):
+            m.box("matte", "#a9844f", (.05, wide * .7, .0003), (x + (.02 if x < .1 else -.02), 0, .0005), 0)
+        m.box("matte", "#f4f1e8", (.16, .1, .0003), (long * .26, wide * .27, .0004), 0)
+        for k in range(9):
+            m.box("matte", "#1f2125", (.003 + .003 * (k % 3), .034, .0002), (long * .26 - .05 + k * .012, wide * .27 + .02, .0008), 0)
+        for k in range(3):
+            m.box("matte", "#55524a", (.1, .004, .0002), (long * .26 - .02, wide * .27 - .012 - k * .012, .0008), 0)
+        m.text("matte", "#3f2c18", "BOOKCASE  BOX 1 OF 2", .042, (long * .66, wide * .26, .0005), wide=long * .42)
+        for x in (long * .56, long * .76):                                 # this way up
+            m.flat("matte", "#6f5330", [(0, -.03), (.03, -.03), (.03, .015), (.05, .015), (.015, .05), (-.02, .015), (0, .015)], (x, -wide * .27, .0005), (0, 0, -PI / 2))
+        m.box("matte", "#6f5330", (.26, .006, .0002), (long * .66, -wide * .27 - .045, .0005), 0)
+
+
+def music_book(kind, g, faces):
+    """A book of piano pieces, leant from the side table up to the keys, open at a tune."""
+    m = Maker("Music book", g)
+    with on_slope(m, faces[0]) as (long, wide):
+        m.box("card", "#7d3a34", (long + .012, wide + .008, .004), (long / 2, 0, -.016), .002)
+        m.box("pages", "#f4efe2", (long, wide - .004, .012), (long / 2, 0, -.012), .0015)
+        m.box("matte", "#c9c2ae", (.003, wide - .004, .0003), (long / 2, 0, .0002), 0)                  # the fold between its pages
+        ink = "#2b2f38"
+        for page in (0, 1):
+            x0 = .03 + page * long / 2
+            for staff in range(4):
+                y = wide * .36 - staff * wide * .24
+                for line in range(5):
+                    m.box("matte", ink, (long / 2 - .06, .0012, .0002), (x0 + long / 4 - .03, y - line * .008, .0004), 0)
+                for bar in range(4):
+                    m.box("matte", ink, (.0012, .033, .0002), (x0 + bar * (long / 2 - .06) / 3, y - .016, .0004), 0)
+                notes = []
+                for n in range(9):
+                    step = (n * 5 + staff * 3 + page * 2) % 8
+                    nx, ny = x0 + .016 + n * (long / 2 - .09) / 8, y - .036 + step * .004
+                    notes.append(((nx, ny, .0004), (0, 0, 1), .0042))
+                    m.box("matte", ink, (.0011, .022, .0002), (nx + .0036, ny + .011, .0004), 0)
+                living_edges.dots(m, "matte", ink, notes)
+        m.text("matte", ink, "MINUET", .014, (.03 + long * .1, wide * .44, .0004), wide=long * .2)
+
+
 SHEETS.update({"floor": floor, "rug": rug, "ruck": ruck, "pillow": pillow, "sleeve": slab("card", "#c9483f", .004, .001, "Record sleeve", ("pages", "#141416")),
                ("ramp", "#b98a5a"): slab("timber", "#f3dcb8", .018, .002, "Shelf plank"),
-               ("ramp", "#3d6f8f"): slab("card", "#2f5873", .028, .003, "Atlas", ("pages", "#efe6d2")),
-               ("ramp", "#e9e2d0"): slab("card", "#d5cbb4", .012, .002, "Music book", ("pages", "#f4efe2"))})
+               ("ramp", "#c08a4a"): toboggan, ("ramp", "#b89a62"): guitar_case, ("ramp", "#b08d5f"): flat_pack, ("ramp", "#e9e2d0"): music_book})
+for name in ("Toboggan", "Guitar case", "Flat pack", "Music book"):
+    MODELS[name] = nothing
 # Drawn by the furniture they are the tops of.
 SHEETS["hearth"] = lambda name, g, faces: hearth_kerbs(faces)
 for kind in ("cushion", "arm", "sidetable", "keys", "speaker", "sideboard", "deck", "vinyl", "table"):
@@ -240,11 +437,24 @@ for kind in ("cushion", "arm", "sidetable", "keys", "speaker", "sideboard", "dec
 
 
 def hearth_kerbs(faces):
-    """The two slates that lean against the ends of the slab."""
+    """The two slates that lean against the ends of the slab, each with a rounded stone kerb down either side."""
     m = Maker("Hearth slate", None)
+    runs = []
     for p in faces:
         if max(c[2] for c in p) - min(c[2] for c in p) > .5:
             m.sheet("slate", "#5a5d62", [(x * U, -y * U, z * U) for x, y, z in p])
+            q = [Vector((x * U, -y * U, z * U)) for x, y, z in p]
+            if not runs or (runs[-1][-1][0] - q[0]).length > .01:
+                runs.append([(q[0], q[1])])
+            runs[-1].append((q[3], q[2]))
+    for run in runs:
+        for side in (0, 1):
+            line = []
+            for pair in run:
+                out = (pair[side] - pair[1 - side]).normalized()
+                line.append(pair[side] + out * .022 + Vector((0, 0, .012)))
+            line = [line[0] + (line[0] - line[1]).normalized() * .03, *line, line[-1] + (line[-1] - line[-2]).normalized() * .03]
+            m.hose("slate", "#4a4d52", line, .027, 8)
 
 
 # ------------------------------------------------------------------ the fireplace
@@ -263,9 +473,21 @@ def chimney_breast(m, s, w, d, h):
     # The surround: stone jambs and a lintel, proud of the plaster.
     stone = "#d9d2c2"
     for side in (-1, 1):
-        m.box("satin", stone, (.035, .17, open_h + .12), (w / 2 + .0175, side * (open_w / 2 + .085), 0), .006, steps=2)
+        m.box("satin", stone, (.035, .17, open_h), (w / 2 + .0175, side * (open_w / 2 + .085), 0), .006, steps=2)
     m.box("satin", stone, (.035, open_w + .34, .18), (w / 2 + .0175, 0, open_h), .006, steps=2)
-    m.box("satin", toned(stone, .9), (.012, open_w * .5, .1), (w / 2 + .04, 0, open_h + .04), .004)
+    # A column of glazed tiles down each jamb, as old fireplaces have, each with a raised flower.
+    for side in (-1, 1):
+        for k in range(4):
+            at = (w / 2 + .035, side * (open_w / 2 + .085), .1 + k * .14)
+            m.box("gloss", ("#2f6b62", "#3a7a70")[k % 2], (.006, .118, .118), at, .003)
+            with m.moved((at[0] + .0062, at[1], at[2] + .059)):
+                m.flat("gloss", ("#d9c07a", "#e2d3b3", "#c9a24a", "#d9c07a")[k], ring(.03, 1, (8, 5, 6, 4)[k]), (0, 0, 0), (0, PI / 2, .4 * k))
+                m.flat("gloss", "#8a3a2c", ring(.013, 1, 8), (.0004, 0, 0), (0, PI / 2, 0))
+    # Firebricks in the back of the firebox, picked out by the flames.
+    for row in range(5):
+        for col in range(5):
+            m.box("matte", ("#3a2b22", "#33261e", "#40302a")[(row + col) % 3], (.004, open_w / 5 - .008, (open_h - floor_z) / 5 - .008),
+                  (-w / 2 + .022, -open_w / 2 + (col + .5 + .5 * (row % 2)) * open_w / 5 - (open_w / 5 if col == 4 and row % 2 else 0), floor_z + .004 + row * (open_h - floor_z) / 5), 0)
 
 
 @model("Mantel")
@@ -283,20 +505,121 @@ def hearth_slab(m, s, w, d, h):
         m.box("matte", "#2b2d30", (w - .01, .004, .0006), (0, -d / 2 + k * d / 4, h + .004), 0)
 
 
-@model("Hearth kerb")
-def hearth_kerb(m, s, w, d, h):
-    m.box("slate", "#585c61", (w, d, h), soft=.003)
+MODELS["Hearth kerb"] = nothing                                        # drawn with the slates they stand beside: hearth_kerbs
 
 
-@model("Fender")
-def fender(m, s, w, d, h):
-    """A low brass rail on little posts, with a foot under each."""
-    n = max(2, round(d / .2))
+@model("Fire front")
+def fire_front(m, s, w, d, h):
+    """A low cast-iron bar across the fire's mouth, on stubby feet: it keeps the logs in, and lets the embers out over it."""
+    n = max(2, round(d / .32))
     for k in range(n + 1):
-        y = -d / 2 + .01 + k * (d - .02) / n
-        m.turned("brass", BRASS, [(.011, 0), (.012, .006), (.006, .012), (.005, h - .02), (.009, h - .012), (.009, h - .004), (0, h)], (0, y, 0), sides=14)
-    for z, r in ((h - .012, .0075), (h * .45, .005)):
-        m.rod("brass", BRASS, (0, -d / 2 + .004, z), (0, d / 2 - .004, z), r, 12)
+        y = -d / 2 + .012 + k * (d - .024) / n
+        m.turned("iron", "#1d1d20", [(0, 0), (.014, 0), (.014, .008), (.008, .014), (.007, h - .02), (.011, h - .012), (.011, h - .005), (.005, h), (0, h)], (0, y, 0), sides=14)
+    for z, r in ((h - .016, .0075), (h * .42, .0055)):
+        m.rod("iron", "#232326", (0, -d / 2 + .004, z), (0, d / 2 - .004, z), r, 12)
+    for k in range(int(d / .05)):
+        y = -d / 2 + .04 + k * .05
+        m.rod("iron", "#1d1d20", (0, y, h * .42), (0, y, h - .016), .0032, 8)
+
+
+@model("Globe")
+def globe(m, s, w, d, h):
+    """A world globe on its turned stand: it goes with the atlas."""
+    by = h / .078
+    m.at = m.at @ Matrix.Scale(by, 4)
+    things.globe(m, .07, .07, .062, .07)
+
+
+@model("Bookend")
+def bookend(m, s, w, d, h):
+    """A heavy brass bookend: a plate, an upright, and a ball on a stalk for the hand."""
+    m.box("brass", BRASS, (w, d, .006), soft=.002)
+    m.box("brass", BRASS, (w, .008, h * .8), (0, d / 2 - .004, 0), .002, corner=.0)
+    m.turned("brass", toned(BRASS, .9), [(0, 0), (.02, 0), (.018, .006), (.006, .012), (.005, h * .42), (.012, h * .5), (.026, h * .66), (.03, h * .8), (.024, h * .94), (.01, h), (0, h)], (0, -.004, .006), sides=24)
+
+
+@model("Floor vase")
+def floor_vase(m, s, w, d, h):
+    """A tall stoneware vase in the corner, with dried grasses standing in it."""
+    r, tall = w / 2, h * .62
+    m.turned("gloss", "#54707a", [(0, 0), (r * .6, 0), (r * .66, .006), (r, tall * .34), (r * .96, tall * .56), (r * .5, tall * .86), (r * .46, tall * .95), (r * .58, tall), (r * .5, tall), (r * .38, tall * .94)], sides=32)
+    m.turned("gloss", "#e2ddd0", [(r * 1.003, tall * .3), (r * 1.006, tall * .36), (r * .99, tall * .42)], sides=32)
+    # Dried grasses, standing nearly straight: anything that leant out would hang over the road from where the driver sits.
+    for i in range(9):
+        a, lean = i * 2.4, .012 + .01 * (i % 4)
+        top = (lean * 2 * math.cos(a), lean * 2 * math.sin(a), h * (1.0 + .1 * (i % 3)))
+        m.hose("matte", "#c9b78a", [(0, 0, tall * .9), (lean * math.cos(a), lean * math.sin(a), h * .85), top], .0022, 5)
+        m.turned("cloth", ("#e2d5b0", "#d6c59a", "#ecdfc0")[i % 3], [(0, 0), (.009, .01), (.012, .04), (.008, .08), (0, .1)], top, (.1 * math.sin(a), .1 * math.cos(a), 0), 8)
+
+
+@model("Vacuum dock")
+def vacuum_dock(m, s, w, d, h):
+    """The robot vacuum's charging dock: a white tower against the wall, a plate for it to ride on to, and its lead to the socket."""
+    m.box("plastic", "#ece7dc", (w * .8, d * .34, h), (0, d * .33, 0), .012, steps=3, corner=.02)
+    m.box("plastic", "#d9d3c6", (w, d * .7, .008), (0, -d * .12, 0), .003, corner=.03)
+    for x in (-.03, .03):
+        m.box("alloy", "#c9ccd2", (.018, .03, .0012), (x, -d * .05, .008), 0)
+    m.box("gloss", "#17181b", (w * .5, .002, h * .3), (0, d * .16 - .001, h * .5), .001)
+    m.turned("glow", "#59e08a", [(0, 0), (.004, 0), (.003, .0015), (0, .002)], (w * .28, d * .16 - .001, h * .82), FRONT, 8)
+    m.hose("matte", "#e3ded2", [(w * .3, d * .45, .006), (w * .55, d * .4, .004), (w * .8, d * .2, .004), (w * 1.1, d * .46, .004), (w * 1.5, d * .47, .004)], .004, 6)
+
+
+@model("Tambourine")
+def tambourine(m, s, w, d, h):
+    """A tambourine from the music corner: a wooden hoop, a skin, and pairs of jingles in its slots."""
+    r = w / 2 * 1.5
+    m.turned("timber", "#c98a52", [(r * .94, 0), (r, 0), (r, h), (r * .94, h)], sides=36)
+    m.turned("satin", "#efe6d2", [(0, h - .002), (r * .95, h - .002)], sides=32)
+    for k in range(6):
+        a = k * PI / 3
+        for z in (h * .3, h * .55):
+            m.turned("brass", BRASS, [(0, 0), (.013, 0), (.011, .002), (0, .003)], (r * 1.01 * math.cos(a), r * 1.01 * math.sin(a), z), (.3, 0, a), 12)
+
+
+@model("Waste basket")
+def waste_basket(m, s, w, d, h):
+    """A wicker waste-paper basket, with what has been screwed up and thrown at it."""
+    r = w / 2
+    m.turned("wicker", "#b48a56", [(0, 0), (r * .72, 0), (r * .78, .01), (r, h), (r * .94, h), (r * .72, .014), (0, .014)], sides=32)
+    m.turned("wicker", "#9c7446", [(r * .99, h - .012), (r * 1.04, h - .004), (r * .99, h + .004), (r * .93, h - .004)], sides=32)
+    for x, y, z, size in ((.02, .01, h * .55, .05), (-.04, .03, h * .62, .045), (.0, -.04, h * .68, .04)):
+        making.crumple(m, size, (x, y, z))
+    making.crumple(m, .045, (r + .09, -.05, .0))
+
+
+@model("Door mat")
+def door_mat(m, s, w, d, h):
+    mat = m.box("felt", "#6a5a44", (w, d, h), soft=.004)
+    tinted(mat, lambda x, y, z: 1 + .18 * (math.sin(x * 300) > 0))
+    m.text("matte", "#2a241c", "WIPE YOUR TYRES", .07, (0, -d * .1, h + .0004), wide=w * .8)
+
+
+@model("Trainers")
+def trainers(m, s, w, d, h):
+    """Somebody's running shoes, toed off on the mat."""
+    for x, turn in ((-w * .24, .1), (w * .24, -.25)):
+        with m.moved((x, 0, 0), turn):
+            m.pebble("matte", "#efece4", (w * .36, d * 1.25, h * .3), (0, 0, 0), square=.4, cuts=5)
+            m.pebble("cloth", "#3f6f9a", (w * .34, d * 1.2, h * .75), (0, 0, h * .2), square=.3, cuts=6)
+            m.pebble("matte", "#1c1d20", (w * .2, d * .5, h * .2), (0, -d * .28, h * .8), square=.2, cuts=3)
+            m.box("matte", "#efece4", (w * .3, .012, h * .3), (0, d * .2, h * .5), .004, turn=(0, 0, .4))
+            for k in range(4):
+                m.rod("cloth", "#f4f2ea", (-w * .07, d * (.02 + k * .1), h * .86 - k * .004), (w * .07, d * (.06 + k * .1), h * .86 - k * .004), .003, 5)
+
+
+@model("Toy drum")
+def toy_drum(m, s, w, d, h):
+    """A child's tin drum, red with gold rims and white cord, and its two sticks."""
+    r = w / 2
+    m.turned("gloss", "#c23a2f", [(0, 0), (r * .96, 0), (r * .96, h), (0, h)], sides=32)
+    m.turned("satin", "#efe6d2", [(0, h + .0006), (r * .93, h + .0006)], sides=28)
+    for z in (0, h - .012):
+        m.turned("brass", BRASS, [(r * .96, z), (r, z + .002), (r, z + .01), (r * .96, z + .012)], sides=32)
+    n = 14
+    m.hose("matte", "#f3efe2", [(r * .975 * math.cos(k * PI / n), r * .975 * math.sin(k * PI / n), .012 if k % 2 else h - .012) for k in range(2 * n)], .0016, 4, closed=True)
+    for a, b in (((-r * .7, -r * .3, h + .008), (r * .6, r * .1, h + .008)), ((-r * .5, r * .5, h + .008), (r * .7, -r * .45, h + .014))):
+        m.rod("timber", "#e8cf9f", a, b, .0045, 8)
+        m.turned("timber", "#e8cf9f", [(.007 * math.sin(t), .007 - .007 * math.cos(t)) for t in (i * PI / 6 for i in range(7))], (b[0], b[1], b[2] - .007), sides=10)
 
 
 @model("Fire logs")
@@ -311,8 +634,12 @@ def fire_logs(m, s, w, d, h):
             m.rod("iron", "#1a1a1c", (side * w * .35, y, 0), (side * w * .35, y, .05), .007, 6)
     for i, (y, x, r, turn, c) in enumerate(((-.16, .0, .04, .12, "#4a3526"), (.02, -.02, .045, -.08, "#2a1d16"), (.17, .02, .038, .2, "#5a402c"), (-.04, .04, .032, 1.2, "#3a281d"))):
         with m.moved((x, y, .056 + r + (.05 if i == 3 else 0)), turn):
-            log = m.rod("matte", c, (0, -d * .32, 0), (0, d * .32, 0), r, 14, .004)
-            tinted(log, lambda px, py, pz: 1 + .5 * max(0, lumps((px * 4, py * 4, pz * .6), .03, i)) + (1.6 if pz ** 2 > (d * .3) ** 2 else 0))
+            # Charred black where the fire has had it, with cracks that still glow, and grey ash at the ends.
+            log = m.rod("wicker", "#3a2c24", (0, -d * .32, 0), (0, d * .32, 0), r, 14, .004)
+            tinted(log, lambda px, py, pz: .5 + .5 * max(0, lumps((px * 4, py * 4, pz * .6), .03, i)) + (1.2 if pz ** 2 > (d * .3) ** 2 else 0))
+            for k in range(5):
+                a = -.4 + .5 * k + i
+                m.box("glow", ("#ff6a1a", "#ffb04a")[k % 2], (.004, .05 + .02 * (k % 3), .002), (r * .96 * math.sin(a * .6), (k - 2) * d * .11, r * .96 * math.cos(a * .6) - r), 0, turn=(0, a * .6, .2 * k))
     for k in range(26):                                                  # what glows under them
         a = k * 2.4
         m.pebble("coal", ("#ff7a1c", "#e2400f", "#3a1208", "#ffb347")[k % 4], (.03, .028, .018), (w * .3 * math.cos(a) * (k % 5) / 5, d * .42 * math.sin(a * 1.7), .052), cuts=2)
@@ -489,42 +816,80 @@ def book_pile(m, s, w, d, h):
 
 
 # ------------------------------------------------------------------ the sofa
+def welt(m, colour, w, d, z, r=.0035):
+    """The piped seam round the top of a cushion."""
+    n = 6
+    edge = [(-w / 2 + w * k / n, -d / 2) for k in range(n)] + [(w / 2, -d / 2 + d * k / n) for k in range(n)] + [(w / 2 - w * k / n, d / 2) for k in range(n)] + [(-w / 2, d / 2 - d * k / n) for k in range(n)]
+    m.hose("cloth", colour, [(x * (1 - .012 * (abs(y) / d * 2) ** 6), y * (1 - .012 * (abs(x) / w * 2) ** 6), z) for x, y in edge], r, 6, closed=True)
+
+
 @model("Sofa base")
 def sofa_base(m, s, w, d, h):
-    m.box("cloth", LINEN, (w, d, h - .06), (0, 0, .06), .012, steps=2)
+    body = m.box("felt", toned(LINEN, .86), (w, d, h - .07), (0, 0, .07), .014, steps=2)
+    tinted(body, lambda x, y, z: 1 + .05 * lumps((x, y, z), .08, 2))
+    m.box("matte", "#1b1c1f", (w - .06, d - .06, .02), (0, 0, .05), 0)
     for x in (-1, 1):
         for y in (-1, 1):
-            m.turned("timber", "#8a6440", [(.022, 0), (.03, .06), (0, .06)], (x * (w / 2 - .07), y * (d / 2 - .07), 0), sides=14)
+            m.turned("timber", "#6f4a2c", [(0, 0), (.018, 0), (.022, .01), (.034, .07), (0, .07)], (x * (w / 2 - .07), y * (d / 2 - .07), 0), sides=14)
 
 
 @model("Sofa back")
 def sofa_back(m, s, w, d, h):
-    cushion(m, "cloth", LINEN, (w, d, h), plump=.006)
+    back = cushion(m, "felt", toned(LINEN, .92), (w, d, h), plump=.012)
+    # A woollen blanket thrown over its left end, hanging down the front and the back.
+    stripes = ("#b5653c", "#e2d3b3", "#2f4a5e", "#e2d3b3", "#b5653c", "#d9a53a")
+    x0, wide = -w / 2 + .35, .62
+    for k, c in enumerate(stripes):
+        a, b = x0 + wide * k / len(stripes), x0 + wide * (k + 1) / len(stripes)
+        line = [(-d / 2 - .012, h * .42), (-d / 2 - .014, h * .8), (-d / 2 + .01, h + .012), (0, h + .02), (d / 2 - .01, h + .012), (d / 2 + .014, h * .7), (d / 2 + .012, h * .3)]
+        bm = bmesh.new()
+        rows = [[bm.verts.new((x, y + .004 * math.sin(x * 40 + i), z + .004 * math.sin(x * 23))) for x in (a, (a + b) / 2, b)] for i, (y, z) in enumerate(line)]
+        for r0, r1 in zip(rows, rows[1:]):
+            for q in range(2):
+                bm.faces.new((r0[q], r0[q + 1], r1[q + 1], r1[q]))
+        m.add(bm, "cloth", c)
+    for i in range(int(wide / .014)):
+        x = x0 + .007 + i * .014
+        m.rod("cloth", "#e6d3b0", (x, -d / 2 - .013, h * .42), (x + .004 * math.sin(i * 1.3), -d / 2 - .016, h * .42 - .05), .0018, 4)
 
 
 @model("Sofa arm")
 def sofa_arm(m, s, w, d, h):
+    """A square arm, soft at its edges, with a seam round its top and a piped panel on its front."""
     top = h + .004
-    body = m.box("cloth", LINEN, (w, d, top), soft=.03, steps=4)
-    tinted(body, lambda x, y, z: 1 + .05 * lumps((x, y, z), .06, 5))
+    body = m.box("felt", LINEN, (w, d, top), soft=.034, steps=5)
+    tinted(body, lambda x, y, z: (1 + .05 * lumps((x, y, z), .06, 5)) * (1.06 if z > top - .02 else 1))
+    welt(m, toned(LINEN, .78), w - .05, d - .05, top - .003, .003)
+    panel = [(-w / 2 + .03, .0), (w / 2 - .03, 0), (w / 2 - .03, top - .09), (w / 2 - .07, top - .045), (-w / 2 + .07, top - .045), (-w / 2 + .03, top - .09)]
+    m.hose("cloth", toned(LINEN, .78), [(x, d / 2 + .001, z + .03) for x, z in panel], .003, 6, closed=True)
 
 
 @model("Seat cushion")
 def seat_cushion(m, s, w, d, h):
+    """A feather-filled seat: flat where the cars drive, rounded over at its edges, with a welt and a sag where people sit."""
     top = h + .004
-    seat = m.box("cloth", "#9aa7b2", (w - .006, d, top), soft=.022, steps=3)
-    tinted(seat, lambda x, y, z: 1 + .06 * lumps((x, y, z), .07, 6) - .05 * max(0, 1 - ((x / (w * .5)) ** 2 + (y / (d * .5)) ** 2)))
-    m.hose("cloth", "#7f8c97", [(sx * (w / 2 - .006), sy * (d / 2 - .003), top - .012) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], .003, 6, closed=True)
+    seat = m.box("felt", "#9aa7b2", (w - .006, d, top), soft=.03, steps=4)
+    tinted(seat, lambda x, y, z: 1 + .06 * lumps((x, y, z), .07, 6) - .09 * max(0, 1 - ((x / (w * .42)) ** 2 + (y / (d * .42)) ** 2)) + (.05 if z > top - .01 else -.04))
+    welt(m, "#7f8c97", w - .05, d - .044, top - .0035, .0034)
+    m.hose("cloth", "#7f8c97", [(sx * (w / 2 - .004), sy * (d / 2 - .001), top * .45) for sx, sy in ((-1, 1), (1, 1))], .003, 6)
 
 
 @model("Back cushion")
 def back_cushion(m, s, w, d, h):
-    cushion(m, "cloth", "#a3b0ba", (w, d, h), plump=.02, turn=(-.12, 0, 0), piping="#8795a0")
+    """A plump back cushion, leaning, pulled in by two buttons."""
+    with m.moved((0, 0, 0), 0, 0, 0):
+        body = cushion(m, "felt", "#a3b0ba", (w, d, h), plump=.034, turn=(-.14, 0, 0), piping="#8795a0")
+        tinted(body, lambda x, y, z: 1 - .16 * max(0, 1 - (((abs(x) - w * .22) / .07) ** 2 + ((z - h * .55) / .07) ** 2)))
+    for x in (-w * .22, w * .22):
+        m.turned("cloth", "#8795a0", [(0, 0), (.013, 0), (.009, .004), (0, .005)], (x, d / 2 + .034 - h * .55 * .14 + .012, h * .55), (-PI / 2 - .14, 0, 0), 12)
 
 
 @model("Throw pillow")
 def throw_pillow(m, s, w, d, h):
-    cushion(m, "cloth", MUSTARD, (w * .5, d, d), (-w * .12, 0, .0), plump=.03, turn=(0, -.32, 0), piping="#b9862a")
+    """Two scatter cushions in the sofa's corner, one leaning on the other."""
+    cushion(m, "knit", "#e2d3b3", (w * .5, d, d), (-w * .12, 0, .0), plump=.03, turn=(0, -.32, 0))
+    body = cushion(m, "cloth", "#3f6f78", (d * .8, d * .8, .1), (w * .22, .02, .0), plump=.03, turn=(0, 0, .3))
+    tinted(body, lambda x, y, z: 1 + .25 * (math.sin((x + y) * 70) > .5))
 
 
 @model("Folded throw")
@@ -834,29 +1199,58 @@ def biscuit_tin(m, s, w, d, h):
     m.text("satin", "#3f7a55", "BISCUITS", .014, (0, 0, h + .0005), wide=r * 1.5)
 
 
+def worn(obj, seed, high=None):
+    """Leather that has been sat in: paler where it is rubbed, darker in its folds."""
+    return tinted(obj, lambda x, y, z: 1 + .12 * lumps((x, y, z), .09, seed) + .07 * lumps((x, y, z), .02, seed + 3) + (.1 if high and z > high else 0))
+
+
 @model("Armchair")
 def armchair(m, s, w, d, h):
     """The seat of a leather armchair that tips back: its footrest lies out on the rug in front of it, and the game works it."""
     leather = "#7a4f3a"
-    m.box("leather", toned(leather, .8), (w, d, h * .5), (0, 0, .03), .02, steps=2)
-    cushion(m, "leather", leather, (w * .96, d * .96, h * .5), (0, 0, h * .5), plump=.02)
+    worn(m.box("leather", toned(leather, .8), (w, d, h * .5), (0, 0, .03), .02, steps=2), 1)
+    worn(cushion(m, "leather", leather, (w * .96, d * .96, h * .5), (0, 0, h * .5), plump=.03), 2, h * .9)
+    with m.moved((0, 0, 0)):
+        n = 6
+        ww, dd, z = w * .9, d * .9, h + .004
+        m.hose("leather", toned(leather, .7), [(sx * ww / 2, sy * dd / 2, z) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], .0045, 6, closed=True)
     m.box("matte", "#17181b", (w * .8, d * .8, .03), (0, 0, 0), .004)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.turned("timber", "#3a2a20", [(0, 0), (.02, 0), (.026, .03), (0, .03)], (x * w * .42, y * (d / 2 + .1), 0), sides=12)
     m.rod("alloy", "#b7bcc2", (-w * .2, -d / 2 - .07, h * .55), (-w * .2, -d / 2 - .07, h * .9), .008, 8)     # its lever
     m.turned("matte", "#17181b", [(.014, 0), (.016, .03), (0, .04)], (-w * .2, -d / 2 - .07, h * .9), sides=12)
 
 
 @model("Armchair arm")
 def armchair_arm(m, s, w, d, h):
-    cushion(m, "leather", "#6f4835", (w, d, h), plump=.012)
+    """A rolled arm: a pad below, a fat roll along the top, and a pleated round panel on its front."""
+    r = d * .56
+    worn(cushion(m, "leather", "#6f4835", (w, d, h - r * .9), plump=.012), 3)
+    roll = m.rod("leather", "#754c38", (-w / 2 + .012, 0, h - r), (w / 2 - .01, 0, h - r), r, 28, .03)
+    worn(roll, 4)
+    m.turned("leather", "#5f3d2d", [(0, 0), (r * .72, 0), (r * .66, .008), (0, .012)], (-w / 2 + .012, 0, h - r), (0, -PI / 2, 0), 24)
+    for k in range(10):
+        a = k * PI / 5
+        m.rod("leather", "#4f3226", (-w / 2 + .004, .012 * math.cos(a), h - r + .012 * math.sin(a)), (-w / 2 + .006, r * .68 * math.cos(a), h - r + r * .68 * math.sin(a)), .002, 4)
+    for k in range(int(w / .03)):                                          # brass studs along the roll's lower seam
+        for side in (-1, 1):
+            m.turned("brass", BRASS, [(0, 0), (.0045, 0), (.003, .002), (0, .003)], (-w / 2 + .03 + k * .03, side * (d / 2 + .002), h - r * 1.15), (side * -PI / 2, 0, 0), 8)
     m.box("matte", "#17181b", (w * .9, d * .8, .03), (0, 0, 0), .004)
 
 
 @model("Armchair back")
 def armchair_back(m, s, w, d, h):
-    cushion(m, "leather", "#6f4835", (w, d, h * .62), (0, 0, h * .38), plump=.03, turn=(0, .1, 0))
-    m.box("leather", "#5f3d2d", (w, d, h * .42), (0, 0, 0), .02, steps=2)
-    for k in range(3):                                                    # buttons down its middle
-        m.turned("leather", "#55362a", [(.012, 0), (.008, .004), (0, .005)], (-w / 2 - .02, 0, h * (.5 + .13 * k)), (0, -math.pi / 2, 0), 10)
+    """Deep-buttoned: nine buttons in a diamond, each pulling the leather in round it."""
+    body = cushion(m, "leather", "#6f4835", (w, d, h * .62), (0, 0, h * .38), plump=.04, turn=(0, .1, 0))
+    spots = [(row, col) for row in range(3) for col in range(3 if row % 2 == 0 else 2)]
+    place = lambda row, col: ((col - (1 if row % 2 == 0 else .5)) * d * .27, h * .38 + h * .62 * (.25 + .25 * row))
+    worn(body, 5)
+    tinted(body, lambda x, y, z: 1 - .3 * max([max(0, 1 - ((y - place(r, c)[0]) ** 2 + (z + h * .38 - place(r, c)[1]) ** 2) / .0022) for r, c in spots] + [0]) * (x < 0))
+    worn(m.box("leather", "#5f3d2d", (w, d, h * .42), (0, 0, 0), .02, steps=2), 6)
+    for r, c in spots:
+        y, z = place(r, c)
+        m.turned("leather", "#4f3226", [(0, 0), (.013, 0), (.009, .004), (0, .005)], (-w / 2 - .026 + (z - h * .38) * .1, y, z), (0, -PI / 2, 0), 10)
 
 
 @model("Magazine pile")
@@ -867,7 +1261,7 @@ def magazine_pile(m, s, w, d, h):
 @model("Pouffe")
 def pouffe(m, s, w, d, h):
     r = w / 2
-    body = m.turned("cloth", MUSTARD, [(r * .8, 0), (r * .96, h * .08), (r, h * .5), (r * .96, h * .92), (r * .8, h), (r * .1, h * .98), (0, h * .97)], sides=48)
+    body = m.turned("felt", MUSTARD, [(r * .8, 0), (r * .96, h * .08), (r, h * .5), (r * .96, h * .92), (r * .8, h), (r * .1, h * .98), (0, h * .97)], sides=48)
     tinted(body, lambda x, y, z: 1 + .1 * math.cos(8 * math.atan2(y, x)) * (1 if z < h * .96 else 0))
     m.turned("cloth", "#b9862a", [(.02, 0), (.014, .006), (0, .007)], (0, 0, h * .97), sides=12)
     m.turned("cloth", "#b9862a", [(r * 1.004, h * .48), (r * 1.012, h * .5), (r * 1.004, h * .52)], sides=48)
@@ -924,44 +1318,24 @@ def book_stack(name, covers):
     MODELS[name] = make
 
 
-book_stack("Atlas", ("#7d3a34", "#3a4a5d", "#c9a24e", "#4f7a78", "#2f5873", "#8a5fb0"))
-book_stack("Shelf plank", ("#4f7a78", "#b5653c", "#2b2f38", "#c9a24e", "#7d3a34"))
-book_stack("Music book", ("#d5cbb4", "#e6dcc6"))
 
-# ------------------------------------------------------------------ what lines the road: the home office's small things, picked for a living room
+# ------------------------------------------------------------------ what lines the road (living_edges.py): no two things alike
 ROUTE = [(p[0], p[1], p[2]) for p in track["points"]]
-SMALL = [(things.apple, {}), (things.mandarin, {}), (things.puzzle_cube, {}), (things.yo_yo, {}), (things.ball, {}), (things.cupcake, {}), (things.nesting_doll, {}), (things.candle_jar, {}),
-         (things.spinning_top, {}), (things.pear, {}), (things.ball, dict(look="tennis")), (things.juice, {})]
-MIDDLE = [(things.play_bricks, {}), (things.mug, {}), (things.cotton_reels, {}), (things.stacking_rings, {}), (things.dice_cup, {}), (things.letter_bricks, {}), (things.alarm_clock, {}), (things.robot, {}),
-          (things.popcorn, {}), (things.mug, dict(look="mustard", drink="tea")), (things.chess, {}), (things.coin_plant, {}), (things.succulent, {}), (things.marbles, {}), (things.polydice, {})]
-LONG = [(things.pile, dict(covers=(3, 14, 22))), (things.toppled, {}), (things.cassettes, {}), (things.train, {}), (things.toy_bus, {}), (things.dominoes, {}), 
-        (things.xylophone, {}), (things.pile, dict(covers=(30, 7))), (things.harmonica, {}), (things.toy_boat, {}), (things.glasses_case, {}),
-        (things.cases, {}), (things.old_camera, {}), (things.tipper, {})]
-placed = [0]
+FINISHES["glow"] = dict(rough=.5)
+
+
+@model("Edge run")
+def edge_run(m, s, *_):
+    """A thing that follows the road's edge along its own line."""
+    route = [p for p in ROUTE if abs(p[2] - s["z0"]) < 60] or ROUTE
+    living_edges.KINDS[s["kind"]](Maker("Edge " + s["kind"], None, 0, 0, s["z0"], 0), living_edges.Line(s["path"], route), s["high"] * U)
 
 
 @model("Edge block")
 def edge_block(m, s, w, d, h):
-    """Something small in this block's place, turned so that the road is on its near side. What will not fit there is a toy brick."""
+    """Something small in this block's place, turned so that the road is on its near side."""
     near = min((p for p in ROUTE if abs(p[2] - s["z0"]) < 60), key=lambda p: math.hypot(p[0] - s["x"], p[1] - s["y"]), default=ROUTE[0])
     side = (near[1] - s["y"]) * math.cos(s["heading"]) - (near[0] - s["x"]) * math.sin(s["heading"])
     t = Maker("Edge thing", s.get("g"), s["x"], s["y"], s["z0"], s["heading"] + (math.pi if side < 0 else 0))
-    n = placed[0]
-    placed[0] += 1
-    choice = SMALL if w < .07 else MIDDLE if w < .13 else LONG
-    make, how = choice[(n * 7 + int(s["x"] * 3 + s["y"])) % len(choice)]
-    before = set(bpy.data.objects)
-    try:
-        make(t, w, d, h, d + .006, **how)
-        points = [t.at.inverted() @ o.matrix_world @ v.co for o in t.made for v in o.data.vertices]
-        low, high = [min(p[i] for p in points) for i in range(3)], [max(p[i] for p in points) for i in range(3)]
-        if low[1] < things.NEAR - .004 or high[1] > things.NEAR + d + .014 or high[0] - low[0] > w + .024 or high[2] < h * .45 or high[2] > max(.2, 2.6 * h):
-            raise ValueError(f"does not fit: {high[0] - low[0]:.3f} by {high[1] - low[1]:.3f} by {high[2]:.3f}")
-    except Exception as why:                                              # noqa: BLE001
-        for o in set(bpy.data.objects) - before:
-            bpy.data.objects.remove(o)
-        print(f"  edge {n}: {make.__name__} {why}; a brick instead")
-        c = ("#c4342c", "#e0b02a", "#2f62a8", "#3f8a57", "#e9e2d3", "#8a5fb0")[n % 6]
-        cubes = max(1, round(w / .05))
-        for i in range(cubes):
-            t.box("timber", c if i % 2 == 0 else toned(c, 1.2, .2), (w / cubes - .003, d - .004, h * (1 if i % 2 == 0 else .8)), ((i + .5) * w / cubes - w / 2, 0, 0), .003)
+    make, how = living_edges.SMALL[s["thing"]]
+    make(t, w, d, h, d + .006, **how)
