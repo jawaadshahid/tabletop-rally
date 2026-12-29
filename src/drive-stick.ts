@@ -25,7 +25,7 @@ export function saveSteering(choice: Steering) {
 const turned = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
 /** The heading on the track that a push on the screen points along. The camera never turns (isometric.ts),
- *  so this holds anywhere on any track. `down` is towards the bottom of the screen. */
+ *  so this holds anywhere on any track; the chase camera's turn is added on (chase-camera.ts). `down` is towards the bottom of the screen. */
 export function aimHeading(right: number, down: number) {
   const away = down / groundScale
   return Math.atan2(away - right, away + right)
@@ -143,11 +143,12 @@ export function bindDriveStick(pad: HTMLElement) {
       if (!enabled || heading === undefined || controls.left || controls.right) return
       controls.aim = Math.round(heading * 100) / 100
     },
-    /** Call once for every picture, with the car as it stands. A steering key that is held comes first. */
-    apply(controls: Controls, car: Car | undefined, enabled = true) {
+    /** Call once for every picture, with the car as it stands. A steering key that is held comes first.
+     *  `orbit` is how far the view has turned from the usual one. */
+    apply(controls: Controls, car: Car | undefined, enabled = true, orbit = 0) {
       const heading = aim()
       if (!enabled || heading === undefined || !car || controls.left || controls.right) return
-      const steering = stickSteering(heading, car)
+      const steering = stickSteering(heading + orbit, car)
       if (!steering) return
       controls.left = steering < 0
       controls.right = steering > 0
