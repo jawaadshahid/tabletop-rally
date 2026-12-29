@@ -80,9 +80,11 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 
 - `build_bedroom_art.py` puts the room together from `bedroom-track.json` and bakes the light. **After any layout change, run it too**;
   `test/bedroom-art.test.mjs` fails until you do. Commands are at the top of the file: `--quick` is a draft in a few minutes, `--peek
-  x,y,span out.png` renders only the models round one spot, `--tally` counts corners, `--card` renders the picture in the track menu.
+  x,y,span out.png` renders only the models round one spot, `--tally` counts corners.
   Where Blender is a Python module (`pip install bpy`), `python3 art/bedroom/run.py art/bedroom/build_bedroom_art.py -- --quick` runs it.
   It was built with Blender 5.3. Afterwards run `node scripts/compress-models.mjs`.
+- The picture in the track menu, `src/assets/brand/room-bedroom.webp` (470 by 836), is taken from the game, because the sleeper and the duvet
+  are only drawn there: `/bedroom.html?look=3.99,1.33,.55&zoom=1.15&time=1.4&seed=1&slow=.001` in a window of that shape, without the controls.
 - It uses Home Office's kit (`art/office/making.py`, `build_office_art.py`) and the Nursery's light cleaning (`art/nursery/light.py`).
 - The models are in `bedding.py` (mattress, pillows, the heaps of clothes), `furniture.py` (walls, window, wardrobe, desk and what is on
   it, bedside table, the boards and the mirror), `clutter.py` (rug, beanbag, console, amp, guitar, hamster cage and the rest of the floor),
