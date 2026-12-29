@@ -226,8 +226,9 @@ function renderRoom(update: RoomUpdate) {
     gameShell.classList.remove('keyboard-help-faded')
   }
   const phase = snapshot?.race.phase
+  const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
   // A race against the AI has no lobby to wait in. While the room is out of reach, the music stays as it was.
-  if (phase) setScene(phase === 'finished' ? 'results' : phase === 'practice' && !soloRace ? 'lobby' : 'race')
+  if (phase) setScene(phase === 'finished' ? finishPosition === 0 ? 'win' : 'results' : phase === 'practice' && !soloRace ? 'lobby' : 'race')
   // Changing name, car or track belongs to the lobby. The race may start while one of them is open.
   if (phase !== 'practice' && previous?.phase === 'practice') {
     for (const id of ['track-screen', 'garage-screen']) document.querySelector<HTMLDialogElement>('#' + id)!.close()
@@ -235,7 +236,6 @@ function renderRoom(update: RoomUpdate) {
   if (room && driverPrompt.open && phase !== 'practice') driverPrompt.close()
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
-  const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
   let result = ''
   if (finished) {
     const place = ['1st', '2nd', '3rd', '4th'][finishPosition]

@@ -9,7 +9,7 @@ const assets = new URL('../dist/assets/', import.meta.url)
 const files = (await readdir(assets, { withFileTypes: true })).filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => entry.name)
 for (const room of ['games-room-', 'bathroom-room-', 'garden-room-', 'kitchen-room-', 'nursery-room-']) assert.ok(files.some(file => file.startsWith(room) && file.endsWith('.glb')), room)
 assert.ok(files.some(file => file.startsWith('garden-sounds-') && file.endsWith('.m4a')), 'garden-sounds')
-assert.equal(files.filter(file => file.endsWith('.m4a')).length, 11, 'garden-sounds and ten songs')
+assert.equal(files.filter(file => file.endsWith('.m4a')).length, 12, 'garden-sounds and eleven songs')
 const port = 5197
 const server = spawn(process.execPath, ['server/start.ts'], {
   env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],

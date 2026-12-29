@@ -69,7 +69,7 @@ test('the music of the menus cannot be picked for a race', () => {
 })
 
 test('every song has its recording, which runs on past the point where it repeats', async () => {
-  assert.equal(new Set(allSongs.map(song => song.name)).size, 10)
+  assert.equal(new Set(allSongs.map(song => song.name)).size, 11)
   const folder = new URL('../src/assets/music/', import.meta.url)
   assert.deepEqual((await readdir(folder)).filter(file => file.endsWith('.m4a')).sort(), allSongs.map(song => song.file + '.m4a').sort())
   for (const { name, file, from, to } of allSongs) {
