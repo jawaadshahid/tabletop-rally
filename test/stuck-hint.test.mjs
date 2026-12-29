@@ -11,14 +11,15 @@ import { garden, gardenSession } from '../src/garden/garden-course.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
+import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
-const of = (data, make) => ({ make, widthAt: sample => data.edges[sample], helped: true, way: (data.shortcut ?? data.chute).path })
+const of = (data, make) => ({ make, widthAt: sample => data.edges[sample], helped: true, way: (data.shortcut ?? data.chute)?.path })
 const tracks = {
   garage: { make: () => garageDrivingSession(shed), widthAt: () => shed.halfWidth, helped: false },
   office: of(office, officeSession), games: of(games, gamesSession), bathroom: of(bathroom, bathroomSession),
-  garden: of(garden, gardenSession), kitchen: of(kitchen, kitchenSession), nursery: of(nursery, nurserySession), living: of(living, livingSession),
+  garden: of(garden, gardenSession), kitchen: of(kitchen, kitchenSession), nursery: of(nursery, nurserySession), bedroom: of(bedroom, bedroomSession), living: of(living, livingSession),
 }
 const start = name => {
   const { make, widthAt, helped, way } = tracks[name], session = make(), hint = stuckHint(session, widthAt, helped, way)

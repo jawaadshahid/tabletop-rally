@@ -9,6 +9,7 @@ import type { GardenMotion } from './garden/garden-motion.ts'
 import type { KitchenMotion } from './kitchen/kitchen-motion.ts'
 import type { LivingMotion } from './living/living-motion.ts'
 import type { NurseryMotion } from './nursery/nursery-motion.ts'
+import type { BedroomMotion } from './bedroom/bedroom-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -144,6 +145,8 @@ export type GarageMotion = {
   nursery?: NurseryMotion
   /** Only in the Living Room. */
   living?: LivingMotion
+  /** Only in the Bedroom. */
+  bedroom?: BedroomMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }

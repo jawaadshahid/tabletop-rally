@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 
 const rooms = ['garage/garage-shed', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
-  'nursery/nursery-room', 'bathroom/bathroom-room', 'living/living-room'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
+  'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 const extension = 'EXT_meshopt_compression'
 const bytesIn = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, parts = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
 const magic = 0x46546c67, jsonChunk = 0x4e4f534a, binChunk = 0x004e4942

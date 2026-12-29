@@ -9,7 +9,7 @@ test('launch suggests Nursery or Garden and respects an explicit choice', () => 
   assert.equal(soloTrack(null, () => .5), 'garden')
   assert.equal(soloTrack(null, () => .99), 'garden')
   assert.equal(soloTrack('nowhere', () => .99), 'garden')
-  for (const track of ['desk', 'games', 'garage', 'bathroom', 'garden', 'kitchen', 'nursery', 'living']) {
+  for (const track of ['desk', 'games', 'garage', 'bathroom', 'garden', 'kitchen', 'nursery', 'bedroom', 'living']) {
     assert.equal(soloTrack(track, () => 0), track)
     assert.equal(soloTrack(track, () => .99), track)
   }
@@ -28,7 +28,7 @@ test('solo URLs create clean room links under the game base path', () => {
 
 test('the game opens on its menu unless the address names a track', () => {
   for (const path of ['', '?chooseTrack=1', '?track=nowhere', '?metrics=1']) assert.equal(opensMenu(new URL('https://example.org/' + path)), true, path)
-  for (const track of ['desk', 'games', 'garage', 'bathroom', 'garden', 'kitchen', 'nursery', 'living']) assert.equal(opensMenu(new URL('https://example.org/?track=' + track)), false)
+  for (const track of ['desk', 'games', 'garage', 'bathroom', 'garden', 'kitchen', 'nursery', 'bedroom', 'living']) assert.equal(opensMenu(new URL('https://example.org/?track=' + track)), false)
 })
 
 test('a solo race carries its choices in its address, and an invite to a room never reads as one', () => {

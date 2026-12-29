@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyRaceSetup } from '../server/race-setup.ts'
 import { bathroomRace } from '../server/bathroom-race.ts'
+import { bedroomRace } from '../server/bedroom-race.ts'
 import { gamesRace } from '../server/games-race.ts'
 import { garageRace } from '../server/garage-race.ts'
 import { gardenRace } from '../server/garden-race.ts'
@@ -54,7 +55,7 @@ test('capsules stand spread round the lap on calm, level road, clear of the grid
 })
 
 test('every track has one of each power-up, always in the same place, each where a car could stand, on dry road and apart from the others', () => {
-  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), living: () => livingRace(7) }
+  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7), living: () => livingRace(7) }
   for (const [track, start] of Object.entries(races)) {
     const race = start()
     assert.equal(race.garageState().pick, undefined, track + ': none until the race asks for them')

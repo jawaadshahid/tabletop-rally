@@ -174,7 +174,7 @@ function reachLatest(playback, latest) {
 }
 
 test('bounded visual motion preserves snapshot positions, holds and confirmed steering across all tracks', () => {
-  for (const track of ['desk', 'garage', 'games', 'bathroom', 'garden', 'kitchen', 'nursery', 'living']) {
+  for (const track of ['desk', 'garage', 'games', 'bathroom', 'garden', 'kitchen', 'nursery', 'bedroom', 'living']) {
     const playback = new RoomPlayback()
     const latest = straight(50, track)
     reachLatest(playback, latest)
