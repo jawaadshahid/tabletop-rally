@@ -13,7 +13,7 @@ export type Song = {
 export const raceSongs: readonly Song[] = [
   { name: 'Gearbox Windup', file: 'nursery', from: 0, to: 160 * 60 / 110 },
   { name: 'Micro Turbo Cup', file: 'garden', from: 0, to: 89.6 },
-  { name: 'Wake the House', file: 'bedroom', from: 0, to: 144 * 60 / 100.49 },
+  { name: 'Midnight Caper', file: 'bedroom', from: 0, to: 76.8 },
   { name: 'Redline Clatter', file: 'garage', from: 0, to: 196 * 60 / 130 },
   { name: 'Dinner Rush', file: 'kitchen', from: 0, to: 84.48 },
   { name: 'Cosy Joyride', file: 'living', from: 0, to: 88 },
