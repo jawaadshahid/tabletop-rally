@@ -7,12 +7,10 @@ import { stuckHint } from './stuck-hint.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
 import { finishLoading, loadingStage } from './loading-screen.ts'
 import playCanvasLicense from './assets/PLAYCANVAS-LICENSE.txt?url&no-inline'
-import { chaseCamera } from './chase-camera.ts'
 import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 
 type View = { x: number; y: number; z: number }
-type Effect = { orbit: number; zoom: number }
 
 const adapters = {
   async garage(canvas: HTMLCanvasElement) {
@@ -32,10 +30,10 @@ const adapters = {
       },
       shown: drawn.car,
       get recovery() { return session.state.recoveries },
-      render(view: View, delta: number, part: number, effect?: Effect) {
+      render(view: View, delta: number, part: number) {
         const shown = drawn.car(part)
         const ground = session.world.support(shown.x, shown.y, shown.z, .5)
-        draw(view, [{ ...shown, ground }], drawn.props(part), { ...session.frame(), ...drawn.hazards(part) }, delta, false, undefined, effect)
+        draw(view, [{ ...shown, ground }], drawn.props(part), { ...session.frame(), ...drawn.hazards(part) }, delta)
       },
       timing() {
         const { time, best, last, lost } = session.state, skipped = session.skipped.missed
@@ -62,9 +60,9 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         const { laps, time, best, last, missed } = session.frame()
-        draw(view, [drawn.car(part)], drawn.props(part), { ...officeBetween(was, now(), part), mine: 0, line: { laps, time, best, last, missed }, effect })
+        draw(view, [drawn.car(part)], drawn.props(part), { ...officeBetween(was, now(), part), mine: 0, line: { laps, time, best, last, missed } })
       },
       timing() {
         const { time, best, last, lost } = session.state, skipped = session.skipped.missed
@@ -94,9 +92,9 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         Object.assign(hazards.clock, gamesBetween(was, now(), part))
-        draw(view, [drawn.car(part)], drawn.props(part), { effect })
+        draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
@@ -125,9 +123,9 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         hazards.show(bathroomBetween(was, now(), part))
-        draw(view, [drawn.car(part)], drawn.props(part), { effect })
+        draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
@@ -156,9 +154,9 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         const clock = gardenBetween(was, now(), part)
-        draw(view, [drawn.car(part)], clock, { effect })
+        draw(view, [drawn.car(part)], clock)
         hear(clock, car, false)
       },
       timing() {
@@ -188,9 +186,9 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         hazards.clock = kitchenBetween(was, now(), part)
-        draw(view, [drawn.car(part)], drawn.props(part), { effect })
+        draw(view, [drawn.car(part)], drawn.props(part))
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
@@ -220,10 +218,10 @@ const adapters = {
       },
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
-      render(view: View, _delta: number, part: number, effect?: Effect) {
+      render(view: View, _delta: number, part: number) {
         const { clock, rides } = nurseryBetween(was, now(), part)
         hazards.show(clock)
-        draw(view, [{ ...drawn.car(part), ride: rides[0] }], drawn.props(part), { effect })
+        draw(view, [{ ...drawn.car(part), ride: rides[0] }], drawn.props(part))
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
@@ -233,7 +231,7 @@ const adapters = {
   },
 }
 
-export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId, chasing = false) {
+export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   loadingStage(20)
   // The car comes down beside the room. The track asks for it only once the room is built.
   const { model, shadow } = savedCar()
@@ -244,7 +242,6 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId, chas
   const { driver, tick, render, timing, setCar } = adapter
   const stuck = stuckHint(adapter.session, adapter.widthAt, track !== 'garage', adapter.shortcut)
   const followCar: typeof followGarageCar = 'follow' in adapter ? adapter.follow as typeof followGarageCar : followGarageCar
-  const chase = chasing ? chaseCamera() : undefined
   let engine = savedCar().engine
   const license = document.createElement('link')
   license.rel = 'license'
@@ -265,13 +262,10 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId, chas
     }
     const car = driver.car
     const part = carry / fixedStep
-    const shown = adapter.shown(part), again = car !== followedCar || recovery !== adapter.recovery
-    followCar(view, shown, delta, again)
-    chase?.step(shown, delta, again)
+    followCar(view, adapter.shown(part), delta, car !== followedCar || recovery !== adapter.recovery)
     recovery = adapter.recovery
     followedCar = car
-    const chased = chase?.frame(view)
-    render(chased?.view ?? view, delta, part, chased?.effect)
+    render(view, delta, part)
     if (firstFrame) {
       firstFrame = false
       finishLoading()
@@ -284,8 +278,6 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId, chas
   }
   return {
     reset: () => driver.recover(), frame,
-    /** How far the view has turned from the usual one, for a push on the steering stick to follow. */
-    get turned() { return chase?.orbit ?? 0 },
     async setCar(model: GarageCarModel) {
       await setCar(0, model)
       engine = model.engine

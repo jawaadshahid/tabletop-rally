@@ -29,7 +29,6 @@ import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError, waitForStart } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
-import { chaseWanted } from './chase-camera.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
@@ -45,8 +44,6 @@ const roomCode = invited !== null && roomCodePattern.test(invited) ? invited : n
 const soloRace = roomCode ? soloRaceIn(pageUrl) : undefined
 const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
-/** A design experiment for solo drives: the view turns with the car (chase-camera.ts). */
-const chasing = chaseWanted(pageUrl)
 const atMenu = !roomCode && rtt === undefined && opensMenu(pageUrl)
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -523,8 +520,7 @@ function showSteering(choice = savedSteering()) {
   segments(steeringChoice, 'steering', choice)
   document.querySelector('#steering-hint')!.textContent = choice === 'stick'
     ? 'Push or tap the ring on the side you want the car to go on screen.'
-    : 'Tap or slide left and right. ' + (chasing ? 'The view turns with the car, so they never swap over.'
-      : 'Left and right are the car’s own, so they swap over when it drives towards you.')
+    : 'Tap or slide left and right. Left and right are the car’s own, so they swap over when it drives towards you.'
 }
 steeringChoice.addEventListener('click', event => {
   const choice = (event.target as HTMLElement).dataset.steering
@@ -759,7 +755,6 @@ const pauseScreen = document.querySelector<HTMLDialogElement>('#pause-screen')!
 
 function startDrive(track: Course['id']) {
   const next = new URL('./?track=' + track, pageUrl)
-  if (chasing) next.searchParams.set('camera', 'chase')
   if (rtt !== undefined) {
     next.searchParams.set('rtt', String(rtt))
     if (jitter) next.searchParams.set('jitter', String(jitter))
@@ -973,7 +968,7 @@ class RaceView {
       this.showPlace = courseMap(courses[soloCourse].points)
       loadingTrack(courses[soloCourse].name)
       const times = pageUrl.searchParams.get('loadtimes') === '1' ? import('./load-times.ts') : undefined
-      void Promise.resolve(times).then(() => import('./solo-drive.ts')).then(({ soloDrive }) => soloDrive(canvas, soloCourse, chasing))
+      void Promise.resolve(times).then(() => import('./solo-drive.ts')).then(({ soloDrive }) => soloDrive(canvas, soloCourse))
         .then(async drive => {
           this.silent = !await soundReady()
           this.solo = drive
@@ -1079,7 +1074,7 @@ class RaceView {
     for (const key of keys) controls[keyActions.get(key)!] = true
     driveButtons.apply(controls, !gridLocked)
     if (stickOn && room) driveStick.point(controls, !gridLocked)
-    else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked, this.solo?.turned)
+    else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
     const snapshot = lastRoomUpdate.snapshot
     if (this.solo) {

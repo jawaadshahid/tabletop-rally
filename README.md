@@ -4,8 +4,6 @@ The game appears to drivers as **Ledge GP**.
 
 The game opens on its main menu. **Solo** opens one screen with the track, the car and the number of opponents. With none it is a drive for your best lap. With one to three it is a race against [computer drivers](#computer-drivers), and the race mode and power-ups are chosen there too. The screen remembers what was last started; the first time it suggests Nursery or Garden. **Multiplayer** opens a new room to invite friends to. **Garage** stands the cars on a table: swipe, scroll, or use the arrows or the row of small pictures to turn to one, then confirm it. The same garage opens wherever a car is chosen. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change the setup or car, open settings or return to the main menu.
 
-**Camera experiment.** Add `&camera=chase` to a solo link, such as `/?track=garden&camera=chase`, and the view turns with the car, so left and right on the steering bar never swap over. Nothing in the game links to it. Races, rooms and Elimination keep the usual still camera.
-
 Drive Nursery, Garden, Garage Shed, Kitchen, Bathroom, Games Room or Study solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
 
 ## Garage Shed
