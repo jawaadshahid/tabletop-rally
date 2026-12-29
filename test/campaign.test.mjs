@@ -192,3 +192,10 @@ test('the campaign is a test page that is built and served, and that no menu lea
   assert.match(read('../src/campaign/campaign-page.ts'), /opening-page\.ts/)
   assert.doesNotMatch(read('../src/campaign/campaign-page.ts'), /long-grass\.html/)
 })
+
+test('a page without a "Now playing" line still gets its sound, once', () => {
+  // Without this the sound failed after its song had started, and every touch started one more.
+  const sound = read('../src/garage/sound.ts')
+  assert.match(sound, /getElementById\('playing'\)\n/)
+  assert.match(sound, /if \(!playing\) return/)
+})
