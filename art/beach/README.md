@@ -1,0 +1,48 @@
+# Beach
+
+One of the game's tracks, in solo play and in rooms: pick it with **Choose track** or open `/?track=beach`. Its ID is `beach`.
+In rooms the server runs the hazards (`server/beach-race.ts`) and every phone draws what it says.
+
+To work on it, run `npm run dev` and open `/beach.html`. `?at=0.5` starts half way round the lap, `&clock=4` sets the hazards' clock to
+4 seconds of its 24, `&hold` keeps everything still there, `&look=5.6,5.2` keeps the camera on one spot (metres on the plan) and
+`&zoom=2` goes nearer. `&peck=2` and `&squirt=3` choose where the gull and the clam are. The page is not part of the production build.
+
+## The lap
+
+Along duckboards at the foot of the dune, over a striped towel, up a scaffold board onto two fish boxes, down the top of a timber groyne
+as it falls to the sea, across wet sand into a sandcastle by its drawbridge, round the keep and out over a slate, along the water's edge,
+up a slab onto the rocks between two pools, down to the wrack line, and back through the dry sand past a beach ball.
+
+A line drawn in the sand marks the road. It may be crossed: the soft sand beyond only slows a car. The moat, the hole, the pools and the
+sea beyond low water are not to be driven into.
+
+## What the beach does
+
+All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives a warning first.
+
+- **The sea.** A wave every 8 seconds, each of three reaching a different distance. It carries a car up the beach as it runs and drags it
+  back as it drains. The sand it leaves is slippery until it dries.
+- **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.
+- **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it.
+- **The herring gull** is after the chips dropped on the towel. It walks or flaps to the next, draws back its head, and stabs.
+- **The shore crab** lifts its claws, then runs from one rock pool to the other across the road. It nips a car round.
+- **The wind** gets up every 12 seconds, pushes cars across the dry sand and rolls the **beach ball** over the road. Cars can knock it.
+- **Bladderwrack** on the rocks and the wrack line is slippery; soft sand drags.
+
+## What makes it
+
+| File | What it makes |
+| --- | --- |
+| `build-beach.mjs` | The layout: `node art/beach/build-beach.mjs` writes `src/assets/beach/beach-track.json` |
+| `make_textures.py` | Sand, rock, barnacles, canvas, and the relief of trodden and rippled sand. Python with numpy and Pillow |
+| `build_beach_art.py` | Everything that stands still, with its light. `-- --quick` is a draft (6 minutes), `-- --raw` keeps the baked light and `-- --from-raw` uses it again, `-- --count` only builds it, `-- --zones` only writes where sand is damp, ridged or trodden |
+| `beach_models.py`, `beach_props.py`, `beach_plants.py` | The ground, timber, rocks and sandcastle; what a family brought; marram and seaweed |
+| `build_beach_things.py` | What moves: ball, crab, gull, flag |
+
+Run the Blender ones headless as at the top of each file, or with `python3 art/bedroom/run.py <script>` where `bpy` is installed from pip.
+After a layout change run the art again (`test/beach.test.mjs` says so), then `node scripts/compress-models.mjs`.
+
+The sea (`src/beach/beach-sea.ts`), the grain of the sand (`beach-sand.ts`) and whatever flies (`beach-spray.ts`) are drawn by shaders. The
+shape of the water's edge is worked out twice, there and in `hazards.ts` (`tongues`): change both together.
+
+There is no beach music yet: `src/preferences.ts` borrows the Bathroom's song. The sounds of the hazards are synthesised as they play.

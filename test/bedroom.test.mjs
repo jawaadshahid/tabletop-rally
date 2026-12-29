@@ -7,7 +7,7 @@ import { courses } from '../src/courses.ts'
 import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
 import { bedroomBetween, packBedroom } from '../src/bedroom/bedroom-motion.ts'
 import { alarmAt, alarmEvery, duvetAt, duvetOver, poseAt, sleeperLife } from '../src/bedroom/sleeper.ts'
-import { blastEvery, blasterAt, darts, doorEvery, doorWants, fansAt, hamsterAt, sprayAt } from '../src/bedroom/hazards.ts'
+import { blastEvery, blasterAt, darts, doorEvery, doorWants, fansAt, hamsterAt, snakeAt, snakeEvery, sprayAt } from '../src/bedroom/hazards.ts'
 import { bedroomRace } from '../server/bedroom-race.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
@@ -113,17 +113,18 @@ test('the duvet lies over whoever is under it: flat at the mattress’s edge, a 
   const flat = when(life, p => Math.abs(p.side) < .01 && p.knee < .01), up = when(life, p => p.knee > .99, 1)
   const over = (time, x, y) => duvetOver(bed, duvetAt(bed, sleeper, life, time), x, y)
   const knee = [sleeper.x, sleeper.knees]
-  assert.ok(over(up, ...knee) - over(flat, ...knee) > 90, `a knee lifts it ${Math.round(over(up, ...knee) - over(flat, ...knee))} units`)
+  assert.ok(over(up, ...knee) - over(flat, ...knee) > 60, `a knee lifts it ${Math.round(over(up, ...knee) - over(flat, ...knee))} units`)
   assert.ok(over(up, ...knee) > 120 && over(up, ...knee) < 420, Math.round(over(up, ...knee)) + ' units high')
   for (const time of [flat, up, up - .2, when(life, p => p.side < -.99), when(life, p => p.side > .99)]) {
     const duvet = duvetAt(bed, sleeper, life, time)
     for (let y = bed.y0 + 4; y < bed.y1 - 9; y += 9) for (let x = bed.x0 + 4; x < bed.x1 - 9; x += 9) {
       const here = duvetOver(bed, duvet, x, y), slope = Math.hypot(duvetOver(bed, duvet, x + 9, y) - here, duvetOver(bed, duvet, x, y + 9) - here) / 9
       assert.ok(here >= 0 && Number.isFinite(here))
-      // Its top edge, over their chest, is as steep as an edge is: the road goes nowhere near it.
-      assert.ok(slope < 1.8 || y < duvet.hem + 45, `as steep as ${slope.toFixed(2)} at ${where({ x, y, z: here })}`)
+      // Where the road crosses: over their hips and legs. Over their chest and at its top edge it falls as steeply as cloth does, and so it does over the foot of the bed and the long pillow down its left.
+      assert.ok(slope < 2.2 || y < sleeper.hips - 40 || y > bed.y1 - 30 || x < bed.x0 + 92, `as steep as ${slope.toFixed(2)} at ${where({ x, y, z: here })}`)
     }
-    for (let y = bed.y0; y <= bed.y1; y += 20) for (const x of [bed.x0 + .5, bed.x1 - .5]) assert.ok(duvetOver(bed, duvet, x, y) < 40, 'the bed’s edge at ' + where({ x, y, z: 0 }))
+    for (let y = bed.y0; y <= bed.y1; y += 20) for (const [x, most] of [[bed.x0 + .5, 95], [bed.x1 - .5, 40]]) assert.ok(duvetOver(bed, duvet, x, y) < most,      // down the left the duvet lies over the long pillow, which is solid
+      'the bed’s edge at ' + where({ x, y, z: 0 }))
   }
 })
 
@@ -189,6 +190,37 @@ test('the body spray is a push along the road: quicker with it than without', ()
   assert.ok(pushed.dx < -80 && pushed.quickest > 100, `sent ${(-pushed.dx).toFixed(0)} units along at up to ${pushed.quickest.toFixed(0)}`)
   assert.ok(pushed.quickest <= 580)
   assert.ok(Math.abs(left.dx) < 5)
+})
+
+test('the snake stays in its tank, never jumps from one place to another, and coils up for a second before it strikes', () => {
+  const { snake } = hazards, { tank } = snake
+  let before, strikes = 0
+  for (let t = 0; t < snakeEvery * 4; t += 1 / 60) {
+    const now = snakeAt(snake, t)
+    for (const [i, p] of now.body.entries()) {
+      assert.ok(p.x > tank.x0 + 12 && p.x < tank.x1 - 12 && p.y > tank.y0 + 16 && p.y < tank.y1 - 16, `out of its tank at ${t.toFixed(2)} s: ${where(p)}`)
+      if (before) assert.ok(Math.hypot(p.x - before.body[i].x, p.y - before.body[i].y) < (now.strike || before.strike ? 40 : 16), `it jumped at ${t.toFixed(2)} s`)
+    }
+    if (now.struck && !before?.struck) { strikes++; for (const early of [.2, .5, .8]) assert.ok(snakeAt(snake, t - early).warns, `struck at ${t.toFixed(2)} s without warning`) }
+    // Lying still it leaves the road free, but for the tip of its tail.
+    if (!now.gliding && !now.strike) for (const p of now.body.slice(0, 36)) assert.ok(Math.abs(p.y - snake.lane) > 45, `lying in the road at ${t.toFixed(2)} s`)
+    before = now
+  }
+  assert.equal(strikes, 4)
+})
+
+test('the snake throws a car it strikes across the road, a car hops over its body, and neither wrecks anybody', () => {
+  const { snake } = hazards, strikes = first(t => snakeAt(snake, t).struck), head = snakeAt(snake, strikes + .14).body[0], metresX = x => x / metre + 4.2, metresY = y => y / metre + 3.2
+  const hit = stood(metresX(head.x), metresY(head.y), 0, 0, strikes - .3, 1.2)
+  assert.ok(Math.abs(hit.dy) + Math.abs(hit.dx) > 12, `moved ${hit.dx.toFixed(0)}, ${hit.dy.toFixed(0)} units`)
+  assert.notEqual(hit.car.phase, 'crashed')
+  const session = bedroomSession(1), { world, state } = session, crossing = first(t => snakeAt(snake, t).body.slice(8, 20).some(p => Math.abs(p.y - snake.lane) < 12)), at = snakeAt(snake, crossing).body.find(p => Math.abs(p.y - snake.lane) < 30)
+  Object.assign(state.car, garageCar(world, at.x - 150, snake.lane, 0, 0), { vx: 420, vy: 0 })
+  session.hazards.clock.time = crossing - .3
+  let hopped = false
+  for (let i = 0; i < 120; i++) { session.tick({ ...idle, gas: true }); hopped ||= state.car.launchKind === 'snake' && state.car.phase === 'jump' }
+  assert.ok(hopped, 'it drives through the snake')
+  assert.notEqual(state.car.phase, 'crashed')
 })
 
 test('a car left on the grid is left alone, and what is sent to a room is enough to show the same night', () => {

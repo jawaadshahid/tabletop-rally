@@ -60,10 +60,15 @@ making.FINISHES.update({
     "duvet": dict(tex="duvet", tile=1.44, uv="own", relief=.7, rough=.9),     # as wide as `repeat` in src/bedroom/duvet-view.ts
     "cord": dict(tex="cord", tile=.11, uv="own", relief=1, rough=.92),
     "denim": dict(tex="denim", tile=.16, uv="own", relief=.8, rough=.9),
+    "pile": dict(tex="pile", tile=.6, uv="own", relief=1, rough=.98),
     "carpet": dict(tex="carpet", tile=1.1, uv="own", relief=1, rough=.96),
     "mesh": dict(tex="mesh", tile=.05, uv="own", relief=.8, rough=.8),
     "grip": dict(tex="griptape", tile=.22, uv="", relief=.9, rough=.97),
 })
+# What Home Office leaves as plain colour: here it has been lived with. Scratches, grease and dust are one picture (make_textures.py), which each finish wears in its own way.
+for name, look in {"satin": dict(tile=.42, relief=.30, shine=.82), "matte": dict(tile=.30, relief=.25, shine=1.3), "gloss": dict(tile=.60, relief=.12, shine=.42), "skin": dict(tile=.30, relief=.1, shine=1)}.items():
+    making.FINISHES[name] = {**making.FINISHES[name], "tex": "scuffed", "uv": "vary", **look}
+making.FINISHES["alloy"] = dict(tex="alloy", tile=.30, uv="grain", metal=.85, relief=.5, shine=.9)
 MODELS = {}
 
 

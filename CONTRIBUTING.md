@@ -1,5 +1,7 @@
 # Contributing to Tabletop Rally
 
+Before work and at review, follow the [running-cost check](docs/operations.md#running-cost-check). Flag any potential increase to the maintainer early and in the PR, including free-tier usage, and explain unknowns or why there is no impact.
+
 Start with the change you want a driver to notice. A sketch, annotated screenshot or short recording is enough to propose an idea. You can contribute a design without writing code.
 
 Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
@@ -110,7 +112,7 @@ Choose additional checks that match the change.
 
 - **Layout** — Drive a full lap, try a wide approach and a missed turn, and check recovery and lap credit. Look for hidden barriers, shortcuts and places a car can get trapped.
 - **Rendering** — Check the car in light and shade, foreground obstructions and portrait framing. Record any change in download size and the devices you tried.
-- **Shared controls or gameplay** — Check Home Office, Games Room, Garage Shed, Bathroom, Garden, Kitchen, Living Room, Nursery and Bedroom. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
+- **Shared controls or gameplay** — Check Home Office, Games Room, Garage Shed, Bathroom, Garden, Kitchen, Living Room, Supermarket, Nursery and Bedroom. Try steering and accelerating together on touch screens. For room changes, check joining, the four-car grid, Lap Race, Elimination and a rematch.
 
 For documentation alone, check links, paths and commands against the repository. Report any checks you could not run. A desktop viewport can show framing, but only a device test establishes how that phone performs.
 

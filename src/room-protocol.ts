@@ -4,10 +4,12 @@ import type { CourseId } from './courses.ts'
 import type { SharedView } from './track-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
+import type { BeachMotion } from './beach/beach-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 import type { GardenMotion } from './garden/garden-motion.ts'
 import type { KitchenMotion } from './kitchen/kitchen-motion.ts'
 import type { LivingMotion } from './living/living-motion.ts'
+import type { SupermarketMotion } from './supermarket/supermarket-motion.ts'
 import type { NurseryMotion } from './nursery/nursery-motion.ts'
 import type { BedroomMotion } from './bedroom/bedroom-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
@@ -139,12 +141,16 @@ export type GarageMotion = {
   bathroom?: BathroomMotion
   /** Only in the Garden. */
   garden?: GardenMotion
+  /** Only on the Beach. */
+  beach?: BeachMotion
   /** Only in the Kitchen. */
   kitchen?: KitchenMotion
   /** Only in the Nursery. */
   nursery?: NurseryMotion
   /** Only in the Living Room. */
   living?: LivingMotion
+  /** Only in the Supermarket. */
+  supermarket?: SupermarketMotion
   /** Only in the Bedroom. */
   bedroom?: BedroomMotion
   /** What each driver who has just been put back had skipped. */

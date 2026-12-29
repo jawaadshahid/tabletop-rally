@@ -8,10 +8,14 @@ export const matchMap = 'Match the map'
 export const mapSongs: Record<CourseId, string> = {
   nursery: 'Gearbox Windup',
   garden: 'Micro Turbo Cup',
+  // Until it has a song of its own, the Beach borrows the Bathroom's.
+  beach: 'Bathtub Grand Prix',
   bedroom: 'Midnight Caper',
   garage: 'Redline Clatter',
   kitchen: 'Dinner Rush',
-  living: 'Cosy Joyride',
+  living: 'Living Room Grand Prix',
+  // Until it has a song of its own, the Supermarket borrows the Kitchen's.
+  supermarket: 'Dinner Rush',
   bathroom: 'Bathtub Grand Prix',
   games: 'Cue Ball Grand Prix',
   desk: 'Desktop Derby',
@@ -23,7 +27,7 @@ export const initialMix: Mix = { effects: 60, music: 40, song: matchMap, sound: 
 
 // Songs that players may have saved before they were taken off the playlist.
 const retired = ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver', 'Headlights',
-  'Power Cut', 'Greenfly', 'Wind-Up', 'Acid Drop', 'Full House', 'Burnout', 'Deep End', 'Grand Toy Box', 'Wake the House']
+  'Power Cut', 'Greenfly', 'Wind-Up', 'Acid Drop', 'Full House', 'Burnout', 'Deep End', 'Grand Toy Box', 'Wake the House', 'Cosy Joyride']
 /** What was saved, back to each map's own song if the one picked is gone. */
 export const refreshSong = <T extends { song?: unknown }>(saved: T): T =>
   retired.includes(saved.song as string) ? { ...saved, song: matchMap } : saved
