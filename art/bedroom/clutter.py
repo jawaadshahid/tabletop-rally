@@ -7,8 +7,10 @@ from mathutils import Matrix, Vector, noise
 
 import making
 from making import FRONT, LYING, U, Maker, linear, ring, toned
-from pieces import MID, MODELS, OAK, PINE, WHITE, data, grid, model, on, plan, room_kit, sculpt, where, wrapped, ROOM
+from pieces import MID, MODELS, OAK, PINE, WHITE, data, grid, model, on, plan, room_kit, mixed, sculpt, where, wrapped, ROOM
 import bedding
+
+making.FINISHES["spilt slime"] = dict(rough=.05, shiny=.9, clear=.86)      # an energy drink, half dried: it hides more of the carpet than coffee does
 
 pick = random.Random(23)
 MODELS.update({"Backpack": room_kit.schoolbag, "Shoe box": room_kit.shoe_box, "Controller": room_kit.controller, "Trainer": room_kit.trainer})
@@ -60,11 +62,33 @@ def puddle(m, s, *_):
         for k in range(len(a)):
             bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
     bm.faces.new(rings[-1])
-    m.add(bm, "spilt", "#b9ad45")
+    pool = m.add(bm, "spilt slime", "#b7cf2c")
+    tones, rim_ = pool.data.color_attributes["Tint"].data, {round(math.atan2(p.y - cy, p.x - cx), 2): math.hypot(p.x - cx, p.y - cy) for p in outline}
+    for loop in pool.data.loops:
+        co = pool.data.vertices[loop.vertex_index].co
+        a = math.atan2(co.y - cy, co.x - cx)
+        f = math.hypot(co.x - cx, co.y - cy) / rim_[min(rim_, key=lambda q: abs((q - a + math.pi) % (2 * math.pi) - math.pi))]
+        tones[loop.index].color = (*linear(mixed("#86a020", "#d2ea35", max(0, f - .35) / .62)), 1)
+    can = next(q for q in data["shapes"] if q["n"] == "Spilt can")      # what is still running out of it
+    mouth = Vector(((can["x"] + can["halfX"] * math.cos(can["heading"])) * U, -(can["y"] + can["halfX"] * math.sin(can["heading"])) * U, z + .002))
+    goal = Vector((cx, cy, z + .002))
+    m.hose("spilt slime", "#c4dc31", [mouth.lerp(goal, t) + Vector((.012 * math.sin(t * 9), .010 * math.sin(t * 7 + 1), 0)) for t in (k / 9 for k in range(8))], [.016, .013, .012, .013, .014, .012, .009, .004], sides=8, flat=.18)
+    fizz = random.Random(9)                                             # still fizzing: bubbles run together round its edge
+    for _ in range(70):
+        a, f, r = fizz.uniform(0, 6.28), 1 - abs(fizz.gauss(0, .11)) - .03, fizz.uniform(.0012, .0034)
+        p = min(outline, key=lambda q: abs((math.atan2(q.y - cy, q.x - cx) - a + math.pi) % (2 * math.pi) - math.pi))
+        if .1 < f < .96:
+            m.turned("liquid", "#eef3b8", [(r, 0), (r * .8, r * .55), (0, r * .8)], (cx + (p.x - cx) * f, cy + (p.y - cy) * f, z + .0018), sides=8)
+    # It has soaked into the carpet all round.
+    for ring_, (grow, ink) in enumerate(((1.26, "#a19687"), (1.18, "#978c79"), (1.10, "#867c62"))):
+        ragged = lambda k: 1 + (grow - 1) * (1 + .45 * math.sin(k * .37 + ring_) + .35 * math.sin(k * .83 + 2 * ring_))
+        wet = bmesh.new()
+        wet.faces.new([wet.verts.new((cx + (p.x - cx) * ragged(k), cy + (p.y - cy) * ragged(k + 3), z + .0001 * (ring_ + 1))) for k, p in enumerate(outline)])
+        m.add(wet, "pile", ink)
     for k in range(7):                                                  # drops that ran on ahead of it
         a = k * 2.1 + 1
         r = max(abs(p.x - cx) for p in outline) * (1.05 + .12 * (k % 3))
-        m.turned("spilt", "#b6e23a", [(0, 0), (.007 + .003 * (k % 2), 0), (.005, .0018), (0, .0024)], (cx + r * math.cos(a), cy + r * .55 * math.sin(a), z), sides=8)
+        m.turned("spilt slime", "#b7cf2c", [(0, 0), (.007 + .003 * (k % 2), 0), (.005, .0018), (0, .0024)], (cx + r * math.cos(a), cy + r * .55 * math.sin(a), z), sides=8)
 
 
 @model("Spilt can")
@@ -90,7 +114,7 @@ def console(m, s, w, d, h):
         m.box("matte", "#3a3c41", (w * .05, d * .16, .0006), (-w * .36 + i * w * .09, d * .36, h), 0)
     m.box("matte", "#3a3c41", (w * .42, .004, .0006), (w * .1, -d * .3, h), 0)
     m.box("alloy", "#b9bdc4", (.03, .03, .0006), (-w * .32, -d * .28, h), 0)
-    m.hose("matte", "#17191c", [(w * .3, d / 2, .006), (w * .32, d / 2 + .08, .004), (w * .2, d / 2 + .2, .004), (w * .35, d / 2 + .34, .004)], .0045, sides=6)
+    m.hose("matte", "#17191c", [(-w * .3, d / 2, .006), (-w * .32, d / 2 + .07, .004), (-w * .55, d / 2 + .13, .004), (-w * .95, d / 2 + .08, .004), (-w * 1.25, d / 2 + .16, .004)], .0045, sides=6)
 
 
 @model("Pizza box")
@@ -235,16 +259,24 @@ def schoolbooks(m, s, w, d, h):
 @model("Hoodie")
 def hoodie(m, s, w, d, h):
     """Dropped inside out on the floor: body, two sleeves at odd angles and the hood."""
-    lilac = "#8a7fb5"
-    rows, n = [], 14
-    for i in range(n + 1):
-        u = i / n - .5
-        rows.append([((u * w * .62, (k / n - .5) * d * .8, .012 + h * .5 * (1 - (2 * u) ** 2) * (1 - (2 * (k / n - .5)) ** 2) ** .5 + .01 * math.sin(i * 1.3 + k * .9)), (u * w, k / n * d)) for k in range(n + 1)])
-    grid(m, "knit", lilac, rows)
-    for (x0, y0), (x1, y1), (x2, y2) in (((-w * .28, d * .2), (-w * .5, d * .32), (-w * .46, d * .02)), ((w * .28, d * .22), (w * .5, d * .1), (w * .62, -d * .2))):
-        m.hose("knit", toned(lilac, .95), [(x0, y0, h * .4), (x1, y1, h * .34), (x2, y2, h * .3)], [.05, .045, .04], sides=10, flat=.45)
-    wrapped(m, "knit", toned(lilac, 1.05), (0, d * .42, h * .42), (w * .2, d * .14, h * .45), square=.2, n=10)
-    m.hose("cloth", "#f1ede2", [(-.03, d * .34, h * .7), (-.05, d * .2, h * .8), (-.09, d * .05, h * .72)], .004, sides=5)
+    lilac, dark = "#8a7fb5", "#5f5589"
+    line = lambda pts, r0, r1, flat: [((x, y, z), (r0 + (r1 - r0) * i / (len(pts) * 6 - 6), r0 + (r1 - r0) * i / (len(pts) * 6 - 6), (r0 + (r1 - r0) * i / (len(pts) * 6 - 6)) * flat))
+        for i, (x, y, z) in enumerate(tuple(p + (q - p) * k / 6 for p, q in zip(a, b)) for a, b in zip(pts, pts[1:]) for k in range(6))]
+    blobs = [((x * w * .20, y * d * .32 - d * .04, h * .16), (w * .115, d * .13, h * .26)) for x in (-1, -.35, .35, 1) for y in (-1, -.4, .3, .9)]
+    blobs += line([(-w * .20, d * .24, h * .25), (-w * .41, d * .17, h * .24), (-w * .50, -d * .06, h * .16), (-w * .52, -d * .30, h * .16)], .062, .042, .30)
+    blobs += line([(w * .20, d * .24, h * .25), (w * .42, d * .28, h * .24), (w * .56, d * .20, h * .16), (w * .62, d * .02, h * .16)], .062, .042, .30)
+    blobs += [((w * .15 * math.cos(a), d * .37 + d * .13 * math.sin(a), h * .32 + .008 * math.sin(a)), (.040, .040, .018)) for a in (k * math.pi / 9 for k in range(-1, 11))]        # the hood, lying open
+    fold = lambda x, y: math.sin(x * 34 + 2.4 * math.sin(y * 17)) * math.sin(y * 21 + 1.7 * math.sin(x * 13))
+    paint = lambda p: mixed(dark, "#a79dd0", max(0, min(1, .52 + .30 * fold(p.x, p.y) + (p.z - h * .4) * 7)))
+    body = sculpt(m, "knit", blobs, fine=.0055, smooth=5, faces=3600, paint=paint, tile=.065)
+    for v in body.data.vertices:                                        # rucked where it fell
+        v.co.z = max(.001, v.co.z + .0062 * fold(v.co.x, v.co.y) * min(1, v.co.z / .02))
+    m.turned("matte", "#2f2947", [(0, .0), (w * .10, .0)], (0, d * .375, h * .47), sides=20)
+    m.hose("knit", dark, [(x * w * .27, -d * .475 + .006 * math.sin(x * 7), h * .18) for x in (k / 6 - 1 for k in range(13))], .013, sides=6, flat=.5)
+    m.hose("knit", dark, [(-w * .13, -d * .30, h * .56), (-w * .08, -d * .13, h * .60), (w * .08, -d * .13, h * .60), (w * .13, -d * .30, h * .56)], .0035, sides=5)
+    for e in (-1, 1):
+        m.hose("cloth", "#f1ede2", [(e * .030, d * .24, h * .62), (e * .042, d * .14, h * .62), (e * .034 + .012, d * .02, h * .60)], .0038, sides=5)
+        m.turned("alloy", "#c8ccd2", [(.0052, 0), (.0052, .012), (0, .013)], (e * .034 + .012, d * .02, h * .57), (1.3, 0, 0), sides=8)
 
 
 @model("Dumbbell")

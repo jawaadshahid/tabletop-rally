@@ -10,6 +10,8 @@ export type BedSpec = { x0: number; y0: number; x1: number; y1: number; z: numbe
 /** The line they lie along, and where their head, shoulders, hips, knees and ankles are down it. `hem` is where the top of the duvet lies: down, and pulled up. */
 export type SleeperSpec = { x: number; head: number; shoulders: number; hips: number; knees: number; ankles: number; hem: [number, number] }
 
+import heights from '../assets/bedroom/bedroom-duvet.json' with { type: 'json' }
+
 const metre = 545
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 export const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
@@ -127,10 +129,36 @@ export function bodyOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side' | 'knee
     return { ax: spec.x + ax * metre, ay: ay * metre, az: (az + rise) * metre, bx: spec.x + bx * metre, by: by * metre, bz: (bz + rise) * metre, r: r * metre }
   })
 }
+/** Where a sculpted sleeper's joints are, as art/bedroom/sleeper_body.py has them: lying on their back, in metres, x from the middle of the head towards the feet, y to
+ *  their left and z up. `pivot` is how far up their chest the line is that they roll about. */
+export const joints = { neck: [.105, 0, .074], shoulder: [.232, .168, .064], elbow: [.232, .452, .064], wrist: [.232, .702, .068], pivot: .06, face: .104 } as const
+export const armLong = { upper: (joints.elbow[1] - joints.shoulder[1]) * metre, fore: (joints.wrist[1] - joints.elbow[1]) * metre, palm: 33 }
+type Point = { x: number; y: number; z: number }
+
+/** How their chest and head lie: where a spot on the model comes on the plan, by the line they roll about. Heights are over the sheet. The chest and the head turn
+ *  towards the same side as the knees do, 0 being face up; the head turns a little further, and rests on the pillow. */
+export function framesOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>, pillow = 65) {
+  const k = smooth(Math.abs(pose.side)) * Math.sign(pose.side), lean = Math.abs(k), half = Math.sin(Math.PI * lean) ** 2
+  // On a side they lie on a shoulder, so their spine is higher; half way over they come up on to it.
+  const chest = { x: spec.x - k * 14, y: spec.head, z: 50 + 40 * lean + 12 * half, turn: k * 1.2 }
+  const head = { x: spec.x + k * 10, y: spec.head + 15 - 4 * lean, z: pillow * .56 + 62 - 16 * lean + 14 * half, turn: k * 1.32 }
+  const spot = ([mx, my, mz]: readonly number[]): Point => {
+    const cos = Math.cos(chest.turn), sin = Math.sin(chest.turn), across = my * metre, up = (mz - joints.pivot) * metre
+    return { x: chest.x + across * cos + up * sin, y: chest.y + mx * metre, z: chest.z - across * sin + up * cos }
+  }
+  return { chest, head, spot }
+}
 /** Where their head lies on the pillow, and which way their face is turned: 0 up, towards a side as they turn on to it. */
 export function headOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>) {
-  const k = smooth(Math.abs(pose.side)) * Math.sign(pose.side)
-  return { x: spec.x + k * .035 * metre, y: spec.head, turn: k * 1.25 }
+  const { head } = framesOf(spec, pose)
+  return { x: head.x, y: head.y, turn: head.turn }
+}
+/** What shows of them above the duvet, as the duvet meets it: two shoulders with the tops of their arms, the chest, the neck and the head. The cloth is laid over these
+ *  (art/bedroom/duvet_sim.py), so they stand where the model of them does. */
+export function bustOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>): Limb[] {
+  const { head, spot } = framesOf(spec, pose), rod = (a: readonly number[], b: readonly number[], r: number): Limb => { const p = spot(a), q = spot(b); return { ax: p.x, ay: p.y, az: p.z, bx: q.x, by: q.y, bz: q.z, r } }
+  return [...[-1, 1].map(k => rod([.245, k * .165, .062], [.36, k * .178, .058], 35)), ...[-1, 0, 1].map(k => rod([.27, k * .075, .060], [.47, k * .072, .062], 53)),
+    { ax: head.x, ay: head.y + 40, az: head.z - 10, bx: head.x, by: head.y + 105, bz: head.z - 24, r: 28 }, { ax: head.x, ay: head.y - 8, az: head.z, bx: head.x, by: head.y + 12, bz: head.z, r: 48 }]
 }
 
 // ---------------------------------------------------------------- the duvet over them
@@ -159,11 +187,17 @@ export function tentOver(limbs: readonly Limb[], x: number, y: number) {
 }
 const tops = new Float64Array(24)
 
-/** Everything that says where the duvet is at a moment. */
-export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose }
+/** Everything that says where the duvet is at a moment. `shares` is how much it lies as it does in each of the ways it was laid (art/bedroom/duvet_sim.py):
+ *  on their back, with a knee up, on their left and on their right, each with the duvet down and pulled up. */
+export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose; shares: number[] }
+export const duvetLies = ['back0', 'back1', 'knee0', 'knee1', 'left0', 'left1', 'right0', 'right1']
+export function duvetShares({ side, knee, up }: Pick<SleeperPose, 'side' | 'knee' | 'up'>) {
+  const over = Math.abs(side), lying = [(1 - over) * (1 - knee), (1 - over) * knee, side < 0 ? over : 0, side > 0 ? over : 0]
+  return lying.flatMap(share => [share * (1 - up), share * up])
+}
 export function duvetAt(bed: BedSpec, spec: SleeperSpec, life: SleeperLife, time: number): Duvet {
   const pose = poseAt(life, time)
-  return { limbs: bodyOf(spec, pose), hem: spec.hem[0] + (spec.hem[1] - spec.hem[0]) * pose.up, slid: [pose.side * duvetSlides.across, -pose.up * duvetSlides.along], pose }
+  return { limbs: bodyOf(spec, pose), hem: spec.hem[0] + (spec.hem[1] - spec.hem[0]) * pose.up, slid: [pose.side * duvetSlides.across, -pose.up * duvetSlides.along], pose, shares: duvetShares(pose) }
 }
 /** Is this spot on the plan on the duvet where it lies beyond the foot of the bed? Then how far down it, 0 at the bed to 1 at its end. */
 export function downSpill({ spill: [a, b, c, d] }: BedSpec, x: number, y: number) {
@@ -173,18 +207,51 @@ export function downSpill({ spill: [a, b, c, d] }: BedSpec, x: number, y: number
   const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, ex = (c[0] + d[0]) / 2 - mx, ey = (c[1] + d[1]) / 2 - my, t = ((x - mx) * ex + (y - my) * ey) / (ex * ex + ey * ey)
   return t >= 0 && t <= 1 ? t : undefined
 }
+/** The heap beyond the foot reaches the floor this far down the duvet there, as art/bedroom/build-bedroom.mjs lays it. */
+const heapEnds = .8
+/** How high what the duvet lies on is at a spot: the sheet, or the heap beyond the foot of the bed. Nothing elsewhere. */
+export function underDuvet(bed: BedSpec, x: number, y: number) {
+  if (x >= bed.x0 && x <= bed.x1 && y >= bed.y0 && y <= bed.y1) return bed.z
+  const down = downSpill(bed, x, y)
+  return down === undefined ? undefined : bed.z * Math.max(0, 1 - down / heapEnds)
+}
+/** The cloth as it was laid in each way of lying: how far its top is over what it lies on, in a grid over the plan. Smoothed, so that cars
+ *  feel the sleeper and the big folds and not every crease. */
+let laid: { x0: number; y0: number; cell: number; nx: number; ny: number; lifts: Float32Array[] } | undefined
+function lay(bed: BedSpec) {
+  const { x0, y0, cell, nx, ny, scale, poses } = heights as { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; poses: Record<string, string> }
+  const lifts = duvetLies.map(name => {
+    const raw = Uint8Array.from(atob(poses[name]), c => c.charCodeAt(0)), high = new Uint16Array(raw.buffer), lift = new Float32Array(nx * ny)
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      const under = underDuvet(bed, x0 + i * cell, y0 + j * cell)
+      lift[k] = under === undefined || !high[k] ? 0 : Math.max(0, high[k] / scale - under)
+    }
+    // Its edge is no kerb: over three cells it comes down to what it lies on.
+    const eased = new Float32Array(lift)
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      if (!lift[k]) continue
+      let near = 3
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+        const q = (j + b) * nx + i + a
+        if (i + a >= 0 && i + a < nx && j + b >= 0 && j + b < ny && !high[q]) near = Math.min(near, Math.max(Math.abs(a), Math.abs(b)))
+      }
+      eased[k] = lift[k] * near / 3
+    }
+    return eased
+  })
+  return laid = { x0, y0, cell, nx, ny, lifts }
+}
 /** How far the duvet lifts a car here above the sheet, or above the heap it has slid down over: nothing where it does not lie. */
 export function duvetOver(bed: BedSpec, duvet: Duvet, x: number, y: number) {
-  const bump = (v: number, wide: number) => Math.exp(-((v / wide) ** 2))
-  if (x >= bed.x0 && x <= bed.x1 && y >= bed.y0 && y <= bed.y1) {
-    // Nothing above its top edge, where they lie bare on the sheet; and it goes down to nothing at the bed's edges, or cars would stand on air there.
-    const under = smooth((y - duvet.hem) / 34), rim = Math.min(x - bed.x0, bed.x1 - x) / 30
-    return under * tentOver(duvet.limbs, x, y) * smooth(rim + .35) + hem.high * bump(y - duvet.hem - 10, hem.wide)
+  if (underDuvet(bed, x, y) === undefined) return 0
+  const { x0, y0, cell, nx, ny, lifts } = laid ?? lay(bed), u = (x - x0) / cell, v = (y - y0) / cell
+  const i = Math.max(0, Math.min(nx - 2, Math.floor(u))), j = Math.max(0, Math.min(ny - 2, Math.floor(v))), a = Math.max(0, Math.min(1, u - i)), b = Math.max(0, Math.min(1, v - j)), k = j * nx + i
+  let high = 0
+  for (let n = 0; n < lifts.length; n++) {
+    const share = duvet.shares[n]
+    if (!share) continue
+    const lift = lifts[n]
+    high += share * ((lift[k] * (1 - a) + lift[k + 1] * a) * (1 - b) + (lift[k + nx] * (1 - a) + lift[k + nx + 1] * a) * b)
   }
-  const down = downSpill(bed, x, y)
-  if (down === undefined) return 0
-  const [a, , , d] = bed.spill, long = Math.hypot(d[0] - a[0], d[1] - a[1])
-  // The feet reach to the bed's edge, and the duvet runs out level from them. Its rucks move with it when it is pulled.
-  const from = tentOver(duvet.limbs, clamp(x, bed.x0, bed.x1), bed.y1) * (1 - smooth(down * long / 90))
-  return from + rucks.at.reduce((sum, at) => sum + rucks.high * bump(down * long - at * long - duvet.slid[1], rucks.wide), 0) * smooth(down * long / 60) * smooth((1 - down) * long / 60)
+  return high
 }
