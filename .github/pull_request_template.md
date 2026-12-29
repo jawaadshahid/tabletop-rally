@@ -16,6 +16,10 @@
 
 <!-- Handling, controls, cameras, rendering, rooms/server, dependencies, downloads and deployment; note conflicts and decisions still needed. For new tracks, state the ID and whether this is a preview or integration. Standard additions need no maintainer decision (CONTRIBUTING.md#choose-the-scope). -->
 
+## Running costs
+
+<!-- Follow docs/operations.md. Flag possible increases early. Include baseline → proposed units, typical and peak cost, quota risk, maintenance, mitigation and rollback. State unknowns and how to measure, or explain no change. -->
+
 ## Validation
 
 <!-- Record actual results and distinguish automated, simulated, browser, physical-device and production checks. For code/assets: npm test, npm run build, node scripts/check-track-assets.mjs. For docs: check links, paths and commands. -->

@@ -1,5 +1,7 @@
 # Contributing to Tabletop Rally
 
+Before work and at review, follow the [running-cost check](docs/operations.md#running-cost-check). Flag any potential increase to the maintainer early and in the PR, including free-tier usage, and explain unknowns or why there is no impact.
+
 Start with the change you want a driver to notice. A sketch, annotated screenshot or short recording is enough to propose an idea. You can contribute a design without writing code.
 
 Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
