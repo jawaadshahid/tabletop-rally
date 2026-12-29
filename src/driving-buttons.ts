@@ -175,7 +175,8 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
       useButton.hidden = !what
       if (what) useButton.setAttribute('aria-label', carriedLabels[what])
     },
-    apply(controls: Controls, enabled = true) {
+    /** `side` turns the bar's push into the car's own steering, when they differ (bar-side.ts). */
+    apply(controls: Controls, enabled = true, side?: (push: number) => number) {
       if (enabled) {
         if (performance.now() < useUntil) controls.use = true
         let steering = steeringTap
@@ -183,6 +184,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
           if (drag.slider !== panel) steering = drag.amount
           else if (drag.action && !controls.gas && !controls.brake && !controls.boost) controls[drag.action] = true
         }
+        if (side) steering = side(steering)
         if (steering && !controls.left && !controls.right) {
           controls.left = steering < 0
           controls.right = steering > 0
