@@ -40,6 +40,18 @@ A rough first try at the campaign's mower chase, to find out whether being chase
 - The rules and their numbers are in `src/campaign/mower-chase.ts`, the timing of the catch in `src/campaign/mower-catch.ts`, the road it runs on in `src/campaign/mower-run.ts`, and the page in `src/campaign/mower-chase-page.ts`. `test/mower-chase.test.mjs` drives it.
 - No menu leads to the page. It is built and served at `/mower-chase.html` so that it can be tried on a phone from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
 
+### The long grass preview
+
+A second rough try at the mower chase, seen from just behind the car. Run `npm run dev` and open `/long-grass.html`. The car drives itself down four mown stripes of a long lawn with the mower behind it, and the driver only steers left and right, anywhere across the stripe. The three U-turns at the ends of the stripes are taken for the driver and shown from outside the bend.
+
+- Flower pots, mole hills and rakes stand in the way. The first one you hit brings the mower right up behind you for a few seconds, and a second hit while it is there is a catch. Holding **Boost** shakes it off sooner.
+- Drops cross the stripe. Hold **Boost** to fly over one, or steer round a drop that leaves a gap. Fall in and the mower catches you. A jet pack picked up on the way gives one **Jump**, which clears drops, mole hills and rakes, but not pots. Two can be carried.
+- A catch sends you back to the start of the stripe you were on. After three catches the whole run slows a little each time.
+- `?pace=1.1` makes the whole run a tenth quicker and `?pace=.9` a tenth slower. `?fps=1` shows the pictures drawn each second. `?demo=1` lets the game's own driver play, `?demo=still` shows a driver who never steers being caught, and `?demo=dry` shows one falling into a drop.
+- The rules, the stripes and their numbers are in `src/campaign/long-grass.ts`, the scene in `src/campaign/long-grass-render.ts` and the page in `src/campaign/long-grass-page.ts`. The box mower, its engine and the red edge are shared with the first chase in `src/campaign/rough-mower.ts`. `test/long-grass.test.mjs` drives it.
+- The page draws its own plain lawn. The layout needs about 7.7 m by 2.4 m of grass at the Garden's scale, far more than the Garden has now, so the Garden would be redrawn around it if this version is chosen.
+- No menu leads to the page. It is built and served at `/long-grass.html` for the same reason as the mower chase.
+
 ### Solo network practice
 
 For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.
