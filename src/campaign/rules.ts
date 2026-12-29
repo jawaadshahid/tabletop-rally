@@ -145,7 +145,7 @@ function chased(table: Table, spec: ChaseSpec): Rule {
 type Drop = { at: Spot & { heading: number }; sample: number; off: number; due: number; age: number }
 /** Drops things on the road where the car is about to be. `every` is s between them, for how far through this is (0 to 1), and `pair` whether a second comes down beside the first. */
 function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pair = () => false, from = 1.5 }: { every(part: number): number; warns?: number; pair?(part: number): boolean; from?: number }, struck: () => void) {
-  const { race } = table, me = race.driver(0), rng = random(table.seed), falling: Drop[] = [], reach = 40
+  const { race } = table, me = race.driver(0), rng = random(table.seed), falling: Drop[] = [], reach = 36
   let wait = from, second = -1
   function add(off: number) {
     const { car } = me, ahead = Math.max(150, Math.hypot(car.vx, car.vy) * warns), units = table.along() + ahead, at = beside(table.place(units), off)
@@ -185,7 +185,7 @@ function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pai
 function barrage(table: Table, { laps, soaks, courses }: { laps: number; soaks: number; courses: string[] }): Rule {
   const life = lives(table.ease, soaks), total = laps * table.race.course.length
   const part = () => Math.max(0, Math.min(.999, table.along() / total)), course = () => Math.floor(part() * courses.length)
-  const drops = dropper(table, 'plate', { every: at => [3.6, 2.9, 2.3][Math.floor(at * 3)], pair: at => at > .34 }, () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : life.left() ? count(life.left(), 'plate') + ' left before you’re off the menu.' : 'Last chance. Not one more!', 2.2) })
+  const drops = dropper(table, 'plate', { warns: 1.5, every: at => [3.6, 2.9, 2.3][Math.floor(at * 3)], pair: at => at > .34 }, () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : life.left() ? count(life.left(), 'plate') + ' left before you’re off the menu.' : 'Last chance. Not one more!', 2.2) })
   let served = 0
   return {
     step() {

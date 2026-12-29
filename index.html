@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c111c">
   <title>Ledge GP</title>
+  <link rel="manifest" href="/ledge.webmanifest">
   <link rel="icon" type="image/png" href="/src/assets/brand/ledge-gp-icon.png">
   <link rel="apple-touch-icon" href="/src/assets/brand/ledge-gp-icon.png">
   <style>
@@ -92,9 +93,22 @@
           <button type="button" class="cta quiet" id="create-room" hidden><span>Multiplayer</span><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></button>
           <button type="button" class="tile" id="menu-garage"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>Garage</button>
           <button type="button" class="tile" data-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
+          <button type="button" class="tile" id="menu-install" hidden>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            Add to Home Screen
+          </button>
         </div>
       </div>
     </section>
+    <dialog id="install-guide" aria-labelledby="install-heading">
+      <p class="kicker">Ledge GP</p>
+      <h2 id="install-heading">Add to Home Screen</h2>
+      <p><strong>iPhone or iPad</strong>In Safari tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
+      <p><strong>Android</strong>In Chrome open the ⋮ menu, then choose Add to Home screen or Install app.</p>
+      <p><strong>Desktop</strong>Look for Install in the address bar or browser menu.</p>
+      <p>If the option is missing, open the game in Safari or Chrome outside other apps. You can always play here.</p>
+      <form method="dialog"><button type="submit" class="cta" autofocus>Got it<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>
+    </dialog>
     <header>
       <section class="lap" id="game-title" aria-label="Lap timing">
         <h1>Ledge GP</h1>
