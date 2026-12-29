@@ -13,6 +13,8 @@ export interface EliminationState extends SharedCamera {
   outsideTicks: number[]
   leaderSlot?: number
   leaderFarTicks?: number
+  /** Ticks left in which nobody goes out for being out of the picture: somebody has leapt ahead on their jets, and the rest may catch up. */
+  leapTicks?: number
   /** Unwrapped route samples, independent of Garage lap checkpoints. Reset each round. */
   garageProgress?: number[]
 }
@@ -20,6 +22,7 @@ export interface EliminationState extends SharedCamera {
 type Driver = PlayerState & LapProgress & { leadSample?: number; blockedBranch?: boolean }
 
 const graceTicks = Math.round(eliminationGrace / fixedStep)
+const leapGraceTicks = Math.round(2 / fixedStep)
 const leaderGraceTicks = Math.round(.5 / fixedStep)
 const leaderTrackAllowance = 3 * 2 * carHalfLength
 const follow = 1 - Math.exp(-fixedStep / 0.15)
@@ -86,12 +89,17 @@ export function stepElimination(camera: EliminationState, drivers: Driver[], cou
   camera.z = height + ((support?.height ?? height) - height) * follow
   camera.outsideTicks[leader.slot] = 0
 
+  camera.leapTicks = drivers.some(({ car }) => (car as GarageCar).leaping) ? leapGraceTicks : Math.max(0, (camera.leapTicks ?? 0) - 1)
   const recoveries: Recovery[] = []
   const losers: number[] = []
   // On a simultaneous expiry, the lowest-ranked car goes out first.
   for (const driver of followers.reverse()) {
     const { slot,car } = driver
     if (hasFallen(driver)) { losers.push(slot); continue }
+    if (camera.leapTicks) {
+      camera.outsideTicks[slot] = 0
+      continue
+    }
     // Only a confirmed crash or sustained shared-boundary exit costs a life.
     const outside = !insideDeskView({ ...camera, z: camera.z ?? 0 }, { ...car, z: car.z ?? 0 }, camera.boundary)
     const ticks = outside ? (camera.outsideTicks[slot] ?? 0) + 1 : 0

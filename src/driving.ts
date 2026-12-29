@@ -6,8 +6,8 @@ export interface Controls {
   steering?: number
   pedal?: number
   boost?: boolean
-  /** Rooms only: uses what a car carries, its oil or its jets (power-ups.ts). */
-  use?: boolean
+  /** Rooms only: uses what a car carries (power-ups.ts): the kind named, or true for the newest. */
+  use?: boolean | 'slick' | 'jets' | 'horn'
   /** Rooms only: the heading the steering stick points along. The server turns it into steering (server/rooms.ts). */
   aim?: number
 }
