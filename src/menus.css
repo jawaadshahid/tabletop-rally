@@ -338,3 +338,19 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
   .outline { right: 8%; width: 22%; }
 }
 @media (max-height: 480px) and (min-width: 560px) { #lobby-actions:has(#share-room:not([hidden])) { grid-template-columns: 1fr 1fr; align-items: end; } }
+
+/* Keep the race controls in reach on short landscape screens. */
+#menu-install { grid-column: 1 / -1; min-height: 44px; padding: 0 14px; font-size: 14px; --rim-colour: var(--amber); }
+#menu-install:focus-visible { --rim-colour: var(--cream); }
+@media (min-aspect-ratio: 1) and (max-height: 480px) {
+  #menu-install { position: absolute; left: calc(100% + 5vw); top: max(12px, env(safe-area-inset-top)); width: max-content; max-width: 36vw; }
+}
+#install-guide {
+  width: min(390px, 92vw); max-height: 88dvh; overflow: auto; margin: auto; padding: 22px;
+  background: var(--navy); color: var(--cream); border: 1px solid var(--rim); border-top: 4px solid var(--amber);
+  border-radius: 8px; font-size: 15px; line-height: 1.4;
+}
+#install-guide h2 { margin: 6px 0 0; font: var(--display); font-size: 22px; text-transform: uppercase; }
+#install-guide p:not(.kicker) { margin: 14px 0; }
+#install-guide strong { display: block; color: var(--amber); }
+#install-guide .cta { min-height: 46px; }
