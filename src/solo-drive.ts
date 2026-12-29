@@ -196,6 +196,37 @@ const adapters = {
       },
     }
   },
+  async living(canvas: HTMLCanvasElement) {
+    const { living, livingSession } = await import('./living/living-course.ts')
+    const { livingRenderer } = await import('./living/living-render.ts')
+    const { livingBetween, packLiving } = await import('./living/living-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = livingSession(), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const now = () => packLiving(session.hazards.clock)
+    let was = now()
+    const hazards = { clock: livingBetween(was) }
+    const { draw, setCar } = await livingRenderer(canvas, [savedCar()], { world: session.world, hazards })
+    return {
+      session, widthAt: (sample: number) => living.edges[sample], shortcut: living.shortcut.path, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        hazards.clock = livingBetween(was, now(), part)
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
+      },
+    }
+  },
   async nursery(canvas: HTMLCanvasElement) {
     const { nursery, nurserySession } = await import('./nursery/nursery-course.ts')
     const { nurseryRenderer } = await import('./nursery/nursery-render.ts')

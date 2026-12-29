@@ -1,0 +1,167 @@
+"""What moves in the living room: the robot vacuum, the record, the armchair's footrest, the books that fall, the clock's pendulum,
+the speaker's cone, a white key of the piano, and the loose popcorn and balls of wool. Run headless after changing a hazard's size:
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/living/build_living_things.py
+
+It writes src/assets/living/living-things.glb: a mesh for each, by name, standing on its own spot. They carry their colours in
+their corners and no pictures, since the game lights them live. Sizes come from living-track.json."""
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from living_models import BLACK, BRASS, FINISHES, FRONT, Maker, U, data, lumps, tinted, toned        # noqa: E402
+
+OUT = os.path.join(HERE, "..", "..", "src", "assets", "living", "living-things.glb")
+hazards, loose = data["hazards"], {i["name"]: i for i in data["track"]["loose"]}
+# No pictures here: every finish is a plain one.
+FINISHES.update({"shell": dict(rough=.3), "rubber": dict(rough=.8), "vinyl": dict(rough=.12, shiny=.7), "paper": dict(rough=.7), "wool": dict(rough=.95), "hide": dict(rough=.4, shiny=.4),
+                 "wood": dict(rough=.5), "corn": dict(rough=.8), "bone": dict(rough=.2), "lamp": dict(rough=.2, shiny=.8)})
+bpy.ops.wm.read_factory_settings(use_empty=True)
+made = []
+
+
+def thing(name):
+    m = Maker(name, None)
+    made.append(m)
+    return m
+
+
+# The robot vacuum: a low white disc with a dark bumper round its front half, a turret, and its lamp. It drives towards +x.
+v = hazards["vacuum"]
+r, h, m = v["radius"] * U, v["high"] * U, thing("vacuum")
+m.turned("rubber", "#1c1d20", [(r * .9, .004), (r * .97, .008), (r * .97, h * .5), (r * .9, h * .56)], sides=56)
+m.turned("shell", "#eceae4", [(r * .955, h * .5), (r * .955, h * .8), (r * .9, h * .9), (r * .5, h * .93), (0, h * .93)], sides=56)
+m.turned("shell", "#2a2c31", [(r * .5, h * .93), (r * .5, h * .94), (r * .2, h * .95), (0, h * .95)], sides=40)
+m.turned("shell", "#2a2c31", [(r * .26, h * .93), (r * .27, h * 1.16), (r * .24, h * 1.2), (0, h * 1.2)], (-r * .3, 0, 0), sides=28)
+m.turned("lamp", "#4fd0ff", [(r * .275, h * 1.02), (r * .28, h * 1.1)], (-r * .3, 0, 0), sides=28)
+bm = bmesh.new()
+rows = []
+for k in range(21):                                                      # the bumper
+    a = -math.pi * .55 + k * math.pi * 1.1 / 20
+    rows.append([bm.verts.new((rr * math.cos(a), rr * math.sin(a), z)) for rr, z in ((r * .97, h * .16), (r * 1.0, h * .2), (r * 1.0, h * .7), (r * .97, h * .76))])
+for a, b in zip(rows, rows[1:]):
+    for j in range(3):
+        bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+m.add(bm, "shell", "#34363b")
+m.turned("lamp", "#7dff9a", [(r * .07, 0), (r * .06, .002), (0, .003)], (r * .55, 0, h * .93), sides=16)
+m.box("shell", "#c9ccd1", (r * .5, r * .12, .002), (r * .15, 0, h * .93), .001, corner=.004)
+for side in (-1, 1):                                                     # its side brushes
+    for k in range(3):
+        a = k * 2.1 + side
+        m.rod("rubber", "#e0b02a", (r * .62, side * r * .62, .004), (r * .62 + r * .22 * math.cos(a), side * r * .62 + r * .22 * math.sin(a), .002), .002, 5)
+
+# The record: grooves that catch the light in two fans, and a red label. It lies on the deck with its middle at its spot.
+rec = hazards["record"]
+r, m = rec["radius"] * U, thing("record")
+bands = [(r, 0), (r * .985, 0), (r * .96, 1), (r * .82, 1), (r * .81, 2), (r * .68, 1), (r * .67, 2), (r * .55, 1), (r * .54, 2), (r * .44, 1), (r * .43, 0), (r * .34, 0)]
+n, bm, rings, looks = 96, bmesh.new(), [], []
+for far, kind in bands:
+    rings.append([bm.verts.new((far * math.cos(i * 2 * math.pi / n), far * math.sin(i * 2 * math.pi / n), .0008)) for i in range(n)])
+for (a, (_, kind)), b in zip(zip(rings, bands), rings[1:]):
+    for i in range(n):
+        bm.faces.new((b[i], a[i], a[(i + 1) % n], b[(i + 1) % n]))
+        looks.append(kind)
+disc = m.add(bm, "vinyl", "#ffffff", as_drawn=True)
+tint = disc.data.color_attributes["Tint"].data
+for p, kind in zip(disc.data.polygons, looks):
+    for loop in p.loop_indices:
+        c = disc.data.vertices[disc.data.loops[loop].vertex_index].co
+        fan = abs(math.cos(math.atan2(c.y, c.x) - .5)) ** 10
+        shade = (.012, .016 + .22 * fan, .006)[kind] + (.03 * fan if kind != 1 else 0)
+        tint[loop].color = (shade, shade, shade * 1.08, 1)
+m.turned("paper", "#c8402f", [(r * .34, .001), (r * .08, .001), (0, .001)], sides=40)
+m.turned("paper", "#f1e3b8", [(r * .2, .0012), (r * .17, .0012)], sides=40)
+m.box("paper", "#f1e3b8", (r * .3, r * .04, .0002), (r * .02, r * .24, .0012), 0)            # the label's writing: it shows that it turns
+m.box("paper", "#2b2f38", (r * .2, r * .03, .0002), (-r * .02, -r * .2, .0012), 0)
+m.turned("lamp", "#d9dce0", [(.0036, 0), (.0036, .004), (0, .005)], sides=12)
+
+# The footrest: a padded board with a steel frame, lying with its hinge at its spot and reaching out along +x.
+f = hazards["footrest"]
+long, wide, m = (f["hinge"] - f["x"]) * U + f["halfX"] * U, 2 * f["halfY"] * U, thing("footrest")
+m.box("shell", "#2a2c31", (long, wide * .9, .008), (long / 2, 0, 0), .002)
+pad = m.box("hide", "#7a4f3a", (long * .84, wide, .022), (long * .58, 0, .006), .008, steps=3)
+tinted(pad, lambda x, y, z: 1 + .08 * lumps((x, y, z), .05, 2))
+for x in (long * .36, long * .58, long * .8):
+    m.box("hide", "#5f3d2d", (.004, wide * .96, .0008), (x, 0, .028), 0)
+for side in (-1, 1):
+    m.rod("lamp", "#b7bcc2", (0, side * wide * .42, .006), (long * .2, side * wide * .42, .006), .006, 8)
+
+# Books that have just fallen: three, each closed and face up. `halfX` and `halfY` are what a car hits.
+b = hazards["books"]
+w, d, h = 2 * b["halfX"] * U, 2 * b["halfY"] * U, b["high"] * U
+for k, (cover, ink) in enumerate((("#7d3a34", "#e8c66a"), ("#2f5873", "#efe6d2"), ("#3f7a55", "#f1e3b8"))):
+    m = thing(f"book {k}")
+    m.box("paper", "#efe6d0", (w - .006, d - .008, h - .006), (0, 0, .003), 0)
+    for z in (0, h - .003):
+        m.box("paper", cover, (w, d, .003), (0, 0, z), .001)
+    m.box("paper", cover, (.004, d, h), (-w / 2 + .002, 0, 0), .001)
+    m.box("paper", ink, (w * .6, d * .12, .0003), (w * .04, d * .2, h), 0)
+    m.box("paper", ink, (w * .34, d * .06, .0003), (w * .04, -d * .12, h), 0)
+    for z in (h * .3, h * .7):
+        m.box("paper", ink, (.0003, d * .7, .003), (-w / 2 - .0002, 0, z), 0)
+
+# The pendulum: hung from its spot, a rod and a brass bob.
+m = thing("pendulum")
+m.rod("lamp", "#b89a48", (0, 0, 0), (0, 0, -.42), .004, 8)
+m.turned("lamp", BRASS, [(0, 0), (.05, .004), (.055, .008), (.05, .012), (0, .016)], (0, -.008, -.45), FRONT, 32)
+
+# The speaker's big cone, facing the room, its middle at its spot.
+m = thing("cone")
+rr = .115
+m.turned("rubber", "#101114", [(rr, .001), (rr * .95, .0034), (rr * .86, .0010)], (0, 0, 0), FRONT, 40)
+m.turned("rubber", "#2a2c31", [(rr * .86, .0010), (rr * .36, .0006), (rr * .34, .0008), (rr * .20, .0040), (0, .0052)], (0, 0, 0), FRONT, 40)
+m.turned("shell", "#3b3e45", [(rr * .33, .0010), (rr * .20, .0044), (0, .0056)], (0, 0, 0), FRONT, 24)
+
+# One white key: its top is at its spot, and it reaches back from its front edge.
+p = hazards["piano"]
+m = thing("key")
+m.box("bone", "#f6f1e4", (p["key"] * U - .0016, (p["y1"] - p["y0"]) * U - .004, .014), (0, 0, -.014), .0012)
+
+# Popcorn, each piece burst into three or four lobes, and balls of wool.
+size = lambda name: (loose[name]["halfX"] * U, loose[name]["halfY"] * U, loose[name]["top"] * U)
+for k in range(2):
+    x, y, h = size("Popcorn.0")
+    m = thing(f"popcorn {k}")
+    bm = bmesh.new()
+    for i in range(3 + k):
+        a = i * 6.28 / (3 + k) + k
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=h * (.42 + .06 * (i % 2)), matrix=__import__("mathutils").Matrix.Translation((x * .5 * math.cos(a), y * .5 * math.sin(a), h * (.45 + .1 * (i % 2)))))
+    m.add(bm, "corn", ("#f7efd8", "#f0dd9c")[k])
+for k in range(3):
+    name = f"Wool.{k}"
+    x, y, h = size(name)
+    m = thing(f"wool {k}")
+    ball = m.pebble("wool", loose[name]["c"], (2 * x, 2 * y, h), square=0, cuts=6)
+    tinted(ball, lambda px, py, pz: 1 + .22 * math.sin(240 * (px + 1.7 * py + 2.3 * pz) + k) * math.sin(170 * (px - py)))
+    m.rod("wool", toned(loose[name]["c"], 1.1), (x * .7, 0, h * .3), (x * 1.5, y * .6, .002), .0025, 5)
+
+bpy.context.view_layer.update()
+out = []
+for m in made:
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in m.made:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = m.made[0]
+    if len(m.made) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o.name = o.data.name = m.name.replace(" ", "_")
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    lay = o.data.uv_layers
+    while lay:
+        lay.remove(lay[0])
+    normals = o.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+    normals.keep_sharp = True
+    bpy.ops.object.modifier_apply(modifier=normals.name)
+    out.append(o)
+bpy.ops.object.select_all(action="DESELECT")
+for o in out:
+    o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=False, export_normals=True, export_materials="EXPORT",
+                          export_vertex_color="MATERIAL", export_lights=False, export_cameras=False, export_extras=False)
+print(f"Things: {os.path.getsize(OUT) / 1e6:.2f} MB, {len(out)}, {sum(len(o.data.polygons) for o in out)} faces")

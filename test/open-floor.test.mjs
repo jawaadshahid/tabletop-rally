@@ -8,9 +8,10 @@ import { bathroom } from '../src/bathroom/bathroom-course.ts'
 import { garden } from '../src/garden/garden-course.ts'
 import { kitchen } from '../src/kitchen/kitchen-course.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
+import { living } from '../src/living/living-course.ts'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
 
-const tracks = { garage, office: office.track, games: games.track, bathroom: bathroom.track, garden: garden.track, kitchen: kitchen.track, nursery: nursery.track, bedroom: bedroom.track }
+const tracks = { garage, office: office.track, games: games.track, bathroom: bathroom.track, garden: garden.track, kitchen: kitchen.track, nursery: nursery.track, bedroom: bedroom.track, living: living.track }
 const idle = { left: false, right: false, gas: false, brake: false }
 
 for (const [name, track] of Object.entries(tracks)) test(name + ': driving wide on the floor is never off the course', () => {

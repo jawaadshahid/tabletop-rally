@@ -88,13 +88,14 @@ dialog::backdrop { background: #040812b8; }
 .screen-note { color: var(--amber); font-size: 14px; line-height: 1.4; }
 .screen-note:empty { display: none; }
 
-/* Pictures: four rooms in one sheet and the Garden, the Kitchen, the Nursery and the Bedroom by themselves. Each car has its own. */
+/* Pictures: four rooms in one sheet and the Garden, the Kitchen, the Living Room, the Nursery and the Bedroom by themselves. Each car has its own. */
 .room-art { position: absolute; z-index: -1; left: -1%; top: -1%; width: 102%; aspect-ratio: 941 / 1672; transform: translateY(-3%); pointer-events: none; background: url('./assets/brand/rooms.webp') 0 0 / 200% 200%; }
 .room-art[data-track="games"] { background-position: 100% 0; }
 .room-art[data-track="garage"] { background-position: 0 100%; }
 .room-art[data-track="bathroom"] { background-position: 100% 100%; }
 .room-art[data-track="garden"] { background: url('./assets/garden/garden-card.webp') 0 0 / 100% 100%; }
 .room-art[data-track="kitchen"] { background: url('./assets/brand/kitchen.webp') 0 0 / 100% 100%; }
+.room-art[data-track="living"] { background: url('./assets/brand/living.webp') 0 0 / 100% 100%; }
 .room-art[data-track="nursery"] { background: url('./assets/brand/room-nursery.webp') 0 0 / 100% 100%; }
 .room-art[data-track="bedroom"] { background: url('./assets/brand/room-bedroom.webp') 0 0 / 100% 100%; }
 .car-art { display: block; aspect-ratio: 384 / 240; pointer-events: none; background: center / contain no-repeat; }
