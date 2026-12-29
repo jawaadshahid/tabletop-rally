@@ -1,3 +1,4 @@
+import { deliveryUrl } from './asset-delivery.ts'
 import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
@@ -8,7 +9,8 @@ import { attachRooms } from './rooms.ts'
 const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
-const assets = new Map<string, { content: Buffer; type: string }>()
+const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
+const assets = new Map<string, { content: Buffer; type: string; remote?: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.m4a': 'audio/mp4',
@@ -24,7 +26,8 @@ for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: tru
   const type = contentTypes[extname(entry.name)]
   if (!entry.isFile() || !type) continue
   const path = 'assets/' + encodeURIComponent(entry.name)
-  assets.set('/' + path, { content: await readFile(new URL(path, dist)), type })
+  const content = await readFile(new URL(path, dist))
+  assets.set('/' + path, { content, type, remote: deliveryUrl(entry.name, content, approved) })
 }
 
 const profile = profiles()
@@ -36,7 +39,13 @@ const server = createServer((request, response) => profile(request, response, ()
     return
   }
   const asset = path && assets.get(path)
-  if (asset) {
+  if (asset && asset.remote) {
+    response.writeHead(302, {
+      Location: asset.remote,
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    }).end()
+  } else if (asset) {
     response.writeHead(200, {
       'Content-Type': asset.type,
       'Content-Length': asset.content.length,
