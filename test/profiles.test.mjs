@@ -55,7 +55,8 @@ test('each map has its own race song unless the player picked one', async () => 
   const { courses } = await import('../src/courses.ts')
   assert.equal(initialMix.song, matchMap)
   assert.deepEqual(Object.keys(mapSongs).sort(), Object.keys(courses).sort())
-  assert.equal(new Set(Object.values(mapSongs)).size, raceSongs.length, 'no two maps share a song')
+  assert.equal(new Set(Object.values(mapSongs)).size, Object.keys(courses).length, 'no two maps share a song')
+  assert.equal(raceSongs.length, Object.keys(courses).length)
   for (const [map, song] of Object.entries(mapSongs)) {
     assert.ok(raceSongs.some(s => s.name === song), song)
     assert.equal(raceSong(matchMap, map), song)
@@ -69,7 +70,7 @@ test('the music of the menus cannot be picked for a race', () => {
 })
 
 test('every song has its recording, which runs on past the point where it repeats', async () => {
-  assert.equal(new Set(allSongs.map(song => song.name)).size, 11)
+  assert.equal(new Set(allSongs.map(song => song.name)).size, 13)
   const folder = new URL('../src/assets/music/', import.meta.url)
   assert.deepEqual((await readdir(folder)).filter(file => file.endsWith('.m4a')).sort(), allSongs.map(song => song.file + '.m4a').sort())
   for (const { name, file, from, to } of allSongs) {
