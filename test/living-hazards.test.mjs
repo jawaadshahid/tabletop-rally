@@ -5,6 +5,7 @@ import { garageCar } from '../src/garage/garage-physics.ts'
 import { bassAt, bookAt, bookEvery, emberAt, emberEvery, footrestAt, hazardFree, keyUnder, livingCycle, livingHazards, nextSpot, recordTurns, restEvery, vacuumAt } from '../src/living/hazards.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
 import { noteOf } from '../src/living/living-sounds.ts'
+import { fastest, pullOn, recordPlayer, slowest } from '../src/living/record-player.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }, metre = 545, step = 1 / 120
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -239,6 +240,72 @@ test('the record carries a car on with it on the wall\'s side and back on the ot
     assert.ok(car.y > record.y + record.radius && car.z > 250, 'over it and still up there, from ' + dx)
     assert.ok(Math.abs(turnedBy) < .2)
   }
+})
+
+// The record player, with ears: what it plays, and how the song bends.
+function listening(random = seeded(3)) {
+  const heard = [], bends = []
+  const deck = recordPlayer(record, { ready() {}, play: (file, loud, pace) => { heard.push({ file, loud, pace }); return true }, bend: (pace, loud) => bends.push({ pace, loud }) },
+    { fast: 'fast', slow: 'slow', needle: 'needle' }, random)
+  return { deck, heard, bends, files: () => heard.map(h => h.file).join(' '), paces: () => bends.map(b => b.pace) }
+}
+/** A flat-out drive over the record `dx` from its middle, and the two seconds after it. */
+function crossing(dx) {
+  const ears = listening(), { session, car } = standing(record.x + dx, record.y - 420, 272.5, Math.PI / 2)
+  for (let k = 0; k < 120 * 5; k++) { if (car.y < record.y + record.radius + 120) session.tick(gas); ears.deck.step(car, step) }
+  for (let k = 0; k < 120 * 2; k++) ears.deck.step(car, step)
+  return ears
+}
+
+test('the song hurries under a car that the record carries forwards and drags under one it carries back, then the needle settles', () => {
+  const wall = crossing(65), open = crossing(-65)
+  assert.equal(wall.files(), 'fast needle')
+  assert.equal(open.files(), 'slow needle')
+  assert.ok(Math.max(...wall.paces()) > 1.4 && Math.max(...wall.paces()) <= fastest && Math.min(...wall.paces()) >= 1, 'fast: ' + Math.max(...wall.paces()))
+  assert.ok(Math.min(...open.paces()) < .6 && Math.min(...open.paces()) >= slowest && Math.max(...open.paces()) <= 1, 'slow: ' + Math.min(...open.paces()))
+  for (const { bends, heard } of [wall, open]) {
+    assert.deepEqual(bends.at(-1), { pace: 1, loud: 1 })
+    assert.ok(bends.some(b => b.loud === .7), 'the song makes room for the scratch')
+    assert.ok(heard.every(h => Math.abs(h.pace - 1) <= .08))
+  }
+  // It is the car's heading that counts, not the side: the other way round the same place carries it the other way.
+  const spot = { x: record.x + 65, y: record.y, z: record.z, phase: 'surface' }
+  assert.equal(pullOn(record, { ...spot, heading: Math.PI / 2 }), 1)
+  assert.equal(pullOn(record, { ...spot, heading: -Math.PI / 2 }), -1)
+  assert.ok(Math.abs(pullOn(record, { ...spot, heading: 0 })) < 1e-9)
+})
+
+test('a clipped edge only wobbles the song, and a car that stands or spins on the record scratches once', () => {
+  const clip = listening()
+  for (let k = -60; k < 240; k++) clip.deck.step({ x: record.x + record.radius - 4, y: record.y + k * 3.6, z: record.z, heading: Math.PI / 2, phase: 'surface' }, step)
+  assert.ok(Math.max(...clip.paces()) > 1.02 && Math.max(...clip.paces()) < 1.2, 'wobble: ' + Math.max(...clip.paces()))
+  assert.ok(!clip.files().includes('fast'))
+  const still = listening(), car = { x: record.x + 65, y: record.y, z: record.z, heading: Math.PI / 2, phase: 'surface' }
+  for (let k = 0; k < 120 * 6; k++) still.deck.step(car, step)
+  assert.equal(still.files(), 'fast')
+  assert.ok(Math.abs(still.deck.pace - fastest) < .01, 'and the song stays bent')
+  const spinning = listening()
+  for (let k = 0; k < 120 * 6; k++) spinning.deck.step({ ...car, heading: k / 20 }, step)
+  assert.equal(spinning.files().split(' ').length, 1)
+  // In and out over the edge, four times a second: never two scratches within a second.
+  const hasty = listening(), at = []
+  for (let k = 0; k < 120 * 5; k++) { const n = hasty.files(); hasty.deck.step({ ...car, x: car.x + (k % 60 < 30 ? 0 : 75) }, step); if (hasty.files() !== n && hasty.heard.at(-1).file === 'fast') at.push(k * step) }
+  assert.ok(at.length > 1 && at.every((t, i) => !i || t - at[i - 1] >= .99), at.join())
+})
+
+test('the song always comes back to its own pace: after a crash, a reset, or with nobody listening, and nobody else bends it', () => {
+  const car = { x: record.x - 65, y: record.y, z: record.z, heading: Math.PI / 2, phase: 'surface' }
+  for (const after of [{ ...car, phase: 'crashed' }, { ...car, x: embers.from.x, y: embers.from.y }, { ...car, x: record.x, y: record.y - 250 }, undefined]) {
+    const ears = listening()
+    for (let k = 0; k < 60; k++) ears.deck.step(car, step)
+    assert.ok(ears.deck.pace < .7)
+    for (let k = 0; k < 120; k++) ears.deck.step(after, step)
+    assert.equal(ears.deck.pace, 1)
+    assert.equal(ears.files(), 'slow', 'no needle: the car did not drive off')
+  }
+  // Under the sideboard, or in the air over it.
+  assert.equal(pullOn(record, { ...car, z: record.z - 200 }), 0)
+  assert.equal(pullOn(record, { ...car, phase: 'jump' }), 0)
 })
 
 test('seat cushions give under the wheels: a car is slower along the sofa than on the piano\'s keys', () => {

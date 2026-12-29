@@ -922,6 +922,7 @@ const renderers = {
   beach: async () => (await import('./beach/beach-room-render.ts')).beachRoomRenderer,
   kitchen: async () => (await import('./kitchen/kitchen-room-render.ts')).kitchenRoomRenderer,
   living: async () => (await import('./living/living-room-render.ts')).livingRoomRenderer,
+  supermarket: async () => (await import('./supermarket/supermarket-room-render.ts')).supermarketRoomRenderer,
   nursery: async () => (await import('./nursery/nursery-room-render.ts')).nurseryRoomRenderer,
   bedroom: async () => (await import('./bedroom/bedroom-room-render.ts')).bedroomRoomRenderer,
 }

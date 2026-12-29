@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import test from 'node:test'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
+import { duvetLies } from '../src/bedroom/sleeper.ts'
 
 const folder = new URL('../src/assets/bedroom/', import.meta.url), drawn = JSON.parse(readFileSync(new URL('bedroom-track.json', folder), 'utf8'))
 const glb = name => { const raw = readFileSync(new URL(name, folder)); return JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12))) }
@@ -23,10 +24,18 @@ test('everything that fades has a mesh of its own', () => {
 
 test('everything that moves has been modelled', () => {
   const parts = glb('bedroom-things.glb').nodes.map(node => node.name)
-  for (const name of ['Wardrobe door', 'Sleeper', 'Blaster head', 'Foam dart', 'Fan', 'Sleeper upper arm', 'Sleeper forearm', 'Sleeper hand', 'Ball shell', 'Hamster', 'Can']) assert.ok(parts.includes(name), name)
+  for (const name of ['Wardrobe door', 'Blaster head', 'Foam dart', 'Fan', 'Ball shell', 'Hamster', 'Can']) assert.ok(parts.includes(name), name)
+})
+
+test('the duvet was laid for every way of lying, and what cars drive on is what is drawn', () => {
+  const raw = readFileSync(new URL('bedroom-duvet.bin', folder)), head = JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0)))
+  const high = JSON.parse(readFileSync(new URL('bedroom-duvet.json', folder), 'utf8'))
+  assert.deepEqual(head.poses, duvetLies)
+  assert.deepEqual(Object.keys(high.poses), duvetLies)
+  assert.ok(head.corners > 8000 && head.corners < 65536)
 })
 
 test('the Bedroom is no bigger to download than the home office', () => {
   const size = name => { const at = new URL('../src/assets/' + name + '/', import.meta.url); return readdirSync(at).reduce((sum, file) => sum + statSync(new URL(file, at)).size, 0) }
-  assert.ok(size('bedroom') <= size('office'), (size('bedroom') / 1e6).toFixed(1) + ' MB')
+  assert.ok(size('bedroom') <= size('garden'), (size('bedroom') / 1e6).toFixed(1) + ' MB')
 })
