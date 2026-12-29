@@ -61,6 +61,10 @@ def puddle(m, s, *_):
             bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
     bm.faces.new(rings[-1])
     m.add(bm, "spilt", "#b9ad45")
+    # It has soaked into the carpet all round.
+    wet = bmesh.new()
+    wet.faces.new([wet.verts.new((cx + (p.x - cx) * 1.22, cy + (p.y - cy) * 1.3, z + .0001)) for p in outline])
+    m.add(wet, "pile", "#5c5648")
     for k in range(7):                                                  # drops that ran on ahead of it
         a = k * 2.1 + 1
         r = max(abs(p.x - cx) for p in outline) * (1.05 + .12 * (k % 3))

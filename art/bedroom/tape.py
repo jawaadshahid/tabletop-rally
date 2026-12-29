@@ -10,6 +10,7 @@ from making import U, Maker, linear
 
 FLOOR, RAISED = "#f26a2e", "#f6f1e4"                       # orange on the boards and the rug; white on the desk and the bedside table
 ARROW, ARROW_RAISED = "#f6f1e4", "#f26a2e"                 # and the other way round for the arrows
+ARROW_CARPET = "#2c3140"                                   # cream is lost on a pale carpet: there the arrows are dark
 WIDE, ARROW_WIDE = 6.5 * U, 8.5 * U
 
 
@@ -113,7 +114,7 @@ def lay(data, group_at):
             continue
         a, tip = metres(place(i - 1, 0)), metres(place(i + 2, 0))
         way = (tip - a).normalized()
-        across, g, ink = Vector((-way.y, way.x, 0)), group_at(x, y, z), ARROW_RAISED if z > 20 else ARROW
+        across, g, ink = Vector((-way.y, way.x, 0)), group_at(x, y, z), ARROW_RAISED if z > 20 else ARROW if on_rug(tip) else ARROW_CARPET
         point = lambda back, aside: tip - way * back * U + across * aside * U
         strip(g, ink, point(58, 0), point(5, 0), ARROW_WIDE, .0003)
         for k, aside in enumerate((-1, 1)):

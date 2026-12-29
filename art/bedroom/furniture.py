@@ -22,13 +22,33 @@ WHITE_PAINT, STEEL = "#eeeae2", "#3a3d44"
 MODELS.update({"bench": skip, "Skirting": skip, "Longboard": skip, "Snowboard": skip, "Mirror": skip, "mirror": skip, "Low wall": skip})
 
 
+CARPET = "#a89c8e"
+
+
 @model("floor")
 def floor(m, s, *_):
+    """Fitted carpet, wall to wall: a short twist pile in a warm grey. It is paler where it is walked on and where the cars go round, darker and
+    dustier under the bed and along the skirting, and it keeps the marks of what has stood on it. One sheet, so that the light on it is baked in one piece."""
     m = Maker("floor", "")
-    room_kit.floor(m, s, *ROOM, 0)
-    tint = m.made[-1].data.color_attributes["Tint"].data
-    for corner in tint:                                                 # a shade darker and cooler than the office's oak
-        corner.color = (*(min(1.35, c * k) for c, k in zip(corner.color[:3], (.95, .92, .88))), 1)
+    points, pick = data["track"]["points"][::6], random.Random(8)
+    w, d, step = ROOM[0], ROOM[1], .1
+    nx, ny = round(w / step), round(d / step)
+    rows = [[((-w / 2 + w * i / nx, d / 2 - d * j / ny, 0), (w * i / nx, d * j / ny)) for j in range(ny + 1)] for i in range(nx + 1)]
+    sheet = grid(m, "pile", "#ffffff", rows)
+    b = data["hazards"]["bed"]
+    worn = [(pick.uniform(.5, w - .5), pick.uniform(.5, d - .5), pick.uniform(.25, .6), pick.uniform(-.05, .06)) for _ in range(26)]
+    tint, verts = sheet.data.color_attributes["Tint"].data, sheet.data.vertices
+    base = linear(CARPET)
+    for loop in sheet.data.loops:
+        co = verts[loop.vertex_index].co
+        x, y = co.x + MID[0], MID[1] - co.y
+        ux, uy = co.x / U, -co.y / U
+        road = min(math.hypot(p[0] - ux, p[1] - uy) for p in points if abs(p[2]) < 30) * U
+        k = 1 + .07 * math.exp(-(road / .16) ** 2)                                           # flattened where the cars go round
+        k -= .16 * (b["x0"] - 20 < ux < b["x1"] + 20 and b["y0"] - 20 < uy < b["y1"] + 20)       # dust and dark under the bed
+        k -= .07 * math.exp(-min(x, y, w - x, d - y) / .09)                                  # where no hoover reaches
+        k += sum(deep * math.exp(-((x - px) ** 2 + (y - py) ** 2) / r ** 2) for px, py, r, deep in worn)
+        tint[loop.index].color = (*(c * k for c in base), 1)
 
 
 # ------------------------------------------------------------------ the walls

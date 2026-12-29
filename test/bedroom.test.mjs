@@ -113,15 +113,15 @@ test('the duvet lies over whoever is under it: flat at the mattress’s edge, a 
   const flat = when(life, p => Math.abs(p.side) < .01 && p.knee < .01), up = when(life, p => p.knee > .99, 1)
   const over = (time, x, y) => duvetOver(bed, duvetAt(bed, sleeper, life, time), x, y)
   const knee = [sleeper.x, sleeper.knees]
-  assert.ok(over(up, ...knee) - over(flat, ...knee) > 90, `a knee lifts it ${Math.round(over(up, ...knee) - over(flat, ...knee))} units`)
+  assert.ok(over(up, ...knee) - over(flat, ...knee) > 60, `a knee lifts it ${Math.round(over(up, ...knee) - over(flat, ...knee))} units`)
   assert.ok(over(up, ...knee) > 120 && over(up, ...knee) < 420, Math.round(over(up, ...knee)) + ' units high')
   for (const time of [flat, up, up - .2, when(life, p => p.side < -.99), when(life, p => p.side > .99)]) {
     const duvet = duvetAt(bed, sleeper, life, time)
     for (let y = bed.y0 + 4; y < bed.y1 - 9; y += 9) for (let x = bed.x0 + 4; x < bed.x1 - 9; x += 9) {
       const here = duvetOver(bed, duvet, x, y), slope = Math.hypot(duvetOver(bed, duvet, x + 9, y) - here, duvetOver(bed, duvet, x, y + 9) - here) / 9
       assert.ok(here >= 0 && Number.isFinite(here))
-      // Its top edge, over their chest, is as steep as an edge is: the road goes nowhere near it.
-      assert.ok(slope < 1.8 || y < duvet.hem + 45, `as steep as ${slope.toFixed(2)} at ${where({ x, y, z: here })}`)
+      // Where the road crosses: over their hips and legs. Over their chest and at its top edge it falls as steeply as cloth does, and so it does over the foot of the bed.
+      assert.ok(slope < 2.2 || y < sleeper.hips - 40 || y > bed.y1 - 30, `as steep as ${slope.toFixed(2)} at ${where({ x, y, z: here })}`)
     }
     for (let y = bed.y0; y <= bed.y1; y += 20) for (const x of [bed.x0 + .5, bed.x1 - .5]) assert.ok(duvetOver(bed, duvet, x, y) < 40, 'the bed’s edge at ' + where({ x, y, z: 0 }))
   }

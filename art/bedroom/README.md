@@ -21,18 +21,21 @@ the rug where the hamster is out in its ball, and past the speaker.
 back or on either side, **roll** from one to another, **raise a knee**, **tug** the duvet up towards their chin and **kick** it back down.
 Before each they stir for most of a second: the duvet twitches and they stop snoring. Everyone in a room has the same night.
 
-- The road crosses their legs. The duvet lies over their body as cloth does over anything (`tentOver`), so wherever they lie is a hill, and
-  a raised knee is a steep one: a car that meets it at speed leaves the top of it and lands on the duvet where it runs down off the bed.
-  Lying flat, their legs are a hump worth a short hop. `kneeLifts` is how high a knee comes; `test/bedroom.test.mjs` holds the jump to
-  more than 200 units at top speed, further on boost, and no crash on landing.
-- Head, neck, shoulders and chest are one model (`bust` in `moving.py`) that turns about the line of their spine, so nothing can come
-  apart. The duvet is drawn over their shoulders wherever those are; the arm comes out from under it at the shoulder.
-- The road over the bed and down the duvet is marked in the same tape as the floor: a line down each side and arrows along it. The game
-  lays it on the cloth (`markings` in `duvet-view.ts`), so it rises and falls with whoever is under it. It stays where the road is when
-  the duvet is pulled.
-- The duvet is ground that moves. `src/bedroom/hazards.ts` gives the Garage Shed's physics a `support` that adds the duvet's height and
-  slope to any surface of kind `duvet`, and a `locate` that takes it away again, so that progress, checkpoints and recovery see the bed as
-  flat. A car on cloth that is being pulled goes with it: a roll carries it across the bed, a tug towards the pillow.
+- **The duvet is real cloth.** `duvet_sim.py` drops Blender's cloth over the bed, the pillows, the heap beyond the foot and the sleeper, once
+  for each of eight ways of lying (on their back, a knee up, on either side; each with the duvet down and pulled up), and lets it settle.
+  It writes `bedroom-duvet.bin`, which the game draws and moves between (`duvet-view.ts`), and `bedroom-duvet.json`, the cloth's height
+  over the plan, smoothed, which cars drive on (`duvetOver` in `sleeper.ts`). After changing the sleeper, the bed or the heap, run
+  `node art/bedroom/duvet-bodies.mjs` and then `python3 art/bedroom/run.py art/bedroom/duvet_sim.py` (ten minutes; `-- --only knee0 --look
+  out.png` for one pose and a picture of it).
+- The road crosses their legs. A raised knee is a tent in the cloth: a car that meets it at speed leaves the top of it and lands on the
+  duvet where it runs down off the bed. `test/bedroom.test.mjs` holds the jump to more than 200 units at top speed, further on boost.
+- Head, neck, shoulders and chest are one model (`bust` in `moving.py`) that turns about the line of their spine. The cloth is laid over
+  the same shoulders (`bustOf` in `sleeper.ts`).
+- The road over the bed and down the duvet is marked in the floor's tape. It is printed on the cloth from straight above
+  (`taped` in `duvet-view.ts`), so the lines stay where the road is while the cloth moves under them.
+- `hazards.ts` gives the Garage Shed's physics a `support` that adds the duvet's height and slope to any surface of kind `duvet`, and a
+  `locate` that takes it away again, so that progress, checkpoints and recovery see the bed as flat. A car on cloth that is being pulled
+  goes with it: a roll carries it across the bed, a tug towards the pillow.
 - Bedding is soft: a landing on it never wrecks a car. A fall to the floor from the bed still does.
 - Their head is a thing to drive round, on the pillow, and it turns with them.
 - The phone on the bedside table is the alarm, every 15 seconds. It lights and buzzes for a second and a half, then a hand comes over and
@@ -90,10 +93,9 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
   it, bedside table, the boards and the mirror), `clutter.py` (rug, beanbag, console, amp, guitar, hamster cage and the rest of the floor),
   `edges.py` (what lies along the road) and `moving.py` (the sleeper's head, shoulders and arm, the wardrobe door, the hamster and its
   ball, the cans). `pieces.py` has what they share, `tape.py` the tape and arrows, `make_textures.py` the cloth and carpet.
-- The duvet's cover is one 1.44 m picture with its folds in it (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
-- The duvet is not in the room model. The game makes it each time the sleeper moves (`src/bedroom/duvet-view.ts`), with the room's
-  `duvet` material, so that what a car drives over is what is seen. It shades its own folds, since no light is baked for it, and
-  where it has slid off the foot of the bed it drapes out over the heap of clothes to the floor on both sides of the road.
+- The floor is fitted carpet (`floor` in `furniture.py`, `pile` in `make_textures.py`): paler where the cars go round, darker under the bed.
+- The duvet's cover is one 1.44 m picture (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
+- The duvet is not in the room model: see above.
 
 ## Not done yet
 

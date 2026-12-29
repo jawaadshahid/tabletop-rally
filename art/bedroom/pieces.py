@@ -60,6 +60,7 @@ making.FINISHES.update({
     "duvet": dict(tex="duvet", tile=1.44, uv="own", relief=.7, rough=.9),     # as wide as `repeat` in src/bedroom/duvet-view.ts
     "cord": dict(tex="cord", tile=.11, uv="own", relief=1, rough=.92),
     "denim": dict(tex="denim", tile=.16, uv="own", relief=.8, rough=.9),
+    "pile": dict(tex="pile", tile=.3, uv="own", relief=1, rough=.98),
     "carpet": dict(tex="carpet", tile=1.1, uv="own", relief=1, rough=.96),
     "mesh": dict(tex="mesh", tile=.05, uv="own", relief=.8, rough=.8),
     "grip": dict(tex="griptape", tile=.22, uv="", relief=.9, rough=.97),

@@ -44,10 +44,10 @@ def lock(m, line, normals, wide, shade):
         up = side.cross(along)
         t = i / (n - 1)
         w = wide * (.55 + .45 * math.sin(math.pi * min(1, t * 1.5))) * (1 - t ** 2.4) + .0006
-        rings.append([bm.verts.new(p + side * w * math.cos(a) + up * w * .42 * math.sin(a)) for a in (k * math.pi / 3 for k in range(6))])
+        rings.append([bm.verts.new(p + side * w * math.cos(a) + up * w * .42 * math.sin(a)) for a in (k * 2 * math.pi / 5 for k in range(5))])
     for a, b in zip(rings, rings[1:]):
-        for k in range(6):
-            bm.faces.new((a[k], a[(k + 1) % 6], b[(k + 1) % 6], b[k]))
+        for k in range(5):
+            bm.faces.new((a[k], a[(k + 1) % 5], b[(k + 1) % 5], b[k]))
     bm.normal_update()
     if sum((f.calc_center_median() - (line[0] + line[-1]) / 2).dot(f.normal) for f in bm.faces) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -63,17 +63,17 @@ def bust(m):
     blobs = [((-.004, 0, .092), (.1, .077, .087)), ((.045, 0, .086), (.056, .06, .068)), ((.082, 0, .112), (.022, .028, .028)), ((-.004, 0, .15), (.032, .056, .024)),
              ((.012, 0, .168), (.018, .0085, .014)), ((.028, 0, .176), (.016, .0095, .015)), ((.041, 0, .181), (.0115, .0125, .012)),
              ((.066, 0, .15), (.012, .022, .011)), ((.0665, 0, .1572), (.0045, .0125, .005)), ((.0755, 0, .155), (.005, .011, .0055)),
-             ((.2, 0, .012), (.055, .06, .055))]
+             ((.17, 0, .012), (.055, .06, .055))]
     for k in range(16):                                                   # the neck, wider at its foot
         t = k / 15
-        blobs.append(((.068 + .125 * t, 0, .074 - .046 * t), (.034, .0445 + .009 * t ** 2, .049 - .002 * t)))
+        blobs.append(((.068 + .095 * t, 0, .074 - .046 * t), (.034, .043 + .012 * t ** 2, .047)))
     for y in sides:
         blobs += [((.044, y * .036, .127), (.034, .027, .031)), ((.0425, y * .0105, .174), (.0085, .0068, .0075)), ((.013, y * .0325, .1555), (.0135, .0175, .0125)),
-                  ((.01, y * .0785, .084), (.0225, .0065, .03), (0, 0, y * -.18)), ((.19, y * .035, .006), (.045, .035, .03))]
+                  ((.01, y * .0785, .084), (.0225, .0065, .03), (0, 0, y * -.18)), ((.16, y * .04, .006), (.045, .038, .03))]
     def paint(p):
         c = SKIN
         for y in sides:
-            c = blended(c, "#d9796a", .26 * soft(p, (.046, y * .046, .14), .026))
+            c = blended(c, "#d9796a", .2 * soft(p, (.046, y * .046, .14), .026))
             c = blended(c, "#cf7a68", .4 * soft(p, (.016, y * .086, .09), .02))
             c = blended(c, "#b98272", .35 * soft(p, (.012, y * .0325, .166), .013))      # lids
         c = blended(c, "#d9826e", .4 * soft(p, (.044, 0, .19), .012))
@@ -104,8 +104,8 @@ def bust(m):
         q = on_head(d, 1)
         return q.z > .02 and q.x > .006 - .14 * abs(q.y) + (.016 if q.z < .1 else 0) or q.x > .04
     made = 0
-    for n in range(2600):
-        if made >= 250:
+    for n in range(5000):
+        if made >= 430:
             break
         turn, far = pick.uniform(0, 2 * math.pi), pick.uniform(.05, 2.5)
         a = crown.orthogonal().normalized()
@@ -114,10 +114,10 @@ def bust(m):
         root = crown * math.cos(far) + way * math.sin(far)
         if bare(root) or on_head(root, 1).z < .01:
             continue
-        long, swirl, wild = pick.uniform(.42, .72), pick.uniform(.1, .55), pick.random() < .22
+        long, swirl, wild = pick.uniform(.4, .8), pick.uniform(-.5, .7), pick.random() < .16
         line, ups = [], []
-        for k in range(7):
-            t = k / 6
+        for k in range(6):
+            t = k / 5
             bend = turn + swirl * t
             out = a * math.cos(bend) + b * math.sin(bend)
             d = (crown * math.cos(far + long * t) + out * math.sin(far + long * t)).normalized()
@@ -128,17 +128,17 @@ def bust(m):
             ups.append((d + Vector((0, 0, .15))).normalized())
         if line[-1].x > .012 and line[-1].z > .1 and abs(line[-1].y) < .06 or line[-1].x > .024:    # not down over the eyes, or the ears
             continue
-        lock(m, line, ups, pick.uniform(.0075, .0125), pick.uniform(.8, 1.42))
+        lock(m, line, ups, pick.uniform(.0045, .0085), pick.uniform(.78, 1.5))
         made += 1
     # The T-shirt, and the ribbed band round its neck that the skin goes into.
-    shirt = [((.31, 0, .012), (.17, .168, .098)), ((.222, 0, .004), (.05, .115, .068))]
+    shirt = [((.28, 0, .012), (.17, .16, .098)), ((.192, 0, .004), (.05, .11, .068))]
     for y in sides:
-        shirt += [((.21, y * .1, .008), (.05, .062, .06)), ((.225, y * .172, -.002), (.06, .046, .054)), ((.275, y * .195, -.012), (.08, .042, .048))]
+        shirt += [((.18, y * .095, .008), (.05, .06, .06)), ((.195, y * .16, -.002), (.06, .046, .054)), ((.245, y * .182, -.012), (.08, .042, .048))]
     sculpt(m, "knit", shirt, fine=.008, colour=SHIRT, smooth=5, faces=3000, tile=.075)
     ring_ = []
     for k in range(22):
         a = k * 2 * math.pi / 22
-        ring_.append((.1745 + .012 * math.sin(a) - .006 * math.cos(2 * a), .0625 * math.cos(a), .028 + .0575 * math.sin(a)))
+        ring_.append((.1445 + .012 * math.sin(a) - .006 * math.cos(2 * a), .0625 * math.cos(a), .028 + .0575 * math.sin(a)))
     m.hose("knit", toned(SHIRT, .84), ring_, .0085, sides=8, closed=True)
 
 

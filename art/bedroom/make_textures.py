@@ -125,12 +125,12 @@ def duvet(n=1024):
     # The filling's squares, 36 cm each, plump in the middle and drawn down along the stitching.
     u = np.abs(np.sin(np.arange(n) / n * 4 * math.pi))
     plump = (u[None, :] * u[:, None]) ** .42
-    folds = blurred(rucked(n), 1.6)
-    height = folds + plump * 9 + noise(n, 6, 5) * 7
-    # Folds are paler where they stand up and darker down beside them.
-    crest = np.clip((folds - blurred(folds, 14)) / 5, -1, 1)
+    # Its big folds are real now (art/bedroom/duvet_sim.py): the picture keeps only the fine creases of cotton that has been slept under.
+    folds = blurred(rucked(n, many=90), 1.4) * .32
+    height = folds + plump * 5 + noise(n, 6, 5) * 3
+    crest = np.clip((folds - blurred(folds, 10)) / 2.2, -1, 1)
     weave, nap = twill(n), noise(n, 220, 3)
-    fade = 1 + .10 * np.clip(crest, 0, 1) - .24 * np.clip(-crest * 1.6, 0, 1) - .10 * (1 - plump) ** 2
+    fade = 1 + .05 * np.clip(crest, 0, 1) - .09 * np.clip(-crest * 1.6, 0, 1) - .06 * (1 - plump) ** 2
     save("duvet", rgb * fade[:, :, None] * (.955 + .045 * weave[:, :, None]) * (.965 + .07 * (nap[:, :, None] - .5)) * (.97 + .06 * noise(n, 7, 9)[:, :, None]))
     save("duvet-nrm", relief(height + weave * .22, .95), True)
 
@@ -163,13 +163,24 @@ def denim(n=512):
     save("denim-nrm", relief(rib * 2.2 + speck * .8 + noise(n, 12, 12) * 3, 1), True)
 
 
+def pile(n=512):
+    """Fitted carpet: a short twist pile. Tufts in no order, each catching the light its own way, and the faint lanes a hoover leaves. Its colour comes from whatever wears it."""
+    tufts = noise(n, 128, 31) * .55 + noise(n, 256, 32) * .45
+    clumps = noise(n, 40, 33)
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    lanes = .5 + .5 * np.sin((x + 18 * noise(n, 4, 34)) * 2 * math.pi / (n / 2))
+    shade = .86 + .14 * (tufts - .5) + .07 * (clumps - .5) + .04 * (lanes - .5)
+    save("pile", np.repeat(shade[:, :, None], 3, 2) * np.array([1, .995, .985]))
+    save("pile-nrm", relief(tufts * 3.2 + clumps * 2, 1), True)
+
+
 def carpet(n=1024):
     """Loops of pile in rows, and woven into it a border and a scatter of slanting bars, as a cheap bright rug has."""
     y, x = np.mgrid[0:n, 0:n].astype(float)
     loops = .5 + .25 * np.sin(x * 2 * math.pi / 6) + .25 * np.sin((y + 3 * np.sin(x * 2 * math.pi / 12)) * 2 * math.pi / 6)
     fuzz = noise(n, 240, 13)
-    rgb = np.ones((n, n, 3)) * colour("#3e4f72")
-    inks = ["#55688f", "#4c6a86", "#63628f", "#5a7aa6"]         # close to the ground colour: the tape and arrows must read first        # none of them the tape's orange or the arrows' white
+    rgb = np.ones((n, n, 3)) * colour("#2c5d63")
+    inks = ["#3f7f80", "#356f78", "#4a8a82", "#2f6a70"]         # close to the ground colour: the tape and arrows must read first        # none of them the tape's orange or the arrows' white
     cells = 4
     pick = np.random.default_rng(21)
     for row in range(cells):
@@ -197,6 +208,7 @@ def mesh(n=256):
 
 os.makedirs(OUT, exist_ok=True)
 duvet()
+pile()
 sheet()
 cord()
 denim()

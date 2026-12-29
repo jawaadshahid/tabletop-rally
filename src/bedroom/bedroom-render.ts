@@ -13,8 +13,7 @@ import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, studSounds } from '../nursery/bricks.ts'
 import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, sprayAt, thumpAt, thumpEvery } from './hazards.ts'
 import type { bedroomHazards } from './hazards.ts'
-import { headOf } from './sleeper.ts'
-import type { Limb } from './sleeper.ts'
+import { headOf, spineHigh } from './sleeper.ts'
 import { duvetView } from './duvet-view.ts'
 import envUrl from '../assets/bedroom/bedroom-env.webp?url&no-inline'
 import lightUrl from '../assets/bedroom/bedroom-lightmap.webp?url&no-inline'
@@ -22,6 +21,7 @@ import roadLight from '../assets/bedroom/bedroom-light.json' with { type: 'json'
 import roomUrl from '../assets/bedroom/bedroom-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/bedroom/bedroom-shade.webp?url&no-inline'
+import duvetUrl from '../assets/bedroom/bedroom-duvet.bin?url'
 import thingsUrl from '../assets/bedroom/bedroom-things.glb?url'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
@@ -406,9 +406,9 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // The duvet: its cover is the same cloth as the pillowcases', which came with the room.
   const cover = [...looks.keys()].find(look => look.name === 'duvet'), quilt = materialFor('#5d7ea6')
-  if (cover) { quilt.diffuse = Color.WHITE; quilt.diffuseMap = cover.diffuseMap; quilt.normalMap = cover.normalMap; quilt.bumpiness = 1 }
+  if (cover) { quilt.diffuse = Color.WHITE; quilt.diffuseMap = cover.diffuseMap; quilt.normalMap = cover.normalMap; quilt.bumpiness = .45 }
   quilt.diffuseVertexColor = true
-  quilt.gloss = .16
+  quilt.gloss = .08
   quilt.cull = CULLFACE_NONE
   quilt.update()
   // The road goes over it in the same tape as over the floor.
@@ -420,7 +420,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   stuck.depthBias = -2
   stuck.slopeDepthBias = -1
   stuck.update()
-  const duvet = duvetView(app, bed, quilt, metres, { points: track.points, edges: bedroom.edges, tape: stuck })
+  const duvet = duvetView(app, bed, sleeper, quilt, metres, await (await fetch(duvetUrl)).arrayBuffer(), { points: track.points, edges: bedroom.edges, tape: stuck })
   for (const node of duvet.nodes) canFade('bed', node)
 
   // Whoever is under it: their head on the pillow, their shoulders above the duvet's edge, and the arm that comes out for the phone.
@@ -431,7 +431,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const hand = made('Sleeper hand', skin, s => { s.blob(0, 0, 0, 34, 24, 9, 12) })
   for (const node of [bust, upperArm, foreArm, hand]) canFade('bed', node)
   /** Their spine, which the model turns about, is this far over the sheet, and this far up the model. */
-  const spineHigh = 52, spineIn = 30, bustAt = new Vec3()
+  const spineIn = 30, bustAt = new Vec3()
   for (const child of bust.children) child.translateLocal(0, -spineIn * metres, 0)
   // Sleep, as it is drawn: three letters that drift up from the pillow, each bigger than the last. They face the camera.
   const [cx, cy, cz] = toCamera, level = Math.hypot(cx, cy), facing = { u: [-cy / level, cx / level, 0], v: [-cz * cx / level, -cz * cy / level, level] }
@@ -539,14 +539,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   /** `watched`: whose view this is. */
   function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number) {
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
-    // The duvet lies over their shoulders as they are drawn, too, or those would come through it.
-    const turned = headOf(sleeper, pose).turn, lifted = Math.abs(Math.sin(turned)), spine = spineHigh + 18 * lifted, joint = (side: number, y: number, r: number): Limb => {
-      const x = sleeper.x + side * 96 * Math.cos(turned) + 12 * Math.sin(turned), z = spine - 22 + 96 * lifted
-      return { ax: x, ay: sleeper.head + y, az: z, bx: x, by: sleeper.head + y + 40 + 30 * lifted, bz: z, r }
-    }
-    duvet.draw(lying, time, [joint(-1, 112 - 12 * lifted, 38 + 17 * lifted), joint(1, 112 - 12 * lifted, 38 + 17 * lifted), { ax: sleeper.x, ay: sleeper.head + 112, az: spine - 24, bx: sleeper.x, by: sleeper.head + 220, bz: spine - 24, r: 52 },
-      // And over the foot of the long pillow down the bed's left edge.
-      { ax: bed.x0 + 40, ay: bed.y1 - 260, az: 34, bx: bed.x0 + 40, by: bed.y1 - 30, bz: 30, r: 42 }])
+    duvet.draw(lying, time)
 
     // They turn as one, and come up on to a shoulder as they do.
     const at = headOf(sleeper, pose), breath = Math.sin(time * 1.9), lean = Math.abs(Math.sin(at.turn))
