@@ -32,6 +32,14 @@ Run `npm run dev:network` on a trusted network. Vite opens the game locally. On 
 
 Use `/?rtt=0` for a comparison with no added delay, or `/?metrics=0` to hide the panel. Room invites keep their own settings. With ordinary `npm run dev`, `?metrics=1` alone leaves you in offline solo. Include `rtt` to start network practice.
 
+### Mower chase preview
+
+A rough first try at the campaign's mower chase, to find out whether being chased is fun before anything is modelled. Run `npm run dev` and open `/mower-chase.html`. A mower built of boxes comes down the Garden's road behind you, from the grid to the mouth of the ants' nest, where it cannot follow. It speeds up when you get away and eases off when it is close, so it is always in the picture. If it reaches you, you are back on the grid in under two seconds. After three catches each further try is a little easier. **Try again** or Enter starts over.
+
+- `?pace=1.1` makes the mower a tenth quicker and `?pace=.9` a tenth slower. `?part=.6` starts six tenths of the way to the nest.
+- The rules and their numbers are in `src/campaign/mower-chase.ts`, the road it runs on in `src/campaign/mower-run.ts`, and the page in `src/campaign/mower-chase-page.ts`. `test/mower-chase.test.mjs` drives it.
+- The page is not part of the production build and no menu leads to it.
+
 ### Solo network practice
 
 For new tracks and changes that affect driving, follow the [track driveability check](CONTRIBUTING.md#track-driveability-check). Compare `rtt=0` and `rtt=80` with `metrics=1` on both runs.
