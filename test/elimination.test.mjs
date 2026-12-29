@@ -143,8 +143,9 @@ for (const id of Object.keys(courses)) {
   test(id + ': the same shared frame, not track-distance eligibility, determines life loss', () => {
     const course = courses[id]
     // The start of Home Office has road on every side, so there it is a stretch with open floor beside it. The Games Room's,
-    // the Bathroom's and the Garden's are near a bend, where a spot beside the road can be further round the lap.
-    const from = { desk: 930, games: 10, bathroom: 10, garden: 210 }[id] ?? .2
+    // the Bathroom's and the Garden's are near a bend, where a spot beside the road can be further round the lap. The Bedroom's
+    // is a broad road with a wall behind it: there it is the run past the speaker, with open floor beside it.
+    const from = { desk: 930, games: 10, bathroom: 10, garden: 210, bedroom: 900 }[id] ?? .2
     const p = course.pose(from)
     const car = { x: p.x, y: p.y, z: course.heightAt(from), phase: 'surface' }
     const leader = { slot: 0, car: { ...car }, laps: 1, nextGate: 0 }

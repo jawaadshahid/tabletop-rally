@@ -5,6 +5,7 @@ import test from 'node:test'
 import { WebSocket } from 'ws'
 import { aiDriver } from '../server/ai-driver.ts'
 import { bathroomRace } from '../server/bathroom-race.ts'
+import { bedroomRace } from '../server/bedroom-race.ts'
 import { gamesRace } from '../server/games-race.ts'
 import { garageRace } from '../server/garage-race.ts'
 import { gardenRace } from '../server/garden-race.ts'
@@ -16,7 +17,7 @@ import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, start
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
-const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7) }
+const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7) }
 
 test('automated laps: on every track three computer drivers finish a three-lap race round a car left parked on the grid', () => {
   // No person drives here. The computer drivers are worked exactly as a room works them: the controls they answer with go into the
