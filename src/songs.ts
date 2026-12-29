@@ -26,6 +26,8 @@ export const menuSongs = {
   lobby: { name: 'Tiny Wheels Showroom', file: 'showroom', from: 0, to: 86.4 },
   // The fanfare plays once.
   results: { name: 'Tiny Podium Triumph', file: 'results', from: 16.5, to: 88.5 },
+  // For the winner alone, in place of the one above. Its opening bar plays once.
+  win: { name: 'Podium Parade', file: 'winner', from: 240 / 138, to: 49 * 240 / 138 },
 } as const satisfies Record<string, Song>
 
 export const allSongs: readonly Song[] = [...raceSongs, ...Object.values(menuSongs)]
