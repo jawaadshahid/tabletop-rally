@@ -149,7 +149,7 @@ export type GarageMotion = {
 }
 
 /** Told to a driver who cut past a gate and has just been put back. */
-export const skippedWords = (what: string) => 'You skipped ' + what + ', so you’re back where you left the road.'
+export const skippedWords = (what: string) => what === 'leap' ? 'Your jump can’t skip part of the track, so you’re back on the road before it.' : 'You skipped ' + what + ', so you’re back where you left the road.'
 
 export interface RoomSnapshot {
   time: number
@@ -265,7 +265,7 @@ export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string>
   battery: 'Boost battery · Hold boost: faster, for twice as long',
   catch: 'Safety catch · Saves your next fall',
   slick: 'Oil slick · Press Oil to pour it behind you',
-  jets: 'Jet pack · Press Jump to fly',
+  jets: 'Jet pack · Press Jump to leap over what’s ahead',
   horn: 'Air horn · Press Horn to spin out cars close by',
   oiled: 'Oil! Spinning out',
   honked: 'Air horn! Spinning out',

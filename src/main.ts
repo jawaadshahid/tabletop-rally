@@ -10,7 +10,8 @@ import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { carrying } from './carrying.ts'
-import { carriedKinds } from './power-ups.ts'
+import { unpackLoads } from './power-ups.ts'
+import type { CarriedKind } from './power-ups.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
 import { bestLaps, lapWatch, layoutOf } from './best-laps.ts'
@@ -509,6 +510,8 @@ const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['Space', 'use'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
+/** What a car carries, each by a key of its own. Space uses the newest. */
+const useKeys = new Map<string, CarriedKind>([['Digit1', 'slick'], ['Digit2', 'jets'], ['Digit3', 'horn']])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
 const driveStick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
@@ -887,7 +890,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
-  if (keyActions.has(event.code)) {
+  if (keyActions.has(event.code) || useKeys.has(event.code)) {
     event.preventDefault()
     if (!gridLocked && !event.repeat) keys.add(event.code)
   }
@@ -1072,7 +1075,11 @@ class RaceView {
 
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
-    for (const key of keys) controls[keyActions.get(key)!] = true
+    for (const key of keys) {
+      const action = keyActions.get(key)
+      if (action) controls[action] = true
+      else controls.use = useKeys.get(key)
+    }
     driveButtons.apply(controls, !gridLocked)
     if (stickOn && room) driveStick.point(controls, !gridLocked)
     else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
@@ -1129,8 +1136,8 @@ class RaceView {
       const charge = snapshot.players.find(p => p.slot === slot)?.car.charge
       driveButtons.meter(charge)
       showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot)
-      // Its button is there only while there is something to use.
-      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? carriedKinds[snapshot.garage?.pick?.held?.[slot]?.[1] ?? 0] : undefined)
+      // A button for each thing there is to use.
+      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? unpackLoads(snapshot.garage?.pick?.held?.[slot]?.[1]) : [])
       if (failed) {
         gameArea.classList.remove('loading-desk')
         if (rtt !== undefined) this.status.textContent = failed
