@@ -58,7 +58,7 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
   `living-effects.ts` moves the models and draws the fire, and `living-sounds.ts` makes the hazards' sounds from the same
   clock. Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the
   camera and the help for stuck cars are Home Office's.
-- The Living Room has no song of its own yet: it borrows the Games Room's (`mapSongs` in `src/preferences.ts`).
+- The music is Cosy Joyride (`mapSongs` in `src/preferences.ts`), at the pace of the speaker's thumps, two a second.
 
 ## Hazards
 
