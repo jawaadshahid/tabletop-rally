@@ -11,7 +11,7 @@ const at = (x, y) => [r2(X(x)), r2(Y(y))]
 
 /** Heights: what cars drive on up on the bed (the sheet, and the duvet where nobody lies under it) and the bedside table beside it; the underside of the bed; the desk. */
 const bed = .5, table = .5, under = .3, top = .74
-const half = .17, broad = .22, plank = .13
+const half = .17, broad = .22, plank = .13, tankDoor = .19
 
 // ---------------------------------------------------------------- the lap
 // Corners of the road: [x, y, z, edges, w, how wide the corner sweeps]. `edges` says what makes the track from this corner to the
@@ -31,7 +31,8 @@ const route = [
   [2.95, 4.15, 0, 'HH', plank], [2.55, 4.15, 0, 'DD', plank], [.8, 4.15, top, 'OO', half], [.55, 4.15, top, 'OW', half, .25], [.55, 3.08, top, 'OW', half, .5],
   [.8, 2.82, top, 'WW', half], [2.15, 1.57, 0, 'HT', half, .5],
   // 5 Under the bed, among the dust, and out along the back of the room.
-  [2.62, 1.05, 0, 'HH', half, .5], [4.5, 1.05, 0, 'HH', half], [5.6, 1.05, 0, 'HT', half], [7.0, 1.05, 0, 'HH', half], [7.9, 1.05, 0, 'HH', half, .3],
+  // On the way it runs in at one end of the snake's tank and out at the other.
+  [2.62, 1.05, 0, 'HH', half, .5], [4.5, 1.05, 0, 'HH', half], [5.3, 1.05, 0, 'HH', tankDoor], [6.72, 1.05, 0, 'HH', half], [7.9, 1.05, 0, 'HH', half, .3],
   // 6 Back on itself, up the longboard and on to the bedside table.
   [7.9, .5, 0, 'HH', half, .3], [6.4, .52, 0, 'HH', plank], [6.12, .52, 0, 'DD', plank], [4.8, .52, table, 'OO', half],
   // 7 On to the bed: along the sheet behind the pillow, where the phone lies, and 8 down beside whoever is asleep in it.
@@ -107,7 +108,7 @@ const pillow = { x0: 3.18, y0: .7, x1: 3.92, y1: 1.1, high: .12 }
 /** The long pillow down the left edge of the bed: what keeps the lane there on the bed. */
 const bolster = { x0: 2.6, y0: .66, x1: 2.75, y1: 2.38, high: .13 }
 /** The phone behind the pillow, with an alarm that keeps going off, and where the hand comes down to quieten it. */
-const phone = { x: 3.98, y: .6, long: .15, wide: .075, turn: .5 }
+const phone = { x: 3.915, y: .6, long: .15, wide: .075, turn: .5 }
 /** Where the duvet has slid off the foot of the bed and lies down to the floor over a heap of clothes: the top edge on the bed, and the bottom on the floor. */
 const spill = { top: [[3.56, frame.y1], [4.06, frame.y1]], foot: [[4.8, 3.36], [4.48, 3.6]], floor: [[4.99, 3.6], [4.67, 3.84]] }
 /** The wardrobe's right door: hinged at its right, it flies open across the left of the road and swings shut again. */
@@ -123,6 +124,18 @@ const rug = { x0: 5.55, y0: 1.58, x1: 8.2, y1: 4.75 }
 const hamster = { radius: .075, path: [[5.55, 3.05], [5.62, 2.5], [6.3, 2.3], [7.1, 2.4], [7.35, 3.0], [7.1, 3.65], [6.5, 3.75], [5.85, 3.5]] }
 /** Dust under the bed: balls of fluff that drift in the draught there, and cling to whatever drives into them. */
 const dust = [[2.9, .97], [3.25, 1.14], [3.6, .95], [3.95, 1.12], [4.3, .99]].map(([x, y]) => ({ x, y, radius: .05 }))
+/** The snake's tank stands on the floor along the back of the room, both its ends slid open, and the road goes through it: its glass on the plan, and how high. */
+const tank = { x0: 5.34, y0: .755, x1: 6.7, y1: 1.4, high: .32 }
+/** The snake goes round its tank by this path, `long` from nose to tail: along the front glass, over the road, back along the far side and over the road again. It wanders from side to side as it goes.
+ *  `rests` are where its nose is when it stops: at the end of the front and at the end of the back, clear of the road, and there it coils up and strikes. */
+const snake = { long: 1.06, radius: .022, ...(() => {
+  const path = [], front = 1.315, back = .835, left = 5.52, right = 6.52, sway = .022
+  for (let i = 0; i <= 14; i++) path.push([left + (right - left) * i / 14, front + sway * Math.sin(i * 1.75)])
+  for (const t of [.3, .55, .8]) path.push([right + .035 * Math.sin(Math.PI * t), front + (back - front) * t])
+  for (let i = 0; i <= 14; i++) path.push([right - (right - left) * i / 14, back + sway * Math.sin(i * 1.75 + 1)])
+  for (const t of [.2, .45, .7]) path.push([left - .035 * Math.sin(Math.PI * t), back + (front - back) * t])
+  return { path, rests: [14, 32] }
+})() }
 /** The speaker by the right wall has been left on: each thump of its bass shoves whatever is in front of it across the road. */
 const speaker = { x: 8.14, y: 3.55, reach: .62 }
 /** A foam-dart blaster on a tripod, set to go off by itself: every few seconds it sweeps the front straight and lets off four darts across it. Its muzzle, and how far they fly. */
@@ -199,6 +212,15 @@ ramp('Longboard', [6.12, .52, 0], [4.82, .52, table], .3, teal)
   // Its last bit lies flat on the floor: nothing to climb, but it is still the duvet, and goes when that is pulled.
   surface('duvet', [[[...d, .0006], [...c, .0006], [...e, .0006], [...f, .0006]]], white, { noRecover: true, g: 'spill' })
 }
+// ---- 5: the snake's tank, on its way out from under the bed: glass down both sides, and at each end a black frame round the way in.
+{
+  const { x0, y0, x1, y1, high } = tank, g = 'tank', door = tankDoor + .02
+  span('Snake tank', x0, y0, x1, y1, 0, high, charcoal, { solid: false })
+  const glass = (a, b, c, d) => colliders.push({ name: 'Snake tank', x: r2(X((a + c) / 2)), y: r2(Y((b + d) / 2)), z0: 0, z1: r2(Z(high)), halfX: r2((c - a) * metre / 2), halfY: r2((d - b) * metre / 2), heading: 0 })
+  glass(x0, y0, x1, y0 + .016)
+  glass(x0, y1 - .016, x1, y1)
+  for (const x of [x0, x1 - .02]) { glass(x, y0, x + .02, 1.05 - door); glass(x, 1.05 + door, x + .02, y1) }
+}
 // The beanbag has been shoved up against the bed.
 can('Beanbag', 4.8, 1.95, 0, .44, .42, mustard)
 
@@ -238,7 +260,7 @@ box('Storage box', 3.42, .6, 0, .9, .3, .2, grey, { g: 'under' })
 // Empty cans, kicked about on the floor, and stood on the desk to be knocked off it.
 // Only two are cans: the rest is whatever else rolls. Each is a kind of its own in art/bedroom/moving.py.
 for (const [i, [name, x, y, h, w, d, high, z = 0]] of [['Can', 2.2, 5.0, .4, .12, .062, .062], ['Tennis ball', 3.4, 5.32, 1.3, .066, .066, .066], ['Paper cup', 3.72, 4.5, .2, .095, .075, .075],
-  ['Foam die', 5.6, 5.75, 1, .07, .07, .07], ['Rubber duck', 6.3, 4.4, 2.2, .085, .065, .07], ['Sock ball', 3.2, 5.72, .6, .085, .075, .06], ['Tape roll', 6.6, 1.3, .9, .09, .09, .034],
+  ['Foam die', 5.6, 5.75, 1, .07, .07, .07], ['Rubber duck', 6.3, 4.4, 2.2, .085, .065, .07], ['Sock ball', 3.2, 5.72, .6, .085, .075, .06], ['Tape roll', 7.3, 1.17, .9, .09, .09, .034],
   ['Can', .74, 3.95, .3, .12, .062, .062, top], ['Pen pot', .36, 3.2, 1.1, .1, .07, .07, top]].entries())
   knick(name + '.' + i, x, y, z, w, d, high, [lime, '#e2574c', '#3fa7d6'][i % 3], h)
 
@@ -318,6 +340,7 @@ const place = p => `(${(p[0] / metre + room.x / 2).toFixed(2)}, ${(p[1] / metre 
 const keptClear = (x, y) => Math.hypot(x - X(door.x), y - Y(door.y)) < (door.wide + .1) * metre || Math.abs(y - Y(speaker.y)) < .2 * metre && x > X(speaker.x - speaker.reach)
   || hamster.path.some((p, i) => { const q = hamster.path[(i + 1) % hamster.path.length], [ax, ay, bx, by] = [...at(...p), ...at(...q)], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) < (hamster.radius + .09) * metre })
   || heights(x, y).some(h => h > .1 && h < 2)
+  || x > X(tank.x0) - 6 && x < X(tank.x1) + 6 && y > Y(tank.y0) && y < Y(tank.y1)
 {
   // W: a low wall just outside the road, piece by piece, down to the floor: the light bar along the desk's edge, the mirror's frame, and the rolled edges of the duvet.
   for (let i = 0; i < count; i++) for (const s of [-1, 1]) {
@@ -386,7 +409,7 @@ const track = {
   surfaces, colliders, loose, shade: [], overhead: [],
   // Nobody is put back where the door swings, in the dust, on the ramps, under the hand or on the legs: all of those can change before a car has pulled away.
   noRecover: [zone('Door', door.x - .2, door.y + .3, .9, .7, -.01, .1), zone('Phone', phone.x - .1, .5, .7, .4, bed - .02, bed + .1), zone('Legs', 3.45, 1.95, 1.7, 1.1, bed - .02, bed + .6),
-    zone('Spill', 4.3, 3.1, 1.3, 1.5, -.01, bed + .1), zone('Speaker', 7.8, speaker.y, .5, .9, -.01, .1)],
+    zone('Spill', 4.3, 3.1, 1.3, 1.5, -.01, bed + .1), zone('Snake tank', 6.02, 1.05, 1.7, .7, -.01, .1), zone('Speaker', 7.8, speaker.y, .5, .9, -.01, .1)],
   toSun: [.25, .62, -.74], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 const spot = ({ x, y }, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), u = v => r2(v * metre)
@@ -405,6 +428,7 @@ const hazards = {
   speaker: { ...spot(speaker, 0), reach: u(speaker.reach) },
   blaster: { ...spot(blaster, blaster.z), muzzle: u(blaster.muzzle), reach: u(blaster.reach), aim: r4(blaster.aim) },
   fans: { ...spot(fans, fans.z), reach: u(fans.reach), wide: u(fans.wide) },
+  snake: { long: u(snake.long), radius: u(snake.radius), path: snake.path.map(p => at(...p)), rests: snake.rests, lane: r2(Y(1.05)), tank: { x0: r2(X(tank.x0)), y0: r2(Y(tank.y0)), x1: r2(X(tank.x1)), y1: r2(Y(tank.y1)), high: u(tank.high) } },
   spray: { ...spot(spray, spray.z), reach: u(spray.reach), wide: u(spray.wide) },
 }
 mkdirSync(new URL('../../src/assets/bedroom/', import.meta.url), { recursive: true })

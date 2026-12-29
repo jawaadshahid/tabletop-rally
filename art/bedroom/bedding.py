@@ -143,10 +143,9 @@ def bolster(m, s, w, d, h):
             a = math.pi * k / 16
             row.append(((-math.cos(a) * w / 2 * (.35 + .65 * fat) * 1.04, y, .004 + math.sin(a) * h * fat), (y, a * w / 2)))
         rows.append(row)
-    grid(m, "denim", "#6f8db8", rows, flip=True)
+    grid(m, "denim", "#6f8db8", rows)
     for y in (-d / 2 + .06, -d / 2 + .12, -d / 2 + .18):                 # the buttons that close its cover
         m.turned("gloss", "#e9e2d0", [(.0085, 0), (.0085, .002), (.006, .0035), (0, .003)], (0, y, h - .0015), sides=14)
-    m.hose("denim", "#4d6a95", [(-math.cos(a) * w / 2 * 1.03, -d / 2 + .225, .004 + math.sin(a) * h * .995) for a in (math.pi * k / 12 for k in range(13))], .004, sides=6)
 
 
 # ------------------------------------------------------------------ clothes in a heap

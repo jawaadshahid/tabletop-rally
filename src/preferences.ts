@@ -8,10 +8,14 @@ export const matchMap = 'Match the map'
 export const mapSongs: Record<CourseId, string> = {
   nursery: 'Gearbox Windup',
   garden: 'Micro Turbo Cup',
+  // Until it has a song of its own, the Beach borrows the Bathroom's.
+  beach: 'Bathtub Grand Prix',
   bedroom: 'Midnight Caper',
   garage: 'Redline Clatter',
   kitchen: 'Dinner Rush',
   living: 'Living Room Grand Prix',
+  // Until it has a song of its own, the Supermarket borrows the Kitchen's.
+  supermarket: 'Dinner Rush',
   bathroom: 'Bathtub Grand Prix',
   games: 'Cue Ball Grand Prix',
   desk: 'Desktop Derby',

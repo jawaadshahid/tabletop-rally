@@ -1,262 +1,249 @@
-// Draws the duvet: a cloth laid over whoever is asleep (sleeper.ts), hanging over the bed's sides and foot, and lying down the heap
-// of clothes to the floor. It is made again whenever they move, from the same heights that cars drive on.
-import { Entity, Mesh, MeshInstance, PRIMITIVE_TRIANGLES } from 'playcanvas'
-import type { AppBase, StandardMaterial } from 'playcanvas'
-import { tentOver } from './sleeper.ts'
-import type { BedSpec, Duvet, Limb } from './sleeper.ts'
+// Draws the duvet. It was laid as cloth in Blender over whoever is asleep, once for each way they lie (art/bedroom/duvet_sim.py): the folds, the
+// tent over a raised knee and the way it hangs are real. Here it moves between those as the sleeper does, and the road's tape is
+// printed on it from above, so that the lines stay where the road is while the cloth under them moves.
+import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PRIMITIVE_TRIANGLES, StandardMaterial, Texture } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
+import { downSpill, duvetLies } from './sleeper.ts'
+import type { BedSpec, Duvet, SleeperSpec } from './sleeper.ts'
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
-/** Towards the window's light, on the plan: x, y and up. As `toSun` in art/bedroom/build-bedroom.mjs. */
-const sun = [.25, -.74, .62]
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
-/** How many squares across the bed and along it, how many more hang over each edge, and how far down those hang, in units. */
-const across = 64, along = 88, over = 6, hangs = 78, round = 13
-/** The duvet is this thick, and its cover's pattern repeats this often. */
-const thick = 5.5, repeat = 1.44 * 545
-/** Down the heap: squares across and along. */
-const spilt = { across: 20, along: 72 }
-/** Each side of that the cloth goes on: over the rolled edge that keeps cars on it, and down to the floor. How far out each further square is, in units. */
-const skirt = [8, 18, 32, 50, 72, 98, 126, 154]
+/** The cover's pattern repeats this often, in metres: as `duvet` in art/bedroom/pieces.py. */
+const repeat = 1.44
+/** How many places across the bed its top edge is told at. */
+export const hemPlaces = 24
+type Road = { points: readonly (readonly number[])[]; edges: readonly number[]; tape: StandardMaterial }
 
-/** A sheet of squares whose corners are moved about: `put(i, j)` gives each corner its place (x, y on the plan, z up, in units) and where on the cloth it is. */
-function cloth(app: AppBase, material: StandardMaterial, name: string, nx: number, ny: number, metres: number) {
-  const mesh = new Mesh(app.graphicsDevice), count = nx * ny, positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), uvs = new Float32Array(count * 2), place = new Float32Array(count * 3), colours = new Uint8Array(count * 4).fill(255)
-  const indices = new Uint16Array((nx - 1) * (ny - 1) * 6)
-  for (let j = 0, k = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
-    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1
-    // The plan's y runs towards the player, so the engine's axes are x, z, y and the winding turns over.
-    indices.set([a, c, b, b, c, d], k)
-    k += 6
-  }
+/** `laid` is bedroom-duvet.bin. `metres` is how long a unit is in the engine. The cloth takes `material`, and fades as it does. */
+export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, material: StandardMaterial, metres: number, laid: ArrayBuffer, road: Road) {
+  const view = new DataView(laid), headLong = view.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(laid, 4, headLong))) as { corners: number; triangles: number; poses: string[]; scale: number }
+  const count = head.corners, pad = (n: number) => n + 3 & ~3
+  let at = 4 + headLong
+  const indices = new Uint16Array(laid.slice(at, at += head.triangles * 6))
+  at = pad(at)
+  const cloth = new Float32Array(laid.slice(at, at += count * 8))
+  const places = head.poses.map(() => new Int16Array(laid.slice(at, at += count * 6))), open = head.poses.map(() => new Uint8Array(laid.slice(at, at += count)))
+  const order = duvetLies.map(name => head.poses.indexOf(name))
+  const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), colours = new Uint8Array(count * 4).fill(255), uvs = new Float32Array(count * 2), printed = new Float32Array(count * 2), plan = new Float32Array(count * 3)
+  for (let k = 0; k < count; k++) { uvs[k * 2] = cloth[k * 2] / repeat; uvs[k * 2 + 1] = cloth[k * 2 + 1] / repeat }
+  // What the road's tape is printed over: the bed and the heap beyond its foot.
+  const [, , c, d] = bed.spill, print = { x0: bed.x0 - 30, y0: bed.y0 - 10, x1: Math.max(c[0], d[0]) + 60, y1: Math.max(c[1], d[1]) + 60 }
+  const mesh = new Mesh(app.graphicsDevice)
   mesh.clear(true, false, count, indices.length)
   mesh.setIndices(indices)
-  // The engine looks for colours in a mesh when it is given to an instance, so all of its corners' streams are there from the start.
-  mesh.setPositions(positions)
-  mesh.setNormals(normals)
-  mesh.setUvs(0, uvs)
-  mesh.setColors32(colours)
-  mesh.update(PRIMITIVE_TRIANGLES)
-  const node = new Entity(name, app), instance = new MeshInstance(mesh, material)
-  node.addComponent('render', { meshInstances: [instance], castShadows: true })
-  app.root.addChild(node)
-  function lay(put: (i: number, j: number, out: Float32Array, at: number) => void) {
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const at = (j * nx + i) * 3
-      put(i, j, place, at)
-      positions[at] = place[at] * metres
-      positions[at + 1] = place[at + 2] * metres
-      positions[at + 2] = place[at + 1] * metres
-    }
-    // Each corner faces the way its neighbours say: across the one before and after it, each way.
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const at = (j * nx + i) * 3, l = (j * nx + Math.max(0, i - 1)) * 3, r = (j * nx + Math.min(nx - 1, i + 1)) * 3, u = (Math.max(0, j - 1) * nx + i) * 3, d = (Math.min(ny - 1, j + 1) * nx + i) * 3
-      const ax = place[r] - place[l], ay = place[r + 1] - place[l + 1], az = place[r + 2] - place[l + 2], bx = place[d] - place[u], by = place[d + 1] - place[u + 1], bz = place[d + 2] - place[u + 2]
-      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, long = Math.hypot(x, y, z) || 1
-      normals[at] = x / long
-      normals[at + 1] = z / long
-      normals[at + 2] = y / long
-      // Cloth has no light picture baked for it, so the folds get their own shade: darker in the valleys beside a body and on the
-      // side away from the window, lighter on the tops. Without it somebody under a duvet is hard to see from straight above.
-      const far = 3, l2 = (j * nx + Math.max(0, i - far)) * 3, r2 = (j * nx + Math.min(nx - 1, i + far)) * 3, u2 = (Math.max(0, j - far) * nx + i) * 3, d2 = (Math.min(ny - 1, j + far) * nx + i) * 3
-      const hollow = (place[l2 + 2] + place[r2 + 2] + place[u2 + 2] + place[d2 + 2]) / 4 - place[at + 2]
-      const lit = clamp((x * sun[0] + y * sun[1] + z * sun[2]) / long * 1.1 + .12)
-      const shade = clamp((.6 + .4 * lit) * (1 - .42 * clamp(hollow / 7)) + .1 * clamp(-hollow / 7), .3, 1) * 255
-      const c = (j * nx + i) * 4
-      colours[c] = colours[c + 1] = colours[c + 2] = shade
-    }
-    mesh.setColors32(colours)
+  const send = () => {
     mesh.setPositions(positions)
     mesh.setNormals(normals)
     mesh.setUvs(0, uvs)
+    mesh.setUvs(1, printed)
+    mesh.setColors32(colours)
     mesh.update(PRIMITIVE_TRIANGLES)
   }
-  return { node, instance, lay, uvs, nx, ny }
-}
-
-/** Where a spot on the plan is on the cloth beyond the foot of the bed, as that is laid: how far across from its left edge and how far down it, 0 to 1 each. Its two
- *  ends are not square to its sides, so this takes a few steps to find. */
-function onSpill({ spill: [a, b, c, d] }: BedSpec, x: number, y: number) {
-  let s = .5, t = .5
-  for (let k = 0; k < 6; k++) {
-    const at = [0, 1].map(i => (a[i] * (1 - s) + b[i] * s) * (1 - t) + (d[i] * (1 - s) + c[i] * s) * t)
-    const [sx, sy] = [0, 1].map(i => (b[i] - a[i]) * (1 - t) + (c[i] - d[i]) * t), [tx, ty] = [0, 1].map(i => (d[i] - a[i]) * (1 - s) + (c[i] - b[i]) * s), det = sx * ty - sy * tx, dx = x - at[0], dy = y - at[1]
-    s += (dx * ty - dy * tx) / det
-    t += (dy * sx - dx * sy) / det
+  send()                                                            // the engine looks for a mesh's colours when it is given to an instance
+  const node = new Entity('Duvet', app), instance = new MeshInstance(mesh, material)
+  node.addComponent('render', { meshInstances: [instance], castShadows: true })
+  app.root.addChild(node)
+  // Its edge is piped, as a cover's is: a cord sewn in all the way round, which also gives it a thickness.
+  const rim: number[] = []
+  {
+    const seen = new Map<number, number>(), key = (a: number, b: number) => a * 65536 + b
+    for (let k = 0; k < indices.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) seen.set(key(indices[k + a], indices[k + b]), 1)
+    const next = new Map<number, number>()
+    for (const edge of seen.keys()) { const a = Math.floor(edge / 65536), b = edge % 65536; if (!seen.has(key(b, a))) next.set(a, b) }
+    for (let at = next.keys().next().value!; next.has(at);) { rim.push(at); const to = next.get(at)!; next.delete(at); at = to }
   }
-  return s > -.03 && s < 1.03 && t > -.02 && t < 1.12 ? { s, t: Math.max(0, t) } : undefined
-}
+  const round = 6, cord = new Mesh(app.graphicsDevice), cordAt = new Float32Array(rim.length * round * 3), cordOut = new Float32Array(rim.length * round * 3), piping = new StandardMaterial()
+  {
+    const order: number[] = []
+    rim.forEach((_, i) => { for (let k = 0; k < round; k++) { const a = i * round + k, b = i * round + (k + 1) % round, c = (i + 1) % rim.length * round + k, d = (i + 1) % rim.length * round + (k + 1) % round; order.push(a, b, c, b, d, c) } })
+    cord.clear(true, false, rim.length * round, order.length)
+    cord.setIndices(order)
+    cord.setPositions(cordAt)
+    cord.setNormals(cordOut)
+    cord.update()
+    Object.assign(piping, { diffuse: new Color(.74, .71, .64), gloss: .12, useMetalness: true, metalness: 0, cull: CULLFACE_NONE })
+    piping.update()
+  }
+  const edging = new Entity('Duvet piping', app)
+  edging.addComponent('render', { meshInstances: [new MeshInstance(cord, piping)], castShadows: false })
+  app.root.addChild(edging)
+  function pipe() {
+    const n = rim.length, thick = 5 * metres
+    for (let i = 0; i < n; i++) {
+      const p = rim[i] * 3, a = rim[(i + n - 1) % n] * 3, b = rim[(i + 1) % n] * 3
+      let tx = positions[b] - positions[a], ty = positions[b + 1] - positions[a + 1], tz = positions[b + 2] - positions[a + 2]
+      const l = Math.hypot(tx, ty, tz) || 1
+      tx /= l; ty /= l; tz /= l
+      const ux = normals[p], uy = normals[p + 1], uz = normals[p + 2], sx = ty * uz - tz * uy, sy = tz * ux - tx * uz, sz = tx * uy - ty * ux
+      for (let k = 0; k < round; k++) {
+        const c = Math.cos(k * 2 * Math.PI / round), s = Math.sin(k * 2 * Math.PI / round), q = (i * round + k) * 3
+        for (const [j, out] of [sx * c + ux * s, sy * c + uy * s, sz * c + uz * s].entries()) { cordAt[q + j] = positions[p + j] + out * thick; cordOut[q + j] = out }
+      }
+    }
+    cord.setPositions(cordAt)
+    cord.setNormals(cordOut)
+    cord.update()
+  }
+  const tape = taped(app, bed, road, print, metres), stuck = new Entity('Tape on the duvet', app)
+  stuck.addComponent('render', { meshInstances: [new MeshInstance(mesh, tape.onCloth)], castShadows: false })
+  app.root.addChild(stuck)
 
-/** `metres` is how long a unit is in the engine. The cloths take `material`, and fade as it does. */
-export function duvetView(app: AppBase, bed: BedSpec, material: StandardMaterial, metres: number, road?: { points: readonly (readonly number[])[]; edges: readonly number[]; tape: StandardMaterial }) {
-  const wide = bed.x1 - bed.x0, nx = across + 1 + 2 * over, ny = along + 2 + over
-  const main = cloth(app, material, 'Duvet', nx, ny, metres), spill = cloth(app, material, 'Duvet on the floor', spilt.across + 1 + 2 * skirt.length, spilt.along + 4, metres)
-  // Soft swells that are the cloth's own: they go where it goes. The finer folds are in its picture (art/bedroom/make_textures.py).
-  const crease = (u: number, v: number) => 1.7 * Math.sin(u * .026 + 1.7 * Math.sin(v * .019)) * Math.sin(v * .023 + 1.3 * Math.sin(u * .013)) + .8 * Math.sin((u + v) * .052 + 2 * Math.sin(v * .011))
-  /** Round an edge and down: how far out from the edge, and how far down, for cloth this far past it. */
-  const hung = (past: number) => { const turn = Math.min(past / round, Math.PI / 2); return [round * Math.sin(turn), round * (1 - Math.cos(turn)) + Math.max(0, past - round * Math.PI / 2)] }
+  // Its top edge, told as how far down the bed it lies at each of so many places across: sleeper-model.ts leaves out what is under it.
+  const top = Array.from({ length: count }, (_, k) => k).filter(k => cloth[k * 2 + 1] < .001).sort((a, b) => cloth[a * 2] - cloth[b * 2]), hem = new Float32Array(hemPlaces)
+  function edge() {
+    for (let i = 0; i < hemPlaces; i++) {
+      const x = bed.x0 + (bed.x1 - bed.x0) * i / (hemPlaces - 1)
+      let best = Infinity
+      for (const k of top) { const off = Math.abs(plan[k * 3] - x); if (off < best) { best = off; hem[i] = plan[k * 3 + 1] * metres } }
+    }
+  }
   let shown = ''
-  const [a, b, c, d] = bed.spill, far = Math.hypot((c[0] + d[0] - a[0] - b[0]) / 2, (c[1] + d[1] - a[1] - b[1]) / 2)
-  // Where it comes off the heap on to the floor: the heap ends this far down, as art/bedroom/build-bedroom.mjs lays it.
-  const heap = .8
-  /** How high the top of the cloth is over a spot on the bed, wherever its top edge is. */
-  const onBed = ({ slid, pose }: Duvet, limbs: Limb[], time: number, x: number, y: number) => {
-    const rim = Math.min(x - bed.x0, bed.x1 - x) / 30
-    const z = bed.z + tentOver(limbs, x, y) * smooth(rim + .35) + thick + crease(x - slid[0], y - slid[1]) * smooth(rim * .6) * smooth((bed.y1 - y) / 40)
-    return pose.stir ? z + pose.stir * 2.2 * Math.sin(time * 46 + x * .06 + y * .04) * smooth((z - bed.z - 14) / 30) : z
-  }
-  /** And over a spot this far down the heap. */
-  const onHeap = ({ slid }: Duvet, limbs: Limb[], x: number, y: number, t: number) => {
-    const close = 1 - smooth(t * far / 90), near = close && tentOver(limbs, clamp(x, bed.x0, bed.x1), bed.y1) * close
-    const ruck = [.36, .72].reduce((sum, where) => sum + 9 * Math.exp(-(((t * far - where * far - slid[1]) / 30) ** 2)), 0) * smooth(t * far / 60) * smooth((1 - t) * far / 60)
-    return bed.z * Math.max(0, 1 - t / heap) + near + ruck + thick + crease(x - slid[0], y - slid[1]) * .8
-  }
-  const marks = road && markings(app, bed, road, metres)
-
-  /** `shiver` is the twitch before they move, 0 to 1, and `time` what makes it tremble. */
-  function draw(duvet: Duvet, time: number, under: Limb[] = []) {
-    const { hem, slid, pose } = duvet, shiver = pose.stir, limbs = [...duvet.limbs, ...under]
-    const key = [pose.side, pose.knee, pose.up, shiver ? time : 0].join()
+  /** `time` is what makes it tremble before they move, and rise and fall as they breathe. */
+  function draw(duvet: Duvet, time: number) {
+    const { shares, pose } = duvet, shiver = pose.stir, breath = Math.sin(time * 1.9)
+    const key = shares.map(share => share.toFixed(4)).join() + (shiver ? time : Math.round(breath * 12))
     if (key === shown) return
     shown = key
-    const long = bed.y1 - hem
-    main.lay((i, j, out, at) => {
-      // Across: over the left edge, the bed, over the right edge. Along: the folded edge at the top, the bed, over its foot.
-      const side = i < over ? i - over : i > over + across ? i - over - across : 0, x = bed.x0 + wide * clamp((i - over) / across)
-      const row = Math.max(0, j - 1), foot = row > along ? row - along : 0, y = hem + long * clamp(row / along)
-      const z = onBed(duvet, limbs, time, x, y)
-      // Its top edge is doubled back on itself: a soft roll, and under it the cloth goes down to the sheet.
-      const fold = 6 * Math.exp(-(((y - hem - 9) / 16) ** 2))
-      const [outX, downX] = hung(Math.abs(side) * hangs / over), [outY, downY] = hung(foot * hangs / over)
-      // What hangs is gathered into flutes, deeper the further down, and no two the same; and its edge is not quite level.
-      const low = Math.max(Math.abs(side), foot) / over, run = (side ? y - slid[1] : x - slid[0]) * .055, flute = low * (7 * Math.sin(run + 1.6 * Math.sin(run * .37)) + 3 * Math.sin(run * 2.3 + 1))
-      out[at] = x + Math.sign(side) * (outX + (side ? flute + 5 * low : 0))
-      // Where it runs on down the heap nothing hangs: that part is tucked straight down behind.
-      const runs = foot ? smooth((x - a[0] + 14) / 20) * smooth((b[0] + 14 - x) / 20) : 0
-      out[at + 1] = j === 0 ? hem + 3 : y + (outY + (foot && !side ? flute + 5 * low : 0)) * (1 - runs) - 6 * runs
-      out[at + 2] = j === 0 ? bed.z + .8 : Math.max(z + fold - downX - downY + low * low * 8 * Math.sin(run * .6 + 2), bed.z - hangs) - 16 * runs
-      const k = (j * nx + i) * 2
-      main.uvs[k] = (x + side * hangs / over - slid[0]) / repeat
-      main.uvs[k + 1] = (y + foot * hangs / over - slid[1]) / repeat
-    })
-    // Down the heap: from the two corners on the bed's edge to the two on the floor, as far as the duvet reaches when it is pulled up.
-    const reach = 1 + slid[1] / far
-    const wideAt = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / wideAt, uy = (b[1] - a[1]) / wideAt
-    spill.lay((i, j, out, at) => {
-      const n = skirt.length, side = i < n ? -1 : i > n + spilt.across ? 1 : 0, past = side < 0 ? skirt[n - 1 - i] : side > 0 ? skirt[i - n - spilt.across - 1] : 0
-      // Three more rows at the end of it lie out over the floor, where it ends in a heap of its own.
-      const s = clamp((i - n) / spilt.across), row = Math.min(j, spilt.along), end = j - row, t = row / spilt.along * reach
-      const cx = a[0] + (b[0] - a[0]) * s + ((d[0] - a[0]) * (1 - s) + (c[0] - b[0]) * s) * t, cy = a[1] + (b[1] - a[1]) * s + ((d[1] - a[1]) * (1 - s) + (c[1] - b[1]) * s) * t
-      const top = onHeap(duvet, limbs, cx, cy, t)
-      // Out to the side it goes up over the roll, then falls: steeply where it is high, and it lies out on the floor in a wavy edge.
-      const wave = 1 + .16 * Math.sin(t * far * .017 + side * 1.3) + .07 * Math.sin(t * far * .031 + side * 4)
-      const out2 = past * wave, fall = smooth((out2 - 14) / (44 + top * .4))
-      const roll = 20 * Math.exp(-(((past - 12) / 11) ** 2)) * smooth(t * far / 40)
-      // Hanging, it falls in flutes; lying on the floor, in low folds that run out from the heap.
-      const flutes = 9 * fall * (1 - fall) * 4 * Math.sin(t * far * .075 + side + 1.4 * Math.sin(t * far * .023)), lies = 1.4 + 5 * fall * Math.max(0, Math.sin(t * far * .075 + side + 1.4 * Math.sin(t * far * .023))) ** 2 * (1 - smooth((past - 110) / 44))
-      // Past the end: down on to the floor and out, in a scalloped edge.
-      const on = end * (16 + 7 * Math.sin(s * 9 + 1)), dx = (c[0] + d[0] - a[0] - b[0]) / 2 / far, dy = (c[1] + d[1] - a[1] - b[1]) / 2 / far
-      out[at] = cx + ux * side * out2 + dx * on
-      out[at + 1] = cy + uy * side * out2 + dy * on
-      out[at + 2] = Math.max(lies, (side ? (top + roll) * (1 - fall) + lies * fall + flutes * .5 : top) * (end ? Math.max(0, 1 - end / 2.2) : 1))
-      const k = (j * (spilt.across + 1 + 2 * n) + i) * 2
-      spill.uvs[k] = (cx + ux * side * past * 1.25 - slid[0]) / repeat
-      spill.uvs[k + 1] = (bed.y1 + t * far + end * 18 + uy * side * past * 1.25 - slid[1]) / repeat
-    })
-    marks?.lay((x, y) => {
-      if (y <= bed.y1) return y < hem + 2 ? bed.z + 1.2 : Math.max(bed.z + 1.2, onBed(duvet, limbs, time, x, y) + 6 * Math.exp(-(((y - hem - 9) / 16) ** 2)))
-      const t = onSpill(bed, x, y)?.t
-      if (t === undefined) return
-      // Its last hand's breadth lies out over the floor, thinner and thinner.
-      return t > reach ? t > reach + .1 ? undefined : 2 + 7 * (1 - (t - reach) / .1) : onHeap(duvet, limbs, x, y, t)
-    })
+    const live = shares.map((share, n) => ({ share, from: places[order[n]], light: open[order[n]] })).filter(({ share }) => share > .0005), scale = 1 / head.scale
+    const chestX = sleeper.x + pose.side * 30, chestY = (sleeper.shoulders + sleeper.hips) / 2
+    for (let k = 0, p = 0; k < count; k++, p += 3) {
+      let x = 0, y = 0, z = 0, light = 0
+      for (const { share, from, light: lit } of live) { x += share * from[p]; y += share * from[p + 1]; z += share * from[p + 2]; light += share * lit[k] }
+      x *= scale; y *= scale; z *= scale
+      // Their chest rises and falls under it; and before they move, it trembles where it lies on them.
+      const dx = (x - chestX) / 150, dy = (y - chestY) / 170, over = z - bed.z
+      if (over > 20) z += breath * 2.4 * Math.exp(-dx * dx - dy * dy)
+      if (shiver && over > 14) z += shiver * 2 * Math.sin(time * 46 + x * .06 + y * .04) * smooth((over - 14) / 30)
+      plan[p] = x; plan[p + 1] = y; plan[p + 2] = z
+      positions[p] = x * metres; positions[p + 1] = z * metres; positions[p + 2] = y * metres
+      printed[k * 2] = (x - print.x0) / (print.x1 - print.x0)
+      printed[k * 2 + 1] = (y - print.y0) / (print.y1 - print.y0)
+      // Darker down in the folds and against the bed, as it was found to be when it was laid.
+      const shade = 255 * (.42 + .58 * smooth((light / 255 - .5) / .45))
+      colours[k * 4] = colours[k * 4 + 1] = colours[k * 4 + 2] = shade
+    }
+    normals.fill(0)
+    for (let k = 0; k < indices.length; k += 3) {
+      const a = indices[k] * 3, b = indices[k + 1] * 3, c = indices[k + 2] * 3
+      const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2], vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2]
+      // As the file has them they face up on the plan, whose axes the engine takes in another order: so it is the other way round here.
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+      for (const i of [a, b, c]) { normals[i] += nx; normals[i + 1] += ny; normals[i + 2] += nz }
+    }
+    for (let p = 0; p < normals.length; p += 3) {
+      const long = Math.hypot(normals[p], normals[p + 1], normals[p + 2]) || 1
+      normals[p] /= long; normals[p + 1] /= long; normals[p + 2] /= long
+    }
+    send()
+    pipe()
+    edge()
   }
-  return { draw, nodes: [main.node, spill.node, ...marks ? [marks.node] : []], instances: [main.instance, spill.instance] }
+  return { draw, hem, nodes: [node, edging, stuck, tape.node], instances: [instance] }
 }
 
-/** The road across the bed, in the same tape as on the floor (art/bedroom/tape.py): a line down each side of it and arrows along it, orange and
- *  cream. It lies on the sheet, on the duvet and down the heap, and rises and falls with whoever is under it; it stays where the road is. */
-function markings(app: AppBase, bed: BedSpec, { points, edges, tape }: { points: readonly (readonly number[])[]; edges: readonly number[]; tape: StandardMaterial }, metres: number) {
-  const n = points.length, places: number[] = [], uvs: number[] = [], colours: number[] = [], indices: number[] = []
+/** The road's lines and arrows over the bed and down the duvet, in the floor's tape (art/bedroom/tape.py): orange down each side and cream arrows along it.
+ *  Twice over: as strips on the sheet, for where no duvet lies; and as a picture, which the cloth wears wherever it is under them. */
+function taped(app: AppBase, bed: BedSpec, { points, edges, tape }: Road, print: { x0: number; y0: number; x1: number; y1: number }, metres: number) {
+  const n = points.length, [a, b, c, d] = bed.spill
+  /** How far across the heap a spot is, and how far down it. Its ends are not square to its sides, so this takes a few steps to find. */
+  const onHeap = (x: number, y: number) => {
+    let s = .5, t = .5
+    for (let k = 0; k < 6; k++) {
+      const here = [0, 1].map(i => (a[i] * (1 - s) + b[i] * s) * (1 - t) + (d[i] * (1 - s) + c[i] * s) * t)
+      const [sx, sy] = [0, 1].map(i => (b[i] - a[i]) * (1 - t) + (c[i] - d[i]) * t), [tx, ty] = [0, 1].map(i => (d[i] - a[i]) * (1 - s) + (c[i] - b[i]) * s), det = sx * ty - sy * tx, dx = x - here[0], dy = y - here[1]
+      s += (dx * ty - dy * tx) / det
+      t += (dy * sx - dx * sy) / det
+    }
+    return s > -.03 && s < 1.03 && t > -.02 && t < 1.12 ? Math.max(0, t) : undefined
+  }
   const covered = (i: number) => {
     const [x, y, z] = points[(i + n) % n]
     if (y <= bed.y1) return x > bed.x0 && x < bed.x1 && y > bed.y0 && Math.abs(z - bed.z) < 3
-    const on = onSpill(bed, x, y)                                       // the road comes back this way later, over the floor
-    return !!on && on.t < 1.04 && Math.abs(z - bed.z * Math.max(0, 1 - on.t / .8)) < 40
+    const t = onHeap(x, y)                                              // the road comes back this way later, over the floor
+    return t !== undefined && t < 1.04 && Math.abs(z - bed.z * Math.max(0, 1 - t / .8)) < 40
   }
   let seed = 11
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  /** A length of tape along a line, in squares short enough to follow the cloth. */
-  function strip(line: [number, number][], wide: number, [r, g, b]: [number, number, number]) {
-    const first = places.length / 2, along = random(), tone = .93 + .09 * random()
-    let gone = 0
-    line.forEach(([x, y], k) => {
-      const [px, py] = line[Math.max(0, k - 1)], [qx, qy] = line[Math.min(line.length - 1, k + 1)], long = Math.hypot(qx - px, qy - py) || 1, sx = -(qy - py) / long, sy = (qx - px) / long
-      if (k) gone += Math.hypot(x - line[k - 1][0], y - line[k - 1][1])
-      for (const side of [-1, 0, 1]) {
-        // Torn off, so no end is square.
-        const rag = k === 0 || k === line.length - 1 ? (random() - .5) * 3 : 0
-        places.push(x + sx * side * wide / 2 + (qx - px) / long * rag, y + sy * side * wide / 2 + (qy - py) / long * rag)
-        uvs.push(along + gone * metres / .3, side * wide / 2 * metres / .3 + along)
-        colours.push(r * tone, g * tone, b * tone, 255)
-      }
-      if (k) for (const side of [0, 1]) { const at = first + (k - 1) * 3 + side; indices.push(at, at + 3, at + 1, at + 1, at + 3, at + 4) }
-    })
-  }
-  const orange: [number, number, number] = [242, 106, 46], cream: [number, number, number] = [246, 241, 228]
   const beside = (i: number, off: number): [number, number] => {
-    const [x, y] = points[i % n], a = points[(i - 1 + n) % n], b = points[(i + 1) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1])
-    return [x - (b[1] - a[1]) / long * off, y + (b[0] - a[0]) / long * off]
+    const [x, y] = points[(i + n) % n], p = points[(i - 1 + n) % n], q = points[(i + 1) % n], long = Math.hypot(q[0] - p[0], q[1] - p[1])
+    return [x - (q[1] - p[1]) / long * off, y + (q[0] - p[0]) / long * off]
   }
-  const run = points.map((_, i) => i).filter(covered)
-  // Down the heap the cloth is no wider than the road, so there its lines run a little in from the two edges of it.
-  const [a, b, c, d] = bed.spill, alongside = (i: number, side: number, jog: number): [number, number] => {
-    const [x, y] = points[i % n]
-    if (y <= bed.y1) return beside(i, side * (edges[i] - 6 + jog))
-    const t = onSpill(bed, x, y)?.t ?? 0, [p, q, r, s] = side > 0 ? [a, d, b, c] : [b, c, a, d], ex = p[0] + (q[0] - p[0]) * t, ey = p[1] + (q[1] - p[1]) * t, fx = r[0] + (s[0] - r[0]) * t, fy = r[1] + (s[1] - r[1]) * t, long = Math.hypot(fx - ex, fy - ey)
-    // By its end they have come to where the floor's own lines begin.
-    const [gx, gy] = beside(i, side * (edges[i] - 3.25)), floor = smooth((t - .6) / .35), ix = ex + (fx - ex) / long * (13 + jog), iy = ey + (fy - ey) / long * (13 + jog)
+  // Down the heap the road is as wide as the heap, so there its lines run a little in from the two edges; by its end they have come to where the floor's own begin.
+  const alongside = (i: number, side: number, jog: number): [number, number] => {
+    const [x, y] = points[(i + n) % n]
+    if (y <= bed.y1) {
+      // Over the last of the bed they swing on to the lines that go on down the heap, so that neither has a kink in it.
+      const flat = beside(i, side * (edges[(i + n) % n] - 6 + jog)), near = smooth((flat[1] - bed.y1 + 230) / 230)
+      if (!near) return flat
+      const [p, q, r] = side > 0 ? [a, d, b] : [b, c, a], long = Math.hypot(r[0] - p[0], r[1] - p[1]), slope = (q[0] - p[0]) / (q[1] - p[1])
+      return [flat[0] + (p[0] + (r[0] - p[0]) / long * (13 + jog) + (flat[1] - bed.y1) * slope - flat[0]) * near, flat[1]]
+    }
+    const t = onHeap(x, y) ?? 0, [p, q, r, s] = side > 0 ? [a, d, b, c] : [b, c, a, d], ex = p[0] + (q[0] - p[0]) * t, ey = p[1] + (q[1] - p[1]) * t, fx = r[0] + (s[0] - r[0]) * t, fy = r[1] + (s[1] - r[1]) * t, long = Math.hypot(fx - ex, fy - ey)
+    const [gx, gy] = beside(i, side * (edges[(i + n) % n] - 3.25)), floor = smooth((t - .6) / .35), ix = ex + (fx - ex) / long * (13 + jog), iy = ey + (fy - ey) / long * (13 + jog)
     return [ix + (gx - ix) * floor, iy + (gy - iy) * floor]
   }
+  // Every length of tape: a line of spots on the plan, how wide, and which of the two colours.
+  const lengths: { line: [number, number][]; wide: number; ink: [number, number, number] }[] = []
+  const orange: [number, number, number] = [242, 106, 46], cream: [number, number, number] = [246, 241, 228]
+  const run = points.map((_, i) => i).filter(covered)
   for (const side of [-1, 1]) for (let k = 0; k + 1 < run.length;) {
-    const length = 7 + Math.floor(random() * 6), piece = run.slice(k, k + length + 1), jog = (random() - .5) * 1.4
-    if (piece.length > 1) strip(piece.map(i => alongside(i, side, jog)), 6.5, orange)
-    k += length
+    const long = 7 + Math.floor(random() * 6), piece = run.slice(k, k + long + 1), jog = (random() - .5) * 1.4
+    if (piece.length > 1) lengths.push({ line: piece.map(i => alongside(i, side, jog)), wide: 6.5, ink: orange })
+    k += long
   }
   for (const i of run) if (i % 13 === 0 && covered(i + 3) && covered(i - 3)) {
     const [ax, ay] = beside(i - 1, 0), tip = beside(i + 2, 0), long = Math.hypot(tip[0] - ax, tip[1] - ay), ux = (tip[0] - ax) / long, uy = (tip[1] - ay) / long
     const point = (back: number, aside: number): [number, number] => [tip[0] - ux * back - uy * aside, tip[1] - uy * back + ux * aside]
-    const line = (p: [number, number], q: [number, number], parts: number) => Array.from({ length: parts + 1 }, (_, k): [number, number] => [p[0] + (q[0] - p[0]) * k / parts, p[1] + (q[1] - p[1]) * k / parts])
-    strip(line(point(58, 0), point(5, 0), 7), 8.5, cream)
-    for (const aside of [-1, 1]) strip(line(point(31, aside * 28), point(-1, -aside * 2.5), 6), 8.5, cream)
+    lengths.push({ line: [point(58, 0), point(5, 0)], wide: 8.5, ink: cream })
+    for (const aside of [-1, 1]) lengths.push({ line: [point(31, aside * 28), point(-1, -aside * 2.5)], wide: 8.5, ink: cream })
   }
-  const count = places.length / 2, mesh = new Mesh(app.graphicsDevice), positions = new Float32Array(count * 3), normals = new Float32Array(count * 3)
-  mesh.clear(true, false, count, indices.length)
-  mesh.setIndices(new Uint16Array(indices))
-  mesh.setPositions(positions)
-  mesh.setNormals(normals)
-  mesh.setUvs(0, uvs)
-  mesh.setColors32(colours)
-  mesh.update(PRIMITIVE_TRIANGLES)
-  const node = new Entity('Tape on the duvet', app)
-  node.addComponent('render', { meshInstances: [new MeshInstance(mesh, tape)], castShadows: false })
+
+  // On the sheet and the heap, flat: what shows wherever the duvet is not.
+  const places: number[] = [], uvs: number[] = [], colours: number[] = [], indices: number[] = []
+  for (const { line, wide, ink } of lengths) {
+    const first = places.length / 3, along = random(), tone = .93 + .09 * random()
+    let gone = 0
+    line.forEach(([x, y], k) => {
+      const [px, py] = line[Math.max(0, k - 1)], [qx, qy] = line[Math.min(line.length - 1, k + 1)], long = Math.hypot(qx - px, qy - py) || 1, sx = -(qy - py) / long, sy = (qx - px) / long
+      if (k) gone += Math.hypot(x - line[k - 1][0], y - line[k - 1][1])
+      for (const side of [-1, 1]) {
+        const ex = x + sx * side * wide / 2, ey = y + sy * side * wide / 2, t = ey > bed.y1 ? onHeap(ex, ey) : undefined
+        places.push(ex * metres, (ey > bed.y1 ? bed.z * Math.max(0, 1 - (t ?? 1) / .8) + .9 : bed.z + 1.2) * metres, ey * metres)
+        uvs.push(along + gone * metres / .3, side * wide / 2 * metres / .3 + along)
+        colours.push(ink[0] * tone, ink[1] * tone, ink[2] * tone, 255)
+      }
+      if (k) { const i = first + (k - 1) * 2; indices.push(i, i + 2, i + 1, i + 1, i + 2, i + 3) }
+    })
+  }
+  const flat = new Mesh(app.graphicsDevice)
+  flat.setPositions(places)
+  flat.setNormals(places.map((_, k) => k % 3 === 1 ? 1 : 0))
+  flat.setUvs(0, uvs)
+  flat.setColors32(new Uint8Array(colours))
+  flat.setIndices(indices)
+  flat.update(PRIMITIVE_TRIANGLES)
+  const node = new Entity('Tape on the bed', app)
+  node.addComponent('render', { meshInstances: [new MeshInstance(flat, tape)], castShadows: false })
   app.root.addChild(node)
-  function lay(top: (x: number, y: number) => number | undefined) {
-    for (let k = 0; k < count; k++) {
-      const x = places[k * 2], y = places[k * 2 + 1], z = top(x, y), at = k * 3
-      // Past where the duvet lies just now there is only floor.
-      const here = z ?? 0, gx = z === undefined ? 0 : ((top(x + 4, y) ?? here) - here) / 4, gy = z === undefined ? 0 : ((top(x, y + 4) ?? here) - here) / 4, long = Math.hypot(gx, gy, 1)
-      positions[at] = x * metres
-      positions[at + 1] = (z === undefined ? .6 : here + 1.1 * long) * metres
-      positions[at + 2] = y * metres
-      normals[at] = -gx / long
-      normals[at + 1] = 1 / long
-      normals[at + 2] = -gy / long
-    }
-    mesh.setPositions(positions)
-    mesh.setNormals(normals)
-    mesh.setUvs(0, uvs)
-    mesh.setColors32(colours)
-    mesh.update(PRIMITIVE_TRIANGLES)
+
+  // And the picture of the same, from straight above, for the cloth to wear.
+  const dots = 2.6, canvas = document.createElement('canvas'), ink = canvas.getContext('2d')!
+  canvas.width = Math.ceil((print.x1 - print.x0) / dots)
+  canvas.height = Math.ceil((print.y1 - print.y0) / dots)
+  ink.lineCap = 'butt'
+  ink.lineJoin = 'round'
+  for (const { line, wide, ink: [r, g, b] } of lengths) {
+    const tone = .93 + .09 * random()
+    ink.strokeStyle = `rgb(${r * tone},${g * tone},${b * tone})`
+    ink.lineWidth = wide / dots
+    ink.beginPath()
+    line.forEach(([x, y], k) => ink[k ? 'lineTo' : 'moveTo']((x - print.x0) / dots, (y - print.y0) / dots))
+    ink.stroke()
   }
-  return { node, lay }
+  const picture = new Texture(app.graphicsDevice, { width: canvas.width, height: canvas.height, format: PIXELFORMAT_RGBA8, mipmaps: true, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 })
+  picture.setSource(canvas)
+  const onCloth = new StandardMaterial()
+  Object.assign(onCloth, { diffuse: Color.WHITE, diffuseMap: picture, diffuseMapUv: 1, opacityMap: picture, opacityMapUv: 1, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE, useMetalness: true, metalness: 0, gloss: .3, depthBias: -2, slopeDepthBias: -2 })
+  onCloth.update()
+  return { node, onCloth }
 }

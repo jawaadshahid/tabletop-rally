@@ -6,6 +6,8 @@
   duvet   the duvet cover and pillowcases: a brushed-cotton check     sheet   plain white cotton, slept on
   cord    wide corduroy, for the beanbag                              denim   twill, for the long pillow and the jeans
   carpet  the rug's loop pile, with its pattern                       mesh    the chair's sports mesh
+  scuffed what plastic, paint and varnish look like after years of use         bark    the floor of the snake's tank
+  pile    the fitted carpet
 
 How the pictures are made, and saved, is the Nursery's (art/nursery/make_textures.py).
 """
@@ -125,12 +127,12 @@ def duvet(n=1024):
     # The filling's squares, 36 cm each, plump in the middle and drawn down along the stitching.
     u = np.abs(np.sin(np.arange(n) / n * 4 * math.pi))
     plump = (u[None, :] * u[:, None]) ** .42
-    folds = blurred(rucked(n), 1.6)
-    height = folds + plump * 9 + noise(n, 6, 5) * 7
-    # Folds are paler where they stand up and darker down beside them.
-    crest = np.clip((folds - blurred(folds, 14)) / 5, -1, 1)
+    # Its big folds are real now (art/bedroom/duvet_sim.py): the picture keeps only the fine creases of cotton that has been slept under.
+    folds = blurred(rucked(n, many=90), 1.4) * .32
+    height = folds + plump * 5 + noise(n, 6, 5) * 3
+    crest = np.clip((folds - blurred(folds, 10)) / 2.2, -1, 1)
     weave, nap = twill(n), noise(n, 220, 3)
-    fade = 1 + .10 * np.clip(crest, 0, 1) - .24 * np.clip(-crest * 1.6, 0, 1) - .10 * (1 - plump) ** 2
+    fade = 1 + .05 * np.clip(crest, 0, 1) - .09 * np.clip(-crest * 1.6, 0, 1) - .06 * (1 - plump) ** 2
     save("duvet", rgb * fade[:, :, None] * (.955 + .045 * weave[:, :, None]) * (.965 + .07 * (nap[:, :, None] - .5)) * (.97 + .06 * noise(n, 7, 9)[:, :, None]))
     save("duvet-nrm", relief(height + weave * .22, .95), True)
 
@@ -163,13 +165,118 @@ def denim(n=512):
     save("denim-nrm", relief(rib * 2.2 + speck * .8 + noise(n, 12, 12) * 3, 1), True)
 
 
+def tufts(n, across, seed):
+    """Yarn ends standing side by side in no order: how far each spot is up its own tuft, 0 to 1, a number for the tuft it is on, and which way that is turned."""
+    pick, cell = np.random.default_rng(seed), n / across
+    px, py = (np.arange(across)[None, :] + pick.uniform(.05, .95, (across, across))) * cell, (np.arange(across)[:, None] + pick.uniform(.05, .95, (across, across))) * cell
+    tone, turn = pick.random((across, across)), pick.uniform(0, math.pi, (across, across))
+    y, x = np.mgrid[0:n, 0:n].astype(float) + .5
+    cx, cy = (x // cell).astype(int), (y // cell).astype(int)
+    best, whose, way = np.full((n, n), 1e9), np.zeros((n, n)), np.zeros((n, n))
+    second = np.full((n, n), 1e9)
+    for b in (-1, 0, 1):
+        for a in (-1, 0, 1):
+            i, j = (cy + b) % across, (cx + a) % across
+            dx, dy = (x - px[i, j] + n / 2) % n - n / 2, (y - py[i, j] + n / 2) % n - n / 2
+            t = turn[i, j]
+            d = np.hypot(dx * np.cos(t) + dy * np.sin(t), (dy * np.cos(t) - dx * np.sin(t)) * 1.5)
+            near = d < best
+            second = np.where(near, best, np.minimum(second, d))
+            whose, way, best = np.where(near, tone[i, j], whose), np.where(near, dx * np.cos(t) + dy * np.sin(t), way), np.minimum(best, d)
+    return np.clip((second - best) / cell, 0, 1), whose, way / cell
+
+
+def pile(n=1024):
+    """Fitted carpet, .6 m of it: a twist pile. Each tuft is a yarn of its own, some lighter and some darker, dark between them, leaning in patches as feet left it;
+    with fluff, grit and a stray thread or two caught in it. Its colour comes from whatever wears it."""
+    up, tone, along = tufts(n, 104, 31)
+    fine, fine_tone, _ = tufts(n, 210, 36)
+    twist = .5 + .5 * np.sin(along * 15 + tone * 40)
+    lean, clumps = noise(n, 9, 33), noise(n, 34, 34)
+    height = up ** .5
+    shade = (.60 + .40 * height) * (.84 + .28 * tone) * (.93 + .12 * twist) * (.94 + .10 * fine * fine_tone + .02)
+    shade *= (.90 + .20 * lean) * (.93 + .14 * clumps)
+    rgb = np.repeat(shade[:, :, None], 3, 2) * (1 + (noise(n, 70, 37)[:, :, None] - .5) * np.array([.05, .0, -.06]))
+    pick = np.random.default_rng(38)
+    y, x = np.mgrid[0:n, 0:n]
+    for k in range(150):                                                 # what a hoover missed
+        cx, cy, r = *pick.uniform(0, n, 2), pick.uniform(1, 3)
+        d = np.hypot((x - cx + n / 2) % n - n / 2, (y - cy + n / 2) % n - n / 2) if k % 3 == 0 else None
+        if d is not None:
+            rgb = np.where((d < r)[:, :, None], np.array([[.42, .36, .30], [1.2, 1.18, 1.1]][k % 2]), rgb)
+        else:
+            a, long = pick.uniform(0, 6.28), int(pick.uniform(14, 46))
+            bend, tint = pick.uniform(-.05, .05), [[1.18, 1.17, 1.14], [.45, .44, .5], [.95, .62, .55]][k % 3]
+            for _ in range(long):
+                rgb[int(cy) % n, int(cx) % n] = rgb[int(cy) % n, int(cx) % n] * .35 + np.array(tint) * .65
+                cx, cy, a = cx + math.cos(a), cy + math.sin(a), a + bend
+    save("pile", rgb / 1.02)
+    save("pile-nrm", relief(height * 7 + twist * height * 1.6 + clumps * 5, .9), True)
+
+
+def scuffed(n=512):
+    """What has been handled, dropped and trodden on for years: plastic, varnish and paint alike. Hair scratches, scuffs, greasy patches where hands go and a bloom of dust. The -orm
+    says how it shines there, which is most of what shows."""
+    pick = np.random.default_rng(71)
+    scratch, scuff = np.zeros((n, n)), np.zeros((n, n))
+    for k in range(230):
+        x, y, a, long = *pick.uniform(0, n, 2), pick.uniform(0, math.pi), pick.uniform(20, 170)
+        bend, deep = pick.uniform(-.006, .006), pick.uniform(.25, 1) ** 2
+        for i in range(int(long * 2)):
+            v = deep * math.sin(math.pi * i / (long * 2)) ** .5
+            scratch[int(y) % n, int(x) % n] = max(scratch[int(y) % n, int(x) % n], v)
+            x, y, a = x + math.cos(a) / 2, y + math.sin(a) / 2, a + bend / 2
+    for k in range(16):
+        x, y, a = *pick.uniform(0, n, 2), pick.uniform(0, math.pi)
+        for i in range(int(pick.uniform(12, 40))):
+            ox, oy, long = pick.normal(0, 7), pick.normal(0, 7), pick.uniform(8, 26)
+            for t in np.linspace(0, long, int(long * 2)):
+                px, py = int(x + ox + t * math.cos(a)) % n, int(y + oy + t * math.sin(a)) % n
+                scuff[py, px] = min(1, scuff[py, px] + .4)
+    grease, dust, mottle = np.clip(noise(n, 5, 72) * 2.4 - 1.1, 0, 1), noise(n, 4, 73) * .6 + noise(n, 60, 74) * .4, noise(n, 14, 75) * .5 + noise(n, 120, 76) * .5
+    shade = .93 + .05 * (mottle - .5) - .06 * grease + .035 * dust
+    shade = shade + .07 * blurred(scratch, .5) - .10 * blurred(scuff, .7)
+    save("scuffed", np.repeat(np.clip(shade, 0, 1)[:, :, None], 3, 2) * np.array([1, .997, .988]))
+    save("scuffed-nrm", relief(noise(n, 200, 77) * .7 - blurred(scratch, .5) * 1.8 - blurred(scuff, .7) * .7 + noise(n, 24, 78) * 1.2, .8)[::2, ::2], True)
+    rough = .62 - .24 * grease + .20 * dust + .18 * blurred(scratch, .6) + .16 * blurred(scuff, .8) + .10 * (mottle - .5)
+    save("scuffed-orm", np.stack([np.ones((n, n)), np.clip(rough, .1, 1), np.zeros((n, n))], 2)[::2, ::2], True)
+
+
+def bark(n=1024):
+    """What a snake is kept on, .4 m of it: chips of orchid bark lying over one another, dusty, each with its grain."""
+    pick = np.random.default_rng(81)
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    rgb, height = np.ones((n, n, 3)) * colour("#2b1c12"), np.zeros((n, n))
+    inks = [colour(c) for c in ("#6b452b", "#7d5434", "#8f6440", "#57371f", "#a1754c", "#492d1b")]
+    for k in range(1500):
+        cx, cy, a, long, wide = *pick.uniform(0, n, 2), pick.uniform(0, math.pi), pick.uniform(15, 40), pick.uniform(8, 19)
+        reach = int(long * 1.2)
+        ys, xs = np.mgrid[int(cy) - reach:int(cy) + reach, int(cx) - reach:int(cx) + reach]
+        dx, dy = xs - cx, ys - cy
+        u, v = dx * math.cos(a) + dy * math.sin(a), dy * math.cos(a) - dx * math.sin(a)
+        ragged = 1 + .13 * np.sin(np.arctan2(v, u) * 3 + k) + .09 * np.sin(np.arctan2(v, u) * 7 + 2 * k)
+        d = np.maximum(np.abs(u) / long, np.abs(v) / wide) * .6 + np.hypot(u / long, v / wide) * .4
+        on = d < ragged * .95
+        rows, cols = ys % n, xs % n
+        # A shadow round it on whatever it lies on, then itself: a slab that tips one way.
+        soft = np.clip((1.35 - d / ragged) / .4, 0, 1)[:, :, None] * .30
+        rgb[rows, cols] *= 1 - soft
+        tip = pick.normal(0, .5, 2)
+        grain = .90 + .08 * np.sin(v * pick.uniform(.9, 1.6) + 2 * np.sin(u * .12 + k)) + .10 * pick.normal(0, 1)
+        lit = 1 + .22 * (tip[0] * u / long + tip[1] * v / wide)
+        rgb[rows, cols] = np.where(on[:, :, None], inks[k % 6] * (grain * lit)[:, :, None], rgb[rows, cols])
+        height[rows, cols] = np.where(on, 6 + k * .002 + tip[0] * u / long * 4 + tip[1] * v / wide * 4 + grain, height[rows, cols])
+    save("bark", rgb * 1.22 * (.92 + .16 * noise(n, 12, 82)[:, :, None]))
+    save("bark-nrm", relief(blurred(height, .8), .9)[::2, ::2], True)
+
+
 def carpet(n=1024):
     """Loops of pile in rows, and woven into it a border and a scatter of slanting bars, as a cheap bright rug has."""
     y, x = np.mgrid[0:n, 0:n].astype(float)
     loops = .5 + .25 * np.sin(x * 2 * math.pi / 6) + .25 * np.sin((y + 3 * np.sin(x * 2 * math.pi / 12)) * 2 * math.pi / 6)
     fuzz = noise(n, 240, 13)
-    rgb = np.ones((n, n, 3)) * colour("#3e4f72")
-    inks = ["#55688f", "#4c6a86", "#63628f", "#5a7aa6"]         # close to the ground colour: the tape and arrows must read first        # none of them the tape's orange or the arrows' white
+    rgb = np.ones((n, n, 3)) * colour("#2c5d63")
+    inks = ["#356b70", "#31656c", "#3b7272", "#2e6167"]         # close to the ground colour: the tape and arrows must read first        # none of them the tape's orange or the arrows' white
     cells = 4
     pick = np.random.default_rng(21)
     for row in range(cells):
@@ -197,8 +304,11 @@ def mesh(n=256):
 
 os.makedirs(OUT, exist_ok=True)
 duvet()
+pile()
 sheet()
 cord()
 denim()
 carpet()
 mesh()
+scuffed()
+bark()
