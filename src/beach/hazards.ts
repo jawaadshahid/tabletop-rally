@@ -92,34 +92,52 @@ export function squirtAt(time: number) {
 }
 const squirtApart = 150
 /** Where it squirts next: anywhere but near where it just did, so that nobody can tell. */
-export function nextSquirt({ squirts }: BeachHazards, now: number, random = Math.random) {
+export function nextSquirt({ squirts }: BeachHazards, now: number, random = Math.random, cars: readonly { x: number; y: number; z: number; vx: number; vy: number; phase: string }[] = []) {
+  // One feels a car coming, and lets go as it passes over: the keyhole nearest to where it is heading.
+  const felt = cars.flatMap(car => {
+    const x = car.x + car.vx * (squirtWarns + .05), y = car.y + car.vy * (squirtWarns + .05), near = squirts.map((s, i) => ({ i, far: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.far - b.far)[0]
+    return car.phase === 'crashed' || car.z > 40 || near.far > squirtApart ? [] : [near.i]
+  })
+  if (felt.length) return felt[Math.floor(random() * felt.length)]
   const from = squirts[now], far = squirts.flatMap((s, i) => Math.hypot(s.x - from.x, s.y - from.y) < squirtApart ? [] : [i])
   return far[Math.floor(random() * far.length)]
 }
-export const gullEvery = 6
-export const gullAims = 3.1, gullWarns = 1.3, gullHolds = .55
+export const gullEvery = 3
+export const gullAims = .85, gullWarns = .95, gullHolds = .6
 /** The gull's turn: `aim` goes from 0 to 1 as it draws its head back over the spot, `down` is how far its beak has come down
  *  (1 on the towel), and `struck` says that it has just hit. */
 export function gullAt(time: number) {
   const t = time % gullEvery, since = t - gullAims - gullWarns
   const down = since < 0 ? 0 : since < .09 ? since / .09 : since < gullHolds ? 1 : clamp(1 - (since - gullHolds) / .35)
-  return { aim: t < gullAims ? 0 : since < 0 ? smooth((t - gullAims) / gullWarns) : since < gullHolds ? 1 : clamp(1 - (since - gullHolds) / .5), down, struck: since >= .09 && since < .09 + 2 * fixedStep, since }
+  return { aim: t < gullAims ? 0 : since < 0 ? smooth((t - gullAims) / gullWarns) : since < gullHolds ? 1 : clamp(1 - (since - gullHolds) / .5), down, struck: since >= .07 && since < .22, since }
 }
-/** Where it pecks next: never where it just did. */
-export function nextPeck({ gull }: BeachHazards, now: number, random = Math.random) {
+/** How far off a car may be, in units along the towel, for the gull to go after it. */
+const gullSees = 260
+/** Where it pecks next. It goes for somebody on the towel, or about to be: it aims at where they will be when its beak comes down if
+ *  they carry on as they are, so slowing, speeding up or changing sides saves them. With nobody there, anywhere but where it just did. */
+export function nextPeck({ gull }: BeachHazards, now: number, random = Math.random, cars: readonly { x: number; y: number; z: number; vx: number; vy: number; phase: string }[] = []) {
+  const xs = gull.spots.map(s => s.x), first = Math.max(...xs), last = Math.min(...xs)
+  const chased = cars.flatMap(car => {
+    const x = car.x + car.vx * (gullAims + gullWarns + .1), y = car.y + car.vy * (gullAims + gullWarns + .1) * .3
+    if (car.phase === 'crashed' || car.z > 40 || Math.abs(car.y - gull.spots[0].y) > 200 || car.x < last - 60 || x > first + gullSees || x < last - gullSees) return []
+    return [gull.spots.map((s, i) => ({ i, far: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.far - b.far)[0].i]
+  })
+  if (chased.length) return chased[Math.floor(random() * chased.length)]
   const other = gull.spots.flatMap((_, i) => i === now ? [] : [i])
   return other[Math.floor(random() * other.length)]
 }
-export const crabEvery = 6
-const crabWaits = 2.2, crabWarns = 1.1, crabCrosses = 1.7
-/** The crab: at one pool, claws up, across the road to the other, and back the next time. `out` is how much of it shows, `claws`
- *  how high it holds them, `part` how far across it is. */
+export const crabEvery = 4
+const crabWaits = .55, crabWarns = .55, crabCrosses = 2.75, crabStands = 1.25
+/** The crab: at one pool, claws up, out to the middle of the road, where it stands its ground, on to the other pool,
+ *  and back the next time. `out` is how much of it shows, `claws` how high it holds them, `part` how far across it is. */
 export function crabAt({ from, to }: BeachHazards['crab'], time: number) {
   const shifted = time + crabEvery / 2, way = Math.floor(shifted / crabEvery) % 2, t = shifted % crabEvery
-  const a = way ? to : from, b = way ? from : to, part = smooth((t - crabWaits - crabWarns) / crabCrosses)
+  const a = way ? to : from, b = way ? from : to, since = t - crabWaits - crabWarns, walks = (crabCrosses - crabStands) / 2
+  const part = since < walks ? .5 * smooth(since / walks) : since < walks + crabStands ? .5 : .5 + .5 * smooth((since - walks - crabStands) / walks)
+  const stands = since >= walks && since < walks + crabStands
   const crossing = t >= crabWaits + crabWarns && t < crabWaits + crabWarns + crabCrosses
-  return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, z: a.z, part, crossing, claws: t < crabWaits ? 0 : crossing ? .5 : t < crabWaits + crabWarns ? smooth((t - crabWaits) / .3) : 0,
-    out: t < crabWaits ? smooth((t - crabWaits + .6) / .6) : part < 1 ? 1 : clamp(1 - (t - crabWaits - crabWarns - crabCrosses) / .5), heading: Math.atan2(b.y - a.y, b.x - a.x) }
+  return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, z: a.z, part, crossing, claws: t < crabWaits ? 0 : stands ? 1 : crossing ? .6 : t < crabWaits + crabWarns ? smooth((t - crabWaits) / .3) : 0,
+    out: t < crabWaits ? smooth(t / .4) : part < 1 ? 1 : clamp(1 - (t - crabWaits - crabWarns - crabCrosses) / .15), heading: Math.atan2(b.y - a.y, b.x - a.x) }
 }
 export const gustEvery = 12
 const gustFrom = 4, gustFor = 3.4, gustWarns = 1.3
@@ -128,17 +146,16 @@ export function gustAt(time: number) {
   const t = time % gustEvery
   return { blows: smooth((t - gustFrom) / .5) * (1 - smooth((t - gustFrom - gustFor) / .8)), warn: smooth((t - gustFrom + gustWarns) / gustWarns) * (1 - smooth((t - gustFrom - gustFor) / .8)) }
 }
-const ballOut = 2.9, ballWaits = 1.2, ballHome = 3.4
-/** The ball on its usual path, before any car has touched it: part of the way across, 0 to 1. The wind takes it, and when that
- *  drops it rolls back down into its hollow. */
+const ballRound = 4
+/** The ball on its usual path, before any car has touched it: part of the way across, 0 to 1. The breeze never lets it lie: it goes
+ *  to and fro over the road, and a gust of wind drives it harder. */
 export function ballPart(time: number) {
-  const t = time % gustEvery - gustFrom
-  return t < 0 ? 0 : t < ballOut ? 1 - (1 - t / ballOut) ** 1.8 : t < ballOut + ballWaits ? 1 : 1 - smooth((t - ballOut - ballWaits) / ballHome)
+  return .5 - .5 * Math.cos(2 * Math.PI * time / ballRound)
 }
 export function ballAt({ ball: { from, to, radius } }: BeachHazards, { time, ball }: Pick<BeachClock, 'time' | 'ball'>) {
   const p = ballPart(time), dx = to.x - from.x, dy = to.y - from.y, rate = (ballPart(time + fixedStep) - p) / fixedStep
-  // It is light: the wind lifts it off the sand in little hops.
-  const hop = Math.abs(Math.sin(p * 9.5)) * 14 * Math.min(1, Math.abs(rate) * 6)
+  // It is light, and bounces as it goes: three times each way, highest in the middle of the road and in a gust.
+  const hop = Math.abs(Math.sin(p * 3 * Math.PI)) * (26 + 22 * gustAt(time).blows) * Math.sin(Math.PI * p)
   return { x: from.x + dx * p + ball.x, y: from.y + dy * p + ball.y, z: radius + hop, vx: dx * rate + ball.vx, vy: dy * rate + ball.vy }
 }
 export const newClock = (): BeachClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, squirts: [0, -1], gull: [0, -1] })
@@ -151,11 +168,11 @@ const awashAt = 26                                // units behind the water's ed
 const carries = 3.4, carriesUp = .82, carriesBack = .66   // how fast a car takes up the water's speed, and how much of that speed
 const wades = 1.5, wadesAt = 185                  // 1/s of speed lost in the water, down to this speed
 const sprayPush = 2100, sprayTop = 235, sprayGrip = .3
-const squirtRadius = 24, squirtHop = 205
-const beakKnock = 150, peckHop = 215, peckTurn = 1.1
+const squirtRadius = 44, squirtHop = 205
+const beakKnock = 150, peckHop = 215, peckTurn = 1.1, peckWide = 1.7
 const crabKnock = 135, crabTurn = 1.25
 const windPush = 520, windTop = 150
-const ballKnock = 170, ballGive = .8, ballStray = 190, ballSlows = .9, ballBack = 1.4
+const ballKnock = 170, ballShove = 95, ballGive = .8, ballStray = 190, ballSlows = .9, ballBack = 1.4
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 
 /** Throws a car up, with what is left of its speed over the ground. */
@@ -183,7 +200,7 @@ export function hazardFree(spec: BeachHazards, { x, y, z }: Spot) {
   const beside = (a: Spot, b: Spot) => { const t = clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)); return Math.hypot(x - a.x - (b.x - a.x) * t, y - a.y - (b.y - a.y) * t) }
   if (z < 30 && x > sea.from && x < sea.to && y > sea.high + (sea.high - sea.low) * .2 - 30) return false
   if (within(sea.spray, { x, y, z }, 24) || within(wind, { x, y, z }, 24)) return false
-  if (squirts.some(s => near(s, squirtRadius)) || gull.spots.some(s => near(s, gull.radius))) return false
+  if (squirts.some(s => near(s, squirtRadius)) || gull.spots.some(s => near(s, gull.radius * peckWide))) return false
   return !(Math.abs(z - crab.from.z) < 40 && beside(crab.from, crab.to) < crab.radius + 30) && !(z < 60 && beside(ball.from, ball.to) < ball.radius + ballStray + 24)
 }
 
@@ -218,15 +235,19 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
       if (car.phase === 'crashed' || car.z > 2 * ball.radius) continue
       const hit = knockOff(car, { ...before, radius: ball.radius })
       if (!hit) continue
-      // It weighs next to nothing: it is the ball that goes, and the car is hardly held up.
-      car.x += hit.nx * hit.depth * .2
-      car.y += hit.ny * hit.depth * .2
-      own.x -= hit.nx * hit.depth * .8
-      own.y -= hit.ny * hit.depth * .8
+      // It is light but as big as four cars: it goes flying, and the car is bounced aside.
+      car.x += hit.nx * hit.depth * .5
+      car.y += hit.ny * hit.depth * .5
+      own.x -= hit.nx * hit.depth * .5
+      own.y -= hit.ny * hit.depth * .5
       own.vx -= hit.nx * (hit.knock + 60) * ballGive
       own.vy -= hit.ny * (hit.knock + 60) * ballGive
       noteHit(world, 'Beach ball', hit.knock, car)
-      if (hit.knock > ballKnock * 2) drag(car, 14, ballKnock * 1.6)
+      if (hit.knock > 60 && once(car, 'ball', .6)) {
+        car.vx += hit.nx * ballShove
+        car.vy += hit.ny * ballShove
+        drag(car, 60, ballKnock)
+      }
     }
     own.x += own.vx * fixedStep
     own.y += own.vy * fixedStep
@@ -250,8 +271,8 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
     const clam = turnOf(squirtEvery), bird = turnOf(gullEvery)
     // On the exact step each time: sums that fall a hair short would show a turn's end as the next one's start.
     clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep % beachCycle
-    if (turnOf(squirtEvery) !== clam) clock.squirts = [nextSquirt(spec, clock.squirts[0], random), clock.squirts[0]]
-    if (turnOf(gullEvery) !== bird) clock.gull = [nextPeck(spec, clock.gull[0], random), clock.gull[0]]
+    if (turnOf(squirtEvery) !== clam) clock.squirts = [nextSquirt(spec, clock.squirts[0], random, cars), clock.squirts[0]]
+    if (turnOf(gullEvery) !== bird) clock.gull = [nextPeck(spec, clock.gull[0], random, cars), clock.gull[0]]
     const { time } = clock, wave = waveAt(time), spray = sprayAt(time), hole = squirts[clock.squirts[0]], jet = squirtAt(time), peck = gullAt(time), chip = gull.spots[clock.gull[0]]
     const nipper = crabAt(crab, time), gust = gustAt(time), flow = (sea.high - sea.low) * wave.rate
     for (const car of cars) {
@@ -275,13 +296,13 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
           slide(car, sprayGrip)
         }
         // A razor clam squirts: up goes whoever is over its hole.
-        if (hole && jet.jet > .2 && jet.since < .2 && Math.abs(car.z - hole.z) < 20 && apart(car, hole.x, hole.y) < squirtRadius && once(car, 'squirt', 1.2)) {
+        if (hole && jet.jet > .2 && jet.since < .4 && Math.abs(car.z - hole.z) < 20 && apart(car, hole.x, hole.y) < squirtRadius && once(car, 'squirt', 1.2)) {
           hop(car, squirtHop, 'squirt')
           noteHit(world, 'Squirt', 120, car)
         }
         // The gull's beak: it throws whoever it comes down on, and is in the way while it is down.
         if (chip && peck.down > .5 && Math.abs(car.z - chip.z) < 20) {
-          if (peck.struck && apart(car, chip.x, chip.y) < gull.radius && once(car, 'peck', 1.5)) {
+          if (peck.struck && apart(car, chip.x, chip.y) < gull.radius * peckWide && once(car, 'peck', 1.5)) {
             car.heading += (random() < .5 ? -1 : 1) * peckTurn
             drag(car, 200, 110)
             hop(car, peckHop, 'peck')
