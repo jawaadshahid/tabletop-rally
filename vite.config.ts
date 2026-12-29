@@ -4,7 +4,7 @@ import { attachRooms } from './server/rooms.ts'
 
 export default defineConfig({
   base: './',
-  build: { rollupOptions: { input: { game: 'index.html', garageShed: 'garage-shed.html' } } },
+  build: { rollupOptions: { input: { game: 'index.html', garageShed: 'garage-shed.html', mowerChase: 'mower-chase.html', longGrass: 'long-grass.html' } } },
   plugins: [{
     name: 'tabletop-rally-rooms',
     configureServer(server) {
