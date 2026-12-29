@@ -10,11 +10,12 @@ import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
 import { living } from '../src/living/living-course.ts'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
+import { beach } from '../src/beach/beach-course.ts'
 import { office } from '../src/office/office-course.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 
 test('somebody has said what everything on every indoor track is made of', () => {
-  for (const { track } of [kitchen, bathroom, games, nursery, bedroom, office, living]) {
+  for (const { track } of [kitchen, bathroom, games, nursery, bedroom, office, living, beach]) {
     const missing = new Set([...track.colliders, ...track.loose].map(({ name }) => name).filter(name => !madeFrom(name)))
     assert.deepEqual([...missing], [], track.name)
   }

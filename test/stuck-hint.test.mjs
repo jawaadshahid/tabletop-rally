@@ -9,6 +9,7 @@ import { games, gamesSession } from '../src/games/games-course.ts'
 import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
+import { beach, beachSession } from '../src/beach/beach-course.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
 import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
@@ -19,7 +20,7 @@ const of = (data, make) => ({ make, widthAt: sample => data.edges[sample], helpe
 const tracks = {
   garage: { make: () => garageDrivingSession(shed), widthAt: () => shed.halfWidth, helped: false },
   office: of(office, officeSession), games: of(games, gamesSession), bathroom: of(bathroom, bathroomSession),
-  garden: of(garden, gardenSession), kitchen: of(kitchen, kitchenSession), nursery: of(nursery, nurserySession), bedroom: of(bedroom, bedroomSession), living: of(living, livingSession),
+  garden: of(garden, gardenSession), kitchen: of(kitchen, kitchenSession), nursery: of(nursery, nurserySession), bedroom: of(bedroom, bedroomSession), living: of(living, livingSession), beach: of(beach, beachSession),
 }
 const start = name => {
   const { make, widthAt, helped, way } = tracks[name], session = make(), hint = stuckHint(session, widthAt, helped, way)

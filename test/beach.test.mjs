@@ -1,0 +1,130 @@
+// The Beach: that it can be driven, that its hazards do what they look like doing, and that what is drawn was made from the layout.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+import { startRace, stepRoom } from '../server/rooms.ts'
+import { beachRace } from '../server/beach-race.ts'
+import { beach, beachSession } from '../src/beach/beach-course.ts'
+import { beachDriver } from '../src/beach/beach-drivers.ts'
+import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
+import * as h from '../src/beach/hazards.ts'
+import { carOverlap } from '../src/car-bounds.ts'
+import { courses } from '../src/courses.ts'
+import { idleControls } from '../src/room-protocol.ts'
+
+const { hazards: spec, track, edges } = beach, metre = 545, n = track.points.length
+const idle = { left: false, right: false, gas: false, brake: false }
+const turned = a => Math.atan2(Math.sin(a), Math.cos(a)), limit = v => Math.max(-1, Math.min(1, v))
+
+/** Drives laps along the middle, slower into bends; `off` keeps it to one side. */
+function drive({ calm = false, laps = 1, seconds = 120, off = 0, clock = 0 } = {}) {
+  let r = 77
+  const session = beachSession(calm, () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296), { state, course } = session, { car } = state
+  session.hazards.clock.time = clock
+  let time = 0, crashes = 0, was = car.phase
+  for (; state.laps < laps && time < seconds; time += 1 / 120) {
+    const speed = Math.hypot(car.vx, car.vy), at = state.sample + (70 + speed * .16) / 21.8, p = course.pose(at)
+    const side = limit(off / Math.max(1, edges[Math.floor(at) % n] - 20)) * (edges[Math.floor(at) % n] - 20)
+    const turn = turned(Math.atan2(p.y + Math.cos(p.heading) * side - car.y, p.x - Math.sin(p.heading) * side - car.x) - car.heading)
+    const sharp = Math.abs(turned(course.pose(state.sample + (120 + speed * .45) / 21.8).heading - car.heading)), top = sharp > 1.5 ? 230 : sharp > 1 ? 300 : sharp > .6 ? 380 : 435
+    session.tick({ ...idle, steering: limit(turn * 2.6), gas: speed < top, brake: speed > top + 60 })
+    if (car.phase === 'crashed' && was !== 'crashed') crashes++
+    was = car.phase
+  }
+  return { state, time, crashes }
+}
+
+test('the Beach is one of the game’s tracks', () => {
+  assert.equal(courses.beach.name, 'Beach')
+  assert.equal(courses.beach.points.length, n)
+})
+
+test('a careful driver gets round without its hazards, and with them, whenever the sea is met', () => {
+  for (const run of [{ calm: true }, { clock: 0 }, { clock: 5 }, { clock: 13 }, { off: 40, clock: 9 }]) {
+    const { state, time, crashes } = drive(run)
+    assert.equal(state.laps, 1, JSON.stringify(run))
+    assert.ok(time < 75, `${time.toFixed(1)} s`)
+    assert.ok(crashes <= 1, `${crashes} crashes`)
+  }
+})
+
+test('every hazard comes round again as the clock does, and none of them jumps', () => {
+  assert.equal(h.beachCycle % h.waveEvery + h.beachCycle % h.squirtEvery + h.beachCycle % h.gullEvery + h.beachCycle % h.gustEvery + h.beachCycle % h.crabEvery, 0)
+  const step = 1 / 120
+  for (let t = 0; t < h.beachCycle; t += step) {
+    assert.ok(Math.abs(h.waveAt(t + step).up - h.waveAt(t).up) < .03, `the sea at ${t}`)
+    const a = h.crabAt(spec.crab, t), b = h.crabAt(spec.crab, t + step)
+    if (a.out > .05 && b.out > .05) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 6, `the crab at ${t}`)
+    assert.ok(Math.abs(h.ballPart(t + step) - h.ballPart(t)) < .03, `the ball at ${t}`)
+  }
+})
+
+test('the sea reaches the road by the water’s edge, and leaves part of it dry between waves', () => {
+  const y = track.points.find(([x]) => Math.abs(x - 600) < 20)[1] // on the straight along the shore
+  const straight = track.points.filter(([x, py]) => x > 100 && x < 1000 && py > 900)
+  assert.ok(straight.length > 30 && y)
+  const wet = straight.filter(([x, py]) => { for (let t = 0; t < h.beachCycle; t += .1) if (h.waterAt(spec, t, x, py) > 0) return true }).length
+  assert.equal(wet, straight.length, 'every wave would miss it')
+  for (const [x, py] of straight) assert.ok(h.waterAt(spec, 7.5, x, py) <= 0, 'there is time to get by')
+})
+
+test('each hazard warns before it does anything', () => {
+  for (let t = 0; t < h.beachCycle; t += 1 / 60) {
+    if (h.gullAt(t).down > 0 && h.gullAt(t).since < h.gullHolds) assert.ok(h.gullAt(t - .3).aim > .3)
+    if (h.squirtAt(t).jet > 0) assert.ok(h.squirtAt(t - .7).warn > .5)
+    if (h.gustAt(t).blows > .5) assert.ok(h.gustAt(t - .6).warn > .3)
+    if (h.crabAt(spec.crab, t).crossing) assert.ok(h.crabAt(spec.crab, t - .2).claws > .3)
+  }
+})
+
+test('what a room sends is what everyone sees, and is small', () => {
+  const clock = { ...h.newClock(), time: 5.25, ball: { x: 12, y: -4, vx: 30, vy: 2 }, squirts: [3, 7], gull: [2, 5] }
+  const packed = packBeach(clock), back = beachBetween(JSON.parse(JSON.stringify(packed)))
+  assert.ok(Math.abs(back.time - clock.time) < .01 && Math.abs(back.ball.x - 12) < .1)
+  assert.deepEqual([back.squirts[0], back.gull[0]], [3, 2])
+  assert.ok(JSON.stringify(packed).length < 160)
+  const later = beachBetween(packBeach({ ...clock, time: 23.99 }), packBeach({ ...clock, time: .03 }), .5)
+  assert.ok(later.time > 23.9 || later.time < .1, 'over the end of the cycle, not back through it')
+})
+
+test('four cars line up clear of each other and of every hazard', () => {
+  const race = beachRace(7), cars = [0, 1, 2, 3].map(slot => race.join(slot).car)
+  for (const [i, car] of cars.entries()) {
+    assert.ok(h.hazardFree(spec, car))
+    assert.ok(cars.every((other, k) => k === i || !carOverlap(car, other)))
+  }
+})
+
+for (const mode of ['laps', 'elimination']) test(`four drivers finish ${mode === 'laps' ? 'a Lap Race' : 'Elimination'}`, () => {
+  let r = 7919
+  const real = Math.random
+  Math.random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  try {
+    const room = { lastSnapshotTick: 0, snapshotDirty: false, mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
+      setup: { mode, track: 'beach', revision: 0, ready: [] },
+      players: new Map([0, 1, 2, 3].map(slot => [slot, { slot, laps: 0, nextGate: 0, controls: idleControls, inputExpires: 0, car: {} }])) }
+    const minds = [0, 1, 2, 3].map(slot => beachDriver(10 + slot))
+    let tick = 0
+    startRace(room, tick, mode)
+    while (room.phase !== 'finished' && tick < 120 * 600) {
+      tick++
+      for (const [slot, player] of room.players) {
+        const driver = room.desk.driver(slot)
+        if (!driver) continue
+        player.inputExpires = tick + 9
+        player.controls = minds[slot](driver.car, driver.sample, room.phase === 'racing')
+      }
+      stepRoom(room, tick)
+    }
+    assert.equal(room.phase, 'finished', `after ${tick / 120} s`)
+  } finally { Math.random = real }
+})
+
+test('the light was baked for the layout that cars drive on', () => {
+  const made = JSON.parse(readFileSync(new URL('../src/assets/beach/beach-light.json', import.meta.url), 'utf8'))
+  // The same mark as layout_mark in art/beach/build_beach_art.py: if this fails, run that again.
+  const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v
+  assert.equal(made.layout, createHash('sha256').update(JSON.stringify(sorted([beach.shapes, beach.kinds, beach.edges]))).digest('hex').slice(0, 16))
+  for (const file of ['room.glb', 'plants.glb', 'things.glb', 'lightmap.webp', 'shade.webp', 'env.webp', 'zones.webp', 'churn.webp', 'ripple.webp']) assert.ok(existsSync(new URL('../src/assets/beach/beach-' + file, import.meta.url)), file)
+})

@@ -196,6 +196,34 @@ const adapters = {
       },
     }
   },
+  async beach(canvas: HTMLCanvasElement) {
+    const { beach, beachSession } = await import('./beach/beach-course.ts')
+    const { beachRenderer } = await import('./beach/beach-render.ts')
+    const { beachBetween, packBeach } = await import('./beach/beach-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = beachSession(), drawn = inBetween(session), { car } = session.state
+    const now = () => packBeach(session.hazards.clock)
+    let was = now()
+    const { draw, setCar } = await beachRenderer(canvas, [savedCar()], session)
+    return {
+      session, widthAt: (sample: number) => beach.edges[sample], shortcut: undefined, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        draw(view, [drawn.car(part)], beachBetween(was, now(), part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
+      },
+    }
+  },
   async living(canvas: HTMLCanvasElement) {
     const { living, livingSession } = await import('./living/living-course.ts')
     const { livingRenderer } = await import('./living/living-render.ts')

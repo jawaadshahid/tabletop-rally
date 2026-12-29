@@ -52,6 +52,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Kitchen | [Kitchen guide](art/kitchen/README.md), `art/kitchen/`, `src/kitchen/`, `server/kitchen-race.ts` |
 | Living Room | [Living Room guide](art/living/README.md), `art/living/`, `src/living/`, `server/living-race.ts` |
 | Nursery | [Nursery guide](art/nursery/README.md), `art/nursery/`, `src/nursery/`, `server/nursery-race.ts` |
+| Beach | [Beach guide](art/beach/README.md), `art/beach/`, `src/beach/`, `server/beach-race.ts` |
 | Bedroom | [Bedroom guide](art/bedroom/README.md), `art/bedroom/`, `src/bedroom/`, `server/bedroom-race.ts` |
 | Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |
 | Garage Shed scenes and exports | [Blender guide](art/garage/README.md), `art/garage/garage-shed.blend`, `art/garage/props.blend`, `src/assets/garage/` |
