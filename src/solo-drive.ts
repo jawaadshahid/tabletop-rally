@@ -219,7 +219,7 @@ const adapters = {
       get recovery() { return session.state.recoveries },
       render(view: View, _delta: number, part: number) {
         hazards.clock = livingBetween(was, now(), part)
-        draw(view, [drawn.car(part)], drawn.props(part))
+        draw(view, [drawn.car(part)], drawn.props(part), { mine: 0 })
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed

@@ -1,4 +1,4 @@
-"""What moves in the living room: the robot vacuum, the record, the armchair's footrest, the books that fall, the clock's pendulum,
+"""What moves in the living room: the robot vacuum, the record and its arm, the armchair's footrest, the books that fall, the clock's pendulum,
 the speaker's cone, a white key of the piano, and the loose popcorn and balls of wool. Run headless after changing a hazard's size:
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/living/build_living_things.py
@@ -76,9 +76,20 @@ for p, kind in zip(disc.data.polygons, looks):
         tint[loop].color = (shade, shade, shade * 1.08, 1)
 m.turned("paper", "#c8402f", [(r * .34, .001), (r * .08, .001), (0, .001)], sides=40)
 m.turned("paper", "#f1e3b8", [(r * .2, .0012), (r * .17, .0012)], sides=40)
-m.box("paper", "#f1e3b8", (r * .3, r * .04, .0002), (r * .02, r * .24, .0012), 0)            # the label's writing: it shows that it turns
-m.box("paper", "#2b2f38", (r * .2, r * .03, .0002), (-r * .02, -r * .2, .0012), 0)
+m.text("paper", "#fff1d6", "LIVING ROOM GRAND PRIX", r * .09, (0, r * .235, .0013), wide=r * .46)            # the room's song (src/songs.ts): it shows that it turns
+m.text("paper", "#2b1a14", "33 rpm", r * .07, (0, -r * .27, .0013), wide=r * .24)
 m.turned("lamp", "#d9dce0", [(.0036, 0), (.0036, .004), (0, .005)], sides=12)
+
+# The arm, from its post along +x to its head, whose needle is on the record. It swings about its own spot.
+arm, needle, m = rec["arm"], rec["needle"], thing("arm")
+long, down = math.hypot(needle["x"] - arm["x"], needle["y"] - arm["y"]) * U, (arm["z"] - needle["z"]) * U
+m.turned("shell", "#c9ccd1", [(.017, -.008), (.018, .0), (.015, .008), (0, .009)], sides=24)
+m.hose("shell", "#d6d9de", [(-.03, 0, .002), (0, 0, .002), (long * .55, 0, .003), (long - .05, .008, -.004), (long - .02, .003, -down + .018)], .0038, 10)
+m.turned("rubber", "#2a2c30", [(0, -.013), (.013, -.013), (.0135, .011), (0, .011)], (-.032, 0, .002), (0, math.pi / 2, 0), 20)
+m.box("shell", "#17181b", (.036, .02, .009), (long - .008, 0, -down + .010), .002)
+m.box("shell", "#c8402f", (.012, .014, .008), (long - .002, 0, -down + .003), .0015)
+m.rod("shell", "#e8e8ea", (long, 0, -down + .004), (long, 0, -down + .0004), .0007, 5)
+m.rod("shell", "#c9ccd1", (long + .006, -.008, -down + .014), (long + .012, -.024, -down + .017), .0014, 6)
 
 # The footrest: a padded board with a steel frame, lying with its hinge at its spot and reaching out along +x.
 f = hazards["footrest"]
