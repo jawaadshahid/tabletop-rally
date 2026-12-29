@@ -185,7 +185,7 @@ function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pai
 function barrage(table: Table, { laps, soaks, courses }: { laps: number; soaks: number; courses: string[] }): Rule {
   const life = lives(table.ease, soaks), total = laps * table.race.course.length
   const part = () => Math.max(0, Math.min(.999, table.along() / total)), course = () => Math.floor(part() * courses.length)
-  const drops = dropper(table, 'plate', { every: at => [3.1, 2.3, 1.7][Math.floor(at * 3)], pair: at => at > .34 }, () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : life.left() ? count(life.left(), 'plate') + ' left before you’re off the menu.' : 'Last chance. Not one more!', 2.2) })
+  const drops = dropper(table, 'plate', { every: at => [3.6, 2.9, 2.3][Math.floor(at * 3)], pair: at => at > .34 }, () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : life.left() ? count(life.left(), 'plate') + ' left before you’re off the menu.' : 'Last chance. Not one more!', 2.2) })
   let served = 0
   return {
     step() {
@@ -559,7 +559,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'living/task': table => channels(table, { stations: 10, clock: 90, stars: [6, 8, 10] }),
   'living/boss': table => called(table, { laps: 2, every: 9.5, warns: 3, lasts: 1.3, high: 60, wide: 84, apart: 400, soaks: 2, kind: 'lava', shout: 'The floor is lava!', pad: 'Get on a cushion', what: 'Ouch! Hot!', lost: 'Toast.', won: 'You made it across.', unit: 'burn', clean: 'You never touched the lava!' }),
   'kitchen/task': table => egg(table, { laps: 1, clock: 110 }),
-  'kitchen/boss': table => barrage(table, { laps: 2, soaks: 2, courses: ['Starter', 'Main course', 'Dessert'] }),
+  'kitchen/boss': table => barrage(table, { laps: 2, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'] }),
   'garage/task': table => treadmill(table, { clock: 45, stars: [15, 30, 45], gains: 190 }),
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 3, soaks: 3 }),
   'garden/task': table => chased(table, { skin: 'bees', quick: quick.garden, units: table.race.course.length, soaks: 2, tuning: { cruise: .9, slowest: .7, pull: .7 }, throws: 330, caught: 'Stung!', unit: 'sting', lost: 'Stung once too often.', won: 'The bees have gone home.', clean: 'Not one sting!' }),

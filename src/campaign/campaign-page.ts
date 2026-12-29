@@ -94,7 +94,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   kitchen: {
     race: { name: 'Out of the frying pan', what: raceWords('kitchen'), tip: 'Beat Crumbs. Ace is quicker still.' },
     task: { name: 'Special delivery', what: 'One lap with an egg on board. Three hard knocks and it’s scrambled.', tip: 'Gently!' },
-    boss: { name: 'Dinner rush', what: 'Two laps, three courses, and plates coming down all the way. Move out of the ring before one lands. You can be hit twice.', tip: 'Keep moving over.' },
+    boss: { name: 'Dinner rush', what: 'Two laps, three courses, and plates coming down all the way. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },
