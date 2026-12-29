@@ -3,6 +3,7 @@ A hand-knotted rug of the Heriz kind, drawn knot by knot: a madder field with a 
 border of rosettes on a vine between two guard stripes, and the uneven dye (abrash) that such rugs have. One knot is 4 mm; the rug
 is 4.6 m by 3.26 m in the layout (build-living.mjs), so 1150 knots by 815."""
 import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -120,6 +121,9 @@ abrash = np.interp(np.arange(H), np.linspace(0, H, 24), rng.normal(1, .045, 24))
 slow = rng.normal(1, .05, (H // 16 + 2, W // 16 + 2))
 slow = np.array(Image.fromarray((slow * 128).clip(0, 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), float)[..., None] / 128
 out *= .9 * abrash * slow * rng.normal(1, .035, (H, W, 1))
+if "--knots" in sys.argv:                                                 # for the menu picture: the plain knots, one dot each
+    Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(sys.argv[sys.argv.index("--knots") + 1])
+    raise SystemExit
 # Each knot is drawn two dots square, with the pile's shadow between the rows.
 big = np.repeat(np.repeat(out, 2, axis=0), 2, axis=1)
 big[1::2] *= .93

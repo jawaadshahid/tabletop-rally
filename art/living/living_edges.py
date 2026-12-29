@@ -760,14 +760,14 @@ def lanterns(m, line, high):
                 m.box("iron", "#1c1d20", (.01, .01, tall), (x * w / 2, y * w / 2, .01), .001)
         for a in range(4):
             with m.moved((0, 0, 0), a * PI / 2):
-                m.box("glint", "#dfeaf0", (w - .01, .002, tall - .012), (0, w / 2, .012), 0)
+                m.box("pane", "#dfeaf0", (w - .01, .002, tall - .012), (0, w / 2, .012), 0)
         m.turned("iron", "#1c1d20", [(w * .62, tall + .01), (w * .3, tall + .05), (w * .12, tall + .058), (0, tall + .058)], sides=4, turn=(0, 0, PI / 4))
         m.hose("iron", "#1c1d20", [(-.03, 0, tall + .056), (-.03, 0, tall + .09), (0, 0, tall + .105), (.03, 0, tall + .09), (.03, 0, tall + .056)], .003, 6)
         m.turned("satin", "#f3ecd8", [(0, .012), (.032, .012), (.032, .09), (.026, .096), (0, .09)], sides=20)
         flame((0, 0, .096), 1.3)
     with line.frame(m, spots[1], .05 + NEAR + .006):
         r = .046
-        m.turned("glint", "#e6f0ee", [(r * .9, 0), (r, .01), (r, .1), (r * .8, .116), (r * .8, .13), (r * .86, .13)], sides=28)
+        m.turned("pane", "#e6f0ee", [(r * .9, 0), (r, .01), (r, .1), (r * .8, .116), (r * .8, .13), (r * .86, .13)], sides=28)
         m.turned("glint", "#e6f0ee", [(0, .001), (r * .9, .001)], sides=20)
         m.turned("alloy", "#c9ccd2", [(.02, .004), (.02, .017), (0, .017)], sides=16)
         m.turned("satin", "#f6f1e2", [(0, .0175), (.018, .0175)], sides=14)
@@ -776,7 +776,7 @@ def lanterns(m, line, high):
     with line.frame(m, spots[2], .07 + NEAR + .006):
         r = .058
         m.turned("timber", "#6a4630", [(0, 0), (r * 1.25, 0), (r * 1.25, .012), (r * 1.1, .018), (0, .018)], sides=32)
-        m.turned("glint", "#e9f1f2", [(r * .82, .018), (r, .08), (r * .92, .2), (r * .7, .3), (r * .74, .3)], sides=32)
+        m.turned("pane", "#e9f1f2", [(r * .82, .018), (r, .08), (r * .92, .2), (r * .7, .3), (r * .74, .3)], sides=32)
         m.turned("satin", "#b23a2e", [(0, .018), (.036, .018), (.036, .15), (.03, .156), (0, .15)], sides=24)
         flame((0, 0, .156), 1.5)
 

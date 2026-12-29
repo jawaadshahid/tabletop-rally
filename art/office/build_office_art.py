@@ -2456,14 +2456,14 @@ def bake(objects):
     return total, shadows
 
 
-def save_shade(shadows):
+def save_shade(shadows, quality=82):
     path = os.path.join(OUT, "office-shade.webp")
     image = bpy.data.images.new("_shade", SHADE_SIZE, SHADE_SIZE, alpha=False)
     image.colorspace_settings.is_data = True
     grey = shadows[::-1, :, None]
     image.pixels.foreach_set(np.concatenate([grey, grey, grey, np.ones_like(grey)], 2).astype(np.float32).ravel())
     image.file_format, image.filepath_raw = "WEBP", path
-    image.save(quality=82)
+    image.save(quality=quality)
     bpy.data.images.remove(image)
     print(f"Shadow file: {os.path.getsize(path) / 1e6:.2f} MB, {time.perf_counter() - began:.0f} s in")
 

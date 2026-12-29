@@ -97,6 +97,6 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 
 ## Not done yet
 
-- The music is the Study's (`mapSongs` in `src/preferences.ts`): the Bedroom needs a song of its own.
+- The music is Midnight Caper (`mapSongs` in `src/preferences.ts`), at the speaker's own pace: four beats to a thump.
 - No short cut, and no test of cuts over the floor like `test/nursery-cuts.test.mjs`.
 - It has not been driven on a phone, or in a room by two people.
