@@ -35,15 +35,26 @@ function fade(material: StandardMaterial, opacity: number) {
   material.update()
 }
 
-const frames = 4
-/** Four flames of a wood fire side by side, each a moment after the last: yellow at the heart, orange, and red at the tips. */
-const flamePicture = (app: AppBase) => painted(app, 'Wood fire', 64 * frames, 128, false, (u, v) => {
-  const k = Math.min(frames - 1, Math.floor(u * frames)), across = u * frames - k - .5, turn = k * Math.PI / 2
-  const lean = .13 * v * Math.sin(4.6 * v - turn) + .06 * v * Math.sin(10 * v - 2 * turn + 1)
-  const tall = .92 - .1 * Math.cos(turn), h = v / tall
-  const half = h >= 1 ? 0 : .36 * Math.sqrt(Math.min(1, h * 4 + .1)) * (1 - h) ** .8 * (1 + .2 * Math.sin(8 * h - turn))
-  const inside = half ? 1 - Math.abs(across - lean) / half : 0, body = smooth(0, .5, inside), core = smooth(.3, 1, inside) * (1 - smooth(.3, .8, h))
-  return [1, .34 + .5 * core + .12 * (1 - h), .05 + .3 * core, body * (.95 - .45 * smooth(.4, 1, h))]
+const frames = 12
+/** How much fire there is at one spot of a wood fire's flames, `u` across and `v` up, at a moment of their round (0 to 1, and the
+ *  round closes on itself). Tongues of three heights sway, and rising curls of air eat into them until their tips tear off. */
+export function flameAt(u: number, v: number, round: number) {
+  const t = round * 2 * Math.PI, x = u - .5
+  const curl = .5 * Math.sin(13 * x + 9 * v - t) + .3 * Math.sin(-21 * x + 15 * v - 2 * t + 1.7) + .2 * Math.sin(34 * x + 26 * v - 3 * t + .6)
+  let most = 0
+  for (const [at, tall, wide, turn] of [[-.17, .62, .19, 0], [.03, .94, .23, 2.1], [.2, .54, .16, 4.2]]) {
+    const high = tall * (.88 + .12 * Math.sin(t + turn)), h = v / high
+    if (h >= 1.12) continue
+    const sway = at * (1 - .55 * h) + .09 * h * Math.sin(3.4 * v - t + turn) + .04 * h * Math.sin(9 * v - 2 * t + turn)
+    const half = wide * Math.min(1, .55 + 2.2 * h) * Math.max(.02, 1 - h / 1.12) ** .85
+    most = Math.max(most, 1 - Math.abs(x - sway) / half + curl * (.12 + .5 * h))
+  }
+  return clamp(most) * smooth(0, .07, v) * (1 - smooth(.86, 1, v)) * smooth(0, .06, u) * smooth(0, .06, 1 - u)
+}
+/** Its frames side by side: white-yellow low at the heart, orange round it, thin red at the edges and the tips. */
+const flamePicture = (app: AppBase) => painted(app, 'Wood fire', 80 * frames, 128, false, (u, v) => {
+  const k = Math.min(frames - 1, Math.floor(u * frames)), fire = flameAt(u * frames - k, v, k / frames), heat = fire * (1.15 - .75 * v)
+  return [1, .2 + .72 * smooth(.12, .85, heat), .02 + .5 * smooth(.55, 1, heat), smooth(0, .42, fire) * (.92 - .35 * v)]
 })
 /** The engine's right and up as the camera sees them: the camera never turns. */
 const right = new Vec3(Math.SQRT1_2, 0, -Math.SQRT1_2)
@@ -75,7 +86,7 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
   const flames = lit(flamePicture(app), new Color(1, 1, 1), BLEND_ADDITIVEALPHA)
   flames.update()
   const tongues = Array.from({ length: 5 }, (_, i) => Array.from({ length: frames }, (_, k) => {
-    const mesh = new Mesh(app.graphicsDevice), w = 46 * metres, h = 150 * metres, node = new Entity('Flame ' + i, app)
+    const mesh = new Mesh(app.graphicsDevice), w = (i % 2 ? 58 : 70) * metres, h = (i % 2 ? 130 : 165) * metres, node = new Entity('Flame ' + i, app)
     mesh.setPositions([[-w, 0], [w, 0], [w, h], [-w, h]].flatMap(([a, b]) => [right.x * a + rise.x * b, rise.y * b, right.z * a + rise.z * b]))
     mesh.setUvs(0, [k / frames, 1, (k + 1) / frames, 1, (k + 1) / frames, 0, k / frames, 0])
     mesh.setIndices([0, 1, 2, 0, 2, 3])
@@ -168,10 +179,10 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     // line up, not a strobe.
     const fire = emberAt(time), landing = embers.spots[clock.embers[0]] ?? embers.spots[0]
     for (const [i, set] of tongues.entries()) {
-      const frame = Math.floor(time * 9 + i * 1.7) % frames, tall = .75 + .2 * Math.sin(time * 7.3 + i * 2.1) + .12 * Math.sin(time * 13.1 + i) + .5 * fire.flare * (i === 2 ? 1 : .5)
+      const frame = Math.floor(time * (13 + i % 3) + i * 5) % frames, tall = .82 + .1 * Math.sin(time * 2.9 + i * 2.1) + .06 * Math.sin(time * 5.3 + i) + .45 * fire.flare * (i === 2 ? 1 : .5)
       for (const [k, node] of set.entries()) {
         node.enabled = k === frame
-        if (node.enabled) node.setLocalScale(.9 + .15 * Math.sin(time * 5 + i), tall, .9 + .15 * Math.sin(time * 5 + i))
+        if (node.enabled) node.setLocalScale(.95 + .06 * Math.sin(time * 2.3 + i), tall, .95 + .06 * Math.sin(time * 2.3 + i))
       }
     }
     fade(hot, 1)

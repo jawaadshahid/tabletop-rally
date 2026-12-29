@@ -28,7 +28,7 @@ const route = [
   [fire, .78, 0, 'WH', half, .34], [left, .78, 0, 'HH', half, .34], [left, 2.72, 0, 'TH', half], [left, 2.86, .035, 'TH', half], [left, 3.0, 0, 'TH', half],
   // 5 Along the front of the rug, round the magazines and the pouffe. 6 Up its right side to the armchair.
   [left, 4.6, 0, 'TH', half, .36], [4.0, 4.6, 0, 'TH', half, .4], [4.5, 4.2, 0, 'TH', half, .4], [5.5, 4.2, 0, 'TH', half, .4], [6.0, 4.6, 0, 'TH', half, .4], [right, 4.6, 0, 'TH', half, .36],
-  // 7 Up the atlas on to the coffee table, and over the plank to the sofa.
+  // 7 Up the toboggan on to the coffee table, and over the plank to the sofa.
   [right, 3.5, 0, 'TT', half, .3], [6.3, 3.5, 0, 'DD', half], [5.1, 3.5, table, 'DD', half], [4.15, 3.5, table, 'HT', thin, .22], [4.15, 3.2, table, 'DD', thin], [4.15, .9, seat, 'DT', half],
   // 8 Along the sofa, up a pillow to its arm, and over the side table. 9 The piano's keys, and the speaker.
   [4.15, back, seat, 'WD', half, .24], [4.8, back, seat, 'WD', half], [5.45, back, arm, 'HH', half], [5.95, back, arm, 'HD', thin], [6.5, back, keys, 'WD', thin], [7.9, back, keys, 'HD', half],
@@ -155,7 +155,7 @@ function wall(name, from, to, s, c, { deep = 20, high = 30 } = {}) {
   }
 }
 
-const boards = '#a9794c', wool = '#8c3f3a', cream = '#efe6d2', oak = '#b98a5a', walnut = '#6a4630', dark = '#2b2f38', brass = '#c9a24a', slate = '#4a4d52', linen = '#8d9aa5', mustard = '#d9a53a', ivory = '#f3efe2', black = '#1c1c1f', paper = '#e9e2d0'
+const boards = '#7f5230', wool = '#8c3f3a', cream = '#efe6d2', oak = '#b98a5a', walnut = '#6a4630', dark = '#2b2f38', brass = '#c9a24a', slate = '#4a4d52', linen = '#8d9aa5', mustard = '#d9a53a', ivory = '#f3efe2', black = '#1c1c1f', paper = '#e9e2d0'
 
 // ---- The room: floorboards, the back and left walls to see, the other two only to stop cars.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], boards)
@@ -322,6 +322,16 @@ span('Vacuum dock', 2.54, 6.4, 2.8, 6.58, 0, .1, '#e9e2d3')
 // Along the front wall, out of everybody's way: a waste-paper basket, and the mat by the door.
 can('Waste basket', 1.5, 6.36, 0, .13, .3, '#b48a56')
 span('Door mat', 6.2, 6.28, 7.0, 6.58, 0, .012, '#6a5a44', { solid: false })
+// And what people leave about in a sitting room, either side of the straight and clear of it and of the vacuum's round: on the
+// wall's side a crate of bottles, an extension lead and a satchel, on the room's side a dog's bed and the guitar whose case is a
+// ramp. A jigsaw is half done on the floor behind the armchair.
+span('Bottle crate', 1.86, 6.27, 2.3, 6.55, 0, .13, '#b98a5a')
+span('Extension lead', 5.72, 6.3, 6.04, 6.37, 0, .035, '#efe9dc')
+span('Satchel', 7.3, 6.27, 7.72, 6.55, 0, .1, '#7a4a2c')
+span('Dog bed', 1.72, 4.98, 2.36, 5.42, 0, .14, '#5f6f5a')
+span('Guitar', 6.42, 5.13, 7.42, 5.5, 0, .1, '#c98a45')
+span('Jigsaw', 7.2, 4.06, 7.86, 4.52, 0, .003, '#5f8fb0', { solid: false })
+span('Jigsaw lid', 7.3, 4.66, 7.66, 4.9, 0, .045, '#2f5873')
 
 // ---- Loose things: popcorn that has spilt over the sofa and the table, and balls of wool on the rug.
 for (const [i, [x, y]] of [[4.3, .56], [4.42, .7], [4.5, .52], [4.62, .66], [4.36, .64], [4.56, .58], [4.7, .72], [4.48, .62]].entries()) knick('Popcorn.' + i, x, y, seat, .024, .022, .02, i % 3 ? '#f4ecd0' : '#f0dd9c', i * 1.3)

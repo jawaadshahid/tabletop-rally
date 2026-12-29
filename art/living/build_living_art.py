@@ -79,8 +79,8 @@ def road_marks():
         for k in range(-8, 8):
             x, y, z = line - row * square, start["y"] + k * square, start.get("z", 0) + .8
             sheet(None, "satin", "#17191d" if (row + k) % 2 else "#f4f2ec", [metres(p) for p in ((x - square, y, z), (x, y, z), (x, y + square, z), (x - square, y + square, z))])["lies"] = True
-    TEAL, CREAM, TOMATO = "#1f6f78", "#f1e6cb", "#d5402a"
-    BRIGHT = "#35d0c0"                                                   # on the rug's pattern only a colour it has not got shows up
+    CREAM = "#f1e6cb"
+    BRIGHT = "#35d0c0"                                                   # neither the oak nor the rug has this colour
     pick, strips = random.Random(8), {}
     lying = [s for s in shapes if s["k"] == "sheet"]
 
@@ -171,7 +171,7 @@ def road_marks():
 
     def lies_on(i, side):
         g, kind = under(*place(i, side, 0))
-        return g, BRIGHT if kind in ("rug", "ruck") else CREAM if kind == "cushion" else TEAL
+        return g, CREAM if kind == "cushion" else BRIGHT
     for side, at in ((-1, 0), (1, 1)):
         run, on = [], None
         for i in range(n + 1):
@@ -188,7 +188,8 @@ def road_marks():
                     while len(line) > 6:
                         tip = (line[-1] - line[-2]) if end else (line[1] - line[0])
                         rest = (line[-4] - line[-6]) if end else (line[5] - line[3])
-                        if tip.normalized().dot(rest.normalized()) > .9:
+                        # Round the outside of a bend it may turn with the road; bunched up on the inside it is a hook.
+                        if tip.normalized().dot(rest.normalized()) > (.93 if tip.length < .036 else .5):
                             break
                         line.pop(end)
                 if len(line) > 3:
@@ -207,7 +208,7 @@ def road_marks():
         across, tip = Vector((-way.y, way.x, 0)).normalized(), Vector((x1, y1, z0))
         point = lambda back, aside: metres(tip - way * back + across * aside)
         g, kind = under(*here)
-        arrow = BRIGHT if kind in ("rug", "ruck") else TOMATO
+        arrow = BRIGHT if kind in ("floor", "rug", "ruck") else CREAM         # pale on the hearth and the furniture
         tape(g, arrow, point(58, 0), point(5, 0), 8.5 * U, .0009, pick.random())
         for k, aside in enumerate((-1, 1)):
             tape(g, arrow, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0012 + .0003 * k, pick.random())

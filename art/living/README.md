@@ -45,9 +45,14 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
   you do. Then run `node scripts/compress-models.mjs`. The models are in `living_models.py` and `living_edges.py`; book covers,
   magazines, mugs, the toy box and the small things on the furniture are the home office's (`art/office`), and the felt and
   knitting are the Nursery's. Lettering is the Nursery's font, which is in the repository.
-- The rug is the room's one picture of its own: `python3 art/living/make_rug.py` weaves `textures/carpet.png`, knot by knot (a
+- The room's own materials are drawn by `python3 art/living/make_materials.py`: `parquet`, the floor (oak blocks in a
+  herringbone, each cut from another place on the Home Office's boards), `twill` for the upholstery and the guitar case,
+  `basket` for everything of willow, and `hide` for leather. `floor` in `living_models.py` lays the parquet at 45 degrees to the
+  walls, wears and bleaches it a little, and puts a border of dark and pale lines and plain boards round it.
+- The rug is a picture too: `python3 art/living/make_rug.py` weaves `textures/carpet.png`, knot by knot (a
   Heriz-style medallion rug, 4 mm to the knot), and `rug` and `ruck` in `living_models.py` lay it on by where each corner is on
-  the plan. The road's tape and arrows are bright teal on the rug, the one colour its pattern has not got. They are laid at the
+  the plan. The road's tape and arrows are bright teal on the floor and the rug, the one colour neither has got, and pale on the hearth
+  and the furniture. They are laid at the
   height of whatever is under them: the road itself is measured on the boards, a hair below the rug's pile.
 - The light is `lamps` and the two lines above it in `build_living_art.py`; the game's own sun (`living-render.ts`) has to be
   kept as strong and as warm as `office.SUN` there. Outside the cut-away walls it is dark.
@@ -78,3 +83,5 @@ only where the next ember and the next book land is chance, and the server decid
 
 The grandfather clock's pendulum only swings and ticks.
 `test/living-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.
+- Along the front straight, where the road's edge is tape, the things beside it stand clear of the road and of the robot vacuum's
+  round (`Bottle crate`, `Extension lead`, `Satchel`, `Dog bed`, `Guitar`). A car that leaves the road knocks into them.
