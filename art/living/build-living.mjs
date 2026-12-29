@@ -28,12 +28,12 @@ const route = [
   [fire, .78, 0, 'WH', half, .34], [left, .78, 0, 'HH', half, .34], [left, 2.72, 0, 'TH', half], [left, 2.86, .035, 'TH', half], [left, 3.0, 0, 'TH', half],
   // 5 Along the front of the rug, round the magazines and the pouffe. 6 Up its right side to the armchair.
   [left, 4.6, 0, 'TH', half, .36], [4.0, 4.6, 0, 'TH', half, .4], [4.5, 4.2, 0, 'TH', half, .4], [5.5, 4.2, 0, 'TH', half, .4], [6.0, 4.6, 0, 'TH', half, .4], [right, 4.6, 0, 'TH', half, .36],
-  // 7 Up the atlas on to the coffee table, and over the plank to the sofa.
+  // 7 Up the toboggan on to the coffee table, and over the plank to the sofa.
   [right, 3.5, 0, 'TT', half, .3], [6.3, 3.5, 0, 'DD', half], [5.1, 3.5, table, 'DD', half], [4.15, 3.5, table, 'HT', thin, .22], [4.15, 3.2, table, 'DD', thin], [4.15, .9, seat, 'DT', half],
   // 8 Along the sofa, up a pillow to its arm, and over the side table. 9 The piano's keys, and the speaker.
   [4.15, back, seat, 'WD', half, .24], [4.8, back, seat, 'WD', half], [5.45, back, arm, 'HH', half], [5.95, back, arm, 'HD', thin], [6.5, back, keys, 'WD', thin], [7.9, back, keys, 'HD', half],
   // 10 Down a plank to the sideboard, over the record as it turns, and down to the floor.
-  [side, back, keys, 'HD', half, .25], [side, .92, keys, 'DD', thin], [side, 1.95, board, 'HD', half], [side, 2.66, board, 'HD', half], [side, 2.78, deck, 'WD', half], [side, 3.22, deck, 'HD', half], [side, 3.34, board, 'HD', half],
+  [side, back, keys, 'HD', half, .25], [side, .92, keys, 'DD', thin], [side, 1.95, board, 'HD', half], [side, 2.62, board, 'HD', half], [side, 2.74, deck, 'WD', half], [side, 3.26, deck, 'HD', half], [side, 3.38, board, 'HD', half],
   [side, 4.1, board, 'DD', half], [side, 5.42, 0, 'HH', half],
 ]
 /** The shortcut: straight on at the armchair, on to its footrest, which lies flat on the rug. Every few seconds its spring goes, and
@@ -155,7 +155,7 @@ function wall(name, from, to, s, c, { deep = 20, high = 30 } = {}) {
   }
 }
 
-const boards = '#a9794c', wool = '#8c3f3a', cream = '#efe6d2', oak = '#b98a5a', walnut = '#6a4630', dark = '#2b2f38', brass = '#c9a24a', slate = '#4a4d52', linen = '#8d9aa5', mustard = '#d9a53a', ivory = '#f3efe2', black = '#1c1c1f', paper = '#e9e2d0'
+const boards = '#7f5230', wool = '#8c3f3a', cream = '#efe6d2', oak = '#b98a5a', walnut = '#6a4630', dark = '#2b2f38', brass = '#c9a24a', slate = '#4a4d52', linen = '#8d9aa5', mustard = '#d9a53a', ivory = '#f3efe2', black = '#1c1c1f', paper = '#e9e2d0'
 
 // ---- The room: floorboards, the back and left walls to see, the other two only to stop cars.
 surface('floor', [flat(0, 0, room.x, room.y, 0)], boards)
@@ -169,7 +169,7 @@ box('Skirting', room.x / 2, room.y + .02, 0, room.x, .04, .08, cream, { solid: f
 const breast = { x1: .3, y0: 2.25, y1: 4.35 }, slab = { x1: 1.1, y0: 2.03, y1: 4.57 }
 span('Chimney breast', 0, breast.y0, breast.x1, breast.y1, 0, 1.5, '#cfc3ab')
 span('Firebox', breast.x1 - .01, 2.8, breast.x1, 3.8, hearth, .62, '#24201d', { solid: false })
-span('Mantel', 0, breast.y0 - .1, breast.x1 + .1, breast.y1 + .1, 1.1, .06, walnut, { solid: false })
+span('Mantel', 0, breast.y0 - .1, breast.x1 + .04, breast.y1 + .1, 1.1, .06, walnut, { solid: false })
 surface('hearth', [flat(breast.x1, slab.y0, slab.x1, slab.y1, hearth), flat(0, slab.y0, breast.x1, breast.y0, hearth), flat(0, breast.y1, breast.x1, slab.y1, hearth)], slate)
 span('Hearth', 0, slab.y0, slab.x1, slab.y1, 0, hearth - .004, '#3d4044', { top: true })
 span('Fire front', breast.x1 + .05, slab.y0 + .04, breast.x1 + .09, slab.y1 - .04, hearth, .07, '#2a2a2c')
@@ -178,7 +178,7 @@ for (const [from, to] of [[nearest(fire, 4.9, 0), nearest(fire, 4.55, hearth)], 
   ribbon('hearth', from, to, slate, { wider: 8, up: .2 })
   for (const s of [-1, 1]) wall('Hearth kerb', from, to, s, '#3d4044')
 }
-span('Fire logs', .04, 3.0, .26, 3.6, hearth, .16, '#3a2a20', { solid: false })
+span('Fire logs', .065, 3.0, .285, 3.6, hearth, .16, '#3a2a20', { solid: false })
 // Beside the slab, on the boards: the logs, the coal and the irons. The hearth's own outer edge is its fender (the edges, below).
 can('Log basket', 1.36, 2.3, 0, .15, .26, '#9c7446')
 can('Coal scuttle', 1.3, 4.36, 0, .1, .2, '#3a3c40')
@@ -251,21 +251,21 @@ span('Tuner', speaker.x0 + .02, speaker.y0 + .01, speaker.x1 - .02, .43, keys, .
 span('Hi-fi lights', speaker.x0 + .06, speaker.y1, speaker.x0 + .3, speaker.y1 + .004, keys - .1, .05, '#3fd06a', { solid: false })
 
 // ---- 10: the sideboard along the right wall, with the record player on it and a plank at either end.
-const sb = { x0: 8.0, x1: 8.6, y0: 1.9, y1: 4.12 }, platter = { x: side, y: 3.0, r: .19 }
+const sb = { x0: 8.0, x1: 8.6, y0: 1.9, y1: 4.12 }, platter = { x: side, y: 3.0, r: .22 }
 ramp('ramp', [side, .92, keys], [side, 1.95, board], .36, '#b89a62')
 propped('Guitar case', [side, .92, keys], [side, 1.9, board + .012], .36, 0, '#9c7446')
 surface('sideboard', [flat(sb.x0, sb.y0, sb.x1, sb.y1, board)], walnut)
 span('Sideboard', sb.x0, sb.y0, sb.x1, sb.y1, 0, board - .004, '#5a3b28', { top: true })
 // The deck stands a little above the sideboard: a record sleeve leans against it on either side.
-surface('deck', [flat(8.04, 2.78, 8.52, 3.22, deck)], '#34363b', { noRecover: true })
-span('Record deck', 8.04, 2.78, 8.52, 3.22, board, deck - board - .004, '#2a2c30', { top: true })
-for (const [a, b] of [[2.66, 2.78], [3.34, 3.22]]) ramp('sleeve', [side, a, board], [side, b, deck], .4, '#d9534a')
+surface('deck', [flat(8.02, 2.74, 8.54, 3.26, deck)], '#34363b', { noRecover: true })
+span('Record deck', 8.02, 2.74, 8.54, 3.26, board, deck - board - .004, '#2a2c30', { top: true })
+for (const [a, b] of [[2.62, 2.74], [3.38, 3.26]]) ramp('sleeve', [side, a, board], [side, b, deck], .4, '#d9534a')
 // The record: what turns is drawn by the game, and so is the arm (src/living/living-effects.ts).
 surface('vinyl', [Array.from({ length: 28 }, (_, i) => [platter.x + platter.r * Math.cos(i * Math.PI / 14), platter.y + platter.r * Math.sin(i * Math.PI / 14), deck + .0015])], '#18181b', { noRecover: true })
-span('Amplifier', 8.47, 2.02, 8.59, 2.6, board, .12, '#3a3c40')
-span('Record sleeves', 8.48, 3.42, 8.59, 4.02, board, .2, '#3f7fbf')
+span('Amplifier', 8.47, 2.0, 8.59, 2.56, board, .12, '#3a3c40')
+span('Record sleeves', 8.48, 3.46, 8.59, 4.06, board, .2, '#3f7fbf')
 // Its lid stands open against the wall.
-span('Dust cover', 8.475, 2.8, 8.515, 3.2, deck, .3, '#aab4bb')
+span('Dust cover', 8.555, 2.76, 8.595, 3.24, deck, .32, '#aab4bb')
 ramp('ramp', [side, 4.1, board], [side, 5.42, 0], .36, '#b08d5f', { noRecover: false })
 propped('Flat pack', [side, 4.12, board - .008], [side, 5.3, .045], .36, 0, '#9c7446')
 
@@ -322,6 +322,16 @@ span('Vacuum dock', 2.54, 6.4, 2.8, 6.58, 0, .1, '#e9e2d3')
 // Along the front wall, out of everybody's way: a waste-paper basket, and the mat by the door.
 can('Waste basket', 1.5, 6.36, 0, .13, .3, '#b48a56')
 span('Door mat', 6.2, 6.28, 7.0, 6.58, 0, .012, '#6a5a44', { solid: false })
+// And what people leave about in a sitting room, either side of the straight and clear of it and of the vacuum's round: on the
+// wall's side a crate of bottles, an extension lead and a satchel, on the room's side a dog's bed and the guitar whose case is a
+// ramp. A jigsaw is half done on the floor behind the armchair.
+span('Bottle crate', 1.86, 6.27, 2.3, 6.55, 0, .13, '#b98a5a')
+span('Extension lead', 5.72, 6.3, 6.04, 6.37, 0, .035, '#efe9dc')
+span('Satchel', 7.3, 6.27, 7.72, 6.55, 0, .1, '#7a4a2c')
+span('Dog bed', 1.72, 4.98, 2.36, 5.42, 0, .14, '#5f6f5a')
+span('Guitar', 6.42, 5.13, 7.42, 5.5, 0, .1, '#c98a45')
+span('Jigsaw', 7.2, 4.06, 7.86, 4.52, 0, .003, '#5f8fb0', { solid: false })
+span('Jigsaw lid', 7.3, 4.66, 7.66, 4.9, 0, .045, '#2f5873')
 
 // ---- Loose things: popcorn that has spilt over the sofa and the table, and balls of wool on the rug.
 for (const [i, [x, y]] of [[4.3, .56], [4.42, .7], [4.5, .52], [4.62, .66], [4.36, .64], [4.56, .58], [4.7, .72], [4.48, .62]].entries()) knick('Popcorn.' + i, x, y, seat, .024, .022, .02, i % 3 ? '#f4ecd0' : '#f0dd9c', i * 1.3)
@@ -345,7 +355,9 @@ const hazards = {
   piano: { x: r2(X(piano.k0)), y0: r2(Y(piano.case)), y1: r2(Y(piano.y1)), z: r2(Z(keys)), key: m(key), keys: whites },
   speaker: patch(speaker.x0, speaker.y0, speaker.x1, speaker.y1, keys),
   // The record turns under whoever drives over it: on a driver's left it goes their way, on the right against them.
-  record: { ...spot(platter.x, platter.y, deck + .0015), radius: m(platter.r) },
+  record: { ...spot(platter.x, platter.y, deck + .0015), radius: m(platter.r),
+    // The arm's post, in the deck's corner by the wall, and where its needle comes down.
+    arm: spot(8.508, 2.785, deck + .045), needle: spot(platter.x + .163, platter.y + .105, deck + .0015) },
   // The grandfather clock's pendulum: only to look at and to hear.
   clock: spot(.33, .33, .62),
 }

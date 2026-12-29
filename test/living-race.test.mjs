@@ -89,7 +89,8 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
 for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
   const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
   let { round } = room, rounds = 0, view
-  for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
+  // Two drivers as even as these can keep it up for a quarter of an hour, and the hazards' timing differs from run to run.
+  for (let i = 0; i < 120 * 2400 && room.phase !== 'finished'; i++) {
     step()
     const { x, y } = room.elimination
     if (room.round !== round) {

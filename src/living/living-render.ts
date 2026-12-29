@@ -34,6 +34,10 @@ import { living } from './living-course.ts'
 import type { livingSession, LivingShape } from './living-course.ts'
 import { livingEffects } from './living-effects.ts'
 import { livingSounds } from './living-sounds.ts'
+import { recordPlayer } from './record-player.ts'
+import needleUrl from '../assets/living/record-needle.m4a?url&no-inline'
+import fastUrl from '../assets/living/record-scratch-fast.m4a?url&no-inline'
+import slowUrl from '../assets/living/record-scratch-slow.m4a?url&no-inline'
 import { Sketch } from './sketch.ts'
 
 type View = { x: number; y: number; z: number }
@@ -48,6 +52,27 @@ const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * met
 const route = garageCourse(track)
 /** Cars never get darker than this, so that nobody loses theirs in a dark corner. */
 const carLeast = .8
+
+/** Baked light falls on a surface as if it were smooth, so stone, cloth and wood would look flat wherever the sun does not reach. This tells
+ *  each spot where most of its light comes from, the big windows, the fire or one of the two lamps, and lets the relief catch it. */
+const reliefLines = [
+  { chunk: 'lightmapPS', from: 'void getLightMap() {', to: `
+    void leanTo(inout vec3 lean, vec3 lamp, float bright) { vec3 to = lamp - vPositionW; float far = dot(to, to) + .02; lean += to * (bright / (far * sqrt(far))); }
+    float reliefLight() {
+      #ifdef LIT_NEEDS_NORMAL
+        vec3 lean = vec3(.10, .62, .78) * .55;
+        leanTo(lean, vec3(-3.95, .32, .0), .85);
+        leanTo(lean, vec3(1.78, 1.0, -2.96), .30);
+        leanTo(lean, vec3(-3.545, 1.44, -3.1), .42);
+        lean = normalize(lean);
+        return clamp(1.0 + 1.25 * (dot(dNormalW, lean) - dot(dVertexNormalW, lean)), .45, 1.7);
+      #else
+        return 1.0;
+      #endif
+    }
+    void getLightMap() {` },
+  { chunk: 'lightmapPS', from: 'dLightmap = storedLight(dLightmap);', to: 'dLightmap = storedLight(dLightmap) * reliefLight();' },
+] as const
 
 const colourOf = (hex: string) => new Color().fromString(hex)
 
@@ -168,6 +193,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.vertexColorGamma = true
         for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
         changeShader(device, material, roomLines)
+        changeShader(device, material, reliefLines)
         material.setParameter('gamesShade', shadows)
         material.update()
         const glass = seeThrough(material)
@@ -327,7 +353,9 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'living'
-  const sounds = livingSounds(living.hazards, hazardSounds(), hazardVoices())
+  const voices = hazardVoices(), sounds = livingSounds(living.hazards, hazardSounds(), voices)
+  const deck = recordPlayer(living.hazards.record, voices, { fast: fastUrl, slow: slowUrl, needle: needleUrl })
+  let playedTo: number | undefined
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (LivingPose | undefined)[], props: Props, scene: LivingDrawing = {}) {
@@ -371,7 +399,10 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       }
     }
     fadeWhatHides(watched)
-    effects.draw(clock, watched, seen)
+    // The song bends under this driver's own car, whatever the picture shows, and under nobody else's.
+    deck.step(mine === undefined ? undefined : poses[mine], playedTo === undefined ? 0 : Math.max(0, Math.min(.1, clock.time - playedTo)))
+    playedTo = clock.time
+    effects.draw(clock, watched, seen, deck)
     sounds(clock, view, poses)
     for (const item of props) {
       const node = loose.get(item.name)
