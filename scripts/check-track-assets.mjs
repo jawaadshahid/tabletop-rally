@@ -1,3 +1,5 @@
+import { deliveryKey, assetOrigin, deliveryTypes } from '../server/asset-delivery.ts'
+import { extname } from 'node:path'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -12,7 +14,7 @@ assert.ok(files.some(file => file.startsWith('garden-sounds-') && file.endsWith(
 assert.equal(files.filter(file => file.endsWith('.m4a')).length, 17, 'garden-sounds, thirteen songs and the Living Room\'s three record sounds')
 const port = 5197
 const server = spawn(process.execPath, ['server/start.ts'], {
-  env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, RALLY_R2_KEYS: '', PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
 })
 try {
   await Promise.race([
@@ -38,12 +40,47 @@ try {
   for (const file of files) {
     const response = await fetch('http://127.0.0.1:' + port + '/assets/' + encodeURIComponent(file))
     assert.equal(response.status, 200, file)
-    if (file.endsWith('.glb')) assert.equal(response.headers.get('content-type'), 'model/gltf-binary')
+    const mime = deliveryTypes[extname(file)]
+    if (mime) assert.equal(response.headers.get('content-type'), mime, file)
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL(file, assets)))
     console.log('Verified', file)
   }
 } finally {
   server.kill()
+}
+
+// Check real release filenames and the opt-in route without contacting Cloudflare.
+const approved = new Map()
+for (const file of files) {
+  if (!deliveryTypes[extname(file)]) continue
+  const key = deliveryKey(file, await readFile(new URL(encodeURIComponent(file), assets)))
+  assert.ok(key, file)
+  if (!file.startsWith('garden-sounds-')) approved.set(file, key)
+}
+const trial = spawn(process.execPath, ['server/start.ts'], {
+  env: { ...process.env, RALLY_R2_KEYS: [...approved.values()].join(','), PORT: String(port + 1) },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+try {
+  await Promise.race([
+    once(trial.stdout, 'data'),
+    once(trial, 'exit').then(() => { throw Error('Trial server exited during startup') }),
+  ])
+  for (const file of files) {
+    const url = 'http://127.0.0.1:' + (port + 1) + '/assets/' + encodeURIComponent(file) + '?test=private'
+    const response = await fetch(url, { redirect: 'manual', method: 'HEAD' })
+    const key = approved.get(file)
+    assert.equal(response.status, key ? 302 : 200, file)
+    assert.equal(response.headers.get('location'), key ? assetOrigin + '/' + key : null, file)
+    if (key && file.endsWith('.m4a')) {
+      const seek = await fetch(url, { redirect: 'manual', headers: { Range: 'bytes=8-15' } })
+      assert.equal(seek.status, 302)
+      assert.equal(seek.headers.get('location'), assetOrigin + '/' + key)
+      assert.equal(seek.headers.get('cache-control'), 'no-store')
+    }
+  }
+} finally {
+  trial.kill()
 }
 
 await import('./audit-assets.mjs')
