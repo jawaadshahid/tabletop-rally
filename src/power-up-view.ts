@@ -7,7 +7,7 @@ import { cameraPitch } from './isometric.ts'
 import { powerUpModels } from './power-up-models.ts'
 import { oilStreaks } from './oil-streaks.ts'
 import { jetSmoke } from './jet-smoke.ts'
-import { capsuleHover, carriedKinds, hornReach, powerUpKinds } from './power-ups.ts'
+import { capsuleHover, pickRing, unpackLoads, hornReach, powerUpKinds } from './power-ups.ts'
 import type { PowerUpKind, PowerUpMotion } from './power-ups.ts'
 
 type Point = { x: number; y: number; z: number }
@@ -110,7 +110,7 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
   const flat = new Entity('Power-up glows and rings', app)
   flat.enabled = false
   app.root.addChild(flat)
-  const capacity = 34000, positions = new Float32Array(capacity * 3), colours = new Uint8Array(capacity * 4)
+  const capacity = 46000, positions = new Float32Array(capacity * 3), colours = new Uint8Array(capacity * 4)
   const mesh = new Mesh(app.graphicsDevice)
   mesh.clear(true, false, capacity)
   let count = 0
@@ -283,7 +283,7 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
           ring(place, .7, 43, 50, dark, .55 * grown, 0)
           // The pool its light makes on the road, and a ring about as wide as the reach of a car that takes it.
           ring(place, .74, 0, 36, glow, (.3 + .1 * pulse) * grown, .6 * grown)
-          dashes(place, .78, 36, 41, seconds * 1.2 + i, glow, grown)
+          dashes(place, .78, pickRing - 6, pickRing, seconds * 1.2 + i, glow, grown)
           const wave = (seconds * .8 + i * .37) % 1
           ring(place, .8, 40 + 32 * wave, 44 + 32 * wave, glow, 0, .7 * (1 - wave) * grown)
           // The shaft: low down only its far side, so that nothing veils the toy, and brightest just above. A paler core stands on the toy.
@@ -303,7 +303,7 @@ export function powerUpView(app: AppBase, road: Road, world: Ground, scale: numb
         if (!car) continue
         const beat = .55 + .25 * Math.sin(seconds * 7)
         if (caught) ring(car, .9, 21, 23.5, catchBlue, .7, .7)
-        const next = carriedKinds[carried]
+        const [next] = unpackLoads(carried)
         if (next) ring(car, 1, 26, 28.5, glows[next], beat, beat)
         if (busy & 2) firing.set(Number(slot), car)
         if (busy & 4) blaze(car, seconds + Number(slot))

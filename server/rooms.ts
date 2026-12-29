@@ -1,4 +1,5 @@
-import { hornReach } from '../src/power-ups.ts'
+import { carriedKinds, hornReach } from '../src/power-ups.ts'
+import type { CarriedKind } from '../src/power-ups.ts'
 import { pickAiNames } from './ai-names.ts'
 import { SteeringClock } from '../src/steering-timing.ts'
 import { garageRace } from './garage-race.ts'
@@ -45,7 +46,7 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: boolean }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: CarriedKind }
 }
 
 /** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
@@ -145,13 +146,14 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
   if (racing) {
     // The button is let go between presses.
     const controls = ai.mind!.drive(room.desk.driver(player.slot), others), carried = room.desk.carries(player.slot)
-    // It keeps oil for somebody close behind it, the horn for somebody beside it, and the jets for when it is driving fast and straight.
-    ai.use = !ai.use && (carried === 'jets' ? Math.abs(controls.steering ?? 0) < .12 && Math.hypot(player.car.vx, player.car.vy) > 260
-      : carried === 'horn' ? others.some(car => car !== player.car && inEarshot(player.car, car))
-      : carried === 'slick' && others.some(car => car !== player.car && followed(player.car, car)))
+    // It keeps oil for somebody close behind it, the horn for somebody beside it, and the jets for where they would bring it down on the road.
+    const suits = { jets: () => Math.abs(controls.steering ?? 0) < .12 && room.desk.leapsWell(player.slot),
+      horn: () => others.some(car => car !== player.car && inEarshot(player.car, car)),
+      slick: () => others.some(car => car !== player.car && followed(player.car, car)) }
+    ai.use = ai.use ? undefined : carried.find(kind => suits[kind]())
     // A supercharged boost is for the straights.
     const boost = !!room.desk.driver(player.slot).car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
-    return { ...controls, use: ai.use, ...(boost && { boost }) }
+    return { ...controls, ...(ai.use && { use: ai.use }), ...(boost && { boost }) }
   }
   ai.mind!.rest()
   return idleControls
@@ -207,7 +209,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundVictory = undefined
   room.order = []
   room.desk = simulations[room.setup.track ?? defaultCourse]()
-  if (room.setup.powerUps) room.desk.usePowerUps()
+  if (room.setup.powerUps) room.desk.usePowerUps(room.setup.mode === 'elimination')
   resetReadiness(room.setup)
   beginRound(room, tick)
 }
@@ -385,7 +387,7 @@ function isInput(value: unknown): value is DriveInput {
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
     (controls.boost === undefined || typeof controls.boost === 'boolean') &&
-    (controls.use === undefined || typeof controls.use === 'boolean') &&
+    (controls.use === undefined || typeof controls.use === 'boolean' || (carriedKinds as readonly unknown[]).includes(controls.use)) &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
     (controls.aim === undefined || (Number.isFinite(controls.aim) && Math.abs(controls.aim) <= 4)) &&

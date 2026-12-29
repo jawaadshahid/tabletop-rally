@@ -262,7 +262,7 @@ export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string>
   battery: 'Boost battery · Hold boost: faster, for twice as long',
   catch: 'Safety catch · Saves your next fall',
   slick: 'Oil slick · Press Oil to pour it behind you',
-  jets: 'Jet pack · Press Jump to fly',
+  jets: 'Jet pack · Press Jump to leap across the map',
   horn: 'Air horn · Press Horn to spin out cars close by',
   oiled: 'Oil! Spinning out',
   honked: 'Air horn! Spinning out',
