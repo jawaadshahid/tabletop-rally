@@ -14,6 +14,8 @@ export const mapSongs: Record<CourseId, string> = {
   kitchen: 'Dinner Rush',
   // Until it has a song of its own, the Living Room borrows the Games Room's.
   living: 'Cue Ball Grand Prix',
+  // Until it has a song of its own, the Supermarket borrows the Kitchen's.
+  supermarket: 'Dinner Rush',
   bathroom: 'Bathtub Grand Prix',
   games: 'Cue Ball Grand Prix',
   desk: 'Desktop Derby',

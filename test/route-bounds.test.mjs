@@ -8,8 +8,9 @@ import { games } from '../src/games/games-course.ts'
 import { office } from '../src/office/office-course.ts'
 import { bathroom } from '../src/bathroom/bathroom-course.ts'
 import { living } from '../src/living/living-course.ts'
+import { supermarket } from '../src/supermarket/supermarket-course.ts'
 
-for (const data of [track, games.track, office.track, bathroom.track, garden.track, kitchen.track, living.track]) {
+for (const data of [track, games.track, office.track, bathroom.track, garden.track, kitchen.track, living.track, supermarket.track]) {
   const { n, points, locate } = garageCourse(data)
   test(`bounded search matches an exhaustive window across ${n} route segments`, () => {
     // A window centred on zero starting at -n wraps. Instead start at index n

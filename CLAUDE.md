@@ -51,6 +51,7 @@ When asked to pick up feedback, follow the [review workflow](CONTRIBUTING.md#wor
 | Garden (not the Garage Shed) | [Garden guide](art/garden/README.md), `art/garden/`, `src/garden/`, `server/garden-race.ts` |
 | Kitchen | [Kitchen guide](art/kitchen/README.md), `art/kitchen/`, `src/kitchen/`, `server/kitchen-race.ts` |
 | Living Room | [Living Room guide](art/living/README.md), `art/living/`, `src/living/`, `server/living-race.ts` |
+| Supermarket | [Supermarket guide](art/supermarket/README.md), `art/supermarket/`, `src/supermarket/`, `server/supermarket-race.ts` |
 | Nursery | [Nursery guide](art/nursery/README.md), `art/nursery/`, `src/nursery/`, `server/nursery-race.ts` |
 | Bedroom | [Bedroom guide](art/bedroom/README.md), `art/bedroom/`, `src/bedroom/`, `server/bedroom-race.ts` |
 | Home Office | [Home Office guide](art/office/README.md), `art/office/`, `src/office/`, `server/office-race.ts` |

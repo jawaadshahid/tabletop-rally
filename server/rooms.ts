@@ -26,6 +26,7 @@ import { gardenRace } from './garden-race.ts'
 import { gamesRace } from './games-race.ts'
 import { kitchenRace } from './kitchen-race.ts'
 import { livingRace } from './living-race.ts'
+import { supermarketRace } from './supermarket-race.ts'
 import { nurseryRace } from './nursery-race.ts'
 import { bedroomRace } from './bedroom-race.ts'
 import { officeRace } from './office-race.ts'
@@ -63,7 +64,7 @@ const nobody = { readyState: WebSocket.CLOSED, bufferedAmount: 0, send() {}, clo
  *  connection leaves, the gas would let go and catch again by itself. Letting go of a pedal is a message of its own. */
 const inputHold = .6
 
-const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace, bedroom: bedroomRace, living: livingRace } satisfies Record<Course['id'], typeof garageRace>
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace, bedroom: bedroomRace, living: livingRace, supermarket: supermarketRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
