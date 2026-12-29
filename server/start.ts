@@ -1,4 +1,4 @@
-import { deliveryUrl } from './asset-delivery.ts'
+import { deliveryTypes, deliveryUrl } from './asset-delivery.ts'
 import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
@@ -19,12 +19,7 @@ const garage = await readFile(new URL('garage-shed.html', dist))
 const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
 const assets = new Map<string, { content: Buffer; type: string; remote?: string }>()
 const contentTypes: Record<string, string> = {
-  '.glb': 'model/gltf-binary',
-  '.m4a': 'audio/mp4',
-  '.bin': 'application/octet-stream',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
+  ...deliveryTypes,
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
