@@ -128,7 +128,7 @@ export const restingClock = (): SupermarketClock => ({ time: 0, lids: [0, -1] })
 // ---------------------------------------------------------------- what they do to cars
 const wheelKeeps = .88                          // of a car's speed, each time one of the trolley's wheels meets it
 const orangeKeeps = .8
-const lidGrip = .8, wetGrip = .5                // frosted glass, and the floor under the sprays
+const lidGrip = .25, wetGrip = .5               // frosted glass, for steering only (see `ice`), and the floor under the sprays
 const stickyDrag = 3.2, stickyCrawl = 150       // 1/s, down to this speed: jam on the tyres
 const shoppingKeeps = .9
 
@@ -164,7 +164,7 @@ export function supermarketHazards(spec: SupermarketHazards, world: Pick<GarageW
     if (under?.kind === 'lid') {
       const [now] = clock.lids
       if (overHole(lids, now, lidAt(clock.time).open, x, y)) return ground(x, y, lids.floor + 1, 0)
-      return { ...under, grip: lidGrip }
+      return { ...under, grip: lidGrip, ice: true }
     }
     if (under?.kind === 'floor' && within({ x, y }, mist.floor)) {
       const { wet } = mistAt(clock.time)
