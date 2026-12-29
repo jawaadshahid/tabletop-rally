@@ -106,8 +106,11 @@ def lay(data, group_at):
     # Arrows: on the level only, not on the keys, in the spilt drink or on the bed, where nothing would stay stuck.
     keys, bed = data["hazards"]["keyboard"], data["hazards"]["bed"]
     wet = [(sum(p[0] for p in s["p"]) / len(s["p"]), sum(p[1] for p in s["p"]) / len(s["p"])) for s in data["shapes"] if s["n"] == "sticky"]
+    tank = data["hazards"]["snake"]["tank"]              # the bark in it hides the floor: tank.py lays its own
     for i in range(13, n, 26):
         x, y, z = points[i]
+        if z < 20 and tank["x0"] - 190 < x < tank["x1"] + 190 and tank["y0"] < y < tank["y1"]:
+            continue
         if not all(abs(points[(i + d) % n][2] - z) < .5 for d in (-3, -2, -1, 1, 2, 3)) \
                 or z > 20 and keys["x0"] - 30 < x < keys["x1"] + 30 and keys["y0"] - 60 < y < keys["y1"] + 60 \
                 or z > 20 and bed["x0"] < x < bed["x1"] and bed["y0"] < y < bed["y1"] or any(math.hypot(x - a, y - b) < 150 for a, b in wet):

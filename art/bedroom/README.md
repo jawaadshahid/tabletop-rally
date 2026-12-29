@@ -51,6 +51,9 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 - **Dust under the bed** drifts about. A ball of it clings to a car and slows it until the car is out in the open again.
 - **The keyboard** lies in the middle of the road on the desk, the size a keyboard is. A car that drives over the keys is rattled and
   slowed; there is room to pass it on either side.
+- **The snake** lives in a glass tank that the road runs through, in at one end and out at the other. Every 8.4 s it glides round to the other side, its body over
+  the road as it goes: a car hops over that. Then it lies still clear of the road, draws its neck back for a second, hissing, and strikes across the lane. A car it catches
+  is thrown to the side. It follows from the clock alone, so rooms send nothing for it. `snakeAt`; `snake-view.ts` draws it and `tank.py` its tank.
 - **The speaker** thumps. On each beat it pushes a car that is in front of it out across the road.
 - **The dart blaster** stands on a tripod by the front straight. A lamp blinks and a red dot sweeps the road for just over a second, then
   four foam darts come one after another. Each knocks a car sideways and turns it a little. `blasterAt`.
@@ -87,15 +90,20 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
   Where Blender is a Python module (`pip install bpy`), `python3 art/bedroom/run.py art/bedroom/build_bedroom_art.py -- --quick` runs it.
   It was built with Blender 5.3. Afterwards run `node scripts/compress-models.mjs`.
 - The picture in the track menu, `src/assets/brand/room-bedroom.webp` (470 by 836), is taken from the game, because the sleeper and the duvet
-  are only drawn there: `/bedroom.html?look=3.99,1.33,.55&zoom=1.15&time=1.4&seed=1&slow=.001` in a window of that shape, without the controls.
+  are only drawn there: `/bedroom.html?look=3.99,1.33,.55&zoom=1.15&time=1.95&seed=1&slow=.001` in a window of that shape, without the controls.
 - It uses Home Office's kit (`art/office/making.py`, `build_office_art.py`) and the Nursery's light cleaning (`art/nursery/light.py`).
 - The models are in `bedding.py` (mattress, pillows, the heaps of clothes), `furniture.py` (walls, window, wardrobe, desk and what is on
   it, bedside table, the boards and the mirror), `clutter.py` (rug, beanbag, console, amp, guitar, hamster cage and the rest of the floor),
-  `edges.py` (what lies along the road) and `moving.py` (the sleeper's head, shoulders and arm, the wardrobe door, the hamster and its
+  `edges.py` (what lies along the road) `tank.py` (the snake's tank) and `moving.py` (the wardrobe door, the hamster and its
   ball, the cans). `pieces.py` has what they share, `tape.py` the tape and arrows, `make_textures.py` the cloth and carpet.
 - The floor is fitted carpet (`floor` in `furniture.py`, `pile` in `make_textures.py`): paler where the cars go round, darker under the bed.
 - The duvet's cover is one 1.44 m picture (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
 - The duvet is not in the room model: see above.
+- The sleeper is `sleeper_body.py`: skin, T-shirt and hair sculpted by script, each one surface, bent by six joints in `src/bedroom/sleeper-model.ts`. `sleeper.ts` (`framesOf`)
+  and `armAt` say where the joints are, so cars hit the arm that is seen. Run `python3 art/bedroom/run.py art/bedroom/sleeper_body.py`; add `-- --look out.png face` for a picture only.
+  After moving a joint run `duvet-bodies.mjs` and `duvet_sim.py` again, so that the cloth lies over it.
+- `weather()` in `build_bedroom_art.py` greys, mottles and wears everything a little, and plain plastic, paint and varnish share the `scuffed` picture. `backs()` turns over whatever was laid
+  the wrong way round, which the game would not draw; `-- --backs` lists what is left.
 
 ## Not done yet
 

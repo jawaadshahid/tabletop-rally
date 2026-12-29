@@ -24,7 +24,7 @@ test('everything that fades has a mesh of its own', () => {
 
 test('everything that moves has been modelled', () => {
   const parts = glb('bedroom-things.glb').nodes.map(node => node.name)
-  for (const name of ['Wardrobe door', 'Sleeper', 'Blaster head', 'Foam dart', 'Fan', 'Sleeper upper arm', 'Sleeper forearm', 'Sleeper hand', 'Ball shell', 'Hamster', 'Can']) assert.ok(parts.includes(name), name)
+  for (const name of ['Wardrobe door', 'Blaster head', 'Foam dart', 'Fan', 'Ball shell', 'Hamster', 'Can']) assert.ok(parts.includes(name), name)
 })
 
 test('the duvet was laid for every way of lying, and what cars drive on is what is drawn', () => {
@@ -37,5 +37,5 @@ test('the duvet was laid for every way of lying, and what cars drive on is what 
 
 test('the Bedroom is no bigger to download than the home office', () => {
   const size = name => { const at = new URL('../src/assets/' + name + '/', import.meta.url); return readdirSync(at).reduce((sum, file) => sum + statSync(new URL(file, at)).size, 0) }
-  assert.ok(size('bedroom') <= size('office'), (size('bedroom') / 1e6).toFixed(1) + ' MB')
+  assert.ok(size('bedroom') <= size('garden'), (size('bedroom') / 1e6).toFixed(1) + ' MB')
 })

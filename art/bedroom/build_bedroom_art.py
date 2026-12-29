@@ -5,6 +5,7 @@
     ... -- --keep-light the same shapes with new materials or reflections: no bake
     ... -- --tally      only builds, and says where the corners go
     ... -- --peek 3.4,1.5,2.4 out.png   only a quick look at the models round that spot on the plan, so many metres across
+    ... -- --backs      only builds, and names whatever shows its back to the game's camera, which the game does not draw
     ... -- --save       also write art/bedroom/bedroom.blend, to look round in Blender
 
 Where Blender is a Python module instead (pip install bpy), art/bedroom/run.py runs it: python3 art/bedroom/run.py art/bedroom/build_bedroom_art.py -- --quick
@@ -39,6 +40,7 @@ import moving                                                            # noqa:
 import furniture                                                         # noqa: E402  (its models add themselves to MODELS)
 import bedding                                                           # noqa: E402,F401
 import clutter                                                           # noqa: E402,F401
+import tank                                                              # noqa: E402,F401
 import edges                                                             # noqa: E402,F401
 import tape                                                              # noqa: E402
 import light as cleaning                                                 # noqa: E402  (art/nursery/light.py)
@@ -95,7 +97,7 @@ def road_marks():
 def shrink_pictures():
     """Half size is plenty for these: cars see them from well above, and it keeps the download within Home Office's."""
     for image in bpy.data.images:
-        size = {"rug": 512, "rug-nrm": 256, "knit-nrm": 256}.get(name := os.path.splitext(os.path.basename(image.filepath))[0])
+        size = {"rug": 512, "rug-nrm": 256, "knit-nrm": 256, "pile-nrm": 512}.get(name := os.path.splitext(os.path.basename(image.filepath))[0])
         if name in ("planks-orm", "painted-orm"):                       # how they shine
             size = image.size[0] // 2
         if size and image.size[0] > size:
@@ -189,6 +191,41 @@ def weld(path):
 
 
 
+# ------------------------------------------------------------------ lived in
+CLEAN = {"void", "spilt slime", "lit", "print", "cover", "tape", "mirror", "glint", "glint pane", "glint streak", "spilt", "liquid", "glass", "pile", "carpet", "duvet", "sheet", "bark", "chrome", "gloss"}
+
+
+def weather():
+    """Nothing in a teenager's room is one clean colour. Everything is a little lighter here and darker there, greyer on top where dust lies,
+    dirty where it meets the carpet, and worn pale along its edges."""
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH" or "Tint" not in o.data.color_attributes or not o.data.materials or o.data.materials[0].name in CLEAN:
+            continue
+        mesh, name = o.data, o.data.materials[0].name
+        hard = name in ("painted", "satin", "plastic", "timber", "card", "board", "alloy", "planks", "walnut")
+        n = len(mesh.loops)
+        tint, at = np.empty(n * 4), np.empty(n, int)
+        mesh.color_attributes["Tint"].data.foreach_get("color", tint)
+        mesh.loops.foreach_get("vertex_index", at)
+        tint = tint.reshape(-1, 4)
+        world = [o.matrix_world @ v.co for v in mesh.vertices]
+        own = Vector((hash(o.name) % 97, hash(o.name) % 89, 0)) if False else Vector((0, 0, 0))
+        k = np.array([1 + .13 * noise.noise(p * 4.3 + own) + .08 * noise.noise(p * 17) for p in world])
+        z = np.array([p.z for p in world])
+        k *= 1 - .24 * np.clip(1 - z / .045, 0, 1) * (z > -.01)
+        tone = tint[:, :3] * k[at][:, None]
+        turn, areas = o.matrix_world.to_3x3(), [f.area for f in mesh.polygons]
+        most = max(areas)
+        for f, area in zip(mesh.polygons, areas):
+            here, normal = slice(f.loop_start, f.loop_start + f.loop_total), turn @ f.normal
+            if normal.z > .8:                                           # dust
+                tone[here] = tone[here] * .93 + np.array([.42, .40, .37]) * .07 * tone[here].mean() ** .3
+            if hard and len(areas) < 400 and area < .10 * most and max(abs(c) for c in f.normal) < .95:
+                tone[here] = tone[here] * 1.10 + .012
+        tint[:, :3] = np.clip(tone, 0, 1)
+        mesh.color_attributes["Tint"].data.foreach_set("color", tint.astype(np.float32).ravel())
+
+
 # ------------------------------------------------------------------ all of it
 def build():
     waiting, corners, tally = set(), lambda: sum(len(me.vertices) for me in bpy.data.meshes), {}
@@ -210,6 +247,8 @@ def build():
             print(f"TALLY {n:7d} {name}")
         print("TALLY", corners(), "in all")
         sys.exit()
+    weather()
+    backs()
     print("Still plain:", ", ".join(sorted(waiting)))
 
 
@@ -296,6 +335,9 @@ def peek(x, y, span, path, samples=24):
     eye.rotation_quaternion = back.to_track_quat("Z", "Y")
     for o in (sun, eye):
         scene.collection.objects.link(o)
+    for o in scene.objects:                                             # the sun comes through the walls here, as if they were glass
+        if o.name.startswith(("Wall.", "On the walls")):
+            o.visible_shadow = o.visible_diffuse = False
     scene.camera = eye
     r = scene.render
     r.engine, r.resolution_x, r.resolution_y, r.resolution_percentage, r.filepath = "CYCLES", 1000, 760, 100, path
@@ -304,6 +346,42 @@ def peek(x, y, span, path, samples=24):
     scene.view_settings.view_transform = "Standard"
     bpy.ops.render.render(write_still=True)
 
+
+def backs():
+    """Whatever is seen from behind: Blender draws that too, the game does not, so a face laid the wrong way round is a hole there. A piece that
+    mostly shows its back is turned over; what is left is told."""
+    from mathutils.bvhtree import BVHTree
+    from collections import Counter
+    fronts, turned_ = Counter(), Counter()
+    verts, faces, whose = [], [], []
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH" and not o.data.materials[0].name.startswith(("glint", "spilt")):
+            first = len(verts)
+            verts += [o.matrix_world @ v.co for v in o.data.vertices]
+            faces += [[first + i for i in p.vertices] for p in o.data.polygons]
+            whose += [o] * len(o.data.polygons)
+    tree, pitch, found = BVHTree.FromPolygons(verts, faces), math.radians(66), Counter()
+    back = Vector((math.cos(pitch) * math.sqrt(.5), -math.cos(pitch) * math.sqrt(.5), math.sin(pitch)))
+    for i in range(int(ROOM[0] / .012)):
+        for j in range(int(ROOM[1] / .012)):
+            spot = Vector((i * .012 - MID[0], MID[1] - j * .012, 0))
+            hit, normal, n, _ = tree.ray_cast(spot + back * 6, -back)
+            if hit is not None:
+                (turned_ if normal.dot(back) < -.05 else fronts)[whose[n].name] += 1
+    for name, n in turned_.items():
+        o = bpy.data.objects[name]
+        if n > 2 * fronts[name]:
+            o.data.flip_normals()
+        else:
+            found[(name.rsplit(".", 1)[0], o.data.materials[0].name)] += n
+    for (name, material), n in found.most_common():
+        print(f"BACKS {n * 1.44:7.0f} cm2  {name} ({material})")
+
+
+if "--backs" in ARGS:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    build()
+    sys.exit()
 
 if "--peek" in ARGS:                                                    # only a look at the models; nothing else is written
     bpy.ops.wm.read_factory_settings(use_empty=True)

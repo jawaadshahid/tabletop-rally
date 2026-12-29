@@ -129,23 +129,36 @@ export function bodyOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side' | 'knee
     return { ax: spec.x + ax * metre, ay: ay * metre, az: (az + rise) * metre, bx: spec.x + bx * metre, by: by * metre, bz: (bz + rise) * metre, r: r * metre }
   })
 }
+/** Where a sculpted sleeper's joints are, as art/bedroom/sleeper_body.py has them: lying on their back, in metres, x from the middle of the head towards the feet, y to
+ *  their left and z up. `pivot` is how far up their chest the line is that they roll about. */
+export const joints = { neck: [.105, 0, .074], shoulder: [.232, .168, .064], elbow: [.232, .452, .064], wrist: [.232, .702, .068], pivot: .06, face: .104 } as const
+export const armLong = { upper: (joints.elbow[1] - joints.shoulder[1]) * metre, fore: (joints.wrist[1] - joints.elbow[1]) * metre, palm: 33 }
+type Point = { x: number; y: number; z: number }
+
+/** How their chest and head lie: where a spot on the model comes on the plan, by the line they roll about. Heights are over the sheet. The chest and the head turn
+ *  towards the same side as the knees do, 0 being face up; the head turns a little further, and rests on the pillow. */
+export function framesOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>, pillow = 65) {
+  const k = smooth(Math.abs(pose.side)) * Math.sign(pose.side), lean = Math.abs(k), half = Math.sin(Math.PI * lean) ** 2
+  // On a side they lie on a shoulder, so their spine is higher; half way over they come up on to it.
+  const chest = { x: spec.x - k * 14, y: spec.head, z: 50 + 40 * lean + 12 * half, turn: k * 1.2 }
+  const head = { x: spec.x + k * 10, y: spec.head + 15 - 4 * lean, z: pillow * .56 + 62 - 16 * lean + 14 * half, turn: k * 1.32 }
+  const spot = ([mx, my, mz]: readonly number[]): Point => {
+    const cos = Math.cos(chest.turn), sin = Math.sin(chest.turn), across = my * metre, up = (mz - joints.pivot) * metre
+    return { x: chest.x + across * cos + up * sin, y: chest.y + mx * metre, z: chest.z - across * sin + up * cos }
+  }
+  return { chest, head, spot }
+}
 /** Where their head lies on the pillow, and which way their face is turned: 0 up, towards a side as they turn on to it. */
 export function headOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>) {
-  const k = smooth(Math.abs(pose.side)) * Math.sign(pose.side)
-  return { x: spec.x + k * .035 * metre, y: spec.head, turn: k * 1.25 }
+  const { head } = framesOf(spec, pose)
+  return { x: head.x, y: head.y, turn: head.turn }
 }
-
-/** What shows of them above the duvet, as the duvet meets it: the two shoulders, the chest between them, the neck and the head. Heights are over the sheet.
- *  The renderer stands its model of them on the same line (bedroom-render.ts), and the cloth is laid over these (art/bedroom/duvet_sim.py). */
-export const spineHigh = 52
+/** What shows of them above the duvet, as the duvet meets it: two shoulders with the tops of their arms, the chest, the neck and the head. The cloth is laid over these
+ *  (art/bedroom/duvet_sim.py), so they stand where the model of them does. */
 export function bustOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>): Limb[] {
-  const { x, turn } = headOf(spec, pose), lean = Math.abs(Math.sin(turn)), spine = spineHigh + 18 * lean, y = spec.head
-  const shoulder = (side: number): Limb => {
-    const sx = x + side * 96 * Math.cos(turn) * .95, sz = Math.max(34, spine - 16 + side * 96 * Math.sin(turn))
-    return { ax: sx, ay: y + 118, az: sz, bx: sx - side * 10, by: y + 190, bz: sz, r: 36 }
-  }
-  return [shoulder(-1), shoulder(1), { ax: x, ay: y + 112, az: spine - 6, bx: x, by: y + 230, bz: spine - 8, r: 50 }, { ax: x, ay: y + 40, az: spine + 2, bx: x, by: y + 110, bz: spine - 4, r: 26 },
-    { ax: x, ay: y - 8, az: spine + 8, bx: x, by: y + 12, bz: spine + 8, r: 50 }]
+  const { head, spot } = framesOf(spec, pose), rod = (a: readonly number[], b: readonly number[], r: number): Limb => { const p = spot(a), q = spot(b); return { ax: p.x, ay: p.y, az: p.z, bx: q.x, by: q.y, bz: q.z, r } }
+  return [...[-1, 1].map(k => rod([.245, k * .165, .062], [.36, k * .178, .058], 35)), ...[-1, 0, 1].map(k => rod([.27, k * .075, .060], [.47, k * .072, .062], 53)),
+    { ax: head.x, ay: head.y + 40, az: head.z - 10, bx: head.x, by: head.y + 105, bz: head.z - 24, r: 28 }, { ax: head.x, ay: head.y - 8, az: head.z, bx: head.x, by: head.y + 12, bz: head.z, r: 48 }]
 }
 
 // ---------------------------------------------------------------- the duvet over them

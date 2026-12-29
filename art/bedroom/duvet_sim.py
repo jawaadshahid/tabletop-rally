@@ -75,8 +75,9 @@ def room():
     for s in track["shapes"]:
         if s["n"] in ("Pillow", "Second pillow", "Bolster"):
             cos, sin = math.cos(s["heading"]), math.sin(s["heading"])
-            hx, hy = s["halfX"] * .9, s["halfY"] * .9
-            made.append(block(s["n"], [((s["x"] + cos * u * hx - sin * v * hy) * U, (s["y"] + sin * u * hx + cos * v * hy) * U) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], BED - .01, s["z1"] * U * (.8 if s["n"] == "Bolster" else .92)))
+            fit = 1.03 if s["n"] == "Bolster" else 1.05 if s["n"] == "Second pillow" else .9
+            hx, hy = s["halfX"] * fit, s["halfY"] * fit
+            made.append(block(s["n"], [((s["x"] + cos * u * hx - sin * v * hy) * U, (s["y"] + sin * u * hx + cos * v * hy) * U) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], BED - .01, s["z1"] * U * (1.02 if s["n"] != "Pillow" else .92)))
     # The heap of clothes: wider at the floor than on top, where the road is, with a roll along each edge that keeps cars on it.
     bm = bmesh.new()
     n, rows = 24, []

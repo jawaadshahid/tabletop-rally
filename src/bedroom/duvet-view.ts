@@ -10,6 +10,8 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
 /** The cover's pattern repeats this often, in metres: as `duvet` in art/bedroom/pieces.py. */
 const repeat = 1.44
+/** How many places across the bed its top edge is told at. */
+export const hemPlaces = 24
 type Road = { points: readonly (readonly number[])[]; edges: readonly number[]; tape: StandardMaterial }
 
 /** `laid` is bedroom-duvet.bin. `metres` is how long a unit is in the engine. The cloth takes `material`, and fades as it does. */
@@ -22,9 +24,6 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
   const cloth = new Float32Array(laid.slice(at, at += count * 8))
   const places = head.poses.map(() => new Int16Array(laid.slice(at, at += count * 6))), open = head.poses.map(() => new Uint8Array(laid.slice(at, at += count)))
   const order = duvetLies.map(name => head.poses.indexOf(name))
-  // The engine's triangles turn the other way: its third axis is the plan's second.
-  for (let k = 0; k < indices.length; k += 3) { const b = indices[k + 1]; indices[k + 1] = indices[k + 2]; indices[k + 2] = b }
-
   const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), colours = new Uint8Array(count * 4).fill(255), uvs = new Float32Array(count * 2), printed = new Float32Array(count * 2), plan = new Float32Array(count * 3)
   for (let k = 0; k < count; k++) { uvs[k * 2] = cloth[k * 2] / repeat; uvs[k * 2 + 1] = cloth[k * 2 + 1] / repeat }
   // What the road's tape is printed over: the bed and the heap beyond its foot.
@@ -44,10 +43,60 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
   const node = new Entity('Duvet', app), instance = new MeshInstance(mesh, material)
   node.addComponent('render', { meshInstances: [instance], castShadows: true })
   app.root.addChild(node)
+  // Its edge is piped, as a cover's is: a cord sewn in all the way round, which also gives it a thickness.
+  const rim: number[] = []
+  {
+    const seen = new Map<number, number>(), key = (a: number, b: number) => a * 65536 + b
+    for (let k = 0; k < indices.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) seen.set(key(indices[k + a], indices[k + b]), 1)
+    const next = new Map<number, number>()
+    for (const edge of seen.keys()) { const a = Math.floor(edge / 65536), b = edge % 65536; if (!seen.has(key(b, a))) next.set(a, b) }
+    for (let at = next.keys().next().value!; next.has(at);) { rim.push(at); const to = next.get(at)!; next.delete(at); at = to }
+  }
+  const round = 6, cord = new Mesh(app.graphicsDevice), cordAt = new Float32Array(rim.length * round * 3), cordOut = new Float32Array(rim.length * round * 3), piping = new StandardMaterial()
+  {
+    const order: number[] = []
+    rim.forEach((_, i) => { for (let k = 0; k < round; k++) { const a = i * round + k, b = i * round + (k + 1) % round, c = (i + 1) % rim.length * round + k, d = (i + 1) % rim.length * round + (k + 1) % round; order.push(a, b, c, b, d, c) } })
+    cord.clear(true, false, rim.length * round, order.length)
+    cord.setIndices(order)
+    cord.setPositions(cordAt)
+    cord.setNormals(cordOut)
+    cord.update()
+    Object.assign(piping, { diffuse: new Color(.74, .71, .64), gloss: .12, useMetalness: true, metalness: 0, cull: CULLFACE_NONE })
+    piping.update()
+  }
+  const edging = new Entity('Duvet piping', app)
+  edging.addComponent('render', { meshInstances: [new MeshInstance(cord, piping)], castShadows: false })
+  app.root.addChild(edging)
+  function pipe() {
+    const n = rim.length, thick = 5 * metres
+    for (let i = 0; i < n; i++) {
+      const p = rim[i] * 3, a = rim[(i + n - 1) % n] * 3, b = rim[(i + 1) % n] * 3
+      let tx = positions[b] - positions[a], ty = positions[b + 1] - positions[a + 1], tz = positions[b + 2] - positions[a + 2]
+      const l = Math.hypot(tx, ty, tz) || 1
+      tx /= l; ty /= l; tz /= l
+      const ux = normals[p], uy = normals[p + 1], uz = normals[p + 2], sx = ty * uz - tz * uy, sy = tz * ux - tx * uz, sz = tx * uy - ty * ux
+      for (let k = 0; k < round; k++) {
+        const c = Math.cos(k * 2 * Math.PI / round), s = Math.sin(k * 2 * Math.PI / round), q = (i * round + k) * 3
+        for (const [j, out] of [sx * c + ux * s, sy * c + uy * s, sz * c + uz * s].entries()) { cordAt[q + j] = positions[p + j] + out * thick; cordOut[q + j] = out }
+      }
+    }
+    cord.setPositions(cordAt)
+    cord.setNormals(cordOut)
+    cord.update()
+  }
   const tape = taped(app, bed, road, print, metres), stuck = new Entity('Tape on the duvet', app)
   stuck.addComponent('render', { meshInstances: [new MeshInstance(mesh, tape.onCloth)], castShadows: false })
   app.root.addChild(stuck)
 
+  // Its top edge, told as how far down the bed it lies at each of so many places across: sleeper-model.ts leaves out what is under it.
+  const top = Array.from({ length: count }, (_, k) => k).filter(k => cloth[k * 2 + 1] < .001).sort((a, b) => cloth[a * 2] - cloth[b * 2]), hem = new Float32Array(hemPlaces)
+  function edge() {
+    for (let i = 0; i < hemPlaces; i++) {
+      const x = bed.x0 + (bed.x1 - bed.x0) * i / (hemPlaces - 1)
+      let best = Infinity
+      for (const k of top) { const off = Math.abs(plan[k * 3] - x); if (off < best) { best = off; hem[i] = plan[k * 3 + 1] * metres } }
+    }
+  }
   let shown = ''
   /** `time` is what makes it tremble before they move, and rise and fall as they breathe. */
   function draw(duvet: Duvet, time: number) {
@@ -70,14 +119,15 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
       printed[k * 2] = (x - print.x0) / (print.x1 - print.x0)
       printed[k * 2 + 1] = (y - print.y0) / (print.y1 - print.y0)
       // Darker down in the folds and against the bed, as it was found to be when it was laid.
-      const shade = 255 * (.3 + .7 * smooth((light / 255 - .5) / .45))
+      const shade = 255 * (.42 + .58 * smooth((light / 255 - .5) / .45))
       colours[k * 4] = colours[k * 4 + 1] = colours[k * 4 + 2] = shade
     }
     normals.fill(0)
     for (let k = 0; k < indices.length; k += 3) {
       const a = indices[k] * 3, b = indices[k + 1] * 3, c = indices[k + 2] * 3
       const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2], vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2]
-      const nx = uz * vy - uy * vz, ny = ux * vz - uz * vx, nz = uy * vx - ux * vy
+      // As the file has them they face up on the plan, whose axes the engine takes in another order: so it is the other way round here.
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
       for (const i of [a, b, c]) { normals[i] += nx; normals[i + 1] += ny; normals[i + 2] += nz }
     }
     for (let p = 0; p < normals.length; p += 3) {
@@ -85,8 +135,10 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
       normals[p] /= long; normals[p + 1] /= long; normals[p + 2] /= long
     }
     send()
+    pipe()
+    edge()
   }
-  return { draw, nodes: [node, stuck, tape.node], instances: [instance] }
+  return { draw, hem, nodes: [node, edging, stuck, tape.node], instances: [instance] }
 }
 
 /** The road's lines and arrows over the bed and down the duvet, in the floor's tape (art/bedroom/tape.py): orange down each side and cream arrows along it.
@@ -119,7 +171,13 @@ function taped(app: AppBase, bed: BedSpec, { points, edges, tape }: Road, print:
   // Down the heap the road is as wide as the heap, so there its lines run a little in from the two edges; by its end they have come to where the floor's own begin.
   const alongside = (i: number, side: number, jog: number): [number, number] => {
     const [x, y] = points[(i + n) % n]
-    if (y <= bed.y1) return beside(i, side * (edges[(i + n) % n] - 6 + jog))
+    if (y <= bed.y1) {
+      // Over the last of the bed they swing on to the lines that go on down the heap, so that neither has a kink in it.
+      const flat = beside(i, side * (edges[(i + n) % n] - 6 + jog)), near = smooth((flat[1] - bed.y1 + 230) / 230)
+      if (!near) return flat
+      const [p, q, r] = side > 0 ? [a, d, b] : [b, c, a], long = Math.hypot(r[0] - p[0], r[1] - p[1]), slope = (q[0] - p[0]) / (q[1] - p[1])
+      return [flat[0] + (p[0] + (r[0] - p[0]) / long * (13 + jog) + (flat[1] - bed.y1) * slope - flat[0]) * near, flat[1]]
+    }
     const t = onHeap(x, y) ?? 0, [p, q, r, s] = side > 0 ? [a, d, b, c] : [b, c, a, d], ex = p[0] + (q[0] - p[0]) * t, ey = p[1] + (q[1] - p[1]) * t, fx = r[0] + (s[0] - r[0]) * t, fy = r[1] + (s[1] - r[1]) * t, long = Math.hypot(fx - ex, fy - ey)
     const [gx, gy] = beside(i, side * (edges[(i + n) % n] - 3.25)), floor = smooth((t - .6) / .35), ix = ex + (fx - ex) / long * (13 + jog), iy = ey + (fy - ey) / long * (13 + jog)
     return [ix + (gx - ix) * floor, iy + (gy - iy) * floor]

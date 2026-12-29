@@ -11,10 +11,12 @@ import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, studSounds } from '../nursery/bricks.ts'
-import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, sprayAt, thumpAt, thumpEvery } from './hazards.ts'
+import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, snakeAt, sprayAt, thumpAt, thumpEvery } from './hazards.ts'
 import type { bedroomHazards } from './hazards.ts'
-import { headOf, spineHigh } from './sleeper.ts'
+import { headOf } from './sleeper.ts'
+import { sleeperModel } from './sleeper-model.ts'
 import { duvetView } from './duvet-view.ts'
+import { snakeView } from './snake-view.ts'
 import envUrl from '../assets/bedroom/bedroom-env.webp?url&no-inline'
 import lightUrl from '../assets/bedroom/bedroom-lightmap.webp?url&no-inline'
 import roadLight from '../assets/bedroom/bedroom-light.json' with { type: 'json' }
@@ -22,6 +24,8 @@ import roomUrl from '../assets/bedroom/bedroom-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/bedroom/bedroom-shade.webp?url&no-inline'
 import duvetUrl from '../assets/bedroom/bedroom-duvet.bin?url'
+import sleeperUrl from '../assets/bedroom/bedroom-sleeper.bin?url&no-inline'
+import sleeperPaintUrl from '../assets/bedroom/bedroom-sleeper.webp?url&no-inline'
 import thingsUrl from '../assets/bedroom/bedroom-things.glb?url'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
@@ -221,6 +225,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const whole = parts.map(part => {
       const front = new MeshInstance(part.instance.mesh!, nearest, part.instance.node)
       front.drawBucket = 101
+      if (part.instance.skinInstance) { front.skinInstance = part.instance.skinInstance; front.cull = false }
       return { ...part, front }
     })
     const node = new Entity('Nearest of ' + render.entity.name, app)
@@ -270,6 +275,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       // The room stands still: its shadows are baked, and for what moves all of it throws its shade together.
       instance.castShadows = false
       instance.mask = MASK_AFFECT_LIGHTMAPPED
+      if (material.name.startsWith('glint')) { parts.push({ instance, solid: material, glass: looks.get(material)! }); continue }      // glass shades nothing
       const at: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
       instance.mesh!.getPositions(at)
       // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_bedroom_art.py).
@@ -394,22 +400,13 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       fades(g, render, (render.meshInstances ?? []).map(instance => { const solid = instance.material as StandardMaterial; return { instance, solid, glass: seeThrough(solid) } }))
     }
   }
-  const aim = new Quat(), towards = new Vec3()
-  /** Lays a limb, which is modelled along its own x from its joint, from one spot to another: both in units. */
-  function reach(node: Entity, from: View, to: View, long: number) {
-    node.setPosition(from.x * metres, from.z * metres, from.y * metres)
-    towards.set(to.x - from.x, to.z - from.z, to.y - from.y)
-    const far = towards.length()
-    node.setRotation(aim.setFromDirections(Vec3.RIGHT, towards.normalize()))
-    node.setLocalScale(far / long, 1, 1)
-  }
-
   // The duvet: its cover is the same cloth as the pillowcases', which came with the room.
   const cover = [...looks.keys()].find(look => look.name === 'duvet'), quilt = materialFor('#5d7ea6')
   if (cover) { quilt.diffuse = Color.WHITE; quilt.diffuseMap = cover.diffuseMap; quilt.normalMap = cover.normalMap; quilt.bumpiness = .45 }
   quilt.diffuseVertexColor = true
   quilt.gloss = .08
   quilt.cull = CULLFACE_NONE
+  quilt.twoSidedLighting = true                                     // where it has folded over, its underside is lit as its top is
   quilt.update()
   // The road goes over it in the same tape as over the floor.
   const masking = [...looks.keys()].find(look => look.name === 'tape'), stuck = materialFor('#ffffff')
@@ -424,15 +421,9 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   for (const node of duvet.nodes) canFade('bed', node)
 
   // Whoever is under it: their head on the pillow, their shoulders above the duvet's edge, and the arm that comes out for the phone.
-  const skin = '#e2b596', shirt = '#d9d4c9'
-  // Head, neck and shoulders are one model, so that they stay together however they lie. It turns about the line of their spine.
-  const bust = made('Sleeper', skin, s => { s.blob(0, 0, 50, 54, 42, 50, 16); s.blob(150, 0, 10, 80, 105, 58, 16) })
-  const upperArm = made('Sleeper upper arm', shirt, s => { s.blob(50, 0, 0, 62, 24, 24, 12) }), foreArm = made('Sleeper forearm', skin, s => { s.blob(50, 0, 0, 60, 19, 19, 12) })
-  const hand = made('Sleeper hand', skin, s => { s.blob(0, 0, 0, 34, 24, 9, 12) })
-  for (const node of [bust, upperArm, foreArm, hand]) canFade('bed', node)
-  /** Their spine, which the model turns about, is this far over the sheet, and this far up the model. */
-  const spineIn = 30, bustAt = new Vec3()
-  for (const child of bust.children) child.translateLocal(0, -spineIn * metres, 0)
+  const tee = [...looks.keys()].find(look => look.name === 'sheet')
+  const teen = sleeperModel(app, sleeper, bed, duvet.hem, bed.z, spec.pillow.z - bed.z, metres, await (await fetch(sleeperUrl)).arrayBuffer(), await createImageBitmap(await download(sleeperPaintUrl)), tee)
+  canFade('bed', teen.node)
   // Sleep, as it is drawn: three letters that drift up from the pillow, each bigger than the last. They face the camera.
   const [cx, cy, cz] = toCamera, level = Math.hypot(cx, cy), facing = { u: [-cy / level, cx / level, 0], v: [-cz * cx / level, -cz * cy / level, level] }
   const onScreen = (a: number, b: number): Point => [0, 1, 2].map(k => a * facing.u[k] + b * facing.v[k]) as unknown as Point
@@ -451,6 +442,8 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const ringOf = (inner: number, outer: number, z: number, sides = 40) => { const s = new Sketch(); for (let i = 0; i < sides; i++) { const [a, b] = [i, i + 1].map(k => k * 2 * Math.PI / sides), at = (angle: number, d: number): Point => [d * Math.cos(angle), d * Math.sin(angle), z]; s.face(at(a, inner), at(a, outer), at(b, outer), at(b, inner)) } return s }
   const faint = (c: string, opacity: number) => { const material = glowing(c); Object.assign(material, { opacity, blendType: BLEND_NORMAL, depthWrite: false }); material.update(); return material }
   const alarmRings = [0, 1].map(() => { const node = add('Alarm', ringOf(.88, 1, 0), faint('#ffcf5a', .7)); node.render!.castShadows = false; return node })
+
+  const snake = snakeView(app, spec.snake, metres)
 
   // The wardrobe's door, on its hinge.
   const leaf = made('Wardrobe door', '#e3c595', s => { s.box({ x: -door.wide / 2, y: 0, z0: 0, z1: door.high, halfX: door.wide / 2, halfY: door.thick / 2, heading: 0 }) })
@@ -541,17 +534,8 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
     duvet.draw(lying, time)
 
-    // They turn as one, and come up on to a shoulder as they do.
-    const at = headOf(sleeper, pose), breath = Math.sin(time * 1.9), lean = Math.abs(Math.sin(at.turn))
-    bustAt.set(at.x, sleeper.head, bed.z + spineHigh + breath * .7 + 18 * lean)
-    place(bust, bustAt.x, bustAt.y, bustAt.z, Math.PI / 2, 0, at.turn)
-    const arm = armAt(spec, clock.seed, time, pose.side)
-    for (const node of [upperArm, foreArm, hand]) node.enabled = arm.reach > .02 && !isHidden('bed')
-    if (arm.reach > .02) {
-      reach(upperArm, arm.shoulder, arm.elbow, 100)
-      reach(foreArm, arm.elbow, arm.hand, 100)
-      place(hand, arm.hand.x, arm.hand.y, arm.hand.z, Math.atan2(arm.hand.y - arm.elbow.y, arm.hand.x - arm.elbow.x))
-    }
+    const at = headOf(sleeper, pose), arm = armAt(spec, clock.seed, time, pose.side)
+    teen.draw(pose, arm, Math.sin(time * 1.9), pose.stir)
     const asleep = !arm.ringing && arm.reach < .05 && !pose.stir
     snores.forEach((node, i) => {
       const k = (time * .42 + i / 3) % 1
@@ -573,6 +557,9 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       const wide = 20 + 70 * k
       node.setLocalScale(wide, 1, wide)
     })
+
+    const viper = snakeAt(spec.snake, time)
+    snake.draw(viper, time)
 
     const wants = doorWants(time), jolt = wants.rattle * .035 * Math.sin(time * 61)
     place(leaf, door.x, door.y, 0, -(clock.door + jolt))
@@ -671,6 +658,9 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     struck = Number(arm.down)
     sound('groan', arm.down && arm.since < 1.5 + .5, ear, pillow, 260, 170, .5)
     hold('rattle', wants.rattle * .3, ear, door, 900)
+    // It hisses as it draws back, drags over the bark as it goes, and strikes with a snap.
+    hold('hiss', viper.warns ? .34 * Math.min(1, viper.coil * 1.4) : viper.gliding ? .07 : 0, ear, viper.body[0], viper.warns ? 4200 : 1900)
+    sound('strike', viper.strike > .3 && viper.struck, ear, viper.body[0], 3200, 700, .16, true)
     knock('doorOut' + Math.floor(time / 9), clock.door > doorWas + .02 && clock.door > .3, ear, door, 'wood', 1, .7)
     knock('doorShut' + Math.floor(time / 9), clock.door < .02 && doorWas >= .02, ear, door, 'wood', .6, .9)
     sound('creak', clock.door < doorWas - .001 && clock.door > .2, ear, door, 420, 610, .5)
