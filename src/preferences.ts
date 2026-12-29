@@ -10,7 +10,6 @@ export const mapSongs: Record<CourseId, string> = {
   garden: 'Micro Turbo Cup',
   // Until it has a song of its own, the Beach borrows the Bathroom's.
   beach: 'Bathtub Grand Prix',
-  // Until it has a song of its own, the Bedroom borrows the Study's.
   bedroom: 'Midnight Caper',
   garage: 'Redline Clatter',
   kitchen: 'Dinner Rush',
