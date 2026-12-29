@@ -29,7 +29,6 @@ import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
 import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError, waitForStart } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
-import { screenBar, screenBarWanted } from './bar-side.ts'
 import { presentWin } from './race-celebration.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
@@ -45,8 +44,6 @@ const roomCode = invited !== null && roomCodePattern.test(invited) ? invited : n
 const soloRace = roomCode ? soloRaceIn(pageUrl) : undefined
 const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
-/** A design experiment for solo drives: the bar's left and right are the screen's (bar-side.ts). */
-const barByScreen = screenBarWanted(pageUrl) && !roomCode && rtt === undefined ? screenBar() : undefined
 const atMenu = !roomCode && rtt === undefined && opensMenu(pageUrl)
 const roomStatus = document.querySelector<HTMLElement>('#room-status')!
 const drivers = document.querySelector<HTMLUListElement>('#drivers')!
@@ -523,8 +520,7 @@ function showSteering(choice = savedSteering()) {
   segments(steeringChoice, 'steering', choice)
   document.querySelector('#steering-hint')!.textContent = choice === 'stick'
     ? 'Push or tap the ring on the side you want the car to go on screen.'
-    : 'Tap or slide left and right. ' + (barByScreen ? 'Left is always the left of the screen.'
-      : 'Left and right are the car’s own, so they swap over when it drives towards you.')
+    : 'Tap or slide left and right. Left and right are the car’s own, so they swap over when it drives towards you.'
 }
 steeringChoice.addEventListener('click', event => {
   const choice = (event.target as HTMLElement).dataset.steering
@@ -759,7 +755,6 @@ const pauseScreen = document.querySelector<HTMLDialogElement>('#pause-screen')!
 
 function startDrive(track: Course['id']) {
   const next = new URL('./?track=' + track, pageUrl)
-  if (screenBarWanted(pageUrl)) next.searchParams.set('bar', 'screen')
   if (rtt !== undefined) {
     next.searchParams.set('rtt', String(rtt))
     if (jitter) next.searchParams.set('jitter', String(jitter))
@@ -1077,7 +1072,7 @@ class RaceView {
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[keyActions.get(key)!] = true
-    driveButtons.apply(controls, !gridLocked, barByScreen && (push => barByScreen(push, this.soloCar)))
+    driveButtons.apply(controls, !gridLocked)
     if (stickOn && room) driveStick.point(controls, !gridLocked)
     else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
     if (!gridLocked && (controls.gas || controls.brake)) gameShell.classList.add('keyboard-help-faded')
