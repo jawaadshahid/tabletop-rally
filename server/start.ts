@@ -7,6 +7,13 @@ import { roomPath } from '../src/room-protocol.ts'
 import { attachRooms } from './rooms.ts'
 
 const dist = new URL('../dist/', import.meta.url)
+const installFiles = new Map<string, { bytes: Buffer; mime: string }>()
+for (const filename of ['ledge.webmanifest', 'ledge-192.png', 'ledge-512.png']) {
+  installFiles.set('/' + filename, {
+    bytes: await readFile(new URL(filename, dist)),
+    mime: filename.endsWith('.png') ? 'image/png' : 'application/manifest+json',
+  })
+}
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
 const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
@@ -58,6 +65,13 @@ const server = createServer((request, response) => profile(request, response, ()
       'Content-Length': page.length,
       'Cache-Control': 'no-cache',
     }).end(isHead ? undefined : page)
+  } else if (path && installFiles.has(path)) {
+    const { bytes, mime } = installFiles.get(path)!
+    response.writeHead(200, {
+      'Content-Type': mime,
+      'Content-Length': bytes.length,
+      'Cache-Control': 'no-cache',
+    }).end(isHead ? undefined : bytes)
   } else if (path === '/healthz') {
     response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       .end(isHead ? undefined : 'ok\n')
