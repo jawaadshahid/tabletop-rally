@@ -227,6 +227,37 @@ const adapters = {
       },
     }
   },
+  async supermarket(canvas: HTMLCanvasElement) {
+    const { supermarket, supermarketSession } = await import('./supermarket/supermarket-course.ts')
+    const { supermarketRenderer } = await import('./supermarket/supermarket-render.ts')
+    const { supermarketBetween, packSupermarket } = await import('./supermarket/supermarket-motion.ts')
+    const { officeFollower } = await import('./office/office-camera.ts')
+    const { inBetween } = await import('./garage/in-between.ts')
+    const session = supermarketSession(), drawn = inBetween(session), { car } = session.state
+    // The hazards as they are drawn, part of the way through the last step.
+    const now = () => packSupermarket(session.hazards.clock)
+    let was = now()
+    const hazards = { clock: supermarketBetween(was) }
+    const { draw, setCar } = await supermarketRenderer(canvas, [savedCar()], { world: session.world, hazards })
+    return {
+      session, widthAt: (sample: number) => supermarket.edges[sample], shortcut: undefined, world: session.world, setCar, driver: { car, recover: session.recover, get laps() { return session.state.laps }, get missed() { return session.state.missed } },
+      tick(controls: Controls) {
+        drawn.note()
+        was = now()
+        session.tick(controls)
+      },
+      shown: drawn.car, follow: officeFollower(),
+      get recovery() { return session.state.recoveries },
+      render(view: View, _delta: number, part: number) {
+        hazards.clock = supermarketBetween(was, now(), part)
+        draw(view, [drawn.car(part)], drawn.props(part))
+      },
+      timing() {
+        const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
+      },
+    }
+  },
   async nursery(canvas: HTMLCanvasElement) {
     const { nursery, nurserySession } = await import('./nursery/nursery-course.ts')
     const { nurseryRenderer } = await import('./nursery/nursery-render.ts')

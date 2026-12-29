@@ -22,7 +22,7 @@ export function project(points: Point[], x: number, y: number, from = 0, to = po
 }
 
 
-export type CourseId = 'desk' | 'games' | 'garage' | 'bathroom' | 'garden' | 'kitchen' | 'nursery' | 'bedroom' | 'living'
+export type CourseId = 'desk' | 'games' | 'garage' | 'bathroom' | 'garden' | 'kitchen' | 'nursery' | 'bedroom' | 'living' | 'supermarket'
 type Route = {
   id: CourseId
   name: string

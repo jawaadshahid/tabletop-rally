@@ -7,6 +7,7 @@ import { kitchenRoomCourse } from './kitchen/kitchen-room-course.ts'
 import { livingRoomCourse } from './living/living-room-course.ts'
 import { nurseryRoomCourse } from './nursery/nursery-room-course.ts'
 import { officeRoomCourse } from './office/office-room-course.ts'
+import { supermarketRoomCourse } from './supermarket/supermarket-room-course.ts'
 import type { Course, CourseId } from './route.ts'
 export type { Course, CourseId, Point } from './route.ts'
 
@@ -18,6 +19,7 @@ export const courses: Record<CourseId, Course> = {
   garage: garageRoomCourse,
   kitchen: kitchenRoomCourse,
   living: livingRoomCourse,
+  supermarket: supermarketRoomCourse,
   bathroom: bathroomRoomCourse,
   games: gamesRoomCourse,
   desk: officeRoomCourse,
