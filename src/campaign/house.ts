@@ -46,6 +46,20 @@ export function keepProgress(progress: Progress) {
   try { localStorage.setItem(stored, JSON.stringify(progress)) } catch { /* Lasts until the page is left. */ }
 }
 
+/** Two lots of progress made into one, for when a driver signs in on a second device: the most stars from either, every strip seen on
+ *  either, and nothing ever lost. Tries lost in a row count only where neither has a star yet. The order makes no difference, and nor does
+ *  doing it twice, so a server can do it with whatever it is sent. */
+export function mergeProgress(a: Progress, b: Progress): Progress {
+  const merged = nothingYet()
+  for (const name of [...known].sort()) {
+    const stars = Math.max(a.stars[name] ?? 0, b.stars[name] ?? 0), lost = Math.max(a.lost[name] ?? 0, b.lost[name] ?? 0)
+    if (stars) merged.stars[name] = stars
+    else if (lost) merged.lost[name] = lost
+  }
+  merged.seen = [...new Set([...a.seen, ...b.seen])].sort()
+  return merged
+}
+
 export const starsIn = (progress: Progress, room: CourseId) => eventIds.reduce((sum, event) => sum + (progress.stars[room + '/' + event] ?? 0), 0)
 /** The rooms whose doors are open. Each needs three stars for every room before it, wherever they were won. */
 export function openRooms(progress: Progress): Room[] {

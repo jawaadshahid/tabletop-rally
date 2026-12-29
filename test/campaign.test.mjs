@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
-import { eventIds, helpAfter, helped, hourNow, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { eventIds, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
 import { strip } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
@@ -46,6 +46,21 @@ test('three losses in a row bring help, a win ends it, and what is saved is read
   assert.equal(helped(progress, 'nursery', 'boss'), false)
   assert.deepEqual(readProgress('{"stars":{"bedroom/race":3,"bedroom/boss":9,"loft/race":2,"desk/task":"3"},"seen":["opening",4,"opening"],"lost":{"bedroom/task":-1}}'), { stars: { 'bedroom/race': 3 }, lost: {}, seen: ['opening'] })
   for (const bad of [null, 'not json', '[]', '7', 'null']) assert.deepEqual(readProgress(bad), nothingYet())
+})
+
+test('progress from two devices is made into one, the same whichever way round, with nothing lost', () => {
+  const phone = { stars: { 'bedroom/race': 3, 'bedroom/task': 1 }, lost: { 'bedroom/boss': 2 }, seen: ['opening', 'bedroom/open'] }
+  const laptop = { stars: { 'bedroom/race': 1, 'bedroom/boss': 2 }, lost: { 'nursery/race': 1 }, seen: ['opening'] }
+  const both = mergeProgress(phone, laptop)
+  assert.deepEqual(both, { stars: { 'bedroom/race': 3, 'bedroom/task': 1, 'bedroom/boss': 2 }, lost: { 'nursery/race': 1 }, seen: ['bedroom/open', 'opening'] })
+  assert.deepEqual(mergeProgress(laptop, phone), both)
+  assert.deepEqual(mergeProgress(both, phone), both)
+  assert.deepEqual(readProgress(JSON.stringify(both)), both)
+  // Everything won and seen still fits in what the profile service accepts in one request (server/profiles.ts).
+  const everything = nothingYet()
+  for (const room of rooms) for (const event of eventIds) everything.stars[room.id + '/' + event] = 3
+  everything.seen = ['opening', ...rooms.flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
+  assert.ok(JSON.stringify(everything).length < 1500, JSON.stringify(everything).length + ' characters')
 })
 
 test('races: in both rooms a quick driver beats the rival and Ace, and a slow one still finishes with a star', () => {
