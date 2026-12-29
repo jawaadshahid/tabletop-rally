@@ -79,11 +79,10 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   let picks: ReturnType<typeof powerUps> | undefined
   return {
     join,
-    /** Puts capsules on the road for this race: power-ups.ts. Not on a slippery patch, nor where a car could not stand.
-     *  `together` is for Elimination, with everybody in one picture: a leap is shorter there. */
-    usePowerUps(together = false) {
+    /** Puts capsules on the road for this race: power-ups.ts. Not on a slippery patch, nor where a car could not stand. */
+    usePowerUps() {
       picks = powerUps(course, spot => standing({ ...spot, heading: course.pose(spot.sample).heading }) &&
-        (world.support(spot.x, spot.y, spot.z + 2)?.grip ?? 0) >= 1, undefined, together)
+        (world.support(spot.x, spot.y, spot.z + 2)?.grip ?? 0) >= 1)
     },
     /** The road, for whoever has to find their way round it without eyes: see ai-driver.ts. */
     course,

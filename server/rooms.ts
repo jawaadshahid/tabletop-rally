@@ -209,7 +209,7 @@ export function startRace(room: Room, tick: number, mode: RaceMode) {
   room.roundVictory = undefined
   room.order = []
   room.desk = simulations[room.setup.track ?? defaultCourse]()
-  if (room.setup.powerUps) room.desk.usePowerUps(room.setup.mode === 'elimination')
+  if (room.setup.powerUps) room.desk.usePowerUps()
   resetReadiness(room.setup)
   beginRound(room, tick)
 }

@@ -3,7 +3,7 @@
 // help whoever took them. Three are carried until their driver presses for them: the oil, poured out behind the car as it drives, for the
 // cars that follow; the jets, which throw the car tumbling through the air, across the map if need be; and the air horn, whose blast
 // spins out every car close by. The room moves every car exactly as before; a power-up only changes what the car carries into that step.
-import { clearDrift, fixedStep } from './driving.ts'
+import { boostedMost, clearDrift, fixedStep } from './driving.ts'
 import { carBody, wheels } from './garage/garage-physics.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 
@@ -56,21 +56,19 @@ export const slickBreak = 75          // units: points further apart than this a
 export const slickReach = 20          // units from its line to a car's middle: half its width, and most of half a car's
 // The jets throw the car forwards and up over whatever is in the way, turning it right over once, and set it down gently.
 export const jetHigh = 175            // units above the road: over barriers, props and cars, and under most tables
-export const jetSpeed = 950           // units/s along the ground, twice what a car does flat out
-/** ...but no more than this where all share one picture, so that the rest can keep up with whoever leaps. */
-const nearSpeed = 560
+export const jetSpeed = 480           // units/s along the ground: a little more than a car does flat out. One that was already faster stays so
 const jetsFor = .95                   // s
 const jetThrust = 5200                // units/s²: how hard they push it along...
 const jetPush = 5200                  // ...and up at most, gravity included
 const jetTurn = 1.5                   // rad/s: how fast the driver can still turn it up there
 const jetGap = 34                     // units kept clear between the car's wheels and the top of whatever it is flying beneath
-const jetCoast = 620, jetSlows = 900  // units/s it slows to once they are spent, and units/s² it does so by
+const jetSlows = 900                  // units/s²: how fast a supercharged car slows to the usual boost once they are spent
 const jetFall = 460                   // units/s: no faster than this does it come down, from however high
 export const tumbleFor = 1.25         // s it takes to go right over
 /** How far over it is, 0 to 1, so long after it took off: slowly at first and last. */
 export const tumbled = (time: number) => { const t = Math.max(0, Math.min(1, time / tumbleFor)); return t * t * (3 - 2 * t) }
 /** About how far one leap goes over level ground. */
-export const leapLength = 1240        // units
+export const leapLength = 720         // units
 // Oil spins a car right round, once, while it slides on the way it was going. It then has oily tyres until it has rolled them clean.
 export const spinFor = 1.1            // s
 const spinSlows = .8                  // what is left of the car's speed as it starts to spin
@@ -171,8 +169,8 @@ export function ownPlaces(road: Road, spots: readonly CapsuleSpot[]): (PowerUpKi
 }
 
 /** One race's power-ups. `safe` says whether one may stand at a spot: the room knows what is in the way there. `arrange` says what stands
- *  at each spot, and `near` whether leaps are to be short ones. */
-export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () => true, arrange = ownPlaces, near = false) {
+ *  at each spot. */
+export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () => true, arrange = ownPlaces) {
   // Seconds until something is there again: 0 is there now. The same thing comes back to the same place.
   const found = capsuleSpots(road, safe), kinds = arrange(road, found)
   const spots = found.flatMap((spot, i) => kinds[i] ? [{ ...spot, back: 0, kind: kinds[i] }] : [])
@@ -243,7 +241,7 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
     } else car.vz = Math.max(car.vz, -jetFall)
     // However high it was, that is not a fall: the jets set it down.
     car.peak = Math.min(car.peak, car.z + 100)
-    const faster = firing ? Math.min(Math.max(speed, near ? nearSpeed : jetSpeed), speed + jetThrust * fixedStep) : Math.max(Math.min(speed, jetCoast), speed - jetSlows * fixedStep)
+    const faster = firing ? Math.min(Math.max(speed, jetSpeed), speed + jetThrust * fixedStep) : Math.max(Math.min(speed, boostedMost), speed - jetSlows * fixedStep)
     const going = (speed > 40 ? Math.atan2(car.vy, car.vx) : car.heading) + steer * jetTurn * fixedStep
     car.vx = Math.cos(going) * faster
     car.vy = Math.sin(going) * faster

@@ -273,8 +273,8 @@ test('each power-up stands where the road ahead suits it, and the same one comes
 })
 
 /** A car with the jets on a track, moved to a sample of its road a little at a time, so that the race knows how far round it is. */
-function jetCar(race, together) {
-  race.usePowerUps(together)
+function jetCar(race) {
+  race.usePowerUps()
   const { spots, holds } = race.garageState().pick, me = race.join(0), { car } = me, { course } = race
   const step = controls => race.step([{ slot: 0, controls: { ...idleControls, ...controls } }], true, true)
   const put = sample => { Object.assign(car, course.pose(sample), { vx: 0, vy: 0, vz: 0, phase: 'surface' }); step({ gas: true }) }
@@ -287,7 +287,7 @@ function jetCar(race, together) {
   return { me, car, course, step, move, held: () => race.garageState().pick.held?.[0] }
 }
 
-test('the jets wait for a press, then throw the car far and fast over the map, right over once and down on its wheels', () => {
+test('the jets wait for a press, then throw the car over what is ahead, right over once and down on its wheels', () => {
   const { car, step, held } = jetCar(officeRace())
   assert.ok(unpackLoads(held()[1]).includes('jets'), 'carried, beside whatever it passed on the way')
   const from = { ...car }
@@ -309,7 +309,7 @@ test('the jets wait for a press, then throw the car far and fast over the map, r
   assert.ok(fast > jetSpeed - 20, 'as fast as they go: ' + fast)
   assert.ok(Math.abs(Math.abs(over) - 2 * Math.PI) < .05, 'once right over: ' + over)
   assert.ok(Math.abs(car.roll) < .05, 'and level: ' + car.roll)
-  assert.ok(Math.hypot(car.x - from.x, car.y - from.y) > 900, 'a long way')
+  assert.ok(Math.hypot(car.x - from.x, car.y - from.y) > 600, 'a long way')
 })
 
 test('under something low the jets keep the car beneath it, and from high up they set it down gently', () => {
