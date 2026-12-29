@@ -33,9 +33,10 @@ function attempt({ top = 435, pause = 0, run = mowerRun() } = {}) {
   assert.fail('the chase never ended')
 }
 
-test('the mower chase is a preview: not in the build, and no menu leads to it', () => {
-  assert.doesNotMatch(read('../vite.config.ts'), /mower/i)
-  for (const file of ['../index.html', '../src/main.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /mower-chase|campaign/i, file)
+test('the mower chase is a page of its own: built and served for hosted previews, and no menu leads to it', () => {
+  assert.match(read('../vite.config.ts'), /mowerChase: 'mower-chase\.html'/)
+  assert.match(read('../server/start.ts'), /path === '\/mower-chase\.html'/)
+  for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /mower-chase|campaign/i, file)
   assert.match(read('../mower-chase.html'), /src\/campaign\/mower-chase-page\.ts/)
 })
 

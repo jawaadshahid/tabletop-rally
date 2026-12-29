@@ -8,6 +8,8 @@ import { attachRooms } from './rooms.ts'
 const dist = new URL('../dist/', import.meta.url)
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
+// The campaign's mower chase in rough, to try on a phone from a hosted preview. No menu leads to it.
+const mowerChase = await readFile(new URL('mower-chase.html', dist))
 const assets = new Map<string, { content: Buffer; type: string }>()
 const contentTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
@@ -42,8 +44,8 @@ const server = createServer((request, response) => profile(request, response, ()
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html') {
-    const page = path === '/garage-shed.html' ? garage : index
+  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html' || path === '/mower-chase.html') {
+    const page = path === '/garage-shed.html' ? garage : path === '/mower-chase.html' ? mowerChase : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': page.length,

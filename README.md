@@ -38,7 +38,7 @@ A rough first try at the campaign's mower chase, to find out whether being chase
 
 - `?pace=1.1` makes the mower a tenth quicker and `?pace=.9` a tenth slower. `?part=.6` starts six tenths of the way to the nest.
 - The rules and their numbers are in `src/campaign/mower-chase.ts`, the road it runs on in `src/campaign/mower-run.ts`, and the page in `src/campaign/mower-chase-page.ts`. `test/mower-chase.test.mjs` drives it.
-- The page is not part of the production build and no menu leads to it.
+- No menu leads to the page. It is built and served at `/mower-chase.html` so that it can be tried on a phone from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
 
 ### Solo network practice
 

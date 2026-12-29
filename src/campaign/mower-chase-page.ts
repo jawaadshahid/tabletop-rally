@@ -1,5 +1,5 @@
 // The page behind mower-chase.html: the campaign's mower chase in rough shapes, to find out whether being chased is fun before anything
-// is modelled. It is the Garden's preview page with a mower behind the car. Not part of the build, and no menu leads here.
+// is modelled. It is the Garden's preview page with a mower behind the car. No menu leads here.
 // ?pace=1.1 makes the mower a tenth quicker, ?pace=.9 a tenth slower. ?part=.6 starts six tenths of the way to the nest, to try the end.
 // Messages are short on purpose: on a phone held upright they sit just under the car.
 import '../style.css'
