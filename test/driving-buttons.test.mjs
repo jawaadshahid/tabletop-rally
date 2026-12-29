@@ -254,3 +254,30 @@ test('document zoom prevention leaves single touches and native input events alo
     assert.equal(document.dispatchEvent(new Event(type, { cancelable: true })), true, type)
   }
 })
+
+test('there is a button for everything carried, the newest biggest, and each uses its own', t => {
+  const button = kind => Object.assign(new EventTarget(), { dataset: { carried: kind }, hidden: true, style: {}, classes: new Set(), setAttribute() {},
+    classList: { toggle(name, on) { this.on = { ...this.on, [name]: on } } } })
+  const buttons = ['slick', 'jets', 'horn'].map(button), panel = { hidden: true, querySelectorAll: () => buttons }
+  const window = new EventTarget(), document = Object.assign(new EventTarget(), { querySelectorAll: () => [], querySelector: name => name === '#use-buttons' ? panel : null })
+  Object.assign(globalThis, { window, document })
+  t.after(() => { delete globalThis.window; delete globalThis.document })
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const controls = bindDrivingButtons(), sent = () => { const input = {}; controls.apply(input); return input.use }
+  controls.carried(['jets', 'slick'])
+  assert.deepEqual([panel.hidden, ...buttons.map(b => b.hidden)], [false, false, false, true])
+  assert.deepEqual(buttons.slice(0, 2).map(b => b.classList.on.newest), [false, true])
+  assert.equal(sent(), undefined)
+  buttons[0].dispatchEvent(new Event('pointerdown', { cancelable: true }))
+  assert.equal(sent(), 'slick')
+  now += 250
+  assert.equal(sent(), undefined, 'one press')
+  buttons[1].dispatchEvent(new Event('pointerdown', { cancelable: true }))
+  assert.equal(sent(), undefined, 'a second tap at once was not meant for the one that moved up')
+  now += 300
+  buttons[1].dispatchEvent(new Event('pointerdown', { cancelable: true }))
+  assert.equal(sent(), 'jets')
+  controls.carried([])
+  assert.equal(panel.hidden, true)
+})
