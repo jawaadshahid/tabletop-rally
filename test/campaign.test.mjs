@@ -32,7 +32,8 @@ test('the house starts in the Bedroom, and finishing each event once always open
   // Extra stars from the others stand in for a boss that will not be beaten, and a worse try never takes any away.
   const stuck = nothingYet()
   record(stuck, 'bedroom', 'race', 2)
-  assert.equal(record(stuck, 'bedroom', 'task', 1), true)
+  assert.equal(record(stuck, 'bedroom', 'task', 1), false, 'not before the boss has been faced')
+  assert.equal(record(stuck, 'bedroom', 'boss', 0), true, 'and losing to it is enough')
   record(stuck, 'bedroom', 'race', 1)
   assert.equal(starsIn(stuck, 'bedroom'), 3)
 })

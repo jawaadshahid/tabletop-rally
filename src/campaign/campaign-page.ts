@@ -28,7 +28,7 @@ import { nursery } from '../nursery/nursery-course.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
-import { eventIds, helped, helpAfter, hourNow, keepProgress, nothingYet, openRooms, record, rooms, savedProgress, starsIn } from './house.ts'
+import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen } from './house.ts'
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
@@ -125,7 +125,7 @@ function card() {
   show(`<div class="column"><div class="house-top"><div><h2>${room.name}</h2><p class="soft">${hourText(room.hour)} · ${chapters[id]}</p></div><b>${starsIn(progress, id)} / 9 ★</b></div>
     <div class="room-events">${eventIds.map(event => { const { name, what } = events[id][event]; return `<button type="button" data-event="${event}"><span class="kind">${kinds[event]}</span>${stars(progress.stars[id + '/' + event] ?? 0)}<span class="name">${name}</span><span class="what">${what}${event === 'boss' && helped(progress, id, event) ? ` <b>You have lost ${helpAfter} times running, so ${easier[id]} for now, for two stars at most.</b>` : ''}</span></button>` }).join('')}</div>
     <div class="row"><button type="button" class="plain" id="back">House</button><button type="button" class="plain" id="story">Story again</button></div>
-    <p class="soft">${shut ? `Three stars for each room so far, won in any of these, open the ${after.name} door.` : `The ${after.name} door is open.`}</p></div>`)
+    <p class="soft">${shut ? bossFaced(progress, id) || starsIn(progress, id) < starsToOpen ? `Three stars for each room so far open the ${after.name} door, once you have faced the boss.` : `You have the stars. Face the boss, win or lose, to open the ${after.name} door.` : `The ${after.name} door is open.`}</p></div>`)
   for (const button of screen.querySelectorAll<HTMLElement>('[data-event]')) button.addEventListener('click', () => begin(button.dataset.event as EventId))
   on('#back', house)
   on('#story', () => comic(`${id}/open`, card, true))
@@ -354,7 +354,7 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   const onward = firstBoss ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
   show(`<div class="column result"><h2>${won ? events[room][event].name : 'So close'}</h2>${stars(won)}<p>${line}</p>${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
     ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
-    <button type="button" class="go" id="on">${onward}</button><div class="row">${won ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
+    <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
   on('#on', () => firstBoss ? comic(ending, house) : opened ? house() : !won ? play(event) : following ? begin(following) : house())
   on('#again', () => play(event))
   on('#card', card)

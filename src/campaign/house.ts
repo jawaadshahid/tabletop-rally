@@ -19,7 +19,8 @@ export const rooms: readonly Room[] = [
 ]
 /** The hour the lawn is mown. */
 export const mowingAt = 16
-/** Stars held for each open room before the next one opens: finishing all three events once is always enough. */
+/** Stars held for each open room before the next one opens: finishing all three events once is always enough. The room's boss has to have
+ *  been faced as well, won or lost, so that everyone meets it and nobody is held up by it. */
 export const starsToOpen = 3
 
 const stored = 'rally-campaign'
@@ -61,10 +62,12 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
 }
 
 export const starsIn = (progress: Progress, room: CourseId) => eventIds.reduce((sum, event) => sum + (progress.stars[room + '/' + event] ?? 0), 0)
-/** The rooms whose doors are open. Each needs three stars for every room before it, wherever they were won. */
+/** Has this room's boss been played to the end, either way? */
+export const bossFaced = (progress: Progress, room: CourseId) => !!(progress.stars[room + '/boss'] || progress.lost[room + '/boss'])
+/** The rooms whose doors are open. Each needs three stars for every room before it, wherever they were won, and their bosses faced. */
 export function openRooms(progress: Progress): Room[] {
   const all = rooms.reduce((sum, room) => sum + starsIn(progress, room.id), 0)
-  return rooms.filter((_, i) => all >= i * starsToOpen)
+  return rooms.filter((_, i) => all >= i * starsToOpen && rooms.slice(0, i).every(room => bossFaced(progress, room.id)))
 }
 /** What the hall clock says: the hour of the last room with its door open. */
 export const hourNow = (progress: Progress) => openRooms(progress).at(-1)!.hour
