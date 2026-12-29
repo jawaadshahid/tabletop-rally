@@ -29,3 +29,5 @@ try {
 } finally {
   server.kill()
 }
+
+await import('./audit-assets.mjs')
