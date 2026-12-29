@@ -13,7 +13,7 @@ function makeRoom(track,mode='laps') {
 }
 test('only the seven PlayCanvas tracks can be selected',()=>{
   // Also the order of the track picker, from the top.
-  assert.deepEqual(Object.keys(courses), ['nursery','garden','garage','kitchen','bathroom','games','desk'])
+  assert.deepEqual(Object.keys(courses), ['nursery','garden','garage','kitchen','living','bathroom','games','desk'])
   const {room}=makeRoom('desk')
   room.phase='practice'
   const revision = room.setup.revision

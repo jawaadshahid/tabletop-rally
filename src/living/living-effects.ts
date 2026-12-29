@@ -1,0 +1,213 @@
+// What moves in the Living Room: models from art/living/build_living_things.py, and the fire, its embers and a few lights, which are
+// pictures and shapes that grow and shrink with the hazards' clock (hazards.ts). Nothing here is simulated, and nothing touches a car.
+import { BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, StandardMaterial, Vec3 } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
+import { cameraPitch } from '../isometric.ts'
+import { lit, painted, soft } from '../kitchen/fire.ts'
+import { bassAt, bookAt, bookWay, emberAt, emberWay, footrestAt, keyUnder, pendulumAt, recordTurns, vacuumAt } from './hazards.ts'
+import type { LivingClock, LivingHazards } from './hazards.ts'
+import { living } from './living-course.ts'
+import type { Sketch } from './sketch.ts'
+
+type Thing = (name: string, g: string | undefined, ...parts: [string | StandardMaterial, (sketch: Sketch) => void][]) => Entity
+type Place = (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
+type Seen = { x: number; y: number; z: number }
+const metres = 1 / living.track.unitsPerMetre
+const clamp = (v: number) => Math.max(0, Math.min(1, v)), smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t) }
+
+/** Something that shines by itself, or is see-through. */
+function shine(c: string, opacity = 1, adds = false) {
+  const material = new StandardMaterial()
+  material.diffuse = new Color(0, 0, 0)
+  material.emissive = new Color().fromString(c)
+  material.useLighting = material.useSkybox = false
+  material.opacity = opacity
+  if (opacity < 1) {
+    material.blendType = adds ? BLEND_ADDITIVEALPHA : BLEND_NORMAL
+    material.depthWrite = false
+  }
+  material.update()
+  return material
+}
+function fade(material: StandardMaterial, opacity: number) {
+  if (Math.abs(material.opacity - opacity) < .004) return
+  material.opacity = opacity
+  material.update()
+}
+
+const frames = 4
+/** Four flames of a wood fire side by side, each a moment after the last: yellow at the heart, orange, and red at the tips. */
+const flamePicture = (app: AppBase) => painted(app, 'Wood fire', 64 * frames, 128, false, (u, v) => {
+  const k = Math.min(frames - 1, Math.floor(u * frames)), across = u * frames - k - .5, turn = k * Math.PI / 2
+  const lean = .13 * v * Math.sin(4.6 * v - turn) + .06 * v * Math.sin(10 * v - 2 * turn + 1)
+  const tall = .92 - .1 * Math.cos(turn), h = v / tall
+  const half = h >= 1 ? 0 : .36 * Math.sqrt(Math.min(1, h * 4 + .1)) * (1 - h) ** .8 * (1 + .2 * Math.sin(8 * h - turn))
+  const inside = half ? 1 - Math.abs(across - lean) / half : 0, body = smooth(0, .5, inside), core = smooth(.3, 1, inside) * (1 - smooth(.3, .8, h))
+  return [1, .34 + .5 * core + .12 * (1 - h), .05 + .3 * core, body * (.95 - .45 * smooth(.4, 1, h))]
+})
+/** The engine's right and up as the camera sees them: the camera never turns. */
+const right = new Vec3(Math.SQRT1_2, 0, -Math.SQRT1_2)
+const rise = new Vec3(-Math.SQRT1_2 * Math.sin(cameraPitch) * .45, .85 + Math.cos(cameraPitch) * .45, -Math.SQRT1_2 * Math.sin(cameraPitch) * .45)
+
+export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model, place }: { thing: Thing; model: (name: string) => Entity; place: Place }) {
+  const { vacuum, embers, books, footrest, piano, speaker, record, clock: longcase } = spec
+  const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
+
+  // The robot vacuum, and its lamp, which is green until it is about to cross the road.
+  const robot = model('vacuum')
+  const { material: beam, make: glowing } = soft(app, 'glow', '#ff5a3c', metres), warning = glowing('Vacuum lamp', vacuum.radius * 1.5, vacuum.radius * 1.5)
+
+  // The record, turning on its deck.
+  const disc = model('record')
+
+  // The footrest, hinged at the chair's front, and a red glow on it while its lever shakes.
+  const rest = model('footrest')
+  const restGlow = shine('#ff5a3c', .3), restMark = thing('Footrest warning', undefined, [restGlow, s => s.face([-footrest.halfX, -footrest.halfY, 0], [footrest.halfX, -footrest.halfY, 0], [footrest.halfX, footrest.halfY, 0], [-footrest.halfX, footrest.halfY, 0])])
+  place(restMark, footrest.x, footrest.y, footrest.z + 16)
+
+  // The books: the one whose turn it is, and the one before it, which lies there until the next has landed. Under each that is about to
+  // come down a shadow gathers on the floor.
+  const volumes = [0, 1].map(() => [0, 1, 2].map(k => model('book_' + k)))
+  const { material: dark, make: shadowy } = soft(app, 'puff', '#120d0a', metres), shade = shadowy('Book shadow', books.halfX * 1.7, books.halfY * 1.9)
+  const markGlow = shine('#ff5a3c', .4), mark = thing('Where the book falls', undefined, [markGlow, s => s.face([-books.halfX, -books.halfY, 0], [books.halfX, -books.halfY, 0], [books.halfX, books.halfY, 0], [-books.halfX, books.halfY, 0])])
+
+  // The fire: flames that stand in the grate and face the camera, the ember on its way, and its glow where it lies.
+  const flames = lit(flamePicture(app), new Color(1, 1, 1), BLEND_ADDITIVEALPHA)
+  flames.update()
+  const tongues = Array.from({ length: 5 }, (_, i) => Array.from({ length: frames }, (_, k) => {
+    const mesh = new Mesh(app.graphicsDevice), w = 46 * metres, h = 150 * metres, node = new Entity('Flame ' + i, app)
+    mesh.setPositions([[-w, 0], [w, 0], [w, h], [-w, h]].flatMap(([a, b]) => [right.x * a + rise.x * b, rise.y * b, right.z * a + rise.z * b]))
+    mesh.setUvs(0, [k / frames, 1, (k + 1) / frames, 1, (k + 1) / frames, 0, k / frames, 0])
+    mesh.setIndices([0, 1, 2, 0, 2, 3])
+    mesh.update()
+    node.addComponent('render', { meshInstances: [new MeshInstance(mesh, flames)], castShadows: false })
+    app.root.addChild(node)
+    node.setPosition((embers.from.x - 30 + 14 * (i % 2)) * metres, (embers.from.z - 45) * metres, (embers.from.y + (i - 2) * 62) * metres)
+    return node
+  }))
+  const { material: hot, make: glow } = soft(app, 'glow', '#ff7a1c', metres), coalGlow = glow('Ember glow', embers.radius * 2.6, embers.radius * 2.6), hearthGlow = glow('Hearth glow', 230, 330)
+  const coal = thing('Ember', undefined, [shine('#ffb347'), s => s.ball(7)], [shine('#ff5a1c'), s => s.ball(4.5)])
+  place(hearthGlow, embers.from.x + 150, embers.from.y, embers.spots[0].z + 1.5)
+  const { make: smoky } = soft(app, 'puff', '#9a938b', metres), smoke = Array.from({ length: 6 }, (_, i) => smoky('Ember smoke ' + i, 13, 13))
+
+  // The clock's pendulum, behind its glass.
+  const bob = model('pendulum')
+
+  // The speaker: its big cone pumps, and a row of lights climbs before the bass comes in.
+  const cone = model('cone'), front = speaker.y + speaker.halfY, lamps = Array.from({ length: 6 }, (_, i) => {
+    const material = shine(i < 4 ? '#3fd06a' : i < 5 ? '#e8b83a' : '#ff5a3c', 1)
+    const node = thing('Hi-fi light ' + i, undefined, [material, s => s.box({ x: 0, y: 0, z0: 0, z1: 14, halfX: 8, halfY: 1.5, heading: 0 })])
+    place(node, speaker.x - speaker.halfX + 45 + i * 22, front + 2.5, speaker.z - 62)
+    return { node, material }
+  })
+
+  // The piano's white keys: each goes down under a car.
+  const ivories = Array.from({ length: piano.keys }, (_, i) => ({ node: model('key'), down: 0, x: piano.x + (i + .5) * piano.key }))
+
+  // Lights without shadows, for what moves; the room's own light is baked. They are dark, never off: with one light more or fewer
+  // the engine builds its shaders again, which stops the game.
+  const lightOf = (name: string, c: [number, number, number], x: number, y: number, z: number, range: number) => {
+    const node = new Entity(name, app)
+    node.addComponent('light', { type: 'omni', color: new Color(...c), intensity: 0, range: range * metres, castShadows: false })
+    app.root.addChild(node)
+    node.setPosition(x * metres, z * metres, y * metres)
+    return node
+  }
+  const fireLight = lightOf('Fire light', [1, .42, .14], embers.from.x + 120, embers.from.y, embers.from.z + 90, 900)
+
+  let seenAt = -1
+  /** `cars`: those whose view this is. `all`: every car there is, for the keys. */
+  function draw(clock: LivingClock, cars: Seen[], all: Seen[] = cars) {
+    const { time } = clock, tick = time * 60, passed = seenAt < 0 ? 0 : Math.min(.1, Math.abs(time - seenAt))
+    seenAt = time
+    const near = (x: number, y: number, r: number) => cars.some(car => Math.hypot(car.x - x, car.y - y) < r)
+
+    const at = vacuumAt(vacuum, time), ahead = vacuumAt(vacuum, time + 1.2)
+    place(robot, at.x, at.y, 0, at.heading)
+    // Its lamp turns red, and shines on the floor ahead of it, as it comes up to the tape.
+    const crossing = Math.abs(ahead.vy) > Math.abs(ahead.vx) || Math.abs(at.vy) > Math.abs(at.vx)
+    fade(beam, crossing ? .32 + .2 * Math.sin(tick * .5) : 0)
+    warning.enabled = crossing
+    place(warning, at.x + Math.cos(at.heading) * vacuum.radius, at.y + Math.sin(at.heading) * vacuum.radius, 1.6)
+
+    place(disc, record.x, record.y, record.z, recordTurns * time)
+
+    const kick = footrestAt(time), shake = kick.warn ? .03 * kick.warn * Math.sin(tick * 1.3) : 0
+    place(rest, footrest.hinge, footrest.y, footrest.z, Math.PI, kick.up * 1.05 + Math.max(0, shake))
+    restMark.enabled = kick.warn > 0 && kick.up < .05
+    fade(restGlow, .12 + .3 * kick.warn * (.6 + .4 * Math.sin(tick * .6)))
+
+    // The book whose turn it is: out of its shelf, down, and then lying there. The one before lies there until this one is down.
+    const turn = bookAt(time), spot = books.spots[clock.books[0]] ?? books.spots[0], old = books.spots[clock.books[1]]
+    const way = bookWay(books, spot, turn)
+    for (const [set, list] of volumes.entries()) for (const [k, node] of list.entries()) {
+      const which = set === 0 ? clock.books[0] : clock.books[1]
+      node.enabled = which >= 0 && which % 3 === k && (set === 0 || !!old && !turn.lies)
+      if (!node.enabled) continue
+      if (set === 1) {
+        place(node, old.x, old.y, old.z, .2 + which)
+        grow(node, 1 - smooth(.55, 1, turn.out))
+      } else if (turn.lies) place(node, spot.x, spot.y, spot.z + Math.max(0, 6 * (1 - turn.since * 9)), .2 + which)
+      else {
+        place(node, way.x + (turn.fall ? 0 : 1.2 * Math.sin(tick * 1.1) * turn.out), way.y, way.z, .2 * turn.fall + which * turn.fall, 0, way.turn)
+        grow(node, 1)
+      }
+      if (set === 0) grow(node, 1)
+    }
+    const coming = !turn.lies
+    shade.enabled = mark.enabled = coming
+    if (coming) {
+      place(shade, spot.x, spot.y, spot.z + 1.8)
+      grow(shade, .5 + .5 * turn.out)
+      fade(dark, .2 + .5 * turn.out)
+      place(mark, spot.x, spot.y, spot.z + 2.2, .2 + clock.books[0])
+      fade(markGlow, .1 + .32 * turn.out * (.6 + .4 * Math.sin(tick * .55)))
+    }
+
+    // The fire flickers, and burns up before it spits.
+    const fire = emberAt(time), landing = embers.spots[clock.embers[0]] ?? embers.spots[0]
+    for (const [i, set] of tongues.entries()) {
+      const frame = Math.floor(time * 9 + i * 1.7) % frames, tall = .75 + .2 * Math.sin(time * 7.3 + i * 2.1) + .12 * Math.sin(time * 13.1 + i) + .5 * fire.flare * (i === 2 ? 1 : .5)
+      for (const [k, node] of set.entries()) {
+        node.enabled = k === frame
+        if (node.enabled) node.setLocalScale(.9 + .15 * Math.sin(time * 5 + i), tall, .9 + .15 * Math.sin(time * 5 + i))
+      }
+    }
+    fade(hot, 1)
+    hearthGlow.render!.meshInstances[0].setParameter('material_opacity', .2 + .08 * Math.sin(time * 9.1) + .05 * Math.sin(time * 23) + .2 * fire.flare)
+    fireLight.light!.intensity = near(embers.from.x, embers.from.y, 1500) ? 1.1 + .25 * Math.sin(time * 9.1) + .5 * fire.flare : 0
+    coal.enabled = fire.out && fire.glow > .05
+    coalGlow.enabled = fire.fly >= 1 && fire.glow > .03
+    if (coal.enabled) {
+      const p = fire.fly < 1 ? emberWay(embers, landing, fire.fly) : { ...landing, z: landing.z + 4 }
+      place(coal, p.x, p.y, p.z)
+      grow(coal, fire.fly < 1 ? 1 : .5 + .5 * fire.glow)
+    }
+    if (coalGlow.enabled) {
+      place(coalGlow, landing.x, landing.y, landing.z + 2)
+      coalGlow.render!.meshInstances[0].setParameter('material_opacity', (fire.hot ? .75 + .2 * Math.sin(tick * .7) : .7 * fire.glow))
+    }
+    for (const [i, node] of smoke.entries()) {
+      const on = (time * .9 + i / smoke.length) % 1
+      node.enabled = fire.fly >= 1 && fire.glow > .2
+      if (!node.enabled) continue
+      place(node, landing.x + 6 * Math.sin(5 * on + i), landing.y, landing.z + 8 + 70 * on)
+      grow(node, .4 + on)
+      node.render!.meshInstances[0].setParameter('material_opacity', .3 * fire.glow * Math.min(1, 5 * on, 1.5 * (1 - on)))
+    }
+
+    place(bob, longcase.x, longcase.y, longcase.z + 300, 0, pendulumAt(time))
+
+    const bass = bassAt(time)
+    place(cone, speaker.x, front + 1.5 + 5 * bass.thump, speaker.z * .42)
+    for (const [i, { node }] of lamps.entries()) node.enabled = bass.on ? i < 2 + Math.round(4 * bass.thump) : i < Math.floor(6 * bass.lights)
+
+    // A key under a car is down; it comes up again as soon as the car is off it.
+    const pressed = new Set(all.map(car => keyUnder(spec, car)))
+    for (const [i, ivory] of ivories.entries()) {
+      ivory.down = pressed.has(i) ? Math.min(1, ivory.down + passed * 30) : Math.max(0, ivory.down - passed * 12)
+      place(ivory.node, ivory.x, (piano.y0 + piano.y1) / 2 + 1.1, piano.z - 3.2 * ivory.down)
+    }
+  }
+  return { draw }
+}

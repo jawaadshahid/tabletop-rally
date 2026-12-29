@@ -10,6 +10,8 @@ export const mapSongs: Record<CourseId, string> = {
   garden: 'Micro Turbo Cup',
   garage: 'Redline Clatter',
   kitchen: 'Dinner Rush',
+  // Until it has a song of its own, the Living Room borrows the Games Room's.
+  living: 'Cue Ball Grand Prix',
   bathroom: 'Bathtub Grand Prix',
   games: 'Cue Ball Grand Prix',
   desk: 'Desktop Derby',

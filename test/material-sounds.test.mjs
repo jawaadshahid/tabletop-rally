@@ -8,11 +8,12 @@ import { garden } from '../src/garden/garden-course.ts'
 import { impact, madeFrom, materialOf, materials } from '../src/garage/impacts.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
+import { living } from '../src/living/living-course.ts'
 import { office } from '../src/office/office-course.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 
 test('somebody has said what everything on every indoor track is made of', () => {
-  for (const { track } of [kitchen, bathroom, games, nursery, office]) {
+  for (const { track } of [kitchen, bathroom, games, nursery, office, living]) {
     const missing = new Set([...track.colliders, ...track.loose].map(({ name }) => name).filter(name => !madeFrom(name)))
     assert.deepEqual([...missing], [], track.name)
   }

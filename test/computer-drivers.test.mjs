@@ -10,13 +10,14 @@ import { garageRace } from '../server/garage-race.ts'
 import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
+import { livingRace } from '../server/living-race.ts'
 import { officeRace } from '../server/office-race.ts'
 import { aiNames, pickAiNames } from '../server/ai-names.ts'
 import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
-const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7) }
+const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), living: () => livingRace(7) }
 
 test('automated laps: on every track three computer drivers finish a three-lap race round a car left parked on the grid', () => {
   // No person drives here. The computer drivers are worked exactly as a room works them: the controls they answer with go into the
