@@ -28,13 +28,15 @@ export function fetchAhead(name: string) {
 }
 
 export function musicPlayer(ctx: BaseAudioContext, out: AudioNode) {
-  let wanted: string | undefined
+  let wanted: string | undefined, bent = false, asked = -1
   let playing: { source: AudioBufferSourceNode; level: GainNode } | undefined
 
   function hush() {
     if (!playing) return
     const { source, level } = playing
     playing = undefined
+    // What is still to come from a bend would bring it back up.
+    level.gain.cancelScheduledValues(ctx.currentTime)
     level.gain.setTargetAtTime(0, ctx.currentTime, .12)
     source.stop(ctx.currentTime + .8)
     source.onended = () => level.disconnect()
@@ -45,6 +47,7 @@ export function musicPlayer(ctx: BaseAudioContext, out: AudioNode) {
     play(name: string | undefined) {
       if (name === wanted) return
       wanted = name
+      bent = false
       hush()
       const song = allSongs.find(each => each.name === name)
       if (!song) return
@@ -64,6 +67,19 @@ export function musicPlayer(ctx: BaseAudioContext, out: AudioNode) {
         // So that the next change of screen or setting tries again.
         if (wanted === name) wanted = undefined
       })
+    },
+    /** Plays faster and higher, or slower and deeper, as a record does, and as loud as `loud` says: 1 and 1 is as it was recorded. To be
+     *  asked for every frame while it lasts. Left alone, for whatever reason, the song goes back to its own pace by itself. */
+    bend(pace: number, loud: number) {
+      const off = pace !== 1 || loud !== 1, now = ctx.currentTime
+      if (!playing || !off && !bent || off && now - asked < .03) return
+      bent = off
+      asked = now
+      for (const [param, value, ease] of [[playing.source.playbackRate, pace, .015], [playing.level.gain, loud, .03]] as const) {
+        param.cancelScheduledValues(now)
+        param.setTargetAtTime(value, now, ease)
+        if (off) param.setTargetAtTime(1, now + .3, .1)
+      }
     },
   }
 }
