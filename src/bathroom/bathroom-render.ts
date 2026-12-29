@@ -1,20 +1,27 @@
 // Draws the Bathroom: the room from Blender (bathroom-art.ts), its water and hazards, and the cars. The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
-  Application, Asset, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, PIXELFORMAT_RGBA8,
+  Application, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, PIXELFORMAT_RGBA8,
   Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/bathroom/bathroom-env.webp?url&no-inline'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
+import { paintTracks } from '../garage/paint-tracks.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
+import { bathroomSounds } from './bathroom-sounds.ts'
 import { bathroom } from './bathroom-course.ts'
 import type { bathroomSession, BathroomShape } from './bathroom-course.ts'
 import { bathroomArt } from './bathroom-art.ts'
 import { hazardRenderer } from './hazard-render.ts'
+import { inPaste } from './hazards.ts'
 
 type View = { x: number; y: number; z: number }
 type Session = Pick<ReturnType<typeof bathroomSession>, 'world' | 'hazards'>
@@ -28,6 +35,8 @@ const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * met
 export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session, water = true) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
 
   // Light: a window's sun with shadows, and a soft fill.
@@ -43,7 +52,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   app.root.addChild(camera)
 
   // The room all round, for what shines and for the soft light on what moves.
-  const picture = await createImageBitmap(await (await fetch(envUrl)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const picture = await createImageBitmap(await download(envUrl), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(picture)
   const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
@@ -83,7 +92,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   }))
   for (const name of ['Ear bud', 'Ear bud blue']) art.things.get(name)!.enabled = false
 
-  const showHazards = water ? hazardRenderer(app, place, session.hazards, art.things) : undefined
+  const showHazards = water ? hazardRenderer(app, place, session.hazards, art.things, reflections) : undefined
 
   // ---------------------------------------------------------------- the cars
   const cars = chosen.map((_, i) => {
@@ -93,16 +102,9 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   })
   type Kit = { instantiateRenderEntity(): Entity }
   const kits = new Map<string, Promise<Kit>>()
-  const loadCar = ({ name, model: url }: GarageCarModel) => new Promise<Kit>((resolve, reject) => {
-    const asset = new Asset(name, 'container', { url })
-    app.assets.add(asset)
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
   /** Give a driver another car, on the spot. */
   async function setCar(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadCar(model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
@@ -130,14 +132,21 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
 
   // Each car's tyre marks lie on the level that car is on.
   const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
+  // Toothpaste comes off on the tyres, as paint does in the Garage Shed.
+  const pasty: typeof support = (x, y, z, reach) => {
+    const on = support(x, y, z, reach)
+    return on && inPaste(bathroom.hazards, x, y, on.height) ? { ...on, paint: [.80, .92, .90] } : on
+  }
+  const prints = paintTracks(app, () => [1, 1, 1], pasty, metres, cars.length)
   /** Above this a car is on the vanity or the shelf, among the hazards there. */
-  const { brush, shaver, paste, sink } = bathroom.hazards, upThere = Math.min(brush.z, shaver.z, paste.pad.z, sink.z) - 20
+  const { brush, shaver, paste, sink } = bathroom.hazards, upThere = Math.min(brush.z, shaver.z, paste.gel.z, sink.z) - 20
 
   app.autoRender = false
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'bathroom'
+  const sounds = bathroomSounds(bathroom.hazards, hazardSounds(), hazardVoices())
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (BathroomPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: BathroomDrawing = {}) {
@@ -155,19 +164,21 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     art.fade(under)
     // What is on the vanity goes with it, unless someone in this view is up there and has to dodge it.
     showHazards?.(performance.now() / 1000, seen, under && !watched.some(pose => pose.z > upThere))
+    sounds(session.hazards.clock, session.hazards.splashes, view)
     for (const [i, { node }] of cars.entries()) {
       const pose = poses[i]
       node.enabled = !!pose && (pose.wreck?.fade ?? 1) > .3
       if (pose) heights[i] = pose.z
       trails[i]([pose])
       if (!pose) continue
-      // A lily pad gives under the car.
+      // A bath toy gives under the car.
       place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) - session.hazards.dipAt(pose) * 8, pose.heading, pose.pitch, pose.roll)
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
       }
     }
+    prints(poses, under && !watched.some(pose => pose.z > upThere) ? 0 : 1)
     for (const item of props) {
       const node = loose.get(item.name)
       if (!node) continue
@@ -200,7 +211,8 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar }
+  forgetPictures(app)
+  return { draw, setCar, app }
 }
 
 const roofs = () => shapes.filter((s): s is Box & BathroomShape => !!s.roof && s.k === 'box')

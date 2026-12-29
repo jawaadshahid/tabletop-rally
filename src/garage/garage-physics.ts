@@ -8,9 +8,11 @@
 // can run underneath one surface while another passes overhead, launches off
 // slopes and falls off edges. Rails exist only where Blender placed them.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
-import { clearDrift, fixedStep, stepCar } from '../driving.ts'
+import { boostedMost, clearDrift, fixedStep, stepCar } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { bodyHeight, leanOf, planTumble, restingLift, tumbleAt } from './tumble.ts'
+import { crashBody, fallGravity, leanFrom, lies, placeOf, stepCrashBody, turnOf } from './crash-body.ts'
+import type { CrashBody } from './crash-body.ts'
 import type { Tumble } from './tumble.ts'
 import { beltAt, onward, stepHazards } from './gym.ts'
 import type { GarageGym } from './gym.ts'
@@ -66,11 +68,16 @@ export type GarageCar = {
   launchKind: string   // the kind of surface the car last left, to tell a bent blade tip from a ledge
   lift: number         // how far the body rides above the ground under its middle, from where the four wheels stand
   tyres?: (Coating | undefined)[]
+  /** In a fall that it will not survive: it drops and turns as a toy does. This is how it was moving a step ago. */
+  doomed?: [vx: number, vy: number, vz: number]
+  foretold?: boolean       // whether that has been worked out for this flight
+  tipped?: { pitch: number; roll: number }     // how it was turned as it touched down
   wreck?: GarageWreck      // while it is crashed: how the crash is playing out
+  supercharge?: number     // a power-up: seconds of supercharged boost left (driving.ts)
   charge?: number; slide?: number; rearSlip?: number; brakeHeld?: boolean   // boost and drift, kept by the shared stepCar
 }
 /** `fade` is how much of the car is still to be seen, 1 to 0; `angle` how far it has gone over, on top of its own pitch and roll. */
-export type GarageWreck = Tumble & { clock: number; fade: number; angle: number; from: { pitch: number; roll: number; heading: number } }
+export type GarageWreck = Tumble & { body?: CrashBody; stuck?: boolean; clock: number; fade: number; angle: number; from: { pitch: number; roll: number; heading: number } }
 export type Support = { height: number; gx: number; gy: number; kind: string; grip: number; noRecover: boolean
   paint?: [number, number, number] }
 type Solid = { name?: string; x: number; y: number; z0: number; z1: number; cos: number; sin: number; halfX: number; halfY: number
@@ -86,6 +93,7 @@ const clearance = 2         // ground clearance of the body, for colliders
 const crashDrop = 220       // a fall longer than this ends in a crash
 const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
 const wreckRest = .3        // a crashed car tumbles, lies there for this many seconds
+const wreckTime = 1.9       // s it is given to come to rest
 const wreckFade = .45       // ...then fades away, and is put back on the course
 const offCourseDrop = 90    // landing this far below the course means you fell off it
 const cell = 96
@@ -195,9 +203,10 @@ export function garageWorld(track: GarageTrack) {
 export type GarageWorld = ReturnType<typeof garageWorld>
 
 /** Something a car ran into, by the name it has in Blender, and how fast. Kept for the sound, which empties the list. */
-export type GarageHit = { name: string; speed: number }
-function noteHit(world: GarageWorld, name: string | undefined, speed: number) {
-  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed })
+/** `car` is told by things that move, for a room's server to know whose hit it was. */
+export type GarageHit = { name: string; speed: number; car?: object }
+export function noteHit(world: Pick<GarageWorld, 'hits'>, name: string | undefined, speed: number, car?: object) {
+  if (name && speed > 5 && world.hits.length < 24) world.hits.push({ name, speed, ...(car && { car }) })
 }
 
 export type GarageBlade = { angle: number; speed: number; left: number; rest: number; spun: number }
@@ -241,7 +250,7 @@ export function stepBlade(world: GarageWorld, cars: GarageCar[]) {
   for (const car of cars) {
     if (car.phase !== 'surface' && car.phase !== 'landed') continue
     if (world.support(car.x, car.y, car.z)?.kind !== 'blade') continue
-    noteHit(world, 'MowerBlade', 300)
+    noteHit(world, 'MowerBlade', 300, car)
     // The blade turns anticlockwise (towards +y at the +x end), so that is the way it flings.
     const side = car.x >= spec.x ? 1 : -1
     car.vy += side * (flingSide + 4 * blade.speed)
@@ -340,7 +349,7 @@ export function stepWasher(world: GarageWorld, cars: GarageCar[]) {
 export function stepGym(world: GarageWorld, cars: GarageCar[]) {
   if (!world.gym) return
   world.gymClock = onward(world.gymClock, fixedStep)
-  stepHazards(world.gym, world.gymClock, cars, fixedStep, (name, speed) => noteHit(world, name, speed))
+  stepHazards(world.gym, world.gymClock, cars, fixedStep, (name, speed, car) => noteHit(world, name, speed, car))
 }
 
 // ------------------------------------------------------------ contacts
@@ -577,7 +586,16 @@ function crash(world: GarageWorld, car: GarageCar, impact: number, stuck = false
   const tumble = planTumble(car, impact, stuck)
   clearDrift(car)
   car.phase = 'crashed'
-  car.wreck = { ...tumble, clock: 0, fade: 1, angle: 0, from: { pitch: car.pitch, roll: car.roll, heading: car.heading } }
+  car.wreck = { ...tumble, stuck, clock: 0, fade: 1, angle: 0, from: { pitch: car.pitch, roll: car.roll, heading: car.heading } }
+  if (!stuck) {
+    // It strikes the ground turned as it was in the air, and still turning.
+    if (car.tipped) Object.assign(car, car.tipped)
+    const { heading, lean } = car, [over, side] = car.doomed ? airTurn(car) : [0, 0], cos = Math.cos(heading), sin = Math.sin(heading)
+    const nose = over * Math.sign(Math.cos(lean)), roll = side * Math.sin(lean)
+    car.wreck.body = crashBody(car.x, car.y, car.z, turnOf(car), [car.vx, car.vy, -impact], [-sin * nose - cos * roll, cos * nose - sin * roll, car.turn * .5])
+    car.lift = restingLift(car, tumble.towards, 0)
+    return
+  }
   car.vz = Math.min(230, .27 * impact)
   car.lift = restingLift(car, tumble.towards, 0)
   if (stuck) car.vx = car.vy = 0
@@ -594,6 +612,16 @@ export function stepWreck(world: GarageWorld, car: GarageCar, loose: LooseProp[]
   if (!wreck) return true
   wreck.clock += fixedStep
   wreck.fade = Math.max(0, Math.min(1, 1 - (wreck.clock - wreck.seconds - wreckRest) / wreckFade))
+  // Thrown by something, such as the Kitchen's knife: it goes over the way that was meant for it, and then as it lands.
+  if (!wreck.body && !wreck.stuck && (wreck.halves || wreck.kind === 'tip')) {
+    // Up high enough to be seen turning, and most of the way round before it is down.
+    const { towards, spin, halves } = wreck, up = 300 + 1.2 * Math.max(car.vz, 0), air = 2 * up / fallGravity, rate = Math.min(18, .8 * (halves || .6) * Math.PI / air)
+    wreck.body = crashBody(car.x, car.y, car.z, turnOf(car), [car.vx, car.vy, up], [-Math.sin(towards) * rate, Math.cos(towards) * rate, .5 * spin / air])
+  }
+  if (wreck.body) {
+    rollOn(world, car, wreck, wreck.body, loose)
+    return wreck.fade <= 0
+  }
   const slow = Math.exp(-2.4 * fixedStep)
   car.vx *= slow
   car.vy *= slow
@@ -616,6 +644,46 @@ export function stepWreck(world: GarageWorld, car: GarageCar, loose: LooseProp[]
   car.roll = wreck.from.roll * left
   car.lift = restingLift(car, wreck.towards, angle)
   return wreck.fade <= 0
+}
+
+/** One step of a wreck that is a solid body: the ground turns it (crash-body.ts), and what stands about stops it as it does a car. */
+function rollOn(world: GarageWorld, car: GarageCar, wreck: GarageWreck, body: CrashBody, loose: LooseProp[]) {
+  if (!lies(body)) {
+    // Until it lies still, and no longer than this, its time to fade does not begin.
+    wreck.seconds = Math.min(wreckTime, wreck.clock)
+    const struck = stepCrashBody(body, world.support)
+    if (struck > 110) noteHit(world, 'Crash', struck)
+    const place = placeOf(body), lean = leanFrom(body.turn, { heading: car.heading, pitch: car.pitch, roll: car.roll, towards: wreck.towards, angle: wreck.angle })
+    Object.assign(car, { x: place.x, y: place.y, z: place.low, lift: place.z - place.low, heading: lean.heading, vx: body.speed[0], vy: body.speed[1], vz: body.speed[2] })
+    wreck.towards = lean.towards
+    wreck.angle = lean.angle
+    collideCar(world, car, loose)
+    body.at[0] += car.x - place.x
+    body.at[1] += car.y - place.y
+    body.speed[0] = car.vx
+    body.speed[1] = car.vy
+  } else car.vx = car.vy = car.vz = 0
+  wreck.fade = Math.max(0, Math.min(1, 1 - (wreck.clock - wreck.seconds - wreckRest) / wreckFade))
+}
+
+/** How fast a car that has gone over an edge goes on turning, over and to its side, in radians a second: a slow one hangs on the edge
+ *  for longer, and tips more. */
+function airTurn({ vx, vy }: GarageCar): [over: number, side: number] {
+  const over = Math.min(5.5, 1.6 + 700 / Math.max(120, Math.hypot(vx, vy)))
+  return [over, .7 * over]
+}
+/** Will this car in the air come down too far below to survive it? A copy of it flies on ahead, as every car did before wrecks were solid. */
+function willCrash(world: GarageWorld, car: GarageCar) {
+  const ghost: GarageCar = { ...car, doomed: undefined, foretold: true }, heard = world.hits.length
+  let caught = false
+  for (let i = 0; i < 480 && !caught && (ghost.phase === 'jump' || ghost.phase === 'fall'); i++) {
+    stepGarageCar(world, ghost, { left: false, right: false, gas: false, brake: false })
+    // Close under something it is passing, such as the side of a ramp: that may yet hold it up.
+    const over = world.support(ghost.x, ghost.y, ghost.z, 40)
+    caught = !!over && over.height > ghost.z && over.height <= ghost.peak + 1
+  }
+  world.hits.length = heard
+  return !caught && ghost.phase === 'crashed'
 }
 
 /** How hard the wheels are knocked by a lip, or by the ground turning up under them, as the speed of a fall that would feel the same. */
@@ -641,6 +709,10 @@ function rideBelt(world: GarageWorld, car: GarageCar) {
 export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Controls, loose: LooseProp[] = []) {
   if (car.phase === 'crashed') return
   const onGround = car.phase === 'surface' || car.phase === 'landed'
+  if (!onGround && car.foretold === false) {
+    car.foretold = true
+    if (willCrash(world, car)) car.doomed = [car.vx, car.vy, car.vz]
+  }
   const before = world.support(car.x, car.y, car.z)
   const fromX = car.x, fromY = car.y
   if (onGround) {
@@ -723,6 +795,12 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   if (onGround) {
     // Leaving a surface: a slope that rises along the direction of travel throws the car up.
     clearDrift(car)
+    // A supercharged car takes off no faster than any other can, or it would fly past where every jump comes down.
+    const speed = Math.hypot(car.vx, car.vy)
+    if (speed > boostedMost) {
+      car.vx *= boostedMost / speed
+      car.vy *= boostedMost / speed
+    }
     const launch = before ? Math.max(0, before.gx * car.vx + before.gy * car.vy) : 0
     car.phase = launch > 1 ? 'jump' : 'fall'
     car.vz = launch
@@ -731,11 +809,38 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     car.peak = car.z
     car.launchKind = before?.kind ?? 'floor'
     car.lean = leanOf(car)
+    car.doomed = undefined
+    car.foretold = false
   }
   car.airborneFor += fixedStep
   car.lift *= .85
-  const nextZ = car.z + (car.vz - gravity * fixedStep / 2) * fixedStep
-  car.vz -= gravity * fixedStep
+  if (car.doomed) {
+    // Something has hold of it after all, such as the Kitchen's fan, or has thrown it; or it struck something, and will land elsewhere.
+    const [vx, vy, vz] = car.doomed
+    if (Math.abs(car.vz - vz) > .01) car.doomed = undefined
+    else if (Math.hypot(car.vx - vx, car.vy - vy) > .01 && !willCrash(world, car)) {
+      // It will live, so it falls no faster than any other car would have by now.
+      car.doomed = undefined
+      car.vz = Math.max(car.vz, -Math.sqrt(2 * gravity * Math.max(0, car.peak - car.z)))
+      // Knocked against the side of a slope, it comes down on that, not through it.
+      const slope = world.support(car.x, car.y, car.z, 2 * stepUp)
+      if (slope && slope.height <= car.peak) car.z = Math.max(car.z, slope.height)
+    }
+  }
+  const doomed = !!car.doomed && car.vz < 0, pull = doomed ? fallGravity : gravity, nextZ = car.z + (car.vz - pull * fixedStep / 2) * fixedStep
+  car.vz -= pull * fixedStep
+  if (car.doomed) car.doomed = [car.vx, car.vy, car.vz]
+  if (doomed) {
+    // Whatever of it is lowest touches first, not its wheels.
+    const low = nextZ - restingLift(car, car.heading, 0), ground = world.support(car.x, car.y, car.z, .01)
+    if (ground && low <= ground.height && car.peak - ground.height > (car.launchKind === 'blade' ? bladeDrop : crashDrop)) {
+      const impact = -car.vz
+      car.z = ground.height
+      car.vz = 0
+      car.tipped = undefined
+      return crash(world, car, impact)
+    }
+  }
   // Flying sideways into the rising side of a gutter is a landing too; the ground is then a little above the car.
   const side = world.support(car.x, car.y, car.z, bodyHeight)
   const below = side?.kind === 'gutter' ? side : world.support(car.x, car.y, car.z, .01)
@@ -743,6 +848,7 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
     const impact = -car.vz
     car.z = below.height
     car.vz = 0
+    car.tipped = { pitch: car.pitch, roll: car.roll }
     // A long drop, or landing in a pit (inside the upturned mower), is a crash. The jump off the mower blade
     // is the one big drop that is meant to be survived.
     if (car.peak - car.z > (car.launchKind === 'blade' ? bladeDrop : crashDrop) || below.kind === 'pit') {
@@ -761,7 +867,12 @@ export function stepGarageCar(world: GarageWorld, car: GarageCar, controls: Cont
   }
   car.z = nextZ
   car.peak = Math.max(car.peak, car.z)
-  if (car.phase === 'jump') {
+  if (doomed) {
+    // Over it goes, and it does not stop turning until something stops it.
+    const [over, side] = airTurn(car)
+    car.pitch -= Math.sign(Math.cos(car.lean)) * over * fixedStep
+    car.roll += Math.sin(car.lean) * side * fixedStep
+  } else if (car.phase === 'jump') {
     car.pitch = Math.max(-.38, Math.atan2(car.vz, Math.hypot(car.vx, car.vy)) * .58)
   } else {
     // Over the edge the way it was going: nose first (tail first in reverse), and over the side it was turning to.

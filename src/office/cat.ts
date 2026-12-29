@@ -5,7 +5,8 @@ import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import { knockOff } from '../garage/gym.ts'
 import { planTumble, restingLift } from '../garage/tumble.ts'
-import type { GarageCar } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 
 const m = 545                                   // units in a metre, as in the track's data
 /** Where it plays, in metres on the plan, and which way it faces (degrees): beside the road, always looking at it.
@@ -93,7 +94,7 @@ function swat(car: GarageCar, heading: number) {
 export const catFree = ({ x, y, z }: { x: number; y: number; z: number }) => z > 60 || catSpots.every(spot => Math.hypot(x - spot.x, y - spot.y) > lastChance)
 
 /** `bearing` is how far to its left the car it has seen is, in radians; `since` how long it has been in this mood. `only` keeps it in one spot. */
-export function officeCat(only?: number) {
+export function officeCat(only?: number, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
   const cat = { spot: only ?? spotOrder[0], mood: 'play' as CatMood, since: 0, bearing: 0 }
   const spared = new Set<GarageCar>()            // it has caught these: they are left alone until they have driven away
   function turn(mood: CatMood) {
@@ -120,6 +121,7 @@ export function officeCat(only?: number) {
         // Nobody drives through it.
         const struck = knockOff(car, { x: x + at * m * Math.cos(heading), y: y + at * m * Math.sin(heading), vx: 0, vy: 0, radius: girth })
         if (struck) {
+          noteHit(world, 'Cat', struck.knock, car)
           car.x += struck.nx * Math.min(6, struck.depth)
           car.y += struck.ny * Math.min(6, struck.depth)
         }
@@ -149,6 +151,7 @@ export function officeCat(only?: number) {
     for (const car of cars) {
       if (car.z > pawHigh || car.phase === 'crashed' || spared.has(car) || !catches(car, catSpots[cat.spot], paw)) continue
       spared.add(car)
+      noteHit(world, 'Paw', 330, car)
       swat(car, heading)
     }
   }

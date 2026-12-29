@@ -1,5 +1,31 @@
 # Multiplayer performance baseline
 
+## Review closed, 26 December 2026
+
+**Decision.** The maintainer accepts the current multiplayer performance and driving experience. Keep the connection warning, adaptive buffer and brief visual coasting from [PR #117](https://github.com/jawaadshahid/tabletop-rally/pull/117). Defer further work on poor connections. There is no active follow-up for this review. Keep the current Render service, 20 Hz snapshots and WebSocket transport. These results give no reason to simplify Home Office or Kitchen.
+
+### Physical phone playtests
+
+One driver used the [steering ring](https://github.com/jawaadshahid/tabletop-rally/pull/119) in hosted Lap Race, with one circuit attempted per track and connection. The driver gave both tracks the same ratings out of five. The table includes the corrected Home Office predictability score.
+
+| Connection | Steering | Smoothness | Predictability | Driveability | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mobile data | 4.5 | 5 | 4.5 | 5 | 4.75 |
+| Unstable home Wi-Fi | 3 | 3 | 3.5 | 3.5 | 3.25 |
+
+| Track | Connection | Steering mean / p95 (ms) | Snapshot gap p99 (ms) | Longest hold (ms) | Final buffer target (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Home Office | Mobile data | 164 / 209 | 84 | 242 | 95 |
+| Home Office | Wi-Fi | 258 / 308 | 209 | 200 | 150 |
+| Kitchen | Mobile data | 154 / 176 | 64 | 84 | 60 |
+| Kitchen | Wi-Fi | 269 / 342 | 230 | 716 | 150 |
+
+The connection made a larger difference to this driver's experience than the track. Both Wi-Fi captures showed the warning and recorded coasting. The longest Wi-Fi gap between updates reached 915 ms on Kitchen. The game can soften a short interruption, but extending motion through a gap that long risks showing a car far from its server position. The maintainer accepts that trade-off for now.
+
+These observations are a reference for the [track driveability check](../CONTRIBUTING.md#track-driveability-check). They do not establish universal thresholds, isolate the cause of the Wi-Fi delays or measure the improvement over an identical pre-change build. The Home Office Wi-Fi attempt missed the storage-box checkpoint. These runs did not establish collision recovery or Elimination behaviour.
+
+## Hosted phone baseline, 25 November 2026
+
 Recorded 25 November 2026 on the hosted Render build after [PR #4](https://github.com/jawaadshahid/tabletop-rally/pull/4), before the room UI changes. Both runs used the same Android phone and browser in an online room with one driver. The server sent snapshots at 20 Hz. The playback buffer target could vary from 75 to 150 ms.
 
 | Metric | Wi-Fi | Mobile data (5G) |

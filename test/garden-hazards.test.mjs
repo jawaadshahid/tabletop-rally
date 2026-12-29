@@ -3,12 +3,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
-import { antsAt, ballAt, ballPart, beesWarn, frogAt, frogLands, frogLeaves, frogRound, gardenCycle, hazardFree, jetAt, moleAt, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
+import { packGarden } from '../src/garden/garden-motion.ts'
+import { antsAt, ballAt, ballPart, beesWarn, frogAt, frogLands, frogLeaves, frogRound, gardenCycle, hazardFree, jetAt, moleAt, nextMole, moleEvery, newClock, pigeonAt, pigeonLands, sprinklerRound, wetAt } from '../src/garden/hazards.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, gas = { ...idle, gas: true }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
 const { hazards: spec, edges } = garden, { points } = garden.track, n = points.length
 const plan = (x, y) => [(x - 4.375) * metre, (y - 3.385) * metre]
+// The game sends the mole anywhere; here chance runs the same way each time.
+let chance = 77
+Math.random = () => (chance = (chance * 1664525 + 1013904223) % 4294967296) / 4294967296
 /** A session with the clock at `time` and the car standing (or moving) here. */
 function put(time, x, y, z, heading = 0, speed = 0) {
   const session = gardenSession(), { car } = session.state
@@ -40,7 +44,7 @@ test('everything on the clock is where it began when the clock starts again', ()
   near(Math.cos(jetAt(spec, end)), Math.cos(jetAt(spec, 0)), 'jet')
   near(ballPart(end), 0, 'ball')
   for (const what of [frogAt.bind(0, spec.frog), antsAt.bind(0, spec.ants[1], 1)]) near(what(end).x, what(0).x, 'x')
-  assert.equal(moleAt(0, 3, end).up, 0)
+  assert.equal(moleAt(end).up, 0)
   near(pigeonAt(end).shadow, pigeonAt(0).shadow, 'pigeon')
 })
 
@@ -118,20 +122,52 @@ test('the ball only goes into the little goal when a car nudges it there', () =>
   assert.ok(ball.scored < 4, 'a goal')
 })
 
-test('the mole bulges for over a second first, comes up in one spot at a time, and there is always a way round', () => {
+test('the mole bulges for over a second first, and wherever it comes up there is lawn under it and a way round', () => {
+  const times = Array.from({ length: gardenCycle * 100 }, (_, t) => t / 100), rises = times.find(t => moleAt(t).up > 0)
+  assert.ok(times.filter(t => t < moleEvery && moleAt(t).bulge > .5).length > 100, 'warned for over a second')
+  assert.ok(times.every(t => { const { bulge, up, since } = moleAt(t); return (!bulge || since < 0) && (!up || since >= 0 && since < 2.5) }), 'the soil heaves before it breaks through, and only then is the mole seen')
+  const { world } = gardenSession()
+  assert.ok(spec.moles.length > 40)
   for (const [i, mole] of spec.moles.entries()) {
-    const times = Array.from({ length: moleEvery * spec.moles.length * 100 }, (_, t) => t / 100), rises = times.filter(t => moleAt(i, 3, t).up > 0)
-    const warned = times.filter(t => moleAt(i, 3, t).bulge > .5).length / 100
-    assert.ok(warned > 1, 'warned for ' + warned)
-    assert.ok(rises.every(t => spec.moles.every((_, k) => k === i || moleAt(k, 3, t).up === 0)))
-    assert.ok(wayPast(mole.x, mole.y, 0, 30) > 80)
+    assert.ok(wayPast(mole.x, mole.y, 0, 30) > 80, 'a way past ' + i)
+    for (let a = 0; a < 8; a++) assert.match(world.support(mole.x + 34 * Math.cos(a * Math.PI / 4), mole.y + 34 * Math.sin(a * Math.PI / 4), 3)?.kind ?? '', /^(mown|longgrass)$/, 'lawn round ' + i)
     // Under a car it hops it off; one that stands beside it can drive on.
-    const { car, run } = put(rises[0] - .1, mole.x, mole.y, 0)
+    const { session, car, run } = put(rises - .1, mole.x, mole.y, 0)
+    session.hazards.clock.moles = [i, -1]
     let up = 0
     run(2, idle, () => { up = Math.max(up, car.z) })
     assert.ok(up > 4 && car.phase === 'surface', 'hopped ' + up)
     assert.ok(Math.hypot(car.x - mole.x, car.y - mole.y) > 20, 'beside it')
   }
+})
+
+test('nobody can tell where the mole comes up next: any of its spots, but never near the last one', () => {
+  const { session, run } = put(.5, ...plan(6.8, 5.9), .08 * metre), { clock } = session.hazards, seen = []
+  for (let turn = 0; turn < 60; turn++) {
+    const [now, was] = clock.moles
+    if (turn) assert.equal(was, seen.at(-1), 'it remembers where the hole is that has to fill in')
+    seen.push(now)
+    run(moleEvery)
+  }
+  for (let k = 1; k < seen.length; k++) {
+    const [a, b] = [spec.moles[seen[k - 1]], spec.moles[seen[k]]]
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 200, 'somewhere else')
+  }
+  assert.ok(new Set(seen).size > 20, new Set(seen).size + ' places in 60 turns')
+  const from = spec.moles[0], far = spec.moles.filter(m => Math.hypot(m.x - from.x, m.y - from.y) >= 240).length
+  assert.equal(new Set(Array.from({ length: 1000 }, (_, k) => nextMole(spec, 0, () => k / 1000))).size, far, 'each of them can be next')
+})
+
+test('the mole changes places on the very step its turn begins, also in what is drawn', () => {
+  const { session, run } = put(0, ...plan(6.8, 5.9), .08 * metre), { clock } = session.hazards, turn = time => Math.floor(time / moleEvery)
+  let was = packGarden(clock), turns = 0
+  run(gardenCycle * 5, idle, () => {
+    const now = packGarden(clock)
+    assert.equal(turn(now[0]) !== turn(was[0]), now[13] !== was[13], `at ${now[0]} the mole is at ${now[13]}, and was at ${was[13]}`)
+    if (now[13] !== was[13]) turns++
+    was = now
+  })
+  assert.ok(turns >= 29, turns + ' turns')
 })
 
 test('the ants wave first, slow a car but never stop it, and leave gaps', () => {
@@ -180,6 +216,71 @@ test('the pigeon casts a shadow for over a second before it lands, and a mistime
   assert.equal(k, line.length, `got to ${k} at ${(car.x / metre + 4.375).toFixed(2)} ${(car.y / metre + 3.385).toFixed(2)}, ${car.phase}`)
   assert.equal(state.recoveries, 0)
   assert.ok(high < 190, 'it tipped under the car')
+})
+
+test('no step, gap or drop between the boards and the seesaw', () => {
+  const { world } = gardenSession(), { seesaw: { foot, far, half } } = spec, long = Math.hypot(far.x - foot.x, far.y - foot.y), ux = (far.x - foot.x) / long, uy = (far.y - foot.y) / long
+  // Straight on to it, all over its width, and from the inside of the corner, along the rail.
+  for (const [fromOn, fromOff] of [[-60, 0], [-60, 70], [-50, 100]]) for (const to of [-half + 6, 0, half - 6]) {
+    let was
+    for (let t = 0; t <= 1; t += .02) {
+      const on = fromOn + (60 - fromOn) * t, off = Math.max(-Infinity, fromOff + (to - fromOff) * Math.min(1, t * 1.8)), x = foot.x + ux * on - uy * off, y = foot.y + uy * on + ux * off
+      const under = world.support(x, y, (was ?? 14) + 6)
+      assert.ok(under && under.kind !== 'pit', `falls in at ${on.toFixed()}, ${off.toFixed()}`)
+      if (was !== undefined) assert.ok(Math.abs(under.height - was) < 5, `a step from ${was.toFixed(1)} to ${under.height.toFixed(1)} at ${on.toFixed()}, ${off.toFixed()}`)
+      was = under.height
+    }
+  }
+})
+
+test('the bough runs on to the rope bridge with no step or gap, all over its width', () => {
+  const { world } = gardenSession(), { path, half, join } = garden.shortcut, [knee, from] = [path[3], path[2]]
+  const long = Math.hypot(knee[0] - from[0], knee[1] - from[1]), ux = (knee[0] - from[0]) / long, uy = (knee[1] - from[1]) / long
+  // The bridge climbs across the mouth: a car on either side of the fan has to come up level with it there. A car climbs a lip of 6 at most.
+  for (const off of [-half + 5, 0, half - 5]) for (const part of [.06, .25, .5, .75, .94]) {
+    const [, [x1, y1]] = join[Math.round(part * (join.length - 1))], x0 = knee[0] - uy * off - ux * 40, y0 = knee[1] + ux * off - uy * 40
+    const xm = knee[0] - uy * half * (2 * part - 1) * .9, ym = knee[1] + ux * half * (2 * part - 1) * .9
+    // Along the bough, to this board's own place in the fan, and on to the bridge.
+    let was
+    for (const [ax, ay, bx, by] of [[x0, y0, xm, ym], [xm, ym, x1, y1], [x1, y1, x1 - 60, y1]]) for (let t = 0; t <= 1; t += .01) {
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, under = world.support(x, y, (was ?? .47 * metre) + 6)
+      assert.ok(under && under.height > .4 * metre, `falls at ${(x / metre + 4.375).toFixed(2)}, ${(y / metre + 3.385).toFixed(2)}`)
+      if (was !== undefined) assert.ok(Math.abs(under.height - was) < 5, `a step from ${was.toFixed(1)} to ${under.height.toFixed(1)}`)
+      was = under.height
+    }
+  }
+})
+
+test('a car that turns off the bough early or late, slow or fast, gets on to the rope bridge', () => {
+  const { path: [, , a, b] } = garden.shortcut, heading = Math.atan2(b[1] - a[1], b[0] - a[0])
+  for (const off of [-25, 0, 25]) for (const top of [180, 300, 400]) for (const turnAt of [1, .85, .7]) {
+    const session = gardenSession(), { car } = session.state, middle = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * .35)
+    session.startAt(0)
+    session.state.sample = session.course.locate(...plan(.55, 2.6), .8 * metre).sample
+    session.state.nextGate = session.course.gates.findIndex(gate => gate.label === 'the tree house')
+    Object.assign(car, { x: middle[0] - Math.sin(heading) * off, y: middle[1] + Math.cos(heading) * off, z: middle[2], heading, vx: Math.cos(heading) * top, vy: Math.sin(heading) * top, vz: 0, phase: 'surface' })
+    const there = () => car.z > metre && car.y < plan(0, 1.95)[1]
+    for (let k = 0; k < 120 * 6 && !there(); k++) {
+      const aim = car.x > plan(turnAt, 0)[0] ? plan(.6, 2.6) : [plan(.55, 0)[0], Math.min(car.y - .35 * metre, plan(0, 2.2)[1])], speed = Math.hypot(car.vx, car.vy)
+      session.tick({ ...idle, steering: limit(turned(Math.atan2(aim[1] - car.y, aim[0] - car.x) - car.heading) * 3), gas: speed < top, brake: speed > top + 50 })
+      assert.ok(car.z > .4 * metre && car.phase !== 'crashed', `${off} aside at ${top}, turning at ${turnAt}: fell at ${(car.x / metre + 4.375).toFixed(2)}, ${(car.y / metre + 3.385).toFixed(2)}`)
+    }
+    assert.ok(there(), `${off} aside at ${top}, turning at ${turnAt}: got no further than ${(car.x / metre + 4.375).toFixed(2)}, ${(car.y / metre + 3.385).toFixed(2)}`)
+  }
+})
+
+test('the pigeon leaves an empty seesaw as it is, so that its foot is down whenever a car comes', () => {
+  const session = gardenSession(), { hazards, state } = session
+  for (let k = 0; k < 120 * 9; k++) { session.tick(idle); assert.equal(hazards.clock.tilt, 1) }
+  const { foot, far } = spec.seesaw, heading = Math.atan2(far.y - foot.y, far.x - foot.x)
+  // Whatever the moment, a car that drives on straight is thrown or gets up to the middle: it never ends up underneath.
+  for (let time = 0; time < 4; time += .25) for (const off of [-25, 0, 25]) {
+    const { session, car } = put(time, foot.x - 60 * Math.cos(heading) - off * Math.sin(heading), foot.y - 60 * Math.sin(heading) + off * Math.cos(heading), 6, heading, 240)
+    let high = 0
+    for (let k = 0; k < 120 * 1.2 && high < 100; k++) { session.tick({ ...idle, gas: Math.hypot(car.vx, car.vy) < 240 }); high = Math.max(high, car.z) }
+    assert.ok(high >= 100 && session.state.recoveries === 0, `at ${time} s, ${off} aside: got to ${high.toFixed()}`)
+  }
+  assert.equal(state.recoveries, 0)
 })
 
 test('the trampoline carries every car on to the picnic table, slow or fast', () => {

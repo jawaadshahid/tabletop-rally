@@ -4,7 +4,9 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { profiles, profilePath } from '../server/profiles.ts'
 import { carCount } from '../src/car-bounds.ts'
-import { initialMix, levels, mapSongs, matchMap, refreshSong, startingSong, validMix } from '../src/preferences.ts'
+import { initialMix, levels, mapSongs, matchMap, raceSong, refreshSong, validMix } from '../src/preferences.ts'
+import { allSongs, menuSongs, raceSongs } from '../src/songs.ts'
+import { readdir, readFile } from 'node:fs/promises'
 
 async function start(t, api = profiles(':memory:')) {
   const server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()))
@@ -21,7 +23,7 @@ async function start(t, api = profiles(':memory:')) {
 
 test('profile registration, cross-device defaults, validation and sign-out', async t => {
   const call = await start(t)
-  const profile = { ...initialMix, name: 'Driver', model: carCount - 1, music: 35, song: 'Acid Drop' }
+  const profile = { ...initialMix, name: 'Driver', model: carCount - 1, music: 35, song: 'Dinner Rush' }
   assert.equal((await call('save', { profile })).status, 401)
   assert.equal((await call('register', { profile }, '', 'https://example.org')).status, 403)
   const registered = await call('register', { profile })
@@ -49,30 +51,47 @@ test('a new player hears music, on a song that exists', () => {
   assert.ok(levels(initialMix, false).music > 0)
 })
 
-test('each map starts on its own song unless the player picked one', async () => {
+test('each map has its own race song unless the player picked one', async () => {
   const { courses } = await import('../src/courses.ts')
-  const { songs } = await import('../src/garage/music.ts')
   assert.equal(initialMix.song, matchMap)
   assert.deepEqual(Object.keys(mapSongs).sort(), Object.keys(courses).sort())
+  assert.equal(new Set(Object.values(mapSongs)).size, raceSongs.length, 'no two maps share a song')
   for (const [map, song] of Object.entries(mapSongs)) {
-    assert.ok(songs.some(s => s.name === song), song)
-    assert.equal(startingSong(matchMap, map), song)
-    assert.equal(startingSong('Acid Drop', map), 'Acid Drop')
+    assert.ok(raceSongs.some(s => s.name === song), song)
+    assert.equal(raceSong(matchMap, map), song)
+    assert.equal(raceSong('Dinner Rush', map), 'Dinner Rush')
   }
-  assert.equal(startingSong(matchMap), songs[0].name)
 })
 
-test('a song taken off the playlist becomes Power Cut and the rest of the profile is kept', async t => {
-  for (const song of ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver']) {
+test('the music of the menus cannot be picked for a race', () => {
+  for (const { name } of Object.values(menuSongs)) assert.equal(validMix({ ...initialMix, song: name }), false, name)
+  for (const { name } of raceSongs) assert.ok(validMix({ ...initialMix, song: name }), name)
+})
+
+test('every song has its recording, which runs on past the point where it repeats', async () => {
+  assert.equal(new Set(allSongs.map(song => song.name)).size, 10)
+  const folder = new URL('../src/assets/music/', import.meta.url)
+  assert.deepEqual((await readdir(folder)).filter(file => file.endsWith('.m4a')).sort(), allSongs.map(song => song.file + '.m4a').sort())
+  for (const { name, file, from, to } of allSongs) {
+    const data = await readFile(new URL(file + '.m4a', folder)), header = data.indexOf('mdhd') + 4
+    const seconds = data.readUInt32BE(header + 16) / data.readUInt32BE(header + 12)
+    assert.ok(from >= 0 && from < to, name)
+    assert.ok(seconds >= to + .4 && seconds < to + .7, name + ' lasts ' + seconds)
+    assert.ok(data.length < 2.1e6, name + ' is a small download')
+  }
+})
+
+test('a song taken off the playlist goes back to matching the map and the rest of the profile is kept', async t => {
+  for (const song of ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver', 'Power Cut', 'Greenfly', 'Burnout', 'Deep End', 'Grand Toy Box']) {
     const saved = { ...initialMix, name: 'Driver', model: 2, music: 15, song }
-    assert.deepEqual(refreshSong(saved), { ...saved, song: 'Power Cut' })
+    assert.deepEqual(refreshSong(saved), { ...saved, song: matchMap })
     assert.ok(validMix(refreshSong(saved)))
   }
   assert.equal(validMix(refreshSong({ ...initialMix, song: 'unknown' })), false)
   // A tab opened before the change can still save.
   const call = await start(t)
-  const response = await call('register', { profile: { ...initialMix, name: 'Driver', model: 2, music: 15, song: 'Redline' } })
-  assert.deepEqual((await response.json()).profile, { ...initialMix, name: 'Driver', model: 2, music: 15, song: 'Power Cut' })
+  const response = await call('register', { profile: { ...initialMix, name: 'Driver', model: 2, music: 15, song: 'Power Cut' } })
+  assert.deepEqual((await response.json()).profile, { ...initialMix, name: 'Driver', model: 2, music: 15, song: matchMap })
 })
 
 test('voice attenuates effects without overriding mute or changing saved volumes', () => {

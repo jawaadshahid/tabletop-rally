@@ -3,9 +3,10 @@
 // lullaby last played. That is all a room has to send.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
-import type { GarageCar } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
-import { babyLife, handAt, lullabyAt } from './baby.ts'
+import { babyLife, handAt, inDanger, lullabyAt } from './baby.ts'
 import type { BabySpec, BabySpot } from './baby.ts'
 import type { Pit } from './balls.ts'
 import { inPocket } from './balls.ts'
@@ -86,7 +87,7 @@ export function trainAt({ x, y, r, from, to, half }: NurseryHazards['train'], ti
 // ---------------------------------------------------------------- what they do to cars
 const pocketEdge = 25                             // units in from a pocket's rim that a car is out of the balls
 const pitDrag = 2.3, pitCrawl = 165, pitDeep = 70, pitJostle = .9, pitBoost = .45    // 1/s of speed lost in the balls, down to these units/s; units in from the rim to the full of it; rad/s; share of the drag that is left with boost
-const handAgain = 5, held = { up: .35, shaken: .9, down: 1.2 }, heldHigh = 48, putDown = 190
+const handAgain = 5, held = { snatch: .15, up: .5, shaken: .95, down: 1.3 }, slides = .04, heldHigh = 48, putDown = 190
 const floats = 1.4, floatSpeed = 150, floatHigh = 24, floatAgain = 3
 const rockKnock = 190, rockKeeps = .55
 const bounceShare = .3, bounceLeast = 220, bounceTop = 210       // of the speed a car lands on the mattress at; units/s
@@ -107,7 +108,8 @@ export function inBalls(pit: NurseryHazards['pit'], car: Spot) {
   return car.z > 20 ? 0 : clamp((pit.radius - Math.hypot(car.x - pit.x, car.y - pit.y)) / pitDeep) * clamp((pocketEdge - inPocket(pit, car.x, car.y)) / 45)
 }
 
-export function nurseryHazards(spec: NurseryHazards, seed = 1) {
+/** Knocks are noted in `world`, for their sound. */
+export function nurseryHazards(spec: NurseryHazards, seed = 1, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
   const clock: NurseryClock = { time: 0, seed, popped: spec.bubbles.rows.map(() => false), lulls: [] }
   let now = 0, life = babyLife(spec.baby, seed), lifeOf = String(seed)
   /** The baby's day, made up again when the seed is a new one or a lullaby plays. */
@@ -123,6 +125,8 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
   const rides = new Map<GarageCar, Ride>(), charges = new WeakMap<GarageCar, number>()
   /** When each thing last hit each car, and how fast that car was falling a step ago. */
   const hits = new WeakMap<GarageCar, Map<string, number>>(), falls = new WeakMap<GarageCar, number>()
+  /** For how long each car has been near the baby's hand. */
+  const near = new WeakMap<GarageCar, number>()
   const ready = (car: GarageCar, name: string) => {
     if (!hits.has(car)) hits.set(car, new Map())
     const mine = hits.get(car)!, last = mine.get(name)
@@ -152,8 +156,10 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
     let at: Spot, heading: number, roll = 0, speed = 0
     if (spot) {
       const { grab, put, ahead } = spot, top = { x: (grab.x + put.x) / 2, y: (grab.y + put.y) / 2, z: grab.z + heldHigh }, shaken = clamp((t - held.up) / (held.shaken - held.up))
-      at = t < held.up ? mix(from, top, smooth(t / held.up)) : mix(top, { ...put, z: put.z + 4 }, smooth((t - held.shaken) / (held.down - held.shaken)))
-      heading = turnTo(Math.atan2(ahead[1], ahead[0]), smooth(t / held.up)) + .22 * Math.sin(t * 21) * Math.sin(Math.PI * shaken)
+      // It skids to a stop while the hand comes down on it, and goes up with it.
+      const skid = slides * (1 - Math.exp(-t / slides)), stopped = { x: from.x + from.vx * skid, y: from.y + from.vy * skid, z: from.z }, lift = smooth((t - held.snatch) / (held.up - held.snatch))
+      at = t < held.up ? mix(stopped, top, lift) : mix(top, { ...put, z: put.z + 4 }, smooth((t - held.shaken) / (held.down - held.shaken)))
+      heading = turnTo(Math.atan2(ahead[1], ahead[0]), lift) + .22 * Math.sin(t * 21) * Math.sin(Math.PI * shaken)
       roll = .4 * Math.sin(t * 17) * Math.sin(Math.PI * shaken)
       if (t >= held.down) speed = putDown
     } else {
@@ -219,14 +225,16 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
           const y = Math.max(horse.y + horse.radius, Math.min(horse.y1, car.y)), x = horse.x + side * horse.apart
           const reachX = Math.abs(Math.cos(car.heading)) * carHalfLength + Math.abs(Math.sin(car.heading)) * carHalfWidth, reachY = Math.abs(Math.sin(car.heading)) * carHalfLength + Math.abs(Math.cos(car.heading)) * carHalfWidth
           if (Math.abs(car.x - x) > reachX + 6 || Math.abs(car.y - y) > reachY + horse.radius || !ready(car, 'horse')) continue
+          noteHit(world, 'Rocking horse', 260, car)
           car.vx *= rockKeeps
           car.vy = Math.min(car.vy, 0) * rockKeeps - rockKnock
           break
         }
       }
 
-      // The hand picks up a car it comes down on, one at a time, and sets it down a little further on.
-      if (hand?.grabbing && Math.abs(car.z - hand.spot.grab.z) < 40 && Math.hypot(car.x - hand.x, car.y - hand.y) < spec.baby.radius + carHalfWidth
+      // The hand snatches a car that stays near it for a moment too long, one at a time, and sets it down a little further on.
+      near.set(car, hand?.grabbing && inDanger(hand, car) ? (near.get(car) ?? 0) + fixedStep : 0)
+      if (hand && near.get(car)! > hand.quick
         && !recent(car, 'hand', handAgain) && ![...rides.values()].some(r => r.by === 'hand') && ready(car, 'hand')) { pickUp(car, 'hand', hand.spot); continue }
 
       const bubble = recent(car, 'bubble', floatAgain) ? -1 : bubbles.findIndex((b, i) => !clock.popped[i] && b.size > .9 && Math.abs(car.z + 8 - b.z) < b.radius + 8 && Math.hypot(car.x - b.x, car.y - b.y) < b.radius + 4)
@@ -257,6 +265,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
             if (!onRails(train, wagon) || !knockOff(probe, wagon) || !ready(car, 'train')) continue
             // Off the line, forwards or back along the road, never on ahead of the train into the tunnel.
             const side = Math.sign((car.x - wagon.x) * along + (car.y - wagon.y) * across) || 1
+            noteHit(world, 'Train', 300, car)
             car.vx = along * side * trainAside + wagon.vx * .12
             car.vy = across * side * trainAside + wagon.vy * .12
             throwUp(car, trainHop, 'train')
@@ -265,7 +274,7 @@ export function nurseryHazards(spec: NurseryHazards, seed = 1) {
         }
         // The barrier's arm covers the left of the road. It is light: a car loses speed, and it swings up again.
         const { barrier } = train, dx = car.x - barrier.x, dy = car.y - barrier.y, u = dx * Math.cos(barrier.heading) + dy * Math.sin(barrier.heading), v = dy * Math.cos(barrier.heading) - dx * Math.sin(barrier.heading)
-        if (rail.down > .7 && ground && u > -carHalfLength - 4 && u < 0 && v < 18 && v > -barrier.half - 10 && speed > 60 && car.vx * Math.cos(barrier.heading) + car.vy * Math.sin(barrier.heading) > 0 && ready(car, 'arm')) { car.vx *= armKeeps; car.vy *= armKeeps }
+        if (rail.down > .7 && ground && u > -carHalfLength - 4 && u < 0 && v < 18 && v > -barrier.half - 10 && speed > 60 && car.vx * Math.cos(barrier.heading) + car.vy * Math.sin(barrier.heading) > 0 && ready(car, 'arm')) { noteHit(world, 'Barrier', speed, car); car.vx *= armKeeps; car.vy *= armKeeps }
       }
     }
   }
@@ -283,5 +292,5 @@ export const onRails = ({ x, y, from, to }: NurseryHazards['train'], wagon: { x:
 /** Is a car standing here out of reach of everything? For where a round starts again. */
 export function hazardFree({ horse, baby, bubbles, train, pit }: NurseryHazards, car: Spot) {
   const far = (at: Spot, reach: number) => Math.abs(car.z - at.z) > 60 || Math.hypot(car.x - at.x, car.y - at.y) > reach + 24
-  return far(horse, 150) && baby.spots.every(({ grab }) => far(grab, baby.radius + 40)) && far({ ...bubbles, x: (bubbles.x + bubbles.to) / 2 }, 190) && (Math.abs(Math.hypot(car.x - train.x, car.y - train.y) - train.r) > 60 || car.z > 45) && far(pit, pit.radius)
+  return far(horse, 150) && baby.spots.every(({ grab }) => far(grab, 130)) && far({ ...bubbles, x: (bubbles.x + bubbles.to) / 2 }, 190) && (Math.abs(Math.hypot(car.x - train.x, car.y - train.y) - train.r) > 60 || car.z > 45) && far(pit, pit.radius)
 }

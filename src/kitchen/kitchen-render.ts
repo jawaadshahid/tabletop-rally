@@ -2,18 +2,23 @@
 // build_kitchen_things.py. kitchen-effects.ts moves them with the hazards.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
   TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
+import { roomReflections } from '../reflections.ts'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/kitchen/kitchen-env.webp?url&no-inline'
 import lightUrl from '../assets/kitchen/kitchen-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
+import '../model-decoder.ts'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
 import roadLight from '../assets/kitchen/kitchen-light.json' with { type: 'json' }
-import { hazardSounds } from '../audio.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -52,14 +57,15 @@ const colourOf = (hex: string) => new Color().fromString(hex)
 export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Kitchen', roomUrl), loadKit(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Kitchen', roomUrl), loadModel(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
@@ -177,11 +183,10 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       instance.mesh!.getPositions(at)
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (let k = 0; k < order.length; k++) {
-        const i = order[k]
-        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
-        solid.push(spot.x, spot.y, spot.z)
-        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      // Whether a triangle belongs is settled before it is added. Taking it off the end again is slow in Safari, which copies the whole list.
+      for (let k = 0; k < order.length; k += 3) {
+        const [a, b, c] = [order[k], order[k + 1], order[k + 2]].map(i => where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)))
+        if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       parts.push({ instance, solid: material, glass: looks.get(material)!, least: faded })
     }
@@ -293,7 +298,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
   async function setCar(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
@@ -347,7 +352,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
   canvas.dataset.course = 'kitchen'
-  const sounds = kitchenSounds(kitchen.hazards, hazardSounds(), support)
+  const sounds = kitchenSounds(kitchen.hazards, hazardSounds(), support, hazardVoices())
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (KitchenPose | undefined)[], props: Props, scene: KitchenDrawing = {}) {
@@ -475,19 +480,11 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar, measure }
+  forgetPictures(app)
+  return { draw, setCar, measure, app }
 }
 
 type Kit = { instantiateRenderEntity(): Entity }
-function loadKit(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Kit>((resolve, reject) => {
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
-}
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 const roofs = () => shapes.filter((s): s is Box & KitchenShape => !!s.roof && s.k === 'box')

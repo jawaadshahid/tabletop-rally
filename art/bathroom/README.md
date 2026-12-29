@@ -25,11 +25,11 @@ production build.
 | Hazard | Warning | Way past |
 | --- | --- | --- |
 | Toilet flush | The handle dips and the bowl bubbles | Keep moving, either side of the bowl. Water runs down from under the rim, whirls and drains, all inside the bowl. The pull reaches out over the seat: a slow car slides in |
-| Toothpaste | The tube lies along the back of the lane | The front of the lane; the stripe dries in five seconds |
+| Toothpaste | It is out before you get there: a thick squeeze across the lane, from a solid tube in the corner by the plank | Behind it, along the shelf, or round its front. It takes the speed off a car but not its steering, and comes off on the tyres |
 | Tap | It drips | The front strip. Running water pushes cars out from where it lands and leaves the basin wet for a moment |
 | Electric toothbrush, lying on its side | Its light blinks amber, then red | The front of the lane. It buzzes out over the counter and back, shoves cars forwards and makes their steering tremble |
 | Shaver | It never stops, and keeps the same pace | Its open side. Its heads sling a car round and past it |
-| Four lily pads across the bath | They dip under a car | Arrive with speed and steer for the next: each throws the car on, with a little help with the aim. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
+| Four bath toys across the bath | They dip under a car | Arrive with speed and steer for the next: each throws the car on, with a little help with the aim. Below 190 units a second one sinks in .45 s, and the car comes back on the near side |
 | Scales (short cut) | The needle | Speed throws a car over the little soaps |
 | Shower, aimed along the tray | Drips | The wooden strip, which stays dry. Waves along the tray can be surfed |
 
@@ -40,7 +40,8 @@ own edge is the line (`R`). Nothing stops a car at the tape, but one that cuts t
 `road_tape()` lays the tape in torn strips, aqua for the edges and coral for the arrows (`SEA`, `WAY_ROUND`). The toiletries come in some
 seventy kinds; `edges()` gives each place the kind whose nearest twin is furthest away.
 
-Two puddles never dry, each with a dry way past. Ear buds lie loose on the floor: they scatter and cost a little grip.
+Two puddles never dry, each with a dry way past and a shape of its own: `spilt()` in the layout script draws the outline that both the grip and
+the picture follow. `src/bathroom/puddle.ts` draws them, and `src/bathroom/toothpaste.ts` builds the paste; neither is baked into the room. Ear buds lie loose on the floor: they scatter and cost a little grip.
 
 - `test/bathroom.test.mjs` drives laps, both edges, careless drivers, falls, both sides of the toilet, the basin and the
   shortcut, checks that every edge is what the layout says, and that cutting across the tape gains nothing.

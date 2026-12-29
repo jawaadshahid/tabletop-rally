@@ -28,16 +28,28 @@ production build.
   than 0.35 m, the Garage Shed's limit. It fails if the game lets one count. The shortcut is left out.
 - `test/nursery.test.mjs` drives laps, the shortcut and falls, and looks for ways off the road. `test/nursery-stuck.test.mjs` drops cars
   all over the floor and drives them out again.
+- Floor with toys all round it has no way out. `src/nursery/rescue.ts` lists such patches and puts a car that lands on one back on the road
+  after 1.5 seconds, driving or not, alone and in rooms. The stuck test finds every such patch, and fails if a new one has no rescue.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the camera and the help for
   stuck cars are Home Office's. The layout helpers and the plain renderer started from the Games Room draft's first version.
 
 ## Artwork
 
 - `build_nursery_art.py` puts the room together, from `nursery-track.json`, and bakes the light. **After any layout change,
-  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in half a minute. `--card` only renders the picture in the track menu, `src/assets/brand/room-nursery.webp`. `MODELS` says which
+  run it too**; a test fails until you do. Commands are at the top of the file: `--quick` is a draft in a few minutes. Without Blender, `pip install bpy==4.5.18` for Python 3.11 runs it too: make `sys.argv` hold what comes after `--`. `--card` only renders the picture in the track menu, `src/assets/brand/room-nursery.webp`. `MODELS` says which
   named shapes have a model; the rest stay plain, and are listed when it runs.
 - The models are in `furniture.py` (bricks, foam, the doll's house, the railway, rugs, walls), `edges.py` (the toys along the road, with
   `ZONES` saying which stretch gets which) and `moving.py` (the horse, train and whatever else moves) and `baby.py`. `pieces.py` has what they share.
+- `ledges.py` is what lies past the two low walls: a window seat along the front and a toy shelf down the right. No car gets there. Keep it
+  lower than about 0.18 m, or it comes between the camera and the road.
+- `light.py` cleans the baked light. It smooths only between spots that are close together in the room and face the same way, so that one
+  thing's light never smears into another's, and adds the soft bars and leaves of a window to the sun. `pack` lays out the light picture, each
+  small thing in one piece, and `grazed` looks again at the sun where it only skims a round thing, or their shadows come out in blocks.
+- Faces the camera can never see, inside or behind other things, are left out (`find_unseen` marks them, `leave_out` drops them after the bake). It makes room for more to look at. After a
+  change to the camera's angle, build again.
+- Two faces in one plane flicker as the camera moves. Where two pieces meet, make one a millimetre or so prouder than the other.
+- `make_prints.py` draws the crayon drawings and the book covers on one sheet, `textures/prints.png`. Lettering is modelled, in Fredoka
+  (`textures/Fredoka-SemiBold.ttf`, with its licence; overlapping strokes joined, or the letters tear), so that it is the same on every computer.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
 - `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
@@ -53,9 +65,9 @@ same car again within 1.2 seconds.
 
 | Hazard | Warning | What it does | Way past |
 | --- | --- | --- | --- |
-| The baby, in the crib in the middle of the room | Its hand comes out between the bars, open, over a red ring, 1.65 s before it can take anybody. | Lifts a car, holds it a second or so and sets it down further on, rolling the right way | It only ever reaches the half of the road next to the crib. Take the far half, go between two reaches, or play it the lullaby |
+| The baby, in the crib in the middle of the room | Its hand comes out between the bars and drifts about, open, over the road, 1.2 s before it can take anybody. Nothing marks where it will strike | Snatches a car that stays near its hand for more than a moment (0.02 to 0.15 s, new for each reach), holds it a second or so and sets it down further on, rolling the right way | It never reaches the far side of the road. Keep to that, dash through while the hand is elsewhere, go between two reaches, or play it the lullaby |
 | Ball pit | Seen well ahead | Drifts of balls lie across the whole road: they drag a car down and jostle it, but never stop it | Aim from one empty pocket to the next, or save boost to plough through |
-| Rocking horse, behind the doll's house | Strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
+| Rocking horse, behind the doll's house | It tips over the edge of its stage; strips on the floor show where the rockers land, every 2.4 s | Knocks a car across the lane | Go as they lift, or keep to the far side |
 | Bubble machine, on the brick bridge | Bubbles swell at the machine, then drift across the road, one every 2 s | A car inside one floats slowly along the road for 1.4 s until it pops | Weave: at any moment part of the road is free |
 | Spilt cream, changing table | A shiny white smear | No grip. Rolled nappies are a soft cushion | Steer round it |
 | Baby bouncer, the shortcut | - | The faster a car goes off it, the further it flies | Take it fast or stay on the road |
@@ -80,7 +92,7 @@ In a room the server runs them (`server/nursery-race.ts`) and sends the time, th
 different baby. Elimination never starts a round in the ball pit or within reach of a hazard. `test/nursery-race.test.mjs` runs whole races.
 
 The balls (`src/nursery/balls.ts`) are only for show: thrown in anyhow, some of them piled two deep, glossy, each with the seam of its two halves, which shows it rolling.
-They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides so that they seldom hide the car; they bounce, knock on their
+They are hollow and light. The car's nose gets under them, so those it hits are knocked aside and hop, most by half a ball and now and then one by two, out to the sides, and any that comes between a car and the camera rolls aside, so that they never hide it; they bounce, knock on their
 neighbours, climb over one another where they are squeezed, and drop when what they lay on goes. They stay wherever they come to rest: nothing draws them back, so over many laps the drifts wear into new shapes, and a favourite line slowly clears. What the pit does to a car depends on where the car is, not on any ball, so they
 are never sent to a room and each player's balls roll a little differently.
 
@@ -100,6 +112,8 @@ its time: up to five grabs at each side, then across the mattress to another, wi
 - `src/nursery/baby-model.ts` draws it, as one skin over 27 bones. `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
   `src/nursery/baby-bones.json` says where the joints are, for both.
 - Keep the crib empty: it crawls over all of it.
+- `handAt` says where the hand drifts and `inDanger` how near it is dangerous. A car it has taken hangs in its fingers: `grip` in `nursery-render.ts`
+  says how the hand sits on it.
 - To watch it, open `/nursery.html?seed=1&look=4.5,1.4&slow=.2`.
 
 ## Sounds

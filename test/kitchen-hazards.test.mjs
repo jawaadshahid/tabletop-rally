@@ -110,8 +110,9 @@ test('the flames toast a car where it stands: it is never turned over or thrown 
   }
   const { session, car } = at(2.4, 3.24, .75, { time: 2.6 })
   Object.assign(car, { x: spec.knife.x, y: spec.knife.y })
-  for (let k = 0; k < 60; k++) session.tick(idle)
-  assert.ok(car.phase === 'crashed' && Math.abs(car.wreck.angle) > .1 && !toasted(spec, car))
+  let most = 0
+  for (let k = 0; k < 60; k++) { session.tick(idle); most = Math.max(most, Math.abs(car.wreck?.angle ?? 0)) }
+  assert.ok(car.phase === 'crashed' && most > 1 && !toasted(spec, car), 'thrown over ' + most)
 })
 
 test('a car left standing anywhere on the road never crashes, and can still drive off after a whole cycle', () => {

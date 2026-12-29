@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
+import { shutIn } from '../src/garden/unstick.ts'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -145,21 +146,42 @@ test('Recover finds a safe spot close behind from anywhere on the lap', () => {
 
 test('no gap beside the road on the ground lets a car out: no cutting across the lawn, and nowhere to get lost', () => {
   const { world } = gardenSession(), step = 7, seen = new Set(), low = points.map((p, i) => [...p, garden.edges[i]]).filter(p => Math.abs(p[2]) < 50)
+  // Turned every way, for slits that run at a slant, and well narrower than a car, 20 units: one that keeps pushing squeezes through a tight one.
+  const ways = Array.from({ length: 6 }, (_, k) => ({ halfX: 7, halfY: 7, cos: Math.cos(k * Math.PI / 12), sin: Math.sin(k * Math.PI / 12) }))
   const next = low.filter(p => Math.abs(p[2]) < 2).map(p => [Math.round(p[0] / step), Math.round(p[1] / step)]), outside = new Set()
   while (next.length) {
     const [i, j] = next.pop(), key = i + ',' + j, x = i * step, y = j * step
     if (seen.has(key)) continue
     seen.add(key)
-    // Something a car wide, whichever way it points. The pond and the bushes put a car back.
+    // The pond and the bushes put a car back.
     const under = world.support(x, y, 3)
     if (Math.abs(under?.height ?? -99) > 7 || under.kind === 'pit' || (world.support(x, y, 0, 14)?.height ?? 0) > 6) continue
-    if (world.solidsNear(x, y).some(s => boxOverlap({ x, y, z0: 2, z1: 12, halfX: 10.5, halfY: 10.5, cos: 1, sin: 0 }, s))) continue
+    const near = world.solidsNear(x, y)
+    if (near.length && ways.every(way => near.some(s => boxOverlap({ x, y, z0: 2, z1: 12, ...way }, s)))) continue
     // The foot of the seesaw lies on the lawn too, and so does the pocket behind it, which leads back to the road.
     if (low.every(p => Math.hypot(p[0] - x, p[1] - y) > p[3] + 75) && Math.hypot(garden.shortcut.path[0][0] - x, garden.shortcut.path[0][1] - y) > 150 && garden.shortcut.pocket.every(([px, py, r]) => Math.hypot(px - x, py - y) > r + 22)) outside.add(key)
     next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
   }
   assert.ok(seen.size > 5000, 'the search went round the road')
   assert.equal(outside.size, 0, [...outside].slice(0, 5).map(k => k.split(',').map((v, a) => (v * step / metre + [4.375, 3.385][a]).toFixed(2)).join(' ')).join('; '))
+})
+
+test('whoever ends up on a lawn with no way out is soon put back; the road, its edges and the shortcut are left alone', () => {
+  // By the sprinkler, below the climb and behind the vegetable beds.
+  for (const [x, y] of [[5, 5.6], [4.2, 5.73], [1.2, 4.4], [8.5, 3.2]]) {
+    const session = gardenSession(), { car } = session.state, [px, py] = plan(x, y)
+    Object.assign(car, garageCar(session.world, px, py, 0, 0))
+    assert.ok(shutIn(session, car), `shut in at ${x}, ${y}`)
+    let steps = 0
+    // It drives round in circles, so that it never counts as jammed.
+    for (; !session.state.recoveries && steps < 1200; steps++) session.tick({ left: false, right: false, steering: .6, gas: Math.hypot(car.vx, car.vy) < 120, brake: false })
+    assert.ok(steps < 240, `${x}, ${y}: put back after ${steps / 120} s`)
+    const at = session.course.locate(car.x, car.y, car.z)
+    assert.ok(at.score < garden.edges[Math.floor(at.sample)])
+  }
+  const session = gardenSession()
+  points.forEach(([x, y, z], i) => { for (const off of [-1, 0, 1]) { const { heading } = session.course.pose(i); assert.ok(!shutIn(session, { x: x - Math.sin(heading) * off * garden.edges[i], y: y + Math.cos(heading) * off * garden.edges[i], z }), 'road at ' + i) } })
+  for (const [x, y] of [garden.shortcut.path[0], ...garden.shortcut.pocket]) assert.ok(!shutIn(session, { x, y, z: 0 }))
 })
 
 test('cutting a bend of the flower bed across the soft soil is slower than its path', () => {

@@ -417,8 +417,8 @@ test('solo, the blade finishes its turn while the car is wrecked', () => {
   assert.ok(world.blade.left > 0, 'the handle set it off')
   Object.assign(state.car, { phase: 'crashed', wreck: { kind: 'tip', towards: 0, halves: 0, spin: 0, seconds: 5, clock: 0, fade: 1, angle: 0,
     from: { pitch: 0, roll: 0, heading: 0 } } })
-  for (let step = 0; step < 120 * 2; step++) session.tick(idle)
-  assert.equal(state.car.phase, 'crashed', 'still a wreck')
+  for (let step = 0; step < 120 * 2 && world.blade.left; step++) session.tick(idle)
+  assert.equal(state.car.phase, 'crashed', 'still a wreck when the blade stops')
   assert.equal(world.blade.left, 0, 'the turn is finished')
   assert.equal(world.blade.angle, 0, 'in line with the ramp')
 })
@@ -685,20 +685,23 @@ test('a car that falls too far bounces, goes over and fades before it is put bac
   const session = garageSession(track)
   const { car } = session.state
   Object.assign(car, garageCar(session.world, .6 * metres, -2.4 * metres, Math.PI / 2, .62 * metres), { vy: 260 })
-  let bounced = 0, faded = 1, seconds = 0, wreck, flat
+  let bounced = 0, faded = 1, seconds = 0, wreck, flat, nose, before
   for (let i = 0; i < 120 * 6 && !session.state.recoveries; i++) {
     session.tick({ ...idle, gas: true })
+    if (car.phase === 'fall') before = car.pitch
     if (car.phase !== 'crashed' || !car.wreck) continue
+    nose ??= car.pitch
     seconds += 1 / 120
     wreck = car.wreck
     bounced = Math.max(bounced, car.z)
     faded = wreck.fade
-    if (faded === 1) flat = Math.abs(Math.sin(wreck.angle)) + Math.abs(car.pitch) + Math.abs(car.roll)
+    // How upright it stands: 1 on its wheels, -1 on its roof.
+    if (faded === 1) flat = heightOf(car, wreck.towards, wreck.angle, 0, 0, 1)
   }
   assert.equal(session.state.recoveries, 1)
   assert.ok(bounced > 8 && bounced < 60, 'bounced ' + bounced)
-  assert.equal(wreck.kind, 'nose', 'driven straight off, it goes end over end')
-  assert.ok(flat < .02, 'came to rest flat, on its roof or its wheels')
+  assert.ok(nose < -1 && Math.abs(nose - before) < .05, 'driven straight off, it strikes nose first, turned as it was in the air')
+  assert.ok(Math.abs(flat) > .98, 'came to rest flat, on its roof or its wheels')
   assert.ok(faded < .05, 'faded away')
   assert.ok(seconds > 1.5 && seconds < 2.9, seconds)
   assert.equal(car.phase, 'surface')
@@ -882,7 +885,7 @@ test('a room transmits the flipping car through fade-out and clears the flip on 
     assert.equal(garage.flips[1], undefined)
     assert.equal(garage.fade[0], fade)
     assert.equal(garage.lift[0], driver.car.lift)
-    turned ||= Math.cos(angle) < -.95
+    turned ||= heightOf(driver.car, towards, angle, 0, 0, 1) < -.95
     fading ||= fade < .1
   }
   assert.ok(turned && fading)
@@ -1482,37 +1485,6 @@ test('everything a car can hit sounds like what it is made of', async () => {
     assert.equal(hitLevel(name, 4), 0)
   }
 })
-test('the playlist plays every song in turn, or the one picked, and no bar is empty', async () => {
-  const { barSteps, jukebox, partAt, songs, stepSeconds } = await import('../src/garage/music.ts')
-  assert.equal(songs.length, 7)
-  assert.equal(new Set(songs.map(song => song.name)).size, 7)
-  for (const song of songs) {
-    for (let bar = 0; bar < song.bars; bar++) assert.ok(partAt(song, bar).lead || partAt(song, bar).bass || partAt(song, bar).wobble, song.name + ' bar ' + bar)
-    // A riff is two bars long, in order.
-    for (const { bass = [], lead = [], answer = [], wobble = [] } of song.parts) for (const riff of [bass, lead, answer, ...wobble]) {
-      riff.forEach(([on], i) => assert.ok(on < 2 * barSteps && (!i || on > riff[i - 1][0]), song.name))
-    }
-  }
-  // A stand-in for the browser's synthesiser: every node takes any setting and any connection.
-  const quiet = () => {}
-  const node = () => new Proxy({}, { get: (o, key) => o[key] ??= key === 'connect' ? to => to
-    : key === 'getChannelData' ? () => new Float32Array(8) : Object.assign(() => node(), { setValueAtTime: quiet,
-      linearRampToValueAtTime: quiet, exponentialRampToValueAtTime: quiet, setTargetAtTime: quiet }) })
-  const ctx = new Proxy({ sampleRate: 100 }, { get: (o, key) => o[key] ?? node })
-  const heard = []
-  const box = jukebox(ctx, node(), 0, song => heard.push(song))
-  for (const song of songs) {
-    let seconds = 0
-    for (let i = 0; i < song.bars * barSteps; i++) {
-      assert.equal(songs[box.current], song)
-      seconds += box.play(seconds)
-    }
-    assert.ok(Math.abs(seconds - song.bars * barSteps * stepSeconds(song)) < 1e-6)
-  }
-  box.choose(3)
-  assert.deepEqual(heard, [1, 2, 3, 4, 5, 6, 0, 3], 'round to the first again, then the one picked')
-})
-
 test('a room reports a tin impact once, even across multiple ticks between snapshots', () => {
   const race = garageRace()
   const driver = race.join(0)

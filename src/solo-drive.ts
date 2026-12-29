@@ -1,6 +1,7 @@
 import { savedCar } from './garage/car-menu.ts'
 import type { GarageCarModel } from './garage/cars.ts'
 import { fixedStep } from './driving.ts'
+import { downloadAhead } from './download.ts'
 import { skippedWords } from './room-protocol.ts'
 import { stuckHint } from './stuck-hint.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
@@ -36,7 +37,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.state, skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -65,7 +66,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.state, skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -97,7 +98,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -128,7 +129,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -160,7 +161,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -191,7 +192,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -224,7 +225,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, hint: skipped ? skippedWords(skipped) : lost ? 'Off the course. Use Recover to get back on.' : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
       },
     }
   },
@@ -232,6 +233,10 @@ const adapters = {
 
 export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
   loadingStage(20)
+  // The car comes down beside the room. The track asks for it only once the room is built.
+  const { model, shadow } = savedCar()
+  downloadAhead(model)
+  if (track === 'garage') downloadAhead(shadow)
   const adapter = await adapters[track](canvas)
   loadingStage(90)
   const { driver, tick, render, timing, setCar } = adapter
@@ -266,7 +271,10 @@ export async function soloDrive(canvas: HTMLCanvasElement, track: CourseId) {
       finishLoading()
     }
 
-    return { car, engine, world: adapter.world, laps: driver.laps, missed: driver.missed, stuck: stuck.on, ...timing() }
+    const { time, best, last, lost, hint } = timing()
+    return { car, engine, world: adapter.world, laps: driver.laps, missed: driver.missed, stuck: stuck.on, time, best, last,
+      // A shortcut runs far from the road, and some high above the floor, but it is part of the track.
+      hint: hint ?? (lost && !stuck.onShortcut ? 'Off the course. Use Recover to get back on.' : undefined) }
   }
   return {
     reset: () => driver.recover(), frame,

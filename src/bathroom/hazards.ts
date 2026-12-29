@@ -1,9 +1,10 @@
 // What gets in the way in the bathroom, and where the floor is slippery. Everything that moves by itself runs off one clock
-// that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The toothpaste, the scales
-// and the lily pads in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
+// that repeats every `cycle` seconds, so that everyone in a room could later see the same thing. The scales
+// and the bath toys in the bath answer to cars. art/bathroom/build-bathroom.mjs places them all.
 import { clearDrift, fixedStep } from '../driving.ts'
 import { gymCycle } from '../garage/gym.ts'
-import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { noteHit } from '../garage/garage-physics.ts'
+import type { GarageCar, GarageWorld, LooseProp } from '../garage/garage-physics.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Patch = Spot & { halfX: number; halfY: number }
@@ -11,15 +12,15 @@ export type Pad = Spot & { radius: number }
 export type BathroomHazards = {
   /** The toilet: the middle of the bowl, and how far out the current is felt. */
   flush: Spot & { reachX: number; reachY: number }
-  /** A tube of toothpaste: drive over its belly and it squirts the patch in front of it. */
-  paste: { pad: Patch; gel: Patch; high: number }
+  /** The toothpaste: a solid tube, `half` as long as it is, as wide as `back` and `front` either side; its cap; and the paste, which holds cars back. */
+  paste: { tube: Spot & Record<'heading' | 'half' | 'back' | 'front' | 'neck' | 'high', number>; cap: Pad & { high: number }; gel: Patch }
   /** The basin; z is its bottom. Water from the tap pushes this far round where it lands; `rim` is the top of the basin. */
   sink: Spot & { rx: number; ry: number; plug: number; stream: number; rim: number }
   /** The electric toothbrush lies on its side: its middle at rest, half its length, and how far it creeps towards the front. */
   brush: Spot & { heading: number; half: number; radius: number; creep: number; slope: number }
   /** The shaver goes from x0 to x1 and back along y. */
   shaver: { x0: number; x1: number; y: number; z: number; radius: number }
-  /** The lily pads in the bath, in order, and where the last one throws a car. */
+  /** The bath toys in the bath, in order, and where the last one throws a car. */
   pads: Pad[]
   ashore: Spot
   /** The bathroom scales; past `spring` they throw a car on. */
@@ -37,15 +38,15 @@ const brushEvery = 4.8, brushWarn = .7, brushBuzz = 2.6, brushWaggle = 26, brush
 const whip = 270, whipTurn = 9                   // units/s its spinning heads sling a car round it at, and radians/s they turn it
 const showerEvery = 9.6, showerAt = 4, showerWarn = 1.6, showerSpray = 2.6, showerDry = 2.6
 const waves = 3, surf = 480, surfPush = 1500, waveHalf = 45      // to a shower; the speed they carry a car up to, how hard, and how deep they are
-const pasteWait = .15, pasteSquirt = .35, pasteStays = 4.5, pasteAgain = 7
-/** A lily pad throws a car that goes at least this fast (units/s) on to the next. It bears a slower one for only this long (s):
+const pasteDrag = 2.6, pasteCrawl = 105           // 1/s of speed lost in the toothpaste, down to this many units/s
+/** A bath toy throws a car that goes at least this fast (units/s) on to the next. It bears a slower one for only this long (s):
  *  less than it takes to cross one. */
 export const padSpeed = 190, padHolds = .45
 const padAt = .1, padShort = .55, padUp = 310, padGuide = .13   // where on a pad it throws a car, how far short of the next one's middle that comes down (parts of its radius), units/s at most, and radians it helps with the aim
 const gravity = 1250                             // units/s², as in garage-physics.ts
 const springUp = 230, springNeeds = 250          // units/s it throws a car up at, and the speed that takes
 const budReach = 21, budGrip = .55, budKick = .75   // ear buds: how near a car's middle they get under its wheels, the grip left on them, and how fast they roll off
-const wetGrip = .3, gelGrip = .22, wetDrag = .5
+const wetGrip = .3, wetDrag = .5
 const through = 20                               // units
 const jolt = 30                                  // units/s in one step: a knock, which wet tyres do not soften
 
@@ -88,26 +89,34 @@ export function waveAt(time: number) {
   const t = (time + cycle - showerAt) % showerEvery - showerWarn, each = showerSpray / waves
   return t < 0 || t >= showerSpray ? { along: 0, strength: 0 } : { along: t / each % 1, strength: Math.min(1, t % each / .12) }
 }
-/** Seconds since the tube was squeezed: how much of the stripe is out, and how slippery it still is. */
-export const gelAt = (since: number) => ({ out: share((since - pasteWait) / pasteSquirt), slip: since < pasteWait ? 0 : Math.min(share((since - pasteWait) / pasteSquirt), share((pasteWait + pasteSquirt + pasteStays - since) / 1.2)) })
+/** Is this spot in the toothpaste? */
+export const inPaste = ({ paste: { gel } }: BathroomHazards, x: number, y: number, z: number) => Math.abs(z - gel.z) < 8 && ((x - gel.x) / gel.halfX) ** 2 + ((y - gel.y) / gel.halfY) ** 2 < 1
 
-export type BathroomClock = { time: number; squeezed: number; sprung: number; pressed: number; dips: number[]; under: number[] }
+export type BathroomClock = { time: number; sprung: number; pressed: number; dips: number[]; under: number[] }
 /** Water thrown up where a car went in. */
 export type Splash = Spot & { age: number }
 
-export function bathroomHazards(spec: BathroomHazards) {
-  const clock: BathroomClock = { time: 0, squeezed: pasteAgain, sprung: 9, pressed: 0, dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) }
+/** Knocks are noted in `world`, for their sound. */
+export function bathroomHazards(spec: BathroomHazards, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
+  const clock: BathroomClock = { time: 0, sprung: 9, pressed: 0, dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) }
   const splashes: Splash[] = [], last = new WeakMap<GarageCar, { vx: number; vy: number; crashed: boolean }>()
   const onBuds = new Set<GarageCar>()
 
   /** The grip at this spot: 1 is dry. Puddles that never dry are part of the track (`grip` in the layout), not counted here. */
   function gripAt(x: number, y: number, z: number) {
     const near = (p: Patch) => Math.abs(z - p.z) < 8 && ((x - p.x) / p.halfX) ** 4 + ((y - p.y) / p.halfY) ** 4 < 1
-    if (near(spec.paste.gel)) return 1 - (1 - gelGrip) * gelAt(clock.squeezed).slip
     const { sink: bowl } = spec
     if (z > bowl.z - 4 && z < bowl.rim - 2 && Math.hypot((x - bowl.x) / bowl.rx, (y - bowl.y) / bowl.ry) < .8) return 1 - (1 - basinGrip) * tapAt(clock.time).wet
     if (near(spec.shower) && y < spec.shower.dry) return 1 - (1 - wetGrip) * showerAtTime(clock.time).wet
     return 1
+  }
+  /** Toothpaste is thick: it takes the speed off a car, and leaves it its steering. */
+  function clog(car: GarageCar) {
+    const speed = Math.hypot(car.vx, car.vy)
+    if (speed <= pasteCrawl || !inPaste(spec, car.x, car.y, car.z)) return
+    const left = Math.max(pasteCrawl, speed * Math.exp(-pasteDrag * fixedStep)) / speed
+    car.vx *= left
+    car.vy *= left
   }
   /** On a wet patch the tyres find only part of the grip they just used: the same rule as the Garage Shed's soaked floor. */
   function slip(car: GarageCar) {
@@ -181,6 +190,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const ny = Math.max(.6, oy / far), nx = Math.sign(ox) * Math.sqrt(1 - ny * ny), into = Math.min(0, car.vx * nx + car.vy * ny)
     car.x += nx * Math.min(2, reach - far)
     car.y += ny * Math.min(2, reach - far)
+    noteHit(world, 'Toothbrush', -into, car)
     car.vx -= nx * into
     car.vy -= ny * into
     car.heading += brushWaggle * shake * buzz * fixedStep
@@ -191,6 +201,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const dx = car.x - shaver.x, dy = car.y - shaver.y, far = Math.hypot(dx, dy) || 1, reach = spec.shaver.radius + 21
     if (Math.abs(car.z - spec.shaver.z) > 25 || far > reach) return
     const nx = dx / far, ny = dy / far, past = nx < -.1 && ny > -.8 || nx < -.5
+    noteHit(world, 'Shaver', -((car.vx - shaver.vx) * nx + car.vy * ny), car)
     const wayX = past ? -1 : -ny * .95 + nx * .25, wayY = past ? 0 : nx * .95 + ny * .25
     // Behind it, against the wall, the only way is out along the shelf.
     const ease = 1 - Math.exp(-fixedStep / .05)
@@ -201,7 +212,7 @@ export function bathroomHazards(spec: BathroomHazards) {
     const off = Math.atan2(car.vy, car.vx) - car.heading
     car.heading += Math.max(-whipTurn, Math.min(whipTurn, Math.atan2(Math.sin(off), Math.cos(off)) * 12)) * fixedStep
   }
-  /** A lily pad gives under a car and throws it on to the next, a little straighter than the driver aimed. The slower the car the
+  /** A bath toy gives under a car and throws it on to the next, a little straighter than the driver aimed. The slower the car the
    *  higher, up to a point: too slow and it falls short, or the pad sinks under it. */
   function hop(cars: GarageCar[]) {
     spec.pads.forEach((pad, i) => {
@@ -236,11 +247,9 @@ export function bathroomHazards(spec: BathroomHazards) {
 
   function step(cars: GarageCar[], props: LooseProp[] = []) {
     clock.time = (clock.time + fixedStep) % cycle
-    clock.squeezed = Math.min(pasteAgain, clock.squeezed + fixedStep)
     clock.sprung = Math.min(9, clock.sprung + fixedStep)
     for (const splash of splashes) splash.age += fixedStep
     while (splashes[0]?.age > 1.2) splashes.shift()
-    if (clock.squeezed >= pasteAgain && cars.some(car => grounded(car) && within(car, spec.paste.pad))) clock.squeezed = 0
     scatter(cars, props)
     const { time } = clock, brush = brushAt(time), shaver = shaverAt(spec.shaver, time), wave = waveAt(time)
     const weighed = cars.some(car => grounded(car) && within(car, spec.scales))
@@ -253,6 +262,7 @@ export function bathroomHazards(spec: BathroomHazards) {
       }
       slip(car)
       if (grounded(car)) {
+        clog(car)
         current(car, time)
         sling(car, shaver)
         gush(car, time)
@@ -277,13 +287,13 @@ export function bathroomHazards(spec: BathroomHazards) {
   const inWater = (car: GarageCar) => spec.pads.some(f => Math.abs(car.x - f.x) < 420 && Math.abs(car.y - f.y) < 260 && car.z > f.z - 60 && car.z < f.z - 20) ||
     Math.hypot(car.x - spec.flush.x, car.y - spec.flush.y) < 100 && Math.abs(car.z - spec.flush.z + 27) < 15
 
-  /** How far the lily pad under this car has gone down, 0 to 1. */
+  /** How far the bath toy under this car has gone down, 0 to 1. */
   function dipAt(car: Pick<GarageCar, 'x' | 'y' | 'z'>) {
     return Math.max(0, ...spec.pads.map((f, i) => Math.hypot(car.x - f.x, car.y - f.y) < f.radius && Math.abs(car.z - f.z) < 8 ? sunk(i) : 0))
   }
   const sunk = (i: number) => Math.min(1, clock.under[i] * .3 + clock.dips[i] / padHolds * .7)
-  /** As a new round finds it: every pad up, and the toothpaste dry and ready. */
-  const settle = () => Object.assign(clock, { squeezed: pasteAgain, dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) })
+  /** As a new round finds it: every pad up. */
+  const settle = () => Object.assign(clock, { dips: spec.pads.map(() => 0), under: spec.pads.map(() => 0) })
   /** What a room's server says it is, or a moment between two steps, for drawing. */
   function show(now: { clock: BathroomClock; splashes: Splash[] }) {
     Object.assign(clock, now.clock)

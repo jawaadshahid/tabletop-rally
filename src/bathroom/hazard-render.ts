@@ -1,23 +1,25 @@
 // The hazards and the water, and what they tell a driver before they act. Their models come from Blender (`moving` and `floats`
 // in art/bathroom/build_bathroom_art.py).
 import { Color } from 'playcanvas'
-import type { AppBase, Entity } from 'playcanvas'
+import type { AppBase, Entity, Texture } from 'playcanvas'
 import { bathroom } from './bathroom-course.ts'
-import { brushAt, flushAt, gelAt, shaverAt, showerAtTime, tapAt, waveAt } from './hazards.ts'
+import { brushAt, flushAt, shaverAt, showerAtTime, tapAt, waveAt } from './hazards.ts'
 import type { bathroomHazards } from './hazards.ts'
+import { puddle } from './puddle.ts'
+import { toothpaste } from './toothpaste.ts'
 import { curtain, droplets, pool } from './water.ts'
 
 type Place = (entity: Entity, x: number, y: number, z: number, heading?: number, tilt?: number, lean?: number) => void
 
 const { hazards: spec, pools, track } = bathroom, { unitsPerMetre: metre } = track
-const blue = new Color(.36, .72, .86), clear = new Color(.34, .7, .87), wet = new Color(.10, .33, .46), damp = new Color(.16, .30, .36), bowl = new Color(.30, .62, .74)
+const blue = new Color(.36, .72, .86), clear = new Color(.34, .7, .87), wet = new Color(.10, .33, .46), bowl = new Color(.30, .62, .74)
 const hash = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
 const oval = (x: number, y: number, rx: number, ry: number, square = 1): [number, number][] => Array.from({ length: 32 }, (_, i) => {
   const c = Math.cos(i * Math.PI / 16), s = Math.sin(i * Math.PI / 16)
   return [x + rx * Math.sign(c) * Math.abs(c) ** square, y + ry * Math.sign(s) * Math.abs(s) ** square]
 })
 
-export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typeof bathroomHazards>, models: ReadonlyMap<string, Entity>) {
+export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typeof bathroomHazards>, models: ReadonlyMap<string, Entity>, reflections?: Texture) {
   const scale = 1 / metre, { flush, sink, brush, shaver, scales, shower, paste } = spec
   const model = (name: string) => models.get(name)!
 
@@ -27,7 +29,11 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   const still = pools.map(p => p.n === 'bath' ? pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, blue, .82, { dry })
     : pool(app, 'Water ' + p.n, p.p.map(([x, y]) => [x, y] as const), p.p[0][2], scale, bowl, .30, { film: true, froth: .75 }))
   // The puddles lie a hair over the tiles.
-  for (const s of bathroom.shapes) if (s.k === 'sheet' && s.n === 'Puddle') still.push(pool(app, 'Puddle', s.p.map(([x, y]) => [x, y] as const), 1.6, scale, damp, .20, { film: true, blob: .22, shine: .72 }))
+  const puddles = bathroom.shapes.flatMap(s => s.k === 'sheet' && s.n === 'Puddle' ? [s] : []).map((s, i) => {
+    const [x, y] = [0, 1].map(k => s.p.reduce((sum, p) => sum + p[k], 0) / s.p.length)
+    const beside = bathroom.shapes.flatMap(b => b.k === 'box' && b.z0 < 10 && b.z1 > 40 && !b.heading && b.halfX < 200 && Math.abs(b.x - x) < b.halfX + 160 && Math.abs(b.y - y) < b.halfY + 160 ? [b] : [])
+    return puddle(app, i, s.p.map(([x, y]) => [x, y] as const), 1.6, scale, track.toSun, beside)
+  })
   // ---- water that comes and goes
   // A flush: water comes out under the rim all the way round and runs down the china. All of it stays in the bowl.
   const [[holeX, holeY], [poolX, poolY]] = [bathroom.loo.hole, bathroom.loo.pool].map(v => v.map(n => n * metre)), low = pools.find(p => p.n === 'toilet')!.p[0][2]
@@ -47,21 +53,23 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
   })
 
   // ---- what floats
-  const floats = spec.pads.map((f, i) => ({ f, node: model('Lily pad ' + i), rock: 0, roll: 0 }))
+  const floats = spec.pads.map((f, i) => ({ f, node: model('Bath toy ' + i), rock: 0, roll: 0 }))
   const duck = models.get('Duck'), duckAt = { x: (1.25 - 3.2) * metre, y: (.80 - 2.6) * metre, z: pools[0].p[0][2] + 2 }
 
-  const plate = model('Scales'), needle = model('Needle'), tube = model('Toothpaste tube'), cap = model('Toothpaste cap'), squirt = model('Toothpaste')
+  const plate = model('Scales'), needle = model('Needle'), tube = model('Toothpaste tube'), cap = model('Toothpaste cap'), squeezed = toothpaste(app, paste, scale, reflections)
 
   // ---- the shower: its head hangs behind the lane, where it hides nothing, and leans the way cars drive
   const roseAt = { x: (1.37 - 3.2) * metre, y: (3.70 - 2.6) * metre, z: .435 * metre }
 
-  const onVanity = [toothbrush, body, ...heads.map(h => h.node), tube, cap, squirt]
+  const onVanity = [toothbrush, body, ...heads.map(h => h.node), tube, cap, squeezed]
+  place(tube, paste.tube.x, paste.tube.y, paste.tube.z, paste.tube.heading)
+  place(cap, paste.cap.x, paste.cap.y, paste.cap.z)
   let before = 0
 
   /** `under`: they are being driven under, so the vanity and the shelf have faded, and whatever is on them goes too. */
   return (now: number, cars: { x: number; y: number; z: number; vx?: number; vy?: number }[], under = false) => {
     const { clock, splashes } = state, { time } = clock
-    const f = flushAt(time), tap = tapAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time), gel = gelAt(clock.squeezed)
+    const f = flushAt(time), tap = tapAt(time), wave = waveAt(time), b = brushAt(time), s = shaverAt(shaver, time), rain = showerAtTime(time)
     // The water in the bowl rises, whirls and is drawn down. The china narrows below it and widens above.
     still.forEach((p, i) => {
       if (pools[i]?.n !== 'toilet') return p.set(now, { splashes })
@@ -70,6 +78,7 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
       p.node.setLocalScale(wide, 1, wide)
       p.node.setPosition(flush.x * scale, (low + f.level * (f.level > 0 ? 7 : 11)) * scale, flush.y * scale)
     })
+    for (const p of puddles) p.set(now, cars)
     rimWater.set(now, f.pull)
     tray.set(now, { strength: rain.wet, rain: rain.spray, splashes })
 
@@ -142,21 +151,22 @@ export function hazardRenderer(app: AppBase, place: Place, state: ReturnType<typ
       }
     }
 
+    // The whale blows: a puff every few seconds, and a taller one while a car is on its back. The blowhole is to one side of the way across.
+    const { f: whale, roll } = floats[floats.length - 1], ridden = cars.some(car => Math.hypot(car.x - whale.x, car.y - whale.y) < whale.radius && Math.abs(car.z - whale.z) < 9)
+    const puff = Math.max(ridden ? 1 : 0, Math.sin(Math.min(1, now % 3.4 / 1.9) * Math.PI)), blow = .108 * metre, top = whale.z + 2 - blow * roll - state.sunk(floats.length - 1) * 8
+    if (puff > .05) for (let i = 0; i < 90; i++) {
+      const age = (now * 1.7 + hash(i, 61)) % 1, a = hash(i, 62) * 6.283, out = 3 + (14 + 34 * hash(i, 63)) * age * age, high = (ridden ? 100 : 74) * puff
+      drops.put(whale.x + Math.cos(a) * out, whale.y + blow + Math.sin(a) * out, top + high * 4 * age * (1 - age) * (.72 + .28 * hash(i, 64)), 3.6 + 3.4 * age, 250 * puff * Math.min(1, 2.4 * (1 - age)))
+    }
+
     duck?.setLocalScale(1.35, 1.35, 1.35)
     if (duck) place(duck, duckAt.x + 3 * Math.sin(now * .5), duckAt.y, duckAt.z + 1.5 * Math.sin(now * 1.9), 2.5 + .35 * Math.sin(now * .37), .05 * Math.sin(now * 1.7), .08 * Math.sin(now * 1.3))
 
     place(plate, scales.x, scales.y, scales.z - 2 * clock.pressed)
     place(needle, scales.x - scales.halfX * .35, scales.y, scales.z - 2 * clock.pressed, -2.4 + 4 * Math.max(clock.pressed, Math.exp(-clock.sprung * 4)) + .2 * Math.sin(now * 22) * Math.exp(-clock.sprung * 2))
 
-    place(tube, paste.pad.x, paste.pad.y, paste.pad.z + (clock.squeezed < .4 ? -.8 : 0))
-    place(cap, paste.pad.x + paste.pad.halfX + 14, paste.pad.y - 62, paste.pad.z)
-    // It shoots out of the nozzle, and dries up where it lies.
-    squirt.enabled = gel.slip > 0 && !under
-    squirt.setLocalScale(Math.max(.01, gel.out), Math.max(.05, gel.slip), 1)
-    place(squirt, paste.gel.x - paste.gel.halfX, paste.gel.y, paste.gel.z)
-
     for (const node of onVanity) if (under) node.enabled = false
-    if (!under) for (const node of [toothbrush, body, ...heads.map(h => h.node), tube, cap]) node.enabled = true
+    if (!under) for (const node of [toothbrush, body, ...heads.map(h => h.node), tube, cap, squeezed]) node.enabled = true
     if (rain.warning) for (let i = 0; i < 12; i++) {
       const fall = (time * 1.6 + hash(i, 5)) % 1
       drops.put(roseAt.x + (hash(i, 6) - .5) * 60, roseAt.y + 60 * fall, roseAt.z * (1 - fall ** 2), 5, 235, 8)

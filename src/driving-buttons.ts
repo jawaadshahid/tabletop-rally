@@ -1,13 +1,20 @@
 import type { Controls } from './driving.ts'
+import type { CarriedKind } from './power-ups.ts'
 import { pedalAt, renderPedals, renderSteering, type Pedal } from './drive-pedals.ts'
 
 // A quick press of gas, then another soon after, boosts for as long as the second is held.
+// A press of the button for what is carried is told for this long, so that one shorter than the gap between two messages still arrives.
+const usePress = 200
 const tapLength = 250, tapGap = 300
 
 type Drag = {
   slider: HTMLElement; origin: number; travel: number; amount: number; since: number
   /** The pedal under the thumb, and what it does: gas boosts after a double tap. */
   pedal?: Pedal; action?: Pedal; doubleTap?: boolean
+}
+
+const carriedLabels: Record<CarriedKind, string> = {
+  slick: 'Pour the oil behind you', jets: 'Fire the jets and jump', horn: 'Sound the horn and spin out cars close by',
 }
 
 export function bindDrivingButtons(pointer?: (direction: number, time: number) => void) {
@@ -92,6 +99,15 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
     })
     slider.addEventListener('lostpointercapture', release)
   }
+  // Only rooms have it (index.html). It answers on touch, not on release: a second or third finger makes no click.
+  const useButton = document.querySelector<HTMLButtonElement>('#use-button')
+  let useUntil = -Infinity
+  const use = () => { useUntil = performance.now() + usePress }
+  useButton?.addEventListener('pointerdown', event => {
+    event.preventDefault()
+    use()
+  })
+  useButton?.addEventListener('click', event => { if (!event.detail) use() })
   window.addEventListener('pointerup', release, true)
   window.addEventListener('pointercancel', release, true)
   window.addEventListener('pointermove', event => {
@@ -122,6 +138,7 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
     held.clear()
     steeringTap = 0
     gasTap = -Infinity
+    useUntil = -Infinity
     for (const [id, { slider }] of pointers) {
       reset(slider)
       if (slider.hasPointerCapture(id)) slider.releasePointerCapture(id)
@@ -151,8 +168,16 @@ export function bindDrivingButtons(pointer?: (direction: number, time: number) =
       meter?.setAttribute('aria-valuenow', String(percent))
       meter?.style.setProperty('--remaining', percent + '%')
     },
+    /** Shows the button for what the car carries, if it carries anything. */
+    carried(what: CarriedKind | undefined) {
+      if (!useButton || useButton.dataset.carried === (what ?? '')) return
+      useButton.dataset.carried = what ?? ''
+      useButton.hidden = !what
+      if (what) useButton.setAttribute('aria-label', carriedLabels[what])
+    },
     apply(controls: Controls, enabled = true) {
       if (enabled) {
+        if (performance.now() < useUntil) controls.use = true
         let steering = steeringTap
         for (const drag of held.values()) {
           if (drag.slider !== panel) steering = drag.amount

@@ -1,9 +1,11 @@
-import { hazardSounds } from '../audio.ts'
+import { roomReflections } from '../reflections.ts'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
 // baked on; the sun is live, so whatever moves throws a true shadow. Moving things are made here from simple shapes.
 // The camera is the shared one (track-camera.ts); the cars are the Garage Shed's.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, CULLFACE_NONE, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer, MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
   PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
 import type { GraphNode, RenderComponent } from 'playcanvas'
@@ -12,7 +14,10 @@ import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
+import '../model-decoder.ts'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -24,7 +29,7 @@ import { contactShadow } from '../garage/contact-shadow.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
-import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
+import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, officeCycle, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catSeenFrom, catSpots } from './cat.ts'
 import { catJoints, catMoves } from './cat-moves.ts'
 import type { CatBones, CatFoot } from './cat-moves.ts'
@@ -210,29 +215,21 @@ const roomLines = [
 ] as const
 
 type Kit = { instantiateRenderEntity(): Entity }
-function loadKit(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Kit>((resolve, reject) => {
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
-}
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
 export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], support: GarageWorld['support']) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
 
-  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Home office', roomUrl), loadKit(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Home office', roomUrl), loadModel(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
@@ -373,11 +370,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_office_art.py).
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (let k = 0; k < order.length; k++) {
-        const i = order[k]
-        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
-        solid.push(spot.x, spot.y, spot.z)
-        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      // Whether a triangle belongs is settled before it is added. Taking it off the end again is slow in Safari, which copies the whole list.
+      for (let k = 0; k < order.length; k += 3) {
+        const [a, b, c] = [order[k], order[k + 1], order[k + 2]].map(i => where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)))
+        if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
     }
@@ -906,9 +902,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return { node, body: undefined as Entity | undefined, painted: [] as StandardMaterial[], foot: contactShadow(app, 'Car', { halfX: 19, halfY: 9, round: 4 }, metres),
       lit: [...roadLight.light[0]], shone: [0, 0, 0], fresh: true }
   })
-  const kits = new Map<string, ReturnType<typeof loadKit>>()
+  const kits = new Map<string, Promise<Kit>>()
   async function wear(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
@@ -1022,7 +1018,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   let width = 0, height = 0
   canvas.dataset.course = 'office'
 
-  const sound = hazardSounds()
+  const sound = hazardSounds(), { knock, hold } = hazardVoices()
   function draw(view: View, poses: (OfficePose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: OfficeDrawing) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -1037,8 +1033,23 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     sound('zap', clock.zapped < .3, view, charger, 1700, 280, .26)
     sound('ruler', clock.swung > .12 && clock.swung < .42, view, ruler, 440, 74, .24)
     sound('bass', beatAt(time) < .24, view, sub, 122, 41, .38)
+    // The box round the speaker, which is all of the beat that a phone can play.
+    knock('beat', beatAt(time) < .24, view, sub, 'card', .6, .8)
+    knock('twang', clock.swung > .4 && clock.swung < .6, view, ruler, 'wood', .5, 1.3)
     sound('fan', fanAt(clock).blow > .05, view, fan, 370, 1800, 1.65, true)
     sound('cradle', time % 1.6 < .2, view, cradle, 2100, 1650, .12)
+    // Parcel tape shrieks as it comes off the roll, faster and higher; winding back up it only rustles.
+    const roll = tapeAt(office.hazards.tape, time), unrolls = Math.hypot(roll.vx, roll.vy) / 420, laying = time % officeCycle < officeCycle / 2
+    hold('tape', Math.min(1, unrolls) * (laying ? .4 : .18), view, roll, (laying ? 1900 : 1100) + 500 * unrolls)
+    // The chair's castors rumble, and now and then it creaks.
+    const swivel = chairAt(office.hazards.chair, time), wheel = swivel.wheels.reduce((best, w) => Math.hypot(w.x - view.x, w.y - view.y) < Math.hypot(best.x - view.x, best.y - view.y) ? w : best)
+    hold('castors', .16, view, wheel, 520)
+    sound('creaks', time % 3.2 < .3, view, swivel, 610, 780, .22)
+    const { mood, since, spot: corner } = scene.cat, pet = catSpots[corner]
+    sound('mew', mood === 'watch' && since < .4, view, pet, 620, 980, .28)
+    hold('growl', mood === 'ready' ? .14 : 0, view, pet, 92 + 10 * Math.sin(time * 40), 'buzz')
+    hold('purr', mood === 'wash' ? .06 + .05 * Math.sin(time * 150) : 0, view, pet, 330)
+    sound('swipe', mood === 'swipe', view, pet, 900, 3200, .22, true)
     sound('printer', pageAt(time).out < .9, view, paper, 2400, 550, .78, true)
     sound('shredder', shredderAt(time).pull > 0, view, { x: shredder.mouth[0], y: shredder.mouth[1] }, 670, 190, 1.3, true)
     const seen = poses.filter(pose => !!pose), mine = shared || scene.mine === undefined ? undefined : poses[scene.mine], watched = mine ? [mine] : seen
@@ -1272,5 +1283,6 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     await wear(driver, model)
     app.render()
   }
-  return { draw, setCar }
+  forgetPictures(app)
+  return { draw, setCar, app }
 }

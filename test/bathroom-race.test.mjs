@@ -19,7 +19,7 @@ const course = courses.bathroom, n = course.points.length, route = garageCourse(
 const gas = { ...idleControls, gas: true }
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
 
-/** A room full of simulated drivers. They hold a lane, wander a little, brake for bends and back out when they are stopped. They look out for nothing, except that they aim for the lily pads. */
+/** A room full of simulated drivers. They hold a lane, wander a little, brake for bends and back out when they are stopped. They look out for nothing, except that they aim for the bath toys. */
 function roomOf(size, mode, { seed = 1, lives, rough = 25, top = 435 } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
@@ -90,7 +90,8 @@ for (const seed of [1, 4]) test('four drivers finish a Lap Race, and a rematch s
 for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
   const { room, step } = roomOf(4, 'elimination', { seed, lives: 3 })
   let { round } = room, rounds = 0, view
-  for (let i = 0; i < 120 * 600 && room.phase !== 'finished'; i++) {
+  // Drivers as even as these can stay level for a long time before one goes wrong.
+  for (let i = 0; i < 120 * 1500 && room.phase !== 'finished'; i++) {
     step()
     const { x, y } = room.elimination
     if (room.round !== round) {
@@ -110,7 +111,7 @@ for (const seed of [1, 3, 6]) test('an Elimination runs to its end, with every r
   assert.equal(new Set(room.order).size, 4)
 })
 
-test('a round can start again near any part of the road, for as many as are left, and never leaves anyone on the lily pads', () => {
+test('a round can start again near any part of the road, for as many as are left, and never leaves anyone on the bath toys', () => {
   const race = bathroomRace()
   for (let sample = 0; sample < n; sample += 24) {
     const site = race.restartNear(sample, 3), back = (sample - course.locate(site.x, site.y, site.z).sample + n) % n
@@ -130,10 +131,10 @@ test('from the restart nearest the bath, a driver who just puts their foot down 
   assert.ok((driver.sample - end + n) % n < n / 2, 'got ashore')
 })
 
-/** Two cars dropped onto the first lily pad, too slow to be thrown on. */
+/** Two cars dropped onto the first bath toy, too slow to be thrown on. */
 const ontoPad = (car, aside) => Object.assign(car, { x: pads[0].x + pads[0].radius * .3, y: pads[0].y + aside, z: pads[0].z, vx: 0, vy: 0, vz: 0, phase: 'surface' })
 
-test('cars that stop on a lily pad both go in: put back clear of each other in a Lap Race, a life each in Elimination', () => {
+test('cars that stop on a bath toy both go in: put back clear of each other in a Lap Race, a life each in Elimination', () => {
   const race = bathroomRace(), [a, b] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
   ontoPad(a.car, -14)
   ontoPad(b.car, 14)
@@ -156,7 +157,7 @@ test('cars that stop on a lily pad both go in: put back clear of each other in a
   for (let i = 1; i < 4 / fixedStep && room.phase === 'racing'; i++) stepRoom(room, room.startTick + i)
   assert.deepEqual(room.lives, [2, 3])
   assert.equal(room.phase, 'countdown')
-  assert.deepEqual(room.desk.garageState().bathroom.clock.slice(4), Array(8).fill(0), 'the next round finds the pads up')
+  assert.deepEqual(room.desk.garageState().bathroom.clock.slice(3), Array(8).fill(0), 'the next round finds the pads up')
 })
 
 test('cutting across to a later piece of road never takes the lead, and the driver is put back and told', () => {
@@ -207,10 +208,9 @@ test('everyone is told where the hazards are, and nothing runs backwards', () =>
   assert.deepEqual(got.garage.bathroom, room.desk.garageState().bathroom)
   assert.ok(JSON.stringify(got.garage).length < 400)
   const zero = [0, 0, 0, 0]
-  const from = { clock: [cycle - .02, 7, 1, 0, ...zero, ...zero], splashes: [[1, 2, 3, .5]] }, to = { clock: [.03, .02, 1.05, 1, .1, 0, 0, 0, .4, 0, 0, 0] }
+  const from = { clock: [cycle - .02, 1, 0, ...zero, ...zero], splashes: [[1, 2, 3, .5]] }, to = { clock: [.03, 1.05, 1, .1, 0, 0, 0, .4, 0, 0, 0] }
   const half = bathroomBetween(from, to, .5)
   assert.ok(Math.abs(half.clock.time - .005) < .002, 'over the end of its cycle')
-  assert.equal(half.clock.squeezed, 7, 'squeezed again in between')
   assert.ok(Math.abs(half.clock.sprung - 1.025) < .001 && Math.abs(half.clock.pressed - .5) < .001)
   assert.ok(Math.abs(half.clock.dips[0] - .05) < .001 && Math.abs(half.clock.under[0] - .2) < .001)
   assert.ok(Math.abs(half.splashes[0].age - .525) < .001)

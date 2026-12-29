@@ -30,12 +30,18 @@ export interface RaceSetup {
   ready: number[]
   /** Overrides for currently occupied driver slots; missing slots use the default. */
   startingLivesBySlot?: Partial<Record<number, number>>
+  /** Power-ups on the road in the race. The host can switch them off. */
+  powerUps?: boolean
+  /** How many computer drivers are in the room. The host sets it in the lobby. */
+  computers?: number
 }
 
 export type RaceSetupCommand =
   | { action: 'mode'; mode: RaceMode }
   | { action: 'track'; track: CourseId }
   | { action: 'lives'; driverSlot: number; lives: number }
+  | { action: 'powerUps'; on: boolean }
+  | { action: 'computers'; count: number }
   | { action: 'ready'; ready: boolean }
   | { action: 'start' | 'rematch' | 'lobby' }
 
@@ -95,6 +101,8 @@ export interface PlayerState {
   model?: number
   name?: string
   reconnecting?: boolean
+  /** Is this a computer driver? */
+  computer?: boolean
   car: CarState
   laps: number
   appliedSteeringProbe?: number
@@ -119,6 +127,8 @@ export type GarageMotion = {
   flips?: Record<number, [towards: number, angle: number]>
   fade: number[]
   lift: number[]
+  /** Only in a race with power-ups: power-ups.ts. */
+  pick?: import('./power-ups.ts').PowerUpMotion
   /** Only on Home Office. */
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
@@ -159,6 +169,11 @@ export interface WireSnapshot {
   track?: CourseId
   lobbyReturn?: number
   startingLivesBySlot?: RaceSetup['startingLivesBySlot']
+  /** Present, and true, while the host has power-ups on. */
+  powerUps?: true
+  computers?: number
+  /** The places computer drivers have. */
+  ai?: number[]
   reconnecting?: number[]
   outOfRound?: number[]
   garage?: GarageMotion
@@ -194,6 +209,7 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     if (race.roundWinner !== undefined) s.push(race.roundWinner)
   }
   const reconnecting = players.filter(player => player.reconnecting).map(player => player.slot)
+  const ai = players.filter(player => player.computer).map(player => player.slot)
   const deskCars = deskProps && players.flatMap(({ slot, desk }): WireDeskCar[] => {
     if (!desk) return []
     const row: WireDeskCar = [slot, desk.pitch, desk.roll, desk.phase, desk.recovery]
@@ -208,11 +224,14 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(camera?.boundary && { eliminationBoundary: camera.boundary }),
     ...(setup.returnedBy !== undefined && { lobbyReturn: setup.returnedBy }),
     ...(setup.startingLivesBySlot && { startingLivesBySlot: setup.startingLivesBySlot }),
+    ...(setup.powerUps && { powerUps: true as const }),
+    ...(setup.computers && { computers: setup.computers }),
+    ...(ai.length && { ai }),
     ...(reconnecting.length && { reconnecting }),
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, computers, ai, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
     time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
@@ -221,12 +240,12 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, reconnecti
         const motion = deskCars?.find(row => row[0] === slot)
         const desk = motion && { pitch: motion[1], roll: motion[2], phase: motion[3], recovery: motion[4],
           ...(motion[5] && { missed: motion[5] }), ...(motion[6] && { slide: motion[6] / 100 }) }
-        return { slot, ...(model && { model }), name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }),
+        return { slot, ...(model && { model }), name: name ?? undefined, ...(reconnecting?.includes(slot) && { reconnecting: true }), ...(ai?.includes(slot) && { computer: true }),
           laps, car: { x, y, heading, vx, vy, ...(z != null && {z}), ...(charge != null && { charge: charge / 100 }) },
           appliedSteeringProbe: appliedSteeringProbe ?? undefined, ...(desk && { desk }) }
       }),
     race: {
-      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }), ...(startingLivesBySlot && { startingLivesBySlot }) }, phase, countdown, order, interrupted,
+      mode, setup: { mode: setupMode, revision, ready, ...(isCourseId(track) && { track }), ...(lobbyReturn !== undefined && { returnedBy: lobbyReturn }), ...(startingLivesBySlot && { startingLivesBySlot }), ...(powerUps && { powerUps }), ...(computers && { computers }) }, phase, countdown, order, interrupted,
       ...(lives && { lives }),
       ...(roundWinner !== undefined && { roundWinner }),
       ...(roundVictory && { roundVictory }),
@@ -236,4 +255,16 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, reconnecti
         ...(eliminationBoundary && { boundary: eliminationBoundary }) },
     },
   }
+}
+
+/** What a driver is told when a power-up does something to them. */
+export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string> = {
+  battery: 'Boost battery · Hold boost: faster, for twice as long',
+  catch: 'Safety catch · Saves your next fall',
+  slick: 'Oil slick · Press Oil to pour it behind you',
+  jets: 'Jet pack · Press Jump to fly',
+  horn: 'Air horn · Press Horn to spin out cars close by',
+  oiled: 'Oil! Spinning out',
+  honked: 'Air horn! Spinning out',
+  saved: 'Safety catch · Back on the road',
 }

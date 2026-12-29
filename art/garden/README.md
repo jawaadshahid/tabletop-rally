@@ -19,10 +19,14 @@ what each solid here is made of).
   a car is below it. Whatever is of the kind `pit` (the pond, the bushes inside the climb) puts a car back on the road.
 - The edges are of three sorts: solid things (`H`, `W`), a painted line (`L`), and drops (`D`). A line is Garden's answer to the tape in
   Home Office: pitch paint on grass and gravel, chalk on the patio. It only marks; some 7 cm of ground lie behind it before anything solid.
-- On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Low ramps have an edge up to about 17 cm:
+- On the ground the road is closed on both sides. `test/garden.test.mjs` looks for a way out. Stones fill the slits a car could push through, and
+  `src/garden/unstick.ts` puts back whoever still ends up on a lawn with no way out, such as off the climb. Low ramps have an edge up to about 17 cm:
   a car that falls less than that is not taken to have crashed, and would be left outside the road.
 - The shortcut is on to the seesaw as the pigeon lands, through the air and along a bough. A mistimed car tips the seesaw over and comes
-  down in the `pocket`, which leads back to the road. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
+  down in the `pocket`, which leads back to the road. The pigeon only tips the seesaw when somebody is on its near half: its
+  foot never stands in the air in front of a car that comes late. The `landing` (boards and a rail) fills the corner between the road and that foot. Cars land on the bough's first, nearly level piece; one that is still rising would fly through a steeper one.
+  Its second piece widens into the `join`, a fan of boards that ends level with the rope bridge all along its mouth. The bridge climbs there,
+  so anything with a level end leaves a lip: a car goes in under the bridge and falls.
   Keep checkpoints off the stretch of road it leaves out.
 - The camera looks almost straight down: tall things belong at the back and on the left, and no sky is ever in the picture.
 - Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`), unchanged; the camera and the
@@ -61,7 +65,7 @@ seesaw and trampoline run off one clock of 24 s. What cars change is a few plain
 | --- | --- | --- | --- | --- |
 | Sprinkler | 8 s | the jet comes round | shoves outwards, leaves the ground slippery for 2.4 s | drive behind the jet |
 | Football | 8 s | the jet strikes it | knocks a car aside; can be nudged into the little goal | either side of it |
-| Mole | 4 s, three spots in turn | soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s | the other half of the road |
+| Mole | 4 s, at any of 48 spots along the lawn, picked at random but never near the last | its soil bulges and shakes, 1.4 s | hops a car up, then its hill is in the way for 1.7 s; its hole is flat enough to drive over, and fills in again within 4 s | the other half of the road |
 | Ants | 4 s, two lines | they wave their leaf, 1 s | slow a car while it is among them, and scatter | between two bands |
 | Frog | 6 s | throat puffs, a ring shows where it lands, 1.3 s | cars bounce off | the other half of the boards |
 | Pigeon and seesaw | 4 s | its shadow runs up the plank, 1.6 s | throws whoever is on the near end to the bough | stay on the road |

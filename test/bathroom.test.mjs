@@ -142,6 +142,63 @@ test('both sides of the toilet seat are a way round, and the bowl gives a car ba
   assert.ok(turned((state.sample - run.placed) * 2 * Math.PI / n) <= .01 && car.z > .2 * metre, 'back just before the bowl')
 })
 
+test('nobody up on the toilet, the vanity or the bath is told they are off the course', () => {
+  const session = bathroomSession(), { state, course, world } = session, { car } = state
+  const stand = (x, y, z) => {
+    session.startAt(.5)
+    Object.assign(car, garageCar(world, x, y, 0, z))
+    state.sample = course.locate(x, y, z).sample
+    session.tick(idle)
+    return car.phase === 'surface' || car.phase === 'landed'
+  }
+  let tried = 0
+  for (let x = .05; x < 6.4; x += .05) for (let y = .05; y < 1.3; y += .05) for (const from of [.95, .6, .47]) {
+    const [px, py] = plan(x, y), ground = world.support(px, py, from * metre)
+    if (!ground || ground.height < 100 || ground.kind === 'pit' || !stand(px, py, ground.height)) continue
+    tried++
+    assert.ok(!state.lost, `told off at ${x.toFixed(2)}, ${y.toFixed(2)}, ${(car.z / metre).toFixed(2)} up`)
+  }
+  assert.ok(tried > 1000, 'tried ' + tried)
+  // The left of the seat, where a driver was told to use Recover.
+  assert.ok(stand(...plan(2.35, .6), .42 * metre) && !state.lost)
+})
+
+test('nothing catches a car at the top of the plank, wherever and however it comes up', () => {
+  for (const boost of [false, true]) for (const turn of [-.25, 0, .25]) for (let y = .46; y < .69; y += .02) {
+    const session = bathroomSession(), { car } = session.state, { world, course } = session, [x, py] = plan(3.6, y), top = plan(3.82, 0)[0], over = plan(4.05, 0)[0]
+    session.startAt(.5)
+    Object.assign(car, garageCar(world, x, py, 0, world.support(x, py, .75 * metre).height))
+    session.state.sample = course.locate(car.x, car.y, car.z).sample
+    let turnedYet = false, lost = 0, seconds = 0
+    for (; car.x < over && seconds < 3; seconds += 1 / 120) {
+      if (!turnedYet && car.x > top) {
+        turnedYet = true
+        const speed = Math.hypot(car.vx, car.vy)
+        Object.assign(car, { heading: car.heading + turn, vx: speed * Math.cos(car.heading + turn), vy: speed * Math.sin(car.heading + turn) })
+      }
+      const speed = Math.hypot(car.vx, car.vy)
+      session.tick({ ...idle, gas: true, boost })
+      // Only the lip: along its left side stands the front of the shelf, and a car may scrape that.
+      if (y > .53) lost = Math.max(lost, speed - Math.hypot(car.vx, car.vy))
+    }
+    assert.ok(seconds < 3 && lost < 30, `from ${y.toFixed(2)}, turned ${turn}, boost ${boost}: ${seconds.toFixed(1)} s, lost ${lost.toFixed()}`)
+  }
+})
+
+test('no car slips under the shelf from the plank, the basin or the ramp behind the toothbrush', () => {
+  for (const [x, y, z] of [[3.1, .5, .5], [3.4, .5, .63], [3.7, .5, .74], [4.2, .5, .8], [5.32, .5, .8], [5.4, .48, .82], [5.5, .48, .85], [5.6, .48, .87]]) for (const heading of [-.4, -.8, -1.57, -2.3, -2.8]) {
+    const session = bathroomSession(), { car } = session.state, { world, course } = session, [px, py] = plan(x, y)
+    session.startAt(.5)
+    Object.assign(car, garageCar(world, px, py, heading, world.support(px, py, z * metre).height), { vx: 250 * Math.cos(heading), vy: 250 * Math.sin(heading) })
+    session.state.sample = course.locate(car.x, car.y, car.z).sample
+    for (let k = 0; k < 100; k++) {
+      session.tick({ ...idle, gas: true })
+      const up = car.y < plan(0, .42)[1] && car.x > plan(2.98, 0)[0] ? .86 : 0
+      assert.ok(car.phase !== 'crashed' && car.z > up * metre, `from ${x}, ${y} at ${heading}: under the shelf at ${(car.x / metre + 3.2).toFixed(2)}`)
+    }
+  }
+})
+
 test('a car that stops anywhere in the basin can drive out', () => {
   for (const [x, y] of [[4.84, .78], [4.6, .78], [5.05, .78], [4.84, .6], [4.84, .96]]) for (const heading of [0, 1.5, 3, -1.5]) {
     const session = bathroomSession(), { car } = session.state, [px, py] = plan(x, y)

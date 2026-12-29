@@ -2,7 +2,7 @@
 
 The game appears to drivers as **Ledge GP**.
 
-The game opens on its main menu. **Solo drive** leads to the track, then the car, then the drive, with Nursery or Garden suggested first. **Play with friends** opens a new room on the same suggestion. **Garage** stands the cars on a table: swipe, scroll, or use the arrows or the row of small pictures to turn to one, then confirm it. The same garage opens wherever a car is chosen. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change track or car, open settings or return to the main menu.
+The game opens on its main menu. **Solo** opens one screen with the track, the car and the number of opponents. With none it is a drive for your best lap. With one to three it is a race against [computer drivers](#computer-drivers), and the race mode and power-ups are chosen there too. The screen remembers what was last started; the first time it suggests Nursery or Garden. **Multiplayer** opens a new room to invite friends to. **Garage** stands the cars on a table: swipe, scroll, or use the arrows or the row of small pictures to turn to one, then confirm it. The same garage opens wherever a car is chosen. A link that names a track, such as `/?track=games`, starts driving at once. Pause a solo drive with the pause button or Escape to resume, change the setup or car, open settings or return to the main menu.
 
 Drive Nursery, Garden, Garage Shed, Kitchen, Bathroom, Games Room or Study solo, or race up to four drivers in Lap Race and Elimination. Study is the track called Home Office in the code and guides.
 
@@ -46,10 +46,38 @@ Run `npm run dev -- --host` and open `/?track=desk&rtt=80&metrics=1` on the Vite
 ## Multiplayer race
 
 1. Run `npm run dev -- --host` and open Vite's **Network** URL on your first device.
-2. Select **Play with friends**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
-3. The host picks a mode when creating the room, and can change the mode and track in the lobby. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to the main menu. After the match, everyone can agree to a rematch or return to the lobby.
+2. Select **Multiplayer**, enter your name and use **Invite a friend** to invite the other drivers. Each screen marks the local driver with **You**.
+3. The host picks the mode and track in the lobby. Once all guests are ready, the host starts the race. During countdown or racing, any driver can select **Leave race → Back to lobby** to end the race and keep the group, voice chat and invite together. Only **Leave room** exits to the main menu. After the match, everyone can agree to a rematch or return to the lobby.
 
 Use the Network URL even when creating the room from the development computer. The copied invite uses the address in the browser. Rooms also work with `npm run preview -- --host` after a build. The standalone HTML archive supports solo driving.
+
+### Power-ups
+
+Room races have five power-ups on the road, one of each kind, over calm, level stretches clear of the grid. Each has a place of its own on every track, the same in every race and suited to the road after it: the safety catch before a high stretch, the battery before a straight, the jet pack where the way is level and open. Each is a toy turning in a shaft of coloured light with sparkles rising from it. The ones there to be taken are pink marks on the corner map. Drive through one to take it. It is back ten seconds later. What it was is told in the room's status line, and a ring under a car shows what it is carrying. A small mark at the left of the picture shows the driver the same, with a ring round the battery that goes down as its boost is used.
+
+- **Boost battery** (a battery, yellow light) fills the boost and supercharges it. While it lasts, holding boost pulls harder, reaches about a fifth more speed than the usual boost and uses none of the usual charge. It holds six seconds of boosting, twice a full charge, and waits until it is used. Two flames show behind the car.
+- **Safety catch** (a parachute, blue light and ring) puts the car straight back on the road after its next fall, once.
+- **Oil slick** (a jerry can, purple light and ring) is carried until its driver presses **Oil**. It then pours out behind the car as it drives, in a black streak about 620 units long that lies there for fifteen seconds. It spins anyone who drives over it right round, sliding on the way they were going, once each. That goes for whoever poured it too, from a second and a half after the last of it is out.
+- **Jet pack** (twin tanks, red light and ring) is carried until its driver presses **Jump**. A jet at each wheel lifts the car about 95 units, holds it there for most of a second with the driver still steering, and lets it drop: over a car, oil or a gap. Beneath a table it stays beneath it. A long drop still wrecks a car, and flying past a checkpoint is still a cut. A car that comes down off the course and is still off it two seconds later is put back.
+- **Air horn** (a can with a trumpet, green light and ring) is carried until its driver presses **Horn**. It spins out every other car within 200 units on the same level, about five cars long, whichever side it is on, just as oil does. A car up on its jets is out of it.
+
+Oil, jets and horn wait for one button, over the pedals while there is something to use, or Space on a keyboard. It shows what the next press will use. A driver can carry one of each, and the newest goes first.
+
+Where a table goes see-through for a car beneath it, the power-ups and oil on it go too, so that they are not taken for something on the road below. Computer drivers take power-ups as they pass and do not aim for or avoid anything. They pour their oil when another car is close behind sound the horn when another car is close and use their jets when driving fast and straight. The host switches power-ups under **Power-ups** in the lobby; new rooms start with them on. Solo drives have none. The rules are in `src/power-ups.ts`. The drawing, shared by every track, is in `src/power-up-view.ts`, the toys in `src/power-up-models.ts` the oil in `src/oil-streaks.ts` and the smoke of the jets in `src/jet-smoke.ts`.
+
+### Computer drivers
+
+Pick one to three **Opponents** on the **Solo** screen to race computer drivers. The server runs the race in a room, as it does for friends, but the driver never sees one: **Start race** goes straight to the countdown, with no name to enter, lobby, invite or voice chat. The room's address carries the choices (`cpu`, `mode` and `powerUps`), so reloading a race the server has dropped starts it afresh. If the server restarts mid-race, as it does on a deploy, the game says that the race was lost and **Race again** reloads it with the same setup. Afterwards **Race again** keeps the same opponents and **Change setup** returns to the Solo screen. It needs a connection to the server, so the standalone archive offers only the solo drive.
+
+Each computer driver has a name picked at random from `server/ai-names.ts`, never the same as another in the room when it is seated, and an **AI** tag beside it.
+
+The host chooses how many there are in a room for friends under **AI racers** in the lobby: None, 1 or 2. The setting appears once a friend has joined, since racing them alone is what **Solo** is for. If the friend leaves, it stays while any computer drivers are seated, so that the host can remove them. They take only the places people have left free: with one friend in the room the most is two. Choosing fewer frees places, and the invite comes back. A room with a person and no computer drivers needs a second driver to start, as before.
+
+The server works a computer driver's steering, gas and brake, and the race moves its car exactly as it moves a person's: the same handling, the same falls and recoveries. A computer driver holds a lane, slows for bends, goes round a slower car ahead and backs out when stopped. It does not boost, drift, take shortcuts or look out for a track's hazards. Each has a pace of its own. Of three, the first is the one to chase, the second the one to race and the third the one to beat: their laps are about 5%, 15% and 28% slower than a computer driver at full pace, which laps the Bathroom and Garden in about a minute and the Garage Shed in about a minute and a half. A fall can still shuffle them. A race with one computer driver gets the middle pace, and with two the quickest and the slowest.
+
+- **Lap Race** ends when every person has finished. Computer drivers still on the road are placed in the order they are running. One that finishes first waits for you.
+- **Elimination** does not make you watch computer drivers settle a round among themselves. When no person is left in a round, the computer driver leading it wins it and the others lose a life. When every person is out of lives, the match ends and the computer drivers are placed by the lives they have left.
+- The room closes when the last person leaves it.
 
 ### Elimination lives
 
@@ -92,6 +120,7 @@ For a self-hosted relay, configure `RALLY_TURN_URLS` with comma-separated TURN U
 | Accelerate | ↑ or W | Gas |
 | Brake / reverse | ↓ or S | REV |
 | Boost | Left Shift | Double tap Gas and hold, or press the top of the Gas pedal |
+| Use oil, jets or horn, in a room race while carrying them | Space | Press Oil, Jump or Horn, over the pedals |
 | Recover | R | Recover car |
 
 **Steering stick** — Touch screens steer with a ring, in solo drive and in rooms. Push or tap it on the side you want the car to go on screen, and the car turns to face that way and holds it. A thumb in the middle steers nowhere. While reversing, an aim behind the car backs it that way. Gas, REV, boost and drifting are unchanged. To steer with the bar instead, open Settings, then Controls, and pick Bar. The choice is kept in the browser. In a room the ring sends the direction and the server steers the car towards it, so a slow connection delays a turn but does not make the car weave.
@@ -102,6 +131,10 @@ For a tighter turn, tap Brake as you steer into a corner at speed. On desktop, k
 
 Drifting requires a brake tap even at full steering lock under boost. Braking at normal top speed or faster briefly locks the wheels even on a straight. Only sideways slides earn extra charge while boost is off. The desktop meter shows the remaining boost in the lower right.
 
+**First-drive hints** — In solo drive a new driver is shown one small arrow at a time, at the control it is about and clear of the road. On touch screens the first points at Pause, with a picture of the ring being swapped for the bar. The next points at the boost strip on the Gas pedal, where a thumb presses and holds. With a keyboard, a Shift key is shown over the boost meter. A screen reader gets the same hints in words. A hint goes for good once the driver has done it, or after it has been shown three times. The steering hint is shown once. This browser remembers what has been shown; clearing site data starts the hints again.
+
+**Best laps** — In solo drive the HUD shows the fastest lap ever driven on that track, from the start of each visit, and "New best" beside "Lap complete" when a lap beats it. Each track has one time whatever car set it, since every car handles alike. A track's time starts again by itself when its road is changed: its route, heights, checkpoints or line. **Settings › Profile › Reset best laps** clears every track's time. The times live in this browser only; clearing site data removes them, and deleting a profile does not. Room races and network practice do not set them.
+
 ## Implementation
 
 All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server runs the same track simulations for practice, Lap Race and Elimination.
@@ -111,6 +144,8 @@ All tracks use PlayCanvas with WebGL 2. Physics advances at 120 Hz. The server r
 [Standard track additions](CONTRIBUTING.md#choose-the-scope) need no separate maintainer decision. Choose an unused ID and keep existing tracks intact.
 
 Define the route with `defineCourse` in `src/route.ts` and register the ID and course in `src/courses.ts`. Add the race simulation in `server/rooms.ts`, a room renderer in `src/main.ts` and a solo adapter in `src/solo-drive.ts`. Keep the same track ID on the wire. Run the [track driveability check](CONTRIBUTING.md#track-driveability-check) and test lap order, restarts, camera bounds and four-car grids.
+
+Each thing a car can hit sounds like what it is made of, going by its name in the layout. Add new names to `src/garage/impacts.ts`; `test/material-sounds.test.mjs` lists any that are missing on the indoor tracks. Give anything that moves a sound of its own in the track's renderer with `hazardSounds` and `hazardVoices` from `src/audio.ts`. Phone speakers play next to nothing under about 400 Hz, so do not rely on a low note alone.
 
 ## Hosted playtest
 
@@ -132,7 +167,9 @@ Add `metrics=1` to the online room URL (for example, append `&metrics=1` to your
 
 Steering p95 and p99 show the slower confirmed changes. Touch → send measures a joystick direction event to queuing the input, before any simulated transit. Input → tick and Tick → send measure server receipt to first application and application to snapshot preparation. Est. RTT subtracts those two durations from send to first matching arrival. It includes queues, encoding, client processing and simulated delays. Arrival → frame measures actual playback wait for the confirmed change. This excludes display scanout. Each row counts its own samples, so averages can cover different changes. Without metrics, clients send no probes.
 
-Playback starts with a 75 ms target. After three quiet seconds it eases down by 10 ms per second to 60 ms. Repeated late arrivals can add up to 25 ms at a time, with a 150 ms ceiling. Early packets offset previous delays so small, recovered spikes do not keep raising the target. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
+Playback starts with a 75 ms target. After three quiet seconds it eases down by 10 ms per second to 60 ms. Repeated late arrivals can add up to 25 ms at a time, with a 150 ms ceiling. Early packets offset previous delays so small, recovered spikes do not keep raising the target. Two gaps at least 100 ms longer than expected within ten seconds mark a connection that keeps stalling. The target then covers the shorter of the two, up to 250 ms, so the next stall passes without freezing the cars. Steering shows later by the same amount. Ten seconds after the last stall it eases back. The pace of playback follows where the server is, not when the newest update happened to arrive, so one late update neither slows the cars nor hurries them. It eases off only when less than 20 ms is left to play. After a stall, playback speeds up briefly on the shared timeline. A backlog beyond 500 ms can still skip ahead.
+
+The server keeps a driver's last controls for 600 ms when no more arrive, so a short stall does not let go of the gas. Releasing a pedal sends its own message, and a closed connection releases everything at once.
 
 **Unstable connection** appears during a race or network practice if two active update gaps reach 100 ms within two seconds, one reaches 180 ms, or playback runs out of updates for 50 ms. It clears after three seconds without another warning trigger. This describes delivery to the game and can include browser delays. It cannot identify a faulty router or server.
 
@@ -166,7 +203,7 @@ The script prints UTC start and end times and separate totals for active and idl
 
 Open **Settings** from the main menu or the pause menu in solo, or with the sliders button in the lobby or a race. Audio and Profile are separate tabs. Guests can keep playing without an account. Guest audio settings stay in this browser. On Render by default, choose **Save profile** for a profile on this device. Where server accounts are enabled, choose **Register profile** to store a display name, default car, effects selection, song and volumes. Copy the private code before closing the dialog. It is shown once and anyone with it can sign in. There is no email or lost-code recovery. Sign in on a second device through the same settings or from an invite before joining. Sign out on shared devices.
 
-**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. Music starts at 40%. **Match the map** starts each track on its own song, set in `mapSongs` in `src/preferences.ts`, and picking a song under First song uses that one everywhere. Move Music to zero to turn it off. The jukebox then plays through the full list and wraps around. Sound needs a browser interaction. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
+**Save defaults** updates the profile. Name and car apply when entering a new room or launching solo. Room edits take precedence for that session. Audio previews immediately. Select all sounds or hazards only, and move either volume to zero to mute it. Music starts at 40%. Each track has a song of its own, repeated for the whole race. **Match the map** plays it, as set in `mapSongs` in `src/preferences.ts`. Picking a song under Race music uses that one on every track, and plays it straight away so that you can hear it. The main menu, the garage and room lobby, and the race results have music of their own, which is not on the list. Move Music to zero to turn it all off; nothing is then downloaded. The songs are listed in `src/songs.ts` with the point where each repeats, and played by `src/music.ts`. Their recordings are in `src/assets/music`, made with ElevenLabs for this game and [not licensed for reuse](src/assets/music/NOTICE.md). Sound needs a browser interaction. The first loading screen of a visit ends with **Tap to start**, so that the main menu has its music; coming back to the menu from a race does not ask again. A solo drive waits at **Tap to start** or **Tap to resume** if the browser is holding the sound back, and that tap starts it. In a room, the next tap brings sound back after another app has been in front. Joining voice mutes music and plays effects at 8% of the selected volume until leaving or disconnecting, including while the mic is muted.
 
 ### Hosting and privacy
 

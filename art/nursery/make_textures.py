@@ -73,9 +73,20 @@ def cotton(n):
     return np.where((x // 2 + y // 2) % 2 == 0, a, b)
 
 
+def creases(n):
+    """Where cotton has been folded and slept on: thin soft ridges that wander, more of them in some places than in others."""
+    y, x = np.mgrid[0:n, 0:n].astype(int)
+    out = np.zeros((n, n))
+    for cells, seed, high in ((3, 41, 1), (5, 43, .7)):
+        sway = ((noise(n, 5, seed + 1) - .5) * n * .16).astype(int)
+        field = noise(n, cells, seed)[(y + sway) % n, (x + y + sway) % n]    # leaning over, and still the same at both edges
+        out += high * np.clip(1 - np.abs(field - .5) / .10, 0, 1) ** 1.3 * (.35 + .65 * noise(n, cells * 2, seed + 2))
+    return out * np.clip(noise(n, 3, 51) * 2.2 - .5, 0, 1)
+
+
 def sheet(n=1024):
     y, x = np.mgrid[0:n, 0:n].astype(float)
-    rgb = np.ones((n, n, 3)) * colour("#f8f4ea")
+    rgb = np.ones((n, n, 3)) * colour("#fbf9f4")
     inks = ["#c3d0d8", "#ecdcb8", "#ebcfc3", "#ccd8c6"]       # pale: what hangs from the mobile must stand out from it
     cells = 6
     for row in range(cells):
@@ -92,7 +103,7 @@ def sheet(n=1024):
             rgb = rgb * (1 - cover) + ink * cover
     weave = cotton(n)
     save("sheet", rgb * (.965 + .035 * weave[:, :, None]) * (.985 + .015 * noise(n, 7, 3)[:, :, None]))
-    save("sheet-nrm", relief(weave * .35 + noise(n, 9, 5) * 5 + noise(n, 21, 6) * 2, 1)[::2, ::2], True)
+    save("sheet-nrm", relief(weave * .35 + noise(n, 9, 5) * 5 + noise(n, 21, 6) * 2 + creases(n) * 13, 1)[::2, ::2], True)
 
 
 def mat(n=512):

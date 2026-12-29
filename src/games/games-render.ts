@@ -1,10 +1,12 @@
-import { blockAt, buttonAt, diceAt, dominoAt, onAir, puckAt, topAt } from './hazards.ts'
-import { hazardSounds } from '../audio.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { roomReflections } from '../reflections.ts'
+import { forgetPictures, watchRenderer } from '../release-renderer.ts'
+import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, Asset, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
   TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -13,8 +15,11 @@ import envUrl from '../assets/games/games-env.webp?url&no-inline'
 import lightUrl from '../assets/games/games-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/games/games-shade.webp?url&no-inline'
 import roomUrl from '../assets/games/games-room.glb?url'
+import '../model-decoder.ts'
 import thingsUrl from '../assets/games/games-things.glb?url'
 import roadLight from '../assets/games/games-light.json' with { type: 'json' }
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
 import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
@@ -46,14 +51,15 @@ const carLeast = .8
 export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
+  watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadKit(app, 'Games room', roomUrl), loadKit(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
@@ -149,11 +155,10 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       instance.mesh!.getPositions(at)
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (let k = 0; k < order.length; k++) {
-        const i = order[k]
-        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
-        solid.push(spot.x, spot.y, spot.z)
-        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      // Whether a triangle belongs is settled before it is added. Taking it off the end again is slow in Safari, which copies the whole list.
+      for (let k = 0; k < order.length; k += 3) {
+        const [a, b, c] = [order[k], order[k + 1], order[k + 2]].map(i => where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)))
+        if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       // What is printed or painted on a table goes altogether with it: its squares, tape and arrows would lie over the road underneath.
       parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'tape'].includes(material.name) ? 0 : faded })
@@ -281,7 +286,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const kits = new Map<string, Promise<Kit>>()
   /** Give a driver another car, on the spot. */
   async function setCar(i: number, model: GarageCarModel) {
-    if (!kits.has(model.model)) kits.set(model.model, loadKit(app, model.name, model.model))
+    if (!kits.has(model.model)) kits.set(model.model, loadModel(app, model.name, model.model))
     const kit = await kits.get(model.model)!.catch(error => { kits.delete(model.model); throw error })
     const car = cars[i], next = kit.instantiateRenderEntity(), copies = new Map<StandardMaterial, StandardMaterial>()
     next.setLocalScale(carScale, carScale, carScale)
@@ -317,7 +322,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   canvas.dataset.course = 'games-room'
 
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
-  const sound = hazardSounds()
+  const sound = hazardSounds(), { knock, hold } = hazardVoices(), ways: number[] = []
   function draw(view: View, poses: (GamesPose | undefined)[], props: Pick<LooseProp, 'name' | 'x' | 'y' | 'z0' | 'heading' | 'fallen'>[], scene: GamesDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
@@ -368,14 +373,27 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const spec = games.hazards
     const [rackX, rackY] = spec.pool.balls[1].path[0], rack = { x: rackX, y: rackY }
     sound('break', time % 12 >= 3 && time % 12 < 3.25, view, rack, 940, 310, .11)
+    // Balls click whenever one is turned by another or by a cushion, and thud into a pocket.
+    const table = poolAt(spec.pool, time)
+    table.balls.forEach((ball, i) => {
+      const way = ball && (ball.vx || ball.vy) ? Math.atan2(ball.vy, ball.vx) : undefined, was = ways[i]
+      const turned = way !== undefined && was !== undefined && Math.cos(way - was) < .9
+      if (ball) knock('ball' + i, table.rolling && turned, view, ball, 'china', .35, .9)
+      const path = spec.pool.balls[i].path, [px, py] = path[path.length - 1]
+      knock('pocket' + i, table.rolling && !ball, view, { x: px, y: py }, 'wood', .45, .7)
+      ways[i] = way as number
+    })
+    hold('cue', table.warning ? .1 : 0, view, rack, 900)
     sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, rack, 3300, 640, .32, true)
     // Dice rattle in the hand, clack as they land; the top hums.
     const dice = diceAt(spec.dice, time), [die] = dice.dice
     if (die) {
       sound('rattle', dice.shaking && time % .17 < .05, view, die, 2900, 1700, .1, true)
       sound('dice', dice.landed, view, die, 1500, 420, .3, true)
+      dice.dice.forEach((one, i) => knock('die' + i, one.solid && !!(one.vx || one.vy) && one.up > .02, view, one, 'plastic', .4, 1.2 + .15 * i))
     }
-    sound('top', time % .5 < .25, view, topAt(spec.top, time), 210, 205, .05)
+    // It whirs round on its point over the board.
+    hold('top', .16, view, topAt(spec.top, time), 310 + 14 * Math.sin(time * 9), 'buzz')
     spec.buttons.forEach((button, i) => {
       const { up, pressed } = buttonAt(i, time)
       sound('slap' + i, pressed, view, button, 900, 260, .07, true)
@@ -383,12 +401,16 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     })
     const puck = puckAt(spec.puck, time)
     sound('puck', puck.bounced, view, puck, 1320, 390, .11)
+    knock('rail', puck.bounced, view, puck, 'plastic', .55, .8)
+    hold('slide', .1, view, puck, 2400)
     // The hiss of the table's air, while the car being followed is on it.
     sound('air', onAir(spec.puck, view) && time % .3 < .15, view, view, 5200, 4600, .32, true)
     if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>
       sound('tile' + i, dominoAt(i, toppled).falling, view, tile, 560 + i % 3 * 80, 170, .08))
     shaken.forEach((age, i) => sound('block' + i, blockAt(age).shaking, view,
       { x: spec.bridge.x0 + spec.bridge.cell * spec.bridge.loose[i][0], y: (spec.bridge.y0 + spec.bridge.y1) / 2 }, 720, 92, .38, true))
+    shaken.forEach((age, i) => knock('fell' + i, blockAt(age).down > .95, view,
+      { x: spec.bridge.x0 + spec.bridge.cell * spec.bridge.loose[i][0], y: (spec.bridge.y0 + spec.bridge.y1) / 2 }, 'wood', .7, .75))
     // In a shared view things on a faded table go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))
     screen.draw(session.hazards.clock.time, view)
@@ -435,19 +457,11 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     all.forEach((instance, i) => { instance.cull = culled[i] })
     for (const node of off) node.enabled = false
   }
-  return { draw, setCar }
+  forgetPictures(app)
+  return { draw, setCar, app }
 }
 
 type Kit = { instantiateRenderEntity(): Entity }
-function loadKit(app: Application, name: string, url: string) {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  return new Promise<Kit>((resolve, reject) => {
-    asset.once('load', () => resolve(asset.resource as unknown as Kit))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
-}
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 const roofs = () => shapes.filter((s): s is Box & GamesShape => !!s.roof && s.k === 'box')

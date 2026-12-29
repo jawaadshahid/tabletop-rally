@@ -1,10 +1,11 @@
 // What moves in the Garden, each a small model from art/garden/build_garden_things.py, and the water and shadows that go with it. Every
 // swarm and every band of ants is one mesh.
-import { Asset, CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3 } from 'playcanvas'
+import { CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
+import { loadModel } from '../load-model.ts'
 import thingsUrl from '../assets/garden/garden-things.glb?url'
 import { garden } from './garden-course.ts'
-import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
+import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, moleEvery, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
 import { gardenWater, strikes } from './garden-water.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
@@ -28,13 +29,7 @@ type Kit3 = { instantiateRenderEntity(): Entity }
 
 export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) {
   const { sprinkler, ball, moles, ants, frog, seesaw, bees } = spec
-  const kit = await new Promise<Kit3>((resolve, reject) => {
-    const asset = new Asset('Garden things', 'container', { url: thingsUrl })
-    app.assets.add(asset)
-    asset.once('load', () => resolve(asset.resource as unknown as Kit3))
-    asset.once('error', reject)
-    app.assets.load(asset)
-  })
+  const kit = await loadModel<Kit3>(app, 'Garden things', thingsUrl)
   const meshes = new Map((kit.instantiateRenderEntity().findComponents('render') as RenderComponent[]).map(render => [render.entity.name, render.meshInstances[0].mesh as Mesh]))
   const painted = new StandardMaterial()
   painted.diffuse = Color.WHITE
@@ -76,8 +71,10 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
   const rolled = new Quat(), more = new Quat(), axis = new Vec3()
   let ballX = ball.from.x, ballY = ball.from.y
 
-  // ---- The moles take turns at their three spots.
-  const hills = moles.map(() => made('mole'))
+  // ---- The mole, the hole it digs, and the one it has just left, which fills in again. Holes lie just over the sprinkler's wet
+  // patch (`wetLies`), which would tint their dark.
+  const faces = .8, wetLies = 1.6, ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t) }
+  const [hole, hill, heave, clods, mole, left, filling] = ['molehole', 'molehill', 'heave', 'clods', 'mole', 'molehole', 'heave'].map(name => made(name))
 
   // ---- Ants, each band with a leaf it holds up.
   const bands = ants.map(() => made('ants'))
@@ -122,14 +119,61 @@ export async function gardenThings({ app, thing, place, seeThrough, sky }: Kit) 
       petals.setLocalScale(s, s, s)
     }
 
-    moles.forEach((mole, i) => {
-      const { bulge, up } = moleAt(i, moles.length, time), hill = hills[i], shake = bulge && !up ? Math.sin(time * 60) * 2.5 : 0
-      hill.enabled = bulge > 0 || up > .02
-      if (!hill.enabled) return
-      place(hill, mole.x + shake, mole.y, mole.z - 3 - 27 * (1 - Math.max(up, bulge * .38)) * .6, .8)
-      const s = Math.max(up, .75 * bulge)
-      hill.setLocalScale(s, Math.max(up, bulge * .45), s)
-    })
+    {
+      const { x, y, z } = moles[clock.moles[0]]
+      const { bulge, up, rising, since } = moleAt(time), warns = bulge > .01 && !up
+      // The broken ground spreads from the middle as the soil begins to heave. Nothing here ever rises or sinks through the lawn: two
+      // rough surfaces that pass through each other shimmer.
+      const wide = since < 0 ? bulge : 1
+      hole.enabled = wide > .01
+      if (hole.enabled) {
+        place(hole, x, y, z + wetLies, faces)
+        hole.setLocalScale(wide, wide, wide)
+      }
+      // First the soil heaves and rocks, with nobody to be seen: slowly enough for a screen's 60 pictures a second to show it as one movement.
+      const shake = warns ? Math.sin(time * 26) * bulge : 0, high = warns ? bulge * (.42 + .05 * Math.sin(time * 11)) : rising ? Math.max(.42, up) : up
+      hill.enabled = high > .02
+      if (hill.enabled) {
+        place(hill, x + shake, y, z + wetLies, faces)
+        const s = (.86 + .14 * high) * wide
+        hill.setLocalScale(s, high, s)
+      }
+      // As it breaks through, that soil drops back into the hole round it.
+      const dropped = since / .13
+      heave.enabled = warns || dropped >= 0 && dropped < 1
+      if (heave.enabled) {
+        place(heave, x + shake, y - shake * .6, z + wetLies - 26 * Math.max(0, dropped) ** 1.5, faces)
+        heave.setLocalScale(wide, (warns ? high : .42) * 1.25, wide)
+      }
+      // Then the mole shoots up through it, a little too far, and looks about with its nose going until it ducks down again.
+      mole.enabled = up > .02
+      if (mole.enabled) {
+        const over = 5 * Math.sin(Math.PI * Math.min(1, Math.max(0, since - .15) / .3)), looks = Math.sin(Math.max(0, since - .5) * 3.6) * .30 * Math.min(1, up)
+        const out = rising ? 1 - (1 - up) ** 2 : up
+        place(mole, x, y, z - 42 * (1 - out) + over, faces + looks, .035 * Math.sin(time * 20) * up + .9 * (1 - out))
+        // It keeps its hands and nose in until it is through the hole.
+        const slim = .45 + .55 * out * out
+        mole.setLocalScale(slim, 1, slim)
+      }
+      const flown = since / .55
+      clods.enabled = flown > 0 && flown < 1
+      if (clods.enabled) {
+        place(clods, x, y, z + 14 + 150 * flown * (.72 - flown), faces + flown * .5)
+        clods.setLocalScale(.7 + 1.5 * flown, 1 + .6 * flown, .7 + 1.5 * flown)
+      }
+    }
+    // Soil fills the hole it has left from the middle out, and then the grass closes over it from the edge in.
+    const old = moles[clock.moles[1]], t = time % moleEvery, full = ease((t - .3) / .9), closed = ease((t - 1.9) / 1.5), open = 1 - closed
+    left.enabled = !!old && open > .01
+    filling.enabled = left.enabled && full > .01
+    if (left.enabled) {
+      place(left, old.x, old.y, old.z + wetLies, faces)
+      left.setLocalScale(open, open, open)
+    }
+    if (filling.enabled) {
+      place(filling, old.x, old.y, old.z + wetLies, faces)
+      filling.setLocalScale(full * open, .34 * (.6 + .4 * full) * open, full * open)
+    }
 
     ants.forEach((line, i) => {
       const band = antsAt(line, i, time), heading = Math.atan2(line.to[1] - line.from[1], line.to[0] - line.from[0]), close = Math.min(...cars.map(car => Math.hypot(car.x - band.x, car.y - band.y)))

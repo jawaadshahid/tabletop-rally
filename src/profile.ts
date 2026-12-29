@@ -1,6 +1,6 @@
 import { parseDriverName } from './room-protocol.ts'
 import { isCarIndex } from './car-bounds.ts'
-import { songs } from './garage/music.ts'
+import { raceSongs } from './songs.ts'
 import { initialMix, matchMap, refreshSong, validMix } from './preferences.ts'
 import type { Profile, Mix } from './preferences.ts'
 
@@ -101,7 +101,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
     : 'Edit or delete your profile here. We remove profiles after 180 days without loading, signing in or saving. We store hashes of your sign-in code and session tokens. A cookie keeps you signed in for up to 90 days. Clearing cookies or signing out leaves the account intact.'
   if (browserOnly) element('join-settings').textContent = 'Save a profile on this device'
   song.add(new Option(matchMap))
-  songs.forEach(track => song.add(new Option(track.name)))
+  raceSongs.forEach(track => song.add(new Option(track.name)))
   cars.forEach(car => model.add(new Option(car.name)))
   function preview() {
     mix = { effects: +effects.value, music: +music.value, song: song.value, sound: sound.value as Mix['sound'] }
@@ -114,7 +114,7 @@ export function settings(clear: () => void, cars: readonly { name: string }[], c
     name.value = driver?.name ?? ''
     model.selectedIndex = driver?.model ?? current()
     shown(model.selectedIndex)
-    song.value = songs.some(s => s.name === mix.song) ? mix.song : matchMap
+    song.value = raceSongs.some(s => s.name === mix.song) ? mix.song : matchMap
     sound.value = mix.sound
     effects.value = String(mix.effects)
     music.value = String(mix.music)

@@ -14,14 +14,15 @@ const bounce = .5, knock = .42                   // how much of its speed a ball
 const rolling = 1.7, drag = .35, still = 5       // 1/s they slow down by, on the floor and in the air, and the units/s below which one lies still
 const roof = 12, lift = .8, highest = 480                      // how high the car stands: below the middle of a ball, so its nose gets under them. How much of a knock goes upwards at least, and the units/s that no ball goes up faster than
 const slump = { chance: .1, behind: 75, wide: 80, pull: 150, stray: 70 }      // balls beside the gap a car leaves: how likely each step to tumble in, how far back and to the side, and units/s
+const parting = { keep: 9, pace: 260 }            // a ball between a car and the camera rolls aside: how much of the car's middle it leaves clear, and units/s
 const lively = 3                                 // s after the last car that they roll freely; then whatever still rocks to and fro is let come to rest
 
 /** How far inside a pocket this spot is; below 0 outside them all. */
 export const inPocket = (pit: Pit, x: number, y: number) => Math.max(...pit.pockets.map(([px, py, r]) => r - Math.hypot(x - px, y - py)))
 
 /** Drifts of balls over road and all, with pockets between them: thrown in anyhow, and piled two deep here and there. `floor` is how many
- *  lie on the floor, `upper` how many on top of those, most of them out by the rim. */
-export function ballPit(pit: Pit, floor = 325, upper = 85) {
+ *  lie on the floor, `upper` how many on top of those, most of them out by the rim. `toCamera` is the way to the camera: along x, y and up. */
+export function ballPit(pit: Pit, floor = 325, upper = 85, toCamera?: readonly number[]) {
   const { ball: r, radius } = pit, size = 2 * r, most = radius - r
   let seed = 7
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -123,6 +124,18 @@ export function ballPit(pit: Pit, floor = 325, upper = 85) {
             const across = -Math.sign(v) * slump.pull * random(), along = slump.stray * (2 * random() - 1)
             wake(i)
             vx[i] += along * cos - across * sin; vy[i] += along * sin + across * cos
+            awake = true
+          }
+        }
+        if (toCamera && dx * dx + dy * dy < 90 ** 2) {
+          // One that hides the car is eased out of the way, to the side it is on, so that a driver never loses it among them.
+          const dz = z[i] - car.z - 6, t = dx * toCamera[0] + dy * toCamera[1] + dz * toCamera[2]
+          const ox = dx - t * toCamera[0], oy = dy - t * toCamera[1], oz = dz - t * toCamera[2], clear = r + parting.keep, flat = Math.hypot(ox, oy)
+          if (t > 0 && ox * ox + oy * oy + oz * oz < clear * clear) {
+            const side = dy * cos - dx * sin < 0 ? -1 : 1, wx = flat > 4 ? ox / flat : -sin * side, wy = flat > 4 ? oy / flat : cos * side
+            const short = parting.pace + car.vx * wx + car.vy * wy - vx[i] * wx - vy[i] * wy
+            wake(i)
+            if (short > 0) { vx[i] += short * wx; vy[i] += short * wy }
             awake = true
           }
         }

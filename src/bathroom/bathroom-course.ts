@@ -20,11 +20,15 @@ export const bathroom = data as unknown as { track: GarageTrack; edges: number[]
   shortcut: { path: [number, number][]; half: number }
   hazards: BathroomHazards; pools: { n: string; p: [number, number, number][] }[]; loo: { hole: [number, number]; pool: [number, number, number] } }
 
+const offFloor = 14                      // units up: higher than anything that lies on the floor
+
 export function bathroomSession() {
   const session = garageSession(bathroom.track), unstick = officeUnstick(session), skips = routeRecovery(session, sample => bathroom.edges[sample])
-  const hazards = bathroomHazards(bathroom.hazards), { car } = session.state
+  const hazards = bathroomHazards(bathroom.hazards, session.world), { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    // Up off the floor there is nowhere to stand that is not the track: both ways round the toilet seat, the whole of the vanity.
+    if (car.z > offFloor) session.state.lost = false
     hazards.step([car], session.props)
     unstick.step(controls)
     skips.step()

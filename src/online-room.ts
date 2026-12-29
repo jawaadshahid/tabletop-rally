@@ -4,7 +4,7 @@ import type { CourseId } from './courses.ts'
 import type { Controls } from './driving.ts'
 import { parseViewport } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
-import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath } from './room-protocol.ts'
+import { skippedWords, decodeSnapshot, idleControls, isDriverOut, raceLaps, reconnectGraceMs, roomPath , powerUpWords } from './room-protocol.ts'
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { afterTransit, inboundTransit } from './solo-network.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
@@ -19,6 +19,8 @@ export interface RoomUpdate {
   canReset?: boolean
   rematch?: boolean
   reconnecting?: boolean
+  /** The connection has gone for good. */
+  closed?: boolean
 }
 
 function roomResumeKey(code: string) {
@@ -45,6 +47,7 @@ export class OnlineRoom {
   private retryDelay = 250
   private leaving = false
   private readonly playback = new RoomPlayback()
+  private pickNote?: { words: string; until: number }
   private readonly metrics = new URL(location.href).searchParams.get('metrics') === '1'
     ? new PlaytestMetrics() : undefined
   private slot: number | undefined
@@ -57,12 +60,14 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0, private readonly jitter = 0) {
+    private readonly practiceRtt = 0, private readonly jitter = 0, computers = 0) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     this.url.searchParams.set('room', code)
     if (initialTrack) this.url.searchParams.set('track', initialTrack)
+    // Like the track, only the server's first sight of a room heeds this: computer drivers to open it with.
+    if (computers) this.url.searchParams.set('cpu', String(computers))
     this.resumeKey = roomResumeKey(code)
     this.connect()
   }
@@ -142,6 +147,14 @@ export class OnlineRoom {
           status = (driver?.name ?? 'Another driver') + ' is outside the race boundary'
         } else if (recovering.length > 1) status = recovering.length + ' drivers are outside the race boundary'
       }
+      // A power-up taken, or met, is told for a few seconds. What the driver goes on carrying is the ring under the car. Anything above
+      // comes first.
+      const pick = message.garage?.pick
+      const happened = pick?.events?.filter(([slot]) => slot === local.slot).pop()
+      if (happened) this.pickNote = { words: powerUpWords[happened[1]], until: arrival + 2600 }
+      if (!status && phase === 'racing' && pick) {
+        if (this.pickNote && arrival < this.pickNote.until) status = this.pickNote.words
+      }
       this.lastUpdate = {
         message: status, snapshot: message, slot: local.slot,
         canReset: this.canReset, rematch: phase === 'finished',
@@ -170,7 +183,7 @@ export class OnlineRoom {
     const message = code === 4001 ? 'Room is full' : code === 4002
       ? 'Race in progress. Reload when the drivers return to the lobby.' : code === 4003
         ? 'You joined this room in another tab.' : 'Disconnected. Reload to rejoin.'
-    this.report({ message })
+    this.report({ message, closed: true })
   }
 
   steeringPointer(direction: number, time: number) {

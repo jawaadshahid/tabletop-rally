@@ -8,7 +8,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from garden_plan import *                                               # noqa: F401,F403
-from garden_plan import back, beside, hazards, off_road, run, shortcut_near
+from garden_plan import back, beside, hazards, off_road, on_landing, run, shortcut_near
 import making
 from making import FINISHES, Maker, ring, toned                         # noqa: F401
 
@@ -342,6 +342,17 @@ def patio_kerb(m, s, w, d, h):
 
 
 # ------------------------------------------------------------------ timber
+@model("Landing rail")
+def landing_rail(m, s, w, d, h):
+    """A thick branch on two short posts, over the water by the seesaw."""
+    for e in (-1, 1):
+        m.rod("bark", "#cbb8a0", (e * (w / 2 - .016), 0, -.06), (e * (w / 2 - .016), 0, h * .72), .012, 10)
+    line = [(-w / 2 + w * k / 6, 0, h - .017 + (0 if k in (0, 6) else m.random.uniform(-.002, .002))) for k in range(7)]
+    m.hose("bark", "#ead8c2", line, [.0155 * m.random.uniform(.94, 1.05) for _ in line], 12)
+    for e in (-1, 1):
+        sawn(m, .0145, (e * (w / 2 + .0004), 0, h - .017), (0, e * math.pi / 2, 0), 12)
+
+
 def nails(m, spots, z, r=.0026):
     for x, y in spots:
         m.turned("matte", "#5b5650", [(0, 0), (r, 0)], (x, y, z + .0004), sides=8)["lies"] = True
@@ -613,12 +624,21 @@ def pond():
     m, (px, py, rx, ry), n = Maker("Pond", None), POND_AT, 144
     cx, cy, way = X(px), Y(py), lambda k: k * 2 * math.pi / n
     at = lambda k, by, z: (cx + rx * by * math.cos(way(k)), cy + ry * by * math.sin(way(k)), z)
+    boards = [ROAD[i] for i in run(BOARDS, BANK)]
+
+    def under(k, by, z):
+        """The bank stays below the boards, which come down to the lawn's height across it, and below the landing beside them."""
+        x, y, _ = at(k, by, z)
+        near = min(boards, key=lambda p: math.hypot(x - p[1], y - p[2]))
+        if math.hypot(x - near[1], y - near[2]) < near[4] + .03:
+            z = min(z, near[3] - .020)
+        return (x, y, min(z, -.012) if on_landing(x, y, .03) else z)
     # Its bank: wet earth down to the water. The lawn ends in squares of 5 cm, whose corners reach in as far as .96: up to there it stays above them.
     for q in range(0, n, 12):
         bm, rows = bmesh.new(), []
         for k in range(q, q + 13):
             s, rough = shore(way(k)), lambda t: .0035 * math.sin(way(k) * 29 + t * 5) + .002 * math.sin(way(k) * 61 + t * 9)
-            rows.append([bm.verts.new(at(k, by, z)) for by, z in ((s * .965, -.074), (s, -.0605), (s + .010, -.050 + rough(1)), (max(.934, s + .020), -.026 + rough(2)), (.952, .0035), (.975, .008 + rough(3)), (1.0, .0085 + rough(4)), (1.045, .007), (1.085, -.001))])
+            rows.append([bm.verts.new(under(k, by, z)) for by, z in ((s * .965, -.074), (s, -.0605), (s + .010, -.050 + rough(1)), (max(.934, s + .020), -.026 + rough(2)), (.952, .0035), (.975, .008 + rough(3)), (1.0, .0085 + rough(4)), (1.045, .007), (1.085, -.001))])
         for a, b in zip(rows, rows[1:]):
             for k in range(len(a) - 1):
                 bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
@@ -737,6 +757,21 @@ def crossings():
         for i in over[5:-6:8]:
             p = beside(i, s * (half(i) - .015))
             m.rod("bark", "#cbb8a0", (p.x, p.y, -.09), (p.x, p.y, p.z - .012), .014, 10)
+    # The landing: the same boards, as a fan from the road to the seesaw's foot.
+    rows = [[Vector((x, -y, z)) * U for x, y, z in row] for row in data["shortcut"]["landing"]]
+    for (a, b), (c, d) in zip(rows, rows[1:]):
+        inner, outer = (a - c).normalized() * .0017, (b - d).normalized() * .0017
+        top = [a - inner, b - outer, d + outer, c + inner]
+        middle, bm = sum(top, Vector()) / 4, bmesh.new()
+        rings = [[bm.verts.new(p.lerp(middle, .03 if not low else 0) - Vector((0, 0, low))) for p in top] for low in (0, .0016, .016)]
+        bm.faces.new(rings[0])
+        for r, q in zip(rings, rings[1:]):
+            for n in range(4):
+                bm.faces.new((r[n], q[n], q[(n + 1) % 4], r[(n + 1) % 4]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m.add(bm, "old", toned(m.random.choice(TAN), m.random.uniform(.84, 1)), smooth=False)
+    fan = [[Vector((x, -y, z)) * U for x, y, z in row] for row in data["shortcut"]["join"]]
+    mouth = [b for _, b in fan]
     up = run(LOG, TREE)
     bridge = up.index(nearest(.55, 2.75, .76))
     slats(m, "new", NEW, up[:bridge + 1], lambda i: half(i) + .002, .3 * U, .020, jagged=.003)
@@ -745,13 +780,20 @@ def crossings():
         for part in pieces(up[:bridge + 1], 12):
             m.hose("old", "#94816a", [beside(i, s * (half(i) - .035), -.036) for i in part], .017, 6)
         line = [beside(i, s * (half(i) + .001), -.004) for i in up[bridge:]]
-        for part in (line[:len(line) // 2 + 1], line[len(line) // 2:]):
+        # No rope across the mouth of the fan that joins the bridge from the side: it ends in a knot on either side of that.
+        shut = [min((p.xy - q.xy).length for q in mouth) > .012 for p in line]
+        if all(shut):
+            parts = [line[:len(line) // 2 + 1], line[len(line) // 2:]]
+        else:
+            first, last = shut.index(False), len(shut) - 1 - shut[::-1].index(False)
+            parts = [part for part in (line[:first], line[last + 1:]) if len(part) > 1]
+        for part in parts:
             m.hose("cloth", "#d9b77c", part, .0062, 8)
-        for p in line[::2]:
+        for p in line[::2] if all(shut) else [p for part in parts for p in {tuple(q): q for q in (*part[::2], part[-1])}.values()]:
             m.pebble("cloth", "#c9a468", (.018, .018, .015), p - Vector((0, 0, .007)), .3, cuts=2)
-    # The bough the shortcut lands on: a branch with its top worn flat, propped up on forked sticks.
+    # The bough the shortcut lands on: a branch with its top worn flat, propped up on forked sticks. Its second half carries the fan.
     path = [Vector((x, -y, z)) * U for x, y, z in data["shortcut"]["path"][2:]]
-    wide, cut = data["shortcut"]["half"] * U, [path[0].lerp(path[1], t / 5) for t in range(5)] + [path[1].lerp(path[2], t / 7) for t in range(8)]
+    wide, cut = data["shortcut"]["half"] * U, [path[0].lerp(path[1], t / 5) for t in range(5)] + [path[1].lerp(path[2], t / 7) - Vector((0, 0, .026 * min(t, 1))) for t in range(8)]
     bm, rows = bmesh.new(), []
     for k, p in enumerate(cut):
         way = (cut[min(k + 1, len(cut) - 1)] - cut[max(k - 1, 0)]).normalized()
@@ -763,12 +805,30 @@ def crossings():
     for r in (rows[0], rows[-1]):
         bm.faces.new(r)
     m.add(bm, "bark", "#e6d3bd")
-    for a, b, t in zip(cut, cut[1:], range(99)):
+    for a, b, t in zip(cut, cut[1:], range(5)):
         side = Vector((b.y - a.y, a.x - b.x, 0)).normalized() * (wide - .003)
         m.sheet("new", toned("#f0d2a6", .90 + .1 * (t % 2)), [a - side + Vector((0, 0, .0004)), a + side + Vector((0, 0, .0004)), b + side + Vector((0, 0, .0004)), b - side + Vector((0, 0, .0004))])
     for p in (cut[1], cut[6]):
         for s in (-1, 1):
             m.hose("bark", "#d6c2aa", [(p.x + s * .05, p.y + .02, 0), (p.x + s * .012, p.y, p.z - .055)], [.016, .013], 9)
+    # The fan: boards across it, each wider than the last, which end level with the bridge all along its edge.
+    count = 11
+    for k in range(count):
+        near, far = (k + (.05 if k else 0)) / count, (k + .95) / count
+        tops = [[a.lerp(b, t) for a, b in fan] for t in (near, far)]
+        bm = bmesh.new()
+        rings = [[[bm.verts.new(p - Vector((0, 0, low))) for p in line] for line in tops] for low in (0, .014)]
+        for (a, b), over in zip(rings, (True, False)):
+            for n in range(len(a) - 1):
+                bm.faces.new((a[n], a[n + 1], b[n + 1], b[n]) if over else (b[n], b[n + 1], a[n + 1], a[n]))
+        (a, b), (c, d) = rings
+        for e, f in ((a, c), (b, d)):
+            for n in range(len(e) - 1):
+                bm.faces.new((e[n], e[n + 1], f[n + 1], f[n]))
+        for n in (0, -1):
+            bm.faces.new((a[n], b[n], d[n], c[n]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m.add(bm, "new", toned(m.random.choice(NEW), m.random.uniform(.86, 1)), smooth=False)
 
 
 # ------------------------------------------------------------------ paving, fences and what stands about

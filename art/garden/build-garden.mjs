@@ -39,7 +39,7 @@ const route = [
 ]
 /** The shortcut: on to the seesaw as the pigeon comes down on its far end, through the air, and along a bough into the climb. Whoever is
  *  not thrown tips it over, and comes down in the `pocket`: a bit of lawn, round spots with a radius, that leads back to the road. */
-const shortcut = { half: .085, ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]],
+const shortcut = { half: .085, mouth: [.12, .15, .2], ramp: [[2.62, 3.22, 0], [1.75, 2.95, .48]], bough: [[1.56, 2.892, .45], [1.2, 2.781, .49], [.71, 2.63, .795]], join: [[2.88, .72], [2.30, .92]],
   pocket: [[1.72, 2.94, .17], [1.45, 2.98, .26], [1.32, 3.2, .27], [1.6, 3.33, .22], [1.9, 3.36, .17], [2.12, 3.45, .16], [2.2, 3.62, .15]] }
 
 // ---------------------------------------------------------------- the middle of the road
@@ -246,6 +246,28 @@ for (const s of [-1, 1]) wall('Pond kerb', iBoards - 5, nearest(3.8, 1.84, board
 wall('Pond kerb', nearest(2.95, 3.06, boards), nearest(2.68, 3.4, 0), -1, '#9a9a94', { deep: 20 })
 for (const [x, y, r] of [[3.55, 2.3, .1], [3.75, 2.7, .08], [3.4, 2.95, .07], [2.62, 2.35, .06], [3.5, 1.58, .06]]) can('Lily pad', x, y, -.058, r, .006, '#6fa84f', { solid: false })
 
+// The landing: the boards cross the seesaw's foot at a slant, so more boards fill the corner between them, wider at the road than at the
+// seesaw. They end a little way on under its foot, where that is higher, so a car rolls over no step and no gap. A rail over the water
+// leads whoever cuts the corner on to the seesaw.
+const landing = []
+{
+  const [foot, far] = shortcut.ramp.map(([x, y]) => [X(x), Y(y)]), l = Math.hypot(far[0] - foot[0], far[1] - foot[1]), ux = (far[0] - foot[0]) / l, uy = (far[1] - foot[1]) / l
+  const spot = (on, off) => [foot[0] + ux * on - uy * off, foot[1] + uy * on + ux * off], half = shortcut.half * metre, [, right, long] = shortcut.mouth.map(v => v * metre)
+  const last = nearest(2.72, 3.36, 0) - 1, first = last - 8
+  for (let i = first; i <= last; i++) {
+    const part = (i - first) / (last - first), [x, y] = beside(i, 1, edges[i] - 4)
+    landing.push([[x, y, points[i][2] + .5], [...spot(18, right + 6 - (right + 40) * part), 5.5]].map(q => q.map(r2)))
+  }
+  faces('boards', landing.slice(1).map((b, k) => [landing[k][0], landing[k][1], b[1], b[0]]), wood, { draw: false })
+  const line = [beside(first, 1, edges[first] + 12), spot(12, right + 12), spot(long * .75, half + 20)]
+  for (const [k, pieces] of [[0, 3], [1, 1]]) for (let j = 0; j < pieces; j++) {
+    const [a, b] = [j, j + 1].map(n => [0, 1].map(c => line[k][c] + (line[k + 1][c] - line[k][c]) * n / pieces))
+    const item = { x: r2((a[0] + b[0]) / 2), y: r2((a[1] + b[1]) / 2), z0: 0, z1: 36, halfX: r2(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 2), halfY: 5, heading: r2(Math.atan2(b[1] - a[1], b[0] - a[0])) }
+    shapes.push({ k: 'box', n: 'Landing rail', ...item, c: bark })
+    colliders.push({ name: 'Landing rail', ...item })
+  }
+}
+
 // ---- 8: the climb: a log with banks at first, a plank, and the rope bridge.
 ribbon('climb', iLog, iTree, wood, { up: .3 })
 {
@@ -258,7 +280,21 @@ const inPocket = (x, y, more = 0) => shortcut.pocket.some(([px, py, r]) => Math.
 // The border inside the climb: whoever falls into its bushes is put back.
 surface('pit', squares((x, y) => x > .76 && x < 2.8 && y > 1.95 && y < 3.58 && offLine(X(x), Y(y), [[2.9, 3.31], shortcut.ramp[0]]) > 62 && !inPond(x, y) && !inPocket(x, y) && points.every((p, i) => p[2] > 60 || Math.hypot(p[0] - X(x), p[1] - Y(y)) > edges[i] + 42), .7, 1.9, 2.85, 3.6).map(q => flat(...q, .004)), '#3f6d3a', { noRecover: true })
 // Cars land on its first, nearly level piece: one that is still rising would fly through a steeper one.
-for (const k of [0, 1]) ramp('bough', shortcut.bough[k], shortcut.bough[k + 1], shortcut.half * 2, bark, { noRecover: true })
+ramp('bough', shortcut.bough[0], shortcut.bough[1], shortcut.half * 2, bark, { noRecover: true })
+// From there it widens into a fan of boards that ends all along the bridge's edge, at the bridge's own height. The bridge climbs across its
+// mouth, so a level end would leave a lip there that a car cannot get over: it would go in under the bridge and fall.
+const join = []
+{
+  const [a, b] = shortcut.bough, l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * shortcut.half, ny = (b[0] - a[0]) / l * shortcut.half
+  const [low, high] = shortcut.join.map(([y, z]) => nearest(.55, y, z))
+  for (let i = low; i <= high; i++) {
+    const part = 1 - 2 * (i - low) / (high - low), [x, y] = beside(i, 1, edges[i] - 4)
+    join.push([[X(b[0] - nx * part), Y(b[1] - ny * part), Z(b[2])], [x, y, points[i][2] + .5]].map(q => q.map(r2)))
+  }
+  // Cut across as well: each piece is twisted, and in one go it would fold along its diagonal.
+  const row = ([p, q]) => Array.from({ length: 9 }, (_, k) => p.map((v, c) => v + (q[c] - v) * k / 8)), rows = join.map(row)
+  faces('bough', rows.slice(1).flatMap((r, i) => r.slice(1).map((_, k) => [rows[i][k], rows[i][k + 1], r[k + 1], r[k]])), wood, { noRecover: true, draw: false })
+}
 // Logs along the far side of the pocket, where cars come off the seesaw. They stop short of the bough overhead.
 for (const [x, y, w, h] of [[1.42, 2.69, .5, .1], [1.12, 2.86, .32, 2.2], [1.03, 3.14, .34, 1.6], [1.1, 3.42, .3, .9]]) box('Pocket log', x, y, 0, w, .05, .07, bark, { heading: h })
 
@@ -284,14 +320,22 @@ for (const s of [-1, 1]) wall('Slide edge', nearest(6.05, .55, .21), iFoot + 5, 
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) })
 const onLane = (x, y, z, side) => { const i = nearest(x, y, z), [px, py] = beside(i, Math.sign(side) || 1, Math.abs(side)); return { x: r2(px), y: r2(py), z: points[i][2] } }
 const across = (x, y, z, reach) => { const i = nearest(x, y, z), a = beside(i, -1, reach), b = beside(i, 1, reach); return { from: a.map(r2), to: b.map(r2), z: points[i][2] } }
+// All the places a mole may come up, along the whole lawn from the path's end to the flower bed: on either side at random, with the other
+// side of the road left open. The rows that look random are the same each time.
+let dug = 41
+const luck = () => (dug = (dug * 1664525 + 1013904223) % 4294967296) / 4294967296
+const digs = [nearest(3.75, 5.33, 0), nearest(6.68, 3.95, 0)], burrows = Array.from({ length: 48 }, (_, k) => {
+  const i = Math.round(digs[0] + (digs[1] - digs[0]) * k / 47), [px, py] = beside(i, luck() < .5 ? -1 : 1, 28 + luck() * Math.min(26, edges[i] - 81))
+  return { x: r2(px), y: r2(py), z: points[i][2] }
+})
 const hazards = {
   sprinkler: { ...spot(4.85, 5.5, 0), reach: r2(.95 * metre) },
   // The jet sends it over the straight, and the slope at the fence sends it back. `goal` is the little one it can be nudged into.
   ball: { from: spot(4.05, 5.73, 0), to: spot(2.5, 6.6, 0), radius: r2(.11 * metre), goal: { x: r2(X(2.3)), y: r2(Y(6.47)) } },
-  moles: [onLane(5.45, 5.0, 0, 38), onLane(6.1, 5.0, 0, -38), onLane(6.6, 4.5, 0, 34)],
+  moles: burrows,
   ants: [across(6.325, 2.65, -.15, 116), across(5.445, 2.66, nest, 116)],
   frog: { pads: [spot(2.5, 2.42, -.05), spot(3.5, 2.42, -.05)], land: [onLane(3.0, 2.42, boards, 36), onLane(3.0, 2.42, boards, -36)], z: r2(Z(boards)) },
-  seesaw: { foot: spot(...shortcut.ramp[0]), far: spot(...shortcut.ramp[1]), half: r2(shortcut.half * metre), aim: spot(1.38, 2.836, .47) },
+  seesaw: { foot: spot(...shortcut.ramp[0]), far: spot(...shortcut.ramp[1]), half: r2(shortcut.half * metre), mouth: shortcut.mouth.map(v => r2(v * metre)), aim: spot(1.38, 2.836, .47) },
   trampoline: { ...spot(2.76, .55, mat), halfX: r2(.46 * metre), halfY: r2(.42 * metre) },
   bees: { hive: spot(8.5, .95, .3), from: nearest(8.085, 1.0, 0), to: nearest(7.92, 4.95, 0), shelter: [nearest(7.4, 2.22, 0), nearest(7.42, 2.98, 0)], side: -1, inner: 34 },
   net: { from: nearest(1.6, 6.18, 0), to: nearest(.825, 5.45, 0), side: -1 },
@@ -355,6 +399,13 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
     const p = beside(a, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), q = beside(a + 1, s, edges[a] + deep / 2 + 3 + behind(a, s) + reach), [x, y] = i % 2 ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : p
     if (!solidNear(x, y, z, 12.5)) block(x, y, 26, deep, z, [24, 34, 28][made % 3], ...along(a))
   }
+  // Stones in the slits between them that are a little narrower than a car: one that keeps pushing gets through those.
+  for (const [x, y, size = .034] of [[5.808, 5.862, .056], [6.06, 6.55], [6.11, 6.5], [6.16, 6.48, .044], [1.41, 4.04], [2.03, 4.04], [3.75, 5.02, .054], [7.79, 4.11], [.58, 5.165, .052], [8.24, 1.91], [8.33, 1], [7.25, 3.185], [7.672, 5.19, .05]]) {
+    const item = { x: r2(X(x)), y: r2(Y(y)), z0: 0, z1: 26, halfX: r2(size * metre / 2), halfY: r2(size * metre / 2), heading: .4 }
+    if (points.some((p, i) => Math.abs(p[2]) < 40 && Math.hypot(p[0] - item.x, p[1] - item.y) < edges[i] + size * metre / 2 + 3)) console.log('  a stone stands too near the road at', x, y)
+    shapes.push({ k: 'box', n: 'Edge block', ...item, c: '#9a9a94' })
+    colliders.push({ name: 'Garden edge', ...item })
+  }
   console.log(made, 'edge blocks;', Object.entries({ hard: 'HW', painted: 'L', drop: 'D' }).map(([k, v]) => `${k} ${Math.round(kinds.reduce((sum, [a, b]) => sum + v.includes(a) + v.includes(b), 0) / count * 50)}%`).join(', '))
   for (const s of [-1, 1]) {
     let open = 0, safe = 0, tight = 0
@@ -390,7 +441,7 @@ const track = {
   toSun: [.5, .66, -.35], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
 writeFileSync(new URL('../../src/assets/garden/garden-track.json', import.meta.url), JSON.stringify({ track, edges, hazards, roofs: shapes.filter(s => s.roof && s.k === 'box').map(({ x, y, z0, z1, halfX, halfY, heading }) => ({ x, y, z0, z1, halfX, halfY, heading })),
-  shortcut: { half: r2(shortcut.half * metre), pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
+  shortcut: { half: r2(shortcut.half * metre), landing, join, pocket: shortcut.pocket.map(([x, y, r]) => [...at(x, y), r2(r * metre)]), path: [...shortcut.ramp, ...shortcut.bough].map(([x, y, z]) => [...at(x, y), r2(Z(z))]) } }) + '\n')
 // Every shape, and what each edge of the road is (H hard objects, W a wall, D a drop, O open; left, then right): only the art scripts need these.
 writeFileSync(new URL('garden-layout.json', import.meta.url), JSON.stringify({ kinds, shapes }) + '\n')
 console.log(`lap ${(total / metre).toFixed(1)} m; ${points.length} points, ${shapes.length} shapes, ${colliders.length} colliders`)

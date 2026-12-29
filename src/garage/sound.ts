@@ -1,26 +1,27 @@
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
-import { jukebox, songs } from './music.ts'
 import { jetOn, spinTop, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import { groundPoint } from '../isometric.ts'
+import { musicPlayer } from '../music.ts'
 import { levels, type Mix } from '../preferences.ts'
 import { hitLevel, impact, materialOf, materials } from './impacts.ts'
 import type { MaterialName } from './impacts.ts'
 
-const effectsLevel = .5, musicLevel = .2
+const effectsLevel = .5, musicLevel = .5
 const ease = .06                      // seconds for a level or a pitch to follow the car
 
 /** As much of a car as can be heard, so a car in a room will do as well as the one being simulated. */
 export type HeardCar = Pick<GarageCar, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'heading' | 'phase' | 'slide' | 'rearSlip'>
 /** A friend's car, by the place they joined in, and something it ran into. */
 export type OtherCar = { slot: number; car: HeardCar; engine: Engine }
+export type HeldKind = 'noise' | 'buzz'
 export type Knock = { material: MaterialName; speed: number; x: number; y: number }
 /** How loud something is from the car: full beside it, fading across the garage. */
 const nearness = (car: HeardCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
 
 /** Where a sound comes from, -1 on the left of the screen to 1 on the right. Never all in one ear. */
-const side = (car: HeardCar, x: number, y: number) => Math.max(-.7, Math.min(.7, groundPoint(x - car.x, y - car.y).x / 500))
+export const side = (car: HeardCar, x: number, y: number) => Math.max(-.7, Math.min(.7, groundPoint(x - car.x, y - car.y).x / 500))
 
 /** One engine's revs, following its car. */
 function revCounter(engine: Engine) {
@@ -56,7 +57,6 @@ function pedals() {
 
 // One shared audio context across track changes, voice sessions and rematches.
 export function garageSound(first: Engine, initial: Mix, joined: boolean) {
-  let song = initial.song
   let mix = initial, voiceJoined = joined, driving = false
   let motor = revCounter(first)
   // Friends' engines. Nobody tells us when they press the gas: a car that is not slowing down is taken to be on it.
@@ -148,9 +148,9 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
   }
   const knocks = new Map((Object.keys(materials) as MaterialName[]).map(name => [name, { buffer: sample(impact(name, ctx.sampleRate)), last: [-1, -1] }]))
   function strike(name: MaterialName, level: number, pan?: number) {
-    const knock = knocks.get(name)!, whose = pan === undefined ? 0 : 1   // a friend's must not hush one's own
+    const knock = knocks.get(name), whose = pan === undefined ? 0 : 1   // a friend's must not hush one's own
     // One hit is felt over several steps, and by several parts of the same thing: sound it once.
-    if (level < .01 || ctx.currentTime - knock.last[whose] < (name === 'ping' ? .05 : .11)) return
+    if (!knock || level < .01 || ctx.currentTime - knock.last[whose] < (name === 'ping' ? .05 : .11)) return
     knock.last[whose] = ctx.currentTime
     const source = ctx.createBufferSource(), gain = ctx.createGain()
     source.buffer = knock.buffer
@@ -261,20 +261,8 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
 
 
   const to = (param: AudioParam, value: number, time = ease) => param.setTargetAtTime(value, ctx.currentTime, time)
-  const index = () => Math.max(0, songs.findIndex(track => track.name === song))
   const playing = document.getElementById('playing')!
-  function show(i: number) {
-    playing.hidden = !mix.music || voiceJoined
-    playing.textContent = 'Now playing · ' + songs[i].name
-  }
-  const box = jukebox(ctx, musicBus, index(), show)
-  let next = 0
-  function lineUp() {
-    if (ctx.state !== 'running' || !mix.music || voiceJoined) return
-    if (next < ctx.currentTime) next = ctx.currentTime + .05
-    while (next < ctx.currentTime + .35) next += box.play(next)
-  }
-  setInterval(lineUp, 90)
+  const music = musicPlayer(ctx, musicBus)
   function adjust(value: Mix, joined: boolean) {
     mix = value
     voiceJoined = joined
@@ -282,13 +270,11 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     to(effectsBus.gain, effectsLevel * level.effects, .012)
     to(musicBus.gain, musicLevel * level.music, .012)
     to(carsBus.gain, mix.sound === 'full' ? 1 : 0, .012)
-    if (song !== mix.song) {
-      song = mix.song
-      box.choose(index())
-      next = 0
-    }
-    show(box.current)
-    lineUp()
+    // Nothing is downloaded for a driver who has the music off.
+    const heard = level.music > 0
+    music.play(heard ? mix.song : undefined)
+    playing.hidden = !heard
+    playing.textContent = 'Now playing · ' + mix.song
   }
   effectsBus.gain.value = musicBus.gain.value = 0
   adjust(initial, joined)
@@ -361,5 +347,84 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     }
   }
 
-  return { ctx, adjust, follow, stop, beep, effect }
+  /** An air horn: two reeds a little out of tune through one narrow trumpet, which start flat and jump to pitch. */
+  function horn(volume: number, pan: number) {
+    const at = ctx.currentTime, lasts = .62
+    const bell = ctx.createBiquadFilter(), envelope = ctx.createGain(), panner = ctx.createStereoPanner()
+    bell.type = 'peaking'
+    bell.frequency.value = 1250
+    bell.Q.value = .9
+    bell.gain.value = 9
+    panner.pan.value = pan
+    envelope.gain.setValueAtTime(0, at)
+    envelope.gain.linearRampToValueAtTime(volume, at + .018)
+    envelope.gain.setValueAtTime(volume, at + lasts - .12)
+    envelope.gain.linearRampToValueAtTime(0, at + lasts)
+    for (const [hz, share] of [[415, .5], [523, .5], [830, .16]]) {
+      const reed = ctx.createOscillator(), level = ctx.createGain()
+      reed.type = 'sawtooth'
+      reed.frequency.setValueAtTime(hz * .88, at)
+      reed.frequency.exponentialRampToValueAtTime(hz, at + .05)
+      reed.frequency.setValueAtTime(hz, at + lasts - .1)
+      reed.frequency.exponentialRampToValueAtTime(hz * .9, at + lasts)
+      level.gain.value = share
+      reed.connect(level).connect(bell)
+      reed.start(at)
+      reed.stop(at + lasts)
+    }
+    bell.connect(envelope).connect(panner).connect(road)
+  }
+
+  /** Something that moves by itself knocks on something, once. A higher `pace` is something smaller. */
+  function knock(material: MaterialName, volume: number, pace: number) {
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = knocks.get(material)!.buffer
+    source.playbackRate.value = pace * (.96 + .08 * Math.random())
+    gain.gain.value = volume
+    source.connect(gain).connect(road)
+    source.start()
+  }
+
+  // What hums, buzzes or runs on, by name. Each falls silent by itself soon after it was last asked for, as when the track changes.
+  const held = new Map<string, { gain: GainNode; pitch: AudioParam; asked: number; loud: number }>()
+  function hold(id: string, hz: number, volume: number, kind: HeldKind) {
+    let it = held.get(id)
+    if (!it) {
+      if (volume < .004) return
+      const filter = ctx.createBiquadFilter(), gain = ctx.createGain()
+      gain.gain.value = 0
+      let pitch = filter.frequency
+      if (kind === 'noise') {
+        filter.type = 'bandpass'
+        filter.Q.value = .8
+        hiss.connect(filter)
+      } else {
+        const tone = ctx.createOscillator()
+        tone.type = 'sawtooth'
+        filter.type = 'lowpass'
+        filter.frequency.value = 2400
+        tone.connect(filter)
+        tone.start()
+        pitch = tone.frequency
+      }
+      pitch.value = hz
+      filter.connect(gain).connect(road)
+      held.set(id, it = { gain, pitch, asked: -1, loud: 0 })
+    }
+    const now = ctx.currentTime
+    if (now - it.asked < .05 || !volume && !it.loud) return
+    it.asked = now
+    it.loud = volume
+    it.gain.gain.cancelScheduledValues(now)
+    it.gain.gain.setTargetAtTime(volume, now, .05)
+    it.gain.gain.setTargetAtTime(0, now + .3, .06)
+    to(it.pitch, hz)
+  }
+
+  /** Silences it for good, when another is to take its place. */
+  function close() {
+    void ctx.close().catch(() => {})
+  }
+
+  return { ctx, close, adjust, follow, stop, beep, effect, knock, hold, horn }
 }

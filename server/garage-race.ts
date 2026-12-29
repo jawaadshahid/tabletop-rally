@@ -9,6 +9,7 @@ import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
 import { routeRecovery } from '../src/garage/route-recovery.ts'
+import { powerUps } from '../src/power-ups.ts'
 
 type Scene = ReturnType<typeof garageScene>
 type Session = ReturnType<typeof garageSession>
@@ -38,12 +39,16 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     state.nextGate = site.nextGate
     const own = extras?.driver(session), route = routeRecovery(session, widthAt)
     const driver = {
-      car: state.car, tick: session.tick, recover: session.recover,
+      slot, car: state.car, tick: session.tick, recover: session.recover,
+      /** Has it come down from its jets somewhere it may not find its way back from? Most tracks have no edge to their floor, only barriers. */
+      lost: () => state.lost || !track.area && course.locate(state.car.x, state.car.y, state.car.z).score > course.halfWidth * 1.35,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
       get sample() { return route.blocked ? route.sample : state.sample },
       get leadSample() { return route.sample },
       get blockedBranch() { return route.blocked },
+      /** What the wheels are on: `treadmill`, `floor`, `air`… */
+      get surface() { return state.surface },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
       own, route,
@@ -64,9 +69,28 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   const carried = (car: GarageCar) => world.support(car.x, car.y, car.z)?.kind === 'treadmill'
   const threatened = (car: GarageCar) => car.phase !== 'crashed' && !!world.gym && inHarmsWay(world.gym, car)
   const drivers = new Map<number, ReturnType<typeof join>>()
+  /** Could a car stand here, clear of everything? What a round restarted here asks, and a capsule put here. */
+  function standing({ x, y, z, heading }: { x: number; y: number; z: number; heading: number }) {
+    const floor = world.support(x, y, z + 2)
+    if (!floor || floor.noRecover || Math.abs(floor.height - z) > 2 || world.inZone(track.noRecover, x, y, z)) return false
+    const car = garageCar(world, x, y, heading, z), body = carBody(car)
+    if (world.gym && inHarmsWay(world.gym, car)) return false
+    if (extras && !extras.clear(car)) return false
+    return !world.solidsNear(x, y).some(s => boxOverlap(body, s)) && !props.some(p => !p.fallen && boxOverlap(body, p))
+  }
+  let picks: ReturnType<typeof powerUps> | undefined
   return {
     join,
+    /** Puts capsules on the road for this race: power-ups.ts. Not on a slippery patch, nor where a car could not stand. */
+    usePowerUps() {
+      picks = powerUps(course, spot => standing({ ...spot, heading: course.pose(spot.sample).heading }) &&
+        (world.support(spot.x, spot.y, spot.z + 2)?.grip ?? 0) >= 1)
+    },
+    /** The road, for whoever has to find their way round it without eyes: see ai-driver.ts. */
+    course,
     driver: (slot: number) => drivers.get(slot)!,
+    /** What a driver's next press would use: power-ups.ts. */
+    carries: (slot: number) => picks?.carries(slot),
     leave: (slot: number) => drivers.delete(slot),
     restartNear(progress: number, size: number) {
       for (let back = 0; back < course.n; back++) {
@@ -74,14 +98,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         const pose = course.pose(sample)
         const nextGate = course.gates.filter(g => course.ahead(g.sample) < course.ahead(sample)).length
         const site = { ...pose, nextGate }
-        const clear = Array.from({ length: size }, (_, i) => restartCar(site, i)).every(({ x, y, heading }) => {
-          const floor = world.support(x, y, pose.z + 2)
-          if (!floor || floor.noRecover || Math.abs(floor.height - pose.z) > 2 || world.inZone(track.noRecover, x, y, pose.z)) return false
-          const car = garageCar(world, x, y, heading, pose.z), body = carBody(car)
-          if (world.gym && inHarmsWay(world.gym, car)) return false
-          if (extras && !extras.clear(car)) return false
-          return !world.solidsNear(x, y).some(s => boxOverlap(body, s)) && !props.some(p => !p.fallen && boxOverlap(body, p))
-        })
+        const clear = Array.from({ length: size }, (_, i) => restartCar(site, i)).every(({ x, y, heading }) => standing({ x, y, z: pose.z, heading }))
         if (clear) return site
       }
       return start
@@ -108,6 +125,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
           }
         }
       }
+      world.hits.length = 0
       stepBlade(world, cars)
       stepWasher(world, cars)
       // The gym never stops during a race. In practice it waits while every car is parked out of its reach, so an idle room goes quiet.
@@ -116,7 +134,23 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
         extras.step(cars, racing || cars.some(rolling), Math.max(0, ...inputs.map(({ slot }) => drivers.get(slot)!.laps)))
         for (const { slot, controls } of inputs) drivers.get(slot)!.own!.step(controls)
       }
+      // What the moving things did, to whichever car it was.
+      for (const { name, speed, car } of world.hits) {
+        const struck = car && inputs.find(({ slot }) => drivers.get(slot)!.car === car)
+        if (struck) record(struck.slot, name, speed)
+      }
+      world.hits.length = 0
       for (const { slot } of inputs) drivers.get(slot)!.route.step()
+      if (racing) picks?.step(inputs.map(({ slot, controls }) => {
+        const { car, recover, lost } = drivers.get(slot)!
+        // What is over it: a surface to drive on, or anything solid.
+        const over = (z: number) => {
+          const top = world.support(car.x, car.y, z, 160)?.height, solids = world.solidsNear(car.x, car.y).filter(s => s.z0 > z && s.z0 < z + 160 && boxOverlap({ ...carBody(car), z0: s.z0, z1: s.z0 + 1 }, s))
+          const low = Math.min(top !== undefined && top > z ? top : Infinity, ...solids.map(s => s.z0))
+          return low < Infinity ? low : undefined
+        }
+        return { slot, car, recover, lost, over, use: controls.use, boost: controls.boost && !controls.brake, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
+      }))
       return finishers
     },
     get moving() {
@@ -136,7 +170,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       impacts.clear()
       return { blade: world.blade.angle, ...(hits.length && { hits }),
         ...(world.blade.speed && { bladeSpeed: world.blade.speed }), water: { ...world.water, clock: Math.min(12, world.water.clock) }, gym: world.gymClock, fade, lift,
-        ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...extras?.state(drivers) }
+        ...(Object.keys(flips).length && { flips }), ...(Object.keys(skipped).length && { skipped }), ...(picks && { pick: picks.motion() }),
+        ...extras?.state(drivers) }
     },
     propChanges() {
       return props.flatMap((p, i): DeskPropChange[] => {

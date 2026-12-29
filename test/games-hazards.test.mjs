@@ -139,6 +139,17 @@ test('a hand reaches in over a lit button of the controller, holds it down and l
   }
 })
 
+test('neighbouring dominoes stay clear of each other throughout the fall', () => {
+  const { row, half } = spec.dominoes
+  for (let i = 1; i < row.length; i++) {
+    const a = row[i - 1], b = row[i]
+    // Parallel tiles rotate about their width axis, so their separation on it never changes.
+    assert.equal(a.heading, b.heading)
+    const spacing = Math.abs((b.y - a.y) * Math.cos(a.heading) - (b.x - a.x) * Math.sin(a.heading))
+    assert.ok(spacing > 2 * half, `dominoes ${i} and ${i + 1} have only ${spacing} units between centres`)
+  }
+})
+
 test('the dominoes fall behind the car that sets them off, over half the road, and stand up again', () => {
   const { trigger, row, high } = spec.dominoes, last = row.length - 1
   assert.equal(dominoAt(0, .4).over, 0)

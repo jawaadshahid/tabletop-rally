@@ -1,6 +1,7 @@
 // What the Garden sounds like: real recordings, cut and packed by art/garden/make_sounds.py. Each hazard is heard before it strikes, from
 // where it is and louder as a car comes near. Sound starts at the first key or touch, since browsers allow none before.
 import { trackMix } from '../audio.ts'
+import { soundKeeper } from '../sound-keeper.ts'
 import table from '../assets/garden/garden-sounds.json' with { type: 'json' }
 import soundsUrl from '../assets/garden/garden-sounds.m4a?url'
 import { garden } from './garden-course.ts'
@@ -20,22 +21,20 @@ const onWood: [number, number, number, number] = [.6, 0, 0, .85]
 const wooden = new Set(['boards', 'climb', 'planks', 'table', 'bough', 'seesaw'])
 
 // One set for the whole visit: a room may leave this track and come back to it.
-let sound: ReturnType<typeof instruments> | undefined, resting: ReturnType<typeof setTimeout> | undefined
+let keeper: ReturnType<typeof soundKeeper<ReturnType<typeof instruments>>> | undefined, resting: ReturnType<typeof setTimeout> | undefined
 
 /** In the game it follows the player's sound settings, and leaves the cars' engines, slides and knocks to the game. The `preview` page
  *  has none of those: there it has a button and a toy car's rolling of its own. */
 export function gardenSound({ world }: Session, preview = false) {
-  const wake = () => {
-    if (!sound) {
-      try { sound = instruments() } catch { return }
-      if (preview) sound.volume(muted ? 0 : .9)
-    }
-    if (sound.context.state !== 'running' && !document.hidden) void sound.context.resume()
-  }
   let muted = false
-  for (const event of ['keydown', 'pointerdown', 'touchend']) addEventListener(event, wake, { passive: true })
-  document.addEventListener('visibilitychange', () => { if (document.hidden) void sound?.context.suspend(); else if (sound) void sound.context.resume() })
+  keeper ??= soundKeeper(() => {
+    const made = instruments()
+    if (preview) made.volume(muted ? 0 : .9)
+    return made
+  })
+  const heard = keeper
   if (preview) soundButton()
+  else void heard.ready()
   function soundButton() {
     try { muted = localStorage.getItem(kept) === 'off' } catch { /* private browsing */ }
 
@@ -52,7 +51,7 @@ export function gardenSound({ world }: Session, preview = false) {
       muted = !muted
       label()
       button.blur()
-      sound?.volume(muted ? 0 : .9)
+      heard.current?.volume(muted ? 0 : .9)
       try { localStorage.setItem(kept, muted ? 'off' : 'on') } catch { /* private browsing */ }
     })
     document.body.append(button)
@@ -62,11 +61,12 @@ export function gardenSound({ world }: Session, preview = false) {
   function state(clock: GardenClock, car: Listener) {
     const { time } = clock, ball = ballAt(spec, clock)
     return { time, ball, puff: frogAt(spec.frog, time).puff, bird: pigeonAt(time), tilt: clock.tilt, phase: car.phase, vx: clock.ball.vx, vy: clock.ball.vy, scored: clock.ball.scored, x: car.x, y: car.y,
-      moles: spec.moles.map((_, i) => moleAt(i, spec.moles.length, time)) }
+      mole: moleAt(time) }
   }
   /** To be called for each frame. */
   return (clock: GardenClock, car: Listener, still: boolean) => {
-    if (!sound || sound.context.state !== 'running') return
+    const sound = heard.current
+    if (sound?.ctx.state !== 'running') return
     const now = state(clock, car), before = was ?? now, { play, loops, volume } = sound
     was = now
     let cars = true
@@ -96,8 +96,8 @@ export function gardenSound({ world }: Session, preview = false) {
     const { sprinkler } = spec, jet = from(sprinkler, 1000), aim = jetAt(spec, now.time) - Math.atan2(car.y - sprinkler.y, car.x - sprinkler.x), facing = .5 + .5 * Math.cos(aim)
     loops.spray(jet.loud * (.35 + 1.0 * facing ** 3), jet.side)
     loops.ticking(jet.loud * (.35 + .55 * facing ** 2), jet.side)
-    const digging = now.moles.reduce((best, mole, i) => { const at = from(spec.moles[i], 620); return mole.bulge * at.loud > best.loud ? { loud: mole.bulge * at.loud, side: at.side } : best }, { loud: 0, side: 0 })
-    loops.digging(1.8 * digging.loud, digging.side)
+    const digs = from(spec.moles[clock.moles[0]], 620)
+    loops.digging(1.8 * now.mole.bulge * digs.loud, digs.side)
     const speed = Math.hypot(car.vx, car.vy), down = car.phase === 'surface' || car.phase === 'landed', kind = down ? world.support(car.x, car.y, car.z)?.kind ?? 'grass' : '', fast = Math.min(1, speed / 380)
     const [toy, stones, blades, pace] = !down ? [0, 0, 0, 1] : tyres[kind] ?? onWood
     loops.toy(preview ? toy * fast : 0, 0, .75 + .45 * fast)
@@ -110,11 +110,7 @@ export function gardenSound({ world }: Session, preview = false) {
     if (kick > 70) play('kick', { loud: .9 * ball.loud, side: ball.side, pace: .92 + .16 * Math.random() })
     if (before.ball.z > spec.ball.radius + 1 && now.ball.z <= spec.ball.radius + 1) play('bounce', { loud: .7 * ball.loud, side: ball.side, pace: .85 })
     if (now.scored < before.scored) play('net', { loud: .9 })
-    now.moles.forEach((mole, i) => {
-      if (!mole.rising || before.moles[i].rising) return
-      const at = from(spec.moles[i], 620)
-      play('soil', { loud: at.loud, side: at.side })
-    })
+    if (now.mole.rising && !before.mole.rising) play('soil', { loud: digs.loud, side: digs.side })
     // The ants' feet: moments of the grass recording, quick and high.
     spec.ants.forEach((line, i) => {
       const band = antsAt(line, i, now.time), at = from(band, 330)
@@ -206,5 +202,5 @@ function instruments() {
       for (const start of arrived) start()
     } catch { /* no sound, and the game goes on */ }
   })()
-  return { context, play, loops, volume: (to: number) => ease(master.gain, to, .03) }
+  return { ctx: context, close: () => void context.close().catch(() => {}), play, loops, volume: (to: number) => ease(master.gain, to, .03) }
 }

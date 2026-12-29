@@ -68,7 +68,7 @@ test('wheels sound on each, faster at speed, and are quiet in the air, on stone 
       active.add(id)
       count++
       loud = Math.max(loud, 1 - Math.hypot(view.x - source.x, view.y - source.y) / 540)
-    }, support)
+    }, support, { knock() {}, hold() {} })
     for (const car of path) play({ ...restingClock(), time: 5 + frame++ / 60 }, car, [car])
     return { count, loud }
   }

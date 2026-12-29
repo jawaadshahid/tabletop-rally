@@ -2,7 +2,7 @@
 // as in the Home Office; the sun is live, so what moves throws a true shadow into that. Plants and grass carry their light in the colour
 // of each corner, which costs a phone next to nothing. It is all in patches, so that only those in the picture are drawn.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Asset, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
+  ADDRESS_CLAMP_TO_EDGE, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, Layer, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance,
   PIXELFORMAT_R8, PIXELFORMAT_RGBA8, SHADOW_PCF3_32F, StandardMaterial, Texture, Vec3,
 } from 'playcanvas'
 import type { Application, RenderComponent } from 'playcanvas'
@@ -10,7 +10,10 @@ import grassData from '../assets/garden/garden-grass.json' with { type: 'json' }
 import lightUrl from '../assets/garden/garden-lightmap.webp?url&no-inline'
 import plantsUrl from '../assets/garden/garden-plants.glb?url'
 import roomUrl from '../assets/garden/garden-room.glb?url'
+import '../model-decoder.ts'
 import shadeUrl from '../assets/garden/garden-shade.webp?url&no-inline'
+import { download } from '../download.ts'
+import { loadModel } from '../load-model.ts'
 import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
@@ -25,15 +28,8 @@ export const sunPower = 2.5, sunColour = new Color(1, .934, .839)
 const skyLight = [.46, .54, .62], sunLight = [2.5, 2.15, 1.7]
 
 type Kit = { instantiateRenderEntity(): Entity }
-const loadKit = (app: Application, name: string, url: string) => new Promise<Kit>((resolve, reject) => {
-  const asset = new Asset(name, 'container', { url })
-  app.assets.add(asset)
-  asset.once('load', () => resolve(asset.resource as unknown as Kit))
-  asset.once('error', reject)
-  app.assets.load(asset)
-})
 /** A picture whose numbers must reach the GPU untouched. */
-const plainPicture = async (url: string) => createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
 /** One mesh of a group that fades when it hides a car: the turf over the ants' nest. */
 export type FadingPart = { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }
@@ -77,7 +73,7 @@ const breeze = [
  *  and the place of the camera. */
 export async function gardenLook(app: Application, sun: Entity, seeThrough: (solid: StandardMaterial) => StandardMaterial) {
   const device = app.graphicsDevice
-  const [room, plants, lightPicture, shadePicture] = await Promise.all([loadKit(app, 'Garden', roomUrl), loadKit(app, 'Plants', plantsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
+  const [room, plants, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Garden', roomUrl), loadModel(app, 'Plants', plantsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: picture.width, height: picture.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })

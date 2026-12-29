@@ -20,7 +20,7 @@ const seat = .42, bath = .52, vanity = .78, shelf = .88, water = .44
 //   R  the long bath mat: its own edge is the line, so there is no tape (made from T, wherever the mat lies).
 //   D  drop: go over and you fall.  O  open: more to drive on.
 const round = .25, wide = .17, broad = .22
-/** The lily pads in the bath: a gentle S, with open water between them. */
+/** The bath toys in the bath: a gentle S, with open water between them. */
 const pads = [[1.74, .42], [1.427, .49], [1.113, .43], [.80, .38]], padRadius = .12
 // Where a turn could be cut over the floor to gain ground its inside is H: test/bathroom-cuts.test.mjs looks for any way left.
 const route = [
@@ -33,8 +33,8 @@ const route = [
   [2.55, 2.36, 0, 'DD', 0], [2.55, 1.25, seat, 'OD', .1, .075], [2.86, 1.02, seat, 'OD', .12], [2.84, .57, seat, 'OD', .12, .12], [2.97, .57, seat + .02, 'DD', 0],
   // Vanity: through the basin and up to the raised end, then back along the shelf.
   [3.95, .57, vanity, 'OD', .15, .13], [4.3, .78, vanity, 'OD', .2], [5.3, .78, vanity, 'OD', 0, wide], [5.68, .78, shelf, 'OD', 0], [5.95, .78, shelf, 'HO', .2], [5.95, .21, shelf, 'DH', .2],
-  // Down the towel to the bath, hopping from lily pad to lily pad, and down the bath mat.
-  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.92, .42, bath, 'DD', .15, .1], ...pads.map(([x, y]) => [x, y, bath, 'DD', .1]), [.4, .42, bath, 'DD', .2, wide], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
+  // Down the towel to the bath, hopping from bath toy to bath toy, and down the bath mat.
+  [2.97, .21, shelf, 'DD', 0], [2.12, .21, bath, 'DD', .1], [1.92, .42, bath, 'DD', .15, .1], ...pads.map(([x, y]) => [x, y, bath, 'DD', .1]), [.4, .42, bath, 'DO', .2, wide], [.4, 1.04, bath, 'DD', 0], [.4, 2.35, 0, 'HH', 0],
   // The loop, the shower, and back to the straight.
   [.4, 2.65, 0, 'TH', .2], [1.1, 2.65, 0, 'TM', .25], [1.1, 1.7, 0, 'TM', .27], [1.8, 1.7, 0, 'TM', .27], [1.8, 3.1, 0, 'HH', 0], [1.8, 3.95, 0, 'HH', .3], [.45, 3.95, 0, 'HH', .3],
 ]
@@ -104,9 +104,19 @@ const runner = { x0: .55, y0: 4.6, x1: 5.3, y1: 5.0 }
 sheet('Runner', '#7fa9b5', flat(runner.x0, runner.y0, runner.x1, runner.y1, .0012))
 // Puddles that never dry, each to one side of its lane with a dry way past.
 const wetFloor = { grip: .3, noRecover: true }
-for (const [x, y] of [[4.665, 3.25], [3.885, 3.35]]) {
-  surface('wet', oval(x, y, .105, .27, .0004).map(at3), wetFloor)
-  sheet('Puddle', sea, oval(x, y, .105, .27, .0014))
+/** A puddle's outline: an oval leaning over by `lean`, pushed in and out by waves [how many round, how far, from where]. */
+function spilt([x, y], [rx, ry], lean, waves, z) {
+  return Array.from({ length: 72 }, (_, i) => {
+    const a = i * Math.PI / 36, r = 1 + waves.reduce((sum, [n, far, from]) => sum + far * Math.cos(n * a + from), 0), u = rx * r * Math.cos(a), v = ry * r * Math.sin(a)
+    return [x + u * Math.cos(lean) - v * Math.sin(lean), y + u * Math.sin(lean) + v * Math.cos(lean), z]
+  })
+}
+// The first is long, with a waist; the second broad and short, with a tongue running off along the lane.
+for (const [at, size, lean, waves] of [[[4.668, 3.24], [.098, .262], .05, [[2, -.05, .3], [3, .09, 1.9], [5, .05, .4], [7, .02, 2.2]]],
+  [[3.882, 3.36], [.112, .20], -.16, [[1, .16, -1.75], [3, .09, .2], [4, .07, 2.6], [6, .03, 1.1]]]]) {
+  const edge = spilt(at, size, lean, waves, .0004)
+  surface('wet', [[...at, .0004], ...edge, edge[0]].map(at3), wetFloor)
+  sheet('Puddle', sea, spilt(at, size, lean, waves, .0014))
 }
 // The shower tray, and the wooden strip along its front that stays dry.
 const showerTray = { x0: .78, x1: 1.44, y0: 3.72, y1: 4.13, dry: 4.02 }
@@ -175,7 +185,8 @@ band('bench', 'Toilet seat', white, oval(loo.x, loo.y, ...loo.hole, seat), seatE
 box('Cistern panel', 2.6, .37, 0, .7, .08, seat + .08, white)
 under('Toilet base', 2.42, .5, 2.76, 1.05, 0, .33, white)
 surface('pit', oval(loo.x, loo.y, loo.hole[0] + .02, loo.hole[1] + .02, .37).map(at3), { noRecover: true })
-ramp('Plank', [2.89, .57, seat], [3.93, .57, vanity], .3, oak)
+// It ends right at the vanity's edge, level with its top: any lip there stops a car dead.
+ramp('Plank', [2.89, .57, seat], [3.90, .57, vanity], .3, oak)
 
 // Vanity: a wooden top with a basin let into it, and a raised end level with the shelf along the wall behind.
 const top = { x0: 3.9, x1: 5.3, y0: .42, y1: 1.13 }, basin = { x: 4.84, y: .78, rx: .37, ry: .26, deep: .07 }, onVanity = { g: 'vanity' }
@@ -208,21 +219,35 @@ const top = { x0: 3.9, x1: 5.3, y0: .42, y1: 1.13 }, basin = { x: 4.84, y: .78, 
 // A tiled ledge along the wall, so that nothing gets in behind the shaver.
 box('Tile ledge', 4.0, .025, shelf, 2.0, .05, .03, teal, { g: 'vanity' })
 slab('Shelf', 'bench', 2.95, 0, 6.2, .42, shelf, .06, sand, { g: 'vanity', roof: true })
-under('Shelf front', 3.9, .34, 5.3, .42, vanity - .02, shelf, '#cdb892', 'vanity')
-// The toothpaste tube, half used: low enough to drive over from any side, thickest at its shoulder.
-const tube = { x0: 3.98, x1: 4.21, y: .71, back: .07, front: .052, high: .0105 }
+// It runs from the toilet to the top of the ramp: a gap would let a car slip under the shelf and drop out of sight.
+under('Shelf front', 2.98, .34, 3.9, .42, seat + .02, shelf, '#cdb892', 'vanity')
+under('Shelf front', 3.9, .34, 5.68, .42, vanity - .02, shelf, '#cdb892', 'vanity')
+// The toothpaste tube lies in the corner by the plank, its nozzle towards the lane: solid, from the crimp at its end to its neck.
+const tube = { x: 4.085, y: .985, heading: -.42, half: .115, back: .062, front: .046, neck: .036, high: .034 }, cap = { x: 4.10, y: 1.085, radius: .0155, high: .021 }
 {
-  const across = [-1, -.6, 0, .6, 1], up = v => v ? Math.abs(v) < 1 ? .8 : 0 : 1
-  const rib = (x, half, high) => across.map(v => [x, tube.y + v * half, vanity + .0004 + high * up(v)]), a = rib(tube.x0, tube.back, .002), b = rib(tube.x1, tube.front, tube.high)
-  for (let i = 0; i < 4; i++) surface('bench', [a[i], b[i], b[i + 1], a[i + 1]].map(at3), { noRecover: true })
+  const cos = Math.cos(tube.heading), sin = Math.sin(tube.heading), { half, back, front, neck } = tube
+  const outline = [[-half - .006, -back], [half, -front], [half + neck, -.012], [half + neck, .012], [half, front], [-half - .006, back]].map(([u, v]) => [r2((u * cos - v * sin) * metre), r2((u * sin + v * cos) * metre)])
+  const reach = k => Math.max(...outline.map(p => Math.abs(p[k])))
+  colliders.push({ name: 'Toothpaste tube', x: r2(X(tube.x)), y: r2(Y(tube.y)), z0: r2(Z(vanity)), z1: r2(Z(vanity + tube.high)), halfX: reach(0), halfY: reach(1), heading: 0, outline })
+  const r = r2(cap.radius * metre)
+  colliders.push({ name: 'Toothpaste cap', x: r2(X(cap.x)), y: r2(Y(cap.y)), z0: r2(Z(vanity)), z1: r2(Z(vanity + cap.high)), halfX: r, halfY: r, heading: 0,
+    outline: Array.from({ length: 12 }, (_, i) => [r2(r * Math.cos(i * Math.PI / 6)), r2(r * Math.sin(i * Math.PI / 6))]) })
 }
 box('Basket', 6.17, .56, shelf, .05, 1.1, .1, teal, onVanity)
 
-// The bath: a towel down to it, a deck at each end, and lily pads between them.
+// The bath: a towel down to it, a deck at each end, and bath toys between them.
 ramp('Towel', [2.97, .21, shelf], [2.12, .21, bath], .36, coral)
 const tub = { x0: .05, x1: 2.2, y0: .03, y1: 1.05 }, noRest = { noRecover: true }, tray = '#a8713f'
 slab('Bath deck', 'bench', 1.83, tub.y0, tub.x1, .9, bath, .03, tray)
 slab('Bath end', 'bench', .08, .08, .63, tub.y1 + .02, bath, .03, tray)
+// Where a deck stops short of the wall the bath's rim carries on to it, sloping off the boards: without it a car drops behind the
+// bath, or into the water under the boards.
+const rim = .501
+for (const p of [
+  [[.08, .08, bath], [.08, 1.07, bath], [0, 1.07, rim], [0, 0, rim]],              // by the taps
+  [[.08, .08, bath], [0, 0, rim], [.63, 0, rim], [.63, .08, bath]],                 // behind the far deck
+  [[1.83, .03, bath], [1.83, 0, rim], [2.2, 0, rim], [2.2, .03, bath]],             // behind the near one
+]) surface('bench', p.map(at3), noRest)
 /** The pads throw a car that comes at speed on to the next, and sink under a slow one (hazards.ts). The first is tucked under the deck. */
 const floats = pads.map(([x, y]) => {
   const z = bath - .008
@@ -385,8 +410,9 @@ const patch = (x0, y0, x1, y1, z) => ({ x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y
 const spot = (x, y, z) => ({ x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)) }), size = v => r2(v * metre)
 const hazards = {
   flush: { ...spot(loo.x, loo.y, seat), reachX: size(.31), reachY: size(.36) },
-  // The tube lies along the back of the lane, its nozzle towards the basin: the front of the lane is the way past.
-  paste: { pad: patch(tube.x0, tube.y - .06, tube.x1, tube.y + .06, vanity), gel: patch(4.25, tube.y - .095, 4.49, tube.y + .095, vanity), high: size(tube.high) },
+  // The paste is out, across the middle of the lane: the way past is behind it, or round its front by the basin.
+  paste: { tube: { ...spot(tube.x, tube.y, vanity), heading: tube.heading, half: size(tube.half), back: size(tube.back), front: size(tube.front), neck: size(tube.neck), high: size(tube.high) },
+    cap: { ...spot(cap.x, cap.y, vanity), radius: size(cap.radius), high: size(cap.high) }, gel: patch(4.235, .68, 4.445, .925, vanity) },
   sink: { ...spot(basin.x, basin.y, vanity - basin.deep), rx: size(basin.rx), ry: size(basin.ry), plug: size(.045), stream: size(.12), rim: r2(Z(vanity)) },
   // It lies on the slope up to the raised end, across the back of the lane, and creeps out into it.
   brush: { ...spot(5.49, .5, vanity + .05), heading: .35, half: size(.085), radius: size(.017), creep: size(.21), slope: r2((shelf - vanity) / (5.68 - top.x1)) },
@@ -410,7 +436,7 @@ const track = {
     gate('the towel', 2.55, .21, .7), gate('the bath', 1.16, .42, bath, .5), gate('the bath mat', .4, 1.7, .26), gate('the shower', 1.1, 3.95, 0)],
   surfaces, colliders, loose, shade: [], overhead: [],
   // Nobody is put back where something would have them again before they can drive off.
-  noRecover: [['Bowl', loo.x, loo.y, .72, .82, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.24, .72, .56, .34, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Lily pads', 1.94, .46, .24, .94, .5, .54], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
+  noRecover: [['Bowl', loo.x, loo.y, .72, .82, .4, .5], ['Basin', basin.x, basin.y, .78, .56, .68, .83], ['Toothpaste', 4.24, .86, .60, .50, .75, .83], ['Shaver', 4.05, .21, 1.7, .42, .85, .95], ['Bath toys', 1.94, .46, .24, .94, .5, .54], ['Shower', 1.11, 3.95, .72, .5, -.02, .05]]
     .map(([name, x, y, w, d, z0, z1]) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: size(w / 2), halfY: size(d / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })),
   toSun: [.22, .58, -.78], lightmap: { encoding: '', levels: 0, top: 0 }, light: [], lightEvery: 1,
 }
