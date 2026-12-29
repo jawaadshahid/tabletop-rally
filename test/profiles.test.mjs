@@ -83,7 +83,7 @@ test('every song has its recording, which runs on past the point where it repeat
 })
 
 test('a song taken off the playlist goes back to matching the map and the rest of the profile is kept', async t => {
-  for (const song of ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver', 'Power Cut', 'Greenfly', 'Burnout', 'Deep End', 'Grand Toy Box', 'Cosy Joyride']) {
+  for (const song of ['Redline', 'Night Shift', 'Velvet Rope', 'Kingpin', 'Pipework', 'Sunday Driver', 'Power Cut', 'Greenfly', 'Burnout', 'Deep End', 'Grand Toy Box', 'Wake the House', 'Cosy Joyride']) {
     const saved = { ...initialMix, name: 'Driver', model: 2, music: 15, song }
     assert.deepEqual(refreshSong(saved), { ...saved, song: matchMap })
     assert.ok(validMix(refreshSong(saved)))
