@@ -7,7 +7,7 @@ import { noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
 import { babyLife, handAt, inDanger, lullabyAt } from './baby.ts'
-import type { BabySpec, BabySpot } from './baby.ts'
+import type { BabyLife, BabySpec, BabySpot } from './baby.ts'
 import type { Pit } from './balls.ts'
 import { inPocket } from './balls.ts'
 import { onStuds } from './bricks.ts'
@@ -108,12 +108,14 @@ export function inBalls(pit: NurseryHazards['pit'], car: Spot) {
   return car.z > 20 ? 0 : clamp((pit.radius - Math.hypot(car.x - pit.x, car.y - pit.y)) / pitDeep) * clamp((pocketEdge - inPocket(pit, car.x, car.y)) / 45)
 }
 
-/** Knocks are noted in `world`, for their sound. */
-export function nurseryHazards(spec: NurseryHazards, seed = 1, world: Pick<GarageWorld, 'hits'> = { hits: [] }) {
+/** Knocks are noted in `world`, for their sound. `other` is a baby that makes up its day some other way than from the seed: the
+ *  campaign's, which is after one driver (src/campaign/awake-baby.ts). */
+export function nurseryHazards(spec: NurseryHazards, seed = 1, world: Pick<GarageWorld, 'hits'> = { hits: [] }, other?: (clock: NurseryClock) => BabyLife) {
   const clock: NurseryClock = { time: 0, seed, popped: spec.bubbles.rows.map(() => false), lulls: [] }
   let now = 0, life = babyLife(spec.baby, seed), lifeOf = String(seed)
   /** The baby's day, made up again when the seed is a new one or a lullaby plays. */
   const baby = () => {
+    if (other) return other(clock)
     const { seed, lulls } = clock, key = [seed, ...lulls].join()
     if (key !== lifeOf) { lifeOf = key; life = babyLife(spec.baby, seed, lulls) }
     return life
