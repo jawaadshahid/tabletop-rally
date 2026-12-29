@@ -1,7 +1,11 @@
 // The long grass: the mower chase as a run, seen from behind the car. The lawn is mown in stripes, up one and back down the next, and
 // the car runs the same stripes ahead of the mower. The driver only steers from side to side, boosts and jumps: the car drives itself
 // forwards, and takes the turn at the end of each stripe by itself too. This file is the rules, with no drawing in it, so that a test
-// can drive them. Lengths are game units, at the Garden's 545 to a metre; `s` is distance along the whole run and `side` is how far to
+// can drive them.
+//
+// The mower never stops gaining. How the car is driven decides how far behind it is: boost pulls away from it, a close shave past
+// something in the way fills the boost meter and puts it back, and hitting something lets it lunge closer. It has the car when it
+// reaches it. Lengths are game units, at the Garden's 545 to a metre; `s` is distance along the whole run and `side` is how far to
 // the right of the middle of the stripe the car is.
 import { fixedStep } from '../driving.ts'
 
@@ -43,8 +47,9 @@ export const running = {
   sideSpeed: 300, sideSurge: 2400,
   /** How much of that steering is left in the air. */
   airSteer: .85,
-  /** Boost: so much faster, for so many seconds from a full meter, which then takes `refill` seconds to fill. Each stripe starts full. */
-  boost: 1.45, boostFor: 1.6, refill: 5,
+  /** Boost: so much faster, for so many seconds from a full meter. By itself the meter only creeps back to `refillTo`, at a rate that
+   *  would fill it in `refill` seconds: enough to fly a drop, and no more. Close shaves fill the rest. Each try at a stripe starts full. */
+  boost: 1.45, boostFor: 1.6, refill: 9, refillTo: .35,
   /** A jet pack's jump: seconds in the air and units at the top. The driver carries `jetsMost` at most. */
   jumpTime: .95, jumpHeight: 75, jetsMost: 2,
   /** A car on boost flies a drop by itself: this high, and a little further than the drop is long. */
@@ -53,12 +58,18 @@ export const running = {
   dropLength: 120, pitDepth: 80,
   /** Hitting something: this much of its speed for this long. */
   stumble: .55, stumbleFor: .55,
-  /** units the mower's front edge keeps behind the car: out of the picture, and right behind it after a hit. */
-  far: 560, near: 150,
-  /** units/s the mower closes at after a hit, and drops back at once it has given up. */
-  closing: 520, opening: 70,
-  /** s the mower stays close after a hit. Another hit in that time and it has the car. On boost the time runs 2.5 times as fast. */
-  grace: 6, shakeOff: 2.5,
+  /** units the mower's front edge is behind the car: at the start of a try, the furthest it can be left behind, where it begins to
+   *  show in the picture, where it fills the bottom of it, and where it has the car. */
+  far: 560, most: 760, warn: 430, near: 150, bite: 40,
+  /** units/s the mower gains on a car going at its usual speed, stripe by stripe. Boost is the only way to go faster than that. */
+  gain: [22, 28, 34, 40],
+  /** A hit: besides the stumble, the mower lunges this much closer, at `closing` units/s. */
+  lunge: 190, closing: 520,
+  /** A close shave: passing something on the ground within `shave` units of touching it. It gives this much of the boost meter and
+   *  puts the mower this many units back. */
+  shave: 24, shaveCharge: .25, shaveGap: 40,
+  /** s for the whole run, at the usual pace, for a gold and a silver medal. Any escape is bronze. */
+  gold: 44, silver: 48,
   /** After this many catches every further try is slower, down to `mercyFloor` of the pace. */
   mercyAfter: 3, mercyStep: .06, mercyFloor: .76,
 }
@@ -139,10 +150,12 @@ export function longGrass({ pace = 1 } = {}) {
     turn: undefined as number | undefined,
     charge: 1, boosting: false, jets: 0,
     hits: 0, catches: 0, eased: 0, stumble: 0,
-    /** units the mower's front edge is behind the car, and how many seconds more it stays close. */
-    gap: tune.far, close: 0,
-    /** What ended the last try: hit twice, or fell down a drop. */
-    how: undefined as 'hit' | 'fell' | undefined,
+    /** Close shaves this run, and how many in a row since the last hit. */
+    shaves: 0, streak: 0,
+    /** units the mower's front edge is behind the car, and how many of them it is about to take in a lunge. */
+    gap: tune.far, lunge: 0,
+    /** What ended the last try: the mower reached the car after a hit, or just by gaining on it, or the car fell down a drop. */
+    how: undefined as 'hit' | 'slow' | 'fell' | undefined,
     best: undefined as number | undefined,
   }
   /** In the air since `air` seconds, for `airTime`, to `airHeight`. -1 on the ground. */
@@ -155,7 +168,7 @@ export function longGrass({ pace = 1 } = {}) {
     slower = Math.max(tune.mercyFloor, 1 - tune.mercyStep * run.eased)
     for (const thing of things) if (thing.leg >= saved.leg) thing.done = thing.hit = false
     Object.assign(run, { phase: run.catches ? 'running' : 'ready', s: legStart(saved.leg), leg: saved.leg, side: 0, drift: 0, up: 0, speed: 0, turn: undefined,
-      charge: 1, boosting: false, jets: saved.jets, stumble: 0, gap: tune.far, close: 0 })
+      charge: 1, boosting: false, jets: saved.jets, stumble: 0, streak: 0, gap: tune.far, lunge: 0 })
     air = -1
     spent = false
   }
@@ -164,11 +177,21 @@ export function longGrass({ pace = 1 } = {}) {
     run.hits++
     run.stumble = tune.stumbleFor
     run.drift *= .3
-    if (run.close > 0) {
-      run.phase = 'caught'
-      run.how = 'hit'
-      run.catches++
-    } else run.close = tune.grace
+    run.streak = 0
+    run.lunge += tune.lunge
+  }
+
+  /** How far the car's middle passed from touching a thing, or -1 if it went over it or into it. */
+  const beside = (thing: Thing) => run.side <= thing.from - 6 ? thing.from - 6 - run.side : run.side >= thing.to + 6 ? run.side - thing.to - 6 : -1
+
+  /** A thing has just been passed: a close shave if it was passed closely, with the wheels on the grass. */
+  function passed(thing: Thing) {
+    const by = beside(thing)
+    if (by < 0 || by >= tune.shave || air >= 0) return
+    run.shaves++
+    run.streak++
+    run.charge = Math.min(1, run.charge + tune.shaveCharge)
+    run.gap = Math.min(tune.most, run.gap + tune.shaveGap)
   }
 
   function fly(time: number, height: number) {
@@ -204,7 +227,8 @@ export function longGrass({ pace = 1 } = {}) {
       if (run.charge <= 0) spent = true
       else if (run.charge > .25) spent = false
       run.boosting = input.boost && !spent && run.stumble <= 0
-      run.charge = Math.max(0, Math.min(1, run.charge + (run.boosting ? -fixedStep / tune.boostFor : fixedStep / tune.refill)))
+      if (run.boosting) run.charge = Math.max(0, run.charge - fixedStep / tune.boostFor)
+      else if (run.charge < tune.refillTo) run.charge = Math.min(tune.refillTo, run.charge + fixedStep / tune.refill)
       const wanted = tune.cruise[run.leg] * rate * (run.boosting ? tune.boost : 1) * (run.stumble > 0 ? tune.stumble : 1)
       run.speed += Math.max(-900 * fixedStep, Math.min(900 * fixedStep, wanted - run.speed))
       const across = Math.max(-1, Math.min(1, input.steer)) * tune.sideSpeed * (air < 0 ? 1 : tune.airSteer)
@@ -244,7 +268,11 @@ export function longGrass({ pace = 1 } = {}) {
         continue
       }
       const { depth, height } = shape[thing.kind]
-      if (run.s > thing.s + depth + 14) thing.done = thing.kind !== 'jet' || thing.done
+      if (run.s > thing.s + depth + 14 && thing.kind !== 'jet') {
+        thing.done = true
+        passed(thing)
+        continue
+      }
       if (Math.abs(run.s - thing.s) >= depth + 14) continue
       if (thing.kind === 'jet') {
         if (run.side > thing.from - 10 && run.side < thing.to + 10 && run.up < height && run.jets < tune.jetsMost) {
@@ -258,9 +286,21 @@ export function longGrass({ pace = 1 } = {}) {
       }
     }
 
-    if (run.close > 0) run.close -= fixedStep * (run.boosting ? tune.shakeOff : 1)
-    const keep = run.close > 0 ? tune.near : tune.far
-    run.gap = run.gap > keep ? Math.max(keep, run.gap - tune.closing * fixedStep) : Math.min(keep, run.gap + tune.opening * fixedStep)
+    // The mower. Round a turn it holds its distance; on a stripe it gains steadily, loses what boost takes from it and gains what a
+    // stumble gives it, and takes its lunge after a hit.
+    if (run.turn === undefined) {
+      const usual = tune.cruise[run.leg] * rate, faster = run.speed - usual
+      run.gap += (faster > 0 || run.stumble > 0 ? faster : 0) * fixedStep - tune.gain[run.leg] * rate * fixedStep
+    }
+    const pull = Math.min(run.lunge, tune.closing * fixedStep)
+    run.lunge -= pull
+    run.gap = Math.min(tune.most, run.gap - pull)
+    if (run.gap <= tune.bite) {
+      run.phase = 'caught'
+      run.how = run.lunge > 0 || run.stumble > 0 ? 'hit' : 'slow'
+      run.catches++
+      return run.phase
+    }
 
     const { leg } = where(run.s)
     if (leg !== run.leg) {
@@ -281,10 +321,12 @@ export function longGrass({ pace = 1 } = {}) {
   function restart() {
     saved.leg = saved.jets = run.catches = 0
     again()
-    Object.assign(run, { time: 0, hits: 0, how: undefined })
+    Object.assign(run, { time: 0, hits: 0, shaves: 0, how: undefined })
   }
 
   /** 0 with the mower out of the picture, 1 with it right behind. */
-  const danger = () => Math.max(0, Math.min(1, 1 - (run.gap - tune.near) / (tune.far - tune.near)))
-  return { run, things, step, again, restart, danger, mower: () => run.s - run.gap, inAir: () => air >= 0 }
+  const danger = () => Math.max(0, Math.min(1, 1 - (run.gap - tune.near) / (tune.warn - tune.near)))
+  /** What an escape in `seconds` earns. The times stretch with a slower `pace`, but not with the easing after three catches. */
+  const medal = (seconds = run.time) => seconds * pace <= tune.gold ? 'gold' : seconds * pace <= tune.silver ? 'silver' : 'bronze'
+  return { run, things, step, again, restart, danger, medal, mower: () => run.s - run.gap, inAir: () => air >= 0 }
 }

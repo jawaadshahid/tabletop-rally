@@ -2,8 +2,9 @@
 // before a lawn is drawn for it. The car drives itself down four stripes of lawn and round the turns between them: the driver steers
 // from side to side, boosts and jumps. No menu leads here.
 // ?pace=1.1 makes everything a tenth quicker, ?pace=.9 a tenth slower. ?fps=1 shows how many pictures a second this device is drawing.
-// ?demo=1 lets the page drive itself, to see the whole run. ?demo=still never steers and ?demo=dry never boosts or jumps, to see
-// what a catch and a fall look like.
+// ?demo=1 lets the page drive itself the bold way, shaving everything, to see the whole run. ?demo=steady keeps clear of things but
+// uses its boost, and ?demo=careful only boosts to cross drops and is caught up. ?demo=still never steers and ?demo=dry never boosts
+// or jumps, to see what a catch and a fall look like.
 // Messages are short on purpose: on a phone held upright they sit over the road.
 import '../style.css'
 import '../garage/garage-ui.css'
@@ -15,7 +16,7 @@ import { finishLoading, startupError } from '../loading-screen.ts'
 import { lawn, longGrass, place, running, stripes, turnRadius, unitsPerMetre, where } from './long-grass.ts'
 import { longGrassRenderer } from './long-grass-render.ts'
 import type { RunPicture } from './long-grass-render.ts'
-import { pilot } from './long-grass-pilot.ts'
+import { bold, pilot, steady } from './long-grass-pilot.ts'
 import { catchScene, catchTimes, watchFor } from './mower-catch.ts'
 import { boxBack, boxTop, dangerEdge, roughEngine, wheelbase } from './rough-mower.ts'
 
@@ -84,8 +85,14 @@ async function start() {
   /** `watched` once the catch has been seen through: after that, letting go and pressing Boost again cuts it short. */
   let caughtAt = 0, watched = false, letGo = false, showing = '', told = '', toldUntil = 0, tipped = new Set<string>()
   const say = (text: string, seconds = 1.8) => { told = text; toldUntil = performance.now() + seconds * 1000 }
+  const shaveTip = 'Close shave! That fills your boost.'
   /** Says something once only, however many tries it takes. */
   const tip = (text: string, seconds = 2.6) => { if (!tipped.has(text)) { tipped.add(text); say(text, seconds) } }
+  /** What the escape earned, and the time to beat for the next medal up. */
+  function safe() {
+    const medal = game.medal(), gold = clock(running.gold / pace), silver = clock(running.silver / pace)
+    return medal === 'gold' ? 'Gold! ' + clock(run.time) : medal === 'silver' ? 'Silver! ' + clock(run.time) + ' · gold is ' + gold : 'Safe! ' + clock(run.time) + ' · silver is ' + silver
+  }
   function startAgain() {
     game.restart()
     told = ''
@@ -102,7 +109,7 @@ async function start() {
   })
   addEventListener('keyup', event => keys.delete(event.code))
 
-  const demo = { '1': pilot, still: () => ({ steer: .001, boost: false, jump: false }), dry: (each: typeof game) => ({ ...pilot(each), boost: false, jump: false }) }[asked.get('demo') ?? '']
+  const demo = { '1': bold, steady, careful: pilot, still: () => ({ steer: .001, boost: false, jump: false }), dry: (each: typeof game) => ({ ...pilot(each), boost: false, jump: false }) }[asked.get('demo') ?? '']
   const timeText = find('#lap-time'), legText = find('#lap-number'), bestText = find('#best-lap'), showRate = asked.has('fps')
   const picture: RunPicture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 62, mown: 0, boosting: false, jetting: false, clock: 0 }
   let frames = 0, slowest = 0, since = performance.now(), rate = ''
@@ -145,13 +152,19 @@ async function start() {
         }
         continue
       }
-      const before = { hits: run.hits, jets: run.jets, leg: run.leg, phase: run.phase }
+      const before = { hits: run.hits, shaves: run.shaves, jets: run.jets, leg: run.leg, phase: run.phase }
       const phase = game.step(demo ? demo(game) : { steer, boost: boosting, jump: jumpDown })
       jumpDown = false
       if (run.hits > before.hits) {
         engine.note(110, 38, .22, 'sine', .8)
-        if (phase === 'running') say('One more and it has you!')
+        if (phase === 'running') say('Ouch! It’s closer.', 1.2)
       }
+      if (run.shaves > before.shaves) {
+        engine.note(880, 1320, .09, 'sine', .3)
+        if (!tipped.has(shaveTip)) tip(shaveTip, 3)
+        else say(run.streak > 1 ? 'Close ×' + run.streak + '!' : 'Close!', .8)
+      }
+      if (phase === 'running' && game.danger() > .4 && run.turn === undefined) tip('It’s gaining! Boost to pull away.', 3)
       if (run.jets > before.jets) {
         engine.note(520, 940, .12, 'sine', .4)
         tip('Jet pack! Press Jump to use it.')
@@ -234,10 +247,10 @@ async function start() {
     }
     buttons.meter(run.charge)
     write(timeText, clock(run.time))
-    write(legText, run.phase === 'safe' ? 'Safe' : 'Stripe ' + (run.leg + 1) + ' of ' + stripes.length + (run.hits ? ' · ' + run.hits + (run.hits > 1 ? ' hits' : ' hit') : ''))
+    write(legText, run.phase === 'safe' ? 'Safe' : 'Stripe ' + (run.leg + 1) + ' of ' + stripes.length + (run.phase === 'ready' ? '' : ' · Mower ' + (Math.max(0, run.gap) / unitsPerMetre).toFixed(1) + ' m') + (run.shaves ? ' · ' + run.shaves + ' close' : ''))
     write(bestText, [run.best === undefined ? '' : 'Best ' + clock(run.best), showRate ? rate : ''].filter(Boolean).join(' · '))
-    write(status, run.phase === 'caught' ? watched ? 'Caught! Press Boost to go again.' : caughtAt < catchTimes.land ? '' : run.how === 'fell' ? 'Fell in, and caught!' : 'Caught!'
-      : run.phase === 'safe' ? 'Safe! ' + clock(run.time) + (run.hits ? '' : ', and not a scratch.')
+    write(status, run.phase === 'caught' ? watched ? 'Caught! Press Boost to go again.' : caughtAt < catchTimes.land ? '' : run.how === 'fell' ? 'Fell in, and caught!' : run.how === 'slow' ? 'Too slow, and caught!' : 'Caught!'
+      : run.phase === 'safe' ? safe()
       : run.phase === 'ready' ? 'Steer left and right. The car drives itself.'
       : run.phase === 'fallen' ? 'Fell in!' : now < toldUntil ? told : '')
   }

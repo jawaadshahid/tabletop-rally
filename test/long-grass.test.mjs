@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { pilot } from '../src/campaign/long-grass-pilot.ts'
+import { bold, pilot, steady } from '../src/campaign/long-grass-pilot.ts'
 import { lawn, lawnNeeded, layOut, longGrass, place, runLength, running, stripes, turnLength, turnRadius, where } from '../src/campaign/long-grass.ts'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -89,44 +89,136 @@ test('the car drives itself: the driver only steers, and the edges of the stripe
   assert.equal(run.side, -lawn.half)
 })
 
-test('a driver who looks ahead gets to the end untouched, in under a minute', () => {
-  const game = longGrass(), { run } = game
-  assert.equal(play(game), 'safe')
-  assert.deepEqual([run.hits, run.catches, run.leg], [0, 0, 3])
-  assert.ok(run.time > 40 && run.time < 60, run.time.toFixed(1) + ' s')
-  assert.equal(run.best, run.time)
-  assert.ok(game.things.filter(thing => thing.kind !== 'jet').every(thing => thing.done))
+/** Plays the whole run, starting each stripe again after a catch, and says how it went. */
+function whole(driver, pace = 1) {
+  const game = longGrass({ pace }), { run } = game, caught = []
+  let closest = Infinity
+  for (let k = 0; k < 200 * 120 && run.phase !== 'safe' && caught.length < 8; k++) {
+    const phase = game.step(driver(game))
+    closest = Math.min(closest, run.gap)
+    if (phase === 'caught') { caught.push(run.how + ' on ' + (run.leg + 1)); game.again() }
+  }
+  return { game, run, caught, closest, medal: game.medal() }
+}
+
+test('three ways of driving it: shaving things wins gold, using the boost is safe, and only dodging is caught up', () => {
+  // Close to everything, and the boost that earns spent at once: the mower is left as far behind as it can be.
+  const daring = whole(bold)
+  assert.deepEqual([daring.run.phase, daring.run.hits, daring.caught.length, daring.medal], ['safe', 0, 0, 'gold'])
+  assert.ok(daring.run.shaves >= 15 && daring.closest > running.warn, daring.run.shaves + ' shaves, never nearer than ' + daring.closest.toFixed(0))
+  assert.ok(daring.run.time > 38 && daring.run.time < running.gold, daring.run.time.toFixed(1) + ' s')
+  assert.equal(daring.run.best, daring.run.time)
+  assert.ok(daring.game.things.filter(thing => thing.kind !== 'jet').every(thing => thing.done))
+  // A wide berth round everything, but the full meter each stripe starts with is used: safe, slower, and the mower never out of mind.
+  const sound = whole(steady)
+  assert.deepEqual([sound.run.phase, sound.run.hits, sound.caught.length, sound.medal], ['safe', 0, 0, 'silver'])
+  assert.ok(sound.run.shaves < 5 && sound.run.time > daring.run.time + 2, sound.run.shaves + ' shaves in ' + sound.run.time.toFixed(1) + ' s')
+  assert.ok(sound.closest > running.near && sound.run.gap < running.most - 100, 'closest ' + sound.closest.toFixed(0) + ', at the end ' + sound.run.gap.toFixed(0))
+  // Never a hit, and never boost except to cross a drop: the mower simply catches up, more than once.
+  const timid = whole(pilot)
+  assert.deepEqual([timid.run.phase, timid.run.hits, timid.medal], ['safe', 0, 'bronze'])
+  assert.ok(timid.caught.length >= 1 && timid.caught.length <= 3 && timid.caught.every(how => how.startsWith('slow')), timid.caught.join(', '))
+  assert.ok(!timid.caught[0].endsWith('on 1'), 'but not on the first stripe')
+  // Quicker or slower, the same holds for the first two.
   for (const pace of [.8, 1.2]) {
-    const other = longGrass({ pace })
-    assert.equal(play(other), 'safe', 'at pace ' + pace)
-    assert.equal(other.run.hits, 0, 'at pace ' + pace)
+    for (const driver of [bold, steady]) {
+      const other = whole(driver, pace)
+      assert.deepEqual([other.run.phase, other.run.hits, other.caught.length], ['safe', 0, 0], driver.name + ' at pace ' + pace)
+    }
+    assert.equal(whole(bold, pace).medal, 'gold', 'the medal times stretch with the pace')
   }
 })
 
-test('one hit brings the mower right behind, a second while it is there is the end, and in time it drops back', () => {
-  const game = longGrass(), { run, things } = game, first = things[0], middle = (first.from + first.to) / 2
-  const steerTo = side => ({ ...still, steer: Math.max(-1, Math.min(1, (side - run.side) / 12)) })
+test('the mower gains all the time, boost is the only way to pull away, and the meter fills itself only a third of the way', () => {
+  const game = longGrass(), { run } = game, tune = running
   game.step({ ...still, steer: .01 })
-  while (run.hits === 0) game.step(steerTo(middle))
+  for (let k = 0; k < 5 * 120; k++) game.step(pilot(game))
+  assert.deepEqual([run.shaves, run.hits, run.charge], [0, 0, 1])
+  assert.ok(Math.abs(run.gap - (tune.far - 5 * tune.gain[0])) < 2, 'five seconds of dodging: ' + run.gap.toFixed(0))
+  assert.equal(game.danger(), 0, 'still out of the picture')
+  // A full meter of boost.
+  const gap = run.gap
+  while (run.charge > 0) game.step({ ...pilot(game), boost: true })
+  assert.ok(run.gap > gap + 120, 'it drops back: ' + (run.gap - gap).toFixed(0))
+  // An empty meter gives nothing until a quarter of it is back, and by itself it stops at a third.
+  for (let k = 0; k < 120; k++) game.step({ ...pilot(game), boost: true })
+  assert.ok(!run.boosting && run.charge > .1 && run.charge < .25)
+  const fresh = longGrass()
+  fresh.step({ ...still, steer: .01 })
+  fresh.run.charge = .2
+  for (let k = 0; k < 60; k++) fresh.step(still)
+  assert.ok(Math.abs(fresh.run.charge - (.2 + .5 / tune.refill)) < 1e-9)
+  for (let k = 0; k < 120; k++) fresh.step(still)
+  assert.deepEqual([fresh.run.charge, fresh.run.hits], [tune.refillTo, 0])
+  // Left to itself the mower shows in the picture, fills it, and then has the car. The later stripes are quicker about it.
+  const slow = longGrass()
+  slow.step({ ...still, steer: .01 })
+  let shown = 0
+  while (slow.run.phase === 'running') { slow.step(pilot(slow)); if (!shown && slow.danger() > 0) shown = slow.run.time }
+  assert.ok(shown > 5 && shown < 8, 'in the picture after ' + shown.toFixed(1) + ' s')
+  assert.deepEqual([slow.run.phase, slow.run.how, slow.run.hits, slow.run.catches], ['caught', 'slow', 0, 1])
+  assert.ok(slow.run.leg >= 2 && slow.run.gap <= tune.bite)
+  assert.ok(tune.gain.every((gain, i) => i === 0 || gain > tune.gain[i - 1]))
+  assert.deepEqual([game.medal(tune.gold - .1), game.medal(tune.gold + .1), game.medal(tune.silver + .1)], ['gold', 'silver', 'bronze'])
+})
+
+/** Drives stripe one to its first thing and passes it `by` units from touching, with the meter at .4 beforehand. */
+function pass(by, { jump = false, into = false } = {}) {
+  const game = longGrass(), { run, things } = game, first = things[0]
+  const aim = into ? (first.from + first.to) / 2 : first.to + 6 + by
+  game.step({ ...still, steer: .01 })
+  let before = 0
+  run.jets = jump ? 1 : 0
+  while (run.s < first.s + 60 && run.phase === 'running') {
+    const far = first.s - run.s
+    if (far > 30) { run.charge = .4; before = run.gap }
+    game.step({ steer: Math.max(-1, Math.min(1, (aim - run.side) / 12)), boost: false, jump: jump && far < 150 && far > 120 })
+  }
+  return { run, gained: run.gap - before }
+}
+
+test('a close shave fills the boost and puts the mower back; a wide berth, a jump or a hit does not', () => {
+  const tune = running, close = pass(10)
+  assert.deepEqual([close.run.shaves, close.run.streak, close.run.hits], [1, 1, 0])
+  assert.ok(Math.abs(close.run.charge - (.4 + tune.shaveCharge)) < 1e-9, 'meter ' + close.run.charge)
+  assert.ok(close.gained > tune.shaveGap - 12 && close.gained < tune.shaveGap, 'the mower is ' + close.gained.toFixed(0) + ' further back')
+  const wide = pass(tune.shave + 10)
+  assert.deepEqual([wide.run.shaves, wide.run.charge, wide.run.hits], [0, .4, 0])
+  assert.ok(wide.gained < 0)
+  // In the air beside it is no shave, and nor is going over the top of it.
+  assert.deepEqual([pass(10, { jump: true }).run.shaves, pass(0, { jump: true, into: true }).run.shaves], [0, 0])
+  assert.deepEqual([pass(0, { jump: true, into: true }).run.hits, pass(0, { jump: true, into: true }).run.jets], [0, 0])
+  // Into it: no shave, and the run of them is over.
+  const bump = pass(0, { into: true })
+  assert.deepEqual([bump.run.shaves, bump.run.streak, bump.run.hits], [0, 0, 1])
+})
+
+test('a hit knocks the car back and the mower lunges; hit after hit and it has the car', () => {
+  const game = longGrass(), { run, things } = game, tune = running
+  const steerTo = side => ({ ...still, steer: Math.max(-1, Math.min(1, (side - run.side) / 12)) })
+  const blunder = () => { const next = things.find(thing => !thing.done && thing.kind !== 'jet' && thing.kind !== 'drop' && thing.s > run.s - 10); return steerTo((next.from + next.to) / 2) }
+  game.step({ ...still, steer: .01 })
+  while (run.hits === 0) game.step(blunder())
   assert.equal(run.phase, 'running')
-  assert.ok(run.close > 5.9 && run.stumble > 0 && game.danger() < .1, 'it has only just set off after the car')
-  const speed = run.speed
+  assert.ok(run.stumble > 0 && run.lunge > tune.lunge - 10, 'it has only just set off after the car')
+  const speed = run.speed, gap = run.gap
   for (let k = 0; k < 40; k++) game.step(still)
   assert.ok(run.speed < speed * .8, 'the car is knocked back')
-  for (let k = 0; k < 120; k++) game.step(still)
-  assert.ok(game.danger() > .99 && run.gap === running.near, 'and now the mower is on its tail')
-  // Clean driving for the rest of the six seconds, and it gives up.
-  while (run.close > 0) game.step(pilot(game))
-  assert.equal(run.phase, 'running')
-  for (let k = 0; k < 120 * 3; k++) game.step(pilot(game))
-  assert.ok(run.gap > running.near + 150 && run.gap <= running.far, 'dropping back: ' + run.gap.toFixed(0))
-  // Now two in a row.
-  const blunder = () => { const next = things.find(thing => !thing.done && thing.kind !== 'jet' && thing.kind !== 'drop' && thing.s > run.s + 40); return steerTo((next.from + next.to) / 2) }
-  const hits = run.hits
-  while (run.hits === hits) game.step(blunder())
-  assert.equal(run.phase, 'running')
-  while (run.phase === 'running' && run.hits === hits + 1) game.step(blunder())
-  assert.deepEqual([run.phase, run.how, run.catches, run.hits], ['caught', 'hit', 1, hits + 2])
+  for (let k = 0; k < 80; k++) game.step(still)
+  assert.equal(run.lunge, 0)
+  assert.ok(gap - run.gap > tune.lunge + 60 && gap - run.gap < tune.lunge + 140, 'one hit cost ' + (gap - run.gap).toFixed(0))
+  assert.ok(game.danger() > .4, 'and now the mower is in the picture')
+  // Every thing on the stripe, one after another.
+  while (run.phase === 'running') game.step(blunder())
+  assert.deepEqual([run.phase, run.how, run.catches, run.leg], ['caught', 'hit', 1, 0])
+  assert.ok(run.hits === 2 || run.hits === 3, run.hits + ' hits')
+  // A driver who has shaken it right off can take one more than that.
+  const ahead = longGrass()
+  ahead.step({ ...still, steer: .01 })
+  ahead.run.gap = tune.most
+  const blunderAhead = () => { const next = ahead.things.find(thing => !thing.done && thing.kind !== 'jet' && thing.kind !== 'drop' && thing.s > ahead.run.s - 10); return { ...still, steer: Math.max(-1, Math.min(1, ((next.from + next.to) / 2 - ahead.run.side) / 12)) } }
+  while (ahead.run.phase === 'running') ahead.step(blunderAhead())
+  assert.equal(ahead.run.hits, run.hits + 1)
 })
 
 test('a drop: boost flies it, a jet jumps it, and without either the car falls in and the mower has it', () => {
@@ -146,7 +238,7 @@ test('a drop: boost flies it, a jet jumps it, and without either the car falls i
   }
   assert.equal(boosted.run.phase, 'running')
   assert.ok(flew > 15 && flew <= running.hopHeight, 'it flew ' + flew.toFixed(0) + ' high')
-  assert.ok(charge < .9 && charge > .3, 'on part of a meter: ' + charge.toFixed(2))
+  assert.ok(charge < 1 && charge > .5, 'on a little of the meter: ' + charge.toFixed(2))
   // Jump: no boost, a jet taken from the row before, pressed in good time.
   const jumped = longGrass()
   const jumper = game => { const far = dropOn1 - game.run.s; return { ...pilot(game), boost: false, jump: game.run.leg === 1 && far < 150 && far > 100 } }
@@ -162,7 +254,8 @@ test('a drop: boost flies it, a jet jumps it, and without either the car falls i
   assert.ok(Math.abs(peak - running.jumpHeight) < 1)
   // A drop with a lane left can simply be driven round.
   const round = longGrass(), partial = round.things.find(thing => thing.kind === 'drop' && thing.to < lawn.half)
-  while (round.run.s < partial.s + 200) round.step({ ...pilot(round), boost: round.run.leg < 2 && pilot(round).boost })
+  while (round.run.s < partial.s + 200 && round.run.phase !== 'caught') round.step({ ...bold(round), boost: round.run.leg < 2 && bold(round).boost })
+  assert.equal(round.run.leg, partial.leg)
   assert.equal(round.run.phase, 'running')
 })
 
@@ -200,17 +293,18 @@ test('the turn at the end of a stripe is taken for the driver', () => {
   assert.ok(run.s >= lawn.legLength && run.leg === 0)
   const jets = run.jets = 1
   let widest = 0, quickest = 0
+  const gap = run.gap, entered = Math.abs(run.side)
   while (where(run.s).turn !== undefined) {
     game.step({ steer: 1, boost: true, jump: true })
     widest = Math.max(widest, Math.abs(run.side))
     quickest = Math.max(quickest, run.speed)
   }
-  assert.ok(widest < 60 && Math.abs(run.side) < 3, 'steering does nothing: the car comes to the middle')
+  assert.ok(widest <= entered + 1 && Math.abs(run.side) < 3, 'steering does nothing: the car comes to the middle')
   assert.ok(quickest <= running.cruise[0] + 1 && run.jets === jets && run.up === 0, 'nor do boost and jump')
   assert.equal(run.leg, 1)
   assert.equal(run.charge, 1, 'a full meter for the new stripe')
   assert.ok(Math.abs(place(run.s).heading - Math.PI) < .02, 'facing back down the lawn')
-  assert.ok(game.mower() < run.s - running.near + 1, 'with the mower still behind')
+  assert.ok(Math.abs(run.gap - gap) < 1, 'and the mower has kept its distance round the turn')
 })
 
 test('after a catch the next try starts from the stripe the car was on, with everything on it put back', () => {
@@ -222,13 +316,14 @@ test('after a catch the next try starts from the stripe the car was on, with eve
   assert.equal(play(game, game => ({ ...still, boost: pilot(game).boost })), 'caught')
   assert.equal(run.leg, 1)
   game.again()
-  assert.deepEqual([run.phase, run.leg, run.side, run.jets, run.charge, run.gap, run.close], ['running', 1, 0, jets, 1, running.far, 0])
+  assert.deepEqual([run.phase, run.leg, run.side, run.jets, run.charge, run.gap, run.lunge, run.streak], ['running', 1, 0, jets, 1, running.far, 0, 0])
   assert.ok(Math.abs(run.s - legStart(1)) < 1e-6)
   assert.ok(things.filter(thing => thing.leg >= 1).every(thing => !thing.done) && things.filter(thing => thing.leg === 0 && thing.kind !== 'jet').every(thing => thing.done))
   assert.ok(run.time > time, 'the clock runs on')
-  assert.equal(play(game), 'safe', 'and it can be finished from there')
+  assert.equal(play(game, bold), 'safe', 'and it can be finished from there')
   game.restart()
   assert.deepEqual([run.phase, run.s, run.leg, run.time, run.hits, run.catches], ['ready', 0, 0, 0, 0, 0])
+  assert.equal(run.shaves, 0)
   assert.ok(run.best > 0, 'the best time is kept')
 })
 
