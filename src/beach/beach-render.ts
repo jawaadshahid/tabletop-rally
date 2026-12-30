@@ -22,6 +22,7 @@ import { beachLook, sunColour, sunPower } from './beach-look.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { beachSounds } from './beach-sounds.ts'
 import { beachThings } from './beach-things.ts'
+import { boardAt } from './hazards.ts'
 import type { BeachClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
 
@@ -171,6 +172,7 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const distance = deskCameraDistance * metres, focus = new Vec3(), eye = new Vec3(), over = new Quat(), axis = new Vec3()
   const orbit = Math.atan2(toCamera[1], toCamera[0]), offset = new Vec3()
   let width = 0, height = 0
+  const drove = cars.map(() => ({ x: 0, y: 0 }))
   canvas.dataset.course = 'beach'
 
   // Building a shader stops the game for a moment, and on a phone for up to half a second. So everything is drawn once behind the loading
@@ -213,6 +215,7 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   }
   await warm()
 
+  const grounded = (pose: BeachPose) => pose.phase === 'surface' || pose.phase === 'landed'
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
   function draw(view: View, poses: (BeachPose | undefined)[], clock: BeachClock, { mine, shared, identify, effect }: BeachDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
@@ -230,21 +233,26 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       if (pose) heights[i] = pose.z
       trails[i]([pose])
       if (!pose) continue
-      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0), pose.heading, pose.pitch, pose.roll)
+      // Over boards it shakes, nose and then tail: only to be seen, and not while it stands.
+      const board = grounded(pose) ? boardAt(beach.hazards, pose) : undefined, moving = Math.min(1, Math.hypot(pose.x - drove[i].x, pose.y - drove[i].y) / 2.5)
+      drove[i] = { x: pose.x, y: pose.y }
+      const shake = board ? Math.sin(board.at * 2 * Math.PI) * moving * (board.loose ? 1 : .6) : 0
+      place(node, pose.x, pose.y, pose.z + (pose.lift ?? 0) + Math.abs(shake) * .7, pose.heading, pose.pitch + shake * .035, pose.roll + (board?.loose ? shake * .03 * (Math.sin(Math.floor(board.at) * 12.9898) > 0 ? 1 : -1) : 0))
       if (pose.wreck) {
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
       }
     }
     things(clock, seen)
-    sounds(clock, view, poses)
+    const heard = mine === undefined ? seen.length === 1 ? seen[0] : undefined : poses[mine]
+    sounds(clock, view, heard && grounded(heard) ? heard : undefined)
     camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)
     const angle = orbit + (effect?.orbit ?? 0)
     offset.set(Math.cos(cameraPitch) * Math.cos(angle), Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.sin(angle)).mulScalar(distance)
     focus.set(view.x * metres, view.z * metres, view.y * metres)
     camera.setPosition(eye.add2(focus, offset))
     camera.lookAt(focus)
-    frame(focus, camera.getPosition(), clock.time)
+    frame(focus, camera.getPosition(), clock.time, poses.map(pose => pose && grounded(pose) ? { x: pose.x * metres, y: pose.y * metres, z: pose.z * metres } : undefined))
     app.render()
     if (identify) {
       const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)

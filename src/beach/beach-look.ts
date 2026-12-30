@@ -22,6 +22,7 @@ import { roomLines } from '../games/room-look.ts'
 import { beach } from './beach-course.ts'
 import { beachSand } from './beach-sand.ts'
 import { beachSea } from './beach-sea.ts'
+import { presses, pressing } from './beach-press.ts'
 import { beachCycle, gustAt } from './hazards.ts'
 
 const metres = 1 / beach.track.unitsPerMetre
@@ -42,6 +43,9 @@ const breeze = [
   { chunk: 'transformVS', from: 'vec4 getPosition() {', to: `
     uniform float windTime;
     uniform float windGust;
+    uniform int pressedCount;
+    uniform vec4 pressedAt[${presses}];
+    uniform vec4 pressedWay[${presses}];
     vec4 getPosition() {` },
   { chunk: 'transformVS', from: 'dPositionW = posW.xyz;', to: `
       vec2 stands = posW.xz;
@@ -49,6 +53,24 @@ const breeze = [
       float flutter = sin(dot(stands, vec2(31.0, 23.0)) + windTime * 5.3) * .28 + sin(dot(stands, vec2(-17.0, 41.0)) - windTime * 6.9) * .16;
       float bends = vertex_color.a * ((.011 + .03 * windGust) * gust * (1.0 + .5 * sin(dot(stands, vec2(5.0, 7.0)) - windTime * 2.4)) + (.005 + .008 * windGust) * flutter * (.4 + gust));
       posW.xz += bends * vec2(-.35, -.94);
+      // Under a car, and where one has just been: down flat, out to the sides and along with it. Places that overlap share it out.
+      vec2 aside = vec2(0.0);
+      float down = 0.0, most = 0.0, sum = 0.0;
+      for (int i = 0; i < pressedCount; i++) {
+        vec4 at = pressedAt[i];
+        vec2 off = posW.xz - at.xy;
+        float far = length(off), high = posW.y - at.z;
+        if (far > .1 || high < -.03 || high > .3) continue;
+        float hard = at.w * (1.0 - smoothstep(.015, .1, far)), tall = max(high, 0.0);
+        aside += hard * (off / max(far, .03) * (.022 + .5 * tall) + pressedWay[i].xy * (.018 + .7 * tall));
+        down += hard * tall;
+        most = max(most, hard);
+        sum += hard;
+      }
+      if (sum > 0.0) {
+        posW.xz += aside / sum * most;
+        posW.y -= down / sum * most * .9;
+      }
       dPositionW = posW.xyz;` },
 ] as const
 
@@ -132,16 +154,18 @@ export async function beachLook(app: Application, sun: Entity) {
   leafy.cull = CULLFACE_NONE
   changeShader(device, leafy, breeze)
   leafy.update()
-  const grown = plants.instantiateRenderEntity()
+  const grown = plants.instantiateRenderEntity(), boxes: BoundingBox[] = []
   app.root.addChild(grown)
   for (const render of grown.findComponents('render') as RenderComponent[]) {
     for (const instance of render.meshInstances) {
       instance.material = leafy
       instance.castShadows = false
+      boxes.push(instance.aabb.clone())
     }
   }
+  const press = pressing((x, y) => boxes.some(({ center: c, halfExtents: h }) => Math.abs(x - c.x) < h.x + .1 && Math.abs(y - c.z) < h.z + .1))
   let shown = 0, flow = 0
-  function frame(middle: Vec3, eye: Vec3, time: number) {
+  function frame(middle: Vec3, eye: Vec3, time: number, cars: ({ x: number; y: number; z: number } | undefined)[] = []) {
     inView.center.set(middle.x, middle.y - .3, middle.z)
     sunHere.light!.shadowBounds = inView
     // The beach's clock starts again every so often, or when a race does: wind and ripples just go on.
@@ -151,6 +175,9 @@ export async function beachLook(app: Application, sun: Entity) {
     sea(eye, time, flow)
     leafy.setParameter('windTime', flow % 3600)
     leafy.setParameter('windGust', gustAt(time).warn)
+    leafy.setParameter('pressedCount', press.step(cars, passed < 1 ? passed : 0))
+    leafy.setParameter('pressedAt[0]', press.where)
+    leafy.setParameter('pressedWay[0]', press.ways)
   }
   return { frame, fading: [] as { instance: MeshInstance; solid: StandardMaterial; glass: StandardMaterial }[] }
 }

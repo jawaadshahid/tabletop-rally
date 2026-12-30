@@ -21,6 +21,8 @@ export type BeachHazards = {
   /** Where the wind blows, and which way. */
   wind: GarageZone & { way: [number, number] }
   ball: { from: Spot; to: Spot; radius: number }
+  /** Where boards lie across the road, how far apart, and which way along it they follow each other. Cars rattle over them. */
+  boards: (GarageZone & { every: number; along: 'x' | 'y'; loose: boolean })[]
   /** Only to look at: the flag on the sandcastle's keep, and the channel the sea runs up to its moat. */
   flag: Spot
   channel: [number, number][]
@@ -37,6 +39,7 @@ export type BeachClock = {
 export const beachCycle = 24
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
+export const smoothstep = smooth
 
 // ---------------------------------------------------------------- where everything is at a moment
 export const waveEvery = 8
@@ -160,6 +163,12 @@ export function ballAt({ ball: { from, to, radius } }: BeachHazards, { time, bal
 }
 export const newClock = (): BeachClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, squirts: [0, -1], gull: [0, -1] })
 
+/** Which board a car here is on, counted along the road, with how far over it the car is as the fraction. Nothing where there are none. */
+export function boardAt({ boards }: BeachHazards, { x, y, z }: Spot) {
+  const zone = boards.find(b => Math.abs(x - b.x) < b.halfX && Math.abs(y - b.y) < b.halfY && z > b.z0 && z < b.z1)
+  return zone && { at: (zone.along === 'x' ? x - zone.x + zone.halfX : y - zone.y + zone.halfY) / zone.every, loose: zone.loose }
+}
+
 // ---------------------------------------------------------------- what they do to cars
 /** Grip on each kind of ground, next to 1 on boards, towel and scraped sand. Soft sand also slows a car down: that is in the layout. */
 export const grounds: Record<string, number> = { damp: .9, bank: .9, weed: .36, wrack: .6, rock: .92, castle: .9 }
@@ -172,6 +181,7 @@ const squirtRadius = 44, squirtHop = 205
 const beakKnock = 150, peckHop = 215, peckTurn = 1.1, peckWide = 1.7
 const crabKnock = 135, crabTurn = 1.25
 const windPush = 520, windTop = 150
+const rattlesFrom = 70, rattleSlows = .006, rattleTurns = .011, rattleShoves = 5   // over each slat: share of its speed lost, radians, units/s
 const ballKnock = 170, ballShove = 95, ballGive = .8, ballStray = 190, ballSlows = .9, ballBack = 1.4
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 
@@ -208,7 +218,7 @@ export function hazardFree(spec: BeachHazards, { x, y, z }: Spot) {
 export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Math.random) {
   const clock = newClock(), { sea, squirts, gull, crab, wind, ball } = spec
   const had = new WeakMap<GarageCar, Map<string, number>>()
-  const last = new WeakMap<GarageCar, { vx: number; vy: number }>()
+  const last = new WeakMap<GarageCar, { vx: number; vy: number }>(), slats = new WeakMap<GarageCar, number>()
   /** Has this car not had this within the last while? Notes it down if so. */
   function once(car: GarageCar, what: string, again: number) {
     const mine = had.get(car) ?? new Map<string, number>()
@@ -227,6 +237,24 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
     const nx = -Math.sin(car.heading), ny = Math.cos(car.heading), aside = (dx * nx + dy * ny) * (1 - grip)
     car.vx -= aside * nx
     car.vy -= aside * ny
+  }
+
+  /** The duckboards lie loose on the sand: each slat gives a little, one way or the other, as a car comes on to it. The groyne's are
+   *  bolted down, and only slow it. */
+  function rattle(car: GarageCar) {
+    const board = boardAt(spec, car), was = slats.get(car), now = board && Math.floor(board.at)
+    if (now === undefined) { slats.delete(car); return }
+    slats.set(car, now)
+    const speed = Math.hypot(car.vx, car.vy)
+    if (was === undefined || was === now || speed < rattlesFrom) return
+    car.vx *= 1 - rattleSlows
+    car.vy *= 1 - rattleSlows
+    if (!board!.loose) return
+    // Always the same way for the same slat, so that a driver can learn them.
+    const gives = Math.sin(now * 12.9898) > 0 ? 1 : -1, share = Math.min(1, speed / 400)
+    car.heading += gives * rattleTurns * share
+    car.vx -= Math.sin(car.heading) * gives * rattleShoves * share
+    car.vy += Math.cos(car.heading) * gives * rattleShoves * share
   }
 
   function stepBall(cars: GarageCar[], before: ReturnType<typeof ballAt>) {
@@ -281,6 +309,7 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
       if (car.phase === 'crashed') { last.delete(car); continue }
       if (onGround(car)) {
         const under = world.support(car.x, car.y, car.z), low = car.z < 30
+        rattle(car)
         // The sea: a wave carries whoever it catches up the sand with it, and takes them back down as it drains.
         const deep = low ? waterAt(spec, time, car.x, car.y) : 0, awash = clamp(deep / awashAt), wet = low ? Math.max(awash, wetAt(spec, time, car.x, car.y) * .999) : 0
         slide(car, Math.min(grounds[under?.kind ?? ''] ?? 1, awash > 0 ? wetGrip - (wetGrip - awashGrip) * awash : 1 - (1 - wetGrip) * wet))

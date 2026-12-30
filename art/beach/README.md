@@ -36,6 +36,11 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
 - **The beach ball** bounces to and fro over the road all the time, there and back in 4 seconds, higher in the wind. It shoves cars
   aside, and they can knock it away.
 - **Bladderwrack** on the rocks and the wrack line is slippery; soft sand drags.
+- **Boards.** The duckboards' slats clack one by one under the driver's own car, and each gives a little to one side, always the same one.
+  The groyne's boards sound deeper and do not move. Where they lie is `boards` in the layout.
+- **Seaweed and grass** lie down under cars, part, and spring back in about a second (`beach-press.ts`). That is only to look at.
+
+The bank before the drawbridge can be driven up from its sides as well as its foot.
 
 ## What makes it
 
