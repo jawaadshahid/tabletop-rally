@@ -12,7 +12,7 @@ const { fixedStep } = await import('../src/driving.ts')
 const { garageCourse } = await import('../src/garage/garage-physics.ts')
 const { living } = await import('../src/living/living-course.ts')
 const { livingBetween, packLiving } = await import('../src/living/living-motion.ts')
-const { hazardFree, livingCycle, restingClock, footrestAt, restEvery } = await import('../src/living/hazards.ts')
+const { hazardFree, livingCycle, restingClock, restGoes, restReady } = await import('../src/living/hazards.ts')
 const { decodeSnapshot, encodeSnapshot, idleControls } = await import('../src/room-protocol.ts')
 
 const course = courses.living, n = course.points.length, route = garageCourse(living.track), { footrest } = living.hazards
@@ -130,22 +130,37 @@ test('a round can start again near any part of the road, and from there a driver
 /** A car set down here, on its wheels. */
 const put = (car, x, y, z, heading, speed = 0) => Object.assign(car, { x, y, z, heading, vx: speed * Math.cos(heading), vy: speed * Math.sin(heading), vz: 0, phase: 'surface' })
 
-test('two cars on the footrest are both thrown to the sofa, and come down clear of each other', () => {
+test('two cars on the footrest are both thrown to the plank, and come down clear of each other', () => {
   const race = livingRace(3), [a, b] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
   put(a.car, footrest.x - 45, footrest.y + 30, footrest.z, -Math.PI / 2)
   put(b.car, footrest.x + 45, footrest.y - 30, footrest.z, -Math.PI / 2)
-  let flew = 0
-  for (let i = 0; i < (restEvery + 4) / fixedStep; i++) {
+  let flew = 0, told = 0
+  for (let i = 0; i < 4 / fixedStep; i++) {
     race.step(inputs, true, true)
+    if (race.garageState().living[5] < restGoes) told++
     flew = Math.max(flew, [a, b].filter(d => d.car.phase === 'jump' && d.car.z > 200).length)
   }
   assert.equal(flew, 2)
   for (const { car } of [a, b]) {
     assert.equal(car.phase, 'surface')
-    assert.ok(car.z > footrest.aim.z - 3 && course.locate(car.x, car.y, car.z).distance < 60, 'on the sofa: ' + car.z)
+    assert.ok(car.z > footrest.aim.z - 3 && course.locate(car.x, car.y, car.z).distance < 60, 'on the plank: ' + car.z)
   }
   assert.ok(!carOverlap(a.car, b.car))
-  assert.ok(footrestAt(race.garageState().living[0]).since < restEvery)
+  assert.ok(Math.abs(told * fixedStep - restGoes) < .03, 'everybody is told that it is about to go')
+  assert.equal(race.garageState().living[5], restReady)
+})
+
+test('a car thrown on to the plank does not knock whoever is there off its side', () => {
+  for (const aside of [-14, 0, 14]) for (const along of [-60, -30, 0, 30, 60]) {
+    const race = livingRace(3), [thrown, there] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
+    put(thrown.car, footrest.x, footrest.y, footrest.z, -Math.PI / 2)
+    put(there.car, footrest.aim.x + aside, footrest.aim.y + along, footrest.aim.z, -Math.PI / 2)
+    for (let i = 0; i < 3 / fixedStep; i++) {
+      race.step(inputs, true, true)
+      for (const { car } of [thrown, there]) assert.ok(car.phase !== 'crashed' && car.phase !== 'fall', `${aside}, ${along}: ${car.phase}`)
+    }
+    assert.ok(!carOverlap(thrown.car, there.car))
+  }
 })
 
 test('cutting across to a later piece of road never takes the lead, and the driver is put back and told', () => {
@@ -209,9 +224,11 @@ test('everyone is told where the hazards are, and nothing runs backwards', () =>
   assert.deepEqual(got.garage.living, room.desk.garageState().living)
   assert.ok(JSON.stringify(got.garage).length < 400)
   assert.deepEqual(packLiving(livingBetween(got.garage.living)), got.garage.living)
-  const half = livingBetween([livingCycle - .02, 3, 1, 4, 2], [.03, 5, 3, 6, 4], .5)
+  const half = livingBetween([livingCycle - .02, 3, 1, 4, 2, restReady], [.03, 5, 3, 6, 4, .01], .5)
   assert.ok(Math.abs(half.time - .005) < .002, 'over the end of its cycle')
   assert.deepEqual([half.embers, half.books], [[5, 3], [6, 4]], 'the new ember and the new book are there from the moment their turn begins')
+  assert.equal(half.rest, restReady, 'the footrest was not set off until just before the second report')
+  assert.ok(Math.abs(livingBetween([5, 3, 1, 4, 2, .2], [5.05, 3, 1, 4, 2, .25], .5).rest - .225) < 1e-9)
   const before = livingBetween([2.9, 3, 1, 4, 2], [2.95, 3, 1, 4, 2], .5)
   assert.deepEqual([before.embers, before.books], [[3, 1], [4, 2]])
 })

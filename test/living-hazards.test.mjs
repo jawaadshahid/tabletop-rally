@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { garageCar } from '../src/garage/garage-physics.ts'
-import { bassAt, bookAt, bookEvery, emberAt, emberEvery, footrestAt, hazardFree, keyUnder, livingCycle, livingHazards, nextSpot, recordTurns, restEvery, vacuumAt } from '../src/living/hazards.ts'
+import { bassAt, bookAt, bookEvery, emberAt, emberEvery, footrestAt, hazardFree, keyUnder, livingCycle, livingHazards, nextSpot, recordTurns, restGoes, restReady, vacuumAt } from '../src/living/hazards.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
 import { noteOf } from '../src/living/living-sounds.ts'
 import { fastest, pullOn, recordPlayer, slowest } from '../src/living/record-player.ts'
@@ -147,31 +147,37 @@ test('a book that lands on a car crashes it; lying there it is a low wall across
   assert.ok(Array.from({ length: bookEvery * 20 }, (_, k) => bookAt(k / 20)).findIndex(b => b.lies) / 20 > 1.4, 'a second and a half of warning')
 })
 
-test('the footrest throws whoever is on it to the sofa, whenever they drove on; half on it, a car is only tipped off', () => {
-  for (let at = 0; at < restEvery; at += .5) {
-    const { session, car } = standing(footrest.x, footrest.y, footrest.z, -Math.PI / 2, at)
-    let flew = false, peak = 0
-    for (let k = 0; k < 120 * (restEvery + 3) && !(flew && car.phase === 'surface'); k++) {
-      session.tick(idle)
-      flew ||= car.launchKind === 'footrest' && car.phase === 'jump'
+test('a car that drives on to the footrest sets it off, sits on top of it, and is thrown to the plank half a second later', () => {
+  assert.equal(footrestAt(restReady).up, 0)
+  assert.equal(footrestAt(restReady).give, 0)
+  for (const speed of [120, 250, 435, 520]) for (const off of [-80, -40, 0, 40, 80]) {
+    const { session, car } = standing(footrest.x + off, footrest.nose + 60, 0, -Math.PI / 2, 5)
+    car.vy = -speed
+    let on = 0, wait = 0, flew = false, peak = 0, low = 99
+    const from = `${speed} units/s, ${off} to the side`
+    for (let k = 0; k < 120 * 5 && !(flew && car.phase === 'surface'); k++) {
+      session.tick(flew || Math.hypot(car.vx, car.vy) > speed ? idle : gas)
+      if (!flew && session.hazards.clock.rest < restGoes) { on++; if (car.phase !== 'jump') low = Math.min(low, car.z) }
+      if (!flew && car.launchKind === 'footrest' && car.phase === 'jump') { flew = true; wait = on * step }
       peak = Math.max(peak, car.z)
-      assert.notEqual(car.phase, 'crashed', 'from ' + at)
+      assert.notEqual(car.phase, 'crashed', from)
     }
-    assert.ok(flew && car.phase === 'surface', 'thrown, from ' + at)
-    assert.ok(Math.abs(car.z - footrest.aim.z) < 3 && Math.hypot(car.x - footrest.aim.x, car.y - footrest.aim.y) < 40, 'down on the seat')
+    assert.ok(flew && Math.abs(wait - restGoes) < .03, `${from}: thrown after ${wait.toFixed(2)} s`)
+    assert.ok(low > footrest.z - 1, `${from}: on top of the pad, not in it: ${low}`)
+    assert.ok(Math.abs(car.z - footrest.aim.z) < 3 && Math.hypot(car.x - footrest.aim.x, car.y - footrest.aim.y) < 120, from + ': down on the plank')
     assert.ok(peak - footrest.aim.z < 215, 'not from so high that it would crash')
-    assert.ok(Math.abs(turned(car.heading - footrest.way)) < .05 && Math.hypot(car.vx, car.vy) < 200, 'facing along the sofa, and slow')
+    assert.ok(Math.abs(turned(car.heading - footrest.way)) < .05 && Math.hypot(car.vx, car.vy) < 240, 'facing the sofa, and not too fast')
     assert.ok(!session.state.lost)
   }
-  const { session, car } = standing(footrest.x - footrest.halfX - 2, footrest.y, footrest.z, -Math.PI / 2, restEvery - .1)
-  let highest = 0
-  for (let k = 0; k < 240; k++) { session.tick(idle); highest = Math.max(highest, car.z) }
-  assert.ok(highest > 15 && highest < 120 && car.z < 10 && car.phase !== 'crashed', 'tipped off: ' + highest)
-  assert.ok(footrestAt(restEvery - .5).warn > .5 && footrestAt(3).warn === 0)
+  // Nobody there, or only driving by: it lies still.
+  const { session, car } = standing(footrest.x, footrest.nose + 60, 0, 0, 0)
+  for (let k = 0; k < 120 * 10; k++) session.tick(idle)
+  assert.equal(session.hazards.clock.rest, restReady)
+  assert.equal(car.phase, 'surface')
 })
 
-test('the footrest shortcut counts for the lap, saves about two seconds for whoever just waits on it, and five or six when it is timed', () => {
-  /** From the rug's right side to the sofa's arm: seconds. `cut` drives on to the footrest and waits. */
+test('the footrest shortcut counts for the lap, saves about two seconds', () => {
+  /** From the rug's right side to the sofa's arm: seconds. `cut` drives on to the footrest. */
   const run = (cut, at = 0) => {
     const session = livingSession(false, seeded(2)), { state, course } = session, { car } = state
     const from = course.locate((6.6 - 4.3) * metre, (4.4 - 3.3) * metre, 0).sample, arm = course.gates.findIndex(g => g.label === 'the sofa’s arm')
@@ -186,21 +192,18 @@ test('the footrest shortcut counts for the lap, saves about two seconds for whoe
       thrown ||= car.launchKind === 'footrest' && car.phase === 'jump'
       if (cut && !thrown) {
         aim = { x: footrest.x, y: footrest.y }
-        const left = Math.hypot(aim.x - car.x, aim.y - car.y)
-        most = left < 14 ? 0 : Math.min(300, left * 3)
+        most = 300
       }
       session.tick({ ...idle, steering: speed > 15 ? limit(turned(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading) * 3) : 0, gas: speed < most, brake: speed > most + 20 })
       assert.notEqual(car.phase, 'crashed')
     }
     return { time, thrown, gate: state.nextGate, skipped: session.skipped.count }
   }
-  const road = run(false), waited = Array.from({ length: 16 }, (_, i) => run(true, i / 2))
+  const road = run(false), cuts = Array.from({ length: 8 }, (_, i) => run(true, 3 * i))
   assert.ok(!road.thrown && road.time > 12 && road.time < 24, 'by road it takes ' + road.time.toFixed(1) + ' s')
-  for (const r of waited) assert.deepEqual([r.thrown, r.gate, r.skipped], [true, road.gate, 0], 'the same checkpoints, and the game does not take it for a cut')
-  const saved = waited.map(r => road.time - r.time), usual = saved.reduce((sum, v) => sum + v) / saved.length
-  // Whoever has just missed it loses a second or two; whoever times it gains five or six.
-  assert.ok(Math.min(...saved) > -2.5 && Math.min(...saved) < 0 && Math.max(...saved) > 5 && Math.max(...saved) < 7.5, `it saves from ${Math.min(...saved).toFixed(1)} to ${Math.max(...saved).toFixed(1)} s`)
-  assert.ok(usual > 1.4 && usual < 3.2, `whoever waits saves ${usual.toFixed(2)} s on average`)
+  for (const r of cuts) assert.deepEqual([r.thrown, r.gate, r.skipped], [true, road.gate, 0], 'the same checkpoints, and the game does not take it for a cut')
+  const saved = cuts.map(r => road.time - r.time)
+  assert.ok(Math.min(...saved) > 1.2 && Math.max(...saved) < 3, `it saves from ${Math.min(...saved).toFixed(2)} to ${Math.max(...saved).toFixed(2)} s`)
 })
 
 test('the bass lifts cars on the speaker at every thump, and only there', () => {

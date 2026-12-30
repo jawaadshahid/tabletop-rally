@@ -39,6 +39,7 @@ const write = (element: Element, text: string) => { if (element.textContent !== 
 
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place, ?off= that many units to a driver's right. ?time= sets the hazards' clock, in seconds,
+  // ?rest= how many seconds ago the footrest was set off,
   // ?hold stops everything there, and ?speed measures how long pictures take in a few places instead of driving.
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at'))
   // ?look=<x,y> stands the camera over that spot of the plan, in metres (a third number is how high), ?zoom=<.2 to 4> goes closer or
@@ -53,6 +54,7 @@ async function start() {
     car.y += Math.cos(car.heading) * Number(asked.get('off'))
   }
   session.hazards.clock.time = Number(asked.get('time')) || 0
+  if (asked.has('rest')) session.hazards.clock.rest = Number(asked.get('rest'))
   const { draw, setCar, measure } = await livingRenderer(canvas, [chosen], session)
   const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
