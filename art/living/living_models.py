@@ -1212,11 +1212,19 @@ def table_leg(m, s, w, d, h):
 
 @model("Paperback")
 def paperback(m, s, w, d, h):
-    m.box("pages", "#efe6d0", (w - .004, d - .006, h - .003), (0, 0, .0015), 0)
-    m.box("card", "#4f8a63", (w, d, .0015), (0, 0, h - .0015), .0006)
-    m.box("card", "#4f8a63", (w, d, .0015), (0, 0, 0), .0006)
-    m.box("card", "#4f8a63", (w, .002, h), (0, -d / 2 + .001, 0), .0006)
-    m.box("card", "#efe3c4", (w * .6, d * .3, .0003), (0, d * .1, h), 0)
+    """A fat hardback that carries the road from the sofa to the side table: thick boards, a rounded spine towards the room, its pages set in."""
+    cloth, gold, t = "#4f8a63", "#e2cf9a", .0034
+    m.box("pages", "#efe6d0", (w - .010, d - .010, h - t * 2), (0, -.002, t), 0)
+    for i in range(1, 9):                                                  # its leaves, seen from the side
+        m.box("pages", "#d8caa8", (w - .0096, d - .0096, .0005), (0, -.002, t + (h - t * 2) * i / 9), 0)
+    for z in (0, h - t):
+        m.box("card", cloth, (w, d, t), (0, 0, z), .0010, steps=2)
+    m.box("card", toned(cloth, .92), (w, .007, h), (0, -d / 2 + .0025, 0), .0032, steps=3)
+    for x in (-.42, -.36, .36, .42):
+        m.box("satin", gold, (.0022, .0004, h * .86), (w * x, -d / 2 - .0011, h * .07), 0)
+    m.box("satin", gold, (w * .42, .0004, h * .30), (0, -d / 2 - .0011, h * .35), 0)
+    for x, y, sx, sy in ((0, .40, .84, .008), (0, -.34, .84, .008), (-.42, .03, .005, .74), (.42, .03, .005, .74)):
+        m.box("satin", gold, (w * sx, d * sy, .0003), (w * x, d * y, h), 0)
 
 
 @model("Table lamp")

@@ -216,7 +216,7 @@ const adapters = {
       shown: drawn.car, follow: officeFollower(),
       get recovery() { return session.state.recoveries },
       render(view: View, _delta: number, part: number) {
-        draw(view, [drawn.car(part)], beachBetween(was, now(), part))
+        draw(view, [drawn.car(part)], beachBetween(was, now(), part), { props: drawn.props(part) })
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed

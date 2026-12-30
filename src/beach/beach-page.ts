@@ -92,7 +92,7 @@ async function start() {
     }
     follow(view, shown, delta)
     const { laps, time, best, last: lap, missed, lost } = session.frame()
-    draw(looked ?? view, [shown], session.hazards.clock, zoom === 1 ? {} : { effect: { orbit: 0, zoom } })
+    draw(looked ?? view, [shown], session.hazards.clock, { props: session.props, ...zoom === 1 ? {} : { effect: { orbit: 0, zoom } } })
     session.world.hits.length = 0
     showPlace([car], 0)
     buttons.meter(car.charge)

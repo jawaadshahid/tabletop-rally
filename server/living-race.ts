@@ -1,5 +1,6 @@
 // The Living Room in rooms: the Garage Shed's race on this track, with its hazards run here for everyone.
 import { fixedStep } from '../src/driving.ts'
+import { lightBooks } from '../src/garage/loose-books.ts'
 import { hazardFree, livingHazards } from '../src/living/hazards.ts'
 import { living } from '../src/living/living-course.ts'
 import { packLiving } from '../src/living/living-motion.ts'
@@ -14,9 +15,11 @@ export const livingRace = (seed?: number) => trackRace(living.track, ({ world, p
   let r = (seed ?? 0) * 7919 + 13
   const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const hazards = livingHazards(living.hazards, world, props, random)
+  const shove = lightBooks(living.track, world)
   let left = 0
   return {
     step(cars, busy) {
+      shove(cars)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },
