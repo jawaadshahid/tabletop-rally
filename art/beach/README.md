@@ -29,6 +29,7 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
   `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/beach/build-beach.mjs`.
 - **The sea.** A wave every 8 seconds, each of three reaching a different distance. It carries a car up the beach as it runs and drags it
   back as it drains. The sand it leaves is slippery until it dries.
+  It leaves alone a car that stands higher than the water, such as on the slab up to the rocks.
 - **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.
 - **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it. It picks
   the hole a passing car is heading for, if there is one.

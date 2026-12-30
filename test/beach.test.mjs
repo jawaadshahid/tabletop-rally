@@ -155,6 +155,25 @@ test('the sea reaches the road by the water’s edge, and leaves part of it dry 
   for (const [x, py] of straight) assert.ok(h.waterAt(spec, 7.5, x, py) <= 0, 'there is time to get by')
 })
 
+test('the sea carries a car on the sand, and leaves one alone on the slab above it', () => {
+  const moved = (px, py) => {
+    const session = beachSession(false, () => .5), { car } = session.state, x = (px - 4.8) * metre, y = (py - 3.6) * metre
+    // The biggest wave of the three, with the jellyfish at the far end of the beach.
+    Object.assign(session.hazards.clock, { time: 16, jelly: spec.jelly.spots.length - 1 })
+    Object.assign(car, garageCar(session.world, x, y, 0, 60))
+    const { z } = car
+    let far = 0
+    for (let k = 0; k < 120 * 7; k++) { session.tick(idle); far = Math.max(far, Math.hypot(car.x - x, car.y - y)) }
+    return { z, far }
+  }
+  assert.ok(moved(6.5, 5.3).far > 60, 'on the sand')
+  for (const px of [6.95, 7, 7.05, 7.2]) for (const py of [5.2, 5.3, 5.4]) {
+    const { z, far } = moved(px, py)
+    assert.ok(z > 7, `on the slab at ${px}, ${py}`)
+    assert.ok(far < 1, `moved ${far.toFixed(0)} units at ${px}, ${py}`)
+  }
+})
+
 test('each hazard warns before it does anything', () => {
   for (let t = 0; t < h.beachCycle; t += 1 / 60) {
     if (h.gullAt(t).down > 0 && h.gullAt(t).since < h.gullHolds) assert.ok(h.gullAt(t - .3).aim > .3)
