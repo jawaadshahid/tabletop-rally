@@ -25,3 +25,18 @@ export function deliveryUrl(name: string, bytes: Buffer, approved: Set<string>) 
   const key = deliveryKey(name, bytes)
   if (key && approved.has(key)) return assetOrigin + '/' + key
 }
+
+export const releasePath = '_ledge/release.json'
+
+// The public release index only contains fingerprints, never a directory of audio URLs.
+export function fingerprint(key: string) {
+  return createHash('sha256').update(key).digest('hex')
+}
+
+export function approvedRelease(data: unknown, commit: string): Set<string> {
+  if (!data || typeof data !== 'object' || !/^[a-f0-9]{40}$/.test(commit)) return new Set()
+  const release = data as { version?: number; current?: { commit: string; ids: string[] } }
+  const current = release.current
+  if (release.version !== 1 || !current || current.commit !== commit || !Array.isArray(current.ids)) return new Set()
+  return new Set(current.ids.filter(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)))
+}
