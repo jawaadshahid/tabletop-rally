@@ -2,6 +2,8 @@ import { SceneryWindow } from './stream.ts'
 import { Primitives } from './primitives.ts'
 import { monitor } from './monitor.ts'
 import { drawEverything } from '../garage/warm-up.ts'
+import { floorOpenings } from './floor-layout.ts'
+import { hazardArt } from './hazard-art.ts'
 import { loftStorage } from './storage.ts'
 import { sectionArt } from './art.ts'
 import { connectLoft, present } from './network.ts'
@@ -23,15 +25,16 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW)
 const decorate = sectionArt(app)
 const pool = new Primitives()
 const storage = loftStorage(app,pool)
+const hazardModels = hazardArt(app)
 const camera = new pc.Entity()
 camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, toneMapping: pc.TONEMAP_NEUTRAL, gammaCorrection: pc.GAMMA_SRGB, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
 app.root.addChild(camera)
 const sun = new pc.Entity()
-sun.addComponent('light', { type: 'directional', color: new pc.Color(1,.93,.84), intensity: 1.35 })
+sun.addComponent('light', { type: 'directional', color: new pc.Color(1,.97,.92), intensity: 1.20 })
 sun.setEulerAngles(-55,30,0)
 app.root.addChild(sun)
-app.scene.ambientLight.set(.31,.30,.29)
+app.scene.ambientLight.set(.47,.47,.46)
 const materials = new Map<string,pc.StandardMaterial>()
 function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:number, d:number, h:number, angle=0) {
   let mat = materials.get(tint)
@@ -65,7 +68,7 @@ const models = colours.map(colour => {
 function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   const id = part.id
   function plank(a: number,b: number,tint: string) {
-    const deck = box(root,tint,0,0,0,1,1,1)
+    const deck = storage.timber(root,0,0,0,1,1,1)
     const rails = [-99,99].map(y => box(root,'#ffca5b',0,y,0,1,1,1))
     function position() {
       const from = height(part,a), to = height(part,b)
@@ -81,8 +84,8 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     position()
   }
   if (id === 'jump' || id === 'bypass') {
-    box(root,'#573824',380,0,13,120,200,26)
-    box(root,'#76442c',726,0,30,228,202,60)
+    storage.timber(root,380,0,13,120,200,26,0,true)
+    storage.timber(root,726,0,30,228,202,60,0,true)
     plank(200,440,'#c59258')
     yield
     plank(440,opening.left,'#df8737')
@@ -95,11 +98,11 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   }
   if (id === 'bypass') {
     const { left, right, height } = opening
-    box(root,'#a66638',(left+right)/2,part.sign*52.5,height-6,right-left,105,12)
+    storage.timber(root,(left+right)/2,part.sign*52.5,height-6,right-left,105,12)
     for (let i=0;i<6;i++) box(root,'#ffe799',left+9+i*18,part.sign*52,height+1,8,100,2)
   }
   if (id === 'tunnel') {
-    const lid = box(root,'#bc7742',600,0,49,310,142,8)
+    const lid = storage.timber(root,600,0,49,310,142,8)
     const tape = box(root,'#ffcf88',600,0,54,32,142,2)
     updates.push(() => {
       lid.enabled = tape.enabled = !race.drivers.some(d => d.active && Math.abs(d.car.x-part.start-600)<260)
@@ -109,12 +112,11 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     for (const lamp of part.lamps) {
       const shade = new pc.Entity()
       root.addChild(shade)
-      box(shade,'#ffdb64',0,0,0,34,34,24).render!.type = 'sphere'
-      box(shade,'#ce4826',0,0,12,48,48,14).render!.type = 'cylinder'
-      box(shade,'#ffd376',0,0,6,50,50,3).render!.type = 'cylinder'
-      box(shade,'#403137',0,0,23,16,16,10).render!.type = 'cylinder'
-      const shadow = box(root,'#714535',lamp.x,0,1,52,50,1)
-      shadow.render!.type = 'cylinder'
+      if(!hazardModels.make('LoftPendant',shade,0,0,0,50,50,35)) {
+        box(shade,'#ce4826',0,0,12,48,48,14).render!.type = 'cylinder'
+        box(shade,'#ffd376',0,0,6,50,50,3).render!.type = 'cylinder'
+      }
+      const shadow = storage.cast(root,lamp.x,0,.6,68,65)
       const cord = box(root,'#30272c',lamp.x,0,0,3,3,1)
       updates.push(()=>{
         const swing = lamp.y-lamp.side*39
@@ -133,40 +135,41 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       const tape = new pc.Entity()
       root.addChild(tape)
       tape.setLocalPosition(x,6,43*part.sign)
-      box(tape,'#21202a',0,0,29,65,12,70)
-      box(tape,['#ef6949','#53afa6','#eeaf3f'][i%3],0,0,65,62,10,2)
-      box(tape,'#eee0bf',0,-part.sign*6.5,49,48,1,14)
-      box(tape,'#fff3d9',0,part.sign*6.5,48,45,1,13)
-      for (const offset of [-17,17]) {
-        box(tape,'#b4aea1',offset,part.sign*6.5,24,16,1,16)
-        box(tape,'#38343c',offset,part.sign*7.5,24,8,1,8)
+      if(!hazardModels.make('LoftVHS',tape,0,0,0,65,12,70)) {
+        box(tape,'#21202a',0,0,35,65,12,70)
+        box(tape,'#eee0bf',0,-part.sign*6.5,49,48,1,14)
       }
-      updates.push(()=>tape.setLocalEulerAngles(-part.sign*90*tilt(part,i),0,0))
+      const shade=storage.cast(root,x,43*part.sign,.5,82,30)
+      updates.push(()=>{
+        const fallen=tilt(part,i)
+        tape.setLocalEulerAngles(-part.sign*90*fallen,0,0)
+        shade.setLocalPosition(x+5,.5,part.sign*(43-20*fallen)+5)
+        shade.setLocalScale(82,1,30+60*fallen)
+      })
     }
   }
   if (id === 'insulation') {
     for (let x=460;x<760;x+=40) {
       if(x%80===60)yield
       const y = insulation(x)*part.sign
-      box(root,'#df847c',x,y,1,40,84,2)
-      for (let i=0;i<4;i++) {
-        box(root,i%2?'#ffa998':'#ffc1a8',x,y+i*20-30,4,39,25,9,(x+i)*.07).render!.type='sphere'
-      }
+      if(!hazardModels.make('LoftInsulation',root,x,y,0,40,84,48,(x%3-1)*.03))
+        box(root,'#df847c',x,y,3,40,84,6)
+
     }
   }
   if (id === 'packing') {
     for (const patch of spill) {
-      box(root,'#d8b88e',patch.x,patch.y,1,180,106,2)
-      for (let i=0;i<28;i++) {
-        if(i%12===0) yield
-        box(root,i%3?'#f4ecd9':'#fffbee',patch.x+(i*71)%166-83,patch.y+(i*33)%92-46,4,16,8,6,i)
-      }
+      if(!hazardModels.make('LoftPackingScatter',root,patch.x,patch.y,0,180,106,95))
+        for(let i=0;i<28;i++) {
+          if(i%12===0)yield
+          box(root,'#f4ecd9',patch.x+(i*71)%166-83,patch.y+(i*33)%92-46,4,16,8,6,i)
+        }
+
     }
   }
   if (id === 'hatch' || id === 'jump' || id === 'bypass') {
     const [a,b,w] = id === 'hatch' ? [420,780,54] : [opening.left,opening.right,105]
-    box(root,'#241b1b',(a+b)/2,0,1,b-a,w*2,2)
-    for (const side of [-1,1]) box(root,'#ed963f',(a+b)/2,side*w,3,b-a,6,4)
+    for (const side of [-1,1]) box(root,'#b97a35',(a+b)/2,side*w,1,b-a,6,3)
     yield
     for (const x of [a,b]) for (let y=-w+9;y<w;y+=19) box(root,'#ffbc51',x,y,3,15,9,3,.5)
   }
@@ -174,10 +177,9 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     for (const board of part.boards) {
       yield
       const y = board.side*52
-      box(root,'#261b17',board.x,y,1,140,105,2)
       const panel = new pc.Entity()
       root.addChild(panel)
-      box(panel,'#9c6542',0,0,3,140,104,4)
+      storage.timber(panel,0,0,2,140,104,4,0,true)
       for (let i=0;i<5;i++) box(panel,'#45271c',i%2*9-5,i*20-40,6,34,5,2,i%2 ? .87 : -.87)
       for (const side of [-1,1]) box(panel,'#ffc059',side*64,0,6,7,103,2)
       updates.push(() => {
@@ -188,14 +190,15 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   }
   if (id === 'rollers') {
     for (const roll of part.rollers) {
-      const drum = box(root,'#c64d32',roll.x,0,16,32,32,32)
-      drum.render!.type = 'cylinder'
-      const band = box(root,'#ffdc8a',roll.x,0,16,34,8,34)
-      band.render!.type = 'cylinder'
-      for (const node of [drum,band]) {
-        node.setLocalEulerAngles(0,0,90)
-        updates.push(() => node.setLocalPosition(roll.x,16,roll.y))
-      }
+      const drum=hazardModels.make('LoftPaperRoll',root,roll.x,0,16,32,32,32)
+        ?? box(root,'#c64d32',roll.x,0,16,32,32,32)
+      if(drum.render?.type==='box')drum.render.type='cylinder'
+      drum.setLocalEulerAngles(0,0,90)
+      const shade=storage.cast(root,roll.x,0,.5,46,42)
+      updates.push(() => {
+        drum.setLocalPosition(roll.x,16,roll.y)
+        shade.setLocalPosition(roll.x+4,.5,roll.y+6)
+      })
     }
   }
 }
@@ -219,14 +222,26 @@ function scene(part:Part) {
 function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
   const { gap, kind } = part
   storage.floor(root,part)
+  const cuts=floorOpenings(part)
+  // Reveal depth and structural timber below the actual visual cutout,
+  // rather than painting a black square on an intact floor plane.
+  for(const opening of cuts) {
+    const {left,right,near,far}=opening
+    const w=right-left,d=far-near,cx=(left+right)/2,cy=(near+far)/2
+    box(root,'#2c241f',cx,cy,-78,w,d,4)
+    for(const x of [left-3,right+3]) storage.timber(root,x,cy,-10,6,d,20,0,true)
+    for(const y of [near-3,far+3]) storage.timber(root,cx,y,-10,w,6,20,0,true)
+    for(let x=left+30;x<right;x+=74) storage.timber(root,x,cy,-53,11,d,22,0,true)
+    yield
+  }
   for (let i = 0; i < 12; i++) {
     if(i%5===0) yield
     const x = i * 100 + 50
     if (gap && i >= 4 && i < 8) {
-      for (const offset of [-34,34]) box(root,'#dfb57a',x,gap.y+offset,-6,100,67,12)
+      for (const offset of [-34,34]) storage.timber(root,x,gap.y+offset,-6,100,67,12)
       continue
     }
-    box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,part.path ? 1700 : 850,12)
+    if(!cuts.length)box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,part.path ? 1700 : 850,12)
     if (!part.path && i % 3 === 0 && (kind<4 || i===0)) {
       const angle = Math.atan2(part.line[i+1]-part.line[i],100)
       for (const side of [-1,1]) {
@@ -265,6 +280,11 @@ picker.onchange = () => {
   location.search = params.toString()
 }
 const auto = params.has('auto')
+// Opt-in dev inspection only: a stationary render camera, not a race restart,
+// and never a network camera. Normal gameplay and autopilot are untouched.
+const inspected=import.meta.env.DEV && params.get('review')==='1' && !auto && !params.has('network')
+  ? Number(params.get('inspect')) : 0
+const staticInspection=Number.isFinite(inspected) && inspected>=100 && inspected<=1100
 function createRace(seed: number) {
   return new LoftRace(seed,firstSection(seed,params.get('section')))
 }
@@ -325,6 +345,16 @@ const selectModel = carModels(app)
 
 let lag = 0
 let started = false
+function renderView() {
+  if(!staticInspection || started || network) return race.camera
+  const part=race.road.at(race.camera.x)
+  if(part.path) {
+    const pose=part.path.pose(part.path.length*inspected/span)
+    return {x:part.start+pose.x,y:pose.y}
+  }
+  const x=part.start+inspected
+  return {x,y:race.road.centre(x)}
+}
 app.on('update', (dt:number) => {
   lag += network ? fixedStep : Math.min(dt,.1)
   while (lag >= fixedStep) {
@@ -351,7 +381,7 @@ app.on('update', (dt:number) => {
   const busy=scenery.busy
   const start=stats ? performance.now() : 0
   const halfWidth=camera.camera!.orthoHeight*camera.camera!.aspectRatio
-  scenery.step(race.road.active,race.camera.x,halfWidth)
+  scenery.step(race.road.active,renderView().x,halfWidth)
   stats?.record(start,performance.now()-start,!!busy || scenery.arrivals!==before,scenery,pool.count)
   for (const {car,active,slot,lives} of race.drivers) {
     const { car:model, shadow } = models[slot]
@@ -369,22 +399,24 @@ app.on('update', (dt:number) => {
     const slope = car.vz === undefined ? (height(surface,local+2)-height(surface,local-2))/4 : car.vz/Math.max(100,car.vx)
     model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
   }
-  const {x,y} = race.camera
+  const {x,y} = renderView()
   camera.setPosition(x,1000,y+1000/Math.tan(70*Math.PI/180))
   const me = race.drivers[network?.read().slot ?? 0]
   buttons.meter(me.car.charge)
-  info.textContent = 'R'+race.round+' · '+(1+Math.floor(x/span))+' / '+race.road.at(x).name
+  info.textContent = (staticInspection && !started && !network ? 'Art view · ' : 'R'+race.round+' · ')+(1+Math.floor(x/span))+' / '+race.road.at(x).name
   // Optional browser art review: read-only location evidence for repeatable
   // mid-section screenshots, without driving or moving the camera for tests.
   if (import.meta.env.DEV && params.get('review') === '1') {
     const part = race.road.at(x)
     info.dataset.artReview = JSON.stringify({ seed:race.road.seed, index:part.index,
-      id:part.id, sign:part.sign, localX:x-part.start, cameraX:x })
+      id:part.id, sign:part.sign, localX:x-part.start, cameraX:x,
+      mode:staticInspection&&!started&&!network?'static':'drive' })
   }
   if (network) {
     if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms'
     return
   }
+  if(staticInspection&&!started&&!network) { banner.textContent=''; return }
   banner.textContent = race.roundWinner !== undefined ?
     names[race.roundWinner]+' won the '+(race.winner === undefined?'round':'match') :
     !me.lives ? 'Out · Watching' : !me.active ? 'Life lost · Back next round' :
@@ -393,13 +425,15 @@ app.on('update', (dt:number) => {
 })
 async function boot() {
   banner.textContent='Preparing the Loft…'
-  await Promise.all([storage.ready,decorate.ready,...models.map(({car},slot)=>selectModel(car,0,colours[slot]))])
+  await Promise.all([storage.ready,decorate.ready,hazardModels.ready,...models.map(({car},slot)=>selectModel(car,0,colours[slot]))])
   const samples = new pc.Entity()
   app.root.addChild(samples)
   storage.samples(samples)
   decorate.samples(samples)
-  scenery.step(race.road.active,race.camera.x,camera.camera!.orthoHeight*camera.camera!.aspectRatio)
-  camera.setPosition(race.camera.x,1000,race.camera.y+1000/Math.tan(70*Math.PI/180))
+  hazardModels.samples(samples)
+  const view=renderView()
+  scenery.step(race.road.active,view.x,camera.camera!.orthoHeight*camera.camera!.aspectRatio)
+  camera.setPosition(view.x,1000,view.y+1000/Math.tan(70*Math.PI/180))
   drawEverything(app,camera.camera!,sun.light!)
   samples.destroy()
   banner.textContent=''

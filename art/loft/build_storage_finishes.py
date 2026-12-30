@@ -5,6 +5,9 @@ The game scales the carton to the existing wall footprint; it never changes phys
 """
 from pathlib import Path
 import sys
+import json
+import math
+import numpy as np
 import bpy
 from mathutils import Vector
 
@@ -44,8 +47,39 @@ def finish(name, colour, rough, base=None, normal=None):
         mat.node_tree.links.new(n.outputs['Normal'],shader.inputs['Normal'])
     return mat
 
-wood=finish('Aged oak boards',(1,1,1),.82,
-    image('art/office/textures/planks.png',1024),image('art/office/textures/planks-nrm.png',512,True))
+# Bake procedural board ends, subtle nail impressions and uneven patina
+# into the original shared oak map. No full-screen transparent floor layer
+# in the game. Texture resolution stays 1024; the normal map repeats twice
+# across the width without a duplicate map.
+oak=image('art/office/textures/planks.png',1024)
+pixels=np.array(oak.pixels[:],dtype=np.float32).reshape(1024,1024,4)
+data=np.tile(pixels[:,:,:],(2,1,1))[::2,:,:].copy()
+# Sixteen rows at the identical position as the repeated oak grain.
+yy,xx=np.mgrid[0:1024,0:1024]
+rng=np.random.default_rng(137)
+age=np.ones((1024,1024),np.float32)
+for row in range(16):
+    y0=row*64
+    x0=90+(row*127)%290
+    for x in range(x0,1024,320+(row%3)*46):
+        age[y0+2:y0+62,max(0,x-1):min(1024,x+1)]*=.73
+        age[y0+3:y0+61,min(1023,x+1):min(1024,x+3)]*=1.05
+        for nx in [x-6,x+8]:
+            for ny in [y0+9,y0+53]:
+                ylo=max(0,ny-3);yhi=min(1024,ny+4);xlo=max(0,nx-3);xhi=min(1024,nx+4)
+                d2=(xx[ylo:yhi,xlo:xhi]-nx)**2+(yy[ylo:yhi,xlo:xhi]-ny)**2
+                age[ylo:yhi,xlo:xhi]*=1-.24*np.exp(-d2/2.5)
+for i in range(30):
+    x=rng.uniform(0,1024);y=rng.uniform(0,1024);r=rng.uniform(22,112)
+    age+=rng.uniform(-.09,.05)*np.exp(-((xx-x)**2+(yy-y)**2)/(r*r))
+age*=1-.08*np.maximum(0,(np.abs(yy-512)-320)/192)
+data[:,:,:3]*=age[:,:,None]
+data=np.clip(data,0,1)
+aged=bpy.data.images.new('Loft aged oak',width=1024,height=1024)
+aged.pixels.foreach_set(data.ravel());aged.pack()
+wood=finish('Aged oak boards',(1,1,1),.82,aged,image('art/office/textures/planks-nrm.png',512,True))
+timber=finish('Loft rough sawn timber',(1,1,1),.85,image('art/garage/textures/timber.png',256),
+    image('art/garage/textures/timber-nrm.png',128,True))
 bpy.ops.mesh.primitive_plane_add(size=1)
 floor=bpy.context.object
 floor.name='LoftFloor'
@@ -107,6 +141,7 @@ def block(name,loc,scale,mat,bevel=.025):
         norm=o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
         bpy.ops.object.modifier_apply(modifier=norm.name)
     pieces.append(o)
+    return o
 
 block('Canvas lower shell',(0,0,.39),(.97,.94,.76),fabric,.045)
 block('Canvas lid',(0,0,.85),(.98,.95,.25),fabric,.045)
@@ -140,8 +175,10 @@ case.data.update()
 # the already shared oak / fabric maps, and the original Office page texture.
 # Every named kit object is one joined mesh; no per-slat scene nodes.
 pages=finish('Old book pages',(.78,.70,.51),.94,image('art/office/textures/pages.png',128))
-cloth=finish('Stored blanket',(.27,.34,.32),.95)
-cover=finish('Cloth book covers',(.21,.12,.075),.84)
+cloth=fabric.copy();cloth.name='Stored blanket'
+cover=finish('Cloth book covers',(.072,.16,.13),.84)
+bookArt=finish('Original Office book artwork',(1,1,1),.8,image('art/office/textures/covers.png',512))
+coverUV=json.loads((ROOT/'art/office/textures/covers.json').read_text())['where']['atlas']
 binding=finish('Book binding and foil',(.56,.35,.12),.69)
 
 def joined(name):
@@ -159,44 +196,65 @@ def joined(name):
 pieces.clear()
 # Vertical wooden side battens and horizontal ribs, open at the top. This is
 # not an opaque cube painted with grooves; inner surfaces remain visible.
-block('Crate base',(0,0,.08),(.98,.98,.16),wood,.014)
+block('Crate base',(0,0,.08),(.98,.98,.16),timber,.014)
 for x in [-.445,.445]:
     for y in [-.445,.445]:
-        block('Crate corner post',(x,y,.53),(.10,.10,.94),wood,.01)
+        block('Crate corner post',(x,y,.53),(.10,.10,.94),timber,.01)
 for z in [.24,.53,.82]:
     for y in [-.455,.455]:
-        block('Crate long slat',(0,y,z),(.98,.073,.22),wood,.009)
+        block('Crate long slat',(0,y,z),(.98,.073,.22),timber,.009)
     for x in [-.455,.455]:
-        block('Crate end slat',(x,0,z),(.073,.86,.22),wood,.009)
+        block('Crate end slat',(x,0,z),(.073,.86,.22),timber,.009)
 for y in [-.395,.395]:
-    block('Crate rim',(0,y,.955),(.96,.16,.09),wood,.016)
+    block('Crate rim',(0,y,.955),(.96,.16,.09),timber,.016)
 for x in [-.435,.435]:
-    block('Crate end rim',(x,0,.955),(.09,.65,.09),wood,.016)
+    block('Crate end rim',(x,0,.955),(.09,.65,.09),timber,.016)
 # Folded dusty textile, physically recessed from the rim. Shared silhouette;
 # the creases are geometric rather than high frequency texture noise.
-for n,(x,y,z,w,d) in enumerate([(-.16,.02,.28,.53,.73),(-.12,.00,.42,.51,.69),(-.16,.03,.56,.50,.64)]):
+for n,(x,y,z,w,d) in enumerate([(-.16,.02,.28,.53,.73),(-.12,.00,.42,.51,.69),(-.16,.03,.55,.50,.64),(-.29,.02,.65,.15,.61)]):
     block('Folded blanket',(x,y,z),(w,d,.17),cloth,.06)
 joined('LoftCrate')
 
-for n,(height,w,d,x,y,angle) in enumerate([(.32,.91,.83,0,0,.02),(.31,.82,.76,-.025,.035,-.085),(.31,.77,.67,.065,-.04,.10)]):
+for n,(height,w,d,x,y,angle) in enumerate([(.32,.73,.90,0,0,.02),(.31,.64,.81,-.025,.035,-.085),(.31,.59,.76,.065,-.04,.10)]):
     z=sum([.32,.31,.31][:n])
     # Set each whole volume's pose about its own centre.
     start=len(pieces)
     block('Page block',(x,y,z+height*.50),(w*.94,d*.88,height*.79),pages,.012)
     for dz in [height*.055,height*.945]:
-        block('Hardback cover',(x,y,z+dz),(w,d,height*.11),cover,.012)
+        o=block('Hardback cover',(x,y,z+dz),(w,d,height*.11),cover,.012)
+        if n==2 and dz>height*.5:
+            o.data.materials.append(bookArt)
+            layer=o.data.uv_layers.active
+            u0,v0,u1,v1=coverUV
+            for face in o.data.polygons:
+                if face.normal.z<.95:continue
+                face.material_index=1
+                for li in face.loop_indices:
+                    v=o.data.vertices[o.data.loops[li].vertex_index].co
+                    layer.data[li].uv=(u0+(v.x/w+.5)*(u1-u0),v0+(v.y/d+.5)*(v1-v0))
     block('Spine',(x,y-d*.455,z+height*.5),(w,d*.10,height),cover,.018)
     for dx in [-.32,.32]:
         block('Spine gilding',(x+w*dx,y-d*.508,z+height*.50),(.018,.012,height*.67),binding,.003)
     for o in pieces[start:]:
         co=o.location.copy()
         co.x-=x;co.y-=y
-        import math
         o.location.x=x+math.cos(angle)*co.x-math.sin(angle)*co.y
         o.location.y=y+math.sin(angle)*co.x+math.cos(angle)*co.y
         o.rotation_euler.z=angle
-joined('LoftBooks')
-
+book=joined('LoftBooks')
+# A second genuine cover from the existing Office atlas, sharing the same
+# image and normal resources. Alternate used on different storage clusters.
+alt=book.copy();alt.data=book.data.copy()
+alt.name='LoftBooksAlt';bpy.context.collection.objects.link(alt)
+u0,v0,u1,v1=coverUV
+a0,b0,a1,b1=json.loads((ROOT/'art/office/textures/covers.json').read_text())['where']['cover21']
+uv=alt.data.uv_layers.active
+for f in alt.data.polygons:
+    if alt.data.materials[f.material_index]!=bookArt:continue
+    for li in f.loop_indices:
+        p=uv.data[li].uv
+        p.x=a0+(p.x-u0)/(u1-u0)*(a1-a0)
+        p.y=b0+(p.y-v0)/(v1-v0)*(b1-b0)
 out=ROOT/'src/assets/loft/loft-finishes.glb'
 bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_image_format='WEBP',export_image_quality=88,export_cameras=False,export_lights=False,export_animations=False)
 print(f'{out}: {out.stat().st_size} bytes')

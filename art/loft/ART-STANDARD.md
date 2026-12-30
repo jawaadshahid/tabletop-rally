@@ -208,3 +208,60 @@ from the driving edge on selected boxes. Existing collider footprints, route
 and simulation are untouched. Correct the canvas fill mode so the camera
 viewport and canvas match. Render both mirrored representative storage scenes
 again before accepting or expanding. This pass is not yet visually approved.
+
+### Pass 2 runtime comparison — REVISE
+
+[Run 52811685690](https://github.com/jawaadshahid/tabletop-rally/actions/runs/52811685690),
+commit `9525a5a14412c6f2f2887a2fe3d1f6f9118b8cc0`: the Garage overlay was
+dismissed, all four representative Loft drive/crossing scenes succeeded and
+the viewport now fills 960×540. Measured the actual images against the Garage,
+Home Office, Games Room and Kitchen references. Nursery standalone preview
+remained blank and the stricter check failed it (no Nursery quality claim).
+
+The new crates, book silhouettes and stacked parcels improved variety, but
+the key/ambient balance and full-floor transparent wear layer resulted in an
+overly amber, dark appearance. Shadows were too diffuse/heavy. The book stack
+looked like a plain box, and the blanket inside the crate looked like a solid
+block. The hazard crossings still used primitive labels and opaque black
+rectangles. **Reject this pass as final.** SwiftShader was visibly slower;
+its timing is not mobile FPS, but avoid the unnecessary transparent floor
+overdraw before physical performance testing.
+
+## Pass 3 — material, hazard and environmental revision (under review)
+
+- Baked the seams, restrained dust and nail impressions into one 1024px
+  albedo atlas using the original oak grain; removed the full-floor blending
+  pass. Kept the prior normal map with repeat UVs. Restored more neutral light
+  and smaller, gentler shared contact/cast shadows.
+- Reviewed the updated storage kit at driving scale in Blender: the new book
+  cover actually reads as the original Home Office Woodland Birds artwork;
+  an alternate cover uses the same existing atlas, rough-sawn textured crate
+  slats and woven blanket instead of flat colours. The asset-level review is
+  not a replacement for the actual WebGL2 comparison.
+- Candidate storage materials now cover the ordinary side walls across the
+  remaining sections; keep distinctive themed clusters, a clear collision
+  edge and sparse larger rear props outside every solid wall. Use textured
+  timber near path bends and tunnel supports; retain the existing route and
+  exact collision rectangles. Slalom crates and trunk-fork obstacles get
+  physical meshes sized to their original collider.
+- Original low-cost shared hazards: pendant, VHS, hollow roll, rounded merged
+  packing scatter and insulation texture. First Blender study rejected the
+  insulation as pink boulders; regenerated an irregular continuous torn
+  blanket with an original 128px fibre texture and reviewed the second study.
+  The hazard templates use the original moving hazard poses; no simulation
+  changes. Replaced opaque floor-hole rectangles with small indexed cutout
+  meshes, exposed timber and dark subfloor; checked rectangle coverage and
+  no overlaps across 100 seeds per applicable type. Ramps/boards use textured
+  wood rather than solid-colour decks.
+- Product art kits (GLBs): 507,328 B finishes, 279,660 B toys, 129,984 B
+  hazard shapes, total 916,972 B. Compare the previous source-toy downloads
+  alone of 1,828,352 B: still about half the previous transfer, with substantially
+  more scene content. The number of geometry/material draws is different;
+  do not infer physical device frame rates from bytes or software capture.
+- The two new `scenes-up/down` suites permit all twenty section types to be
+  inspected at the actual camera scale in each mirror. They are explicitly
+  static artwork views, not driving or multiplayer evidence. The regular
+  drive/cross suite remains. The candidate is still a draft pending actual
+  visual review, repair of any remaining deficiencies, and Jawaad's final
+  physical phone performance/driveability tests.
+

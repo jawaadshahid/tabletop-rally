@@ -65,3 +65,14 @@ opt-in development workflow uses GitHub-hosted Chrome with software WebGL2
 rendering. Use it when local graphical playback is unavailable, and inspect
 the actual captures as part of the author artwork comparison. It is **not a
 required merge check** and does not replace actual phone driveability testing.
+
+The hosted software runner was verified in run 52810425966. The second actual
+review (52811685690) exposed the over-dark floor and shadow treatment plus
+remaining primitive hazard art; see ART-STANDARD.md for the rejected pass and
+third candidate. The standalone Nursery developer preview captured blank
+frames with SwiftShader; the tool flags them and now uses the local direct
+game route instead. The optional `scenes-up/down` suites can inspect every
+Loft section without affecting the race state. Keep these workflows optional,
+inspect their artifacts, and do not conflate software renderer frame intervals
+with phone benchmarks. Salman can continue campaign independently; do not
+merge the Loft or the tooling PR without Jawaad's final review.

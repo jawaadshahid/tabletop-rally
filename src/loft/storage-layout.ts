@@ -26,7 +26,31 @@ function needed(a:Wall,b:Wall) {
 }
 export function cartonSize(part:Part,i:number) {
   const wall=part.walls[i]
-  const trim=Math.max(...[-2,2].map(step=>part.walls[i+step] ? needed(wall,part.walls[i+step]):0))
+  const trim=Math.max(...[-2,2].map(step=>i+step>=0 && i+step<(part.gap?16:24) && part.walls[i+step] ? needed(wall,part.walls[i+step]):0))
   return {w:Math.max(2,wall.length*2-5-2*trim),d:wall.width*2-1,
     h:[32,41,35,44,38][Math.floor(i/2)%5]+(i%2)*.6}
+}
+
+// Larger storage behind (never within) the physical wall. Only sparse,
+// separated clusters and never across the joist opening or path turns.
+export function backdrop(part:Part,i:number) {
+  if(part.path || part.gap || ![3,8,15,20].includes(i)) return
+  const wall=part.walls[i]
+  if(Math.abs(wall.heading)>.5)return
+  const side=i%2?1:-1, w=132, d=104, gap=wall.width+d/2+12
+  const item={x:wall.x-Math.sin(wall.heading)*side*gap,
+    y:wall.y+Math.cos(wall.heading)*side*gap,w,d,heading:wall.heading}
+  if(item.x-part.start<90 || item.x-part.start>1110)return
+  // A bend can send the outside row towards another bay. Skip the cluster
+  // if it would intersect any of the original solid rectangles.
+  for(const a of part.walls) {
+    const dx=item.x-a.x,dy=item.y-a.y
+    const separated=[a.heading,a.heading+Math.PI/2,item.heading,item.heading+Math.PI/2].some(h=>{
+      const aReach=Math.abs(Math.cos(h-a.heading))*a.length+Math.abs(Math.sin(h-a.heading))*a.width
+      const bReach=Math.abs(Math.cos(h-item.heading))*w/2+Math.abs(Math.sin(h-item.heading))*d/2
+      return Math.abs(dx*Math.cos(h)+dy*Math.sin(h))>aReach+bReach+3
+    })
+    if(!separated)return
+  }
+  return item
 }
