@@ -78,6 +78,39 @@ test('each hazard warns before it does anything', () => {
   }
 })
 
+const passing = (x, y, vx, vy = 0) => ({ x, y, z: 5, vx, vy, phase: 'surface' })
+
+test('the gull goes for where a car on the towel will be, and leaves everyone else alone', () => {
+  const { spots } = spec.gull, wait = h.gullAims + h.gullWarns + .1
+  for (const [i, spot] of spots.entries()) for (const way of [-250, 0]) {
+    const car = passing(spot.x - way * wait, spot.y, way)
+    if (car.x > Math.max(...spots.map(s => s.x)) + 700) continue
+    assert.equal(h.nextPeck(spec, (i + 1) % spots.length, () => .5, [car]), i)
+  }
+  const nobody = h.nextPeck(spec, 3, () => .2)
+  assert.equal(h.nextPeck(spec, 3, () => .2, [passing(track.points[600][0], track.points[600][1], 0)]), nobody)
+  assert.equal(h.nextPeck(spec, 3, () => .2, [{ ...passing(spots[5].x, spots[5].y, 0), phase: 'crashed' }]), nobody)
+})
+
+test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab', () => {
+  const across = (x, y) => {
+    let best = Infinity, at = 0
+    for (const [i, p] of track.points.entries()) { const far = Math.hypot(p[0] - x, p[1] - y); if (far < best) { best = far; at = i } }
+    return best - edges[at]
+  }
+  let crab = 0, ball = 0, all = 0
+  for (let t = 0; t < h.beachCycle; t += .05, all++) {
+    const c = h.crabAt(spec.crab, t), b = h.ballAt(spec, { ...h.newClock(), time: t })
+    if (c.out > .6 && across(c.x, c.y) < 0) crab++
+    if (across(b.x, b.y) < spec.ball.radius) ball++
+  }
+  assert.ok(crab / all > .3, `the crab: ${(crab / all).toFixed(2)}`)
+  assert.ok(ball / all > .4, `the ball: ${(ball / all).toFixed(2)}`)
+  const mid = h.crabAt(spec.crab, h.crabEvery / 2 + 2.2)
+  assert.equal(mid.part, .5)
+  assert.ok(-across(mid.x, mid.y) - spec.crab.radius > 14, 'a car fits beside it')
+})
+
 test('what a room sends is what everyone sees, and is small', () => {
   const clock = { ...h.newClock(), time: 5.25, ball: { x: 12, y: -4, vx: 30, vy: 2 }, squirts: [3, 7], gull: [2, 5] }
   const packed = packBeach(clock), back = beachBetween(JSON.parse(JSON.stringify(packed)))

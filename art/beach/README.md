@@ -13,7 +13,8 @@ Along duckboards at the foot of the dune, over a striped towel, up a scaffold bo
 as it falls to the sea, across wet sand into a sandcastle by its drawbridge, round the keep and out over a slate, along the water's edge,
 up a slab onto the rocks between two pools, down to the wrack line, and back through the dry sand past a beach ball.
 
-A line drawn in the sand marks the road. It may be crossed: the soft sand beyond only slows a car. The moat, the hole, the pools and the
+A line drawn in the sand marks the road, with an arrow every so often. Where the road turns off the groyne at the water's edge there is a
+chalked arrow on the last boards and a deeper one in the sand below. It may be crossed: the soft sand beyond only slows a car. The moat, the hole, the pools and the
 sea beyond low water are not to be driven into.
 
 ## What the beach does
@@ -23,10 +24,15 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
 - **The sea.** A wave every 8 seconds, each of three reaching a different distance. It carries a car up the beach as it runs and drags it
   back as it drains. The sand it leaves is slippery until it dries.
 - **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.
-- **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it.
-- **The herring gull** is after the chips dropped on the towel. It walks or flaps to the next, draws back its head, and stabs.
-- **The shore crab** lifts its claws, then runs from one rock pool to the other across the road. It nips a car round.
-- **The wind** gets up every 12 seconds, pushes cars across the dry sand and rolls the **beach ball** over the road. Cars can knock it.
+- **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it. It picks
+  the hole a passing car is heading for, if there is one.
+- **The herring gull** pecks at the towel every 3 seconds. It goes for where a car will be if it carries on as it is; a dark shadow closes
+  in on that spot first. Its beak throws a car up and round, so brake, speed up or change sides.
+- **The shore crab** comes out of a rock pool every 4 seconds, stands in the middle of the road with its claws up, and goes on to
+  the other pool. It nips a car round: pass either side.
+- **The wind** gets up every 12 seconds, pushes cars across the dry sand.
+- **The beach ball** bounces to and fro over the road all the time, there and back in 4 seconds, higher in the wind. It shoves cars
+  aside, and they can knock it away.
 - **Bladderwrack** on the rocks and the wrack line is slippery; soft sand drags.
 
 ## What makes it

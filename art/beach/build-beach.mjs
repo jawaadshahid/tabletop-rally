@@ -309,14 +309,14 @@ const hazards = {
   // where each wave throws spray across the road.
   sea: { low: r2(Y(tide.low)), high: r2(Y(tide.high)), from: r2(X(groyne.x1)), to: r2(X(7.3)), spray: zone('Spray', groyne.x0, 4.55, groyne.x1, groyne.end, 0, .5) },
   squirts,
-  // The gull is after the chips that have been dropped on the towel: one on this half of the road or that, all the way along. It
+  // The gull pecks at whoever drives over the towel, or at a chip if nobody does: on this half of the road or that, all along. It
   // stands off the towel to reach each, behind it for the half nearer the dune and in front for the other (beach-things.ts).
-  gull: { ...spot(4.05, .34, 0), radius: m(.05), spots: [[5.16, 1.12], [4.86, .9], [4.5, 1.12], [4.22, .9], [3.94, 1.12], [3.7, .9], [3.44, 1.1]].map(([x, y]) => spot(x, y, pile)) },
+  gull: { ...spot(4.05, .34, 0), radius: m(.05), spots: [[5.16, 1.12], [4.86, .9], [4.5, 1.12], [4.22, .9], [3.94, 1.12], [3.7, .9], [3.44, 1.1], [5.1, .9], [4.8, 1.12], [4.5, .9], [4.22, 1.12], [3.96, .9], [3.68, 1.12], [3.42, .9]].map(([x, y]) => spot(x, y, pile)) },
   // The crab goes from one pool to the other across the road, and back again the next time.
-  crab: { from: spot(7.86, 5.02, rock), to: spot(7.94, 5.6, rock), radius: m(.05) },
+  crab: { from: spot(7.88, 5.09, rock), to: spot(7.94, 5.51, rock), radius: m(.065) },
   // The wind: where it blows, which way, and the ball it rolls across the road and lets roll back.
   wind: { ...zone('Wind', 6.9, 1.7, 9.4, 2.95, 0, .5), way: [0, -1] },
-  ball: { from: spot(8.5, 2.86, 0), to: spot(8.5, 1.72, 0), radius: m(.12) },
+  ball: { from: spot(8.36, 2.68, 0), to: spot(8.42, 1.94, 0), radius: m(.12) },
   // What only moves to be looked at: the flag on the keep, and where the sea runs up the channel to the moat.
   flag: spot(castle.x, castle.y + .05, motte + .2),
   channel: [[3.5, 4.9], [3.56, 5.35], [3.48, 5.85]].map(([x, y]) => [r2(X(x)), r2(Y(y))]),
