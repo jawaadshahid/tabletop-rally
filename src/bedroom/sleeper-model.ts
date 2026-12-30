@@ -1,19 +1,19 @@
 // Draws whoever is asleep: reads what art/bedroom/sleeper_body.py wrote, and bends it by where sleeper.ts and `armAt` say their joints are, so that what a car hits is
 // what is seen. It is one skin from the head to the finger tips, so nothing comes apart however they lie.
 import { ADDRESS_CLAMP_TO_EDGE, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, GraphNode, Mat4, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, Quat, SEMANTIC_BLENDINDICES, SEMANTIC_BLENDWEIGHT, Skin, SkinInstance, StandardMaterial, TYPE_FLOAT32, TYPE_UINT8, Texture, Vec3 } from 'playcanvas'
-import type { AppBase } from 'playcanvas'
+import type { AppBase, GraphicsDevice } from 'playcanvas'
 import { changeShader } from '../garage/room-light.ts'
 import { hemPlaces } from './duvet-view.ts'
 import type { armAt } from './hazards.ts'
 import { framesOf, joints } from './sleeper.ts'
 import type { SleeperPose, SleeperSpec } from './sleeper.ts'
 
-type Look = { look: 'skin' | 'hair' | 'shirt'; corners: number; indices: number; low: [number, number, number]; size: number }
+export type Look = { look: 'skin' | 'hair' | 'shirt'; corners: number; indices: number; low: [number, number, number]; size: number }
 const names = ['chest', 'head', 'upperArm', 'foreArm', 'hand', 'shoulder'], deg = 180 / Math.PI
 
 /** The file: how long its heading is, the heading (JSON), then for each look its corners (0 to 65535 across `size`), the ways they face, colours, joints and
  *  their shares, places on the picture, and triangles; each starts on a fourth byte. */
-function read(file: ArrayBuffer) {
+export function readBody(file: ArrayBuffer, names: readonly string[]) {
   const length = new DataView(file).getUint32(0, true), heading = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, length))) as { joints: [string, number[]][]; looks: Look[] }
   if (heading.joints.map(j => j[0]).join() !== names.join()) throw new Error('The sleeper was modelled with other joints')
   let at = 4 + length
@@ -40,29 +40,25 @@ const underDuvet = [{ chunk: 'opacityPS', from: 'void getOpacity() {', to: `
       int hemI = int(min(hemAt, ${(hemPlaces - 2).toFixed(1)}));
       if (vPositionW.z > mix(hemLine[hemI], hemLine[hemI + 1], hemAt - float(hemI)) + hemFrom.z) discard;` }] as const
 
-export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number; x1: number }, hem: Float32Array, bedHigh: number, pillowHigh: number, metres: number, file: ArrayBuffer, painted: ImageBitmap, strands: ImageBitmap, weave?: StandardMaterial) {
-  const device = app.graphicsDevice, root = new Entity('Sleeper', app), { rest, looks } = read(file)
-  app.root.addChild(root)
-  const bones = names.map(name => { const node = new GraphNode(name); root.addChild(node); return node })
-  const skin = new Skin(device, rest.map(([x, y, z]) => new Mat4().setTranslate(-x, -z, y)), names)
-  const pictured = (from: ImageBitmap) => { const t = new Texture(device, { name: 'Sleeper', width: from.width, height: from.height, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 }); t.setSource(from); return t }
-  const picture = pictured(painted), hairs = pictured(strands)
-  const material = (look: Look['look']) => {
-    const m = new StandardMaterial()
-    m.name = 'Sleeper ' + look
-    m.useMetalness = true
-    m.metalness = 0
-    if (look === 'hair') { m.diffuseVertexColor = m.vertexColorGamma = true; m.gloss = .2; m.specularityFactor = .3; m.cull = CULLFACE_NONE; m.diffuseMap = m.opacityMap = hairs; m.opacityMapChannel = 'a'; m.alphaTest = .36 } else { m.diffuseMap = picture; m.diffuse = new Color(.75, .77, .81) }
-    // Skin lets a little light through: it is never quite dark, and warm where it is.
-    if (look === 'skin') Object.assign(m, { gloss: .36, useSheen: true, sheen: new Color(.16, .08, .06), sheenGloss: .35, emissive: new Color(.48, .43, .42), emissiveMap: picture })
-    if (look === 'shirt') { m.gloss = .10; m.cull = CULLFACE_NONE; if (weave?.normalMap) { m.normalMap = weave.normalMap; m.normalMapTiling.set(26, 13); m.bumpiness = .5 } }
-    m.alphaTest ||= .02                                               // so that the shadow it casts leaves the same out: a shadow asks only how see-through a thing is
-    changeShader(device, m, underDuvet)
-    m.update()
-    return m
-  }
-  const hemFrom = new Float32Array([bed.x0 * metres, (hemPlaces - 1) / ((bed.x1 - bed.x0) * metres), 0]), drawn: { instance: MeshInstance }[] = []
-  root.addComponent('render', { castShadows: true, meshInstances: looks.map(part => {
+export function bodyPicture(device: GraphicsDevice, from: ImageBitmap) {
+  const t = new Texture(device, { name: 'Sleeper', width: from.width, height: from.height, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 })
+  t.setSource(from)
+  return t
+}
+export function bodyLook(look: Look['look'], picture: Texture, hairs: Texture, weave?: StandardMaterial) {
+  const m = new StandardMaterial()
+  m.name = 'Sleeper ' + look
+  m.useMetalness = true
+  m.metalness = 0
+  if (look === 'hair') { m.diffuseVertexColor = m.vertexColorGamma = true; m.gloss = .2; m.specularityFactor = .3; m.cull = CULLFACE_NONE; m.diffuseMap = m.opacityMap = hairs; m.opacityMapChannel = 'a'; m.alphaTest = .36 } else { m.diffuseMap = picture; m.diffuse = new Color(.75, .77, .81) }
+  // Skin lets a little light through: it is never quite dark, and warm where it is.
+  if (look === 'skin') Object.assign(m, { gloss: .36, useSheen: true, sheen: new Color(.16, .08, .06), sheenGloss: .35, emissive: new Color(.48, .43, .42), emissiveMap: picture })
+  if (look === 'shirt') { m.gloss = .10; m.cull = CULLFACE_NONE; if (weave?.normalMap) { m.normalMap = weave.normalMap; m.normalMapTiling.set(26, 13); m.bumpiness = .5 } }
+  m.alphaTest ||= .02                                               // so that the shadow it casts leaves the same out: a shadow asks only how see-through a thing is
+  return m
+}
+export function bodyMeshes(device: GraphicsDevice, looks: ReturnType<typeof readBody>['looks'], skin: Skin, bones: GraphNode[], material: (look: Look['look']) => StandardMaterial) {
+  return looks.map(part => {
     const mesh = new Mesh(device), n = part.positions.length / 3
     mesh.setPositions(part.positions)
     mesh.setNormals(part.normals)
@@ -79,9 +75,21 @@ export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number;
     // They reach out of any box drawn round them as they were modelled.
     instance.setCustomAabb(new BoundingBox(new Vec3(), new Vec3(1, 1, 1)))
     instance.cull = false
-    drawn.push({ instance })
     return instance
-  }) })
+  })
+}
+
+export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number; x1: number }, hem: Float32Array, bedHigh: number, pillowHigh: number, metres: number, file: ArrayBuffer, painted: ImageBitmap, strands: ImageBitmap, weave?: StandardMaterial) {
+  const device = app.graphicsDevice, root = new Entity('Sleeper', app), { rest, looks } = readBody(file, names)
+  app.root.addChild(root)
+  const bones = names.map(name => { const node = new GraphNode(name); root.addChild(node); return node })
+  const skin = new Skin(device, rest.map(([x, y, z]) => new Mat4().setTranslate(-x, -z, y)), names)
+  const picture = bodyPicture(device, painted), hairs = bodyPicture(device, strands)
+  const material = (look: Look['look']) => { const m = bodyLook(look, picture, hairs, weave); changeShader(device, m, underDuvet); m.update(); return m }
+  const hemFrom = new Float32Array([bed.x0 * metres, (hemPlaces - 1) / ((bed.x1 - bed.x0) * metres), 0]), drawn: { instance: MeshInstance }[] = []
+  const instances = bodyMeshes(device, looks, skin, bones, material)
+  root.addComponent('render', { castShadows: true, meshInstances: instances })
+  for (const instance of instances) drawn.push({ instance })
 
   const base = new Quat().setFromAxisAngle(Vec3.UP, -90), roll = new Quat(), nod = new Quat(), turned = new Quat(), at = new Vec3(), off = new Vec3(), mat = new Mat4()
   const engine = (v: { x: number; y: number; z: number }, to: Vec3) => to.set(v.x, v.z, v.y)

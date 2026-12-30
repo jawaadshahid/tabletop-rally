@@ -192,7 +192,7 @@ const tops = new Float64Array(24)
 
 /** Everything that says where the duvet is at a moment. `shares` is how much it lies as it does in each of the ways it was laid (art/bedroom/duvet_sim.py):
  *  on their back, with a knee up, on their left and on their right, each with the duvet down and pulled up. */
-export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose; shares: number[] }
+export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose; shares: number[]; /** How flat it lies, 0 to 1, once nobody is under it any more. */ flat?: number }
 export const duvetLies = ['back0', 'back1', 'knee0', 'knee1', 'left0', 'left1', 'right0', 'right1']
 export function duvetShares({ side, knee, up }: Pick<SleeperPose, 'side' | 'knee' | 'up'>) {
   const over = Math.abs(side), lying = [(1 - over) * (1 - knee), (1 - over) * knee, side < 0 ? over : 0, side > 0 ? over : 0]
@@ -265,9 +265,12 @@ export function duvetTop(bed: BedSpec, duvet: Duvet, x: number, y: number) {
   }
   return high
 }
+/** What is left of its hills on the bed when they have got out from under it. Beyond the foot it lies as it did. */
+export const emptied = (bed: BedSpec, { flat = 0 }: Pick<Duvet, 'flat'>, y: number) => flat ? 1 - .78 * flat * smooth((bed.y1 - y) / 140) : 1
 /** How far the duvet lifts a car here above the sheet, or above the heap it has slid down over: nothing where it does not lie. */
 export function duvetOver(bed: BedSpec, duvet: Duvet, x: number, y: number) {
   if (underDuvet(bed, x, y) === undefined) return 0
+  const empty = emptied(bed, duvet, y)
   const { x0, y0, cell, nx, ny, lifts } = laid ?? lay(bed), u = (x - x0) / cell, v = (y - y0) / cell
   const i = Math.max(0, Math.min(nx - 2, Math.floor(u))), j = Math.max(0, Math.min(ny - 2, Math.floor(v))), a = Math.max(0, Math.min(1, u - i)), b = Math.max(0, Math.min(1, v - j)), k = j * nx + i
   let high = 0
@@ -277,5 +280,5 @@ export function duvetOver(bed: BedSpec, duvet: Duvet, x: number, y: number) {
     const lift = lifts[n]
     high += share * ((lift[k] * (1 - a) + lift[k + 1] * a) * (1 - b) + (lift[k + nx] * (1 - a) + lift[k + nx + 1] * a) * b)
   }
-  return high
+  return high * empty
 }

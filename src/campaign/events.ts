@@ -2,6 +2,8 @@
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
 import { aiDriver } from '../../server/ai-driver.ts'
 import { lightBooks } from '../garage/loose-books.ts'
+import { giant, giantRules } from './giant.ts'
+import type { Giant } from './giant.ts'
 import { bathroomRace } from '../../server/bathroom-race.ts'
 import { beachRace } from '../../server/beach-race.ts'
 import { gamesRace } from '../../server/games-race.ts'
@@ -85,7 +87,7 @@ export const rules = {
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
 export type Result = { stars: number; line: string }
-export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn'
+export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
@@ -239,7 +241,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       if (pickups.some(pickup => !pickup.taken) && upTo < task.count && run.clock > 0) return
       const stars = task.stars.filter(least => run.taken >= least).length, one = task.what
       finish(stars, stars === 3 ? task.lost ? 'Every piece saved!' : `Every ${one}, with ${run.clock.toFixed(1)} s to spare!` : stars ? plural(run.taken, one) + '.' : `${plural(run.taken, one)}. You need ${task.stars[0]}.`)
-    } else if (run.noise >= 1) finish(0, run.alarm === 'ringing' ? 'The alarm woke them.' : 'You woke them up.')
+    } else if (awake) { const how = awake.outcome(); if (how) finish(how.stars, how.line) }
     else if (me.laps >= rules.laps) {
       const stars = 3 - rules.sleeper.quiet.filter(most => run.loudest > most).length
       finish(stars, stars === 3 ? 'Silent as a sock. Still snoring!' : stars === 2 ? 'They stirred, and slept on.' : 'That was close. One eye was open.')
@@ -258,7 +260,25 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     }
     run.noise = Math.max(0, Math.min(1, run.noise + noise * (help ? eased : 1) - fades * fixedStep))
     run.loudest = Math.max(run.loudest, run.noise)
+    if (run.noise >= 1) return wake()
     if (run.noise > .6 !== stirred) { stirred = !stirred; if (stirred) run.moments.push('stir') }
+  }
+  /** They get up, and are after the car until it is over the line. */
+  let awake: Giant | undefined
+  function wake() {
+    const { car } = me, come = far(0), next = Math.ceil(come), goal = Math.min(rules.laps, next - come < giantRules.least ? next + 1 : next)
+    run.alarm = 'stopped'
+    run.moments.push('awake')
+    awake = giant({
+      car, ease: help, support,
+      ahead: units => {
+        const { x, y, heading } = race.course.pose(me.sample), off = (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading), to = race.course.pose(wrap(me.sample + units / per, n)), side = Math.max(-60, Math.min(60, off))
+        const spot = { x: to.x - Math.sin(to.heading) * side, y: to.y + Math.cos(to.heading) * side, z: to.z }
+        return { ...spot, z: support?.(spot.x, spot.y, spot.z + 60, 90)?.height ?? spot.z }
+      },
+      left: () => Math.max(0, goal - far(0)) * race.course.length, home: () => me.laps >= goal,
+      moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
+    })
   }
   const alarmFrom = room === 'bedroom' ? race.course.locate((bed.x0 + bed.x1) / 2 - 300, -1160, 0).sample : 0
 
@@ -272,6 +292,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       run.moments.push('go')
     }
     if (tot?.scene) return tot.film()
+    if (awake) {
+      awake.step()
+      hazards!.bedroom!.rise(awake.risen)
+      if (awake.scene) return judge()
+    }
     run.time += fixedStep
     const racing = rivals.filter(rival => !rival.home), cars = [0, ...racing.map(({ slot }) => slot)].map(slot => race.driver(slot).car)
     race.step([{ slot: 0, controls: rule?.before?.(controls) ?? controls }, ...racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))], true, true)
@@ -286,7 +311,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (hits) run.heard = [...run.heard, ...hits].slice(-12)
     if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
     riding = by
-    if (boss === 'sleeper') listen(car, hits?.find(([slot]) => slot === 0))
+    if (boss === 'sleeper' && !awake) listen(car, hits?.find(([slot]) => slot === 0))
     rule?.step((hits ?? []) as unknown as Hit[])
     if (rule?.rogue) run.state.rogue = rule.rogue()
     if (rule?.belt) run.state.belt = rule.belt()
@@ -310,6 +335,6 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const cars = (): (GarageCar | undefined)[] => [me.car, ...[1, 2, 3].map(slot => rivals.find(rival => rival.slot === slot && !rival.home) && race.driver(slot).car)]
   /** The next thing on the road to collect. */
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
-  return { room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
+  return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
 }
 export type CampaignEvent = ReturnType<typeof campaignEvent>

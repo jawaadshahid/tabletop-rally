@@ -79,6 +79,7 @@ main.no-hands .controls, main.no-hands .keyboard-help, main.no-hands .boost-mete
 #noise-bar { position: absolute; z-index: 2; left: calc(max(12px, env(safe-area-inset-left)) + 116px); top: calc(max(12px, env(safe-area-inset-top)) + 92px); display: grid; gap: 5px; width: min(46vw, 230px); padding: 8px 11px; border-radius: 9px; background: #0c111cb8; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
 main:not(.in-event) #noise-bar { display: none; }
 #noise-bar i { height: 9px; border-radius: 5px; background: linear-gradient(90deg, #69d7b0, #ffc83d 60%, #ff4b3a) 0 0 / min(46vw, 230px) 100%; clip-path: inset(0 calc(100% - var(--noise, 0) * 1%) 0 0 round 5px); box-shadow: none; }
+#noise-bar.awake { background: #7c1712d9; }
 
 /* The torn photo: beside the map as it comes together, on the results and in the comic. */
 .torn-photo { display: block; overflow: visible; }

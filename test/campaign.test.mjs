@@ -8,6 +8,7 @@ import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { babyRules } from '../src/campaign/baby-boss.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
+import { covered } from '../src/campaign/giant.ts'
 import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
@@ -232,7 +233,8 @@ test('the baby goes where the car is going, shows its hand before it can grab, a
 test('the sleeping giant: tiptoeing on the bed keeps them asleep, tearing over it wakes them, and the alarm rings on the last lap only', () => {
   const quiet = play('bedroom', 'boss'), loud = play('bedroom', 'boss', { careless: true }, { seed: 5 })
   assert.ok(quiet.stars >= 2 && quiet.run.loudest < rules.sleeper.quiet[1], quiet.run.loudest.toFixed(2))
-  assert.deepEqual([loud.stars, loud.run.noise], [0, 1])
+  assert.deepEqual([loud.run.noise, loud.moments.includes('awake')], [1, true])
+  assert.ok(loud.stars <= 1 && !quiet.moments.includes('awake'))
   const [lap, alarm, snooze] = ['lap', 'alarm', 'snooze'].map(name => quiet.moments.indexOf(name))
   assert.ok(lap >= 0 && alarm > lap && snooze > alarm && quiet.moments.filter(name => name === 'alarm').length === 1)
   // Standing still never wakes anyone.
@@ -241,6 +243,48 @@ test('the sleeping giant: tiptoeing on the bed keeps them asleep, tearing over i
   assert.equal(parked.run.noise, 0)
   assert.equal(onBed({ x: -400, y: -900, z: 280 }), true)
   assert.equal(onBed({ x: -400, y: -1160, z: 0 }), false, 'under it')
+})
+
+/** Wakes the giant so many seconds in, and drives on from there. */
+function chasedOut(at, options = {}, drives = true, help = false) {
+  const game = campaignEvent('bedroom', 'boss', { seed: 3, help }), drive = campaignPilot(game, options), moments = []
+  for (let k = 0; k < 240 * 120 && game.run.phase !== 'done'; k++) {
+    if (game.run.time >= at && !game.giant) game.run.noise = 1.05
+    game.step(drives || !game.giant ? drive() : idle)
+    moments.push(...game.run.moments.splice(0))
+  }
+  return { ...game.run.result, moments, giant: game.giant }
+}
+
+test('the giant gets up: the car has a start on them, a driver who minds the hand gets away for one star, and one who does not is picked up', () => {
+  const game = campaignEvent('bedroom', 'boss', { seed: 3 }), drive = campaignPilot(game)
+  while (game.run.time < 5) game.step(drive())
+  game.run.noise = 1.05
+  game.step(idle)
+  const { x, y } = game.me.car, lay = { ...game.giant.body.hips }
+  while (game.giant.stage === 'waking') {
+    assert.deepEqual([game.me.car.x, game.me.car.y], [x, y], 'the car waits while they wake')
+    game.step(drive())
+  }
+  assert.ok(game.giant.seconds > 40, 'and then there is time to get to the line')
+  for (let k = 0; k < 6 * 120; k++) {
+    const was = game.giant.body
+    game.step(drive())
+    const { hips, feet, hands } = game.giant.body
+    assert.ok(Math.hypot(hips.x - was.hips.x, hips.y - was.hips.y, hips.z - was.hips.z) < 12, 'nothing about them jumps')
+    for (const spot of [hips, ...feet, ...hands]) assert.ok([spot.x, spot.y, spot.z].every(Number.isFinite) && spot.z > -5)
+  }
+  assert.ok(Math.hypot(game.giant.body.hips.x - lay.x, game.giant.body.hips.y - lay.y) > 500, 'they are out of bed')
+
+  const away = [6, 48, 62].map(at => chasedOut(at)), idles = chasedOut(6, {}, false), eased = chasedOut(6, {}, false, true)
+  assert.deepEqual(away.map(({ stars }) => stars), [1, 1, 1], away.map(({ line }) => line).join())
+  assert.ok(away.every(({ moments }) => moments.filter(name => name === 'slam').length > 2))
+  assert.equal(idles.stars, 0)
+  assert.equal(idles.moments.filter(name => name === 'grab').length, 1)
+  assert.equal(eased.moments.filter(name => name === 'grab').length, 2, 'with help, the first slips out of their hand')
+  // Under the bed is out of reach.
+  assert.equal(covered({ x: -400, y: -1160, z: 0 }), true)
+  assert.equal(covered({ x: -400, y: -900, z: 280 }), false)
 })
 
 test('every other task and boss: a driver who knows its rules gets through, and one who takes no notice does not where that is the point', () => {

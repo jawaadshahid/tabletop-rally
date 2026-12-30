@@ -5,8 +5,8 @@ import { onBed, rules } from './events.ts'
 import type { CampaignEvent } from './events.ts'
 
 /** `careless` never moves over. */
-export function campaignPilot({ boss, race, pickups, me, rule }: CampaignEvent, { pace = 1, careless = false } = {}) {
-  const { course } = race, { n } = course, wrap = (value: number) => ((value % n) + n) % n
+export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false } = {}) {
+  const { boss, race, pickups, me, rule } = game, { course } = race, { n } = course, wrap = (value: number) => ((value % n) + n) % n
   const off = (sample: number) => {
     if (careless) return 0
     if (rule) return rule.advice?.off?.(sample) ?? 0
@@ -25,7 +25,11 @@ export function campaignPilot({ boss, race, pickups, me, rule }: CampaignEvent, 
     if (Math.hypot(me.car.vx, me.car.vy) > most) Object.assign(controls, { gas: false, boost: false, brake: true })
     if (!careless && rule?.advice?.push?.()) Object.assign(controls, { gas: true, brake: false, boost: true })
     // On tiptoe across the bed.
-    if (boss === 'sleeper' && !careless && onBed(me.car) && Math.hypot(me.car.vx, me.car.vy) > rules.sleeper.tiptoe - 15) controls.gas = false
+    if (boss === 'sleeper' && !careless && !game.giant && onBed(me.car) && Math.hypot(me.car.vx, me.car.vy) > rules.sleeper.tiptoe - 15) controls.gas = false
+    // Out of the way of the giant's hand.
+    const dodge = careless ? undefined : game.giant?.advice()
+    if (dodge?.brake) Object.assign(controls, { gas: false, boost: false, brake: Math.hypot(me.car.vx, me.car.vy) > 40 })
+    else if (dodge?.boost) Object.assign(controls, { gas: true, brake: false, boost: true })
     return controls
   }
 }
