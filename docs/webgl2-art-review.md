@@ -68,3 +68,14 @@ configuration are introduced. Ordinary CI still runs on pushes, including
 explicit review refs. The cheaper choice when a graphics-capable computer is
 already available is the local command. Delete the disposable ref after review
 or simply stop triggering the workflow; no running infrastructure remains.
+
+### Verified hosted setup (30 December 2026)
+
+The first [successful hosted WebGL2 run](https://github.com/jawaadshahid/tabletop-rally/actions/runs/52810425966)
+used Chrome 158 and ANGLE/SwiftShader, captured all nine requested scenes and
+four Loft crossings, and reported no rendering/resource errors. Visual review
+found the Garage sound-gate overlay and a blank Nursery frame despite live
+draw calls. The harness now dismisses the Garage overlay with a normal browser
+click, chooses another Nursery location, rejects nearly uniform JPEG centres
+rather than trusting draw calls alone, and checks the Loft canvas dimensions.
+A passed capture is still not an automated visual acceptance decision.
