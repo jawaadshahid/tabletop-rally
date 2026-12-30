@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { startRace, stepRoom } from '../server/rooms.ts'
 import { beachRace } from '../server/beach-race.ts'
-import { beach, beachSession } from '../src/beach/beach-course.ts'
+import { beach, beachSession, inCastle } from '../src/beach/beach-course.ts'
 import { beachDriver } from '../src/beach/beach-drivers.ts'
 import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
 import * as h from '../src/beach/hazards.ts'
@@ -46,6 +46,31 @@ test('a careful driver gets round without its hazards, and with them, whenever t
     assert.equal(state.laps, 1, JSON.stringify(run))
     assert.ok(time < 75, `${time.toFixed(1)} s`)
     assert.ok(crashes <= 1, `${crashes} crashes`)
+  }
+})
+
+test('a car may go round the keep either way, alone and in a room, and the lap counts', () => {
+  const { castle } = beach.plan, at = (x, y) => [castle.x + x * metre, castle.y + y * metre]
+  const ways = { above: [[-.28, -.15], [-.2, -.28], [.2, -.28], [.28, -.1]], below: [[-.3, .15], [-.18, .33], [0, .38], [.18, .33], [.3, .15]], tight: [[-.25, .17], [-.1, .27], [.1, .27], [.26, .15]],
+    'wide below': [[-.35, .2], [-.2, .38], [0, .44], [.2, .38], [.35, .2]], 'right round': [[-.3, .15], [-.18, .33], [0, .38], [.18, .33], [.3, .05], [.2, -.28], [-.2, -.28], [-.3, -.05], [-.3, .15], [-.18, .33], [0, .38], [.18, .33], [.3, .15]] }
+  for (const [name, way] of Object.entries(ways)) for (const room of [false, true]) {
+    const session = beachSession(true), race = room && beachRace(1), driver = race && race.join(0), { course } = session, car = driver ? driver.car : session.state.car
+    let left, told = '', lost = false, time = 0
+    const laps = () => driver ? driver.laps : session.state.laps
+    for (; laps() < 1 && time < 90; time += 1 / 120) {
+      const speed = Math.hypot(car.vx, car.vy), sample = driver ? driver.sample : session.state.sample
+      if (!left && inCastle(car) && car.x > castle.x - .48 * metre) left = [...way, [.5, 0], [.7, 0]].map(p => at(...p))
+      while (left?.length && Math.hypot(left[0][0] - car.x, left[0][1] - car.y) < 60) left.shift()
+      const p = left?.length ? { x: left[0][0], y: left[0][1] } : course.pose(sample + (70 + speed * .16) / 21.8)
+      const sharp = Math.abs(turned(course.pose(sample + (120 + speed * .45) / 21.8).heading - car.heading)), top = left?.length ? 250 : sharp > 1.5 ? 230 : sharp > 1 ? 300 : 380
+      const controls = { ...idle, steering: limit(turned(Math.atan2(p.y - car.y, p.x - car.x) - car.heading) * 2.6), gas: speed < top, brake: speed > top + 60 }
+      if (driver) { driver.tick(controls); driver.route.step(); told ||= driver.route.told.missed ?? '' }
+      else { session.tick(controls); told ||= session.skipped.missed ?? ''; if (left?.length && session.state.lost) lost = true }
+    }
+    const what = name + (room ? ' in a room' : '')
+    assert.equal(told, '', what)
+    assert.equal(lost, false, what + ': off the course')
+    assert.equal(laps(), 1, what)
   }
 })
 
