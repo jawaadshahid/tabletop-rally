@@ -45,3 +45,15 @@ could not start because the local Chromium binary was unavailable; no new
 GPU/frame-pacing, memory, or device claims. Before finalisation, confirm the
 new branch against current main and perform local browser A/B plus physical
 phone and two-client tests at 0 and 80 ms RTT.
+
+## Art quality gate requested 30 December 2026
+
+The maintainer explicitly prioritised representative artwork before definitive
+performance testing while Salman works on campaign. See [ART-STANDARD.md](ART-STANDARD.md)
+for reference comparisons, rejected drafts, revisions and the remaining in-game
+visual blocker. Continue to match accepted Ledge GP tracks after each pass; redo
+deficiencies before accepting the pass. Pass 1 delivers shared compact toy and
+finish kits and representative Box Canyon / Old Luggage assets. Main integration
+was performed independently on the draft feature branch; preserve Salman's
+campaign changes and keep production selection unchanged. Do not mark the PR
+ready until actual WebGL2 comparison and mobile multiplayer performance testing.

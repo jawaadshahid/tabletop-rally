@@ -91,9 +91,9 @@ Stored toys and optional static kits are prepared before driving; local car
 models and shared finishes are drawn behind the initial loading screen. Network
 cars are prepared on field changes, with a warm-up draw only in the lobby or
 finished phase. A reconnect during a race does not trigger a warm-up draw.
-No new assets, packages, server messages, telemetry uploads or paid resources
-are introduced. Downloads of the existing two borrowed toy GLBs move earlier in
-startup; optional Loft kits (none in this branch today) would also be preloaded.
+At the time of the streaming-only change, no new assets, packages, server messages, telemetry uploads or paid resources
+are introduced. Downloads in the original streaming-only pass moved the two borrowed toy GLBs earlier in
+startup; optional section-specific Loft kits would also be preloaded.
 Before adding any, cap their combined bytes, draw calls and retained memory
 based on real phone tests. Loading time, GPU memory and phone responsiveness
 remain unmeasured; disable the experiment by leaving the draft out of normal
@@ -103,3 +103,14 @@ Run node --test test/loft-stream.test.mjs test/loft.test.mjs test/loft-room.test
 The streaming tests simulate scene lifetimes including 1024 crossings, reversals,
 seeks and clearing the window. They do not exercise actual GPU allocations or
 prove frame-rate gains or browser heap stability.
+
+## Current art acceptance workflow
+
+The maintainer requested matching the existing tracks before definitive performance
+testing. [ART-STANDARD.md](ART-STANDARD.md) is the review gate and current pass log.
+The representative Box Canyon and Old Luggage passes now use shared compact
+GLBs built from the existing garage cardboard and office wood artwork, a new
+travel case and the reduced Nursery/Games Room toys. Other sections still have
+provisional art. The GLB kits are preloaded as shared materials and templates;
+the optional `<id>-up/down.glb` loader excludes these shared kits. Use the
+deterministic layouts and compare on actual WebGL2 hardware before proceeding.

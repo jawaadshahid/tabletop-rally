@@ -4,7 +4,7 @@ import type { Part } from './route.ts'
 import { loadModel } from '../load-model.ts'
 
 // Optional static kits must fit the preview's shared startup budget.
-const files = import.meta.glob<string>('../assets/loft/*.glb',{query:'?url&no-inline',import:'default',eager:true})
+const files = import.meta.glob<string>(['../assets/loft/*-up.glb','../assets/loft/*-down.glb'],{query:'?url&no-inline',import:'default',eager:true})
 export function sectionArt(app:Application) {
   const templates=new Map<string,Entity>()
   const ready=Promise.all(Object.entries(files).map(async ([path,file])=>{

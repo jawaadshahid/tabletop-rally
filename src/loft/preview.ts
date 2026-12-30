@@ -241,6 +241,7 @@ function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
     const x = wall.x - part.start
     const { y, heading, length } = wall
     const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
+    if(storage.carton(root,part,i)) continue
     box(root,'#694a37',x+2,y+4,1,length*2,wall.width*2+2,2,heading)
     const lift = (Math.floor(i/2)%5)*.24
     box(root,colour,x,y,19+lift,length*2-5,wall.width*2-1,36,heading)

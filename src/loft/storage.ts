@@ -1,9 +1,10 @@
 import type { Primitives } from './primitives.ts'
 import * as pc from 'playcanvas'
 import { loadModel } from '../load-model.ts'
-import nursery from '../assets/nursery/nursery-things.glb?url&no-inline'
-import games from '../assets/games/games-things.glb?url&no-inline'
+import toyKit from '../assets/loft/loft-toys.glb?url&no-inline'
+import finishKit from '../assets/loft/loft-finishes.glb?url&no-inline'
 import type { Part } from './route.ts'
+import { cartonSize } from './storage-layout.ts'
 
 // A fixed set of shared finishes. No canvas or texture is created when streaming.
 export function loftStorage(app:pc.Application,pool:Primitives) {
@@ -35,7 +36,7 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       c.fillRect(x+d*Math.cos(a),y+d*Math.sin(a),random()*2+1,1.5)
     }
   }
-  const wood=surface('Loft pine',1024,1024,c=>{
+  function fallbackWood() { return surface('Loft pine',1024,1024,c=>{
     c.fillStyle='#573526'
     c.fillRect(0,0,1024,1024)
     for(let i=0;i<12;i++) {
@@ -64,15 +65,30 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       }
     }
     for(let i=0;i<24;i++) dust(c,random()*1024,random()*1024,40+random()*65)
-  })
+  }) }
   // The joist crossing leaves four open bays. Keep the same grain on both approaches.
-  function approach(right:boolean) {
-    return surface('Hatch approach',512,1024,c=>{
-      const plank=wood.diffuseMap!.getSource()
-      c.drawImage(plank,right ? 2048/3 : 0,0,1024/3,1024,0,0,512,1024)
+  let wood:pc.StandardMaterial
+  let approaches:pc.StandardMaterial[]
+  let batten:pc.StandardMaterial
+  let carton:pc.Entity | undefined
+  let travelCase:pc.Entity | undefined
+  const caseFinishes:pc.StandardMaterial[]=[]
+  const cardFinishes:pc.StandardMaterial[]=[]
+  function prepareFloor(mat:pc.StandardMaterial) {
+    wood=mat
+    batten=mat.clone()
+    batten.diffuse.fromString('#9c8061')
+    batten.update()
+    approaches=[0,2/3].map(offset=>{
+      const crop=mat.clone()
+      crop.diffuseMapTiling.set(1/3,1)
+      crop.diffuseMapOffset.set(offset,0)
+      crop.normalMapTiling.set(1/3,1)
+      crop.normalMapOffset.set(offset,0)
+      crop.update()
+      return crop
     })
   }
-  const approaches=[approach(false),approach(true)]
   const shadow=surface('Contact shadow',128,64,c=>{
     c.filter='blur(5px)'
     c.fillStyle='#271506cd'
@@ -156,45 +172,99 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
     root.addChild(lid)
     return lid
   }
-  const toys = [ [nursery,'Engine'],[games,'thrown_die.0'],[nursery,'Rocking horse'] ] as const
-  const kits=new Map<string,pc.Entity>()
-  const ready=Promise.all([nursery,games].map(async file=>{
-    try {
-      const kit=await loadModel(app,'Stored toys',file)
-      kits.set(file,kit.instantiateRenderEntity())
-    } catch(error) {
-      console.warn('Stored toys unavailable',error)
-    }
+  const stickers=['XMAS 1998','KEEP','OLD TECH'].map(label=>surface('Carton '+label,128,64,c=>{
+    c.fillStyle='#dfd1ad'
+    c.fillRect(0,0,128,64)
+    c.fillStyle='#483b32'
+    c.font='bold 16px sans-serif'
+    c.textAlign='center'
+    c.fillText(label,64,24,116)
+    for(let x=10;x<116;x+=4) c.fillRect(x,34,1+(x%3),15)
+    c.fillStyle='#9a735546'
+    c.fillRect(0,60,128,4)
   }))
+  const toys = ['Engine','thrown_die.0','Rocking horse'] as const
+  const toyTemplates=new Map<string,pc.Entity>()
+  const ready=Promise.all([
+    loadModel(app,'Stored toys',toyKit).then(kit=>{
+      const scene=kit.instantiateRenderEntity()
+      for(const name of toys) {
+        const source=scene.findByName(name) as pc.Entity | undefined
+        if(!source) continue
+        const item=source.clone()
+        item.setPosition(0,0,0)
+        item.rotate(0,25,0)
+        const bounds=new pc.BoundingBox()
+        let first=true
+        for(const render of item.findComponents('render') as pc.RenderComponent[]) for(const mesh of render.meshInstances) {
+          if(first) bounds.copy(mesh.aabb)
+          else bounds.add(mesh.aabb)
+          first=false
+        }
+        if(first) { item.destroy();continue }
+        const e=bounds.halfExtents,mid=bounds.center
+        const scale=21/Math.max(e.x,e.y,e.z,.00001)
+        item.setLocalScale(item.getLocalScale().clone().mulScalar(scale))
+        item.setLocalPosition(-mid.x*scale,(e.y-mid.y)*scale,-mid.z*scale)
+        toyTemplates.set(name,item)
+      }
+      scene.destroy()
+    }).catch(error=>console.warn('Stored toys unavailable',error)),
+    loadModel(app,'Loft materials and carton',finishKit).then(kit=>{
+      const scene=kit.instantiateRenderEntity()
+      const floor=scene.findByName('LoftFloor') as pc.Entity | null
+      const material=floor?.render?.meshInstances[0]?.material as pc.StandardMaterial | undefined
+      if(!material) throw new Error('Loft floor material missing')
+      prepareFloor(material)
+      carton=scene.findByName('LoftCarton') as pc.Entity | undefined
+      const card=carton?.render?.meshInstances.find(mesh=>mesh.material?.name==='Garage corrugated card')?.material as pc.StandardMaterial | undefined
+      travelCase=scene.findByName('LoftCase') as pc.Entity | undefined
+      const fabric=travelCase?.render?.meshInstances.find(mesh=>mesh.material?.name==='Travel case canvas')?.material as pc.StandardMaterial | undefined
+      if(fabric) for(const tint of ['#3f6660','#774e3b','#55566b']) {
+        const finish=fabric.clone()
+        finish.diffuse.fromString(tint)
+        finish.update()
+        caseFinishes.push(finish)
+      }
+      if(card) for(const tint of ['#fff4df','#c7b397','#ead3b9']) {
+        const finish=card.clone()
+        finish.diffuse.fromString(tint)
+        finish.update()
+        cardFinishes.push(finish)
+      }
+    }).catch(error=>{
+      console.warn('Loft finishes unavailable; using greybox',error)
+      prepareFloor(fallbackWood())
+    }),
+  ])
   function toy(root:pc.Entity,x:number,y:number,z:number,choice:number) {
-    const [file,name]=toys[choice]
-    const source=kits.get(file)?.findByName(name) as pc.Entity | undefined
+    const source=toyTemplates.get(toys[choice])
     if(!source) return
     const item=source.clone()
-    item.setPosition(0,0,0)
-    item.rotate(0,25,0)
-    const bounds=new pc.BoundingBox()
-    let first=true
-    for(const render of item.findComponents('render') as pc.RenderComponent[]) {
-      for(const mesh of render.meshInstances) {
-        if(first) bounds.copy(mesh.aabb)
-        else bounds.add(mesh.aabb)
-        first=false
-      }
-    }
-    if(first) { item.destroy(); return }
-    const e=bounds.halfExtents, mid=bounds.center
-    const scale=26/Math.max(e.x,e.y,e.z,.00001)
-    item.setLocalScale(item.getLocalScale().clone().mulScalar(scale))
-    item.setLocalPosition(x-mid.x*scale,z+(e.y-mid.y)*scale,y-mid.z*scale)
-    top(root,shadow,x+4,y+4,z,65,47,-.43)
+    const offset=item.getLocalPosition()
+    item.setLocalPosition(x+offset.x,z+offset.y,y+offset.z)
+    top(root,shadow,x+2,y+2,z,47,40,-.43)
     root.addChild(item)
   }
   return {
     ready,
     samples(root:pc.Entity) {
-      for(const mat of [...approaches,...cartons,...trunks,wood,shadow]) top(root,mat,0,0,0,1,1)
+      for(const mat of [...approaches,...cartons,...trunks,...stickers,wood,batten,shadow]) top(root,mat,0,0,0,1,1)
       toys.forEach((_,i)=>toy(root,0,0,0,i))
+      if(carton) for(const shade of cardFinishes.length?cardFinishes:[undefined]) {
+        const sample=carton.clone()
+        for(const mesh of sample.render?.meshInstances??[]) {
+          if(shade && mesh.material?.name==='Garage corrugated card') mesh.material=shade
+        }
+        root.addChild(sample)
+      }
+      if(travelCase) for(const shade of caseFinishes.length?caseFinishes:[undefined]) {
+        const sample=travelCase.clone()
+        for(const mesh of sample.render?.meshInstances??[]) {
+          if(shade && mesh.material?.name==='Travel case canvas') mesh.material=shade
+        }
+        root.addChild(sample)
+      }
     },
     carShadow() {
       return top(app.root,shadow,2,2,.7,50,30)
@@ -207,6 +277,41 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       }
       top(root,wood,600,0,.1,1200,1024)
       if(part.path) top(root,wood,600,part.sign*1024,.1,1200,1024)
+    },
+    carton(root:pc.Entity,part:Part,i:number) {
+      // Representative art pass: actual folded cartons and travel cases.
+      // Preserve the exact solid footprint. Tape/flaps are visual only.
+      if((part.id!=='box' && part.id!=='luggage') || !carton) return false
+      const wall=part.walls[i]
+      const x=wall.x-part.start, {w,d,h}=cartonSize(part,i)
+      // The narrow wooden batten at the inside edge is the visible continuous
+      // obstacle. The cartons are separated at bends instead of intersecting.
+      const inward=(i%2 ? -1:1)*(wall.width-5)
+      const rail=pool.take('box',batten)
+      rail.setLocalPosition(x-Math.sin(wall.heading)*inward,2.7+(i%5)*.2,
+        wall.y+Math.cos(wall.heading)*inward)
+      rail.setLocalScale(wall.length*2,5,10)
+      rail.setLocalEulerAngles(0,-wall.heading*180/Math.PI,0)
+      root.addChild(rail)
+      const isCase=travelCase && (part.id==='luggage' ? i%5!==0 : i%7===1)
+      const item=(isCase ? travelCase! : carton).clone()
+      const shade=(isCase ? caseFinishes:cardFinishes)[Math.abs(part.index+Math.floor(i/2)+i%2)%3]
+      const materialName=isCase?'Travel case canvas':'Garage corrugated card'
+      if(shade) for(const mesh of item.render?.meshInstances??[]) {
+        if(mesh.material?.name===materialName) mesh.material=shade
+      }
+      item.setLocalPosition(x,1,wall.y)
+      item.setLocalScale(w,h,d)
+      item.setLocalEulerAngles(0,-wall.heading*180/Math.PI,0)
+      root.addChild(item)
+      top(root,shadow,x+2,wall.y+4,.32,w+16,d+15,wall.heading)
+      if(!isCase && i%3===0) {
+        const offset=d*.28
+        top(root,stickers[((part.index+i/3)%stickers.length+stickers.length)%stickers.length],x-Math.sin(wall.heading)*offset,
+          wall.y+Math.cos(wall.heading)*offset,h+1.4,w*.59,d*.26,wall.heading)
+      }
+      if([3,6,10,17,20].includes(i)) toy(root,x,wall.y,h+1.4,Math.abs(part.index*13+i*7+part.kind)%3)
+      return true
     },
     lid(root:pc.Entity,part:Part,i:number,lift:number) {
       const wall=part.walls[i]
