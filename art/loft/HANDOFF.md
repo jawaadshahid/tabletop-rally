@@ -1,5 +1,13 @@
 # Infinite Loft — handoff to Salman and Claude (28 December 2026)
 
+## Latest handoff · 30 December 2026
+
+Local GPU artwork review is complete for the current Loft draft. Use [the review log and contact sheets](ART-STANDARD.md) for the pass decisions, actual driving views, budgets and checks. All twenty sections were inspected in both directions. The earlier pause and blocked-browser notes below are historical.
+
+Keep the draft isolated from campaign. Do not merge, deploy, add a required capture check or resolve the outstanding main integration as part of art review. Jawaad's final visual review and physical phone tests are next. Compare `/loft.html?section=tapes&seed=4` with gas held, `?section=boards&seed=4&auto&stream=1` and `?section=rafters&seed=4&auto&stream=1`. Follow the README for network tests at 0 and 80 ms. Watch frame pacing, steering, temperature, memory, hazard visibility and backlog over repeated transitions.
+
+## Original handoff
+
 Development is paused at the maintainer's request. Continue on draft PR #156, branch `prototype/infinite-loft`. Last verified implementation commit before this note: `6a0d9f15a4b5bf525fa6938b8552b056cac3f4ef`. Do not assume production integration or merge readiness. Read repository contributor guidance and art/loft/README.md.
 
 ## Accepted direction

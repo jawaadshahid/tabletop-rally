@@ -265,3 +265,47 @@ overdraw before physical performance testing.
   visual review, repair of any remaining deficiencies, and Jawaad's final
   physical phone performance/driveability tests.
 
+## 30 December 2026 — local GPU review of the draft
+
+**PASS for Jawaad's visual review.** Physical performance, network driving and integration remain open. Keep #156 in draft. No change to route, collision, race state, campaign, production selection, CI or the optional capture workflow.
+
+[Reference frames](renders/loft-references.webp) · [Before and after](renders/loft-comparison.webp) · [Driving](renders/loft-racing.webp) · [All 20 up](renders/loft-up.webp) · [All 20 down](renders/loft-down.webp)
+
+The comparison shows `660d3b0` on the left and the revision on the right, using the same section, seed, camera and viewport in each row. The sheets are resized WebP copies of actual game screenshots. Static views omit the cars when the start grid is outside the frame.
+
+### Method and decisions
+
+Local Chrome 159.0.8154.113 on Windows, WebGL2, ANGLE Intel Iris Xe Graphics D3D11, 960 × 540 at DPR 1. Confirmed the unmasked renderer and continuing WebGL draws. A temporary local Playwright harness launched installed Chrome with hardware acceleration and used Vite on loopback. The hosted SwiftShader workflow was left opt-in. Use the direct game links `/?track=desk`, `kitchen`, `garage`, `nursery` and `games`, dismiss the sound gate and compare at native driving scale. These use the same viewport and each track's own camera and default materials. Nursery rendered correctly. The cameras and baked lighting differ across tracks.
+
+| Pass | In-game comparison and action |
+| --- | --- |
+| 3 · REVISE | The five references put recognisable objects in pools of light. Loft had a uniform brown cast, rows of nearly identical cases, black voids, sawtooth rail corners and buried ramp warnings. Checked all 40 midpoints. |
+| 4 · REVISE | Matched the variation in Home Office oak and Games Room light with a world-space roof pattern and cooler fill. Added worn parcel tape, stamps and luggage badges. Rejected purple shadows, overused stickers and floating small props in Box Canyon and Old Luggage. |
+| 5 · PASS for rails and decks | Softened and shortened contact shadows. Compared bevels, steel straps and fasteners to Garage Shed. Mitred rails replaced overlapping boxes. Worn stencils follow the incline, tape marks the lips, cracked slats have real splits and the padded detour has a stitched cover. Both mirrors checked. |
+| 6–8 · REVISE then PASS for scenery | Compared Kitchen's legible clear road and Nursery's toy clusters to the revised set. Kept the centre clear. Replaced repeating insulation with a continuous torn edge, grounded the packing scatter and lamps, dressed the tunnel and added book and tin landmarks. First joist cavity was still too dark. Reframed the pipes and ties, reduced repeated tins and added VHS labels. Rechecked all 40 views. |
+| 9 · REVISE then PASS for visibility | Driving into the VHS cascade revealed cars clipping through the tapes. A local cutaway now exposes a car during the fall and the model rides on top afterwards. Verified Arrow Up and Replay with seed 4, plus the opposite orientation. Moved the narrow desktop keyboard hint clear of the boost gauge. |
+
+Checked 414 × 896 desktop framing on Box Canyon, Chicane, Rafters, Insulation and Joists. For the 40 views, use the seed selection in `scripts/webgl2-art-review.mjs` for `scenes-up` and `scenes-down`, or open `/loft.html?section=chicane&seed=4&review=1&inspect=600`. For driving, use `/loft.html?section=box&seed=4&review=1&auto&stream=1`. Tested Box 4/5, Luggage 4/1 and Chicane, Jump, Tunnel, Rafters, Boards and Lamps with seed 4. Each of the ten four-pilot runs reached the next section. Initial captures interrupted by file-watcher restarts during unrelated generator tests were discarded and repeated. The clean driving runs had no game resource or shader errors. Chrome requested an absent favicon.
+
+### Resource review
+
+Sampled per-frame WebGL submissions, including visible neighbours and the rest of the scene. Counts use the static midpoint in the up orientation. Triangle counts are submissions before clipping. The driving runs include four cars and are more expensive.
+
+| Scene | Draws before → after | Triangles before → after |
+| --- | ---: | ---: |
+| Chicane | 73 → 19 | 866 → 3,876 |
+| Rafters | 50 → 14 | 580 → 3,094 |
+| Box | 107 → 91 | 16,019 → 11,439 |
+| Luggage | 106 → 102 | 18,193 → 21,394 |
+| Jump | 140 → 111 | 14,688 → 20,336 |
+| Bypass | 150 → 130 | 15,733 → 20,995 |
+| Boards | 115 → 120 | 14,394 → 19,828 |
+| Tapes | 150 → 151 | 24,619 → 22,021 |
+| Insulation | 104 → 82 | 16,062 → 17,381 |
+
+- Two rail templates share four meshes each across mirrors, 331,912 bytes of geometry buffers combined. One tin uses 760 triangles and one material, a split panel 144 triangles and one timber material, the blanket 2,048 triangles and the existing fibre finish. Each uses one mesh. No new lights or shadow maps.
+- Shared boot canvases use 731,136 base texels on the normal path, down from 843,776. Roughly 3.72 vs 4.29 MiB at RGBA8 with mipmaps, excluding browser backing stores, driver overhead and the unchanged GLB maps. Parcel prints are 192², enamel and pipes 256², ties 512 × 128, foam 256 × 128, badges and lamp pool 128², video labels 128 × 64, stencil 64 × 96, shadows 128 × 64 and 64², deck maps 32 × 256, 128² and 256². Twelve old 256² lids now load only on finish-kit failure.
+- Ten desktop crossings sampled after arrival reported zero queued builds, retirements or forced completions. Peak streaming CPU per run ranged from 1.8 to 4.6 ms against the soft 2 ms target. The keyboard tape run reached 215 draws in sampled frames. Check that scene, dense storage, split boards and crossing spikes first on phones. Shader arithmetic, transparency, CPU work and extra triangles may cost battery or frame time.
+- No new production transfer or service. GLBs remain 916,972 bytes. Review sheets add 1,116,984 bytes to the repository only. Ordinary push CI applies. No hosted review jobs, paid tools, new licences, external runtime requests or telemetry. Leave the draft unintegrated or revert this art batch to roll back.
+
+Local verification on Node 26.13.1 included all 30 Loft tests, build and production asset audit. The full Windows run passed 985/987. Home Office passes a URL pathname with an extra drive prefix to Node, and the packed-room check compares Windows separators with slash paths. Both passed in temporary copies using native path conversion. Shared tests are unchanged. See the PR for Linux CI. No physical phone, touch latency, sustained memory, device thermals or two-client performance claim.

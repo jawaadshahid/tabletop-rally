@@ -1,3 +1,5 @@
+import { prepareDecks } from './decks.ts'
+import { daylight } from './daylight.ts'
 import { SceneryWindow } from './stream.ts'
 import { Primitives } from './primitives.ts'
 import { monitor } from './monitor.ts'
@@ -14,7 +16,7 @@ import { bindDrivingButtons } from '../driving-buttons.ts'
 import { fixedStep, type Controls } from '../driving.ts'
 import { negotiateSharedView } from '../track-camera.ts'
 import { LoftRace } from './race.ts'
-import { broken, height, opening, spill, insulation, tapes, tilt } from './hazards.ts'
+import { height, opening, spill, insulation, tapes, tilt } from './hazards.ts'
 import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
@@ -25,16 +27,13 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW)
 const decorate = sectionArt(app)
 const pool = new Primitives()
 const storage = loftStorage(app,pool)
+const decks = prepareDecks(app,pool)
 const hazardModels = hazardArt(app)
 const camera = new pc.Entity()
 camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, toneMapping: pc.TONEMAP_NEUTRAL, gammaCorrection: pc.GAMMA_SRGB, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
 app.root.addChild(camera)
-const sun = new pc.Entity()
-sun.addComponent('light', { type: 'directional', color: new pc.Color(1,.97,.92), intensity: 1.20 })
-sun.setEulerAngles(-55,30,0)
-app.root.addChild(sun)
-app.scene.ambientLight.set(.47,.47,.46)
+const sun = daylight(app)
 const materials = new Map<string,pc.StandardMaterial>()
 function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:number, d:number, h:number, angle=0) {
   let mat = materials.get(tint)
@@ -67,45 +66,11 @@ const models = colours.map(colour => {
 
 function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   const id = part.id
-  function plank(a: number,b: number,tint: string) {
-    const deck = storage.timber(root,0,0,0,1,1,1)
-    const rails = [-99,99].map(y => box(root,'#ffca5b',0,y,0,1,1,1))
-    function position() {
-      const from = height(part,a), to = height(part,b)
-      const angle = Math.atan2(to-from,b-a)
-      for (const node of [deck,...rails]) {
-        const main = node === deck
-        const offset = main ? -5 : 1
-        node.setLocalScale(Math.hypot(b-a,to-from),main?10:2,main?210:9)
-        node.setLocalPosition((a+b)/2-Math.sin(angle)*offset,(from+to)/2+Math.cos(angle)*offset,node.getLocalPosition().z)
-        node.setLocalEulerAngles(0,0,angle*180/Math.PI)
-      }
-    }
-    position()
-  }
-  if (id === 'jump' || id === 'bypass') {
-    storage.timber(root,380,0,13,120,200,26,0,true)
-    storage.timber(root,726,0,30,228,202,60,0,true)
-    plank(200,440,'#c59258')
-    yield
-    plank(440,opening.left,'#df8737')
-    plank(opening.right,840,'#c99f64')
-    plank(840,1040,'#af7542')
-    yield
-    for (const x of [318,374,430,685,744]) {
-      for (const side of [-1,1]) box(root,'#fff2b4',x,side*14,height(part,x)+4,45,7,2,-side*.66)
-    }
-  }
-  if (id === 'bypass') {
-    const { left, right, height } = opening
-    storage.timber(root,(left+right)/2,part.sign*52.5,height-6,right-left,105,12)
-    for (let i=0;i<6;i++) box(root,'#ffe799',left+9+i*18,part.sign*52,height+1,8,100,2)
-  }
+  yield* decks(root,part,updates,storage)
   if (id === 'tunnel') {
-    const lid = storage.timber(root,600,0,49,310,142,8)
-    const tape = box(root,'#ffcf88',600,0,54,32,142,2)
+    const lid = storage.tunnel(root)
     updates.push(() => {
-      lid.enabled = tape.enabled = !race.drivers.some(d => d.active && Math.abs(d.car.x-part.start-600)<260)
+      lid.enabled = !race.drivers.some(d => d.active && Math.abs(d.car.x-part.start-600)<260)
     })
   }
   if (id === 'lamps') {
@@ -116,14 +81,15 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
         box(shade,'#ce4826',0,0,12,48,48,14).render!.type = 'cylinder'
         box(shade,'#ffd376',0,0,6,50,50,3).render!.type = 'cylinder'
       }
-      const shadow = storage.cast(root,lamp.x,0,.6,68,65)
+      const [light,shadow] = storage.lamp(root,lamp.x)
       const cord = box(root,'#30272c',lamp.x,0,0,3,3,1)
       updates.push(()=>{
         const swing = lamp.y-lamp.side*39
         const rise = Math.sqrt(130**2-swing**2)
         shade.setLocalPosition(lamp.x,144-rise,lamp.y)
-        shadow.setLocalPosition(lamp.x,1,lamp.y+lamp.speed*.075)
-        cord.setLocalPosition(lamp.x,170-rise/2,lamp.y-swing/2)
+        shadow.setLocalPosition(lamp.x+6,.42,lamp.y+9)
+        light.setLocalPosition(lamp.x,.48,lamp.y)
+        cord.setLocalPosition(lamp.x,163-rise/2,lamp.y-swing/2)
         cord.setLocalScale(3,130,3)
         cord.setLocalEulerAngles(-Math.asin(swing/130)*180/Math.PI,0,0)
       })
@@ -134,58 +100,42 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       yield
       const tape = new pc.Entity()
       root.addChild(tape)
-      tape.setLocalPosition(x,6,43*part.sign)
       if(!hazardModels.make('LoftVHS',tape,0,0,0,65,12,70)) {
         box(tape,'#21202a',0,0,35,65,12,70)
         box(tape,'#eee0bf',0,-part.sign*6.5,49,48,1,14)
       }
+      const reveal=storage.cassette(tape,i,part.sign)
       const shade=storage.cast(root,x,43*part.sign,.5,82,30)
       updates.push(()=>{
         const fallen=tilt(part,i)
+        const lean=Math.sin(fallen*Math.PI/2)
+        // The upright tape projects over cars behind it. Use the same
+        // cutaway convention as the tunnel, retaining a translucent outline.
+        // Project the 70-unit leading edge along the camera's 70° pitch.
+        const reach=-part.sign*70*lean-25.48*Math.cos(fallen*Math.PI/2)
+        reveal(fallen<1 && race.drivers.some(({active,car})=>active &&
+          Math.abs(car.x-part.start-x)<53 &&
+          Math.abs(car.y-3-part.sign*43-reach/2)<19+Math.abs(reach)/2))
+        tape.setLocalPosition(x,.2+6.45*lean,43*part.sign)
         tape.setLocalEulerAngles(-part.sign*90*fallen,0,0)
-        shade.setLocalPosition(x+5,.5,part.sign*(43-20*fallen)+5)
-        shade.setLocalScale(82,1,30+60*fallen)
+        shade.setLocalPosition(x+9-6*lean,.5,part.sign*(43-35*lean)+14-10*lean)
+        shade.setLocalScale(82,1,52+40*lean)
       })
     }
   }
   if (id === 'insulation') {
-    for (let x=460;x<760;x+=40) {
-      if(x%80===60)yield
-      const y = insulation(x)*part.sign
-      if(!hazardModels.make('LoftInsulation',root,x,y,0,40,84,48,(x%3-1)*.03))
-        box(root,'#df847c',x,y,3,40,84,6)
-
+    if(!hazardModels.make('LoftInsulation',root,0,0,0,1,part.sign,1)) {
+      for(let x=460;x<760;x+=40) box(root,'#df847c',x,insulation(x)*part.sign,3,40,84,6)
     }
   }
   if (id === 'packing') {
     for (const patch of spill) {
-      if(!hazardModels.make('LoftPackingScatter',root,patch.x,patch.y,0,180,106,95))
+      storage.packing(root,patch.x,patch.y)
+      if(!hazardModels.make('LoftPackingScatter',root,patch.x,patch.y,0,180,106,95,patch.x>500?Math.PI:0))
         for(let i=0;i<28;i++) {
           if(i%12===0)yield
           box(root,'#f4ecd9',patch.x+(i*71)%166-83,patch.y+(i*33)%92-46,4,16,8,6,i)
         }
-
-    }
-  }
-  if (id === 'hatch' || id === 'jump' || id === 'bypass') {
-    const [a,b,w] = id === 'hatch' ? [420,780,54] : [opening.left,opening.right,105]
-    for (const side of [-1,1]) box(root,'#b97a35',(a+b)/2,side*w,1,b-a,6,3)
-    yield
-    for (const x of [a,b]) for (let y=-w+9;y<w;y+=19) box(root,'#ffbc51',x,y,3,15,9,3,.5)
-  }
-  if (id === 'boards' || id === 'gaps') {
-    for (const board of part.boards) {
-      yield
-      const y = board.side*52
-      const panel = new pc.Entity()
-      root.addChild(panel)
-      storage.timber(panel,0,0,2,140,104,4,0,true)
-      for (let i=0;i<5;i++) box(panel,'#45271c',i%2*9-5,i*20-40,6,34,5,2,i%2 ? .87 : -.87)
-      for (const side of [-1,1]) box(panel,'#ffc059',side*64,0,6,7,103,2)
-      updates.push(() => {
-        panel.enabled = board.timer < broken
-        panel.setLocalPosition(board.x,board.timer<0 ? 0 : Math.abs(5*Math.sin(board.timer*50)),y)
-      })
     }
   }
   if (id === 'rollers') {
@@ -193,10 +143,10 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
       const drum=hazardModels.make('LoftPaperRoll',root,roll.x,0,16,32,32,32)
         ?? box(root,'#c64d32',roll.x,0,16,32,32,32)
       if(drum.render?.type==='box')drum.render.type='cylinder'
-      drum.setLocalEulerAngles(0,0,90)
       const shade=storage.cast(root,roll.x,0,.5,46,42)
       updates.push(() => {
         drum.setLocalPosition(roll.x,16,roll.y)
+        drum.setLocalEulerAngles(0,-roll.y/16*180/Math.PI,90)
         shade.setLocalPosition(roll.x+4,.5,roll.y+6)
       })
     }
@@ -228,33 +178,28 @@ function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
   for(const opening of cuts) {
     const {left,right,near,far}=opening
     const w=right-left,d=far-near,cx=(left+right)/2,cy=(near+far)/2
-    box(root,'#2c241f',cx,cy,-78,w,d,4)
+    storage.below(root,cx,cy,w,d)
     for(const x of [left-3,right+3]) storage.timber(root,x,cy,-10,6,d,20,0,true)
     for(const y of [near-3,far+3]) storage.timber(root,cx,y,-10,w,6,20,0,true)
-    for(let x=left+30;x<right;x+=74) storage.timber(root,x,cy,-53,11,d,22,0,true)
+    for(let x=left+30;x<right;x+=74) storage.timber(root,x,cy-15,-53,11,d+35,22,0,true)
     yield
   }
+  if(gap) storage.joists(root,gap.y)
   for (let i = 0; i < 12; i++) {
     if(i%5===0) yield
     const x = i * 100 + 50
-    if (gap && i >= 4 && i < 8) {
-      for (const offset of [-34,34]) storage.timber(root,x,gap.y+offset,-6,100,67,12)
-      continue
-    }
-    if(!cuts.length)box(root,i%2 ? '#af8962':'#b99068',x,0,-6,99.6,part.path ? 1700 : 850,12)
+    if (gap && i >= 4 && i < 8) continue
     if (!part.path && i % 3 === 0 && (kind<4 || i===0)) {
       const angle = Math.atan2(part.line[i+1]-part.line[i],100)
-      for (const side of [-1,1]) {
-        box(root,'#ffe6a8',x - side*6*Math.sin(angle),(part.line[i]+part.line[i+1])/2 + side*6*Math.cos(angle),1,22,5,1,angle-side*.6)
-      }
+      storage.mark(root,x,(part.line[i]+part.line[i+1])/2,angle)
     }
   }
   if (part.path) for (let d=120; d<part.path.length; d+=140) {
     if(d%420===120) yield
     const { x,y,heading } = part.path.pose(d)
-    for (const side of [-1,1]) box(root,'#ffe6a8',x-side*8*Math.sin(heading),y+side*8*Math.cos(heading),1,28,6,1,heading-side*.6)
+    storage.mark(root,x,y,heading)
   }
-  for (const [i,wall] of part.walls.entries()) {
+  if (!part.path) for (const [i,wall] of part.walls.entries()) {
     if(i%4===0) yield
     const x = wall.x - part.start
     const { y, heading, length } = wall
@@ -264,7 +209,6 @@ function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
     const lift = (Math.floor(i/2)%5)*.24
     box(root,colour,x,y,19+lift,length*2-5,wall.width*2-1,36,heading)
     if (storage.lid(root,part,i,lift)) continue
-    if (part.path && part.walls.slice(Math.max(0,i-6),i).some(w=>Math.hypot(w.x-wall.x,w.y-wall.y)<24)) continue
     box(root,kind===1?'#bb9161':'#deae74',x,y,38+lift,13,wall.width*2-2,2,heading)
   }
   yield
@@ -345,6 +289,20 @@ const selectModel = carModels(app)
 
 let lag = 0
 let started = false
+// The simulation treats fallen tapes as a slowdown at floor level. Raise
+// only the model and its contact shadow to the thickness of the cassette.
+function tapeSurface(part:Part,x:number,y:number) {
+  let lift=0
+  for(let i=0;i<tapes.length;i++) {
+    const fall=tilt(part,i)
+    if(!fall) continue
+    const edge=Math.max(Math.abs(x-tapes[i])-34,Math.abs(y*part.sign-8)-35)
+    const support=Math.max(0,Math.min(1,1-edge/15))
+    lift=Math.max(lift,13.4*support*fall)
+  }
+  return lift
+}
+
 function renderView() {
   if(!staticInspection || started || network) return race.camera
   const part=race.road.at(race.camera.x)
@@ -388,15 +346,19 @@ app.on('update', (dt:number) => {
     model.enabled = shadow.enabled = active
     counters[slot].textContent = lives ? (network?.read().slot===slot ? ' You ' : ' ●')+lives : ''
     if (!active || !race.road.at(car.x)) continue
-    model.setPosition(car.x,car.z ?? 0,car.y)
     const surface = race.road.at(car.x)
     const local = car.x - surface.start
+    const lift=surface.id==='tapes'?tapeSurface(surface,local,car.y):0
+    model.setPosition(car.x,(car.z??0)+lift,car.y)
     const overGap = (surface.id === 'jump' || (surface.id === 'bypass' && car.y*surface.sign <= 0)) && local > opening.left && local < opening.right
-    const floor = overGap ? 2 : height(surface,local)
+    shadow.enabled = !overGap
+    const floor = height(surface,local)
     const air = Math.max(0,(car.z ?? 0)-floor)
-    shadow.setPosition(car.x+2+air*.12,floor+1,car.y+2+air*.15)
-    shadow.setEulerAngles(0,-car.heading*180/Math.PI,0)
-    const slope = car.vz === undefined ? (height(surface,local+2)-height(surface,local-2))/4 : car.vz/Math.max(100,car.vx)
+    const grade = (height(surface,local+2)-height(surface,local-2))/4
+    const dx=2+air*.12
+    shadow.setPosition(car.x+dx,floor+lift+1+grade*dx,car.y+2+air*.15)
+    shadow.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(grade)*180/Math.PI)
+    const slope = car.vz === undefined ? grade : car.vz/Math.max(100,car.vx)
     model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
   }
   const {x,y} = renderView()
@@ -429,6 +391,7 @@ async function boot() {
   const samples = new pc.Entity()
   app.root.addChild(samples)
   storage.samples(samples)
+  decks.samples(samples)
   decorate.samples(samples)
   hazardModels.samples(samples)
   const view=renderView()

@@ -106,11 +106,4 @@ prove frame-rate gains or browser heap stability.
 
 ## Current art acceptance workflow
 
-The maintainer requested matching the existing tracks before definitive performance
-testing. [ART-STANDARD.md](ART-STANDARD.md) is the review gate and current pass log.
-The representative Box Canyon and Old Luggage passes now use shared compact
-GLBs built from the existing garage cardboard and office wood artwork, a new
-travel case and the reduced Nursery/Games Room toys. Other sections still have
-provisional art. The GLB kits are preloaded as shared materials and templates;
-the optional `<id>-up/down.glb` loader excludes these shared kits. Use the
-deterministic layouts and compare on actual WebGL2 hardware before proceeding.
+The local hardware review and before/after views are in [ART-STANDARD.md](ART-STANDARD.md). The three Loft GLBs are unchanged. Rebuild them only for changes to their Blender sources. The new geometry and canvas finishes are authored directly in TypeScript and prepared on page load. Reload the Vite preview to regenerate them. Use `src/loft/storage-layout.ts` for the storage mix, `labels.ts`, `tin.ts` and `details.ts` for small artwork, `daylight.ts` for roof lighting, `bent-rails.ts` for the two paths and `decks.ts` and `hazard-art.ts` for hazards. No new dependencies or export steps are needed. The optional software capture workflow remains independent of CI.

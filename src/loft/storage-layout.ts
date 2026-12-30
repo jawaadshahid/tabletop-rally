@@ -54,3 +54,31 @@ export function backdrop(part:Part,i:number) {
   }
   return item
 }
+
+// Pick independently of the section shuffle. A shorter parcel can move and
+// rotate within its own separated footprint, never into a neighbour or lane.
+export function arrangement(part:Part,i:number) {
+  const wall=part.walls[i]
+  const bounds=cartonSize(part,i)
+  const n=Math.abs(part.index*73+part.kind*31+i*17+Math.floor(i/3)*11)
+  // C carton, L luggage, B books, T timber crate.
+  const theme=part.id==='luggage'||part.id==='island' ? 'LLBLCLTL'
+    : part.id==='shelves' ? 'BBCLBTBC'
+    : part.id==='slalom'||part.id==='joists' ? 'CTTBCTLT'
+    : part.id==='tapes'||part.id==='packing' ? 'CCLBCTCC'
+    : part.id==='box' ? 'CTCCCLCB' : 'CLTBCCTL'
+  const style=theme[n%theme.length]
+  const lamp=part.id==='lamps' && (Math.abs(wall.x-part.start-425)<80 || Math.abs(wall.x-part.start-775)<80)
+  // Reserve space for the low batten and the pendant at full swing.
+  const depth=bounds.d-(lamp?17:10)
+  const w=Math.min(bounds.w,style==='L'?96:style==='B'?93:70+n%29)
+  const d=Math.min(depth,w*(style==='L'?.76:1.23),style==='C'?60+n*7%30:85)
+  const yaw=((n*13%17)-8)*.016
+  const cos=Math.cos(yaw),sin=Math.abs(Math.sin(yaw))
+  const scale=Math.min(1,bounds.w/(cos*w+sin*d),depth/(cos*d+sin*w))
+  const margin=(depth-scale*(cos*d+sin*w))*.5
+  const offset=(i%2?1:-1)*((bounds.d-depth)/2+margin*((n%5)-2)/2)
+  const h=style==='B'?20+n%14:style==='L'?24+n%16:style==='T'?42+n%18:32+n%29
+  return {style,n,w:w*scale,d:d*scale,h,heading:wall.heading+yaw,
+    x:wall.x-part.start-Math.sin(wall.heading)*offset,y:wall.y+Math.cos(wall.heading)*offset}
+}
