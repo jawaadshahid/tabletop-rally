@@ -26,16 +26,10 @@ CARPET = "#a89c8e"
 making.FINISHES["void"] = dict(rough=1, shiny=0)             # past the edge of the stage
 
 
-@model("floor")
-def floor(m, s, *_):
-    """Fitted carpet, wall to wall: a short twist pile in a warm grey. It is paler where it is walked on and where the cars go round, darker and
-    dustier under the bed and along the skirting, and it keeps the marks of what has stood on it. One sheet, so that the light on it is baked in one piece."""
-    m = Maker("floor", "")
+def carpet_tone():
+    """What colour the carpet is at each spot, in metres across the room: it is paler where it is walked on and where the cars go round, darker and dustier under the bed and along the skirting."""
     points, pick = data["track"]["points"][::6], random.Random(8)
-    w, d, step = ROOM[0], ROOM[1], .07
-    nx, ny = round(w / step), round(d / step)
-    rows = [[((-w / 2 + w * i / nx, d / 2 - d * j / ny, 0), (w * i / nx, d * j / ny)) for j in range(ny + 1)] for i in range(nx + 1)]
-    sheet = grid(m, "pile", "#ffffff", rows)
+    w, d = ROOM[0], ROOM[1]
     b = data["hazards"]["bed"]
     worn = [(pick.uniform(.5, w - .5), pick.uniform(.5, d - .5), pick.uniform(.25, .6), pick.uniform(-.05, .06)) for _ in range(26)]
     # Where a hoover last went: broad lanes, the pile brushed one way and then the other. Where feet go: from the door, at the front left, to the bed, the desk and the wardrobe.
@@ -47,19 +41,31 @@ def floor(m, s, *_):
             t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
             best = min(best, math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t))
         return best
-    tint, verts = sheet.data.color_attributes["Tint"].data, sheet.data.vertices
     base = linear(CARPET)
-    for loop in sheet.data.loops:
-        co = verts[loop.vertex_index].co
-        x, y = co.x + MID[0], MID[1] - co.y
-        ux, uy = co.x / U, -co.y / U
+    def tone(x, y):
+        ux, uy = (x - MID[0]) / U, (y - MID[1]) / U
         road = min(math.hypot(p[0] - ux, p[1] - uy) for p in points if abs(p[2]) < 30) * U
         k = 1 + .07 * math.exp(-(road / .16) ** 2)                                           # flattened where the cars go round
         k -= .16 * (b["x0"] - 20 < ux < b["x1"] + 20 and b["y0"] - 20 < uy < b["y1"] + 20)       # dust and dark under the bed
         k -= .07 * math.exp(-min(x, y, w - x, d - y) / .09)                                  # where no hoover reaches
         k += lanes(x, y) - .10 * math.exp(-(path(x, y) / .20) ** 2)                          # grey where feet go
         k += sum(deep * math.exp(-((x - px) ** 2 + (y - py) ** 2) / r ** 2) for px, py, r, deep in worn)
-        tint[loop.index].color = (*(c * k * f for c, f in zip(base, (1, 1 - .02 * (k < .95), 1 - .05 * (k < .95)))), 1)
+        return tuple(c * k * f for c, f in zip(base, (1, 1 - .02 * (k < .95), 1 - .05 * (k < .95))))
+    return tone
+
+
+@model("floor")
+def floor(m, s, *_):
+    """Fitted carpet, wall to wall: a short twist pile in a warm grey, which keeps the marks of what has stood on it. One sheet, so that the light on it is baked in one piece."""
+    m = Maker("floor", "")
+    w, d, step, tone, base = ROOM[0], ROOM[1], .07, carpet_tone(), linear(CARPET)
+    nx, ny = round(w / step), round(d / step)
+    rows = [[((-w / 2 + w * i / nx, d / 2 - d * j / ny, 0), (w * i / nx, d * j / ny)) for j in range(ny + 1)] for i in range(nx + 1)]
+    sheet = grid(m, "pile", "#ffffff", rows)
+    tint = sheet.data.color_attributes["Tint"].data
+    shades = [tone(v.co.x + MID[0], MID[1] - v.co.y) for v in sheet.data.vertices]
+    for loop in sheet.data.loops:
+        tint[loop.index].color = (*shades[loop.vertex_index], 1)
     # What has been spilt over the years and never came out: rings and splashes, soaked into the same pile.
     size, stain = making.FINISHES["pile"]["tile"], random.Random(77)
     for cx, cy, r, ink, ring_ in ((2.05, 5.6, .085, "#6f5a45", 1), (3.5, 5.62, .11, "#7a6a58", 0), (4.45, 5.6, .06, "#5f4a3c", 1), (5.95, 5.62, .12, "#7c5f58", 0), (3.05, 4.55, .10, "#6b665c", 0), (1.62, 5.45, .05, "#4d4a55", 0),

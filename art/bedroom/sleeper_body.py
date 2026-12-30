@@ -19,8 +19,9 @@ import baby as clay
 from baby import arrays, bell, limb, linear, made, melted, rgb, settle, thinned, wander
 
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "bedroom", "bedroom-sleeper.bin")
-SKIN, ROSY, LIP, DEEP = "#dcab8d", "#cf7f69", "#b9665c", "#a86e55"
-HAIR, HAIR_LIGHT, HAIR_DARK = "#4b3221", "#8d6640", "#24170f"
+SKIN, ROSY, LIP, DEEP = "#d2a68b", "#c4806d", "#ac675d", "#9d6d58"
+HAIR, HAIR_LIGHT, HAIR_DARK = "#5f432d", "#a37e55", "#2b1d13"
+STRANDS = 512                                                          # the picture of locks of hair, which every ribbon of it wears: this many dots each way
 TEE, RIB = "#4c505a", "#3c4049"
 LEVEL = .104                                                           # how far over the model's own floor the middle of the head lies
 # The joints, standing: name, the one it hangs from, and where it is. sleeper.ts has the same numbers, for the arm that reaches for the phone.
@@ -146,6 +147,8 @@ def head():
         wash("#e6bb9d", .5 * bell(p, (.08, 0, .045), (.06, .05, .025)) * front)                       # a face is paler on the brow, redder in the middle, and greyer at the jaw
         wash("#c79a83", .45 * bell(p, (.05, 0, -.088), (.06, .055, .024)) * front)
         wash(DEEP, .20 * np.clip(wander(p, 45, 7) + .1, 0, 1))
+        wash("#b98570", .30 * np.clip(wander(p, 150, 17), 0, 1))                                         # skin is mottled, and has pores
+        wash("#8a5b48", .22 * np.clip(wander(p, 900, 23) - .15, 0, 1) * front)
         for k in (-1, 1):
             e = EYE * (1, k, 1)
             wash(ROSY, .46 * bell(p, (.070, k * .043, -.030), (.05, .022, .018)) * front)
@@ -158,7 +161,7 @@ def head():
             wash("#8a5446", .45 * np.exp(-((z - e[2] - .0098 + .0035 * ((y - k * e[1]) / .0165) ** 2) / .0013) ** 2) * across)
         wash(ROSY, .42 * bell(p, (.098, 0, -.035), (.03, .013, .011)))
         for fy, fz, r in spots:
-            wash("#a86a48", .42 * np.exp(-((y - fy) ** 2 + (z - fz) ** 2) / r ** 2) * front * (np.abs(fy) > .006))
+            wash("#a06a4c", .28 * np.exp(-((y - fy) ** 2 + (z - fz) ** 2) / r ** 2) * front * (np.abs(fy) > .006))
         gap = .0016 * np.clip(1 - (y / .015) ** 2, 0, 1)
         line = -.0615 + .0012 * np.cos(y / .0052) * np.exp(-(y / .011) ** 2) - 2.5 * y ** 2
         half = np.where(z > line, .0082, .0108)
@@ -170,7 +173,7 @@ def head():
             high = .0265 + .0062 * np.sin(np.clip(t, 0, 1) * math.pi * .72) - .0035 * np.clip(t - .7, 0, 1) / .3
             thick = .0036 * np.clip(np.sin(np.clip(t * .9 + .12, 0, 1) * math.pi), 0, 1) ** .6
             wash(HAIR, .80 * np.exp(-((z - high) / np.maximum(thick, 1e-4)) ** 2) * (t > 0) * (t < 1) * front * (.74 + .30 * np.sin((y * k * .55 - z) * 5200 + 7 * wander(p, 200, 2))))
-        wash("#5a3c26", .97 * step(hairline(p), -.004, .003))
+        wash("#2f2015", .97 * step(hairline(p), -.004, .003))
         return skin
 
     def shares(p):
@@ -207,7 +210,7 @@ def flow(p, wild=0.0, seed=0.0):
     return way
 
 
-def hair():
+def hair(skull):
     """A mop that wants cutting, slept on: a soft mass with the partings and ridges of locks in it, and over that locks themselves, each a flat tapering
     ribbon that starts in the mass, lies along it and lets go of it at its end."""
     V = lambda *a: Vector(a)
@@ -230,50 +233,60 @@ def hair():
         t = np.clip((r - .22) / .6, 0, 1)
         tone = rgb(HAIR_DARK) + (rgb(HAIR) - rgb(HAIR_DARK)) * t[:, None]
         return (tone * .45 + rgb("#5a3c26") * .52) * (.92 + .16 * wander(p, 180, 8))[:, None]
-    # The locks. Each follows the way the hair grows over the mass, a little above it.
+    # The locks. Each is a soft ribbon that follows the way the hair grows over the mass, a little above it, and wears a picture of some forty hairs, ragged at the tip.
     from mathutils.bvhtree import BVHTree
     p, _ = arrays(mass.data)
     tree = BVHTree.FromPolygons([Vector(q) for q in p], [list(f.vertices) for f in mass.data.polygons])
+    q_, _ = arrays(skull.data)
+    bare = BVHTree.FromPolygons([Vector(q) for q in q_], [list(f.vertices) for f in skull.data.polygons])
     pick, bm = random.Random(12), bmesh.new()
-    shade = bm.verts.layers.float_color.new("Lock")
+    shade, soft, place = bm.verts.layers.float_color.new("Lock"), bm.verts.layers.float_vector.new("Soft"), bm.verts.layers.float_vector.new("Place")
     base, light, dark = (Vector(rgb(c)) for c in (HAIR, HAIR_LIGHT, HAIR_DARK))
-    made_, tries = 0, 0
-    spots = [Vector(q) for q in p if hairline(np.array([q]))[0] > .003 and q[0] > -.125]
-    area = lambda q: 1 + 2.2 * (q.x > -.045) + 2.4 * (q.z > .045)          # thickest where it is seen: over the top and at the forehead
-    fringe = 0
-    while made_ < 1350 and tries < 20000:
-        tries += 1
-        hit = pick.choice(spots)
-        if pick.random() * 5.6 > area(hit):
-            continue
+    spots = [Vector(q) for q in p if hairline(np.array([q]))[0] > .001 and q[0] > -.125]
+    noise_at = lambda q: float(wander(np.array([q]), 26, 41)[0])                              # neighbours lie alike
+    # Laid as tiles are: first what lies lowest down the way it grows, and the crown last, over the rest of it.
+    chosen = []
+    for want, room, kind in ((560, .0062, "lock"), (120, .0036, "fringe"), (60, .010, "stray")):
+        got, tries = [], 0
+        while len(got) < want and tries < 60000:
+            tries += 1
+            q = pick.choice(spots)
+            if kind == "fringe" and not (q.x > .020 and q.z > .046):
+                continue
+            if any((q - o).length < room for o in got):
+                continue
+            got.append(q)
+        chosen += [(q, kind) for q in got]
+    chosen.sort(key=lambda c: (c[1] != "lock", -(c[0] - CROWN).length))
+    rows = 8
+    for number, (hit, kind) in enumerate(chosen):
         hit, normal, *_ = tree.find_nearest(hit)
-        lone = pick.random() < .06                                       # one that sticks out on its own
-        long, wide = pick.uniform(.040, .085) * (1.15 if lone else 1), pick.uniform(.0020, .0052) * (.6 if lone else 1)
-        at, line, ups, curl = hit.copy(), [], [], pick.uniform(-.9, .9)
-        rows = 6
-        over = fringe < 190 and hit.x > .010 and hit.z > .055 and pick.random() < .6               # and a few of these fall over the forehead
-        if over:
-            fringe += 1
-            long, wide, lone = pick.uniform(.035, .062), pick.uniform(.0014, .0034), False
-            drift = pick.uniform(-.2, 1.1)
+        crown = max(0, 1 - (hit - CROWN).length / .10)
+        long, wide = {"lock": (pick.uniform(.066, .108), pick.uniform(.0066, .0105)), "fringe": (pick.uniform(.045, .078), pick.uniform(.0040, .0072)), "stray": (pick.uniform(.045, .080), pick.uniform(.0030, .0052))}[kind]
+        at, line, ups, curl, drift = hit.copy(), [], [], (.55 * noise_at(hit) if kind == "lock" else pick.uniform(-.30, .30)) + pick.uniform(-.07, .07), pick.uniform(.35, 1.0)
         for i in range(rows):
             t = i / (rows - 1)
             near, nn, *_ = tree.find_nearest(at)
-            off = -.0016 + .0046 * math.sin(math.pi * min(1, t * 1.15)) + (.024 * t * t if lone else .0075 * t ** 3)
+            if kind == "fringe":                                         # out over the forehead: on whichever is outermost
+                skin, sn, *_ = bare.find_nearest(at)
+                skin = skin + sn * .0040
+                if (near - skin).dot(sn) < 0:
+                    near, nn = skin, sn
+            off = -.0010 + (.0030 + .0034 * crown) * math.sin(math.pi * min(1, .10 + t * .95)) + pick.uniform(0, .0004) + {"lock": .0016 * t ** 2, "fringe": .0045 * t ** 2, "stray": .021 * t * t}[kind]
             q = near + nn * off
             if q.x < -.118:                                              # against the pillow it spreads out flat
                 q = V(-.118 + pick.uniform(0, .003), q.y + (.030 * t if q.y > 0 else -.030 * t), q.z + .012 * t)
             line.append(q)
             ups.append(nn)
-            g = V(.10, drift, -1) if over else flow(near)
+            g = V(.10, drift, -1) if kind == "fringe" else flow(near)
             g = (g - nn * g.dot(nn)).normalized()
             g = Matrix.Rotation(curl * (t - .3), 3, nn) @ g
             at = near + g * long / (rows - 1)
         for _ in range(3):
             line = [line[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(line, line[1:], line[2:])] + [line[-1]]
-        if not over and any(hairline(np.array([q]))[0] < -.012 and q.x > .02 for q in line):
+        if kind != "fringe" and any(hairline(np.array([q]))[0] < -.010 and q.x > .02 for q in line):
             continue
-        glow, grey = pick.random(), pick.uniform(.82, 1.12)
+        glow, grey, lock, turned_over = pick.random(), pick.uniform(.86, 1.10), pick.randrange(4), pick.random() < .5
         rings = []
         for i, (q, up) in enumerate(zip(line, ups)):
             along = (line[min(rows - 1, i + 1)] - line[max(0, i - 1)])
@@ -283,18 +296,20 @@ def hair():
             side = along.cross(up)
             side = side.normalized() if side.length > 1e-4 else V(0, 1, 0)
             t = i / (rows - 1)
-            w = wide * (.45 + .55 * math.sin(math.pi * min(1, .15 + t * 1.1))) * (1 - t ** 3) + .00025
-            tone = (dark.lerp(base, min(1, .35 + t * 1.5)).lerp(light, glow ** 2.6 * (.15 + .6 * t))) * grey
+            w = wide * (.80 + .20 * math.sin(math.pi * min(1, t * 1.2))) * (1 - .35 * t ** 3)
+            tone = (dark.lerp(base, min(1, .30 + t * 1.6)).lerp(light, glow ** 2.2 * (.18 + .62 * t))) * grey
             ring = []
-            for a, h in ((-1, 0), (0, .45), (1, 0)):
+            for a, h in ((-1, 0), (0, .30), (1, 0)):
                 v = bm.verts.new(q + side * w * a + up * w * h)
-                v[shade] = (*(tone * (1.12 if h else .86)), 1)
+                v[shade] = (*tone, 1)
+                v[soft] = (up + side * a * .45).normalized()             # it is lit as the round lock it stands for
+                u = .5 + a * .5 * (-1 if turned_over else 1)
+                v[place] = ((lock + .02 + .96 * u) * 124 / STRANDS, .01 + .98 * t, 1)
                 ring.append(v)
             rings.append(ring)
         for a, b in zip(rings, rings[1:]):
             for k in range(2):
                 bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-        made_ += 1
     bm.normal_update()
     for f in bm.faces:                                                   # all of them outwards
         if (f.calc_center_median() - V(-.02, 0, .02)).dot(f.normal) < 0:
@@ -510,8 +525,63 @@ def shirt():
 
 
 # ------------------------------------------------------------------ all of them
+def strands():
+    """The picture of hair: four locks side by side, root at the top, each of many fine hairs that wander, cross and end where they like; and at its right edge a strip that is
+    solid, for what is not a lock. How light each hair is, and whether there is one."""
+    n, pick = STRANDS, np.random.default_rng(4)
+    light, there = np.full((n, n), .55), np.zeros((n, n))
+    y = np.arange(n) / n
+    x = np.arange(n)[None, :] + .5
+    for lock in range(4):
+        middle, half = lock * 124 + 62, 56
+        for hair in range(95):
+            root = pick.uniform(-1, 1)
+            ends = pick.uniform(.62, 1.0) * (1 - .30 * abs(root) ** 2)
+            way = root * (1 - .42 * y ** 1.6) + .05 * np.sin(y * pick.uniform(2, 6) + pick.uniform(0, 6)) * y + pick.uniform(-.10, .10) * y ** 2
+            thick = pick.uniform(1.3, 2.6) * np.clip((ends - y) / .22, 0, 1) ** .6
+            cover = np.clip(thick[:, None] * .5 + .5 - np.abs(x - (middle + way * half)[:, None]), 0, 1) * (y < ends)[:, None]
+            round_ = 1 - .35 * np.clip(np.abs(x - (middle + way * half)[:, None]) / 1.4, 0, 1)
+            tone = pick.uniform(.52, 1.0)
+            light = light * (1 - cover) + tone * round_ * cover
+            there = np.maximum(there, cover)
+    light[:, 498:], there[:, 498:] = .80, 1
+    return light, there
+
+
+def solid(p):
+    """Where what is no lock lies on that picture."""
+    return np.tile(((STRANDS - 7) / STRANDS, .5), (len(p), 1))
+
+
+def places(mesh, p):
+    if "Place" not in mesh.attributes:
+        return solid(p)
+    out = np.empty(len(p) * 3)
+    mesh.attributes["Place"].data.foreach_get("vector", out)
+    return out.reshape(-1, 3)[:, :2]
+
+
+def facing(mesh, n):
+    if "Soft" not in mesh.attributes:
+        return n
+    out = np.empty(len(n) * 3)
+    mesh.attributes["Soft"].data.foreach_get("vector", out)
+    return out.reshape(-1, 3)
+
+
+def strand_picture(path, kind):
+    light, there = strands()
+    image = bpy.data.images.new("Strands", STRANDS, STRANDS, alpha=True)
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(np.dstack([light, light, light, there])[::-1].astype(np.float32).ravel())          # its first row is the lowest
+    image.file_format, image.filepath_raw = kind, path
+    image.save(quality=80)
+    return image
+
+
 def build():
-    return head() + hair() + arm() + shirt()
+    face = head()
+    return face + hair(face[0][0]) + arm() + shirt()
 
 
 ATLAS = {"head": (0, 0, 1024, 1024), "arm": (1024, 0, 640, 1024), "shirt": (1664, 0, 384, 700), "ear0": (1664, 700, 128, 128), "ear1": (1792, 700, 128, 128), "collar": (1664, 828, 384, 98), "cuff": (1664, 926, 384, 98)}
@@ -604,6 +674,7 @@ def save(path):
     parts = build()
     page, uvs, corner = painted(parts)
     picture(page, path.replace(".bin", ".webp"), "WEBP")
+    strand_picture(path.replace("sleeper.bin", "hair.webp"), "WEBP")
     looks = {}
     for (obj, look, _, shares), uv, colour in zip(parts, uvs, corner):
         mesh = obj.data
@@ -613,7 +684,7 @@ def save(path):
         p, n = arrays(mesh)
         w = shares(p)
         if uv is None:
-            uv = np.zeros((len(p), 2))
+            uv, n = places(mesh, p) * (1, -1) + (0, 1), facing(mesh, n)          # the game reads v upwards
         else:                                                            # a corner is kept once for each place it has on the picture
             loops = np.empty(len(mesh.loop_triangles) * 3, int)
             mesh.loop_triangles.foreach_get("loops", loops)
@@ -666,11 +737,24 @@ def look_at(path, view):
             attr.data.foreach_set("color", np.concatenate([linear(colour), np.ones((len(p), 1))], 1).astype(np.float32).ravel())
             t = mat.node_tree.nodes.new("ShaderNodeVertexColor")
             t.layer_name = "Tint"
+            uv_ = places(obj.data, p) * (1, -1) + (0, 1)
+            tri = np.empty(len(obj.data.loops), int)
+            obj.data.loops.foreach_get("vertex_index", tri)
+            obj.data.uv_layers.new(name="UVMap").data.foreach_set("uv", uv_[tri].astype(np.float32).ravel())
+            hairs, times = mat.node_tree.nodes.new("ShaderNodeTexImage"), mat.node_tree.nodes.new("ShaderNodeMix")
+            hairs.image = strand_picture("/tmp/strands.png", "PNG")
+            times.data_type, times.blend_type, times.inputs["Factor"].default_value = "RGBA", "MULTIPLY", 1
+            mat.node_tree.links.new(t.outputs["Color"], times.inputs[6])
+            mat.node_tree.links.new(hairs.outputs["Color"], times.inputs[7])
+            cut = mat.node_tree.nodes.new("ShaderNodeMath")
+            cut.operation, cut.inputs[1].default_value = "GREATER_THAN", .4
+            mat.node_tree.links.new(hairs.outputs["Alpha"], cut.inputs[0])
+            mat.node_tree.links.new(cut.outputs[0], b.inputs["Alpha"])
         else:
             obj.data.uv_layers.active.data.foreach_set("uv", uv.astype(np.float32).ravel())
             t = mat.node_tree.nodes.new("ShaderNodeTexImage")
             t.image = image
-        mat.node_tree.links.new(t.outputs["Color"], b.inputs["Base Color"])
+        mat.node_tree.links.new(times.outputs[2] if uv is None else t.outputs["Color"], b.inputs["Base Color"])
         b.inputs["Roughness"].default_value = {"skin": .5, "hair": .62, "shirt": .9}[look]
         obj.data.materials.clear()
         obj.data.materials.append(mat)
