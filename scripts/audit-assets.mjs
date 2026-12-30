@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { assetOrigin, deliveryKey } from '../server/asset-delivery.ts'
+import { verifyAsset } from './verify-asset.mjs'
+import { deliveryKey, deliveryTypes } from '../server/asset-delivery.ts'
 
 const [action = 'report', target, ...patterns] = process.argv.slice(2)
 assert.ok(['report', 'stage', 'verify'].includes(action))
@@ -20,7 +21,7 @@ const selected = rows.filter(r => r.key && (!patterns.length || patterns.some(p 
 if (action === 'report') {
   console.log('Built bytes (not per visit):', total(rows), 'Eligible bytes:', total(selected))
   for (const ext of new Set(rows.map(r => extname(r.name)))) {
-    console.log(ext, total(rows.filter(r => extname(r.name) === ext)))
+    console.log(ext, total(rows.filter(r => extname(r.name) === ext)), 'eligible:', total(selected.filter(r => extname(r.name) === ext)))
   }
   for (const r of rows) console.log(r.size, r.key ? 'eligible' : 'local', r.name)
 } else {
@@ -33,17 +34,10 @@ if (action === 'report') {
       const [digest] = key.split('/')
       await mkdir(join(target, digest), { recursive: true })
       await writeFile(join(target, key), bytes, { flag: 'wx' })
-      console.log(key)
+      console.log(key, deliveryTypes[extname(name)])
       continue
     }
-    assert.equal(new URL(target).origin, target)
-    const response = await fetch(assetOrigin + '/' + key, { headers: { Origin: target }, redirect: 'error' })
-    assert.equal(response.status, 200, name)
-    assert.ok(['*', target].includes(response.headers.get('access-control-allow-origin')), 'CORS: ' + name)
-    assert.equal(response.headers.get('content-type')?.split(';')[0], name.endsWith('.glb') ? 'model/gltf-binary' : 'image/webp')
-    assert.match(response.headers.get('cache-control') ?? '', /\bimmutable\b/i)
-    assert.equal(deliveryKey(name, Buffer.from(await response.arrayBuffer())), key)
-    verified.push(key)
+    verified.push(await verifyAsset(name, bytes, target))
   }
   if (verified.length) console.log('RALLY_R2_KEYS=' + verified.join(','))
 }

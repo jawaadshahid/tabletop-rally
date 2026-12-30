@@ -1,0 +1,71 @@
+name: R2 game assets
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation on main
+        type: choice
+        required: true
+        default: plan
+        options: [plan, trial, cleanup-preview]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '37 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledge-r2
+  cancel-in-progress: false
+
+jobs:
+  assets:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.R2_CLEANUP == 'enabled' && vars.R2_PUBLISH == 'enabled') ||
+      (github.event_name == 'workflow_run' && vars.R2_PUBLISH == 'enabled' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: r2-assets
+    env:
+      MODE: ${{ inputs.operation || (github.event_name == 'schedule' && 'cleanup' || 'publish') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Build the exact revision
+        if: "!startsWith(env.MODE, 'cleanup')"
+        run: |
+          npm ci
+          npm run build
+          node scripts/check-track-assets.mjs
+      - name: Reject stale revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Local trial plan
+        if: env.MODE == 'plan'
+        run: node scripts/r2.mjs plan
+      - name: Run selected operation
+        if: env.MODE != 'plan'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_KEEP_RELEASES: ${{ vars.R2_KEEP_RELEASES }}
+          R2_PUBLISH: ${{ vars.R2_PUBLISH }}
+          R2_CLEANUP: ${{ vars.R2_CLEANUP }}
+        run: node scripts/r2.mjs "$MODE"

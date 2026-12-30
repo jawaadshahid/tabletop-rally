@@ -38,7 +38,7 @@ FINISHES.update({
     "barnacles": own("barnacles", .14, "vary", .12, relief=1),
     "old": dict(tex="lumber", tile=.42, uv="grain", relief=.6, long=1, boards=4),
     "new": dict(tex="timber", tile=.42, uv="grain", relief=.5, long=1, boards=4),
-    "bark": own("bark", .2, "grain", .15, long=1, boards=1),
+    "bark": own("bark", .2, "grain", .15, long=1, boards=1, relief=.5),
     "sawn": dict(tex="sawn", tile=1, uv="own", rough=.85, shiny=.15),
     "terry": dict(tex="terry", tile=.16, uv="", relief=1),              # the Bathroom's towelling
     "canvas": own("canvas", .05, "vary", relief=.6),
@@ -395,14 +395,17 @@ def road_marks():
         dry = smooth((DRY_TO - py) / .16)
         return toned(DAMP_SAND if dry > .5 else "#6f5a3b", .82 if dry > .5 else .9, 0)
 
-    def stroke(line, wide, rise=.0009):
+    def stroke(line, wide, rise=.0009, clean=False):
         """One pull of the stick along these points: never quite as wide twice, wandering a little, shallower where it starts and
-        stops. Across it: the sand as it was, a ridge of what the stick pushed aside, the groove, a ridge, the sand."""
+        stops. Across it: the sand as it was, a ridge of what the stick pushed aside, the groove, a ridge, the sand. A `clean` one has
+        its ridges brushed away, so that strokes can meet without one burying the next."""
         bm, rows, shades = bmesh.new(), [], []
         across = ((-1.9, .0002, 1.0), (-1.05, .0030, 1.06), (-.45, .0012, .62), (0, .0004, .42), (.45, .0012, .62), (1.05, .0030, 1.06), (1.9, .0002, 1.0))
+        if clean:
+            across = ((-1, .0001, 1.0), (-.6, .0002, .58), (0, .0002, .36), (.6, .0002, .58), (1, .0001, 1.0))
         for k, p in enumerate(line):
             way = (line[min(k + 1, len(line) - 1)] - line[max(k - 1, 0)]).normalized()
-            side, ends = Vector((-way.y, way.x, 0)) * wide / 2 * rng.uniform(.85, 1.15), .35 if k in (0, len(line) - 1) else 1
+            side, ends = Vector((-way.y, way.x, 0)) * wide / 2 * rng.uniform(.85, 1.15), (.8 if clean else .35) if k in (0, len(line) - 1) else 1
             px, py = back(p.x, p.y)
             lies = .22 if py > 4.4 else 1                        # where the waves go over it, it is worn nearly flat
             here = sand_tint(px, py, 0)
@@ -427,6 +430,15 @@ def road_marks():
                 px, py = back(spot.x, spot.y)
                 m.pebble("packed", toned(SAND if py < DRY_TO else DAMP_SAND, rng.uniform(.9, 1.0), 0), (size * 1.3, size, size * .55), (spot.x, spot.y, spot.z - .0006), .3, (0, 0, rng.uniform(0, 6.28)), cuts=1)["lies"] = True
 
+    def arrow(i, size=1.0):
+        """Three strokes, pointing the way the road goes at point i."""
+        tail, tip = beside(i - 1, 0), beside(i + 2, 0)
+        way = (tip - tail).normalized()
+        across = Vector((-way.y, way.x, 0))
+        point = lambda behind, aside: tip - way * behind * 1.7 * size * U + across * aside * 1.7 * size * U
+        for k, (a, b) in enumerate(((point(88, 0), point(3, 0)), (point(36, -34), point(0, 1)), (point(36, 34), point(0, -1)))):
+            stroke([a.lerp(b, t / 5) for t in range(6)], 20 * size * U, .0011 + .0003 * k, clean=True)
+
     for at, s in ((0, -1), (1, 1)):
         drawn = lambda i: kinds[i % N][at] == "T" and on_sand(i % N) and not boarded(i % N)
         for first in [i for i in range(N) if drawn(i) and not drawn(i - 1)]:
@@ -443,12 +455,32 @@ def road_marks():
             continue
         if not on_sand(i) or boarded(i) or any(abs(points[(i + k) % N][2] - points[i][2]) > .5 for k in range(-14, 15)) or any(kinds[(i + k) % N] != kinds[i] for k in (-2, 3)):
             continue
-        tail, tip = beside(i - 1, 0), beside(i + 2, 0)
-        way = (tip - tail).normalized()
-        across = Vector((-way.y, way.x, 0))
-        point = lambda behind, aside: tip - way * behind * 1.7 * U + across * aside * 1.7 * U
-        for k, (a, b) in enumerate(((point(58, 0), point(5, 0)), (point(31, -28), point(-1, 2.5)), (point(31, 28), point(-1, -2.5)))):
-            stroke([a.lerp(b, t / 5) for t in range(6)], 14 * U, .0009 + .0002 * k)
+        arrow(i)
+    # Where the road comes down off the groyne on to the wet sand: a bigger one, drawn afresh after every wave.
+    arrow(345, 1.3)
+
+
+def groyne_arrow():
+    """Chalked by the same hand on the groyne's last boards, where the road turns off them on to the sand."""
+    m, rng = Maker("Groyne arrow", None), random.Random(5)
+    z = beside(322, 0).z                                         # it cuts the corner a little more than the road does, to point right off them
+    bend = [(.35, 4.96), (.35, 5.02), (.352, 5.08), (.364, 5.135), (.39, 5.18), (.43, 5.207), (.48, 5.215), (.525, 5.215)]
+    way = [Vector((X(px), Y(py), max(z, beside(316 + k, 0).z if k < 4 else z))) for k, (px, py) in enumerate(bend)]
+    tip, on = way[-1], (way[-1] - way[-3]).normalized()
+    side = Vector((-on.y, on.x, 0))
+    barb = lambda s: [(tip - on * .062 + side * s * .058).lerp(tip + on * .004, t / 5) for t in range(6)]
+    for k, line in enumerate((way, barb(-1), barb(1))):
+        bm, rows = bmesh.new(), []
+        for i, p in enumerate(line):
+            d = (line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]).normalized()
+            out = Vector((-d.y, d.x, 0)) * .0115 * rng.uniform(.82, 1.12)
+            rows.append([bm.verts.new(p + out * s + Vector((0, 0, .0045 + .0003 * k))) for s in (-1, 1)])
+        for r0, r1 in zip(rows, rows[1:]):
+            f = bm.faces.new((r0[0], r0[1], r1[1], r1[0]))
+            f.normal_update()
+            if f.normal.z < 0:
+                f.normal_flip()
+        m.add(bm, "chalk", "#efe6d0", smooth=False, as_drawn=True)["lies"] = True
 
 
 def start_line():
@@ -1215,6 +1247,7 @@ def build():
     sea()
     still_water()
     road_marks()
+    groyne_arrow()
     start_line()
     groyne()
     plank()

@@ -90,9 +90,9 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
   const turned = (from: number, to: number, t: number) => from + (((to - from + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * t
 
   // The shadow of what is coming: soft, and it draws in on the spot as the bird takes aim, so a driver knows where not to be.
-  const aimed = [52, 47, 42, 37, 32, 27, 22, 17].map(r => {
-    const node = thing('Gull aim', ['#1c1208', s => { for (let k = 0; k < 28; k++) s.face([0, 0, 0], [r * Math.cos(k * Math.PI / 14), r * Math.sin(k * Math.PI / 14), 0], [r * Math.cos((k + 1) * Math.PI / 14), r * Math.sin((k + 1) * Math.PI / 14), 0]) }])
-    seeThrough(node, .055)
+  const aimed = Array.from({ length: 18 }, (_, i) => 54 - i * 2.3).map(r => {
+    const node = thing('Gull aim', ['#1c1208', s => { for (let k = 0; k < 40; k++) s.face([0, 0, 0], [r * Math.cos(k * Math.PI / 20), r * Math.sin(k * Math.PI / 20), 0], [r * Math.cos((k + 1) * Math.PI / 20), r * Math.sin((k + 1) * Math.PI / 20), 0]) }])
+    seeThrough(node, .085)
     return node
   })
 
@@ -111,7 +111,7 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
     place(football, b.x, b.y, b.z)
     football.setRotation(rolled)
 
-    const k = crabAt(crab, time), step = k.crossing ? Math.sin(time * 34) : Math.sin(time * 7) * .12 * k.claws
+    const k = crabAt(crab, time), step = k.crossing ? Math.sin(time * 34) * (k.claws > .9 ? .25 : 1) : Math.sin(time * 7) * .12 * k.claws
     nipper.enabled = k.out > .02
     place(nipper, k.x, k.y, k.z - (1 - k.out) * 22 + Math.abs(step) * .6, k.heading - Math.PI / 2)
     legs[0].setLocalEulerAngles(step * 13, 0, 0)
@@ -124,7 +124,7 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
     // The gull: for the first part of its turn it goes from where it last pecked to where it will next, on foot along the towel's
     // edge, or with a hop and a flap over the road; then it looks, draws back, and strikes.
     const g = gullAt(time), t = time % gullEvery, from = stands(clock.gull[1] < 0 ? clock.gull[0] : clock.gull[1]), to = stands(clock.gull[0])
-    const going = smooth((t - .25) / (gullAims - .7)), gone = Math.hypot(to.x - from.x, to.y - from.y) * metres, over = from.heading !== to.heading
+    const going = smooth(t / gullAims), gone = Math.hypot(to.x - from.x, to.y - from.y) * metres, over = from.heading !== to.heading
     const moving = going > 0 && going < 1 && gone > .02
     const way = Math.atan2(to.y - from.y, to.x - from.x), facing = moving && !over ? turned(turned(from.heading, way, smooth(going / .18)), to.heading, smooth((going - .82) / .18)) : turned(from.heading, to.heading, going)
     const hop = moving && over ? Math.sin(Math.PI * going) : 0, paces = moving && !over ? gone * going / .11 : 0, pace = Math.sin(paces * Math.PI)
@@ -156,10 +156,10 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
     head.setLocalPosition(skull.x, skull.z, 0)
     head.setLocalEulerAngles(0, 0, -tipped * deg)
 
-    const chip = gull.spots[clock.gull[0]] ?? gull.spots[0], close = g.aim * (1 - .35 * g.down)
+    const chip = gull.spots[clock.gull[0]] ?? gull.spots[0], close = smooth(t / gullAims) * .35 + .65 * g.aim * (1 - .35 * g.down)
     for (const [i, node] of aimed.entries()) {
-      node.enabled = close > .03
-      place(node, chip.x, chip.y, chip.z + 1.6 + i * .15)
+      node.enabled = close > .03 && g.since < .5
+      place(node, chip.x, chip.y, chip.z + 24 + i * .1)   // clear of the towel's folds
       node.setLocalScale(.5 + .6 * (2 - close) * .8, 1, .5 + .6 * (2 - close) * .8)
     }
 

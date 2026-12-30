@@ -431,7 +431,7 @@ def scenery():
             else:
                 limpet(m, a.x, a.y, z, rng.uniform(.013, .018), rng)
     # A chip lies on the towel at each place the gull comes down: what it is after, and a warning of where.
-    for k, spot in enumerate(hazards["gull"]["spots"]):
+    for k, spot in enumerate(hazards["gull"]["spots"][:7]):
         for j in range(1 if k % 3 else 2):
             m.box("matte", toned("#e8b84a", rng.uniform(.82, 1.05), .05), (rng.uniform(.035, .05), .009, .009), (spot["x"] * U + j * .02, -spot["y"] * U + j * .025, spot["z"] * U + .0006), .0025, (0, 0, rng.uniform(0, 3.14)))
     # Razor clams lie under the wet sand all along the water's edge. Each shows as a keyhole: two dimples that touch.

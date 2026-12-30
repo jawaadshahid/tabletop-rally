@@ -1,4 +1,4 @@
-import { deliveryUrl } from './asset-delivery.ts'
+import { approvedRelease, assetOrigin, deliveryKey, deliveryTypes, deliveryUrl, fingerprint, releasePath } from './asset-delivery.ts'
 import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
@@ -17,14 +17,12 @@ for (const filename of ['ledge.webmanifest', 'ledge-192.png', 'ledge-512.png']) 
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
 const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
-const assets = new Map<string, { content: Buffer; type: string; remote?: string }>()
+const commit = process.env.RALLY_RELEASE_SHA ?? process.env.RENDER_GIT_COMMIT ?? ''
+const automatic = process.env.RALLY_R2_AUTO === '1' && !approved.size && /^[a-f0-9]{40}$/.test(commit)
+let verified = new Set<string>()
+const assets = new Map<string, { content: Buffer; type: string; remote?: string; id?: string }>()
 const contentTypes: Record<string, string> = {
-  '.glb': 'model/gltf-binary',
-  '.m4a': 'audio/mp4',
-  '.bin': 'application/octet-stream',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
+  ...deliveryTypes,
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -34,7 +32,25 @@ for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: tru
   if (!entry.isFile() || !type) continue
   const path = 'assets/' + encodeURIComponent(entry.name)
   const content = await readFile(new URL(path, dist))
-  assets.set('/' + path, { content, type, remote: deliveryUrl(entry.name, content, approved) })
+  const key = automatic ? deliveryKey(entry.name, content) : undefined
+  const remote = key ? assetOrigin + '/' + key : deliveryUrl(entry.name, content, approved)
+  assets.set('/' + path, { content, type, remote, id: key && fingerprint(key) })
+}
+
+// Render can start before publishing finishes. Keep serving local bytes until verified.
+async function refreshRelease() {
+  try {
+    const res = await fetch(assetOrigin + '/' + releasePath, {
+      signal: AbortSignal.timeout(8000), redirect: 'error', cache: 'no-store',
+    })
+    verified = res.ok ? approvedRelease(await res.json(), commit) : new Set()
+  } catch {
+    verified = new Set()
+  }
+}
+if (automatic) {
+  void refreshRelease()
+  setInterval(refreshRelease, 5 * 60_000).unref()
 }
 
 const profile = profiles()
@@ -46,7 +62,7 @@ const server = createServer((request, response) => profile(request, response, ()
     return
   }
   const asset = path && assets.get(path)
-  if (asset && asset.remote) {
+  if (asset && asset.remote && (!asset.id || verified.has(asset.id))) {
     response.writeHead(302, {
       Location: asset.remote,
       'Cache-Control': 'no-store',
@@ -73,6 +89,7 @@ const server = createServer((request, response) => profile(request, response, ()
       'Cache-Control': 'no-cache',
     }).end(isHead ? undefined : bytes)
   } else if (path === '/healthz') {
+    if (automatic && verified.size) response.setHeader('X-Ledge-Release', commit)
     response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       .end(isHead ? undefined : 'ok\n')
   } else {
