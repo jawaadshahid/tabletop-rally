@@ -77,3 +77,12 @@ When a new track is playable, offer the designer a [Render PR preview](CONTRIBUT
 Review the diff and run the [relevant checks](CONTRIBUTING.md#check-the-change). Give exact steps to see the change, describe what you observed and list untested cases. Distinguish simulated laps, browser checks and physical device tests. Never claim a command ran if you only read it.
 
 Keep commits and PRs focused. Push and open a PR only with the contributor's authorisation. Merge finalised PRs under the standing permission above unless asked to hold; manual deployment still requires agreement. Leave other branches and open PRs alone.
+
+## Optional WebGL2 art-review capture
+
+When a local WebGL2 browser is unavailable, Claude, Codex and contributors may use
+[the optional browser artwork review](docs/webgl2-art-review.md) for real in-game
+screenshots, draw-call and console diagnostics. Launch it only when useful and
+inspect the captures against the existing track standard. This workflow is **not
+a required merge check**; it does not change PR readiness, existing merge rules,
+or the need for actual phone driveability checks where applicable.

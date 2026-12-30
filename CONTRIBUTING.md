@@ -156,3 +156,12 @@ Authorised contributors may merge finalised PRs under [Pull request readiness](#
 ## Artwork and assets
 
 @salmanbshahid-prog contributes the car models and track artwork. Use the shared Blender car collection in `art/garage/car/` and `src/garage/cars.ts` across all tracks. Keep the existing vehicle footprint and add new cars at the end of the list so room model numbers stay stable. Coordinate changes to shared driving and networking with the maintainer.
+
+## Optional WebGL2 art-review capture
+
+When a local WebGL2 browser is unavailable, Claude, Codex and contributors may use
+[the optional browser artwork review](docs/webgl2-art-review.md) for real in-game
+screenshots, draw-call and console diagnostics. Launch it only when useful and
+inspect the captures against the existing track standard. This workflow is **not
+a required merge check**; it does not change PR readiness, existing merge rules,
+or the need for actual phone driveability checks where applicable.
