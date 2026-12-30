@@ -22,3 +22,26 @@ Recommended continuation:
 ## Reproduction and verification
 Run npm run dev -- --host; use /loft.html?section=rafters, chicane, lamps, tapes&seed=4 (use section=tapes&seed=4), insulation, or full random course. /loft.html?network=1 for LAN rooms; /loft.html?rtt=80&metrics=1 for network practice; compare rtt=0. Prior private preview is AI-only: https://infinite-loft-playtest-156.engagingfennel64.chatgpt.site/ (availability not rechecked).
 Earlier PR reports 763 tests passing before visual pass; visual pass passed 20 focused tests, build and asset checks. Two Chromium clients exercised network rooms but software rendering was too slow for reliable steering metrics. Re-run npm test, npm run build and node scripts/check-track-assets.mjs against current main integration. No fresh test run was performed for this documentation-only handoff. Keep draft until remaining engineering and physical multiplayer checks are complete.
+
+## Resumed 30 December 2026
+
+The maintainer asked ChatGPT to resume the Loft while Salman works on campaign.
+The earlier working directory was recovered, including the unpublished stream,
+pool, monitor and preloading changes. They are no longer considered lost.
+See the Stage 2 comparison section in README.md for the current implementation
+and reproduction links. The draft stays development-only.
+
+Main was 123 commits ahead and PR #156 conflicted when work resumed. This batch
+is kept on the existing Loft branch to preserve recovered work; integrate with
+current main and rerun all checks as a separate step. Do not modify campaign,
+new track, installation, asset delivery or profile features to resolve conflicts.
+
+Verification of this recovered batch: 22 focused tests passed (including
+streaming endurance with mock scene lifetimes); final build and track asset
+check passed. A broad run on the recovered baseline passed 762 of 763 tests;
+the unrelated material-sounds spectral distinction test failed once, then all
+five material-sounds tests passed on isolated rerun. Actual browser testing
+could not start because the local Chromium binary was unavailable; no new
+GPU/frame-pacing, memory, or device claims. Before finalisation, confirm the
+new branch against current main and perform local browser A/B plus physical
+phone and two-client tests at 0 and 80 ms RTT.

@@ -62,3 +62,44 @@ The loader looks up `<id>-up.glb` or `<id>-down.glb` for the generated orientati
 The orthographic camera negotiates a shared boundary. On straight sections progress follows X. Rafter Climb and Diagonal Chicane use projected distance along its centreline and rotate restart grids with the bend. A centre crossing a hole costs a life immediately. Simultaneous falls favour the front car. Rolls follow timed paths. The jump uses ballistic height with normal steering. The preview uses garage models with slot colours for network races and the Garage coupe with matching slot colours for local layout testing.
 
 Use Try section in the local preview to jump to a new feature. Replay keeps the current layout. New loft starts a fresh course. The server sends the VHS trigger index and elapsed time to reconstruct the cascade. Lamp motion uses the same clock as the rollers. Final scenery, audio, power-ups and production selection remain outside this preview.
+
+## Stage 2 streaming comparison (development only)
+
+The same three simulation sections are retained. Off-screen visual construction now
+yields in small batches under a soft 2 ms CPU budget with a four-batch cap per
+update; visible or imminently visible sections finish synchronously. Retirement
+hides a section immediately and releases it in batches. Up to three roots can
+await retirement, and up to 192 plain box/plane leaves can be reused; complex
+models and animated parents are destroyed normally. Rare seeks or repeated seam
+reversals can force cleanup. This changes no collision, hazard or network state.
+
+Compare the same seed and screen size with:
+
+- /loft.html?seed=4&auto&stream=1 (batched)
+- /loft.html?seed=4&auto&stream=1&streaming=sync (synchronous scheduling with the same pooling and preload)
+- /loft.html?rtt=0&metrics=1&stream=1 and rtt=80 for network practice.
+
+The overlay reports new sections, forced completions/cleanup, construction and
+retirement backlog, pooled leaves, peak streaming CPU duration and p95 frame
+interval (latest 600 samples); the worst frame immediately following streaming
+includes GPU, rendering and unrelated work, not just the streaming scheduler.
+Replay/New loft resets the counters. Compare matching transitions and check the
+queue reaches zero before the next crossing. The sync switch is a diagnostic,
+not a switch back to the old complete renderer.
+
+Stored toys and optional static kits are prepared before driving; local car
+models and shared finishes are drawn behind the initial loading screen. Network
+cars are prepared on field changes, with a warm-up draw only in the lobby or
+finished phase. A reconnect during a race does not trigger a warm-up draw.
+No new assets, packages, server messages, telemetry uploads or paid resources
+are introduced. Downloads of the existing two borrowed toy GLBs move earlier in
+startup; optional Loft kits (none in this branch today) would also be preloaded.
+Before adding any, cap their combined bytes, draw calls and retained memory
+based on real phone tests. Loading time, GPU memory and phone responsiveness
+remain unmeasured; disable the experiment by leaving the draft out of normal
+track selection, or compare synchronous scheduling using the query above.
+
+Run node --test test/loft-stream.test.mjs test/loft.test.mjs test/loft-room.test.mjs.
+The streaming tests simulate scene lifetimes including 1024 crossings, reversals,
+seeks and clearing the window. They do not exercise actual GPU allocations or
+prove frame-rate gains or browser heap stability.

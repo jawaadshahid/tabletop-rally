@@ -1,3 +1,4 @@
+import type { Primitives } from './primitives.ts'
 import * as pc from 'playcanvas'
 import { loadModel } from '../load-model.ts'
 import nursery from '../assets/nursery/nursery-things.glb?url&no-inline'
@@ -5,7 +6,7 @@ import games from '../assets/games/games-things.glb?url&no-inline'
 import type { Part } from './route.ts'
 
 // A fixed set of shared finishes. No canvas or texture is created when streaming.
-export function loftStorage(app:pc.Application) {
+export function loftStorage(app:pc.Application,pool:Primitives) {
   let seed = 137
   const random = () => ((seed = Math.imul(seed,1664525)+1013904223 >>> 0)/4294967296)
   type Brush = CanvasRenderingContext2D
@@ -148,8 +149,7 @@ export function loftStorage(app:pc.Application) {
     dust(c,70,210,100)
   }))
   function top(root:pc.Entity,material:pc.StandardMaterial,x:number,y:number,z:number,w:number,d:number,heading=0) {
-    const lid=new pc.Entity()
-    lid.addComponent('render',{type:'plane',material})
+    const lid=pool.take('plane',material)
     lid.setLocalScale(w,1,d)
     lid.setLocalPosition(x,z,y)
     lid.setLocalEulerAngles(0,-heading*180/Math.PI,0)
@@ -157,13 +157,18 @@ export function loftStorage(app:pc.Application) {
     return lid
   }
   const toys = [ [nursery,'Engine'],[games,'thrown_die.0'],[nursery,'Rocking horse'] ] as const
-  const kits=new Map<string,Promise<pc.Entity>>()
-  async function toy(root:pc.Entity,x:number,y:number,z:number,choice:number) {
+  const kits=new Map<string,pc.Entity>()
+  const ready=Promise.all([nursery,games].map(async file=>{
+    try {
+      const kit=await loadModel(app,'Stored toys',file)
+      kits.set(file,kit.instantiateRenderEntity())
+    } catch(error) {
+      console.warn('Stored toys unavailable',error)
+    }
+  }))
+  function toy(root:pc.Entity,x:number,y:number,z:number,choice:number) {
     const [file,name]=toys[choice]
-    if(!kits.has(file)) kits.set(file,loadModel(app,name,file).then(kit=>kit.instantiateRenderEntity()))
-    const kit=await kits.get(file)!
-    if(!root.parent) return
-    const source=kit.findByName(name) as pc.Entity | null
+    const source=kits.get(file)?.findByName(name) as pc.Entity | undefined
     if(!source) return
     const item=source.clone()
     item.setPosition(0,0,0)
@@ -186,6 +191,11 @@ export function loftStorage(app:pc.Application) {
     root.addChild(item)
   }
   return {
+    ready,
+    samples(root:pc.Entity) {
+      for(const mat of [...approaches,...cartons,...trunks,wood,shadow]) top(root,mat,0,0,0,1,1)
+      toys.forEach((_,i)=>toy(root,0,0,0,i))
+    },
     carShadow() {
       return top(app.root,shadow,2,2,.7,50,30)
     },
@@ -206,7 +216,7 @@ export function loftStorage(app:pc.Application) {
       const luggage=part.id==='luggage' || n%5===1 || wall.length>90
       const material=luggage ? trunks[n%3] : cartons[n%cartons.length]
       top(root,material,x,wall.y,37.22+lift,wall.length*2-5,wall.width*2-1,wall.heading)
-      if(prop) void toy(root,x,wall.y,37.4+lift,n%3).catch(error=>console.warn('Stored toy unavailable',error))
+      if(prop) toy(root,x,wall.y,37.4+lift,n%3)
       return true
     },
   }

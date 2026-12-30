@@ -1,3 +1,7 @@
+import { SceneryWindow } from './stream.ts'
+import { Primitives } from './primitives.ts'
+import { monitor } from './monitor.ts'
+import { drawEverything } from '../garage/warm-up.ts'
 import { loftStorage } from './storage.ts'
 import { sectionArt } from './art.ts'
 import { connectLoft, present } from './network.ts'
@@ -14,7 +18,8 @@ import { span, firstSection, type Part } from './route.ts'
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
 const decorate = sectionArt(app)
-const storage = loftStorage(app)
+const pool = new Primitives()
+const storage = loftStorage(app,pool)
 const camera = new pc.Entity()
 camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
@@ -33,8 +38,7 @@ function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:nu
     mat.update()
     materials.set(tint, mat)
   }
-  const node = new pc.Entity()
-  node.addComponent('render', { type:'box', material:mat })
+  const node = pool.take('box',mat)
   node.setLocalPosition(x,z,y)
   node.setLocalScale(w,h,d)
   node.setLocalEulerAngles(0,-angle*180/Math.PI,0)
@@ -55,7 +59,7 @@ const models = colours.map(colour => {
   return { car, shadow }
 })
 
-function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
+function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   const id = part.id
   function plank(a: number,b: number,tint: string) {
     const deck = box(root,tint,0,0,0,1,1,1)
@@ -77,9 +81,11 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     box(root,'#573824',380,0,13,120,200,26)
     box(root,'#76442c',726,0,30,228,202,60)
     plank(200,440,'#c59258')
+    yield
     plank(440,opening.left,'#df8737')
     plank(opening.right,840,'#c99f64')
     plank(840,1040,'#af7542')
+    yield
     for (const x of [318,374,430,685,744]) {
       for (const side of [-1,1]) box(root,'#fff2b4',x,side*14,height(part,x)+4,45,7,2,-side*.66)
     }
@@ -120,6 +126,7 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   }
   if (id === 'tapes') {
     for (const [i,x] of tapes.entries()) {
+      yield
       const tape = new pc.Entity()
       root.addChild(tape)
       tape.setLocalPosition(x,6,43*part.sign)
@@ -136,6 +143,7 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   }
   if (id === 'insulation') {
     for (let x=460;x<760;x+=40) {
+      if(x%80===60)yield
       const y = insulation(x)*part.sign
       box(root,'#df847c',x,y,1,40,84,2)
       for (let i=0;i<4;i++) {
@@ -147,6 +155,7 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     for (const patch of spill) {
       box(root,'#d8b88e',patch.x,patch.y,1,180,106,2)
       for (let i=0;i<28;i++) {
+        if(i%12===0) yield
         box(root,i%3?'#f4ecd9':'#fffbee',patch.x+(i*71)%166-83,patch.y+(i*33)%92-46,4,16,8,6,i)
       }
     }
@@ -155,10 +164,12 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
     const [a,b,w] = id === 'hatch' ? [420,780,54] : [opening.left,opening.right,105]
     box(root,'#241b1b',(a+b)/2,0,1,b-a,w*2,2)
     for (const side of [-1,1]) box(root,'#ed963f',(a+b)/2,side*w,3,b-a,6,4)
+    yield
     for (const x of [a,b]) for (let y=-w+9;y<w;y+=19) box(root,'#ffbc51',x,y,3,15,9,3,.5)
   }
   if (id === 'boards' || id === 'gaps') {
     for (const board of part.boards) {
+      yield
       const y = board.side*52
       box(root,'#261b17',board.x,y,1,140,105,2)
       const panel = new pc.Entity()
@@ -186,13 +197,27 @@ function features(root: pc.Entity, part: Part, updates: Array<() => void>) {
   }
 }
 
-function build(part: Part) {
+function scene(part:Part) {
   const updates: Array<() => void> = []
-  const root = new pc.Entity()
-  const { gap, kind } = part
+  const root=new pc.Entity()
   root.setPosition(part.start,0,0)
+  app.root.addChild(root)
+  return {
+    construct:build(part,root,updates),
+    animate() { for(const update of updates) update() },
+    retire() {
+      // Hide the retired section even if the camera immediately reverses.
+      root.enabled=false
+      return pool.release(root)
+    },
+  }
+}
+
+function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
+  const { gap, kind } = part
   storage.floor(root,part)
   for (let i = 0; i < 12; i++) {
+    if(i%5===0) yield
     const x = i * 100 + 50
     if (gap && i >= 4 && i < 8) {
       for (const offset of [-34,34]) box(root,'#dfb57a',x,gap.y+offset,-6,100,67,12)
@@ -207,10 +232,12 @@ function build(part: Part) {
     }
   }
   if (part.path) for (let d=120; d<part.path.length; d+=140) {
+    if(d%420===120) yield
     const { x,y,heading } = part.path.pose(d)
     for (const side of [-1,1]) box(root,'#ffe6a8',x-side*8*Math.sin(heading),y+side*8*Math.cos(heading),1,28,6,1,heading-side*.6)
   }
   for (const [i,wall] of part.walls.entries()) {
+    if(i%4===0) yield
     const x = wall.x - part.start
     const { y, heading, length } = wall
     const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
@@ -221,10 +248,9 @@ function build(part: Part) {
     if (part.path && part.walls.slice(Math.max(0,i-6),i).some(w=>Math.hypot(w.x-wall.x,w.y-wall.y)<24)) continue
     box(root,kind===1?'#bb9161':'#deae74',x,y,38+lift,13,wall.width*2-2,2,heading)
   }
-  app.root.addChild(root)
-  features(root,part,updates)
-  void decorate(part,root)
-  return { root, updates }
+  yield
+  yield* features(root,part,updates)
+  decorate.attach(part,root)
 }
 
 const params = new URLSearchParams(location.search)
@@ -241,7 +267,8 @@ function createRace(seed: number) {
 const randomSeed = () => crypto.getRandomValues(new Int32Array(1))[0]
 const supplied = params.get('seed')
 let race = createRace(supplied && /^-?\d+$/.test(supplied) ? Number(supplied) | 0 : randomSeed())
-const tiles = new Map<number,ReturnType<typeof build>>()
+const scenery = new SceneryWindow(scene,{synchronous:params.get('streaming')==='sync'})
+const stats = params.get('stream')==='1' ? monitor() : undefined
 function resize() {
   app.resizeCanvas(innerWidth,innerHeight)
   app.setCanvasResolution(pc.RESOLUTION_AUTO)
@@ -253,8 +280,8 @@ resize()
 const buttons = bindDrivingButtons((direction,time)=>network?.room.steeringPointer(direction,time))
 const keys = new Set<string>()
 function reset(seed: number) {
-  for (const tile of tiles.values()) tile.root.destroy()
-  tiles.clear()
+  scenery.clear()
+  stats?.reset()
   started = false
   race = createRace(seed)
   info.setAttribute('title', 'Seed ' + seed)
@@ -289,9 +316,9 @@ const counters = colours.map(colour => {
   return badge
 })
 const names = [auto?'Gold':'You','Blue','Red','Green']
-const network = connectLoft()
+let network:ReturnType<typeof connectLoft>
 const selectModel = carModels(app)
-if (!network) models.forEach(({car},slot)=>void selectModel(car,0,colours[slot]))
+
 let lag = 0
 let started = false
 app.on('update', (dt:number) => {
@@ -314,14 +341,14 @@ app.on('update', (dt:number) => {
     if (frame.loft.state.seed !== race.road.seed) reset(frame.loft.state.seed)
     const view = present(race,frame)
     if (view) camera.camera!.orthoHeight = view.height/2 * Math.sin(70*Math.PI/180)
-    for (const p of frame.loft.players) void selectModel(models[p.slot].car,p.model ?? 0,colours[p.slot])
+
   }
-  for (const [i,tile] of tiles) if (!race.road.active.has(i)) {
-    tile.root.destroy()
-    tiles.delete(i)
-  }
-  for (const [i,part] of race.road.active) if (!tiles.has(i)) tiles.set(i,build(part))
-  for (const tile of tiles.values()) for (const update of tile.updates) update()
+  const before=scenery.arrivals
+  const busy=scenery.busy
+  const start=stats ? performance.now() : 0
+  const halfWidth=camera.camera!.orthoHeight*camera.camera!.aspectRatio
+  scenery.step(race.road.active,race.camera.x,halfWidth)
+  stats?.record(start,performance.now()-start,!!busy || scenery.arrivals!==before,scenery,pool.count)
   for (const {car,active,slot,lives} of race.drivers) {
     const { car:model, shadow } = models[slot]
     model.enabled = shadow.enabled = active
@@ -353,4 +380,26 @@ app.on('update', (dt:number) => {
     !started ? 'Gold car · Hold gas to start' : race.countdown > 0 ? (auto?'Autopilot':'You drive gold')+' · '+Math.ceil(race.countdown) :
     me.outside ? 'Catch up!' : ''
 })
-app.start()
+async function boot() {
+  banner.textContent='Preparing the Loft…'
+  await Promise.all([storage.ready,decorate.ready,...models.map(({car},slot)=>selectModel(car,0,colours[slot]))])
+  const samples = new pc.Entity()
+  app.root.addChild(samples)
+  storage.samples(samples)
+  decorate.samples(samples)
+  scenery.step(race.road.active,race.camera.x,camera.camera!.orthoHeight*camera.camera!.aspectRatio)
+  camera.setPosition(race.camera.x,1000,race.camera.y+1000/Math.tan(70*Math.PI/180))
+  drawEverything(app,camera.camera!,sun.light!)
+  samples.destroy()
+  banner.textContent=''
+  network=connectLoft(async (field,shouldWarm)=>{
+    await Promise.all(field.map(({slot,model})=>selectModel(models[slot].car,model??0,colours[slot])))
+    if(shouldWarm()) drawEverything(app,camera.camera!,sun.light!)
+  })
+  app.start()
+  canvas.style.visibility='visible'
+}
+void boot().catch(error=>{
+  console.error('Loft startup failed',error)
+  banner.textContent='Could not prepare the Loft. Refresh to retry.'
+})

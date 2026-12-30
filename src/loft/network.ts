@@ -8,7 +8,7 @@ const params = new URLSearchParams(location.search)
 const button = (id:string) => document.querySelector<HTMLButtonElement>('#'+id)!
 const viewport = () => ({ width:innerWidth, height:innerHeight })
 
-export function connectLoft() {
+export function connectLoft(prepare:(field:{slot:number;model?:number}[], shouldWarm:()=>boolean)=>Promise<void>) {
   const url = new URL(location.href)
   const requested = params.get('room')
   const practice = !requested && params.has('rtt') && !params.has('network')
@@ -28,6 +28,7 @@ export function connectLoft() {
   const latency = Math.min(500,Math.max(0,Number(params.get('rtt')) || 0))
   const cpu = Math.max(0,Math.min(3,Number(params.get('cpu') ?? (practice ? 3 : 0))|0))
   let current:RoomUpdate = {}
+  let fieldKey='', preparing=false, preparation=0
   function report(update:RoomUpdate) {
     current = update
     const {snapshot,slot} = update
@@ -38,6 +39,18 @@ export function connectLoft() {
     }
     const { phase,setup } = snapshot.race
     const lobby = phase === 'practice'
+    const key = snapshot.players.map(p=>p.slot+'-'+(p.model??0)).join(',')
+    if(key!==fieldKey) {
+      fieldKey=key
+      preparing=true
+      const ticket=++preparation
+      const shouldWarm=()=>ticket===preparation && (current.snapshot?.race.phase==='practice' || current.snapshot?.race.phase==='finished')
+      void prepare(snapshot.players,shouldWarm).catch(error=>console.warn('Loft preparation unavailable',error)).finally(()=>{
+        if(ticket!==preparation) return
+        preparing=false
+        report(current)
+      })
+    }
     const host = slot === 0
     const ready = setup.ready.includes(slot)
     const guests = snapshot.players.filter(p=>p.slot!==0)
@@ -47,16 +60,17 @@ export function connectLoft() {
     bots.value = String(setup.computers ?? 0)
     for (const option of bots.options) option.disabled = Number(option.value)>4-snapshot.players.filter(p=>!p.computer).length
     action.hidden = !lobby && phase!=='finished'
-    action.disabled = lobby ? host && (!guests.length || waiting) : ready
+    action.disabled = preparing || (lobby ? host && (!guests.length || waiting) : ready)
     action.textContent = lobby ? host ? 'Start' : ready ? 'Unready' : 'Ready' : ready ? 'Waiting…' : 'Rematch'
     if (lobby) status.textContent = guests.length ? (host && waiting ? 'Waiting for ready' : 'Elimination') +
       ' · '+snapshot.players.length+' drivers' : 'Invite a friend or add AI'
+    if (lobby && preparing) status.textContent='Preparing cars…'
     if (phase==='countdown' && !update.message) status.textContent = 'Race starts in '+snapshot.race.countdown
   }
   const room = new OnlineRoom(code,'',report,undefined,undefined,viewport,latency,0,cpu,'loft')
   action.onclick = () => {
     const race = current.snapshot?.race
-    if (!race || current.slot === undefined) return
+    if (!race || current.slot === undefined || preparing) return
     room.updateRaceSetup(race.setup.revision, race.phase==='finished' ? {action:'rematch'} :
       current.slot===0 ? {action:'start'} : {action:'ready',ready:!race.setup.ready.includes(current.slot)})
   }
