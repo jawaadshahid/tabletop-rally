@@ -107,8 +107,12 @@ def lay(data, group_at):
     keys, bed = data["hazards"]["keyboard"], data["hazards"]["bed"]
     wet = [(sum(p[0] for p in s["p"]) / len(s["p"]), sum(p[1] for p in s["p"]) / len(s["p"])) for s in data["shapes"] if s["n"] == "sticky"]
     tank = data["hazards"]["snake"]["tank"]              # the bark in it hides the floor: tank.py lays its own
+    line = data["track"]["start"]
+    line = (line["x"], line["y"]) if isinstance(line, dict) else line
     for i in range(13, n, 26):
         x, y, z = points[i]
+        if math.hypot(x - line[0], y - line[1]) < 150:             # the finish line says enough by itself
+            continue
         if z < 20 and tank["x0"] - 190 < x < tank["x1"] + 190 and tank["y0"] < y < tank["y1"]:
             continue
         if not all(abs(points[(i + d) % n][2] - z) < .5 for d in (-3, -2, -1, 1, 2, 3)) \

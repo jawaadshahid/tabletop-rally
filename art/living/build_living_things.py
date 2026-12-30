@@ -91,16 +91,70 @@ m.box("shell", "#c8402f", (.012, .014, .008), (long - .002, 0, -down + .003), .0
 m.rod("shell", "#e8e8ea", (long, 0, -down + .004), (long, 0, -down + .0004), .0007, 5)
 m.rod("shell", "#c9ccd1", (long + .006, -.008, -down + .014), (long + .012, -.024, -down + .017), .0014, 6)
 
-# The footrest: a padded board with a steel frame, lying with its hinge at its spot and reaching out along +x.
+# The footrest, folded out of the armchair on two steel arms: a buttoned leather pad with its hinge at its spot, reaching out along +x. Its
+# edge along +y slopes down to the rug, and is what a car drives up. `halfX`, `halfY` and `z` are the flat part a car stands on.
 f = hazards["footrest"]
-long, wide, m = (f["hinge"] - f["x"]) * U + f["halfX"] * U, 2 * f["halfY"] * U, thing("footrest")
-m.box("shell", "#2a2c31", (long, wide * .9, .008), (long / 2, 0, 0), .002)
-pad = m.box("hide", "#7a4f3a", (long * .84, wide, .022), (long * .58, 0, .006), .008, steps=3)
-tinted(pad, lambda x, y, z: 1 + .08 * lumps((x, y, z), .05, 2))
-for x in (long * .36, long * .58, long * .8):
-    m.box("hide", "#5f3d2d", (.004, wide * .96, .0008), (x, 0, .028), 0)
+near, far, m = (f["hinge"] - f["x"] - f["halfX"]) * U, (f["hinge"] - f["x"] + f["halfX"]) * U, thing("footrest")
+half, high, slope = f["halfY"] * U, f["z"] * U - .0024, (f["nose"] - f["y"]) * U        # the rug is 2 mm thick, and it lies on that
+LEATHER, across, along = "#94562f", (far - near) / 4, half / 2
+buttons = [(near + across * (k + .5 * (row % 2) + .5), -half + along * (row + .5) * .92 + .012) for row in range(4) for k in range(4 - row % 2)]
+
+
+def pad_at(x, y):
+    """How high the leather stands, and how light it is: round at its edges, drawn in at each button and along the folds between them."""
+    edge = max(0, min(x - near, far - x, y + half))
+    round_ = math.sqrt(1 - (1 - min(1, edge / .014)) ** 2)
+    if y > half:                                                         # the sloping edge, stuffed as well
+        t = (y - half) / (slope - half)
+        seam = min(1, (y - half) / .010)
+        bulge = .0022 * math.sin(math.pi * min(1, t * 1.02)) * abs(math.sin((x - near) / across * math.pi)) ** .5
+        return max(.0012, (high * (1 - t) + bulge - .0016 * (1 - seam)) * (.35 + .65 * round_)), .80 + .14 * seam + .06 * round_
+    # Folds run from button to button both ways, so the leather between them stands in diamonds.
+    a = (x - buttons[0][0]) / across + (y - buttons[0][1]) / (along * .92) / 2
+    b = (x - buttons[0][0]) / across - (y - buttons[0][1]) / (along * .92) / 2
+    fold = min(abs(a - round(a)), abs(b - round(b))) * 2
+    inside = min(1, max(0, (min(edge, half - y) - .010) / .025))
+    dip = (1 - min(1, fold / .5)) ** 2 * inside
+    pull = max(max(0, 1 - math.hypot(x - u, y - v) / .030) for u, v in buttons) ** 2 * inside
+    seam = min(1, (half - y) / .010)
+    return max(.0012, (high - .0040 * dip - .0070 * pull - .0016 * (1 - seam)) * round_), (1 - .26 * dip - .34 * pull) * (.62 + .38 * round_) * (.86 + .14 * seam)
+
+
+bm, light = bmesh.new(), {}
+nx, ny = 40, 50
+grid = [[None] * (ny + 1) for _ in range(nx + 1)]
+for i in range(nx + 1):
+    for j in range(ny + 1):
+        ease = lambda t: .5 - .5 * math.cos(math.pi * t)
+        x, y = near + (far - near) * (.75 * i / nx + .25 * ease(i / nx)), -half + (slope + half) * j / ny
+        z, _ = pad_at(x, y)
+        grid[i][j] = bm.verts.new((x, y, z))
+for i in range(nx):
+    for j in range(ny):
+        bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+rim = [grid[i][0] for i in range(nx)] + [grid[nx][j] for j in range(ny)] + [grid[i][ny] for i in range(nx, 0, -1)] + [grid[0][j] for j in range(ny, 0, -1)]
+low = [bm.verts.new((v.co.x, v.co.y, -.0045)) for v in rim]              # its sides reach down through the rug's pile
+for k in range(len(rim)):
+    n = (k + 1) % len(rim)
+    bm.faces.new((rim[n], rim[k], low[k], low[n]))
+tinted(m.add(bm, "hide", LEATHER), lambda x, y, z: pad_at(x, y)[1] * (1 + .05 * lumps((x, y, 0), .09, 2)))
+for u, v in buttons:
+    m.turned("hide", toned(LEATHER, .62), [(.0075, 0), (.0068, .0018), (.004, .0028), (0, .0031)], (u, v, pad_at(u, v)[0] - .0006), sides=12)
+piped = lambda *spots: m.hose("hide", toned(LEATHER, .55), [(x, y, z) for x, y, z in spots], .0024, 6)
+piped(*((near + (far - near) * k / 12, half, high - .0010) for k in range(13)))
+for x, inward in ((near, 1), (far, -1)):
+    piped((x + inward * .004, slope - .004, .0030), (x + inward * .004, half, high * .62), (x + inward * .004, 0, high * .62), (x + inward * .004, -half + .004, high * .62))
+piped(*((near + .004 + (far - near - .008) * k / 6, -half + .004, high * .62) for k in range(7)))
+# Below it a board, seen when it kicks, and the arms that carry it: each a flat bar from the chair, crossed by a second one, on bolts.
+m.box("shell", "#2a2622", (far - near - .02, slope + half - .02, .0010), ((near + far) / 2, (slope - half) / 2, -.0042), 0)
+STEEL = "#b7bcc2"
 for side in (-1, 1):
-    m.rod("lamp", "#b7bcc2", (0, side * wide * .42, .006), (long * .2, side * wide * .42, .006), .006, 8)
+    y = side * half * .62
+    m.box("lamp", STEEL, (near + .10, .016, .0045), ((near + .10) / 2 - .012, y, .0045), .001)
+    m.box("lamp", toned(STEEL, .8), (near + .05, .011, .0035), ((near + .05) / 2 - .014, y - side * .030, .0050), .0008, turn=(0, 0, side * .42))
+    for x in (.012, near - .014):
+        m.turned("lamp", toned(STEEL, .9), [(.0085, 0), (.0080, .0028), (.0045, .0040), (0, .0042)], (x, y, .0088), sides=14)
+m.rod("lamp", STEEL, (.020, -half * .8, .0060), (.020, half * .8, .0060), .0042, 10)      # and the bar that keeps them together
 
 # Books that have just fallen: three, each closed and face up. `halfX` and `halfY` are what a car hits.
 b = hazards["books"]

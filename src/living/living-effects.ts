@@ -73,10 +73,8 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
   const disc = model('record'), arm = model('arm'), reach = Math.atan2(record.needle.y - record.arm.y, record.needle.x - record.arm.x)
   let turned = 0, sung = 0, lifted = 0
 
-  // The footrest, hinged at the chair's front, and a red glow on it while its lever shakes.
+  // The footrest, hinged at the chair's front.
   const rest = model('footrest')
-  const restGlow = shine('#ff5a3c', .3), restMark = thing('Footrest warning', undefined, [restGlow, s => s.face([-footrest.halfX, -footrest.halfY, 0], [footrest.halfX, -footrest.halfY, 0], [footrest.halfX, footrest.halfY, 0], [-footrest.halfX, footrest.halfY, 0])])
-  place(restMark, footrest.x, footrest.y, footrest.z + 16)
 
   // The books: the one whose turn it is, and the one before it, which lies there until the next has landed. Under each that is about to
   // come down a shadow gathers on the floor.
@@ -150,10 +148,9 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     lifted += ((above ? 1 : 0) - lifted) * (1 - Math.exp(-(above ? 16 : 5) * passed))
     place(arm, record.arm.x, record.arm.y, record.arm.z, reach + .1 * ((sung / 88) % 1) + .012 * lifted, .17 * lifted)
 
-    const kick = footrestAt(time), shake = kick.warn ? .03 * kick.warn * Math.sin(tick * 1.3) : 0
-    place(rest, footrest.hinge, footrest.y, footrest.z, Math.PI, kick.up * 1.05 + Math.max(0, shake))
-    restMark.enabled = kick.warn > 0 && kick.up < .05
-    fade(restGlow, .12 + .3 * kick.warn * (.6 + .4 * Math.sin(tick * .6)))
+    // It gives a little under a car, trembles against its spring, and swings up.
+    const kick = footrestAt(clock.rest)
+    place(rest, footrest.hinge, footrest.y, 3.4 - 2 * kick.give + .5 * kick.give * Math.sin(tick * 1.3), Math.PI, kick.up * 1.05)
 
     // The book whose turn it is: out of its shelf, down, and then lying there. The one before lies there until this one is down.
     const turn = bookAt(time), spot = books.spots[clock.books[0]] ?? books.spots[0], old = books.spots[clock.books[1]]

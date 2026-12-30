@@ -15,7 +15,7 @@ export function livingSounds(spec: LivingHazards, sound: Sound, { knock, hold }:
   const { vacuum, embers, books, footrest, speaker, record, clock: longcase } = spec
   /** For each car: the key it was on last, and which of its two voices sounds next. */
   const played: { key?: number; turn: number }[] = []
-  return ({ time, embers: [coal], books: [volume], parked }: LivingClock, view: Point, cars: (Driven | undefined)[]) => {
+  return ({ time, embers: [coal], books: [volume], rest, parked }: LivingClock, view: Point, cars: (Driven | undefined)[]) => {
     /** On and off again this often, for what clicks, rattles or whirs. */
     const every = (seconds: number) => time % seconds < seconds / 2
 
@@ -38,9 +38,10 @@ export function livingSounds(spec: LivingHazards, sound: Sound, { knock, hold }:
     sound('book scrape', turn.out > .15 && turn.fall <= 0 && every(.22), view, spot, 1250, 820, .08, true)
     knock('book', turn.lies, view, spot, 'card', 1)
 
-    // The footrest's lever rattles, and then its spring goes.
-    const kick = footrestAt(time)
-    sound('lever', kick.warn > 0 && every(.16), view, footrest, 520, 300, .05)
+    // The footrest's catch goes with a clunk under a car and its spring creaks, and then it goes.
+    const kick = footrestAt(rest)
+    knock('catch', kick.give > 0, view, footrest, 'steel', .8)
+    sound('lever', kick.give >= 1 && every(.1), view, footrest, 330, 520, .07)
     knock('footrest', kick.up > .4, view, footrest, 'wood', 1, .8)
     sound('spring', kick.up > .4, view, footrest, 420, 1500, .22)
 

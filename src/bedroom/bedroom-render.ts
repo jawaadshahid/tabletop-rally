@@ -11,7 +11,7 @@ import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, studSounds } from '../nursery/bricks.ts'
-import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, snakeAt, sprayAt, thumpAt, thumpEvery } from './hazards.ts'
+import { armAt, blasterAt, darts as dartCount, doorWants, doorWay, dustAt, fansAt, hamsterAt, onKeys, snakeAt, sprayAt } from './hazards.ts'
 import type { bedroomHazards } from './hazards.ts'
 import { headOf } from './sleeper.ts'
 import { sleeperModel } from './sleeper-model.ts'
@@ -25,6 +25,7 @@ import '../model-decoder.ts'
 import shadeUrl from '../assets/bedroom/bedroom-shade.webp?url&no-inline'
 import duvetUrl from '../assets/bedroom/bedroom-duvet.bin?url'
 import sleeperUrl from '../assets/bedroom/bedroom-sleeper.bin?url&no-inline'
+import hairUrl from '../assets/bedroom/bedroom-hair.webp?url&no-inline'
 import sleeperPaintUrl from '../assets/bedroom/bedroom-sleeper.webp?url&no-inline'
 import thingsUrl from '../assets/bedroom/bedroom-things.glb?url'
 import { download } from '../download.ts'
@@ -392,7 +393,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // ---------------------------------------------------------------- what moves
   const glowing = (c: string, strength = 1) => { const material = materialFor(c); material.emissive = colourOf(c); material.emissiveIntensity = strength; material.update(); return material }
-  const { bed, sleeper, phone, door, hamster, speaker, blaster, fans, spray } = spec
+  const { bed, sleeper, phone, door, hamster, blaster, fans, spray } = spec
   /** Something that moves and has a model (art/bedroom/moving.py), or until it has one, a plain shape in its place. */
   const made = (name: string, c: string, plain: (sketch: Sketch) => void) => modelled(name) ? part(name) : thing(name, undefined, [c, plain])
   /** Whatever of a thing that moves can go see-through, with something else: the sleeper with the bed, the door when it hides a car. */
@@ -424,7 +425,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
 
   // Whoever is under it: their head on the pillow, their shoulders above the duvet's edge, and the arm that comes out for the phone.
   const tee = [...looks.keys()].find(look => look.name === 'sheet')
-  const teen = sleeperModel(app, sleeper, bed, duvet.hem, bed.z, spec.pillow.z - bed.z, metres, await (await fetch(sleeperUrl)).arrayBuffer(), await createImageBitmap(await download(sleeperPaintUrl)), tee)
+  const teen = sleeperModel(app, sleeper, bed, duvet.hem, bed.z, spec.pillow.z - bed.z, metres, await (await fetch(sleeperUrl)).arrayBuffer(), await createImageBitmap(await download(sleeperPaintUrl)), await createImageBitmap(await download(hairUrl), { premultiplyAlpha: 'none' }), tee)
   canFade('bed', teen.node)
   // Sleep, as it is drawn: three letters that drift up from the pillow, each bigger than the last. They face the camera.
   const [cx, cy, cz] = toCamera, level = Math.hypot(cx, cy), facing = { u: [-cy / level, cx / level, 0], v: [-cz * cx / level, -cz * cy / level, level] }
@@ -479,9 +480,6 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   })
   for (const { node } of dust) node.render!.castShadows = false
 
-  // The speaker's cone, which pumps, and the bass as it crosses the floor.
-  const cone = add('Speaker cone', (() => { const s = new Sketch(); for (let i = 0; i < 24; i++) { const [a, b] = [i, i + 1].map(k => k * Math.PI / 12), at = (angle: number, d: number, out: number): Point => [-out, d * Math.cos(angle), d * Math.sin(angle)]; s.face(at(a, 38, 0), at(b, 38, 0), at(b, 10, 12), at(a, 10, 12)); s.face(at(a, 10, 12), at(b, 10, 12), [-16, 0, 0]) } return s })(), materialFor('#2a2c31'))
-  const bass = [0, 1, 2].map(() => { const node = add('Bass', ringOf(.93, 1, .6, 48), faint('#ff6fae', .5)); node.render!.castShadows = false; return node })
   // The lights on the keyboard run along it.
   const keyGlow = add('Keys alight', (() => { const s = new Sketch(), k = spec.keyboard; s.face([k.x0 + 6, k.y0 + 6, 0], [k.x1 - 6, k.y0 + 6, 0], [k.x1 - 6, k.y1 - 6, 0], [k.x0 + 6, k.y1 - 6, 0]); return s })(), faint('#4fd0ff', .28))
   keyGlow.render!.castShadows = false
@@ -534,9 +532,10 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   /** `watched`: whose view this is. */
   function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number, loose?: BedroomDrawing['snake']) {
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
-    duvet.draw(lying, time)
+    const arm = armAt(spec, clock.seed, time, lying.pose.side)
+    duvet.draw(lying, time, poses, arm)
 
-    const at = headOf(sleeper, pose), arm = armAt(spec, clock.seed, time, pose.side)
+    const at = headOf(sleeper, pose)
     teen.draw(pose, arm, Math.sin(time * 1.9), pose.stir)
     const asleep = !arm.ringing && arm.reach < .05 && !pose.stir
     snores.forEach((node, i) => {
@@ -560,7 +559,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       node.setLocalScale(wide, 1, wide)
     })
 
-    const viper = loose ?? snakeAt(spec.snake, time)
+    const viper = loose ?? snakeAt(spec.snake, clock.snake, time)
     snake.draw(viper, time)
 
     const wants = doorWants(time), jolt = wants.rattle * .035 * Math.sin(time * 61)
@@ -590,21 +589,11 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       fluff.node.setLocalScale(big, big * .8, big)
     })
 
-    const thump = thumpAt(time)
-    place(cone, speaker.x - 3 - 9 * thump.out, speaker.y, 108)
-    bass.forEach((node, i) => {
-      const k = thump.since / .55 - i * .22
-      node.enabled = k > 0 && k < 1
-      if (!node.enabled) return
-      place(node, speaker.x, speaker.y, 1)
-      const wide = speaker.reach * (.15 + .85 * k)
-      node.setLocalScale(wide, 1, wide * .6)
-    })
     const [glow] = keyGlow.render!.meshInstances
     glow.setParameter('material_opacity', .16 + .14 * Math.sin(time * 2.2))
 
     // The blaster sweeps, winds up and lets fly. A dart that meets a car is seen to stop there.
-    const shooter = blasterAt(blaster, time), pointing = shooter.winding > 0 || shooter.firing, blink = shooter.firing || Math.floor(time * (6 + 10 * shooter.winding)) % 2 === 0
+    const shooter = blasterAt(blaster, clock.gun, time), pointing = shooter.winding > 0 || shooter.firing, blink = shooter.firing || Math.floor(time * (6 + 10 * shooter.winding)) % 2 === 0
     place(gun, blaster.x - 7 * shooter.kick * Math.cos(shooter.turn), blaster.y - 7 * shooter.kick * Math.sin(shooter.turn), blaster.z - 6, shooter.turn, -.12)
     dot.enabled = halo.enabled = pointing
     lamp.enabled = pointing && blink
@@ -661,7 +650,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     sound('groan', arm.down && arm.since < 1.5 + .5, ear, pillow, 260, 170, .5)
     hold('rattle', wants.rattle * .3, ear, door, 900)
     // It hisses as it draws back, drags over the bark as it goes, and strikes with a snap.
-    hold('hiss', viper.warns ? .34 * Math.min(1, viper.coil * 1.4) : viper.gliding ? .07 : 0, ear, viper.body[0], viper.warns ? 4200 : 1900)
+    hold('hiss', viper.warns ? .42 * Math.min(1, viper.coil * 1.6) : .05, ear, viper.body[0], viper.warns ? 4200 : 1900)
     sound('strike', viper.strike > .3 && viper.struck, ear, viper.body[0], 3200, 700, .16, true)
     knock('doorOut' + Math.floor(time / 9), clock.door > doorWas + .02 && clock.door > .3, ear, door, 'wood', 1, .7)
     knock('doorShut' + Math.floor(time / 9), clock.door < .02 && doorWas >= .02, ear, door, 'wood', .6, .9)
@@ -671,13 +660,11 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     knock('paws' + Math.floor(time * 9) % 2, pet.running, ear, pet, 'plastic', .16, 1.5)
     sound('squeak', !pet.running && time % 4.3 > 3.5 && time % 4.3 < 3.6, ear, pet, 2900, 3600, .08)
     hold('whir', shooter.winding * .2 + (shooter.firing ? .2 : 0), ear, blaster, 700 + 900 * shooter.winding)
-    if (shooter.shots > shotsWere) knock('dart' + shooter.shots, true, ear, blaster, 'plastic', .9, 1.7)
+    if (shooter.shots > shotsWere) knock('dart' + shooter.shots + '.' + clock.gun.at, true, ear, blaster, 'plastic', .9, 1.7)
     shotsWere = shooter.shots
     hold('fans', .05 + .3 * racing, ear, fans, 500 + 1300 * racing)
     hold('hiss', .34 * spurting, ear, spray, 5200)
     clock.dust.forEach((gone, i) => sound('fluff' + i, gone, ear, spec.dust[i], 1900, 600, .18, true))
-    knock('thump' + Math.floor(time / thumpEvery), thump.pushing, ear, speaker, 'drum', 1, .55)
-    knock('beat' + Math.floor(time / thumpEvery * 4), thump.out > .1 && !thump.pushing, ear, speaker, 'drum', .35, .7)
     // Keys under the wheels: a click each time a car has rolled so far over them.
     poses.forEach((car, i) => {
       if (!car || !watched.includes(car)) return

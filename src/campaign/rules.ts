@@ -335,13 +335,14 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
   }
   const body = (): ReturnType<typeof snakeAt> => {
     const coil = poised(), strike = lunge(), neck = long * .36, tip = trail.at(-1)!, to = ring ?? tip
+    const dx = to.x - tip.x, dy = to.y - tip.y, far = Math.hypot(dx, dy) || 1
     return { body: Array.from({ length: 45 }, (_, i) => {
       const d = (i / 44) ** 1.15 * long, at = along(d), k = Math.max(0, 1 - d / neck)
       if (!k || !coil) return at
       // Reared up and drawn into an S, and then out along the way it strikes.
-      const dx = to.x - tip.x, dy = to.y - tip.y, far = Math.hypot(dx, dy) || 1, bend = Math.sin(k * 2 * Math.PI) * 30 * coil * (1 - strike), out = k ** 1.4 * strike * Math.min(far, neck * 1.25) - k * 34 * coil * (1 - strike)
+      const bend = Math.sin(k * 2 * Math.PI) * 30 * coil * (1 - strike), out = k ** 1.4 * strike * Math.min(far, neck * 1.25) - k * 34 * coil * (1 - strike)
       return { x: at.x + dx / far * out - dy / far * bend, y: at.y + dy / far * out + dx / far * bend, z: at.z + coil * k ** 1.6 * (38 - 22 * strike) }
-    }), coil, strike, way, gliding: mood === 'flees' || mood === 'follows', struck: false, since: 0, warns: mood === 'aims' || mood === 'waits' }
+    }), coil, strike, way: [dx / far, dy / far], struck: false, since: 0, warns: mood === 'aims' || mood === 'waits' }
   }
   return {
     step() {

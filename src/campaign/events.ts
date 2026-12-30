@@ -74,11 +74,11 @@ export const rules = {
   /** The baby on the first lap: this many hits by a toy or a hand and no more, or `eased` once it has won three times running. The rest of it is in baby-boss.ts. */
   baby: { grabs: 2, eased: 4 },
   /** The sleeping giant: they wake when the noise reaches 1. Driving into something at `loudest` units/s is worth all of it, and on the
-   *  bed `onBed` times that; ramps and landings are free, since nobody can help those. On the bed a car is silent up to `tiptoe` units/s and
+   *  bed `onBed` times that, and into something soft (a foam dart, a pillow, the snake) `soft` times; ramps and landings are free, since nobody can help those. On the bed a car is silent up to `tiptoe` units/s and
    *  makes `engine` a second for each 100 above it. Noise dies down slowly by itself. On the last lap the alarm rings from the time the car
    *  is under the bed until it reaches the phone. `eased` is what all noise is multiplied by after three losses. The loudest it may have
    *  been for three stars and two. */
-  sleeper: { loudest: 1300, least: 90, onBed: 1.6, tiptoe: 270, engine: .085, fades: .006, alarm: .04, eased: .7, quiet: [.6, .8] },
+  sleeper: { loudest: 1300, least: 90, soft: .2, onBed: 1.6, tiptoe: 270, engine: .085, fades: .006, alarm: .04, eased: .7, quiet: [.6, .8] },
 }
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
@@ -242,9 +242,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   }
   /** The sleeping giant's rules: what makes noise, and the alarm on the last lap. */
   function listen(car: GarageCar, hit?: (typeof run.heard)[number]) {
-    const { loudest, least, onBed: louder, tiptoe, engine, fades, alarm, eased } = rules.sleeper, here = onBed(car)
+    const { loudest, least, soft: hushed, onBed: louder, tiptoe, engine, fades, alarm, eased } = rules.sleeper, here = onBed(car)
     let noise = 0
-    if (hit && hit[1] !== 'bump' && hit[1] !== 'landing' && hit[2] > least) noise += hit[2] / loudest * (here ? louder : 1)
+    if (hit && hit[1] !== 'bump' && hit[1] !== 'landing' && hit[2] > least) noise += hit[2] / loudest * (here ? louder : 1) * (hit[1] === 'soft' ? hushed : 1)
     if (here) noise += engine * Math.max(0, Math.hypot(car.vx, car.vy) - tiptoe) / 100 * fixedStep
     if (run.alarm === 'waiting' && me.laps === rules.laps - 1 && wrap(me.sample - alarmFrom, n) < 60) { run.alarm = 'ringing'; run.moments.push('alarm') }
     if (run.alarm === 'ringing') {

@@ -3,14 +3,16 @@ import math
 import random
 
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector, noise
 
 import making
 from making import FRONT, LYING, U, Maker, linear, ring, toned
 from pieces import MID, MODELS, OAK, PINE, WHITE, data, grid, model, on, plan, room_kit, mixed, sculpt, where, wrapped, ROOM
 import bedding
+import furniture
 
-making.FINISHES["spilt slime"] = dict(rough=.05, shiny=.9, clear=.86)      # an energy drink, half dried: it hides more of the carpet than coffee does
+making.FINISHES["wet pile"] = dict(making.FINISHES["pile"], rough=.34, shiny=.75)     # the carpet's own tufts, clumped and shining with an energy drink
 
 pick = random.Random(23)
 MODELS.update({"Backpack": room_kit.schoolbag, "Shoe box": room_kit.shoe_box, "Controller": room_kit.controller, "Trainer": room_kit.trainer})
@@ -50,45 +52,67 @@ def beanbag(m, s, w, d, h):
 
 @model("sticky")
 def puddle(m, s, *_):
-    """What ran out of the can: bright, shining and thick at its edge. Cars stick in it."""
+    """What ran out of the can has gone into the carpet. It is the floor's own pile, dyed: brightest and still wet in the middle, where cars stick in it; a dark tide line where it stopped;
+    and past that it has crept on from tuft to tuft and faded. Nothing of it stands on top but some froth by the can."""
     m = Maker("Spilt drink", "")
-    spots = [(x * U, -y * U) for x, y, _ in s["p"]]
-    cx, cy, z = sum(p[0] for p in spots) / len(spots), sum(p[1] for p in spots) / len(spots), s["p"][0][2] * U
-    outline = making.curved([Vector((*p, 0)) for p in [*spots, spots[0]]], 4)[:-1]
-    bm, rings = bmesh.new(), []
-    for i, (f, lift) in enumerate(((1.0, .0002), (.955, .0022), (.87, .0026), (.6, .0020), (.3, .0018))):
-        rings.append([bm.verts.new((cx + (p.x - cx) * f, cy + (p.y - cy) * f, z + lift)) for p in outline])
-    for a, b in zip(rings, rings[1:]):
-        for k in range(len(a)):
-            bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
-    bm.faces.new(rings[-1])
-    pool = m.add(bm, "spilt slime", "#b7cf2c")
-    tones, rim_ = pool.data.color_attributes["Tint"].data, {round(math.atan2(p.y - cy, p.x - cx), 2): math.hypot(p.x - cx, p.y - cy) for p in outline}
-    for loop in pool.data.loops:
-        co = pool.data.vertices[loop.vertex_index].co
-        a = math.atan2(co.y - cy, co.x - cx)
-        f = math.hypot(co.x - cx, co.y - cy) / rim_[min(rim_, key=lambda q: abs((q - a + math.pi) % (2 * math.pi) - math.pi))]
-        tones[loop.index].color = (*linear(mixed("#86a020", "#d2ea35", max(0, f - .35) / .62)), 1)
-    can = next(q for q in data["shapes"] if q["n"] == "Spilt can")      # what is still running out of it
-    mouth = Vector(((can["x"] + can["halfX"] * math.cos(can["heading"])) * U, -(can["y"] + can["halfX"] * math.sin(can["heading"])) * U, z + .002))
-    goal = Vector((cx, cy, z + .002))
-    m.hose("spilt slime", "#c4dc31", [mouth.lerp(goal, t) + Vector((.012 * math.sin(t * 9), .010 * math.sin(t * 7 + 1), 0)) for t in (k / 9 for k in range(8))], [.016, .013, .012, .013, .014, .012, .009, .004], sides=8, flat=.18)
-    fizz = random.Random(9)                                             # still fizzing: bubbles run together round its edge
-    for _ in range(70):
-        a, f, r = fizz.uniform(0, 6.28), 1 - abs(fizz.gauss(0, .11)) - .03, fizz.uniform(.0012, .0034)
-        p = min(outline, key=lambda q: abs((math.atan2(q.y - cy, q.x - cx) - a + math.pi) % (2 * math.pi) - math.pi))
-        if .1 < f < .96:
-            m.turned("liquid", "#eef3b8", [(r, 0), (r * .8, r * .55), (0, r * .8)], (cx + (p.x - cx) * f, cy + (p.y - cy) * f, z + .0018), sides=8)
-    # It has soaked into the carpet all round.
-    for ring_, (grow, ink) in enumerate(((1.26, "#a19687"), (1.18, "#978c79"), (1.10, "#867c62"))):
-        ragged = lambda k: 1 + (grow - 1) * (1 + .45 * math.sin(k * .37 + ring_) + .35 * math.sin(k * .83 + 2 * ring_))
-        wet = bmesh.new()
-        wet.faces.new([wet.verts.new((cx + (p.x - cx) * ragged(k), cy + (p.y - cy) * ragged(k + 3), z + .0001 * (ring_ + 1))) for k, p in enumerate(outline)])
-        m.add(wet, "pile", ink)
-    for k in range(7):                                                  # drops that ran on ahead of it
-        a = k * 2.1 + 1
-        r = max(abs(p.x - cx) for p in outline) * (1.05 + .12 * (k % 3))
-        m.turned("spilt slime", "#b7cf2c", [(0, 0), (.007 + .003 * (k % 2), 0), (.005, .0018), (0, .0024)], (cx + r * math.cos(a), cy + r * .55 * math.sin(a), z), sides=8)
+    spots = [(p[0] * U + MID[0], p[1] * U + MID[1]) for p in s["p"]]
+    cx, cy = sum(p[0] for p in spots) / len(spots), sum(p[1] for p in spots) / len(spots)
+    line = making.curved([Vector((*p, 0)) for p in [*spots, spots[0]]], 6)[:-1]
+    around = sorted((math.atan2(p.y - cy, p.x - cx), math.hypot(p.x - cx, p.y - cy)) for p in line)
+    angles, reaches = [a for a, _ in around], [r for _, r in around]
+    reach = lambda a: float(np.interp(a, angles, reaches, period=2 * math.pi))
+    can = next(q for q in data["shapes"] if q["n"] == "Spilt can")
+    mouth = (can["x"] * U + MID[0] + can["halfX"] * U * math.cos(can["heading"]), can["y"] * U + MID[1] + can["halfX"] * U * math.sin(can["heading"]))
+    away, off = math.atan2(mouth[1] - cy, mouth[0] - cx), math.hypot(mouth[0] - cx, mouth[1] - cy)
+    wide = lambda a: max(reach(a) * 1.62, (off + .05) * math.exp(-(((a - away + math.pi) % (2 * math.pi) - math.pi) / .30) ** 4))      # as far as the can
+    floor = furniture.carpet_tone()
+    lively = lambda x, y, size, seed=0.0: noise.fractal(Vector((x / size, y / size, seed)), 1, 2, 4)
+    green, deep, tide, faint = (linear(c) for c in ("#98a63f", "#6c7831", "#4f522b", "#8a8468"))
+    mix = lambda a, b, t: tuple(p + (q - p) * max(0, min(1, t)) for p, q in zip(a, b))
+    step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(max(0, min(1, (v - a) / (b - a))))
+
+    def soaked(x, y):
+        """How far in it a spot is, 1 at its edge; that edge is as ragged as tufts make it. By the can's mouth it is always wet."""
+        a, r = math.atan2(y - cy, x - cx), math.hypot(x - cx, y - cy)
+        f = r / reach(a) + .13 * lively(x, y, .055) + .05 * lively(x, y, .014, 3)
+        t = max(0, min(1, ((x - cx) * (mouth[0] - cx) + (y - cy) * (mouth[1] - cy)) / ((mouth[0] - cx) ** 2 + (mouth[1] - cy) ** 2)))
+        run = math.hypot(x - cx - (mouth[0] - cx) * t, y - cy - (mouth[1] - cy) * t) / .026 / (1 - .35 * t) * (1 + .5 * lively(x, y, .045, 11))
+        return min(f, run * .8 + .1 * lively(x, y, .03, 5))
+
+    def tone(x, y):
+        f, was = soaked(x, y), floor(x, y)
+        if f >= 1.42:
+            return was
+        wet = mix(green, deep, .5 + .9 * lively(x, y, .06, 9))                      # not one green: more of it where it stood longer
+        wet = mix(wet, deep, .55 * step(.55, .95, f))
+        c = mix(wet, tide, .85 * math.exp(-((f - 1.0) / .055) ** 2))
+        if f > 1.0:
+            c = mix(c, mix(was, faint, .75), step(1.02, 1.12, f))
+            c = mix(c, was, step(1.14, 1.42, f))
+        return mix(was, c, .80 - .16 * step(.3, 1.0, f))
+
+    def patch(material, out, lift, n, around_, keep=None):
+        rows = [[(lambda x, y: (on(x - MID[0], y - MID[1], lift), (x, y)))(cx + math.cos(a) * wide(a) * out * i / n, cy + math.sin(a) * wide(a) * out * i / n) for a in (k * 2 * math.pi / around_ for k in range(around_ + 1))] for i in range(1, n + 1)]
+        rows.insert(0, [(on(cx - MID[0] + math.cos(a) * .001, cy - MID[1] + math.sin(a) * .001, lift), (cx, cy)) for a in (k * 2 * math.pi / around_ for k in range(around_ + 1))])
+        sheet = grid(m, material, "#ffffff", rows, flip=True)
+        co, tint = sheet.data.vertices, sheet.data.color_attributes["Tint"].data
+        shade = [tone(v.co.x + MID[0], MID[1] - v.co.y) for v in co]
+        for loop in sheet.data.loops:
+            tint[loop.index].color = (*shade[loop.vertex_index], 1)
+        return sheet, soaked
+    patch("pile", 1.0, .0008, 46, 150)
+    # Where it is still wet the tufts shine: the same sheet again a hair higher, only where it is soaked through.
+    wet, _ = patch("wet pile", .9, .0014, 34, 130)
+    bm = bmesh.new()
+    bm.from_mesh(wet.data)
+    dry = [f for f in bm.faces if (lambda c: soaked(c.x + MID[0], MID[1] - c.y))(f.calc_center_median()) > .86]
+    bmesh.ops.delete(bm, geom=dry, context="FACES")
+    bm.to_mesh(wet.data)
+    bm.free()
+    fizz = random.Random(9)                                             # froth, where it is still coming out
+    for _ in range(46):
+        a, r, size = fizz.uniform(0, 6.28), abs(fizz.gauss(0, .020)), fizz.uniform(.0010, .0026)
+        m.turned("liquid", "#e9efbe", [(size, 0), (size * .8, size * .5), (0, size * .75)], on(mouth[0] - MID[0] + (cx - mouth[0]) * .10 + r * math.cos(a), mouth[1] - MID[1] + (cy - mouth[1]) * .10 + r * math.sin(a), .0016), sides=8)
 
 
 @model("Spilt can")
@@ -159,17 +183,6 @@ def cage(m, s, w, d, h):
     m.turned("glass", "#dff1f7", [(0, 0), (.018, .002), (.018, .1), (.01, .12), (0, .12)], (w * .46, -d * .2, h * .5), (0, .35, 0), sides=14)
     with m.moved((-w / 2 + .1, -d / 2 + .012, h * .36), 0, 0, 0):      # the door, hinged down
         m.box("alloy", "#d5d9de", (.1, .003, .1), (0, -.05, -.02), 0, turn=(1.2, 0, 0))
-
-
-@model("Speaker")
-def speaker(m, s, w, d, h):
-    """A party speaker facing the room: its cone is the game's, and pumps."""
-    m.box("satin", "#1d1f23", (w, d, h), soft=.012, steps=3, corner=.02)
-    m.turned("alloy", "#6d7279", [(.075, 0), (.075, .006), (.066, .008), (.064, 0)], (-w / 2 - .001, 0, h * .55), (0, -math.pi / 2, 0), sides=36)
-    m.turned("lit", "#ff6fae", [(.079, 0), (.079, .003), (.076, .003), (.076, 0)], (-w / 2 - .0015, 0, h * .55), (0, -math.pi / 2, 0), sides=36)
-    m.box("alloy", "#b9bdc4", (.05, .12, .012), (0, 0, h), .004, corner=.006)
-    for k in range(3):
-        m.turned("lit", ("#ff6fae", "#6fd0ff", "#b6f25c")[k], [(0, 0), (.006, 0), (.006, .003), (0, .003)], (-w * .1, -.05 + k * .05, h + .0005), sides=10)
 
 
 @model("Guitar amp")
@@ -249,11 +262,6 @@ def sports_bag(m, s, w, d, h):
         m.hose("cloth", "#e8793f", [(-w * .22, y * d * .2, h * .9), (-w * .14, y * d * .26, h * 1.08), (w * .14, y * d * .26, h * 1.08), (w * .22, y * d * .2, h * .9)], .012, sides=6, flat=.35)
     m.box("knit", "#f1ede2", (.2, .13, .05), (w * .1, -d * .08, h * .98), .02, steps=3, turn=(0, 0, .5))
     m.text("satin", "#f1ede2", "UNITED", .035, (0, -d / 2 + .012, h * .45), (math.pi / 2 - .25, 0, 0), wide=w * .5)
-
-
-@model("Schoolbooks")
-def schoolbooks(m, s, w, d, h):
-    room_kit.things.big_pile(m, w, d, h)
 
 
 @model("Hoodie")

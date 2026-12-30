@@ -3,8 +3,9 @@
 Nobody wants the same thing over and over, so the edge is made of *runs*. A run is a metre or so of one side of the road, and each
 run is one kind of thing that somebody might have lined up or left there: a domino run, a chess set, a row of paint pots, a scarf.
 No kind is used for two runs (`python3 art/bedroom/run.py art/bedroom/build_bedroom_art.py -- --tally` says so if the layout ever
-needs more runs than there are kinds), and inside a run no two pieces are alike: every domino has its own spots, every book its own
-cover. Each piece fills the block it stands for, so what stops a car is what is seen."""
+needs more runs than there are kinds), and inside a run no two pieces are alike: every domino has its own spots.
+Each piece fills the block it stands for, so what stops a car is what is seen: that is why there are no books here. A book is deeper
+than a block. They are loose instead (`Books` in moving.py)."""
 import math
 import random
 
@@ -92,34 +93,6 @@ def chess(m, w, d, h, pick, k):
 
 
 chess.pitch = .05
-
-
-def paperbacks(m, w, d, h, pick, k):
-    """Books left in piles, none square on the next. They reach back from the road, never into it."""
-    if w < .1:                                                            # one fat pocket book on its edge, leaning
-        colour = BRIGHT[(k * 3) % len(BRIGHT)]
-        with m.moved((0, 0, 0), .2 * (-1) ** k):
-            m.box("pages", PAPER, (w * .8, d * .62, h * .96), (0, 0, .002), .001)
-            m.box("card", colour, (w * .84, d * .7, .002), (0, 0, 0), 0)
-            m.box("card", colour, (w * .84, .002, h), (0, -d * .35, 0), .0005)
-            m.box("card", colour, (w * .84, .002, h), (0, d * .35, 0), .0005)
-            m.box("card", toned(colour, .86), (.002, d * .7, h), (w * .42, 0, 0), .0005)
-        return
-    z, n = 0.0, max(2, round(h / .02))
-    for i in range(n):
-        thick, colour, turn = h / n, BRIGHT[(k * 3 + i * 7) % len(BRIGHT)], pick.uniform(-.06, .06)
-        sw, sd = min(w, .21) * pick.uniform(.86, .98), .125 * pick.uniform(.9, 1)
-        back = (sd - d) / 2                                               # the road is on the other side
-        m.box("pages", PAPER, (sw - .006, sd - .004, thick - .003), (0, back + .001, z + .0015), .001, turn=(0, 0, turn))
-        m.box("card", colour, (sw, sd, .003), (0, back, z + thick - .003), .001, turn=(0, 0, turn))
-        m.box("card", colour, (sw, sd, .0015), (0, back, z), 0, turn=(0, 0, turn))
-        m.box("card", toned(colour, .9), (sw, .003, thick), (0, back - sd / 2 + .0015, z), .001, turn=(0, 0, turn))
-        if i == n - 1:
-            m.printed(f"cover{(k * 5 + 3) % 43}", (sd * .98, sw * .98), (0, back, z + thick + .0004), (0, 0, turn + math.pi / 2))
-        z += thick
-
-
-paperbacks.pitch = .21
 
 
 def cans(m, w, d, h, pick, k):
@@ -876,26 +849,6 @@ def figures(m, w, d, h, pick, k):
 figures.pitch = .055
 
 
-def magazines(m, w, d, h, pick, k):
-    """Comics and magazines, rolled or in a slither."""
-    if w < .15:                                                           # one rolled up, held by a hair bobble
-        r = min(w, d) * .4
-        cyl(m, "card", BRIGHT[(k * 3) % len(BRIGHT)], r, 0, .16, sides=12)
-        m.turned("pages", PAPER, [(0, .1601), (r * .9, .1601)], sides=10)
-        band(m, "matte", INK, r, .07, .076, sides=12)
-        return
-    n = max(3, round(h / .007))
-    for i in range(n):
-        colour = BRIGHT[(k * 5 + i * 3) % len(BRIGHT)]
-        slide = (i - n / 2) * .01
-        m.box("card", colour, (min(w, .26) * .96, .15, .0045), (slide * .6, (.15 - d) / 2 + abs(slide) * .4, i * .005), .0008, turn=(0, 0, slide * 1.4))
-        if i == n - 1:
-            m.printed(f"mag{k % 5}", (.146, min(w, .26) * .94), (slide * .6, (.15 - d) / 2 + abs(slide) * .4, i * .005 + .0049), (0, 0, slide * 1.4 + math.pi / 2))
-
-
-magazines.pitch = .27
-
-
 def hats(m, w, d, h, pick, k):
     """Hats and what else comes off at the door."""
     colour = BRIGHT[(k * 3 + 2) % len(BRIGHT)]
@@ -1245,15 +1198,15 @@ bike.pitch = .06
 
 # Each kind: how many different small pieces it has, how many long ones, and whether a long one is as long as it is asked to be.
 #   kind: (small, long, any length)
-KINDS = {dominoes: (1, 1, True), chess: (14, 0, False), paperbacks: (4, 4, False), cans: (8, 0, False), bricks: (2, 2, True), tech: (6, 1, True), pens: (5, 2, False),
+KINDS = {dominoes: (1, 1, True), chess: (14, 0, False), cans: (8, 0, False), bricks: (2, 2, True), tech: (6, 1, True), pens: (5, 2, False),
          toiletries: (6, 2, False), coins: (3, 0, False), balls: (7, 0, False), tower_blocks: (2, 2, True), socks: (4, 2, False), scarf: (0, 2, True), shoes: (2, 5, False),
          cards: (2, 1, True), candles: (5, 0, False), snacks: (5, 2, False), paints: (4, 1, False), game_bits: (5, 0, False), stationery: (4, 3, False), bottles: (4, 2, False),
          crystals: (6, 0, False), plants: (8, 0, False), sport: (4, 3, False), music: (4, 2, True), tins: (4, 0, False), wool: (3, 1, False), camping: (4, 3, False),
-         skate: (4, 1, False), figures: (3, 0, False), magazines: (1, 3, False), hats: (2, 2, False), lights: (1, 1, True), puzzle: (2, 1, True), laundry: (1, 2, True),
+         skate: (4, 1, False), figures: (3, 0, False), hats: (2, 2, False), lights: (1, 1, True), puzzle: (2, 1, True), laundry: (1, 2, True),
          fruit: (5, 1, False), cups: (5, 0, False), toys: (5, 0, False), tools: (4, 2, False), pocket: (5, 0, False), clocks: (4, 0, False), desk_bits: (5, 0, False),
          gadgets: (4, 1, False), science: (5, 0, False), bike: (4, 1, True)}
 # Tall things hide the road behind them from the camera, which looks from the front right: these never go on the near side of it.
-TALL = {bottles, magazines, snacks, cups}
+TALL = {bottles, snacks, cups}
 REACH = .24                                                              # a long piece that is not "any length" is no longer than this
 
 
@@ -1324,8 +1277,8 @@ GIVEN = allot()
 def edge_block(m, s, w, d, h):
     side, slots = GIVEN[(s["x"], s["y"])]
     pick = random.Random(round(s["x"] * 7 + s["y"] * 13))
-    # A block lies along the road, so across it one way is the road and the other way is away from it: pieces that are
-    # deeper than their block (a book, a magazine) are made to reach towards +y, and `side` says which way that must be here.
+    # A block lies along the road, so across it one way is the road and the other way is away from it: what is a little deeper
+    # than its block reaches towards +y, and `side` says which way that must be here.
     with m.moved((0, 0, 0), math.pi if side < 0 else 0):
         for kind, k, off, wide in slots:
             with m.moved((off * (-1 if side < 0 else 1), 0, 0)):

@@ -8,8 +8,11 @@ import { beachRace } from '../server/beach-race.ts'
 import { beach, beachSession, inCastle } from '../src/beach/beach-course.ts'
 import { beachDriver } from '../src/beach/beach-drivers.ts'
 import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
+import { beachSounds } from '../src/beach/beach-sounds.ts'
+import { presses, pressing } from '../src/beach/beach-press.ts'
 import * as h from '../src/beach/hazards.ts'
 import { carOverlap } from '../src/car-bounds.ts'
+import { garageCar } from '../src/garage/garage-physics.ts'
 import { courses } from '../src/courses.ts'
 import { idleControls } from '../src/room-protocol.ts'
 
@@ -72,6 +75,63 @@ test('a car may go round the keep either way, alone and in a room, and the lap c
     assert.equal(lost, false, what + ': off the course')
     assert.equal(laps(), 1, what)
   }
+})
+
+test('a car can climb the bank before the drawbridge from either side as well as from its foot', () => {
+  const { castle } = beach.plan
+  for (const side of [-1, 1]) for (const px of [2.52, 2.58, 2.64]) for (const speed of [0, 250, 420, 620]) for (const lean of [0, .5]) {
+    const session = beachSession(true), { car } = session.state, x = (px - 4.8) * metre
+    Object.assign(car, garageCar(session.world, x - lean * 150, castle.y + side * 235, -side * (Math.PI / 2 - lean), 0))
+    Object.assign(car, { vx: Math.cos(car.heading) * speed, vy: Math.sin(car.heading) * speed })
+    let highest = 0
+    for (let k = 0; k < 300 && Math.abs(car.y - castle.y) > 30; k++) { session.tick({ ...idle, gas: Math.hypot(car.vx, car.vy) < Math.max(speed, 200) }); highest = Math.max(highest, car.z) }
+    const what = `from ${side < 0 ? 'above' : 'below'} at ${px}, ${speed} units/s, turned ${lean}`
+    assert.ok(Math.abs(car.y - castle.y) <= 30, what + ` stops at ${((car.y - castle.y) / metre).toFixed(2)}`)
+    assert.notEqual(car.phase, 'crashed', what)
+    assert.ok(highest > 10, what + ': goes over the bank, not under it')
+  }
+})
+
+test('boards rattle a car a little, and never throw it off its line', () => {
+  const run = rattles => {
+    const session = beachSession(true), { car } = session.state, hazards = h.beachHazards(spec, session.world)
+    Object.assign(car, garageCar(session.world, (8.2 - 4.8) * metre, track.start.y, Math.PI, track.start.z))
+    Object.assign(car, { vx: -400, vy: 0 })
+    let ticks = 0, most = 0
+    for (; car.x > (5.8 - 4.8) * metre && ticks < 1200; ticks++) { session.tick({ ...idle, gas: true }); if (rattles) { hazards.clock.time = 0; hazards.step([car]) } most = Math.max(most, Math.abs(car.heading - Math.PI)) }
+    return { car, ticks, most }
+  }
+  const plain = run(false), rattled = run(true)
+  assert.ok(rattled.most > .005 && rattled.most < .12, `turned ${rattled.most.toFixed(3)}`)
+  assert.ok(Math.abs(rattled.car.y - track.start.y) < 40, `${(rattled.car.y - track.start.y).toFixed(0)} units off its line`)
+  assert.ok(rattled.ticks > plain.ticks && rattled.ticks < plain.ticks * 1.12, `${plain.ticks} steps, then ${rattled.ticks}`)
+})
+
+test('each board clacks once under the driver’s own car, and nothing else does', () => {
+  const heard = [], sounds = beachSounds(spec, () => {}, { hold() {}, knock: (() => { const on = new Set(); return (id, now, _view, _at, material) => {
+    if (!now) on.delete(id)
+    else if (!on.has(id)) { on.add(id); if (id.startsWith('board')) heard.push(material) }
+  } })() }), clock = h.newClock(), boards = spec.boards[0]
+  const drive = (from, to, speed, z = track.start.z) => { heard.length = 0; for (let x = from; from > to ? x > to : x < to; x += Math.sign(to - from) * speed / 60) sounds(clock, { x, y: track.start.y }, { x, y: track.start.y, z }) }
+  drive(boards.x + boards.halfX + 60, boards.x - boards.halfX - 60, 400)
+  assert.ok(Math.abs(heard.length - 41) <= 1, `${heard.length} clacks`)
+  assert.ok(heard.every(material => material === 'wood'))
+  drive(boards.x, boards.x - 200, 400, track.start.z + 60)
+  assert.equal(heard.length, 0, 'in the air')
+  for (let k = 0; k < 60; k++) sounds(clock, track.start, { x: boards.x, y: track.start.y, z: track.start.z })
+  assert.equal(heard.length, 0, 'standing still')
+})
+
+test('seaweed is pressed down by a car on it, and has sprung back a while after', () => {
+  const { step, where } = pressing(x => x < 1), dt = 1 / 60
+  assert.equal(step([{ x: 2, y: 0, z: 0 }], dt), 0)
+  let n = 0
+  for (let k = 0; k < 40; k++) n = step([{ x: -1 + k * .012, y: 0, z: 0 }, undefined], dt)
+  assert.ok(n > 4 && n <= presses)
+  assert.equal(where[3], 1)
+  assert.ok(where[7] > .7 && where[7] < 1.05, 'just behind the car it is still down')
+  for (let k = 0; k < 80; k++) n = step([undefined, undefined], dt)
+  assert.equal(n, 0)
 })
 
 test('every hazard comes round again as the clock does, and none of them jumps', () => {

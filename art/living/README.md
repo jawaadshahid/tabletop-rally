@@ -35,10 +35,10 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
   where the music book ends for that reason. Every ramp that reaches the floor is `propped`, so that nobody drives in under it.
 - The table and the sofa's seat are 45 cm up, a little more than the 40 cm a fall has to be to count as a crash: whoever
   drives off either, or off the plank between them, crashes and is put back. A lower table would leave cars on the rug.
-- The `shortcut` is the armchair's footrest, flat on the rug straight ahead where the road turns for the toboggan. It kicks every
-  eight seconds and throws whoever is on it over the table and the plank to the sofa. Whoever drives on and waits saves about
-  two seconds on average: five or six if it goes at once, and a car that has just missed it loses one or two. There is no
-  checkpoint on the stretch it leaves out, nor on the sofa before its arm.
+- The `shortcut` is the armchair's footrest, folded out on the rug straight ahead where the road turns for the toboggan. The tape
+  stops there and two yellow arrows lead up its sloping edge (`nose`). Whoever drives on to it sets it off: it gives with a clunk,
+  and half a second later throws every car on it to the plank between the table and the sofa, facing the sofa. It saves
+  about 1.8 seconds. It folds down again and is ready 1.8 seconds after it was set off. There is no checkpoint on the stretch it leaves out.
 - `build_living_art.py` makes what the room looks like from that layout, with its light baked in, as the Kitchen's script
   does. Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/living/build_living_art.py` after
   every change of layout, with `-- --quick` for a draft and `-- --count` only to build and count faces; a test fails until
@@ -90,7 +90,7 @@ only where the next ember and the next book land is chance, and the server decid
 | Robot vacuum | Always in sight, humming; it bleeps and its lamp shines red on the floor before it turns across the road | Goes round the front of the room at a third of a car's speed and crosses the straight twice a round. Whoever is in its way is pushed along or aside; it never stops | Behind it, or wide over the tape: the floor is open there |
 | Embers | The fire burns up and cracks, 0.8 s; the ember flies out, 0.45 s | Lands on one half of the hearth's road or the other, at any of eight spots, and glows for 1.5 s. A tyre on it jumps: the car hops, turns a little and loses most of its speed | The other half of the road |
 | Falling books | A book works its way out of its shelf, a shadow and a red outline grow where it will land, 1.6 s | Whoever is under it as it lands crashes. It lies there, a low wall across half the road, until the next book's turn | The other half of the road |
-| Footrest (shortcut) | Its lever rattles and it glows, 1.4 s | Throws whoever is on it to the sofa, set down slow and facing along it. Half on it, a car is tipped off | Stay on the road, or use it |
+| Footrest (shortcut) | A car drives on to it: it dips and its catch clunks, half a second before | Throws whoever is on it to the plank, facing the sofa. Half on it, a car is tipped off | Stay on the road, or use it |
 | Seat cushions | - | Soft: a car loses speed along the sofa. Popcorn and balls of wool are knocked away for next to nothing | - |
 | Piano | - | Each white key goes down and sounds its note as a car comes on to it: the scale of C, upwards. The black keys are the road's edge | - |
 | Speaker | Its lights climb for a second | The bass thumps twice a second for four seconds in eight. Each thump lifts whoever is on the speaker, on the turn, and shakes it to one side | Cross between thumps, or keep the wheels straight |

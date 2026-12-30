@@ -4,9 +4,10 @@
   src: url('../assets/garage/font/archivo-italic.woff2') format('woff2');
 }
 main {
-  --ink: #0c111c; --glass: #0c111cd9; --edge: 18px;
-  --display: italic 900 1rem/1 Archivo, Arial, sans-serif;
+  --glass: #0c111cd9; --edge: 18px;
 }
+/* The loading screen sits outside main and has a button of its own. */
+main, #game-loading { --ink: #0c111c; --display: italic 900 1rem/1 Archivo, Arial, sans-serif; }
 @media (max-width: 560px), (max-height: 480px) { main { --edge: 12px; } }
 .solo-active #game-title {
   background: none; padding: 0; border: 0; box-shadow: none; color: #fff;

@@ -127,14 +127,14 @@ function can(name, x, y, z, radius, h, c, { g, solid = true } = {}) {
 }
 /** Solid slices under a ramp, so that nobody drives in beneath it: what is drawn, and, cut much finer, what cars hit. The latter
  *  reaches as close under the slope as the nose of a car on it allows (noHeadroom in garage-physics.ts stops one lower than 14 units). */
-function propped(name, from, to, across, base, c, more) {
+function propped(name, from, to, across, base, c, { open = false, ...more } = {}) {
   const long = Math.hypot(to[0] - from[0], to[1] - from[1]), on = t => from.map((v, i) => v + (to[i] - v) * t), heading = r4(Math.atan2(to[1] - from[1], to[0] - from[0]))
   const slices = Math.max(3, Math.round(long / .06)), fineCut = Math.ceil(long / .02), under = 23 * Math.abs(to[2] - from[2]) / long
   for (let i = 0; i < slices; i++) {
     const a = on(i / slices), b = on((i + 1) / slices), low = Math.min(a[2], b[2]) - .004
     if (low - base > .014) box(name, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, base, long / slices + .002, across - .01, low - base, c, { heading, solid: false, ...more })
   }
-  for (let i = 0; i < fineCut; i++) {
+  if (!open) for (let i = 0; i < fineCut; i++) {
     const a = on(i / fineCut), b = on((i + 1) / fineCut), z1 = Z(Math.min(a[2], b[2])) - under
     if (z1 - Z(base) > 2) colliders.push({ name, x: r2(X((a[0] + b[0]) / 2)), y: r2(Y((a[1] + b[1]) / 2)), z0: r2(Z(base)), z1: r2(z1), halfX: r2((long / fineCut + .002) * metre / 2), halfY: r2((across - .002) * metre / 2), heading })
   }
@@ -254,8 +254,18 @@ ribbon('slate', iOut - 1, iDown, '#6f7680', { up: .3, noRecover: true })
   for (const g of gates) for (const s of [-1, 1]) can('Castle tower', castle.x + (mid - .005) * Math.cos(g + s * .47), castle.y + (mid - .005) * Math.sin(g + s * .47), motte, .075, .17, '#c9ae7c')
   can('Castle keep', castle.x, castle.y + .05, motte, castle.keep, .2, '#c9ae7c')
 }
-// The bank up to the drawbridge, with a shell stood on end on either side: nobody gets round it into the moat by mistake.
-propped('Castle bank', [2.42, castle.y, 0], [2.72, castle.y, motte], 2 * thin + .04, 0, '#c2a672')
+// The bank up to the drawbridge: heaped sand, that can be driven up from its sides as well as its foot. They slope as ramp_bank() in
+// beach_models.py heaps it, which draws it. Nothing stands under it, since nobody can get there.
+propped('Castle bank', [2.42, castle.y, 0], [2.72, castle.y, motte], 2 * thin + .04, 0, '#c2a672', { open: true })
+{
+  const sides = []
+  for (let i = iUp; i < iBridge; i++) for (const s of [-1, 1]) {
+    const row = k => { const p = points[wrap(k)], z = p[2] + .2, in_ = edges[wrap(k)] + 4, out = Math.max(in_ + 6, (thin + .032 + .8 * z / metre) * metre); return [[...beside(k, s, in_), z], [...beside(k, s, out), .2]] }
+    const [a, b] = row(i), [d, e] = row(i + 1)
+    sides.push(s < 0 ? [b, a, d, e] : [a, b, e, d])
+  }
+  faces('castle', sides, '#c9ae7c', { draw: false })
+}
 
 // ---- 8: the slabs up on to the rocks and down off them, and weed on the bend.
 const iSlab = nearest(6.85, shore, 0), iRock = nearest(7.3, shore, rock), iOff = nearest(east, 3.95, rock), iDry = nearest(east, 3.62, 0)
@@ -316,6 +326,10 @@ const hazards = {
   crab: { from: spot(7.88, 5.09, rock), to: spot(7.94, 5.51, rock), radius: m(.065) },
   // The wind: where it blows, which way, and the ball it rolls across the road and lets roll back.
   wind: { ...zone('Wind', 6.9, 1.7, 9.4, 2.95, 0, .5), way: [0, -1] },
+  // Boards across the road, that cars rattle over: as many as duckboards() in beach_models.py lays, and the groyne's, which are cut to all
+  // lengths there, at their usual width.
+  boards: [{ ...zone('Duckboards', 5.72, back - broad - .04, 8.3, back + broad + .04, boards - .02, boards + .03), every: r2(m(2.58 / 42)), along: 'x', loose: true },
+    { ...zone('Groyne', groyne.x0, boxes.y1, groyne.x1, groyne.end, foot - .01, top + .03), every: r2(m(.128)), along: 'y', loose: false }],
   ball: { from: spot(8.36, 2.68, 0), to: spot(8.42, 1.94, 0), radius: m(.12) },
   // What only moves to be looked at: the flag on the keep, and where the sea runs up the channel to the moat.
   flag: spot(castle.x, castle.y + .05, motte + .2),
