@@ -214,6 +214,7 @@ export function boardAt({ boards }: BeachHazards, { x, y, z }: Spot) {
 export const grounds: Record<string, number> = { damp: .9, bank: .9, weed: .36, wrack: .6, rock: .92, castle: .9 }
 const wetGrip = .5, awashGrip = .32
 const awashAt = 26                                // units behind the water's edge at which it is over the wheels
+const washHigh = 7                                // how high a wave stands on the sand (beach-sea.ts draws it so): what is higher is out of it
 const carries = 3.4, carriesUp = .82, carriesBack = .66   // how fast a car takes up the water's speed, and how much of that speed
 const wades = 1.5, wadesAt = 185                  // 1/s of speed lost in the water, down to this speed
 const sprayPush = 2100, sprayTop = 235, sprayGrip = .3
@@ -422,10 +423,11 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
       if (car.caught && !onGround(car)) letGo(car)
       if (car.phase === 'crashed') { last.delete(car); continue }
       if (onGround(car)) {
-        const under = world.support(car.x, car.y, car.z), low = car.z < 30
+        const under = world.support(car.x, car.y, car.z), low = clamp(1 - car.z / washHigh)
         rattle(car)
         // The sea: a wave carries whoever it catches up the sand with it, and takes them back down as it drains.
-        const deep = low ? waterAt(spec, time, car.x, car.y) : 0, awash = clamp(deep / awashAt), wet = low ? Math.max(awash, wetAt(spec, time, car.x, car.y) * .999) : 0
+        // It runs round whatever stands higher than it, and leaves a car up there alone: on the slab up to the rocks, say.
+        const deep = low ? waterAt(spec, time, car.x, car.y) : 0, awash = clamp(deep / awashAt) * low, wet = low ? Math.max(awash, wetAt(spec, time, car.x, car.y) * .999 * low) : 0
         slide(car, Math.min(grounds[under?.kind ?? ''] ?? 1, awash > 0 ? wetGrip - (wetGrip - awashGrip) * awash : 1 - (1 - wetGrip) * wet))
         if (awash > 0) {
           const taken = flow * (wave.rate < 0 ? carriesBack : carriesUp), share = 1 - Math.exp(-carries * awash * fixedStep)
