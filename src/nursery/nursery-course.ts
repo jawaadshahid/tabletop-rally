@@ -2,6 +2,7 @@
 import data from '../assets/nursery/nursery-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { nurseryHazards } from './hazards.ts'
@@ -29,10 +30,11 @@ export const nursery = { ...drawn, track: { ...drawn.track, colliders: drawn.tra
 
 /** `seed` is what the baby's day comes from. */
 export function nurserySession(seed = 1) {
-  const session = garageSession(nursery.track), rescue = nurseryRescue(session, sample => nursery.edges[sample]), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed, session.world)
+  const session = garageSession(nursery.track), shove = lightBooks(nursery.track, session.world), rescue = nurseryRescue(session, sample => nursery.edges[sample]), skips = routeRecovery(session, sample => nursery.edges[sample]), hazards = nurseryHazards(nursery.hazards, seed, session.world)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     hazards.step([car])
     rescue.step(controls)
     skips.step()

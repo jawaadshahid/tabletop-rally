@@ -1,6 +1,7 @@
 // The home office preview: the Garage Shed's driving on this track's data, plus its own hazards.
 import data from '../assets/office/office-track.json' with { type: 'json' }
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import type { Controls } from '../driving.ts'
 import { officeCat } from './cat.ts'
@@ -28,11 +29,12 @@ export const office = data as unknown as { track: GarageTrack; edges: number[]; 
 
 /** `catSpot` keeps the cat in one of its places, to look at it there. */
 export function officeSession(catSpot?: number) {
-  const session = garageSession(office.track), hazards = officeHazards(office.hazards, session.world), pet = officeCat(catSpot, session.world), ledges = officeLedges(office.shapes),
+  const session = garageSession(office.track), shove = lightBooks(office.track, session.world), hazards = officeHazards(office.hazards, session.world), pet = officeCat(catSpot, session.world), ledges = officeLedges(office.shapes),
     unstick = officeUnstick(session), skips = routeRecovery(session, sample => office.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     ledges.step([car], session.props)
     hazards.step([car])
     pet.step([car], session.state.laps)

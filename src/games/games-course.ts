@@ -2,6 +2,7 @@
 import data from '../assets/games/games-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { officeUnstick } from '../office/unstick.ts'
@@ -34,10 +35,11 @@ export function ballReturn({ state: { car }, course, recoverNear }: ReturnType<t
 
 /** `seed` picks which of the bridge's blocks are loose. */
 export function gamesSession(seed = 1) {
-  const session = garageSession(games.track), hazards = gamesHazards(games.hazards, session.world, seed, session.props), unstick = officeUnstick(session), skips = routeRecovery(session, sample => games.edges[sample])
+  const session = garageSession(games.track), shove = lightBooks(games.track, session.world), hazards = gamesHazards(games.hazards, session.world, seed, session.props), unstick = officeUnstick(session), skips = routeRecovery(session, sample => games.edges[sample])
   const { car } = session.state, sink = ballReturn(session)
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     hazards.step([car])
     sink()
     unstick.step(controls)

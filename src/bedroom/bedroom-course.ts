@@ -2,6 +2,7 @@
 import data from '../assets/bedroom/bedroom-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { bedroomHazards } from './hazards.ts'
@@ -28,12 +29,13 @@ export const bedroom = { ...drawn, track: { ...drawn.track, colliders: drawn.tra
 
 /** `seed` is what the sleeper's night comes from. */
 export function bedroomSession(seed = 1) {
-  const session = garageSession(bedroom.track), rescue = bedroomRescue(session), skips = routeRecovery(session, sample => bedroom.edges[sample])
+  const session = garageSession(bedroom.track), shove = lightBooks(bedroom.track, session.world), rescue = bedroomRescue(session), skips = routeRecovery(session, sample => bedroom.edges[sample])
   // They make the duvet the ground on the bed, for this session's own world and road.
   const hazards = bedroomHazards(bedroom.hazards, seed, session.world, session.course)
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     hazards.step([car])
     rescue.step(controls)
     skips.step()

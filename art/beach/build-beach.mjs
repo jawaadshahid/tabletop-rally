@@ -364,7 +364,7 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
   // the stretch each takes, from where a driver meets it. The last takes what is left. No kind comes twice (the test checks).
   // [kind, metres, how high a car finds it in units]: beach_edges.py has a model for each kind, laid along its line.
   const lines = {
-    R__towel: [['sun hat', .34, 40], ['paperback', .3, 24], ['chips', .36, 26], ['sunglasses', .28, 20], ['sun cream', .3, 34], ['snorkel', 0, 30]],
+    R__towel: [['sun hat', .34, 40], ['paperback', .3, 28], ['chips', .36, 26], ['sunglasses', .28, 20], ['sun cream', .3, 34], ['snorkel', 0, 30]],
   }
   // The short stretches take one small thing each, named here for its place; `spare` plugs whatever is still open.
   const small = {}
@@ -438,6 +438,12 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
 }
 
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
+// Thin books and magazines left on the road, which a car shoves aside (src/garage/loose-books.ts): where, how long, wide and thick,
+// and which way round. All are lower than a car's roof; a book that is part of the track stands higher and stays where it is.
+for (const [i, [x, y, z, w, d, thick, turn]] of [[6.302, 1.088, 0.03, 0.19, 0.125, 0.024, 2.59], [8.382, 5.201, 0.1, 0.18, 0.12, 0.022, -0.36], [8.862, 4.611, 0.1, 0.2, 0.135, 0.026, -1.74],
+  [8.475, 3.549, 0.0007, 0.175, 0.115, 0.021, 3.16], [7.355, 3.527, 0.0007, 0.19, 0.13, 0.025, 3.35]].entries())
+  knick('Book.' + i, x, y, z, w, d, thick, '#d8cbb0', turn)
+
 const track = {
   id: 'beach', name: 'Beach', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(7.5)), y: r2(Y(back)), z: r2(Z(boards)), heading: Math.PI },
