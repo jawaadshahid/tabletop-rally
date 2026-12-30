@@ -15,7 +15,7 @@ import beachPicture from '../assets/brand/room-beach.webp'
 import supermarketPicture from '../assets/brand/supermarket.webp'
 import gardenPicture from '../assets/garden/garden-card.webp'
 import { captions } from './captions.ts'
-import { countdownAudio, driveAudio, enableAudio, setMap, setScene, stopDriving } from '../audio.ts'
+import { countdownAudio, driveAudio, enableAudio, setMap, setMix, setScene, stopDriving } from '../audio.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
@@ -44,6 +44,8 @@ import { pickupView } from './pickup-view.ts'
 import { campaignPilot } from './pilot.ts'
 import { strip } from './strips.ts'
 import type { StripId } from './strips.ts'
+import { pieces, tornPhoto } from './torn-photo.ts'
+import lastSummerPhoto from '../assets/campaign/last-summer.webp'
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const shell = find('main'), area = find('#game'), screen = find('#campaign'), status = find('#status')
@@ -70,7 +72,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   nursery: {
     race: { name: 'Wake-up call', what: raceWords('nursery'), tip: 'Beat Wobble. Ace is quicker still.' },
     task: { name: 'Bubble trouble', what: `Pop ${rules.bubbles.stars[0]} bubbles in ${rules.bubbles.clock} seconds. There are ${rules.bubbles.count} round the lap, and each one gives you some boost.`, tip: 'Drive through the bubbles!' },
-    boss: { name: 'Nap time', what: `The baby is awake and wants a toy car. Get through ${rules.laps} laps with no more than ${rules.baby.grabs} grabs. The moon button sends it to sleep for a while.`, tip: 'Keep to the far side of the crib.' },
+    boss: { name: 'Nap time', what: `The baby is awake, throwing toys and grabbing at cars. You can be hit ${rules.baby.grabs === 2 ? 'twice' : rules.baby.grabs + ' times'} on the first lap. The moon button sends it to sleep for a while. On the last lap, don’t let it touch you at all.`, tip: 'Dodge the rings, then keep away from the crib.' },
   },
   bathroom: {
     race: { name: 'Slippery when wet', what: raceWords('bathroom'), tip: 'Beat Socks. Ace is quicker still.' },
@@ -79,23 +81,23 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   desk: {
     race: { name: 'Rush job', what: raceWords('desk'), tip: 'Beat Scuff. Ace is quicker still.' },
-    task: { name: 'Paper round', what: `Save ${rules.photos.count} photos of last summer’s final. The shredder takes one every ${rules.photos.lost!.every} seconds. Save ${rules.photos.stars[0]} or more.`, tip: 'Save the photos!' },
-    boss: { name: 'The cat', what: 'Drive straight at the ball of yarn. When its ring turns red, swerve, and the cat gets the yarn instead of you. Do it three times and it’s tangled up.', tip: 'Aim for the yarn, then swerve.' },
+    task: { name: 'Paper round', what: `Ace has torn up a photo of last summer’s final. Find the ${rules.photos.count} pieces and put it together. The shredder takes one every ${rules.photos.lost!.every} seconds. Save ${rules.photos.stars[0]} or more.`, tip: 'Save the pieces!' },
+    boss: { name: 'The cat', what: 'Push the ball of yarn along the road to the cat. When its ring turns red, brake: the cat is about to leap on it, and on anyone still inside the ring. Three balls and it’s tangled up.', tip: 'Push the yarn, then back off.' },
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
-    task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five.', tip: 'Flatten the houses!' },
-    boss: { name: 'Domino rally', what: `Giant dominoes are falling along the road behind you. Stay ahead of them for a lap and a half. ${lives}`, tip: 'Go! They’re falling!' },
+    task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five. Then Domino traps you on the air hockey table, and the only way off is to win: first to three goals.', tip: 'Flatten the houses!' },
+    boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. The line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six. Three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
   },
   living: {
     race: { name: 'Pride of place', what: raceWords('living'), tip: 'Beat Teacup. Ace is quicker still.' },
-    task: { name: 'Channel hop', what: 'Drive over the button the screen asks for, blue or orange. There are ten pairs, and you need six right.', tip: 'Watch for the colour.' },
-    boss: { name: 'The floor is lava', what: 'When somebody shouts, you have three seconds to stop on a cushion or get up off the floor. Two laps. You can be burnt twice.', tip: 'Listen for the shout.' },
+    task: { name: 'One-car band', what: 'Play a tune with your car. On the piano, roll forwards and back to be under each note as it lands. Then over the record, and steer for the notes on the guitar strings. You need half of them.', tip: 'Forwards and back on the keys!' },
+    boss: { name: 'The floor is lava', what: 'Cross the room and get up the toboggan to the coffee table. When somebody shouts, climb on to something, quick! Cushions sink after a while, so jump to the books or the box beyond. You have three lives.', tip: 'Cushions sink. Books don’t.' },
   },
   kitchen: {
     race: { name: 'Out of the frying pan', what: raceWords('kitchen'), tip: 'Beat Crumbs. Ace is quicker still.' },
     task: { name: 'Special delivery', what: 'One lap with an egg on board. Three hard knocks and it’s scrambled.', tip: 'Gently!' },
-    boss: { name: 'Dinner rush', what: 'Two laps, three courses, and plates coming down all the way. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
+    boss: { name: 'Dinner rush', what: 'Two laps, three courses, with plates, bowls and mugs coming down all the way. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },
@@ -119,7 +121,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
 }
 const caughtOnce = 'you can be caught once more'
-const easier: Record<BuiltRoom, string> = { bedroom: 'everything is a little quieter', nursery: rules.baby.eased + ' grabs are allowed', bathroom: 'the wave is slower and ' + caughtOnce, desk: caughtOnce, games: 'the dominoes are slower and ' + caughtOnce,
+const easier: Record<BuiltRoom, string> = { bedroom: 'everything is a little quieter', nursery: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times', bathroom: 'the wave is slower and ' + caughtOnce, desk: caughtOnce, games: 'the cue takes longer to aim and you can be hit once more',
   living: 'you can be burnt once more', kitchen: 'you can be hit once more', garage: 'the vacuum is slower and ' + caughtOnce, garden: 'the mower is slower and ' + caughtOnce, supermarket: 'the trolley is slower and ' + caughtOnce, beach: 'you can be washed off once more' }
 const chapters: Record<BuiltRoom, string> = { bedroom: 'Do not disturb', nursery: 'Rise and shine', bathroom: 'High tide', desk: 'Paper trail', games: 'Instant replay', living: 'Pride of place', kitchen: 'Too many cooks', garage: 'Under repair', garden: 'The long grass', supermarket: 'Something for the weekend', beach: 'Wish you were here' }
 const everywhere = [...rooms, ...trips], placed = (id: CourseId) => everywhere.find(room => room.id === id)!
@@ -195,11 +197,13 @@ function card() {
   on('#back', house)
   on('#story', () => comic(`${id}/open`, card, true))
 }
+/** The pieces of the photo that have ever been saved: every one, for whoever has got past the Study without. */
+const savedPieces = () => { const have = pieces.map((_, i) => i).filter(i => progress.seen.includes('photo/' + i)); return have.length ? have : pieces.map((_, i) => i) }
 /** A strip of the comic, once, unless it is asked for `again`. A tap brings the next panel, and after the last one goes on. */
 function comic(id: StripId, then: () => void, again = false) {
   if (!again && progress.seen.includes(id)) return then()
   if (here) void stage()
-  const panels = strip(id, hex(savedCar().tint)), words = captions[id]
+  const panels = strip(id, hex(savedCar().tint), tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = captions[id]
   show(`<div class="column telling"><div class="comic"><svg viewBox="0 0 320 200" role="img"></svg></div><p class="told" aria-live="polite"></p><div class="dots" aria-hidden="true">${panels.map(() => '<i></i>').join('')}</div><div class="row"><button type="button" class="plain" id="skip">Skip</button><button type="button" class="go" id="next">Next</button></div><p class="soft">Placeholder sketches.</p></div>`)
   const picture = find<SVGElement>('.comic svg'), dots = [...screen.querySelectorAll('.dots i')]
   let at = -1
@@ -236,12 +240,18 @@ const rivals: Record<BuiltRoom, [string, string]> = { bedroom: ['hyper', crew.bu
   kitchen: ['endurance', crew.crumbs], garage: ['truck', crew.dusty], garden: ['rally', crew.sprout], supermarket: ['endurance', crew.trundle], beach: ['speedster', crew.sandy] }
 const rivalCars = (nine = false) => [nine ? model('classic', 0xc8202a) : model(rivals[here!][0], shade(rivals[here!][1])), model('dome', 0xe0a326), model('truck', 0x8f98a8)]
 let playing: CampaignEvent | undefined
+const loaded = async (url: string) => { const picture = new Image(); picture.src = url; await picture.decode(); return picture }
 async function build() {
   const chosen = [savedCar(), ...rivalCars()]
   if (here !== 'bedroom' && here !== 'nursery') {
     const view = await roomView(canvas, here as HostedRoom, chosen)
     carMenu(savedCar(), car => { view.setCar(0, car); return Promise.resolve() })
-    return { hosted: view, world: view.world, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' || here === 'desk' ? 'bubble' : 'star'), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
+    // Only these two have water that comes after the car.
+    const toSun = here === 'bathroom' ? (await import('../bathroom/bathroom-course.ts')).bathroom.track.toSun : here === 'beach' ? (await import('../beach/beach-course.ts')).beach.track.toSun : undefined
+    const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
+    const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
+    const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -249,7 +259,7 @@ async function build() {
   if (here === 'nursery') {
     const { nurseryRenderer } = await import('../nursery/nursery-render.ts'), world = garageWorld(nursery.track)
     const hazards = { clock: { ...quiet.hazards!.nursery!.clock }, baby: () => (playing ?? quiet).hazards!.nursery!.baby() }
-    const { draw, setCar, app } = await nurseryRenderer(canvas, chosen, { world, hazards })
+    const { draw, setCar, app } = await nurseryRenderer(canvas, chosen, { world, hazards }, { dropSide: true })
     let was = 0
     return finishBuild(app, setCar, 'bubble', { world, draw, note: (game: CampaignEvent) => { was = game.hazards!.nursery!.clock.time },
       tell(game: CampaignEvent, part: number) { const { clock } = game.hazards!.nursery!; Object.assign(hazards.clock, clock, { time: was + (clock.time - was) * part }) } })
@@ -262,7 +272,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, hosted: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -289,11 +299,21 @@ const pause = pauseSheet(shell, hands)
 find('.game-menu').prepend(leave)
 
 /** How near the sleeping giant is to waking. */
+/** The torn photo as it comes together, beside the map. */
+const photoSoFar = document.createElement('div')
+photoSoFar.id = 'photo-so-far'
+photoSoFar.hidden = true
 const noiseBar = document.createElement('div')
 noiseBar.id = 'noise-bar'
 noiseBar.hidden = true
 noiseBar.innerHTML = '<span>Noise</span><i></i>'
-shell.append(noiseBar)
+shell.append(photoSoFar, noiseBar)
+
+/** For a scene in the middle of an event: on to the driving. */
+const skipper = document.createElement('button')
+Object.assign(skipper, { type: 'button', id: 'scene-skip', textContent: 'Skip', hidden: true })
+skipper.addEventListener('click', () => { playing?.tot?.skip(); release() })
+shell.append(skipper)
 
 /** A soft blip for something collected, a low one for a grab. The rest of the sound is the game's own. */
 let ears: AudioContext | undefined
@@ -310,6 +330,59 @@ function blip(from: number, to: number, seconds: number) {
   tone.stop(now + seconds)
 }
 
+let shatter: AudioBuffer | undefined
+/** A dish breaking: the crack as it lands, then its pieces ringing as they bounce, each at a pitch of its own. */
+function smash() {
+  if (!mix.effects) return
+  ears ??= new AudioContext()
+  const rate = ears.sampleRate, now = ears.currentTime
+  if (!shatter) {
+    shatter = ears.createBuffer(1, Math.floor(rate * 1.1), rate)
+    const wave = shatter.getChannelData(0)
+    // The first is the crack itself. The rest come thick at first, then one by one, and fainter.
+    for (let k = 0; k < 46; k++) {
+      const at = k ? .012 + .85 * Math.random() ** 2.1 : 0, loud = (k ? .30 : .5) * Math.exp(-at * 3.2) * (.35 + .65 * Math.random()), pitch = 1900 + 5200 * Math.random(), lasts = .010 + .045 * Math.random(), from = Math.floor(at * rate)
+      for (let i = 0; i < lasts * 7 * rate && from + i < wave.length; i++) { const t = i / rate; wave[from + i] += loud * Math.exp(-t / lasts) * (Math.sin(6.283 * pitch * t) + .6 * Math.sin(6.283 * pitch * 1.593 * t) + .35 * Math.sin(6.283 * pitch * 2.31 * t)) * .5 }
+    }
+    for (let i = 0; i < rate * .12; i++) { const t = i / rate; wave[i] += (Math.random() * 2 - 1) * .75 * Math.exp(-t / .018) + .5 * Math.sin(6.283 * 210 * t) * Math.exp(-t / .02) }
+  }
+  const one = ears.createBufferSource(), level = ears.createGain()
+  one.buffer = shatter
+  one.playbackRate.value = .86 + .3 * Math.random()
+  level.gain.value = .34 * mix.effects / 100
+  one.connect(level).connect(ears.destination)
+  one.start(now)
+}
+
+/** What the Living Room's tune is played on: the waves that make up a note as [times its pitch, how loud, how it sounds], and how long it rings. */
+const instruments = {
+  piano: { rings: 1.3, waves: [[1, .5, 'triangle'], [2, .2, 'sine'], [3, .08, 'sine']] },
+  record: { rings: 1.1, waves: [[.5, .4, 'triangle'], [1, .3, 'sine'], [1.5, .16, 'sine']] },
+  guitar: { rings: 1.6, waves: [[.5, .3, 'sawtooth'], [1, .16, 'triangle'], [.502, .2, 'sawtooth']] },
+} satisfies Record<string, { rings: number; waves: [number, number, OscillatorType][] }>
+/** The five notes from C up to G. */
+function playNote(by: keyof typeof instruments, pitch: number) {
+  if (!mix.effects) return
+  ears ??= new AudioContext()
+  const { rings, waves } = instruments[by], now = ears.currentTime, soft = ears.createBiquadFilter(), high = 523.25 * 2 ** ([0, 2, 4, 5, 7][pitch] / 12)
+  // Plucked or struck, it is bright at first and dulls as it rings.
+  soft.type = 'lowpass'
+  soft.frequency.setValueAtTime(high * 7, now)
+  soft.frequency.exponentialRampToValueAtTime(high * 1.6, now + rings * .6)
+  soft.connect(ears.destination)
+  for (const [times, loud, type] of waves) {
+    const tone = ears.createOscillator(), level = ears.createGain()
+    tone.type = type
+    tone.frequency.value = high * times
+    level.gain.setValueAtTime(.0001, now)
+    level.gain.exponentialRampToValueAtTime(loud * .5 * mix.effects / 100, now + .008)
+    level.gain.exponentialRampToValueAtTime(.0001, now + rings)
+    tone.connect(level).connect(soft)
+    tone.start(now)
+    tone.stop(now + rings)
+  }
+}
+
 /** The event that starts as soon as the room is ready, unless the player goes elsewhere first. */
 let waiting: symbol | undefined
 const nowhere = { x: 1e5, y: 1e5 }
@@ -323,6 +396,7 @@ function stop() {
   pause.during()
   release()
   stopDriving()
+  setMix(mix)
 }
 function begin(event: EventId) {
   // The finale's first part is the run down the stripes, on a page of its own (long-grass-page.ts), which comes back here for the rest.
@@ -339,7 +413,7 @@ async function play(event: EventId) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, drawPickups, drawThings, care, hosted } = ready, help = helped(progress, room, event)
+  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room) }), { run, me } = game
   const collect = event === 'task' ? collecting(room) : undefined, note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
@@ -348,6 +422,7 @@ async function play(event: EventId) {
   nowPlaying(room + '/' + event)
   pause.during({ leave: card, again: () => void play(event) }, 'Leave this event')
   screen.hidden = true
+  shell.classList.remove('no-hands')
   shell.classList.add('solo-active', 'in-event')
   find('.game-menu').hidden = false
   find<HTMLButtonElement>('#car-toggle').hidden = false
@@ -355,11 +430,16 @@ async function play(event: EventId) {
   const showPlace = courseMap(game.race.course.points, ['#ff9809', ...others.map(car => hex(car.tint)), '#b8ff6a'])
   setMap(room)
   setScene('race')
+  // Where the car plays the tune itself, the room's own song would drown it.
+  if (room === 'living' && event === 'task') setMix({ ...mix, music: 0 })
   // ?skip= has the game's driver get this many seconds in before anything is drawn.
   if (drive) for (let k = Number(asked.get('skip')) / fixedStep; k > 0 && run.phase !== 'done'; k--) game.step(drive())
   run.moments.length = 0
 
   noiseBar.hidden = game.boss !== 'sleeper'
+  const torn = room === 'desk' && event === 'task', soFar = () => game.pickups.flatMap((pickup, i) => pickup.taken && pickup.shown ? [i] : [])
+  photoSoFar.hidden = !torn
+  let shownPieces = 'none yet'
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
   let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
@@ -398,21 +478,28 @@ async function play(event: EventId) {
     // Nine on the tow rope, and Ace behind.
     game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], ...spot, lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined } })
     drawThings([...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.rule?.marks?.() ?? [], now / 1000)
+    if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
+    if (torn) shownPieces = String(soFar())
+    drawWater?.(game.rule?.water?.(), now / 1000)
+    drawLava?.(game.rule?.lava?.(), now / 1000)
+    drawCrockery?.(game.rule?.crockery?.(), now / 1000)
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
-    if (ready.hosted) ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.())
+    if (ready.hosted) ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), game.rule?.camera?.())
     else {
       follow(view, poses[0]!, delta, first || me.recovery !== recoveries)
       ready.tell(game, part)
       // Ahead to what is being chased, or back to what is chasing.
       const [x, y] = lean(poses[0]!, game.rule?.threat?.(), delta)
-      ready.draw({ ...view, x: view.x + x, y: view.y + y }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.() })
+      ready.draw({ ...view, x: view.x + x, y: view.y + y }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.(), loose: game.tot?.baby(), side: game.tot?.side(), shot: game.tot?.shot() })
     }
     first = false
     recoveries = me.recovery
     care(took)
+    shell.classList.toggle('no-hands', !!game.tot?.scene)
+    skipper.hidden = !game.tot?.scene
     // The next thing to collect is on the map as well: it is often still out of the picture.
     showPlace([...cars.map(car => car ?? nowhere), game.next() ?? nowhere], 0)
-    driveAudio(world, me.car, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
+    driveAudio(world, game.tot?.scene ? { ...me.car, vx: 0, vy: 0 } : me.car, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
       heard.flatMap(([slot, material, speed]) => cars[slot] ? [{ material, speed, x: cars[slot].x, y: cars[slot].y }] : []))
 
     for (const moment of run.moments.splice(0)) {
@@ -420,11 +507,17 @@ async function play(event: EventId) {
       if (moment === 'take') { blip(620, 1240, .12); if (collect && run.taken === collect.stars[0]) { told = 'That’s enough! Get the rest for more stars.'; toldFor = 3 } }
       if (moment === 'grab') {
         blip(300, 90, .4)
-        if (game.boss === 'baby') { const left = run.allowed - run.grabs; told = left > 0 ? 'Got you! ' + left + (left === 1 ? ' grab' : ' grabs') + ' left.' : left === 0 ? 'Last chance. Not one more!' : ''; toldFor = 2.5 }
+        if (game.boss === 'baby') { const left = run.allowed - run.grabs; told = left > 0 ? 'Got you! ' + left + (left === 1 ? ' hit' : ' hits') + ' left.' : left === 0 ? 'Last chance. Not one more!' : ''; toldFor = 2.5 }
       }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
       if (moment === 'warn') blip(880, 880, .1)
+      if (moment === 'giggle') [0, 1, 2, 3].forEach(i => setTimeout(() => blip(720 - i * 40, 1050 - i * 60, .11), i * 135))
+      if (moment === 'clunk') { blip(150, 55, .22); setTimeout(() => blip(210, 90, .12), 90) }
+      if (moment === 'dud') blip(110, 82, .16)
+      if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }
+      if (moment === 'yawn') blip(620, 190, .9)
       if (moment === 'bang') blip(190, 60, .16)
+      if (moment === 'smash') smash()
       if (moment === 'ticket') {
         blip(660, 1980, .35)
         progress.seen.push('ticket/' + room)
@@ -449,12 +542,12 @@ async function play(event: EventId) {
     const skipped = me.route.told.missed
     write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')
     // A breath to see how it ended, then the result.
-    if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!)
+    if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined)
   }
   looping = requestAnimationFrame(frame)
 }
 
-function results(event: EventId, { stars: won, line }: { stars: number; line: string }) {
+function results(event: EventId, { stars: won, line }: { stars: number; line: string }, found?: number[]) {
   cancelAnimationFrame(looping)
   stopDriving()
   release()
@@ -463,15 +556,17 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   setScene('results')
   const room = here!, own = placed(room), ending = `${room}/end` as const, firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
   const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
+  if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
   const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
   keepProgress(progress)
   if (opened) justOpened = door.id
   const best = progress.stars[room + '/' + event] ?? 0, following = eventIds.find(id => !progress.stars[room + '/' + id])
-  const onward = firstBoss ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
-  show(`<div class="column result"><h2>${won ? events[room][event].name : 'So close'}</h2>${stars(won)}<p>${line}</p>${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
+  const onward = found && won ? 'See the photo' : firstBoss ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
+  show(`<div class="column result"><h2>${won ? events[room][event].name : 'So close'}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
     ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
     <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
-  on('#on', () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event) : following ? begin(following) : house())
+  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event) : following ? begin(following) : house()
+  on('#on', () => found && won ? comic('desk/task', go, true) : go())
   on('#again', () => play(event))
   on('#card', card)
 }

@@ -45,8 +45,8 @@ main:not(.in-event) > header, main:not(.in-event) > footer, main:not(.in-event) 
 
 /* The comic: one panel at a time, with its words under it. */
 #campaign .telling { min-height: 100%; align-content: center; }
-.comic svg { display: block; width: auto; max-width: 100%; height: auto; max-height: 52dvh; aspect-ratio: 8 / 5; margin: 0 auto; box-sizing: border-box; border: 3px solid #fff; border-radius: 3px; background: #222; opacity: 0; transform: translateX(14px); }
-.comic svg.shown { opacity: 1; transform: none; transition: opacity .35s, transform .35s; }
+.comic > svg { display: block; width: auto; max-width: 100%; height: auto; max-height: 52dvh; aspect-ratio: 8 / 5; margin: 0 auto; box-sizing: border-box; border: 3px solid #fff; border-radius: 3px; background: #222; opacity: 0; transform: translateX(14px); }
+.comic > svg.shown { opacity: 1; transform: none; transition: opacity .35s, transform .35s; }
 #campaign .told { min-height: 4.2em; margin: 4px 2px 0; font-size: 19px; font-weight: 650; line-height: 1.4; text-wrap: pretty; }
 .dots { display: flex; justify-content: center; gap: 7px; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: #ffffff33; transition: background .3s; }
@@ -72,11 +72,24 @@ main.last-summer #game canvas { filter: sepia(.52) saturate(.86) contrast(1.06) 
 #thought:not(.shown) { transition-duration: 1.1s; }
 main.telling-it .course-map, main.telling-it #status { opacity: 0; }
 main .controls { transition: opacity .35s; }
-main.no-hands .controls, main.no-hands #solo-recover, main.no-hands .race-info { opacity: 0; pointer-events: none; }
+main.no-hands .controls, main.no-hands .keyboard-help, main.no-hands .boost-meter, main.no-hands #solo-recover, main.no-hands .race-info { opacity: 0; pointer-events: none; }
+#scene-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; min-width: 76px; min-height: 44px; border: 0; border-radius: 22px; background: rgb(12 16 24 / .62); color: #fff; font: 700 15px/1 system-ui, sans-serif; }
+#scene-skip[hidden] { display: none; }
 
 #noise-bar { position: absolute; z-index: 2; left: calc(max(12px, env(safe-area-inset-left)) + 116px); top: calc(max(12px, env(safe-area-inset-top)) + 92px); display: grid; gap: 5px; width: min(46vw, 230px); padding: 8px 11px; border-radius: 9px; background: #0c111cb8; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
 main:not(.in-event) #noise-bar { display: none; }
 #noise-bar i { height: 9px; border-radius: 5px; background: linear-gradient(90deg, #69d7b0, #ffc83d 60%, #ff4b3a) 0 0 / min(46vw, 230px) 100%; clip-path: inset(0 calc(100% - var(--noise, 0) * 1%) 0 0 round 5px); box-shadow: none; }
+
+/* The torn photo: beside the map as it comes together, on the results and in the comic. */
+.torn-photo { display: block; overflow: visible; }
+.torn-photo .gap { fill: #ffffff1a; stroke: #ffffff70; stroke-width: 5; stroke-dasharray: 16 14; }
+#photo-so-far { position: absolute; z-index: 2; left: calc(max(12px, env(safe-area-inset-left)) + 116px); top: calc(max(12px, env(safe-area-inset-top)) + 92px); width: clamp(108px, 17vw, 150px); padding: 5px; border-radius: 9px; background: #14181c9e; pointer-events: none; }
+#photo-so-far[hidden], main:not(.in-event) #photo-so-far { display: none; }
+.result .torn-photo { width: min(100%, 400px, 62dvh); margin: 0 auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .comic .shown > .torn-photo .piece, .result .torn-photo .piece { animation: piece .75s cubic-bezier(.2, .9, .3, 1) calc(.25s + var(--n) * .13s) backwards; transform-box: fill-box; transform-origin: center; }
+}
+@keyframes piece { from { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1.25); } }
 
 /* The results. */
 #campaign h2.big { font-size: 46px; }
@@ -101,7 +114,7 @@ main:not(.in-event) #noise-bar { display: none; }
 @media (orientation: landscape) and (max-height: 520px) {
   #campaign .column { max-width: 860px; }
   .house { grid-template-columns: repeat(4, 1fr); } .roof { display: none; }
-  #campaign .telling { grid-template-columns: 1.2fr 1fr; } .comic { grid-row: 1 / 5; } .comic svg { max-height: 84dvh; }
+  #campaign .telling { grid-template-columns: 1.2fr 1fr; } .comic { grid-row: 1 / 5; } .comic > svg { max-height: 84dvh; }
   .room-events { grid-template-columns: repeat(3, 1fr); }
   .result .stars { font-size: 38px; }
 }

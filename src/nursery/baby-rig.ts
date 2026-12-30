@@ -159,7 +159,7 @@ function napping(place: BabyPlace, floor: number, t: number, id: number): Pose {
 }
 /** m it crawls for each time round all four; what part of that each hand and knee is down for. */
 const stride = .25, down = .64
-type Crossing = ReturnType<typeof onItsWay>
+type Crossing = NonNullable<BabyAct['path']>
 function crawling(across: Crossing, floor: number, t: number): Pose {
   const { place, gone, going, ahead, settled } = across.at(t), { yaw, at, way: to } = placed(place, floor), phase = gone / stride
   /** Where a hand or knee is: it stays where it was put on the mattress until it is lifted, and is set down where the body will
@@ -254,6 +254,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     const id = Math.round(act.from * 10)
     if (act.kind === 'sit') return sitting(keptIn(act.a, spec, 60, 70), floor, t, id)
     if (act.kind === 'nap') return napping(keptIn(act.a, spec, 130, 130), floor, t, id)
+    if (act.kind === 'crawl' && act.path) return crawling(act.path, floor, t)
     if (act.kind === 'crawl') {
       if (onNow?.act !== act) onNow = { act, across: onItsWay(act, spec) }
       return crawling(onNow.across, floor, t)

@@ -14,6 +14,16 @@ import { catSpots } from '../office/cat.ts'
 import type { CatNow } from '../office/office-motion.ts'
 import type { CourseId } from '../route.ts'
 import type { trackRace } from '../../server/garage-race.ts'
+import { catBoss } from './cat-boss.ts'
+import type { HockeyMatch } from '../../server/games-race.ts'
+import type { SharedView } from '../track-camera.ts'
+import { carBand } from './car-band.ts'
+import { dinnerRush } from './crockery.ts'
+import type { Crockery } from './crockery.ts'
+import { lavaBoss } from './lava-boss.ts'
+import type { Lava, Pad } from './lava-boss.ts'
+import { poolBoss } from './pool-boss.ts'
+import { hockeyAfter } from './hockey.ts'
 import { chaser } from './chase.ts'
 import type { ChaseTuning } from './chase.ts'
 import type { EventId } from './house.ts'
@@ -21,11 +31,17 @@ import type { EventId } from './house.ts'
 type Race = ReturnType<typeof trackRace>
 export type Hit = readonly [slot: number, material: string, speed: number, ...rest: unknown[]]
 export type Spot = { x: number; y: number; z: number }
-/** A ring or disc on the road. `safe` ones are cushions to stand on. */
-export type Mark = Spot & { radius: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'orange' }
-export type ThingKind = 'water' | 'foam' | 'lava' | 'domino' | 'trolley' | 'vacuum' | 'bee' | 'mower' | 'tin' | 'plate' | 'yarn' | 'photo' | 'ticket' | 'car'
+/** A ring or disc on the road. `safe` ones are places to stand. */
+export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' }
+export type ThingKind = 'trolley' | 'vacuum' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
+  | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
+/** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
+ *  `ahead` units in front of the wave to its tail, and `left` is how much of it there still is. The Beach's comes over all the low ground:
+ *  `age` is s since it reached the car, `at`, less than nothing before; it stays for `lasts`, and leaves the places in `dry` alone. */
+export type Water = { kind: 'surge'; front: number; spine: Spot[]; step: number; ahead: number; wide: number; high: number; left: number; time: number }
+  | { kind: 'tide'; at: Spot; age: number; lasts: number; high: number; dry: (Spot & { radius: number })[] }
 export type Outcome = { stars: number; line: string }
 /** What a driver who knows the rules would do: where across the road to be, and whether to lift, brake or do something else altogether. */
 export type Advice = { off?: (sample: number) => number; most?: () => number; drive?: () => Controls | undefined }
@@ -39,10 +55,17 @@ export type Rule = {
   clock?(): number
   things?(): Thing[]
   marks?(): Mark[]
+  water?(): Water | undefined
+  /** The Living Room's floor, and what there is to stand on (lava-view.ts). */
+  lava?(): Lava
+  /** What the Kitchen drops on the road (crockery-view.ts). */
+  crockery?(): Crockery
   /** The Study's cat, when the rules move it. */
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
   threat?(): Spot | undefined
+  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. */
+  camera?(): Spot & { boundary: SharedView } | undefined
   /** The Bedroom's snake, when it is out of its tank. */
   snake?(): ReturnType<typeof snakeAt>
   /** Something to steer for, for the map. */
@@ -51,6 +74,8 @@ export type Rule = {
   extras?(): (Spot & { heading: number } | undefined)[]
   advice?: Advice
 }
+/** A note of the Living Room's tune: what plays it, and which of five it is. */
+export type Played = `${'piano' | 'record' | 'guitar'}:${number}`
 export type Table = {
   race: Race; seed: number; ease: boolean
   /** What the car would stand on here, in the rooms that have a rule about it. */
@@ -63,20 +88,24 @@ export type Table = {
   place(units: number): Spot & { heading: number }
   /** The player's lap, from 0. */
   lap(): number
-  moment(name: 'take' | 'grab' | 'good' | 'warn' | 'bang'): void
+  moment(name: 'take' | 'grab' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | Played): void
   say(text: string, seconds?: number): void
   bathroom?: ReturnType<typeof bathroomHazards>
+  /** The Games Room's air hockey puck and pool balls, once somebody is playing with them. */
+  air?: HockeyMatch
+  /** What lies about in the Living Room when its floor is lava, and what the world is made of. */
+  pads?: { pads: Pad[]; triangles: GarageWorld['triangles'] }
 }
 
-const count = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
-const random = (seed: number) => { let r = seed * 7919 + 13; return () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296 }
+export const count = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
+export const random = (seed: number) => { let r = seed * 7919 + 13; return () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296 }
 const beside = <T extends Spot & { heading: number }>(at: T, off: number): T => ({ ...at, x: at.x - Math.sin(at.heading) * off, y: at.y + Math.cos(at.heading) * off })
-const signed = (value: number, n: number) => { const v = ((value % n) + n) % n; return v > n / 2 ? v - n : v }
-const down = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
+export const signed = (value: number, n: number) => { const v = ((value % n) + n) % n; return v > n / 2 ? v - n : v }
+export const down = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
 /** How far to the side of the middle of the road the player is: positive to the left. */
 const lateral = ({ race }: Table) => { const { car, sample } = race.driver(0), { x, y, heading } = race.course.pose(sample); return (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading) }
 /** Up in the air, with this much of its speed. */
-function hop(car: GarageCar, keeps: number, up: number) {
+export function hop(car: GarageCar, keeps: number, up: number) {
   if (!down(car)) return
   clearDrift(car)
   Object.assign(car, { vx: car.vx * keeps, vy: car.vy * keeps, phase: 'jump', vz: up, pitchAtTakeoff: car.pitch, airborneFor: 0, launchKind: 'floor', peak: car.z })
@@ -88,26 +117,15 @@ function sweep(table: Table, speed: number) {
   Object.assign(car, { vx: Math.cos(heading) * speed, vy: Math.sin(heading) * speed, heading })
 }
 /** Tries that may go wrong before it is lost, and the stars for each: none, one, and any more. */
-const lives = (ease: boolean, most: number) => { const allowed = most + Number(ease); return { allowed, lost: 0, over() { return this.lost > allowed }, stars() { return 3 - Math.min(2, this.lost) }, left() { return Math.max(0, allowed - this.lost) } } }
+export const lives = (ease: boolean, most: number) => { const allowed = most + Number(ease); return { allowed, lost: 0, over() { return this.lost > allowed }, stars() { return 3 - Math.min(2, this.lost) }, left() { return Math.max(0, allowed - this.lost) } } }
 
 // ---------------------------------------------------------------- what comes after the car
-type Skin = 'wave' | 'dominoes' | 'trolley' | 'vacuum' | 'bees' | 'mower'
+type Skin = 'wave' | 'trolley' | 'vacuum' | 'bees' | 'mower'
 const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t) }
-/** What it looks like, out of simple things along the road behind its front. `gone` runs from 0 to 1 as it goes down a plughole. */
-function dress(skin: Skin, { place }: Table, front: number, time: number, gone = 0): Thing[] {
-  if (skin === 'wave') {
-    const left = 1 - smooth(gone)
-    if (left < .03) return []
-    return [
-      ...Array.from({ length: 8 }, (_, i): Thing => { const high = [58, 92, 78, 56, 38, 25, 16, 10][i] * left; return { kind: 'water', ...place(front - 26 - i * 62), size: [104, 215 * left, high] } }),
-      ...Array.from({ length: 11 }, (_, i): Thing => { const at = beside(place(front - 18 - 16 * Math.sin(i * 2.3 + time * 5)), (i - 5) * 19 * left); return { kind: 'foam', ...at, z: at.z + (62 + 16 * Math.sin(time * 7 + i * 1.9)) * left, size: [44 * left, 40 * left, 34 * left] } }),
-      ...Array.from({ length: 6 }, (_, i): Thing => { const at = beside(place(front + 10), (i - 2.5) * 34 * left); return { kind: 'foam', ...at, z: at.z + 6, size: [38 * left, 36 * left, 17 * left] } }),
-    ]
-  }
-  if (skin === 'dominoes') {
-    const apart = 82, first = Math.floor(front / apart) * apart, into = (front - first) / apart
-    return Array.from({ length: 10 }, (_, i): Thing => ({ kind: 'domino', ...place(first - (i + 1) * apart), tilt: Math.min(1.46, .1 + (i + into) * .5) }))
-  }
+/** The wave: the road it lies on, from in front of it to its tail. `gone` runs from 0 to 1 as it goes down a plughole. */
+const surge = ({ place }: Table, front: number, time: number, gone: number): Water => ({ kind: 'surge', front, spine: Array.from({ length: 46 }, (_, i) => place(front + 300 - i * 20)), step: 20, ahead: 300, wide: 236, high: 96, left: 1 - smooth(gone), time })
+/** What it looks like, out of simple things along the road behind its front. */
+function dress(skin: Exclude<Skin, 'wave'>, { place }: Table, front: number, time: number): Thing[] {
   if (skin === 'bees') return Array.from({ length: 16 }, (_, i): Thing => {
     const at = beside(place(front - 30 - 36 * (1 + Math.sin(time * 3.1 + i * 2.4))), 62 * Math.sin(time * 4.3 + i * 1.7))
     return { kind: 'bee', ...at, z: at.z + 34 + 20 * Math.sin(time * 9 + i), heading: at.heading + Math.sin(time * 5 + i) }
@@ -138,7 +156,8 @@ function chased(table: Table, spec: ChaseSpec): Rule {
     },
     outcome: () => life.over() ? { stars: 0, line: spec.lost } : ended > 1.1 ? { stars: life.stars(), line: life.lost ? `${spec.won} ${count(life.lost, spec.unit)}.` : spec.clean } : undefined,
     hud: () => Math.max(0, Math.round((spec.units - table.along()) / 545)) + ' m to go · ' + count(life.left(), 'life').replace('lifes', 'lives') + ' left',
-    things: () => [...dress(spec.skin, table, chase.front, chase.time, spec.skin === 'wave' ? Math.max(0, ended) / 1.1 : 0), ...more?.things?.() ?? []],
+    things: () => [...spec.skin === 'wave' ? [] : dress(spec.skin, table, chase.front, chase.time), ...more?.things?.() ?? []],
+    water: () => spec.skin === 'wave' ? surge(table, chase.front, chase.time, Math.max(0, ended) / 1.1) : undefined,
     marks: () => more?.marks?.() ?? [],
     threat: () => table.place(chase.front),
     advice: { off: more?.off },
@@ -147,24 +166,20 @@ function chased(table: Table, spec: ChaseSpec): Rule {
 
 // ---------------------------------------------------------------- things that come down on the road
 type Drop = { at: Spot & { heading: number }; sample: number; off: number; due: number; age: number }
-/** Drops things on the road where the car is about to be. `every` is s between them, for how far through this is (0 to 1), and `pair` whether a second comes down beside the first. */
-function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pair = () => false, from = 1.5 }: { every(part: number): number; warns?: number; pair?(part: number): boolean; from?: number }, struck: () => void) {
-  const { race } = table, me = race.driver(0), rng = random(table.seed), falling: Drop[] = [], reach = 36
-  let wait = from, second = -1
+/** Drops things on the road where the car is about to be. `every` is s between them, and `from` s to the first. */
+function dropper(table: Table, { every, from }: { every: number; from: number }, struck: () => void) {
+  const { race } = table, me = race.driver(0), rng = random(table.seed), falling: Drop[] = [], reach = 36, warns = 1.25
+  let wait = from
   function add(off: number) {
     const { car } = me, ahead = Math.max(150, Math.hypot(car.vx, car.vy) * warns), units = table.along() + ahead, at = beside(table.place(units), off)
     falling.push({ at, sample: me.sample + ahead / table.per, off, due: warns, age: 0 })
   }
   return {
-    step(part: number) {
+    step() {
       wait -= fixedStep
-      if (second > 0 && (second -= fixedStep) <= 0) add(Math.max(-52, Math.min(52, lateral(table))))
       if (wait <= 0 && down(me.car)) {
-        const off = Math.max(-52, Math.min(52, lateral(table)))
-        add(off)
-        // Another straight after it, for whoever has only just moved over.
-        if (pair(part)) second = .6
-        wait = every(part) * (.85 + .3 * rng())
+        add(Math.max(-52, Math.min(52, lateral(table))))
+        wait = every * (.85 + .3 * rng())
       }
       for (const drop of falling) {
         const before = drop.age
@@ -176,7 +191,7 @@ function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pai
       }
       while (falling[0]?.age > falling[0]?.due + .7) falling.shift()
     },
-    things: (): Thing[] => falling.map(({ at, age, due }) => ({ kind, ...at, z: at.z + (age < due ? 620 * (1 - age / due) ** 1.0 : 26 * Math.abs(Math.sin((age - due) * 9)) * Math.max(0, 1 - (age - due) * 2)), heading: at.heading + age * 3, tilt: age < due ? age * 2 : 0 })),
+    things: (): Thing[] => falling.map(({ at, age, due }) => ({ kind: 'tin', ...at, z: at.z + (age < due ? 620 * (1 - age / due) ** 1.0 : 26 * Math.abs(Math.sin((age - due) * 9)) * Math.max(0, 1 - (age - due) * 2)), heading: at.heading + age * 3, tilt: age < due ? age * 2 : 0 })),
     marks: (): Mark[] => falling.filter(({ age, due }) => age < due).map(({ at, age, due }) => ({ ...at, radius: reach + 26 * (1 - age / due), tone: age > due * .6 ? 'hot' : 'warn' })),
     /** Away from the nearest one still to land. */
     off(sample: number) {
@@ -185,25 +200,9 @@ function dropper(table: Table, kind: 'tin' | 'plate', { every, warns = 1.25, pai
     },
   }
 }
-/** Laps with things coming down, more of them as it goes on. */
-function barrage(table: Table, { laps, soaks, courses }: { laps: number; soaks: number; courses: string[] }): Rule {
-  const life = lives(table.ease, soaks), total = laps * table.race.course.length
-  const part = () => Math.max(0, Math.min(.999, table.along() / total)), course = () => Math.floor(part() * courses.length)
-  const drops = dropper(table, 'plate', { warns: 1.5, every: at => [3.6, 2.9, 2.3][Math.floor(at * 3)], pair: at => at > .34 }, () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : life.left() ? count(life.left(), 'plate') + ' left before you’re off the menu.' : 'Last chance. Not one more!', 2.2) })
-  let served = 0
-  return {
-    step() {
-      if (course() > served) { served = course(); table.moment('warn'); table.say(courses[served] + '!', 2.2) }
-      drops.step(part())
-    },
-    outcome: () => life.over() ? { stars: 0, line: 'You’ve been served.' } : table.along() >= total ? { stars: life.stars(), line: life.lost ? `Service is over. ${count(life.lost, 'hit')}.` : 'Three courses and not a scratch!' } : undefined,
-    hud: () => courses[course()] + ' · ' + count(life.left(), 'life').replace('lifes', 'lives') + ' left',
-    things: drops.things, marks: drops.marks, advice: { off: drops.off },
-  }
-}
 
-// ---------------------------------------------------------------- the floor is lava, and the tide
-type CallSpec = { laps: number; every: number; warns: number; lasts: number; high: number; wide: number; apart: number; soaks: number; kind: 'lava' | 'water'; shout: string; pad: string; what: string; lost: string; won: string; clean: string; unit: string }
+// ---------------------------------------------------------------- the tide
+type CallSpec = { laps: number; every: number; warns: number; lasts: number; high: number; wide: number; apart: number; soaks: number; shout: string; pad: string; what: string; lost: string; won: string; clean: string; unit: string }
 /** Every so often the floor is not to be touched. Off the floor, or on one of the pads along it, is safe. */
 function called(table: Table, spec: CallSpec): Rule {
   const { race, per } = table, { course } = race, me = race.driver(0), life = lives(table.ease, spec.soaks), first = course.pose(0)
@@ -236,11 +235,10 @@ function called(table: Table, spec: CallSpec): Rule {
     },
     outcome: () => life.over() ? { stars: 0, line: spec.lost } : table.lap() >= spec.laps ? { stars: life.stars(), line: life.lost ? `${spec.won} ${count(life.lost, spec.unit)}.` : spec.clean } : undefined,
     hud: () => (warning() ? spec.pad + ': ' + Math.ceil(calm + spec.warns - cycle()) : hot() ? 'Stay there!' : `Lap ${Math.min(spec.laps, table.lap() + 1)} of ${spec.laps}`) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
-    things(): Thing[] {
-      if (!hot() && !(warning() && cycle() > calm + spec.warns - .5)) return []
-      const rise = hot() ? Math.min(1, (cycle() - calm - spec.warns) / .15 + .3) : .3, at = table.along(), low: Thing[] = []
-      for (let i = -9; i < 14; i++) { const spot = table.place(Math.round(at / 78) * 78 + i * 78); if (spot.z < spec.high - 12) low.push({ kind: spec.kind, ...spot, z: spot.z + 2, size: [92, 210, 9 * rise] }) }
-      return low
+    water(): Water | undefined {
+      // The last one is still draining away as the clock starts again.
+      const since = cycle() - calm - spec.warns, age = since < -spec.every / 2 && time > spec.every ? since + spec.every : since, near = (pad: Spot) => Math.hypot(pad.x - me.car.x, pad.y - me.car.y)
+      return { kind: 'tide', at: { x: me.car.x, y: me.car.y, z: me.car.z }, age, lasts: spec.lasts, high: spec.high, dry: [...pads].sort((a, b) => near(a) - near(b)).slice(0, 6) }
     },
     marks: () => pads.filter(pad => Math.abs(signed(pad.sample - me.sample, course.n)) * per < 1500),
     advice: {
@@ -256,36 +254,6 @@ function called(table: Table, spec: CallSpec): Rule {
         return Math.max(90, far * 1.5)
       },
     },
-  }
-}
-
-// ---------------------------------------------------------------- one or the other
-/** Pairs of pads across the road, one blue and one orange. The screen says which: five in a row is easy to say. */
-function channels(table: Table, { stations, clock, stars }: { stations: number; clock: number; stars: number[] }): Rule {
-  const { race, per, seed } = table, { course } = race, me = race.driver(0), rng = random(seed), apart = (course.length - 900) / stations
-  const all = Array.from({ length: stations }, (_, i) => {
-    const units = 700 + i * apart, at = table.place(units), blueLeft = rng() < .5, wanted = rng() < .5 ? 'blue' as const : 'orange' as const, off = 47
-    return { units, wanted, sample: course.locate(at.x, at.y, at.z).sample, done: false, pads: (['blue', 'orange'] as const).map(tone => { const side = (tone === 'blue') === blueLeft ? off : -off; return { ...beside(at, side), radius: 42, tone, off: side } }) }
-  })
-  let at = 0, right = 0, row = 0, left = clock
-  const now = () => all[at], names = { blue: 'BLUE', orange: 'ORANGE' }
-  return {
-    step() {
-      left = Math.max(0, left - fixedStep)
-      const station = now()
-      if (!station) return
-      const hit = down(me.car) && station.pads.find(pad => Math.hypot(me.car.x - pad.x, me.car.y - pad.y) < pad.radius + 8 && Math.abs(me.car.z - pad.z) < 40)
-      if (!hit && table.along() < station.units + 70) return
-      at++
-      if (hit && hit.tone === station.wanted) { right++; row++; table.moment('take'); table.say(row > 1 ? row + ' in a row!' : 'That’s it!', 1) }
-      else { row = 0; table.moment('grab'); table.say(hit ? 'Wrong button.' : 'Missed it.', 1) }
-    },
-    outcome: () => now() && left ? undefined : { stars: stars.filter(least => right >= least).length, line: right === stations ? 'Every channel, first time!' : `${right} of ${stations} right.` + (right < stars[0] ? ` You need ${stars[0]}.` : '') },
-    hud: () => now() ? `Press ${names[now().wanted]} · ${right} right` : right + ' right',
-    clock: () => left,
-    marks: () => all.slice(at, at + 2).flatMap(({ pads }) => pads),
-    goal: () => now()?.pads.find(pad => pad.tone === now().wanted),
-    advice: { off: sample => { const station = now(); return station && signed(station.sample - sample, course.n) * per < 500 ? station.pads.find(pad => pad.tone === station.wanted)!.off : 0 } },
   }
 }
 
@@ -463,60 +431,13 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
   }
 }
 
-// ---------------------------------------------------------------- the Study's cat
-/** The cat waits at a ball of yarn. Drive at the yarn until its ring turns red, then get out of the way: it pounces on the yarn instead. */
-function catHunt(table: Table, { tangles, laps, soaks }: { tangles: number; laps: number; soaks: number }): Rule {
-  const { race, per } = table, { course } = race, me = race.driver(0), life = lives(table.ease, soaks), bait = 62, clear = 46, locks = 330
-  const stops = catSpots.map(({ x, y, heading }, spot) => {
-    // In front of the cat, as far as its paw comes.
-    const { sample } = course.locate(x + Math.cos(heading) * 285, y + Math.sin(heading) * 285, 0), at = course.pose(sample)
-    return { spot, sample, yarn: { ...at }, side: Math.sign((y - at.y) * Math.cos(at.heading) - (x - at.x) * Math.sin(at.heading)) }
-  }).sort((a, b) => a.sample - b.sample)
-  const ahead = (sample: number) => signed(sample - me.sample, course.n) * per
-  const cat: CatNow = { spot: stops[0].spot, mood: 'play', since: 0, bearing: 0 }
-  let tangled = 0, at = 0, state: 'coming' | 'locked' | 'past' = 'coming', tangledUp = 0
-  const mood = (next: CatNow['mood']) => { if (cat.mood !== next) { cat.mood = next; cat.since = 0 } }
-  const pick = () => { at = stops.reduce((best, stop, i) => { const far = (k: number) => { const units = ahead(stops[k].sample); return units < 120 ? units + course.length : units }; return far(i) < far(best) ? i : best }, 0); cat.spot = stops[at].spot; state = 'coming'; mood('play') }
-  pick()
-  return {
-    cat,
-    step() {
-      cat.since += fixedStep
-      const stop = stops[at], far = ahead(stop.sample), { x, y, heading } = catSpots[stop.spot], turned = heading - Math.atan2(me.car.y - y, me.car.x - x)
-      cat.bearing = Math.atan2(Math.sin(turned), Math.cos(turned))
-      if (state === 'coming') {
-        mood(far < 620 && far > -100 ? 'ready' : far < 1100 && far > -100 ? 'watch' : 'play')
-        if (far < locks && far > 0 && down(me.car)) {
-          if (Math.abs(lateral(table)) < bait) { state = 'locked'; table.moment('warn'); table.say('Now! Swerve!', .9) }
-          else { state = 'past'; table.say('Too far away. It didn’t bite.', 1.6) }
-        }
-        if (far < -250) state = 'past'
-      } else if (state === 'locked' && far < 26) {
-        state = 'past'
-        mood('swipe')
-        if (Math.abs(lateral(table)) < clear && me.car.phase !== 'crashed') { life.lost++; hop(me.car, .25, 200); table.moment('grab'); table.say(life.over() ? '' : life.left() ? 'Got you! ' + count(life.left(), 'life').replace('lifes', 'lives') + ' left.' : 'Last chance. Not one more!', 2) }
-        else { tangled++; tangledUp = 0; table.moment('good'); table.say(tangled < tangles ? `It got the yarn! ${tangles - tangled} to go.` : 'It’s all tangled up!', 2) }
-      } else if (state === 'past') {
-        if (cat.mood === 'swipe' && cat.since > .5) mood('wash')
-        if (far < -900 || far > 1500) pick()
-      }
-      if (tangled >= tangles) tangledUp += fixedStep
-    },
-    outcome: () => life.over() ? { stars: 0, line: 'The cat has a new toy.' } : tangledUp > 1.2 ? { stars: life.stars(), line: life.lost ? `One tangled cat. ${count(life.lost, 'swipe')}.` : 'It never laid a paw on you!' } : table.lap() >= laps ? { stars: 0, line: 'The cat got bored and went to find Ace.' } : undefined,
-    hud: () => `Yarn ${tangled} of ${tangles} · ${count(life.left(), 'life').replace('lifes', 'lives')} left`,
-    things: () => stops.map(({ yarn }): Thing => ({ kind: 'yarn', ...yarn })),
-    marks: () => { const far = ahead(stops[at].sample); return state !== 'past' && far > -20 && far < 1300 ? [{ ...stops[at].yarn, radius: 60, tone: state === 'locked' ? 'hot' : 'warn' }] : [] },
-    goal: () => stops[at].yarn,
-    advice: { off: () => state === 'locked' ? -stops[at].side * 82 : 0 },
-  }
-}
-
 // ---------------------------------------------------------------- the Games Room's houses
-function clearance({ moment, race }: Table, { clock, stars }: { clock: number; stars: number[] }): Rule {
+function clearance({ moment, race }: Table, { clock, stars }: { clock: number; stars: number[] }): Rule & { flat(): number } {
   const lots = games.track.loose.flatMap(({ name, x, y, z }, index) => /^(House|Hotel)/.test(name) ? [{ index, x, y, z, down: false }] : []), me = race.driver(0)
   let left = clock, flat = 0, backing = 0, stuck = 0, steps = 0
   const next = () => lots.filter(lot => !lot.down).sort((a, b) => Math.hypot(a.x - me.car.x, a.y - me.car.y) - Math.hypot(b.x - me.car.x, b.y - me.car.y))[0]
   return {
+    flat: () => flat,
     step() {
       left = Math.max(0, left - fixedStep)
       if (steps++ % 6) return
@@ -685,10 +606,10 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
 
 // ---------------------------------------------------------------- room by room
 /** What a quick driver averages on each track, in units/s: the game's own computer driver at its best. */
-const quick = { bedroom: 370, bathroom: 376, games: 366, garage: 347, garden: 382, supermarket: 346 }
+const quick = { bedroom: 370, bathroom: 376, garage: 347, garden: 382, supermarket: 346 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'garage/task': 762, 'garage/boss': 1010, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garage/boss': 1010, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 2, clock: 160, most: [0, 1, 3] }),
@@ -696,19 +617,19 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
     const { course } = table.race, there = course.locate(sink.x, sink.y, sink.z).sample, from = course.finishSample
     return chased(table, { skin: 'wave', quick: quick.bathroom, units: (((there - from) % course.n + course.n) % course.n + course.n) * table.per, soaks: 2, caught: 'Soaked!', unit: 'soaking', lost: 'The wave washed you away.', won: 'Down the plughole it goes!', clean: 'Down the plughole, and you’re still dry!' })
   },
-  'desk/boss': table => catHunt(table, { tangles: 3, laps: 3, soaks: 2 }),
-  'games/task': table => clearance(table, { clock: 40, stars: [5, 8, 12] }),
-  'games/boss': table => chased(table, { skin: 'dominoes', quick: quick.games, units: table.race.course.length * 1.6, soaks: 2, caught: 'Flattened!', unit: 'flattening', lost: 'Double six. You’re out.', won: 'The last domino falls short.', clean: 'You outran the whole box!' }),
-  'living/task': table => channels(table, { stations: 10, clock: 90, stars: [6, 8, 10] }),
-  'living/boss': table => called(table, { laps: 2, every: 9.5, warns: 3, lasts: 1.3, high: 60, wide: 84, apart: 400, soaks: 2, kind: 'lava', shout: 'The floor is lava!', pad: 'Get on a cushion', what: 'Ouch! Hot!', lost: 'Toast.', won: 'You made it across.', unit: 'burn', clean: 'You never touched the lava!' }),
+  'desk/boss': table => catBoss(table, { tangles: 3, laps: 4, soaks: 2 }),
+  'games/task': table => hockeyAfter(table, clearance(table, { clock: 40, stars: [5, 8, 12] }), 5),
+  'games/boss': table => poolBoss(table),
+  'living/task': table => carBand(table),
+  'living/boss': table => lavaBoss(table, table.pads!.pads, table.pads!.triangles),
   'kitchen/task': table => egg(table, { laps: 1, clock: 110 }),
-  'kitchen/boss': table => barrage(table, { laps: 2, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'] }),
+  'kitchen/boss': dinnerRush,
   'garage/task': table => treadmill(table, { clock: 45, stars: [15, 30, 45], gains: 190 }),
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 3, soaks: 3 }),
   'garden/task': table => chased(table, { skin: 'bees', quick: quick.garden, units: table.race.course.length, soaks: 2, tuning: { cruise: .9, slowest: .7, pull: .7 }, throws: 330, caught: 'Stung!', unit: 'sting', lost: 'Stung once too often.', won: 'The bees have gone home.', clean: 'Not one sting!' }),
   'garden/boss': table => finale(table, { quick: quick.garden, tow: 8000, ace: 7600, exit: 12100, soaks: 2 }),
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: .85, slowest: .58 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
     // Its shopping flies out over the driver's head.
-    also(own, hunt) { const tins = dropper(own, 'tin', { every: () => 5.4, from: 5 }, () => { hunt.fallBack(120); own.say('Tin on the bonnet!', 1.4) }); return { step: () => tins.step(0), things: tins.things, marks: tins.marks, off: tins.off } } }),
-  'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 400, soaks: 3, kind: 'water', shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
+    also(own, hunt) { const tins = dropper(own, { every: 5.4, from: 5 }, () => { hunt.fallBack(120); own.say('Tin on the bonnet!', 1.4) }); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
+  'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 400, soaks: 3, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
 }

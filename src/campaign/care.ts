@@ -5,6 +5,8 @@ import type { DrivingHands } from './hands.ts'
 
 /** Points drawn for each point of the screen, at most, from the start and then after each time the picture has been too slow. */
 export const sharpness = [1.5, 1.2, 1]
+/** The same for the film's own scenes, where nobody is steering by the picture, on whatever has kept up so far. */
+export const filmSharpness = 2
 /** Slower than this many ms a picture, on average over `over` of them, and it is made lighter. The first `settling` ms do not count. */
 export const tooSlow = 23, over = 80, settling = 1200
 
@@ -34,9 +36,9 @@ const session = { get(key: string) { try { return sessionStorage.getItem(key) } 
 /** Keeps the canvas at the size this device can manage. Call it after every picture: the track's own renderer sizes it for a full one. */
 export function pictureCare(canvas: HTMLCanvasElement, device: { resizeCanvas(width: number, height: number): void }) {
   const kept = pace(Math.min(sharpness.length - 1, Number(session.get(lightKey)) || 0))
-  return (ms: number) => {
+  return (ms: number, film = false) => {
     if (kept.tick(ms)) session.set(lightKey, String(kept.level))
-    const ratio = Math.min(devicePixelRatio || 1, sharpness[kept.level]), w = Math.ceil(canvas.clientWidth * ratio), h = Math.ceil(canvas.clientHeight * ratio)
+    const ratio = Math.min(devicePixelRatio || 1, film && !kept.level ? filmSharpness : sharpness[kept.level]), w = Math.ceil(canvas.clientWidth * ratio), h = Math.ceil(canvas.clientHeight * ratio)
     if (w && h && (canvas.width !== w || canvas.height !== h)) device.resizeCanvas(w, h)
   }
 }

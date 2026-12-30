@@ -1,19 +1,16 @@
-// Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the wave, the dominoes, the trolley and the rest. All of it
+// Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the trolley, the puck's goals and the rest. All of it
 // is out of plain boxes, balls and discs, to find out what is fun before anything is modelled.
-import { BLEND_NORMAL, Color, Entity, StandardMaterial } from 'playcanvas'
+import { BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, StandardMaterial, TorusGeometry, CylinderGeometry } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { roughMower } from './rough-mower.ts'
 
-type Shape = 'box' | 'sphere' | 'cylinder' | 'cone'
+type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
 /** `size` and `at` are in units: along, up and across. */
 type Part = { shape: Shape; colour: number; size: [number, number, number]; at?: [number, number, number]; turn?: [number, number, number]; opacity?: number; flat?: boolean }
 const wheel = (x: number, y: number, z: number, r = 11): Part => ({ shape: 'cylinder', colour: 0x23272f, size: [r * 2, 6, r * 2], at: [x, y, z], turn: [90, 0, 0] })
 const bar = (at: [number, number, number], size: [number, number, number], colour = 0xc3ccd6): Part => ({ shape: 'box', colour, size, at })
 const models: Partial<Record<ThingKind, Part[]>> = {
-  // Its face is a domino's: a line across, and pips.
-  domino: [{ shape: 'box', colour: 0x14181f, size: [18, 128, 66], at: [0, 64, 0] }, { shape: 'box', colour: 0xfff8eb, size: [2, 3, 58], at: [10, 64, 0] },
-    ...[[34, -16], [34, 16], [92, 0], [106, -18], [78, 18]].map(([y, z]): Part => ({ shape: 'sphere', colour: 0xfff8eb, size: [4, 13, 13], at: [9, y, z] }))],
   trolley: [wheel(-20, 11, -34), wheel(-20, 11, 34), wheel(-120, 11, -34), wheel(-120, 11, 34), bar([-70, 32, 0], [120, 5, 66], 0x8d96a8),
     ...[-34, -11, 12, 35].map(z => bar([-70, 72, z], [128, 4, 4])), ...[-8, -46, -84, -132].map(x => bar([x, 66, 0], [4, 70, 74])), ...[-37, 37].flatMap(z => [44, 64, 84, 101].map(y => bar([-70, y, z], [128, 4, 4]))),
     bar([-6, 101, 0], [5, 5, 78], 0xd3222c), bar([-150, 112, 0], [9, 9, 80], 0xd3222c), { shape: 'box', colour: 0xe0a326, size: [44, 52, 30], at: [-50, 62, -14] }, { shape: 'box', colour: 0x5fc3a4, size: [30, 64, 26], at: [-96, 68, 14] }],
@@ -21,22 +18,37 @@ const models: Partial<Record<ThingKind, Part[]>> = {
     { shape: 'box', colour: 0xff9809, size: [10, 14, 120], at: [2, 12, 0] }],
   bee: [{ shape: 'sphere', colour: 0xffc83d, size: [15, 11, 11], flat: true }, { shape: 'sphere', colour: 0x23272f, size: [6, 12, 12] }, { shape: 'sphere', colour: 0xffffff, size: [8, 3, 24], at: [0, 6, 0], opacity: .7, flat: true }],
   tin: [{ shape: 'cylinder', colour: 0xd3222c, size: [42, 50, 42], at: [0, 25, 0] }, { shape: 'cylinder', colour: 0xd9dfe6, size: [43, 5, 43], at: [0, 50, 0] }, { shape: 'cylinder', colour: 0xfff8eb, size: [43, 16, 43], at: [0, 25, 0] }],
-  plate: [{ shape: 'cylinder', colour: 0xf3f0ea, size: [82, 5, 82], at: [0, 6, 0] }, { shape: 'cylinder', colour: 0x5f8fd6, size: [66, 6, 66], at: [0, 6.5, 0] }, { shape: 'cylinder', colour: 0xffffff, size: [58, 7, 58], at: [0, 6.5, 0] }],
-  yarn: [{ shape: 'sphere', colour: 0xe0567a, size: [44, 44, 44], at: [0, 22, 0] }, { shape: 'cylinder', colour: 0xc23a60, size: [45.5, 5, 45.5], at: [0, 22, 0], turn: [24, 0, 18] }, { shape: 'cylinder', colour: 0xf08aa4, size: [45.5, 5, 45.5], at: [0, 22, 0], turn: [-50, 0, 30] }],
+  // The baby's toys: a painted wooden block with a raised face on every side, a rubber duck, a rattle, and what it really wants.
+  block: [{ shape: 'box', colour: 0xe8635a, size: [30, 30, 30], at: [0, 15, 0] }, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]): Part => ({ shape: 'box', colour: 0xfff3d6, size: [x ? 1.4 : 23, 23, z ? 1.4 : 23], at: [x * 15, 15, z * 15] })), { shape: 'box', colour: 0xfff3d6, size: [23, 1.4, 23], at: [0, 30, 0] },
+    { shape: 'cylinder', colour: 0x5d95d3, size: [14, 1.6, 14], at: [0, 31, 0] }, ...[1, -1].map((x): Part => ({ shape: 'cylinder', colour: 0x5fb37c, size: [14, 1.6, 14], at: [x * 16, 15, 0], turn: [0, 0, 90] })), ...[1, -1].map((z): Part => ({ shape: 'cylinder', colour: 0xf3c046, size: [14, 1.6, 14], at: [0, 15, z * 16], turn: [90, 0, 0] }))],
+  duck: [{ shape: 'sphere', colour: 0xffcf33, size: [42, 27, 32], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xffcf33, size: [24, 24, 24], at: [12, 34, 0] }, { shape: 'cone', colour: 0xffcf33, size: [15, 18, 18], at: [-20, 21, 0], turn: [0, 0, 50] }, { shape: 'sphere', colour: 0xf07d23, size: [15, 5, 12], at: [25, 32, 0] },
+    ...[1, -1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0x1b1f27, size: [4, 5, 4], at: [20, 38, z * 7.5] }, { shape: 'sphere', colour: 0xf5bd1f, size: [24, 14, 7], at: [-4, 17, z * 14] }])],
+  rattle: [{ shape: 'cylinder', colour: 0xf4efe4, size: [7, 40, 7], at: [-14, 16, 0], turn: [0, 0, 90] }, { shape: 'sphere', colour: 0xe0567a, size: [30, 30, 30], at: [16, 16, 0] }, { shape: 'cylinder', colour: 0xf4efe4, size: [31, 5, 31], at: [16, 16, 0] }, { shape: 'torus', colour: 0x5fc3a4, size: [22, 24, 22], at: [-42, 16, 0], turn: [90, 0, 0] }],
+  dummy: [{ shape: 'sphere', colour: 0x2f8be6, size: [9, 28, 40], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xf4c89a, size: [20, 13, 13], at: [-10, 14, 0] }, { shape: 'sphere', colour: 0xffffff, size: [11, 14, 14], at: [4, 14, 0] }, { shape: 'torus', colour: 0xffffff, size: [24, 26, 24], at: [12, 6, 0], turn: [0, 0, 76] }],
   ticket: [{ shape: 'box', colour: 0xffd34d, size: [40, 26, 3], at: [0, 34, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [24, 4, 4], at: [0, 38, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [16, 4, 4], at: [-4, 30, 0], flat: true }],
-  water: [{ shape: 'sphere', colour: 0x49b4dc, size: [1, 1, 1], opacity: .78 }],
-  foam: [{ shape: 'sphere', colour: 0xffffff, size: [1, 1, 1], opacity: .92, flat: true }],
-  lava: [{ shape: 'box', colour: 0xff5a1f, size: [1, 1, 1], opacity: .86, flat: true }],
+  // The tune: its five notes, where they land on the piano, and the strings.
+  note0: [{ shape: 'box', colour: 0xff4d5e, size: [1, 1, 1], opacity: .96, flat: true }], note1: [{ shape: 'box', colour: 0xff9a2e, size: [1, 1, 1], opacity: .96, flat: true }], note2: [{ shape: 'box', colour: 0xffdf3d, size: [1, 1, 1], opacity: .96, flat: true }], note3: [{ shape: 'box', colour: 0x35d07f, size: [1, 1, 1], opacity: .96, flat: true }], note4: [{ shape: 'box', colour: 0x3aa0ff, size: [1, 1, 1], opacity: .96, flat: true }],
+  landing: [{ shape: 'box', colour: 0x1c2740, size: [1, 1, 1], opacity: .16, flat: true }], landingOn: [{ shape: 'box', colour: 0x1c2740, size: [1, 1, 1], opacity: .42, flat: true }], string: [{ shape: 'box', colour: 0xf6e3b4, size: [1, 1, 1], opacity: .85, flat: true }],
+  // The pool table: where the cue ball will go, the same just before the shot, and the way of the ball it meets.
+  aimLine: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .75, flat: true }], shotLine: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .9, flat: true }], potLine: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .95, flat: true }], missLine: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .4, flat: true }],
+  // The air hockey table, once it is shut: its ends, whose goal is whose, and the line down the middle.
+  board: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], at: [0, .5, 0] }], ourGoal: [{ shape: 'box', colour: 0x2f8bff, size: [1, 1, 1], opacity: .55, flat: true }],
+  theirGoal: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .55, flat: true }], line: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], opacity: .7, flat: true }],
 }
-const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], orange: [0xff8a1f, .9] }
+const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95] }
+
+/** The baby's own. */
+const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
 
 export function thingView(app: AppBase, metres: number) {
   const skins = new Map<string, StandardMaterial>()
-  function skin(colour: number, opacity = 1, flat = false) {
-    const name = colour + '/' + opacity + '/' + flat
+  /** `lit` is how much of its colour shows where no light falls: toys are never black. */
+  function skin(colour: number, opacity = 1, flat = false, lit = 0) {
+    const name = colour + '/' + opacity + '/' + flat + '/' + lit
     if (!skins.has(name)) {
       const material = new StandardMaterial(), c = new Color((colour >> 16 & 255) / 255, (colour >> 8 & 255) / 255, (colour & 255) / 255)
       Object.assign(material, { diffuse: c, gloss: .4, useSkybox: false })
+      if (lit) material.emissive = new Color(c.r * lit, c.g * lit, c.b * lit)
       if (flat) Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: c })
       if (opacity < 1) Object.assign(material, { opacity, blendType: BLEND_NORMAL, depthWrite: false })
       material.update()
@@ -44,12 +56,21 @@ export function thingView(app: AppBase, metres: number) {
     }
     return skins.get(name)!
   }
+  let hoop: Mesh | undefined, disc: Mesh | undefined
   const root = new Entity('Campaign things', app), pools = new Map<string, Entity[]>()
   app.root.addChild(root)
-  function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false) {
+  function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false, lit = 0) {
     const node = new Entity(shape, app)
     // A shadow means drawing it again for the sun.
-    node.addComponent('render', { type: shape, material: skin(colour, opacity, flat), castShadows: shadows, receiveShadows: false })
+    if (shape === 'hoop') {
+      // The engine's own ring is as fat as a doughnut.
+      hoop ??= Mesh.fromGeometry(app.graphicsDevice, new TorusGeometry({ ringRadius: .46, tubeRadius: .04, segments: 40, sides: 8 }))
+      node.addComponent('render', { meshInstances: [new MeshInstance(hoop, skin(colour, opacity, flat, lit))], castShadows: false, receiveShadows: false })
+    } else if (shape === 'disc') {
+      // Nor is its own cylinder round enough to lie under everything on the road.
+      disc ??= Mesh.fromGeometry(app.graphicsDevice, new CylinderGeometry({ radius: .5, height: 1, heightSegments: 1, capSegments: 56 }))
+      node.addComponent('render', { meshInstances: [new MeshInstance(disc, skin(colour, opacity, flat, lit))], castShadows: false, receiveShadows: false })
+    } else node.addComponent('render', { type: shape, material: skin(colour, opacity, flat, lit), castShadows: shadows, receiveShadows: false })
     node.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
     node.setLocalPosition(at[0] * metres, at[1] * metres, at[2] * metres)
     node.setLocalEulerAngles(...turn)
@@ -62,11 +83,15 @@ export function thingView(app: AppBase, metres: number) {
     if (what === 'mark') {
       const [colour, opacity] = tones[tone as Mark['tone']]
       if (tone === 'safe') { part(node, { shape: 'cylinder', colour: 0xc9485b, size: [2, 9, 2], at: [0, 1, 0] }); part(node, { shape: 'cylinder', colour, size: [1.7, 10, 1.7], at: [0, 1.5, 0] }) }
-      else part(node, { shape: 'cylinder', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity, flat: true })
+      // A hoop on top of the balls, with an arrow over it: a disc would look like one more ball.
+      else if (tone === 'dig') { part(node, { shape: 'hoop', colour, size: [2, 60, 2], at: [0, 3, 0], opacity, flat: true }); part(node, { shape: 'cone', colour, size: [.42, 34, .42], at: [0, 62, 0], turn: [180, 0, 0], opacity, flat: true }) }
+      else if (tone === 'pounce') { part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity: .26, flat: true }); part(node, { shape: 'hoop', colour, size: [2.1, 40, 2.1], at: [0, 3, 0], opacity, flat: true }) }
+      else if (tone === 'ghost' || tone === 'pot') part(node, { shape: 'hoop', colour, size: [2, 24, 2], at: [0, 2, 0], opacity, flat: true })
+      else part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity, flat: true })
       return node
     }
     const simple = models[what as ThingKind]!
-    simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
+    simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
     return node
   }
   /** The next one of its kind that is not in use. */
@@ -95,12 +120,15 @@ export function thingView(app: AppBase, metres: number) {
       node.setLocalEulerAngles(0, -heading * deg, 0)
       if (tilt) node.rotateLocal(0, 0, -tilt * deg)
       if (kind === 'ticket') { node.setLocalEulerAngles(-38, -45 + 24 * Math.sin(seconds * 2.2), 0); node.translate(0, 5 * Math.sin(seconds * 3) * metres, 0) }
-      if (size) node.setLocalScale(size[0] * metres, size[2] * metres, size[1] * metres)
+      // The first ones are stretched to a size in units; what is made of several parts is made bigger.
+      if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
+      else node.setLocalScale(1, 1, 1)
     }
-    for (const { x, y, z, radius, tone } of marks) {
-      const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' ? 1 + .07 * Math.sin(seconds * 11) : 1
+    for (const { x, y, z, radius, tone, climb = 0, heading = 0 } of marks) {
+      const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + .07 * Math.sin(seconds * 11) : 1
       node.enabled = true
       node.setLocalPosition(x * metres, z * metres, y * metres)
+      node.setLocalEulerAngles(0, -heading * deg, climb * deg)
       node.setLocalScale(radius * beat, 1, radius * beat)
     }
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false

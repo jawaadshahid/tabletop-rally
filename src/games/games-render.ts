@@ -1,4 +1,4 @@
-import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolNow, puckAt, topAt } from './hazards.ts'
 import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
@@ -372,19 +372,19 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     const { time, toppled, shaken } = session.hazards.clock
     const spec = games.hazards
     const [rackX, rackY] = spec.pool.balls[1].path[0], rack = { x: rackX, y: rackY }
-    sound('break', time % 12 >= 3 && time % 12 < 3.25, view, rack, 940, 310, .11)
+    sound('break', !session.hazards.clock.pool && time % 12 >= 3 && time % 12 < 3.25, view, rack, 940, 310, .11)
     // Balls click whenever one is turned by another or by a cushion, and thud into a pocket.
-    const table = poolAt(spec.pool, time)
+    const table = poolNow(spec.pool, session.hazards.clock)
     table.balls.forEach((ball, i) => {
       const way = ball && (ball.vx || ball.vy) ? Math.atan2(ball.vy, ball.vx) : undefined, was = ways[i]
       const turned = way !== undefined && was !== undefined && Math.cos(way - was) < .9
       if (ball) knock('ball' + i, table.rolling && turned, view, ball, 'china', .35, .9)
       const path = spec.pool.balls[i].path, [px, py] = path[path.length - 1]
-      knock('pocket' + i, table.rolling && !ball, view, { x: px, y: py }, 'wood', .45, .7)
+      knock('pocket' + i, table.rolling && !ball, view, session.hazards.clock.pool ? view : { x: px, y: py }, 'wood', .45, .7)
       ways[i] = way as number
     })
     hold('cue', table.warning ? .1 : 0, view, rack, 900)
-    sound('rack', time % 12 >= 3.12 && time % 12 < 3.42, view, rack, 3300, 640, .32, true)
+    sound('rack', !session.hazards.clock.pool && time % 12 >= 3.12 && time % 12 < 3.42, view, rack, 3300, 640, .32, true)
     // Dice rattle in the hand, clack as they land; the top hums.
     const dice = diceAt(spec.dice, time), [die] = dice.dice
     if (die) {
@@ -400,9 +400,10 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       sound('button' + i, up > .4, view, button, 640, 1120, .12)
     })
     const puck = puckAt(spec.puck, time)
-    sound('puck', puck.bounced, view, puck, 1320, 390, .11)
-    knock('rail', puck.bounced, view, puck, 'plastic', .55, .8)
-    hold('slide', .1, view, puck, 2400)
+    const loosePuck = !session.hazards.clock.puck
+    sound('puck', loosePuck && puck.bounced, view, puck, 1320, 390, .11)
+    knock('rail', loosePuck && puck.bounced, view, puck, 'plastic', .55, .8)
+    hold('slide', loosePuck ? .1 : 0, view, puck, 2400)
     // The hiss of the table's air, while the car being followed is on it.
     sound('air', onAir(spec.puck, view) && time % .3 < .15, view, view, 5200, 4600, .32, true)
     if (toppled < 5) spec.dominoes.row.forEach((tile, i) =>

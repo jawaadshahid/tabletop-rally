@@ -1,0 +1,210 @@
+// The second half of the Games Room's task. Once enough houses are down, Domino drops the car on the air hockey table and shuts both ends:
+// the only way off is to win. Each keeps to their own half and knocks the puck about with the car. No drawing, so that a test can drive it.
+import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
+import { clearDrift, fixedStep } from '../driving.ts'
+import type { Controls } from '../driving.ts'
+import { games } from '../games/games-course.ts'
+import { random } from './rules.ts'
+import type { Rule, Table, Thing } from './rules.ts'
+
+const table_ = games.hazards.puck, side = games.track.colliders.find(({ name }) => name === 'Air hockey side')!
+/** The table, from its middle: `long` to the ends that shut, `wide` to the sides. */
+export const rink = { x: table_.x, y: table_.y, z: table_.z, long: 292, wide: Math.abs(side.y - table_.y) - side.halfY, goal: 84, puck: table_.radius }
+export const hockeyRules = {
+  goals: 3, clock: 90,
+  /** The puck: units/s it can go, how much of its speed it keeps off a side, and loses each second. */
+  fastest: 560, bounce: .9, slows: .14,
+  /** Domino: units/s, units/s², how far off its aim is, and how long it stands still after a goal. */
+  domino: { speed: 112, quick: 300, aim: 78, waits: 1.3, spring: 1.45 },
+  /** s that the puck may stay in one half. */
+  keeps: 5,
+  /** The car: the most it does here, how much the air helps it round, in radians/s, and how hard it hits. */
+  car: 300, spin: 2.6, spring: 1.8, help: { least: 300, bend: .6 },
+  /** Stars: one for winning, one for this many houses, and one for letting in no more than this. */
+  houses: 8, lets: 1,
+}
+/** The whole table, whichever way the screen is held. */
+const picture = { x: rink.x, y: rink.y, z: rink.z, boundary: { width: 690, height: 560 } }
+const between = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value))
+const caughtFor = 1.5, dropFor = 1.6, home = -190
+
+type Body = { x: number; y: number; vx: number; vy: number; heading: number }
+/** A car, or Domino, against the puck: it is pushed out of the way and takes the knock. All from the middle of the table. */
+function strike(puck: { x: number; y: number; vx: number; vy: number }, by: Body, spring: number) {
+  const cos = Math.cos(by.heading), sin = Math.sin(by.heading), dx = puck.x - by.x, dy = puck.y - by.y, u = dx * cos + dy * sin, v = dy * cos - dx * sin
+  const offU = u - between(u, -carHalfLength, carHalfLength), offV = v - between(v, -carHalfWidth, carHalfWidth), gap = Math.hypot(offU, offV)
+  if (gap >= rink.puck) return 0
+  const nx = gap ? (offU * cos - offV * sin) / gap : Math.sign(dx) || 1, ny = gap ? (offU * sin + offV * cos) / gap : 0
+  puck.x += nx * (rink.puck - gap)
+  puck.y += ny * (rink.puck - gap)
+  const knock = (by.vx - puck.vx) * nx + (by.vy - puck.vy) * ny
+  if (knock <= 0) return 0
+  puck.vx += nx * knock * spring
+  puck.vy += ny * knock * spring
+  return knock
+}
+
+/** `houses` is the first half, as it always was; `flat` says how many are down. */
+export function hockeyAfter(table: Table, houses: Rule & { flat(): number }, needed: number): Rule {
+  const me = table.race.driver(0), next = random(table.seed + 5), air = table.air!, { domino } = hockeyRules
+  let stage: 'houses' | 'caught' | 'drop' | 'play' | 'over' = 'houses', since = 0, left = hockeyRules.clock, mine = 0, theirs = 0, waits = 0, aim = 0, still = 0, kept = 0, keeper = 0, asked: Controls | undefined, failed: ReturnType<Rule['outcome']>
+  const puck = { x: 0, y: 0, vx: 0, vy: 0 }, foe: Body = { x: 200, y: 0, vx: 0, vy: 0, heading: Math.PI }
+  const turn = (to: typeof stage) => { stage = to; since = 0 }
+  const show = () => { air.puck = { x: rink.x + puck.x, y: rink.y + puck.y } }
+  /** Whoever let the last one in has it next. */
+  function serve(to: 1 | -1) { Object.assign(puck, { x: to * 78, y: (next() - .5) * 90, vx: 0, vy: 0 }); waits = domino.waits; still = 0; aim = (next() - .5) * 2 * domino.aim }
+  const player = (): Body => ({ x: me.car.x - rink.x, y: me.car.y - rink.y, vx: me.car.vx, vy: me.car.vy, heading: me.car.heading })
+  function put(z: number) {
+    clearDrift(me.car)
+    Object.assign(me.car, { x: rink.x + home, y: rink.y, z, vx: 0, vy: 0, heading: 0, pitch: 0, roll: 0 })
+  }
+
+  function playDomino() {
+    const { x, y } = puck, coming = x > 6 && waits <= 0, behind = foe.x > x + 26
+    // Back in front of its own goal, or round behind the puck and at it.
+    let to = { x: 218, y: between(y * .45, -46, 46) }
+    if (coming && (puck.vx < 210 || x > 190)) to = behind ? { x: x - 14, y: y - aim * .25 } : { x: Math.min(rink.long - 24, x + 62), y: Math.abs(y - foe.y) < 44 ? y + (y > 0 ? -52 : 52) : foe.y }
+    const dx = to.x - foe.x, dy = to.y - foe.y, far = Math.hypot(dx, dy), pace = waits > 0 ? 0 : Math.min(domino.speed * (left ? 1 : .55), far * 5)
+    const ax = (far ? dx / far * pace : 0) - foe.vx, ay = (far ? dy / far * pace : 0) - foe.vy, off = Math.hypot(ax, ay), gain = Math.min(off, domino.quick * fixedStep)
+    if (off) { foe.vx += ax / off * gain; foe.vy += ay / off * gain }
+    foe.x = between(foe.x + foe.vx * fixedStep, carHalfLength + 4, rink.long - carHalfLength)
+    foe.y = between(foe.y + foe.vy * fixedStep, -rink.wide + 14, rink.wide - 14)
+    const look = Math.atan2(y - foe.y, x - foe.x) - foe.heading
+    foe.heading += Math.atan2(Math.sin(look), Math.cos(look)) * Math.min(1, 7 * fixedStep)
+  }
+
+  function slide() {
+    const { long, wide, goal, puck: r } = rink, keep = Math.exp(-hockeyRules.slows * fixedStep)
+    puck.vx *= keep
+    puck.vy *= keep
+    // The air never lets it lie against an edge, where no car could get behind it.
+    if (Math.abs(puck.x) > long - 74 && Math.abs(puck.vx) < 60) puck.vx -= Math.sign(puck.x) * 90 * fixedStep
+    if (Math.abs(puck.y) > wide - 56 && Math.abs(puck.vy) < 45) puck.vy -= Math.sign(puck.y) * 80 * fixedStep
+    const fast = Math.hypot(puck.vx, puck.vy)
+    if (fast > hockeyRules.fastest) { puck.vx *= hockeyRules.fastest / fast; puck.vy *= hockeyRules.fastest / fast }
+    // Lying on the line, where neither can reach it.
+    still = Math.abs(puck.x) < 40 && fast < 30 ? still + fixedStep : 0
+    if (still > .8) { puck.vx += (next() < .5 ? -1 : 1) * 95; puck.vy += (next() - .5) * 80; still = 0 }
+    // And nobody can sit on it: after a while the air carries it over to the other half.
+    const half = Math.sign(puck.x)
+    kept = half === keeper ? kept + fixedStep : 0
+    keeper = half
+    if (kept > hockeyRules.keeps && fast < 190) puck.vx -= half * 160 * fixedStep
+    puck.x += puck.vx * fixedStep
+    puck.y += puck.vy * fixedStep
+    if (Math.abs(puck.y) > wide - r) { puck.y = Math.sign(puck.y) * (wide - r); if (puck.vy * puck.y > 0) puck.vy *= -hockeyRules.bounce }
+    const open = Math.abs(puck.y) < goal - r * .35
+    if (!open && Math.abs(puck.x) > long - r) { puck.x = Math.sign(puck.x) * (long - r); if (puck.vx * puck.x > 0) puck.vx *= -hockeyRules.bounce }
+    if (Math.abs(puck.x) < long + 6) return
+    const ours = puck.x > 0
+    if (ours) mine++; else theirs++
+    table.moment(ours ? 'good' : 'grab')
+    const over = mine >= hockeyRules.goals || theirs >= hockeyRules.goals || !left
+    table.say(over ? '' : ours ? `Goal! ${mine}–${theirs}` : `Domino scores. ${mine}–${theirs}`, 1.8)
+    if (over) turn('over'); else serve(ours ? 1 : -1)
+  }
+
+  /** A car is a clumsy thing to aim with: a hit that goes forwards is quick enough, and bends towards the goal. */
+  function help() {
+    if (puck.vx < 30) return
+    const { least, bend } = hockeyRules.help, way = Math.atan2(puck.vy, puck.vx), goal = Math.atan2(-puck.y, rink.long - puck.x), to = way + (goal - way) * bend, fast = Math.max(least, Math.hypot(puck.vx, puck.vy))
+    puck.vx = Math.cos(to) * fast
+    puck.vy = Math.sin(to) * fast
+  }
+
+  /** The car stays on its own half, whatever the ends and the line are made of. */
+  function hold() {
+    const { car } = me, dx = car.x - rink.x, dy = car.y - rink.y, front = Math.abs(Math.cos(car.heading)) * carHalfLength + Math.abs(Math.sin(car.heading)) * carHalfWidth
+    const across = Math.abs(Math.sin(car.heading)) * carHalfLength + Math.abs(Math.cos(car.heading)) * carHalfWidth
+    if (car.phase === 'crashed' || car.phase === 'fall' || Math.abs(dx) > rink.long + 60 || Math.abs(dy) > rink.wide + 20 || Math.abs(car.z - rink.z) > 230) { car.phase = 'surface'; car.wreck = undefined; put(rink.z); return }
+    const x = between(dx, -rink.long + front, -front - 2), y = between(dy, -rink.wide + across, rink.wide - across)
+    if (x !== dx) { car.x = rink.x + x; if ((dx - x) * car.vx > 0) car.vx *= -.2 }
+    if (y !== dy) { car.y = rink.y + y; if ((dy - y) * car.vy > 0) car.vy *= -.2 }
+  }
+
+  const nothing: Controls = { left: false, right: false, gas: false, brake: true }
+  return {
+    before(controls) {
+      asked = controls
+      if (stage === 'houses') return controls
+      if (stage !== 'play') return nothing
+      return { ...controls, boost: false, gas: controls.gas && Math.hypot(me.car.vx, me.car.vy) < hockeyRules.car }
+    },
+    step(hits) {
+      since += fixedStep
+      if (stage === 'houses') {
+        houses.step(hits)
+        const over = houses.outcome()
+        if (!over) return
+        if (houses.flat() < needed) { failed = over; return }
+        turn('caught')
+        table.moment('warn')
+        table.say('Uh-oh. Domino has got you!', 2)
+      } else if (stage === 'caught') {
+        // Up it goes, out of the picture.
+        const { car } = me
+        Object.assign(car, { vx: 0, vy: 0, vz: 0, phase: 'surface', wreck: undefined })
+        car.lift = 260 * (since / caughtFor) ** 2
+        if (since < caughtFor) return
+        turn('drop')
+        serve(-1)
+        put(rink.z)
+        table.say('No way off, unless you win!', 2)
+      } else if (stage === 'drop') {
+        put(rink.z)
+        me.car.phase = 'surface'
+        me.car.lift = 210 * Math.max(0, 1 - since / .7) ** 2
+        if (since < dropFor) return
+        me.car.lift = 0
+        turn('play')
+        table.moment('bang')
+        table.say(`First to ${hockeyRules.goals}. Go!`, 1.6)
+      } else if (stage === 'play') {
+        left = Math.max(0, left - fixedStep)
+        waits -= fixedStep
+        const { car } = me, steer = asked?.steering ?? (asked?.right ? 1 : 0) - (asked?.left ? 1 : 0)
+        car.heading += steer * hockeyRules.spin * fixedStep * (asked?.brake && !asked.gas ? -1 : 1)
+        hold()
+        playDomino()
+        const knock = strike(puck, player(), hockeyRules.spring)
+        if (knock > 25) { table.moment('bang'); help() }
+        if (strike(puck, foe, domino.spring) > 25) { table.moment('bang'); aim = (next() - .5) * 2 * domino.aim }
+        slide()
+        if (!left && mine !== theirs && (stage as string) === 'play') turn('over')
+      } else hold()
+      show()
+    },
+    outcome() {
+      if (failed) return failed
+      if (stage !== 'over' || since < 1.1) return
+      const flat = houses.flat(), won = mine > theirs
+      return won ? { stars: 1 + Number(flat >= hockeyRules.houses) + Number(theirs <= hockeyRules.lets), line: `You beat Domino ${mine}–${theirs}, and flattened ${flat} houses.` } : { stars: 0, line: `Domino won ${theirs}–${mine}. You’re staying on the table.` }
+    },
+    hud: () => stage === 'houses' ? houses.hud() : `You ${mine} · Domino ${theirs}`,
+    clock: () => stage === 'houses' ? houses.clock!() : left,
+    goal: () => stage === 'houses' ? houses.goal?.() : { x: rink.x + puck.x, y: rink.y + puck.y, z: rink.z },
+    marks: () => stage === 'houses' ? houses.marks!() : [],
+    camera: () => stage === 'drop' || stage === 'play' || stage === 'over' ? picture : undefined,
+    extras: () => [undefined, stage === 'houses' || stage === 'caught' ? undefined : { x: rink.x + foe.x, y: rink.y + foe.y, z: rink.z, heading: foe.heading }],
+    things() {
+      if (stage === 'houses' || stage === 'caught') return []
+      // Two boards at each end with the goal between them. They come down as the car does.
+      const fall = stage === 'drop' ? 190 * Math.max(0, 1 - since / 1.1) ** 2 : 0, { long, wide, goal } = rink, half = (wide - goal) / 2
+      const boards = [-1, 1].flatMap(end => [-1, 1].map((way): Thing => ({ kind: 'board', x: rink.x + end * (long + 8), y: rink.y + way * (goal + half), z: rink.z + fall, heading: 0, size: [16, half * 2, 26] })))
+      const pads = [-1, 1].map((end): Thing => ({ kind: end < 0 ? 'ourGoal' : 'theirGoal', x: rink.x + end * (long - 9), y: rink.y, z: rink.z + 1.2, heading: 0, size: [34, goal * 2, 1] }))
+      return [...boards, ...pads, { kind: 'line', x: rink.x, y: rink.y, z: rink.z + 1.1, heading: 0, size: [5, wide * 2, 1] }]
+    },
+    advice: { drive() {
+      if (stage === 'houses') return houses.advice?.drive?.()
+      // Round behind the puck, on the line from the other goal, and then through it. While it is away: in front of its own goal, facing out.
+      const car = player(), ahead = { x: puck.x + puck.vx * .25, y: between(puck.y + puck.vy * .25, -rink.wide + 30, rink.wide - 30) }, ours = ahead.x < 14
+      const line = Math.atan2(-ahead.y, rink.long - ahead.x), dx = ahead.x - car.x, dy = ahead.y - car.y, behind = dx * Math.cos(line) + dy * Math.sin(line), aside = dy * Math.cos(line) - dx * Math.sin(line)
+      const to = !ours ? { x: -225, y: between(puck.y * .45, -45, 45) } : behind > 28 && Math.abs(aside) < behind * .7 ? { x: ahead.x + 40, y: ahead.y + Math.sin(line) * 40 }
+        : { x: Math.max(-rink.long + 24, ahead.x - 90), y: behind < 20 && Math.abs(dy) < 50 ? ahead.y + (ahead.y > 0 ? -62 : 62) : between(ahead.y - Math.sin(line) * 90, -120, 120) }
+      const far = Math.hypot(to.x - car.x, to.y - car.y), wish = !ours && far < 36 ? 0 : Math.atan2(to.y - car.y, to.x - car.x), off = Math.atan2(Math.sin(wish - car.heading), Math.cos(wish - car.heading))
+      if (!ours && far < 36) return { left: false, right: false, gas: false, brake: false, steering: between(off * 2, -1, 1) }
+      const back = Math.abs(off) > 1.75, bend = back ? Math.atan2(Math.sin(off + Math.PI), Math.cos(off + Math.PI)) : off
+      return { left: false, right: false, gas: !back && (Math.abs(off) < .9 || Math.hypot(car.vx, car.vy) < 90), brake: back, steering: between(bend * 2.4, -1, 1) * (back ? -1 : 1) }
+    } },
+  }
+}

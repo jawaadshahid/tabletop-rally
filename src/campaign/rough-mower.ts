@@ -35,11 +35,11 @@ export function roughMower(app: Application, metres: number) {
     on.addChild(part)
     return part
   }
-  const red = paint(.72, .08, .05), dark = paint(.07, .07, .08), green = paint(.1, .3, .12)
+  const green = paint(.1, .36, .15), dark = paint(.07, .07, .08), cloth = paint(.16, .19, .16)
   // Only the three big boxes throw a shadow: each part that does is drawn a second time for the sun.
-  box(red, [.62, .14, .5], [-.31, .11, 0], { shadows: true })      // deck
+  box(green, [.62, .14, .5], [-.31, .11, 0], { shadows: true })      // deck
   box(dark, [.24, .16, .26], [-.3, .26, 0], { shadows: true })     // engine
-  box(green, [.3, .26, .44], [-boxBack, .19, 0], { shadows: true }) // grass box
+  box(cloth, [.3, .26, .44], [-boxBack, .19, 0], { shadows: true }) // grass box
   box(paint(.95, .75, .05), [.03, .05, .5], [-.015, .03, 0])       // the edge that catches
   for (const along of [-.08, -.54]) for (const across of [-.27, .27]) box(dark, [.16, .16, .05], [along, .08, across])
   for (const across of [-.2, .2]) box(dark, [.7, .025, .025], [-.835, .475, across], { lean: 128 })
@@ -48,7 +48,7 @@ export function roughMower(app: Application, metres: number) {
   // The lid of the grass box, hinged along its back edge.
   hinge.setLocalPosition(-boxBack - .15, boxTop, 0)
   mower.addChild(hinge)
-  box(paint(.14, .4, .16), [.3, .02, .44], [.15, 0, 0], { on: hinge })
+  box(paint(.22, .26, .22), [.3, .02, .44], [.15, 0, 0], { on: hinge })
   // Grass clippings, for when it has caught a car: the first out of the side of the deck as it chokes, then a puff from the grass
   // box as the car is thrown out and another as the lid shuts on it.
   const grass = [paint(.3, .62, .16, { lit: false }), paint(.5, .76, .24, { lit: false })], { over, pop, land } = catchTimes

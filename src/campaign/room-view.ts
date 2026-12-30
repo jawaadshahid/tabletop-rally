@@ -56,14 +56,14 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     },
     begin(game: CampaignEvent) { round++; note(game) },
     /** `part` is how far this picture is from the last step but one to the last. */
-    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }) {
+    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number }) {
       const me = poses[0]!, [x, y] = lean(me, threat, delta)
       // The picture follows this instead of the car itself.
       poses = [...poses, { ...me, x: me.x + x, y: me.y + y }]
       const cars = poses.map(car => car && { ...car })
       const desk = { models: models.map((index, slot) => [slot, index]), garage: state, nextGarage: game.run.state, props, nextProps: game.race.propChanges(), progress: part, round,
         cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery }) }
-      draw({ cars, desk } as unknown as Frame, 4, delta)
+      draw({ cars, desk, camera: still } as unknown as Frame, 4, delta)
     },
   }
 }

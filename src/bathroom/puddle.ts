@@ -20,6 +20,21 @@ uniform mat4 matrix_viewProjection;
 varying vec2 vUv;
 varying vec3 vAt;
 void main(void) { vUv = vertex_texCoord0; vec4 at = matrix_model * vec4(vertex_position.xyz, 1.0); vAt = at.xyz; gl_Position = matrix_viewProjection * at; }`
+/** What the Bathroom's water mirrors. It needs `soft`, a noise, `vAt`, where the spot is in metres, and `uTime`. */
+export const ceilingShader = `// What hangs over the floor: a pale ceiling, and in it a long frosted light in a frame, brighter towards its middle.
+vec3 above(vec3 ray) {
+  vec2 p = vAt.xz + ray.xz * (2.4 - vAt.y) / max(ray.y, .12);
+  float blur = .012 + .25 * length(fwidth(p));
+  vec3 ceiling = vec3(.80, .84, .88) * (.62 + .38 * soft(p * 1.3 + 5.0));
+  vec2 q = p - vec2(.44, .03), side = vec2(.86, .37);
+  vec2 inside = smoothstep(side + blur, side - blur, abs(q));
+  float frame = smoothstep(side.x + .06 + blur, side.x + .06 - blur, abs(q.x)) * smoothstep(side.y + .06 + blur, side.y + .06 - blur, abs(q.y));
+  float bars = smoothstep(.014 - blur * .5, .014 + blur, abs(mod(q.x + .215, .43) - .215)) * smoothstep(.010 - blur * .5, .010 + blur, abs(q.y - .06));
+  float cloud = soft(p * 2.1 + vec2(uTime * .012, 3.0)) * .65 + soft(p * 5.3 - vec2(uTime * .02, 0.0)) * .35;
+  vec3 sky = mix(vec3(2.7, 3.7, 5.0), vec3(6.4, 6.7, 6.9), smoothstep(.30, .72, cloud)) * (1.0 - .30 * dot(q / side, q / side) * .5);
+  return mix(mix(ceiling, vec3(.42, .45, .48), frame), sky, inside.x * inside.y * bars);
+}
+`
 const fragment = `
 precision highp float;
 varying vec2 vUv;
@@ -39,20 +54,7 @@ float swell(vec2 p) {
   for (int i = 0; i < ${puddleCars}; i++) { float d = length(p - uCars[i].xy); h += uCars[i].z * sin(d * 260.0 - uTime * 24.0) * exp(-d * 20.0) * smoothstep(.0, .03, d); }
   return h;
 }
-// What hangs over the floor: a pale ceiling, and in it a long frosted light in a frame, brighter towards its middle.
-vec3 above(vec3 ray) {
-  vec2 p = vAt.xz + ray.xz * (2.4 - vAt.y) / max(ray.y, .12);
-  float blur = .012 + .25 * length(fwidth(p));
-  vec3 ceiling = vec3(.80, .84, .88) * (.62 + .38 * soft(p * 1.3 + 5.0));
-  vec2 q = p - vec2(.44, .03), side = vec2(.86, .37);
-  vec2 inside = smoothstep(side + blur, side - blur, abs(q));
-  float frame = smoothstep(side.x + .06 + blur, side.x + .06 - blur, abs(q.x)) * smoothstep(side.y + .06 + blur, side.y + .06 - blur, abs(q.y));
-  float bars = smoothstep(.014 - blur * .5, .014 + blur, abs(mod(q.x + .215, .43) - .215)) * smoothstep(.010 - blur * .5, .010 + blur, abs(q.y - .06));
-  float cloud = soft(p * 2.1 + vec2(uTime * .012, 3.0)) * .65 + soft(p * 5.3 - vec2(uTime * .02, 0.0)) * .35;
-  vec3 sky = mix(vec3(2.7, 3.7, 5.0), vec3(6.4, 6.7, 6.9), smoothstep(.30, .72, cloud)) * (1.0 - .30 * dot(q / side, q / side) * .5);
-  return mix(mix(ceiling, vec3(.42, .45, .48), frame), sky, inside.x * inside.y * bars);
-}
-// 1 where the sun reaches this spot past the boxes beside the lane.
+${ceilingShader}// 1 where the sun reaches this spot past the boxes beside the lane.
 float sunny(vec3 way) {
   float lit = 1.0;
   for (int i = 0; i < ${puddleBoxes}; i++) {

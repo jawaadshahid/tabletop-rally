@@ -137,6 +137,9 @@ export type GarageMotion = {
   office?: OfficeMotion
   /** Only in the Games Room: games-motion.ts says what they are. */
   games?: number[]
+  /** Only in the campaign, which never sends them: the air hockey puck, and the pool table. */
+  puck?: number[]
+  pool?: number[]
   /** Only in the Bathroom. */
   bathroom?: BathroomMotion
   /** Only in the Garden. */

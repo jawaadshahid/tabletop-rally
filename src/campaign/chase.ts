@@ -1,4 +1,4 @@
-// What comes after the car: the big wave, the dominoes, the runaway trolley, the robot vacuum, the bees and the mower are all this, with
+// What comes after the car: the big wave, the runaway trolley, the robot vacuum, the bees and the mower are all this, with
 // other clothes on (rules.ts, thing-view.ts). It follows the road. Distances are units along the middle of it from where the player started.
 import { fixedStep } from '../driving.ts'
 

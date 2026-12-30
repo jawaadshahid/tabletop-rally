@@ -26,7 +26,9 @@ export type LivingHazards = {
   clock: Spot
 }
 /** Which of its spots the ember is at in this turn and where it was in the one before, and the same for the book: -1 for nowhere. */
-export type LivingClock = { time: number; embers: [now: number, was: number]; books: [now: number, was: number] }
+export type LivingClock = { time: number; embers: [now: number, was: number]; books: [now: number, was: number]
+  /** The vacuum is off, and out of the way: only in the campaign. */
+  parked?: boolean }
 
 /** Everything on the clock fits into this many seconds a whole number of times. */
 export const livingCycle = 24
@@ -53,7 +55,9 @@ function roundOf({ path, turn }: LivingHazards['vacuum']) {
 }
 const rounds = new WeakMap<LivingHazards['vacuum'], ReturnType<typeof roundOf>>()
 /** The robot vacuum: where it is, which way it faces and how fast it goes. It never stops, and never changes its round. */
-export function vacuumAt(spec: LivingHazards['vacuum'], time: number) {
+export function vacuumAt(spec: LivingHazards['vacuum'], time: number, parked = false) {
+  // Off for once, clear of the road, for the campaign's tune.
+  if (parked) return { x: (spec.path[0][0] + spec.path[3][0]) / 2, y: spec.path[0][1], heading: Math.PI, vx: 0, vy: 0 }
   const round = rounds.get(spec) ?? roundOf(spec)
   rounds.set(spec, round)
   const speed = round.long / livingCycle
@@ -219,7 +223,7 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
     const { time } = clock
     if (Math.floor(time / emberEvery) !== Math.floor(before / emberEvery)) clock.embers = [nextSpot(embers.spots, clock.embers[0], random), clock.embers[0]]
     if (Math.floor(time / bookEvery) !== Math.floor(before / bookEvery)) clock.books = [nextSpot(books.spots, clock.books[0], random), clock.books[0]]
-    const robot = vacuumAt(vacuum, time), ember = emberAt(time), coal = embers.spots[clock.embers[0]], book = bookAt(time), lying = { ...books.spots[clock.books[0]], halfX: books.halfX, halfY: books.halfY, high: books.high }
+    const robot = vacuumAt(vacuum, time, clock.parked), ember = emberAt(time), coal = embers.spots[clock.embers[0]], book = bookAt(time), lying = { ...books.spots[clock.books[0]], halfX: books.halfX, halfY: books.halfY, high: books.high }
     const landed = book.lies && !fallen, sprung = footrestAt(time).since < kicked, thump = bassAt(time), thumped = thump.count >= 0 && thump.count !== beats
     tidy(cars)
     for (const car of cars) {

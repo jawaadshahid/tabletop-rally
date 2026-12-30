@@ -4,7 +4,7 @@ import type { CourseId } from '../route.ts'
 import { moreStrips } from './more-strips.ts'
 
 export type Panel = { alt: string; art: string }
-export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}`
+export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task'
 
 export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
@@ -20,10 +20,11 @@ export const bubble = (x: number, y: number, inside: string, tail = 1) => `<g tr
 export const nine = (x: number, y: number, size: number, fill = '#c8202a') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" text-anchor="middle" fill="${fill}">9</text>`
 export const trophy = (x: number, y: number) => `<g transform="translate(${x} ${y})" stroke="${ink}" stroke-width="2"><path d="M-16 -46 H16 Q16 -20 0 -18 Q-16 -20 -16 -46 Z" fill="#f4cf5a"/><path d="M-16 -42 Q-28 -40 -14 -26 M16 -42 Q28 -40 14 -26" fill="none"/><path d="M-4 -18 H4 V-8 H12 V0 H-12 V-8 H-4 Z" fill="#c9962a"/></g>${nine(x, y - 27, 17)}`
 const shelf = (y: number) => `<rect y="${y}" width="320" height="10" fill="#8a5a34"/><rect y="${y + 10}" width="320" height="4" fill="#5c3a20"/>`
-export const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#2f7a3b"/><rect x="-12" y="-18" width="46" height="13" fill="#c9302c"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
+export const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#3a4238"/><rect x="-12" y="-18" width="46" height="13" fill="#2f7a3b"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
 export const grass = (y: number, height: number, colour: string) => `<path d="M0 200 ${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${y - (i % 2 ? height * (.6 + .4 * Math.abs(Math.sin(i * 1.7))) : 0)}`).join(' ')} L320 200 Z" fill="${colour}"/>`
 
-export function strip(id: StripId, you: string): Panel[] {
+/** `you` is the player's colour, and `photo` the torn photo as far as it has been put together (torn-photo.ts). */
+export function strip(id: StripId, you: string, photo = ''): Panel[] {
   if (id === 'prologue') return [
     { alt: 'Early light on a shelf of cars in a teenager’s bedroom. One space is empty, a clean car shape in the dust.', art: `<rect width="320" height="200" fill="#6d6187"/><path d="M190 0 L320 0 L320 120 L60 200 L0 200 Z" fill="#ffd99a" opacity=".55"/><rect x="22" y="22" width="74" height="86" fill="#1d2233" stroke="#fff" stroke-width="2"/><path d="M36 92 L59 38 L82 92 Z" fill="none" stroke="#ff9809" stroke-width="5"/>${shelf(150)}
       ${car(45, 150, '#5486c9')}${car(118, 150, '#9a5fc4')}<path d="M166 150 Q165 129 178 129 L189 128 Q195 117 206 117 Q218 117 222 128 Q236 131 235 150 Z" fill="#8a7ba6" stroke="#fff" stroke-width="2" stroke-dasharray="4 4"/>${car(280, 150, '#d8d4cc')}` },
@@ -61,7 +62,7 @@ export function strip(id: StripId, you: string): Panel[] {
     { alt: 'Behind the bars of the crib, two eyes open.', art: `<rect width="320" height="200" fill="#1d1a2b"/><ellipse cx="160" cy="118" rx="82" ry="70" fill="#5b4152"/><circle cx="130" cy="108" r="17" fill="#fff"/><circle cx="190" cy="108" r="17" fill="#fff"/><circle cx="133" cy="112" r="9" fill="${ink}"/><circle cx="187" cy="112" r="9" fill="${ink}"/>
       ${Array.from({ length: 8 }, (_, i) => `<rect x="${12 + i * 42}" width="9" height="200" fill="#d8c3a4"/>`).join('')}<rect y="8" width="320" height="16" fill="#e7d5b8"/>${car(60, 196, you, { size: .8 })}` },
   ]
-  if (id !== 'nursery/end') return moreStrips(id, you)
+  if (id !== 'nursery/end') return moreStrips(id, you, photo)
   return [
     { alt: 'Gold tyre tracks lead along the landing to the Bathroom. Steam rolls out from under the door.', art: `<rect width="320" height="200" fill="#33304a"/><path d="M0 200 L110 118 H320 V200 Z" fill="#7b5a43"/><rect x="176" y="14" width="86" height="122" fill="#7fc4c9" stroke="${ink}" stroke-width="3"/><circle cx="188" cy="80" r="4" fill="#fff"/><path d="M219 40 q16 20 0 32 q-16 -12 0 -32 z" fill="#fff"/><g fill="#fff" opacity=".75"><circle cx="190" cy="138" r="13"/><circle cx="214" cy="144" r="17"/><circle cx="244" cy="138" r="14"/><circle cx="268" cy="142" r="9"/></g>
       <path d="M22 200 Q130 172 190 150 M52 200 Q150 176 214 154" stroke="${gold}" stroke-width="6" stroke-dasharray="9 5" fill="none"/>${car(92, 166, you, { size: .95, eyes: 1 })}${car(44, 180, button, { size: .85 })}${car(8, 194, wobble, { size: .8 })}` },

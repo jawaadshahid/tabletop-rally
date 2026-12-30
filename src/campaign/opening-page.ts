@@ -23,7 +23,8 @@ import { acts, cuts, lastStraight, smooth, straight } from './last-straight.ts'
 import type { Stand } from './last-straight.ts'
 import { meadow, meadowAt } from './meadow.ts'
 import { opening, openingRace } from './opening.ts'
-import { dangerEdge, roughEngine, roughMower, wheelbase } from './rough-mower.ts'
+import { mowerEngine, realMower } from './real-mower.ts'
+import { dangerEdge, roughEngine } from './rough-mower.ts'
 
 type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string, DigitalControl>; hands: DrivingHands }
 /** In units along the last straight, across it and up. */
@@ -45,14 +46,12 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   // Nine, Ace and one more, and last the small car that stalls. It is the player's own, before it had any paint.
   const nine = model('classic', 0xc8202a), cars = [nine, model('dome', 0xe0a326), model('hyper', 0x22252c)]
   const { draw, app } = await gardenRenderer(canvas, [...cars, { ...savedCar(), tint: 0xb9bcc2 }], { world: game.world as ReturnType<typeof garageWorld> })
-  const metres = 1 / garden.track.unitsPerMetre, mower = roughMower(app, metres), engine = roughEngine(), redden = dangerEdge()
+  const metres = 1 / garden.track.unitsPerMetre, mower = await realMower(app, metres), engine = roughEngine(), redden = dangerEdge()
   const own = garageWorld(garden.track), mind = aiDriver(game.race.course, 4, .95)
-  // It has a flat shadow of its own, and the sun's costs a second drawing of it.
-  for (const part of (app.root.findByName('Mower') as Entity).findComponents('render')) (part as { castShadows: boolean }).castShadows = false
   finalDay(app, metres, game.race.course, [-1, -1])
   const field = meadow(app, metres)
   // The camera is the shared one until the mower comes. Then it is the film's.
-  const camera = app.root.findByName('Camera') as Entity, usual = camera.lookAt.bind(camera), lens = camera.camera!, sky = new Color(.93, .87, .72), seen = lens.clearColor.clone(), eyeAt = new Vec3(), lookAt = new Vec3()
+  const camera = app.root.findByName('Camera') as Entity, usual = camera.lookAt.bind(camera), lens = camera.camera!, sky = new Color(.90, .84, .68), seen = lens.clearColor.clone(), eyeAt = new Vec3(), lookAt = new Vec3()
   const spot = (to: Vec3, [x, y, z]: Point) => to.set((meadowAt.x + x) * metres, z * metres, (meadowAt.y + y) * metres)
   let film: Shot | undefined
   camera.lookAt = ((...args: Parameters<typeof usual>) => {
@@ -72,7 +71,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   document.body.append(white)
 
   const inField = ({ x, y, z, heading, roll = 0, pitch = 0 }: Stand): GardenPose => ({ x: meadowAt.x + x, y: meadowAt.y + y, z, heading, roll, pitch, phase: 'surface' })
-  const placeMower = (x: number, shake = 0) => mower.place(meadowAt.x + x, meadowAt.y + 18 + shake, 0, 0)
+  const placeMower = (x: number, shake = 0) => mower.place(meadowAt.x + x, meadowAt.y + 18 + shake, Math.abs(shake) * .4, 0, shake * .004)
   const littleOne: Stand = { ...little, z: 0 }
   // Everything is drawn once before anyone is racing, the mower and the grass above all: the first sight of a thing is what holds a phone up.
   const care = pictureCare(canvas, app.graphicsDevice), still = gardenBetween(packGarden(game.hazards.clock)), { course } = game.race
@@ -88,7 +87,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     placeMower(x + 500)
     field.draw(camera, x, littleOne, littleOne, { struck: x > 3000 ? .8 : -1, looking: x > 3000 })
     draw(inField({ ...littleOne, x }), [inField({ ...littleOne, x: x + 90 }), inField({ ...littleOne, x: x + 160 }), undefined, inField(littleOne)], still, { mine: 0 })
-    care(0)
+    care(0, true)
     await new Promise(next => setTimeout(next))
   }
   film = undefined
@@ -151,8 +150,14 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
       return { eye: [little.x - 6, little.y + 3, 21], look: mixed([at.x - 120, at.y - 40, 40], [at.x - 6, at.y - 3, 23], k), fov: 60 - 22 * k }
     }
     if (s < acts.thrown + .12) {
-      // Both of them in the picture all the way.
-      return { eye: [little.x + 146, 92 + jolt * Math.sin(s * 90), 66 + jolt * Math.cos(s * 77)], look: [(at.x + small.x) / 2, (at.y + small.y) / 2, 26], fov: 64 }
+      // Both of them, with the mower behind, until Nine hits it; and then after the small car, off the grass and onto the patio.
+      const k = smooth((s - acts.hit - .1) / .7)
+      return { eye: [little.x + 430, 58 + jolt * Math.sin(s * 90), 74 + jolt * Math.cos(s * 77)], look: mixed([(at.x + small.x) / 2, (at.y + small.y) / 2, 34], [small.x, small.y, 16], k), fov: 44 + 6 * k }
+    }
+    if (s > acts.safe) {
+      // Over the small car's roof, safe on its patio: the mower standing dead, and the grass where Nine went in.
+      const k = smooth((s - acts.safe) / (acts.over - acts.safe)), c = Math.cos(small.heading), n = Math.sin(small.heading), back = 172 - 26 * k
+      return { eye: [small.x - c * back + 14, small.y - n * back, 74 - 10 * k], look: [small.x + c * 300, small.y + n * 300, 44], fov: 58 - 6 * k }
     }
     // From up the road, as Nine skids off it, and then slowly in on the place where the grass has closed.
     const lift = smooth((s - acts.thrown - 2) / 3.2)
@@ -173,10 +178,10 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     near += (Math.max(.3, Math.min(1, 1 - (gap - 120) / 620)) - near) * Math.min(1, seconds * 2)
     placeMower(tale.mower, struck > 0 && struck < 1.6 ? 6 * Math.sin(now * .08) * (1 - struck / 1.6) : 0)
     film = shot(at, tale.mower, seconds)
-    field.draw(camera, now / 1000, small, at, { struck, broken: now_?.broken, looking: now_?.looking, ace: tale.ace })
+    field.draw(camera, now / 1000, small, at, { struck, broken: now_?.broken, looking: now_?.looking, ace: tale.ace, engine: tale.mower - mowerEngine })
     // Seen from inside it, Nine is not there to be seen.
     const inside = phase === 'scene' && s < acts.eyes, within = phase === 'scene' && s >= acts.eyes && s < acts.shove, gone = struck > 2.9
-    draw(inField({ ...at, x: at.x + 100 }), [inside || gone ? undefined : inField(at), tale.ace < straight.finish + 1500 ? inField({ x: tale.ace, y: 26, z: 0, heading: 0 }) : undefined, undefined, within ? undefined : inField({ ...small, heading: small.heading + cough, roll: cough })], still, { mine: 0 })
+    draw(inField({ ...at, x: at.x + 100 }), [inside || gone ? undefined : inField(at), tale.ace < straight.finish + 1500 ? inField({ x: tale.ace, y: 26, z: 0, heading: 0 }) : undefined, undefined, within ? undefined : inField({ ...small, heading: small.heading + cough, roll: (small.roll ?? 0) + cough })], { ...still, time: now / 1000 % 60 }, { mine: 0 })
     const scene = phase === 'scene'
     think((scene ? lastThoughts : thoughts).find(([from, to]) => s >= from && s < to)?.[2] ?? '')
     main.classList.add('telling-it')
@@ -216,7 +221,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
       hands.apply(controls, end.car, true)
       if (demo) controls = { left: false, right: false, gas: true, brake: false, steering: Math.max(-1, Math.min(1, -end.car.y * .012 - end.car.heading * 2.2)) }
       finish(controls, delta / 1000, now)
-      care(took)
+      care(took, true)
       return
     }
     hands.apply(controls, me.car)
