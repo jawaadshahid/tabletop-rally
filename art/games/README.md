@@ -5,6 +5,10 @@ The track with the ID `games`, in solo play and in rooms.
 To drive it, run `npm run dev` and open `/?track=games`. `/games-room.html?at=0.5` is a page for working on it: it starts half way round
 the lap, and is not part of the production build. Start `npm run dev` again after a change to anything the server runs.
 
+- **Books: thin ones are loose, thick ones are track.** `Book.0` and on in `build-games.mjs` lie on the road for a car to shove aside. They are lower than a
+  car's roof, 2.7 cm at most (`thinBook` in `src/garage/loose-books.ts`), and a car that shoves one keeps most of its speed. A book that is part of the track or marks its edge stands
+  at least 3.9 cm high and does not move (`thickBook`). `test/loose-books.test.mjs` checks both. The game draws the loose ones, covers and all (`src/garage/loose-books-view.ts`,
+  `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/games/build-games.mjs`.
 - `build-games.mjs` holds the whole layout, in metres: the route, furniture, holes, collisions and checkpoints. It writes
   `src/assets/games/games-track.json`. Run `node art/games/build-games.mjs` after every change. It prints the lap length, hard
   edges with a gap in them, drops that are not drops, and solids near the middle of the road.

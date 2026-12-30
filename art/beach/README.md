@@ -23,6 +23,10 @@ sea beyond low water are not to be driven into.
 
 All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives a warning first.
 
+- **Books: thin ones are loose, thick ones are track.** `Book.0` and on in `build-beach.mjs` lie on the road for a car to shove aside. They are lower than a
+  car's roof, 2.7 cm at most (`thinBook` in `src/garage/loose-books.ts`), and a car that shoves one keeps most of its speed. A book that is part of the track or marks its edge stands
+  at least 3.9 cm high and does not move (`thickBook`). `test/loose-books.test.mjs` checks both. The game draws the loose ones, covers and all (`src/garage/loose-books-view.ts`,
+  `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/beach/build-beach.mjs`.
 - **The sea.** A wave every 8 seconds, each of three reaching a different distance. It carries a car up the beach as it runs and drags it
   back as it drains. The sand it leaves is slippery until it dries.
 - **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.

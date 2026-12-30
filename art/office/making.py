@@ -148,6 +148,8 @@ def toned(colour, times=1.0, grey=0.0):
 # ------------------------------------------------------------------ making things
 def lettering():
     path = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"                # comes with macOS
+    if not os.path.exists(path):                                              # drawn to the same widths, and free: where there is no macOS
+        path = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
     return bpy.data.fonts.load(path, check_existing=True)
 
 
