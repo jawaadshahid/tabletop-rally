@@ -22,7 +22,7 @@ import time
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "office")]
@@ -168,7 +168,7 @@ def road_marks():
             a, b = kept[at], kept[stop]
             way = (b - a).normalized()
             jog = Vector((-way.y, way.x, 0)) * pick.uniform(-.0007, .0007)
-            tape(g, colour, a - way * .007 + jog, b + way * .007 - jog, 6.5 * U, (.0008, .0011)[k % 2], pick.random())
+            tape(g, colour, a - way * .007 + jog, b + way * .007 - jog, 6.5 * U, (.0012, .0022)[k % 2], pick.random())
             at, k = stop, k + 1
 
     def lies_on(i, side):
@@ -200,10 +200,19 @@ def road_marks():
             if here:
                 run, on = [*run, i], here
     record = data["hazards"]["record"]
-    for i in range(24, n, 26):
-        here = points[i]
+    def flat(i):
+        """May an arrow lie here? All of it on one thing: across the rug's edge one end would be under the rug."""
+        here = points[i % n]
         if math.hypot(here[0] - record["x"], here[1] - record["y"]) < record["radius"] + 60 or not (level(i - 1) and level(i) and level(i + 1)) or under(*here)[1] in ("keys", "vinyl", "deck"):
+            return False
+        return len({(under(*points[(i + d) % n]), round(top(*points[(i + d) % n]), 1)) for d in range(-6, 6)}) == 1
+
+    for want in range(24, n, 26):
+        i = next((want + d for d in (0, -2, 2, -4, 4, -6, 6, -8, 8, -10, 10) if flat(want + d)), None)
+        if i is None:
             continue
+        i %= n
+        here = points[i]
         # An arrow in three strips of the same tape.
         (x0, y0, z0), (x1, y1, z1) = place(i - 1, 0), place(i + 2, 0)
         way = Vector((x1 - x0, y1 - y0, 0)).normalized()
@@ -211,9 +220,9 @@ def road_marks():
         point = lambda back, aside: metres(tip - way * back + across * aside)
         g, kind = under(*here)
         arrow = BRIGHT if kind in ("floor", "rug", "ruck") else CREAM         # pale on the hearth and the furniture
-        tape(g, arrow, point(58, 0), point(5, 0), 8.5 * U, .0009, pick.random())
+        tape(g, arrow, point(58, 0), point(5, 0), 8.5 * U, .0012, pick.random())
         for k, aside in enumerate((-1, 1)):
-            tape(g, arrow, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0012 + .0003 * k, pick.random())
+            tape(g, arrow, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0022 + .0010 * k, pick.random())
     for g, (bm, _, shades) in strips.items():
         obj = Maker("Road tape", g).add(bm, "tape", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
         obj["lies"] = True
@@ -239,6 +248,62 @@ def build():
     sheets()
     road_marks()
     print("Still plain:", ", ".join(sorted(lost)) or "nothing")
+
+
+def apart(least=.0011, passes=8):
+    """Lift whatever lies too close on something else: lettering on a lid, a cover on its pages. The game stores a corner to the nearest
+    quarter of a millimetre, so what is nearer than that ends up level with what it lies on, and the two flicker."""
+    from mathutils.bvhtree import BVHTree
+    slope = math.radians(70)
+    look = -Vector((math.cos(slope) * 2 ** -.5, -math.cos(slope) * 2 ** -.5, math.sin(slope)))       # the game's own line of sight
+    step, still = .004, {}
+    bpy.context.view_layer.update()
+    size = {o: max(o.dimensions) * sorted(o.dimensions)[1] for o in bpy.context.scene.objects if o.type == "MESH"}
+    small = {o for o, by in size.items() if by < .12 and max(o.dimensions) < .8}                 # the floor, the rug and the furniture stay where they are
+    for turn in range(passes):
+        bpy.context.view_layer.update()
+        spots, faces, owner = [], [], []
+        for o in bpy.context.scene.objects:
+            if o.type != "MESH":
+                continue
+            first, world = len(spots), o.matrix_world
+            spots += [world @ v.co for v in o.data.vertices]
+            for p in o.data.polygons:
+                faces.append([first + k for k in p.vertices])
+                owner.append(o)
+        tree, lift, pairs = BVHTree.FromPolygons(spots, faces), {}, {}
+        shift = step * turn / passes                                      # not through the same spots every time
+        for a in range(int(8.6 / step)):
+            for b in range(int(6.6 / step)):
+                loc, normal, face, _ = tree.ray_cast(Vector((a * step - 4.3 + shift, b * step - 3.3 + shift, 0)) - look * 2.6, look)
+                if loc is None or normal.dot(look) > 0:
+                    continue
+                # The next thing down that faces the camera too. Undersides do not show.
+                at, o = loc, owner[face]
+                for _ in range(4):
+                    under, normal2, face2, _ = tree.ray_cast(at + look * 1e-6, look, .004)
+                    if under is None or normal2.dot(look) < 0 and owner[face2] is not o:
+                        break
+                    at = under
+                if under is None or normal2.dot(look) > 0 or owner[face2] is o or normal.dot(normal2) < .9:
+                    continue
+                gap = (loc - under).dot(normal)
+                if gap < least - .00005 and o in small and least - gap > pairs.get((o, owner[face2]), (0, None))[0]:
+                    pairs[o, owner[face2]] = least - gap, normal.copy()
+        for (o, on), (by, up) in pairs.items():
+            # Two that each lie on the other somewhere: the smaller one gives way, or they would climb for ever.
+            if (on, o) in pairs and (size[o], o.name) > (size[on], on.name) or still.get(o.name, 0) >= .003:
+                continue
+            if by > lift.get(o, (0, None))[0]:
+                lift[o] = by, up
+        for o, (by, up) in lift.items():
+            o.matrix_world = Matrix.Translation(up * by) @ o.matrix_world
+            still[o.name] = still.get(o.name, 0) + by
+        print(f"  Surfaces too close, pass {turn + 1}: {len(lift)} lifted")
+        if not lift:
+            break
+    far = sorted(((round(v * 1000, 1), k) for k, v in still.items() if v > .002), reverse=True)
+    print("  Lifted by more than 2 mm:", far[:12])
 
 
 def lamps():
@@ -288,6 +353,7 @@ def layout_mark():
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 build()
+apart()
 if "--count" in ARGS:
     print("Faces:", sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"))
     sys.exit()

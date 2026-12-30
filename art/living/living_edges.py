@@ -13,6 +13,7 @@ from making import FRONT, RIGHT, Maker, U, ring, toned
 PI = math.pi
 NEAR = -.022                                                             # the face a car can touch
 KINDS = {}
+FACE = -.072                                                             # NEAR, as seen from the row the books stand in
 
 
 def kind(name):
@@ -49,6 +50,35 @@ class Line:
         f = (t - self.marks[k - 1]) / max(1e-9, self.marks[k] - self.marks[k - 1])
         before, after = self.points[max(0, k - 3)], self.points[min(len(self.points) - 1, k + 2)]
         return a + (b - a) * f, math.atan2(after.y - before.y, after.x - before.x)
+
+    def pushed(self, back):
+        """The same line, `back` metres further from the road."""
+        out = Line.__new__(Line)
+        ways = [(b - a).normalized() for a, b in zip(self.points, self.points[1:])]
+        ways = [(a + b).normalized() for a, b in zip([ways[0], *ways], [*ways, ways[-1]])]
+        out.points = [p + Vector((-w.y, w.x)) * back for p, w in zip(self.points, ways)]
+        out.marks = [0.0]
+        for a, b in zip(out.points, out.points[1:]):
+            out.marks.append(out.marks[-1] + (b - a).length)
+        out.long = out.marks[-1]
+        return out
+
+    def over(self, spots):
+        """How far the furthest forward of these spots stands out past NEAR, into the road."""
+        most = 0.0
+        for q in spots:
+            best, side = 9.0, 0.0
+            for a, b in zip(self.points, self.points[1:]):
+                way = b - a
+                f = (q - a).dot(way) / max(1e-12, way.length_squared)
+                if not -.02 <= f <= 1.02:                               # past the end of the row there is no near side
+                    continue
+                gap = (q - a - way * f).length
+                if gap < best:
+                    best, side = gap, (way.x * (q.y - a.y) - way.y * (q.x - a.x)) / max(1e-9, way.length)
+            if best < .3:
+                most = max(most, NEAR - side)
+        return most
 
     def spot(self, t, y=0.0, z=0.0):
         p, a = self.at(t)
@@ -381,13 +411,14 @@ def books(m, line, high):
         return make, n * .042 + .16
 
     def tent():
-        with m.moved((0, -.068 - things.NEAR - .068, 0)):
+        with m.moved((0, FACE - things.NEAR, 0)):
             things.tent(m, .18, .14, .05, .24, cover=next_cover())
 
     def opened():
-        with m.moved((0, -.11 - things.NEAR - .07, 0)):
+        with m.moved((0, FACE - things.NEAR, 0)):
             things.open_book(m, .3, .2, .03, .24)
 
+    # `tent` and `open_book` lie behind their own near face, not round their middle.
     row = [pile(4, .12), leaning(5), (tent, .2), pile(3, .3), (opened, .32), pile(5, .08), leaning(4), pile(2, .5), (tent, .2), pile(3, .2), leaning(3), pile(4, .1)]
     for make, wide in row:
         if t + wide > line.long:

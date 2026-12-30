@@ -66,6 +66,12 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
   `living-effects.ts` moves the models and draws the fire, and `living-sounds.ts` makes the hazards' sounds from the same
   clock. Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`); the
   camera and the help for stuck cars are Home Office's.
+- **Things that lie on things:** the game stores a corner to the nearest quarter of a millimetre, so two surfaces closer than that
+  become one and flicker. `apart` in `build_living_art.py` lifts small details until they are 1 mm clear, and the camera's range
+  starts at .4 m so that it can tell them apart: nothing in the room comes nearer to it than .7 m.
+- **Things beside the road:** a car is stopped at the front of each row, not by the model. A row that stands out past that is laid again
+  further back, and the build says by how much. An arrow is laid only where all of it lies on one thing.
+- **`--keep-light` is for new materials only.** After any change of shape, however small, bake again: the light no longer fits.
 - `src/living/embers.ts` draws what the fire spits: a chip of charred wood with fire in its cracks, its sparks and its smoke.
 - The music is Living Room Grand Prix (`mapSongs` in `src/preferences.ts`), at the pace of the speaker's thumps, two a second.
 - The record player plays the race's song, whichever that is. `src/living/record-player.ts` bends it under the listener's own

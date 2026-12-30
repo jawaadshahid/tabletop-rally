@@ -76,7 +76,7 @@ const indoors: Partial<Record<MaterialName, string>> = {
     Piano, Key bed, Piano leg, Black key, Piano stool, Shelf plank, Sideboard, Coffee table, Coffee table leg, Toy box, Bellows, Framed photo, Log basket, Footrest, Edge chess, Edge train, Edge blocks, Edge dolls, Edge skittles, Edge logs, Edge xylophone, Edge bus, Edge tea tray, Edge violin case, Edge hamper, Globe, Tambourine, Toboggan, Waste basket, Bottle crate, Guitar`,
   steel: `Grate, Stock pot, Saucepan, Frying pan, Roasting tin, Basin side, Tap, Dishwasher rack, Dishwasher door, Cutlery basket, Cutlery tray,
     Drawer ramp, Ironing board, Kettle, Toaster, Fridge, Fridge side, Fridge back, Fridge roof, Fridge door, Trolley leg, Teaspoon, Knife,
-    Pipes, Radiator, Laptop screen, Ruler spring, Monitor stand, Cradle, Clip, Fender, Coal scuttle, Fire irons, Floor lamp, Table lamp, Tuner, Amplifier, Fire front, Edge fender, Bookend,
+    Pipes, Radiator, Laptop screen, Ruler spring, Monitor stand, Cradle, Clip, Fender, Coal scuttle, Fire irons, Floor lamp, Table lamp, Tuner, Amplifier, Fire front, Edge fender, Bookend, Arm post,
     Freezer, Cabinet end, Dairy cabinet, Chest freezer, Checkout, Chute base, Belt rail, Chute side, Packing shelf, Lane light, Trolley bay, Corner post, Stock trolley, Gondola, Sweets rack`,
   tin: 'Charity tin, Energy drink, Battery, Pen pot, Waste bin, Biscuit tin, Tin, Tin pyramid',
   glass: 'Snake tank, Pasta jar, Ice, Candle, Dust cover, Edge lanterns',
