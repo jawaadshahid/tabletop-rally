@@ -32,7 +32,7 @@ jobs:
     env:
       ART_REVIEW_SUITE: ${{ inputs.suite || 'all' }}
       ART_REVIEW_PATH: ${{ inputs.path }}
-      ART_REVIEW_OUT: ${{ runner.temp }}/ledge-gp-art-review
+      ART_REVIEW_OUT: art-review-output
     steps:
       - uses: actions/checkout@v6
         with:
