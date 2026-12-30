@@ -57,3 +57,11 @@ finish kits and representative Box Canyon / Old Luggage assets. Main integration
 was performed independently on the draft feature branch; preserve Salman's
 campaign changes and keep production selection unchanged. Do not mark the PR
 ready until actual WebGL2 comparison and mobile multiplayer performance testing.
+
+## Optional WebGL2 artwork capture for Salman and Claude
+
+See [Optional browser artwork review](../../docs/webgl2-art-review.md). This
+opt-in development workflow uses GitHub-hosted Chrome with software WebGL2
+rendering. Use it when local graphical playback is unavailable, and inspect
+the actual captures as part of the author artwork comparison. It is **not a
+required merge check** and does not replace actual phone driveability testing.

@@ -306,7 +306,7 @@ window.addEventListener('keydown', e => {
 })
 window.addEventListener('keyup', e => keys.delete(e.code))
 window.addEventListener('blur',()=>keys.clear())
-const info = document.querySelector('#info')!
+const info = document.querySelector<HTMLElement>('#info')!
 info.setAttribute('title', 'Seed ' + race.road.seed)
 const banner = document.querySelector('#banner')!
 const lives = document.querySelector('#lives')!
@@ -371,6 +371,13 @@ app.on('update', (dt:number) => {
   const me = race.drivers[network?.read().slot ?? 0]
   buttons.meter(me.car.charge)
   info.textContent = 'R'+race.round+' · '+(1+Math.floor(x/span))+' / '+race.road.at(x).name
+  // Optional browser art review: read-only location evidence for repeatable
+  // mid-section screenshots, without driving or moving the camera for tests.
+  if (import.meta.env.DEV && params.get('review') === '1') {
+    const part = race.road.at(x)
+    info.dataset.artReview = JSON.stringify({ seed:race.road.seed, index:part.index,
+      id:part.id, sign:part.sign, localX:x-part.start, cameraX:x })
+  }
   if (network) {
     if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms'
     return

@@ -165,3 +165,12 @@ Keep the same viewport and scale; compare scene lighting and frame pacing only
 after the art gate is met. The first follow-up should be a distinct segment with
 attic lighting, selective dust and varied contextual storage, not a broad rollout
 of this kit as final scenery.
+
+## Optional browser artwork review
+
+Use the [optional WebGL2 browser capture](../../docs/webgl2-art-review.md) if
+local graphics support is unavailable. It provides actual game frames from
+selected reference tracks and both orientations of the representative Loft
+storage sections. Review each screenshot and capture repeatable before/after
+evidence; the workflow remains optional, not a merge prerequisite. Software
+rendering is not evidence of physical-phone FPS or touch responsiveness.
