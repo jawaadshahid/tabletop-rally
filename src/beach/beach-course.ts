@@ -15,6 +15,9 @@ type Spot = { x: number; y: number; z: number }
 export const beach = data as unknown as { track: GarageTrack; edges: number[]; kinds: string[]; hazards: BeachHazards
   plan: { tide: { low: number; high: number }; dryTo: number; castle: Spot & { wall: number; mound: number; moat: number }; pools: (Spot & { rx: number; ry: number })[]; hole: Spot & { r: number }; towel: [number, number, number, number] } }
 
+/** Inside the sandcastle's walls: a car may go round the keep either way, though the road is drawn round the one side. */
+export const inCastle = ({ x, y, z }: Spot) => Math.hypot(x - beach.plan.castle.x, y - beach.plan.castle.y) < beach.plan.castle.wall && Math.abs(z - beach.plan.castle.z) < 20
+
 /** `calm` leaves the hazards out, to try the layout by itself. */
 export function beachSession(calm = false, random = Math.random) {
   const session = garageSession(beach.track), hazards = beachHazards(beach.hazards, session.world, random),
@@ -25,6 +28,7 @@ export function beachSession(calm = false, random = Math.random) {
     if (!calm) hazards.step([car])
     unstick.step(controls)
     skips.step()
+    if (inCastle(car)) session.state.lost = false
     return fraction
   }
   /** Puts the car on the road this far round the lap, 0 to 1. */

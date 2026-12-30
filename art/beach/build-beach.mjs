@@ -427,9 +427,10 @@ const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)
 const track = {
   id: 'beach', name: 'Beach', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(7.5)), y: r2(Y(back)), z: r2(Z(boards)), heading: Math.PI },
-  // Those of 300 are beside a line in the sand: running over it does not cost a lap.
+  // Those of 300 are beside a line in the sand: running over it does not cost a lap. The sandcastle's is at its way out, past the
+  // keep, so that a car may go round the keep on either side.
   gates: [gate('the duckboards', 6.6, back, boards, 300), gate('the towel', 4.2, back, 0, 300), gate('the fish boxes', .9, back, top), gate('the groyne', pier, 2.4, top), gate('the groyne’s foot', pier, 4.4, .18),
-    gate('the shallows', 1.7, shore, 0, 300), gate('the drawbridge', 2.83, castle.y, motte), gate('the sandcastle', 3.5, 3.87, motte), gate('the water’s edge', 5.7, shore, 0, 300), gate('the rock pools', 7.9, shore, rock),
+    gate('the shallows', 1.7, shore, 0, 300), gate('the drawbridge', 2.83, castle.y, motte), gate('the sandcastle', 4.18, castle.y, motte), gate('the water’s edge', 5.7, shore, 0, 300), gate('the rock pools', 7.9, shore, rock),
     gate('the rocks', east, 4.5, rock), gate('the wrack line', 7.8, wrack, 0, 300), gate('the dug hole', turn, 2.9, 0, 300), gate('the beach ball', 7.8, loop, 0, 300), gate('the deckchair', east, 1.6, 0, 300)],
   surfaces, colliders, loose, shade: [], overhead: [],
   noRecover: [zone('Spray', groyne.x0, 4.5, groyne.x1 + .5, groyne.end + .1, -.02, .5)],
