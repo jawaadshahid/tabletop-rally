@@ -332,6 +332,8 @@ export function powerUps(road: Road, safe: (spot: CapsuleSpot) => boolean = () =
         const wants = driver.use === true ? mine.loads[0] : driver.use
         const next = wants && driver.use !== mine.pressed && (car.phase === 'surface' || car.phase === 'landed') && mine.loads.includes(wants) ? wants : undefined
         if (next) mine.loads = mine.loads.filter(load => load !== next)
+        // Whatever it is, using it shakes off what has hold of the car: the Beach's jellyfish.
+        if (next && car.caught) car.fends = true
         if (next === 'jets') takeOff(driver, mine)
         else if (next === 'horn') honk(driver, mine, drivers)
         else if (next === 'slick') {

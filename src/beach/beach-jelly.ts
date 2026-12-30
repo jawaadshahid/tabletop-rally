@@ -96,7 +96,7 @@ export function beachJelly(app: Application) {
   let last = 0
   /** `cars` by driver's place, as `clock.held` counts them. */
   return (clock: BeachClock, cars: readonly (Pose | undefined)[]) => {
-    const it = jellyAt(spec, clock.time, clock.jelly), passed = Math.min(.1, Math.max(0, clock.time - last)), { time } = clock
+    const it = jellyAt(spec, clock.time, clock.jelly, clock.creep), passed = Math.min(.1, Math.max(0, clock.time - last)), { time } = clock
     last = clock.time
     home.enabled = it.out > .02
     if (!home.enabled) {

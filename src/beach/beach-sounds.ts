@@ -43,7 +43,7 @@ export function beachSounds(spec: BeachHazards, sound: Sound, { knock, hold }: R
     sound('squirt', clam.jet > .1, view, hole, 1700, 4200, .22, true)
 
     // The jellyfish: it slaps on to the sand, hisses as its tentacles rise, and sucks at whoever it has hold of.
-    const it = jellyAt(spec, time, clock.jelly)
+    const it = jellyAt(spec, time, clock.jelly, clock.creep)
     knock('jelly lands', it.t > .9 && it.t < 2, view, it, 'food', .7, .7)
     sound('jelly rises', it.up > .1 && !clock.held, view, it, 700, 2600, .6, true)
     sound('jelly stings', !!clock.held, view, it, 2400, 500, .25)
