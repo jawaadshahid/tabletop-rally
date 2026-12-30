@@ -17,16 +17,18 @@ export type LivingHazards = {
   embers: { from: Spot; radius: number; spots: Spot[] }
   /** Each book lands flat at its spot, having come off the shelf that is `from` high; `shelf` is where the bookcase's front is. */
   books: { halfX: number; halfY: number; high: number; shelf: number; spots: (Spot & { from: number })[] }
-  /** `aim` is where on the sofa it throws a car, `way` the heading it sets it down with, and `hinge` the x of the chair's front. */
-  footrest: Patch & { aim: Spot; way: number; hinge: number }
+  /** `aim` is where on the plank to the sofa it throws a car, `way` the heading it sets it down with, `hinge` the x of the chair's front, and `nose` the y where its
+   *  sloping edge begins. */
+  footrest: Patch & { aim: Spot; way: number; hinge: number; nose: number }
   /** White keys from x on, each `key` wide. */
   piano: { x: number; y0: number; y1: number; z: number; key: number; keys: number }
   speaker: Patch
   record: Spot & { radius: number; arm: Spot; needle: Spot }
   clock: Spot
 }
-/** Which of its spots the ember is at in this turn and where it was in the one before, and the same for the book: -1 for nowhere. */
-export type LivingClock = { time: number; embers: [now: number, was: number]; books: [now: number, was: number] }
+/** Which of its spots the ember is at in this turn and where it was in the one before, and the same for the book: -1 for nowhere.
+ *  `rest` is how many seconds ago a car set off the footrest, and `restReady` when it lies ready for the next. */
+export type LivingClock = { time: number; embers: [now: number, was: number]; books: [now: number, was: number]; rest: number }
 
 /** Everything on the clock fits into this many seconds a whole number of times. */
 export const livingCycle = 24
@@ -100,13 +102,12 @@ export function nextSpot(spots: Spot[], now: number, random = Math.random) {
   const from = spots[now] ?? spots[0], far = spots.flatMap((s, i) => i === now || Math.hypot(s.x - from.x, s.y - from.y) < apartBy ? [] : [i])
   return far[Math.floor(random() * far.length)] ?? (now + 1) % spots.length
 }
-export const restEvery = 8
-const restWarns = 1.4
-/** The footrest: its lever shakes (`warn`, 0 to 1), then its spring goes. `since` is how long ago that was, and `up` how far the
- *  footrest has swung up off the rug, 1 at the top of its kick. */
-export function footrestAt(time: number) {
-  const since = part(time, restEvery)
-  return { warn: rise(since, restEvery - restWarns, restEvery), since, up: time < 0 ? 0 : Math.min(rise(since, 0, .09), 1 - smooth((since - .35) / .6)) }
+export const restGoes = .5, restReady = 1.8
+/** The footrest, so long after a car drove on to it: it gives under the weight and its catch goes (`give`, 0 to 1), and half a second later
+ *  its spring. `up` is how far it has swung up off the rug, 1 at the top of its kick. Then it folds down again, ready for the next. */
+export function footrestAt(rest: number) {
+  const since = rest - restGoes
+  return { give: since < 0 ? rise(rest, 0, .12) : 0, up: since < 0 ? 0 : Math.min(rise(since, 0, .09), 1 - smooth((since - .35) / .6)) }
 }
 export const bassEvery = 8, beat = .5
 const bassFrom = 2, bassTo = 6
@@ -120,15 +121,18 @@ export function bassAt(time: number) {
 export const recordTurns = 2 * Math.PI * 7 / livingCycle
 /** The grandfather clock's pendulum: its angle, one swing a second. */
 export const pendulumAt = (time: number) => .11 * Math.sin(Math.PI * time)
-export const restingClock = (): LivingClock => ({ time: 0, embers: [0, -1], books: [0, -1] })
+export const restingClock = (): LivingClock => ({ time: 0, embers: [0, -1], books: [0, -1], rest: restReady })
 
 // ---------------------------------------------------------------- what they do to cars
 const vacuumKeeps = .9                          // of a car's speed, each time the vacuum's bumper meets it
 const emberHop = 150, emberCrawl = 110          // units/s: how high a burnt tyre makes a car jump, and what is left of its speed
 const cushionDrag = 1.5, cushionCrawl = 250     // 1/s, down to this speed: a seat cushion gives under the wheels
-const restHigh = 150                            // how far over the sofa's seat the footrest throws a car
-const settles = 150                             // units/s: what a thrown car lands with, along the sofa
-const spread = .9                               // of how far a car stood from the middle of the footrest, it lands from the middle of the aim
+const restDrag = 7, restCrawl = 90              // 1/s, down to this speed: the pad is soft, and holds a car until the spring goes
+const restHigh = 150                            // how far over the plank the footrest throws a car
+const settles = 230                             // units/s: what a thrown car lands with, towards the sofa
+const drops = 60                                // the last of its fall is straight down on the plank
+const across = .2                              // and the same for how far along it the car stood: the plank is narrow
+const spread = .6                               // of how far a car stood from the middle of the footrest, it lands from the middle of the aim
 const bassHop = 85, bassAside = 46              // units/s, up and across, at every thump
 const carries = .45                             // how much of the record's turning the tyres take on
 // Popcorn and wool give: a car keeps this share of the speed that hitting one would have cost it.
@@ -213,14 +217,15 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
   }
 
   function step(cars: GarageCar[]) {
-    const before = clock.time, kicked = footrestAt(before).since, fallen = bookAt(before).lies, beats = bassAt(before).count
+    const before = clock.time, set = clock.rest, fallen = bookAt(before).lies, beats = bassAt(before).count
     // On the exact step each time, so that a turn's end is never shown as the next one's start.
     clock.time = Math.round((before + fixedStep) / fixedStep) * fixedStep % livingCycle
     const { time } = clock
     if (Math.floor(time / emberEvery) !== Math.floor(before / emberEvery)) clock.embers = [nextSpot(embers.spots, clock.embers[0], random), clock.embers[0]]
     if (Math.floor(time / bookEvery) !== Math.floor(before / bookEvery)) clock.books = [nextSpot(books.spots, clock.books[0], random), clock.books[0]]
     const robot = vacuumAt(vacuum, time), ember = emberAt(time), coal = embers.spots[clock.embers[0]], book = bookAt(time), lying = { ...books.spots[clock.books[0]], halfX: books.halfX, halfY: books.halfY, high: books.high }
-    const landed = book.lies && !fallen, sprung = footrestAt(time).since < kicked, thump = bassAt(time), thumped = thump.count >= 0 && thump.count !== beats
+    const landed = book.lies && !fallen, sprung = set < restGoes && set + fixedStep >= restGoes, thump = bassAt(time), thumped = thump.count >= 0 && thump.count !== beats
+    clock.rest = Math.min(restReady, set + fixedStep)
     tidy(cars)
     for (const car of cars) {
       const mine = had.get(car)
@@ -230,6 +235,8 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
       else thrown.delete(car)
       last.set(car, { x: car.x, y: car.y, z: car.z, vx: car.vx, vy: car.vy })
     }
+    // Whoever drives on to the footrest sets it off.
+    if (clock.rest >= restReady && cars.some(car => onGround(car) && within(car, footrest, -14))) clock.rest = 0
 
     function act(car: GarageCar, was?: { x: number; y: number; z: number; vx: number; vy: number }) {
       if (was && !onGround(car)) holdUp(car, was)
@@ -260,13 +267,14 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
         }
         if (book.lies) hit('Book', shove(car, lying), car)
       }
-      if (!onGround(car)) return
-      if (thrown.has(car)) {
-        // Down in the cushions: they take all its speed but a little along the sofa, so that it only has to drive on.
-        thrown.delete(car)
+      if (thrown.has(car) && (onGround(car) || car.vz < 0 && car.z < footrest.aim.z + drops)) {
+        // Over the plank it stops flying across, and comes down along it: whoever drives there is nudged on, not knocked off its side.
+        // It keeps some speed towards the sofa, so that it only has to drive on.
+        if (onGround(car)) thrown.delete(car)
         Object.assign(car, { vx: settles * Math.cos(footrest.way), vy: settles * Math.sin(footrest.way), heading: footrest.way })
       }
-      // The footrest throws whoever is on it to the sofa. One that is only half on it is tipped off, back towards the road.
+      if (!onGround(car)) return
+      // The footrest throws whoever is on it to the plank. One that is only half on it is tipped off, back towards the road.
       if (sprung && within(car, footrest, 10)) return kick(car)
       // A glowing ember: the tyres will not stay on it.
       if (ember.hot && Math.abs(car.z - coal.z) < 14 && apart(car, coal.x, coal.y) < embers.radius && once(car, 'ember', 1.2)) {
@@ -277,6 +285,7 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
       }
       const under = world.support(car.x, car.y, car.z)
       if (under?.kind === 'cushion' || under?.kind === 'pillow') drag(car, cushionDrag, cushionCrawl)
+      if (within(car, footrest)) drag(car, restDrag, restCrawl)
       if (under?.kind === 'vinyl') {
         // The record goes round under the car, and takes it along: forwards on the wall's side, backwards on the other.
         const dx = car.x - record.x, dy = car.y - record.y, turn = recordTurns * carries * fixedStep
@@ -316,18 +325,19 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
       return
     }
     // As high as it takes to come down on the seat from above, whatever speed it came with.
-    const top = aim.z - car.z + restHigh, down = Math.sqrt(2 * restHigh / gravity)
+    const top = aim.z - car.z + restHigh, down = Math.sqrt(2 * (restHigh - drops) / gravity)
     car.vz = Math.sqrt(2 * gravity * top)
     const time = car.vz / gravity + down
-    // Two that stood side by side come down one behind the other along the sofa, as far apart as they were.
-    car.vx = (aim.x - spread * (car.y - footrest.y) - car.x) / time
-    car.vy = (aim.y + .3 * (car.x - footrest.x) - car.y) / time
+    // Two that stood side by side come down one behind the other along the plank, as far apart as they were.
+    car.vx = (aim.x + across * (car.y - footrest.y) - car.x) / time
+    car.vy = (aim.y + spread * (car.x - footrest.x) - car.y) / time
     car.heading = footrest.way
     thrown.add(car)
   }
   /** As a new round finds it: nothing that cars have changed is left. The clock runs on. */
   function settle() {
     for (const [item, place] of home) Object.assign(item, place, { vx: 0, vy: 0, vz: 0, spin: 0, fallen: false })
+    clock.rest = restReady
   }
   return { clock, step, settle }
 }
