@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 
 import making
 from making import FRONT, U, Maker, linear, ring, toned
-from pieces import PINE, grid, sculpt, wrapped
+from pieces import PINE, data, grid, sculpt, wrapped
 
 
 def door(m):
@@ -154,6 +154,64 @@ def fan(m):
             m.box("plastic", "#8f9bab", (.0014, .0185, .027), (.003, 0, .0125), .0004, turn=(0, 0, .6))
 
 
+COVERS = [("#c7533f", "#f3e3c0"), ("#2b426b", "#e3c15a"), ("#3f8f8a", "#f6f1e4"), ("#1f2126", "#e8793f"), ("#d9a441", "#2b2f3a"), ("#8a7fb5", "#f3e9d8"), ("#3d5a3a", "#d9c98f"), ("#e6dfcf", "#b23a2e"), ("#7a2636", "#e9c9b0"), ("#3fa7d6", "#fdf6e3"), ("#b9543a", "#fbe7c8")]
+
+
+def book(m, w, d, thick, z, k, turn, pick, hard=False):
+    """A book lying flat, its spine along the front: creased at the spine, its pages a little in from its boards, and something printed on its cover."""
+    cover, ink = COVERS[k % len(COVERS)]
+    board, lip = (.0022, .003) if hard else (.0009, .0008)
+    with m.moved((0, 0, z), turn):
+        m.box("pages", toned("#efe6d2", pick.uniform(.93, 1.02)), (w - lip * 2, d - lip, thick - board * 2), (0, lip / 2, board), .0006)
+        for i in range(1, 4):                                                                # its leaves
+            m.box("pages", "#d3c7ad", (w - lip * 2 + .0004, d - lip + .0004, .0004), (0, lip / 2, board + (thick - board * 2) * i / 4), 0)
+        for up in (0, thick - board):
+            m.box("card", cover, (w, d, board), (0, 0, up), .0004)
+        m.box("card", toned(cover, .9), (w, .0022, thick), (0, -d / 2 + .0002, 0), .0010, steps=2)
+        for x in (-.36, .36):
+            m.box("card", ink, (.004, .0004, thick * .8), (w * x, -d / 2 - .0010, thick * .1), 0)
+        m.box("card", ink, (w * .5, .0004, thick * .28), (0, -d / 2 - .0010, thick * .36), 0)
+        m.box("card", toned(cover, .86), (w, .0012, .0003), (0, -d / 2 + .010, thick), 0)      # the crease it opens at
+        t, kind = thick + .0002, k % 5
+        flat = lambda colour, x, y, sx, sy, up=0.0: m.box("card", colour, (w * sx, d * sy, .0003), (w * x, d * y, t + up), 0)
+        # Upright as you hold it, the cover's top is towards +x.
+        flat(ink, .30, .02, .10, .70)
+        flat(ink, .17, .02, .05, .44)
+        if kind == 0:
+            for r, c in ((.36, ink), (.27, cover), (.18, ink)):
+                m.turned("card", c, [(0, .0003), (d * r, .0003), (d * r, 0)], (-w * .14, d * .02, t + .0003 * (.36 - r) * 10), sides=26)
+        elif kind == 1:
+            for i in range(5):
+                flat(ink if i % 2 else toned(cover, 1.35), -.36 + i * .085, .02, .06, .78 - i * .11)
+        elif kind == 2:
+            for i in range(4):
+                bm = bmesh.new()
+                high, wide = w * (.16 + .07 * i), d * .2
+                y = d * (-.30 + .2 * i)
+                bm.faces.new([bm.verts.new(p) for p in ((-w * .40, y - wide / 2, .0003 + .0001 * i), (-w * .40, y + wide / 2, .0003 + .0001 * i), (-w * .40 + high, y, .0003 + .0001 * i))][::-1])
+                m.add(bm, "card", ink if i % 2 else toned(cover, .7), (0, 0, t))
+        elif kind == 3:
+            flat(toned(ink, .95), -.17, .02, .42, .72)
+            m.turned("card", cover, [(0, .0003), (d * .2, .0003), (d * .2, 0)], (-w * .10, d * .08, t + .0004), sides=24)
+            flat(cover, -.30, .02, .10, .72, .0004)
+        else:
+            for i in range(3):
+                for j in range(3):
+                    flat(ink if (i + j) % 2 else toned(cover, 1.25), -.33 + i * .13, -.22 + j * .24, .11, .2)
+
+
+def books(m, w, d, h, k):
+    """A pile of a few, none square on the next, or one by itself. It fills w by d by h, which is what a car feels."""
+    pick, n = random.Random(k * 7 + 3), max(1, round(h / .021))
+    share = [pick.uniform(.75, 1.25) for _ in range(n)]
+    z = 0.0
+    for i in range(n):
+        thick, small = h * share[i] / sum(share), 1 - .07 * i
+        turn = 0 if not i else pick.uniform(-.13, .13)
+        book(m, w * small * (.90 if i else .97), d * small * (.90 if i else .97), thick - .0004, z, k * 3 + i * 4, turn, pick, hard=pick.random() < .4)
+        z += thick
+
+
 def everything():
     made = {}
     def thing(name, make, *more):
@@ -173,4 +231,7 @@ def everything():
     thing("Rubber duck", rubber_duck)
     thing("Sock ball", sock_ball)
     thing("Pen pot", pen_pot)
+    for s in data["track"]["loose"]:                                # each pile of books is one of its own
+        if s["name"].startswith("Books."):
+            thing(s["name"].replace(".", "_"), books, 2 * s["halfX"] * U, 2 * s["halfY"] * U, s["top"] * U, int(s["name"].split(".")[1]))
     return made

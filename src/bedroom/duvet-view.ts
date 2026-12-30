@@ -12,6 +12,8 @@ const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
 const repeat = 1.44
 /** How many places across the bed its top edge is told at. */
 export const hemPlaces = 24
+/** How thick its edge is, in the game's units: half of it. */
+const rolled = 9
 type Road = { points: readonly (readonly number[])[]; edges: readonly number[]; tape: StandardMaterial }
 
 /** `laid` is bedroom-duvet.bin. `metres` is how long a unit is in the engine. The cloth takes `material`, and fades as it does. */
@@ -43,7 +45,7 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
   const node = new Entity('Duvet', app), instance = new MeshInstance(mesh, material)
   node.addComponent('render', { meshInstances: [instance], castShadows: true })
   app.root.addChild(node)
-  // Its edge is piped, as a cover's is: a cord sewn in all the way round, which also gives it a thickness.
+  // It is stuffed right to its edge: a soft roll of the same cloth all the way round, which gives it its thickness.
   const rim: number[] = []
   {
     const seen = new Map<number, number>(), key = (a: number, b: number) => a * 65536 + b
@@ -52,7 +54,7 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
     for (const edge of seen.keys()) { const a = Math.floor(edge / 65536), b = edge % 65536; if (!seen.has(key(b, a))) next.set(a, b) }
     for (let at = next.keys().next().value!; next.has(at);) { rim.push(at); const to = next.get(at)!; next.delete(at); at = to }
   }
-  const round = 6, cord = new Mesh(app.graphicsDevice), cordAt = new Float32Array(rim.length * round * 3), cordOut = new Float32Array(rim.length * round * 3), piping = new StandardMaterial()
+  const round = 8, cord = new Mesh(app.graphicsDevice), cordAt = new Float32Array(rim.length * round * 3), cordOut = new Float32Array(rim.length * round * 3), piping = new StandardMaterial()
   {
     const order: number[] = []
     rim.forEach((_, i) => { for (let k = 0; k < round; k++) { const a = i * round + k, b = i * round + (k + 1) % round, c = (i + 1) % rim.length * round + k, d = (i + 1) % rim.length * round + (k + 1) % round; order.push(a, b, c, b, d, c) } })
@@ -61,17 +63,17 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
     cord.setPositions(cordAt)
     cord.setNormals(cordOut)
     cord.update()
-    Object.assign(piping, { diffuse: new Color(.74, .71, .64), gloss: .12, useMetalness: true, metalness: 0, cull: CULLFACE_NONE })
+    Object.assign(piping, { diffuse: new Color(.20, .265, .345), gloss: .08, useMetalness: true, metalness: 0, cull: CULLFACE_NONE })
     piping.update()
   }
   const edging = new Entity('Duvet piping', app)
   edging.addComponent('render', { meshInstances: [new MeshInstance(cord, piping)], castShadows: false })
   app.root.addChild(edging)
   function pipe() {
-    const n = rim.length, thick = 5 * metres
+    const n = rim.length
     for (let i = 0; i < n; i++) {
       const p = rim[i] * 3, a = rim[(i + n - 1) % n] * 3, b = rim[(i + 1) % n] * 3
-      let tx = positions[b] - positions[a], ty = positions[b + 1] - positions[a + 1], tz = positions[b + 2] - positions[a + 2]
+      let thick = rolled * metres * (.86 + .14 * Math.sin(i * .37) * Math.sin(i * .13 + 1)), tx = positions[b] - positions[a], ty = positions[b + 1] - positions[a + 1], tz = positions[b + 2] - positions[a + 2]
       const l = Math.hypot(tx, ty, tz) || 1
       tx /= l; ty /= l; tz /= l
       const ux = normals[p], uy = normals[p + 1], uz = normals[p + 2], sx = ty * uz - tz * uy, sy = tz * ux - tx * uz, sz = tx * uy - ty * ux
@@ -98,11 +100,53 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
     }
   }
   let shown = ''
+  type Pressing = { x: number; y: number; z: number; heading: number; pitch?: number; roll?: number; wreck?: unknown }
+  let pressed = false
+  /** It gives under a car: whatever of it would stand higher than the car's wheels there is pressed down to them, so that no car is ever in it. */
+  function press(cars: readonly (Pressing | undefined)[]) {
+    let any = false
+    for (const car of cars) {
+      if (!car || car.x < bed.x0 - 60 || car.x > print.x1 + 260 || car.y < bed.y0 || car.y > print.y1 + 120) continue
+      const cos = Math.cos(car.heading), sin = Math.sin(car.heading), nose = Math.tan(car.pitch ?? 0), lean = Math.tan(car.roll ?? 0)
+      for (let p = 0; p < count * 3; p += 3) {
+        const dx = plan[p] - car.x, dy = plan[p + 1] - car.y
+        if (dx > 62 || dx < -62 || dy > 62 || dy < -62) continue
+        const along = dx * cos + dy * sin, across = dy * cos - dx * sin, out = Math.max(0, Math.abs(along) - 21, Math.abs(across) - 12)
+        const most = car.z + clamp(along, -21, 21) * nose - clamp(across, -12, 12) * lean - 1.2 + out * out * .045 + out * .35
+        // Only what it is on: not a duvet that is far over its head, as when it drives under the bed.
+        if (plan[p + 2] <= most || plan[p + 2] > car.z + 75) continue
+        plan[p + 2] = most
+        positions[p + 1] = most * metres
+        any = true
+      }
+    }
+    return any
+  }
+  type Joint = { x: number; y: number; z: number }
+  /** An arm that moves under it lifts it: it lies over the arm as far as its top edge, and there the arm comes out. */
+  function over({ shoulder, elbow, wrist, hand, reach }: Record<'shoulder' | 'elbow' | 'wrist' | 'hand', Joint> & { reach: number }) {
+    const share = smooth(reach / .12)
+    for (const [a, b, thick] of [[shoulder, elbow, 27], [elbow, wrist, 22], [wrist, hand, 16]] as const) {
+      const dx = b.x - a.x, dy = b.y - a.y, long = dx * dx + dy * dy || 1, wide = 88
+      const x0 = Math.min(a.x, b.x) - wide, x1 = Math.max(a.x, b.x) + wide, y0 = Math.min(a.y, b.y) - wide, y1 = Math.max(a.y, b.y) + wide
+      for (let p = 0; p < count * 3; p += 3) {
+        const x = plan[p], y = plan[p + 1]
+        if (x < x0 || x > x1 || y < y0 || y > y1 || plan[p + 2] < bed.z - 6) continue
+        const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / long), off = Math.hypot(x - a.x - dx * t, y - a.y - dy * t)
+        if (off >= wide) continue
+        const rise = (a.z + (b.z - a.z) * t + thick - bed.z) * smooth((wide - off) / (wide - 20)) + bed.z - plan[p + 2]
+        if (rise <= 0) continue
+        plan[p + 2] += rise * share
+        positions[p + 1] = plan[p + 2] * metres
+      }
+    }
+  }
   /** `time` is what makes it tremble before they move, and rise and fall as they breathe. */
-  function draw(duvet: Duvet, time: number) {
+  function draw(duvet: Duvet, time: number, cars: readonly (Pressing | undefined)[] = [], arm?: Parameters<typeof over>[0]) {
     const { shares, pose } = duvet, shiver = pose.stir, breath = Math.sin(time * 1.9)
-    const key = shares.map(share => share.toFixed(4)).join() + (shiver ? time : Math.round(breath * 12))
-    if (key === shown) return
+    const key = shares.map(share => share.toFixed(4)).join() + (shiver ? time : Math.round(breath * 12)) + (arm?.reach ?? 0).toFixed(4)
+    const near = cars.some(car => car && car.x > bed.x0 - 60 && car.x < print.x1 + 260 && car.y > bed.y0 && car.y < print.y1 + 120)
+    if (key === shown && !near && !pressed) return
     shown = key
     const live = shares.map((share, n) => ({ share, from: places[order[n]], light: open[order[n]] })).filter(({ share }) => share > .0005), scale = 1 / head.scale
     const chestX = sleeper.x + pose.side * 30, chestY = (sleeper.shoulders + sleeper.hips) / 2
@@ -122,6 +166,8 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
       const shade = 255 * (.42 + .58 * smooth((light / 255 - .5) / .45))
       colours[k * 4] = colours[k * 4 + 1] = colours[k * 4 + 2] = shade
     }
+    if (arm && arm.reach > 0) over(arm)
+    pressed = near && press(cars)
     normals.fill(0)
     for (let k = 0; k < indices.length; k += 3) {
       const a = indices[k] * 3, b = indices[k + 1] * 3, c = indices[k + 2] * 3

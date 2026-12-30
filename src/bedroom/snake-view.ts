@@ -1,58 +1,69 @@
-// Draws the snake in its tank: a corn snake, orange with dark-edged red saddles. Its body is one tube along the line that `snakeAt` gives, thick where a snake is, with a flat wedge of a head,
+// Draws the snake in its tank: a corn snake, sandy brown with black-edged brick-red saddles. Its body is one tube along the line that `snakeAt` gives, thick where a snake is, with a flat wedge of a head,
 // and its skin is painted here, scale by scale, so that nothing has to be sent for it.
 import { ADDRESS_REPEAT, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, Vec3 } from 'playcanvas'
 import type { AppBase, GraphicsDevice } from 'playcanvas'
 import type { BedroomHazards, snakeAt } from './hazards.ts'
 
 /** How thick it is from nose to tail: how far along, in parts of a metre for the head and then of the whole; half its width and half its height, in radii. */
-const head: [number, number, number][] = [[0, .16, .14], [.0025, .34, .24], [.007, .50, .34], [.013, .62, .42], [.020, .76, .47], [.027, .80, .48], [.034, .72, .46], [.042, .58, .46], [.052, .53, .48]]
-const rest: [number, number][] = [[.052, .53], [.12, .70], [.24, .93], [.42, 1], [.62, .97], [.78, .78], [.90, .48], [.97, .22], [1, .04]]
-const sides = 14, rings = 132
+const head: [number, number, number][] = [[0, .17, .15], [.0025, .33, .25], [.007, .47, .34], [.013, .58, .40], [.020, .70, .45], [.027, .76, .47], [.034, .70, .46], [.042, .55, .45], [.052, .47, .44]]
+const rest: [number, number][] = [[.052, .47], [.10, .60], [.20, .86], [.38, 1.04], [.56, 1.08], [.70, .92], [.82, .62], [.92, .32], [.975, .13], [1, .02]]
+const sides = 18, rings = 150
+/** How far back its mouth goes, in metres, and how wide it opens. */
+const jaw = .021, gape = 1.05
+
+const mixed = (a: number[], b: number[], t: number) => { const k = Math.max(0, Math.min(1, t)); return a.map((v, i) => v + (b[i] - v) * k) }
 
 /** Its skin, once round and the whole length: the middle of the picture's height is its back. */
 function skin(device: GraphicsDevice) {
   const long = 2048, round = 256, canvas = document.createElement('canvas'), ink = canvas.getContext('2d')!
   canvas.width = long
   canvas.height = round
-  const cross = ink.createLinearGradient(0, 0, 0, round)
-  for (const [at, c] of [[0, '#f0ddc0'], [.10, '#ecc9a0'], [.20, '#dd9455'], [.34, '#d5722f'], [.5, '#d9803a'], [.66, '#d5722f'], [.80, '#dd9455'], [.90, '#ecc9a0'], [1, '#f0ddc0']] as const) cross.addColorStop(at, c)
-  ink.fillStyle = cross
-  ink.fillRect(0, 0, long, round)
   let seed = 5
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  // The belly's black checks.
-  for (let x = 90; x < long; x += 17) if (random() < .7) { ink.fillStyle = '#2b2320'; ink.fillRect(x, random() < .5 ? 0 : round - 15, 13, 15) }
-  /** A blotch with a soft wavy edge: black round it, dark red within. */
-  const blotch = (x: number, y: number, w: number, h: number) => {
-    const shape = (grow: number) => { ink.beginPath(); for (let k = 0; k <= 26; k++) { const a = k * Math.PI / 13, r = 1 + .10 * Math.sin(3 * a + x) + .06 * Math.sin(5 * a + x * 2), c = Math.cos(a), s = Math.sin(a); ink.lineTo(x + (w + grow) * r * Math.sign(c) * Math.abs(c) ** .7, y + (h + grow) * r * Math.sign(s) * Math.abs(s) ** .7) } ink.fill() }
-    ink.fillStyle = '#23140f'; shape(3.5)
-    ink.fillStyle = '#8c2a14'; shape(0)
-    ink.fillStyle = 'rgba(178,66,34,.75)'; shape(-Math.min(w, h) * .42)
+  const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
+  // Its ground is a dull sandy tan, greyer along the back, and its belly cream. The saddles are brick red, edged with black, and reach well down its sides; between them, low down, is a smaller row.
+  const back = rgb('#8d7a5f'), flank = rgb('#a07d57'), low = rgb('#b9a283'), belly = rgb('#d6ccb8'), red = rgb('#5c2618'), heart = rgb('#7b3d27'), black = rgb('#15100e'), check = rgb('#2c2622')
+  const saddles: { x: number; w: number; h: number; lean: number }[] = []
+  for (let x = 132; x < long + 40;) { const w = 45 * (1 - .52 * x / long) * (.86 + .28 * random()); saddles.push({ x: x + w, w, h: .265 * (.92 + .16 * random()), lean: (random() - .5) * .3 }); x += w * 2 + 34 * (1 - .35 * x / long) * (.8 + .4 * random()) }
+  const wave = (x: number, y: number) => Math.sin(x * .071 + y * .19) * .5 + Math.sin(x * .19 - y * .11) * .3 + Math.sin(x * .41 + y * .37) * .2
+  // Painted scale by scale: each is one colour, as a snake's are, with a dark gap behind it. That is what makes the edge of a saddle jagged.
+  const rows = 29, stepX = 9.5, picture = ink.createImageData(long, round), scales = new Map<number, number[]>()
+  const colourOf = (cx: number, cy: number) => {
+    const v = cy / round, off = Math.abs(v - .5) * 2                     // 0 on the back, 1 under the belly
+    let c = off > .80 ? belly : off > .62 ? mixed(low, belly, (off - .62) / .18) : off > .3 ? mixed(flank, low, (off - .3) / .32 * .8) : mixed(back, flank, off / .3)
+    if (off > .82) { const k = Math.floor(cx / 21), side = v < .5 ? 0 : 1; if ((k * 7 + side * 3) % 5 < 2) c = check }
+    for (const { x, w, h, lean } of saddles) {
+      const dx = (cx - x + (v - .5) * lean * 60) / w, dy = (v - .5) / h, r = (Math.abs(dx) ** 2.6 + Math.abs(dy) ** 2.6) ** (1 / 2.6) + .07 * wave(cx * 1.7, cy)
+      if (r < 1) { c = r > .78 ? black : mixed(heart, red, r / .78); break }
+      if (r < 1.12) c = mixed(low, c, .45)                               // paler just outside it
+      const bx = (cx - x - w - 17) / (w * .42), by = (Math.abs(v - .5) - .33) / .062, q = Math.hypot(bx, by) + .1 * wave(cx * 2, cy + 40)
+      if (q < 1) { c = q > .58 ? black : red; break }
+    }
+    const tone = .90 + .20 * (Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453 % 1 + 1) % 1
+    return c.map(p => p * tone)
   }
-  for (let x = 128, k = 0; x < long - 40; k++) {
-    const w = 17 * (1 - .45 * x / long) * (.85 + .3 * random())
-    blotch(x, round / 2, w, 31 * (1 - .35 * x / long))
-    for (const y of [round * .255, round * .745]) blotch(x + w * 1.55, y, w * .42, 9)
-    x += w * 2 + 15 * (1 - .3 * x / long) + 6 * random()
+  for (let y = 0; y < round; y++) for (let x = 0; x < long; x++) {
+    // Which lozenge a dot is in: they lie in rows, every other one half a scale along.
+    const small = x < 104 ? .62 : 1, sx = stepX * small, sy = round / rows, u = x / sx, v = y / sy, a = Math.round(u + v), b = Math.round(u - v), fx = Math.abs(u + v - a), fy = Math.abs(u - v - b), key = (a + 4000) * 10000 + b + 4000
+    let c = scales.get(key)
+    if (!c) scales.set(key, c = colourOf((a + b) / 2 * sx, Math.max(0, Math.min(round, (a - b) / 2 * sy))))
+    const rim = Math.max(fx, fy), front = (u + v - a + u - v - b) * .5, shade = (rim > .41 ? .50 : 1) * (1 + .16 * -front)
+    picture.data.set([c[0] * shade, c[1] * shade, c[2] * shade, 255], (y * long + x) * 4)
   }
-  // The head: a spear mark on top, and a dark band through each eye.
-  ink.fillStyle = '#d9803a'
-  ink.fillRect(0, round * .2, 100, round * .6)
-  ink.strokeStyle = '#7c2411'
-  ink.lineWidth = 8
-  ink.beginPath(); ink.moveTo(104, round * .5 - 28); ink.quadraticCurveTo(66, round * .5 - 22, 44, round * .5); ink.quadraticCurveTo(66, round * .5 + 22, 104, round * .5 + 28); ink.stroke()
+  ink.putImageData(picture, 0, 0)
+  // The head: big plates, a spear mark on top, and a dark band through each eye.
+  ink.globalAlpha = .9
+  ink.fillStyle = '#8f6a48'
+  ink.beginPath(); ink.ellipse(52, round / 2, 56, round * .27, 0, 0, 7); ink.fill()
+  ink.globalAlpha = 1
+  ink.strokeStyle = '#4a1f14'
   ink.lineWidth = 9
-  for (const y of [.27, .73]) { ink.beginPath(); ink.moveTo(14, round * (.5 + (y - .5) * .72)); ink.lineTo(74, round * y); ink.stroke() }
-  // Scales: rows of small overlapping lozenges, each with a dark edge behind it and a light one in front.
-  const stepX = 9, stepY = round / 27
-  for (let row = 0; row < 27; row++) for (let x = (row % 2) * stepX / 2; x < long; x += stepX) {
-    const y = (row + .5) * stepY, small = x < 90 ? .55 : 1
-    ink.strokeStyle = 'rgba(30,12,6,.34)'
-    ink.lineWidth = 1.3
-    ink.beginPath(); ink.moveTo(x, y - stepY * .55 * small); ink.lineTo(x + stepX * .55 * small, y); ink.lineTo(x, y + stepY * .55 * small); ink.stroke()
-    ink.strokeStyle = 'rgba(255,232,200,.20)'
-    ink.beginPath(); ink.moveTo(x + 1.5, y - stepY * .3 * small); ink.lineTo(x - stepX * .35 * small, y); ink.stroke()
-  }
+  ink.beginPath(); ink.moveTo(110, round * .5 - 30); ink.quadraticCurveTo(70, round * .5 - 24, 44, round * .5); ink.quadraticCurveTo(70, round * .5 + 24, 110, round * .5 + 30); ink.stroke()
+  ink.lineWidth = 10
+  for (const y of [.25, .75]) { ink.beginPath(); ink.moveTo(16, round * (.5 + (y - .5) * .72)); ink.lineTo(86, round * y); ink.stroke() }
+  ink.strokeStyle = 'rgba(35,18,10,.5)'
+  ink.lineWidth = 1.6
+  for (const [ax, ay, bx, by] of [[20, .42, 20, .58], [34, .36, 34, .64], [58, .36, 58, .64], [82, .40, 82, .60], [34, .36, 58, .42], [34, .64, 58, .58], [58, .42, 82, .40], [58, .58, 82, .60], [34, .5, 20, .5], [82, .5, 104, .5]] as const) { ink.beginPath(); ink.moveTo(ax, ay * round); ink.lineTo(bx, by * round); ink.stroke() }
   const texture = (from: HTMLCanvasElement, format: number) => { const t = new Texture(device, { name: 'Snake', width: from.width, height: from.height, format, mipmaps: true, addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT, anisotropy: 8 }); t.setSource(from); return t }
   // The same scales as relief: each a little roof.
   const bumps = document.createElement('canvas'), raw = bumps.getContext('2d')!, w = 144, h = 64
@@ -69,8 +80,8 @@ function skin(device: GraphicsDevice) {
 
 export function snakeView(app: AppBase, spec: BedroomHazards['snake'], metres: number) {
   const device = app.graphicsDevice, painted = skin(device), material = new StandardMaterial()
-  Object.assign(material, { name: 'Snake', diffuse: Color.WHITE, diffuseMap: painted.colour, normalMap: painted.relief, bumpiness: .55, useMetalness: true, metalness: 0, gloss: .66, cull: CULLFACE_NONE })
-  material.normalMapTiling.set(14, 4.5)
+  Object.assign(material, { name: 'Snake', diffuse: Color.WHITE, diffuseMap: painted.colour, normalMap: painted.relief, bumpiness: .9, useMetalness: true, metalness: 0, gloss: .46, cull: CULLFACE_NONE })
+  material.normalMapTiling.set(13.5, 4.83)
   material.update()
   const plain = (c: string, gloss: number) => { const m = new StandardMaterial(); Object.assign(m, { diffuse: new Color().fromString(c), gloss, useMetalness: true, metalness: 0, cull: CULLFACE_NONE }); m.update(); return m }
   // Where each ring is along it, and how wide and high: closer together at the head.
@@ -109,6 +120,16 @@ export function snakeView(app: AppBase, spec: BedroomHazards['snake'], metres: n
   app.root.addChild(node)
   const bead = (name: string, look: StandardMaterial, scale: number) => { const e = new Entity(name, app); e.addComponent('render', { type: 'sphere', material: look, castShadows: false }); e.setLocalScale(scale, scale, scale); app.root.addChild(e); return e }
   const ring = plain('#c9581f', .8), pupil = plain('#0b0808', .95), eyes = [-1, 1].map(side => ({ side, iris: bead('Snake eye', ring, .0050), black: bead('Snake pupil', pupil, .0042) }))
+  // Its mouth, when it strikes: a lower jaw that drops, pink inside, and two rows of small teeth above.
+  const flesh = plain('#b9606a', .7), under = plain('#cdb491', .45), ivory = plain('#efe6d2', .7), mouth = new Entity('Snake mouth', app), chin = new Entity('Snake jaw', app)
+  const part = (parent: Entity, type: 'sphere' | 'cone', look: StandardMaterial, at: [number, number, number], size: [number, number, number]) => { const e = new Entity('Snake mouth', app); e.addComponent('render', { type, material: look, castShadows: false }); e.setLocalPosition(...at); e.setLocalScale(...size); parent.addChild(e); return e }
+  const wideHead = .76 * spec.radius * metres
+  part(chin, 'sphere', under, [jaw * .5, -.0012, 0], [jaw * 1.12, .0052, wideHead * 1.62])
+  part(chin, 'sphere', flesh, [jaw * .5, .0008, 0], [jaw * 1.02, .0040, wideHead * 1.42])
+  part(mouth, 'sphere', flesh, [jaw * .48, .0004, 0], [jaw * 1.0, .0050, wideHead * 1.36])
+  for (const z of [-1, 1]) for (const [x, tall] of [[.86, .0046], [.62, .0034], [.40, .0028]]) part(mouth, 'cone', ivory, [jaw * x, -.0022 - tall / 2, z * wideHead * (.62 - .28 * x)], [.0012, tall, .0012]).setLocalEulerAngles(180, 0, 0)
+  mouth.addChild(chin)
+  app.root.addChild(mouth)
   // Its tongue: a thin ribbon that forks.
   const tongueMesh = new Mesh(device), tongueLine = [[0, 0], [.012, 0], [.020, .0045], [.012, 0], [.020, -.0045]]
   {
@@ -168,6 +189,15 @@ export function snakeView(app: AppBase, spec: BedroomHazards['snake'], metres: n
       out.copy(spots[eye]).add(new Vec3().copy(side).mulScalar(s * w * radius * .80)).add(new Vec3().copy(up).mulScalar(h * radius * .46))
       iris.setPosition(out)
       black.setPosition(out.add(new Vec3().copy(side).mulScalar(s * .0006)).add(new Vec3().copy(up).mulScalar(.0003)))
+    }
+    // It opens its mouth on the way out and shuts it on what it has hit.
+    const open = Math.max(now.warns ? .22 * now.coil : 0, now.struck ? Math.min(1, now.strike * 1.6) : now.strike * .5)
+    mouth.enabled = open > .02
+    if (mouth.enabled) {
+      const root = spots[eye + 2], turn = Math.atan2(ahead.z, ahead.x), tip = Math.asin(Math.max(-1, Math.min(1, ahead.y)))
+      mouth.setPosition(root.x, root.y - h * radius * .45, root.z)
+      mouth.setEulerAngles(0, -turn * 180 / Math.PI, tip * 180 / Math.PI + 10 * open)
+      chin.setLocalEulerAngles(0, 0, -open * gape * 57.3)
     }
     // A flick now and then, and fast when it is about to strike.
     const flick = now.warns ? Math.sin(time * 26) : Math.sin(time * 9) * (Math.sin(time * .9) > .72 ? 1 : -1), showing = now.strike < .3 && flick > 0
