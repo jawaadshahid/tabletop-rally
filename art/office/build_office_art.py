@@ -1303,8 +1303,9 @@ def magazine_file(m, x, y, w, d, h, colour, words):
             left, i = left + thick, i + 1
 
 
-def book_row(m, w, d, h, covers, thick=(.017, .038)):
-    """Books standing in a row, their spines to the player."""
+def book_row(m, w, d, h, covers, thick=(.017, .038), proud=0.0):
+    """Books standing in a row, their spines to the player. `proud`: how much further what is printed on them stands off, and their boards
+    from the next book's, where a room is so large that the game would store them as one."""
     x, i = -w / 2, 0
     while w / 2 - x > .004:
         k = covers[i % len(covers)]
@@ -1315,12 +1316,12 @@ def book_row(m, w, d, h, covers, thick=(.017, .038)):
         mid, deep = x + wide / 2, d - back - .010 * m.random.random()
         m.box("pages", "#efe6d2", (wide - .0050, deep - .006, tall - .005), (mid, -d / 2 + back + deep / 2 - .002, .002), 0)
         for q in (-1, 1):
-            m.box("card", cloth, (.0024, deep, tall), (mid + q * (wide / 2 - .0014), -d / 2 + back + deep / 2, 0), 0)
+            m.box("card", cloth, (.0024, deep, tall), (mid + q * (wide / 2 - .0014 - proud / 2), -d / 2 + back + deep / 2, 0), 0)
         m.box("card", cloth, (wide - .0004, .0040, tall), (mid, -d / 2 + back + .0020, 0), .0012)
-        m.printed(f"back{k}", (tall * .96, wide - .0040), (mid, -d / 2 + back - .0004, tall * .5), (math.pi / 2, math.pi / 2, 0))
+        m.printed(f"back{k}", (tall * .96, wide - .0040), (mid, -d / 2 + back - .0004 - proud, tall * .5), (math.pi / 2, math.pi / 2, 0))
         for q, end in ((-1, i == 0), (1, w / 2 - x - wide <= .004)):        # the end ones show a cover
             if end:
-                m.printed(f"cover{k}", (deep - .006, tall - .004), (mid + q * (wide / 2 - .0002 + .0002), -d / 2 + back + deep / 2, tall * .5), (math.pi / 2, 0, q * math.pi / 2))
+                m.printed(f"cover{k}", (deep - .006, tall - .004), (mid + q * (wide / 2 + proud), -d / 2 + back + deep / 2, tall * .5), (math.pi / 2, 0, q * math.pi / 2))
         x, i = x + wide, i + 1
 
 

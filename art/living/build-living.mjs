@@ -266,6 +266,7 @@ span('Amplifier', 8.47, 2.0, 8.59, 2.56, board, .12, '#3a3c40')
 span('Record sleeves', 8.48, 3.46, 8.59, 4.06, board, .2, '#3f7fbf')
 // Its lid stands open against the wall.
 span('Dust cover', 8.555, 2.76, 8.595, 3.24, deck, .32, '#aab4bb')
+can('Arm post', 8.508, 2.785, deck, .02, .045, '#8f949c')
 ramp('ramp', [side, 4.1, board], [side, 5.42, 0], .36, '#b08d5f', { noRecover: false })
 propped('Flat pack', [side, 4.12, board - .008], [side, 5.3, .045], .36, 0, '#9c7446')
 
@@ -293,7 +294,7 @@ propped('Toboggan', [6.3, 3.5, 0], [5.14, 3.5, table - .014], .38, 0, '#2f5873')
 ramp('ramp', [4.15, ct.y0, table], [4.15, sofa.y1, seat], .32, oak, { noRecover: false })
 span('Plank bridge', 4.0, sofa.y1, 4.3, ct.y0, table - .024, .02, '#9c7446', { solid: false })
 // At the toboggan's foot, a globe on one side and a brass bookend on the other: nobody gets round it.
-can('Globe', 6.31, 3.77, pile, .085, .26, '#3d6f8f')
+can('Globe', 6.31, 3.795, pile, .085, .26, '#3d6f8f')
 span('Bookend', 6.24, 3.2, 6.36, 3.29, pile, .16, brass)
 // What is on the table stands at its far end, past the turn: that is the road's edge there.
 can('Mug', 3.9, 3.3, table, .042, .09, '#3f7fbf')
@@ -326,7 +327,7 @@ span('Door mat', 6.2, 6.28, 7.0, 6.58, 0, .012, '#6a5a44', { solid: false })
 // wall's side a crate of bottles, an extension lead and a satchel, on the room's side a dog's bed and the guitar whose case is a
 // ramp. A jigsaw is half done on the floor behind the armchair.
 span('Bottle crate', 1.86, 6.27, 2.3, 6.55, 0, .13, '#b98a5a')
-span('Extension lead', 5.72, 6.3, 6.04, 6.37, 0, .035, '#efe9dc')
+span('Extension lead', 5.72, 6.36, 6.04, 6.43, 0, .035, '#efe9dc')
 span('Satchel', 7.3, 6.27, 7.72, 6.55, 0, .1, '#7a4a2c')
 span('Dog bed', 1.72, 4.98, 2.36, 5.42, 0, .14, '#5f6f5a')
 span('Guitar', 6.42, 5.13, 7.42, 5.5, 0, .1, '#c98a45')
