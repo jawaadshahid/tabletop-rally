@@ -163,6 +163,8 @@ export async function supermarketRenderer(canvas: HTMLCanvasElement, chosen: Gar
     const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
     for (const instance of render.meshInstances ?? []) {
       const material = instance.material as StandardMaterial
+      // The doors' frost is drawn with the rest of what is on the glass (glass.ts).
+      if (material.name === 'frost') instance.visible = false
       if (!looks.has(material)) {
         material.lightMap = lightmap
         material.lightMapUv = 1
@@ -298,7 +300,7 @@ export async function supermarketRenderer(canvas: HTMLCanvasElement, chosen: Gar
     return [item.name, model(kind === 'Gumball' ? 'gumball_' + c.slice(1) : 'tin_' + i)]
   }))
 
-  const effects = supermarketEffects(app, supermarket.hazards, { thing, model, place })
+  const effects = supermarketEffects(app, supermarket.hazards, { thing, model, place, doors: supermarket.shapes.filter(shape => shape.n === 'Freezer') as Extract<SupermarketShape, { k: 'box' }>[] })
 
   // ---------------------------------------------------------------- the cars
   const cars = chosen.map((_, i) => {
