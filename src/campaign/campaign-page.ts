@@ -36,7 +36,7 @@ import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
 import { crew } from './more-strips.ts'
-import { roomView } from './room-view.ts'
+import { leaning, roomView } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
@@ -64,7 +64,7 @@ const lives = 'You can be caught twice.'
 const events: Record<BuiltRoom, Record<EventId, Words>> = {
   bedroom: {
     race: { name: 'Off the shelf', what: raceWords('bedroom'), tip: 'Beat Button. Ace is quicker still.' },
-    task: { name: 'Glow run', what: `Follow the glow stars before your time runs out. Each one gives you ${rules.glow.each} more seconds and some boost. Reach ${rules.glow.stars[0]} of ${rules.glow.count}.`, tip: 'Follow the glow stars!' },
+    task: { name: 'Snake on the loose', what: 'Ace has let the snake out. Catch it up and tap its tail three times, and watch out, because it strikes back. Then lead it home to its tank. You can be bitten twice.', tip: 'Catch its tail!' },
     boss: { name: 'The sleeping giant', what: `${rules.laps} laps without waking them. Bumps are loud, and so is speed on the bed. On the last lap the alarm goes off: get to the phone and stop it.`, tip: 'Quiet! Slow down on the bed.' },
   },
   nursery: {
@@ -360,7 +360,7 @@ async function play(event: EventId) {
   run.moments.length = 0
 
   noiseBar.hidden = game.boss !== 'sleeper'
-  const follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
+  const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
   let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
@@ -403,7 +403,9 @@ async function play(event: EventId) {
     else {
       follow(view, poses[0]!, delta, first || me.recovery !== recoveries)
       ready.tell(game, part)
-      ready.draw(view, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0 })
+      // Ahead to what is being chased, or back to what is chasing.
+      const [x, y] = lean(poses[0]!, game.rule?.threat?.(), delta)
+      ready.draw({ ...view, x: view.x + x, y: view.y + y }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.() })
     }
     first = false
     recoveries = me.recovery

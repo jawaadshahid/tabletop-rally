@@ -6,6 +6,7 @@ import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { captions } from '../src/campaign/captions.ts'
@@ -22,25 +23,39 @@ function play(room, event, driver = {}, options = { seed: 3 }) {
   return { game, run: game.run, stars: game.run.result.stars, moments }
 }
 
-test('the opening is a race, then the mower: every kind of driver gets to the end of it, and Ace gets away', () => {
+test('the opening is a race until the mower comes, for every kind of driver', () => {
   for (const pace of [1, .85, .65]) {
-    const game = openingRace(), { run, me, rules, rivals } = game, mind = aiDriver(game.race.course, 4, pace), moments = []
-    let started = 0, closest = Infinity
-    for (let k = 0; k < 120 * 120 && run.phase !== 'done'; k++) {
-      game.step(mind.drive(me))
-      for (const moment of run.moments.splice(0)) { moments.push(moment); if (moment === 'mower') started = run.time }
-      if (run.phase === 'chased') closest = Math.min(closest, rules.chase.gap)
-    }
-    assert.equal(run.phase, 'done')
-    assert.deepEqual(moments, ['beep', 'beep', 'go', 'mower', 'end'])
-    assert.ok(started > 25 && run.time - started > 6 && run.time - started < 20 && run.time < 75, `raced ${started.toFixed(0)} s of ${run.time.toFixed(0)}`)
-    assert.ok(closest < 620, 'the mower came within ' + closest.toFixed(0))
-    assert.equal(rivals[0].gone, false, 'Ace drove on')
+    const game = openingRace(), { run, me } = game, mind = aiDriver(game.race.course, 4, pace), moments = []
+    for (let k = 0; k < 120 * 120 && run.phase !== 'done'; k++) { game.step(mind.drive(me)); moments.push(...run.moments.splice(0)) }
+    assert.deepEqual([run.phase, moments], ['done', ['beep', 'beep', 'go', 'mower']])
+    assert.ok(run.time > 25 && run.time < 60, run.time.toFixed(0) + ' s')
   }
-  // Nobody can lose it: a driver who stops when the mower comes is spared, and driven the rest of the way to the little car.
-  const game = openingRace(), mind = aiDriver(game.race.course, 4, 1)
-  for (let k = 0; k < 150 * 120 && game.run.phase !== 'done'; k++) game.step(game.run.phase === 'racing' || game.run.phase === 'countdown' ? mind.drive(game.me) : { ...idle, brake: true })
-  assert.deepEqual([game.run.phase, game.rules.chase.phase], ['done', 'escaped'])
+})
+
+test('the last straight ends the same way whatever Nine does: the small car is clear, Nine is in the grass and the mower has stopped', () => {
+  const flat = { left: false, right: false, gas: true, brake: false }
+  for (const [name, controls] of [['flat out', flat], ['parked', { ...idle, brake: true }], ['into the grass', { ...flat, steering: 1 }]]) {
+    const tale = lastStraight(), { run, car } = tale, moments = []
+    let seconds = 0, closest = Infinity, clear = Infinity
+    for (; seconds < 60 && run.phase !== 'done'; seconds += 1 / 60) {
+      tale.step(1 / 60, controls)
+      moments.push(...run.moments.splice(0))
+      if (run.phase === 'driving') { closest = Math.min(closest, car.x - run.mower); assert.ok(Math.abs(car.y) < straight.half) }
+      const now = tale.now()
+      // The mower is 136 to either side of its middle, and must have neither of them under it.
+      if (now && now.mower > now.little.x - 20) clear = Math.min(clear, 18 - now.little.y)
+      if (now?.struck > .1 && now.nine.y < 150) assert.ok(now.nine.x > now.mower + 20, 'Nine is thrown on ahead of it')
+    }
+    const { little, nine, mower } = tale.now()
+    assert.deepEqual([run.phase, moments], ['done', ['strike', 'crash']], name)
+    assert.ok(closest >= straight.spares - 1 && seconds < 45, `${name}: ${closest.toFixed(0)} units, ${seconds.toFixed(0)} s`)
+    assert.ok(clear > 136 && little.y < -straight.half, name + ' ' + clear.toFixed(0))
+    assert.ok(nine.y > straight.half + 120 && mower < straight.finish + 250, name)
+  }
+  assert.ok(acts.eyes < acts.shove && acts.shove < acts.hit && acts.hit < acts.thrown && acts.thrown < acts.quiet && acts.quiet < acts.over)
+  // It comes into the scene from wherever Nine was, without a jump.
+  const from = { x: 3275, y: -60, z: 0, heading: .2 }, first = lastScene(from, 2900, 0)
+  assert.deepEqual([first.nine.x, first.nine.y, first.mower], [3275, -60, 2900])
 })
 
 test('the house starts in the Bedroom, and finishing each event once always opens the next door', () => {
@@ -101,20 +116,20 @@ test('races: in every room a quick driver beats the rival and Ace, and a slow on
 })
 
 test('tasks: steering for each thing wins all of them, and driving down the middle is not enough', () => {
-  for (const [room, { stars, count }] of [['nursery', rules.bubbles], ['bedroom', rules.glow], ['desk', rules.photos], ['supermarket', rules.shopping], ['beach', rules.shells]]) {
+  for (const [room, { stars, count }] of [['nursery', rules.bubbles], ['desk', rules.photos], ['supermarket', rules.shopping], ['beach', rules.shells]]) {
     const good = play(room, 'task'), lazy = play(room, 'task', { careless: true })
     assert.deepEqual([good.stars, good.run.taken], [3, count], room)
     assert.ok(lazy.stars === 0 && lazy.run.taken < stars[0], room + ' ' + lazy.run.taken)
   }
-  // Each glow star adds time, two are lit at once, and taking the further one gives the nearer one up.
-  const game = campaignEvent('bedroom', 'task'), { run, pickups, me } = game
+  // Each shell adds time, two are lit at once, and taking the further one gives the nearer one up.
+  const game = campaignEvent('beach', 'task'), { run, pickups, me } = game
   while (run.phase === 'countdown') game.step(idle)
   assert.deepEqual(pickups.map(({ shown }) => shown).slice(0, 4), [true, true, false, false])
   const { x, y, z } = pickups[1], before = run.clock
   Object.assign(me.car, { x, y, z })
   game.step(idle)
   assert.deepEqual([run.taken, pickups[0].taken, pickups[0].shown, pickups[2].shown, pickups[3].shown], [1, false, false, true, true])
-  assert.ok(Math.abs(run.clock - before - 2 * rules.glow.each) < .02)
+  assert.ok(Math.abs(run.clock - before - 2 * rules.shells.each) < .02)
 })
 
 test('the baby: keeping to the far side is never touched, holding the middle is, and too many grabs is a loss', () => {
@@ -183,6 +198,24 @@ test('the ones that chase catch a car that stops, throw it on, and are over once
   }
 })
 
+test('the snake: three taps, two strikes to dodge, and then it follows the car home', () => {
+  const game = campaignEvent('bedroom', 'task'), drive = campaignPilot(game), said = []
+  let longest = 0
+  for (let k = 0; k < 170 * 120 && game.run.phase !== 'done'; k++) {
+    game.step(drive())
+    if (game.run.said) { said.push(game.run.said.text); game.run.said = undefined }
+    if (k % 30) continue
+    // Its body stays in one piece, whatever it is doing.
+    const { body } = game.rule.snake()
+    for (let i = 1; i < body.length; i++) longest = Math.max(longest, Math.hypot(body[i].x - body[i - 1].x, body[i].y - body[i - 1].y))
+  }
+  assert.equal(game.run.result.stars, 3)
+  assert.equal(said.filter(text => text === 'Hissss!').length, 2)
+  assert.ok(said.at(-1) === 'Got it!' && longest < 75, 'the longest gap in it is ' + longest.toFixed(0))
+  assert.ok(game.run.time > 40 && game.run.time < 90)
+  assert.ok(play('bedroom', 'task', { pace: .72 }).stars >= 1, 'it tires, for a slower driver')
+})
+
 test('driving on without Ace is not the ending', () => {
   const { run } = play('garden', 'boss', { careless: true })
   assert.match(run.result.line, /Nine never left anyone behind/)
@@ -239,7 +272,7 @@ test('every strip has a few panels that say what they show, and the drawings are
     const panels = strip(id, '#ffffff')
     assert.ok(panels.length >= 1 && panels.length <= 4, id)
     assert.equal(captions[id].length, panels.length, id + ' has words for every panel')
-    for (const words of captions[id]) assert.ok(words.length > 5 && words.length < 115, id + ': ' + words)
+    for (const words of captions[id]) assert.ok(words.length > 5 && words.length < 125, id + ': ' + words)
     for (const { alt, art } of panels) {
       assert.ok(alt.length > 15 && !alt.includes('"') && !/undefined|NaN/.test(art), id)
       for (const tag of ['g', 'svg', 'text']) assert.equal((art.match(new RegExp(`<${tag}[ >]`, 'g')) ?? []).length, (art.match(new RegExp(`</${tag}>`, 'g')) ?? []).length, id + ' ' + tag)

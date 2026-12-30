@@ -3,10 +3,10 @@ import { CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, StandardMaterial } fr
 import type { AppBase } from 'playcanvas'
 import type { GarageCourse } from '../garage/garage-physics.ts'
 
-const off = 116, high = 62, every = 6, hangs = 17        // units to either side, up, points of the road between poles, and how long a flag is
+const high = 62, every = 6, hangs = 17        // units up, points of the road between poles, and how long a flag is
 type Point = [number, number, number]
 
-export function finalDay(app: AppBase, metres: number, course: GarageCourse, [from, to]: [number, number]) {
+export function finalDay(app: AppBase, metres: number, course: GarageCourse, [from, to]: [number, number], { finish = true, off = 116, on = app.root as Entity } = {}) {
   const cloth = [0xc8202a, 0xfff1cf, 0x2f6fb0].map(() => [] as number[]), wood: number[] = [], dark: number[] = []
   const triangle = (to: number[], ...points: Point[]) => { for (const [x, y, z] of points) to.push(x * metres, z * metres, y * metres) }
   const quad = (to: number[], a: Point, b: Point, c: Point, d: Point) => { triangle(to, a, b, c); triangle(to, a, c, d) }
@@ -22,13 +22,16 @@ export function finalDay(app: AppBase, metres: number, course: GarageCourse, [fr
     for (let i = 0; i < 5; i++) { const p = along((i + .12) / 5), q = along((i + .88) / 5); triangle(cloth[(i + k / every) % 3], p, q, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2 - hangs]) }
   }
   // The finish: a chequered banner over the road.
-  const left = beside(course.finishSample, 104), right = beside(course.finishSample, -104), mix = (t: number, z: number): Point => [left[0] + (right[0] - left[0]) * t, left[1] + (right[1] - left[1]) * t, left[2] + z]
-  post(left[0], left[1], left[2], 122, 3)
-  post(right[0], right[1], right[2], 122, 3)
-  for (let i = 0; i < 16; i++) for (let row = 0; row < 3; row++) quad((i + row) % 2 ? dark : cloth[1], mix(i / 16, 84 + row * 12), mix((i + 1) / 16, 84 + row * 12), mix((i + 1) / 16, 96 + row * 12), mix(i / 16, 96 + row * 12))
+  if (finish) {
+    const left = beside(course.finishSample, 104), right = beside(course.finishSample, -104), mix = (t: number, z: number): Point => [left[0] + (right[0] - left[0]) * t, left[1] + (right[1] - left[1]) * t, left[2] + z]
+    post(left[0], left[1], left[2], 122, 3)
+    post(right[0], right[1], right[2], 122, 3)
+    for (let i = 0; i < 16; i++) for (let row = 0; row < 3; row++) quad((i + row) % 2 ? dark : cloth[1], mix(i / 16, 84 + row * 12), mix((i + 1) / 16, 84 + row * 12), mix((i + 1) / 16, 96 + row * 12), mix(i / 16, 96 + row * 12))
+  }
 
   const root = new Entity('Final day', app)
   for (const [points, colour] of [[cloth[0], 0xc8202a], [cloth[1], 0xfff1cf], [cloth[2], 0x2f6fb0], [wood, 0xd9c29a], [dark, 0x1b1712]] as [number[], number][]) {
+    if (!points.length) continue
     const material = new StandardMaterial(), mesh = new Mesh(app.graphicsDevice)
     Object.assign(material, { useLighting: false, useSkybox: false, useFog: false, diffuse: new Color(0, 0, 0), emissive: new Color((colour >> 16 & 255) / 255, (colour >> 8 & 255) / 255, (colour & 255) / 255), cull: CULLFACE_NONE })
     material.update()
@@ -40,5 +43,5 @@ export function finalDay(app: AppBase, metres: number, course: GarageCourse, [fr
     part.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false, receiveShadows: false })
     root.addChild(part)
   }
-  app.root.addChild(root)
+  on.addChild(root)
 }

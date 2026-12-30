@@ -22,14 +22,24 @@ const renderers: Record<HostedRoom, () => Promise<(canvas: HTMLCanvasElement, co
 }
 type Pose = GarageCar | undefined
 
+/** How far the picture is moved from the car towards whatever is after it, so that it is seen coming. */
+export function leaning() {
+  let x = 0, y = 0
+  return (car: { x: number; y: number }, threat: { x: number; y: number } | undefined, delta: number) => {
+    const dx = threat ? threat.x - car.x : 0, dy = threat ? threat.y - car.y : 0, far = Math.hypot(dx, dy), wish = threat && far < 900 ? Math.min(190, far * .5) / Math.max(1, far) : 0, ease = 1 - Math.exp(-delta / 350)
+    x += (dx * wish - x) * ease
+    y += (dy * wish - y) * ease
+    return [x, y]
+  }
+}
+
 export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, first: GarageCarModel[]) {
   // The renderer reads this again whenever a car changes.
   const colours = first.map(car => car.tint), models = first.map(car => garageCars.findIndex(({ id }) => id === car.id)), painted = [...models]
   const create = await renderers[room]()
   canvas.id ||= 'campaign-room'
   const draw = await create(canvas, colours), app = Application.getApplication(canvas.id)!
-  // The picture follows this instead of the car itself: the car, moved a little towards whatever is after it.
-  let leanX = 0, leanY = 0
+  const lean = leaning()
   let round = 0, state: CampaignEvent['run']['state'], props: Frame['desk'] extends infer D ? D extends { props: infer P } ? P : never : never
   /** Everything as it was one step ago. */
   function note(game: CampaignEvent) {
@@ -47,10 +57,9 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     begin(game: CampaignEvent) { round++; note(game) },
     /** `part` is how far this picture is from the last step but one to the last. */
     draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }) {
-      const me = poses[0]!, far = threat ? Math.hypot(threat.x - me.x, threat.y - me.y) : 0, wish = threat && far < 900 ? Math.min(190, far * .5) / Math.max(1, far) : 0, ease = 1 - Math.exp(-delta / 350)
-      leanX += ((threat ? threat.x - me.x : 0) * wish - leanX) * ease
-      leanY += ((threat ? threat.y - me.y : 0) * wish - leanY) * ease
-      poses = [...poses, { ...me, x: me.x + leanX, y: me.y + leanY }]
+      const me = poses[0]!, [x, y] = lean(me, threat, delta)
+      // The picture follows this instead of the car itself.
+      poses = [...poses, { ...me, x: me.x + x, y: me.y + y }]
       const cars = poses.map(car => car && { ...car })
       const desk = { models: models.map((index, slot) => [slot, index]), garage: state, nextGarage: game.run.state, props, nextProps: game.race.propChanges(), progress: part, round,
         cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery }) }

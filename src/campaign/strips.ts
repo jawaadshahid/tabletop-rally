@@ -7,8 +7,6 @@ export type Panel = { alt: string; art: string }
 export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}`
 
 export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
-/** The little car of last summer, before it had any paint. */
-export const primer = '#b9bcc2'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
 export function car(x: number, y: number, colour: string, { size = 1, way = 1, number = '', eyes = 0, tilt = 0 } = {}) {
   return `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${size * way} ${size})">
@@ -34,7 +32,6 @@ export function strip(id: StripId, you: string): Panel[] {
     { alt: 'The red car, number 9, in a faded photo with a torn edge. Beside it is a question mark.', art: `<rect width="320" height="200" fill="#2b2740"/><g transform="rotate(-4 130 100)"><path d="M34 26 H226 L214 52 L230 78 L216 106 L228 134 L218 172 H34 Z" fill="#efe2c4" stroke="${ink}" stroke-width="2"/><path d="M46 38 H214 L204 56 L218 80 L206 106 L216 132 L208 158 H46 Z" fill="#c9b48a"/>${car(124, 146, '#a8483c', { size: 1.7, number: '9' })}</g>${`<text x="272" y="134" font-size="92" font-weight="900" text-anchor="middle" fill="#ffc83d">?</text>`}` },
   ]
   if (id === 'opening') return [
-    { alt: 'The red car, number 9, has stopped in front of the mower, and shoves the small car clear. Far off, a gold car drives on.', art: `<rect width="320" height="200" fill="#8fc3dc"/>${grass(120, 60, '#3f8f3a')}<rect y="150" width="320" height="50" fill="#5da850"/>${mower(262, 160, 2)}${car(158, 184, '#c8202a', { size: 1.3, way: -1, number: '9' })}${car(70, 184, primer, { size: 1.05, tilt: -9 })}<path d="M112 150 l-16 -8 M110 168 l-18 -1" stroke="#fff" stroke-width="4" stroke-linecap="round"/>${car(24, 122, gold, { size: .6, way: -1, number: '1' })}` },
     { alt: 'The gold car crosses the finish line alone, and holds up the trophy.', art: `<rect width="320" height="200" fill="#9fd3ee"/>${grass(120, 40, '#4c9a43')}<rect y="140" width="320" height="60" fill="#cdb98f"/><path d="M40 40 H280 V62 H40 Z" fill="#fff"/>${Array.from({ length: 24 }, (_, i) => `<rect x="${40 + i * 10}" y="${i % 2 ? 40 : 51}" width="10" height="11" fill="${ink}"/>`).join('')}<path d="M43 40 V160 M277 40 V160" stroke="#fff" stroke-width="6"/>${car(140, 174, gold, { size: 1.7, number: '1' })}${trophy(236, 172)}` },
     { alt: 'Tall grass, and no car. A single red wing mirror lies at the bottom.', art: `<rect width="320" height="200" fill="#e8b46a"/><circle cx="248" cy="60" r="30" fill="#ffe08a"/>${grass(96, 70, '#3f8f3a')}${grass(140, 80, '#2c6e2b')}<path d="M150 186 q-2 -20 16 -20 q20 0 18 20 z" fill="#c8202a" stroke="${ink}" stroke-width="2"/><path d="M156 184 q0 -12 11 -12 q12 0 11 12 z" fill="#cfe6f2"/>` },
     { alt: 'A wall calendar: Saturday, a drawing of a mower, four o’clock. Through the window the grass is long.', art: `<rect width="320" height="200" fill="#d9c3a0"/><rect x="24" y="28" width="122" height="146" rx="4" fill="#fff" stroke="${ink}" stroke-width="2"/><rect x="24" y="28" width="122" height="28" fill="#c9302c"/><text x="85" y="49" font-size="19" font-weight="900" text-anchor="middle" fill="#fff">SAT</text>${mower(88, 124, 1)}

@@ -60,8 +60,6 @@ export const rules = {
   reach: 34, charge: .25,
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
   bubbles: { what: 'bubble', clock: 80, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
-  /** Glow run: s on the clock at the start and for each glow star; how many there are; and how many earn one, two and three stars. */
-  glow: { what: 'glow star', clock: 14, each: 3.7, count: 16, stars: [8, 12, 16], offs: [48, -46, 38, -50, 0], ordered: true } as Collect,
   /** The paper round: photos of last summer, one of which goes into the shredder every so often. */
   photos: { what: 'photo', clock: 150, count: 8, stars: [4, 6, 8], offs: [48, -46, 38, -50], lost: { first: 21, every: 11 } } as Collect,
   /** The shopping list. */
@@ -99,8 +97,10 @@ type Coming = () => { side: string; eta: number }
 const direct = {
   bedroom: {
     track: bedroom.track as GarageTrack, edges: bedroom.edges,
-    run(scene: Scene, seed: number) {
-      const hazards = bedroomHazards(bedroom.hazards, seed, scene.world, scene.course)
+    run(scene: Scene, seed: number, _hunted?: Coming, loose = false) {
+      // With the snake out, its tank is empty.
+      const { snake } = bedroom.hazards, spec = loose ? { ...bedroom.hazards, snake: { ...snake, path: snake.path.map(([x, y]) => [x + 1e5, y] as typeof snake.path[number]) } } : bedroom.hazards
+      const hazards = bedroomHazards(spec, seed, scene.world, scene.course)
       return { bedroom: hazards, nursery: undefined, step: hazards.step, rescue: (session: Session) => bedroomRescue(session), riding: (_car: GarageCar): string | undefined => undefined }
     },
   },
@@ -116,7 +116,7 @@ const direct = {
 const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
   bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: kitchenRace, garage: garageRace, garden: gardenRace, supermarket: supermarketRace, beach: beachRace,
 }
-const collects: Partial<Record<BuiltRoom, Collect>> = { bedroom: rules.glow, nursery: rules.bubbles, desk: rules.photos, supermarket: rules.shopping, beach: rules.shells }
+const collects: Partial<Record<BuiltRoom, Collect>> = { nursery: rules.bubbles, desk: rules.photos, supermarket: rules.shopping, beach: rules.shells }
 export const collecting = (room: BuiltRoom) => collects[room]
 type Extras = NonNullable<Parameters<typeof trackRace>[1]>
 type Scene = Parameters<Extras>[0]
@@ -139,7 +139,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   }
   const race = drawn ? trackRace(direct[drawn].track, scene => {
     props = scene.props
-    const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined)
+    const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task')
+    support = scene.world.support
     return { step: cars => run.step(cars), driver: run.rescue, clear: () => true, moving: true, state: () => ({}) }
   }, sample => direct[drawn].edges[sample])
     : room === 'bathroom' ? trackRace(bathroom.track, scene => {
@@ -164,7 +165,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // The player starts at the back, with everyone to pass.
   if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) } else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
   const me = race.driver(0), task = collects[room] ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
-  const pickups = event !== 'task' || !collects[room] ? [] : lay(race.course.pose, n, finishSample, task.count, task.offs).map(pickup => room === 'bedroom' && onBed(pickup) ? { ...pickup, z: pickup.z + 50 } : pickup)
+  const pickups = event !== 'task' || !collects[room] ? [] : lay(race.course.pose, n, finishSample, task.count, task.offs)
   // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found.
   const hidden = ticket ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
   const run = {

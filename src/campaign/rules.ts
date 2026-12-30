@@ -2,6 +2,8 @@
 // is stepped 120 times a second, and says what is to be seen (`things` and `marks`, drawn by thing-view.ts) and how it went. No drawing.
 import { bathroom } from '../bathroom/bathroom-course.ts'
 import type { bathroomHazards } from '../bathroom/hazards.ts'
+import { bedroom } from '../bedroom/bedroom-course.ts'
+import type { snakeAt } from '../bedroom/hazards.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { track as shed } from '../garage/garage-course.ts'
@@ -41,6 +43,8 @@ export type Rule = {
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
   threat?(): Spot | undefined
+  /** The Bedroom's snake, when it is out of its tank. */
+  snake?(): ReturnType<typeof snakeAt>
   /** Something to steer for, for the map. */
   goal?(): Spot | undefined
   /** Cars that are not in the race, by slot: Nine on the tow rope, and Ace. */
@@ -321,6 +325,144 @@ function dryRun(table: Table, { laps, clock, most }: { laps: number; clock: numb
   }
 }
 
+// ---------------------------------------------------------------- the Bedroom's snake
+const reptile = bedroom.hazards.snake
+/** The snake is out of its tank. Catch it up and tap its tail three times. After each of the first two it turns and strikes; after the third it
+ *  has had enough, and comes after the car, which leads it round to its tank and in. */
+function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number; taps: number; bites: number; clock: number }): Rule {
+  const { race, per, support } = table, { course } = race, me = race.driver(0), life = lives(false, bites), { long, tank } = reptile
+  const home = course.locate((tank.x0 + tank.x1) / 2, reptile.lane, 0).sample, start = me.sample, reach = 46, weave = 40
+  type Mood = 'flees' | 'bolts' | 'turns' | 'waits' | 'aims' | 'strikes' | 'spent' | 'follows' | 'home'
+  let mood: Mood = 'flees', since = 0, tapped = 0, spared = 0, left = clock, nose = 900, speed = quick * .7, aside = 0, way = 1, back = 0, rests = 0, told = false, tankAt = 0
+  let ring: (Spot & { off: number }) | undefined
+  const turn = (next: Mood) => { mood = next; since = 0 }
+  const spotAt = (units: number, off: number) => { const at = beside(table.place(units), off); return { x: at.x, y: at.y, z: support?.(at.x, at.y, at.z + 30, 40)?.height ?? at.z } }
+  /** Where its nose has been, newest last: the rest of it goes the same way. */
+  const trail = Array.from({ length: 130 }, (_, i) => { const units = nose - (129 - i) * 6; return spotAt(units, weave * Math.sin(units / 120)) })
+  function creep() {
+    const head = spotAt(nose + back, aside), end = trail.at(-1)!
+    if (Math.hypot(head.x - end.x, head.y - end.y) < 5) return
+    trail.push(head)
+    if (trail.length > 190) trail.shift()
+  }
+  /** The place on its body this far from its nose. */
+  function along(d: number) {
+    let far = 0
+    for (let i = trail.length - 1; i > 0; i--) {
+      const a = trail[i], b = trail[i - 1], step = Math.hypot(a.x - b.x, a.y - b.y)
+      if (far + step >= d) { const k = (d - far) / (step || 1); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }
+      far += step
+    }
+    return trail[0]
+  }
+  const level = (units: number) => { const z = table.place(units).z; return [-420, -210, 160].every(more => Math.abs(table.place(units + more).z - z) < 7) }
+  const poised = () => mood === 'aims' ? Math.min(1, since / .5) : mood === 'strikes' ? Math.max(0, 1 - Math.max(0, since - .3) / .4) : 0
+  const lunge = () => mood === 'strikes' ? since < .13 ? since / .13 : Math.max(0, 1 - Math.max(0, since - .3) / .4) : 0
+  function bitten(speed: number) {
+    life.lost++
+    spared = 1.6
+    hop(me.car, speed, 190)
+    table.moment('grab')
+    table.say(life.over() ? '' : life.left() ? `Bitten! ${count(life.left(), 'life').replace('lifes', 'lives')} left.` : 'Last chance. Not one more!', 2)
+  }
+  const body = (): ReturnType<typeof snakeAt> => {
+    const coil = poised(), strike = lunge(), neck = long * .36, tip = trail.at(-1)!, to = ring ?? tip
+    return { body: Array.from({ length: 45 }, (_, i) => {
+      const d = (i / 44) ** 1.15 * long, at = along(d), k = Math.max(0, 1 - d / neck)
+      if (!k || !coil) return at
+      // Reared up and drawn into an S, and then out along the way it strikes.
+      const dx = to.x - tip.x, dy = to.y - tip.y, far = Math.hypot(dx, dy) || 1, bend = Math.sin(k * 2 * Math.PI) * 30 * coil * (1 - strike), out = k ** 1.4 * strike * Math.min(far, neck * 1.25) - k * 34 * coil * (1 - strike)
+      return { x: at.x + dx / far * out - dy / far * bend, y: at.y + dy / far * out + dx / far * bend, z: at.z + coil * k ** 1.6 * (38 - 22 * strike) }
+    }), coil, strike, way, gliding: mood === 'flees' || mood === 'follows', struck: false, since: 0, warns: mood === 'aims' || mood === 'waits' }
+  }
+  return {
+    step() {
+      since += fixedStep
+      spared -= fixedStep
+      left = Math.max(0, left - fixedStep)
+      const { car } = me, at = table.along(), tail = nose - long - at
+      if (mood === 'flees' || mood === 'bolts') {
+        // Quick enough to need chasing, and never out of sight for long. It tires if nobody has caught it up.
+        const wanted = mood === 'bolts' ? 640 : quick * (1 - Math.min(.4, Math.max(0, since - 12) * .03)) * (tail > 520 ? .45 : tail > 200 ? .68 : .76 + .03 * tapped)
+        speed += Math.max(-9, Math.min(9, wanted - speed))
+        nose += speed * fixedStep
+        aside += (weave * Math.sin(nose / 120) - aside) * .06
+        if (mood === 'bolts' && tail > (tapped < taps && told ? 260 : 330)) {
+          if (!told) turn('flees')
+          else if (level(nose)) { told = false; way = aside > 0 ? -1 : 1; turn('turns') }
+        }
+        if (mood === 'flees' && spared < 0 && car.phase !== 'crashed') for (let d = long * .42; d <= long; d += 26) {
+          const part = along(d)
+          if (Math.abs(part.z - car.z) > 40 || Math.hypot(part.x - car.x, part.y - car.y) > 32) continue
+          tapped++
+          spared = 1.4
+          car.vx *= .82
+          car.vy *= .82
+          car.charge = Math.min(1, (car.charge ?? 1) + .5)
+          table.moment('good')
+          if (tapped >= taps) { table.say('It’s had enough! Drive past it.', 3); turn('spent') }
+          else { table.say(tapped === 1 ? 'Got its tail! Now it’s cross.' : 'Twice! Look out, it’s coming round.', 2); told = true; turn('bolts') }
+          break
+        }
+      } else if (mood === 'turns') {
+        // Round in its own width, to look back down the road.
+        const k = Math.min(1, since / .75), angle = Math.PI * k
+        back = 62 * Math.sin(angle) - 40 * k
+        aside += way * 96 * fixedStep / .75 * Math.sin(angle) * 1.2
+        aside = Math.max(-70, Math.min(70, aside))
+        if (k === 1) turn('waits')
+      } else if (mood === 'waits') {
+        if (nose - at < 610 && nose - at > 0 && down(car)) { turn('aims'); table.moment('warn'); table.say('Hissss!', .8) }
+        else if (at > nose + 60) { turn('bolts'); spared = 1.4 }
+      } else if (mood === 'aims') {
+        // It follows the car, and then makes up its mind.
+        if (since < .5) { const { heading } = course.pose(me.sample), ahead = Math.max(40, Math.min(420, (1.28 - since) * Math.max(0, car.vx * Math.cos(heading) + car.vy * Math.sin(heading)))), off = Math.max(-66, Math.min(66, lateral(table))); ring = { ...spotAt(Math.min(nose - 40, at + ahead), off), off } }
+        if (since > 1.15) turn('strikes')
+      } else if (mood === 'strikes') {
+        if (since - fixedStep < .13 && since >= .13 && ring) {
+          table.moment('bang')
+          if (car.phase !== 'crashed' && Math.abs(car.z - ring.z) < 40 && Math.hypot(car.x - ring.x, car.y - ring.y) < reach) bitten(.3)
+          else table.say('Missed! After it!', 1.2)
+        }
+        if (since > .75) { ring = undefined; back = 0; spared = 1; turn('bolts') }
+      } else if (mood === 'spent') {
+        if (at > nose + 260) { tankAt = (((home - start) % course.n + course.n) % course.n) * per; while (tankAt < at + 500) tankAt += course.length; speed = quick * .6; table.moment('warn'); table.say('Now it wants you! Lead it back to its tank.', 3.5); turn('follows') }
+      } else if (mood === 'follows') {
+        const gap = at - nose
+        rests -= fixedStep
+        if (rests < 0) {
+          const wanted = Math.max(quick * .58, Math.min(quick * 1.32, quick * .9 + .8 * (gap - 250)))
+          speed += Math.max(-5, Math.min(5, wanted - speed))
+          nose = car.phase === 'crashed' ? Math.max(nose, Math.min(nose + speed * fixedStep, at - 230)) : nose + speed * fixedStep
+          aside += (weave * .8 * Math.sin(nose / 120) - aside) * .06
+          if (gap < 34 && spared < 0 && car.phase !== 'crashed') { bitten(.9); sweep(table, 440); rests = 1.3 }
+        }
+        if (nose > tankAt + 150 && at > nose) { table.moment('good'); table.say('Got it!', 2); turn('home') }
+      }
+      creep()
+    },
+    outcome: () => life.over() ? { stars: 0, line: 'Squeezed.' } : mood === 'home' && since > 1.2 ? { stars: life.stars(), line: life.lost ? `Back in its tank. ${count(life.lost, 'bite')}.` : 'Back in its tank, and never a bite!' } : left ? undefined : { stars: 0, line: 'It’s gone down the back of the wardrobe.' },
+    hud: () => (mood === 'follows' ? Math.max(0, Math.round((tankAt - table.along()) / 545)) + ' m to its tank' : mood === 'spent' ? 'Drive past it' : `Tail taps ${tapped} of ${taps}`) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
+    clock: () => left,
+    snake: body,
+    marks: () => mood === 'follows' || mood === 'home' ? [{ x: (tank.x0 + tank.x1) / 2, y: reptile.lane, z: 1, radius: 90, tone: 'safe' }]
+      : (mood === 'aims' || mood === 'strikes' && since < .2) && ring ? [{ ...ring, z: ring.z + 2, radius: reach, tone: mood === 'aims' && since < .5 ? 'warn' : 'hot' }]
+      : mood === 'flees' && spared < 0 ? [{ ...along(long * .86), radius: 30, tone: 'blue' }] : [],
+    goal: () => mood === 'follows' ? { x: (tank.x0 + tank.x1) / 2, y: reptile.lane, z: 0 } : along(long * .8),
+    threat: () => mood === 'follows' ? along(60) : mood === 'flees' ? along(long * .8) : mood === 'waits' || mood === 'aims' ? trail.at(-1) : undefined,
+    advice: {
+      off(sample) {
+        if (ring && mood === 'aims') return ring.off > 0 ? ring.off - 96 : ring.off + 96
+        if (mood === 'spent') return aside > 0 ? -58 : 58
+        if (mood !== 'flees') return 0
+        // Where its tail lies on this piece of road.
+        const { x, y, heading } = course.pose(sample), near = [.6, .75, .9].map(part => along(long * part)).reduce((a, b) => Math.hypot(a.x - x, a.y - y) < Math.hypot(b.x - x, b.y - y) ? a : b)
+        return Math.hypot(near.x - x, near.y - y) < 160 ? Math.max(-60, Math.min(60, (near.y - y) * Math.cos(heading) - (near.x - x) * Math.sin(heading))) : 0
+      },
+    },
+  }
+}
+
 // ---------------------------------------------------------------- the Study's cat
 /** The cat waits at a ball of yarn. Drive at the yarn until its ring turns red, then get out of the way: it pounces on the yarn instead. */
 function catHunt(table: Table, { tangles, laps, soaks }: { tangles: number; laps: number; soaks: number }): Rule {
@@ -543,11 +685,12 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
 
 // ---------------------------------------------------------------- room by room
 /** What a quick driver averages on each track, in units/s: the game's own computer driver at its best. */
-const quick = { bathroom: 376, games: 366, garage: 347, garden: 382, supermarket: 346 }
+const quick = { bedroom: 370, bathroom: 376, games: 366, garage: 347, garden: 382, supermarket: 346 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'games/task': 214, 'garage/task': 762, 'garage/boss': 1010, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'garage/task': 762, 'garage/boss': 1010, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
+  'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 2, clock: 160, most: [0, 1, 3] }),
   'bathroom/boss': table => {
     const { course } = table.race, there = course.locate(sink.x, sink.y, sink.z).sample, from = course.finishSample
