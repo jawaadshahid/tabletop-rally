@@ -20,5 +20,7 @@ Review this checklist when preparing a public release. Record decisions, owners,
 ## Sustainability and distribution
 
 - [ ] At beta start, assign the [weekly then monthly review](operations.md#beta-review), confirm access to aggregates and set provider alerts. Record budget, rollback and sustained capacity evidence.
+- [ ] Test [save transfer](driver-profiles.md#transfer-a-local-save) from Render to www and between installed and browser contexts on iOS and Android. Cancel an import, try a malformed file, then check a valid one. Explain that downloaded copies survive deletion. Revisit local records before cloud progression.
+- [ ] Verify a www room invite from both production entry points. Check the apex keeps the room query, join with two phones, reconnect, return to the lobby and test microphone permission on the new origin. Check WSS, profile requests and the manifest after hosting changes. Keep credentials and session state out of invites.
 - [ ] Verify guest invitations, installed launch and browser storage boundaries. Check billing, recovery and music rights before any paid or store release. Confirm which modes actually work offline.
 - [ ] Price voice relay, eligibility checks, support and moderation separately. Leave public voice off if unresolved.

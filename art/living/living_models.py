@@ -197,10 +197,10 @@ def floor(name, g, faces):
             n = (k + 1) % 4
             m.sheet(material, c, [(*a[k], z), (*a[n], z), (*b[n], z), (*b[k], z)])["lies"] = True
     for k in range(4):                                                    # the boards beyond it, each its own piece
-        strip(("#b08f6c", "#a07f5c", "#b89672", "#a78661")[k], .078 * k, .078 * (k + 1) - .0015, .0004, "timber")
-    strip("#3a261a", .311, .345, .0004)
-    strip("#e6d3b0", .345, .362, .0004, "timber")
-    strip("#3a261a", .362, .378, .0004)
+        strip(("#b08f6c", "#a07f5c", "#b89672", "#a78661")[k], .078 * k, .078 * (k + 1) - .0015, .0012, "timber")
+    strip("#3a261a", .311, .345, .0012)
+    strip("#e6d3b0", .345, .362, .0012, "timber")
+    strip("#3a261a", .362, .378, .0012)
 
 
 def laid(m, material, colour, points, box, smooth=True):
@@ -597,7 +597,7 @@ def vacuum_dock(m, s, w, d, h):
 @model("Tambourine")
 def tambourine(m, s, w, d, h):
     """A tambourine from the music corner: a wooden hoop, a skin, and pairs of jingles in its slots."""
-    r = w / 2 * 1.5
+    r = w / 2 * 1.06
     m.turned("timber", "#c98a52", [(r * .94, 0), (r, 0), (r, h), (r * .94, h)], sides=36)
     m.turned("satin", "#efe6d2", [(0, h - .002), (r * .95, h - .002)], sides=32)
     for k in range(6):
@@ -747,7 +747,7 @@ def guitar(m, s, w, d, h):
     m.cut("timber", spruce, [(x0 + long / 2 + (x - x0 - long / 2) * .985, y * .975) for x, y in outline], .0012, (0, 0, top), smooth=True)
     hole = x0 + long * .66
     top += .0012
-    for r, c, lift in ((.058, dark, .0003), (.056, "#e9d9b0", .0004), (.053, side, .0005), (.050, "#e9d9b0", .0006), (.047, "#0c0a09", .0007)):
+    for r, c, lift in ((.058, dark, .0003), (.056, "#e9d9b0", .0014), (.053, side, .0025), (.050, "#e9d9b0", .0036), (.047, "#0c0a09", .0047)):
         m.turned("matte", c, [(r, 0), (0, 0)], (hole, 0, top + lift), sides=32)
     m.cut("gloss", "#3a1f16", [(hole - .012 + .085 * math.cos(a) * (1.1 if math.cos(a) < 0 else .5), -.062 - .034 * math.sin(a)) for a in (k * PI / 10 for k in range(20))], .0008, (0, 0, top), smooth=True)
     bridge = x0 + long * .27
@@ -1077,12 +1077,12 @@ def bookcase(m, s, w, d, h):
             if (k + j) % 4 == 3 and b - a > .3:
                 b2 = a + (b - a) * .62
                 with m.moved(((a + b2) / 2, -.02, z)):
-                    office.book_row(m, b2 - a, d - .08, min(room, .27), covers[(k * 9 + j * 5) % 42:] + covers[:(k * 9 + j * 5) % 42])
+                    office.book_row(m, b2 - a, d - .08, min(room, .27), covers[(k * 9 + j * 5) % 42:] + covers[:(k * 9 + j * 5) % 42], proud=.0009)
                 with m.moved(((b2 + b) / 2, -.03, z)):
                     things.pile(m, b - b2 - .02, .2, min(.12, room * .5), .0, covers=[(k * 7 + i * 3) % 36 for i in range(4)])
             else:
                 with m.moved(((a + b) / 2, -.02, z)):
-                    office.book_row(m, b - a, d - .08, min(room, .24 + .04 * ((k + j) % 3)), covers[(k * 11 + j * 7) % 42:] + covers[:(k * 11 + j * 7) % 42])
+                    office.book_row(m, b - a, d - .08, min(room, .24 + .04 * ((k + j) % 3)), covers[(k * 11 + j * 7) % 42:] + covers[:(k * 11 + j * 7) % 42], proud=.0009)
 
 
 @model("Plant pot")
@@ -1438,6 +1438,7 @@ def coffee_table(m, s, w, d, h):
         office.magazines(m, s, .22, .3, .05)
 
 
+MODELS["Arm post"] = nothing                                           # the record deck draws it
 MODELS["Plank bridge"] = nothing                                       # the shelf plank that the road's own face makes: two boards in one place shade each other black
 
 
@@ -1602,7 +1603,21 @@ FINISHES["glow"] = dict(rough=.5)
 def edge_run(m, s, *_):
     """A thing that follows the road's edge along its own line."""
     route = [p for p in ROUTE if abs(p[2] - s["z0"]) < 60] or ROUTE
-    living_edges.KINDS[s["kind"]](Maker("Edge " + s["kind"], None, 0, 0, s["z0"], 0), living_edges.Line(s["path"], route), s["high"] * U)
+    line, before = living_edges.Line(s["path"], route), set(bpy.data.objects)
+    for _ in range(3):
+        living_edges.KINDS[s["kind"]](Maker("Edge " + s["kind"], None, 0, 0, s["z0"], 0), line, s["high"] * U)
+        made = [o for o in bpy.data.objects if o not in before]
+        bpy.context.view_layer.update()
+        # What stands out past the face that stops a car is something it drives through. Lay the row again, that much further back.
+        floor = s["z0"] * U
+        out = living_edges.Line(s["path"], route).over([w.to_2d() for o in made for w in (o.matrix_world @ v.co for v in o.data.vertices) if floor + .002 < w.z < floor + .042])
+        if out < .003:
+            break
+        print(f"  {s['kind']} stood {out * 1000:.0f} mm into the road")
+        line = line.pushed(out)
+        if _ < 2:
+            for o in made:
+                bpy.data.objects.remove(o)
 
 
 @model("Edge block")

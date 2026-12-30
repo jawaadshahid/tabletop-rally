@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { opensMenu, soloTrack, newRoomUrl, soloRaceIn, soloRaceUrl } from '../src/launch.ts'
+import { inviteUrl, opensMenu, soloTrack, newRoomUrl, soloRaceIn, soloRaceUrl } from '../src/launch.ts'
 import { readSoloSetup, soloRaceDropped } from '../src/solo-setup.ts'
 
 test('launch suggests Nursery or Garden and respects an explicit choice', () => {
@@ -56,4 +56,14 @@ test('a solo race back in its lobby is one the server has lost', () => {
   // Opening the room, waiting for the track, starting, racing again, and a connection that comes back to the same race.
   for (const [before, now] of [[undefined, 'practice'], ['practice', 'practice'], ['practice', 'countdown'], ['finished', 'countdown'],
     ['racing', 'racing'], ['racing', 'finished'], ['racing', undefined]]) assert.equal(soloRaceDropped(before, now), false, `${before} to ${now}`)
+})
+
+test('production shares a clean www invite without changing the host page or preview origin', () => {
+  const code = '0123456789abcdef'
+  for (const host of ['ledgegp.com', 'www.ledgegp.com', 'tabletop-rally.onrender.com']) {
+    const page = new URL('https://' + host + '/?metrics=1&track=desk&utm_source=example#create')
+    assert.equal(inviteUrl(page, code), 'https://www.ledgegp.com/?room=' + code)
+    assert.equal(page.hash, '#create')
+  }
+  assert.equal(inviteUrl(new URL('http://localhost:8080/game/?debug=1'), code), 'http://localhost:8080/game/?room=' + code)
 })

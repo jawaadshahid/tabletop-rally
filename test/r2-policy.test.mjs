@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { approvedRelease, deliveryKey, fingerprint } from '../server/asset-delivery.ts'
-import { cleanupPlan, nextRelease, trialFiles } from '../scripts/r2-policy.mjs'
+import { cleanupPlan, confirmActiveRelease, nextRelease, trialFiles } from '../scripts/r2-policy.mjs'
 
 const a = 'a'.repeat(40), b = 'b'.repeat(40), c = 'c'.repeat(40)
 const key = text => deliveryKey('garage-a1234567.m4a', Buffer.from(text))
@@ -34,4 +34,20 @@ test('protection starts at retirement, pins and rollbacks survive, foreign asset
   const back = nextRelease(updated, c, [first], [], [], 129 * day)
   assert.deepEqual(cleanupPlan(back, objects, [], 132 * day), [])
   assert.deepEqual(cleanupPlan(back, objects, [], 160 * day), [objects[1]])
+})
+
+test('cleanup requires the published revision directly from production', async () => {
+  const response = (status, release) => new Response(null, {
+    status, headers: release ? { 'X-Ledge-Release': release } : {},
+  })
+  await confirmActiveRelease(old, a, async (url, options) => {
+    assert.equal(url, 'https://www.ledgegp.com/healthz')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.cache, 'no-store')
+    return response(200, a)
+  })
+  await assert.rejects(confirmActiveRelease(old, b, async () => assert.fail()), /main must be published/)
+  for (const result of [response(301, a), response(503, a), response(200), response(200, b)]) {
+    await assert.rejects(confirmActiveRelease(old, a, async () => result), /health check|active production/)
+  }
 })
