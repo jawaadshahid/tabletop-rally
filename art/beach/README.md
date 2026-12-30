@@ -13,8 +13,8 @@ Along duckboards at the foot of the dune, over a striped towel, up a scaffold bo
 as it falls to the sea, across wet sand into a sandcastle by its drawbridge, round the keep and out over a slate, along the water's edge,
 up a slab onto the rocks between two pools, down to the wrack line, and back through the dry sand past a beach ball.
 
-Blue arrows on the ground point the way at every bend and wherever the ground changes (`WAY_ON` in `beach_models.py`). A line drawn in the
-sand marks the road. It may be crossed: the soft sand beyond only slows a car. The moat, the hole, the pools and the
+A line drawn in the sand marks the road, with an arrow every so often. Where the road turns off the groyne at the water's edge there is a
+chalked arrow on the last boards and a deeper one in the sand below. It may be crossed: the soft sand beyond only slows a car. The moat, the hole, the pools and the
 sea beyond low water are not to be driven into.
 
 ## What the beach does
