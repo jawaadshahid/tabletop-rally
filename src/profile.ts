@@ -21,7 +21,7 @@ function pickedCar() {
 }
 
 const localKey = 'rally-browser-profile'
-let browserOnly = false
+export let browserOnly = false
 let tag: string | undefined
 type Notice = { operator?: string; contact?: string; render?: boolean }
 let notice: Notice = {}
@@ -44,7 +44,7 @@ function guestMix(): Mix {
   return initialMix
 }
 
-function forgetPick() {
+export function forgetPick() {
   try { sessionStorage.removeItem(tabCar) } catch { /* Nothing was kept. */ }
 }
 
