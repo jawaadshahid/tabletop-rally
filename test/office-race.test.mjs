@@ -48,7 +48,7 @@ test('four drivers finish a Lap Race of three laps, and a rematch starts everyth
   assert.equal(room.desk.garageState().office[0], 0)
 })
 
-for (const seed of [1, 5]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
+for (const seed of [2, 5]) test('an Elimination runs to its end, with every round starting clear of everything, seed ' + seed, () => {
   const { room, step } = officeRoom(4, 'elimination', { seed, lives: 2 })
   let round = room.round, rounds = 0, view
   for (let i = 0; i < 120 * 400 && room.phase !== 'finished'; i++) {

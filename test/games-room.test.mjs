@@ -226,7 +226,7 @@ test('there is a model for everything that moves, and the files stay lighter tha
     ...hazards.buttons.flatMap(b => ['dark', 'lit'].map(how => `button.${b.set}.${how}`)), ...hazards.dominoes.row.map((_, i) => `domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`),
     'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale', 'house', 'hotel', 'chalk']
   assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
-  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
+  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Book', 'Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
   const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
   assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
 })
