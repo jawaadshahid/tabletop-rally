@@ -1,5 +1,5 @@
 // Draws the last straight (last-straight.ts), far away in the Garden's own scene, where the Garden itself is out of sight and costs nothing: a road
-// mown through tall grass, bunting along it, and the finish with its banner, which comes to bits when the mower goes through it.
+// mown through the wild patch, bunting along it, and the finish with its banner, which comes to bits when the mower goes through it.
 import { BLEND_NORMAL, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, StandardMaterial, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { GarageCourse } from '../garage/garage-physics.ts'
@@ -67,6 +67,10 @@ export function meadow(app: AppBase, metres: number) {
       grass.corner(at - dx, y - dy, -1, root)
       grass.corner(at + dx, y + dy, -1, root)
       grass.corner(at + lean, y + over, high, tip)
+      if (random() > .075) continue
+      // It is left long for the bees, and full of wild flowers: poppies, cornflowers, daisies and buttercups, each a small round head.
+      const petal = [[.74, .09, .04], [.16, .24, .72], [.93, .90, .80], [.90, .62, .06]][Math.floor(random() * 4)], big = 5 + 3 * random(), x0 = at + lean, y0 = y + over
+      for (let k = 1; k < 6; k++) for (const angle of [0, k, k + 1].map(step => step * Math.PI * 2 / 7)) grass.corner(x0 + Math.cos(turn) * Math.cos(angle) * big, y0 + Math.sin(turn) * Math.cos(angle) * big, high + Math.sin(angle) * big * .8, petal)
     }
     add(grass.mesh(), tinted)
   }

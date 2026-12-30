@@ -1,5 +1,5 @@
-// The end of the flashback, from the moment the mower comes: the last straight of last summer's final, on a road mown through grass as tall as
-// a house to a car. It is a place of its own, as it is remembered, and no part of the Garden's track. The film cuts to the mower and to a
+// The end of the flashback, from the moment the mower comes: the last straight of last summer's final, on a road mown through the wild
+// patch at the bottom of the garden, which is left long for the bees and cut once a year. It is a place of its own, as it is remembered, and no part of the Garden's track. The film cuts to the mower and to a
 // small car that will not start; Nine is driven to the line; and there the film takes over again: Nine sees the small car, stops, turns,
 // shoves it clear, and is thrown into the long grass as the mower comes through. No drawing here, so that a test can run it.
 // x is along the road and y to its left, in units; `s` is the seconds since the mower came or since the last scene began.

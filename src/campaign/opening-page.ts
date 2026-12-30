@@ -30,7 +30,7 @@ type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string
 type Point = [number, number, number]
 type Shot = { eye: Point; look: Point; fov: number }
 /** What goes through Nine's mind on the last straight, and then in the last scene, from and to when. The very last is not Nine's. */
-const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! Now?'], [2.2, 4.3, 'Oh no. The little one won’t start!'], [4.8, 6.6, 'Go, go, go!']]
+const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! It’s early!'], [2.2, 4.3, 'Oh no. The little one won’t start!'], [4.8, 6.6, 'Go, go, go!']]
 const lastThoughts: [number, number, string][] = [[.15, 1.5, 'There’s the line. I’ve won!'], [1.8, 3.2, 'But they’ll never get away…'], [4.1, 5.8, 'I have to save them.'], [acts.quiet - .2, acts.over - .9, '…Nine?']]
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }

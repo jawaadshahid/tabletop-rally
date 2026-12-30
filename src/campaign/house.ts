@@ -26,7 +26,7 @@ export const trips: readonly Room[] = [
 export const hidesTicket: Partial<Record<CourseId, [sample: number, off: number]>> = {
   bedroom: [330, 70], nursery: [420, -70], bathroom: [180, 72], desk: [440, -70], games: [560, 72], living: [130, -72], kitchen: [330, 72], garage: [150, -72], garden: [130, 72],
 }
-/** The hour the lawn is mown. */
+/** The hour the wild patch is cut. */
 export const mowingAt = 16
 /** Stars held for each open room before the next one opens: finishing all three events once is always enough. The room's boss has to have
  *  been faced as well, won or lost, so that everyone meets it and nobody is held up by it. */
