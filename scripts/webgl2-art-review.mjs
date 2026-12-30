@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const suite = process.env.ART_REVIEW_SUITE || 'all'
-if (!['all', 'reference', 'loft', 'custom'].includes(suite)) throw Error('ART_REVIEW_SUITE must be all, reference, loft or custom')
+if (!['all', 'reference', 'loft', 'custom', 'scenes-up', 'scenes-down'].includes(suite)) throw Error('ART_REVIEW_SUITE must be all, reference, loft, custom, scenes-up or scenes-down')
 const out = resolve(process.env.ART_REVIEW_OUT || 'art-review-output')
 mkdirSync(out, { recursive: true })
 const origin = 'http://127.0.0.1:4173'
@@ -133,12 +133,12 @@ async function screenshot(name, diagnostic=false) {
   return file
 }
 function diagnosticErrors(logs) {
-  return logs.filter(log => !/\/favicon\.ico(?:\b|$)/i.test(log.message) && (log.level === 'SEVERE' || /(?:Stored toys unavailable|Loft finishes unavailable|WebGL context lost|shader error|failed to load resource)/i.test(log.message)))
+  return logs.filter(log => !/\/favicon\.ico(?:\b|$)/i.test(log.message) && (log.level === 'SEVERE' || /(?:Stored toys unavailable|Loft finishes unavailable|Loft hazard art unavailable|WebGL context lost|shader error|failed to load resource)/i.test(log.message)))
 }
 const reference = [
   { name: 'garage', path: '/?track=garage&quality=low', soundGate:true },
   { name: 'home-office', path: '/home-office.html?at=0.2&cat=1' },
-  { name: 'nursery', path: '/nursery.html?at=0.42&seed=4&time=2' },
+  { name: 'nursery', path: '/?track=nursery', soundGate:true },
   { name: 'games-room', path: '/games-room.html?at=0.2' },
   { name: 'kitchen', path: '/kitchen.html?at=0.4&time=3&hold' },
 ]
@@ -178,6 +178,14 @@ async function scene(s) {
     if (!s.section) {
       result.captures.push(await screenshot(s.name))
       result.observations.push(next)
+    } else if(s.static) {
+      const state=await waitFor(s.name+' static art inspection',async()=>{
+        const here=await js(inspect)
+        return here.ready&&here.loft?.mode==='static'&&here.loft.id===s.section&&
+          here.loft.seed===s.seed&&here.loft.sign===s.sign ? here : false
+      },20_000,100)
+      result.observations.push(state)
+      result.captures.push(await screenshot(s.name))
     } else {
       // Capture an actual simulated mid-section view, not a forced camera pose.
       const middle = await waitFor(s.name + ' middle of section', async () => {
@@ -204,18 +212,30 @@ async function scene(s) {
     result.error = error.message
     try { result.observations.push(await js(inspect)); result.captures.push(await screenshot(s.name + '-failure',true)) } catch {}
     try { result.logs.push(...await call('/log', 'POST', { type: 'browser' })) } catch {}
-    console.error('FAIL', s.name, result.error)
+    console.error('FAIL', s.name, result.error, JSON.stringify(result.observations.at(-1)??{}), diagnosticErrors(result.logs).slice(0,4))
   }
 }
 
 try {
   const hasLoft = existsSync('loft.html')
-  if (suite === 'loft' && !hasLoft) throw Error('Loft not present on this ref')
+  if ((suite === 'loft' || suite.startsWith('scenes-')) && !hasLoft) throw Error('Loft not present on this ref')
   // Custom captures must be local paths, never remote URLs.
   const custom = process.env.ART_REVIEW_PATH || '/?track=garage&quality=low'
   const destination = new URL(custom, origin)
   if (suite === 'custom' && (!custom.startsWith('/') || destination.origin !== origin)) throw Error('Custom path must be local to the development server')
-  const scenarios = suite === 'custom' ? [{ name:'custom', path:destination.pathname + destination.search + destination.hash }] :
+  let inspection=[]
+  if(suite.startsWith('scenes-')) {
+    const {section,firstSection}=await import('../src/loft/route.ts')
+    const sign=suite==='scenes-up'?-1:1
+    inspection=Array.from({length:20},(_,i)=>section(4,i).id).map(id=>{
+      let seed=0
+      while(section(seed,firstSection(seed,id)).sign!==sign && seed<500)seed++
+      if(seed===500) throw Error('Could not find mirrored layout for '+id)
+      return {name:'loft-'+id+'-'+suite.slice(7),section:id,seed,sign,static:true,
+        path:'/loft.html?section='+id+'&seed='+seed+'&review=1&inspect=600'}
+    })
+  }
+  const scenarios = inspection.length ? inspection : suite === 'custom' ? [{ name:'custom', path:destination.pathname + destination.search + destination.hash }] :
     [...(suite !== 'loft' ? reference : []), ...(suite !== 'reference' && hasLoft ? loft : [])]
   start(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], 'Vite')
   const driver = process.env.CHROMEDRIVER || (process.env.CHROMEWEBDRIVER ? join(process.env.CHROMEWEBDRIVER, 'chromedriver') : 'chromedriver')

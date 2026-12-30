@@ -79,3 +79,24 @@ draw calls. The harness now dismisses the Garage overlay with a normal browser
 click, chooses another Nursery location, rejects nearly uniform JPEG centres
 rather than trusting draw calls alone, and checks the Loft canvas dimensions.
 A passed capture is still not an automated visual acceptance decision.
+
+### Actual artwork inspection across an entire Loft set
+
+The Loft development branch adds two optional suites: `scenes-up` and
+`scenes-down`. They take one static, actual engine-rendered midpoint view of
+each of the twenty section types for the specified seed orientation. These
+require the Loft's development-only `review=1&inspect=600` camera view (not a
+race-state modification). Each is deliberately distinct from the `loft`
+driving/crossing suite. To trigger without workflow_dispatch on the default
+branch, push the candidate to `art-review/loft-scenes-up-<pass>` and
+`art-review/loft-scenes-down-<pass>`. Review all returned JPEGs, and use the
+driving/crossing suite separately for actual animation and streaming evidence.
+Do not use these as merge checks or performance tests.
+
+The second [hosted run](https://github.com/jawaadshahid/tabletop-rally/actions/runs/52811685690)
+successfully captured Garage without its gate; all four Loft driving scenes and
+crossings, Home Office, Games Room and Kitchen also rendered. Nursery's standalone
+developer preview produced a blank frame again, correctly failed the screenshot
+check, and is not counted as visual evidence. The reference now uses the same
+direct production-game route as Garage (on the local dev server). The software
+renderer does not establish any fault on actual phones.
