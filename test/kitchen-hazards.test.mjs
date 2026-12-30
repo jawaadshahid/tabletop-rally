@@ -409,3 +409,22 @@ test('the start is clear of everything, and no more than a third of the lap is s
   assert.ok((slick + wet) / n < 1 / 3, `${((slick + wet) / n * 100).toFixed(0)}% of the lap`)
   assert.ok(slick > 30, 'the fridge is frosty')
 })
+
+test('the frost in the fridge costs a car some of its steering and none of its speed', () => {
+  /** Speed after two thirds of a second straight along the back of the shelf, and how far it swerves; `with` changes what is under it. */
+  const run = (steering, change = {}) => {
+    const { session, car } = at(.36, .8, 1.09, { calm: true }), { world } = session, real = world.support, [x, y] = plan(.3, .3)
+    world.support = (...where) => { const under = real(...where); return under && { ...under, ...change } }
+    Object.assign(car, { x, y, heading: 0, vx: 120, vy: 0 })
+    assert.ok(real(x, y, car.z)?.ice, 'on the shelf')
+    for (let i = 0; i < 60; i++) {
+      if (change.grip === 1) delete car.tyres           // or it would drive on with frost on its tyres, which slows it a little
+      session.tick({ ...idle, gas: true, steering })
+    }
+    return { speed: Math.hypot(car.vx, car.vy), across: Math.abs(car.y - y) }
+  }
+  const frost = run(0), road = run(0, { kind: 'bench', paint: undefined, ice: false, grip: 1 }), wet = run(0, { ice: false })
+  assert.ok(Math.abs(frost.speed - road.speed) < 1, `${frost.speed.toFixed()} on frost, ${road.speed.toFixed()} with full grip`)
+  assert.ok(wet.speed < road.speed * .85, `${wet.speed.toFixed()} if it were only slippery`)
+  assert.ok(run(.4).across < run(.4, { kind: 'bench', paint: undefined, ice: false, grip: 1 }).across, 'and it turns less sharply')
+})

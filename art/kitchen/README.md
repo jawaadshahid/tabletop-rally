@@ -23,7 +23,7 @@ production build.
 - Every ramp is solid from above and from its sides: `propped` draws what holds one up, and `filled` is what cars hit, as wide as the ramp. A new ramp needs one of them.
 - The fridge's back, left side and door always stay in sight, so that a car is plainly inside one; its right side and roof turn to glass (`clears`).
 - The `shortcut` goes up the cheese on to the toaster and down the forks to the trolley, past the whole fridge. The toast pops every
-  six seconds and throws whoever is on the toaster. Whoever drives up and waits saves about two seconds on average: nearly five if it pops at once, and
+  six seconds and throws whoever is on the toaster. Whoever drives up and waits saves a little over a second on average: nearly five if it pops at once, and
   a car that has just missed it loses about one. Keep checkpoints off the stretch of road it leaves out.
 - `build_kitchen_art.py` makes what the kitchen looks like from that layout, with its light baked in, as Games Room's script does. Run
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/kitchen/build_kitchen_art.py` after every change of
@@ -54,6 +54,6 @@ production build.
 | Toaster | Slots glow brighter, 2.4 s | Throws cars high over the forks, and sets them down facing along them | The road |
 | Kitchen knife | Lifts by its handle and shakes, with a red line where it will fall, 1.4 s; the carrot is pushed on under it | Chops every 4 s: a car under it crashes, the carrot gets a round shorter, and rounds fly across the road. After six chops a new carrot rolls up. Lying on the board the knife is a low wall, and so is the carrot | The inner half of the board is always free |
 
-The fridge's frosty shelf, soap, egg white and melted ice are slippery, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes, eggs and rounds of carrot give way: a car knocks them away and keeps nearly all its speed.
+The fridge's frosty shelf is ice: it takes half a car's grip for steering and none of its speed. Soap, egg white and melted ice are slippery and slow a car a little, honey slows (there are biscuits over half of it), and the rolled-out dough leaves floury tyre tracks, as soap leaves green ones. Peas, grapes, eggs and rounds of carrot give way: a car knocks them away and keeps nearly all its speed.
 The sink's sides are solid under the worktop, so a car that falls in crashes there.
 `test/kitchen-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.

@@ -1,5 +1,7 @@
 # Working in Tabletop Rally
 
+Before work and at review, follow the [running-cost check](docs/operations.md#running-cost-check). Flag any potential increase to the maintainer early and in the PR, including free-tier usage, and explain unknowns or why there is no impact.
+
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant sections of [README.md](README.md) first. Follow the contributor's brief. Explain effects in terms a driver or designer can check in the game.
 
 Before public release, review the [pre-launch checklist](docs/pre-launch.md) for voice eligibility, age checks and profile privacy.
