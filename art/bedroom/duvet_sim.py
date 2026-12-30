@@ -25,8 +25,8 @@ bed = bodies["bed"]
 X0, Y0, X1, Y1, BED = bed["x0"] * U, bed["y0"] * U, bed["x1"] * U, bed["y1"] * U, bed["z"] * U
 A, B, C, D = ([p[0] * U, p[1] * U] for p in bed["spill"])   # the heap: its top edge on the bed's foot, a to b, and its end on the floor, d to c
 HEAP = .8                                                   # it reaches the floor this far down, as build-bedroom.mjs lays it
-STEP = .032                                                 # between the cloth's corners as it is laid: the game's has twice as many each way
-SIDES, FOOT, LONG = .14, .30, 1.55                          # how far it hangs over each side, over the foot, and how far its tongue goes on down the heap
+STEP = .036                                                 # between the cloth's corners as it is laid: the game's has twice as many each way
+SIDES, FOOT, LONG = .14, .80, 1.62                          # how far it hangs over each side of the bed, and how much of it is past the foot: at its left edge, and where the road goes down it
 SLOPE = ((C[0] + D[0]) / 2 - (A[0] + B[0]) / 2) / ((C[1] + D[1]) / 2 - Y1)      # how far the heap goes to the right for each metre towards the player
 at = lambda x, y, z: Vector((x, -y, z))                     # the plan's y runs towards the player
 
@@ -78,7 +78,7 @@ def room():
             fit = 1.03 if s["n"] == "Bolster" else 1.05 if s["n"] == "Second pillow" else .9
             hx, hy = s["halfX"] * fit, s["halfY"] * fit
             made.append(block(s["n"], [((s["x"] + cos * u * hx - sin * v * hy) * U, (s["y"] + sin * u * hx + cos * v * hy) * U) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], BED - .01, s["z1"] * U * (1.02 if s["n"] != "Pillow" else .92)))
-    # The heap of clothes: wider at the floor than on top, where the road is, with a roll along each edge that keeps cars on it.
+    # The heap of clothes: wider at the floor than on top, where the road is, with a roll along its right edge that keeps cars on it.
     bm = bmesh.new()
     n, rows = 24, []
     for i in range(n + 1):
@@ -88,7 +88,7 @@ def room():
         out = [(r[0] - l[0]), (r[1] - l[1])]
         wide = math.hypot(*out)
         out = [out[0] / wide, out[1] / wide]
-        spread = .04 + z * .34
+        spread = .05 + z * .85                              # soft sides, that a duvet lies over in a slope
         rows.append([bm.verts.new(at(l[0] - out[0] * spread, l[1] - out[1] * spread, -.01)), bm.verts.new(at(l[0] - out[0] * .012, l[1] - out[1] * .012, z)),
                      bm.verts.new(at(r[0] + out[0] * .012, r[1] + out[1] * .012, z)), bm.verts.new(at(r[0] + out[0] * spread, r[1] + out[1] * spread, -.01))])
     for a, b in zip(rows, rows[1:]):
@@ -97,11 +97,11 @@ def room():
     bm.faces.new(rows[0])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     made.append(thing("Heap", bm))
-    for side, (p, q) in (("left", (A, D)), ("right", (B, C))):
+    for side, (p, q) in (("right", (B, C)),):                    # its left has none: the cloth is drawn tight over that edge
         for i in range(10):
             t0, t1 = HEAP * (.04 + .96 * i / 10), HEAP * (.04 + .96 * (i + 1) / 10)
-            ends = [at(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, BED * (1 - t / HEAP) + .012) for t in (t0, t1)]
-            made.append(capsule("Roll " + side, ends[0], ends[1], .02))
+            ends = [at(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, BED * (1 - t / HEAP) + .006) for t in (t0, t1)]
+            made.append(capsule("Roll " + side, ends[0], ends[1], .016))
     return made
 
 
@@ -112,21 +112,27 @@ def layout(pose):
     cols = round((X1 - X0 + 2 * SIDES) / STEP)
     xs = [X0 - SIDES + i * (X1 - X0 + 2 * SIDES) / cols for i in range(cols + 1)]
     longest = bed["y1"] * U - track["hazards"]["sleeper"]["hem"][0] * U       # from its top edge to the foot of the bed, when it is down
-    rows_all, rows_main = round((longest + LONG) / STEP), round((longest + FOOT) / STEP)
-    tongue = [i for i, x in enumerate(xs) if x > A[0] - .24]
     corners, places = [], {}
-    for j in range(rows_all + 1):
-        for i in range(cols + 1):
-            if j > rows_main and i < tongue[0]:
-                continue
-            y, past = hem + j * STEP, max(0, hem + j * STEP - Y1)
-            on_heap = i >= tongue[0]
-            shear = SLOPE * past + min(.05, past * .3) if on_heap else 0
-            slid = across * (1 - min(1, past / .3)) if on_heap else across
-            t = past / ((C[1] + D[1]) / 2 - Y1)
-            under = BED if not past else max(0, BED * (1 - t / HEAP)) if on_heap else BED
-            lift = .44 if not past else .3
-            places[(i, j)] = at(xs[i] + shear + slid, y, under + lift + .02 * math.sin(i * .37) * math.sin(j * .29))
+    middle = (C[1] + D[1]) / 2 - Y1
+    soft = lambda v: max(0, min(1, v)) ** 2 * (3 - 2 * max(0, min(1, v)))
+    for i in range(cols + 1):
+        # One duvet, all its width: it has slid off the foot of the bed towards the right, so more and more of it is past the foot from left to right.
+        goes = soft((xs[i] - (A[0] - 1.05)) / .78)
+        rows = round((longest + FOOT + (LONG - FOOT) * goes) / STEP)
+        for j in range(rows + 1):
+            y = hem + j * STEP
+            past = max(0, y - Y1)
+            slid = across * (1 - min(1, past / .3))
+            # Past the foot its left is drawn in, so that there is more of it than lies flat and it folds; its right spreads out over the floor.
+            centre = (A[0] + B[0]) / 2 + SLOPE * past
+            x = xs[i] + slid + SLOPE * past * goes
+            x += ((centre - x) * .07 * (1 - soft((past - .75) / .35)) if x < centre else (x - centre) * .22) * soft(past / .9)
+            down = past * goes + (.12 * past + .85 * max(0, past - .48)) * (1 - goes)      # on the left it drops down the end of the bed, and then lies on
+            t = past / middle
+            under = BED if not past else max(0, BED * (1 - t / HEAP)) * goes + max(0, BED * (1 - past / .5)) * (1 - goes)
+            lift = .44 - .30 * min(1, past / .35)
+            ruck = .022 * soft(past / .4) * math.sin(i * .95 + .9 * math.sin(j * .21)) + .02 * math.sin(i * .37) * math.sin(j * .29)
+            places[(i, j)] = at(x, min(y, Y1) + down, under + lift + ruck)
             corners.append((i, j))
     squares = [(a, b) for a, b in corners if (a + 1, b) in places and (a, b + 1) in places and (a + 1, b + 1) in places]
     return corners, places, squares, (xs[0], xs[-1], longest + LONG)
@@ -166,6 +172,16 @@ def settle(pose, frames=150):
     uvs = [None] * len(points)
     for loop, uv in zip(shape.loops, shape.uv_layers[0].data):
         uvs[loop.vertex_index] = tuple(uv.uv)
+    # It is stuffed: each of the squares it is stitched into stands up in the middle, less where the cars go, and it is thick right to its edge.
+    normals = [Vector() for _ in points]
+    for a, b, c_ in tris:
+        n = (points[b] - points[a]).cross(points[c_] - points[a])
+        for k in (a, b, c_):
+            normals[k] += n
+    for k, (u, v) in enumerate(uvs):
+        plump = (abs(math.sin(u * math.pi / .36)) * abs(math.sin(v * math.pi / .36))) ** .5
+        n = normals[k].normalized() if normals[k].length else Vector((0, 0, 1))
+        points[k] = points[k] + n * .013 * plump
     for o in made:
         bpy.data.objects.remove(o)
     bpy.data.objects.remove(cloth)
@@ -201,7 +217,8 @@ def shade(points, tris, solids):
 def heights(points, tris, cell=.03):
     """The top of the cloth over the plan, a little smoothed: 0 where there is none."""
     cloth = BVHTree.FromPolygons(points, tris)
-    x0, y0, x1, y1 = X0, Y0, max(C[0], D[0]) + .06, max(C[1], D[1]) + .06
+    # All the ground it could cover, whoever lies how: past the foot it is ground for cars wherever it is.
+    x0, y0, x1, y1 = X0 - .24, Y0, max(C[0], D[0]) + .85, max(C[1], D[1]) + .55
     nx, ny = int((x1 - x0) / cell) + 1, int((y1 - y0) / cell) + 1
     grid = np.zeros((ny, nx))
     for j in range(ny):
@@ -239,10 +256,10 @@ def look(points, tris, path):
     sun.rotation_mode = "QUATERNION"
     sun.rotation_quaternion = Vector((.25, .74, .62)).to_track_quat("Z", "Y")
     lens = bpy.data.cameras.new("Eye")
-    lens.type, lens.ortho_scale = "ORTHO", 3.6
+    lens.type, lens.ortho_scale = "ORTHO", 3.4
     eye = bpy.data.objects.new("Eye", lens)
     back = Vector((math.cos(math.radians(70)) * math.sqrt(.5), -math.cos(math.radians(70)) * math.sqrt(.5), math.sin(math.radians(70))))
-    eye.location = at((X0 + X1) / 2 + .5, (Y0 + Y1) / 2 + .7, .3) + back * 9
+    eye.location = at((X0 + X1) / 2 + .6, (Y0 + Y1) / 2 + 1.5, .3) + back * 9
     eye.rotation_mode = "QUATERNION"
     eye.rotation_quaternion = back.to_track_quat("Z", "Y")
     for x in (sun, eye):

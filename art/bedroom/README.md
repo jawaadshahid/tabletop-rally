@@ -13,7 +13,7 @@ fifth of the speed. The page is not part of the production build.
 Along the front of the room, a zigzag over the floor through a spilt energy drink, up a snowboard onto the desk, over the keyboard, down a
 mirror that leans on the desk, under the bed through the dust, round and up a longboard onto the bedside table, onto the bed behind the
 pillow, down the bed beside whoever is asleep in it, across their legs, down the duvet where it has slid off the foot of the bed, round
-the rug where the hamster is out in its ball, and past the speaker.
+the rug where the hamster is out in its ball, and home past the bookcase.
 
 ## Whoever is asleep
 
@@ -51,18 +51,20 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 - **Dust under the bed** drifts about. A ball of it clings to a car and slows it until the car is out in the open again.
 - **The keyboard** lies in the middle of the road on the desk, the size a keyboard is. A car that drives over the keys is rattled and
   slowed; there is room to pass it on either side.
-- **The snake** lives in a glass tank that the road runs through, in at one end and out at the other. Every 8.4 s it glides round to the other side, its body over
-  the road as it goes: a car hops over that. Then it lies still clear of the road, draws its neck back for a second, hissing, and strikes across the lane. A car it catches
-  is thrown to the side. It follows from the clock alone, so rooms send nothing for it. `snakeAt`; `snake-view.ts` draws it and `tank.py` its tank.
-- **The speaker** thumps. On each beat it pushes a car that is in front of it out across the road.
-- **The dart blaster** stands on a tripod by the front straight. A lamp blinks and a red dot sweeps the road for just over a second, then
-  four foam darts come one after another. Each knocks a car sideways and turns it a little. `blasterAt`.
+- **The snake** lives in a glass tank that the road runs through, in at one end and out at the other. It prowls round, its body over the road at both ends: a car hops over
+  that. When a car comes in it hurries round after it, and once it is near enough it draws its neck back for half a second, hissing, and strikes at where the car will be. It stops
+  aiming .2 s before it gets there, so braking or swerving late saves you. A car it catches is thrown to the side. `stepSnake` hunts, `snakeAt` says where all of it is,
+  `snake-view.ts` draws it and `tank.py` its tank.
+- **The dart blaster** stands on a tripod by the front straight. It picks the nearest car it can see, follows it with a red dot for most of a second, then lets off four foam darts,
+  each aimed at where the car will be. Each knocks a car sideways and turns it a little. `stepGun`, `blasterAt`.
 - **The computer overheats.** Its fans rev and then blow for a second and a half across the corner of the desk, towards the edge. The
   light bar keeps a car on. `fansAt`.
 - **The body spray** has its button held down by a rubber band. It spurts along the back lane, the way the road goes: catch it and it is as
   good as a boost up the longboard. `sprayAt`.
 - Loose things lie where they were dropped and go where they are knocked: two cans, a tennis ball, a paper cup, a foam die, a rubber
   duck, a ball of socks, a roll of tape and a pot of pens. Each kind has a model of its own in `moving.py`.
+- **Every book is loose**: ten piles and single books (`Books` in `build-bedroom.mjs`), each its own model, as big as what a car feels. A car shoves them along and keeps most of
+  its speed (`stepBooks`). There are none among the things along the edges, because a book is deeper than an edge block and cars went into it.
 
 ## Layout
 
@@ -71,8 +73,8 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
   stands in the road.
 - Each corner in `route` says what makes the road's edges up to the next one: `T` tape, `H` objects on the floor, `W` a low wall, `D` a
   drop, `O` open. The script fills open `H` edges with blocks, and `edges.py` turns those into what a floor gathers.
-- **Nothing along the road is there over and over.** `edges.py` has 45 kinds of thing (chess pieces, shoes, fruit, tools, paints...),
-  each with several pieces: 186 small and 56 long. Every block is dealt its piece from that one pack, so nothing comes round again until
+- **Nothing along the road is there over and over.** `edges.py` has 43 kinds of thing (chess pieces, shoes, fruit, tools, paints...),
+  each with several pieces. Every block is dealt its piece from that one pack, so nothing comes round again until
   everything has been out, the same kind is never within 70 cm of itself and the same piece never within three metres. When the
   script runs it prints how many times the most-used piece is out. To add a kind, write it and add it to `KINDS`.
 - `litter()` in `clutter.py` scatters crumbs, wrappers, receipts and the like where no car goes. It is flat and touches nothing.
@@ -98,8 +100,9 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
   ball, the cans). `pieces.py` has what they share, `tape.py` the tape and arrows, `make_textures.py` the cloth and carpet.
 - The floor is fitted carpet (`floor` in `furniture.py`, `pile` in `make_textures.py`): paler where the cars go round, darker under the bed.
 - The duvet's cover is one 1.44 m picture (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
-- The duvet is not in the room model: see above.
-- The sleeper is `sleeper_body.py`: skin, T-shirt and hair sculpted by script, each one surface, bent by six joints in `src/bedroom/sleeper-model.ts`. `sleeper.ts` (`framesOf`)
+- The duvet is not in the room model: see above. It is one whole duvet, as wide as the bed, that has slid off the foot to the right: more of it is past the foot on that side
+  (`layout` in `duvet_sim.py`). All of it is ground, on the road and beside it; a side that is too steep to drive up stops a car (`stepFolds`), and it gives under one (`press` in `duvet-view.ts`).
+- The sleeper is `sleeper_body.py`: skin, T-shirt and hair sculpted by script, each one surface, bent by six joints (his hair is ribbons that wear a picture of strands, `bedroom-hair.webp`) in `src/bedroom/sleeper-model.ts`. `sleeper.ts` (`framesOf`)
   and `armAt` say where the joints are, so cars hit the arm that is seen. Run `python3 art/bedroom/run.py art/bedroom/sleeper_body.py`; add `-- --look out.png face` for a picture only.
   After moving a joint run `duvet-bodies.mjs` and `duvet_sim.py` again, so that the cloth lies over it.
 - `weather()` in `build_bedroom_art.py` greys, mottles and wears everything a little, and plain plastic, paint and varnish share the `scuffed` picture. `backs()` turns over whatever was laid
@@ -107,6 +110,6 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 
 ## Not done yet
 
-- The music is Midnight Caper (`mapSongs` in `src/preferences.ts`), at the speaker's own pace: four beats to a thump.
+- The music is Midnight Caper (`mapSongs` in `src/preferences.ts`).
 - No short cut, and no test of cuts over the floor like `test/nursery-cuts.test.mjs`.
 - It has not been driven on a phone, or in a room by two people.

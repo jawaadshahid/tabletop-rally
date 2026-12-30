@@ -119,16 +119,16 @@ def duvet(n=1024):
     t = np.arange(n) / n
     band = np.clip((.25 - np.abs((t * 5) % 1 - .5)) * n / 5 / 2 + .5, 0, 1)
     pin = np.clip((.012 - np.abs((t * 5 + .5) % 1 - .5)) * n / 5 / 1.4 + .5, 0, 1)
-    base = colour("#6b86a6")
-    tone = 1 - .10 * (band[None, :] + band[:, None]) + .035
+    base = colour("#61758c")
+    tone = 1 - .075 * (band[None, :] + band[:, None]) + .035
     rgb = base * tone[:, :, None]
-    lines = np.maximum(pin[None, :], pin[:, None])[:, :, None] * .30
-    rgb = rgb * (1 - lines) + colour("#c3d0dc") * lines
+    lines = np.maximum(pin[None, :], pin[:, None])[:, :, None] * .22
+    rgb = rgb * (1 - lines) + colour("#c9ccc8") * lines
     # The filling's squares, 36 cm each, plump in the middle and drawn down along the stitching.
     u = np.abs(np.sin(np.arange(n) / n * 4 * math.pi))
     plump = (u[None, :] * u[:, None]) ** .42
     # Its big folds are real now (art/bedroom/duvet_sim.py): the picture keeps only the fine creases of cotton that has been slept under.
-    folds = blurred(rucked(n, many=90), 1.4) * .32
+    folds = blurred(rucked(n, many=90), 1.4) * .32 + blurred(rucked(n, many=230), .8) * .22
     height = folds + plump * 5 + noise(n, 6, 5) * 3
     crest = np.clip((folds - blurred(folds, 10)) / 2.2, -1, 1)
     weave, nap = twill(n), noise(n, 220, 3)

@@ -32,30 +32,31 @@ function read(file: ArrayBuffer) {
 }
 
 /** What lies under the duvet is left out, or an elbow would show through it wherever the cloth was laid a hair too low. */
-const underDuvet = [{ chunk: 'diffusePS', from: 'void getAlbedo() {', to: `
+const underDuvet = [{ chunk: 'opacityPS', from: 'void getOpacity() {', to: `
     uniform float hemLine[${hemPlaces}];
     uniform vec3 hemFrom;
-    void getAlbedo() {
+    void getOpacity() {
       float hemAt = clamp((vPositionW.x - hemFrom.x) * hemFrom.y, 0.0, ${(hemPlaces - 1).toFixed(1)});
       int hemI = int(min(hemAt, ${(hemPlaces - 2).toFixed(1)}));
       if (vPositionW.z > mix(hemLine[hemI], hemLine[hemI + 1], hemAt - float(hemI)) + hemFrom.z) discard;` }] as const
 
-export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number; x1: number }, hem: Float32Array, bedHigh: number, pillowHigh: number, metres: number, file: ArrayBuffer, painted: ImageBitmap, weave?: StandardMaterial) {
+export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number; x1: number }, hem: Float32Array, bedHigh: number, pillowHigh: number, metres: number, file: ArrayBuffer, painted: ImageBitmap, strands: ImageBitmap, weave?: StandardMaterial) {
   const device = app.graphicsDevice, root = new Entity('Sleeper', app), { rest, looks } = read(file)
   app.root.addChild(root)
   const bones = names.map(name => { const node = new GraphNode(name); root.addChild(node); return node })
   const skin = new Skin(device, rest.map(([x, y, z]) => new Mat4().setTranslate(-x, -z, y)), names)
-  const picture = new Texture(device, { name: 'Sleeper', width: painted.width, height: painted.height, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 })
-  picture.setSource(painted)
+  const pictured = (from: ImageBitmap) => { const t = new Texture(device, { name: 'Sleeper', width: from.width, height: from.height, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 }); t.setSource(from); return t }
+  const picture = pictured(painted), hairs = pictured(strands)
   const material = (look: Look['look']) => {
     const m = new StandardMaterial()
     m.name = 'Sleeper ' + look
     m.useMetalness = true
     m.metalness = 0
-    if (look === 'hair') { m.diffuseVertexColor = m.vertexColorGamma = true; m.gloss = .28; m.cull = CULLFACE_NONE } else { m.diffuseMap = picture; m.diffuse = new Color(.90, .87, .85) }
+    if (look === 'hair') { m.diffuseVertexColor = m.vertexColorGamma = true; m.gloss = .2; m.specularityFactor = .3; m.cull = CULLFACE_NONE; m.diffuseMap = m.opacityMap = hairs; m.opacityMapChannel = 'a'; m.alphaTest = .36 } else { m.diffuseMap = picture; m.diffuse = new Color(.75, .77, .81) }
     // Skin lets a little light through: it is never quite dark, and warm where it is.
-    if (look === 'skin') Object.assign(m, { gloss: .48, useSheen: true, sheen: new Color(.16, .08, .06), sheenGloss: .35, emissive: new Color(.026, .010, .007) })
+    if (look === 'skin') Object.assign(m, { gloss: .36, useSheen: true, sheen: new Color(.16, .08, .06), sheenGloss: .35, emissive: new Color(.48, .43, .42), emissiveMap: picture })
     if (look === 'shirt') { m.gloss = .10; m.cull = CULLFACE_NONE; if (weave?.normalMap) { m.normalMap = weave.normalMap; m.normalMapTiling.set(26, 13); m.bumpiness = .5 } }
+    m.alphaTest ||= .02                                               // so that the shadow it casts leaves the same out: a shadow asks only how see-through a thing is
     changeShader(device, m, underDuvet)
     m.update()
     return m
@@ -100,7 +101,7 @@ export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number;
   const shoulder = new Vec3(), elbow = new Vec3(), wrist = new Vec3(), way = new Vec3(), bend = new Vec3(), flat = new Vec3()
   /** `breath` runs from -1 to 1, and `twitch` is how hard they are stirring, 0 to 1. */
   function draw(pose: SleeperPose, arm: ReturnType<typeof armAt>, breath: number, twitch: number) {
-    const { head, spot } = framesOf(spec, pose, pillowHigh), chestAt = framesOf(spec, pose, pillowHigh).chest
+    const { head, spot, chest: chestAt } = framesOf(spec, pose, pillowHigh, arm.leans)
     // The chest: about the line of their spine.
     roll.setFromAxisAngle(Vec3.BACK, -(chestAt.turn + twitch * .03) * deg).mul(base)
     const [cx, cy, cz] = rest[0], c = spot([cx, cy, cz])
@@ -115,7 +116,7 @@ export function sleeperModel(app: AppBase, spec: SleeperSpec, bed: { x0: number;
     bones[1].setPosition(head.x * metres + at.x, (head.z + bedHigh) * metres + at.y, head.y * metres + at.z)
     bones[1].setRotation(roll)
     engine(arm.shoulder, shoulder); engine(arm.elbow, elbow); engine(arm.wrist, wrist); engine(arm.bend, bend)
-    hemFrom[2] = arm.reach > .12 ? 9 : 16 * metres
+    hemFrom[2] = 16 * metres                                      // the arm too: it comes out from under the duvet's top edge, not up through it
     for (const { instance } of drawn) { instance.setParameter('hemLine[0]', hem); instance.setParameter('hemFrom', hemFrom) }
     lay(bones[2], shoulder, way.sub2(elbow, shoulder), bend)
     lay(bones[3], elbow, way.sub2(wrist, elbow), bend)
