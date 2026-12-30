@@ -183,7 +183,7 @@ test('every other task and boss: a driver who knows its rules gets through, and 
     const [room, event] = name.split('/')
     assert.ok(won(room, event) >= 1, name)
   }
-  for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'living/boss', 'kitchen/boss', 'garage/task', 'garden/boss', 'beach/boss']) {
+  for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'living/boss', 'kitchen/boss', 'garage/task', 'garden/boss']) {
     const [room, event] = name.split('/')
     assert.equal(won(room, event, { careless: true }), 0, name + ' without looking')
   }

@@ -66,7 +66,7 @@ export function lastStraight() {
     stepGarageCar(world, car, controls)
     // The long grass takes hold of whatever runs into it, and gives it back.
     const edge = half - 16
-    if (Math.abs(car.y) > edge) { car.y = Math.sign(car.y) * edge; car.vy *= -.2; car.vx *= .985 }
+    if (Math.abs(car.y) > edge) { car.y = Math.sign(car.y) * edge; car.vy *= -.2; car.vx *= .998; car.heading = Math.atan2(Math.sin(car.heading), Math.cos(car.heading)) * .96 }
     car.x = Math.max(-60, car.x)
     run.ace += (run.ace - car.x < 620 ? 450 : 330) * fixedStep
     const wanted = Math.max(120, Math.min(straight.fastest, 330 + (car.x - run.mower - straight.keep) * .9))
