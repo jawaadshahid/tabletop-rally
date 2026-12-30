@@ -85,3 +85,5 @@ The five-minute run measured 15:12:43.089–15:17:43.100 UTC. All 29 complete se
 The 40-room run measured 15:22:44.139–15:23:44.156 UTC. All five complete server windows sent 16,000 snapshots to 80 connected drivers. The longest server send gap was 62.9 ms and simulation batch p99 ranged from 0.392 to 0.454 ms. The client received 96,080 snapshots. No backlog, disconnects, coalesced intervals, discarded simulation time, or client failures were reported.
 
 Verified workloads are 20 concurrent two-driver practice rooms for five minutes and 40 for one minute. The capacity ceiling and performance with more drivers per room remain unmeasured.
+
+For future hosting decisions use the [beta review](operations.md#beta-review). Keep this historical test separate from live service measurements.

@@ -1,3 +1,4 @@
+import { approvedRelease, assetOrigin, deliveryKey, deliveryTypes, deliveryUrl, fingerprint, releasePath } from './asset-delivery.ts'
 import { profiles } from './profiles.ts'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
@@ -6,16 +7,22 @@ import { roomPath } from '../src/room-protocol.ts'
 import { attachRooms } from './rooms.ts'
 
 const dist = new URL('../dist/', import.meta.url)
+const installFiles = new Map<string, { bytes: Buffer; mime: string }>()
+for (const filename of ['ledge.webmanifest', 'ledge-192.png', 'ledge-512.png']) {
+  installFiles.set('/' + filename, {
+    bytes: await readFile(new URL(filename, dist)),
+    mime: filename.endsWith('.png') ? 'image/png' : 'application/manifest+json',
+  })
+}
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
-const assets = new Map<string, { content: Buffer; type: string }>()
+const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
+const commit = process.env.RALLY_RELEASE_SHA ?? process.env.RENDER_GIT_COMMIT ?? ''
+const automatic = process.env.RALLY_R2_AUTO === '1' && !approved.size && /^[a-f0-9]{40}$/.test(commit)
+let verified = new Set<string>()
+const assets = new Map<string, { content: Buffer; type: string; remote?: string; id?: string }>()
 const contentTypes: Record<string, string> = {
-  '.glb': 'model/gltf-binary',
-  '.m4a': 'audio/mp4',
-  '.bin': 'application/octet-stream',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
+  ...deliveryTypes,
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -24,7 +31,26 @@ for (const entry of await readdir(new URL('assets/', dist), { withFileTypes: tru
   const type = contentTypes[extname(entry.name)]
   if (!entry.isFile() || !type) continue
   const path = 'assets/' + encodeURIComponent(entry.name)
-  assets.set('/' + path, { content: await readFile(new URL(path, dist)), type })
+  const content = await readFile(new URL(path, dist))
+  const key = automatic ? deliveryKey(entry.name, content) : undefined
+  const remote = key ? assetOrigin + '/' + key : deliveryUrl(entry.name, content, approved)
+  assets.set('/' + path, { content, type, remote, id: key && fingerprint(key) })
+}
+
+// Render can start before publishing finishes. Keep serving local bytes until verified.
+async function refreshRelease() {
+  try {
+    const res = await fetch(assetOrigin + '/' + releasePath, {
+      signal: AbortSignal.timeout(8000), redirect: 'error', cache: 'no-store',
+    })
+    verified = res.ok ? approvedRelease(await res.json(), commit) : new Set()
+  } catch {
+    verified = new Set()
+  }
+}
+if (automatic) {
+  void refreshRelease()
+  setInterval(refreshRelease, 5 * 60_000).unref()
 }
 
 const profile = profiles()
@@ -36,7 +62,13 @@ const server = createServer((request, response) => profile(request, response, ()
     return
   }
   const asset = path && assets.get(path)
-  if (asset) {
+  if (asset && asset.remote && (!asset.id || verified.has(asset.id))) {
+    response.writeHead(302, {
+      Location: asset.remote,
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    }).end()
+  } else if (asset) {
     response.writeHead(200, {
       'Content-Type': asset.type,
       'Content-Length': asset.content.length,
@@ -49,7 +81,15 @@ const server = createServer((request, response) => profile(request, response, ()
       'Content-Length': page.length,
       'Cache-Control': 'no-cache',
     }).end(isHead ? undefined : page)
+  } else if (path && installFiles.has(path)) {
+    const { bytes, mime } = installFiles.get(path)!
+    response.writeHead(200, {
+      'Content-Type': mime,
+      'Content-Length': bytes.length,
+      'Cache-Control': 'no-cache',
+    }).end(isHead ? undefined : bytes)
   } else if (path === '/healthz') {
+    if (automatic && verified.size) response.setHeader('X-Ledge-Release', commit)
     response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       .end(isHead ? undefined : 'ok\n')
   } else {

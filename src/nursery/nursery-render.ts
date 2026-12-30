@@ -2,7 +2,7 @@
 // the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
 // (office-render.ts). The bubbles, the balls, the monitor's lights and the lullaby's button are made here.
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
   TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, VertexBuffer, VertexFormat, createGraphicsDevice,
 } from 'playcanvas'
@@ -11,6 +11,7 @@ import { ballPit, ballStep } from './balls.ts'
 import { handAt, lullabyAt } from './baby.ts'
 import type { BabyLife } from './baby.ts'
 import { babyModel } from './baby-model.ts'
+import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bobble, onStuds, studSounds } from './bricks.ts'
@@ -132,14 +133,14 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world, route = garageCourse(track)
   const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadModel(app, 'Nursery', roomUrl), loadModel(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), download(babyUrl).then(file => file.arrayBuffer())])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
@@ -279,11 +280,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       // The file keeps corners as whole numbers, 0 to 65535 across the room (tighten in build_nursery_art.py).
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (let k = 0; k < order.length; k++) {
-        const i = order[k]
-        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
-        solid.push(spot.x, spot.y, spot.z)
-        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      // Whether a triangle belongs is settled before it is added. Taking it off the end again is slow in Safari, which copies the whole list.
+      for (let k = 0; k < order.length; k += 3) {
+        const [a, b, c] = [order[k], order[k + 1], order[k + 2]].map(i => where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)))
+        if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
     }
@@ -771,7 +771,10 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       instance.setParameter('material_opacity', .5)
       front.visible = true
     }
+    // The skinned baby fades independently of the furniture and needs its own shader variants.
+    doll.applyFade(.5)
     app.render()
+    doll.applyFade()
     // What glows by itself takes a setting from whatever was drawn before it: whether the first sun reaches that
     // (the engine never clears it). So each is made both ways, or some would be built again on the road.
     const bothWays = () => {

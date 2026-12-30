@@ -11,7 +11,7 @@ const X = x => (x - room.x / 2) * metre, Y = y => (y - room.y / 2) * metre, Z = 
 /** Heights: worktops and trolley, the table, its drawer, the dishwasher's rack, and in the fridge the shelf with the road on it and the one
  *  along its back. */
 const top = .9, table = .74, drawer = .62, rack = .6, middle = 1.09, shelf = 1.3
-/** How much of their grip tyres find on the fridge's frosty shelf. */
+/** How much of their grip for steering tyres find on the fridge's frosty shelf. It is ice: it does not slow a car down. */
 const frozen = .5
 const half = .17, broad = .22, thin = .15
 
@@ -68,9 +68,9 @@ const shortcut = { half: .09, path: [[.75, 3.22, top], [.75, 3.12, top], [.75, 2
 const driveOver = new Set()
 const surfaces = [], shapes = [], colliders = [], loose = []
 /** Faces to drive on, drawn exactly where they are. */
-function surface(kind, faces, c, { grip = 1, noRecover = false, g, paint } = {}) {
+function surface(kind, faces, c, { grip = 1, noRecover = false, g, paint, ice } = {}) {
   let group = surfaces.find(s => s.kind === kind && s.grip === grip && s.noRecover === noRecover)
-  if (!group) surfaces.push(group = { kind, grip, noRecover, ...paint && { paint }, tris: [] })
+  if (!group) surfaces.push(group = { kind, grip, noRecover, ...paint && { paint }, ...ice && { ice }, tris: [] })
   for (const face of faces) {
     const p = face.map(([x, y, z]) => [r2(X(x)), r2(Y(y)), r2(Z(z))])
     for (let i = 1; i + 1 < p.length; i++) group.tris.push(...p[0], ...p[i], ...p[i + 1])
@@ -240,13 +240,15 @@ ramp([.3, 2.15, top], [.36, 1.08, middle], .38, '#d8a868', { g: 'entry' })
 propped('Bread board wedge', [.3, 2.15, top], [.311, 1.955, top + .0346], .37, top, '#b98544', { g: 'entry' })
 // Past the worktop's end the board is still low enough to creep in under from the side.
 filled('Bread board wedge', [.311, 1.955, top + .0346], [.3225, 1.75, top + .071], .37, top)
+// Nor does a car that goes over the shelf's front corner, beside the board, land inside it.
+filled('Bread board wedge', [.3225, 1.75, top + .071], [.3587, 1.1, top + .1865], .37, top)
 {
   // The bread board has a raised edge on its right: the trolley stands just below that side.
   const on = v => [.3 + .06 * v + .19 + .012, 2.15 - 1.07 * v, top + (middle - top) * v]
   for (let i = 4; i < 12; i++) { const a = on(i / 12), b = on((i + 1) / 12); box('Bread board edge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2] - .02, .02, .092, .1, '#b98544', { g: 'entry', heading: -.056 }) }
 }
 // One shelf, nothing under it to see and nothing over it: in on the left, round the milk, and out on the right.
-surface('spill', [flat(.14, deep + .05, 1.09, .44, middle), flat(.14, .44, .57, .72, middle), flat(.1, .72, .57, 1.09, middle), flat(.57, .44, .66, .69, middle)], '#c5e4f5', { ...lower, grip: frozen, paint: [.93, .97, 1] })
+surface('spill', [flat(.14, deep + .05, 1.09, .44, middle), flat(.14, .44, .57, .72, middle), flat(.1, .72, .57, 1.09, middle), flat(.57, .44, .66, .69, middle)], '#c5e4f5', { ...lower, grip: frozen, ice: true, paint: [.93, .97, 1] })
 span('Middle shelf', .14, deep + .05, 1.09, .44, middle - .012, .01, '#c5e4f5', { ...lower, solid: false })
 span('Shelf front', .1, .44, .57, 1.09, middle - .012, .01, '#c5e4f5', { ...lower, solid: false })
 span('Shelf edge', .57, .68, .59, 1.09, middle, .07, '#a9cbe0', lower)

@@ -435,10 +435,13 @@ const broken = rollBreak({ bed, pockets, blocks: [[6.27, 1.1, 6.73, 1.3]], cue: 
 // Where each of the two dice lands and where it stops, throw after throw: from the player's side of the board, across the corner.
 // Lying still they leave a car's width and more between them and on both sides.
 const throws = [[[6.60, 3.42, 6.52, 3.08], [6.44, 3.44, 6.40, 3.20]], [[6.70, 3.36, 6.42, 3.10], [6.62, 3.46, 6.53, 3.22]], [[6.36, 3.44, 6.60, 3.14], [6.52, 3.46, 6.45, 3.30]]]
-const dominoes = Array.from({ length: 13 }, (_, k) => {
-  const i = 582 + Math.round(k * 1.6), [x, y] = beside(i, -1, 112), [dx, dy] = along(i)
-  // `heading` is the way it falls: in over the road.
-  return { x: r2(x), y: r2(y), heading: r4(Math.atan2(dx, -dy)) }
+// Space the hinges evenly along this straight. Snapping to individual route samples
+// puts some neighbours closer together than the width of a tile.
+const [firstX, firstY] = beside(582, -1, 112), [lastX, lastY] = beside(601, -1, 112)
+const dominoCount = 13, fallHeading = r4(Math.atan2(lastX - firstX, firstY - lastY))
+const dominoes = Array.from({ length: dominoCount }, (_, k) => {
+  const t = k / (dominoCount - 1)
+  return { x: r2(firstX + (lastX - firstX) * t), y: r2(firstY + (lastY - firstY) * t), heading: fallHeading }
 })
 const hazards = {
   pool: { z: r2(Z(high)), radius: u(ballRadius), every: broken.every, balls: broken.paths.map(({ path, sunk }) => ({ sunk, path: path.map(([x, y]) => at(x, y)) })), aim: r4(Math.atan2(cueAim[1], cueAim[0])),

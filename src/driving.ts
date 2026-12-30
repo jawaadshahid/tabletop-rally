@@ -6,8 +6,8 @@ export interface Controls {
   steering?: number
   pedal?: number
   boost?: boolean
-  /** Rooms only: uses what a car carries, its oil or its jets (power-ups.ts). */
-  use?: boolean
+  /** Rooms only: uses what a car carries (power-ups.ts): the kind named, or true for the newest. */
+  use?: boolean | 'slick' | 'jets' | 'horn'
   /** Rooms only: the heading the steering stick points along. The server turns it into steering (server/rooms.ts). */
   aim?: number
 }
@@ -28,11 +28,19 @@ export interface CarState {
   driftDirection?: number
   driftGrace?: number
   skidTime?: number
+  /** A power-up (power-ups.ts): the seconds of supercharged boost left. */
+  supercharge?: number
 }
 
 export const fixedStep = 1 / 120
 export const roadHalfWidth = 91
 export const maxRoadSpeed = 435
+export const boostSpeed = 540
+/** What a car on the usual boost in fact settles at on the level: its pull carries it a little past that. */
+export const boostedMost = 570
+/** Supercharged by the boost battery: the boost pulls harder, goes faster and uses none of the usual charge. */
+export const superSpeed = 640
+const superPull = 950
 const driftHandoff = .26
 
 const ramp = (value: number) => Math.min(1, Math.max(0, value))
@@ -74,6 +82,7 @@ export function stepCar(car: CarState, controls: Controls) {
   const steering = controls.steering ?? (Number(controls.right) - Number(controls.left))
   const charge = car.charge ?? 1
   const boosting = controls.boost && !controls.brake && charge > 0
+  const supercharged = boosting && (car.supercharge ?? 0) > 0
   const gas = controls.gas || controls.boost
   const pedal = controls.pedal ?? 1
   const entrySpeed = Math.hypot(car.vx, car.vy)
@@ -83,7 +92,8 @@ export function stepCar(car: CarState, controls: Controls) {
   const slide = drift * ramp((-sideways * Math.sign(steering) - 40) / 70)
   const skid = ramp((car.skidTime ?? 0) / .1) * pedal
   if (slide || skid || car.slide) car.slide = Math.max(slide, skid)
-  if (boosting) car.charge = Math.max(0, charge - dt / 3)
+  if (supercharged) car.supercharge = Math.max(0, car.supercharge! - dt)
+  else if (boosting) car.charge = Math.max(0, charge - dt / 3)
   else if (!controls.boost && charge < 1) car.charge = Math.min(1, charge + dt * (.04 + .24 * slide))
 
   // Soften the initial bite on a skid, then restore normal stopping power.
@@ -98,13 +108,13 @@ export function stepCar(car: CarState, controls: Controls) {
       forward = Math.max(-95, forward - 230 * pedal * dt)
     }
   } else if (gas) {
-    forward += (boosting ? 625 : 410) * pedal * dt
+    forward += (supercharged ? superPull : boosting ? 625 : 410) * pedal * dt
   }
   // Coast gently while the pedal thumb crosses back to gas.
   const handoff = drift > 0 && !controls.brake && !gas && !!car.driftGrace
   const drag = gas || handoff ? 1.3 - .62 * pedal : 1.3
   forward *= Math.exp(-(drag + (.32 - drag) * softBrake) * dt)
-  const limit = boosting ? 540 : maxRoadSpeed
+  const limit = supercharged ? superSpeed : boosting ? boostSpeed : maxRoadSpeed
   if (forward > limit) {
     forward = limit + (forward - limit) * Math.exp(-8 * dt)
   }

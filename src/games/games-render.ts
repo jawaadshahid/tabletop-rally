@@ -1,11 +1,12 @@
 import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolAt, puckAt, topAt } from './hazards.ts'
+import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the Games Room: the baked room from art/games/build_games_art.py, and everything that moves in it, most of it made by
 // art/games/build_games_things.py.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the home office (office-render.ts).
 import {
-  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
+  ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
   TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
 } from 'playcanvas'
@@ -51,14 +52,14 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
   const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
   panorama.setSource(envPicture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 256 }), reflections = app.scene.envAtlas = EnvLighting.generateAtlas(lighting, { size: 1024 })
-  lighting.destroy()
+  const reflections = app.scene.envAtlas = roomReflections(device, panorama)
   panorama.destroy()
   app.scene.ambientLight = Color.BLACK
 
@@ -154,11 +155,10 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       instance.mesh!.getPositions(at)
       const whole = instance.mesh!.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
       instance.mesh!.getIndices(order)
-      for (let k = 0; k < order.length; k++) {
-        const i = order[k]
-        where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole), spot)
-        solid.push(spot.x, spot.y, spot.z)
-        if (k % 3 === 2 && Math.max(solid.at(-1)!, solid.at(-4)!, solid.at(-7)!) < atTheWall) solid.length -= 9
+      // Whether a triangle belongs is settled before it is added. Taking it off the end again is slow in Safari, which copies the whole list.
+      for (let k = 0; k < order.length; k += 3) {
+        const [a, b, c] = [order[k], order[k + 1], order[k + 2]].map(i => where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)))
+        if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       // What is printed or painted on a table goes altogether with it: its squares, tape and arrows would lie over the road underneath.
       parts.push({ instance, solid: material, glass: looks.get(material)!, least: ['cover', 'print', 'chalk', 'tape'].includes(material.name) ? 0 : faded })

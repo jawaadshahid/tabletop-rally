@@ -770,6 +770,8 @@ def crossings():
                 bm.faces.new((r[n], q[n], q[(n + 1) % 4], r[(n + 1) % 4]))
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         m.add(bm, "old", toned(m.random.choice(TAN), m.random.uniform(.84, 1)), smooth=False)
+    fan = [[Vector((x, -y, z)) * U for x, y, z in row] for row in data["shortcut"]["join"]]
+    mouth = [b for _, b in fan]
     up = run(LOG, TREE)
     bridge = up.index(nearest(.55, 2.75, .76))
     slats(m, "new", NEW, up[:bridge + 1], lambda i: half(i) + .002, .3 * U, .020, jagged=.003)
@@ -778,13 +780,20 @@ def crossings():
         for part in pieces(up[:bridge + 1], 12):
             m.hose("old", "#94816a", [beside(i, s * (half(i) - .035), -.036) for i in part], .017, 6)
         line = [beside(i, s * (half(i) + .001), -.004) for i in up[bridge:]]
-        for part in (line[:len(line) // 2 + 1], line[len(line) // 2:]):
+        # No rope across the mouth of the fan that joins the bridge from the side: it ends in a knot on either side of that.
+        shut = [min((p.xy - q.xy).length for q in mouth) > .012 for p in line]
+        if all(shut):
+            parts = [line[:len(line) // 2 + 1], line[len(line) // 2:]]
+        else:
+            first, last = shut.index(False), len(shut) - 1 - shut[::-1].index(False)
+            parts = [part for part in (line[:first], line[last + 1:]) if len(part) > 1]
+        for part in parts:
             m.hose("cloth", "#d9b77c", part, .0062, 8)
-        for p in line[::2]:
+        for p in line[::2] if all(shut) else [p for part in parts for p in {tuple(q): q for q in (*part[::2], part[-1])}.values()]:
             m.pebble("cloth", "#c9a468", (.018, .018, .015), p - Vector((0, 0, .007)), .3, cuts=2)
-    # The bough the shortcut lands on: a branch with its top worn flat, propped up on forked sticks.
+    # The bough the shortcut lands on: a branch with its top worn flat, propped up on forked sticks. Its second half carries the fan.
     path = [Vector((x, -y, z)) * U for x, y, z in data["shortcut"]["path"][2:]]
-    wide, cut = data["shortcut"]["half"] * U, [path[0].lerp(path[1], t / 5) for t in range(5)] + [path[1].lerp(path[2], t / 7) for t in range(8)]
+    wide, cut = data["shortcut"]["half"] * U, [path[0].lerp(path[1], t / 5) for t in range(5)] + [path[1].lerp(path[2], t / 7) - Vector((0, 0, .026 * min(t, 1))) for t in range(8)]
     bm, rows = bmesh.new(), []
     for k, p in enumerate(cut):
         way = (cut[min(k + 1, len(cut) - 1)] - cut[max(k - 1, 0)]).normalized()
@@ -796,12 +805,30 @@ def crossings():
     for r in (rows[0], rows[-1]):
         bm.faces.new(r)
     m.add(bm, "bark", "#e6d3bd")
-    for a, b, t in zip(cut, cut[1:], range(99)):
+    for a, b, t in zip(cut, cut[1:], range(5)):
         side = Vector((b.y - a.y, a.x - b.x, 0)).normalized() * (wide - .003)
         m.sheet("new", toned("#f0d2a6", .90 + .1 * (t % 2)), [a - side + Vector((0, 0, .0004)), a + side + Vector((0, 0, .0004)), b + side + Vector((0, 0, .0004)), b - side + Vector((0, 0, .0004))])
     for p in (cut[1], cut[6]):
         for s in (-1, 1):
             m.hose("bark", "#d6c2aa", [(p.x + s * .05, p.y + .02, 0), (p.x + s * .012, p.y, p.z - .055)], [.016, .013], 9)
+    # The fan: boards across it, each wider than the last, which end level with the bridge all along its edge.
+    count = 11
+    for k in range(count):
+        near, far = (k + (.05 if k else 0)) / count, (k + .95) / count
+        tops = [[a.lerp(b, t) for a, b in fan] for t in (near, far)]
+        bm = bmesh.new()
+        rings = [[[bm.verts.new(p - Vector((0, 0, low))) for p in line] for line in tops] for low in (0, .014)]
+        for (a, b), over in zip(rings, (True, False)):
+            for n in range(len(a) - 1):
+                bm.faces.new((a[n], a[n + 1], b[n + 1], b[n]) if over else (b[n], b[n + 1], a[n + 1], a[n]))
+        (a, b), (c, d) = rings
+        for e, f in ((a, c), (b, d)):
+            for n in range(len(e) - 1):
+                bm.faces.new((e[n], e[n + 1], f[n + 1], f[n]))
+        for n in (0, -1):
+            bm.faces.new((a[n], b[n], d[n], c[n]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        m.add(bm, "new", toned(m.random.choice(NEW), m.random.uniform(.86, 1)), smooth=False)
 
 
 # ------------------------------------------------------------------ paving, fences and what stands about

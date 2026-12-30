@@ -369,10 +369,10 @@ test('landing on the folded handle sets the blade spinning; clearing the handle 
   assert.equal(spinFrom(435).spun, 0, 'a full-throttle jump clears the handle and the blade stays still')
   const slow = spinFrom(300)
   assert.equal(slow.spun, 1, 'a slower jump lands on the handle and starts the blade')
-  assert.ok(slow.fastest > 20, 'the blade spins up fast, ' + slow.fastest.toFixed(1) + ' rad/s')
+  assert.ok(slow.fastest > 10, 'the blade spins up fast, ' + slow.fastest.toFixed(1) + ' rad/s')
 })
 
-test('a car on the blade is thrown off when it spins, then the blade runs down and rests', () => {
+test('a car on the blade is thrown off when it spins, then the blade stops in line and rests', () => {
   const world = garageWorld(track)
   const handle = world.spinner.trigger
   const trigger = garageCar(world, handle.x, handle.y, 0)
@@ -387,8 +387,40 @@ test('a car on the blade is thrown off when it spins, then the blade runs down a
   assert.ok(thrown, 'the rider was thrown off')
   assert.equal(rider.phase, 'crashed', 'and it crashed')
   for (let step = 0; step < 120 * 5; step++) stepBlade(world, [])
-  assert.equal(world.blade.speed, 0, 'the blade runs down')
+  assert.equal(world.blade.speed, 0, 'the blade stops')
+  assert.equal(world.blade.angle, 0, 'in line with the ramp')
   assert.equal(world.blade.spun, 1, 'the handle was pulled once')
+})
+
+test('every spin of the blade is one whole turn, ending as a bridge across the deck', () => {
+  const world = garageWorld(track), { blade, spinner } = world
+  const parked = garageCar(world, spinner.trigger.x, spinner.trigger.y, 0)
+  let turned = 0, was = 0, spins = 0
+  for (let step = 0; step < 120 * 12; step++) {
+    stepBlade(world, [parked])
+    turned += (blade.angle - was + 2 * Math.PI) % (2 * Math.PI)
+    if (was && !blade.angle) {
+      assert.ok(Math.abs(turned - 2 * Math.PI) < 1e-9, 'turned ' + (turned * 180 / Math.PI).toFixed(3) + ' degrees')
+      assert.equal(blade.speed, 0, 'and stopped')
+      turned = 0
+      spins++
+    }
+    was = blade.angle
+  }
+  assert.ok(spins >= 4, 'a car left on the handle keeps setting it off, ' + spins + ' times')
+})
+
+test('solo, the blade finishes its turn while the car is wrecked', () => {
+  const session = garageSession(track), { world, state } = session
+  Object.assign(state.car, garageCar(world, world.spinner.trigger.x, world.spinner.trigger.y, 0))
+  session.tick(idle)
+  assert.ok(world.blade.left > 0, 'the handle set it off')
+  Object.assign(state.car, { phase: 'crashed', wreck: { kind: 'tip', towards: 0, halves: 0, spin: 0, seconds: 5, clock: 0, fade: 1, angle: 0,
+    from: { pitch: 0, roll: 0, heading: 0 } } })
+  for (let step = 0; step < 120 * 2 && world.blade.left; step++) session.tick(idle)
+  assert.equal(state.car.phase, 'crashed', 'still a wreck when the blade stops')
+  assert.equal(world.blade.left, 0, 'the turn is finished')
+  assert.equal(world.blade.angle, 0, 'in line with the ramp')
 })
 
 test('off the side of the blade is in the deck: a crash', () => {

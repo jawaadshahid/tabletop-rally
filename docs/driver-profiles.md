@@ -1,13 +1,24 @@
 # Driver profiles on Render
 
-Use browser storage for the current Frankfurt playtest. It needs no disk, database service or new subscription. These instructions apply once the version containing this change is deployed. A deployment can interrupt races. Schedule it between sessions.
+Use browser storage for the current Frankfurt playtest. It needs no disk, database service or new subscription. A deployment can interrupt races. Schedule it between sessions.
+
+## Transfer a local save
+
+Use **https://www.ledgegp.com/** for normal play and installation. The bare domain redirects there. Browsers keep different storage for each combination of scheme, host and port. Keep the [old Render address](https://tabletop-rally.onrender.com/) available during migration. Players may still have saves there.
+
+1. Open the old address in the browser that holds the save. Save any profile changes first. For guest audio, close Settings to keep changes before reopening it.
+2. From the main menu open **Settings → Profile → Transfer a save → Export save**. Move the downloaded JSON privately to the destination. It can contain a nickname in plain text. Anyone with it can read and change it.
+3. At the destination, export an existing save first if you might want to recover it. Choose **Import save** in the same section. Check the confirmation before accepting. The game reloads. For an installed app, import inside the app if it has separate storage.
+4. Check nickname, default car, guest car and audio, steering, last solo setup and a known lap. The faster time on the current road wins. An older road's time cannot replace one on the current layout. A file without a profile leaves the existing profile intact. Missing preferences stay unchanged.
+
+Version 1 accepts up to 64 KiB. No file upload, sign-in, sync or new database is involved. Files exclude credentials, tab overrides, hints and multiplayer sessions. Exported copies survive profile deletion and site-data clearing. Delete those copies separately. Imports are for personal records only. Never treat them as proof for leaderboards, purchases, age or eligibility. Only browser-profile mode offers this option, from the main menu, so a reload cannot interrupt a race. Server accounts require a separate migration decision.
 
 ## Keep the current plan
 
 1. Open the [Render dashboard](https://dashboard.render.com/) and select the existing Tabletop Rally web service. Confirm the region is Frankfurt. Leave the instance type and Disks unchanged.
 2. Under **Environment**, check for `RALLY_PROFILE_DB`. An empty value works the same as an absent variable on Render. Leave the field blank or omit it. Render supplies `RENDER=true` automatically. To explicitly select browser storage, set `RALLY_PROFILE_DB` to `browser`. If a real database is already configured, check for accounts and plan the transition before changing anything.
 3. If nothing changed, no configuration deployment is needed. If changing variables before the approved code release, use **Save only** and include the changes in that release. Once the code is running, use **Save and deploy** for later changes.
-4. On the deployed site, open the sliders, enter a nickname, choose a car and song, raise the music volume and select **Save in this browser**. Reload, then start solo or open a new room. Verify the saved defaults. A second browser should start independently.
+4. On the deployed site, open the sliders, enter a nickname, choose a car and song, raise the music volume and select **Save profile**. Reload, then start solo or open a new room. Verify the saved defaults. A second browser should start independently.
 5. Open settings and try **Delete profile**. Cancel first, then confirm. Reload to verify removal. Use a fresh tab without a room invite to avoid testing reconnection instead.
 
 One profile is shared by people using that browser and site. Clearing site data, leaving private browsing or changing origin can lose access. An installed web app may have separate storage depending on platform. There is no cloud recovery. The game still shares the nickname and car during multiplayer. Guest audio, car choices and room reconnection data are separate from the profile.
@@ -52,3 +63,7 @@ Review the [public launch checklist](pre-launch.md) for the proposed 18+ voice p
 - Server accounts contain nickname, car, audio, last use and hashed credentials. Sessions expire after 90 days. The playtest policy allows returning drivers 180 days from registration, authenticated load, sign-in or save. Existing accounts receive a fresh window on migration. Cleanup runs on startup and daily while online. Expired profiles cannot sign in. Document why this period is appropriate and review it before launch.
 - Direct drivers to settings for corrections or confirmed deletion. Server deletion removes the live record and revokes all sessions. A driver who lost the code can still delete from a signed-in device. For requests without access, log the request date, verify identity proportionately and assess whether the record can be identified safely. Never rely on nickname alone or ask for private codes. Escalate unresolved cases to the operator, document the outcome and respond within applicable deadlines. There is no email recovery.
 - Render describes daily disk snapshots retained for at least seven days. Live deletion does not immediately remove backup copies. Restrict access, verify actual backup and log lifetimes, and document how to prevent deleted accounts and revoked sessions returning before any restore. Test recovery in isolation and reapply erasures before reopening access. Do not promise immediate removal from all copies.
+
+## Release decisions
+
+Follow the [operating plan](operations.md). Keep guest access and avoid a paid database just for preferences. Before promising synced progression or selling unlocks, resolve local import, account recovery, retention beyond the current 180-day rule, restore testing and purchase restoration across devices. The current profile is not a purchase ledger. Include backup, recovery and support costs in the PR.

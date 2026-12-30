@@ -1,7 +1,7 @@
 import { materialOf, hitLevel } from '../src/garage/impacts.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import { track as shed } from '../src/garage/garage-course.ts'
-import { garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
+import { leapGain, garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
 import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
 import { inHarmsWay } from '../src/garage/gym.ts'
 import type { Controls } from '../src/driving.ts'
@@ -9,7 +9,7 @@ import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
 import { routeRecovery } from '../src/garage/route-recovery.ts'
-import { powerUps } from '../src/power-ups.ts'
+import { leapLength, powerUps } from '../src/power-ups.ts'
 
 type Scene = ReturnType<typeof garageScene>
 type Session = ReturnType<typeof garageSession>
@@ -21,7 +21,7 @@ export type Extras = (scene: Scene) => {
   /** May a round start again with a car here? */
   clear(car: GarageCar): boolean
   readonly moving: boolean
-  state(drivers: ReadonlyMap<number, { car: GarageCar }>): Pick<GarageMotion, 'office' | 'games' | 'bathroom' | 'garden' | 'kitchen' | 'nursery'>
+  state(drivers: ReadonlyMap<number, { car: GarageCar }>): Pick<GarageMotion, 'office' | 'games' | 'bathroom' | 'garden' | 'kitchen' | 'nursery' | 'bedroom' | 'living' | 'supermarket' | 'beach'>
 }
 
 export const garageRace = () => trackRace(shed)
@@ -40,13 +40,11 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     const own = extras?.driver(session), route = routeRecovery(session, widthAt)
     const driver = {
       slot, car: state.car, tick: session.tick, recover: session.recover,
-      /** Has it come down from its jets somewhere it may not find its way back from? Most tracks have no edge to their floor, only barriers. */
-      lost: () => state.lost || !track.area && course.locate(state.car.x, state.car.y, state.car.z).score > course.halfWidth * 1.35,
       get laps() { return state.laps },
       get gate() { return state.nextGate > course.gates.length ? 0 : state.nextGate },
       get sample() { return route.blocked ? route.sample : state.sample },
       get leadSample() { return route.sample },
-      get blockedBranch() { return route.blocked },
+      get blockedBranch() { return route.blocked || !!state.car.leaping },
       /** What the wheels are on: `treadmill`, `floor`, `air`… */
       get surface() { return state.surface },
       get recovery() { return state.recoveries },
@@ -89,8 +87,19 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     /** The road, for whoever has to find their way round it without eyes: see ai-driver.ts. */
     course,
     driver: (slot: number) => drivers.get(slot)!,
-    /** What a driver's next press would use: power-ups.ts. */
-    carries: (slot: number) => picks?.carries(slot),
+    /** What waits for a driver's press: power-ups.ts. */
+    carries: (slot: number) => picks?.carries(slot) ?? [],
+    /** Would a leap on the jets from here come down on the road further on, pointing along it? For the computer drivers. */
+    leapsWell(slot: number) {
+      const { car, sample } = drivers.get(slot)!, cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+      // Every place it might touch down, a little short and a little long.
+      return [-130, 0, 130].every(off => {
+        const x = car.x + cos * (leapLength + off), y = car.y + sin * (leapLength + off), ground = world.support(x, y, car.z + 100, 0)
+        if (!ground || ground.noRecover) return false
+        const spot = course.locate(x, y, ground.height), forward = (spot.sample - sample + course.n) % course.n, along = course.pose(spot.sample).heading - car.heading
+        return spot.score < course.halfWidth * .7 && forward > 20 && forward < course.n * leapGain(leapLength) / course.length && Math.cos(along) > .8
+      })
+    },
     leave: (slot: number) => drivers.delete(slot),
     restartNear(progress: number, size: number) {
       for (let back = 0; back < course.n; back++) {
@@ -142,19 +151,19 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       world.hits.length = 0
       for (const { slot } of inputs) drivers.get(slot)!.route.step()
       if (racing) picks?.step(inputs.map(({ slot, controls }) => {
-        const { car, recover, lost } = drivers.get(slot)!
+        const { car, recover } = drivers.get(slot)!
         // What is over it: a surface to drive on, or anything solid.
         const over = (z: number) => {
           const top = world.support(car.x, car.y, z, 160)?.height, solids = world.solidsNear(car.x, car.y).filter(s => s.z0 > z && s.z0 < z + 160 && boxOverlap({ ...carBody(car), z0: s.z0, z1: s.z0 + 1 }, s))
           const low = Math.min(top !== undefined && top > z ? top : Infinity, ...solids.map(s => s.z0))
           return low < Infinity ? low : undefined
         }
-        return { slot, car, recover, lost, over, use: controls.use, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
+        return { slot, car, recover, over, use: controls.use, boost: controls.boost && !controls.brake, steer: controls.steering ?? (controls.right ? 1 : 0) - (controls.left ? 1 : 0) }
       }))
       return finishers
     },
     get moving() {
-      return world.blade.timer > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
+      return world.blade.left > 0 || world.blade.rest > 0 || world.water.clock <= 11 || !!extras?.moving ||
         [...drivers.values()].some(({ car, route }) => carried(car) || threatened(car) || route.told.left > 0) || props.some(p => !p.fallen && (p.vx || p.vy || p.vz || p.spin))
     },
     garageState(): GarageMotion {

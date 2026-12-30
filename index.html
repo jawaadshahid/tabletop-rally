@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c111c">
   <title>Ledge GP</title>
+  <link rel="manifest" href="/ledge.webmanifest">
   <link rel="icon" type="image/png" href="/src/assets/brand/ledge-gp-icon.png">
   <link rel="apple-touch-icon" href="/src/assets/brand/ledge-gp-icon.png">
   <style>
@@ -25,6 +26,9 @@
     #loading-retry{position:absolute;right:0;bottom:78px;left:0;display:flex;justify-content:center;align-items:center;gap:22px}
     #loading-retry[hidden]{display:none}
     #loading-retry button{min-height:48px;padding:0 26px;border:0;background:#ff9809;color:#0c111c;font:italic 700 15px/1 Arial,Helvetica,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+    #loading-start{--cut:12px;position:absolute;right:0;bottom:78px;left:0;width:min(100%,300px);margin:auto;cursor:pointer}
+    #loading-start[hidden]{display:none}
+    @media(max-height:480px){.splash-brand{bottom:130px}}
     #loading-retry a{padding:16px 4px;color:#fff8eb}
     @media(prefers-reduced-motion:reduce){.splash-car,.splash-bar i{transition:none}}
   </style>
@@ -75,6 +79,7 @@
       <div class="splash-bar"><i></i></div>
       <p><span id="loading-what">Loading</span><span id="loading-percent" aria-hidden="true">0%</span></p>
       <div id="loading-retry" hidden><button type="button" id="loading-again">Tap to retry</button><a href="./">Main menu</a></div>
+      <button type="button" id="loading-start" class="cta tap" hidden><span>Tap to start</span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
     </div>
   </div>
   <main>
@@ -89,9 +94,22 @@
           <button type="button" class="cta quiet" id="create-room" hidden><span>Multiplayer</span><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></button>
           <button type="button" class="tile" id="menu-garage"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>Garage</button>
           <button type="button" class="tile" data-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
+          <button type="button" class="tile" id="menu-install" hidden>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            Add to Home Screen
+          </button>
         </div>
       </div>
     </section>
+    <dialog id="install-guide" aria-labelledby="install-heading">
+      <p class="kicker">Ledge GP</p>
+      <h2 id="install-heading">Add to Home Screen</h2>
+      <p><strong>iPhone or iPad</strong>In Safari tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.</p>
+      <p><strong>Android</strong>In Chrome open the ⋮ menu, then choose Add to Home screen or Install app.</p>
+      <p><strong>Desktop</strong>Look for Install in the address bar or browser menu.</p>
+      <p>If the option is missing, open the game in Safari or Chrome outside other apps. You can always play here.</p>
+      <form method="dialog"><button type="submit" class="cta" autofocus>Got it<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>
+    </dialog>
     <header>
       <section class="lap" id="game-title" aria-label="Lap timing">
         <h1>Ledge GP</h1>
@@ -246,7 +264,7 @@
       <div class="screen-foot"><p class="screen-note" role="status"></p><button type="button" class="cta" data-next><span>Confirm car</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></div>
     </dialog>
     <dialog id="sound-gate" aria-labelledby="sound-gate-title">
-      <button type="button" data-close><strong id="sound-gate-title">Tap to start</strong></button>
+      <button type="button" data-close><span class="cta tap"><strong id="sound-gate-title">Tap to start</strong><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></span></button>
     </dialog>
     <dialog id="pause-screen" aria-labelledby="pause-title">
       <svg class="pause-logo" viewBox="0 0 1680 292" role="img" aria-label="Ledge GP"><use href="#ledge-gp"/></svg>
@@ -298,11 +316,21 @@
           <p id="reset-laps-impact">Remove your best lap on every track? This can’t be undone.</p>
           <div class="dialog-actions"><button type="button" id="keep-best-laps">Cancel</button><button type="button" id="confirm-reset-laps" aria-describedby="reset-laps-impact">Reset best laps</button></div>
         </div>
+        <details id="local-save" hidden>
+          <summary>Transfer a save</summary>
+          <p>Take your saved profile, audio, car, steering, solo setup and best laps to another browser or device. Save any profile edits first.</p>
+          <p>Keep the file private. It can include your nickname. Importing replaces only the preferences included in the file and keeps your faster laps on matching tracks.</p>
+          <div class="dialog-actions">
+            <button type="button" id="export-save">Export save</button>
+            <button type="button" id="import-save">Import save</button>
+          </div>
+          <input type="file" id="save-file" accept=".json,application/json" aria-label="Ledge GP save" hidden>
+        </details>
         <details id="profile-privacy">
         <summary>How we use your data</summary>
         <p id="profile-retention"></p>
         <p id="host-privacy" hidden>Room data goes to our host, Render. Registered server profiles are also hosted there. Render and its providers may process data in the US. <a href="https://render.com/dpa" target="_blank" rel="noopener noreferrer">Render’s data terms</a></p>
-        <p>What the game remembers on this device, such as your settings, choices and driving records, stays in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
+        <p>What the game remembers on this device, such as your settings, choices and driving records, stays in this browser until you clear site data. Exported files are separate copies you manage yourself. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
         <p id="privacy-contact" hidden></p>
       </details>
         <button id="logout" hidden>Sign out</button>
@@ -370,14 +398,11 @@
     <p id="status" role="status"></p>
     <p id="hint-words" role="status"></p>
     <div id="carrying" hidden aria-hidden="true">
-      <span data-carrying="sticky" hidden>
-        <svg viewBox="0 0 40 40"><circle class="track" cx="20" cy="20" r="17.500"/><circle class="left" cx="20" cy="20" r="17.500" pathLength="100"/><circle cx="20" cy="20" r="9.500" stroke-width="4.500"/><path d="M20 17.500v-3M22.400 19.200l2.800-.9M21.500 22l1.800 2.500M18.500 22l-1.800 2.500M17.600 19.200l-2.800-.9" stroke-width="1.800"/></svg>
-      </span>
       <span data-carrying="catch" hidden>
         <svg viewBox="0 0 40 40"><circle class="whole" cx="20" cy="20" r="17.500"/><path d="M10.500 19a9.500 9 0 0 1 19 0c-1.500-1.500-4.800-1.500-6.300 0-1.500-1.500-4.900-1.500-6.400 0-1.500-1.500-4.800-1.500-6.300 0zM10.500 19l8 8M29.500 19l-8 8M17 26.500h6v4h-6z" stroke-width="1.900"/></svg>
       </span>
       <span data-carrying="battery" hidden>
-        <svg viewBox="0 0 40 40"><circle class="whole" cx="20" cy="20" r="17.500"/><path d="M14 13h12v18H14zM17.500 13V9.800h5V13" stroke-width="2"/><path class="solid" d="M21.500 16l-4.700 6.700h2.900L18.500 28l4.700-6.700h-2.900z"/></svg>
+        <svg viewBox="0 0 40 40"><circle class="track" cx="20" cy="20" r="17.500"/><circle class="left" cx="20" cy="20" r="17.500" pathLength="100"/><path d="M14 13h12v18H14zM17.500 13V9.800h5V13" stroke-width="2"/><path class="solid" d="M21.500 16l-4.700 6.700h2.900L18.500 28l4.700-6.700h-2.900z"/></svg>
       </span>
     </div>
     <div class="stuck" role="status">
@@ -394,14 +419,14 @@
         <span><strong>Accelerate</strong> ↑ or W</span>
         <span><strong>Brake / reverse</strong> ↓ or S</span>
         <span><strong>Boost</strong> Left Shift</span>
-        <span class="keyboard-use"><strong>Use oil or jets</strong> Space</span>
+        <span class="keyboard-use"><strong>Use item</strong> Space</span>
         <span class="keyboard-reset"><strong>Reset</strong> R</span>
       </p>
-      <button type="button" id="use-button" hidden>
-        <span class="slick"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9.500h11.500l6 5V28H7zM8.500 9.500V5h7v4.500M22 12l4.500-5" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M15.500 14c2.600 3.400 4 5.200 4 7a4 4 0 0 1-8 0c0-1.800 1.400-3.600 4-7z" fill="currentColor"/></svg>Oil</span>
-        <span class="jets"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 19v-8a4 4 0 0 1 8 0v8zM18 19v-8a4 4 0 0 1 8 0v8zM14 11.500h4M14 16h4" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 21.500h6L10 30zM19 21.500h6L22 30z" fill="currentColor"/></svg>Jump</span>
-        <kbd>Space</kbd>
-      </button>
+      <div id="use-buttons" hidden>
+        <button type="button" data-carried="slick" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9.500h11.500l6 5V28H7zM8.500 9.500V5h7v4.500M22 12l4.500-5" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M15.500 14c2.600 3.400 4 5.200 4 7a4 4 0 0 1-8 0c0-1.800 1.400-3.600 4-7z" fill="currentColor"/></svg><span>Oil</span><kbd>1</kbd></button>
+        <button type="button" data-carried="jets" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 19v-8a4 4 0 0 1 8 0v8zM18 19v-8a4 4 0 0 1 8 0v8zM14 11.500h4M14 16h4" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 21.500h6L10 30zM19 21.500h6L22 30z" fill="currentColor"/></svg><span>Jump</span><kbd>2</kbd></button>
+        <button type="button" data-carried="horn" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-16 16 16)"><path d="M2.500 12.800h5.500c5.500 0 8.800-2.300 11.500-7.300v21c-2.700-5-6-7.300-11.500-7.300H2.500z" fill="currentColor" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/><path d="M24 11.500c1.700 2.700 1.700 6.300 0 9M28 8.500c3 4.600 3 10.400 0 15" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></g></svg><span>Horn</span><kbd>3</kbd></button>
+      </div>
       <div class="controls" aria-label="Driving controls">
         <div class="drive-stick" data-drive-stick role="group" aria-label="Steering stick. Push or tap the way you want to go."></div>
         <button type="button" class="drive-slider" data-drive-slider="steering" aria-label="Steering. Slide left or right."><span class="drive-slider-cap" aria-hidden="true"></span></button>

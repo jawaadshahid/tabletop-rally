@@ -1,16 +1,18 @@
 import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setScene, setVoice, trySong } from './audio.ts'
-import { chooseModel, driver, mix, settings } from './profile.ts'
+import { setupLocalSave } from './local-save.ts'
+import { browserOnly, forgetPick, chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
-import { newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
-import { savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
-import { chooseCar, chooseTrack, closeTracks, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
+import { inviteUrl, newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
+import { soloRaceDropped, savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
+import { chooseCar, chooseTrack, closeTracks, fromGame, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
 import type { Course } from './courses.ts'
 import type { Controls, DigitalControl } from './driving.ts'
 import { carrying } from './carrying.ts'
-import { carriedKinds } from './power-ups.ts'
+import { unpackLoads } from './power-ups.ts'
+import type { CarriedKind } from './power-ups.ts'
 import { bindDrivingButtons } from './driving-buttons.ts'
 import { bindDriveStick, saveSteering, savedSteering } from './drive-stick.ts'
 import { bestLaps, lapWatch, layoutOf } from './best-laps.ts'
@@ -27,7 +29,7 @@ import './hint-cues.css'
 import type { garageRoomRenderer } from './garage/garage-room-render.ts'
 import { deskSharedView, fitSharedView } from './track-camera.ts'
 import type { SharedView } from './track-camera.ts'
-import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError } from './loading-screen.ts'
+import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError, waitForStart } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
 
@@ -70,6 +72,8 @@ const driversHeading = document.querySelector<HTMLElement>('#drivers-heading')!
 let expectedSetupRevision: number | undefined
 /** The setup a solo race was last asked to start with, so that it is asked once. */
 let soloStarted: number | undefined
+/** The server no longer has the race this driver was in. */
+let soloDropped = false
 const soloCourse = roomCode && !soloRace ? defaultCourse : soloTrack(pageUrl.searchParams.get('track'))
 if (!roomCode) gameArea.setAttribute('aria-label', courses[soloCourse].name + ' circuit')
 const leaveRoom = document.querySelector<HTMLAnchorElement>('#leave-room')!
@@ -164,9 +168,9 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const allGuestsReady = snapshot.players.length >= 2 &&
     snapshot.players.every(player => player.slot === 0 || setup.ready.includes(player.slot))
   startRace.hidden = finished ? localReady : !host
-  startRace.disabled = startRace.hidden || loading || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
-  const startLabel = finished ? soloRace ? 'Race again' : setup.ready.length ? 'Accept rematch' : 'Rematch' : 'Start race'
-  relabel(startRace, loading ? trackLabel : startLabel)
+  startRace.disabled = startRace.hidden || (loading && !soloDropped) || expectedSetupRevision !== undefined || (!finished && !allGuestsReady) || driverAway || !!reconnecting
+  const startLabel = soloDropped ? 'Race again' : finished ? soloRace ? 'Race again' : setup.ready.length ? 'Accept rematch' : 'Rematch' : 'Start race'
+  relabel(startRace, loading && !soloDropped ? trackLabel : startLabel)
   if (soloRace && !finished) startSoloRace(trackState)
   return setup
 }
@@ -174,6 +178,8 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
 /** Gives the room what was chosen on the Solo screen and starts as soon as the track is drawn, all behind the loading screen. */
 function startSoloRace(track: 'drawn' | 'failed' | undefined) {
   const { snapshot, reconnecting } = lastRoomUpdate
+  // The driver was in the middle of a race: say so, and let them choose when the next one starts.
+  if (soloDropped) return
   // As on a solo drive: another try may help, unless this browser cannot draw the track at all.
   if (track === 'failed') return document.createElement('canvas').getContext('webgl2') ? loadingFailed() : finishLoading()
   if (!soloRace || !snapshot || reconnecting || expectedSetupRevision !== undefined) return
@@ -201,6 +207,9 @@ function renderRoom(update: RoomUpdate) {
   if (previous?.phase === 'countdown' && current?.phase === 'racing') countdownAudio(true)
   if (!previous || !current || current.phase !== previous.phase) modeChanged = false
   else if (current.setup.mode !== previous.setup.mode) modeChanged = true
+  if (soloRace && soloRaceDropped(previous?.phase, current?.phase)) soloDropped = true
+  // What was asked of a room before the connection went may never have reached it, or the room may be a new one.
+  if (soloRace && update.reconnecting) soloStarted = expectedSetupRevision = undefined
   lastRoomUpdate = update
   const { message, snapshot, slot } = update
   voiceButton.hidden = slot === undefined || !!soloRace
@@ -219,8 +228,9 @@ function renderRoom(update: RoomUpdate) {
     gameShell.classList.remove('keyboard-help-faded')
   }
   const phase = snapshot?.race.phase
+  const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
   // A race against the AI has no lobby to wait in. While the room is out of reach, the music stays as it was.
-  if (phase) setScene(phase === 'finished' ? 'results' : phase === 'practice' && !soloRace ? 'lobby' : 'race')
+  if (phase) setScene(phase === 'finished' ? finishPosition === 0 ? 'win' : 'results' : phase === 'practice' && !soloRace ? 'lobby' : 'race')
   // Changing name, car or track belongs to the lobby. The race may start while one of them is open.
   if (phase !== 'practice' && previous?.phase === 'practice') {
     for (const id of ['track-screen', 'garage-screen']) document.querySelector<HTMLDialogElement>('#' + id)!.close()
@@ -228,7 +238,6 @@ function renderRoom(update: RoomUpdate) {
   if (room && driverPrompt.open && phase !== 'practice') driverPrompt.close()
   const finished = phase === 'finished'
   const players = snapshot?.players ?? []
-  const finishPosition = slot === undefined ? -1 : snapshot?.race.order.indexOf(slot) ?? -1
   let result = ''
   if (finished) {
     const place = ['1st', '2nd', '3rd', '4th'][finishPosition]
@@ -271,7 +280,7 @@ function renderRoom(update: RoomUpdate) {
   }
   if (setupNote.textContent !== note) setupNote.textContent = note
   setupNote.hidden = !note
-  const status = soloRace && update.closed ? 'Lost touch with the race. Check your connection, then reload the page.' : update.reconnecting ? message ?? '' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
+  const status = soloRace && update.closed ? 'Lost touch with the race. Check your connection, then reload the page.' : update.reconnecting ? message ?? '' : soloDropped ? 'The connection to this race was lost, most likely because the game was just updated. It can’t be picked up where it left off.' : result || (phase === 'practice' && slot !== 0 && !players.some(player => player.slot === 0) ? 'Waiting for the host to rejoin' : message) || ''
   if (roomStatus.textContent !== status) roomStatus.textContent = status
   const race = snapshot?.race
   const ranked = finished || (phase === 'racing' && race?.mode === 'laps')
@@ -502,6 +511,8 @@ const keyActions = new Map<string, DigitalControl>([
   ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
   ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['Space', 'use'], ['ArrowDown', 'brake'], ['KeyS', 'brake'],
 ])
+/** What a car carries, each by a key of its own. Space uses the newest. */
+const useKeys = new Map<string, CarriedKind>([['Digit1', 'slick'], ['Digit2', 'jets'], ['Digit3', 'horn']])
 const keys = new Set<string>()
 const driveButtons = bindDrivingButtons((direction, time) => room?.steeringPointer(direction, time))
 const driveStick = bindDriveStick(document.querySelector<HTMLElement>('[data-drive-stick]')!)
@@ -569,7 +580,7 @@ if (online) {
     const soloAddress = soloRace && pageUrl.href
     for (const choice of ['track', 'cpu', 'mode', 'powerUps']) pageUrl.searchParams.delete(choice)
     history.replaceState(null, '', soloAddress ?? pageUrl.href)
-    configureSharing(pageUrl.href)
+    configureSharing(inviteUrl(pageUrl, roomCode))
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
@@ -664,6 +675,11 @@ if (online) {
     startRace.addEventListener('click', () => {
       const setup = lastRoomUpdate.snapshot?.race.setup
       if (!setup || startRace.disabled) return
+      if (soloDropped) {
+        // The address starts the same race afresh. Reloading also fetches the game as it now is, in step with the updated server.
+        room?.leave()
+        return location.reload()
+      }
       room?.updateRaceSetup(setup.revision, { action: lastRoomUpdate.snapshot?.race.phase === 'finished' ? 'rematch' : 'start' })
     })
 
@@ -818,7 +834,12 @@ if (atMenu) {
     next: 'Confirm car', icon: 'check', current: garageCars.indexOf(savedCar()), pick: saveCar,
   }))
   loadingStage(40)
-  void mainMenu(invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.').then(() => {
+  const shown = mainMenu(invited === null ? '' : 'That room link isn’t valid. Ask for a new invite.')
+  // Once the rest of this file has run, and the menu's music and the volumes are set.
+  const heard = Promise.resolve().then(soundReady)
+  void shown.then(async () => {
+    // Asked once, on the way in. Someone back from a race gets the music at their first touch, if not sooner.
+    if (!await heard && !fromGame()) await waitForStart()
     finishLoading()
     if (pageUrl.searchParams.get('chooseTrack') === '1') planDrive()
   })
@@ -870,7 +891,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return
-  if (keyActions.has(event.code)) {
+  if (keyActions.has(event.code) || useKeys.has(event.code)) {
     event.preventDefault()
     if (!gridLocked && !event.repeat) keys.add(event.code)
   }
@@ -899,8 +920,12 @@ const renderers = {
   games: async () => (await import('./games/games-room-render.ts')).gamesRoomRenderer,
   bathroom: async () => (await import('./bathroom/bathroom-room-render.ts')).bathroomRoomRenderer,
   garden: async () => (await import('./garden/garden-room-render.ts')).gardenRoomRenderer,
+  beach: async () => (await import('./beach/beach-room-render.ts')).beachRoomRenderer,
   kitchen: async () => (await import('./kitchen/kitchen-room-render.ts')).kitchenRoomRenderer,
+  living: async () => (await import('./living/living-room-render.ts')).livingRoomRenderer,
+  supermarket: async () => (await import('./supermarket/supermarket-room-render.ts')).supermarketRoomRenderer,
   nursery: async () => (await import('./nursery/nursery-room-render.ts')).nurseryRoomRenderer,
+  bedroom: async () => (await import('./bedroom/bedroom-room-render.ts')).bedroomRoomRenderer,
 }
 
 function clock(seconds: number) {
@@ -950,7 +975,8 @@ class RaceView {
       gameArea.append(canvas)
       this.showPlace = courseMap(courses[soloCourse].points)
       loadingTrack(courses[soloCourse].name)
-      void import('./solo-drive.ts').then(({ soloDrive }) => soloDrive(canvas, soloCourse))
+      const times = pageUrl.searchParams.get('loadtimes') === '1' ? import('./load-times.ts') : undefined
+      void Promise.resolve(times).then(() => import('./solo-drive.ts')).then(({ soloDrive }) => soloDrive(canvas, soloCourse))
         .then(async drive => {
           this.silent = !await soundReady()
           this.solo = drive
@@ -1053,7 +1079,11 @@ class RaceView {
 
   update(_time: number, delta: number) {
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
-    for (const key of keys) controls[keyActions.get(key)!] = true
+    for (const key of keys) {
+      const action = keyActions.get(key)
+      if (action) controls[action] = true
+      else controls.use = useKeys.get(key)
+    }
     driveButtons.apply(controls, !gridLocked)
     if (stickOn && room) driveStick.point(controls, !gridLocked)
     else if (stickOn) driveStick.apply(controls, this.soloCar, !gridLocked)
@@ -1109,9 +1139,9 @@ class RaceView {
       const slot = lastRoomUpdate.slot
       const charge = snapshot.players.find(p => p.slot === slot)?.car.charge
       driveButtons.meter(charge)
-      showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot, delta / 1000)
-      // Its button is there only while there is something to use.
-      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? carriedKinds[snapshot.garage?.pick?.held?.[slot]?.[2] ?? 0] : undefined)
+      showCarrying(racePhase === 'racing' ? snapshot.garage?.pick : undefined, slot)
+      // A button for each thing there is to use.
+      driveButtons.carried(racePhase === 'racing' && slot !== undefined ? unpackLoads(snapshot.garage?.pick?.held?.[slot]?.[1]) : [])
       if (failed) {
         gameArea.classList.remove('loading-desk')
         if (rtt !== undefined) this.status.textContent = failed
@@ -1176,8 +1206,11 @@ else if (!lastRoomUpdate.snapshot) setScene('lobby')
 document.querySelector('#song')!.addEventListener('input', () => trySong(true))
 document.querySelector('#settings')!.addEventListener('close', () => trySong(false))
 enableAudio(mix)
+// Many browsers allow sound here after a touch on the page before. Where they do not, the next touch starts it.
+if (roomCode) void soundReady()
 const profileCar = document.querySelector<HTMLElement>('#profile-car')!
 const profileModel = document.querySelector<HTMLSelectElement>('#profile-model')!
+if (atMenu && browserOnly) setupLocalSave(garageCars, forgetPick)
 const settingsPanel = settings(clearControls, garageCars, () => garageCars.indexOf(savedCar()), setMix, model => showCarCard(profileCar, model))
 profileCar.addEventListener('click', () => chooseCar({ next: 'Confirm car', icon: 'check', current: profileModel.selectedIndex, pick(_car, index) {
   profileModel.selectedIndex = index

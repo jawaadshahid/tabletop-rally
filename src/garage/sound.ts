@@ -1,6 +1,6 @@
 import { engineLoop, gearFor, loopRevs, revsFor, squeal } from './engine-sound.ts'
 import type { Engine } from './engine-sound.ts'
-import { jetOn, washerWarn, wheels } from './garage-physics.ts'
+import { jetOn, spinTop, washerWarn, wheels } from './garage-physics.ts'
 import type { GarageCar, GarageWorld } from './garage-physics.ts'
 import { groundPoint } from '../isometric.ts'
 import { musicPlayer } from '../music.ts'
@@ -21,7 +21,7 @@ export type Knock = { material: MaterialName; speed: number; x: number; y: numbe
 const nearness = (car: HeardCar, x: number, y: number) => 1 / (1 + (Math.hypot(car.x - x, car.y - y) / 420) ** 2)
 
 /** Where a sound comes from, -1 on the left of the screen to 1 on the right. Never all in one ear. */
-const side = (car: HeardCar, x: number, y: number) => Math.max(-.7, Math.min(.7, groundPoint(x - car.x, y - car.y).x / 500))
+export const side = (car: HeardCar, x: number, y: number) => Math.max(-.7, Math.min(.7, groundPoint(x - car.x, y - car.y).x / 500))
 
 /** One engine's revs, following its car. */
 function revCounter(engine: Engine) {
@@ -250,7 +250,7 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
       to(chopped.gain.gain, 0)
       to(chopDepth.gain, 0)
     } else {
-      const spin = running ? Math.min(1, blade.speed / 36) : 0, near = nearness(car, spinner.x, spinner.y)
+      const spin = running ? Math.min(1, blade.speed / spinTop) : 0, near = nearness(car, spinner.x, spinner.y)
       to(motorHum.frequency, 38 + 74 * spin)
       to(hum.gain.gain, .22 * spin * near)
       to(chop.frequency, Math.max(.5, blade.speed / Math.PI))
@@ -347,6 +347,34 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     }
   }
 
+  /** An air horn: two reeds a little out of tune through one narrow trumpet, which start flat and jump to pitch. */
+  function horn(volume: number, pan: number) {
+    const at = ctx.currentTime, lasts = .62
+    const bell = ctx.createBiquadFilter(), envelope = ctx.createGain(), panner = ctx.createStereoPanner()
+    bell.type = 'peaking'
+    bell.frequency.value = 1250
+    bell.Q.value = .9
+    bell.gain.value = 9
+    panner.pan.value = pan
+    envelope.gain.setValueAtTime(0, at)
+    envelope.gain.linearRampToValueAtTime(volume, at + .018)
+    envelope.gain.setValueAtTime(volume, at + lasts - .12)
+    envelope.gain.linearRampToValueAtTime(0, at + lasts)
+    for (const [hz, share] of [[415, .5], [523, .5], [830, .16]]) {
+      const reed = ctx.createOscillator(), level = ctx.createGain()
+      reed.type = 'sawtooth'
+      reed.frequency.setValueAtTime(hz * .88, at)
+      reed.frequency.exponentialRampToValueAtTime(hz, at + .05)
+      reed.frequency.setValueAtTime(hz, at + lasts - .1)
+      reed.frequency.exponentialRampToValueAtTime(hz * .9, at + lasts)
+      level.gain.value = share
+      reed.connect(level).connect(bell)
+      reed.start(at)
+      reed.stop(at + lasts)
+    }
+    bell.connect(envelope).connect(panner).connect(road)
+  }
+
   /** Something that moves by itself knocks on something, once. A higher `pace` is something smaller. */
   function knock(material: MaterialName, volume: number, pace: number) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
@@ -398,5 +426,28 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     void ctx.close().catch(() => {})
   }
 
-  return { ctx, close, adjust, follow, stop, beep, effect, knock, hold }
+  // Short recordings, by address. Each is unpacked once, ahead of its moment.
+  const recordings = new Map<string, AudioBuffer | undefined>()
+  function ready(urls: readonly string[]) {
+    for (const url of urls) {
+      if (recordings.has(url)) continue
+      recordings.set(url, undefined)
+      fetch(url).then(got => { if (!got.ok) throw Error(url + ' did not load: ' + got.status); return got.arrayBuffer() })
+        .then(packed => ctx.decodeAudioData(packed)).then(buffer => { recordings.set(url, buffer) }).catch(error => console.warn(error))
+    }
+  }
+  /** Plays one, and says whether it could. */
+  function play(url: string, volume: number, pace: number) {
+    const buffer = recordings.get(url)
+    if (!buffer) return false
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = buffer
+    source.playbackRate.value = pace
+    gain.gain.value = volume
+    source.connect(gain).connect(road)
+    source.start()
+    return true
+  }
+
+  return { ctx, close, adjust, bend: music.bend, ready, play, follow, stop, beep, effect, knock, hold, horn }
 }

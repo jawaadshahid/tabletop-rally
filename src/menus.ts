@@ -137,6 +137,9 @@ export function chooseCar(choice: CarChoice) {
   garageNext.focus()
 }
 
+/** Did the player come here from another of the game's pages, and not from outside it? */
+export const fromGame = () => document.referrer.startsWith(location.origin)
+
 /** Shows the main menu once its picture and lettering are ready, so that it does not appear in pieces. */
 export async function mainMenu(note = '') {
   const menu = find('#main-menu')
@@ -147,7 +150,7 @@ export async function mainMenu(note = '') {
   const picture = new Image()
   picture.src = hero
   // Someone arriving from outside the game sees the title for a moment. Coming back from a drive does not wait.
-  const returning = document.referrer.startsWith(location.origin)
+  const returning = fromGame()
   await Promise.race([
     Promise.allSettled([picture.decode(), document.fonts.load('italic 900 20px Archivo'),
       new Promise(done => setTimeout(done, returning ? 0 : Math.max(0, 1100 - performance.now())))]),

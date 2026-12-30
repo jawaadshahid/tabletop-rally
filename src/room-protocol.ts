@@ -4,10 +4,14 @@ import type { CourseId } from './courses.ts'
 import type { SharedView } from './track-camera.ts'
 import type { CarState, Controls } from './driving.ts'
 import type { BathroomMotion } from './bathroom/bathroom-motion.ts'
+import type { BeachMotion } from './beach/beach-motion.ts'
 import type { GarageCar } from './garage/garage-physics.ts'
 import type { GardenMotion } from './garden/garden-motion.ts'
 import type { KitchenMotion } from './kitchen/kitchen-motion.ts'
+import type { LivingMotion } from './living/living-motion.ts'
+import type { SupermarketMotion } from './supermarket/supermarket-motion.ts'
 import type { NurseryMotion } from './nursery/nursery-motion.ts'
+import type { BedroomMotion } from './bedroom/bedroom-motion.ts'
 import type { OfficeMotion } from './office/office-motion.ts'
 
 export const roomPath = '/rally-room'
@@ -137,16 +141,24 @@ export type GarageMotion = {
   bathroom?: BathroomMotion
   /** Only in the Garden. */
   garden?: GardenMotion
+  /** Only on the Beach. */
+  beach?: BeachMotion
   /** Only in the Kitchen. */
   kitchen?: KitchenMotion
   /** Only in the Nursery. */
   nursery?: NurseryMotion
+  /** Only in the Living Room. */
+  living?: LivingMotion
+  /** Only in the Supermarket. */
+  supermarket?: SupermarketMotion
+  /** Only in the Bedroom. */
+  bedroom?: BedroomMotion
   /** What each driver who has just been put back had skipped. */
   skipped?: Record<number, string>
 }
 
 /** Told to a driver who cut past a gate and has just been put back. */
-export const skippedWords = (what: string) => 'You skipped ' + what + ', so you’re back where you left the road.'
+export const skippedWords = (what: string) => what === 'leap' ? 'Your jump can’t skip part of the track, so you’re back on the road before it.' : 'You skipped ' + what + ', so you’re back where you left the road.'
 
 export interface LoftState {
   seed: number
@@ -269,11 +281,12 @@ export function decodeSnapshot({ loft, s, lobbyReturn, startingLivesBySlot, powe
 
 /** What a driver is told when a power-up does something to them. */
 export const powerUpWords: Record<import('./power-ups.ts').PowerUpEvent, string> = {
-  battery: 'Boost battery · Boost is full',
-  sticky: 'Sticky tyres · No sliding for 10 seconds',
+  battery: 'Boost battery · Hold boost: faster, for twice as long',
   catch: 'Safety catch · Saves your next fall',
   slick: 'Oil slick · Press Oil to pour it behind you',
-  jets: 'Jet pack · Press Jump to fly',
-  oiled: 'Oil! Hold on',
+  jets: 'Jet pack · Press Jump to leap over what’s ahead',
+  horn: 'Air horn · Press Horn to spin out cars close by',
+  oiled: 'Oil! Spinning out',
+  honked: 'Air horn! Spinning out',
   saved: 'Safety catch · Back on the road',
 }

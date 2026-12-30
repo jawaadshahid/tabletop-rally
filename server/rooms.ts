@@ -1,3 +1,5 @@
+import { carriedKinds, hornReach } from '../src/power-ups.ts'
+import type { CarriedKind } from '../src/power-ups.ts'
 import { pickAiNames } from './ai-names.ts'
 import { SteeringClock } from '../src/steering-timing.ts'
 import { garageRace } from './garage-race.ts'
@@ -21,10 +23,14 @@ import type { SharedView } from '../src/track-camera.ts'
 import type { EliminationState } from './elimination.ts'
 import type { LapProgress } from './laps.ts'
 import { bathroomRace } from './bathroom-race.ts'
+import { beachRace } from './beach-race.ts'
 import { gardenRace } from './garden-race.ts'
 import { gamesRace } from './games-race.ts'
 import { kitchenRace } from './kitchen-race.ts'
+import { livingRace } from './living-race.ts'
+import { supermarketRace } from './supermarket-race.ts'
 import { nurseryRace } from './nursery-race.ts'
+import { bedroomRace } from './bedroom-race.ts'
 import { officeRace } from './office-race.ts'
 import { parseVoiceSignal } from '../src/voice-protocol.ts'
 import type { VoiceMessage } from '../src/voice-protocol.ts'
@@ -45,7 +51,7 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: boolean }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: CarriedKind }
 }
 
 /** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
@@ -56,7 +62,11 @@ export const maxComputerDrivers = maxDrivers - 1
 /** A computer driver has no connection. Whatever the room sends it goes nowhere. */
 const nobody = { readyState: WebSocket.CLOSED, bufferedAmount: 0, send() {}, close() {}, terminate() {} } as unknown as WebSocket
 
-const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace } satisfies Record<Course['id'], typeof garageRace>
+/** Seconds a car goes on doing what its driver last asked when nothing more arrives from them. Shorter than the gaps a poor
+ *  connection leaves, the gas would let go and catch again by itself. Letting go of a pedal is a message of its own. */
+const inputHold = .6
+
+const simulations = { garage: garageRace, desk: officeRace, games: gamesRace, bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: nurseryRace, bedroom: bedroomRace, living: livingRace, supermarket: supermarketRace, beach: beachRace } satisfies Record<Course['id'], typeof garageRace>
 
 interface Room {
   lastSnapshotTick: number
@@ -121,6 +131,10 @@ function readyComputers(room: Room, ready = true) {
   }
 }
 
+/** Is `other` well inside the reach of `car`'s horn, and still on its wheels? */
+const inEarshot = (car: Player['car'], other: Player['car']) =>
+  Math.hypot(other.x - car.x, other.y - car.y) < .75 * hornReach && Math.abs((other.z ?? 0) - (car.z ?? 0)) < 20
+
 /** Is `other` on the road close behind `car`, near enough that oil poured now is met? */
 function followed(car: Player['car'], other: Player['car']) {
   const dx = other.x - car.x, dy = other.y - car.y, back = -(dx * Math.cos(car.heading) + dy * Math.sin(car.heading))
@@ -131,19 +145,24 @@ function followed(car: Player['car'], other: Player['car']) {
 function computerControls(room: Room, player: Player, racing: boolean, others: Array<Player['car']>) {
   const ai = player.ai!
   if (room.loft) return racing ? room.loft.computer(player,others) : idleControls
-  if (!room.desk) return idleControls
-  if (ai.on !== room.desk) {
+  const desk = room.desk
+  if (!desk) return idleControls
+  if (ai.on !== desk) {
     // A new grid, perhaps on another track.
-    ai.on = room.desk
-    ai.mind = aiDriver(room.desk.course, ai.seed, ai.pace)
+    ai.on = desk
+    ai.mind = aiDriver(desk.course, ai.seed, ai.pace)
   }
   if (racing) {
     // The button is let go between presses.
-    const controls = ai.mind!.drive(room.desk.driver(player.slot), others), carried = room.desk.carries(player.slot)
-    // It keeps oil for somebody close behind it, and the jets for when it is driving fast and straight.
-    ai.use = !ai.use && (carried === 'jets' ? Math.abs(controls.steering ?? 0) < .12 && Math.hypot(player.car.vx, player.car.vy) > 260
-      : carried === 'slick' && others.some(car => car !== player.car && followed(player.car, car)))
-    return { ...controls, use: ai.use }
+    const controls = ai.mind!.drive(desk.driver(player.slot), others), carried = desk.carries(player.slot)
+    // It keeps oil for somebody close behind it, the horn for somebody beside it, and the jets for where they would bring it down on the road.
+    const suits = { jets: () => Math.abs(controls.steering ?? 0) < .12 && desk.leapsWell(player.slot),
+      horn: () => others.some(car => car !== player.car && inEarshot(player.car, car)),
+      slick: () => others.some(car => car !== player.car && followed(player.car, car)) }
+    ai.use = ai.use ? undefined : carried.find(kind => suits[kind]())
+    // A supercharged boost is for the straights.
+    const boost = !!desk.driver(player.slot).car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
+    return { ...controls, ...(ai.use && { use: ai.use }), ...(boost && { boost }) }
   }
   ai.mind!.rest()
   return idleControls
@@ -398,7 +417,7 @@ function isInput(value: unknown): value is DriveInput {
     !!controls && typeof controls.left === 'boolean' && typeof controls.right === 'boolean' &&
     typeof controls.gas === 'boolean' && typeof controls.brake === 'boolean' &&
     (controls.boost === undefined || typeof controls.boost === 'boolean') &&
-    (controls.use === undefined || typeof controls.use === 'boolean') &&
+    (controls.use === undefined || typeof controls.use === 'boolean' || (carriedKinds as readonly unknown[]).includes(controls.use)) &&
     (controls.steering === undefined ||
       (Number.isFinite(controls.steering) && Math.abs(controls.steering) <= 1)) &&
     (controls.aim === undefined || (Number.isFinite(controls.aim) && Math.abs(controls.aim) <= 4)) &&
@@ -619,7 +638,7 @@ export function attachRooms(server: HttpServer, createLoft?: () => LoftRoom) {
           player.steeringClock.receive(inputs.steeringProbe, performance.now())
         }
         player.steeringProbe = inputs.steeringProbe
-        player.inputExpires = tick + Math.round(0.25 / fixedStep)
+        player.inputExpires = tick + Math.round(inputHold / fixedStep)
       })
       peer.send(JSON.stringify({ slot }))
     })

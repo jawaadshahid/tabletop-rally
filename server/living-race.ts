@@ -1,0 +1,35 @@
+// The Living Room in rooms: the Garage Shed's race on this track, with its hazards run here for everyone.
+import { fixedStep } from '../src/driving.ts'
+import { hazardFree, livingHazards } from '../src/living/hazards.ts'
+import { living } from '../src/living/living-course.ts'
+import { packLiving } from '../src/living/living-motion.ts'
+import { officeUnstick } from '../src/office/unstick.ts'
+import { trackRace } from './garage-race.ts'
+
+/** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
+const lingers = 4
+
+/** `seed` makes the same embers and books fall each time, for the tests. */
+export const livingRace = (seed?: number) => trackRace(living.track, ({ world, props, course }) => {
+  let r = (seed ?? 0) * 7919 + 13
+  const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const hazards = livingHazards(living.hazards, world, props, random)
+  let left = 0
+  return {
+    step(cars, busy) {
+      left = busy ? lingers : Math.max(0, left - fixedStep)
+      if (left) hazards.step(cars)
+    },
+    driver(session) {
+      // Everyone joins again for each round, and finds the popcorn and the wool where they were.
+      hazards.settle()
+      return officeUnstick(session)
+    },
+    clear(car) {
+      const spot = course.locate(car.x, car.y, car.z)
+      return spot.score < living.edges[Math.floor(spot.sample)] - 12 && hazardFree(living.hazards, car)
+    },
+    get moving() { return left > 0 },
+    state: () => ({ living: packLiving(hazards.clock) }),
+  }
+}, sample => living.edges[sample])

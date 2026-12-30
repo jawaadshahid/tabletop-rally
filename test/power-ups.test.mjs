@@ -2,21 +2,28 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyRaceSetup } from '../server/race-setup.ts'
 import { bathroomRace } from '../server/bathroom-race.ts'
+import { bedroomRace } from '../server/bedroom-race.ts'
 import { gamesRace } from '../server/games-race.ts'
 import { garageRace } from '../server/garage-race.ts'
 import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
+import { beachRace } from '../server/beach-race.ts'
 import { nurseryRace } from '../server/nursery-race.ts'
+import { livingRace } from '../server/living-race.ts'
+import { supermarketRace } from '../server/supermarket-race.ts'
 import { officeRace } from '../server/office-race.ts'
 import { addComputerDrivers, startRace, stepRoom } from '../server/rooms.ts'
-import { fixedStep } from '../src/driving.ts'
+import { boostedMost, fixedStep, stepCar } from '../src/driving.ts'
+import { track as shed } from '../src/garage/garage-course.ts'
+import { garageSession, stepGarageCar } from '../src/garage/garage-physics.ts'
+import { courses } from '../src/courses.ts'
+import { stepElimination } from '../server/elimination.ts'
 import { office } from '../src/office/office-course.ts'
 import { gardenSession } from '../src/garden/garden-course.ts'
-import { capsuleSpots, jetHigh, ownPlaces, powerUpKinds, powerUps, slickLength, slickReach, stickyFor } from '../src/power-ups.ts'
+import { capsuleSpots, hornReach, jetHigh, jetSpeed, ownPlaces, packLoads, pickRing, powerUpKinds, powerUps, slickLength, slickReach, spinFor, superFor, unpackLoads } from '../src/power-ups.ts'
 import { goneWith, roofsOf } from '../src/power-up-view.ts'
 import { powerUpModels } from '../src/power-up-models.ts'
 import { jetSmoke } from '../src/jet-smoke.ts'
-import { countdown } from '../src/carrying.ts'
 import { smoothLine } from '../src/oil-streaks.ts'
 import { decodeSnapshot, encodeSnapshot, idleControls, powerUpWords, raceLaps } from '../src/room-protocol.ts'
 
@@ -50,7 +57,7 @@ test('capsules stand spread round the lap on calm, level road, clear of the grid
 })
 
 test('every track has one of each power-up, always in the same place, each where a car could stand, on dry road and apart from the others', () => {
-  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7) }
+  const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7), living: () => livingRace(7), supermarket: () => supermarketRace(7), beach: () => beachRace(7) }
   for (const [track, start] of Object.entries(races)) {
     const race = start()
     assert.equal(race.garageState().pick, undefined, track + ': none until the race asks for them')
@@ -91,44 +98,53 @@ test('driving through a capsule takes it; it is told once, and is back ten secon
   assert.equal(picks.motion().ready, 0b111111)
 })
 
-test('the battery fills the boost', () => {
+test('the battery fills the boost and supercharges it: faster, and for twice as long as a full charge', () => {
   const picks = holding('battery'), me = driver(0, 500)
   picks.step([me])
   assert.equal(me.car.charge, 1)
-  assert.deepEqual(picks.motion().events, [[0, 'battery']])
+  const told = picks.motion()
+  assert.deepEqual(told.events, [[0, 'battery']])
+  assert.deepEqual(told.held, { 0: [0, 0, 0, 6] })
+  me.boost = true
+  me.car.x = 700
+  picks.step([me])
+  assert.equal(picks.motion().held[0][2], 4, 'its flames are seen while it boosts')
+  const run = supercharge => {
+    const car = { x: 0, y: 0, heading: 0, vx: 430, vy: 0, charge: 1, supercharge }
+    let steps = 0, top = 0
+    for (; car.charge > 0; steps++) { stepCar(car, { ...idleControls, boost: true }); top = Math.max(top, car.vx) }
+    return { time: steps / second, top }
+  }
+  const usual = run(0), battery = run(superFor)
+  assert.ok(Math.abs(battery.time - usual.time - 2 * usual.time) < .1, battery.time + ' s against ' + usual.time)
+  assert.ok(battery.top > usual.top * 1.15, battery.top + ' against ' + usual.top)
+  const waiting = { x: 0, y: 0, heading: 0, vx: 0, vy: 0, supercharge: 6 }
+  for (let i = 0; i < second; i++) stepCar(waiting, { ...idleControls, gas: true })
+  assert.equal(waiting.supercharge, 6, 'kept until it is used')
 })
 
-test('sticky tyres: ten seconds in which nothing makes the car slide, and what was on the tyres is wiped off', () => {
-  const picks = holding('sticky'), me = driver(0, 500, { tyres: [{ kind: 'oil', amount: 1 }] })
-  picks.step([me])
-  assert.equal(me.car.sticky, true)
-  assert.equal(me.car.tyres, undefined)
-  assert.deepEqual(picks.motion().held, { 0: [stickyFor, 0, 0, 0] })
-  me.car.x = 900
-  wait(picks, stickyFor - .5, [me])
-  assert.equal(me.car.sticky, true)
-  assert.deepEqual(picks.motion().held, { 0: [1, 0, 0, 0] }, 'the seconds left, rounded up')
-  wait(picks, .6, [me])
-  assert.equal(me.car.sticky, false)
-  assert.equal(picks.motion().held, undefined)
-  // What it does to the handling, on the Garden with oil on every tyre: with sticky tyres the car goes exactly where a clean one goes.
-  const drive = prepare => {
-    const session = gardenSession()
-    for (let step = 0; step < 2.5 * second; step++) session.tick({ ...idleControls, gas: true })
-    prepare(session.state.car)
-    for (let step = 0; step < .6 * second; step++) session.tick({ ...idleControls, gas: true, steering: 1 })
-    return [session.state.car.x, session.state.car.y, session.state.car.heading]
+test('a supercharged car flies no further off a ramp than one on the usual boost', () => {
+  const race = garageRace(), { course } = race, fly = speed => {
+    const session = garageSession(shed), { car } = session.state
+    let ramp
+    for (let i = 0; i < course.n && !ramp; i++) {
+      const pose = course.pose(i)
+      Object.assign(car, pose, { vx: Math.cos(pose.heading) * speed, vy: Math.sin(pose.heading) * speed, vz: 0, phase: 'surface' })
+      for (let step = 0; step < 8 && !ramp; step++) {
+        stepGarageCar(session.world, car, idleControls)
+        if (car.phase === 'jump') ramp = Math.hypot(car.vx, car.vy)
+      }
+    }
+    return ramp
   }
-  const oil = car => { car.tyres = [0, 1, 2, 3].map(() => ({ kind: 'oil', amount: .7 })) }
-  const clean = drive(() => {}), oiled = drive(oil), sticky = drive(car => { car.sticky = true }), both = drive(car => { oil(car); car.sticky = true })
-  assert.deepEqual(both, sticky, 'the oil makes no difference to sticky tyres')
-  assert.ok(Math.hypot(oiled[0] - clean[0], oiled[1] - clean[1]) > 8, 'oil alone carries the car wide')
+  assert.ok(fly(700) <= boostedMost + 1, 'takes off at ' + fly(700))
+  assert.ok(fly(500) > 420, 'others are left alone: ' + fly(500))
 })
 
 test('the safety catch puts the car back on the road after one fall, and only one', () => {
   const picks = holding('catch'), me = driver(0, 500)
   picks.step([me])
-  assert.deepEqual(picks.motion().held, { 0: [0, 1, 0, 0] })
+  assert.deepEqual(picks.motion().held, { 0: [1, 0, 0] })
   me.car.x = 900
   me.car.phase = 'fall'
   picks.step([me])
@@ -146,9 +162,9 @@ test('the safety catch puts the car back on the road after one fall, and only on
 
 /** Takes the oil from the first spot, then drives on with a press of the button, laying all of it. */
 function poured() {
-  const picks = holding('slick'), me = driver(0, 500)
+  const picks = powerUps(straight, undefined, (_, spots) => spots.map((_, i) => i ? undefined : 'slick')), me = driver(0, 500)
   picks.step([me])
-  assert.deepEqual(picks.motion().held, { 0: [0, 0, 1, 0] }, 'carried, not dropped')
+  assert.deepEqual(picks.motion().held, { 0: [0, 1, 0] }, 'carried, not dropped')
   me.car.x = 700
   picks.step([me])
   assert.equal(picks.motion().slicks, undefined, 'nothing on the road until it is asked for')
@@ -161,7 +177,7 @@ function poured() {
 
 test('the oil is carried until its driver presses for it, then poured out behind the car as a streak', () => {
   const { picks, me, drive } = poured()
-  assert.deepEqual(picks.motion().held, { 0: [0, 0, 0, 1] }, 'pouring')
+  assert.deepEqual(picks.motion().held, { 0: [0, 0, 1] }, 'pouring')
   drive(400)
   const { held, slicks: [[slot, left, line]] } = picks.motion()
   assert.equal(held, undefined, 'all of it is out')
@@ -187,37 +203,46 @@ test('a button held down since before the oil was taken pours nothing, and in th
   me.use = true
   me.car.phase = 'jump'
   picks.step([me])
-  assert.deepEqual(picks.motion().held, { 0: [0, 0, 1, 0] })
+  assert.deepEqual(picks.motion().held, { 0: [0, 1, 0] })
 })
 
 test('the streak slows and oils whoever drives over any part of it, once each, and is gone fifteen seconds after the last of it', () => {
   const { picks, me, drive } = poured()
   drive(400)
-  const behind = driver(1, 300), sticky = driver(2, 300, { sticky: true })
+  const behind = driver(1, 300)
   picks.motion()
   me.car.x = 1000
-  picks.step([me, behind, sticky])
-  assert.equal(me.car.tyres, undefined, 'not whoever poured it')
+  picks.step([me, behind])
+  assert.equal(me.car.tyres, undefined, 'whoever poured it can drive clear first')
   behind.car.x = 1003
   behind.car.y = slickReach + 2
-  picks.step([me, behind, sticky])
+  picks.step([me, behind])
   assert.equal(behind.car.tyres, undefined, 'steered round')
   behind.car.y = slickReach - 2
   behind.car.z = 40
-  picks.step([me, behind, sticky])
+  picks.step([me, behind])
   assert.equal(behind.car.tyres, undefined, 'on the level above')
   behind.car.z = 0
-  sticky.car.x = 1003
-  picks.step([me, behind, sticky])
-  assert.deepEqual(behind.car.tyres, [0, 1, 2, 3].map(() => ({ kind: 'oil', amount: .7 })))
+  picks.step([me, behind])
   assert.equal(behind.car.vx, 240, 'four fifths of its speed')
-  assert.equal(sticky.car.tyres, undefined, 'sticky tyres roll over it')
   assert.deepEqual(picks.motion().events, [[1, 'oiled']])
   behind.car.x = 1100
-  picks.step([me, behind, sticky])
-  assert.equal(behind.car.vx, 240, 'not slowed again by the same oil')
+  const speed = behind.car.vx
+  let most = 0
+  for (let i = 0; i < spinFor * second + 2; i++) { picks.step([me, behind]); most = Math.max(most, Math.abs(behind.car.heading)) }
+  assert.ok(Math.abs(most - 2 * Math.PI) < 1e-6, 'once right round')
+  assert.deepEqual(behind.car.tyres, [0, 1, 2, 3].map(() => ({ kind: 'oil', amount: 1 })))
+  assert.ok(behind.car.vx <= speed && behind.car.vx > 200, 'not slowed again by the same oil: ' + behind.car.vx)
+  // ...but not come back over it.
+  const again = poured()
+  again.drive(400)
+  again.me.car.x = 3000
+  wait(again.picks, 2, [again.me])
+  again.me.car.x = 1003
+  again.picks.step([again.me])
+  assert.deepEqual(again.picks.motion().events, [[0, 'oiled']], 'their own oil works on them too')
   me.car.x = 3000
-  wait(picks, 12)
+  wait(picks, 10.5)
   assert.equal(picks.motion().slicks.length, 1)
   wait(picks, 3)
   assert.equal(picks.motion().slicks, undefined)
@@ -240,7 +265,7 @@ test('each power-up stands where the road ahead suits it, and the same one comes
   const spots = [500, 1000, 1500, 2500, 4500, 5000].map(x => ({ x, y: 0, z: 0, sample: x / 20 })), kinds = ownPlaces(road, spots)
   assert.deepEqual(kinds.filter(Boolean).sort(), [...powerUpKinds].sort(), 'one of each, and a spot left over')
   assert.ok(kinds.indexOf('catch') >= 4, 'the safety catch where the road is high')
-  assert.ok([2, 3].includes(kinds.indexOf('sticky')), 'sticky tyres before the bends')
+  assert.ok(![2, 3].includes(kinds.indexOf('battery')), 'the battery not before the bends')
   const picks = powerUps(straight), { spots: places, holds } = picks.motion()
   assert.equal(places.length, 5)
   for (let i = 0; i < 3; i++) {
@@ -251,70 +276,224 @@ test('each power-up stands where the road ahead suits it, and the same one comes
   }
 })
 
-test('the jets wait for a press, lift the car off the road, hold it there with the driver still steering, and let it down again', () => {
-  const race = officeRace()
+/** A car with the jets on a track, moved to a sample of its road a little at a time, so that the race knows how far round it is. */
+function jetCar(race) {
   race.usePowerUps()
-  const { spots, holds } = race.garageState().pick, me = race.join(0), at = spots[holds.indexOf(4)], pose = race.course.pose(at), { car } = me
-  const step = controls => race.step([{ slot: 0, controls: { ...idleControls, ...controls } }], true, true), held = () => race.garageState().pick.held?.[0]
-  // Along the road a little at a time, so that the race knows how far round the car is.
-  const put = sample => { Object.assign(car, race.course.pose(sample), { vx: 0, vy: 0, vz: 0, phase: 'surface' }); step({}) }
-  for (let sample = me.sample; sample < at - 5; sample += 5) put(sample)
-  put(at)
-  assert.deepEqual(held().slice(2), [2, 0], 'carried, beside whatever it passed on the way')
-  car.vx = Math.cos(pose.heading) * 400
-  car.vy = Math.sin(pose.heading) * 400
-  const from = car.z
-  step({ use: true })
-  assert.deepEqual(held().slice(2), [0, 2], 'firing, and nothing left')
-  let high = 0, steps = 0, turned = 0
-  const heading = car.heading
-  while (car.phase === 'jump' && steps < 400) {
-    step({ steering: steps < 60 ? .3 : 0 })
-    high = Math.max(high, car.z - from)
-    steps++
-    if (steps === 60) turned = car.heading - heading
+  const { spots, holds } = race.garageState().pick, me = race.join(0), { car } = me, { course } = race
+  const step = controls => race.step([{ slot: 0, controls: { ...idleControls, ...controls } }], true, true)
+  const put = sample => { Object.assign(car, course.pose(sample), { vx: 0, vy: 0, vz: 0, phase: 'surface' }); step({ gas: true }) }
+  let here = me.sample
+  const move = to => {
+    while (((to - here) % course.n + course.n) % course.n > 5) for (let i = here = (here + 5) % course.n, k = 0; k < 3; k++) put(i)
+    put(here = to)
   }
-  assert.ok(high > jetHigh - 10 && high < jetHigh + 10, 'as high as they go: ' + high)
-  assert.ok(steps / 120 > 1 && steps / 120 < 1.5, 'in the air for ' + steps / 120 + ' s')
-  assert.ok(turned > .2, 'steered in the air')
+  move(spots[holds.indexOf(powerUpKinds.indexOf('jets'))])
+  return { me, car, course, step, move, held: () => race.garageState().pick.held?.[0] }
+}
+
+test('the jets wait for a press, then throw the car over what is ahead, right over once and down on its wheels', () => {
+  const { car, step, held } = jetCar(officeRace())
+  assert.ok(unpackLoads(held()[1]).includes('jets'), 'carried, beside whatever it passed on the way')
+  const from = { ...car }
+  car.vx = Math.cos(car.heading) * 400
+  car.vy = Math.sin(car.heading) * 400
+  step({ use: 'jets' })
+  assert.ok(!unpackLoads(held()[1]).includes('jets') && held()[2] & 2, 'firing, and used up')
+  let high = 0, fast = 0, steps = 0, over = 0, was = car.roll
+  while (car.phase === 'jump' && steps < 600) {
+    step({})
+    high = Math.max(high, car.z - from.z)
+    fast = Math.max(fast, Math.hypot(car.vx, car.vy))
+    if (car.phase === 'jump') over += Math.atan2(Math.sin(car.roll - was), Math.cos(car.roll - was))
+    was = car.roll
+    steps++
+  }
   assert.equal(car.phase, 'landed')
+  assert.ok(high > jetHigh - 15 && high < jetHigh + 15, 'as high as they go: ' + high)
+  assert.ok(fast > jetSpeed - 20, 'as fast as they go: ' + fast)
+  assert.ok(Math.abs(Math.abs(over) - 2 * Math.PI) < .05, 'once right over: ' + over)
+  assert.ok(Math.abs(car.roll) < .05, 'and level: ' + car.roll)
+  assert.ok(Math.hypot(car.x - from.x, car.y - from.y) > 600, 'a long way')
 })
 
-test('under something low the jets keep the car beneath it, and a car that comes down off the course is put back', () => {
-  const fly = (more, after = 400) => {
+test('under something low the jets keep the car beneath it, and from high up they set it down gently', () => {
+  const fly = (more, z = 0) => {
     const picks = holding('jets'), me = Object.assign(driver(0, 500), more)
-    me.car.vz = 0
     picks.step([me])
+    Object.assign(me.car, { vz: 0, z, pitch: 0, roll: 0 })
     me.use = true
-    let high = 0
-    for (let i = 0; i < after; i++) {
+    let high = 0, fall = 0
+    for (let i = 0; i < 500; i++) {
       if (me.car.phase === 'jump') {
         me.car.z += me.car.vz * fixedStep
         me.car.vz -= 1250 * fixedStep
+        fall = Math.min(fall, me.car.vz)
         if (me.car.z <= 0) Object.assign(me.car, { z: 0, vz: 0, phase: 'landed' })
       }
       picks.step([me])
       high = Math.max(high, me.car.z)
     }
-    return { me, high }
+    return { high, fall, car: me.car }
   }
-  assert.ok(fly({}).high > 85)
+  assert.ok(fly({}).high > 160)
   const low = fly({ over: () => 80 }).high
-  assert.ok(low > 30 && low < 52, 'under a shelf 80 up: ' + low)
-  assert.equal(fly({ lost: () => true }, 280).me.rescued, 0, 'time to drive back by itself')
-  assert.equal(fly({ lost: () => true }, 600).me.rescued, 1)
-  assert.equal(fly({ lost: () => false }, 900).me.rescued, 0)
+  assert.ok(low > 30 && low < 60, 'under a shelf 80 up: ' + low)
+  const down = fly({}, 490)
+  assert.equal(down.car.phase, 'landed')
+  assert.ok(down.fall > -480, 'off a table no faster than ' + down.fall)
 })
 
-test('oil and jets can both be carried: the newest goes first', () => {
-  const picks = powerUps(straight, undefined, (_, spots) => spots.map((_, i) => ['slick', 'jets', 'battery'][Math.min(i, 2)])), me = driver(0, 500)
+/** Flies a car on its jets, then brings it down on a sample of the road. */
+function leapTo({ car, course, step }, to) {
+  step({ use: 'jets' })
+  for (let i = 0; i < 118; i++) step({})
+  assert.ok(car.leaping)
+  Object.assign(car, course.pose(to), { vx: 0, vy: 0, vz: -10 })
+  car.z += 1
+  for (let i = 0; i < 60; i++) step({})
+  assert.equal(car.leaping, undefined)
+}
+
+test('a leap along the road counts, with the checkpoint it flew over', () => {
+  const race = garageRace(), jets = jetCar(race), { me, course } = jets
+  const gate = course.gates[me.gate], before = me.gate
+  jets.move(gate.sample - 15)
+  leapTo(jets, gate.sample + 15)
+  assert.equal(me.gate, before + 1)
+  assert.ok(Math.abs(me.sample - gate.sample - 15) < 3)
+  assert.equal(race.garageState().skipped, undefined)
+  assert.equal(me.recovery, 0)
+})
+
+test('a leap on to another part of the track, however near, skips none of it: the car is put back on the road before it, and told', () => {
+  for (const together of [false, true]) {
+    const race = garageRace(), jets = jetCar(race, together), { me, car, course } = jets, unit = course.length / course.n
+    // Where two stretches of road pass closest, for how much lies between them.
+    let best = { gain: 0 }
+    for (let a = 0; a < course.n; a += 4) for (let ahead = 60; ahead < course.n * .5; ahead += 4) {
+      const p = course.pose(a), q = course.pose(a + ahead), flat = Math.hypot(p.x - q.x, p.y - q.y)
+      if (flat > 200 && flat < 1200 && ahead * unit / flat > best.gain) best = { gain: ahead * unit / flat, from: a, to: (a + ahead) % course.n, flat }
+    }
+    assert.ok(best.gain > 2)
+    jets.move(best.from)
+    const from = me.sample, gate = me.gate
+    leapTo(jets, best.to)
+    const on = (me.sample - from + course.n * 1.5) % course.n - course.n / 2
+    assert.ok(on * unit < best.flat * 1.25 + 150 + 2 * unit, `${on * unit} of road for ${best.flat} flown`)
+    assert.ok(on > -45, 'and not sent far back')
+    assert.ok(course.locate(car.x, car.y, car.z).score < course.halfWidth, 'on a road')
+    assert.equal(race.garageState().skipped?.[0], 'leap')
+    assert.ok(me.gate <= gate + 1)
+  }
+})
+
+test('a leap over the line finishes the lap, as driving over it would', () => {
+  const race = garageRace(), { me, car, course, step, move } = jetCar(race)
+  const last = course.gates.at(-1)
+  move(last.sample - 15)
+  assert.equal(me.gate, course.gates.length - 1)
+  step({ use: 'jets' })
+  for (let i = 0; i < 118; i++) step({})
+  Object.assign(car, course.pose(course.finishSample + 20), { vx: 0, vy: 0, vz: -10 })
+  car.z += 1
+  const laps = me.laps
+  let finished = 0
+  for (let i = 0; i < 60; i++) finished += step({}).length
+  assert.equal(me.laps, laps + 1)
+  assert.equal(finished, 1)
+  assert.equal(me.gate, 0)
+})
+
+test('a leap that ends off every road is soon put on the nearest one it could have come to', () => {
+  const race = garageRace(), { me, car, course, step } = jetCar(race), from = me.sample
+  step({ use: 'jets' })
+  for (let i = 0; i < 118; i++) step({})
+  const past = course.pose(from + 40)
+  // Beside the road ahead, well off it.
+  Object.assign(car, { x: past.x - Math.sin(past.heading) * 260, y: past.y + Math.cos(past.heading) * 260, z: past.z + 2, vx: 0, vy: 0, vz: -10 })
+  for (let i = 0; i < 260 && car.leaping; i++) step({})
+  assert.equal(car.leaping, undefined)
+  const on = course.locate(car.x, car.y, car.z)
+  assert.ok(on.score < course.halfWidth, 'on a road')
+  assert.ok((me.sample - from + course.n) % course.n < course.n / 2, 'no further back than it was')
+})
+
+test('driving over any part of the ring takes what stands in it', () => {
+  const at = (x, y, heading = 0) => {
+    const picks = holding('horn'), me = driver(0, x, { y, heading })
+    picks.step([me])
+    return picks.carries(0).length
+  }
+  assert.equal(at(500, pickRing + 5), 1, 'one side of the car over the edge')
+  assert.equal(at(500 - pickRing - 14, 0), 1, 'its nose over the edge')
+  assert.equal(at(500, pickRing + 14), 0, 'beside it')
+  assert.equal(at(500, pickRing + 14, Math.PI / 2), 1, 'pointing at it from there')
+})
+
+test('everything carried is told, the newest first, and any of it can be used', () => {
+  for (const loads of [[], ['horn'], ['jets', 'slick'], ['slick', 'horn', 'jets']]) assert.deepEqual(unpackLoads(packLoads(loads)), loads)
+  const fresh = () => {
+    const picks = powerUps(straight, undefined, (_, spots) => spots.map((_, i) => ['slick', 'jets', 'horn', 'battery'][Math.min(i, 3)])), me = driver(0, 500)
+    for (const x of [500, 1500, 2500]) { me.car.x = x; picks.step([me]) }
+    return { picks, me }
+  }
+  const { picks, me } = fresh()
+  assert.deepEqual(unpackLoads(picks.motion().held[0][1]), ['horn', 'jets', 'slick'])
+  me.use = 'slick'
   picks.step([me])
-  me.car.x = 1500
+  assert.deepEqual(picks.carries(0), ['horn', 'jets'], 'the one asked for')
+  assert.equal(picks.motion().held[0][2] & 1, 1, 'pouring')
   picks.step([me])
-  assert.equal(picks.carries(0), 'jets')
+  assert.deepEqual(picks.carries(0), ['horn', 'jets'], 'one press, one load')
+  me.use = undefined
+  picks.step([me])
   me.use = true
   picks.step([me])
-  assert.deepEqual(picks.motion().held, { 0: [0, 0, 1, 2] }, 'flying, with the oil still to come')
+  assert.deepEqual(picks.carries(0), ['jets'], 'the newest, when none is named')
+  me.use = 'slick'
+  picks.step([me])
+  assert.deepEqual(picks.carries(0), ['jets'], 'nothing for what is not carried')
+})
+
+test('in Elimination nobody goes out for being left behind in the first two seconds after somebody leaps', () => {
+  const { course } = garageRace(), here = course.pose(100), far = course.pose(300)
+  const run = leaping => {
+    const front = { slot: 0, car: { ...far, phase: 'surface', leaping }, leadSample: 300, laps: 0, nextGate: 0 }, rear = { slot: 1, car: { ...here, phase: 'surface' }, leadSample: 100, laps: 0, nextGate: 0 }
+    const camera = { ...far, outsideTicks: [] }
+    let ticks = 0
+    for (; ticks < 1000; ticks++) {
+      if (ticks === 1) front.car.leaping = undefined
+      if (stepElimination(camera, [front, rear], courses.garage)) break
+    }
+    return ticks * fixedStep
+  }
+  assert.ok(Math.abs(run(undefined) - 1) < .05)
+  assert.ok(Math.abs(run(true) - 3) < .05)
+})
+
+test('the horn spins out every car close by on the same level, and nobody else', () => {
+  const picks = holding('horn'), me = driver(0, 500)
+  picks.step([me])
+  assert.deepEqual(picks.motion().held, { 0: [0, 3, 0] }, 'carried')
+  me.car.x = 700
+  const at = (slot, x, more) => driver(slot, x, { heading: 0, ...more })
+  const ahead = at(1, 700 + hornReach - 5), behind = at(2, 700 - hornReach + 5), far = at(3, 700 + hornReach + 5), above = at(4, 720, { z: 95 }), flying = at(5, 680, { phase: 'jump' })
+  const all = [me, ahead, behind, far, above, flying]
+  picks.step(all)
+  me.use = true
+  picks.step(all)
+  const told = picks.motion()
+  assert.deepEqual(told.events, [[1, 'honked'], [2, 'honked']])
+  assert.equal(told.held[0][2], 8, 'seen and heard')
+  assert.equal(ahead.car.vx, 240)
+  assert.equal(me.car.vx, 300, 'not its own driver')
+  me.use = false
+  let most = 0
+  for (let i = 0; i < spinFor * second + 2; i++) { picks.step(all); most = Math.max(most, Math.abs(behind.car.heading)) }
+  assert.ok(Math.abs(most - 2 * Math.PI) < 1e-6, 'once right round')
+  assert.equal(far.car.heading + above.car.heading + flying.car.heading + me.car.heading, 0)
+  assert.equal(picks.motion().held, undefined, 'over')
+  assert.deepEqual(picks.carries(0), [], 'used up')
 })
 
 test('the smoke of the jets starts at each wheel and is gone soon after they stop', () => {
@@ -330,15 +509,6 @@ test('the smoke of the jets starts at each wheel and is gone soon after they sto
   assert.equal(drawn, 0)
 })
 
-test('the ring round the sticky tyres runs down smoothly from full, though the room tells whole seconds', () => {
-  const left = countdown(), seen = []
-  for (let t = 0; t < 10; t += 1 / 60) seen.push(left(Math.ceil(10 - t), 1 / 60))
-  assert.ok(seen[0] > 9.9)
-  assert.ok(seen.every((v, i) => !i || v <= seen[i - 1] && seen[i - 1] - v < .05), 'never up, never a jump')
-  assert.ok(seen.at(-1) < .1)
-  assert.ok(left(10, 1 / 60) > 9.9, 'taken again: full')
-  assert.equal(left(0, 1 / 60), 0)
-})
 
 test('every power-up has a toy of its own, about as big as the others and clear of the road it turns over', () => {
   for (const kind of powerUpKinds) {
@@ -383,10 +553,10 @@ test('the host switches power-ups on and off in the lobby, and the choice travel
   assert.equal(setup.powerUps, true)
   const picture = on => decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ time: 0, round: 1, idle: false, players: [],
     race: { mode: 'laps', setup: { mode: 'laps', revision: 3, ready: [], ...(on && { powerUps: true }) }, phase: 'practice', countdown: 0, order: [], interrupted: false },
-    garage: { blade: 0, water: { clock: 12, fired: 0, pressed: false }, gym: 0, fade: [], lift: [], pick: { spots: [25, 75], ready: 0b10, holds: [3, 0], slicks: [[1, 15, [466, 0, 0, 496, 0, 0]]], held: { 1: [4, 1, 2, 1] }, events: [[1, 'oiled']] } } }))))
+    garage: { blade: 0, water: { clock: 12, fired: 0, pressed: false }, gym: 0, fade: [], lift: [], pick: { spots: [25, 75], ready: 0b10, holds: [3, 0], slicks: [[1, 15, [466, 0, 0, 496, 0, 0]]], held: { 1: [1, 2, 1] }, events: [[1, 'oiled']] } } }))))
   assert.equal(picture(true).race.setup.powerUps, true)
   assert.equal(picture(false).race.setup.powerUps, undefined)
-  assert.deepEqual(picture(true).garage.pick, { spots: [25, 75], ready: 0b10, holds: [3, 0], slicks: [[1, 15, [466, 0, 0, 496, 0, 0]]], held: { 1: [4, 1, 2, 1] }, events: [[1, 'oiled']] })
+  assert.deepEqual(picture(true).garage.pick, { spots: [25, 75], ready: 0b10, holds: [3, 0], slicks: [[1, 15, [466, 0, 0, 496, 0, 0]]], held: { 1: [1, 2, 1] }, events: [[1, 'oiled']] })
 })
 
 test('in a room: a driver who takes the oil and presses the button pours it, and a computer driver pours for a car close behind', () => {
@@ -398,13 +568,13 @@ test('in a room: a driver who takes the oil and presses the button pours it, and
   addComputerDrivers(made, 1, 5)
   startRace(made, 0, 'laps')
   let tick = made.startTick
-  const pick = () => made.desk.garageState().pick, { spots, holds } = pick(), spot = spots[holds.indexOf(3)], { course } = made.desk
+  const pick = () => made.desk.garageState().pick, { spots, holds } = pick(), spot = spots[holds.indexOf(2)], { course } = made.desk
   const put = (slot, sample) => { const { x, y, z, heading } = course.pose(sample); Object.assign(made.desk.driver(slot).car, { x, y, z, heading, vx: 0, vy: 0 }) }
   const press = use => Object.assign(made.players.get(0), { controls: { ...idleControls, gas: true, use }, inputExpires: Infinity })
   press(false)
   put(0, spot)
   stepRoom(made, tick++)
-  assert.equal(pick().held[0][2], 1)
+  assert.equal(pick().held[0][1], 1)
   press(true)
   for (let i = 0; i < 120; i++) stepRoom(made, tick++)
   assert.equal(pick().slicks[0][0], 0, 'poured by the driver')
@@ -412,15 +582,15 @@ test('in a room: a driver who takes the oil and presses the button pours it, and
   for (let i = 0; i < 1300; i++) { put(0, spot + 40); put(1, spot + 80); stepRoom(made, tick++) }
   put(1, spot)
   stepRoom(made, tick++)
-  assert.equal(pick().held[1][2], 1)
+  assert.equal(pick().held[1][1], 1)
   put(0, spot - 6)
   for (let i = 0; i < 4; i++) stepRoom(made, tick++)
-  assert.equal(pick().held[1][3], 1, 'pouring')
+  assert.equal(pick().held[1][2], 1, 'pouring')
 })
 
 test('a driver is told in a few words about every power-up they take or meet, and both lobby choices travel together', () => {
-  for (const what of [...powerUpKinds, 'oiled', 'saved']) assert.match(powerUpWords[what], /\S+ \S+/, what)
-  assert.equal(Object.keys(powerUpWords).length, powerUpKinds.length + 2)
+  for (const what of [...powerUpKinds, 'oiled', 'honked', 'saved']) assert.match(powerUpWords[what], /\S+ \S+/, what)
+  assert.equal(Object.keys(powerUpWords).length, powerUpKinds.length + 3)
   const { setup } = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot({ time: 0, round: 1, idle: false, players: [],
     race: { mode: 'laps', setup: { mode: 'laps', revision: 1, ready: [], powerUps: true, computers: 2 }, phase: 'practice', countdown: 0, order: [], interrupted: false } })))).race
   assert.deepEqual([setup.powerUps, setup.computers], [true, 2])

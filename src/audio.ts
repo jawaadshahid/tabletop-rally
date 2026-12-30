@@ -8,7 +8,7 @@ import type { GarageWorld } from './garage/garage-physics.ts'
 import type { RoomPlayback } from './room-playback.ts'
 import type { Engine } from './garage/engine-sound.ts'
 import { garageCars } from './garage/cars.ts'
-import { garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
+import { side, garageSound, type HeardCar, type HeldKind, type Knock, type OtherCar } from './garage/sound.ts'
 import { soundKeeper } from './sound-keeper.ts'
 import type { MaterialName } from './garage/impacts.ts'
 
@@ -66,6 +66,7 @@ export function countdownAudio(go: boolean) {
 export function stopDriving() {
   driving = false
   boosted = false
+  keeper.current?.bend(1, 1)
   keeper.current?.stop()
 }
 
@@ -82,6 +83,7 @@ export function driveAudio(world: GarageWorld, car: HeardCar, engine: Engine, co
 export const trackMix = () => ({ level: driving ? levels(mix, voice).effects : 0, cars: mix.sound === 'full' })
 
 type Frame = NonNullable<ReturnType<RoomPlayback['frame']>>
+const honking = new Set<number>()
 let previous: NonNullable<Frame['desk']>['garage']
 export function roomAudio(world: GarageWorld, frame: Frame, slot: number, controls: Controls, delta: number) {
   const desk = frame.desk, state = desk?.garage
@@ -108,6 +110,15 @@ export function roomAudio(world: GarageWorld, frame: Frame, slot: number, contro
     }
   }
   driveAudio(world, mine, engine, controls, delta, others, heard)
+  // The air horns (power-ups.ts), each once as it starts.
+  for (const pose of frame.cars.keys()) {
+    if (!((state.pick?.held?.[pose]?.[2] ?? 0) & 8)) honking.delete(pose)
+    else if (!honking.has(pose)) {
+      honking.add(pose)
+      const from = frame.cars[pose]
+      if (from && mix.effects) keeper.current?.horn(.3 * (pose === slot ? 1 : near(mine, from)), side(mine, from.x, from.y))
+    }
+  }
 }
 
 /** How far off a hazard can be heard. */
@@ -143,6 +154,19 @@ export function hazardVoices() {
     /** To be called every frame, with nothing for `loud` while it is quiet. */
     hold(id: string, loud: number, view: Point, source: Point, hz: number, kind: HeldKind = 'noise') {
       if (driving && keeper.current && mix.effects) keeper.current.hold(id, hz, loud * near(view, source), kind)
+    },
+    /** How fast the race's song plays, 1 being as it was recorded: the Living Room's record player bends it under the
+     *  driver's own car. `loud` is how much of its level it keeps. */
+    bend(pace: number, loud: number) {
+      if (driving) keeper.current?.bend(pace, loud)
+    },
+    /** Fetches a track's own short recordings. Call it as often as you like. */
+    ready(urls: readonly string[]) {
+      keeper.current?.ready(urls)
+    },
+    /** Plays one of them at the driver's own car, and says whether they could hear it. */
+    play(url: string, loud: number, pace: number) {
+      return driving && !!keeper.current && mix.effects > 0 && keeper.current.play(url, loud, pace)
     },
   }
 }

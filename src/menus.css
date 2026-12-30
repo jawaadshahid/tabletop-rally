@@ -28,6 +28,21 @@ main { --cut: 12px; --side: max(20px, env(safe-area-inset-left), env(safe-area-i
   .cta:hover:not(:disabled, .quiet) { --fill: #ffab35; }
   .cta.quiet:hover, .back:hover, .tile:hover { --fill: #212b3e; }
 }
+/* Tap to start, or resume: the main button, breathing while it waits, with a glint of light and a nudge from its arrow. */
+/* It is given the focus when it appears, and is the only thing to press, so it needs no outline. */
+#loading-start:focus-visible { --edge: 1px; --rim-colour: var(--amber); }
+.tap::after {
+  content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 34%; opacity: 0;
+  background: linear-gradient(90deg, #fff0, #fff8eb99, #fff0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tap { animation: tap-breathe 2.4s ease-in-out infinite; }
+  .tap::after { animation: tap-glint 2.4s ease-in-out infinite; }
+  .tap .icon { animation: tap-nudge 2.4s ease-in-out infinite; }
+}
+@keyframes tap-breathe { 50% { transform: scale(1.035); } }
+@keyframes tap-glint { 0%, 35% { opacity: 1; transform: translateX(-130%) skewX(-26deg); } 80%, 100% { opacity: 1; transform: translateX(330%) skewX(-26deg); } }
+@keyframes tap-nudge { 0%, 30%, 80%, 100% { transform: none; } 55% { transform: translateX(5px); } }
 .kicker { position: relative; padding-left: 23px; }
 .kicker::before {
   content: ''; position: absolute; left: 0; top: 50%; width: 16px; height: 10px; transform: translateY(-50%);
@@ -66,7 +81,8 @@ main { --cut: 12px; --side: max(20px, env(safe-area-inset-left), env(safe-area-i
 dialog { color: inherit; border: 0; padding: 0; }
 dialog::backdrop { background: #040812b8; }
 #sound-gate { width: 100%; max-width: none; height: 100%; max-height: none; background: none; }
-#sound-gate button { width: 100%; height: 100%; border: 0; border-radius: 0; background: none; font: var(--display); font-size: 34px; font-stretch: 115%; text-transform: uppercase; }
+#sound-gate button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
+#sound-gate .cta { width: min(100% - 50px, 300px); }
 .screen, #room-hud.pit-panel { background: var(--navy); }
 .screen { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; overflow: hidden; }
 .screen[open]:not(#driver-prompt), #driver-form { display: flex; flex-direction: column; height: 100%; }
@@ -88,14 +104,18 @@ dialog::backdrop { background: #040812b8; }
 .screen-note { color: var(--amber); font-size: 14px; line-height: 1.4; }
 .screen-note:empty { display: none; }
 
-/* Pictures: four rooms in one sheet and the Garden, the Kitchen and the Nursery by themselves. Each car has its own. */
+/* Pictures: four rooms in one sheet and the Garden, the Kitchen, the Living Room, the Supermarket, the Nursery, the Beach and the Bedroom by themselves. Each car has its own. */
 .room-art { position: absolute; z-index: -1; left: -1%; top: -1%; width: 102%; aspect-ratio: 941 / 1672; transform: translateY(-3%); pointer-events: none; background: url('./assets/brand/rooms.webp') 0 0 / 200% 200%; }
 .room-art[data-track="games"] { background-position: 100% 0; }
 .room-art[data-track="garage"] { background-position: 0 100%; }
 .room-art[data-track="bathroom"] { background-position: 100% 100%; }
 .room-art[data-track="garden"] { background: url('./assets/garden/garden-card.webp') 0 0 / 100% 100%; }
 .room-art[data-track="kitchen"] { background: url('./assets/brand/kitchen.webp') 0 0 / 100% 100%; }
+.room-art[data-track="living"] { background: url('./assets/brand/living.webp') 0 0 / 100% 100%; }
+.room-art[data-track="supermarket"] { background: url('./assets/brand/supermarket.webp') 0 0 / 100% 100%; }
 .room-art[data-track="nursery"] { background: url('./assets/brand/room-nursery.webp') 0 0 / 100% 100%; }
+.room-art[data-track="beach"] { background: url('./assets/brand/room-beach.webp') 0 0 / 100% 100%; }
+.room-art[data-track="bedroom"] { background: url('./assets/brand/room-bedroom.webp') 0 0 / 100% 100%; }
 .car-art { display: block; aspect-ratio: 384 / 240; pointer-events: none; background: center / contain no-repeat; }
 .tick { display: none; position: absolute; top: 5px; right: 5px; width: 23px; height: 23px; place-items: center; background: var(--amber); color: var(--ink); }
 .tick .icon { width: 16px; height: 16px; }
@@ -334,3 +354,19 @@ button.track-card small { color: var(--cream); font-size: 13px; line-height: 1.2
   .outline { right: 8%; width: 22%; }
 }
 @media (max-height: 480px) and (min-width: 560px) { #lobby-actions:has(#share-room:not([hidden])) { grid-template-columns: 1fr 1fr; align-items: end; } }
+
+/* Keep the race controls in reach on short landscape screens. */
+#menu-install { grid-column: 1 / -1; min-height: 44px; padding: 0 14px; font-size: 14px; --rim-colour: var(--amber); }
+#menu-install:focus-visible { --rim-colour: var(--cream); }
+@media (min-aspect-ratio: 1) and (max-height: 480px) {
+  #menu-install { position: absolute; left: calc(100% + 5vw); top: max(12px, env(safe-area-inset-top)); width: max-content; max-width: 36vw; }
+}
+#install-guide {
+  width: min(390px, 92vw); max-height: 88dvh; overflow: auto; margin: auto; padding: 22px;
+  background: var(--navy); color: var(--cream); border: 1px solid var(--rim); border-top: 4px solid var(--amber);
+  border-radius: 8px; font-size: 15px; line-height: 1.4;
+}
+#install-guide h2 { margin: 6px 0 0; font: var(--display); font-size: 22px; text-transform: uppercase; }
+#install-guide p:not(.kicker) { margin: 14px 0; }
+#install-guide strong { display: block; color: var(--amber); }
+#install-guide .cta { min-height: 46px; }

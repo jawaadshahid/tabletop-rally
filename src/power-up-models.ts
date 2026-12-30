@@ -1,4 +1,4 @@
-// The toys that stand for the power-ups (power-ups.ts), one for each: a dripping jerry can, a battery, a tyre in goo, a parachute and a jet pack.
+// The toys that stand for the power-ups (power-ups.ts), one for each: a dripping jerry can, a battery, a parachute, a jet pack and an air horn.
 // Made here from a few shapes, so there is nothing to download. Nothing in a room lights them: their shading is painted on, lighter
 // where they face up, so that they look the same on every track. The camera looks down steeply, so each leans to show its best side.
 import type { PowerUpKind } from './power-ups.ts'
@@ -122,23 +122,6 @@ function battery() {
   return model
 }
 
-const rubber: Colour = [58, 58, 66], tread: Colour = [38, 38, 46], goo: Colour = [70, 240, 130], gooLight: Colour = [190, 255, 200]
-function stickyTyre() {
-  const { model, turned, ball, rod } = sculpture(.5)
-  turned([0, 0, 0], [0, 1, 0], [[10, -7], [18, -7.5], [21, -5], [21, 5], [18, 7.5], [10, 7], [10, -7]], (i, step) => step === 2 && i % 2 ? tread : rubber, 28,
-    (i, step) => (step === 2 || step === 3) && i % 2 ? 1.06 : 1)
-  // The wheel: a rim and five spokes.
-  turned([0, 0, 0], [0, 1, 0], [[10, -4], [10, 5.5], [8, 5.5], [8, -4]], () => metal, 24)
-  for (let i = 0; i < 5; i++) rod([0, 2, 0], [Math.cos(i * 1.2566) * 8.6, 2, Math.sin(i * 1.2566) * 8.6], 1.6, metal)
-  turned([0, 0, 0], [0, 1, 0], [[3.4, 0], [3.4, 4.5], [0, 4.5]], () => metal, 10)
-  // Goo poured over it, with an uneven edge, running down outside in drips.
-  const run = (i: number) => .5 + .3 * Math.sin(i * 1.35) + .2 * Math.sin(i * 2.9 + 1)
-  turned([0, 0, 0], [0, 1, 0], [[11.5, 7.2], [13, 9.4], [17, 9.8], [21, 7.6], [23, 3]], () => goo, 28, (i, step) => step === 3 ? .9 + .13 * run(i) : step === 4 ? .86 + .18 * run(i) : 1)
-  for (const [turn, long] of [[.3, 7], [1.5, 5], [2.4, 8], [3.9, 6], [5.1, 8]]) ball([Math.cos(turn) * 22, 3 - long / 2, Math.sin(turn) * 22], [2.8, long], [0, 1, 0], goo)
-  for (const turn of [.8, 2.9, 4.6]) ball([Math.cos(turn) * 15.5, 9.8, Math.sin(turn) * 15.5], [2.2, .8], [0, 1, 0], gooLight)
-  return model
-}
-
 const sky: Colour = [70, 150, 255], snow: Colour = [250, 252, 255], crate: Colour = [255, 150, 50], strap: Colour = [120, 62, 20]
 function parachute() {
   const { model, turned, rod, slab } = sculpture(.72)
@@ -173,4 +156,18 @@ function jetPack() {
   return model
 }
 
-export const powerUpModels: Record<PowerUpKind, () => PowerUpModel> = { slick: jerryCan, battery, sticky: stickyTyre, catch: parachute, jets: jetPack }
+const mint: Colour = [40, 206, 120], deep: Colour = [16, 96, 58]
+function airHorn() {
+  const { model, turned, slab, rod } = sculpture(.5)
+  // The can, on its back, with a green band round it.
+  turned([-3, 0, 1], [0, 0, 1], [[0, 0], [5, 0], [9, 3.5], [9, 24], [7.5, 26], [0, 26]], (_, step) => step < 2 ? metal : snow, 22)
+  turned([-3, 0, 1], [0, 0, 1], [[9.4, 8], [9.4, 19]], () => mint, 22)
+  // The button on top of it, and the trumpet across, opening wide at its end.
+  slab([[-9, -5], [3, -5], [3, 2], [-9, 2]], -5, 5, 1.4, red)
+  turned([-14, 1, -9], [1, 0, 0], [[0, 0], [4.6, 0], [4.6, 5], [3.6, 7], [4.4, 18], [7, 26], [12.5, 33], [13.6, 33.6]], (_, step) => step < 2 ? deep : mint, 22)
+  turned([-14, 1, -9], [1, 0, 0], [[13.6, 33.6], [6, 27], [2.6, 20], [0, 20]], (_, step) => step ? jacket : deep, 22)
+  rod([-3, 0, -6], [-3, 0, 2], 3, metal)
+  return model
+}
+
+export const powerUpModels: Record<PowerUpKind, () => PowerUpModel> = { slick: jerryCan, battery, catch: parachute, jets: jetPack, horn: airHorn }

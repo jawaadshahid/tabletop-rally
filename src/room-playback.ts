@@ -8,8 +8,8 @@ function lerp(a: number, b: number, progress: number) {
 }
 
 function interpolateCar(from: CarState, to: CarState, progress: number): CarState {
-  // Practice resets can jump farther than a car can drive between snapshots.
-  if (Math.hypot(to.x - from.x, to.y - from.y) > 60) return from
+  // Practice resets can jump farther than a car can drive, or fly on its jets, between snapshots.
+  if (Math.hypot(to.x - from.x, to.y - from.y) > 110) return from
   const angle = to.heading - from.heading
   return {
     x: lerp(from.x, to.x, progress),
@@ -82,7 +82,7 @@ export class RoomPlayback {
       if (motion && !isDriverOut(from.race, player.slot)) {
         deskCars[player.slot] = smooth && next.desk ? { ...motion,
           pitch: lerp(motion.pitch, next.desk.pitch, progress),
-          roll: lerp(motion.roll, next.desk.roll, progress),
+          roll: motion.roll + Math.atan2(Math.sin(next.desk.roll - motion.roll), Math.cos(next.desk.roll - motion.roll)) * progress,
         } : motion
       }
     }

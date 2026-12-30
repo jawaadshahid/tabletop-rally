@@ -2,12 +2,17 @@
 import { isCourseId } from './courses.ts'
 import type { CourseId } from './courses.ts'
 import { maxDrivers } from './room-protocol.ts'
-import type { RaceMode } from './room-protocol.ts'
+import type { RaceMode, RacePhase } from './room-protocol.ts'
 
 /** A race against computer drivers, with nobody else in it. */
 export interface SoloRace { opponents: number; mode: RaceMode; powerUps: boolean }
 /** With no opponents it is a drive for the best lap, and the mode and power-ups wait for the next race. */
 export interface SoloSetup extends SoloRace { track?: CourseId }
+
+/** Nobody takes a solo race back to its lobby: Change setup leaves the room. So a race that turns up there again is a new room, which the
+ *  server opened on reconnecting because it no longer had the old one. A deploy restarts the server, and a long drop loses the place. */
+export const soloRaceDropped = (before: RacePhase | undefined, now: RacePhase | undefined) =>
+  now === 'practice' && before !== undefined && before !== 'practice'
 
 const stored = 'tabletop-rally:solo-setup'
 export const isOpponents = (count: unknown): count is number =>

@@ -36,6 +36,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
+  app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
 
   // Light: a window's sun with shadows, and a soft fill.
