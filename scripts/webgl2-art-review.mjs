@@ -91,10 +91,43 @@ const inspect = `
     streaming: document.querySelector('#streamStats')?.innerText || null
   };
 `
-async function screenshot(name) {
-  const image = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 88, fromSurface: true, captureBeyondViewport: false })
+// A GL draw count alone can include warm-up / cleared buffers. Check the
+// centre of the actual captured JPEG (away from HUD/controls) for scene detail.
+// This is a blank-frame smoke check, not an automated aesthetic decision.
+async function imageDetail(data) {
+  return call('/execute/async', 'POST', { args: [data], script: `
+    const [encoded, done] = arguments;
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    createImageBitmap(new Blob([bytes], {type:'image/jpeg'})).then(bitmap => {
+      const c = document.createElement('canvas'); c.width=96;c.height=54;
+      const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0,96,54);bitmap.close();
+      const px=ctx.getImageData(28,16,40,24).data;
+      let sum=0,sq=0;const bins=new Set();
+      for(let i=0;i<px.length;i+=4) {
+        const l=px[i]*.2126+px[i+1]*.7152+px[i+2]*.0722;
+        sum+=l;sq+=l*l;
+        bins.add((px[i]>>4)*256+(px[i+1]>>4)*16+(px[i+2]>>4));
+      }
+      const n=px.length/4;
+      done({deviation:Math.sqrt(Math.max(0,sq/n-(sum/n)**2)),colourBins:bins.size});
+    }).catch(e=>done({error:String(e)}));
+  ` })
+}
+async function screenshot(name, diagnostic=false) {
+  let bytes, detail
   const file = name + '.jpg'
-  const bytes = Buffer.from(image.data, 'base64')
+  for (let attempt=0;attempt<6;attempt++) {
+    const image = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 88, fromSurface: true, captureBeyondViewport: false })
+    bytes=Buffer.from(image.data,'base64')
+    if (diagnostic) break
+    detail=await imageDetail(image.data)
+    if(detail.deviation>=5 && detail.colourBins>=8) break
+    await delay(500)
+  }
+  if(!diagnostic && !(detail?.deviation>=5 && detail?.colourBins>=8)) {
+    writeFileSync(join(out,file),bytes)
+    throw Error('Blank or nearly uniform scene in '+file+': '+JSON.stringify(detail))
+  }
   if (bytes.length < 1500 || bytes[0] !== 255 || bytes[1] !== 216) throw Error('Invalid JPEG: ' + file)
   writeFileSync(join(out, file), bytes)
   return file
@@ -103,9 +136,9 @@ function diagnosticErrors(logs) {
   return logs.filter(log => !/\/favicon\.ico(?:\b|$)/i.test(log.message) && (log.level === 'SEVERE' || /(?:Stored toys unavailable|Loft finishes unavailable|WebGL context lost|shader error|failed to load resource)/i.test(log.message)))
 }
 const reference = [
-  { name: 'garage', path: '/?track=garage&quality=low' },
+  { name: 'garage', path: '/?track=garage&quality=low', soundGate:true },
   { name: 'home-office', path: '/home-office.html?at=0.2&cat=1' },
-  { name: 'nursery', path: '/nursery.html?at=0.15&seed=4&time=2' },
+  { name: 'nursery', path: '/nursery.html?at=0.42&seed=4&time=2' },
   { name: 'games-room', path: '/games-room.html?at=0.2' },
   { name: 'kitchen', path: '/kitchen.html?at=0.4&time=3&hold' },
 ]
@@ -128,12 +161,20 @@ async function scene(s) {
       return state.ready && state.webgl.startsWith('WebGL 2') ? state : false
     })
     result.observations.push(first)
+    if(s.soundGate) {
+      // Real click, so the sound-gate backdrop does not darken the artwork.
+      await waitFor('Garage start overlay',()=>js("return !!document.querySelector('#sound-gate[open] button')"),15_000)
+      const button=await call('/element','POST',{using:'css selector',value:'#sound-gate[open] button'})
+      await call('/element/'+button['element-6066-11e4-a52e-4f735466cecf']+'/click','POST',{})
+      await waitFor('Garage start overlay cleared',()=>js("return !document.querySelector('#sound-gate[open]')"),15_000)
+    }
     const next = await waitFor(s.name + ' continuing draw calls', async () => {
       const current = await js(inspect)
       return current.ready && current.drawCount > first.drawCount ? current : false
     }, 20_000, 100)
     report.backend ||= next.renderer
     if (next.width !== viewport.width || next.height !== viewport.height) throw Error('Unexpected viewport size')
+    if (s.section && (next.canvas.width!==viewport.width || next.canvas.height!==viewport.height)) throw Error('Loft render canvas does not fill the negotiated viewport')
     if (!s.section) {
       result.captures.push(await screenshot(s.name))
       result.observations.push(next)
@@ -161,7 +202,7 @@ async function scene(s) {
     console.log('PASS', s.name, result.captures.join(', '))
   } catch (error) {
     result.error = error.message
-    try { result.observations.push(await js(inspect)); result.captures.push(await screenshot(s.name + '-failure')) } catch {}
+    try { result.observations.push(await js(inspect)); result.captures.push(await screenshot(s.name + '-failure',true)) } catch {}
     try { result.logs.push(...await call('/log', 'POST', { type: 'browser' })) } catch {}
     console.error('FAIL', s.name, result.error)
   }
