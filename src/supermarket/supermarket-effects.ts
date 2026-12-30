@@ -1,11 +1,12 @@
 // What moves in the Supermarket: models from art/supermarket/moving.py, the checkout's belt, and cold air, spray and a few lights, which
 // are pictures that grow and shrink with the hazards' clock (hazards.ts). Nothing here is simulated, and nothing touches a car.
 import { ADDRESS_REPEAT, BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_RGBA8, StandardMaterial, Texture } from 'playcanvas'
-import type { AppBase } from 'playcanvas'
+import type { AppBase, RenderComponent } from 'playcanvas'
 import { soft } from '../kitchen/fire.ts'
 import type { Sketch } from '../living/sketch.ts'
 import { beltAt, lidAt, lidPlace, mistAt, orangesAt, trolleyAt } from './hazards.ts'
 import type { SupermarketClock, SupermarketHazards } from './hazards.ts'
+import { condensation, glazier } from './glass.ts'
 import { supermarket } from './supermarket-course.ts'
 
 type Thing = (name: string, g: string | undefined, ...parts: [string | StandardMaterial, (sketch: Sketch) => void][]) => Entity
@@ -50,7 +51,7 @@ function beltPicture(app: AppBase) {
     addressU: ADDRESS_REPEAT, addressV: ADDRESS_REPEAT, anisotropy: 8, levels: [pixels] })
 }
 
-export function supermarketEffects(app: AppBase, spec: SupermarketHazards, { thing, model, place }: { thing: Thing; model: (name: string) => Entity; place: Place }) {
+export function supermarketEffects(app: AppBase, spec: SupermarketHazards, { thing, model, place, doors }: { thing: Thing; model: (name: string) => Entity; place: Place; doors: readonly { x: number; y: number; z1: number; halfX: number; halfY: number }[] }) {
   const { trolley, oranges, lids, belt, scanner, lamp, mist, cold } = spec
   const grow = (node: Entity, x: number, y = x, up = x) => node.setLocalScale(Math.max(.001, x), Math.max(.001, up), Math.max(.001, y))
   const dim = (node: Entity, opacity: number) => node.render!.meshInstances[0].setParameter('material_opacity', opacity)
@@ -70,7 +71,21 @@ export function supermarketEffects(app: AppBase, spec: SupermarketHazards, { thi
   })
 
   // The freezers' lids, and the cold that comes out from under the one that is about to slide.
-  const panes = Array.from({ length: 2 * lids.bays }, () => model('lid'))
+  const panes = Array.from({ length: 2 * lids.bays }, () => model('lid')), pane = glazier(app), settle = condensation(lids.bays)
+  const glazed = panes.map((node, i) => {
+    for (const render of node.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (instance.material?.name === 'frost') instance.visible = false
+    const glass = pane('Lid glass', lids.long * metres - .012, lids.deep * metres - .012, false, i * .37)
+    glass.node.setLocalPosition(0, -.0005, 0)
+    node.addChild(glass.node)
+    return glass
+  })
+  // The tall freezers' doors, a hair in front of the panes in the model.
+  for (const [i, door] of doors.entries()) {
+    const high = door.z1 * metres - .29, { node, mist } = pane('Freezer glass', 2 * door.halfX * metres - .1, high, true, i * .53 + .2)
+    node.setPosition(door.x * metres, .15 + high / 2, (door.y + door.halfY) * metres - .008)
+    app.root.addChild(node)
+    mist(.10, .12, .12, .16)
+  }
   const { make: chill } = soft(app, 'puff', '#c4e6f7', metres), breath = Array.from({ length: 14 }, (_, i) => chill('Freezer breath ' + i, 46, 46))
   const lidGlow = shine('#ff5a3c', .3), lidMark = thing('Lid warning', undefined, [lidGlow, s => s.face([-lids.long / 2, -lids.deep / 2, 0], [lids.long / 2, -lids.deep / 2, 0], [lids.long / 2, lids.deep / 2, 0], [-lids.long / 2, lids.deep / 2, 0])])
 
@@ -167,6 +182,7 @@ export function supermarketEffects(app: AppBase, spec: SupermarketHazards, { thi
       // The one that slides rides up over its neighbour.
       place(node, lid.x + (mine ? lid.way * lids.slide * turn.open : 0) + shake, lid.y, lid.z + (mine ? 5 * Math.min(1, turn.open * 6) : 0))
     }
+    for (const [i, { mist, left, right, beads }] of settle(time, now).entries()) glazed[i].mist(mist, left, right, beads)
     const open = lidPlace(lids, Math.max(0, now)), cold_ = now >= 0 ? Math.max(turn.warn < 1 ? turn.warn * .7 : 0, turn.open) : 0
     lidMark.enabled = now >= 0 && turn.warn > 0 && turn.open < .98 && turn.since < 2
     if (lidMark.enabled) {

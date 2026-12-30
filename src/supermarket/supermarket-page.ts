@@ -121,6 +121,11 @@ async function start() {
       : missed ? 'Lap didn’t count. Missed ' + missed + '.'
       : lost ? 'Off the course. Use Recover to get back on.' : lap !== undefined && time < 2.5 ? 'Lap complete · ' + clock(lap) : '')
   }
+  // ?run=<seconds> lets the hazards go on for that long first, half a second to a picture, so that what is left behind by them can be seen held.
+  for (let i = 0; i < Number(asked.get('run')) * 2; i++) {
+    for (let k = 0; k < .5 / fixedStep; k++) session.tick({ left: false, right: false, gas: false, brake: false })
+    draw(looked ?? view, [car], session.props)
+  }
   frame(last)
   finishLoading()
 }
