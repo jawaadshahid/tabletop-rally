@@ -74,6 +74,7 @@ export type GarageCar = {
   foretold?: boolean       // whether that has been worked out for this flight
   tipped?: { pitch: number; roll: number }     // how it was turned as it touched down
   wreck?: GarageWreck      // while it is crashed: how the crash is playing out
+  caught?: boolean         // something has hold of it until it boosts: the Beach's jellyfish
   supercharge?: number     // a power-up: seconds of supercharged boost left (driving.ts)
   charge?: number; slide?: number; rearSlip?: number; brakeHeld?: boolean   // boost and drift, kept by the shared stepCar
 }

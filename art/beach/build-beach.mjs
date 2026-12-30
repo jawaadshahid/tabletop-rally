@@ -314,11 +314,16 @@ const squirts = [...Array.from({ length: 11 }, (_, k) => 4.92 + k * .17), 1.3, 1
   const i = nearest(x, shore, 0), [px, py] = beside(i, dice() < .5 ? -1 : 1, 30 + dice() * 60)
   return { x: r2(px), y: r2(py), z: 0 }
 })
+// Where a wave may leave the jellyfish: on the seaward half of the road, so that there is always a way by along the top of it.
+const stranded = [[5.04, 5.33], [5.33, 5.38], [5.62, 5.32], [5.91, 5.37], [6.2, 5.33], [6.49, 5.38], [6.72, 5.36], [1.4, 5.34], [1.7, 5.38], [2, 5.4]].map(([x, y]) => spot(x, y, 0))
 const hazards = {
   // The sea: where its edge is when it has drawn back and when a wave is right up, which way that is, and the foot of the groyne,
   // where each wave throws spray across the road.
   sea: { low: r2(Y(tide.low)), high: r2(Y(tide.high)), from: r2(X(groyne.x1)), to: r2(X(7.3)), spray: zone('Spray', groyne.x0, 4.55, groyne.x1, groyne.end, 0, .5) },
   squirts,
+  // The jellyfish: how big its bell is, how far from it a tentacle can take hold of a car, and how far out it goes with the sea, which is
+  // well past where the bed drops away.
+  jelly: { spots: stranded, radius: m(.075), reach: m(.17), out: r2(Y(tide.low + .4)) },
   // The gull pecks at whoever drives over the towel, or at a chip if nobody does: on this half of the road or that, all along. It
   // stands off the towel to reach each, behind it for the half nearer the dune and in front for the other (beach-things.ts).
   gull: { ...spot(4.05, .34, 0), radius: m(.05), spots: [[5.16, 1.12], [4.86, .9], [4.5, 1.12], [4.22, .9], [3.94, 1.12], [3.7, .9], [3.44, 1.1], [5.1, .9], [4.8, 1.12], [4.5, .9], [4.22, 1.12], [3.96, .9], [3.68, 1.12], [3.42, .9]].map(([x, y]) => spot(x, y, pile)) },

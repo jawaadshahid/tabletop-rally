@@ -32,6 +32,11 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
 - **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.
 - **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it. It picks
   the hole a passing car is heading for, if there is one.
+- **The jellyfish** (`src/beach/beach-jelly.ts` draws it) washes in on every wave and lies on the seaward half of the road. Its tentacles rise, and just under
+  2 seconds into the wave they grab whoever is within reach and pull them out to sea as it drains, where they are lost and put back. About a
+  third of a second of boost tears a car free, so an empty boost meter cannot; so does anything that throws it into the air. There are
+  3 to 4 seconds to do it in if it grabs at once. It goes for where a car driving along the water will be: pass along the top of the road.
+  Computer drivers boost out of it after most of a second. On `/beach.html`, `?at=.6&clock=1.8&jelly=3` starts in its grip.
 - **The herring gull** pecks at the towel every 3 seconds. It goes for where a car will be if it carries on as it is; a dark shadow closes
   in on that spot first. Its beak throws a car up and round, so brake, speed up or change sides.
 - **The shore crab** comes out of a rock pool every 4 seconds, stands in the middle of the road with its claws up, and goes on to

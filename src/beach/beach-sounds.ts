@@ -1,7 +1,7 @@
 // What the Beach's hazards sound like, off the same clock that draws them, so that each warning is heard as well as seen. All of it
 // is made here from tones and hiss: phone speakers play next to nothing under about 400 Hz, so nothing relies on a low note alone.
 import type { hazardSounds, hazardVoices } from '../audio.ts'
-import { ballAt, boardAt, crabAt, gullAt, gustAt, sprayAt, squirtAt, waveAt, waveRuns } from './hazards.ts'
+import { ballAt, boardAt, crabAt, gullAt, gustAt, jellyAt, sprayAt, squirtAt, waveAt, waveRuns } from './hazards.ts'
 import type { BeachClock, BeachHazards } from './hazards.ts'
 
 type Sound = ReturnType<typeof hazardSounds>
@@ -41,6 +41,13 @@ export function beachSounds(spec: BeachHazards, sound: Sound, { knock, hold }: R
     const clam = squirtAt(time), hole = squirts[clock.squirts[0]] ?? squirts[0]
     sound('bubbles', clam.since < 0 && clam.warn > .4 && every(.14), view, hole, 1500 + 500 * Math.sin(time * 40), 2200, .04)
     sound('squirt', clam.jet > .1, view, hole, 1700, 4200, .22, true)
+
+    // The jellyfish: it slaps on to the sand, hisses as its tentacles rise, and sucks at whoever it has hold of.
+    const it = jellyAt(spec, time, clock.jelly)
+    knock('jelly lands', it.t > .9 && it.t < 2, view, it, 'food', .7, .7)
+    sound('jelly rises', it.up > .1 && !clock.held, view, it, 700, 2600, .6, true)
+    sound('jelly stings', !!clock.held, view, it, 2400, 500, .25)
+    sound('jelly sucks', !!clock.held && every(.24), view, it, 620, 980, .08)
 
     // The gull: it calls as it draws its head back, and its beak raps the towel.
     const bird = gullAt(time), chip = gull.spots[clock.gull[0]] ?? gull.spots[0]

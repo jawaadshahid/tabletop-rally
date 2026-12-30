@@ -1,10 +1,11 @@
 // What moves on the Beach, each a small model from art/beach/build_beach_things.py: the beach ball, the shore crab, the herring gull, a
-// razor clam's hole and the flag on the sandcastle; and what flies (beach-spray.ts). Where each is, and when, is what hazards.ts says.
+// razor clam's hole and the flag on the sandcastle; and what flies (beach-spray.ts) and the jellyfish (beach-jelly.ts). Where each is, and when, is what hazards.ts says.
 import { CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec3 } from 'playcanvas'
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
 import { loadModel } from '../load-model.ts'
 import thingsUrl from '../assets/beach/beach-things.glb?url'
 import { beach } from './beach-course.ts'
+import { beachJelly } from './beach-jelly.ts'
 import { beachSpray } from './beach-spray.ts'
 import { ballAt, crabAt, gullAims, gullAt, gullEvery, gustAt, squirtAt } from './hazards.ts'
 import type { BeachClock } from './hazards.ts'
@@ -53,7 +54,7 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
     if (mirrored) node.setLocalScale(1, 1, -1)
     return node
   }
-  const spray = beachSpray(app)
+  const spray = beachSpray(app), jelly = beachJelly(app)
 
   // ---- The beach ball. It rolls the way it goes.
   const football = made('ball', shiny), rolled = new Quat(), more = new Quat(), axis = new Vec3()
@@ -100,9 +101,11 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
   const keyhole = made('clam')
   const stick = made('flag'), paper = made('flag.paper', painted, stick, [0, 0, .122])
 
-  return (clock: BeachClock, _cars: { x: number; y: number }[]) => {
+  /** `cars` by driver's place, with gaps. */
+  return (clock: BeachClock, cars: readonly ({ x: number; y: number; z: number; heading: number } | undefined)[]) => {
     const { time } = clock
     spray(clock, time)
+    jelly(clock, cars)
 
     const b = ballAt(spec, clock), dx = b.x - ballX, dy = b.y - ballY, far = Math.hypot(dx, dy)
     ballX = b.x

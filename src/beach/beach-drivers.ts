@@ -8,13 +8,16 @@ import { beach } from './beach-course.ts'
 const route = garageCourse(beach.track), samples = beach.track.points.length
 const turned = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = (v: number) => Math.max(-1, Math.min(1, v))
 
-/** Someone who holds a lane, wanders a little, brakes for bends and backs out when stopped. They look out for nothing. */
+/** Someone who holds a lane, wanders a little, brakes for bends and backs out when stopped. They look out for nothing, but boost out of the
+ *  jellyfish's hold. */
 export function beachDriver(seed: number, { rough = 55, top = 435 } = {}) {
-  let r = seed * 7919 + 13, tick = 0, off = 0, wish = 0, back = 0, slow = 0, steer = 0
+  let r = seed * 7919 + 13, tick = 0, off = 0, wish = 0, back = 0, slow = 0, steer = 0, caught = 0
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const own = top * (.8 + .2 * random())
   return (car: GarageCar, sample: number, racing = true): Controls => {
     if (!racing) { back = slow = 0; return idleControls }
+    caught = car.caught ? caught + 1 : 0
+    if (caught > 84) return { ...idleControls, gas: true, boost: true }
     const speed = Math.hypot(car.vx, car.vy), at = sample + (70 + speed * .16) / 21.8
     if (tick++ % 60 === 0) wish = (random() * 2 - 1) * rough
     off += (wish - off) * .02

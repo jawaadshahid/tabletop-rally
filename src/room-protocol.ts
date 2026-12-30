@@ -160,6 +160,10 @@ export type GarageMotion = {
 /** Told to a driver who cut past a gate and has just been put back. */
 export const skippedWords = (what: string) => what === 'leap' ? 'Your jump can’t skip part of the track, so you’re back on the road before it.' : 'You skipped ' + what + ', so you’re back where you left the road.'
 
+/** Told to a driver whom the Beach's jellyfish has hold of: src/beach/beach-motion.ts keeps a bit for each driver's place. */
+export const heldWords = 'Grabbed! Boost to break free.'
+export const heldInRoom = (garage: GarageMotion | undefined, slot: number) => !!((garage?.beach?.[10] ?? 0) >> slot & 1)
+
 export interface RoomSnapshot {
   time: number
   idle?: boolean
